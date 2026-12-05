@@ -48,12 +48,13 @@ internal fun conversationWorkProgress(
     if (delivered && (!research || reportAccepted)) return ConversationWorkProgress(1f, "Complete", running = false, userMessageId = latestTurnId)
     // Retained milestones are not active work. The view only flashes a completion after
     // displaying this turn's activity; reopening a terminal conversation shows no bar.
-    val waiting = turnRuns.any { it.status in setOf(AgentRunStatus.WAITING_PROVIDER_LIMIT, AgentRunStatus.WAITING_REMOTE_JOB, AgentRunStatus.WAITING_FOR_APPROVAL) }
+    val waiting = turnRuns.any { it.status in setOf(AgentRunStatus.WAITING_MEMORY, AgentRunStatus.WAITING_PROVIDER_LIMIT, AgentRunStatus.WAITING_REMOTE_JOB, AgentRunStatus.WAITING_FOR_APPROVAL) }
     if (waiting && !contributorsRunning && final?.status != AgentRunStatus.RUNNING) {
         val label = when {
             turnRuns.any { it.status == AgentRunStatus.WAITING_FOR_APPROVAL } -> "Waiting for GitHub approval"
             turnRuns.any { it.status == AgentRunStatus.WAITING_REMOTE_JOB } -> "Waiting for remote job"
-            else -> "Paused: provider limit"
+            turnRuns.any { it.status == AgentRunStatus.WAITING_MEMORY } -> "Waiting for available memory"
+            else -> "Waiting to resume"
         }
         return ConversationWorkProgress(0.7f * completedProfiles.toFloat() / uids.size.coerceAtLeast(1), label, running = false, userMessageId = latestTurnId)
     }

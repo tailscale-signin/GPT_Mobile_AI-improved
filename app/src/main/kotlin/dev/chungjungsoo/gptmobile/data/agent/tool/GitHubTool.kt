@@ -73,6 +73,7 @@ class GitHubTool(
     private val legacyCredentialIdentities: List<String> = emptyList(),
     private val credentialProvider: (suspend () -> String)? = null,
     private val graphQuery: (suspend (dev.chungjungsoo.gptmobile.data.github.GitHubConversationContext, JsonObject) -> JsonObject)? = null,
+    private val graphDefaultSource: (suspend (dev.chungjungsoo.gptmobile.data.github.GitHubConversationContext) -> String)? = null,
     private val apiOrigins: dev.chungjungsoo.gptmobile.data.github.GitHubApiOrigins = dev.chungjungsoo.gptmobile.data.github.GitHubApiOrigins.GITHUB_COM,
     private val taskRequest: String? = null,
     private val engineeringStatus: (suspend (String, String) -> JsonObject?)? = null,
@@ -106,6 +107,7 @@ class GitHubTool(
     internal val hasCredential get() = apiToken.isNotBlank()
     internal val hasRepositoryContext get() = planningTarget != null
     private var planningTarget = repositoryScope?.repository ?: repositoryContext
+    internal val planningRepository get() = planningTarget
     internal suspend fun planningContext(): dev.chungjungsoo.gptmobile.data.github.GitHubPlanningContext {
         planningTarget = selectedRepository()
         val snapshot = workspaceClient.taskSnapshot()?.takeIf { it.owner.equals(planningTarget?.owner, true) && it.repo.equals(planningTarget?.repo, true) && it.ref == planningTarget?.ref }
@@ -178,6 +180,13 @@ class GitHubTool(
         dev.chungjungsoo.gptmobile.data.github.GitHubSavedViewStore(store, "$operationBlockScope:saved:$savedViewScope")
     }
 
+    private val paginationJournal by lazy {
+        val store = stateStore?.takeIf { persistentState }
+            ?: if (persistentState) dev.chungjungsoo.gptmobile.data.github.GitHubSessionCaches.stateForCredential(requestCredential().token, apiOrigins.hostIdentity) else operationBlocks
+        val taskScope = dev.chungjungsoo.gptmobile.data.github.GitHubRepositoryStateStore.digest("${apiOrigins.hostIdentity}|$taskId")
+        dev.chungjungsoo.gptmobile.data.github.GitHubPaginationJournal(store, "$operationBlockScope:pagination:$savedViewScope:$taskScope")
+    }
+
     private suspend fun validateSavedViewAccess() {
         check(!credentialAdmissionFailed) { "GitHub authorization could not be verified." }
         kotlinx.coroutines.currentCoroutineContext()[dev.chungjungsoo.gptmobile.data.context.RequestAuthorizationGuard]?.validate?.invoke()
@@ -189,7 +198,7 @@ class GitHubTool(
     internal fun operations(): List<GitHubOperationTool> {
         val suffix = modelToolName.removePrefix("github").takeIf { it.startsWith("__") }.orEmpty()
         return GitHubOperationTool.names.map {
-            GitHubOperationTool(requireNotNull(GitHubOperationTool.operationName(it)), this, savedViewScope, it + suffix, loadSavedView = savedViews::loadWithDiagnostics, saveSavedView = savedViews::save, restorePinnedSource = savedViews::restorePinnedSource, validateSavedViewAccess = ::validateSavedViewAccess)
+            GitHubOperationTool(requireNotNull(GitHubOperationTool.operationName(it)), this, savedViewScope, it + suffix, loadSavedView = savedViews::loadWithDiagnostics, saveSavedView = savedViews::save, restorePinnedSource = savedViews::restorePinnedSource, validateSavedViewAccess = ::validateSavedViewAccess, loadPaginationCheckpoint = paginationJournal::load, savePaginationCheckpoint = paginationJournal::save)
         }
     }
 
@@ -232,6 +241,7 @@ class GitHubTool(
             nativeStatus = nativeStatus,
             repositoryScope = scope,
             accountIdentity = if (apiToken.isNotBlank()) durableIdentity else "anonymous:$connectionUid:${apiOrigins.hostIdentity}",
+            defaultSource = { graphDefaultSource?.invoke(scope) ?: "phone" },
             query = { arguments ->
                 val observed = query(scope, arguments)
                 val latest = currentScope()
@@ -269,8 +279,10 @@ class GitHubTool(
         // successful native resolve/branch transitions supersede it for map reads.
         object : AgentTool {
             override val definition = forScope(bound).definition
-            override suspend fun execute(callId: String, arguments: JsonObject): AgentToolResult =
-                forScope(scopeForRead(arguments)).execute(callId, arguments)
+            override suspend fun execute(callId: String, arguments: JsonObject): AgentToolResult {
+                RepositoryGraphTool.invalidArguments(callId, arguments)?.let { return it }
+                return forScope(scopeForRead(arguments)).execute(callId, arguments)
+            }
         }
     }
 
@@ -511,6 +523,16 @@ class GitHubTool(
                         }
                     )
                     put("select_created_branch", buildJsonObject { put("type", "boolean") })
+                    put(
+                        "fixture_resources",
+                        buildJsonObject {
+                            put("type", "array")
+                            put("items", buildJsonObject { put("enum", JsonArray(listOf("pull_request", "issue", "workflow").map(::JsonPrimitive))) })
+                            put("uniqueItems", true)
+                            put("maxItems", 3)
+                        }
+                    )
+                    put("fixture_workflow", dev.chungjungsoo.gptmobile.data.github.GitHubCiFixture.planSchema())
                     put(
                         "fixture_plan",
                         buildJsonObject {
@@ -919,7 +941,9 @@ class GitHubTool(
         } catch (cancellation: CancellationException) {
             throw cancellation
         } catch (throwable: Throwable) {
-            classifyGitHubFailure(callId, action, arguments, throwable)
+            val result = classifyGitHubFailure(callId, action, arguments, throwable)
+            val stage = throwable.suppressed.filterIsInstance<dev.chungjungsoo.gptmobile.data.github.GitHubPrReadStage>().singleOrNull()
+            if (stage == null) result else result.copy(executionReceipt = JsonObject(result.executionReceipt.orEmpty() + stage.observation))
         }
     }
 
@@ -1374,13 +1398,22 @@ class GitHubTool(
             add("page=$page")
             filters.forEach { (key, value) -> add("$key=${GitHubWorkspaceClient.segment(value)}") }
         }.joinToString("&")
-        val response = getGitHubApi("$BASE_URL/repos/${GitHubWorkspaceClient.segment(owner)}/${GitHubWorkspaceClient.segment(repo)}/actions/$route?$query")
-        val text = response.bodyAsText()
-        if (!response.status.isSuccess()) {
-            return classifyGitHubHttpFailure(callId, "list_workflow_runs", arguments, response, text)
+        val url = "$BASE_URL/repos/${GitHubWorkspaceClient.segment(owner)}/${GitHubWorkspaceClient.segment(repo)}/actions/$route?$query"
+        var response = getGitHubApi(url)
+        if (!response.status.isSuccess()) return classifyGitHubHttpFailure(callId, "list_workflow_runs", arguments, response, response.bodyAsText())
+        var json = dev.chungjungsoo.gptmobile.data.github.GitHubWorkflowEvidence.objectPayload(response.bodyAsText())
+        // GitHub's changing run index can report a count before its matching rows are visible.
+        // Re-read the identical filtered page once. The second observation stands on its own.
+        if (filters.isNotEmpty() &&
+            json["workflow_runs"] == JsonArray(emptyList()) &&
+            (json["total_count"]?.jsonPrimitive?.intOrNull ?: 0) > (page - 1) * perPage
+        ) {
+            response = getGitHubApi(url)
+            if (!response.status.isSuccess()) return classifyGitHubHttpFailure(callId, "list_workflow_runs", arguments, response, response.bodyAsText())
+            json = dev.chungjungsoo.gptmobile.data.github.GitHubWorkflowEvidence.objectPayload(response.bodyAsText())
         }
-        val json = dev.chungjungsoo.gptmobile.data.github.GitHubWorkflowEvidence.objectPayload(text)
-        val runs = json["workflow_runs"]?.jsonArray ?: JsonArray(emptyList())
+        val runs = json["workflow_runs"] as? JsonArray
+            ?: return errorResult(callId, "GITHUB_UNEXPECTED_RESPONSE · GitHub returned a workflow run page without its rows.")
         val total = json["total_count"]?.jsonPrimitive?.intOrNull
         val searchLimit = if (filters.isNotEmpty()) 1000 else Int.MAX_VALUE
         val more = if (total != null) page * perPage < minOf(total, searchLimit) else runs.size == perPage && page * perPage < searchLimit
@@ -1567,14 +1600,20 @@ class GitHubTool(
             var rejected: AgentToolResult? = null
             val result = try {
                 workspaceClient.trackExecution("ci.$action", identity) {
-                    val response = writeGitHubApi(base + path, HttpMethod.Post, body)
-                    val text = response.bodyAsText()
-                    if (!response.status.isSuccess()) {
-                        rejected = classifyGitHubHttpFailure(callId, action, arguments, response, text)
-                        if (response.status.value in 400..499) throw dev.chungjungsoo.gptmobile.data.github.GitHubRequestRejected(response.status.value, "GitHub rejected the CI request")
-                        throw java.io.IOException("CI response was not accepted; reconcile the saved execution before retrying")
+                    if (action == "dispatch_workflow") workspaceClient.prepareFixtureWorkflow(arguments)
+                    try {
+                        val response = writeGitHubApi(base + path, HttpMethod.Post, body)
+                        val text = response.bodyAsText()
+                        if (!response.status.isSuccess()) {
+                            rejected = classifyGitHubHttpFailure(callId, action, arguments, response, text)
+                            if (response.status.value in 400..499) throw dev.chungjungsoo.gptmobile.data.github.GitHubRequestRejected(response.status.value, "GitHub rejected the CI request")
+                            throw java.io.IOException("CI response was not accepted; reconcile the saved execution before retrying")
+                        }
+                        workflowReceipt(action, arguments, text, observedAttempt).also { if (action == "dispatch_workflow") workspaceClient.retainFixtureWorkflow(arguments, it) }
+                    } catch (failure: Throwable) {
+                        if (action == "dispatch_workflow") workspaceClient.releaseUnsentFixtureWorkflow(arguments, failure)
+                        throw failure
                     }
-                    workflowReceipt(action, arguments, text, observedAttempt)
                 }
             } catch (failure: dev.chungjungsoo.gptmobile.data.github.GitHubRequestRejected) {
                 return rejected ?: throw failure
@@ -1604,15 +1643,8 @@ class GitHubTool(
             }
             val payload = compactWorkflowPayload(action, text, page, perPage, arguments)
             val scoped = if (action == "list_workflow_jobs" && runObservation != null) {
-                val attempt = arguments["run_attempt"] ?: runObservation["run_attempt"]
                 val jobs = jsonParser.parseToJsonElement(payload).jsonObject
-                JsonObject(
-                    jobs + buildJsonObject {
-                        put("run_id", runObservation.getValue("id"))
-                        runObservation["head_sha"]?.let { put("head_sha", it) }
-                        attempt?.let { put("run_attempt", it) }
-                    }
-                ).toString()
+                dev.chungjungsoo.gptmobile.data.github.GitHubWorkflowEvidence.scopedJobs(jobs, runObservation, arguments).toString()
             } else {
                 payload
             }
@@ -1794,6 +1826,7 @@ class GitHubTool(
             dispatched = false
         )
         if (action == "dispatch_workflow") {
+            val fixture = workspaceClient.fixtureWorkflowPlan(args, cancelling = false)
             val workflow = normalizeGitHubWorkflowSelector(args["workflow_id"]?.jsonPrimitive?.content.orEmpty())
             require(!args["ref"]?.jsonPrimitive?.content.isNullOrBlank()) { "An explicit ref is required for workflow dispatch." }
             val expected = args["expected_head_sha"]?.jsonPrimitive?.content.orEmpty()
@@ -1827,6 +1860,7 @@ class GitHubTool(
             }
             val path = workflowState["path"]?.jsonPrimitive?.content.orEmpty()
             require(path.startsWith(".github/workflows/") && path.removePrefix(".github/workflows/").matches(Regex("[A-Za-z0-9_.-]+[.]ya?ml"))) { "Workflow definition path is unavailable; inspect action=workflows." }
+            if (fixture != null) require(path == dev.chungjungsoo.gptmobile.data.github.GitHubCiFixture.PATH && workflowState["id"] == fixture["workflow_id"]) { "The registered workflow no longer matches the approved dedicated fixture." }
             val inputs = args["inputs"]?.let { it as? JsonObject ?: throw IllegalArgumentException("Workflow inputs must be an object") } ?: JsonObject(emptyMap())
             val repositoryResponse = getGitHubApi(base.removeSuffix("/actions"))
             val repositoryText = repositoryResponse.bodyAsText()
@@ -1842,6 +1876,7 @@ class GitHubTool(
                 val encoded = definition["content"]?.jsonPrimitive?.content.orEmpty()
                 require(encoded.length <= 360 * 1024) { "Workflow source exceeds the validation budget." }
                 val source = java.util.Base64.getMimeDecoder().decode(encoded).toString(Charsets.UTF_8)
+                if (fixture != null) dev.chungjungsoo.gptmobile.data.github.GitHubCiFixture.validateDefinition(source)
                 // Registration is checked on the default branch, inputs against the exact dispatched head.
                 dev.chungjungsoo.gptmobile.data.github.GitHubWorkflowDispatch.validate(source, inputs, validateInputs = ref == expected)
             }
@@ -1852,6 +1887,12 @@ class GitHubTool(
         val text = response.bodyAsText()
         if (!response.status.isSuccess()) return classifyGitHubHttpFailure(callId, action, args, response, text)
         val run = jsonParser.parseToJsonElement(text).jsonObject
+        dev.chungjungsoo.gptmobile.data.github.GitHubWorkflowEvidence.validateRun(run, args)
+        if (action == "cancel_workflow") {
+            workspaceClient.fixtureWorkflowPlan(args, cancelling = true)?.let { fixture ->
+                require(dev.chungjungsoo.gptmobile.data.github.GitHubCiFixture.runMatches(run, fixture, args.getValue("ref").jsonPrimitive.content, args.getValue("expected_head_sha").jsonPrimitive.content, runId)) { "The current run no longer matches the owned workflow, ref, commit and attempt; cancellation was not dispatched." }
+            }
+        }
         observed(run)
         val status = run["status"]?.jsonPrimitive?.content.orEmpty()
         if (status == "completed" && action == "cancel_workflow") {
@@ -1937,6 +1978,7 @@ class GitHubTool(
         val repo = arguments["repo"]?.jsonPrimitive?.content?.trim().orEmpty()
         val branch = dev.chungjungsoo.gptmobile.data.github.normalizeGitHubBranch(arguments["branch"]?.jsonPrimitive?.content.orEmpty())
         val base = dev.chungjungsoo.gptmobile.data.github.normalizeGitHubBranch(arguments["base"]?.jsonPrimitive?.content.orEmpty().ifBlank { "main" })
+        require(arguments["fixture_resources"] == null && arguments["fixture_workflow"] == null || arguments["fixture_plan"] == JsonPrimitive(dev.chungjungsoo.gptmobile.data.github.GitHubOwnedFixtures.PLAN)) { "Fixture resources require the explicit owned content fixture plan." }
         if (arguments["fixture_plan"] != null) {
             require(arguments["fixture_plan"] == JsonPrimitive(dev.chungjungsoo.gptmobile.data.github.GitHubOwnedFixtures.PLAN) && branch.matches(Regex("codex-self-test/[a-f0-9]{20}")) && arguments["select_created_branch"] == JsonPrimitive(false) && arguments["expected_head_sha"]?.jsonPrimitive?.content?.matches(Regex("[a-f0-9]{40}")) == true) {
                 "Content fixtures require their dedicated branch, explicit source head and preserved workspace selection."
@@ -2090,6 +2132,17 @@ class GitHubTool(
         if (owner.isEmpty() || repo.isEmpty() || title.isEmpty() || head.isEmpty()) {
             return errorResult(callId, "Parameters 'owner', 'repo', 'title', and 'head' are required.")
         }
+        if (head.matches(Regex("codex-self-test/[a-f0-9]{20}"))) {
+            for ((branch, field) in listOf(head to "expected_head_sha", base to "expected_base_sha")) {
+                val expected = (arguments[field] as? JsonPrimitive)?.content.orEmpty()
+                require(expected.matches(Regex("[a-fA-F0-9]{40}"))) { "An owned fixture PR requires the exact current $field." }
+                val observed = getGitHubApi("$BASE_URL/repos/$owner/$repo/git/ref/heads/${GitHubWorkspaceClient.segment(branch)}")
+                val text = observed.bodyAsText()
+                if (!observed.status.isSuccess()) return classifyGitHubHttpFailure(callId, "create_pull_request", arguments, observed, text)
+                val ref = jsonParser.parseToJsonElement(text).jsonObject
+                require(ref["ref"] == JsonPrimitive("refs/heads/$branch") && (ref["object"] as? JsonObject)?.get("sha") == JsonPrimitive(expected)) { "The owned fixture PR branch moved; refresh before creation." }
+            }
+        }
         val response = writeGitHubApi(
             "$BASE_URL/repos/$owner/$repo/pulls",
             HttpMethod.Post,
@@ -2187,6 +2240,9 @@ class GitHubTool(
         if (detail.startsWith("EVIDENCE_UNAVAILABLE:")) {
             return AgentToolResult(callId, ToolResultContent.Text(detail), true, errorCode = "EVIDENCE_UNAVAILABLE", dispatched = false)
         }
+        if (throwable is dev.chungjungsoo.gptmobile.data.github.GitHubPrReadFailure) {
+            return AgentToolResult(callId, ToolResultContent.Text(throwable.reason.explanation), true, errorCode = throwable.reason.code)
+        }
         if (throwable is dev.chungjungsoo.gptmobile.data.github.GitHubReadValidation) {
             val receipt = buildJsonObject {
                 put("failed_stage", "tool_precheck")
@@ -2203,6 +2259,9 @@ class GitHubTool(
         }
         if (throwable is dev.chungjungsoo.gptmobile.data.github.GitHubResponseTooLarge) {
             return AgentToolResult(callId, ToolResultContent.Text(detail), true, errorCode = "GITHUB_RESPONSE_TOO_LARGE")
+        }
+        if (throwable is dev.chungjungsoo.gptmobile.data.github.GitHubApiContractFailure) {
+            return AgentToolResult(callId, ToolResultContent.Json(throwable.evidence), true, errorCode = "GITHUB_API_CONTRACT_VIOLATION", dispatched = true)
         }
         if (throwable is kotlinx.serialization.SerializationException) {
             return AgentToolResult(callId, ToolResultContent.Text("GitHub returned a response that could not be decoded. Retain the resource and HTTP receipt; an accepted write must be reconciled before another mutation."), true, errorCode = "GITHUB_UNEXPECTED_RESPONSE")
@@ -2231,13 +2290,16 @@ class GitHubTool(
         if (throwable is java.io.IOException) {
             val uncertain = currentCoroutineContext()[GitHubDispatchAccounting]?.mutationMayHaveTakenEffect() ?: (action in MUTATING_ACTIONS)
             val httpFailure = throwable as? GitHubReadRetry.HttpFailure
-            val cooldown = maxOf(workspaceClient.transportRetryAfterMillis(), GitHubReadRetry.retryAfterMillis(httpFailure?.retryAfter) ?: 0L)
+            val cooldown = maxOf(workspaceClient.transportRetryAfterMillis(action), GitHubReadRetry.retryAfterMillis(httpFailure?.retryAfter) ?: 0L)
             val message = when {
                 uncertain -> "GitHub connection interrupted after a write may have reached GitHub. Reconcile the saved remote state before making another change."
                 action in MUTATING_ACTIONS -> "GitHub connection interrupted during the checks before this change. No write was sent."
                 else -> "GitHub connection interrupted after bounded read retries. Resume this read when the connection recovers."
             }
-            return transportFailure(callId, if (httpFailure != null) "GITHUB_TRANSIENT_SERVER" else "GITHUB_TRANSIENT_NETWORK", message, cooldown, if (httpFailure != null) "HTTP" else networkFailureKind(throwable).name)
+            val observedFailure = httpFailure?.let { failure ->
+                "GitHub HTTP ${failure.status}" + failure.endpoint?.let { " · endpoint=$it" }.orEmpty() + ". "
+            }.orEmpty()
+            return transportFailure(callId, if (httpFailure != null) "GITHUB_TRANSIENT_SERVER" else "GITHUB_TRANSIENT_NETWORK", observedFailure + message, cooldown, if (httpFailure != null) "HTTP" else networkFailureKind(throwable).name)
         }
         val normalized = detail.substringBefore(" · ").substringBefore(": ")
         if (normalized in dev.chungjungsoo.gptmobile.data.github.GitHubFailurePolicy.codes || normalized in setOf("GITHUB_AUTHENTICATION_REQUIRED", "GITHUB_NOT_FOUND")) {
@@ -2392,11 +2454,13 @@ class GitHubTool(
         val category = dev.chungjungsoo.gptmobile.data.github.GitHubFailurePolicy.classify(response.status.value, githubMessage.orEmpty(), response.headers["X-RateLimit-Remaining"], response.headers["Retry-After"], response.headers["X-GitHub-SSO"])
         if (dev.chungjungsoo.gptmobile.data.github.GitHubFailurePolicy.isRateLimited(category)) {
             if (category == "GITHUB_SECONDARY_RATE_LIMITED") rateLimits.cooldown(dev.chungjungsoo.gptmobile.data.github.GitHubReadRetry.retryAfterMillis(response.headers["Retry-After"])?.let { it / 1000 + if (it % 1000 == 0L) 0 else 1 } ?: 60)
-            return AgentToolResult(callId, ToolResultContent.Text("$category · GitHub HTTP ${response.status.value}. Respect Retry-After or quota reset; use the retained receipts. This is not evidence of a permission deficit."), true, errorCode = category)
+            val endpoint = response.requestEndpoint?.let { " · endpoint=$it" }.orEmpty()
+            return AgentToolResult(callId, ToolResultContent.Text("$category · GitHub HTTP ${response.status.value}$endpoint. Respect Retry-After or quota reset; use the retained receipts. This is not evidence of a permission deficit."), true, errorCode = category)
         }
         val detail = buildString {
             append("GitHub API returned HTTP ")
             append(response.status.value)
+            response.requestEndpoint?.let { append(" · endpoint=").append(it) }
             githubMessage?.let {
                 append(" · message=")
                 append(it)
@@ -2445,7 +2509,7 @@ class GitHubTool(
             response.status.value == 404 ->
                 AgentToolResult(
                     callId,
-                    ToolResultContent.Json(dev.chungjungsoo.gptmobile.data.github.GitHubFailurePolicy.notFoundEvidence(action, arguments, reportedOAuthScopes = response.headers["X-OAuth-Scopes"], acceptedOAuthScopes = response.headers["X-Accepted-OAuth-Scopes"])),
+                    ToolResultContent.Json(dev.chungjungsoo.gptmobile.data.github.GitHubFailurePolicy.notFoundEvidence(action, arguments, endpoint = response.requestEndpoint, reportedOAuthScopes = response.headers["X-OAuth-Scopes"], acceptedOAuthScopes = response.headers["X-Accepted-OAuth-Scopes"])),
                     true,
                     errorCode = category,
                     retainedContent = ToolResultContent.Text(detail)
@@ -2515,7 +2579,7 @@ class GitHubTool(
         require(apiOrigins.acceptsApiUrl(url)) { "GitHub API origin changed." }
         refreshCredential()
         val credential = requestCredential()
-        return scheduler.execute(null) {
+        return scheduler.execute(null, readOnly = false) {
             try {
                 check(!credential.authenticationRejected.get()) { "GitHub authentication was rejected (HTTP 401). Reconnect the GitHub account before retrying any operation." }
                 rateLimits.requireAvailable("core")
@@ -2526,7 +2590,7 @@ class GitHubTool(
             }
             scheduler.recordRequest()
             dev.chungjungsoo.gptmobile.data.github.GitHubMutationAttempts.dispatched()
-            val observationId = dev.chungjungsoo.gptmobile.data.github.GitHubDispatchAccounting.started(true)
+            val observationId = dev.chungjungsoo.gptmobile.data.github.GitHubDispatchAccounting.started(true, url.removePrefix(BASE_URL))
             httpClient.githubRequest(url) {
                 this.method = method
                 contentType(ContentType.Application.Json)
@@ -2537,7 +2601,7 @@ class GitHubTool(
                 setBody(body.toString())
             }.also {
                 if (it.status.value in 400..499 && it.status.value != 408) dev.chungjungsoo.gptmobile.data.github.GitHubMutationAttempts.rejected()
-                dev.chungjungsoo.gptmobile.data.github.GitHubDispatchAccounting.responded(true, it.status.value, observationId, it.headers["X-GitHub-Request-Id"])
+                dev.chungjungsoo.gptmobile.data.github.GitHubDispatchAccounting.responded(true, it.status.value, observationId, it.headers["X-GitHub-Request-Id"], apiObservation = dev.chungjungsoo.gptmobile.data.github.GitHubApiContract.headers(GitHubWorkspaceClient.API_VERSION, "REST", it.headers::get))
                 rateLimits.record(it.headers, it.status.value)
                 if (it.status.value == 401) credential.authenticationRejected.set(true)
             }
@@ -2564,7 +2628,7 @@ class GitHubTool(
                 header("X-GitHub-Api-Version", GitHubWorkspaceClient.API_VERSION)
                 if (credential.token.isNotBlank()) header(HttpHeaders.Authorization, "Bearer ${credential.token}")
             }.also {
-                dev.chungjungsoo.gptmobile.data.github.GitHubDispatchAccounting.responded(false, it.status.value, observationId, it.headers["X-GitHub-Request-Id"])
+                dev.chungjungsoo.gptmobile.data.github.GitHubDispatchAccounting.responded(false, it.status.value, observationId, it.headers["X-GitHub-Request-Id"], apiObservation = dev.chungjungsoo.gptmobile.data.github.GitHubApiContract.headers(GitHubWorkspaceClient.API_VERSION, "REST", it.headers::get))
                 rateLimits.record(it.headers, it.status.value)
                 if (it.status.value == 401) credential.authenticationRejected.set(true)
                 // Read the body within the retry boundary, including an interrupted HTTP/2 body.
@@ -2576,7 +2640,7 @@ class GitHubTool(
                     credential.refAvailability.failed(resourcePath, it.status.value, message)
                 }
                 if (dev.chungjungsoo.gptmobile.data.github.GitHubReadRetry.transientStatus(it.status.value)) {
-                    throw dev.chungjungsoo.gptmobile.data.github.GitHubReadRetry.HttpFailure(it.status.value, it.headers["Retry-After"])
+                    throw dev.chungjungsoo.gptmobile.data.github.GitHubReadRetry.HttpFailure(it.status.value, it.headers["Retry-After"], resourcePath)
                 }
             }
         }

@@ -73,9 +73,11 @@ internal class GitHubResultViews(
         val bytes = value.toString().toByteArray().size
         val sourcePages = operation == "github_read" &&
             !upstream.isError &&
-            request["response_detail"] != JsonPrimitive("full") &&
             bytes > pageBytes / 2 &&
             GitHubSourcePages.supports(value)
+        // Full source ranges still use code-first pages. The complete original
+        // envelope remains in the same immutable view; response_detail must not
+        // force callers through schema/metadata fragments before their source.
         if (sourcePages) {
             val recipes = mutableListOf<JsonObject>()
             retainContinuations(value, "", operation, modelName, request, recipes)
@@ -164,7 +166,7 @@ internal class GitHubResultViews(
             return upstream.copy(
                 content = ToolResultContent.Json(visible),
                 executionReceipt = JsonObject(
-                    upstream.executionReceipt.orEmpty() + sourceIdentity(entry) + buildJsonObject {
+                    upstream.executionReceipt.orEmpty() + sourceIdentity(entry, visible) + buildJsonObject {
                         summary?.let { put("semantic_summary", it) }
                         if (upstream.retainedContent != null) {
                             put("retained_original_complete", true)
@@ -183,7 +185,7 @@ internal class GitHubResultViews(
         val retainedRecipes = JsonArray(continuations)
         val completeRecipes = continuations.size <= 128 && retainedRecipes.toString().encodeToByteArray().size <= 64 * 1024
         val receipt = JsonObject(
-            upstream.executionReceipt.orEmpty() + sourceIdentity(entry) + buildJsonObject {
+            upstream.executionReceipt.orEmpty() + sourceIdentity(entry, first) + buildJsonObject {
                 summary?.let { put("semantic_summary", it) }
                 put("retained_original_complete", completeRecipes)
                 if (completeRecipes) put("retained_remote_continuations", retainedRecipes)
@@ -212,7 +214,11 @@ internal class GitHubResultViews(
             offset != null &&
             (parts.size == 2 || requestedBytes != null && requestedBytes in 1024..entry.pageBytes)
         ) {
-            val issued = entry.issuedCursors.firstOrNull { it.split(':').getOrNull(1)?.toIntOrNull() == offset }
+            // A malformed page size must never arbitrarily select between multiple
+            // issued alternatives. Prefer the unique same-offset candidate, or
+            // the smallest already-issued window for a missing/altered size.
+            val issued = entry.issuedCursors.filter { it.split(':').getOrNull(1)?.toIntOrNull() == offset }
+                .minByOrNull { it.split(':').getOrNull(2)?.toIntOrNull() ?: entry.pageBytes }
             if (issued != null) {
                 return AgentToolResult(
                     callId,
@@ -228,7 +234,12 @@ internal class GitHubResultViews(
                     true,
                     errorCode = "SAVED_VIEW_CURSOR_ALTERED",
                     dispatched = false,
-                    executionReceipt = savedViewDiagnostics(scope, cursor, entry.operation, false, false, entry.sourceSha256)
+                    executionReceipt = JsonObject(
+                        savedViewDiagnostics(scope, cursor, entry.operation, false, false, entry.sourceSha256) + buildJsonObject {
+                            put("reason_code", "SAVED_VIEW_CURSOR_ALTERED")
+                            put("saved_view_correction_cursor_hash", GitHubRepositoryStateStore.digest("github.saved-view.cursor.v1\u0000$issued"))
+                        }
+                    )
                 )
             }
         }
@@ -288,13 +299,19 @@ internal class GitHubResultViews(
                 true,
                 errorCode = "SAVED_VIEW_UNAVAILABLE",
                 dispatched = false,
-                executionReceipt = savedViewDiagnostics(
-                    scope,
-                    cursor,
-                    known?.operation ?: scopedEntry?.operation,
-                    if (known != null) true else scopedEntry?.let { cursor in it.issuedCursors },
-                    if (known != null) known.reason == "EXPIRED" else scopedEntry?.let { false },
-                    known?.sourceSha256 ?: scopedEntry?.sourceSha256
+                executionReceipt = JsonObject(
+                    savedViewDiagnostics(
+                        scope,
+                        cursor,
+                        known?.operation ?: scopedEntry?.operation,
+                        if (known != null) true else scopedEntry?.let { cursor in it.issuedCursors },
+                        if (known != null) known.reason == "EXPIRED" else scopedEntry?.let { false },
+                        known?.sourceSha256 ?: scopedEntry?.sourceSha256
+                    ) + buildJsonObject {
+                        // Keep the native-issued recipe with its exact cursor,
+                        // source and scope proof when the body is compacted.
+                        known?.recovery?.let { put("source_recovery_call", it) }
+                    }
                 )
             )
         }
@@ -393,7 +410,12 @@ internal class GitHubResultViews(
                 errorCode = "SAVED_VIEW_PAGE_CAPACITY",
                 sharedResult = true,
                 dispatched = false,
-                executionReceipt = savedViewDiagnostics(scope, cursor, entry.operation, true, false, entry.sourceSha256)
+                executionReceipt = JsonObject(
+                    savedViewDiagnostics(scope, cursor, entry.operation, true, false, entry.sourceSha256) + buildJsonObject {
+                        page["recovery_call"]?.let { put("saved_view_recovery_call", it) }
+                        page["recovery_options"]?.let { put("saved_view_recovery_options", it) }
+                    }
+                )
             )
         }
         return AgentToolResult(
@@ -406,6 +428,16 @@ internal class GitHubResultViews(
             executionReceipt = JsonObject(
                 sourceIdentity(entry) + savedViewDiagnostics(scope, cursor, entry.operation, true, false, entry.sourceSha256) + buildJsonObject {
                     put("saved_view_body_bytes", page.toString().encodeToByteArray().size)
+                    // Bind the native page separately from later replay/control annotations.
+                    put("saved_view_body_sha256", GitHubRepositoryStateStore.digest(page.toString()))
+                    // Preserve the native interval and issued smaller recipes across
+                    // replay compaction. Child deliveries can cover this source range
+                    // without pretending this original body was sent to a provider.
+                    dev.chungjungsoo.gptmobile.data.agent.GitHubSavedPageRange.fromPage(page)?.let { put("saved_view_page_range", it.receipt()) }
+                    page["recovery_call"]?.let { put("saved_view_recovery_call", it) }
+                    page["recovery_options"]?.let { put("saved_view_recovery_options", it) }
+                    page["continuation_call"]?.let { put("saved_view_continuation_call", it) }
+                    page["continuation_options"]?.let { put("saved_view_continuation_options", it) }
                     if (entry.originalError) entry.originalErrorCode?.let { put("saved_view_original_error_code", it) }
                     if (context.isNotEmpty()) put("saved_view_selectors_hash", selectorsHash(cursor, context))
                 }
@@ -414,9 +446,36 @@ internal class GitHubResultViews(
     }
 
     /** A fragment links to its original observation; opening it cannot refresh that observation. */
-    private fun sourceIdentity(entry: Entry): JsonObject = buildJsonObject {
+    private fun sourceIdentity(entry: Entry, initialPage: JsonObject? = null): JsonObject = buildJsonObject {
         entry.sourceSha256?.let { put("saved_view_source_sha256", it) }
         entry.sourceCallId?.let { put("saved_view_source_call_id", it) }
+        // A first source response has no view_cursor invocation yet. Retain its
+        // exact native identity so replay can prefer its bounded body to old
+        // history without treating allocation as proof of model delivery.
+        if (entry.operation == "github_read" &&
+            !entry.originalError &&
+            initialPage != null &&
+            !entry.sourceCallId.isNullOrBlank() &&
+            entry.sourceSha256 != null &&
+            (initialPage["source_page"] == JsonPrimitive(true) || initialPage["data"]?.let(GitHubSourcePages::supports) == true)
+        ) {
+            val serialized = initialPage.toString()
+            val bytes = serialized.encodeToByteArray().size
+            if (bytes in 1..8192) {
+                put(
+                    "initial_source_page",
+                    buildJsonObject {
+                        put("schema", "github.initial-source-page.v1")
+                        put("call_id", entry.sourceCallId)
+                        put("tool", entry.modelName)
+                        put("scope_sha256", GitHubRepositoryStateStore.digest("github.saved-view.scope.v1\u0000${entry.scope}"))
+                        put("source_sha256", entry.sourceSha256)
+                        put("body_sha256", GitHubRepositoryStateStore.digest(serialized))
+                        put("body_bytes", bytes)
+                    }
+                )
+            }
+        }
     }
 
     /** Durable bodies and issued handles are stored separately to avoid rewriting source on every page. */
@@ -545,7 +604,9 @@ internal class GitHubResultViews(
                 put("schema", SCHEMA)
                 put("operation", entry.operation)
                 put("page_capacity_exceeded", true)
+                put("requested_page_bytes", pageBytes)
                 put("recovery_call", savedCall(modelName, "$id:$offset:${entry.pageBytes}"))
+                put("recovery_options", largerSavedOptions(modelName, id, offset, pageBytes, entry.pageBytes))
                 put("original_call", savedCall(modelName, "$id:0:${entry.pageBytes}"))
             }
         }
@@ -563,6 +624,7 @@ internal class GitHubResultViews(
         val records = mutableListOf<JsonObject>()
         var next = offset
         var compact = false
+        var smallContinuationOptions = pageBytes < 2048
         fun envelope(): JsonObject = buildJsonObject {
             val complete = next == entry.fragmentCount
             put("schema", SCHEMA)
@@ -594,8 +656,8 @@ internal class GitHubResultViews(
             )
             entry.sourceSha256?.let { put("source_sha256", it) }
             put("recovery_call", savedCall(modelName, "$id:$offset:${recoveryPageBytes(pageBytes)}"))
-            // Small-context pages keep their historical envelope. Larger pages
-            // issue exact alternatives so the runner can honor a later budget.
+            // Recovery stays bounded by the current page; continuation options
+            // allow a later round to grow only through handles actually issued here.
             if (!compact && pageBytes >= 2048) put("recovery_options", savedOptions(modelName, id, offset, entry.pageBytes, MIN_RECOVERY_PAGE_BYTES))
             entry.sourceRecovery?.takeIf { !compact && it.toString().toByteArray().size <= pageBytes / 4 }?.let { put("source_recovery_call", it) }
             if (!complete) {
@@ -603,7 +665,9 @@ internal class GitHubResultViews(
                     "continuation_call",
                     savedCall(modelName, "$id:$next:$pageBytes")
                 )
-                if (!compact && pageBytes >= 2048) put("continuation_options", savedOptions(modelName, id, next, entry.pageBytes, pageBytes))
+                if ((!compact && pageBytes >= 2048) || smallContinuationOptions) {
+                    put("continuation_options", savedOptions(modelName, id, next, entry.pageBytes, pageBytes))
+                }
             } else if (entry.continuations.isNotEmpty()) {
                 put("remote_continuations", JsonArray(entry.continuations))
                 if (entry.continuations.size == 1) put("continuation_call", entry.continuations.single().getValue("call"))
@@ -616,10 +680,15 @@ internal class GitHubResultViews(
             if (combined == null) records += fragment else records[records.lastIndex] = combined
             next++
             if (envelope().toString().toByteArray().size > pageBytes) {
-                // Retry a blocked first record without optional metadata and alternate handles.
+                // Retry a blocked first record without optional metadata. Small-page
+                // continuation handles survive only when the measured envelope fits.
                 // The primary cursor and any final remote continuations stay exact.
                 if (next == offset + 1 && !compact) {
                     compact = true
+                    if (envelope().toString().toByteArray().size <= pageBytes) continue
+                }
+                if (next == offset + 1 && smallContinuationOptions) {
+                    smallContinuationOptions = false
                     if (envelope().toString().toByteArray().size <= pageBytes) continue
                 }
                 if (combined == null) records.removeAt(records.lastIndex) else records[records.lastIndex] = requireNotNull(previous)
@@ -635,13 +704,19 @@ internal class GitHubResultViews(
                 put("page_capacity_exceeded", true)
                 put("requested_page_bytes", pageBytes)
                 put("fragment_offset", offset)
-                if (pageBytes < entry.pageBytes) put("recovery_call", savedCall(modelName, "$id:$offset:${entry.pageBytes}"))
+                if (pageBytes < entry.pageBytes) {
+                    put("recovery_call", savedCall(modelName, "$id:$offset:${entry.pageBytes}"))
+                    put("recovery_options", largerSavedOptions(modelName, id, offset, pageBytes, entry.pageBytes))
+                }
                 entry.sourceRecovery?.takeIf { it.toString().toByteArray().size <= pageBytes / 4 }?.let { put("source_recovery_call", it) }
                 put("message", "This saved record exceeds the admitted page allowance. Increase the result/context allowance or narrow the immutable read; no cursor advanced and no upstream action was repeated.")
             }
         }
         return envelope()
     }
+
+    private fun largerSavedOptions(modelName: String, id: String, offset: Int, requested: Int, maximum: Int): JsonArray =
+        JsonArray(listOf(2048, 4096, 8192).filter { it > requested && it < maximum }.map { bytes -> savedCall(modelName, "$id:$offset:$bytes") })
 
     private fun retainContinuations(value: JsonElement, pointer: String, operation: String, modelName: String, request: JsonObject, target: MutableList<JsonObject>): JsonElement = when (value) {
         is JsonObject -> JsonObject(
@@ -846,7 +921,7 @@ internal class GitHubResultViews(
             content = ToolResultContent.Json(first),
             retainedContent = upstream.retainedContent ?: upstream.content,
             executionReceipt = JsonObject(
-                upstream.executionReceipt.orEmpty() + sourceIdentity(entry) + buildJsonObject {
+                upstream.executionReceipt.orEmpty() + sourceIdentity(entry, first) + buildJsonObject {
                     put("retained_original_complete", true)
                     put("retained_remote_continuations", JsonArray(continuations))
                     put("saved_result_encoding", "GZIP_JSON_UTF8")

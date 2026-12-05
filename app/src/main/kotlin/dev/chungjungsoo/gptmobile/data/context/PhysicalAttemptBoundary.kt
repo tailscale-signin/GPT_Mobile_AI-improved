@@ -8,6 +8,12 @@ import kotlinx.coroutines.ensureActive
 
 /** Inherited by adapters. Planning, queueing and serialization never consume an inference attempt. */
 internal class PhysicalAttemptBoundary(private val authorize: suspend (String) -> Unit) : AbstractCoroutineContextElement(Key) {
+    /** Nested finite work may narrow an inherited dispatch guard, never replace its authority. */
+    fun restrict(additionalAuthorization: suspend (String) -> Unit) = PhysicalAttemptBoundary { attemptId ->
+        additionalAuthorization(attemptId)
+        authorize(attemptId)
+    }
+
     companion object Key : CoroutineContext.Key<PhysicalAttemptBoundary> {
         suspend fun dispatch(receipt: RequestAdmissionReceipt? = null): String {
             val context = currentCoroutineContext()

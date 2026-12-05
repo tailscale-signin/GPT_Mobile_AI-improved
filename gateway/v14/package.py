@@ -16,6 +16,12 @@ REQUIRED.update({'v14/conversation_metadata.py', 'benchmarks/__init__.py', 'benc
 REQUIRED.update({'benchmarks/github_intelligence.py', 'benchmarks/github_intelligence_targets.py', 'benchmarks/product_cli.py',
                  'benchmarks/product_trials.py', 'benchmarks/preview_study.py', 'benchmarks/target_review.py', 'grade_external_reference.py'})
 REQUIRED.update({'benchmarks/context_experiment.py', 'benchmarks/context_fixture.py', 'benchmarks/context_semantic.py'})
+REQUIRED.update({'benchmarks/campaign.py', 'benchmarks/campaign_gateway.py', 'benchmarks/campaign_synthetic.py',
+                 'benchmarks/campaign_assets/config/lab.example.json', 'benchmarks/campaign_assets/config/quick.json',
+                 'benchmarks/campaign_assets/config/comprehensive.json', 'benchmarks/campaign_assets/scripts/Invoke-NativeCampaign.ps1',
+                 'benchmarks/campaign_assets/scenarios/github-intelligence-catalog.json', 'benchmarks/NATIVE_CAMPAIGNS.md',
+                 'desktop/benchmark_campaigns.py', 'desktop/native/MainWindow.NativeProducts.cs',
+                 'desktop/native/Core/NativeProductCampaignPresentation.cs'})
 REQUIRED.update({'v14/model_preparation.py', 'v14/model_preparation_routes.py', 'v14/inference_capabilities.py'})
 REQUIRED.update({'v14/voice.py', 'v14/voice_process.py', 'voice_worker.py', 'prepare_voice_pack.py', 'setup_voice_cuda.py', 'requirements-voice.txt'})
 
@@ -23,9 +29,84 @@ REQUIRED.update({'desktop/repository_validation.py', 'desktop/repository_validat
 REQUIRED.update({'desktop/workspace_client.py', 'desktop/native/MainWindow.AgentWorkspace.cs',
                  'v14/workspace_board.py', 'v14/workspace_commands.py', 'v14/workspace_discovery.py',
                  'v14/workspace_checkpoint.py', 'v14/workspace_intelligence.py', 'v14/workspace_context_pack.py',
+                 'v14/workspace_evidence.py', 'v14/workspace_progress.py',
                  'v14/workspace_next_edit.py', 'v14/workspace_task_plan.py', 'v14/workspace_tool_integrations.py',
                  'v14/agent_config.py', 'v14/agent_runs.py', 'v14/agent_cloud.py', 'v14/agent_http_worker.py', 'v14/agent_local.py',
                  'v14/agent_process.py', 'v14/agent_candidates.py', 'v14/agent_sdk_driver.py', 'v14/agent_cline_driver.mjs'})
+
+# Unconditional first-party imports from gateway_v14.py and its mandatory
+# installers must be authenticated before composition. Optional or lazy platform
+# integrations keep their existing feature-specific requirements.
+REQUIRED.update({
+    'benchmark_selected_model.py',
+    'benchmarks/verified_python.py',
+    'desktop/__init__.py',
+    'desktop/benchmark.py',
+    'desktop/configuration.py',
+    'desktop/development_profiles.py',
+    'desktop/phone_policies.py',
+    'desktop/validation_policy.py',
+    'gateway_stream_observation.py',
+    'v14/activity.py',
+    'v14/backend_observation.py',
+    'v14/capability_inventory.py',
+    'v14/code_graph/__init__.py',
+    'v14/code_graph/engine.py',
+    'v14/code_graph/extract.py',
+    'v14/code_graph/fragments.py',
+    'v14/code_graph/index_errors.py',
+    'v14/code_graph/index_priority.py',
+    'v14/code_graph/jvm_impact.py',
+    'v14/code_graph/jvm_index_limits.py',
+    'v14/code_graph/paging.py',
+    'v14/code_graph/public_github.py',
+    'v14/code_graph/service.py',
+    'v14/code_graph/tools.py',
+    'v14/control_settings.py',
+    'v14/conversation_policy.py',
+    'v14/conversations.py',
+    'v14/copilot_tasks.py',
+    'v14/deadlines.py',
+    'v14/debug_projection.py',
+    'v14/diagnostic_events.py',
+    'v14/diagnostic_schema.py',
+    'v14/diagnostic_support.py',
+    'v14/engineering_artifacts.py',
+    'v14/engineering_defaults.py',
+    'v14/engineering_operations.py',
+    'v14/engineering_preflight.py',
+    'v14/engineering_recovery.py',
+    'v14/engineering_rejection.py',
+    'v14/engineering_scope.py',
+    'v14/engineering_validation.py',
+    'v14/engineering_workspace.py',
+    'v14/errors.py',
+    'v14/events.py',
+    'v14/execution_binding.py',
+    'v14/execution_budget_receipt.py',
+    'v14/graph_context.py',
+    'v14/inference_budget.py',
+    'v14/inference_execution.py',
+    'v14/inference_resources.py',
+    'v14/inference_scheduler.py',
+    'v14/job_catalog.py',
+    'v14/mcp_protocol.py',
+    'v14/operator_schedule.py',
+    'v14/prefix_cache.py',
+    'v14/private_inference.py',
+    'v14/profile_metadata.py',
+    'v14/readiness.py',
+    'v14/retained_work_control.py',
+    'v14/scheduled_publications.py',
+    'v14/scheduled_validation.py',
+    'v14/state_lock.py',
+    'v14/text_delivery.py',
+    'v14/usage.py',
+    'v14/workspace_environment.py',
+})
+
+
+REQUIRED.update({'v14/execution_lanes.py', 'v14/inference_resources.py', 'v14/engineering_archive_stream.py', 'v14/engineering_cold_history.py'})
 
 
 def validate_package(root):

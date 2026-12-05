@@ -1,5 +1,6 @@
 package dev.chungjungsoo.gptmobile.data.agent
 
+import dev.chungjungsoo.gptmobile.data.agent.tool.GitHubOperationTool
 import dev.chungjungsoo.gptmobile.data.agent.tool.ResolvedAgentTool
 import dev.chungjungsoo.gptmobile.data.github.GitHubChatProfileOverride
 import dev.chungjungsoo.gptmobile.data.github.GitHubCiObservationReport
@@ -8,7 +9,12 @@ import dev.chungjungsoo.gptmobile.data.github.GitHubLookupRoute
 import dev.chungjungsoo.gptmobile.data.github.GitHubMcpRepositoryRead
 import dev.chungjungsoo.gptmobile.data.github.GitHubPlanningContext
 import dev.chungjungsoo.gptmobile.data.github.GitHubRepositoryContext
+import dev.chungjungsoo.gptmobile.data.github.GitHubRequestCompletion
+import dev.chungjungsoo.gptmobile.data.github.GitHubReviewComparison
+import dev.chungjungsoo.gptmobile.data.github.GitHubTaskContinuity
+import dev.chungjungsoo.gptmobile.data.github.githubOperationFamily
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 
 /** One request's target for planning, schema selection and evidence. Execution checks live grants separately. */
 internal data class GitHubTaskScope(
@@ -28,8 +34,107 @@ internal data class GitHubTaskScope(
     fun officialReadTarget(tool: ResolvedAgentTool): GitHubRepositoryContext? =
         officialRead?.takeIf { tool.connectionUid == officialConnectionUid && it.matchesTool(tool) }?.repository
 
+    /** Derive the same task target after restart from its retained, authorized observations. */
+    fun sourceBinding(request: String, receipts: Map<String, JsonObject>, authorizedTools: List<AgentToolDefinition>): JsonObject? {
+        if (!GitHubReviewComparison.latestPullRequested(request) || repository == null || connectionUid == null) return null
+        return GitHubReviewComparison.taskSourceBinding(request, receipts, authorizedTools, repository.fullName)
+            ?.takeIf { it["tool_connection"] == JsonPrimitive(connectionUid) }
+    }
+
+    /**
+     * Supply omitted source selectors only within this task. Explicit conflicting
+     * selectors fail before dispatch; the saved workspace and mutation approvals
+     * remain owned by their existing boundaries.
+     */
+    fun sourceArguments(
+        request: String,
+        tool: AgentToolDefinition,
+        arguments: JsonObject,
+        receipts: Map<String, JsonObject>,
+        authorizedTools: List<AgentToolDefinition>
+    ): JsonObject {
+        if (!GitHubReviewComparison.latestPullRequested(request) || "view_cursor" in arguments) return arguments
+        val family = tool.name.githubOperationFamily()
+        val native = if (family == "github") arguments else GitHubOperationTool.nativeArguments(tool.name, arguments) ?: return arguments
+        val nativeAction = (native["action"] as? JsonPrimitive)?.content.orEmpty()
+        val source = nativeAction in setOf("read_ranges", "read_code", "browse_files", "search_repository", "search_code", "repo_map", "repo_docs", "find_symbol", "find_references", "find_tests", "related_files", "task_context", "workflow_catalog", "plan_change", "changed_since", "compare_refs")
+        val stage = nativeAction == "stage_patch" && "restore_stage_id" !in arguments
+        val change = nativeAction in setOf("commit_files", "commit_staged_patch", "create_branch")
+        val status = nativeAction in setOf("repo_status", "get_branch_head", "branch_context")
+        if (!source && !stage && !change && !status) return arguments
+        val selectedRepository = repository ?: throw GitHubTaskSourceRejected("GITHUB_REPOSITORY_TARGET_REQUIRED", "Select the original repository before resolving its PR source.")
+        for ((key, expected) in listOf("owner" to selectedRepository.owner, "repo" to selectedRepository.repo)) {
+            arguments[key]?.let { value ->
+                if (value !is JsonPrimitive || !value.isString || !value.content.equals(expected, true)) {
+                    throw GitHubTaskSourceRejected("GITHUB_REPOSITORY_TARGET_MISMATCH", "The explicit repository is outside this task's PR source binding. Authorized foreign reads retain their own source selectors.")
+                }
+            }
+        }
+        if ((stage || change) && !GitHubRequestCompletion.requestsExecution(request)) {
+            throw GitHubTaskSourceRejected("PERMISSION_DENIED", "The accepted latest-PR review does not authorize an implementation operation.")
+        }
+        val binding = sourceBinding(request, receipts, authorizedTools)
+        if (binding == null) {
+            if (status) return arguments // Access and revision prerequisites remain available.
+            throw GitHubTaskSourceRejected("GITHUB_TASK_SOURCE_REQUIRED", "Resolve the accepted latest PR and its exact head before dependent source reads or implementation. Retain the original repository, connection and request.")
+        }
+        fun text(key: String) = (binding[key] as? JsonPrimitive)?.content.orEmpty()
+        if (tool.name.substringAfter("__", "") != text("tool_connection")) {
+            throw GitHubTaskSourceRejected("GITHUB_REPOSITORY_TARGET_MISMATCH", "The selected PR source belongs to the task's original GitHub connection.")
+        }
+        val head = text("head_sha")
+        val base = text("base_sha")
+        val branch = text("branch")
+        if ((change || stage && arguments["commit_immediately"] == JsonPrimitive(true)) && branch.isBlank()) {
+            throw GitHubTaskSourceRejected("GITHUB_TASK_SOURCE_REQUIRED", "Read the selected PR's branch identity before implementation; a pinned SHA alone does not select a writable branch.")
+        }
+        val bounded = arguments.toMutableMap()
+        fun select(key: String, value: String, accepted: Set<String> = setOf(value)) {
+            val explicit = arguments[key]
+            if (explicit != null && (explicit !is JsonPrimitive || !explicit.isString || explicit.content !in accepted)) {
+                throw GitHubTaskSourceRejected("GITHUB_TASK_SOURCE_MISMATCH", "The explicit $key conflicts with the accepted PR source. Use its observed branch/head or the pinned comparison base; no selector was replaced.")
+            }
+            if (explicit == null) bounded[key] = JsonPrimitive(value)
+        }
+        if (nativeAction == "compare_refs") {
+            select("head", head)
+            select("base", base)
+        } else if (source || stage) {
+            val revisions = arguments.filterKeys { it in setOf("commit_sha", "ref", "branch") }.values.map { value ->
+                if (value !is JsonPrimitive || !value.isString) throw GitHubTaskSourceRejected("GITHUB_TASK_SOURCE_MISMATCH", "Every explicit source selector must identify the accepted PR revision.")
+                when (value.content) {
+                    head, branch.takeIf(String::isNotBlank) -> head
+                    base -> if (source && nativeAction != "changed_since") base else throw GitHubTaskSourceRejected("GITHUB_TASK_SOURCE_MISMATCH", "Implementation and comparison-head reads require the accepted PR head.")
+                    else -> throw GitHubTaskSourceRejected("GITHUB_TASK_SOURCE_MISMATCH", "An explicit source selector is outside the accepted PR comparison; no selector was replaced.")
+                }
+            }.distinct()
+            if (revisions.size > 1) throw GitHubTaskSourceRejected("GITHUB_TASK_SOURCE_MISMATCH", "The explicit source selectors identify conflicting revisions; commit_sha precedence cannot replace the requested base.")
+            select("commit_sha", revisions.singleOrNull() ?: head)
+            if (nativeAction == "changed_since") select(if (family == "github") "base" else "base_sha", base)
+            if (stage && "expected_head_sha" in arguments) select("expected_head_sha", head)
+        }
+        if (change || stage && arguments["commit_immediately"] == JsonPrimitive(true)) {
+            if (nativeAction == "create_branch") {
+                select(if (family == "github") "base" else "from_branch", branch, setOf(branch, head))
+            } else {
+                select("branch", branch)
+            }
+            select("expected_head_sha", head)
+        }
+        if (status && arguments.keys.none { it in setOf("ref", "branch", "commit_sha") }) {
+            if (branch.isBlank() && nativeAction in setOf("get_branch_head", "branch_context")) throw GitHubTaskSourceRejected("GITHUB_TASK_SOURCE_REQUIRED", "Read the selected PR's branch identity before a branch-specific observation.")
+            bounded[if (nativeAction in setOf("get_branch_head", "branch_context")) "branch" else "ref"] = JsonPrimitive(branch.ifBlank { head })
+        }
+        val result = JsonObject(bounded)
+        if (ToolArgumentValidator.errors(result, tool.inputSchema).isNotEmpty()) {
+            throw GitHubTaskSourceRejected("GITHUB_TASK_SOURCE_SCHEMA_REQUIRED", "The current tool schema cannot express the accepted PR source selector. Restore its authorized action schema before dispatch.")
+        }
+        return result
+    }
+
     companion object {
         fun fromTools(request: String, workspace: GitHubConversationContext?, tools: List<ResolvedAgentTool>): GitHubTaskScope {
+            if (GitHubTaskContinuity.offlineEvidence(request)) return GitHubTaskScope(false, null, null, null, 0)
             val native = tools.filter { it.nativeGitHub }
             val scope = select(request, workspace, native.mapNotNull { it.gitHubPlanningContext }, native.isNotEmpty())
             if (scope.targetCount != 0) return scope
@@ -41,19 +146,27 @@ internal data class GitHubTaskScope(
         }
 
         fun select(request: String, workspace: GitHubConversationContext?, contexts: List<GitHubPlanningContext>, hasNativeTools: Boolean): GitHubTaskScope {
+            if (GitHubTaskContinuity.offlineEvidence(request)) return GitHubTaskScope(false, null, null, null, 0)
             val targets = contexts.filter { it.repository != null && it.connectionUid.isNotBlank() }.distinctBy { it.connectionUid to it.repository }
             val count = if (workspace != null) 1 else targets.size
             val boundedRead = hasNativeTools && count > 0 && (GitHubLookupRoute.from(request) != null || GitHubCiObservationReport.matches(request))
             val required = boundedRead || requiresNativeGitHubAcceptance(request, hasNativeTools)
+            val relevantWorkspace = workspace?.takeIf { IntelligenceIntent.from(request, selectedRepository = true).repository }
             val inferred = targets.singleOrNull()?.takeIf { required && hasNativeTools }
-            val head = workspace?.commitSha ?: inferred?.let { target ->
-                contexts.filter { it.connectionUid == target.connectionUid && it.repository == target.repository }
-                    .mapNotNull { it.observedCommitSha }.distinct().singleOrNull()
+            val head = if (GitHubReviewComparison.latestPullRequested(request)) {
+                null
+            } else {
+                relevantWorkspace?.commitSha ?: inferred?.let { target ->
+                    contexts.filter { it.connectionUid == target.connectionUid && it.repository == target.repository }
+                        .mapNotNull { it.observedCommitSha }.distinct().singleOrNull()
+                }
             }
-            return GitHubTaskScope(required, workspace?.repository ?: inferred?.repository, workspace?.connectionUid ?: inferred?.connectionUid, head, count)
+            return GitHubTaskScope(required, relevantWorkspace?.repository ?: inferred?.repository, relevantWorkspace?.connectionUid ?: inferred?.connectionUid, head, count)
         }
     }
 }
+
+internal class GitHubTaskSourceRejected(val errorCode: String, message: String) : IllegalArgumentException(message)
 
 internal fun GitHubMcpRepositoryRead.matchesTool(tool: ResolvedAgentTool): Boolean {
     val definition = tool.tool.definition
@@ -67,7 +180,11 @@ internal fun GitHubMcpRepositoryRead.matchesTool(tool: ResolvedAgentTool): Boole
 
 /** Availability alone cannot turn unrelated work or account discovery into a repository task. */
 internal fun requiresNativeGitHubAcceptance(request: String, hasNativeTools: Boolean): Boolean {
-    if (CurrentRequestContract.from(request).conversational || dev.chungjungsoo.gptmobile.data.github.GitHubCapabilityRequest.from(request) != null) return false
+    if (GitHubTaskContinuity.offlineEvidence(request)) return false
+    if (dev.chungjungsoo.gptmobile.data.github.GitHubCapabilityRequest.from(request) != null) return false
+    if (IntelligenceIntent.externalServiceOnly(request) || IntelligenceIntent.accountRepositoryDiscovery(request)) return false
+    if (dev.chungjungsoo.gptmobile.data.github.GitHubReviewComparison.matches(request)) return true
+    if (CurrentRequestContract.from(request).conversational) return false
     val explicitGitHub = Regex("(?i)(?<![A-Za-z0-9])github(?:_[A-Za-z0-9_]+)?(?![A-Za-z0-9])").containsMatchIn(request)
     if (!hasNativeTools && !explicitGitHub) return false
     if (dev.chungjungsoo.gptmobile.data.github.GitHubRepositoryLifecycle.intent(request) != null) return true
@@ -75,8 +192,7 @@ internal fun requiresNativeGitHubAcceptance(request: String, hasNativeTools: Boo
     val repositoryScope = explicitGitHub || repositoryEntity
     val repositoryRead = repositoryEntity &&
         Regex("(?i)^(?:please\\s+)?(?:read|inspect|review|audit|show|list|fetch|open|check|verify|summari[sz]e|compare)\\b").containsMatchIn(request.trim()) &&
-        !Regex("(?i)^(?:please\\s+)?(?:show(?: me)?|review|compare)\\s+(?:how|why|what)\\b").containsMatchIn(request.trim()) &&
-        !Regex("(?i)\\b(?:my|accessible|available)\\s+(?:github\\s+)?(?:repos|repositories)\\b|\\brepositories\\s+(?:I|we)\\s+(?:can|have)\\b").containsMatchIn(request)
+        !Regex("(?i)^(?:please\\s+)?(?:show(?: me)?|review|compare)\\s+(?:how|why|what)\\b").containsMatchIn(request.trim())
     return repositoryScope &&
         (
             dev.chungjungsoo.gptmobile.data.github.GitHubTestChecklist.integration(request) ||

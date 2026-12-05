@@ -22,6 +22,56 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class GitHubRequirementToolFocusTest {
+    @Test fun selectedActionCarriesItsAcceptedProofObligationWhilePrerequisitesStillGateWrites() {
+        val catalog = ProgressiveToolCatalog(definitions("github_ci", "github_pr"), "Verify CI before merge", githubMode = true)
+        val checks = JsonObject(row("github_ci:runs") + ("criterion_contract" to buildJsonObject { put("evidence_producer", "VALIDATION_JOBS") }))
+        val merge = JsonObject(row("github_pr:merge") + ("pending_dependencies" to JsonArray(listOf(JsonPrimitive("github_ci:runs")))))
+        val decision = catalog.nextAction(checkpoint(checks, merge))
+        assertEquals("github_ci:runs", decision.focus?.criterion)
+        val packet = decision.snapshot(GitHubNextActionMode.ACTIVE, null)["proof_obligation"] as JsonObject
+        assertEquals(JsonPrimitive("EXECUTED_VALIDATION_AT_REVISION"), packet["verification_predicate"])
+        assertEquals(JsonPrimitive(false), packet["completion_authority"])
+        assertEquals(1, decision.deferredCount)
+    }
+
+    @Test fun missingResourcePrerequisitesChooseTheirReadBeforeTheBlockedOperation() {
+        val catalog = ProgressiveToolCatalog(definitions("github_ci", "github_issue", "github_pr"), "Verify integration", githubMode = true)
+        fun blocked(id: String, code: String) = JsonObject(row(id, state = "BLOCKED") + ("blocker_code" to JsonPrimitive(code)))
+        val plan = catalog.nextAction(checkpoint(blocked("github_ci:logs", "WORKFLOW_RUN_OR_JOB_REQUIRED")))
+        assertEquals(GitHubNextActionPolicy.Action.ACQUIRE, plan.action)
+        assertEquals(mapOf("github_ci" to "runs"), plan.focus?.actions)
+        assertEquals("PREREQUISITE", plan.focus?.stage)
+        val gated = JsonObject(row("github_issue:update") + ("readiness" to buildJsonObject { put("authorization", "REVALIDATION_REQUIRED") }))
+        val independent = catalog.nextAction(checkpoint(gated, blocked("github_ci:logs", "OPERATION_FAILED"), row("github_pr:list")))
+        assertEquals("github_pr:list", independent.focus?.criterion)
+        assertEquals(2, independent.deferredCount)
+        val waiting = catalog.nextAction(checkpoint(gated, blocked("github_ci:logs", "OPERATION_FAILED")))
+        assertEquals(GitHubNextActionPolicy.Action.WAIT, waiting.action)
+        assertNull(waiting.focus)
+    }
+
+    @Test fun recoveryContractSurvivesAnUnrelatedFocusAndCannotAddAnUnauthorizedTool() {
+        val definitions = definitions("github_ci", "github_issue", "github_context")
+        val catalog = ProgressiveToolCatalog(definitions, "Review the repository", githubMode = true, contextCeilingTokens = 5632)
+        val ci = definitions.single { it.name == "github_ci__native" }
+        val exact = requireNotNull(catalog.admitRecoveryAction(ci, "jobs"))
+        catalog.focusRequirement(checkpoint(row("github_issue:list")))
+        val selected = catalog.selected(definitions + catalog.definition)
+        assertEquals(exact, selected.first())
+        assertEquals(ci.name, catalog.focusedOperation(selected))
+        assertNull(catalog.admitRecoveryAction(GitHubOperationTool.definition("github_pr", "github_pr__foreign"), "list"))
+        assertNull(catalog.admitRecoveryAction(ci, "cancel"))
+        assertTrue(catalog.selected(listOf(catalog.definition)).none { it.name == ci.name })
+    }
+
+    @Test fun tightCiDiagnosisStartsWithItsRequiredReadContracts() {
+        val definitions = definitions("github_context", "github_ci", "github_pr", "github_issue")
+        val catalog = ProgressiveToolCatalog(definitions, "Diagnose CI failures", githubMode = true, contextCeilingTokens = 5632)
+        val selected = catalog.selected(definitions + catalog.definition)
+        assertEquals(GitHubActionSchema.project(definitions[0], "status"), selected.single { it.name == definitions[0].name })
+        assertEquals(GitHubActionSchema.project(definitions[1], "runs"), selected.single { it.name == definitions[1].name })
+    }
+
     @Test fun nextFocusSkipsPassedOptionalAndUnauthorizedCriteria() {
         val checkpoint = checkpoint(
             row("github_issue:context", state = "PASS"),
@@ -75,6 +125,34 @@ class GitHubRequirementToolFocusTest {
         assertTrue(catalog.selected(listOf(catalog.definition)).all { it.name == ProgressiveToolCatalog.NAME })
     }
 
+    @Test fun implementationPhaseRetainsFocusWithoutAnExactActionProjection() {
+        val definitions = definitions("github_read", "github_stage_patch", "github_commit", "github_ci")
+        val catalog = ProgressiveToolCatalog(definitions, "Fix all open issues", githubMode = true)
+        val stage = definitions.single { it.name == "github_stage_patch__native" }
+        catalog.focusRequirement(checkpoint(issuePhase(1, "CHANGE")))
+        val selected = catalog.selected(definitions + catalog.definition)
+        assertEquals(stage.name, catalog.focusedOperation(selected))
+        assertNull(catalog.focusedOperation(listOf(catalog.definition)))
+        catalog.focusRequirement(JsonObject(checkpoint(issuePhase(1, "CHANGE")) + ("completion_verified" to JsonPrimitive(true))))
+        assertNull(catalog.focusedOperation(catalog.selected(definitions + catalog.definition)))
+    }
+
+    @Test fun schedulerFavorsTheRootOfALongerUnresolvedDependencyChain() {
+        val catalog = ProgressiveToolCatalog(definitions("github_ci", "github_issue", "github_pr"), "Inspect the repository", githubMode = true)
+        fun depends(id: String, dependency: String) = JsonObject(row(id) + ("pending_dependencies" to JsonArray(listOf(JsonPrimitive(dependency)))))
+        val plan = catalog.nextAction(
+            checkpoint(
+                row("github_ci:jobs"),
+                row("github_issue:list"),
+                depends("github_ci:logs", "github_ci:jobs"),
+                depends("github_issue:context", "github_issue:list"),
+                depends("github_pr:context", "github_issue:context")
+            )
+        )
+        assertEquals("github_issue:list", plan.focus?.criterion)
+        assertEquals(1, plan.dependentCount)
+    }
+
     @Test fun focusedActionPrefetchesOnlyItsAuthorizedEvidenceSource() {
         val definitions = definitions("github_commit", "github_stage_patch", "github_issue")
         val catalog = ProgressiveToolCatalog(definitions, "Inspect the repository", githubMode = true)
@@ -82,6 +160,42 @@ class GitHubRequirementToolFocusTest {
         val selected = catalog.selected(definitions + catalog.definition)
         assertTrue(selected.any { it.name == "github_stage_patch__native" })
         assertTrue(catalog.selected(definitions.filter { it.name != "github_stage_patch__native" } + catalog.definition).none { it.name == "github_stage_patch__native" })
+    }
+
+    @Test fun waitingOrVerificationRetiresTheOldCriterionProjectionAndCanResumeIt() {
+        val definitions = definitions("github_ci", "github_issue")
+        val catalog = ProgressiveToolCatalog(definitions, "Inspect the repository", githubMode = true)
+        val active = checkpoint(row("github_ci:jobs"))
+        val original = definitions.single { it.name == "github_ci__native" }
+        for (terminal in listOf(
+            JsonObject(active + ("completion_verified" to JsonPrimitive(true))),
+            JsonObject(active + ("execution_ledger" to buildJsonObject { put("recovery", "USER_INPUT_REQUIRED") })),
+            JsonObject(active + ("stage_budget" to buildJsonObject { put("acquisition_allowed", false) })),
+            JsonObject(active + ("observation_state" to JsonPrimitive("WAITING_FOR_CI")))
+        )) {
+            assertTrue(catalog.focusRequirement(active))
+            val projected = catalog.selected(definitions + catalog.definition).single { it.name == original.name }
+            assertEquals(GitHubActionSchema.project(original, "jobs"), projected)
+            assertTrue(catalog.focusRequirement(terminal))
+            assertEquals(original, catalog.selected(definitions + catalog.definition).single { it.name == original.name })
+            assertFalse(catalog.focusRequirement(terminal))
+            assertTrue(catalog.selected(listOf(catalog.definition)).none { it.name == original.name })
+        }
+    }
+
+    @Test fun reconciliationRetainsReadFocusWithoutAnOrdinaryOutstandingCriterion() {
+        val definitions = definitions("github_context", "github_ci")
+        val catalog = ProgressiveToolCatalog(definitions, "Inspect the repository", githubMode = true)
+        val pending = JsonObject(checkpoint() + ("execution_ledger" to buildJsonObject { put("unresolved_remote_outcomes", 1) }))
+        assertEquals(GitHubNextActionPolicy.Action.RECONCILE, catalog.nextAction(pending).action)
+        assertTrue(catalog.focusRequirement(pending))
+        val context = definitions.single { it.name == "github_context__native" }
+        val selected = catalog.selected(definitions + catalog.definition)
+        assertEquals(context.name, catalog.focusedOperation(selected))
+        assertEquals(GitHubActionSchema.project(context, "recovery"), selected.single { it.name == context.name })
+        val expired = JsonObject(pending + ("stage_budget" to buildJsonObject { put("stop_reason", "ACCEPTED_TASK_DEADLINE_REACHED") }))
+        assertTrue(catalog.focusRequirement(expired))
+        assertNull(catalog.focusedOperation(catalog.selected(definitions + catalog.definition)))
     }
 
     @Test fun explicitDiscoveryActionsAndRecoveryDependenciesSurviveLaterFocus() = runTest {
@@ -200,6 +314,22 @@ class GitHubRequirementToolFocusTest {
         assertFalse(active.getValue("next_action_decision").toString().contains("github_issue:list"))
     }
 
+    @Test fun expiryAndRevocationSuspendReconciliationUntilAdmissionChanges() {
+        val pending = JsonObject(checkpoint(row("github_ci:jobs")) + ("execution_ledger" to buildJsonObject { put("unresolved_remote_outcomes", 1) }))
+        fun decision(report: JsonObject) = GitHubNextActionPolicy.decide(report) { _, _ -> true }
+        val expired = JsonObject(pending + ("stage_budget" to buildJsonObject { put("stop_reason", "ACCEPTED_TASK_DEADLINE_REACHED") }))
+        assertEquals(GitHubNextActionPolicy.Action.WAIT, decision(expired).action)
+        assertEquals("AUTHORIZE_NEW_TIME_WINDOW", decision(expired).reason)
+        val recorded = decision(expired).snapshot(GitHubNextActionMode.SHADOW, null).getValue("coordination") as JsonObject
+        assertEquals(JsonPrimitive("github.intelligence-decision.v7"), recorded["schema"])
+        assertEquals(JsonPrimitive("WAIT"), recorded["action"])
+        assertEquals(JsonPrimitive(false), recorded["completion_authority"])
+        assertEquals("RESTORE_AUTHORIZED_CONFIGURATION", decision(JsonObject(pending + ("task_outcome" to JsonPrimitive("CONFIGURATION_INVALIDATED")))).reason)
+        assertEquals(GitHubNextActionPolicy.Action.RECONCILE, decision(pending).action)
+        val contradictory = JsonObject(checkpoint(row("github_ci:jobs")) + ("completion_verified" to JsonPrimitive(true)))
+        assertFalse(decision(contradictory).reason == "DELIVER_VERIFIED_RESULT")
+    }
+
     @Test fun reconciliationBudgetAndRetainedEvidenceConstrainActiveAction() {
         val catalog = ProgressiveToolCatalog(definitions("github_context", "github_commit", "github_ci"), "Implement a GitHub repair", githubMode = true)
         val report = checkpoint(row("github_commit:commit_staged_patch"), row("github_ci:jobs"))
@@ -219,6 +349,137 @@ class GitHubRequirementToolFocusTest {
         )
         assertEquals(GitHubNextActionPolicy.Action.REUSE_EVIDENCE, catalog.nextAction(saved).action)
         assertTrue(catalog.nextAction(saved).focus?.operations?.isEmpty() == true)
+    }
+
+    @Test fun unclassifiedRequiredCriterionBlocksPrematureVerificationButDoesNotHideActionableWork() {
+        val catalog = ProgressiveToolCatalog(definitions("github_ci", "github_issue"), "Complete the accepted work", githubMode = true)
+        val unknown = buildJsonObject {
+            put("id", "custom:device-acceptance")
+            put("criterion", "Confirm a product-specific device behavior")
+            put("state", "NOT_TESTED")
+            put("required", true)
+        }
+
+        val blocked = catalog.nextAction(checkpoint(unknown))
+        assertEquals(GitHubNextActionPolicy.Action.WAIT, blocked.action)
+        assertEquals("UNCLASSIFIED_REQUIRED_CRITERION", blocked.reason)
+        assertEquals(1, blocked.unclassifiedCount)
+        assertEquals(JsonPrimitive(1), blocked.snapshot(GitHubNextActionMode.ACTIVE, null)["unclassified_criteria"])
+
+        val actionable = catalog.nextAction(checkpoint(row("github_ci:jobs"), unknown))
+        assertEquals(GitHubNextActionPolicy.Action.ACQUIRE, actionable.action)
+        assertEquals("github_ci:jobs", actionable.focus?.criterion)
+        assertEquals(1, actionable.unclassifiedCount)
+    }
+
+    @Test fun rejectedEvidenceAcquiresNewProofInsteadOfRepeatingClaimVerification() {
+        val catalog = ProgressiveToolCatalog(definitions("github_ci", "github_read", "github_search"), "Diagnose and verify the repository", githubMode = true)
+        fun rejected(criterion: JsonObject, mismatch: String) = JsonObject(
+            criterion + buildJsonObject {
+                put("eligible_receipt_count", 1)
+                put("acceptance_mismatch", mismatch)
+            }
+        )
+        for (mismatch in listOf("UNSUPPORTED_CLAIMS", "LINKED_RECEIPT_INELIGIBLE")) {
+            val exact = catalog.nextAction(checkpoint(rejected(row("github_ci:jobs"), mismatch)))
+            assertEquals(GitHubNextActionPolicy.Action.ACQUIRE, exact.action)
+            assertEquals(mapOf("github_ci" to "jobs"), exact.focus?.actions)
+            val source = JsonObject(row("source-proof") + ("criterion_contract" to buildJsonObject { put("evidence_producer", "SOURCE_OBSERVATION") }))
+            val newProof = catalog.nextAction(checkpoint(rejected(source, mismatch)))
+            assertEquals(GitHubNextActionPolicy.Action.ACQUIRE, newProof.action)
+            assertEquals(listOf("github_search", "github_read"), newProof.focus?.operations)
+        }
+        val mapping = catalog.nextAction(checkpoint(rejected(row("github_ci:jobs"), "ACCEPTANCE_MAPPING_REQUIRED")))
+        assertEquals(GitHubNextActionPolicy.Action.REUSE_EVIDENCE, mapping.action)
+    }
+
+    @Test fun blockedInformationalProofGapsRemainActionableAfterLedgerProjection() {
+        val catalog = ProgressiveToolCatalog(definitions("github_read", "github_search", "github_ci"), "Review the repository", githubMode = true)
+        for (mismatch in listOf("PINNED_SOURCE_ASSESSMENT_REQUIRED", "UNSUPPORTED_CLAIMS", "LINKED_RECEIPT_INELIGIBLE")) {
+            val row = buildJsonObject {
+                put("id", "source-proof")
+                put("requirement", "Inspect pinned source")
+                put("acceptance_state", "BLOCKED")
+                put("acceptance_mismatch", mismatch)
+                put("eligible_receipt_count", 1)
+                put("criterion_contract", buildJsonObject { put("evidence_producer", "SOURCE_OBSERVATION") })
+            }
+            val ledger = dev.chungjungsoo.gptmobile.data.github.GitHubAcceptanceLedger.snapshot(JsonArray(listOf(row)))
+            val report = buildJsonObject { put("acceptance_ledger", ledger) }
+            val decision = catalog.nextAction(report)
+            assertEquals(GitHubNextActionPolicy.Action.ACQUIRE, decision.action)
+            assertEquals(listOf("github_search", "github_read"), decision.focus?.operations)
+            val blocked = JsonObject(row + ("blocker_code" to JsonPrimitive("OPERATION_FAILED")))
+            val blockedLedger = dev.chungjungsoo.gptmobile.data.github.GitHubAcceptanceLedger.snapshot(JsonArray(listOf(blocked)))
+            assertEquals(GitHubNextActionPolicy.Action.WAIT, catalog.nextAction(buildJsonObject { put("acceptance_ledger", blockedLedger) }).action)
+        }
+    }
+
+    @Test fun recoverableProofGapsChooseExactComparisonCiAndDraftReads() {
+        val cases = mapOf(
+            "COMPARISON_OBSERVATION" to mapOf("github_pr" to "context", "github_context" to "changes"),
+            "DIFF_REVIEW" to mapOf("github_pr" to "context", "github_context" to "changes"),
+            "VALIDATION_JOBS" to mapOf("github_ci" to "runs"),
+            "DRAFT_PULL_REQUEST" to mapOf("github_pr" to "list")
+        )
+        for ((producer, expected) in cases) {
+            val catalog = ProgressiveToolCatalog(definitions(*expected.keys.toTypedArray()), "Inspect missing proof", githubMode = true)
+            val missing = JsonObject(
+                row("proof-$producer", state = "BLOCKED") + buildJsonObject {
+                    put("criterion_contract", buildJsonObject { put("evidence_producer", producer) })
+                    put("acceptance_mismatch", "ACCEPTANCE_EVIDENCE_MISSING")
+                }
+            )
+            val report = checkpoint(missing)
+            val decision = catalog.nextAction(report)
+            assertEquals(GitHubNextActionPolicy.Action.ACQUIRE, decision.action)
+            assertEquals(expected, decision.focus?.actions)
+            val denied = JsonObject(missing + ("blocker_code" to JsonPrimitive("AUTHORIZATION_REQUIRED")))
+            assertEquals(GitHubNextActionPolicy.Action.WAIT, catalog.nextAction(checkpoint(denied)).action)
+        }
+    }
+
+    @Test fun rejectedWriteEvidenceReconcilesBeforeAnyAdditionalMutation() {
+        val catalog = ProgressiveToolCatalog(definitions("github_context", "github_commit"), "Verify a published repair", githubMode = true)
+        val rejected = JsonObject(
+            row("github_commit:commit_staged_patch") + buildJsonObject {
+                put("eligible_receipt_count", 1)
+                put("acceptance_mismatch", "LINKED_RECEIPT_INELIGIBLE")
+            }
+        )
+        val decision = catalog.nextAction(checkpoint(rejected))
+        assertEquals(GitHubNextActionPolicy.Action.ACQUIRE, decision.action)
+        assertEquals(mapOf("github_context" to "recovery"), decision.focus?.actions)
+        val unavailable = ProgressiveToolCatalog(definitions("github_commit"), "Verify a published repair", githubMode = true)
+        assertEquals(GitHubNextActionPolicy.Action.DISCOVER, unavailable.nextAction(checkpoint(rejected)).action)
+    }
+
+    @Test fun reservedCallsSelectMissingReadProofWithoutAdmittingWritesOrCleanupSpend() {
+        val catalog = ProgressiveToolCatalog(definitions("github_ci", "github_commit"), "Implement and verify the repair", githubMode = true)
+        val base = checkpoint(row("github_commit:commit_staged_patch"), row("github_ci:jobs"))
+        fun reserved(allowed: Boolean) = JsonObject(
+            base + (
+                "stage_budget" to buildJsonObject {
+                    put("remaining_calls", 1)
+                    put("cleanup_reserve", if (allowed) 0 else 1)
+                    put("acquisition_allowed", false)
+                    put("verification_acquisition_allowed", allowed)
+                }
+                )
+        )
+        val selected = catalog.nextAction(reserved(true))
+        assertEquals(GitHubNextActionPolicy.Action.ACQUIRE, selected.action)
+        assertEquals("github_ci:jobs", selected.focus?.criterion)
+        assertTrue(selected.verificationOnly)
+        assertEquals("ACQUIRE_MISSING_VERIFICATION_EVIDENCE", selected.reason)
+        assertEquals("PRESERVE_VERIFICATION_RESERVE", catalog.nextAction(reserved(false)).reason)
+        val writesOnly = JsonObject(reserved(true) + ("acceptance_ledger" to checkpoint(row("github_commit:commit_staged_patch")).getValue("acceptance_ledger")))
+        assertEquals(GitHubNextActionPolicy.Action.VERIFY, catalog.nextAction(writesOnly).action)
+        val active = JsonObject(reserved(true) + ("next_action_decision" to selected.snapshot(GitHubNextActionMode.ACTIVE, null)))
+        assertTrue(GitHubNextActionPolicy.verificationOnly(active))
+        assertTrue(dev.chungjungsoo.gptmobile.data.github.GitHubExecutionContinuation.hasAcquisitionBudget(1, 1000, active))
+        assertFalse(dev.chungjungsoo.gptmobile.data.github.GitHubExecutionContinuation.hasAcquisitionBudget(0, 1000, active))
+        assertFalse(dev.chungjungsoo.gptmobile.data.github.GitHubExecutionContinuation.hasAcquisitionBudget(1, 0, active))
     }
 
     @Test fun liveCiWatchYieldsOnlyToIndependentSourceWork() {

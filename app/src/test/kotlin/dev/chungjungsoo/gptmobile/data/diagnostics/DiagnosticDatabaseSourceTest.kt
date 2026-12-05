@@ -34,6 +34,7 @@ import kotlinx.serialization.json.put
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -50,12 +51,14 @@ class DiagnosticDatabaseSourceTest {
     private lateinit var workspace: WorkspaceRepository
     private lateinit var source: DiagnosticDatabaseSource
     private val values = mutableMapOf<String, ByteArray>()
+    private var vaultReads = 0
     private val vault = object : SecretVault {
         override suspend fun put(secretRef: String, secret: ByteArray) {
             values[secretRef] = secret.copyOf()
         }
-        override suspend fun read(secretRef: String) = values[secretRef]?.copyOf()
+        override suspend fun read(secretRef: String) = values[secretRef]?.copyOf().also { vaultReads++ }
         override suspend fun storedSize(secretRef: String) = values[secretRef]?.size?.plus(38)?.toLong()
+        override suspend fun recordRevision(secretRef: String) = values[secretRef]?.let { DiagnosticRecordChunks.hex(java.security.MessageDigest.getInstance("SHA-256").digest(it)) }
         override suspend fun delete(secretRef: String) {
             values.remove(secretRef)
         }
@@ -488,6 +491,91 @@ class DiagnosticDatabaseSourceTest {
         assertTrue(omissions.isEmpty())
     }
 
+    @Test fun oversizedProtectedCriterionIndexPrecedesItsParentAndSharesItsAuthenticatedIdentity() = runBlocking {
+        val chat = createRun("criteria-run", null)
+        val ledger = buildJsonObject {
+            put(
+                "requirements",
+                JsonArray(
+                    List(133) { index ->
+                        buildJsonObject {
+                            put("id", "requirement-$index")
+                            put("criterion", "private-criterion-canary-$index")
+                            put("kind", "REQUIREMENT")
+                            put("state", "NOT_TESTED")
+                        }
+                    }
+                )
+            )
+        }
+        val indexed = JsonObject(ledger + ("diagnostic_projection" to dev.chungjungsoo.gptmobile.data.github.GitHubAcceptanceDiagnostics.snapshot(ledger)) + ("diagnostic_pages" to JsonArray(dev.chungjungsoo.gptmobile.data.github.GitHubAcceptanceDiagnostics.pages(ledger))))
+        val payload = buildJsonObject {
+            put("task_state", "BLOCKED")
+            put("acceptance_ledger", indexed)
+            put(
+                "task_recovery_checkpoint",
+                buildJsonObject {
+                    put("view_cursor", "private-continuation-canary")
+                    put("page", 3)
+                }
+            )
+            put("history", JsonArray(List((1_340_000 - indexed.toString().length) / 1000) { JsonPrimitive("private-history-canary" + "x".repeat(978)) }))
+        }
+        assertTrue(payload.toString().length in 1_300_000..1_500_000)
+        val recordId = "github-evidence:binding:verification_current_snapshot"
+        workspace.saveProtectedSynthesisCheckpoint(recordId, chat, "criteria-run", payload)
+        val rows = mutableListOf<JsonObject>()
+        val omissions = mutableListOf<String>()
+        source.capture(chat, "workspace", 256 * 1024, {}, { rows += it }, omissions::add, sourcePageSize = 1)
+        val criteria = rows.filter { it["kind"] == JsonPrimitive("protected_criterion") }
+        assertEquals(133, criteria.size)
+        assertEquals((1..133).toList(), criteria.map { it.getValue("fields").jsonObject.getValue("ordinal").jsonPrimitive.int })
+        val parent = rows.single { it["table"] == JsonPrimitive("workspace_records") }
+        assertTrue(rows.indexOf(parent) > rows.indexOf(criteria.last()))
+        assertTrue(criteria.all { it["parent_row_id"] == parent["rowId"] && it["parent_source_sha256"] == JsonPrimitive(WorkspaceRepository.digest(payload.toString())) && it["parent_record_id_sha256"] == JsonPrimitive(WorkspaceRepository.digest(recordId)) })
+        assertFalse(criteria.toString().contains("private-criterion-canary"))
+        assertFalse(rows.toString().contains("private-history-canary"))
+        assertFalse(rows.toString().contains("private-continuation-canary"))
+        assertTrue("PROTECTED_PAYLOAD_BYTE_LIMIT" in omissions)
+        val continuation = rows.single { it["kind"] == JsonPrimitive("protected_continuation_reference") }
+        val restored = requireNotNull(dev.chungjungsoo.gptmobile.data.workspace.readDiagnosticContinuationRequest(chat, continuation.toString(), 0) { selected, reference, offset -> workspace.diagnosticContinuation(selected, reference, emptyList(), offset) })
+        assertEquals(payload["task_recovery_checkpoint"], kotlinx.serialization.json.Json.parseToJsonElement(restored.getValue("content").jsonPrimitive.content))
+        assertNull(workspace.diagnosticContinuation(chat + 1, recordId, continuation, emptyList()))
+        assertNull(workspace.diagnosticContinuation(chat, recordId, JsonObject(continuation + ("parent_source_sha256" to JsonPrimitive("0".repeat(64)))), emptyList()))
+        var checks = 0
+        assertNull(
+            workspace.diagnosticContinuation(chat, recordId, continuation, emptyList(), beforeRead = {
+                if (++checks == 2) database.openHelper.writableDatabase.execSQL("UPDATE chats_v2 SET is_temporary = 1 WHERE chat_id = ?", arrayOf<Any>(chat))
+            })
+        )
+        database.openHelper.writableDatabase.execSQL("UPDATE chats_v2 SET is_temporary = 0 WHERE chat_id = ?", arrayOf<Any>(chat))
+        workspace.saveProtectedSynthesisCheckpoint(recordId, chat, "criteria-run", JsonObject(payload + ("task_state" to JsonPrimitive("CHANGED"))))
+        assertNull(workspace.diagnosticContinuation(chat, recordId, continuation, emptyList()))
+    }
+
+    @Test fun sharedCaptureHydrationReuseRechecksRowsAndSkipsRepeatedVaultDecryptionAcrossStages() = runBlocking {
+        val chat = createRun("reuse-run", null)
+        workspace.saveProtectedSynthesisCheckpoint(
+            "github-evidence:binding:verification_current_snapshot",
+            chat,
+            "reuse-run",
+            buildJsonObject {
+                put("task_state", "BLOCKED")
+                put("prompt", "private-request-canary")
+            }
+        )
+        val reuse = dev.chungjungsoo.gptmobile.data.workspace.WorkspaceDiagnosticReuse(DiagnosticContentRedactor()::redact)
+        val timings = DiagnosticCaptureTimings()
+        source.capture(chat, "latest_state", 4096, {}, {}, {}, timings = timings, protectedReuse = reuse)
+        val firstReads = vaultReads
+        assertTrue(firstReads > 0)
+        val rows = mutableListOf<JsonObject>()
+        source.capture(chat, "workspace", 4096, {}, { rows += it }, {}, timings = timings, protectedReuse = reuse)
+        assertEquals(firstReads, vaultReads)
+        assertEquals(JsonPrimitive(1L), timings.json()["protectedHydrationReuseHits"])
+        assertFalse(rows.toString().contains("private-request-canary"))
+    }
+
     @Test fun oversizedVerificationUsesMatchingCompactEventAndOutputWithoutDroppingTheFailure() = runBlocking {
         val chat = createRun("large-summary", "A job is active · code=conversation_conflict · dispatch=not_dispatched")
         workspace.saveProtectedSynthesisCheckpoint(
@@ -716,11 +804,204 @@ class DiagnosticDatabaseSourceTest {
         )
         val summary = source.latestFailureSummary(chat, "test", 141, "build", {}, {})
         assertEquals("GITHUB_EVIDENCE_MISSING", summary.getValue("failure_code").jsonPrimitive.content)
-        val references = source.latestPolicyReferences(chat) {}
+        val references = source.policyReferences(chat, fullHistory = false) {}
         assertEquals("github-run-policy:plain-run:digest", references.getValue("references").jsonArray.single().jsonObject.getValue("record_id").jsonPrimitive.content)
         val latest = mutableListOf<JsonObject>()
         source.capture(chat, "latest_state", 4096, {}, { latest += it }, {})
         assertTrue(latest.any { it["fields"]?.jsonObject?.get("id") == JsonPrimitive("github-run-policy:plain-run:digest") })
+    }
+
+    @Test fun historicalPolicyReferencesRemainBoundToTheSelectedChatAndRun() = runBlocking {
+        val chat = createRun("older-policy", null)
+        val otherChat = createRun("other-policy", null)
+        for ((id, owner) in listOf("older-policy" to chat, "other-policy" to otherChat)) {
+            workspace.saveProtectedSynthesisCheckpoint(
+                "github-run-policy:$id:digest",
+                owner,
+                id,
+                buildJsonObject { put("schema", "github.run-policy.v1") },
+                appendOnly = true
+            )
+        }
+        val user = database.agentPersistenceDao().insertMessage(MessageV2(chatId = chat, content = "next", platformType = null)).toInt()
+        val assistant = database.agentPersistenceDao().insertMessage(MessageV2(chatId = chat, content = "", platformType = null)).toInt()
+        database.agentPersistenceDao().insertRun(AgentRun("newer-run", chat, user, assistant, "profile", "provider", "model", status = "RUNNING"))
+        assertTrue(source.policyReferences(chat, false) {}.getValue("references").jsonArray.isEmpty())
+        val refs = source.policyReferences(chat, true) {}.getValue("references").jsonArray
+        assertEquals("older-policy", refs.single().jsonObject.getValue("run_id").jsonPrimitive.content)
+    }
+
+    @Test fun terminalIncidentIsStreamedBeforeNewerActiveRunAndOptionalHistory() = runBlocking {
+        val chat = createRun("terminal", "private error detail")
+        val failed = requireNotNull(database.agentPersistenceDao().rawRecoveryRun("terminal"))
+        database.agentPersistenceDao().insertRun(failed.copy(runId = "active", status = "RUNNING", createdAt = failed.createdAt + 1, terminalError = null))
+        val binding = "b".repeat(64)
+        val id = dev.chungjungsoo.gptmobile.data.github.GitHubRunIncident.key("terminal")
+        val incident = buildJsonObject {
+            put("schema", "github.run-incident.v1")
+            put("run_id", "terminal")
+            put("pr_read_stage", "CHECKS")
+        }
+        assertTrue(workspace.saveProtectedSynthesisCheckpoint("github-evidence:$binding:$id", chat, "terminal", incident))
+        val rows = mutableListOf<JsonObject>()
+        source.causalRunIndex(chat, {}) { rows += it }
+        assertEquals(listOf("terminal", "active"), rows.map { it.getValue("run_id").jsonPrimitive.content })
+        assertEquals(incident, rows.first()["incident"])
+        assertEquals(JsonPrimitive("NOT_RETAINED"), rows.last()["incident_availability"])
+        assertFalse(rows.toString().contains("private error detail"))
+        val partial = mutableListOf<JsonObject>()
+        val stopped = runCatching { source.causalRunIndex(chat, { if (partial.isNotEmpty()) throw CancellationException("deferred") }) { partial += it } }.exceptionOrNull()
+        assertTrue(stopped is CancellationException)
+        assertEquals(listOf(rows.first()), partial)
+
+        val activeId = dev.chungjungsoo.gptmobile.data.github.GitHubRunIncident.key("active")
+        val activeIncident = JsonObject(incident + mapOf("run_id" to JsonPrimitive("active"), "pr_read_stage" to JsonPrimitive("FILES")))
+        assertTrue(workspace.saveProtectedSynthesisCheckpoint("github-evidence:$binding:$activeId", chat, "active", activeIncident))
+        val mib = 1024L * 1024
+        if (java.lang.Boolean.getBoolean("gptmobile.heapStress")) assertTrue(Runtime.getRuntime().maxMemory() <= 256 * mib)
+        val context = RuntimeEnvironment.getApplication()
+        val directory = File(context.cacheDir, "causal-index-heap-test").apply { mkdirs() }
+        try {
+            val capture = writeStagedChatDiagnostics(
+                context, directory, ChatRoomV2(id = chat, title = "Causal evidence"), emptyList(),
+                ChatMcpToolConfig(), AppFeatureSettings(), "", emptyList(), source, null, false, false,
+                fullHistory = true, workspace = workspace,
+                memorySampler = { DiagnosticExportMemory.sample().copy(javaHeadroomBytes = 2 * mib) }
+            ) {}
+            assertFalse(capture.complete)
+            assertEquals(capture.manifest, StagedDiagnosticCapture.verify(capture.file))
+            val stages = capture.manifest.getValue("stages").jsonArray.map { it.jsonObject }
+            assertTrue(stages.any { it["omissionReason"] == JsonPrimitive("JAVA_HEAP_PRESSURE") })
+            ZipFile(capture.file).use { archive ->
+                val index = archive.getInputStream(archive.getEntry("latest-state.jsonl")).bufferedReader().useLines { lines ->
+                    lines.map { Json.parseToJsonElement(it).jsonObject }.filter { it["kind"] == JsonPrimitive("causal_run_index") }.toList()
+                }
+                assertEquals(listOf("LATEST_TERMINAL_FAILURE", "LATEST_ACTIVE_RUN"), index.map { it.getValue("role").jsonPrimitive.content })
+                assertEquals(listOf(incident, activeIncident), index.map { it["incident"] })
+                assertFalse(index.toString().contains("private error detail"))
+            }
+        } finally {
+            DiagnosticCaptureStorage.deleteChat(context, chat)
+            directory.deleteRecursively()
+        }
+    }
+
+    @Test fun selectedFailureEnvelopeReadsOnlyItsRunAndBoundsEvidenceBeforeHydration() = runBlocking {
+        val chat = createRun("selected-terminal", "code=GITHUB_RUN_INTERRUPTED")
+        val terminal = requireNotNull(database.agentPersistenceDao().rawRecoveryRun("selected-terminal"))
+        database.agentPersistenceDao().insertRun(terminal.copy(runId = "new-active", status = "RUNNING", createdAt = terminal.createdAt + 1, terminalError = null))
+        workspace.saveProtectedSynthesisCheckpoint(
+            "github-evidence:terminal-binding:verification_current_snapshot",
+            chat,
+            terminal.runId,
+            buildJsonObject {
+                put("failure_code", "GITHUB_RUN_INTERRUPTED")
+                put("failed_stage", "tool_replay_preparation")
+                put("cause_types", JsonArray(listOf(JsonPrimitive("JavaHeapWorkDeferred"))))
+            }
+        )
+        val selected = source.latestFailureSummary(chat, "test", 153, "installed", {}, {}, selectedRunId = terminal.runId, maximumEvidenceBytes = 4096)
+        assertEquals(JsonPrimitive(terminal.runId), selected["run_id"])
+        assertEquals(JsonPrimitive("GITHUB_RUN_INTERRUPTED"), selected["failure_code"])
+        assertEquals(JsonPrimitive("tool_replay_preparation"), selected["failed_stage"])
+        assertEquals(JsonArray(listOf(JsonPrimitive("JavaHeapWorkDeferred"))), selected["cause_types"])
+        val latest = source.latestFailureSummary(chat, "test", 153, "installed", {}, {})
+        assertEquals(JsonPrimitive("new-active"), latest["run_id"])
+        assertEquals(JsonNull, latest["failure_code"])
+        val otherChat = createRun("other-chat", null)
+        val unavailable = source.latestFailureSummary(otherChat, "test", 153, "installed", {}, {}, selectedRunId = terminal.runId)
+        assertEquals(JsonNull, unavailable["run_id"])
+        assertEquals(JsonNull, unavailable["failure_code"])
+
+        repeat(7) { index ->
+            database.agentPersistenceDao().insertToolEvent(
+                ToolEvent(
+                    "selected-event-$index", terminal.runId, index, "selected-call-$index", null, null,
+                    "github_context", "github_context", "{}", "private tool body".repeat(4096), ToolEventResultType.TEXT,
+                    "COMPLETED", startedAt = 1000L + index, completedAt = 2000L + index
+                )
+            )
+        }
+        val receipts = source.incidentReceiptIndex(chat, terminal.runId) {}
+        assertEquals(listOf(6, 5, 4, 3), receipts.getValue("records").jsonArray.map { it.jsonObject.getValue("sequence").jsonPrimitive.int })
+        assertFalse(receipts.toString().contains("private tool body"))
+        assertTrue(source.incidentReceiptIndex(otherChat, terminal.runId) {}.getValue("records").jsonArray.isEmpty())
+
+        workspace.saveProtectedSynthesisCheckpoint(
+            "github-evidence:terminal-binding:verification_current_snapshot",
+            chat,
+            terminal.runId,
+            buildJsonObject {
+                put("failure_code", "MUST_NOT_HYDRATE")
+                put("large", "retained elsewhere".repeat(32 * 1024))
+            }
+        )
+        val before = vaultReads
+        val bounded = source.latestFailureSummary(chat, "test", 153, "installed", {}, {}, selectedRunId = terminal.runId, maximumEvidenceBytes = 4096)
+        assertEquals(JsonPrimitive("GITHUB_RUN_INTERRUPTED"), bounded["failure_code"])
+        assertFalse(bounded.toString().contains("retained elsewhere"))
+        assertEquals(before, vaultReads)
+        assertTrue(bounded.getValue("projection_limitations").jsonArray.isNotEmpty())
+    }
+
+    @Test fun compactMemoryWaitRequiresCurrentRunMessageFenceAndLocalScope() = runBlocking {
+        val chat = createRun("memory-run", null)
+        val run = requireNotNull(database.agentPersistenceDao().rawRecoveryRun("memory-run"))
+        val message = requireNotNull(database.agentPersistenceDao().recoveryMessage(run.assistantMessageId))
+        database.agentPersistenceDao().updateMessage(message.copy(currentRunId = run.runId, ownershipFence = run.ownershipFence))
+        database.openHelper.writableDatabase.execSQL("UPDATE agent_runs SET status = 'WAITING_MEMORY' WHERE run_id = ?", arrayOf<Any>(run.runId))
+        val saved = buildJsonObject {
+            put("chatId", chat)
+            put("mode", "LOCAL_MEMORY")
+            put("decision", JsonNull)
+            put("private_platform", "must not appear in compact diagnostics")
+            put(
+                "localMemory",
+                buildJsonObject {
+                    put("operation", "tool_replay")
+                    put("requiredHeadroomBytes", 16 * 1024 * 1024)
+                    put("estimatedAllocationBytes", 1024 * 1024)
+                    put("observedHeadroomBytes", 1024)
+                    put("createdAtMillis", 1000)
+                    put("taskDeadlineMillis", 30000)
+                    put("attempts", 0)
+                }
+            )
+        }
+        val row = dev.chungjungsoo.gptmobile.data.agent.ProviderWait(run.runId, run.ownershipFence, "local-memory:${run.runId}", 1000, saved.toString())
+        database.agentPersistenceDao().saveProviderWait(row)
+        val summary = source.latestFailureSummary(chat, "test", 153, "build", {}, {})
+        assertEquals(JsonPrimitive("WAITING_MEMORY"), summary["latest_verdict"])
+        assertEquals(JsonPrimitive("JAVA_HEAP_WORK_DEFERRED"), summary["failure_code"])
+        assertEquals(JsonPrimitive(1024), summary["observed_headroom_bytes"])
+        assertEquals(JsonPrimitive("LOCAL_MEMORY_WAIT"), summary.getValue("field_sources").jsonObject["failure_code"])
+        assertFalse(summary.toString().contains("private_platform"))
+        assertFalse(summary.containsKey("dispatched"))
+        database.agentPersistenceDao().saveProviderWait(row.copy(scope = "local-memory:another-run"))
+        assertEquals(JsonNull, source.latestFailureSummary(chat, "test", 153, "build", {}, {})["failure_code"])
+        database.agentPersistenceDao().saveProviderWait(row.copy(fence = run.ownershipFence + 1))
+        assertEquals(JsonNull, source.latestFailureSummary(chat, "test", 153, "build", {}, {})["failure_code"])
+        database.agentPersistenceDao().saveProviderWait(row)
+        database.agentPersistenceDao().updateMessage(message.copy(currentRunId = "another-run", ownershipFence = run.ownershipFence))
+        assertEquals(JsonNull, source.latestFailureSummary(chat, "test", 153, "build", {}, {})["failure_code"])
+        database.agentPersistenceDao().updateMessage(message.copy(currentRunId = run.runId, ownershipFence = run.ownershipFence))
+        database.openHelper.writableDatabase.execSQL("UPDATE agent_runs SET status = 'BLOCKED', terminal_error = 'LOCAL_MEMORY_RESUME_BLOCKED' WHERE run_id = ?", arrayOf<Any>(run.runId))
+        val blocked = JsonObject(
+            saved + (
+                "recoveryFailure" to buildJsonObject {
+                    put("failure_origin", "LOCAL_RESOURCE")
+                    put("code", "LOCAL_MEMORY_RESUME_BLOCKED")
+                    put("memory_resume_reason", "INPUT_CHANGED")
+                    put("failed_stage", "tool_replay")
+                }
+                )
+        )
+        database.agentPersistenceDao().saveProviderWait(row.copy(checkpoint = blocked.toString()))
+        val stopped = source.latestFailureSummary(chat, "test", 153, "build", {}, {})
+        assertEquals(JsonPrimitive("BLOCKED"), stopped["task_state"])
+        assertEquals(JsonPrimitive("LOCAL_MEMORY_RESUME_BLOCKED"), stopped["failure_code"])
+        assertEquals(JsonPrimitive("INPUT_CHANGED"), stopped["memory_resume_reason"])
+        assertFalse(stopped.containsKey("observed_headroom_bytes"))
     }
 
     private suspend fun createRun(id: String, terminalError: String?): Int {
@@ -741,6 +1022,55 @@ class DiagnosticDatabaseSourceTest {
         assertEquals(1, rows.size)
         assertTrue(rows.single().toString().contains(content))
         assertTrue(omissions.isEmpty())
+    }
+
+    @Test fun stagedForensicToolArgumentsPreserveEncodedAndTypedArrays() = runBlocking {
+        val runId = "tool-argument-types"
+        val chat = createRun(runId, null)
+        val arguments = listOf(
+            buildJsonObject {
+                put("action", "names")
+                put("names", " [ \"read_recovery_context\" ] ")
+            },
+            buildJsonObject {
+                put("names", JsonArray(listOf(JsonPrimitive("read_recovery_context"))))
+            }
+        )
+        arguments.forEachIndexed { index, value ->
+            database.agentPersistenceDao().insertToolEvent(
+                ToolEvent(
+                    "argument-event-$index", runId, index, "argument-call-$index", "connection", "Connection",
+                    "discover_available_tools", "discover_available_tools", value.toString(), "{}", ToolEventResultType.JSON,
+                    "COMPLETED", isError = false, startedAt = 1000L + index, completedAt = 2000L + index
+                )
+            )
+        }
+        val context = RuntimeEnvironment.getApplication()
+        val destination = File(context.cacheDir, "tool-argument-type-export").apply { mkdirs() }
+        try {
+            val room = ChatRoomV2(id = chat, title = "Tool argument evidence")
+            val exported = writeStagedChatDiagnostics(
+                context, destination, room, emptyList(), ChatMcpToolConfig(), AppFeatureSettings(), "", emptyList(),
+                source, null, false, false, fullHistory = true, contentMode = DiagnosticContentMode.FULL_FORENSIC
+            ) {}
+            ZipFile(exported.file).use { zip ->
+                for (entryName in listOf("latest-state.jsonl", "tool-receipts.jsonl")) {
+                    val rows = zip.getInputStream(zip.getEntry(entryName)).bufferedReader().use { reader ->
+                        reader.lineSequence().map { Json.parseToJsonElement(it).jsonObject }
+                            .filter { it["table"] == JsonPrimitive("tool_events") && it["fields"] is JsonObject }
+                            .map { it.getValue("fields").jsonObject }.associateBy { it.getValue("event_id").jsonPrimitive.content }
+                    }
+                    assertEquals(entryName, arguments.size, rows.size)
+                    arguments.forEachIndexed { index, value ->
+                        assertEquals(entryName, value, rows.getValue("argument-event-$index")["arguments"])
+                    }
+                }
+            }
+            assertEquals(exported.manifest, StagedDiagnosticCapture.verify(exported.file))
+        } finally {
+            DiagnosticCaptureStorage.deleteChat(context, chat)
+            destination.deleteRecursively()
+        }
     }
 
     @Test fun stagedToolResultsOmitOriginalContentAndRetainExecutionEvidenceByDefault() = runBlocking {

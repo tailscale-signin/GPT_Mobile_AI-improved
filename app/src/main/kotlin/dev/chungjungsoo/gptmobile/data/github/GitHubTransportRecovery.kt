@@ -6,12 +6,18 @@ import dev.chungjungsoo.gptmobile.data.agent.ToolArgumentValidator
 import dev.chungjungsoo.gptmobile.data.permissions.GitHubAuthorizationBoundary
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.longOrNull
 
 /** Transport recovery uses the exact retained operation and never renews its authorization. */
 internal object GitHubTransportRecovery {
     const val MAX_WAIT_MILLIS = 30_000L
-    val codes = setOf("GITHUB_CIRCUIT_OPEN", "GITHUB_TRANSIENT_NETWORK", "GITHUB_TRANSIENT_SERVER")
+    val codes = setOf(
+        "GITHUB_CIRCUIT_OPEN", "GITHUB_TRANSIENT_NETWORK", "GITHUB_TRANSIENT_SERVER",
+        "READ_DEADLINE", "READ_FAILED", "DNS_RESOLUTION_FAILED", "NETWORK_TIMEOUT", "NETWORK_DISCONNECTED",
+        "CONNECTION_ABORTED", "TRANSPORT_EOF", "SERVICE_UNAVAILABLE", "DNS_FAILED", "DNS_RECOVERY",
+        "CONNECTION_FAILED", "STREAM_INTERRUPTED", "TIMEOUT", "UNAVAILABLE", "PROVIDER_UNAVAILABLE"
+    )
 
     fun waitBlocker(waitMillis: Long, alreadyWaited: Boolean, remainingTaskMillis: Long?): String? = when {
         alreadyWaited -> "WAIT_ALREADY_USED"
@@ -37,6 +43,8 @@ internal object GitHubTransportRecovery {
 
     fun retryable(receipt: JsonObject): Boolean {
         if (!provenNoMutation(receipt)) return false
+        val allowance = (receipt["execution"] as? JsonObject)?.get("retry_allowance") as? JsonObject
+        if (allowance != null && ((allowance["retries_remaining"] as? JsonPrimitive)?.intOrNull ?: 0) <= 0) return false
         return receipt.text("error_code") in codes ||
             receipt.text("error_code") == "GITHUB_OPERATION_FAILED" &&
             (receipt["result"] as? JsonObject)?.text("data").orEmpty().let {
@@ -44,10 +52,21 @@ internal object GitHubTransportRecovery {
             }
     }
 
-    fun retryNotBefore(receipts: Collection<JsonObject>): Long? = receipts.asSequence()
-        .filter(::retryable)
-        .mapNotNull { ((it["execution"] as? JsonObject)?.get("retry_not_before_ms") as? JsonPrimitive)?.longOrNull }
-        .maxOrNull()
+    fun retryAt(receipt: JsonObject): Long? {
+        if (!retryable(receipt)) return null
+        return ((receipt["execution"] as? JsonObject)?.get("retry_not_before_ms") as? JsonPrimitive)?.longOrNull?.takeIf { it > 0 }
+    }
+
+    /** Receipts belong to the current authorized task. The live circuit still gates every HTTP route. */
+    fun retryNotBefore(receipts: Collection<JsonObject>, call: ProviderEvent.ToolCall): Long? {
+        if ("view_cursor" in call.arguments || call.name == GitHubAuthorizedCatalog.TOOL) return null
+        val last = receipts.lastOrNull {
+            it["trusted"] == JsonPrimitive(true) &&
+                it["verification_eligible"] != JsonPrimitive(false) &&
+                GitHubActionIdentity.matches(call.name, call.arguments, it)
+        } ?: return null
+        return retryAt(last)
+    }
 
     fun nextRead(tools: List<AgentToolDefinition>, receipts: List<JsonObject>): ProviderEvent.ToolCall? {
         for ((index, receipt) in receipts.withIndex()) {
@@ -65,6 +84,10 @@ internal object GitHubTransportRecovery {
             if (ToolArgumentValidator.errors(arguments, tool.inputSchema).isNotEmpty()) continue
             val superseded = receipts.withIndex().any { (otherIndex, other) ->
                 otherIndex != index &&
+                    // An untrusted or non-verifying projection cannot retire the exact
+                    // authorized failed read. Only an eligible receipt in this task can.
+                    other["trusted"] == JsonPrimitive(true) &&
+                    other["verification_eligible"] != JsonPrimitive(false) &&
                     (otherIndex > index || other.text("call_id").startsWith("transport-read-")) &&
                     other["binding"] == receipt["binding"] &&
                     other["repository"] == receipt["repository"] &&

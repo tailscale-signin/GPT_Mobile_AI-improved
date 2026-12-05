@@ -26,7 +26,10 @@ class GitHubEvidenceElaborationTest {
     private val progress = GitHubChatProgress("Summarize how voice capture resumes after interruption", context, "turn-19") { clock }
 
     @Test fun subjectAndSourceActivityRemainDistinctFromProvenFindings() {
-        assertTrue(summaries().single().contains("how voice capture resumes after interruption"))
+        assertEquals("I’ll follow the audio path from generation to playback and check the behavior you described.", summaries().single())
+        assertEquals("Summarize how voice capture resumes after interruption", progress.summarySnapshot().task)
+        assertTrue(progress.summarySnapshot().recentSteps.isEmpty())
+        assertEquals(0, progress.summarySnapshot().completed)
         capture(
             "read",
             "github_read",

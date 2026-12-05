@@ -1,0 +1,111 @@
+{
+  "schema_version": 1,
+  "repository": "tailscale-signin/GPT_Mobile_AI-improved",
+  "parent_pr": 2651,
+  "base_branch": "main",
+  "base_sha": "6435462ac6f306d63b720205a9f2aafc33de1e4d",
+  "working_branch": "feature/windows-native-benchmark-kit",
+  "starting_head": "527521ef05326079b02498a1b40ac012303ee5e8",
+  "intent": "Implement complete local multilingual acoustic word alignment for every current Pocket Multilingual voice, integrated with download/setup, playback/caption clocks, benchmark reporting and native/behavior validation.",
+  "status": "IMPLEMENTED_HOST_VALIDATED_HOSTED_AND_DEVICE_QUALIFICATION_PENDING",
+  "authorization": "User requests full multilingual acoustic alignment; existing instruction places changes on the latest PR branch.",
+  "coverage": [
+    "en-US",
+    "fr-FR",
+    "de-DE",
+    "es-ES",
+    "it-IT",
+    "pt-BR",
+    "nl-NL"
+  ],
+  "constraints": [
+    "Preserve current translation, microphone retirement, first-run setup and concurrent branch commits.",
+    "Use known source text and actual synthesized PCM for acoustic word intervals; do not present token emissions, estimated durations or phrase cues as verified word alignment.",
+    "Respect actual model license, language coverage, immutable artifact hashes and existing model leases, cancellation and bounded-memory admission.",
+    "Validate actual native model execution and source/presentation behavior; do not claim physical handset acoustic accuracy from host fixtures.",
+    "Publish an expected-head non-force branch update after scoped tests and canonical checks; do not claim flawless physical behavior without measurements."
+  ],
+  "baseline": {
+    "english": "Optional English Moonshine transcription/attention alignment with strict text matching.",
+    "multilingual": "Whole-source phrase fallback; English aligner intentionally disabled.",
+    "benchmark": "CPU Pocket benchmark factory does not receive installed caption store."
+  },
+  "candidate_evaluation": {
+    "sherpa_mfa": "Rejected for this integration: readily consumable pinned packages did not provide a complete compatible seven-language inventory; Dutch/Italian archive schemas differed.",
+    "mms_fa": "300M multilingual CTC, ONNX exports available; weights carry CC-BY-NC-4.0.",
+    "qwen3_forced_aligner": "0.6B Apache-2.0; official alignment language list omits Dutch.",
+    "omnilingual_ctc_v2": "Selected Apache-2.0 300M INT8 model;328184981bytes including verified Unicode vocabulary; pinned model loaded through production ORT1.31 CPU JNI."
+  },
+  "verification": {
+    "actual_native_alignment": "PASS: 14 publisher references across seven languages through production JNI; mismatch, noise, silence, padding, 24 kHz, cancellation and reuse controls; final exact source binding retained.",
+    "actual_kotlin_jni_caption_queue": "PASS: 14 independently transcribed public recordings; 139 accepted cues through actual source parser, native model, frame mapping, quiet-pause trim and caption queue.",
+    "caption_core": "PASS: 166 scoped tests; actual source and playback classes with controlled native results for behavior cases.",
+    "metrics_and_protocol": "PASS: 58 scoped tests.",
+    "setup_preferences": "PASS: 52 scoped tests.",
+    "installer_scheduler": "PASS: 50 scoped tests, comprising 11 scheduler and 39 core cases.",
+    "setup_model_card_ui": "PASS: 22 Compose cases, comprising 15 setup and seven model-card cases.",
+    "backend_dialog_output": "PASS: reconciled backend 18, dialog 11 and nine selected output-worker cases. Final integration audit rechecked 93 source identities, reconciled factory linkage and unchanged dialog/playback dependencies.",
+    "input_capture_and_runner_integrity": "PASS: 22 Python cases, comprising seven downloader, 12 capture/process and three output-receipt controls; controlled PCM is not speech execution.",
+    "actual_pocket_generated_audio": "BLOCKED locally before model download or SDK inference: required /sys/devices/system/cpu/possible is unavailable. Mandatory CI captures 14 fixed phrases and runs the real alignment model on them plus the 14 publisher references.",
+    "full_android_build": "BLOCKED: unchanged preflight status UNKNOWN; observable RAM 5853143040 bytes, verified requirement 9395240960 bytes, complete cgroup headroom unavailable. No production compile or retry started.",
+    "physical_device": "NOT_RUN",
+    "annotated_word_boundary_accuracy": "NOT_MEASURED",
+    "canonical_host_gate": "PASS: 914 tests, 913 passed and one expected skip; generated references, source inventory, CI/dependency/provenance policy, secret scan, Android regex and resources passed.",
+    "current_head_hosted_ci": "PENDING publication",
+    "reconciled_factory": "PASS: 38 factory cases and six relevant continuation regressions; current benchmark helper/signature integration compiles against actual factory and model types.",
+    "host_configuration": "PASS: all six CMake configuration cases preserve ten required native test identities; fixture prerequisites were corrected without changing production CMake or relaxing any assertion.",
+    "kotlin_formatting": "PASS: all 53 changed Kotlin files with ktlint 1.3.1.",
+    "final_generated_references_and_release_scope": "PASS: repository map and app inventory current, all 60 prior routing contracts/unique production-test paths retained, unchanged 524288-byte runtime map cap, exact combined release paths and every scoped limitation validated."
+  },
+  "implementation": {
+    "guide": "docs/architecture/pocket-multilingual-acoustic-alignment.md",
+    "licenses": "docs/licenses/pocket-multilingual-alignment.md",
+    "input_manifest": "scripts/testdata/pocket-forced-alignment-inputs.json",
+    "first_run": "Explicit new multilingual selection adds acoustic pack; durable flag and planv2 preserve queued v1 and old setup identity.",
+    "source_and_samples": "Known spoken text; immutable UTF8 spans; post-tempo PCM, native16k analysis, returned original24k bounds; separateFORCED_ALIGNMENT provenance.",
+    "evidence": "Protocol8 Unicode v2 manifest and bounded typed CPU caption receipts; legacy protocols retain original ASCII hashes."
+  },
+  "reconciled_remote_head": "0808822b653368279a587bc9bd2d167080777a81",
+  "evidence_records": [
+    "docs/audits/pocket-multilingual-acoustic-native.json",
+    "docs/audits/pocket-multilingual-caption-integration.json",
+    "docs/repairs/pocket-multilingual-setup-and-evidence-2026-11-28.json",
+    "docs/repairs/pocket-multilingual-integration-2026-11-28.json"
+  ],
+  "qualification_limits": [
+    "The seven current Pocket languages are covered by the implementation; these receipts do not guarantee flawless acoustic boundaries or phone performance.",
+    "The selected CTC model produces learned intervals on a 20 ms frame grid; public reference transcripts have no human word-boundary annotations.",
+    "Captions-on buffers bounded synthesis phrases and adds alignment preparation time.",
+    "Unverified numeric readings, semantic symbols, unavailable vocabulary, acoustic mismatch and memory refusal retain explicit counted phrase fallback.",
+    "Host subset counts overlap and are not a full Android test count.",
+    "The existing full Android, exact-commit CI and physical-device qualification requirements are unchanged."
+  ],
+  "concurrent_reconciliation": {
+    "preserved_remote_commit": "0808822b653368279a587bc9bd2d167080777a81",
+    "scope": "Retain the benchmark helper, English caption capability identity and verified-availability continuation fencing; extend them to the new multilingual pack.",
+    "feature_map": "All existing routing contracts and unique production/test paths retained. Duplicate shared navigation/validation pointers are centralized; runtime byte cap remains 524288."
+  },
+  "canonical_host_evidence": {
+    "command": "KOKORO_TEST_CMAKE=<verified CMake 3.22.1> bash scripts/validate-local.sh fast",
+    "exit_code": 0,
+    "tests": 914,
+    "passed": 913,
+    "expected_skips": 1,
+    "log_sha256": "8c35fb060f0192a4278836d08283c9f91db78f90b6ad6e4a004ea1648a3816ab",
+    "earlier_run": "914 tests: four configuration-fixture failures and one obsolete release-note disclosure error. Both causes corrected; complete canonical gate rerun passed.",
+    "ktlint_log_sha256": "ac8c12027406ec94d163c8347835e39d6e1f204e37fc7b8e2ad93defd8be0383"
+  },
+  "evidence_sha256": {
+    "docs/audits/pocket-multilingual-acoustic-native.json": "5489d1a36e1b6cf4f5616e273dac5d3ebcd175edcbda6642a08aebaaa01ec5da",
+    "docs/audits/pocket-multilingual-caption-integration.json": "9b6a7a5871bbdbebf25e60cc154d7304fb7124fd7cf844ad4dc8e9f403a6a65e",
+    "docs/repairs/pocket-multilingual-setup-and-evidence-2026-11-28.json": "16e19d58772dafde358d969a33efc7f3cb40a7f02fbdff86fbdc7adbee7c7635",
+    "docs/repairs/pocket-multilingual-integration-2026-11-28.json": "44c9cb69b1bbc7e097b98155edafdce5a0854cfc28d1dcd508b33634991285c9"
+  },
+  "publication": {
+    "target_pr": 2651,
+    "branch": "feature/windows-native-benchmark-kit",
+    "expected_parent": "0808822b653368279a587bc9bd2d167080777a81",
+    "mode": "Non-force expected-head update; remote tree must equal the locally tested candidate.",
+    "release": "No merge, release publication or physical-device qualification is established by this source change."
+  }
+}

@@ -59,6 +59,39 @@ class DiagnosticsTest(unittest.TestCase):
         self.assertEqual(failure, report['first_actionable_failure'])
         self.assertIsNone(digest.summarize('7733 tests completed, 0 failed\n')['first_actionable_failure'])
 
+    def test_long_logs_retain_named_late_failures_and_declare_missing_middle(self):
+        import tempfile
+
+        digest = module('collect_ci_diagnostics')
+        named = 'GitHubVerifiedSessionTest > interruptedLargePlanResumesAfterTheLastDurablyVerifiedBatch FAILED'
+        with tempfile.TemporaryDirectory() as directory:
+            log = Path(directory) / 'test.log'
+            log.write_text('setup complete\n' + 'passing test\n' * 1000000 + named + '\nFAILURE: task failed\n')
+            report = digest.capture_log(log)
+            self.assertEqual(named, report['first_actionable_failure'])
+            self.assertTrue(report['truncated'])
+            self.assertEqual('HEAD_AND_TAIL', report['capture_scope'])
+            self.assertLessEqual(report['captured_bytes'], digest.MAX_LOG_BYTES)
+            self.assertGreater(report['omitted_bytes'], 0)
+            self.assertEqual(log.stat().st_size, report['captured_bytes'] + report['omitted_bytes'])
+
+            log.write_text('e: bad symbol\n' + 'passing test\n' * 2000 + named + '\n')
+            report = digest.capture_log(log, 1024)
+            self.assertEqual('e: bad symbol', report['first_actionable_failure'])
+            self.assertIn(named, [group['message'] for group in report['groups']])
+
+            log.write_text('begin\n' + 'x' * 1000 + 'error: manufactured\n')
+            self.assertIsNone(digest.capture_log(log, 128)['first_actionable_failure'])
+            log.write_text('passing test\n' + named + '\n')
+            report = digest.capture_log(log, 1024)
+            self.assertFalse(report['truncated'])
+            self.assertEqual('FULL', report['capture_scope'])
+            self.assertEqual(0, report['omitted_bytes'])
+            log.write_text('GitHubTest > bounded failure token=private-value FAILED\n')
+            self.assertNotIn('private-value', str(digest.capture_log(log)))
+        self.assertEqual('814 tests completed, 2 failed', digest.summarize('814 tests completed, 2 failed')['first_actionable_failure'])
+        self.assertIsNone(digest.summarize('814 tests completed, 0 failed')['first_actionable_failure'])
+
     def test_high_confidence_scan_reports_lines_only(self):
         scan = module('scan_secrets')
         self.assertEqual([2], scan.findings(b'line1\n' + b'ghp_' + b'A' * 36))
@@ -74,6 +107,300 @@ class DiagnosticsTest(unittest.TestCase):
 
 
 class WorkflowPolicyTest(unittest.TestCase):
+    def test_pr_early_android_regressions_fail_closed_and_preserve_separate_reports(self):
+        import os
+        import re
+        import subprocess
+        import tempfile
+        import textwrap
+
+        workflow = (SCRIPTS.parent / '.github/workflows/pr-validation.yml').read_text()
+        names = (
+            'Verify compiled overload and test paths',
+            'Run early Android regression classes',
+            'Preserve early Android regression evidence',
+            'Run Unit Tests & JaCoCo Coverage Report',
+        )
+        positions = [workflow.index(f'      - name: {name}\n') for name in names]
+        self.assertEqual(sorted(positions), positions)
+        early = workflow[positions[1]:positions[2]]
+        artifact = workflow[positions[2]:positions[3]]
+        self.assertNotIn('continue-on-error:', early)
+        self.assertIn("if: always() && steps.early_regressions.outcome != 'skipped'", artifact)
+        self.assertIn('path: build/reports/early-android-regressions/', artifact)
+        self.assertIn('Collect compact early CI failure evidence', artifact)
+        self.assertIn('Publish attempt-specific early CI diagnosis evidence', artifact)
+        self.assertEqual(2, artifact.count("if: failure() && steps.early_regressions.outcome == 'failure'"))
+        self.assertIn('--junit-dir build/reports/early-android-regressions/junit', artifact)
+        self.assertIn('--started-at-file build/reports/early-android-regressions/started-at.txt', artifact)
+        self.assertIn('--ci-failure-subset', artifact)
+        self.assertIn('name: ci-junit-${{ github.run_id }}-${{ github.run_attempt }}-${{ github.job }}', artifact)
+        self.assertIn('path: build/reports/early-android-regressions/ci-junit.json', artifact)
+        expected = {
+            'dev.chungjungsoo.gptmobile.data.diagnostics.DiagnosticDatabaseSourceTest',
+            'dev.chungjungsoo.gptmobile.data.diagnostics.DiagnosticStoredValueTest',
+            'dev.chungjungsoo.gptmobile.data.github.GitHubProofAllocationTest',
+            'dev.chungjungsoo.gptmobile.data.github.GitHubProofObligationsTest',
+            'dev.chungjungsoo.gptmobile.data.diagnostics.IssueReportDiagnosticsTest',
+            'dev.chungjungsoo.gptmobile.data.diagnostics.IssueReportSubmissionTest',
+            'dev.chungjungsoo.gptmobile.data.github.GitHubLatestPullTaskPersistenceTest',
+            'dev.chungjungsoo.gptmobile.data.agent.SavedPageNativeExtractionTest',
+            'dev.chungjungsoo.gptmobile.data.agent.GitHubAssistantPresentationTest',
+            'dev.chungjungsoo.gptmobile.data.agent.GitHubPublicProgressTest',
+            'dev.chungjungsoo.gptmobile.data.agent.GitHubOutputContinuationSessionTest',
+            'dev.chungjungsoo.gptmobile.data.agent.GitHubTaskAcceptanceScopeTest',
+            'dev.chungjungsoo.gptmobile.data.agent.GitHubTerminalDeliveryTest',
+            'dev.chungjungsoo.gptmobile.data.agent.SavedPageDeterministicRecoveryTest',
+            'dev.chungjungsoo.gptmobile.data.diagnostics.GitHubRunActivityTest',
+            'dev.chungjungsoo.gptmobile.data.diagnostics.VoiceExecutionDiagnosticsTest',
+            'dev.chungjungsoo.gptmobile.data.github.GitHubBoundRepositoryToolTest',
+            'dev.chungjungsoo.gptmobile.data.github.GitHubLatestPullTaskBindingTest',
+            'dev.chungjungsoo.gptmobile.data.github.GitHubSubordinateAcceptanceTest',
+            'dev.chungjungsoo.gptmobile.data.github.GitHubFocusedSourceReadTest',
+            'dev.chungjungsoo.gptmobile.data.github.GitHubReportFreshnessTest',
+            'dev.chungjungsoo.gptmobile.data.github.GitHubReportRecoveryTest',
+            'dev.chungjungsoo.gptmobile.data.voice.VoiceMicrophoneLeaseTest',
+            'dev.chungjungsoo.gptmobile.data.agent.GitHubIssueInventoryProgressTest',
+            'dev.chungjungsoo.gptmobile.data.agent.ProgressiveToolCatalogRecoveryTest',
+            'dev.chungjungsoo.gptmobile.data.context.ProviderTokenCalibrationTest',
+            'dev.chungjungsoo.gptmobile.data.agent.GitHubSavedPageResizeTest',
+            'dev.chungjungsoo.gptmobile.data.agent.AgentRunnerSavedPageResizeTest',
+            'dev.chungjungsoo.gptmobile.data.agent.tool.GitHubSavedViewRecoveryTest',
+            'dev.chungjungsoo.gptmobile.data.github.GitHubRecoveryProjectionTest',
+            'dev.chungjungsoo.gptmobile.data.github.GitHubEvidencePolicyTest',
+            'dev.chungjungsoo.gptmobile.data.github.GitHubEffectiveRecoveryTest',
+            'dev.chungjungsoo.gptmobile.data.github.GitHubReceiptLedgerTest',
+            'dev.chungjungsoo.gptmobile.data.voice.PocketCaptionCompletionTest',
+            'dev.chungjungsoo.gptmobile.data.network.CalibratedModelOutputPreparationTest',
+            'dev.chungjungsoo.gptmobile.data.network.ToolResultReservationPreparationTest',
+            'dev.chungjungsoo.gptmobile.data.network.ToolResultReservationDispatchTest',
+            'dev.chungjungsoo.gptmobile.data.context.PromptBudgetReceiptTest',
+            'dev.chungjungsoo.gptmobile.data.context.EffectiveOutputAllowanceTest',
+            'dev.chungjungsoo.gptmobile.data.network.OutputAllowanceSerializationTest',
+            'dev.chungjungsoo.gptmobile.data.network.MeasuredModelOutputPreparationTest',
+            'dev.chungjungsoo.gptmobile.data.accounting.InvocationTokenCalibrationTest',
+            'dev.chungjungsoo.gptmobile.data.github.GitHubPatchEvidenceTest',
+            'dev.chungjungsoo.gptmobile.data.github.GitHubCommitDetailTest',
+            'dev.chungjungsoo.gptmobile.data.github.GitHubPersistentEvidenceTest',
+            'dev.chungjungsoo.gptmobile.data.github.GitHubPrimaryPatchReviewTest',
+            'dev.chungjungsoo.gptmobile.data.github.GitHubReviewInventoryTest',
+            'dev.chungjungsoo.gptmobile.data.github.GitHubEngineeringMemoryTest',
+            'dev.chungjungsoo.gptmobile.data.github.GitHubEngineeringMemoryPreparationTest',
+            'dev.chungjungsoo.gptmobile.data.github.GitHubSpecialistWorkTest',
+            'dev.chungjungsoo.gptmobile.data.github.GitHubSpecialistAdmissionTest',
+            'dev.chungjungsoo.gptmobile.data.github.GitHubSpecialistEvidenceTest',
+            'dev.chungjungsoo.gptmobile.data.github.GitHubSpecialistSessionTest',
+            'dev.chungjungsoo.gptmobile.data.repository.DelegatedChildResultTest',
+            'dev.chungjungsoo.gptmobile.data.agent.ResearchRunLedgerTest',
+            'dev.chungjungsoo.gptmobile.data.network.WorkerRequestBudgetTest',
+            'dev.chungjungsoo.gptmobile.data.github.GitHubReviewSourceHintsTest',
+            'dev.chungjungsoo.gptmobile.data.github.RepositorySourcePriorityTest',
+            'dev.chungjungsoo.gptmobile.data.github.GatewayRouteDecisionTest',
+            'dev.chungjungsoo.gptmobile.data.workspace.WorkspaceDiagnosticReuseTest',
+            'dev.chungjungsoo.gptmobile.data.workspace.WorkspaceDiagnosticPayloadTest',
+            'dev.chungjungsoo.gptmobile.data.workspace.DiagnosticContinuationRequestTest',
+            'dev.chungjungsoo.gptmobile.presentation.ui.workspace.DiagnosticContinuationReaderTest',
+            'dev.chungjungsoo.gptmobile.presentation.ui.chat.AssistantOutputProvenanceTest',
+            'dev.chungjungsoo.gptmobile.presentation.ui.chat.StagedChatDebugExportTest',
+            'dev.chungjungsoo.gptmobile.presentation.ui.chat.AssistantResponsePresentationTest',
+            'dev.chungjungsoo.gptmobile.presentation.ui.chat.BoundedAssistantDocumentTransitionTest',
+            'dev.chungjungsoo.gptmobile.data.database.entity.ResponseAuthorshipTest',
+            'dev.chungjungsoo.gptmobile.data.voice.AndroidVoiceCaptureTest',
+            'dev.chungjungsoo.gptmobile.data.voice.MoonshineVoiceRecognizerTest',
+            'dev.chungjungsoo.gptmobile.data.backup.CompleteBackupManagerTest',
+            'dev.chungjungsoo.gptmobile.data.backup.CompleteBackupSearchCompatibilityTest',
+            'dev.chungjungsoo.gptmobile.data.diagnostics.IssueReportIncidentsTest',
+            'dev.chungjungsoo.gptmobile.data.agent.CombinedAppendRecoverySessionTest',
+            'dev.chungjungsoo.gptmobile.data.benchmark.BenchmarkQueuePolicyTest',
+            'dev.chungjungsoo.gptmobile.data.benchmark.BenchmarkBatchRunnerTest',
+            'dev.chungjungsoo.gptmobile.data.benchmark.BenchmarkBatchReceiptIntegrationTest',
+            'dev.chungjungsoo.gptmobile.data.github.GitHubTaskTrustTest',
+            'dev.chungjungsoo.gptmobile.data.agent.GitHubFreshProgressRunnerTest',
+            'dev.chungjungsoo.gptmobile.data.agent.ProfileFailureRecordTest',
+            'dev.chungjungsoo.gptmobile.data.github.GitHubClaimRepairTest',
+            'dev.chungjungsoo.gptmobile.data.github.GitHubReviewWaveSessionTest',
+            'dev.chungjungsoo.gptmobile.data.research.ResearchTaskIndexTest',
+            'dev.chungjungsoo.gptmobile.data.agent.IntelligentToolBatchTest',
+            'dev.chungjungsoo.gptmobile.data.agent.provider.LiteRtLmAdapterTest',
+            'dev.chungjungsoo.gptmobile.data.agent.provider.ChatOutputLimitEvidenceTest',
+            'dev.chungjungsoo.gptmobile.data.agent.ToolResultEnvelopeTest',
+            'dev.chungjungsoo.gptmobile.data.voice.KokoroSilentWarmupTest',
+            'dev.chungjungsoo.gptmobile.presentation.ui.workspace.GitHubWorkflowRecoveryActionsTest',
+            'dev.chungjungsoo.gptmobile.util.ApiStateOutputPublicationTest',
+            'dev.chungjungsoo.gptmobile.data.voice.PocketCompiledOptionsTest',
+            'dev.chungjungsoo.gptmobile.data.workspace.ProtectedDiagnosticProjectionTest',
+            'dev.chungjungsoo.gptmobile.data.github.GitHubVerifiedSessionTest',
+            'dev.chungjungsoo.gptmobile.data.github.GitHubCommitPaginationRecoveryTest',
+            'dev.chungjungsoo.gptmobile.data.github.GitHubCommitPrecheckRecoveryTest',
+            'dev.chungjungsoo.gptmobile.data.github.GitHubCommitPrecheckCompletionTest',
+            'dev.chungjungsoo.gptmobile.data.github.GitHubChecklistScopeTest',
+            'dev.chungjungsoo.gptmobile.data.github.GitHubMergedBranchAuditTest',
+            'dev.chungjungsoo.gptmobile.data.github.GitHubChecklistPaginationTest',
+            'dev.chungjungsoo.gptmobile.data.github.GitHubIntegrationStopReasonTest',
+            'dev.chungjungsoo.gptmobile.data.github.GitHubWorkflowPresetTest',
+            'dev.chungjungsoo.gptmobile.data.github.GitHubAcceptanceReportDiagnosticsTest',
+            'dev.chungjungsoo.gptmobile.data.github.GitHubIntegrationAcceptanceTest',
+            'dev.chungjungsoo.gptmobile.data.github.GitHubChecklistReliabilityTest',
+            'dev.chungjungsoo.gptmobile.data.github.GitHubSavedPageRepairTest',
+            'dev.chungjungsoo.gptmobile.data.github.GitHubIncidentRegressionTest',
+            'dev.chungjungsoo.gptmobile.data.github.GitHubSelfTestGraphTest',
+            'dev.chungjungsoo.gptmobile.data.github.GitHubCapabilityConformanceTest',
+            'dev.chungjungsoo.gptmobile.data.voice.VoiceConversationListeningTest',
+            'dev.chungjungsoo.gptmobile.data.voice.VoiceInterruptionRoutingTest',
+            'dev.chungjungsoo.gptmobile.data.voice.VoiceSessionAdmissionRecoveryTest',
+            'dev.chungjungsoo.gptmobile.data.voice.VoiceSessionReadinessTest',
+            'dev.chungjungsoo.gptmobile.data.voice.VoiceTranslationPairTest',
+            'dev.chungjungsoo.gptmobile.data.voice.VoiceDraftPreparationTest',
+            'dev.chungjungsoo.gptmobile.data.voice.VoiceTranslationLanguageDetectorTest',
+            'dev.chungjungsoo.gptmobile.data.voice.TranslationRecognitionQualificationTest',
+            'dev.chungjungsoo.gptmobile.data.voice.AndroidSpeechQualificationTest',
+            'dev.chungjungsoo.gptmobile.data.voice.AndroidVoicePrivacyTest',
+            'dev.chungjungsoo.gptmobile.data.voice.AndroidVoiceRecorderPolicyTest',
+            'dev.chungjungsoo.gptmobile.data.voice.AndroidVoiceCaptureRouteTest',
+            'dev.chungjungsoo.gptmobile.data.voice.VoiceCommunicationRouteTest',
+            'dev.chungjungsoo.gptmobile.data.voice.AndroidTranslationRecognitionTest',
+            'dev.chungjungsoo.gptmobile.data.voice.VoiceTranslationPlaybackPolicyTest',
+            'dev.chungjungsoo.gptmobile.data.voice.VoiceMessagePlaybackTest',
+            'dev.chungjungsoo.gptmobile.data.voice.VoicePluginAudioTest',
+            'dev.chungjungsoo.gptmobile.presentation.ui.voice.VoiceListeningEntryTest',
+            'dev.chungjungsoo.gptmobile.presentation.ui.voice.VoiceMicrophoneAppearanceTest',
+            'dev.chungjungsoo.gptmobile.presentation.ui.voice.VoiceMicrophoneCueReadinessTest',
+            'dev.chungjungsoo.gptmobile.presentation.ui.voice.VoicePreferenceStoreTest',
+            'dev.chungjungsoo.gptmobile.presentation.ui.voice.VoiceBackendViewModelTest',
+            'dev.chungjungsoo.gptmobile.presentation.ui.voice.VoiceOutputConfigurationEffectTest',
+            'dev.chungjungsoo.gptmobile.presentation.ui.voice.VoicePlaybackSelectionTest',
+            'dev.chungjungsoo.gptmobile.presentation.ui.setting.GitHubProgrammerViewModelTest',
+            'dev.chungjungsoo.gptmobile.data.agent.tool.McpOutputContractTest',
+            'dev.chungjungsoo.gptmobile.data.agent.ToolResultPreflightTest',
+            'dev.chungjungsoo.gptmobile.data.benchmark.BenchmarkExecutionCoordinatorTest',
+            'dev.chungjungsoo.gptmobile.data.benchmark.BenchmarkOutputBudgetTest',
+            'dev.chungjungsoo.gptmobile.data.benchmark.BenchmarkReasoningEvidenceTest',
+            'dev.chungjungsoo.gptmobile.data.benchmark.BenchmarkFixtureRunnerV3Test',
+            'dev.chungjungsoo.gptmobile.data.benchmark.BenchmarkWorkflowV3Test',
+            'dev.chungjungsoo.gptmobile.data.benchmark.BenchmarkMetricsReplayTest',
+            'dev.chungjungsoo.gptmobile.data.benchmark.BenchmarkComparisonAnchorTest',
+            'dev.chungjungsoo.gptmobile.data.benchmark.BenchmarkNormalizedExportTest',
+            'dev.chungjungsoo.gptmobile.data.benchmark.BenchmarkBookkeepingStoreTest',
+            'dev.chungjungsoo.gptmobile.data.accounting.SerializedReasoningObservationsTest',
+            'dev.chungjungsoo.gptmobile.data.agent.tool.ProfileToolFailureKnowledgeTest',
+            'dev.chungjungsoo.gptmobile.data.agent.GitHubProofObligationTest',
+            'dev.chungjungsoo.gptmobile.data.github.GitHubRecoveryContextPacketTest',
+            'dev.chungjungsoo.gptmobile.data.github.GitHubRecoveryReadSessionTest',
+            'dev.chungjungsoo.gptmobile.data.agent.tool.GitHubPaginationRuntimeResumeTest',
+            'dev.chungjungsoo.gptmobile.presentation.service.BenchmarkForegroundServiceTest',
+            'dev.chungjungsoo.gptmobile.presentation.ui.home.HomeSearchRefreshTest',
+            'dev.chungjungsoo.gptmobile.data.agent.tool.McpAgentToolRecoveryTest',
+        }
+        for name in expected:
+            self.assertTrue((SCRIPTS.parent / 'app/src/test/kotlin' / (name.replace('.', '/') + '.kt')).is_file(), name)
+        method_selectors = {
+            'dev.chungjungsoo.gptmobile.data.github.GitHubBlockedExtractionRecoveryTest.unknownOutcomesChangedAuthorityAndApprovalsKeepHigherPriority',
+            'dev.chungjungsoo.gptmobile.data.github.GitHubTaskFailureMetadataTest.retainedPrimaryFailureKeepsItsStageAndCannotAcquireMissingDispatchFacts',
+            'dev.chungjungsoo.gptmobile.data.agent.ProgressiveToolCatalogTest.productionRunnerReportsRejectedProposalsWithoutInventingPhysicalExecution',
+            'dev.chungjungsoo.gptmobile.data.agent.ProgressiveToolCatalogTest.historicalFailureGuidanceExpiresAndCannotFollowAChangedContractOrGrantAccess',
+            'dev.chungjungsoo.gptmobile.data.agent.GitHubRequirementToolFocusTest.selectedActionCarriesItsAcceptedProofObligationWhilePrerequisitesStillGateWrites',
+            'dev.chungjungsoo.gptmobile.data.github.GitHubDispatchReceiptTest.lostDispatchResponseRemainsUncertainAcrossClientRestart',
+            'dev.chungjungsoo.gptmobile.data.github.GitHubExecutionJournalTest.completedReceiptsSurviveRestartWithoutRetainingSourceArguments',
+            'dev.chungjungsoo.gptmobile.data.github.GitHubExecutionJournalTest.durableFenceSurvivesReceiptEvictionRemovalAndRestart',
+            'dev.chungjungsoo.gptmobile.data.github.GitHubProtectedReceiptTest.unresolvedWriteReservesSpaceAndRejectsNewWritesBeforeDispatchWhileReadsContinue',
+            'dev.chungjungsoo.gptmobile.data.agent.provider.ProviderAdaptersTest.nextResultReservationSurvivesEveryRemoteAdapterAndPermittedToolRole',
+            'dev.chungjungsoo.gptmobile.data.voice.AndroidRecognitionRecoveryTest.routeAdmissionRollsBackRejectedChangesAndReleasesOnlyOwnedRoutes',
+            'dev.chungjungsoo.gptmobile.data.voice.AndroidRecognitionRecoveryTest.routeAdmissionUsesDeviceIdentityWhenDisplayNameIsMissingOrUnreadable',
+            'dev.chungjungsoo.gptmobile.data.localruntime.LocalMemoryReservationAdmissionTest.rawSystemAndNestedPlanObservationsStayDistinctFromEffectiveAdmissionAndSurviveExport',
+            'dev.chungjungsoo.gptmobile.data.github.GitHubApprovalRecoveryTest.providerFailureRemainsPrimaryAndRetainsUnresolvedApprovalAsSecondaryEvidence',
+            'dev.chungjungsoo.gptmobile.data.github.GitHubExecutionLedgerTest.deliveredPartialAnswerKeepsTaskAndReviewUnfinishedWithoutInventingAUserDecision',
+            'dev.chungjungsoo.gptmobile.data.github.GitHubExecutionLedgerTest.exactDurableApprovalRejectionIsNotACompletedMutationOrGenericCancellation',
+            'dev.chungjungsoo.gptmobile.presentation.ui.chat.ChatViewModelStartupTest.ordinaryTranscriptExportRunsOffTheUiCallerAndRetainsOnlyTheSelectedAnswer',
+            'dev.chungjungsoo.gptmobile.data.github.GitHubTransportSessionContinuationTest.dnsFailureParksTheReviewBeforeBlockedPublicationAndRestoresItsExactRead',
+            'dev.chungjungsoo.gptmobile.data.localruntime.PlannedLocalRuntimeTest.reservationDeficitAndBackoffUseTheAdmissionSnapshotBeforeNativeLoading',
+            'dev.chungjungsoo.gptmobile.data.research.ResearchEvidenceManifestTest.partialsAndDeliveryReceiptsAreRetainedSeparatelyAndStaleGenerationCannotAcceptAReport',
+            'dev.chungjungsoo.gptmobile.presentation.ui.chat.ChatViewModelStartupTest.ambiguousSearchTargetShowsAVisibleNoticeInsteadOfChoosingTheFirstHistoricalAnswer',
+            'dev.chungjungsoo.gptmobile.presentation.ui.chat.ChatViewModelStartupTest.currentSearchTargetClearsAPersistedHistoricalSelection',
+            'dev.chungjungsoo.gptmobile.presentation.ui.chat.TaskProgressRenderTest.promotedFindingDoesNotRepeatWhenPausedHistoryIsExpanded',
+            'dev.chungjungsoo.gptmobile.presentation.ui.chat.TaskProgressRenderTest.publicFindingRemainsVisibleWithTheLatestCountAndTypedWait',
+            'dev.chungjungsoo.gptmobile.data.agent.AgentPolicyInvalidationTest.precheckStopsQueuedWritesAndDiscoveryWhileKeepingCompletedReceipts',
+            'dev.chungjungsoo.gptmobile.data.agent.AgentPolicyInvalidationTest.invokedUnmanagedMutationIsUnknownAndBothSchedulersStopQueuedSiblings',
+            'dev.chungjungsoo.gptmobile.data.agent.AgentPolicyInvalidationTest.requiredActionUsesOneCurrentCatalogSnapshotBeforeSchemaFitting',
+            'dev.chungjungsoo.gptmobile.data.agent.GitHubSavedPageCapacityTest.compactedRefusalsKeepTheirNativeCorrectionAcrossReplayEvictionAndRestart',
+            'dev.chungjungsoo.gptmobile.data.agent.GitHubSavedPageCapacityTest.aCapacityReceiptCannotAuthorizeAnotherViewOffsetRouteOrInventedIntermediateSize',
+            'dev.chungjungsoo.gptmobile.data.agent.ToolBatchDeliveryProofTest.insufficientPrivateReadingAllowanceRetainsExactPagesWithoutAcknowledgementOrReexecution',
+            'dev.chungjungsoo.gptmobile.data.agent.ToolProgressAndBudgetTest.capabilitySelectedReadersKeepSmallExcerptsAndStopFurtherDispatch',
+            'dev.chungjungsoo.gptmobile.data.agent.ToolProgressAndBudgetTest.capabilitySelectedReadersRefuseSubMinimumAllowanceWithoutDispatch',
+            'dev.chungjungsoo.gptmobile.data.github.GitHubReviewContinuationTest.restoredSessionReAdmitsItsOmittedPrActionBeforeReadingTheNextNativePages',
+            'dev.chungjungsoo.gptmobile.data.github.GitHubReviewContinuationTest.restoredRunnerAndEvidenceBookResumeTheirExactNativeInventoryPages',
+            'dev.chungjungsoo.gptmobile.data.github.GitHubReviewContinuationTest.restoredSessionMaterializesItsAuthorizedPrActionWithoutGenericPreflight',
+            'dev.chungjungsoo.gptmobile.data.github.GitHubReviewContinuationTest.restoredSessionResumesPrHistoryOutsideItsInitialExecutorInventory',
+            'dev.chungjungsoo.gptmobile.data.agent.AgentRunnerRetryAccountingTest.interruptedOriginalReadRestoresItsBoundRetryDebtBeforeAnyPhysicalRequest',
+            'dev.chungjungsoo.gptmobile.data.agent.AgentRunnerRetryAccountingTest.retainedRetryRefusalPreservesWhetherThisInvocationAlreadyStartedAPhysicalRead',
+            'dev.chungjungsoo.gptmobile.data.agent.AgentRunnerChildIsolationTest.nestedChildSchedulingKeepsUnknownOperationsBehindFailedPrerequisites',
+            'dev.chungjungsoo.gptmobile.data.benchmark.BenchmarkStoreTest.preReceiptInterruptionRevokesSetupBeforeDeletingAndRestarting',
+            'dev.chungjungsoo.gptmobile.data.benchmark.BenchmarkStoreTest.deletingUnfinishedPreReceiptRetestRevokesOnlyMatchingOlderSetup',
+            'dev.chungjungsoo.gptmobile.data.benchmark.BenchmarkStoreTest.recoveryDoesNotRewriteArchivedInvalidatorsAndRevokesEveryChangedOwner',
+            'dev.chungjungsoo.gptmobile.data.benchmark.BenchmarkStoreTest.recoveryRevocationFailureRollsBackTheNewInterruptionBeforeRetry',
+            'dev.chungjungsoo.gptmobile.data.agent.GitHubSavedPageCapacityTest.restoredAdmissionOnlyProjectionCannotEstablishFullPageDelivery',
+            'dev.chungjungsoo.gptmobile.data.agent.ToolBatchDeliveryProofTest.stagedNotesChooseJournalBytesAndRejectChangedProjectionsWithoutPartialConsumption',
+            'dev.chungjungsoo.gptmobile.data.github.GitHubAuditEvidenceTest.missingBaselineStopsTheProviderAndReviewProbeAfterIdentityReads',
+            'dev.chungjungsoo.gptmobile.data.github.GitHubEvidenceElaborationTest.subjectAndSourceActivityRemainDistinctFromProvenFindings',
+            'dev.chungjungsoo.gptmobile.data.repository.ChatRepositoryImplTest.nativeToolProgressAfterGatewayTelemetryReplacesStalePreflightSummary',
+            'dev.chungjungsoo.gptmobile.data.benchmark.BenchmarkAuditBatchIntegrationTest.failedReadinessKeepsItsOwnEvidenceAndTheNextProfileRunsItsEntireFrozenManifest',
+            'dev.chungjungsoo.gptmobile.data.voice.PocketForcedCaptionIntegrationTest.warmReuseReadsActualLanguageAfterEverySuccessfulVoiceChange',
+            'dev.chungjungsoo.gptmobile.presentation.ui.chat.ProfileRecoveryPresentationTest.schemaCapacityRecoveryShowsItsReasonAndOpensOnlyTheOwningSettings',
+            'dev.chungjungsoo.gptmobile.data.agent.AgentRunnerTest.mandatoryReplayAnnotationsFitBeforeTheNextProviderDispatch',
+            'dev.chungjungsoo.gptmobile.data.agent.ProgressiveLateBoundToolTest.optionalPlannerCannotEvictAnExplicitPrimaryToolAtTheEndOfAFullWindow',
+            'dev.chungjungsoo.gptmobile.data.agent.ToolReplayDeliveryRunnerTest.nearBoundaryAnnotatedReplayKeepsPendingErrorConsumptionAndEveryJournaledBody',
+            'dev.chungjungsoo.gptmobile.data.github.GatewayConversationRepositoryTest.pendingOrdinaryHandoffUsesFreshJobAndOriginalLocalOwnerDespiteLaterUnboundFailure',
+            'dev.chungjungsoo.gptmobile.data.github.GatewayConversationRepositoryTest.dependentInstructionNeedsExactTerminalJobProofAndCannotTrustIdleConversationAlone',
+            'dev.chungjungsoo.gptmobile.presentation.ui.chat.ChatViewModelStartupTest.normalGatewayTurnIsPersistedBeforeItsCoordinatorHandoff',
+            'dev.chungjungsoo.gptmobile.presentation.ui.chat.ChatViewModelStartupTest.normalNavigationLoadsFortyTurnsAndADispatchKeepsOlderEvidence',
+            'dev.chungjungsoo.gptmobile.presentation.ui.chat.ChatViewModelStartupTest.sendingFromAnOldDeepLinkRetainsAllAcceptedEvidenceAndFollowsTheNewReply',
+            'dev.chungjungsoo.gptmobile.presentation.ui.chat.ChatViewModelStartupTest.chatMasterToolDisableIsCapturedBeforeGatewayRouting',
+            'dev.chungjungsoo.gptmobile.presentation.ui.chat.ChatViewModelStartupTest.loadingAnOlderPageKeepsTheSameAcceptedGitHubEvidence',
+        }
+        for selector in method_selectors:
+            class_name, method = selector.rsplit('.', 1)
+            source = SCRIPTS.parent / 'app/src/test/kotlin' / (class_name.replace('.', '/') + '.kt')
+            self.assertTrue(source.is_file(), selector)
+            self.assertEqual(1, len(re.findall(r'\bfun\s+' + re.escape(method) + r'\s*\(', source.read_text())), selector)
+        expected.update(method_selectors)
+        script = textwrap.dedent(early.split('        run: |\n', 1)[1])
+        minutes = int(re.search(r'(?m)^        timeout-minutes: (\d+)$', early)[1])
+        for exit_code in (0, 1):
+            with self.subTest(exit_code=exit_code), tempfile.TemporaryDirectory() as directory:
+                root = Path(directory)
+                (root / 'scripts').mkdir()
+                # Execute the actual workflow shell without downloading or running
+                # Gradle. This checks both pipefail and EXIT-trap behavior.
+                (root / 'scripts/gradle_retry.py').write_text(textwrap.dedent('''\
+                    import json, os, sys
+                    from pathlib import Path
+                    report = Path('app/build/test-results/testDebugUnitTest')
+                    report.mkdir(parents=True)
+                    (report / 'TEST-early.xml').write_text('<testsuite name="early-only"/>')
+                    Path('arguments.json').write_text(json.dumps(sys.argv[1:]))
+                    print('early regression result')
+                    raise SystemExit(int(os.environ['EARLY_TEST_EXIT_CODE']))
+                    '''))
+                result = subprocess.run(
+                    ['bash', '-e', '-o', 'pipefail', '-c', script], cwd=root,
+                    env={**os.environ, 'EARLY_TEST_EXIT_CODE': str(exit_code)},
+                    capture_output=True, text=True, timeout=10,
+                )
+                self.assertEqual(exit_code, result.returncode, result.stdout + result.stderr)
+                arguments = json.loads((root / 'arguments.json').read_text())
+                selected = [arguments[index + 1] for index, value in enumerate(arguments) if value == '--tests']
+                self.assertEqual(expected, set(selected))
+                self.assertEqual(len(expected), len(selected))
+                self.assertIn(':app:testDebugUnitTest', arguments)
+                self.assertIn('--rerun', arguments)
+                seconds = int(arguments[arguments.index('--timeout-seconds') + 1])
+                self.assertGreater(seconds, 0)
+                self.assertLessEqual(seconds, minutes * 60 - 60)
+                self.assertFalse((root / 'app/build/test-results/testDebugUnitTest').exists())
+                self.assertFalse((root / 'app-audit-test-started.txt').exists())
+                preserved = root / 'build/reports/early-android-regressions'
+                self.assertEqual('<testsuite name="early-only"/>', (preserved / 'junit/TEST-early.xml').read_text())
+                self.assertIn('early regression result', (preserved / 'test.log').read_text())
+                self.assertRegex((preserved / 'started-at.txt').read_text(), r'^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z\n$')
     def test_device_acceptance_releases_codegen_heaps_before_each_compile_phase(self):
         import re
 
@@ -96,7 +423,10 @@ class WorkflowPolicyTest(unittest.TestCase):
             positions.append(index)
             self.assertEqual(list(tasks), re.findall(r':app:[A-Za-z]+', step))
             self.assertEqual(1, step.count('python3 scripts/gradle_retry.py'))
-            heap = '-Xmx6144m' if tasks[0] == ':app:compileDebugKotlin' else '-Xmx4096m'
+            guarded = tasks[0] in (':app:kaptDebugKotlin', ':app:compileDebugKotlin')
+            heap = '-Xmx6144m' if guarded else '-Xmx4096m'
+            if guarded:
+                self.assertLess(step.index('scripts/check_android_compile_memory.py'), step.index('scripts/gradle_retry.py'))
             for required in ('--no-daemon', '--max-workers=1', heap,
                              '-XX:MaxMetaspaceSize=768m', '-Pandroid.injected.build.abi=x86_64',
                              'set -o pipefail', '2>&1 | tee acceptance-'):
@@ -263,6 +593,42 @@ class WorkflowHealthTest(unittest.TestCase):
 
 
 class DependencyReviewTest(unittest.TestCase):
+    def test_transient_compare_failure_retries_exact_request_and_keeps_findings(self):
+        from io import BytesIO
+        from urllib.error import HTTPError
+        from unittest.mock import Mock, call
+
+        review = module('check_dependency_review')
+        request = object()
+        payload = b'[{"name":"updated","change_type":"added","vulnerabilities":[{"severity":"high"}]}]'
+        open_request = Mock(side_effect=[
+            HTTPError('https://example.test/compare', 502, 'upstream', {}, BytesIO()),
+            BytesIO(payload),
+        ])
+        sleep = Mock()
+        blocked, attempts = review.fetch_review(request, open_request, sleep)
+        self.assertEqual(['updated'], [item['package'] for item in blocked])
+        self.assertEqual(2, attempts)
+        self.assertEqual([call(request, timeout=30)] * 2, open_request.call_args_list)
+        sleep.assert_called_once_with(2)
+
+    def test_persistent_or_unauthorized_dependency_reviews_still_fail(self):
+        from io import BytesIO
+        from urllib.error import HTTPError
+        from unittest.mock import Mock
+
+        review = module('check_dependency_review')
+        for code, headers, count in ((403, {}, 1), (503, {'Retry-After': '90'}, 1), (502, {}, 3)):
+            with self.subTest(code=code):
+                failures = [HTTPError('https://example.test/compare', code, 'blocked', headers, BytesIO()) for _ in range(count)]
+                open_request, sleep = Mock(side_effect=failures), Mock()
+                with self.assertRaises(HTTPError) as caught:
+                    review.fetch_review(object(), open_request, sleep)
+                self.assertIs(caught.exception, failures[-1])
+                self.assertEqual(count, open_request.call_count)
+                self.assertEqual(count - 1, sleep.call_count)
+                caught.exception.close()
+
     def test_manifest_selection_includes_deletions_and_nested_dependency_files(self):
         review = module('check_dependency_review')
         for path in ('gradle/libs.versions.toml', 'gateway/requirements.txt', 'app/build.gradle.kts', 'nested/package-lock.json', 'gradle/wrapper/gradle-wrapper.properties'):

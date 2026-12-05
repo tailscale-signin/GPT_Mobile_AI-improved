@@ -144,6 +144,29 @@ class WorkspaceCommandTests(unittest.TestCase):
         self.store.complete(recovered, lease, 'NEEDS_INPUT', result)
         self.assertEqual('UNKNOWN', self.commands.read('owner', job['id'], 'cmd-1')['status'])
 
+    def test_evidence_retention_failure_after_action_preserves_result_without_replay(self):
+        payload = self.payload()
+        self.commands.enqueue('owner', self.job['id'], payload)
+        job, lease, _ = self.store.claim(self.job['id'])
+        returned = {'action': 'worker_status', 'head_sha': 'a' * 40, 'receipt_sha256': 'd' * 64,
+                    'workers': [{'worker_id': 'finished', 'state': 'COMPLETED'}]}
+        with patch('v14.engineering_workspace.act', return_value=returned) as invoke, \
+                patch.object(self.service.evidence, 'append', side_effect=ValueError('Job evidence capacity reached')):
+            result = self.commands.process(job)
+            self.assertEqual('UNKNOWN', result['status'])
+            self.assertEqual('WORKSPACE_EVIDENCE_RETENTION_REQUIRES_RECONCILIATION', result['reason'])
+            self.assertTrue(result['requires_attention'])
+            self.assertEqual(returned, self.service.artifacts.json_value(job, result['result_reference']))
+            self.assertTrue(self.store.complete(job, lease, 'NEEDS_INPUT', result))
+            retained = self.commands.read('owner', job['id'], payload['command_id'])
+            self.assertEqual('UNKNOWN', retained['status'])
+            self.assertEqual(result['reason'], retained['reason'])
+            self.assertEqual(returned, retained['result'])
+            retried = self.commands.enqueue('owner', job['id'], payload)
+            self.assertEqual('UNKNOWN', retried['status'])
+            self.assertEqual(1, len(self.commands.list(job)))
+            invoke.assert_called_once()
+
     def test_changed_source_rejects_queued_work_before_execution(self):
         self.commands.enqueue('owner', self.job['id'], self.payload())
         job, lease, _ = self.store.claim(self.job['id'])

@@ -16,7 +16,7 @@ import kotlinx.serialization.json.put
 /** Small same-run projections; a large acceptance checklist is not needed to explain a failure. */
 internal data class DiagnosticFailureEvidence(val recordId: String, val source: String, val payload: JsonObject)
 
-private val terminalRecoveryCodePattern = Regex("^(?:An unexpected error occurred: )?(PROVIDER_WAIT_CHECKPOINT_CHANGED|RESEARCH_RECOVERY_ACTION_CHANGED)(?=$|[:;])")
+private val terminalRecoveryCodePattern = Regex("^(?:An unexpected error occurred: )?(PROVIDER_WAIT_CHECKPOINT_CHANGED|RESEARCH_RECOVERY_ACTION_CHANGED|LOCAL_MEMORY_RESUME_BLOCKED)(?=$|[:;])")
 
 /** Only the structured failure of the run-owned assistant message is eligible. */
 internal fun diagnosticMessageFailureEvidence(messageId: Long, timeline: JsonElement): DiagnosticFailureEvidence? {
@@ -32,11 +32,12 @@ internal fun diagnosticMessageFailureEvidence(messageId: Long, timeline: JsonEle
         put("failure_code", category)
         text("phase", Regex("[a-z][a-z0-9_]{1,63}"))?.let { put("failed_stage", it) }
         text("invocationId", Regex("[A-Za-z0-9][A-Za-z0-9_-]{0,127}"))?.let { put("invocation_id", it) }
-        for ((stored, projected) in listOf("dispatched" to "dispatched", "retryAllowed" to "retryable", "requestReplayAllowed" to "request_replay_allowed", "generationCompleted" to "generation_completed")) {
+        for ((stored, projected) in listOf("dispatched" to "dispatched", "httpRequestDispatched" to "http_request_dispatched", "upstreamInferenceDispatched" to "upstream_inference_dispatched", "retryAllowed" to "retryable", "requestReplayAllowed" to "request_replay_allowed", "generationCompleted" to "generation_completed")) {
             (failure[stored] as? JsonPrimitive)?.takeUnless { it.isString }?.booleanOrNull?.let { put(projected, it) }
         }
         text("remoteAcceptance", Regex("YES|NO|UNKNOWN"))?.let { put("remote_acceptance", it) }
         text("dispatchState", Regex("NOT_DISPATCHED|PRECHECK_REJECTED|DISPATCHED|FAILED|COMPLETED|UNKNOWN"))?.let { put("dispatch_state", it) }
+        text("dispatchScope", Regex("HTTP_REQUEST|UPSTREAM_INFERENCE"))?.let { put("dispatch_scope", it) }
         val recovery = (failure["recoveryActions"] as? JsonArray)?.singleOrNull() as? JsonPrimitive
         recovery?.takeIf { it.isString && it.content.matches(Regex("[A-Z][A-Z0-9_]{2,95}")) }?.let { put("recovery_action", it) }
         if (category == "ENGINEERING_STATE_OR_INPUT_CHANGED") {
@@ -65,7 +66,7 @@ internal fun diagnosticMessageFailureEvidence(messageId: Long, timeline: JsonEle
                         put("code", category)
                         put("failed_stage", "lifecycle")
                         put("task_outcome", "BLOCKED")
-                        for ((stored, projected) in listOf("dispatched" to "dispatched", "retryAllowed" to "retryable", "requestReplayAllowed" to "request_replay_allowed", "remoteAcceptance" to "remote_acceptance", "dispatchState" to "dispatch_state")) failure[stored]?.let { put(projected, it) }
+                        for ((stored, projected) in listOf("dispatched" to "dispatched", "httpRequestDispatched" to "http_request_dispatched", "upstreamInferenceDispatched" to "upstream_inference_dispatched", "dispatchScope" to "dispatch_scope", "retryAllowed" to "retryable", "requestReplayAllowed" to "request_replay_allowed", "remoteAcceptance" to "remote_acceptance", "dispatchState" to "dispatch_state")) failure[stored]?.let { put(projected, it) }
                     }
                 )
             )
@@ -100,12 +101,15 @@ internal fun diagnosticFailureSummary(
         null
     }
     val verification = evidence.firstOrNull { it.source == "VERIFICATION_CURRENT" } ?: evidence.firstOrNull { it.source == "VERIFICATION_EVENT" }
-    val reviewResolved = runStatus == "COMPLETED" || verification?.payload?.get("completion_verified") == JsonPrimitive(true)
-    val recovery = evidence.takeUnless { reviewResolved }.orEmpty().mapNotNull { item ->
+    val memoryWait = evidence.firstOrNull { it.source == "LOCAL_MEMORY_WAIT" && runStatus == "WAITING_MEMORY" }
+    val memoryRecovery = evidence.firstOrNull { it.source == "LOCAL_MEMORY_RECOVERY" && runStatus == "BLOCKED" }
+    val memoryObservation = memoryWait ?: memoryRecovery
+    val reviewResolved = runStatus == "COMPLETED" || memoryObservation == null && legacyTerminalRecoveryCode != "LOCAL_MEMORY_RESUME_BLOCKED" && verification?.payload?.get("completion_verified") == JsonPrimitive(true)
+    val recovery = evidence.takeUnless { reviewResolved || memoryObservation != null }.orEmpty().mapNotNull { item ->
         (item.payload["latest_recovery_failure"] as? JsonObject)?.takeIf { it["failure_origin"] == JsonPrimitive("local_recovery") }
             ?.let { DiagnosticFailureEvidence(item.recordId, "RECOVERY_CHECKPOINT", it) }
     }
-    val terminalRecoveryCode = legacyTerminalRecoveryCode.takeIf { recovery.isEmpty() && !reviewResolved }
+    val terminalRecoveryCode = legacyTerminalRecoveryCode.takeIf { recovery.isEmpty() && memoryObservation == null && !reviewResolved }
     val retained = (recovery + evidence).filter {
         if (reviewResolved && it.payload["latest_recovery_failure"] != null) return@filter false
         when (it.source) {
@@ -116,14 +120,15 @@ internal fun diagnosticFailureSummary(
     }
         .sortedBy {
             when (it.source) {
-                "RECOVERY_CHECKPOINT" -> 0
-                "REVIEW_CHECKPOINT" -> 1
-                else -> 2
+                "LOCAL_MEMORY_WAIT", "LOCAL_MEMORY_RECOVERY" -> 0
+                "RECOVERY_CHECKPOINT" -> 1
+                "REVIEW_CHECKPOINT" -> 2
+                else -> 3
             }
         }
     // Review failure owns its causal invocation. Missing reviewer evidence cannot
     // be filled with the ID/stage/recovery of a successful earlier generation.
-    val causal = retained.filter { it.source == "RECOVERY_CHECKPOINT" }.ifEmpty { if (terminalRecoveryCode != null) emptyList() else retained.filter { it.source == "REVIEW_CHECKPOINT" }.ifEmpty { retained } }
+    val causalCandidates = listOfNotNull(memoryObservation).ifEmpty { retained.filter { it.source == "RECOVERY_CHECKPOINT" }.ifEmpty { if (terminalRecoveryCode != null) emptyList() else retained.filter { it.source == "REVIEW_CHECKPOINT" }.ifEmpty { retained } } }
     fun JsonObject.text(key: String): String? = (this[key] as? JsonPrimitive)?.contentOrNull?.takeIf(String::isNotBlank)
     data class Value(val value: String, val source: String, val recordId: String? = null)
     fun readFrom(items: List<DiagnosticFailureEvidence>, vararg keys: String): Value? {
@@ -150,11 +155,18 @@ internal fun diagnosticFailureSummary(
         return value?.value?.let(::JsonPrimitive) ?: JsonNull
     }
     val terminalCode = Regex("\\bcode=([A-Za-z][A-Za-z0-9_]{2,95})\\b").find(terminalError.orEmpty())?.groupValues?.get(1)
-        ?: Regex("\\b(?:GITHUB_[A-Z0-9_]+|GATEWAY_[A-Z0-9_]+|CLIENT_TOOL_RESULTS_REQUIRED|CONVERSATION_CONFLICT|EXECUTION_SELECTION_INVALID|WAITING_FOR_APPROVAL|PARTIAL_EVIDENCE)\\b").find(terminalError.orEmpty())?.value
+        ?: Regex("\\b(?:GITHUB_[A-Z0-9_]+|GATEWAY_[A-Z0-9_]+|LOCAL_MEMORY_RESUME_BLOCKED|CLIENT_TOOL_RESULTS_REQUIRED|CONVERSATION_CONFLICT|EXECUTION_SELECTION_INVALID|WAITING_FOR_APPROVAL|PARTIAL_EVIDENCE)\\b").find(terminalError.orEmpty())?.value
     val retainedFailure = read("code", "verification_failure", "failure_code", "stop_code")
         ?: retained.firstNotNullOfOrNull { item -> (item.payload["stop_reason"] as? JsonObject)?.text("code")?.let { Value(it, item.source, item.recordId) } }
         ?: terminalCode?.let { Value(it, "TERMINAL_ERROR") }
     val failure = terminalRecoveryCode?.let { Value(it, "TERMINAL_ERROR") } ?: retainedFailure
+    // An older allocation refusal must not lend its stage or wait action to a
+    // different current failure, even when both observations belong to this run.
+    val causal = causalCandidates.filter { item ->
+        item.recordId == failure?.recordId ||
+            listOfNotNull(item.payload["verification_failure"] as? JsonObject, item.payload["failure_details"] as? JsonObject, item.payload)
+                .none { it["failure_origin"] == JsonPrimitive("LOCAL_RESOURCE") }
+    }
     val retainedTaskState = read("task_state")
     val terminalRunState = runStatus?.takeIf { it in AgentRunStatus.terminal }
     val staleTaskProgress = terminalRunState != null &&
@@ -170,11 +182,11 @@ internal fun diagnosticFailureSummary(
     val taskOutcome = read("task_outcome")
     val approvalState = read("approval_state")
     val stopCode = if (terminalRecoveryCode != null) failure else read("stop_code") ?: failure
-    val failedStage = terminalRecoveryCode?.let { Value("lifecycle", "FAILURE_CODE_POLICY") } ?: readFrom(causal, "failed_stage")
+    val failedStage = terminalRecoveryCode?.let { Value(if (it == "LOCAL_MEMORY_RESUME_BLOCKED") "memory_recovery" else "lifecycle", "FAILURE_CODE_POLICY") } ?: readFrom(causal, "failed_stage")
         ?: readFrom(causal, "phase")?.takeIf { it.value.matches(Regex("[a-z][a-z0-9_]{1,63}")) }
         ?: Regex(";\\s*([a-z][a-z0-9_]{2,63})\\)").find(terminalError.orEmpty())?.groupValues?.get(1)?.let { Value(it, "TERMINAL_ERROR") }
     val recoveryAction = readFrom(causal, "recovery_action", "next_action") ?: when (failure?.value) {
-        "PROVIDER_WAIT_CHECKPOINT_CHANGED", "RESEARCH_RECOVERY_ACTION_CHANGED" -> "REVIEW_SAVED_RECOVERY"
+        "PROVIDER_WAIT_CHECKPOINT_CHANGED", "RESEARCH_RECOVERY_ACTION_CHANGED", "LOCAL_MEMORY_RESUME_BLOCKED" -> "REVIEW_SAVED_RECOVERY"
         "conversation_conflict", "CONVERSATION_CONFLICT" -> "RECONCILE_ACTIVE_GATEWAY_JOB"
         "tool_results_required", "GATEWAY_TOOL_RESULTS_REQUIRED", "CLIENT_TOOL_RESULTS_REQUIRED" -> "RESUME_WITH_RETAINED_TOOL_RESULTS"
         "EXECUTION_SELECTION_INVALID" -> "REFRESH_SELECTED_PROFILE_AND_GATEWAY_READINESS"
@@ -207,6 +219,7 @@ internal fun diagnosticFailureSummary(
     val observedSha = listOf("head_sha", "expected_head_sha", "source_head_sha", "commit_sha")
         .firstNotNullOfOrNull { key -> read(key)?.takeIf { it.value.matches(Regex("(?i)[a-f0-9]{40}")) } }
     val verdict = when {
+        memoryWait != null -> "WAITING_MEMORY"
         terminalRecoveryCode != null -> terminalRecoveryCode
         taskState?.value == "WAITING_FOR_APPROVAL" || approvalState?.value == "WAITING_FOR_APPROVAL" -> "WAITING_FOR_APPROVAL"
         verification?.payload?.get("completion_verified") == JsonPrimitive(true) || retained.firstOrNull()?.payload?.get("completion_verified") == JsonPrimitive(true) -> "VERIFIED"
@@ -287,6 +300,18 @@ internal fun diagnosticFailureSummary(
                 }
             }
         }
+        causal.firstNotNullOfOrNull { item ->
+            listOfNotNull(item.payload["verification_failure"] as? JsonObject, item.payload["failure_details"] as? JsonObject, item.payload)
+                .firstNotNullOfOrNull { row ->
+                    dev.chungjungsoo.gptmobile.data.github.GitHubConformanceAdmissionDiagnostics.retained(row["conformance_admission"] as? JsonObject)
+                        ?: dev.chungjungsoo.gptmobile.data.github.GitHubConformanceAdmissionDiagnostics.project(
+                            (row["stop_reason"] as? JsonObject)?.get("admission_snapshot") as? JsonObject
+                        )?.let(dev.chungjungsoo.gptmobile.data.github.GitHubConformanceAdmissionDiagnostics::retained)
+                }?.let { item.source to it }
+        }?.let { (source, admission) ->
+            put("conformance_admission", admission)
+            sources["conformance_admission"] = JsonPrimitive(source)
+        }
         for (key in listOf("exception_fingerprint", "observed_checkpoint_digest")) {
             readFrom(causal, key)?.takeIf { it.value.matches(Regex("[a-f0-9]{64}")) }?.let { put(key, record(key, it)) }
         }
@@ -301,6 +326,29 @@ internal fun diagnosticFailureSummary(
                 sources["cause_types"] = JsonPrimitive(source)
             }
         }
+        // Only an explicit same-cause local admission observation supplies memory
+        // numbers. Process-wide capture samples cannot reconstruct this earlier wait.
+        if (!reviewResolved) {
+            causal.filter { it.recordId == failure?.recordId }.firstNotNullOfOrNull { item ->
+                listOfNotNull(item.payload["verification_failure"] as? JsonObject, item.payload["failure_details"] as? JsonObject, item.payload)
+                    .firstOrNull { it["failure_origin"] == JsonPrimitive("LOCAL_RESOURCE") }
+                    ?.let { item.source to it }
+            }?.let { (source, resource) ->
+                put("failure_origin", "LOCAL_RESOURCE")
+                sources["failure_origin"] = JsonPrimitive(source)
+                (resource["memory_resume_reason"] as? JsonPrimitive)?.takeIf { it.isString && it.content.matches(Regex("[A-Z][A-Z0-9_]{1,95}")) }?.let {
+                    put("memory_resume_reason", it)
+                    sources["memory_resume_reason"] = JsonPrimitive(source)
+                }
+                for (key in listOf("required_headroom_bytes", "estimated_allocation_bytes", "observed_headroom_bytes", "reserved_bytes", "memory_wait_created_at_millis", "memory_wait_deadline_millis", "memory_wait_attempts")) {
+                    val value = (resource[key] as? JsonPrimitive)?.takeUnless { it.isString }?.contentOrNull?.toLongOrNull()?.takeIf { it >= 0 }
+                    if (value != null) {
+                        put(key, value)
+                        sources[key] = JsonPrimitive(source)
+                    }
+                }
+            }
+        }
         if (!reviewResolved) {
             causal.filter { it.recordId == failure?.recordId }.firstNotNullOfOrNull { item ->
                 listOfNotNull(item.payload["verification_failure"] as? JsonObject, item.payload["failure_details"] as? JsonObject, item.payload)
@@ -313,7 +361,21 @@ internal fun diagnosticFailureSummary(
                 }
             }
         }
-        for (key in listOf("dispatched", "retryable", "request_replay_allowed", "remote_acceptance", "dispatch_state", "generation_completed")) {
+        // Keep the dispatch tuple from one observation; a transport receipt from
+        // another stage must not turn an admission refusal into inference work.
+        val dispatchFields = listOf("dispatched", "remote_acceptance", "dispatch_state") + DispatchStageDiagnostics.fields
+        causal.firstOrNull { item -> dispatchFields.any { item.payload[it] != null && item.payload[it] != JsonNull } }?.let { item ->
+            for (key in dispatchFields) {
+                item.payload[key]?.takeUnless { it == JsonNull }?.let { value ->
+                    val retained = if (key in DispatchStageDiagnostics.fields) DispatchStageDiagnostics.validValue(key, value) else value
+                    if (retained != null) {
+                        put(key, retained)
+                        sources[key] = JsonPrimitive(item.source)
+                    }
+                }
+            }
+        }
+        for (key in listOf("retryable", "request_replay_allowed", "generation_completed")) {
             causal.firstOrNull { (key != "generation_completed" || it.recordId == failure?.recordId) && it.payload[key] != null && it.payload[key] != JsonNull }?.let { item ->
                 put(key, item.payload.getValue(key))
                 sources[key] = JsonPrimitive(item.source)

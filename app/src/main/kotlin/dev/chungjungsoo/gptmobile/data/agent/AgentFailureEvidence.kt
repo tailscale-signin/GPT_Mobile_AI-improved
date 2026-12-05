@@ -48,6 +48,7 @@ internal object AgentFailureEvidence {
     /** A typed binding rejection preserves server facts without logging its response body. */
     fun exception(error: Throwable, partialOutput: Boolean = false): ProviderEvent.Failed? {
         if (error is ProviderRecoveryFailure) return error.event()
+        if (error is dev.chungjungsoo.gptmobile.data.workspace.WorkspaceEvidenceConflict) return error.event()
         if (error is GitHubTargetSelectionRequired) {
             return ProviderEvent.Failed(
                 error.message.orEmpty(),

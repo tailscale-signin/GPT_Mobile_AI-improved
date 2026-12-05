@@ -7,7 +7,9 @@ internal object LocalOutputAllocation {
         require(inputUpperBound < context.toLong()) { "LOCAL_CONTEXT_EXHAUSTED: estimated required input=$inputUpperBound tokens exceeds context=$context; the input was retained. Reduce system instructions or select a larger context." }
         val available = context.toLong() - inputUpperBound - safety.toLong()
         require(available > 0) { "LOCAL_CONTEXT_EXHAUSTED: estimated input=$inputUpperBound, safety/tool-result reserve=$safety, context=$context; no output headroom remains. The input was retained." }
-        require(available >= minOf(minimum, requested?.takeIf { it > 0 } ?: minimum)) { "LOCAL_CONTEXT_EXHAUSTED: the fully rendered request leaves only $available reply tokens; at least $minimum are needed for this step. Select fewer tools, shorten context or choose a compatible larger-context model. The input was retained." }
-        return minOf(requested?.takeIf { it > 0 } ?: minOf(1024, maxOf(1, context / 4)), workloadCeiling, available.coerceAtMost(Int.MAX_VALUE.toLong()).toInt())
+        val effectiveMinimum = minOf(minimum, requested?.takeIf { it > 0 } ?: minimum, workloadCeiling)
+        require(available >= effectiveMinimum) { "LOCAL_CONTEXT_EXHAUSTED: the fully rendered request leaves only $available reply tokens; at least $effectiveMinimum are needed for this step. Select fewer tools, shorten context or choose a compatible larger-context model. The input was retained." }
+        val preferred = requested?.takeIf { it > 0 } ?: maxOf(effectiveMinimum, minOf(1024, maxOf(1, context / 4)))
+        return minOf(preferred, workloadCeiling, available.coerceAtMost(Int.MAX_VALUE.toLong()).toInt())
     }
 }

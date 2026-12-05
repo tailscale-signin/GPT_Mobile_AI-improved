@@ -1,0 +1,26 @@
+{
+  "repository_head": "d8f21619252ccd47ff88999f0772656700166dec",
+  "command": [
+    "python3",
+    "-m",
+    "unittest",
+    "discover",
+    "-s",
+    "scripts/tests",
+    "-p",
+    "test_azorean_asr_evaluation.py",
+    "-v"
+  ],
+  "exit_code": 0,
+  "tests_passed": 10,
+  "source_sha256": {
+    "scripts/azorean_asr_evaluation.py": "a501512a954389e9e65415434cd32192f8d2750d699c16a770a849a5e4789895",
+    "scripts/tests/test_azorean_asr_evaluation.py": "e0892cb5cde41e58f1097ae3f74bb7308cf8e396af9c8c327fa9f1066f7d54fe",
+    "docs/benchmarks/azorean-asr-evaluation.md": "5df94e288befbf3c7e632b18eb80f8c05f40f79cbac2b7b327e046f717b83a66"
+  },
+  "log_sha256": "d9b8041bef6c8f34a57cfda66f509cad3e51c18c43df59c23e29d66b4ee30fcc",
+  "scope": "Temporary fabricated format controls test supplied manifest validation, exact identities, Unicode scorer arithmetic and coverage reporting. No real human recordings, model inference, native runtime, live microphone, acoustic accuracy or device execution measured.",
+  "physical_qualification": false,
+  "acoustic_qualification": false,
+  "model_inference_executed": false
+}

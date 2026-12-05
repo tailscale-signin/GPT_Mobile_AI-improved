@@ -1,0 +1,75 @@
+{
+  "repository": "tailscale-signin/GPT_Mobile_AI-improved",
+  "parent_pr": 2651,
+  "base_branch": "feature/windows-native-benchmark-kit",
+  "base_sha": "8e186559ce69b4c57fdd7a8bc53722111feb8f85",
+  "working_branch": "implementation/chat-startup-test-triage",
+  "intent": "Correct the ordinary Gateway fixture so the existing startup tests observe a fresh send without a fabricated retained handoff.",
+  "checkpoint_kind": "local_repository_checkpoint",
+  "runtime_task_store": "The Android Room engineering task store is not running in this host checkout; this checkpoint is not a runtime execution receipt.",
+  "diagnosis": {
+    "observed_ci_run": 46180534115,
+    "observed_ci_job": 141090952225,
+    "observed_ci_head": "0808822b653368279a587bc9bd2d167080777a81",
+    "failed_tests": [
+      "normalGatewayTurnIsPersistedBeforeItsCoordinatorHandoff",
+      "normalNavigationLoadsFortyTurnsAndADispatchKeepsOlderEvidence",
+      "chatMasterToolDisableIsCapturedBeforeGatewayRouting",
+      "loadingAnOlderPageKeepsTheSameAcceptedGitHubEvidence"
+    ],
+    "failure": "The shared helper timed out after 10 seconds of virtual time waiting for coordinator.start.",
+    "cause": "The relaxed AgentRunCoordinator mock did not specify pendingGatewayClientHandoff. MockK returned a synthetic non-null GatewayHandoffQueueBinding; the unchanged production admission branch queued the instruction instead of persisting and dispatching a fresh turn.",
+    "current_source_check": "ChatViewModel.kt and ChatViewModelStartupTest.kt were byte-identical between the failing ancestor and base8e186559 before this fixture-only change."
+  },
+  "changes": [
+    "Explicitly return null from pendingGatewayClientHandoff for the ordinary test fixture.",
+    "Preserve all existing persistence, history, tool-disable, identity, ordering and dispatch assertions, including the original timeout values.",
+    "Production admission, existing pending-handoff queue behavior and unconfirmed-admission draft retention remain unchanged."
+  ],
+  "validation": {
+    "negative_control": {
+      "tests_run": 4,
+      "expected_failures": 2,
+      "passing_controls": 2,
+      "result": "With the old fixture defaults, fresh and tool-disabled dispatch cases reproduce the same virtual10-second timeout; genuine pending-handoff queueing and unconfirmed-admission draft retention pass."
+    },
+    "corrected_control": {
+      "tests_run": 4,
+      "failures": 0,
+      "result": "The identical cases all pass with the explicit null fixture answer extracted from the updated repository test setup."
+    },
+    "scope": "Exact production Gateway admission/queue control block from ChatViewModel, exact coordinator nullable handoff methods and whole GatewayHandoffQueueBinding, with actual MockK1.14.11 and coroutines1.11.0. Ordinary fixture coEvery defaults extracted from ChatViewModelStartupTest. The surrounding ViewModel state, repository/persistence dispatch endpoint, policy eligibility, queue storage and recovery DTO dependencies are explicit host ports. Full ViewModel, Room, Robolectric and historical pagination assertions are not executed.",
+    "compiled_production_block_sha256": "c9533b4d4b20555d04651ab6a6234c0817a9debcf91b2a4c8ec52ec04c795b44",
+    "source_sha256": {
+      "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/ChatViewModel.kt": "a8d0a3bcae538e5c85127a0a82bed8229a004b3bd6a00a65688ffd834a9c6597",
+      "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/AgentRunCoordinator.kt": "718383ac1fd91bd568361410b77d258abe0b974e322635cc71c7703bb0fc6c94",
+      "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/GatewayHandoffQueueBinding.kt": "ebb1a95069f5c790262b75b1826421e34a432b5ab9f48052f1026e0dc094e9bf",
+      "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/ChatViewModelStartupTest.kt": "e542fe330766339573aaf3ee7a29030aa5615484b0a65c63d11ebb32e6caef77"
+    },
+    "baseline_test_sha256": "de72869dfa7e2fb41b2b6623e8d4e22bca0ef674719a8ab454d583644eb56285",
+    "dependencies": [
+      "kotlin-stdlib-2.4.20",
+      "kotlin-reflect-1.6.10",
+      "kotlinx-coroutines-core-jvm-1.11.0",
+      "kotlinx-coroutines-test-jvm-1.11.0",
+      "kotlinx-serialization-core-jvm-1.11.0",
+      "junit-4.13.2",
+      "hamcrest-core-1.3",
+      "mockk-jvm-1.14.11",
+      "mockk-core-jvm-1.14.11",
+      "mockk-dsl-jvm-1.14.11",
+      "mockk-agent-jvm-1.14.11",
+      "mockk-agent-api-jvm-1.14.11",
+      "byte-buddy-1.17.7",
+      "byte-buddy-agent-1.17.7",
+      "objenesis-3.3",
+      "annotations-13.0"
+    ],
+    "execution": "JDK21, Kotlin2.4.20, actual MockK1.14.11 and coroutines1.11.0; cached Byte Buddy1.17.7 agent loaded at process startup because this host cannot self-attach.",
+    "ktlint": "ktlint1.3.1 passed on the changed test file.",
+    "diff_check": "git diff --check passed.",
+    "canonical_fast": "CI policy passed; stopped at the expected stale feature-map reference after the mapped test changed. Root owns combined reference regeneration and the final canonical gate.",
+    "local_evidence": "analysis/chat-startup-fixture/{build.py,baseline/manifest.json,baseline/junit.log,current/manifest.json,current/junit.log,fast.log}",
+    "remaining": "The complete ChatViewModelStartupTest Robolectric class and the four original end-to-end fixture assertions require hosted Android execution at the integrated current head. No full local Android, Room, packaging or handset result is claimed."
+  }
+}

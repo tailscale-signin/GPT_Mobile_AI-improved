@@ -1,0 +1,44 @@
+package dev.chungjungsoo.gptmobile.presentation.ui.voice
+import dev.chungjungsoo.gptmobile.data.voice.*
+import dev.chungjungsoo.gptmobile.data.database.entity.MessageV2
+import kotlinx.coroutines.flow.MutableStateFlow
+internal data class RunPort(val chatId: Int, val assistantMessageId: Int, val userMessageId: Int)
+internal data class RoomPort(val id: Int)
+internal data class GroupedPort(val userMessages: List<MessageV2>)
+internal class ModelPort {
+    val agentRunsById = MutableStateFlow<Map<String, RunPort>>(emptyMap())
+    val groupedMessages = MutableStateFlow(GroupedPort(emptyList()))
+}
+internal class MainMetadataSlice {
+    val model = ModelPort()
+    var room = RoomPort(42)
+    var backend = VoiceBackendSettings(backend = VoiceSpeechBackend.PORTUGUESE_CPU, streamingVoiceId = "portuguese-f3")
+    var translationMode = false
+    var translationOutput: VoiceTranslationPlayback? = null
+    var replyOutput = VoiceLanguageOutput.SPOKEN
+    var portugueseProfile = VoicePortugueseProfile(VoicePortugueseRegion.AZORES, VoiceAzoresIsland.SAO_MIGUEL, .5f)
+    fun acceptedPortugueseSettings(policy: VoiceResponsePolicy): VoicePortuguesePlayback? {
+        val target = translationOutput?.target?.takeIf { translationMode }
+        return if (target != null) {
+            VoicePortuguesePlayback.capture(policy, target.voiceId, target.output, target.portugueseProfile, target.sourceLanguage)
+        } else if (!translationMode) {
+            VoicePortuguesePlayback.capture(policy, backend.streamingVoiceId.orEmpty(), replyOutput, portugueseProfile)
+        } else {
+            null
+        }
+    }
+    fun acceptedPortuguesePlayback(identity: VoiceMessageIdentity): VoicePortuguesePlayback? {
+        val run = model.agentRunsById.value[identity.runId] ?: return null
+        if (run.chatId != room.id || run.assistantMessageId != identity.messageId) return null
+        val source = model.groupedMessages.value.userMessages.firstOrNull { it.id == run.userMessageId && it.chatId == run.chatId } ?: return null
+        val notice = source.timeline.lastOrNull { it.voiceResponsePolicy != null } ?: return null
+        return notice.voicePortuguesePlayback?.validated(notice.voiceResponsePolicy)
+    }
+    fun acceptedVoicePolicy(identity: VoiceMessageIdentity): VoiceResponsePolicy? {
+        if (identity.runId.isBlank()) return VoiceResponsePolicy.CONVERSATIONAL
+        val run = model.agentRunsById.value[identity.runId] ?: return null
+        if (run.chatId != room.id || run.assistantMessageId != identity.messageId) return null
+        val source = model.groupedMessages.value.userMessages.firstOrNull { it.id == run.userMessageId && it.chatId == run.chatId } ?: return null
+        return source.timeline.lastOrNull { it.voiceResponsePolicy != null }?.voiceResponsePolicy ?: VoiceResponsePolicy.CONVERSATIONAL
+    }
+}

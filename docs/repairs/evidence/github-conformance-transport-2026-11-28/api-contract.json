@@ -1,0 +1,25 @@
+{
+  "schema": "github-fixture-contract-regression.v1",
+  "scope": "Complete unchanged production GitHubApiContract and its five existing unit tests, plus a host regression consuming the exact historical/current workflow_runs fixture bodies. The Android instrumentation/deletion lifecycle is not executed.",
+  "source_sha256": {
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubApiContract.kt": "0e4b0fc3b6dad586e91aa978a8f50c973084c0235e7684eac2870505632ccf59",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubApiContractTest.kt": "a4195c304dd4215c89f1ca63a960defe9731ad7b4e1f32d2a869a6129ac43c39",
+    "app/src/androidTest/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubBoundTransportInstrumentedTest.kt": "84eb58a9ecebfa560cc4a3df554f7157f38252a6a2470fb3d8ef4644d23297ea"
+  },
+  "whole_sources": [
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubApiContract.kt",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubApiContractTest.kt"
+  ],
+  "fixture_source": "app/src/androidTest/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubBoundTransportInstrumentedTest.kt",
+  "historical_revision": "9b6a92b4fc5b7767089ccfa5c77ff95fe6c40def",
+  "historical_body": "{\"total_count\":0}",
+  "current_body": "{\"total_count\":0,\"workflow_runs\":[]}",
+  "compile_exit": 0,
+  "junit_exit": 0,
+  "source_hash_mismatches": [],
+  "compiled_source_sha256": {
+    "GitHubApiContract.kt": "0e4b0fc3b6dad586e91aa978a8f50c973084c0235e7684eac2870505632ccf59",
+    "RetainedInstrumentedFixtureContractTest.kt": "d9cadcbca950a94d137d17ac693925760d47aa04696fec01d07ea94fc8d78a6b",
+    "GitHubApiContractTest.kt": "a4195c304dd4215c89f1ca63a960defe9731ad7b4e1f32d2a869a6129ac43c39"
+  }
+}

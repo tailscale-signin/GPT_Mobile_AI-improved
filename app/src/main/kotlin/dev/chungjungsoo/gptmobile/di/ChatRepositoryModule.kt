@@ -102,7 +102,8 @@ object ChatRepositoryModule {
         gitHubApprovalState: dev.chungjungsoo.gptmobile.data.github.GitHubRepositoryStateStore,
         privacyMode: PrivacyModeStore,
         repositoryTaskContext: dev.chungjungsoo.gptmobile.data.github.GitHubTaskContextPreparation,
-        modelPreparation: dev.chungjungsoo.gptmobile.data.context.GatewayModelPreparationRepository
+        modelPreparation: dev.chungjungsoo.gptmobile.data.context.GatewayModelPreparationRepository,
+        conversationSearch: dev.chungjungsoo.gptmobile.data.chat.search.ConversationSearchRepository
     ): ChatRepository = ChatRepositoryImpl(
         context = context,
         chatRoomV2Dao = chatRoomV2Dao,
@@ -156,6 +157,7 @@ object ChatRepositoryModule {
         gitHubApprovalState = gitHubApprovalState,
         privacyMode = privacyMode,
         repositoryTaskContext = repositoryTaskContext,
-        modelPreparation = modelPreparation
+        modelPreparation = modelPreparation,
+        conversationSearch = conversationSearch
     )
 }

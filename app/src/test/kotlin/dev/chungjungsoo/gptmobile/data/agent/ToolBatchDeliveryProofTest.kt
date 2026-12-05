@@ -1,7 +1,9 @@
 package dev.chungjungsoo.gptmobile.data.agent
 
+import dev.chungjungsoo.gptmobile.data.agent.provider.modelText
 import dev.chungjungsoo.gptmobile.data.agent.tool.GitHubOperationTool
 import java.io.File
+import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.runBlocking
@@ -11,6 +13,7 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -133,7 +136,7 @@ class ToolBatchDeliveryProofTest {
         }
     }
 
-    @Test fun privateProviderRequestContainsOnlyPagesItCanAcknowledgeWhenTheLastPageIsDecorated() = runBlocking {
+    @Test fun privateProviderRequestKeepsEveryNativePageExactWhenWrapUpIsSeparateMetadata() = runBlocking {
         val facts = (0..2).map { "MIXED_PAGE_FACT_$it" }
         val fixtures = facts.map { GitHubSavedPageCapacityTest.Fixture(it) }
         val history = fixtures.mapIndexed { i, fixture ->
@@ -158,16 +161,28 @@ class ToolBatchDeliveryProofTest {
             proofs.count { (id, digest) -> seen[id] == digest } in 1..2
         }
         val journal = ToolBatchCheckpoint(null, "same-profile")
-        var toolExecutions = 0
+        val toolExecutions = AtomicInteger()
         val reader = object : AgentTool {
             override val definition = fixtures.first().tools.single()
             override suspend fun execute(callId: String, arguments: JsonObject): AgentToolResult {
-                toolExecutions++
+                toolExecutions.incrementAndGet()
                 return group.results.single { it.callId == callId }
             }
         }
         var privateReads = 0
         var ordinaryReads = 0
+        val privatelyReadIds = linkedSetOf<String>()
+        val exactReadIds = linkedSetOf<String>()
+        var separateInstructionObserved = false
+        fun observeInstructions(results: List<AgentToolResult>) {
+            results.forEach { result ->
+                val body = (result.content as ToolResultContent.Json).value.jsonObject
+                assertFalse("Control instructions cannot change the journaled source body", "agent_instruction" in body)
+                if (result.callId == "page-2" && result.assistMetadata.any { it["schema"] == JsonPrimitive("github.runner-instruction.v1") }) {
+                    separateInstructionObserved = true
+                }
+            }
+        }
         val model = object : AgentProviderSession {
             override fun streamRound(tools: List<AgentToolDefinition>, exchanges: List<AgentToolExchange>) = flow {
                 if (exchanges.isEmpty()) {
@@ -177,16 +192,25 @@ class ToolBatchDeliveryProofTest {
                     val results = exchanges.flatMap { it.results }
                     val ids = results.map { it.callId }.toSet()
                     assertEquals(ids, exchanges.flatMap { it.calls }.map { it.callId }.toSet())
-                    assertTrue(ids.isNotEmpty() && "page-2" !in ids)
+                    assertTrue(ids.isNotEmpty() && proofs.keys.containsAll(ids))
+                    assertTrue("Previously acknowledged pages need no repeated private read", ids.none { it in privatelyReadIds })
                     results.forEach { assertEquals(proofs[it.callId], ToolResultDeliveryProof.digest(it.content)) }
+                    observeInstructions(results)
                     val body = results.joinToString { ToolHandoffReceipt.payload(it.content) }
-                    assertFalse(facts.last() in body)
+                    facts.forEachIndexed { index, fact -> assertEquals("Only acknowledged pages may supply notes", "page-$index" in ids, fact in body) }
+                    privatelyReadIds += ids
+                    exactReadIds += ids
                     emit(ProviderEvent.TextDelta(facts.filter { it in body }.joinToString(" ")))
                 } else {
                     ordinaryReads++
-                    val last = exchanges.flatMap { it.results }.single { it.callId == "page-2" }
-                    val body = (last.content as ToolResultContent.Json).value.jsonObject
-                    assertTrue("agent_instruction" in body && facts.last() in body.toString())
+                    val results = exchanges.flatMap { it.results }
+                    val exact = results.filter { proofs[it.callId] == ToolResultDeliveryProof.digest(it.content) }
+                    exactReadIds += exact.map { it.callId }
+                    observeInstructions(exact)
+                    val reading = requireNotNull(results.firstNotNullOfOrNull { it.savedPageReading })
+                    assertEquals(privatelyReadIds, SavedPageReading.fingerprints(reading).keys)
+                    val delivered = results.joinToString { it.modelText() }
+                    assertTrue("The final request needs every fact in exact pages or acknowledged private notes", facts.all { it in delivered })
                     emit(ProviderEvent.TextDelta("Read the retained sources."))
                 }
                 emit(ProviderEvent.Completed)
@@ -199,33 +223,45 @@ class ToolBatchDeliveryProofTest {
         assertTrue("Expected a private read before ordinary delivery: budget=$budget, raw=$rawTokens, receipts=$receipts, failures=$failures", privateReads > 0)
         assertEquals("Replay allowance $budget, private rounds $privateReads, failures $failures", 1, ordinaryReads)
         assertTrue(events.filterIsInstance<AgentRunEvent.Provider>().none { it.event is ProviderEvent.Failed })
-        assertEquals(group.calls.size, toolExecutions)
+        assertEquals(group.calls.size, toolExecutions.get())
+        assertEquals(proofs.keys, exactReadIds)
+        assertTrue("The final control instruction must reach the model separately from source bytes", separateInstructionObserved)
         val recovered = journal.recoverySnapshot()
         val reading = requireNotNull(recovered.savedPageReading)
-        assertFalse("page-2" in SavedPageReading.fingerprints(reading))
-        assertFalse(facts.last() in reading.toString())
-        assertEquals(proofs["page-2"], ToolResultDeliveryProof.digest(recovered.completedExchanges.flatMap { it.results }.single { it.callId == "page-2" }.content))
+        assertEquals(privatelyReadIds, SavedPageReading.fingerprints(reading).keys)
+        SavedPageReading.validate(reading, group.calls.associate { it.callId to ToolHandoffReceipt.fingerprint(it) }, recovered.deliveredResultDigests)
+        assertTrue(proofs.all { (id, digest) -> recovered.deliveredResultDigests[id] == digest })
+        facts.forEachIndexed { index, fact -> if ("page-$index" !in privatelyReadIds) assertFalse(fact in reading.toString()) }
+        assertEquals(proofs, ToolResultDeliveryProof.capture(recovered.completedExchanges.flatMap { it.results }))
     }
 
     @Test fun insufficientPrivateReadingAllowanceRetainsExactPagesWithoutAcknowledgementOrReexecution() = runBlocking {
         val facts = (0..2).map { "CAPACITY_PAGE_FACT_$it" }
         val fixtures = facts.map { GitHubSavedPageCapacityTest.Fixture(it) }
         val history = fixtures.mapIndexed { i, fixture ->
-            val source = fixture.history.first { exchange ->
-                val result = exchange.results.single()
-                "view_cursor" in exchange.calls.single().arguments && !result.isError && facts[i] in ToolHandoffReceipt.payload(result.content)
+            // Tiny fixture pages may split the marker across native fragments.
+            // Read the exact larger handle already issued for the first page so
+            // this test reaches the private-reading budget with a complete fact.
+            val initial = requireNotNull(GitHubReplayRecovery.envelope(fixture.history.first().results.single().content))
+            val recipe = (initial.getValue("continuation_options") as JsonArray).map { it.jsonObject }.maxBy {
+                requireNotNull(GitHubSavedReadProgress.recipeCursor(it, fixture.route)).bytes
             }
-            val call = source.calls.single().copy(callId = "page-$i")
-            AgentToolExchange(listOf(call), listOf(fixture.read(call)))
+            val call = ProviderEvent.ToolCall("page-$i", recipe.getValue("tool").jsonPrimitive.content, recipe.getValue("arguments").jsonObject)
+            val result = fixture.read(call)
+            assertFalse(result.isError)
+            assertFalse(result.dispatched)
+            assertTrue(facts[i] in ToolHandoffReceipt.payload(result.content))
+            AgentToolExchange(listOf(call), listOf(result))
         }
         val group = AgentToolExchange(history.flatMap { it.calls }, history.flatMap { it.results })
         val proofs = ToolResultDeliveryProof.capture(group.results)
+        assertEquals(group.calls.map { it.callId }.toSet(), proofs.keys)
         val journal = ToolBatchCheckpoint(null, "same-profile")
-        var toolExecutions = 0
+        val toolExecutions = AtomicInteger()
         val reader = object : AgentTool {
             override val definition = fixtures.first().tools.single()
             override suspend fun execute(callId: String, arguments: JsonObject): AgentToolResult {
-                toolExecutions++
+                toolExecutions.incrementAndGet()
                 return group.results.single { it.callId == callId }
             }
         }
@@ -247,7 +283,7 @@ class ToolBatchDeliveryProofTest {
         assertEquals(JsonPrimitive("BODY_ALLOWANCE"), failure.failureDetails?.get("replay_missing_record"))
         assertEquals(JsonPrimitive(false), failure.failureDetails?.get("dispatched"))
         assertEquals(1, providerRounds)
-        assertEquals(group.calls.size, toolExecutions)
+        assertEquals(group.calls.size, toolExecutions.get())
         val recovered = journal.recoverySnapshot()
         assertEquals(null, recovered.savedPageReading)
         assertTrue(recovered.deliveredResultDigests.isEmpty())
@@ -311,8 +347,10 @@ class ToolBatchDeliveryProofTest {
         journal.finish()
         val calls = listOf(first, second).associateBy { it.callId }
         val proofs = ToolResultDeliveryProof.capture(exchanges.flatMap { it.results })
-        assertEquals(setOf(second.callId), journal.eligibleReadingSources(calls, proofs))
-        assertTrue(journal.eligibleReadingSources(calls + (second.callId to second.copy(arguments = JsonObject(emptyMap()))), proofs).isEmpty())
+        val originals = journal.readingSourceBodies(calls, proofs)
+        assertEquals(setOf(second.callId), originals.keys)
+        assertEquals(proofs.getValue(second.callId), ToolResultDeliveryProof.digest(originals.getValue(second.callId)))
+        assertTrue(journal.readingSourceBodies(calls + (second.callId to second.copy(arguments = JsonObject(emptyMap()))), proofs).isEmpty())
         val rejected = SavedPageReading.append(null, SavedPageReading.sources(exchanges, proofs), "Do not checkpoint these notes.")
         assertFalse(journal.markConsumed(proofs.keys, proofs, rejected))
         val untouched = journal.recoverySnapshot()
@@ -324,7 +362,7 @@ class ToolBatchDeliveryProofTest {
         val accepted = SavedPageReading.append(null, SavedPageReading.sources(exchanges, exact), "Verified source data.")
         assertTrue(journal.markConsumed(exact.keys, exact, accepted))
         assertEquals(accepted, journal.recoverySnapshot().savedPageReading)
-        assertTrue(journal.eligibleReadingSources(calls, proofs).isEmpty())
+        assertTrue(journal.readingSourceBodies(calls, proofs).isEmpty())
         assertFalse(journal.markConsumed(exact.keys, exact, accepted))
         assertEquals(exact, journal.recoverySnapshot().deliveredResultDigests)
 
@@ -332,13 +370,23 @@ class ToolBatchDeliveryProofTest {
         val state = GitHubReplayRecovery.State(wrapped.calls, wrapped.results)
         val pending = state.pendingSavedPageDeliveries(listOf(wrapped), emptyMap())
         assertEquals(setOf(first.callId), pending.keys)
-        assertEquals(null, state.restoreMissingPage(pending, listOf(wrapped), fixture.tools))
-        val reread = requireNotNull(state.restoreMissingPage(pending, listOf(wrapped), fixture.tools, reopenAvailable = true))
+        // The wrapper's hash differs from the native journal body. Its presence
+        // cannot block an exact local restore or satisfy the delivery obligation.
+        val nativeDigest = requireNotNull(wrapped.results.single().executionReceipt).getValue("saved_view_body_sha256").jsonPrimitive.content
+        assertEquals(nativeDigest, pending.getValue(first.callId))
+        assertFalse(proofs.getValue(first.callId) == nativeDigest)
+        assertEquals(pending, state.pendingSavedPageDeliveries(listOf(wrapped), proofs))
+        val reread = requireNotNull(state.restoreMissingPage(pending, listOf(wrapped), fixture.tools))
+        assertEquals(reread, state.restoreMissingPage(pending, listOf(wrapped), fixture.tools, reopenAvailable = true))
         assertEquals(first.arguments, reread.arguments)
         val native = fixture.read(reread)
         assertFalse(native.dispatched)
+        assertEquals(nativeDigest, ToolResultDeliveryProof.digest(native.content))
         state.record(listOf(reread), listOf(native))
         assertEquals(null, state.restoreMissingPage(pending, listOf(wrapped), fixture.tools, reopenAvailable = true))
+        val restored = AgentToolExchange(listOf(reread), listOf(native))
+        assertEquals(setOf(reread.callId), state.pendingSavedPageDeliveries(listOf(wrapped, restored), emptyMap()).keys)
+        assertTrue(state.pendingSavedPageDeliveries(listOf(wrapped, restored), ToolResultDeliveryProof.capture(listOf(native))).isEmpty())
     }
 
     @Test fun legacyConsumptionIdsRemainCompatibleWithoutGrantingIntervalCoverage() = runBlocking {
@@ -398,12 +446,17 @@ class ToolBatchDeliveryProofTest {
     }
 
     @Test fun malformedPersistedProofIsRejectedBeforeReconstruction() = runBlocking {
-        val file = File.createTempFile("delivery-proof", ".json").apply { delete() }
+        val directory = kotlin.io.path.createTempDirectory("delivery-proof").toFile()
+        val file = File(directory, "checkpoint.json")
         try {
             val original = result()
             val journal = stored(file, original)
             val digest = ToolResultDeliveryProof.digest(original.content)
             journal.markConsumed(setOf(original.callId), mapOf(original.callId to digest))
+            // Corrupt the authoritative state, after its retained transitions
+            // have been committed to the snapshot and the journal rotated.
+            journal.compact()
+            assertEquals(digest, ToolBatchCheckpoint(file, "same-grant").recoverySnapshot().deliveredResultDigests[original.callId])
             val valid = Json.parseToJsonElement(file.readText()).jsonObject
             val proofs = listOf(
                 buildJsonObject { put(original.callId, "not-a-digest") },
@@ -430,7 +483,7 @@ class ToolBatchDeliveryProofTest {
                 assertTrue(runCatching { ToolBatchCheckpoint(file, "same-grant").recoverySnapshot() }.isFailure)
             }
         } finally {
-            file.delete()
+            directory.deleteRecursively()
         }
     }
 

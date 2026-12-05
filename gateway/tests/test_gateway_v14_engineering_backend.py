@@ -55,6 +55,149 @@ class EngineeringCredentialTests(unittest.TestCase):
         self.backend.ref.return_value = 'c' * 40
         self.assertIsNone(self.backend.reconcile_ci_head(job, observed))
 
+    def commit_reconciliation_fixture(self):
+        parent, head = 'a' * 40, 'b' * 40
+        base_tree, head_tree = 'c' * 40, 'd' * 40
+        changes = [{'path': 'src/edit.py', 'expected_blob_sha': blob_sha('old'), 'content': 'new', 'mode': '100644'},
+                   {'path': 'remove.txt', 'expected_blob_sha': blob_sha('remove'), 'content': None, 'mode': '100644'},
+                   {'path': 'new.sh', 'expected_blob_sha': None, 'content': 'new script', 'mode': '100755'}]
+        job = {'id': 'job', 'request': {'repository': 'owner/repo', 'branch': 'work'},
+               'data': {'head_sha': parent, 'summary': 'Repair code', 'changes': changes, 'commits': []}}
+        def row(path, content, mode='100644'):
+            return {'path': path, 'type': 'blob', 'mode': mode, 'sha': blob_sha(content)}
+        prefix = '/repos/owner/repo/git/'
+        responses = {
+            prefix + 'commits/' + parent: {'sha': parent, 'tree': {'sha': base_tree}},
+            prefix + 'commits/' + head: {'sha': head, 'tree': {'sha': head_tree}, 'parents': [{'sha': parent}],
+                                        'message': 'Repair code\n\n' + self.backend.marker(job)},
+            prefix + 'trees/' + base_tree + '?recursive=1':
+                {'sha': base_tree, 'truncated': False,
+                 'tree': [row('src/edit.py', 'old'), row('remove.txt', 'remove'), row('keep.txt', 'unchanged')]},
+            prefix + 'trees/' + head_tree + '?recursive=1':
+                {'sha': head_tree, 'truncated': False,
+                 'tree': [row('src/edit.py', 'new'), row('new.sh', 'new script', '100755'), row('keep.txt', 'unchanged')]},
+        }
+        self.backend.identity = Mock()
+        self.backend.ref = Mock(return_value=head)
+        self.backend.api = Mock(side_effect=lambda path, **kwargs: copy.deepcopy(responses[path]))
+        return job, responses, prefix + 'trees/' + head_tree + '?recursive=1', prefix + 'commits/' + head
+
+    def test_commit_reconciliation_verifies_complete_tree_and_rechecks_branch(self):
+        job, _, _, _ = self.commit_reconciliation_fixture()
+        result = self.backend.reconcile(job, 'COMMIT')
+        self.assertEqual('b' * 40, result['head_sha'])
+        proof = result['commit_reconciliation']
+        self.assertTrue(proof['complete_tree_verified'])
+        self.assertTrue(proof['ref_revalidated'])
+        self.assertEqual(3, proof['tree_entry_count'])
+        self.assertEqual(2, self.backend.ref.call_count)
+        self.assertEqual(4, self.backend.api.call_count)
+
+    def test_commit_reconciliation_rejects_unrelated_changes_and_incomplete_trees(self):
+        for kind in ('extra', 'missing', 'changed', 'mode', 'duplicate', 'truncated', 'wrong-tree'):
+            with self.subTest(kind=kind):
+                job, responses, tree_path, _ = self.commit_reconciliation_fixture()
+                tree = responses[tree_path]
+                if kind == 'extra':
+                    tree['tree'].append({'path': 'foreign.py', 'type': 'blob', 'mode': '100644', 'sha': blob_sha('foreign')})
+                elif kind == 'missing':
+                    tree['tree'].pop()
+                elif kind == 'changed':
+                    tree['tree'][-1]['sha'] = blob_sha('unrelated edit')
+                elif kind == 'mode':
+                    tree['tree'][-1]['mode'] = '100755'
+                elif kind == 'duplicate':
+                    tree['tree'].append(copy.deepcopy(tree['tree'][-1]))
+                elif kind == 'truncated':
+                    tree['truncated'] = True
+                else:
+                    tree['sha'] = 'e' * 40
+                self.assertIsNone(self.backend.reconcile(job, 'COMMIT'))
+
+    def test_commit_reconciliation_rejects_stale_parent_intent_and_moving_ref(self):
+        job, _, _, _ = self.commit_reconciliation_fixture()
+        self.backend.ref.side_effect = ['b' * 40, 'e' * 40]
+        self.assertIsNone(self.backend.reconcile(job, 'COMMIT'))
+        job, _, _, _ = self.commit_reconciliation_fixture()
+        job['data']['changes'][0]['expected_blob_sha'] = 'e' * 40
+        self.assertIsNone(self.backend.reconcile(job, 'COMMIT'))
+        job, responses, _, commit_path = self.commit_reconciliation_fixture()
+        responses[commit_path]['message'] += '\nUnapproved change'
+        self.assertIsNone(self.backend.reconcile(job, 'COMMIT'))
+
+    def merge_reconciliation_fixture(self, method='squash'):
+        head, base, merged, tree = 'a' * 40, 'b' * 40, 'c' * 40, 'd' * 40
+        job = {'id': 'job', 'principal': 'owner',
+               'request': {'repository': 'owner/repo', 'branch': 'work', 'base': 'main'},
+               'data': {'head_sha': head, 'pr': 7, 'merge_method': method},
+               'approval': {'head_sha': head, 'base_sha': base, 'pr': 7, 'repository': 'owner/repo',
+                            'principal': 'owner'}}
+        pr = {'number': 7, 'state': 'closed', 'merged': True, 'merge_commit_sha': merged,
+              'head': {'sha': head, 'ref': 'work', 'repo': {'full_name': 'owner/repo'}},
+              'base': {'sha': merged, 'ref': 'main', 'repo': {'full_name': 'owner/repo'}}}
+        commit = {'sha': merged, 'tree': {'sha': tree},
+                  'parents': [{'sha': base}] + ([{'sha': head}] if method == 'merge' else [])}
+        intent = {'method': 'PUT', 'path': '/repos/owner/repo/pulls/7/merge',
+                  'body': {'sha': head, 'merge_method': method},
+                  'context': {'base_sha': base, 'expected_tree': tree}}
+        responses = {'/repos/owner/repo/pulls/7': pr, '/repos/owner/repo/git/commits/' + merged: commit}
+        self.backend.identity = Mock()
+        self.backend.ref = Mock(return_value=merged)
+        self.backend.operations = SimpleNamespace(dispatched_intent=Mock(return_value=intent))
+        self.backend.api = Mock(side_effect=lambda path, **kwargs: copy.deepcopy(responses[path]))
+        return job, pr, commit, intent, responses
+
+    def test_recovered_merge_verifies_approved_tree_and_parent_topology(self):
+        for method in ('squash', 'merge'):
+            with self.subTest(method=method):
+                job, _, _, _, _ = self.merge_reconciliation_fixture(method)
+                result = self.backend.reconcile(job, 'MERGE')
+                self.assertEqual('c' * 40, result['merge_sha'])
+                self.assertEqual(method, result['merge_method_receipt']['method'])
+                self.assertFalse(result['merge_method_receipt']['actor_attribution_verified'])
+                self.assertTrue(result['merge_reconciliation']['destination_reachable'])
+                self.assertTrue(result['merge_reconciliation']['pr_revalidated'])
+                self.backend.operations.dispatched_intent.assert_called_once_with(job, 'PUT', '/repos/owner/repo/pulls/7/merge')
+                self.assertEqual(2, self.backend.ref.call_count)
+
+    def test_merge_reconciliation_rejects_missing_or_contradictory_proof(self):
+        for kind in ('wrong-repo', 'wrong-pr', 'wrong-head', 'wrong-tree', 'wrong-parent',
+                     'missing-intent', 'wrong-approval', 'wrong-base', 'wrong-method', 'rebase'):
+            with self.subTest(kind=kind):
+                job, pr, commit, intent, _ = self.merge_reconciliation_fixture('rebase' if kind == 'rebase' else 'squash')
+                if kind == 'wrong-repo':
+                    pr['head']['repo']['full_name'] = 'other/repo'
+                elif kind == 'wrong-pr':
+                    pr['number'] = 8
+                elif kind == 'wrong-head':
+                    pr['head']['sha'] = 'e' * 40
+                elif kind == 'wrong-tree':
+                    commit['tree']['sha'] = 'e' * 40
+                elif kind == 'wrong-parent':
+                    commit['parents'] = [{'sha': 'e' * 40}]
+                elif kind == 'missing-intent':
+                    self.backend.operations.dispatched_intent.return_value = None
+                elif kind == 'wrong-approval':
+                    job['approval']['principal'] = 'other'
+                elif kind == 'wrong-base':
+                    intent['context']['base_sha'] = 'e' * 40
+                elif kind == 'wrong-method':
+                    intent['body']['merge_method'] = 'merge'
+                self.assertIsNone(self.backend.reconcile(job, 'MERGE'))
+
+    def test_recovered_merge_allows_proved_descendant_but_not_divergent_or_moving_destination(self):
+        job, _, _, _, responses = self.merge_reconciliation_fixture()
+        destination = 'e' * 40
+        self.backend.ref.return_value = destination
+        comparison = {'status': 'ahead', 'merge_base_commit': {'sha': 'c' * 40}}
+        responses['/repos/owner/repo/compare/' + 'c' * 40 + '...' + destination] = comparison
+        self.assertEqual(destination, self.backend.reconcile(job, 'MERGE')['merge_reconciliation']['destination_head_sha'])
+        comparison['status'] = 'diverged'
+        self.assertIsNone(self.backend.reconcile(job, 'MERGE'))
+        comparison['status'] = 'ahead'
+        self.backend.ref.side_effect = [destination, 'f' * 40]
+        self.assertIsNone(self.backend.reconcile(job, 'MERGE'))
+
     def test_single_enabled_host_github_connection_is_the_default_and_is_reloaded(self):
         self.config['github-official'] = self.connection()
         self.assertTrue(self.backend.available())
@@ -366,6 +509,17 @@ class EngineeringBackendTests(unittest.TestCase):
         self.assertEqual(['earlier_fix.kt', 'current_fix.kt'], result['changed_files'])
         self.assertEqual(2, sum(path == '/graphql' for path, _, _ in self.requests))
 
+    def test_offline_changed_files_do_not_grant_merge_readiness(self):
+        with patch('v14.pull_file_inventory.collect', return_value=(['one', 'two'], {
+                'observed_unique': 2, 'expected': 2, 'complete': False,
+                'remote_revision_revalidated': False, 'local_inventory_complete': True,
+                'source': 'APPROVED_GIT_MIRROR_OFFLINE'})):
+            result = self.backend.inspect(self.job)
+        self.assertFalse(EngineeringSupervisor.readiness(result))
+        self.assertEqual('REVALIDATE_EXACT_PR_WHEN_GITHUB_RETURNS', result['recovery_action'])
+        self.assertIn('merge remains blocked', result['message'])
+        self.assertEqual(['one', 'two'], result['changed_files'])
+
     def test_missing_skipped_unknown_and_pending_checks_never_grant_readiness(self):
         for checks in ([], [dict(self.check, conclusion='SKIPPED')], [dict(self.check, isRequired=None)], [dict(self.check, conclusion=None, status='IN_PROGRESS')]):
             with self.subTest(checks=checks):
@@ -415,6 +569,22 @@ class EngineeringBackendTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             self.backend.step(self.job, 'COMMIT')
         self.assertFalse(any(method != 'GET' for _, method, _ in self.requests))
+
+    def test_model_context_includes_only_exact_pins_and_matching_ci_runs(self):
+        self.backend.model_executor = Mock(return_value={'choices': [{'finish_reason': 'stop',
+            'message': {'content': '{"approved":true,"issues":[]}'}}]})
+        self.job['data'].update(base_sha='b' * 40, ci={'head_sha': 'a' * 40,
+            'failure_logs': [{'run_id': 19}, {'run_id': 19}, {'run_id': 0}]})
+        self.backend.model(self.job, 'independent reviewer', {'diff': 'change'})
+        payload = self.backend.model_executor.call_args[0][2]
+        context = json.loads(payload['messages'][1]['content'])['repository_context']
+        self.assertEqual(('owner/repo', 'b' * 40, 'a' * 40, 7, 19),
+            tuple(context[key] for key in ('repository', 'base_sha', 'head_sha', 'pull_number', 'workflow_run_id')))
+        self.job['data']['ci']['head_sha'] = 'c' * 40
+        self.backend.model(self.job, 'independent reviewer', {'diff': 'change'})
+        context = json.loads(self.backend.model_executor.call_args[0][2]['messages'][1]['content'])['repository_context']
+        self.assertIsNone(context['workflow_run_id'])
+        self.assertEqual([], context['workflow_run_ids'])
 
     def test_inference_reuses_gateway_admission_and_has_no_tools_or_merge_authority(self):
         self.backend.model_executor = Mock(return_value={'choices': [{'finish_reason': 'stop', 'message': {'content': '{"approved":true,"issues":[]}'}}]})
@@ -501,6 +671,14 @@ class EngineeringBackendTests(unittest.TestCase):
             first.step(job, 'READ')
         self.assertEqual(429, failure.exception.response.status_code)
         first.model.assert_called_once()
+        progress = job['data']['source_read_progress']
+        self.assertEqual('WAITING', progress['state'])
+        self.assertEqual(1, progress['completed_count'])
+        self.assertEqual(1, progress['remaining_count'])
+        self.assertEqual(['first.py'], progress['completed_paths'])
+        self.assertEqual('second.py', progress['deferred_reads'][0]['path'])
+        self.assertEqual(429, progress['deferred_reads'][0]['http_status'])
+        self.assertEqual({'first.py'}, set(job['data']['files']))
         batch_id, saved = next(iter(receipts.items()))
         saved['1']['error']['retry_at'] = 0
 
@@ -516,6 +694,94 @@ class EngineeringBackendTests(unittest.TestCase):
         self.assertEqual(2, result['initial_source_acquisitions'])
         from v14.batch import digest
         self.assertEqual({digest([job['request']['source_sha'], path]) for path in contents}, set(result['initial_source_paths']))
+
+    def test_source_transport_cooldown_resumes_exact_batch_without_forging_rate_limit(self):
+        from v14.batch import BatchTransportWait
+        contents = {'good.py': 'already verified', 'slow.py': 'transient source'}
+        tree = {path: {'sha': blob_sha(value), 'mode': '100644'} for path, value in contents.items()}
+        by_sha = {tree[path]['sha']: value for path, value in contents.items()}
+        job = copy.deepcopy(self.job)
+        job['state'] = 'READ'
+        job['data']['plan'] = {'paths': list(contents)}
+        saved, calls = {}, []
+        def client(failing):
+            backend = GitHubEngineeringBackend(self.runtime)
+            backend.identity = Mock(return_value={'id': 1})
+            backend.tree = Mock(return_value=tree)
+            backend.journal = SimpleNamespace(
+                open=lambda principal, job_id, batch_id, plan, binding: copy.deepcopy(saved.get(batch_id, {})),
+                save=lambda principal, job_id, batch_id, value: saved.update({batch_id: copy.deepcopy(value)}))
+            def read(path, **kwargs):
+                sha = path.rsplit('/', 1)[1]
+                calls.append(sha)
+                if failing and sha == tree['slow.py']['sha']:
+                    response = requests.Response()
+                    response.status_code = 503
+                    response.headers['Retry-After'] = '600'
+                    raise requests.HTTPError(response=response)
+                raw = by_sha[sha].encode()
+                return {'encoding': 'base64', 'size': len(raw), 'content': base64.b64encode(raw).decode()}
+            backend.api = read
+            # Keep the test focused on batch recovery, without requiring a
+            # live local mirror or permission endpoint after the source failure.
+            backend.local_source_fallback = lambda job, error, *args, **kwargs: (_ for _ in ()).throw(error)
+            return backend
+        with self.assertRaises(BatchTransportWait) as caught:
+            client(True).step(job, 'READ')
+        self.assertEqual(503, caught.exception.response.status_code)
+        self.assertGreaterEqual(caught.exception.retry_after_seconds, 590)
+        progress = job['data']['source_read_progress']
+        self.assertEqual('WAITING', progress['state'])
+        self.assertEqual(['good.py'], progress['completed_paths'])
+        self.assertEqual(503, progress['deferred_reads'][0]['http_status'])
+        self.assertEqual(1, progress['remaining_count'])
+        batch_id, rows = next(iter(saved.items()))
+        self.assertEqual('BATCH_READ_TRANSPORT_DEFERRED', rows['1']['error']['code'])
+        rows['1']['error']['retry_at'] = 0
+        resumed = json.loads(json.dumps(job))
+        resumed['revision'] += 1
+        result = client(False).step(resumed, 'READ')
+        self.assertEqual([batch_id], list(saved))
+        self.assertEqual(contents, {path: row['content'] for path, row in result['files'].items()})
+        self.assertEqual(1, calls.count(tree['good.py']['sha']))
+        self.assertEqual(2, calls.count(tree['slow.py']['sha']))
+        self.assertEqual('COMPLETE', result['source_read_progress']['state'])
+
+    def test_authorization_denial_blocks_synthesis_and_transport_retry_with_partial_receipts(self):
+        contents = {'good.py': 'observed', 'denied.py': 'denied', 'slow.py': 'retry later'}
+        tree = {path: {'sha': blob_sha(value), 'mode': '100644'} for path, value in contents.items()}
+        by_sha = {tree[path]['sha']: value for path, value in contents.items()}
+        backend = GitHubEngineeringBackend(self.runtime)
+        backend.identity = Mock(return_value={'id': 1})
+        backend.tree = Mock(return_value=tree)
+        backend.journal = SimpleNamespace(open=Mock(return_value={}), save=Mock())
+        backend.model = Mock()
+        job = copy.deepcopy(self.job)
+        job['state'] = 'READ'
+        job['request']['task_scope'] = 'read'
+        job['data']['plan'] = {'paths': list(contents)}
+        def read(path, **kwargs):
+            sha = path.rsplit('/', 1)[1]
+            if sha == tree['good.py']['sha']:
+                raw = by_sha[sha].encode()
+                return {'encoding': 'base64', 'size': len(raw), 'content': base64.b64encode(raw).decode()}
+            response = requests.Response()
+            response.status_code = 403 if sha == tree['denied.py']['sha'] else 503
+            if response.status_code == 503:
+                response.headers['Retry-After'] = '600'
+            raise requests.HTTPError(response=response)
+        backend.api = read
+        backend.local_source_fallback = lambda job, error, *args, **kwargs: (_ for _ in ()).throw(error)
+        result = backend.step(job, 'READ')
+        self.assertTrue(result['source_read_blocked'])
+        progress = result['source_read_progress']
+        self.assertEqual('PARTIAL', progress['state'])
+        self.assertEqual(1, progress['completed_count'])
+        self.assertEqual(2, progress['remaining_count'])
+        self.assertEqual(403, progress['failed_reads'][0]['http_status'])
+        self.assertEqual(503, progress['deferred_reads'][0]['http_status'])
+        self.assertFalse(result['scope_verification']['delivered'])
+        backend.model.assert_not_called()
 
     def test_log_excerpt_keeps_actual_failure_tail_with_a_download_bound(self):
         response = Mock()

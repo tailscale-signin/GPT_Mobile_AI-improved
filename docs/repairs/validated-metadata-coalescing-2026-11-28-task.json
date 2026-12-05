@@ -1,0 +1,91 @@
+{
+  "schema_version": 1,
+  "repository": "tailscale-signin/GPT_Mobile_AI-improved",
+  "base_branch": "feature/windows-native-benchmark-kit",
+  "base_sha": "8f290264bb7dad3b9a0eb65852e588bd2d215d22",
+  "working_branch": "implementation/validated-metadata-coalescing",
+  "intent": "Coalesce only consecutive unchanged, successfully parsed and validated selected-model capacity observations, preserving individual uncertainty, transitions, cancellation, and physical exchange records under original diagnostic capture ownership.",
+  "parent_work": "User-authorized implementation of diagnostic report recommendations; root owns integration, generated references, PR, CI, merge and publication.",
+  "status": "SCOPED_IMPLEMENTATION_VERIFIED",
+  "validation": [
+    {
+      "name": "production_metadata_coalescing_and_existing_token_http",
+      "result": "PASS",
+      "tests": 20,
+      "command": "python /workspace/scratch/9c78770f08b5/analysis/metadata-validation/build.py",
+      "manifest": {
+        "path": "/workspace/scratch/9c78770f08b5/analysis/metadata-validation/current/manifest.json",
+        "sha256": "dab36a57f128765af3816196aa06336e39f2c09c281e59c9c101b82502212ab4"
+      },
+      "log": {
+        "path": "/workspace/scratch/9c78770f08b5/analysis/metadata-validation/current/junit.log",
+        "sha256": "85f968d397ef7b5f53df5554249356a0fcd1936b35ac4aad9abb7f1cb368e690"
+      },
+      "scope": "Whole current LlamaCapacityRepository, selected-model Gateway parser and readiness failure normalizer, bounded metadata reader, serving counter/admission/output preparation, ParsedMetadataObservation, DiagnosticCoalescer, complete LlamaMetadataDiagnosticsTest, DiagnosticCoalescerTest and LlamaServingTokenHttpTest. Actual Ktor 3.6.0 MockEngine. Exact Gateway route-identity/instance state methods extracted from production. Unrelated Android AppLogRecorder, physical retry/health and client factory are declared host ports. Coalescer is injected only through the production observer seam."
+    },
+    {
+      "name": "ktlint_1_3_1_changed_kotlin",
+      "result": "PASS",
+      "command": "java -Xmx256m -jar /workspace/scratch/a172372ea80c/validation/tools/ktlint-cli-1.3.1-all.jar <seven changed Kotlin files>"
+    },
+    {
+      "name": "git_diff_check",
+      "result": "PASS",
+      "command": "git diff --check"
+    },
+    {
+      "name": "canonical_fast",
+      "result": "BLOCKED_BY_INTEGRATION_METADATA",
+      "command": "bash scripts/validate-local.sh fast",
+      "log": {
+        "path": "/workspace/scratch/9c78770f08b5/analysis/metadata-validation/fast.log",
+        "sha256": "0c97db0ec07296000f9ee69c432726494ccb281b8ea66d820616e69962aed7d1"
+      },
+      "detail": "CI policy passed; repository reference is stale after mapped source edits. Root owns generated reference/map integration and current-head fast rerun."
+    }
+  ],
+  "remaining_evidence": [
+    "Root must regenerate repository references and run current merged-head canonical and Android CI gates.",
+    "The host fixture does not qualify real recorder persistence, the full network retry/interceptor stack, a physical device or successful model inference.",
+    "User-authorized PR/merge/main checks and publication remain with root."
+  ],
+  "changes": [
+    "Added a closed parsed-metadata observation type. Its scope/value identities are SHA-256 hashes; raw URL, model identity, profile, credential, payload and exception strings cannot enter its fields. It claims selected-model capacity only and leaves inference UNOBSERVED.",
+    "LlamaCapacityRepository captures diagnostic ownership before each real metadata load. Only exact-model /props capacity or validated selected-model Gateway capacity with reported fresh observation age is eligible; HTTP 200, cache hits, malformed metadata, missing exact model proof and stale/unknown freshness are not promoted to successful observations.",
+    "DiagnosticCoalescer groups consecutive identical validated semantic values by source, hashed authorized scope and original capture epoch. Value transitions flush prior omitted-detail counts; all unverified, rejected, failed, timed-out, cancelled and runtime/identity change results remain individual. Volatile observation timestamps and still-fresh ages are normalized in value hashes; runtime/capacity/template/reasoning/model-state changes remain significant.",
+    "Existing physical HTTP and Gateway attempt records, body reading, provider cache/admission/retry behavior are unchanged. Supplemental metadata failure/cancellation records use informational levels and cannot create duplicate failure roots.",
+    "Groups are bounded to the existing 128-entry budget, flush omission summaries on the next observation after a 15-second window, restart after 60 seconds idle and retain omissions on eviction/export. Export drains matching-epoch metadata counts; stale exports cannot consume a successor capture.",
+    "AppLogRecorder accepts typed metadata under the same synchronized monitor as tracking/privacy transitions, then uses its existing bounded queue. No new framework or remote publication path was added."
+  ],
+  "android_ci_regressions": {
+    "file": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/AppLogCaptureOwnershipTest.kt",
+    "new_cases": 6,
+    "locally_executed": false,
+    "scope": "Real recorder object with Robolectric: delayed pre/private metadata rejection; off/on and old-export omission-count isolation; individual failures/cancellation without new incident roots. These were not executed by the host fixture and remain for integrated Android CI. Follow-up adds real delayed /props rejection, tracking-off issue evidence, and rejection owner privacy tests."
+  },
+  "follow_up": {
+    "base_sha": "eec56773ef768dd851994609ff89dabce68523cc",
+    "finding": "Peer review found an adjacent preexisting /props rejection producer used emission-time recordEvent and could enter a successor capture even though the new typed observation was rejected.",
+    "repair": "Capture the always-observable diagnostic epoch before the read and publish LLAMA_METADATA_REJECTED through new synchronized recordCapturedEvent(epoch, tag, eventName, fields, level). The same epoch/privacy monitor covers delegation to existing recordEvent; the existing issue-report path remains available when app tracking is off. General recordEvent behavior is unchanged.",
+    "host_regression": {
+      "result": "PASS",
+      "tests": 23,
+      "baseline_expected_failure": "The identical delayed real MockEngine rejection test fails against eec56773: Old rejection entered successor capture: [LocalConnection:LLAMA_METADATA_REJECTED:W].",
+      "scope": "Whole production metadata reader/coalescer and previous 20 tests plus three host regressions. diagnosticCaptureEpoch and recordCapturedEvent methods are extracted exactly from the current recorder; surrounding recorder lifecycle state and final event/issue sink are explicit ports. This is not execution of the whole Android recorder.",
+      "baseline_log": {
+        "path": "/workspace/scratch/9c78770f08b5/analysis/metadata-validation/rejection-baseline/junit.log",
+        "sha256": "6c6f45c07fa025fae74d377609aa194ef029c97c1b6801378e0cb6b0e5098fb1"
+      },
+      "current_log": {
+        "path": "/workspace/scratch/9c78770f08b5/analysis/metadata-validation/rejection-current/junit.log",
+        "sha256": "c0f60b0fa380d5a051779c65e8c7c7f3ffde5774205443d47c12cbf0417e5932"
+      },
+      "manifest": {
+        "path": "/workspace/scratch/9c78770f08b5/analysis/metadata-validation/rejection-current/manifest.json",
+        "sha256": "70c04d7ff9adc1b9bdc0b1aa742ae3ed131cc3eff8ef45d86115b3d925d59a17"
+      }
+    },
+    "android_ci_regressions": "Three additional real-object AppLogCaptureOwnershipTest cases use deferred actual Ktor /props response gates plus tracking restart, preserve untracked issue recent evidence, and reject pre/private owners after privacy exit. Not executed locally; integration Android CI required.",
+    "validation": "Changed Kotlin ktlint 1.3.1 and diff check pass. Canonical fast again passes CI policy then stops on root-owned stale repository reference."
+  }
+}

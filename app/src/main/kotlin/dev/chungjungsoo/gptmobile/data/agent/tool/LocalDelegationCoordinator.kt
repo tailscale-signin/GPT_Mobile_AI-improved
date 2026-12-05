@@ -156,12 +156,7 @@ internal class LocalDelegationCoordinator(
     private var planReservation: suspend () -> Boolean = { true }
 
     private fun automaticFallbackAllowed(config: ModelDelegationSettings): Boolean =
-        when (config.fallbackPolicy) {
-            dev.chungjungsoo.gptmobile.data.delegation.DelegationFallback.NONE,
-            dev.chungjungsoo.gptmobile.data.delegation.DelegationFallback.ASK -> false
-            dev.chungjungsoo.gptmobile.data.delegation.DelegationFallback.APPROVED_ORDER -> true
-            null -> config.targetProfileUid.isBlank() || config.fallbackToAnotherProfile
-        }
+        dev.chungjungsoo.gptmobile.data.delegation.DelegationPolicyResolver.allowsAutomaticFallback(config)
 
     private fun availabilityKey(profile: PlatformV2): String {
         val credentialFingerprint = profile.token?.hashCode() ?: profile.secretRef?.hashCode() ?: 0
@@ -475,7 +470,7 @@ internal class LocalDelegationCoordinator(
         val selected = eligible.firstOrNull { it.uid == config.targetProfileUid }
         if (selected != null) return selected
 
-        if (config.targetProfileUid.isNotBlank() && (!config.fallbackToAnotherProfile || config.fallbackPolicy in setOf(dev.chungjungsoo.gptmobile.data.delegation.DelegationFallback.NONE, dev.chungjungsoo.gptmobile.data.delegation.DelegationFallback.ASK))) return null
+        if (config.targetProfileUid.isNotBlank() && !automaticFallbackAllowed(config)) return null
         val fallback = eligible.firstOrNull()
         if (fallback != null) {
             AppLogRecorder.record(

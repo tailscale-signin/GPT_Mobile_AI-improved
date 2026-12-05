@@ -2,6 +2,7 @@ package dev.chungjungsoo.gptmobile.data.agent
 
 import dev.chungjungsoo.gptmobile.data.agent.tool.GitHubOperationTool
 import dev.chungjungsoo.gptmobile.data.agent.tool.GitHubResultViews
+import dev.chungjungsoo.gptmobile.data.agent.tool.GitHubSourcePages
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
@@ -12,30 +13,40 @@ import kotlinx.serialization.json.put
 
 /** Keep executable continuation arguments intact when replaying a large GitHub result. */
 internal object GitHubReplayRecovery {
-    private const val OMITTED_SAVED_RESULT = "GitHub result omitted from replay: its continuation exceeds the available replay budget. Do not invent a cursor or repeat a mutation; inspect retained evidence or request a narrower immutable read."
+    internal const val OMITTED_SAVED_RESULT = "GitHub result omitted from replay: its continuation exceeds the available replay budget. Do not invent a cursor or repeat a mutation; inspect retained evidence or request a narrower immutable read."
     private const val SOURCE_RESTORE_PREFIX = "saved-result-consume-source-"
 
     fun sourceRestoreCursor(callId: String): String? =
         callId.takeIf { it.startsWith(SOURCE_RESTORE_PREFIX) }?.removePrefix(SOURCE_RESTORE_PREFIX)?.let { GitHubSavedReadProgress.cursor(it)?.value }
 
-    private data class CapacityRefusal(val page: String, val bytes: Int, val source: String, val scope: String, val recovery: JsonObject?)
+    private data class CapacityRefusal(val page: String, val bytes: Int, val source: String, val scope: String, val recovery: JsonObject?, val options: List<JsonObject> = emptyList())
 
     /** Keep recovery allowance, native reads and delivery witnesses outside the evictable provider replay. */
-    class State(calls: Collection<ProviderEvent.ToolCall> = emptyList(), results: Collection<AgentToolResult> = emptyList()) {
-        private data class VerifiedRead(val call: ProviderEvent.ToolCall, val page: String, val resultIdentity: JsonObject, val deliveryDigest: String?)
+    class State(calls: Collection<ProviderEvent.ToolCall> = emptyList(), results: Collection<AgentToolResult> = emptyList(), private val recoveryMemory: GitHubSavedPageRecoveryMemory? = null) {
+        private data class VerifiedRead(
+            val call: ProviderEvent.ToolCall,
+            val page: String,
+            val resultIdentity: JsonObject,
+            val deliveryDigest: String?,
+            val range: GitHubSavedPageRange?,
+            val recoveryRecipes: List<JsonObject>,
+            val continuationRecipes: List<JsonObject>
+        )
         private val automaticCalls = mutableSetOf<String>()
         private val readPages = mutableMapOf<String, String>()
         private val verifiedReads = mutableMapOf<String, VerifiedRead>()
+        private val acknowledgedPageDigests = mutableMapOf<String, String>()
         private val capacityRefusals = mutableMapOf<String, Pair<ProviderEvent.ToolCall, CapacityRefusal>>()
         private val selectedReads = linkedMapOf<String, Pair<String, JsonObject>>()
         private val remoteReads = mutableSetOf<String>()
         private val deliveredReads = GitHubSavedReadProgress()
+        private val plannedResizes = linkedMapOf<String, Pair<ProviderEvent.ToolCall, GitHubSavedPageRecoveryMemory.Attempt>>()
 
         init {
             record(calls, results)
         }
 
-        fun record(calls: Collection<ProviderEvent.ToolCall>, results: Collection<AgentToolResult>? = null) {
+        fun record(calls: Collection<ProviderEvent.ToolCall>, results: Collection<AgentToolResult>? = null, live: Boolean = false) {
             val completed = results?.groupBy { it.callId }
             calls.forEach { call ->
                 if (call.callId.startsWith("saved-result-consume-") || call.callId.startsWith("remote-result-consume-")) automaticCalls += call.callId
@@ -59,9 +70,9 @@ internal object GitHubReplayRecovery {
                         capacityRefusals.remove(call.callId)
                     } else {
                         val previousCapacity = capacityRefusals[call.callId]?.takeIf {
-                            it.first == call && it.second.copy(recovery = null) == capacity.copy(recovery = null)
+                            it.first == call && it.second.copy(recovery = null, options = emptyList()) == capacity.copy(recovery = null, options = emptyList())
                         }?.second
-                        capacityRefusals[call.callId] = call to capacity.copy(recovery = capacity.recovery ?: previousCapacity?.recovery)
+                        capacityRefusals[call.callId] = call to capacity.copy(recovery = capacity.recovery ?: previousCapacity?.recovery, options = capacity.options.ifEmpty { previousCapacity?.options.orEmpty() })
                     }
                     val page = result?.let { savedPageKey(call, it) }
                     val previous = verifiedReads[call.callId]?.takeIf {
@@ -76,14 +87,70 @@ internal object GitHubReplayRecovery {
                             val completeBody = body?.get("schema") == JsonPrimitive("github.operation.v1") &&
                                 body["replay_compacted"] != JsonPrimitive(true) &&
                                 body["observationTruncated"] != JsonPrimitive(true)
-                            val deliveryDigest = if (completeBody) ToolResultDeliveryProof.digest(result.content) else previous?.deliveryDigest
-                            verifiedReads[call.callId] = VerifiedRead(call, page, savedResultIdentity(result), deliveryDigest)
+                            // Runner control text may decorate a complete native page after
+                            // its journal was committed. Never replace the native body witness
+                            // with a presentation hash: that body cannot be acknowledged by
+                            // the journal, even though its source/cursor are unchanged.
+                            val nativeDigest = result.executionReceipt?.get("saved_view_body_sha256")
+                            val nativeBytes = (result.executionReceipt?.get("saved_view_body_bytes") as? JsonPrimitive)?.intOrNull
+                            val deliveryDigest = when {
+                                nativeDigest != null -> (nativeDigest as? JsonPrimitive)?.takeIf { it.isString && ToolResultDeliveryProof.valid(it.content) }?.content
+                                completeBody && (nativeBytes == null || ToolHandoffReceipt.payload(result.content).toByteArray().size == nativeBytes) -> ToolResultDeliveryProof.digest(result.content)
+                                else -> previous?.deliveryDigest
+                            }
+                            val nativeBody = body?.takeIf { completeBody && deliveryDigest == ToolResultDeliveryProof.digest(result.content) }
+                            val receiptRange = GitHubSavedPageRange.fromReceipt(result.executionReceipt)
+                            val range = (
+                                if (nativeBody != null) {
+                                    GitHubSavedPageRange.fromPage(nativeBody)?.takeIf { receiptRange == null || receiptRange == it }
+                                } else {
+                                    receiptRange ?: previous?.range
+                                }
+                                )?.takeIf { it.start == GitHubSavedReadProgress.cursor((call.arguments["view_cursor"] as JsonPrimitive).content)?.offset }
+                            fun recipes(kind: String) = (
+                                listOfNotNull(result.executionReceipt?.get("saved_view_${kind}_call") as? JsonObject, nativeBody?.get("${kind}_call") as? JsonObject) +
+                                    (result.executionReceipt?.get("saved_view_${kind}_options") as? JsonArray).orEmpty().filterIsInstance<JsonObject>() +
+                                    (nativeBody?.get("${kind}_options") as? JsonArray).orEmpty().filterIsInstance<JsonObject>()
+                                ).distinct()
+                            verifiedReads[call.callId] = VerifiedRead(
+                                call,
+                                page,
+                                savedResultIdentity(result),
+                                deliveryDigest,
+                                range,
+                                recipes("recovery").ifEmpty { previous?.recoveryRecipes.orEmpty() },
+                                recipes("continuation").ifEmpty { previous?.continuationRecipes.orEmpty() }
+                            )
                         }
                         previous != null -> readPages[call.callId] = previous.page
                         else -> {
                             readPages.remove(call.callId)
                             verifiedReads.remove(call.callId)
                         }
+                    }
+                }
+            }
+            if (live && completed != null) {
+                calls.forEach { call ->
+                    val plan = plannedResizes.remove(call.callId)?.takeIf { it.first == call }?.second ?: return@forEach
+                    val result = completed[call.callId]?.singleOrNull() ?: return@forEach
+                    val receipt = result.executionReceipt ?: return@forEach
+                    val witness = plan.witness
+                    if (result.dispatched ||
+                        result.errorCode in ToolResultEnvelope.unknownOutcomeCodes ||
+                        listOf("requires_reconciliation", "requiresReconciliation").any { receipt[it] == JsonPrimitive(true) } ||
+                        (receipt["saved_view_source_sha256"] ?: receipt["saved_view_source_hash"]) != witness["source_sha256"] ||
+                        receipt["saved_view_scope_hash"] != witness["scope_sha256"] ||
+                        receipt["saved_view_cursor_hash"] != witness["cursor_sha256"] ||
+                        receipt["saved_view_cursor_issued"] != JsonPrimitive(true)
+                    ) {
+                        return@forEach
+                    }
+                    if (result.isError) {
+                        result.errorCode?.let { recoveryMemory?.captured(plan, null, it) }
+                    } else {
+                        val read = verifiedReads[call.callId] ?: return@forEach
+                        recoveryMemory?.captured(plan, read.deliveryDigest, null)
                     }
                 }
             }
@@ -98,28 +165,51 @@ internal object GitHubReplayRecovery {
             return capacityRefusals.values.any { it.second.page == page && parsed.bytes <= it.second.bytes }
         }
         fun capacityRecoveries(): List<Pair<ProviderEvent.ToolCall, JsonObject>> = capacityRefusals.values.mapNotNull { (call, refusal) ->
-            refusal.recovery?.let { call to buildJsonObject { put("recovery_call", it) } }
+            refusal.recovery?.let {
+                call to buildJsonObject {
+                    put("recovery_call", it)
+                    if (refusal.options.isNotEmpty()) put("recovery_options", JsonArray(refusal.options))
+                }
+            }
         }
         fun select(call: ProviderEvent.ToolCall) {
             selectedReads[call.callId] = call.name to call.arguments
             while (selectedReads.size > 256) selectedReads.remove(selectedReads.keys.first())
         }
         fun hasRemoteRead(name: String, args: JsonObject) = remoteKey(name, args) in remoteReads
-        fun observeDelivered(exchanges: List<AgentToolExchange>, deliveredResultDigests: Map<String, String>, cache: ToolExchangeCompactor.RenderCache? = null) = deliveredReads.observe(exchanges, deliveredResultDigests, cache)
+        fun observeDelivered(exchanges: List<AgentToolExchange>, deliveredResultDigests: Map<String, String>, cache: ToolExchangeCompactor.RenderCache? = null) {
+            deliveredReads.observe(exchanges, deliveredResultDigests, cache)
+            if (recoveryMemory != null) pendingSavedPageDeliveries(exchanges, deliveredResultDigests)
+        }
         fun advanceSavedRead(call: ProviderEvent.ToolCall, tool: AgentToolDefinition?, repairRepeatedProviderRead: Boolean = false) = deliveredReads.advance(call, tool, repairRepeatedProviderRead)
+
+        fun deliveryRefused(pending: Map<String, String?>, allowance: Int) {
+            pending.forEach { (id, digest) ->
+                val read = verifiedReads[id] ?: return@forEach
+                if (digest != null && read.deliveryDigest == digest) recoveryMemory?.deliveryRefused(read.call, digest, allowance)
+            }
+        }
 
         /** Native admission and provider delivery are separate facts. Projections cannot replace the full-body witness. */
         fun pendingSavedPageDeliveries(exchanges: List<AgentToolExchange>, deliveredResultDigests: Map<String, String>): Map<String, String?> {
             exchanges.forEach { record(it.calls, it.results) }
-            val deliveredPages = verifiedReads.filter { (id, read) -> read.deliveryDigest != null && deliveredResultDigests[id] == read.deliveryDigest }
-                .values.mapNotNull(::immutablePageIdentity).toSet()
+            acknowledgedPageDigests.clear()
+            acknowledgedPageDigests.putAll(deliveredResultDigests)
+            val delivered = verifiedReads.filter { (id, read) -> read.deliveryDigest != null && deliveredResultDigests[id] == read.deliveryDigest }.values
+            delivered.forEach { read ->
+                val identity = immutablePageIdentity(read) ?: return@forEach
+                recoveryMemory?.delivered(read.call, identity[2], identity[3], identity[1], requireNotNull(read.deliveryDigest))
+            }
+            val deliveredPages = delivered.mapNotNull(::immutablePageIdentity).toSet()
             // Legacy restored projections may establish native admission without
             // retaining the original body. An unknown digest must block delivery,
             // even if that projection has its own successful provider receipt.
             // An exact later reread may satisfy the same immutable page obligation;
             // this does not mark the older call or its unknown body as delivered.
             val pending = verifiedReads.filter { (id, read) ->
-                (read.deliveryDigest == null || deliveredResultDigests[id] != read.deliveryDigest) && immutablePageIdentity(read) !in deliveredPages
+                (read.deliveryDigest == null || deliveredResultDigests[id] != read.deliveryDigest) &&
+                    immutablePageIdentity(read) !in deliveredPages &&
+                    !rangeDelivered(read, delivered)
             }
             if (pending.size < 2) return pending.mapValues { it.value.deliveryDigest }
             val bodies = exchanges.flatMap { it.results }.associateBy { it.callId }
@@ -138,26 +228,53 @@ internal object GitHubReplayRecovery {
                 .mapValues { (_, read) -> read.deliveryDigest }
         }
 
-        /** Reserve a tool only for a missing page. Retained exact bytes need only provider delivery. */
-        fun owedPageSchema(pending: Map<String, String?>, authorized: List<AgentToolDefinition>, retained: List<AgentToolExchange> = emptyList(), cache: ToolExchangeCompactor.RenderCache? = null): AgentToolDefinition? {
+        private fun rangeDelivered(read: VerifiedRead, delivered: Collection<VerifiedRead>): Boolean {
+            if (read.deliveryDigest == null) return false
+            val range = read.range ?: return false
+            val identity = immutableRangeIdentity(read) ?: return false
+            return range.coveredBy(delivered.filter { immutableRangeIdentity(it) == identity }.mapNotNull { it.range })
+        }
+
+        private fun immutableRangeIdentity(read: VerifiedRead): List<String>? {
+            val identity = immutablePageIdentity(read) ?: return null
+            val cursor = GitHubSavedReadProgress.cursor(identity[1]) ?: return null
+            return listOf(identity[0], cursor.view, identity[2], identity[3])
+        }
+
+        /** Fit the same authorized recovery candidate that the dispatcher can actually execute. */
+        fun owedPageSchema(
+            pending: Map<String, String?>,
+            authorized: List<AgentToolDefinition>,
+            retained: List<AgentToolExchange> = emptyList(),
+            cache: ToolExchangeCompactor.RenderCache? = null,
+            pageBudget: Int = Int.MAX_VALUE,
+            reopenAvailable: Boolean = false
+        ): AgentToolDefinition? {
             if (pending.isEmpty() || authorized.isEmpty()) return null
             val bodies = retained.flatMap { it.results }.associateBy { it.callId }
-            for ((id, digest) in pending) {
-                val body = bodies[id]
-                if (body != null && digest != null && ToolResultDeliveryProof.digest(body.content, cache) == digest) continue
-                val read = verifiedReads[id] ?: continue
-                if (immutablePageIdentity(read) == null) continue
-                val tool = authorized.singleOrNull { it.modelVisible && it.name == read.call.name } ?: continue
-                val action = (read.call.arguments["action"] as? JsonPrimitive)?.content ?: when (GitHubOperationTool.operationName(tool.name)) {
-                    "github_read" -> "ranges"
-                    "github_context", "github_ci", "github_release" -> "status"
-                    "github_issue", "github_pr" -> "context"
-                    else -> null
+            val missing = if (reopenAvailable) {
+                pending
+            } else {
+                pending.filter { (id, digest) ->
+                    val body = bodies[id]
+                    body == null ||
+                        digest == null ||
+                        ToolResultDeliveryProof.digest(body.content, cache) != digest ||
+                        verifiedReads[id]?.let { smallerPage(it, authorized, pageBudget, retained) } != null
                 }
-                val projected = action?.let { GitHubActionSchema.project(tool, it) }
-                return projected?.takeIf { ToolArgumentValidator.errors(read.call.arguments, it.inputSchema).isEmpty() } ?: tool
             }
-            return null
+            // An exhausted attempt, oversized page or missing recovery proof must
+            // not reserve the only schema slot ahead of another recoverable page.
+            val recovery = restoreMissingPage(missing, retained, authorized, pageBudget, reopenAvailable) ?: return null
+            val tool = authorized.singleOrNull { it.modelVisible && it.name == recovery.name } ?: return null
+            val action = (recovery.arguments["action"] as? JsonPrimitive)?.content ?: when (GitHubOperationTool.operationName(tool.name)) {
+                "github_read" -> "ranges"
+                "github_context", "github_ci", "github_release" -> "status"
+                "github_issue", "github_pr" -> "context"
+                else -> null
+            }
+            val projected = action?.let { GitHubActionSchema.project(tool, it) }
+            return projected?.takeIf { ToolArgumentValidator.errors(recovery.arguments, it.inputSchema).isEmpty() } ?: tool
         }
 
         fun restoreMissingPage(pending: Map<String, String?>, exchanges: List<AgentToolExchange>, tools: List<AgentToolDefinition>, pageBudget: Int = Int.MAX_VALUE, reopenAvailable: Boolean = false): ProviderEvent.ToolCall? {
@@ -171,7 +288,10 @@ internal object GitHubReplayRecovery {
                 val execution = read.resultIdentity["execution_receipt"] as? JsonObject
                 val measuredBytes = (execution?.get("saved_view_body_bytes") as? JsonPrimitive)?.takeUnless { it.isString }?.intOrNull?.takeIf { it in 1..capacity }
                 val bytes = measuredBytes ?: capacity
-                if ((bytes.toLong() + 2) / 3 + 512 > pageBudget && (measuredBytes != null || digest != null)) continue
+                if ((bytes.toLong() + 2) / 3 + 512 > pageBudget && (measuredBytes != null || digest != null)) {
+                    smallerPage(read, tools, pageBudget, exchanges)?.let { return it }
+                    continue
+                }
                 if (pageBudget <= 512) continue
                 val body = bodies[id]?.content
                 if (!reopenAvailable && digest != null && body != null && ToolResultDeliveryProof.digest(body) == digest) continue
@@ -179,35 +299,23 @@ internal object GitHubReplayRecovery {
                 if (exhausted()) continue
                 val tool = tools.singleOrNull { it.modelVisible && it.name == read.call.name } ?: continue
                 if (hasAttempt(retryId)) {
-                    val failure = bodies[retryId] ?: continue
-                    if (failure.errorCode != "SAVED_VIEW_UNAVAILABLE" || failure.dispatched || GitHubOperationTool.operationName(tool.name) != "github_read") continue
-                    val proof = failure.executionReceipt ?: continue
-                    if (proof["saved_view_source_hash"] != JsonPrimitive(identity[2]) ||
-                        proof["saved_view_scope_hash"] != JsonPrimitive(identity[3]) ||
-                        proof["saved_view_cursor_issued"] != JsonPrimitive(true) ||
-                        proof["saved_view_cursor_hash"] != JsonPrimitive(dev.chungjungsoo.gptmobile.data.github.GitHubEvidenceBook.digest("github.saved-view.cursor.v1\u0000${identity[1]}"))
-                    ) {
-                        continue
-                    }
-                    val sourceId = SOURCE_RESTORE_PREFIX + identity[1]
-                    if (hasAttempt(sourceId)) {
-                        val restoredId = retryId + "-recovered"
-                        if (!hasAttempt(restoredId) && bodies[sourceId]?.executionReceipt?.get("recovered_saved_view") == JsonPrimitive(true)) {
-                            return ProviderEvent.ToolCall(restoredId, tool.name, buildJsonObject { put("view_cursor", identity[1]) })
-                        }
-                        continue
-                    }
-                    val recipe = proof["source_recovery_call"] as? JsonObject ?: continue
-                    val args = recipe["arguments"] as? JsonObject ?: continue
-                    if (recipe["tool"] == JsonPrimitive(tool.name) &&
-                        GitHubOperationTool.immutableRead(tool.name, args) &&
-                        ToolArgumentValidator.errors(args, tool.inputSchema).isEmpty()
-                    ) {
-                        return ProviderEvent.ToolCall(sourceId, tool.name, args)
-                    }
+                    val retry = ProviderEvent.ToolCall(retryId, tool.name, buildJsonObject { put("view_cursor", identity[1]) })
+                    restoreUnavailablePage(retry, identity, exchanges, tool)?.let { return it }
                     continue
                 }
                 val original = read.call.arguments
+                // A verified native page can be reopened by the exact cursor alone.
+                // Legacy carried selectors are unnecessary when the same admitted
+                // handle has a source/scope/consumed-cursor witness.
+                val witness = read.resultIdentity["execution_receipt"] as? JsonObject ?: continue
+                val cursorOnly = buildJsonObject { put("view_cursor", identity[1]) }
+                val cursorHash = dev.chungjungsoo.gptmobile.data.github.GitHubEvidenceBook.digest("github.saved-view.cursor.v1\u0000${identity[1]}")
+                if (witness["saved_view_cursor_issued"] == JsonPrimitive(true) &&
+                    witness["saved_view_cursor_hash"] == JsonPrimitive(cursorHash) &&
+                    ToolArgumentValidator.errors(cursorOnly, tool.inputSchema).isEmpty()
+                ) {
+                    return ProviderEvent.ToolCall(retryId, tool.name, cursorOnly)
+                }
                 if (ToolArgumentValidator.errors(original, tool.inputSchema).isEmpty()) {
                     return ProviderEvent.ToolCall(retryId, tool.name, original)
                 }
@@ -215,12 +323,139 @@ internal object GitHubReplayRecovery {
                 // mixed request only when its exact selectors were admitted by this native read.
                 val receipt = read.resultIdentity["execution_receipt"] as? JsonObject ?: continue
                 if (original.size == 1 || "saved_view_selectors_hash" !in receipt) continue
-                val cursorOnly = buildJsonObject { put("view_cursor", identity[1]) }
                 if (ToolArgumentValidator.errors(cursorOnly, tool.inputSchema).isEmpty()) {
                     return ProviderEvent.ToolCall(retryId, tool.name, cursorOnly)
                 }
             }
             return null
+        }
+
+        /** Resize only an already admitted immutable range using its issued recipes. */
+        private fun smallerPage(read: VerifiedRead, tools: List<AgentToolDefinition>, pageBudget: Int, exchanges: List<AgentToolExchange>): ProviderEvent.ToolCall? {
+            if (exhausted() || pageBudget <= 512 || read.deliveryDigest == null || read.range == null) return null
+            val identity = immutablePageIdentity(read) ?: return null
+            val original = GitHubSavedReadProgress.cursor(identity[1]) ?: return null
+            val originalBytes = ((read.resultIdentity["execution_receipt"] as? JsonObject)?.get("saved_view_body_bytes") as? JsonPrimitive)?.intOrNull ?: return null
+            if ((originalBytes.toLong() + 2) / 3 + 512 <= pageBudget) return null
+            val tool = tools.singleOrNull { it.modelVisible && it.name == read.call.name } ?: return null
+            val maximumBytes = (pageBudget.toLong() - 512).coerceAtLeast(0) * 3
+            val source = immutableRangeIdentity(read) ?: return null
+            val delivered = verifiedReads.filter { (id, child) ->
+                child.deliveryDigest != null && acknowledgedPageDigests[id] == child.deliveryDigest && immutableRangeIdentity(child) == source
+            }.values
+            val firstUnread = read.range.firstUnread(delivered.mapNotNull { it.range }) ?: return null
+            val awaitingDelivery = verifiedReads.any { (id, child) ->
+                val interval = child.range
+                val bytes = ((child.resultIdentity["execution_receipt"] as? JsonObject)?.get("saved_view_body_bytes") as? JsonPrimitive)?.intOrNull
+                id != read.call.callId &&
+                    child.deliveryDigest != null &&
+                    acknowledgedPageDigests[id] != child.deliveryDigest &&
+                    immutableRangeIdentity(child) == source &&
+                    interval != null &&
+                    interval.unit == read.range.unit &&
+                    interval.total == read.range.total &&
+                    firstUnread in interval.start until interval.end &&
+                    bytes != null &&
+                    (bytes.toLong() + 2) / 3 + 512 <= pageBudget
+            }
+            if (awaitingDelivery) return null
+            val recipes = if (firstUnread == original.offset) read.recoveryRecipes else delivered.filter { it.range?.end == firstUnread }.flatMap { it.continuationRecipes }
+            val candidates = recipes.mapNotNull { recipe ->
+                val cursor = GitHubSavedReadProgress.recipeCursor(recipe, read.call.name) ?: return@mapNotNull null
+                if (cursor.view != original.view || cursor.offset != firstUnread || cursor.bytes >= original.bytes || cursor.bytes > maximumBytes || capacityRefused(read.call.name, cursor.value)) return@mapNotNull null
+                recipe to cursor
+            }.sortedByDescending { it.second.bytes }
+            fun call(recipe: JsonObject, cursor: GitHubSavedReadProgress.Cursor): ProviderEvent.ToolCall? {
+                val args = recipe["arguments"] as? JsonObject ?: return null
+                if (ToolArgumentValidator.errors(args, tool.inputSchema).isNotEmpty()) return null
+                val key = dev.chungjungsoo.gptmobile.data.github.GitHubEvidenceBook.digest(identity.joinToString("|") + "|" + cursor.value).take(24)
+                return ProviderEvent.ToolCall("saved-result-consume-resize-$key", read.call.name, args)
+            }
+            // A learned ordering cannot skip the exact unresolved source restore
+            // or reconciliation obligation of an already attempted child.
+            for ((recipe, cursor) in candidates) {
+                val call = call(recipe, cursor) ?: continue
+                if (!hasAttempt(call.callId)) continue
+                val previous = exactResult(call, exchanges)
+                if (previous?.errorCode in ToolResultEnvelope.unknownOutcomeCodes ||
+                    listOf("requires_reconciliation", "requiresReconciliation").any { previous?.executionReceipt?.get(it) == JsonPrimitive(true) }
+                ) {
+                    return null
+                }
+                // Changing capacity cannot restore an expired or evicted view.
+                // Recover this exact issued child before trying another size.
+                if (previous?.errorCode == "SAVED_VIEW_UNAVAILABLE") {
+                    return restoreUnavailablePage(call, listOf(identity[0], cursor.value, identity[2], identity[3]), exchanges, tool)
+                }
+            }
+            val memoryKey = recoveryMemory?.key(tool, read.range.unit, original.bytes, originalBytes, read.range.total)
+            val capacities = candidates.map { it.second.bytes }
+            val preferred = recoveryMemory?.preferred(memoryKey, capacities) ?: capacities
+            for ((recipe, cursor) in candidates.sortedBy { preferred.indexOf(it.second.bytes) }) {
+                val call = call(recipe, cursor) ?: continue
+                if (hasAttempt(call.callId)) continue
+                if (memoryKey != null) {
+                    recoveryMemory?.attempt(memoryKey, call, identity[2], identity[3], read.deliveryDigest, cursor.value, cursor.bytes)?.let { plan ->
+                        plannedResizes[call.callId] = call to plan
+                        while (plannedResizes.size > 128) plannedResizes.remove(plannedResizes.keys.first())
+                    }
+                }
+                return call
+            }
+            return null
+        }
+
+        /** A failed child may reopen only its witnessed immutable source, once. */
+        private fun restoreUnavailablePage(call: ProviderEvent.ToolCall, identity: List<String>, exchanges: List<AgentToolExchange>, tool: AgentToolDefinition): ProviderEvent.ToolCall? {
+            if (exhausted() || GitHubOperationTool.operationName(tool.name) != "github_read") return null
+            val failure = exactResult(call, exchanges) ?: return null
+            val proof = failure.executionReceipt ?: return null
+            if (!failure.isError ||
+                failure.errorCode != "SAVED_VIEW_UNAVAILABLE" ||
+                failure.dispatched ||
+                failure.outputBudgetExhausted ||
+                failure.toolCallBudgetExhausted ||
+                failure.combinedWorkBudgetExhausted ||
+                listOf("requires_reconciliation", "requiresReconciliation").any { proof[it] == JsonPrimitive(true) } ||
+                proof["saved_view_owner_operation"] != JsonPrimitive("github_read") ||
+                proof["saved_view_source_hash"] != JsonPrimitive(identity[2]) ||
+                proof["saved_view_scope_hash"] != JsonPrimitive(identity[3]) ||
+                proof["saved_view_cursor_issued"] != JsonPrimitive(true) ||
+                proof["saved_view_cursor_hash"] != JsonPrimitive(dev.chungjungsoo.gptmobile.data.github.GitHubEvidenceBook.digest("github.saved-view.cursor.v1\u0000${identity[1]}"))
+            ) {
+                return null
+            }
+            val recipe = proof["source_recovery_call"] as? JsonObject ?: return null
+            val args = recipe["arguments"] as? JsonObject ?: return null
+            val cursorOnly = buildJsonObject { put("view_cursor", identity[1]) }
+            if (recipe["tool"] != JsonPrimitive(tool.name) ||
+                !GitHubOperationTool.immutableRead(tool.name, args) ||
+                ToolArgumentValidator.errors(args, tool.inputSchema).isNotEmpty() ||
+                ToolArgumentValidator.errors(cursorOnly, tool.inputSchema).isNotEmpty()
+            ) {
+                return null
+            }
+            val source = ProviderEvent.ToolCall(SOURCE_RESTORE_PREFIX + identity[1], tool.name, args)
+            if (!hasAttempt(source.callId)) return source
+            val restored = exactResult(source, exchanges) ?: return null
+            val restoredId = call.callId + "-recovered"
+            if (hasAttempt(restoredId) ||
+                restored.isError ||
+                restored.errorCode != null ||
+                restored.outputBudgetExhausted ||
+                restored.toolCallBudgetExhausted ||
+                restored.combinedWorkBudgetExhausted ||
+                listOf("requires_reconciliation", "requiresReconciliation").any { restored.executionReceipt?.get(it) == JsonPrimitive(true) } ||
+                restored.executionReceipt?.get("recovered_saved_view") != JsonPrimitive(true)
+            ) {
+                return null
+            }
+            return ProviderEvent.ToolCall(restoredId, tool.name, cursorOnly)
+        }
+
+        private fun exactResult(call: ProviderEvent.ToolCall, exchanges: List<AgentToolExchange>): AgentToolResult? {
+            if (exchanges.flatMap { it.calls }.filter { it.callId == call.callId }.distinct().singleOrNull() != call) return null
+            return exchanges.flatMap { it.results }.filter { it.callId == call.callId }.distinct().singleOrNull()
         }
 
         private fun immutablePageIdentity(read: VerifiedRead): List<String>? {
@@ -229,8 +464,8 @@ internal object GitHubReplayRecovery {
             val source = ((receipt["saved_view_source_sha256"] ?: receipt["saved_view_source_hash"]) as? JsonPrimitive)?.content ?: return null
             val scope = (receipt["saved_view_scope_hash"] as? JsonPrimitive)?.content ?: return null
             if (!ToolResultDeliveryProof.valid(source) || !ToolResultDeliveryProof.valid(scope)) return null
-            // The complete cursor includes its byte size; a shorter page at the
-            // same offset cannot satisfy a larger original page's obligation.
+            // An exact-body witness includes capacity. Separately witnessed
+            // ranges use their own stricter contiguous coverage check above.
             return listOf(read.call.name, cursor, source, scope)
         }
 
@@ -263,11 +498,26 @@ internal object GitHubReplayRecovery {
         put("is_error", result.isError)
         put("dispatched", result.dispatched)
         result.errorCode?.let { put("error_code", it) }
-        result.executionReceipt?.let { put("execution_receipt", it) }
+        result.executionReceipt?.let { execution ->
+            // Journal/provenance decorations can change during Android/Gateway
+            // handoff. Only native admission identity participates in page reuse.
+            // Source, scope, exact cursor capacity, selectors and original body
+            // remain bound; no completed mutation is reopened by this identity.
+            put("execution_receipt", JsonObject(execution.filterKeys { it in SAVED_PAGE_IDENTITY_FIELDS }))
+        }
         put("shared_result", result.sharedResult)
         put("tool_call_budget_exhausted", result.toolCallBudgetExhausted)
         put("output_budget_exhausted", result.outputBudgetExhausted)
     }
+
+    private val SAVED_PAGE_IDENTITY_FIELDS = setOf(
+        "saved_view_id", "saved_view_source_sha256", "saved_view_source_hash", "saved_view_scope_hash",
+        "saved_view_cursor_hash", "saved_view_cursor_issued", "saved_view_cursor_ids", "saved_view_owner_operation",
+        "saved_view_selectors_hash", "saved_view_body_bytes", "saved_view_body_sha256", "saved_view_expired",
+        "saved_view_original_error_code", "saved_view_page_range", "saved_view_recovery_call", "saved_view_recovery_options",
+        "saved_view_continuation_call", "saved_view_continuation_options",
+        "requires_reconciliation", "requiresReconciliation"
+    )
 
     /** A bounded admitted page is the replay payload, even when a long provider call would crowd it out of a prompt. */
     fun checkpointPage(call: ProviderEvent.ToolCall, result: AgentToolResult): ToolResultContent.Json? {
@@ -284,6 +534,7 @@ internal object GitHubReplayRecovery {
         val scope = (receipt["saved_view_scope_hash"] as? JsonPrimitive)?.content ?: return null
         val size = (receipt["saved_view_body_bytes"] as? JsonPrimitive)?.intOrNull ?: return null
         if (!ToolResultDeliveryProof.valid(scope) || size !in 1..8192 || page.toString().encodeToByteArray().size != size) return null
+        if ("saved_view_body_sha256" in receipt && receipt["saved_view_body_sha256"] != JsonPrimitive(ToolResultDeliveryProof.digest(content))) return null
         return content
     }
 
@@ -400,15 +651,23 @@ internal object GitHubReplayRecovery {
         val compactedRecovery = body?.takeIf {
             it["replay_compacted"] == JsonPrimitive(true) && it["previously_delivered"] == JsonPrimitive(false) && it["recovery_required"] == JsonPrimitive(true)
         }?.get("continuation_call") as? JsonObject
-        val recovery = ((body?.get("recovery_call") as? JsonObject) ?: compactedRecovery)?.takeIf { recipe ->
+        fun validRecovery(recipe: JsonObject): Boolean {
             val corrected = GitHubSavedReadProgress.recipeCursor(recipe, call.name)
-            corrected != null && corrected.view == cursor.view && corrected.offset == cursor.offset && corrected.bytes > cursor.bytes
+            return corrected != null && corrected.view == cursor.view && corrected.offset == cursor.offset && corrected.bytes > cursor.bytes
         }
-        return CapacityRefusal(pageKey(call.name, value), cursor.bytes, source, requireNotNull(text("saved_view_scope_hash")), recovery)
+        // Intermediate handles need the native receipt's issuance list. A model
+        // projection cannot authorize a new byte size by editing cursor text.
+        val options = (receipt["saved_view_recovery_options"] as? JsonArray).orEmpty()
+            .filterIsInstance<JsonObject>().filter(::validRecovery).distinct()
+        val issuedRecovery = receipt["saved_view_recovery_call"] as? JsonObject
+        val recovery = ((body?.get("recovery_call") as? JsonObject) ?: compactedRecovery ?: issuedRecovery)?.takeIf {
+            validRecovery(it) && (issuedRecovery == null || it == issuedRecovery || it in options)
+        }
+        return CapacityRefusal(pageKey(call.name, value), cursor.bytes, source, requireNotNull(text("saved_view_scope_hash")), recovery, options)
     }
 
     /** Advance only native-issued reads; exhaustive search is an explicit task policy. */
-    fun nextRemoteRead(exchanges: List<AgentToolExchange>, tools: Collection<AgentToolDefinition>, state: State? = null, allowSearchContinuation: Boolean = false, searchTask: String? = null): ProviderEvent.ToolCall? {
+    fun nextRemoteRead(exchanges: List<AgentToolExchange>, tools: Collection<AgentToolDefinition>, state: State? = null, allowSearchContinuation: Boolean = false, searchTask: String? = null, allowPageRecovery: Boolean = true): ProviderEvent.ToolCall? {
         if (state?.exhausted() == true) return null
         val calls = exchanges.flatMap { it.calls }
         if (calls.count { it.callId.startsWith("remote-result-consume-") } >= 32) return null
@@ -423,8 +682,20 @@ internal object GitHubReplayRecovery {
         }
         for (exchange in exchanges.asReversed()) {
             for (result in exchange.results.asReversed()) {
-                if (result.isError) continue
                 val issuer = exchange.calls.firstOrNull { it.callId == result.callId } ?: continue
+                if (result.isError) {
+                    val recipe = if (allowPageRecovery) GitHubRemotePageRecovery.correction(issuer, result) else null
+                    val args = recipe?.get("arguments") as? JsonObject ?: continue
+                    val tool = tools.firstOrNull { it.name == issuer.name && it.modelVisible } ?: continue
+                    if (ToolArgumentValidator.errors(args, tool.inputSchema).isNotEmpty() ||
+                        state?.hasRemoteRead(issuer.name, args) == true ||
+                        calls.any { it.name == issuer.name && remoteReadKey(it.name, it.arguments) == remoteReadKey(issuer.name, args) }
+                    ) {
+                        continue
+                    }
+                    val key = dev.chungjungsoo.gptmobile.data.github.GitHubEvidenceBook.digest(remoteReadKey(issuer.name, args)).take(24)
+                    return ProviderEvent.ToolCall("remote-result-consume-$key", issuer.name, args)
+                }
                 val original = canonical(issuer.name, issuer.arguments)
                 if (allowSearchContinuation && GitHubOperationTool.operationName(issuer.name) == "github_search") {
                     if (searchTask != null && !dev.chungjungsoo.gptmobile.data.github.GitHubExecutionContinuation.requiresExhaustiveSearch(searchTask, original)) continue
@@ -502,14 +773,16 @@ internal object GitHubReplayRecovery {
         maxReplayResultTokens: Int = 512,
         state: State? = null,
         admittedReplayTokens: Int = 0,
-        maxOutputBytes: Int = 8192
+        maxOutputBytes: Int = 8192,
+        priorityCallIds: Set<String> = emptySet()
     ): ProviderEvent.ToolCall? {
         exchanges.forEach { state?.record(it.calls, it.results) }
         val calls = exchanges.flatMap { it.calls }
-        val maximumBytes = (maxReplayResultTokens.toLong().coerceAtLeast(0) * 3).coerceAtMost(8192).toInt()
-        // A proven native capacity refusal may use more of the existing round's
-        // allowance. Reserve room for its call, controls and other evidence; do
-        // not enlarge the accepted context or tool-output budget.
+        val roundBytes = if (admittedReplayTokens > 0) (admittedReplayTokens.toLong() - 512).coerceAtLeast(0) * 3 else Long.MAX_VALUE
+        val advisoryBytes = (maxReplayResultTokens.toLong().coerceAtLeast(0) * 3).coerceAtMost(roundBytes).coerceAtMost(8192).coerceAtMost(maxOutputBytes.toLong().coerceAtLeast(0)).toInt()
+        // A proven native capacity refusal or a progressing saved-page chain may
+        // use more of the existing round's allowance. Reserve room for its call,
+        // controls and other evidence; never enlarge the accepted budgets.
         val capacityBytes = ((admittedReplayTokens.toLong() - 512).coerceAtLeast(0) * 3)
             .coerceAtMost(8192).coerceAtMost(maxOutputBytes.toLong().coerceAtLeast(0)).toInt()
         if (state?.exhausted() == true || calls.count { it.callId.startsWith("saved-result-consume-") } >= 32) return null
@@ -529,10 +802,16 @@ internal object GitHubReplayRecovery {
                 val source = envelope(result.content) ?: return@mapNotNull null
                 val capacity = savedPageCapacityRefusal(call, result)
                 val capacityRefused = capacity != null
-                val unreadSource = source["source_page"] == JsonPrimitive(true) &&
-                    source["recovery_required"] == JsonPrimitive(true) &&
+                // Retention in the verifier is independent of delivery to the model.
+                // CI logs use ordinary fragments, so limiting this exception to
+                // source_page stranded their unread recovery handles indefinitely.
+                val unreadProjection = source["recovery_required"] == JsonPrimitive(true) &&
                     source["previously_delivered"] == JsonPrimitive(false)
-                if (result.executionReceipt?.get("retained_original_complete") == JsonPrimitive(true) && !unreadSource) return@mapNotNull null
+                // A repeated source request is an explicit request to read the
+                // saved observation. Its first delivered page may cover only a
+                // prefix; delivered interval tracking selects any unread suffix.
+                val requestedReopen = source["schema"] == JsonPrimitive("github.repeat.v1")
+                if (result.executionReceipt?.get("retained_original_complete") == JsonPrimitive(true) && !unreadProjection && !requestedReopen) return@mapNotNull null
                 if (result.isError &&
                     !capacityRefused ||
                     !capacityRefused &&
@@ -544,14 +823,20 @@ internal object GitHubReplayRecovery {
                 }
                 val recoverySource = if (capacity != null) {
                     val recovery = capacity.recovery ?: return@mapNotNull null
-                    buildJsonObject { put("recovery_call", recovery) }
+                    buildJsonObject {
+                        put("recovery_call", recovery)
+                        if (capacity.options.isNotEmpty()) put("recovery_options", JsonArray(capacity.options))
+                    }
                 } else {
                     source
                 }
                 Triple(call, recoverySource, capacityRefused)
             }
         } + state?.capacityRecoveries().orEmpty().map { (call, source) -> Triple(call, source, true) }
-        for ((issuer, source, capacityRefused) in recoverySources.asReversed()) {
+        // Preserve recent-first order within a priority class. Outstanding
+        // acceptance evidence must not starve behind unrelated discovery results.
+        val orderedSources = recoverySources.asReversed().sortedByDescending { it.first.callId in priorityCallIds }
+        for ((issuer, source, capacityRefused) in orderedSources) {
             // A consumed page's recovery handle points back to that same page.
             // Advance its issued continuation directly; never consume every page twice.
             val fields = if (capacityRefused) {
@@ -563,15 +848,33 @@ internal object GitHubReplayRecovery {
             }
             for (field in fields) {
                 val primary = source[field] as? JsonObject ?: continue
-                val primaryCursor = ((primary["arguments"] as? JsonObject)?.get("view_cursor") as? JsonPrimitive)?.takeIf { it.isString }?.content ?: continue
+                val primaryCursor = GitHubSavedReadProgress.recipeCursor(primary, issuer.name) ?: continue
                 val options = (source[field.removeSuffix("_call") + "_options"] as? JsonArray).orEmpty().filterIsInstance<JsonObject>()
-                val recipes = (options + primary).filter { recipe ->
-                    val cursor = ((recipe["arguments"] as? JsonObject)?.get("view_cursor") as? JsonPrimitive)?.takeIf { it.isString }?.content ?: return@filter false
-                    val parts = cursor.split(':')
-                    val bytes = parts.getOrNull(2)?.toIntOrNull() ?: return@filter false
-                    parts.size == 3 && bytes in 1024..(if (capacityRefused) maxOf(maximumBytes.coerceAtMost(maxOutputBytes), capacityBytes) else maximumBytes) && parts.take(2) == primaryCursor.split(':').take(2)
-                }.sortedByDescending { recipe -> ((recipe["arguments"] as JsonObject)["view_cursor"] as JsonPrimitive).content.substringAfterLast(':').toInt() }
-                for (recipe in recipes) {
+                val candidates = (options + primary).mapNotNull { recipe ->
+                    val cursor = GitHubSavedReadProgress.recipeCursor(recipe, issuer.name) ?: return@mapNotNull null
+                    if (cursor.view != primaryCursor.view || cursor.offset != primaryCursor.offset) return@mapNotNull null
+                    recipe to cursor
+                }
+                // The native reader determines the smallest issued page. A positive
+                // per-result estimate may admit that exact minimum only if the
+                // measured replay and output ceilings allow it. Never invent a size.
+                val minimumIssuedBytes = candidates.minOfOrNull { it.second.bytes } ?: continue
+                val maximumBytes = if (maxReplayResultTokens > 0 && advisoryBytes < minimumIssuedBytes && capacityBytes >= minimumIssuedBytes) {
+                    minimumIssuedBytes
+                } else {
+                    advisoryBytes
+                }
+                val progressingSavedRead = maxReplayResultTokens > 0 &&
+                    admittedReplayTokens > 0 &&
+                    issuer.callId.startsWith("saved-result-consume-") &&
+                    GitHubSavedReadProgress.cursor(issuer.arguments)?.let { pageKey(issuer.name, it.value) in readPages } == true
+                // Once an exact local page advances, choose the largest issued
+                // continuation that fits the measured round. Keeping the initial
+                // excerpt estimate forever can spend a full call on a few hundred
+                // characters despite ample admitted replay space.
+                val allowedBytes = if (capacityRefused || progressingSavedRead) maxOf(maximumBytes, capacityBytes) else maximumBytes
+                val recipes = candidates.filter { it.second.bytes <= allowedBytes }.sortedByDescending { it.second.bytes }
+                for ((recipe, _) in recipes) {
                     val name = (recipe["tool"] as? JsonPrimitive)?.content ?: continue
                     val issuedArguments = recipe["arguments"] as? JsonObject ?: continue
                     if (GitHubSavedReadProgress.cursor(issuedArguments) == null || name != issuer.name || GitHubOperationTool.operationName(name) == null) continue
@@ -606,16 +909,69 @@ internal object GitHubReplayRecovery {
         return null
     }
 
-    /** Native-admitted local pages get space until exact delivery, independently of the call ID's origin. */
+    /** Allocation prefers an exact native source body; only a provider acknowledgement proves delivery. */
+    private fun initialSourcePageBytes(call: ProviderEvent.ToolCall, result: AgentToolResult): Int? {
+        if (GitHubOperationTool.operationName(call.name) != "github_read" ||
+            "view_cursor" in call.arguments ||
+            result.callId != call.callId ||
+            result.isError ||
+            result.errorCode != null ||
+            result.sharedResult ||
+            result.toolCallBudgetExhausted ||
+            result.outputBudgetExhausted ||
+            result.combinedWorkBudgetExhausted
+        ) {
+            return null
+        }
+        val receipt = result.executionReceipt ?: return null
+        if (listOf("requires_reconciliation", "requiresReconciliation").any { receipt[it] == JsonPrimitive(true) }) return null
+        val proof = receipt["initial_source_page"] as? JsonObject ?: return null
+        if (proof["schema"] != JsonPrimitive("github.initial-source-page.v1") ||
+            proof["call_id"] != JsonPrimitive(call.callId) ||
+            proof["tool"] != JsonPrimitive(call.name) ||
+            receipt["saved_view_source_call_id"] != JsonPrimitive(call.callId) ||
+            proof["source_sha256"] != receipt["saved_view_source_sha256"] ||
+            listOf("scope_sha256", "source_sha256", "body_sha256").any { field ->
+                (proof[field] as? JsonPrimitive)?.takeIf { it.isString }?.content?.let(ToolResultDeliveryProof::valid) != true
+            }
+        ) {
+            return null
+        }
+        val body = envelope(result.content) ?: return null
+        if (body["schema"] != JsonPrimitive("github.operation.v1") ||
+            body["operation"] != JsonPrimitive("github_read") ||
+            listOf("replay_compacted", "observationTruncated", "page_capacity_exceeded").any { body[it] == JsonPrimitive(true) } ||
+            body["source_page"] != JsonPrimitive(true) &&
+            body["data"]?.let(GitHubSourcePages::supports) != true
+        ) {
+            return null
+        }
+        val source = if (body["source_page"] == JsonPrimitive(true)) body else body["data"] as? JsonObject ?: return null
+        if (call.arguments["commit_sha"]?.let { it != source["commit_sha"] } == true) return null
+        val bytes = (proof["body_bytes"] as? JsonPrimitive)?.takeUnless { it.isString }?.intOrNull?.takeIf { it in 1..8192 } ?: return null
+        val serialized = ToolHandoffReceipt.payload(result.content)
+        if (serialized.encodeToByteArray().size != bytes || proof["body_sha256"] != JsonPrimitive(dev.chungjungsoo.gptmobile.data.github.GitHubEvidenceBook.digest(serialized))) return null
+        return bytes
+    }
+
+    /** Native local pages and the pending first source page share the current bounded replay allowance. */
     fun savedPageResultAllowances(exchanges: List<AgentToolExchange>, consumedCallIds: Set<String>, maxReplayTokens: Int, defaultResultTokens: Int): Map<String, Int> {
         val available = (maxReplayTokens.toLong() - 512).coerceAtLeast(0).coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
         if (available == 0 || defaultResultTokens <= 0) return emptyMap()
+        val pendingCallIds = ToolReplayEnvelopeBudget.pendingCallIds(exchanges)
         return buildMap {
             exchanges.forEach { exchange ->
                 val results = exchange.results.groupBy { it.callId }
                 exchange.calls.forEach callLoop@{ call ->
                     if (call.callId in consumedCallIds) return@callLoop
                     val result = results[call.callId]?.singleOrNull() ?: return@callLoop
+                    if (call.callId in pendingCallIds) {
+                        initialSourcePageBytes(call, result)?.let { bytes ->
+                            val required = (bytes + 2) / 3
+                            if (required <= available) put(call.callId, required)
+                            return@callLoop
+                        }
+                    }
                     if (savedPageKey(call, result) == null) return@callLoop
                     val body = envelope(result.content) ?: return@callLoop
                     if (body["schema"] != JsonPrimitive("github.operation.v1") ||
@@ -627,7 +983,9 @@ internal object GitHubReplayRecovery {
                     val cursor = GitHubSavedReadProgress.cursor((call.arguments["view_cursor"] as? JsonPrimitive)?.content.orEmpty()) ?: return@callLoop
                     // Native cursor capacity precedes app-added instructions. The
                     // final unprojected body must fit too; allowance is not a delivery proof.
-                    val bytes = maxOf(cursor.bytes.toLong(), ToolHandoffReceipt.payload(result.content).encodeToByteArray().size.toLong())
+                    val actualBytes = ToolHandoffReceipt.payload(result.content).encodeToByteArray().size
+                    val measured = (result.executionReceipt?.get("saved_view_body_bytes") as? JsonPrimitive)?.intOrNull
+                    val bytes = if (measured == actualBytes) actualBytes.toLong() else maxOf(cursor.bytes, actualBytes).toLong()
                     val required = ((bytes + 2) / 3).toInt()
                     if (required <= available) put(call.callId, required)
                 }
@@ -643,8 +1001,14 @@ internal object GitHubReplayRecovery {
 
     fun compact(content: ToolResultContent, maxChars: Int, consumed: Boolean = false): ToolResultContent? {
         val source = envelope(content) ?: return null
-        val controls = source.filterKeys { it in setOf("schema", "operation", "status", "local_page_complete", "continuation_call", "continuation_options", "remote_continuations", "correction_call", "source_recovery_call", "source_read_call", "previous_call_id", "metadata", "recovery_required", "recovery_action", "mutation_replay_allowed", "agent_instruction", "reason", "semantic_summary", "retained_original_complete", "source_result_sha256", "receipt_reference") }
+        val controls = source.filterKeys { it in setOf("schema", "operation", "status", "local_page_complete", "continuation_call", "continuation_options", "remote_continuations", "correction_call", "source_recovery_call", "source_read_call", "previous_call_id", "metadata", "recovery_required", "recovery_action", "mutation_replay_allowed", "agent_instruction", "reason", "semantic_summary", "retained_original_complete", "source_result_sha256", "source_projection_delivered", "receipt_reference") }
         val result = controls.toMutableMap()
+        if (source["source_page"] == JsonPrimitive(true)) {
+            // Immutable source rows already carry their revision, blob and range.
+            // Repeated envelope metadata must not displace those exact characters.
+            result.remove("metadata")
+            result.remove("semantic_summary")
+        }
         result["replay_compacted"] = JsonPrimitive(true)
         result["previously_delivered"] = JsonPrimitive(consumed)
         // The omitted page may never have reached the model. Recover that exact
@@ -663,6 +1027,17 @@ internal object GitHubReplayRecovery {
         }
         // Optional larger pages must not crowd out the small, exact recovery call.
         if (JsonObject(result).toString().length > maxChars) result.remove("continuation_options")
+        if (!consumed && result["recovery_required"] == JsonPrimitive(true) && result["continuation_call"] is JsonObject && JsonObject(result).toString().length > maxChars) {
+            // A diagnostic summary may itself exceed the replay window. Preserve
+            // the issued unread-page cursor first, then fit useful summary facts.
+            (result.remove("semantic_summary") as? JsonObject)?.let { summary ->
+                val available = maxChars - JsonObject(result + ("semantic_summary" to JsonObject(emptyMap()))).toString().length + 2
+                if (available > 0) {
+                    val bounded = dev.chungjungsoo.gptmobile.data.github.GitHubSemanticSummary.bounded(summary, available)
+                    if (JsonObject(result + ("semantic_summary" to bounded)).toString().length <= maxChars) result["semantic_summary"] = bounded
+                }
+            }
+        }
         if (JsonObject(result).toString().length > maxChars && consumed && source["semantic_summary"] is JsonObject) {
             val summary = buildJsonObject {
                 put("schema", "github.evidence-summary.v1")
@@ -726,7 +1101,7 @@ internal object GitHubReplayRecovery {
         return ToolResultContent.Json(JsonObject(result))
     }
 
-    fun repeated(call: ProviderEvent.ToolCall, exchanges: List<AgentToolExchange>, message: String): AgentToolResult? {
+    fun repeated(call: ProviderEvent.ToolCall, exchanges: List<AgentToolExchange>, message: String, deliveredResultDigests: Map<String, String> = emptyMap()): AgentToolResult? {
         val operation = GitHubOperationTool.operationName(call.name) ?: return null
         val key = toolRepeatKey(call)
         val candidates = exchanges.asReversed().mapNotNull { exchange ->
@@ -778,8 +1153,27 @@ internal object GitHubReplayRecovery {
             previous = candidates.firstOrNull { it.callId == sourceId && it.callId !in visited } ?: break
         }
         if (previous.isError) return currentGitHubInvocationReceipt(previous.copy(callId = call.callId, dispatched = false, sharedResult = true, retainedContent = null, traceContent = null, searchValidationEvidence = null))
+        return reusedObservation(call, previous, message, deliveredResultDigests)
+    }
+
+    /** Reuse the observation without losing the exact authorized local route to its unread body. */
+    fun reusedObservation(
+        call: ProviderEvent.ToolCall,
+        previous: AgentToolResult,
+        message: String,
+        deliveredResultDigests: Map<String, String> = emptyMap(),
+        details: JsonObject = JsonObject(emptyMap())
+    ): AgentToolResult {
+        val operation = requireNotNull(GitHubOperationTool.operationName(call.name))
         val original = envelope(previous.content)
         val repeated = original?.get("schema") == JsonPrimitive("github.repeat.v1")
+        val delivered = if (repeated) {
+            original?.get("source_projection_delivered") == JsonPrimitive(true)
+        } else {
+            original?.get("replay_compacted") != JsonPrimitive(true) &&
+                original?.get("observationTruncated") != JsonPrimitive(true) &&
+                ToolResultDeliveryProof.matches(previous, deliveredResultDigests)
+        }
         val sourceCallId = previous.executionReceipt?.get("source_observation_call_id")
             ?: original?.get("previous_call_id")?.takeIf { repeated }
             ?: JsonPrimitive(previous.callId)
@@ -793,14 +1187,26 @@ internal object GitHubReplayRecovery {
                         put("status", "OBSERVATION_REUSED")
                         put("message", message)
                         put("previous_call_id", sourceCallId)
+                        put("source_projection_delivered", delivered)
+                        if (repeated) {
+                            for (field in listOf("head_sha", "run_attempt", "covered_start_line", "covered_end_line")) original[field]?.let { put(field, it) }
+                        }
+                        details.forEach { (key, value) -> put(key, value) }
                         (previous.executionReceipt?.get("semantic_summary") ?: original?.get("semantic_summary"))?.let { put("semantic_summary", it) }
                         previous.executionReceipt?.get("retained_original_complete")?.let { put("retained_original_complete", it) }
+                        (previous.executionReceipt?.get("source_result_sha256") ?: previous.executionReceipt?.get("saved_view_source_sha256") ?: original?.get("source_result_sha256"))?.let { put("source_result_sha256", it) }
                         original?.get("continuation_call")?.let { put("continuation_call", it) }
                         original?.get("remote_continuations")?.let { put("remote_continuations", it) }
                         original?.get("recovery_call")?.let { put("recovery_call", it) }
                         original?.get("recovery_options")?.let { put("recovery_options", it) }
                         original?.get("continuation_options")?.let { put("continuation_options", it) }
                         original?.get("source_recovery_call")?.let { put("source_recovery_call", it) }
+                        if (!delivered && original?.get("recovery_call") is JsonObject) {
+                            put("continuation_call", original.getValue("recovery_call"))
+                            put("recovery_required", true)
+                            put("previously_delivered", false)
+                            original["recovery_options"]?.let { put("continuation_options", it) }
+                        }
                         if (repeated) {
                             original?.get("retained_result_preview")?.let { put("retained_result_preview", it) }
                         } else {
@@ -812,7 +1218,7 @@ internal object GitHubReplayRecovery {
                 isError = false,
                 dispatched = false,
                 sharedResult = true,
-                executionReceipt = previous.executionReceipt
+                executionReceipt = JsonObject(previous.executionReceipt.orEmpty() + ("source_observation_call_id" to sourceCallId))
             )
         )
     }

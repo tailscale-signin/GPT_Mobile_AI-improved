@@ -70,7 +70,7 @@ class GatewayJobRepository internal constructor(
             savedWorkRouteIdentities.add(surfaceIdentity)
         }
         val contract = savedWorkContracts.getOrLoad("$surfaceIdentity|${route.configurationRevision}") {
-            client.verifySavedWorkContract(route.config, verifyHistorySurfaces = false)
+            client.verifySavedWorkContract(route.config, verifyHistorySurfaces = false, passive = true)
         } ?: throw GatewayHistoryUnsupported(GatewayAdmissionSurface.CAPABILITIES)
         requireRouteUnchanged(profileUid, route)
         val page = client.catalog(route.config, cursor)

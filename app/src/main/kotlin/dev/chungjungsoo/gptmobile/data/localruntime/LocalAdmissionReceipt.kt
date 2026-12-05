@@ -2,7 +2,7 @@ package dev.chungjungsoo.gptmobile.data.localruntime
 
 import kotlinx.serialization.Serializable
 
-/** Immutable numeric decision, including rejected requests that never enter native code. */
+/** Immutable decision. [availableBytes] remains the raw OS observation, before Java reservations. */
 @Serializable
 data class LocalAdmissionReceipt(
     val schemaVersion: Int = 1,
@@ -22,7 +22,9 @@ data class LocalAdmissionReceipt(
     val planIdentity: String? = null,
     val systemMemory: LocalSystemMemorySnapshot? = null,
     val memoryPlan: MemoryPlanReceipt? = null,
-    val selectedBackend: String? = memoryPlan?.selectedBackend
+    val selectedBackend: String? = memoryPlan?.selectedBackend,
+    val javaReservedBytes: Long = 0,
+    val effectiveAvailableBytes: Long? = unreservedLocalMemoryBytes(availableBytes, javaReservedBytes)
 )
 
 @Serializable

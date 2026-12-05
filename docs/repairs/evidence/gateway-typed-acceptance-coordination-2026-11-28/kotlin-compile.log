@@ -1,0 +1,54 @@
+/workspace/scratch/9c78770f08b5/analysis/gateway-kotlin-slice/sources/GitHubDispatchAccounting.kt:292:31: warning: unnecessary safe call on a non-null receiver of type 'JsonObject'.
+            agentMerge && body?.get("state") == JsonPrimitive("NOT_ENROLLED_OR_INACCESSIBLE") -> "ABSENT_OR_INACCESSIBLE"
+                              ^^
+/workspace/scratch/9c78770f08b5/analysis/gateway-kotlin-slice/sources/GitHubDispatchAccounting.kt:293:31: warning: unnecessary safe call on a non-null receiver of type 'JsonObject'.
+            agentMerge && body?.get("state") == JsonPrimitive("ENROLLED") && liveObserved && readHttpFailures == 0 -> "ENROLLED"
+                              ^^
+/workspace/scratch/9c78770f08b5/analysis/gateway-kotlin-slice/sources/GraphFailures.kt:61:23: warning: unnecessary safe call on a non-null receiver of type 'JsonObject'.
+                detail?.containsKey("upstream_http_status") == false
+                      ^^
+/workspace/scratch/9c78770f08b5/analysis/gateway-kotlin-slice/sources/RouteCapabilityCacheTest.kt:36:66: warning: this declaration needs opt-in. Its usage should be marked with '@kotlinx.coroutines.ExperimentalCoroutinesApi' or '@OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)'
+        val cache = RouteCapabilityCache<String>({ testScheduler.currentTime })
+                                                                 ^^^^^^^^^^^
+/workspace/scratch/9c78770f08b5/analysis/gateway-kotlin-slice/sources/RouteCapabilityCacheTest.kt:45:9: warning: this declaration needs opt-in. Its usage should be marked with '@kotlinx.coroutines.ExperimentalCoroutinesApi' or '@OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)'
+        runCurrent()
+        ^^^^^^^^^^
+/workspace/scratch/9c78770f08b5/analysis/gateway-kotlin-slice/sources/RouteCapabilityCacheTest.kt:64:66: warning: this declaration needs opt-in. Its usage should be marked with '@kotlinx.coroutines.ExperimentalCoroutinesApi' or '@OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)'
+        val cache = RouteCapabilityCache<String>({ testScheduler.currentTime })
+                                                                 ^^^^^^^^^^^
+/workspace/scratch/9c78770f08b5/analysis/gateway-kotlin-slice/sources/RouteCapabilityCacheTest.kt:74:9: warning: this declaration needs opt-in. Its usage should be marked with '@kotlinx.coroutines.ExperimentalCoroutinesApi' or '@OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)'
+        runCurrent()
+        ^^^^^^^^^^
+/workspace/scratch/9c78770f08b5/analysis/gateway-kotlin-slice/sources/RouteCapabilityCacheTest.kt:81:9: warning: this declaration needs opt-in. Its usage should be marked with '@kotlinx.coroutines.ExperimentalCoroutinesApi' or '@OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)'
+        runCurrent()
+        ^^^^^^^^^^
+/workspace/scratch/9c78770f08b5/analysis/gateway-kotlin-slice/sources/RouteCapabilityCacheTest.kt:90:66: warning: this declaration needs opt-in. Its usage should be marked with '@kotlinx.coroutines.ExperimentalCoroutinesApi' or '@OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)'
+        val cache = RouteCapabilityCache<String>({ testScheduler.currentTime })
+                                                                 ^^^^^^^^^^^
+/workspace/scratch/9c78770f08b5/analysis/gateway-kotlin-slice/sources/RouteCapabilityCacheTest.kt:100:9: warning: this declaration needs opt-in. Its usage should be marked with '@kotlinx.coroutines.ExperimentalCoroutinesApi' or '@OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)'
+        runCurrent()
+        ^^^^^^^^^^
+/workspace/scratch/9c78770f08b5/analysis/gateway-kotlin-slice/sources/RouteCapabilityCacheTest.kt:107:9: warning: this declaration needs opt-in. Its usage should be marked with '@kotlinx.coroutines.ExperimentalCoroutinesApi' or '@OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)'
+        runCurrent()
+        ^^^^^^^^^^
+/workspace/scratch/9c78770f08b5/analysis/gateway-kotlin-slice/sources/RouteCapabilityCacheTest.kt:118:66: warning: this declaration needs opt-in. Its usage should be marked with '@kotlinx.coroutines.ExperimentalCoroutinesApi' or '@OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)'
+        val cache = RouteCapabilityCache<String>({ testScheduler.currentTime })
+                                                                 ^^^^^^^^^^^
+/workspace/scratch/9c78770f08b5/analysis/gateway-kotlin-slice/sources/RouteCapabilityCacheTest.kt:126:66: warning: this declaration needs opt-in. Its usage should be marked with '@kotlinx.coroutines.ExperimentalCoroutinesApi' or '@OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)'
+        val cache = RouteCapabilityCache<String>({ testScheduler.currentTime })
+                                                                 ^^^^^^^^^^^
+/workspace/scratch/9c78770f08b5/analysis/gateway-kotlin-slice/sources/RouteCapabilityCacheTest.kt:135:9: warning: this declaration needs opt-in. Its usage should be marked with '@kotlinx.coroutines.ExperimentalCoroutinesApi' or '@OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)'
+        runCurrent()
+        ^^^^^^^^^^
+/workspace/scratch/9c78770f08b5/analysis/gateway-kotlin-slice/sources/RouteCapabilityCacheTest.kt:139:9: warning: this declaration needs opt-in. Its usage should be marked with '@kotlinx.coroutines.ExperimentalCoroutinesApi' or '@OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)'
+        runCurrent()
+        ^^^^^^^^^^
+/workspace/scratch/9c78770f08b5/analysis/gateway-kotlin-slice/sources/RouteCapabilityCacheTest.kt:146:66: warning: this declaration needs opt-in. Its usage should be marked with '@kotlinx.coroutines.ExperimentalCoroutinesApi' or '@OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)'
+        val cache = RouteCapabilityCache<String>({ testScheduler.currentTime })
+                                                                 ^^^^^^^^^^^
+/workspace/scratch/9c78770f08b5/analysis/gateway-kotlin-slice/sources/RouteCapabilityCacheTest.kt:156:9: warning: this declaration needs opt-in. Its usage should be marked with '@kotlinx.coroutines.ExperimentalCoroutinesApi' or '@OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)'
+        runCurrent()
+        ^^^^^^^^^^
+/workspace/scratch/9c78770f08b5/analysis/gateway-kotlin-slice/sources/RouteCapabilityCacheTest.kt:180:9: warning: this declaration needs opt-in. Its usage should be marked with '@kotlinx.coroutines.ExperimentalCoroutinesApi' or '@OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)'
+        runCurrent()
+        ^^^^^^^^^^

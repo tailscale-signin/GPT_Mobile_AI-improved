@@ -24,6 +24,51 @@ import org.junit.Before
 import org.junit.Test
 
 class McpFailureDiagnosticsTest {
+    @Test fun refusedConfigurationDoesNotPauseAnotherConnectionAndAChangedEndpointCanRecover() = runBlocking {
+        val requests = mutableListOf<String>()
+        val client = HttpClient(
+            MockEngine { request ->
+                requests += request.url.host
+                if (request.url.host == "refused.example") throw java.net.ConnectException("Connection refused")
+                val body = Json.parseToJsonElement((request.body as TextContent).text).jsonObject
+                val result = when (body.getValue("method").jsonPrimitive.content) {
+                    "server/discover" -> """{"supportedVersions":["2026-07-28"],"capabilities":{"tools":{}}}"""
+                    else -> """{"tools":[]}"""
+                }
+                respond(reply(body, result), headers = headersOf("Content-Type", "application/json"))
+            }
+        )
+        val manager = McpClientManager(client, modern = ModernMcpTransport(client), nowMs = { 10_000L })
+        val refused = McpConnectionConfig("optional", "https://refused.example/mcp", false, configurationRevision = "a".repeat(64))
+        val healthy = McpConnectionConfig("independent", "https://healthy.example/mcp", false, configurationRevision = "b".repeat(64))
+        val repaired = McpConnectionConfig("optional", "https://repaired.example/mcp", false, configurationRevision = "c".repeat(64))
+        try {
+            assertTrue(runCatching { manager.listTools(refused, awaitCompletion = true) }.exceptionOrNull() is java.net.ConnectException)
+            val failed = manager.healthSnapshot(refused.connectionUid)
+            assertEquals("a".repeat(64), failed.failureConfigurationRevision)
+            assertTrue(manager.listTools(healthy, awaitCompletion = true).isEmpty())
+            assertTrue(manager.healthSnapshot(healthy.connectionUid).toolsReady)
+            assertEquals(null, manager.healthSnapshot(healthy.connectionUid).lastErrorCode)
+            assertEquals(failed, manager.healthSnapshot(refused.connectionUid))
+            repeat(3) { assertTrue(runCatching { manager.listTools(refused, awaitCompletion = true) }.exceptionOrNull() is McpBackoffException) }
+            assertEquals(1, requests.count { it == "refused.example" })
+
+            // A revised saved endpoint does not inherit the previous endpoint's cooldown.
+            assertTrue(manager.listTools(repaired, awaitCompletion = true).isEmpty())
+            val recovered = manager.healthSnapshot(repaired.connectionUid)
+            assertTrue(recovered.toolsReady)
+            assertEquals(null, recovered.lastErrorCode)
+            assertEquals(null, recovered.failureConfigurationRevision)
+            assertEquals(0, recovered.consecutiveFailures)
+            assertTrue(manager.healthSnapshot(healthy.connectionUid).toolsReady)
+            assertEquals(2, requests.count { it == "healthy.example" })
+            assertEquals(2, requests.count { it == "repaired.example" })
+        } finally {
+            manager.closeAll()
+            client.close()
+        }
+    }
+
     @Test fun refusedDiscoveryCarriesOnePreassignedOperationAndRevisionThroughTransport() = runBlocking {
         val logs = java.util.Collections.synchronizedList(mutableListOf<String>())
         val requests = mutableListOf<String>()

@@ -16,9 +16,10 @@ from cryptography.exceptions import InvalidTag
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from v14.engineering import EngineeringStore
 from v14.engineering_crypto import EngineeringCipher
-from v14.engineering_memory import EngineeringMemory, embedding_configuration, requirements
-from v14.evidence import EvidenceLedger
-from v14.engineering_backup import backup, restore
+from v14.engineering_memory import EngineeringMemory, embedding_configuration, hybrid_history_order, requirements
+from v14.evidence import EvidenceLedger, canonical
+from v14.engineering_backup import backup, restore, verify, register_history_archive, history_capacity
+from v14.state_lock import StateDirectoryLock, StateDirectoryAlreadyOwned
 
 
 class EmbeddingResponse:
@@ -108,7 +109,23 @@ class EngineeringMemoryTests(unittest.TestCase):
         receipt = EvidenceLedger(self.store).append(self.job, 'api', {'result': {'count': 7}})
         archive = self.root / 'saved.enc'
         backup(self.database, archive, 'long private password')
-        self.assertNotIn(b'sensitive source', archive.read_bytes())
+        archive_bytes = archive.read_bytes()
+        self.assertNotIn(b'sensitive source', archive_bytes)
+        before = self.database.read_bytes()
+        receipt_info = verify(archive, 'long private password')
+        self.assertTrue(receipt_info['archive_authenticated'])
+        self.assertTrue(receipt_info['sqlite_integrity_verified'])
+        self.assertEqual(1, receipt_info['record_counts']['engineering_evidence'])
+        self.assertFalse(receipt_info['remote_outcomes_verified'])
+        self.assertFalse(receipt_info['live_storage_reclaimed'])
+        self.assertEqual(before, self.database.read_bytes())
+        self.assertEqual(archive_bytes, archive.read_bytes())
+        with self.assertRaises(InvalidTag):
+            verify(archive, 'wrong private password')
+        damaged = self.root / 'damaged.enc'
+        damaged.write_bytes(archive_bytes[:-1] + bytes([archive_bytes[-1] ^ 1]))
+        with self.assertRaises(InvalidTag):
+            verify(damaged, 'long private password')
         with self.assertRaises(InvalidTag):
             restore(archive, self.root / 'wrong', 'wrong private password')
         self.assertFalse((self.root / 'wrong').exists())
@@ -118,6 +135,97 @@ class EngineeringMemoryTests(unittest.TestCase):
         self.assertEqual(1, len(self.memory.recall(self.job, 'source')['records']))
         with self.assertRaises(ValueError):
             restore(archive, self.root / 'restored', 'long private password')
+
+    def test_streaming_disk_bound_is_checked_before_copy_and_creates_no_archive(self):
+        self.memory.remember(self.job, 'code', {'content': 'private'})
+        archive = self.root / 'oversized.enc'
+        before = self.database.read_bytes()
+        # The real database has more than one byte; no snapshot should be
+        # copied or serialized before this deliberately small limit rejects it.
+        with patch('v14.engineering_archive_stream.MAX_DATABASE_BYTES', 1):
+            with self.assertRaisesRegex(ValueError, 'streaming disk'):
+                backup(self.database, archive, 'long private password')
+        self.assertFalse(archive.exists())
+        self.assertEqual(before, self.database.read_bytes())
+
+    def test_oversized_archive_is_rejected_before_decryption_or_restore(self):
+        archive = self.root / 'oversized.enc'
+        archive.write_bytes(b'x' * 33)
+        destination = self.root / 'not-restored'
+        with patch('v14.engineering_backup.LIMIT', 16):
+            with patch('v14.engineering_backup.derive') as derive_key:
+                with self.assertRaisesRegex(ValueError, 'restore bound'):
+                    verify(archive, 'long private password')
+                with self.assertRaisesRegex(ValueError, 'restore bound'):
+                    restore(archive, destination, 'long private password')
+                derive_key.assert_not_called()
+        self.assertFalse(destination.exists())
+
+    def test_backup_verification_keeps_terminal_leased_and_nonterminal_counts_distinct(self):
+        self.memory.remember(self.job, 'code', {'content': 'private'})
+        def seed(db):
+            for index, (state, lease) in enumerate((('COMPLETED', None), ('FAILED', None), ('READ', 'lease'), ('NEEDS_INPUT', None))):
+                identifier = f'job-{index}'
+                db.execute('INSERT INTO engineering_jobs VALUES(?,?,?,?,?,?,?,?,?)',
+                           (identifier, 'owner', identifier, 'digest', state, 1, 1000., lease, '{}'))
+        self.store.tx(seed)
+        archive = self.root / 'counts.enc'
+        backup(self.database, archive, 'long private password')
+        receipt = verify(archive, 'long private password')
+        self.assertEqual(4, receipt['record_counts']['engineering_jobs'])
+        self.assertEqual(2, receipt['terminal_job_count'])
+        self.assertEqual(2, receipt['nonterminal_job_count'])
+        self.assertEqual(1, receipt['leased_job_count'])
+        self.assertEqual(64, len(receipt['database_sha256']))
+        self.assertNotIn('job-0', json.dumps(receipt))
+        self.assertNotIn('owner', json.dumps(receipt))
+
+    def test_archive_registration_credits_exact_terminal_rows_only_and_is_idempotent(self):
+        self.memory.remember(self.job, 'code', {'content': 'private'})
+        def seed(db):
+            for index, (state, lease) in enumerate((('COMPLETED', None), ('FAILED', None), ('READ', 'lease'), ('CANCELLED', 'lease'), ('NEEDS_INPUT', None))):
+                identifier = f'job-{index}'
+                db.execute('INSERT INTO engineering_jobs VALUES(?,?,?,?,?,?,?,?,?)',
+                           (identifier, 'owner', identifier, 'digest', state, 1, 1000., lease, '{}'))
+        self.store.tx(seed)
+        archive = self.root / 'terminal.enc'
+        backup(self.database, archive, 'long private password')
+        self.store.tx(lambda db: db.execute("UPDATE engineering_jobs SET revision=2 WHERE id='job-1'"))
+        report = register_history_archive(archive, self.database, 'long private password')
+        self.assertEqual(1, report['registered_terminal_jobs'])
+        self.assertEqual(1, report['skipped_unmatched_terminal_jobs'])
+        self.assertEqual({'retained': 5, 'credited': 1, 'uncredited': 4}, report['history_after'])
+        self.assertFalse(report['live_storage_reclaimed'])
+        self.assertFalse(report['remote_outcomes_verified'])
+        self.assertTrue(report['source_records_preserved'])
+        self.assertEqual(0, register_history_archive(archive, self.database, 'long private password')['registered_terminal_jobs'])
+        self.store.tx(lambda db: db.execute("UPDATE engineering_jobs SET lease=NULL WHERE id='job-0'"))
+        self.assertEqual(1, self.store.tx(history_capacity)['credited'])
+        self.store.tx(lambda db: db.execute("UPDATE engineering_jobs SET data='{\"changed\":true}' WHERE id='job-0'"))
+        self.assertEqual({'retained': 5, 'credited': 0, 'uncredited': 5}, self.store.tx(history_capacity))
+        self.assertEqual(0, register_history_archive(archive, self.database, 'long private password')['registered_terminal_jobs'])
+
+    def test_registration_rejects_running_gateway_and_wrong_installation(self):
+        self.memory.remember(self.job, 'code', {'content': 'private'})
+        archive = self.root / 'identity.enc'
+        backup(self.database, archive, 'long private password')
+        lock = StateDirectoryLock(self.database)
+        lock.acquire()
+        try:
+            with self.assertRaises(StateDirectoryAlreadyOwned):
+                register_history_archive(archive, self.database, 'long private password')
+        finally:
+            lock.release()
+        other = restore(archive, self.root / 'other', 'long private password')
+        db = sqlite3.connect(other)
+        try:
+            with db:
+                db.execute("UPDATE gateway_installation SET value='different' WHERE key='gateway_id'")
+        finally:
+            db.close()
+        with self.assertRaisesRegex(ValueError, 'installation identity'):
+            register_history_archive(archive, other, 'long private password')
+        self.assertEqual({'retained': 0, 'credited': 0, 'uncredited': 0}, self.store.tx(history_capacity))
 
     def test_requirements_are_preserved_without_inventing_acceptance(self):
         task = '\n'.join('requirement ' + str(i) for i in range(100))
@@ -196,6 +304,27 @@ class EngineeringMemoryTests(unittest.TestCase):
                     server.shutdown()
                     server.server_close()
                     thread.join(2)
+
+    def test_hybrid_history_preserves_exact_incidents_and_ignores_envelope_keywords(self):
+        rows = [('irrelevant', {'content': 'Other work', 'source_receipt': 'CONTEXT_OVERFLOW'}),
+                ('exact', {'content': 'Repair CONTEXT_OVERFLOW before sending'}),
+                ('semantic', {'content': 'Admission limit'})]
+        ranked = hybrid_history_order(rows, 'CONTEXT_OVERFLOW', {'irrelevant': .99, 'semantic': .95, 'exact': .02})
+        self.assertEqual('exact', ranked[0][0])
+        self.assertEqual('exact', hybrid_history_order(rows, 'CONTEXT_OVERFLOW')[0][0])
+        self.assertEqual('semantic', hybrid_history_order(rows, 'unrelatedquery', {'semantic': .9, 'exact': -.1})[0][0])
+
+    def test_recall_counts_utf8_envelopes_and_keeps_small_relevant_history(self):
+        self.memory.remember(self.job, 'decision', {'content': 'repair multilingual ' + '語' * 5000})
+        self.memory.remember(self.job, 'decision', {'content': 'repair multilingual exact hint'})
+        self.job['execution_binding'] = None
+        with patch.object(self.memory, 'semantic_scores', return_value=None):
+            result = self.memory.recall(self.job, 'repair multilingual')
+        self.assertEqual(1, len(result['records']))
+        self.assertIn('exact hint', result['records'][0]['record']['content'])
+        self.assertEqual(len(canonical(result['records']).encode()), result['records_byte_length'])
+        self.assertLessEqual(result['records_byte_length'], result['records_budget_bytes'])
+        self.assertFalse(result['current_evidence'])
 
     def test_old_architecture_is_found_beyond_the_recent_record_window(self):
         self.memory.remember(self.job, 'decision', {'content': 'The neutron scheduler owns repository arbitration.'})

@@ -1,0 +1,9 @@
+/workspace/scratch/a6bbf8bde403/validation/conformance-kotlin/sources/GitHubCapabilityConformance.kt:37:76: warning: unnecessary safe call on a non-null receiver of type 'JsonObject'.
+                    (arguments?.text("action").isNullOrBlank() || arguments?.text("action") == action)
+                                                                           ^^
+/workspace/scratch/a6bbf8bde403/validation/conformance-kotlin/sources/GitHubContentFixture.kt:435:27: warning: unnecessary safe call on a non-null receiver of type 'JsonObject'.
+                resolution?.get("keep_fixture") == JsonPrimitive(true)
+                          ^^
+/workspace/scratch/a6bbf8bde403/validation/conformance-kotlin/sources/GitHubExecutionLedger.kt:25:26: warning: unnecessary safe call on a non-null receiver of type 'JsonObject'.
+                execution?.text("upstream_execution_state") == "COMPLETED" -> ReceiptState.COMPLETED
+                         ^^

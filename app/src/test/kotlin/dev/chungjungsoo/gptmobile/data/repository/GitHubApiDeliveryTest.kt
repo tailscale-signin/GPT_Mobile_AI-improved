@@ -12,6 +12,16 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class GitHubApiDeliveryTest {
+    @Test fun memoryDeferralDoesNotBecomeAGenericApiFailureOrFinalAnswer() = runTest {
+        val failure = dev.chungjungsoo.gptmobile.data.diagnostics.JavaHeapWorkDeferred(operation = "profile_inventory_decode")
+        val delivered = mutableListOf<ApiState>()
+        val caught = runCatching {
+            kotlinx.coroutines.flow.flow<ApiState> { throw failure }.withGitHubApiDelivery(true).collect { delivered += it }
+        }.exceptionOrNull()
+        org.junit.Assert.assertSame(failure, caught)
+        assertTrue(delivered.isEmpty())
+    }
+
     @Test fun streamWithoutTerminalRetainsDeliveryStage() = runTest {
         val states = flowOf<ApiState>(ApiState.Success("partial")).withGitHubApiDelivery(true).toList()
         val failure = states.filterIsInstance<ApiState.Error>().single()

@@ -1,0 +1,131 @@
+name: Generate exact-source Baseline Profiles
+
+on:
+  workflow_call:
+    inputs:
+      artifact_name:
+        required: true
+        type: string
+      runtime:
+        default: legacy
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  # A called workflow never shares its caller's release/publication lock.
+  # GenieX shares the existing physical-device lock to prevent APK replacement mid-test.
+  group: ${{ inputs.runtime == 'geniex' && 'android-device-validation' || format('baseline-profiles-{0}-{1}', github.run_id, inputs.artifact_name) }}
+  cancel-in-progress: false
+
+env:
+  OBX_DISABLE_ANALYTICS: "true"
+  ISSUE_REPORT_ORIGIN: ${{ vars.ISSUE_REPORT_ORIGIN }}
+  ISSUE_REPORT_GITHUB_ENABLED: ${{ vars.ISSUE_REPORT_GITHUB_ENABLED || 'true' }}
+
+jobs:
+  capture:
+    name: Capture unminified startup and critical journeys
+    # The GenieX package ships ARM64 only. Never assume emulator translation, or
+    # schedule fork/PR code on the existing trusted physical-device worker.
+    if: inputs.runtime != 'geniex' || github.event_name == 'workflow_dispatch'
+    runs-on: ${{ inputs.runtime == 'geniex' && fromJSON('["self-hosted","android-device"]') || 'ubuntu-latest' }}
+    # Cold code generation/compilation uses the existing admitted memory budget;
+    # APK packaging and the emulator run happen after compiler JVMs have exited.
+    timeout-minutes: 130
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: ./.github/actions/setup-android
+      - name: Validate source and requested runtime
+        env:
+          PROFILE_RUNTIME: ${{ inputs.runtime }}
+        run: |
+          python3 - <<'PY'
+          import os, sys
+          from pathlib import Path
+          sys.path.insert(0, 'scripts')
+          from baseline_profiles import package_for, source_identity
+          package_for(os.environ['PROFILE_RUNTIME'])
+          print(source_identity(Path.cwd()))
+          PY
+      - name: Verify the trusted GenieX device before compiling
+        if: inputs.runtime == 'geniex'
+        run: |
+          python3 - <<'PY'
+          import sys
+          sys.path.insert(0, 'scripts')
+          from baseline_profiles import require_capture_device
+          require_capture_device('geniex')
+          PY
+      - name: Install native build prerequisites
+        timeout-minutes: 8
+        run: bash scripts/install_android_native_dependencies.sh --release-apks
+      - name: Compile unminified generator target in admitted separate JVMs
+        env:
+          PROFILE_RUNTIME: ${{ inputs.runtime }}
+        run: python3 scripts/android_pipeline.py --runtime "$PROFILE_RUNTIME" --variant benchmark --phase compile --output build/reports/baseline-profiles/compile.json
+      - name: Package generator target and instrumentation
+        env:
+          PROFILE_RUNTIME: ${{ inputs.runtime }}
+        run: |
+          python3 scripts/android_pipeline.py --runtime "$PROFILE_RUNTIME" --variant benchmark --phase package --output build/reports/baseline-profiles/package.json
+          geniex=false
+          if [[ "$PROFILE_RUNTIME" == geniex ]]; then geniex=true; fi
+          python3 scripts/gradle_retry.py --timeout-seconds 900 -- "-PgeniexRuntime=$geniex" :macrobenchmark:assembleBenchmark --no-daemon --max-workers=1 --console=plain '-Dorg.gradle.jvmargs=-Xmx2048m -XX:MaxMetaspaceSize=768m -XX:+UseG1GC -Dfile.encoding=UTF-8'
+      - name: Enable KVM for profile collection
+        if: inputs.runtime != 'geniex'
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Check out the pinned emulator action
+        if: inputs.runtime != 'geniex'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: ReactiveCircus/android-emulator-runner
+          ref: a421e43855164a8197daf9d8d40fe71c6996bb0d
+          path: build/emulator-action-upstream
+          persist-credentials: false
+      - name: Verify the emulator action boot-input fix
+        if: inputs.runtime != 'geniex'
+        run: python3 scripts/prepare_emulator_action.py build/emulator-action-upstream --output build/reports/baseline-profiles/emulator-action-patch.json
+      - name: Generate and bind actual profiles to this source and installed APK pair
+        if: inputs.runtime != 'geniex'
+        uses: ./build/emulator-action-upstream
+        env:
+          PROFILE_RUNTIME: ${{ inputs.runtime }}
+        with:
+          api-level: 36
+          profile: pixel_c
+          cores: 4
+          ram-size: 4096M
+          arch: x86_64
+          target: google_apis
+          disable-animations: true
+          emulator-options: -no-window -no-audio -no-boot-anim -gpu swiftshader_indirect -no-snapshot
+          script: python3 scripts/baseline_profiles.py capture --runtime "$PROFILE_RUNTIME" --output build/reports/baseline-profiles/capture
+      - name: Generate actual GenieX profiles on the compatible trusted device
+        if: inputs.runtime == 'geniex'
+        run: python3 scripts/baseline_profiles.py capture --runtime geniex --output build/reports/baseline-profiles/capture
+      - name: Publish verified profiles for same-workflow release consumption
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        with:
+          name: ${{ inputs.artifact_name }}
+          path: build/reports/baseline-profiles/capture/delivery/
+          if-no-files-found: error
+          retention-days: 14
+          overwrite: true
+      - name: Retain generation and exact APK identity evidence
+        if: always()
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        with:
+          name: ${{ inputs.artifact_name }}-evidence
+          path: build/reports/baseline-profiles/
+          if-no-files-found: warn
+          retention-days: 14
+          overwrite: true

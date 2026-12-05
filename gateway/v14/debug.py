@@ -603,7 +603,7 @@ class DebugLogStore:
                     self.stopped.wait(1)
 
 
-def lifecycle(store, parent):
+def lifecycle(store, parent, state=None):
     @asynccontextmanager
     async def run(app):
         store.start()
@@ -613,7 +613,8 @@ def lifecycle(store, parent):
                 yield
             clean = True
         finally:
-            await asyncio.to_thread(store.stop, clean=clean)
+            from v14.state_lock import state_to_thread
+            await state_to_thread(state, store.stop, clean=clean)
     return run
 
 
@@ -821,7 +822,8 @@ class DebugMiddleware:
             current_diagnostic_capture.reset(capture_marker)
 
 
-def install_routes(app, store):
+def install_routes(app, store, state=None):
+    from v14.state_lock import state_to_thread
     def principal(request):
         identity = getattr(request.state, 'principal', None)
         if identity is None:
@@ -853,7 +855,7 @@ def install_routes(app, store):
     @app.get('/gateway/debug/events')
     async def read_events(request: Request, session_id: str, after: int = 0, limit: int = 64, exclude_origin: str | None = None):
         try:
-            result = await asyncio.to_thread(store.journal.read, principal(request), session_id, after, limit, exclude_origin)
+            result = await state_to_thread(state, store.journal.read, principal(request), session_id, after, limit, exclude_origin)
             return JSONResponse(result, headers={'Cache-Control': 'no-store'})
         except DiagnosticProtocolError as failure:
             return error(failure)
@@ -861,7 +863,7 @@ def install_routes(app, store):
     @app.get('/gateway/debug/export')
     async def export_session(request: Request, session_id: str):
         try:
-            result = await asyncio.to_thread(store.export_session, principal(request), session_id)
+            result = await state_to_thread(state, store.export_session, principal(request), session_id)
             return Response(result, media_type='application/zip', headers={
                 'Content-Disposition': 'attachment; filename="gateway-debug-session.zip"', 'Cache-Control': 'no-store'})
         except DiagnosticProtocolError as failure:

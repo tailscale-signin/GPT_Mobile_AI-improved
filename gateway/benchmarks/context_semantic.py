@@ -14,6 +14,7 @@ from benchmarks.contracts import digest
 from v14.evidence import canonical
 from v14.execution_binding import ExecutionBindingError
 from v14.memory import local_model_destination
+from v14.inference_resources import admission as memory_admission
 
 
 QUEUE_SECONDS = .75
@@ -87,8 +88,9 @@ class ContextSemanticRanker:
         scheduler = self.engineering.scheduler
         queued = self.now()
         try:
-            ticket = scheduler.acquire('background', byte_length=byte_length, tokens=(byte_length + 2) // 3,
-                                       memory_bytes=0, timeout=QUEUE_SECONDS, cancelled=self.cancelled.is_set,
+            resources = memory_admission(getattr(getattr(self.engineering, 'store', None), 'runtime', None),
+                                         byte_length, (byte_length + 2) // 3)
+            ticket = scheduler.acquire('background', **resources, timeout=QUEUE_SECONDS, cancelled=self.cancelled.is_set,
                                        validate=self.validate)
         except (TimeoutError, ExecutionBindingError):
             self.validate()

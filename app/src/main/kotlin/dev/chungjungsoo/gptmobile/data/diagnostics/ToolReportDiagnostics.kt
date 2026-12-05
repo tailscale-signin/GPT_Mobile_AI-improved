@@ -199,7 +199,7 @@ internal object ToolReportDiagnostics {
             result.errorCode in setOf("DEPENDENCY_DEFERRED", "DEPENDENCY_FAILED", "NOT_DISPATCHED")
         if (!eligible) return null
         val scope = receipt.filterKeys { key ->
-            key in setOf("schema", "previous_approval_state", "reason_code", "reasonCode", "missing_tool_hash", "discovery_available", "native_dependency_state", "dependency_admission_reasons", "dependency_call_id_hashes", "dependency_repeat_scope", "dependency_repeat_limit", "argument_repair_signature_hash", "tool_schema_hash", "recovery_action", "repair_action") ||
+            key in setOf("schema", "previous_approval_state", "reason_code", "reasonCode", "missing_tool_hash", "discovery_available", "native_dependency_state", "dependency_admission_reasons", "dependency_call_id_hashes", "dependency_repeat_scope", "dependency_repeat_limit", "argument_repair_signature_hash", "tool_schema_hash", "argument_validator_source", "recovery_action", "repair_action") ||
                 listOf("grant", "policy", "authority", "revision", "checkpoint_binding").any(key::contains)
         }
         val identity = JsonArray(
@@ -220,6 +220,8 @@ internal object ToolReportDiagnostics {
         if (event == null || event.callId != result.callId) return@buildMap
         put("diagnostic_area", "TOOL")
         put("diagnostic_capture_mode", "INCIDENT")
+        (result.executionReceipt?.get("pr_read_stage") as? JsonPrimitive)?.contentOrNull
+            ?.takeIf { it in dev.chungjungsoo.gptmobile.data.github.GitHubPrReadStage.stages }?.let { put("pr_read_stage", it) }
         if (verificationReserveReached(event, result)) {
             // Acquisition stopped with calls still reserved for verification. Keep
             // that reason without calling the entire task allowance exhausted.
@@ -322,12 +324,56 @@ internal object ToolReportDiagnostics {
             }
             (pathReceipt["available_tool_count"] as? JsonPrimitive)?.intOrNull?.takeIf { it in 0..100_000 }?.let { put("round_catalog_tool_count", it) }
         }
-        if (result.errorCode == "INVALID_ARGUMENTS" &&
+        putAll(validatorFields(event, result))
+        // The provider's persisted proposal and the validator input can differ.
+        // Do not infer validator types from result prose or decoded argument text.
+        // Legacy unbound receipts cannot establish the input of the current validator.
+        if (result.isError &&
             !result.dispatched &&
+            result.callId == event.callId &&
+            result.errorCode == "INVALID_ARGUMENTS" &&
             pathReceipt?.get("argument_validation_call_id") == JsonPrimitive(event.callId) &&
+            pathReceipt["argument_validation_tool"] == JsonPrimitive(event.modelToolName) &&
             pathReceipt["reason_code"] == JsonPrimitive("TOOL_ARGUMENT_SCHEMA_REJECTED")
         ) {
-            (pathReceipt["unknown_field_hashes"] as? JsonArray)?.let { put("unknown_field_hashes", it) }
+            val fingerprint = pathReceipt["argument_validation_schema_fingerprint"] as? JsonPrimitive
+            if (fingerprint != null &&
+                fingerprint == pathReceipt["tool_schema_hash"] &&
+                IssueReportIncidentCapsule.validValue("validator_schema_hash", fingerprint) != null
+            ) {
+                pathReceipt["argument_validator_source"]?.let { value ->
+                    IssueReportIncidentCapsule.validValue("validator_source_hash", value)?.let { put("validator_source_hash", it) }
+                }
+                put("validator_schema_hash", fingerprint)
+                // Unknown-field hashes are evidence from the same validator input.
+                (pathReceipt["unknown_field_hashes"] as? JsonArray)?.let { put("unknown_field_hashes", it) }
+                val observed = pathReceipt["argument_validation_types"] as? JsonObject
+                val entries = observed?.entries.orEmpty().asSequence()
+                    .filter { (field, kind) ->
+                        val value = (kind as? JsonPrimitive)?.takeIf { it.isString }?.contentOrNull ?: return@filter false
+                        field.length <= 128 &&
+                            IssueReportIncidentCapsule.validValue(
+                                "validator_argument_field_types",
+                                JsonArray(listOf(JsonPrimitive(value.uppercase(java.util.Locale.ROOT))))
+                            ) != null
+                    }
+                    .sortedBy { it.key }.take(16).toList()
+                val hashes = entries.mapNotNull { (field, _) -> IssueReportContext.identifierHash("validator-input-field", field)?.let(::JsonPrimitive) }
+                val kinds = entries.mapNotNull { (_, kind) ->
+                    val value = (kind as? JsonPrimitive)?.contentOrNull ?: return@mapNotNull null
+                    IssueReportIncidentCapsule.validValue("validator_argument_field_types", JsonArray(listOf(JsonPrimitive(value.uppercase(java.util.Locale.ROOT)))))
+                        ?.let { (it as JsonArray).single() }
+                }
+                if (hashes.size == entries.size && kinds.size == entries.size && entries.isNotEmpty()) {
+                    put("validator_argument_field_hashes", JsonArray(hashes))
+                    put("validator_argument_field_types", JsonArray(kinds))
+                }
+                for (field in listOf("names", "page", "per_page")) {
+                    val kind = (observed?.get(field) as? JsonPrimitive)?.takeIf { it.isString }?.contentOrNull ?: continue
+                    val key = "validator_${field}_type"
+                    IssueReportIncidentCapsule.validValue(key, JsonPrimitive(kind.uppercase(java.util.Locale.ROOT)))?.let { put(key, it) }
+                }
+            }
         }
         val missingPathPrecheck = event.modelToolName.substringBefore("__") == "github_read" &&
             result.isError &&
@@ -504,12 +550,13 @@ internal object ToolReportDiagnostics {
             "github_context" -> action in setOf("branches", "commits", "changes", "checks")
             "github_pr" -> action in setOf("list", "checks", "context")
             "github_issue" -> action == "list"
+            "github_release" -> action in setOf("list", "tags")
             else -> false
         }
         if (pagedOperation &&
             result.isError &&
             result.errorCode in setOf("GITHUB_PAGINATION_INCOMPLETE", "GITHUB_PAGINATION_STALLED") &&
-            (paginationState == "INCOMPLETE" || paginationState == "STALLED")
+            paginationState in setOf("INCOMPLETE", "STALLED", "SOURCE_CHANGED")
         ) {
             val pagination = receipt?.get("pagination_progress") as? JsonObject
             if (pagination?.get("schema") == JsonPrimitive("github.pagination-progress.v1")) {
@@ -649,8 +696,7 @@ internal object ToolReportDiagnostics {
                 (it["action"] as? JsonPrimitive)?.takeIf { value -> value.isString }?.contentOrNull
                     ?.takeIf { name -> name in IssueReportIncidentCapsule.actions }?.let { name -> put("native_tool_action", name) }
             }
-            shapeHash(it)?.let { hash -> put("resolved_argument_shape_hash", hash) }
-            putAll(typeShape(it, "resolved_argument"))
+            putAll(resolvedArgumentFields(event, result))
         }
         if (event.modelToolName.substringBefore("__") == "github_issue" &&
             result.isError &&
@@ -669,8 +715,81 @@ internal object ToolReportDiagnostics {
         if (validationFields.isNotEmpty()) put("validation_field_names", validationFields)
     }
 
+    internal fun validatorFields(event: ToolEvent?, result: AgentToolResult): Map<String, JsonElement> {
+        val validation = result.admissionValidator ?: return emptyMap()
+        if (event == null || result.callId != event.callId || validation.callId != event.callId || validation.toolName != event.modelToolName) return emptyMap()
+        return mapOf("admission_schema_hash" to JsonPrimitive(validation.schemaHash), "validator_source_hash" to JsonPrimitive(validation.sourceHash))
+    }
+
+    internal fun wireFields(event: ToolEvent?, callId: String, call: dev.chungjungsoo.gptmobile.data.agent.ProviderEvent.ToolCall?): Map<String, JsonElement> {
+        if (event == null ||
+            call == null ||
+            event.callId != callId ||
+            call.callId != callId ||
+            event.modelToolName != call.name ||
+            event.arguments.length > MAX_ARGUMENT_CHARS ||
+            event.arguments != call.arguments.toString()
+        ) {
+            return emptyMap()
+        }
+        val evidence = call.wireEvidence?.takeIf { it.matches(call) } ?: return emptyMap()
+        val original = call.originalInvocation ?: return emptyMap()
+        return buildMap {
+            put("provider_wire_format", JsonPrimitive(evidence.format))
+            if (evidence.format != "TAGGED_TEXT") {
+                typeShape(original.arguments, "provider_wire").forEach { (key, values) -> put(key, JsonArray(values.map(::JsonPrimitive))) }
+                shapeHash(original.arguments)?.let { put("provider_wire_shape_hash", JsonPrimitive(it)) }
+            }
+            evidence.schemaHash?.let { put("provider_advertised_schema_hash", JsonPrimitive(it)) }
+        }
+    }
+
+    /** Capture original types before redaction can replace objects, arrays or nulls with strings. */
+    internal fun resolvedArgumentEvidence(callId: String, toolName: String, arguments: JsonObject): JsonObject = JsonObject(
+        buildMap {
+            put("schema", JsonPrimitive("github.resolved-argument-types.v1"))
+            put("call_id", JsonPrimitive(callId))
+            put("model_tool_name", JsonPrimitive(toolName))
+            typeShape(arguments, "resolved_argument").forEach { (key, values) ->
+                put(key, JsonArray(values.map(::JsonPrimitive)))
+            }
+            shapeHash(arguments)?.let { put("resolved_argument_shape_hash", JsonPrimitive(it)) }
+        }
+    )
+
+    private fun resolvedArgumentFields(event: ToolEvent, result: AgentToolResult): Map<String, Any?> {
+        val evidence = result.executionReceipt?.get("resolved_argument_type_evidence") as? JsonObject ?: return emptyMap()
+        if (evidence["schema"] != JsonPrimitive("github.resolved-argument-types.v1") ||
+            evidence["call_id"] != JsonPrimitive(event.callId) ||
+            evidence["model_tool_name"] != JsonPrimitive(event.modelToolName) ||
+            event.callId != result.callId
+        ) {
+            return emptyMap()
+        }
+        val names = evidence["resolved_argument_field_names"]
+        val types = evidence["resolved_argument_field_types"]
+        val hash = evidence["resolved_argument_shape_hash"]
+        return buildMap {
+            if (
+                names is JsonArray &&
+                types is JsonArray &&
+                names.size in 1..8 &&
+                names.size == types.size &&
+                names.distinct().size == names.size &&
+                IssueReportIncidentCapsule.validValue("resolved_argument_field_names", names) != null &&
+                IssueReportIncidentCapsule.validValue("resolved_argument_field_types", types) != null
+            ) {
+                put("resolved_argument_field_names", names)
+                put("resolved_argument_field_types", types)
+            }
+            if (hash is JsonPrimitive && hash.isString && hash.content.matches(Regex("[0-9a-f]{64}"))) {
+                put("resolved_argument_shape_hash", hash)
+            }
+        }
+    }
+
     /** Public schema names and JSON types only; values and unrecognized names never leave the client. */
-    private fun typeShape(arguments: JsonObject, prefix: String): Map<String, Any?> {
+    private fun typeShape(arguments: JsonObject, prefix: String): Map<String, List<String>> {
         val fields = arguments.entries.asSequence().take(256).filter { it.key in IssueReportIncidentCapsule.fieldNames }.sortedBy { it.key }.take(8).toList()
         if (fields.isEmpty()) return emptyMap()
         return mapOf(

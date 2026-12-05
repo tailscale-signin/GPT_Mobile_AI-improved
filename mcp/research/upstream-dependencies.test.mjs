@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
+import { readFileSync } from 'node:fs';
 import { validateDependencyOverlay } from './upstream-dependencies.mjs';
 
 const revision = 'a'.repeat(40);
@@ -22,4 +23,15 @@ test('dependency preparation rejects changed source, unreviewed lock and user mo
   const custom = { ...original, 'package-lock.json': Buffer.from('user dependency changes') };
   assert.throws(() => validateDependencyOverlay(record, revision, original, custom, overlay), /custom changes/);
   assert.equal(custom['package-lock.json'].toString(), 'user dependency changes');
+});
+
+test('checked-in dependency overlays match their reviewed manifest digests', () => {
+  const root = new URL('./upstream-dependencies/', import.meta.url);
+  const manifest = JSON.parse(readFileSync(new URL('manifest.json', root), 'utf8'));
+  for (const [name, record] of Object.entries(manifest.upstreams)) {
+    for (const file of ['package.json', 'package-lock.json']) {
+      const bytes = readFileSync(new URL(`${name}/${file}`, root));
+      assert.equal(createHash('sha256').update(bytes).digest('hex'), record.overlaySha256[file], `${name}/${file} reviewed digest`);
+    }
+  }
 });

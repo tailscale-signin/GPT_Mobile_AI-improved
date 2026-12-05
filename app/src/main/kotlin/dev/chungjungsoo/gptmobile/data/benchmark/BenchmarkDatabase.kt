@@ -167,6 +167,10 @@ internal interface BenchmarkDao {
     @Query("SELECT * FROM benchmark_runs ORDER BY startedAt DESC")
     suspend fun runs(): List<BenchmarkRunRecord>
 
+    /** Cheap canonical prefilter; the store still decodes and compares the exact authority field. */
+    @Query("SELECT * FROM benchmark_runs WHERE startedAt <= :before AND id != :exceptId AND instr(payload, :binding) > 0")
+    suspend fun possibleSetupBindings(binding: String, before: Long, exceptId: String): List<BenchmarkRunRecord>
+
     @Query("SELECT * FROM benchmark_snapshots ORDER BY generation DESC")
     suspend fun snapshots(): List<BenchmarkSnapshotRecord>
 

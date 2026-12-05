@@ -1,0 +1,301 @@
+{
+  "schema": "benchmark-fixture-port-format-transformation.v1",
+  "base": {
+    "head": "76466a57329f48d5886b9df3bbd34950947bbc24",
+    "branch": "audit30-pr2651-8bc25770",
+    "files": [
+      {
+        "path": "docs/repairs/evidence/benchmark-intelligence-35-2026-12-05/fixture-runner/HostJUnit.kt",
+        "sha256": "2673ca4ac26f0876e18e74165dec10ef8f3fff0821698e14130e4abb0a4c8dfb"
+      },
+      {
+        "path": "docs/repairs/evidence/benchmark-intelligence-35-2026-12-05/fixture-runner/agent_dependency_ports.kt",
+        "sha256": "7c42c4571e7de00ee8e67abaf38e07ce7d7762dcbd9fc41599e33b9cd8a5c472"
+      },
+      {
+        "path": "docs/repairs/evidence/benchmark-intelligence-35-2026-12-05/fixture-runner/android_ports.kt",
+        "sha256": "4aa42c2d17c6a9b723d998dd61f1c5478ad1ad2478de04373ee9caa35fd1a53d"
+      },
+      {
+        "path": "docs/repairs/evidence/benchmark-intelligence-35-2026-12-05/fixture-runner/audit_ports.kt",
+        "sha256": "e881135da6071a05d1ab4e505e14265e48500616e91c0719417246515da5db1a"
+      },
+      {
+        "path": "docs/repairs/evidence/benchmark-intelligence-35-2026-12-05/fixture-runner/calculator_ports.kt",
+        "sha256": "ad6044ccc4f5adf935f422af37822e97f8a3a44287ac056337614ef99da5cfbf"
+      },
+      {
+        "path": "docs/repairs/evidence/benchmark-intelligence-35-2026-12-05/fixture-runner/catalog_ports.kt",
+        "sha256": "db38b8632548b9b361abfaf8b9dbc9fc46db72512d808724d9fec1c4dae5ecda"
+      },
+      {
+        "path": "docs/repairs/evidence/benchmark-intelligence-35-2026-12-05/fixture-runner/common_ports.kt",
+        "sha256": "0593620fa71db8eea82061f18ad73104ffe84cdf4177a9163d2df49c3a90f3f5"
+      },
+      {
+        "path": "docs/repairs/evidence/benchmark-intelligence-35-2026-12-05/fixture-runner/gateway_other_ports.kt",
+        "sha256": "d6e5dac49347d2bbb5cee7b55dfbf643881e807d73efc4a935d59f3af62b2b4f"
+      },
+      {
+        "path": "docs/repairs/evidence/benchmark-intelligence-35-2026-12-05/fixture-runner/message_ports.kt",
+        "sha256": "d0633e9a7af9b77d496b18567a757d07d03254987b8f5fe3e22fe9b66b36fd18"
+      },
+      {
+        "path": "docs/repairs/evidence/benchmark-intelligence-35-2026-12-05/fixture-runner/model_ports.kt",
+        "sha256": "8dde3f0d8925fa6c339bf4f1423c4a3897f4e3c108d313fef84e13748dfc182c"
+      },
+      {
+        "path": "docs/repairs/evidence/benchmark-intelligence-35-2026-12-05/fixture-runner/output_constant_ports.kt",
+        "sha256": "ddf653c6f08ea9ce8cfc31c0142ccb4e27405dffdf6b2c80340c188e71c43bdd"
+      },
+      {
+        "path": "docs/repairs/evidence/benchmark-intelligence-35-2026-12-05/fixture-runner/parcelize_ports.kt",
+        "sha256": "a503f3a0c25d6f3cc57e664ec802401863b495a91063574d315a419731e38e74"
+      },
+      {
+        "path": "docs/repairs/evidence/benchmark-intelligence-35-2026-12-05/fixture-runner/permission_ports.kt",
+        "sha256": "d03b589e4752d7af30972abeda9b95e38eea2d51200fe2f6bcb60caa83daf620"
+      },
+      {
+        "path": "docs/repairs/evidence/benchmark-intelligence-35-2026-12-05/fixture-runner/research_ports.kt",
+        "sha256": "199c8842f3a71e863c96e6bef2194903c2aed47918dcc47934ec51a113e98474"
+      },
+      {
+        "path": "docs/repairs/evidence/benchmark-intelligence-35-2026-12-05/fixture-runner/room_ports.kt",
+        "sha256": "0f7295cd910db66913dadc19867ead587767fb08bca68bbb7a6a31429b1072c7"
+      }
+    ]
+  },
+  "cause": {
+    "run": 47548940197,
+    "job": 145763980889,
+    "reportedViolations": 242,
+    "scope": "15 fixture-runner Kotlin files; no app Kotlin violation was reported"
+  },
+  "files": [
+    {
+      "beforePath": "docs/repairs/evidence/benchmark-intelligence-35-2026-12-05/fixture-runner/agent_dependency_ports.kt",
+      "beforeSha256": "7c42c4571e7de00ee8e67abaf38e07ce7d7762dcbd9fc41599e33b9cd8a5c472",
+      "afterPath": "docs/repairs/evidence/benchmark-intelligence-35-2026-12-05/fixture-runner/AgentDependencyPorts.kt",
+      "afterSha256": "ca3e7e2261a8e437ad9976d23a7727ff91aee6c1ed7f33f9d422a951e5f532d5",
+      "historicalBoundaryPortSha256": "7c42c4571e7de00ee8e67abaf38e07ce7d7762dcbd9fc41599e33b9cd8a5c472",
+      "historicalBindingMatches": true
+    },
+    {
+      "beforePath": "docs/repairs/evidence/benchmark-intelligence-35-2026-12-05/fixture-runner/android_ports.kt",
+      "beforeSha256": "4aa42c2d17c6a9b723d998dd61f1c5478ad1ad2478de04373ee9caa35fd1a53d",
+      "afterPath": "docs/repairs/evidence/benchmark-intelligence-35-2026-12-05/fixture-runner/Parcelable.kt",
+      "afterSha256": "ae62119dddb334d12d9880a4998aec29849275312ff64bcdc2d611851ed31455",
+      "historicalBoundaryPortSha256": "4aa42c2d17c6a9b723d998dd61f1c5478ad1ad2478de04373ee9caa35fd1a53d",
+      "historicalBindingMatches": true
+    },
+    {
+      "beforePath": "docs/repairs/evidence/benchmark-intelligence-35-2026-12-05/fixture-runner/audit_ports.kt",
+      "beforeSha256": "e881135da6071a05d1ab4e505e14265e48500616e91c0719417246515da5db1a",
+      "afterPath": "docs/repairs/evidence/benchmark-intelligence-35-2026-12-05/fixture-runner/AuditPorts.kt",
+      "afterSha256": "0ee5bd9c7caee682290beda2566d84ac3d775fc39407ec0c8476d338b2c4e66e",
+      "historicalBoundaryPortSha256": "e881135da6071a05d1ab4e505e14265e48500616e91c0719417246515da5db1a",
+      "historicalBindingMatches": true
+    },
+    {
+      "beforePath": "docs/repairs/evidence/benchmark-intelligence-35-2026-12-05/fixture-runner/calculator_ports.kt",
+      "beforeSha256": "ad6044ccc4f5adf935f422af37822e97f8a3a44287ac056337614ef99da5cfbf",
+      "afterPath": "docs/repairs/evidence/benchmark-intelligence-35-2026-12-05/fixture-runner/CalculatorTool.kt",
+      "afterSha256": "8418ceb8169b212c80ef9b1089d92af24db862f3b6efd5e11067f35832721911",
+      "historicalBoundaryPortSha256": "ad6044ccc4f5adf935f422af37822e97f8a3a44287ac056337614ef99da5cfbf",
+      "historicalBindingMatches": true
+    },
+    {
+      "beforePath": "docs/repairs/evidence/benchmark-intelligence-35-2026-12-05/fixture-runner/catalog_ports.kt",
+      "beforeSha256": "db38b8632548b9b361abfaf8b9dbc9fc46db72512d808724d9fec1c4dae5ecda",
+      "afterPath": "docs/repairs/evidence/benchmark-intelligence-35-2026-12-05/fixture-runner/OpenRouterCatalogLimits.kt",
+      "afterSha256": "7885787e1795f50176ecd208ba659c89f54aa9246fbb73b36674b1cf020f9524",
+      "historicalBoundaryPortSha256": "db38b8632548b9b361abfaf8b9dbc9fc46db72512d808724d9fec1c4dae5ecda",
+      "historicalBindingMatches": true
+    },
+    {
+      "beforePath": "docs/repairs/evidence/benchmark-intelligence-35-2026-12-05/fixture-runner/common_ports.kt",
+      "beforeSha256": "0593620fa71db8eea82061f18ad73104ffe84cdf4177a9163d2df49c3a90f3f5",
+      "afterPath": "docs/repairs/evidence/benchmark-intelligence-35-2026-12-05/fixture-runner/CommonPorts.kt",
+      "afterSha256": "4a06201f45c09adceb1ebfefd495ea2599646f13d26a94434202319546ec67ca",
+      "historicalBoundaryPortSha256": "0593620fa71db8eea82061f18ad73104ffe84cdf4177a9163d2df49c3a90f3f5",
+      "historicalBindingMatches": true
+    },
+    {
+      "beforePath": "docs/repairs/evidence/benchmark-intelligence-35-2026-12-05/fixture-runner/gateway_other_ports.kt",
+      "beforeSha256": "d6e5dac49347d2bbb5cee7b55dfbf643881e807d73efc4a935d59f3af62b2b4f",
+      "afterPath": "docs/repairs/evidence/benchmark-intelligence-35-2026-12-05/fixture-runner/GatewayOtherPorts.kt",
+      "afterSha256": "91ae8c3c025b37d4782a59a4eceeef626f548f09569ba77d31340d2c2ef571c1",
+      "historicalBoundaryPortSha256": "d6e5dac49347d2bbb5cee7b55dfbf643881e807d73efc4a935d59f3af62b2b4f",
+      "historicalBindingMatches": true
+    },
+    {
+      "beforePath": "docs/repairs/evidence/benchmark-intelligence-35-2026-12-05/fixture-runner/message_ports.kt",
+      "beforeSha256": "d0633e9a7af9b77d496b18567a757d07d03254987b8f5fe3e22fe9b66b36fd18",
+      "afterPath": "docs/repairs/evidence/benchmark-intelligence-35-2026-12-05/fixture-runner/MessageV2.kt",
+      "afterSha256": "3dbcd59e73c22c686749800dff9b3d78e8cf4e244384a33c534dc3fde17760f2",
+      "historicalBoundaryPortSha256": "d0633e9a7af9b77d496b18567a757d07d03254987b8f5fe3e22fe9b66b36fd18",
+      "historicalBindingMatches": true
+    },
+    {
+      "beforePath": "docs/repairs/evidence/benchmark-intelligence-35-2026-12-05/fixture-runner/model_ports.kt",
+      "beforeSha256": "8dde3f0d8925fa6c339bf4f1423c4a3897f4e3c108d313fef84e13748dfc182c",
+      "afterPath": "docs/repairs/evidence/benchmark-intelligence-35-2026-12-05/fixture-runner/ModelPorts.kt",
+      "afterSha256": "6a69687adf9cde642cf56be531f4c08c03aeaf74bb91137f60ef4c0486fd7b07",
+      "historicalBoundaryPortSha256": "8dde3f0d8925fa6c339bf4f1423c4a3897f4e3c108d313fef84e13748dfc182c",
+      "historicalBindingMatches": true
+    },
+    {
+      "beforePath": "docs/repairs/evidence/benchmark-intelligence-35-2026-12-05/fixture-runner/output_constant_ports.kt",
+      "beforeSha256": "ddf653c6f08ea9ce8cfc31c0142ccb4e27405dffdf6b2c80340c188e71c43bdd",
+      "afterPath": "docs/repairs/evidence/benchmark-intelligence-35-2026-12-05/fixture-runner/EffectiveOutputAllowance.kt",
+      "afterSha256": "c389f835de4868468cccfcda3f1cee949829e0f67fb630ebf888bdb0c3c9b882",
+      "historicalBoundaryPortSha256": "ddf653c6f08ea9ce8cfc31c0142ccb4e27405dffdf6b2c80340c188e71c43bdd",
+      "historicalBindingMatches": true
+    },
+    {
+      "beforePath": "docs/repairs/evidence/benchmark-intelligence-35-2026-12-05/fixture-runner/parcelize_ports.kt",
+      "beforeSha256": "a503f3a0c25d6f3cc57e664ec802401863b495a91063574d315a419731e38e74",
+      "afterPath": "docs/repairs/evidence/benchmark-intelligence-35-2026-12-05/fixture-runner/Parcelize.kt",
+      "afterSha256": "02d467f8643e0a345607b10ae36bdf665525470a35de32f909dea90cc3713b23",
+      "historicalBoundaryPortSha256": "a503f3a0c25d6f3cc57e664ec802401863b495a91063574d315a419731e38e74",
+      "historicalBindingMatches": true
+    },
+    {
+      "beforePath": "docs/repairs/evidence/benchmark-intelligence-35-2026-12-05/fixture-runner/permission_ports.kt",
+      "beforeSha256": "d03b589e4752d7af30972abeda9b95e38eea2d51200fe2f6bcb60caa83daf620",
+      "afterPath": "docs/repairs/evidence/benchmark-intelligence-35-2026-12-05/fixture-runner/PersonalDataProvenance.kt",
+      "afterSha256": "9cdc6b781d778be0d6935cbe3065a3f70f06e3f83fd7a856306b8877df007415",
+      "historicalBoundaryPortSha256": "d03b589e4752d7af30972abeda9b95e38eea2d51200fe2f6bcb60caa83daf620",
+      "historicalBindingMatches": true
+    },
+    {
+      "beforePath": "docs/repairs/evidence/benchmark-intelligence-35-2026-12-05/fixture-runner/research_ports.kt",
+      "beforeSha256": "199c8842f3a71e863c96e6bef2194903c2aed47918dcc47934ec51a113e98474",
+      "afterPath": "docs/repairs/evidence/benchmark-intelligence-35-2026-12-05/fixture-runner/ResearchDeliveryReceipt.kt",
+      "afterSha256": "aefd4e2c31a11d083ec5b6c3798b4e80ff09bd5cb7c812ec0945222fd5db66f0",
+      "historicalBoundaryPortSha256": "199c8842f3a71e863c96e6bef2194903c2aed47918dcc47934ec51a113e98474",
+      "historicalBindingMatches": true
+    },
+    {
+      "beforePath": "docs/repairs/evidence/benchmark-intelligence-35-2026-12-05/fixture-runner/room_ports.kt",
+      "beforeSha256": "0f7295cd910db66913dadc19867ead587767fb08bca68bbb7a6a31429b1072c7",
+      "afterPath": "docs/repairs/evidence/benchmark-intelligence-35-2026-12-05/fixture-runner/RoomPorts.kt",
+      "afterSha256": "47667b693dfc4009c0ddbe7b4878d1c167550e55e2eb1c46735c72abe301aa5b",
+      "historicalBoundaryPortSha256": "0f7295cd910db66913dadc19867ead587767fb08bca68bbb7a6a31429b1072c7",
+      "historicalBindingMatches": true
+    },
+    {
+      "beforePath": "docs/repairs/evidence/benchmark-intelligence-35-2026-12-05/fixture-runner/HostJUnit.kt",
+      "beforeSha256": "2673ca4ac26f0876e18e74165dec10ef8f3fff0821698e14130e4abb0a4c8dfb",
+      "afterPath": "docs/repairs/evidence/benchmark-intelligence-35-2026-12-05/fixture-runner/HostJUnit.kt",
+      "afterSha256": "3070311ce733c6ae7532f97436d394d31ef82b68ad27ea6d6d4744cd0375d090",
+      "historicalBoundaryPortSha256": null,
+      "historicalBindingMatches": null
+    }
+  ],
+  "recipe": {
+    "path": "docs/repairs/evidence/benchmark-intelligence-35-2026-12-05/fixture-runner/build.py",
+    "beforeSha256": "bd74fe73b479195bf8767bd7cec13d47d4b5dd8595a337c4b7132bd600352ab6",
+    "afterSha256": "632967b326768fc161471c81bc6b09e83307a8abd9101b2c41e17987e3df3fbd",
+    "change": "Use one explicit list for the same 14 renamed boundary-port compile inputs and their future receipt hashes. Runtime-generated port selection remains unchanged.",
+    "portListMatchesAllBoundaryFiles": true,
+    "pythonSyntaxParsed": [
+      "build.py",
+      "runtime_sources.py",
+      "github_manifest_sources.py"
+    ]
+  },
+  "changes": [
+    "14 file renames to PascalCase or their sole declared type; HostJUnit entrypoint name retained",
+    "Pinned ktlint formatter applied spacing, indentation, statement layout and final newline corrections",
+    "Calculator wildcard replaced with exactly AgentTool, AgentToolDefinition, AgentToolResult; CommonPorts unused imports removed",
+    "No declaration, default value, excluded-path error, test selection, failure assertion or lint rule was changed"
+  ],
+  "historicalEvidence": {
+    "path": "docs/repairs/evidence/benchmark-intelligence-35-2026-12-05/fixture-runner/observed/receipt.json",
+    "sha256": "1c00f30c1bdee544ac7caac7d5acfed908da0e964613e574f618576441eb6df3",
+    "bytesUnchanged": true,
+    "tests": 98,
+    "failures": 0,
+    "14RecordedBeforePortHashesMatch": true,
+    "qualification": "The historical 98-test run executed the BEFORE port bytes. It has not been relabeled as testing the formatted or renamed bytes. HostJUnit was not included in the historical boundary-port hash list; its before hash here is from the exact pre-edit checkout."
+  },
+  "validation": {
+    "ktlintVersion": "1.3.1",
+    "cliPath": "/tmp/gptmobile-d7a45-tools/ktlint.jar",
+    "cliSha256": "a9f923be58fbd32670a17f0b729b1df804af882fa57402165741cb26e5440ca1",
+    "format": {
+      "command": [
+        "java",
+        "-Xmx384m",
+        "-jar",
+        "/tmp/gptmobile-d7a45-tools/ktlint.jar",
+        "--format",
+        "docs/repairs/evidence/benchmark-intelligence-35-2026-12-05/fixture-runner/AgentDependencyPorts.kt",
+        "docs/repairs/evidence/benchmark-intelligence-35-2026-12-05/fixture-runner/AuditPorts.kt",
+        "docs/repairs/evidence/benchmark-intelligence-35-2026-12-05/fixture-runner/CalculatorTool.kt",
+        "docs/repairs/evidence/benchmark-intelligence-35-2026-12-05/fixture-runner/CommonPorts.kt",
+        "docs/repairs/evidence/benchmark-intelligence-35-2026-12-05/fixture-runner/EffectiveOutputAllowance.kt",
+        "docs/repairs/evidence/benchmark-intelligence-35-2026-12-05/fixture-runner/GatewayOtherPorts.kt",
+        "docs/repairs/evidence/benchmark-intelligence-35-2026-12-05/fixture-runner/HostJUnit.kt",
+        "docs/repairs/evidence/benchmark-intelligence-35-2026-12-05/fixture-runner/MessageV2.kt",
+        "docs/repairs/evidence/benchmark-intelligence-35-2026-12-05/fixture-runner/ModelPorts.kt",
+        "docs/repairs/evidence/benchmark-intelligence-35-2026-12-05/fixture-runner/OpenRouterCatalogLimits.kt",
+        "docs/repairs/evidence/benchmark-intelligence-35-2026-12-05/fixture-runner/Parcelable.kt",
+        "docs/repairs/evidence/benchmark-intelligence-35-2026-12-05/fixture-runner/Parcelize.kt",
+        "docs/repairs/evidence/benchmark-intelligence-35-2026-12-05/fixture-runner/PersonalDataProvenance.kt",
+        "docs/repairs/evidence/benchmark-intelligence-35-2026-12-05/fixture-runner/ResearchDeliveryReceipt.kt",
+        "docs/repairs/evidence/benchmark-intelligence-35-2026-12-05/fixture-runner/RoomPorts.kt"
+      ],
+      "exit": 0
+    },
+    "lint": {
+      "command": [
+        "java",
+        "-Xmx384m",
+        "-jar",
+        "/tmp/gptmobile-d7a45-tools/ktlint.jar",
+        "docs/repairs/evidence/benchmark-intelligence-35-2026-12-05/fixture-runner/AgentDependencyPorts.kt",
+        "docs/repairs/evidence/benchmark-intelligence-35-2026-12-05/fixture-runner/AuditPorts.kt",
+        "docs/repairs/evidence/benchmark-intelligence-35-2026-12-05/fixture-runner/CalculatorTool.kt",
+        "docs/repairs/evidence/benchmark-intelligence-35-2026-12-05/fixture-runner/CommonPorts.kt",
+        "docs/repairs/evidence/benchmark-intelligence-35-2026-12-05/fixture-runner/EffectiveOutputAllowance.kt",
+        "docs/repairs/evidence/benchmark-intelligence-35-2026-12-05/fixture-runner/GatewayOtherPorts.kt",
+        "docs/repairs/evidence/benchmark-intelligence-35-2026-12-05/fixture-runner/HostJUnit.kt",
+        "docs/repairs/evidence/benchmark-intelligence-35-2026-12-05/fixture-runner/MessageV2.kt",
+        "docs/repairs/evidence/benchmark-intelligence-35-2026-12-05/fixture-runner/ModelPorts.kt",
+        "docs/repairs/evidence/benchmark-intelligence-35-2026-12-05/fixture-runner/OpenRouterCatalogLimits.kt",
+        "docs/repairs/evidence/benchmark-intelligence-35-2026-12-05/fixture-runner/Parcelable.kt",
+        "docs/repairs/evidence/benchmark-intelligence-35-2026-12-05/fixture-runner/Parcelize.kt",
+        "docs/repairs/evidence/benchmark-intelligence-35-2026-12-05/fixture-runner/PersonalDataProvenance.kt",
+        "docs/repairs/evidence/benchmark-intelligence-35-2026-12-05/fixture-runner/ResearchDeliveryReceipt.kt",
+        "docs/repairs/evidence/benchmark-intelligence-35-2026-12-05/fixture-runner/RoomPorts.kt"
+      ],
+      "exit": 0
+    },
+    "files": 15,
+    "selectedTestClassesUnchanged": [
+      "dev.chungjungsoo.gptmobile.data.benchmark.BenchmarkWorkflowV3Test",
+      "dev.chungjungsoo.gptmobile.data.benchmark.BenchmarkFixtureRunnerV3Test",
+      "dev.chungjungsoo.gptmobile.data.benchmark.BenchmarkGuardVerifierTest",
+      "dev.chungjungsoo.gptmobile.data.benchmark.BenchmarkRunnerTest",
+      "dev.chungjungsoo.gptmobile.data.benchmark.BenchmarkToolAssessmentTest",
+      "dev.chungjungsoo.gptmobile.data.benchmark.BenchmarkFixtureSchemasTest",
+      "dev.chungjungsoo.gptmobile.data.benchmark.GitHubProfileAuditSuiteTest"
+    ],
+    "excludedMethodsUnchanged": [
+      "assistedArithmeticExecutesTheDeterministicCalculatorAndRecordsSeparateRounds",
+      "fullSuiteCoversEveryAdvertisedActionWithUniqueAndValidArguments",
+      "copilotUpdateFixtureKeepsExplicitMinimalRepairPermission"
+    ],
+    "failureCheckRetained": true,
+    "diffCheckExit": 0,
+    "newJUnitExecution": false,
+    "fullAndroidExecution": false
+  },
+  "limitations": [
+    "Only formatting, rename/reference validation and lint ran for these transformed port bytes; no new compilation or 98-test execution is claimed.",
+    "Android lifecycle, database, HTTP, native engines, serialization plugin and APK packaging remain outside the historical portable fixture scope."
+  ]
+}

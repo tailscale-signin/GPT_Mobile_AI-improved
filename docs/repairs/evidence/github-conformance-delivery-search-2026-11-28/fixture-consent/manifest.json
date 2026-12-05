@@ -1,0 +1,311 @@
+{
+  "whole_sources": [
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubFixturePatchConsent.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubFixtureApproval.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubApprovalBinding.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubOwnedFixtures.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubCommitReconciliation.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubRepositoryStateStore.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubPendingApproval.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubIntegrationTestMode.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubChecklistScope.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubRequestMaterial.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubRepositoryInput.kt",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubFixturePatchConsentTest.kt",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubOwnedFixturesTest.kt",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubApprovalBindingTest.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubDecisionNotificationAction.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/CurrentRequestContract.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GatewayIntegrationIntent.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/research/ResearchIntent.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubChatDecisions.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubAuthorizationIdentity.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubNativeApprovalRecovery.kt"
+  ],
+  "slices": [
+    {
+      "parent": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubReviewComparison.kt",
+      "compiled_file": "GitHubReviewComparison.kt",
+      "compiled_sha256": "849c1f7fd2b86380339fcf62c3cfa78f1a920dd1dc3851265a62de0ca407109a",
+      "scope": "Exact custom baseline input validator."
+    },
+    {
+      "parent": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/research/ResearchEvidence.kt",
+      "compiled_file": "ResearchHash.kt",
+      "compiled_sha256": "971e188f76cfcbd97ff3a2211f38ec3666d99a14ea2928b788ccbeb79f9a4958",
+      "scope": "Exact research request hash."
+    },
+    {
+      "parent": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubConversationContext.kt",
+      "compiled_file": "GitHubConversationContext.kt",
+      "compiled_sha256": "6e5a850d936624462c78d6c766035afae05e1c2c8be22e79fd2ca2d9746bdc54",
+      "scope": "Exact context DTO, constructor normalization and workspace identity; unrelated prompt rendering omitted."
+    },
+    {
+      "parent": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubIntegrationPreflight.kt",
+      "compiled_file": "GitHubIntegrationPreflight.kt",
+      "compiled_sha256": "1fcc8533d221197ed06007091c3735f27870f04ad0af6d761d9cbfcbe36cc0f8",
+      "scope": "Complete production lifecycle approval plan generator; checklist scheduler excluded."
+    },
+    {
+      "parent": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubCollaborationFixture.kt",
+      "compiled_file": "GitHubCollaborationFixture.kt",
+      "compiled_sha256": "95d7c8fcf21527d45754d9d904f651fd3df1ccbe6e51f19879d2ee8017f7fbbe",
+      "scope": "Complete actual selected resource plan renderer and constants; no resource lifecycle executor exercised."
+    },
+    {
+      "parent": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubCiFixture.kt",
+      "compiled_file": "GitHubCiFixture.kt",
+      "compiled_sha256": "17a4f9e7ffc874ab39ba416c7872b1832c4f94d464c383fdf5e14d5b9165bbb1",
+      "scope": "Exact complete CI plan identity validator, operation arguments/disclosure and run acknowledgment/terminal matching used by the whole integrated owned-fixture ledger. The unrelated CI scheduler is excluded."
+    },
+    {
+      "parent": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubEvidenceBook.kt",
+      "compiled_file": "GitHubEvidenceBook.kt",
+      "compiled_sha256": "22fe3c4fd99f9a059318f03681ba7bd80d03b5d1b69ad90900632d81b83d41e3",
+      "scope": "Exact digest."
+    },
+    {
+      "parent": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubTaskContinuity.kt",
+      "compiled_file": "GitHubTaskContinuity.kt",
+      "compiled_sha256": "a42851b791f85f17968f98a1bd3d11df64f6436af598ef75781380eb66015eab",
+      "scope": "Exact request normalization and control-message predicate."
+    },
+    {
+      "parent": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubTestChecklist.kt",
+      "compiled_file": "GitHubTestChecklist.kt",
+      "compiled_sha256": "66115aae6c862e5c488f59f22c4463ff161fa253e0bb7e091e3f04a00aed6330",
+      "scope": "Exact integration request classifier."
+    },
+    {
+      "parent": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubTaskCoverage.kt",
+      "compiled_file": "GitHubTaskCoverage.kt",
+      "compiled_sha256": "0ef6fb5650c4416b73daf5487cdeeee4f2e797395ed6ca039cb3b68285651dd7",
+      "scope": "Exact integration intent vocabulary and matcher."
+    },
+    {
+      "parent": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/GitHubEngineeringAuthorization.kt",
+      "compiled_file": "EngineeringFilePatch.kt",
+      "compiled_sha256": "7f2432fa7af1f88f68159d95e63485d7ada73af3b61f27065032e8c120e66f8e",
+      "scope": "Exact native frozen file patch DTO."
+    },
+    {
+      "parent": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubWorkspaceClient.kt",
+      "compiled_file": "GitHubWorkspaceClient.kt",
+      "compiled_sha256": "e2166313b7467cf330ddec58bf183acd4fea702f8e32bde6cee8b665256fe000",
+      "scope": "Exact path validation, encoding and repository DTO. Native HTTP client excluded."
+    },
+    {
+      "parent": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubRequestCircuit.kt",
+      "compiled_file": "GitHubRequestCircuit.kt",
+      "compiled_sha256": "4fb5cc2b62be9440159393f2292d10c9462c5da35fac75b96bbe8a4dccef975e",
+      "scope": "Exact circuit rejection DTO."
+    },
+    {
+      "parent": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubRequestScheduler.kt",
+      "compiled_file": "GitHubRequestScheduler.kt",
+      "compiled_sha256": "e344990308238c54e52778c090eeaff52392883058603b555542b9d43b6ac572",
+      "scope": "Exact scheduler rejection DTO."
+    },
+    {
+      "parent": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubOperationFamily.kt",
+      "compiled_file": "GitHubOperationFamily.kt",
+      "compiled_sha256": "1095ba43c487ace9faf1ae0ab044bba07830644ead469f50980df3ea2ec2dd31",
+      "scope": "Exact operation family normalization."
+    },
+    {
+      "parent": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/AgentContracts.kt",
+      "compiled_file": "AgentContracts.kt",
+      "compiled_sha256": "a1246d89c18d4343578220ae94bb0a5d1e2deeb707631cf13e92aa18a8fc41e2",
+      "scope": "Exact tool call/definition/result/exchange DTOs."
+    },
+    {
+      "parent": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/AgentContractValidation.kt",
+      "compiled_file": "AgentContractVersion.kt",
+      "compiled_sha256": "2cd6a8868ad7bcb8581e05726f50f7317bf7ddd892b3722861abab8651b90c23",
+      "scope": "Exact contract version DTO."
+    },
+    {
+      "parent": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/GitHubEngineeringRoom.kt",
+      "compiled_file": "NativeRows.kt",
+      "compiled_sha256": "3b10bcf1f1837ccb672e2081b18039c4dae976c099e958cba5355658ffee02a9",
+      "scope": "Exact native task and frozen-run DTOs without Room annotations."
+    },
+    {
+      "parent": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/GitHubEngineeringStateMachine.kt",
+      "compiled_file": "EngineeringState.kt",
+      "compiled_sha256": "0f06c922cc41f7d6876a77a027d091ff56fa0bad80a64de24d9051024d61f84f",
+      "scope": "Exact native task states."
+    },
+    {
+      "parent": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/GitHubEngineeringAuthorization.kt",
+      "compiled_file": "NativePatchFiles.kt",
+      "compiled_sha256": "2825abcdd4ae7655574ec0cabcc91e39931ee7d9e96bef09b1605be7b28dee8c",
+      "scope": "Exact frozen patch JSON decoder."
+    },
+    {
+      "parent": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/GitHubEngineeringApi.kt",
+      "compiled_file": "NativeRoot.kt",
+      "compiled_sha256": "7a491e7536a4fd1d6acc8cd50466ff408d1e51435c59c9048e93fe52fe34a2e9",
+      "scope": "Exact native repository root validation."
+    },
+    {
+      "parent": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubExecutionLimits.kt",
+      "compiled_file": "GitHubExecutionLimits.kt",
+      "compiled_sha256": "e67cc06fb8aeec0e0312cb04de8dccacab673d2b9bbd696d60584cc79b49626a",
+      "scope": "Exact control-message deadline renewal predicate."
+    },
+    {
+      "parent": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubNativeContinuation.kt",
+      "compiled_file": "GitHubNativeContinuation.kt",
+      "compiled_sha256": "f25014fac7e569e82263fffe15da81d6c842ef30f3aa0885d3fe0f10b630cc5b",
+      "scope": "Exact native continuation producers/parsers. Enqueue descriptor outside tested unpublished path is throwing port."
+    },
+    {
+      "parent": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubChatPolicy.kt",
+      "compiled_file": "GitHubChatPolicy.kt",
+      "compiled_sha256": "fa5eea467b34e2b6d8bee3c67ad9381f7213a09987433d751b31de8d48f47f33",
+      "scope": "Exact selected workspace feature settings lookup. Profile override DTO is host record port."
+    },
+    {
+      "parent": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/database/entity/ToolConnection.kt",
+      "compiled_file": "ToolConnection.kt",
+      "compiled_sha256": "ee74a44e82ba15ee959de531ed31881cba9b37344ae583eb18df2f0002323ddd",
+      "scope": "Exact connection record and policy fields; Room annotations omitted."
+    },
+    {
+      "parent": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/database/entity/AgentRun.kt",
+      "compiled_file": "AgentRunStatus.kt",
+      "compiled_sha256": "d543a3e7412b5379209ad15ddeb28fec4ef2ef64f2aa2b11ad5a2b25efdd1662",
+      "scope": "Exact persisted run-state vocabulary."
+    }
+  ],
+  "ports": {
+    "UnexercisedPolicy.kt": {
+      "code": "package dev.chungjungsoo.gptmobile.data.github\nimport kotlinx.serialization.json.*\ninternal object GitHubSelfTestFixtures { fun supports(tool: String, action: String): Boolean = error(\"Unexercised capability lane policy\") }\n",
+      "scope": "Throwing unexercised fixture lane vocabulary; native patch captures use frozen mode directly."
+    },
+    "ProfileFailureRecord.kt": {
+      "code": "package dev.chungjungsoo.gptmobile.data.agent\nimport kotlinx.serialization.json.*\ninternal class ProfileFailureRecord(val category: String) { companion object { fun classify(text: String): ProfileFailureRecord = error(\"Unexercised nonnative error classification\") } }\n",
+      "scope": "Throwing generic error classifier; test only validates exact native pause message short circuit."
+    },
+    "AndroidContext.kt": {
+      "code": "package android.content\nopen class Context { val noBackupFilesDir: java.io.File get() = error(\"Android constructor not exercised\") }\n",
+      "scope": "Throwing Android context; real File storage constructor used."
+    },
+    "Injection.kt": {
+      "code": "package javax.inject\nannotation class Inject\nannotation class Singleton\n",
+      "scope": "Injection annotations only."
+    },
+    "ApplicationContext.kt": {
+      "code": "package dagger.hilt.android.qualifiers\nannotation class ApplicationContext\n",
+      "scope": "DI annotation only."
+    },
+    "SecretVault.kt": {
+      "code": "package dev.chungjungsoo.gptmobile.data.security\nclass SecretVault { suspend fun read(key: String): ByteArray? = error(\"Android vault not exercised\"); suspend fun put(key: String, value: ByteArray): Unit = error(\"Android vault not exercised\") }\n",
+      "scope": "Throwing Android vault; host real File store intentionally has no encryption."
+    },
+    "ExternalAgentFields.kt": {
+      "code": "package dev.chungjungsoo.gptmobile.data.agent\nimport kotlinx.serialization.json.*\ntypealias ProviderToolInvocation = Unit\ntypealias ToolPayloadMetrics = Unit\ntypealias ToolRepeatAdmissionEvidence = Unit\ntypealias ToolInventoryPaginationEvidence = Unit\ntypealias GitHubSearchValidationEvidence = Unit\n",
+      "scope": "Unused telemetry/provenance fields."
+    },
+    "UnusedAnswerPolicy.kt": {
+      "code": "package dev.chungjungsoo.gptmobile.data.agent\nimport kotlinx.serialization.json.*\n@kotlinx.serialization.Serializable data class CombinedAnswerPolicy(val request: String) { companion object { fun from(request: String) = CombinedAnswerPolicy(request) } }\n",
+      "scope": "Unused answer rendering DTO; integration request matcher is actual production."
+    },
+    "GitHubRequestRejected.kt": {
+      "code": "package dev.chungjungsoo.gptmobile.data.github\nimport kotlinx.serialization.json.*\ninternal class GitHubRequestRejected(val status: Int, message: String, val evidence: JsonObject? = null): IllegalStateException(message)\n",
+      "scope": "Observed-rejection exception DTO only; no network transport."
+    },
+    "Provenance.kt": {
+      "code": "package dev.chungjungsoo.gptmobile.data.permissions\nimport kotlinx.serialization.json.*\ntypealias PersonalDataProvenance = Unit\n",
+      "scope": "Unused nullable provenance DTO."
+    },
+    "NativeAndroidRecords.kt": {
+      "code": "package dev.chungjungsoo.gptmobile.data.database.entity\nimport kotlinx.serialization.json.*\n\ndata class PlatformV2(val name:String, val uid:String, val model:String, val apiUrl:String, val compatibleType:dev.chungjungsoo.gptmobile.data.model.ClientType=dev.chungjungsoo.gptmobile.data.model.ClientType.OPENAI, val enabled:Boolean=true, val disableAllTools:Boolean=false, val disableRemoteTools:Boolean=false, val providerConnectionUid:String?=null, val reasoning:Boolean=false)\ndata class AgentRun(val runId:String,val chatId:Int,val userMessageId:Int,val assistantMessageId:Int,val profileUid:String,val providerSnapshot:String,val modelSnapshot:String,val status:String,val terminalError:String?=null)\ndata class ChatRoomV2(val isArchived:Boolean,val activePlatform:List<String>)\ndata class MessageV2(val chatId:Int,val platformType:String?,val content:String)\n",
+      "scope": "Android record boundary fields used by the whole Recovery method; test mocks database reads."
+    },
+    "NativeFeatureRecords.kt": {
+      "code": "package dev.chungjungsoo.gptmobile.data.model\nimport kotlinx.serialization.json.*\n\nenum class ClientType { OPENAI }\nclass AppFeatureSettings {\n val conversationGitHub:Map<Int,dev.chungjungsoo.gptmobile.data.github.GitHubConversationContext> get() = error(\"Mock settings\")\n val conversationIdentities:Map<Int,String> get() = error(\"Mock settings\")\n val githubDecisionPreferences:Map<Int,dev.chungjungsoo.gptmobile.data.github.GitHubDecisionPreference> get() = error(\"Mock settings\")\n val githubProfileOverrides:Map<String,dev.chungjungsoo.gptmobile.data.github.GitHubChatProfileOverride> get() = error(\"Mock settings\")\n val remoteMcpConnections:Boolean get() = error(\"Unexercised ordinary-chat recovery\")\n fun isToolPluginEnabledForProfile(profile:String,tool:String):Boolean=error(\"Mock settings\")\n}\nobject ToolPluginId { const val GITHUB=\"github\"; fun connection(uid:String)=\"connection:$uid\" }\ndata class ChatMcpToolConfig(val allowAllByDefault:Boolean=false,val enabledToolIds:Set<String> = emptySet(),val github:dev.chungjungsoo.gptmobile.data.github.GitHubConversationContext?=null)\n",
+      "scope": "Explicit mocked feature/settings and unused queue config record boundaries; native recovery permission comparisons remain real."
+    },
+    "NativePolicyRecords.kt": {
+      "code": "package dev.chungjungsoo.gptmobile.data.github\nimport kotlinx.serialization.json.*\ndata class GitHubChatProfileOverride(val githubTools:Boolean=true) { companion object { val newProfile=GitHubChatProfileOverride() } }\nclass GitHubPublicAuthCoordinator { suspend fun accessToken(connection:dev.chungjungsoo.gptmobile.data.database.entity.ToolConnection):String=error(\"Mock auth\"); suspend fun durableIdentity(uid:String):String=error(\"Mock auth\") }\n",
+      "scope": "Mocked profile preference and native credential/account service boundaries."
+    },
+    "NativeSettingsPorts.kt": {
+      "code": "package dev.chungjungsoo.gptmobile.data.repository\nimport kotlinx.serialization.json.*\n\ninterface SettingRepository { suspend fun getFeatureSettings():dev.chungjungsoo.gptmobile.data.model.AppFeatureSettings; suspend fun fetchPlatformV2s():List<dev.chungjungsoo.gptmobile.data.database.entity.PlatformV2>; suspend fun providerActivationRequired(profile:dev.chungjungsoo.gptmobile.data.database.entity.PlatformV2):Boolean }\nclass ToolConnectionRepository { suspend fun getConnection(uid:String):dev.chungjungsoo.gptmobile.data.database.entity.ToolConnection?=error(\"Mock connection\") }\n",
+      "scope": "Mocked repository settings and connection read ports."
+    },
+    "NativeDatabasePorts.kt": {
+      "code": "package dev.chungjungsoo.gptmobile.data.database\nimport kotlinx.serialization.json.*\n\nclass ChatDatabaseV2 { fun agentPersistenceDao():AgentPersistenceDao=error(\"Mock DB\"); fun agentRunDao():AgentRunDao=error(\"Mock DB\") }\ninterface AgentPersistenceDao { suspend fun getChatRoom(id:Int):dev.chungjungsoo.gptmobile.data.database.entity.ChatRoomV2?; suspend fun rawRecoveryMessage(id:Int):dev.chungjungsoo.gptmobile.data.database.entity.MessageV2?; suspend fun getMessages(id:Int):List<dev.chungjungsoo.gptmobile.data.database.entity.MessageV2> }\ninterface AgentRunDao { suspend fun getByChatId(id:Int):List<dev.chungjungsoo.gptmobile.data.database.entity.AgentRun> }\n",
+      "scope": "Mocked Android database boundaries; exact source/profile/run comparisons execute in the actual worker."
+    },
+    "NativeEngineeringPort.kt": {
+      "code": "package dev.chungjungsoo.gptmobile.data.agent.tool\nimport kotlinx.serialization.json.*\n\nclass GitHubEngineeringController {\n internal suspend fun task(id:String):EngineeringTaskRow?=error(\"Mock native task\")\n internal suspend fun run(id:String):EngineeringRunRow?=error(\"Mock native frozen row\")\n internal suspend fun recoveryTasks():List<EngineeringTaskRow> = error(\"Unexercised scheduling\")\n internal fun scheduleApprovalRecovery(id:String):Unit=error(\"Unexercised scheduling\")\n internal suspend fun verifiedPublication(id:String):JsonObject?=error(\"Mock publication\")\n internal suspend fun approvalStatus(id:String, connection:String, root:String):JsonObject?=error(\"Mock native state\")\n internal suspend fun recover():Unit=error(\"Unexercised dispatched-publication reconciliation\")\n internal suspend fun approve(id:String,digest:String,authority:(suspend ()->Boolean)?=null):Unit=error(\"Mock native approval\")\n internal suspend fun execute(id:String,authority:(suspend ()->Boolean)?=null):String=error(\"Mock native execution\")\n}\n",
+      "scope": "Explicit remote/native-controller seam mocked by repository tests, including actual production Recovery callbacks before/inside simulated publication."
+    },
+    "NativeQueuePort.kt": {
+      "code": "package dev.chungjungsoo.gptmobile.data.queue\nimport kotlinx.serialization.json.*\n\nclass DurablePromptQueue { suspend fun enqueue(id:Int,text:String,payload:PendingPromptPayload,key:String?=null):Unit=error(\"Unexercised verified-publication enqueue\") }\ndata class PendingPromptPayload(val profileUids:List<String>,val models:Map<String,String>,val tools:dev.chungjungsoo.gptmobile.data.model.ChatMcpToolConfig,val recovery:Unit)\n",
+      "scope": "Throwing queue port; tests keep publication unverified and assert no automatic enqueue."
+    },
+    "NativePreflightPort.kt": {
+      "code": "package dev.chungjungsoo.gptmobile.data.network\nimport kotlinx.serialization.json.*\nobject FreeProviderPreflight { fun check(profile:dev.chungjungsoo.gptmobile.data.database.entity.PlatformV2):Unit?=null }\n",
+      "scope": "Accepted non-free inference profile boundary; provider admission is outside fixture authority tests."
+    },
+    "NativeLoggingPort.kt": {
+      "code": "package dev.chungjungsoo.gptmobile.data.diagnostics\nimport kotlinx.serialization.json.*\nobject AppLogRecorder { fun record(tag:String,message:String,level:String) {} }\n",
+      "scope": "No-op diagnostic sink only."
+    }
+  },
+  "source_hashes": {
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubFixturePatchConsent.kt": "7f24240935e1a19d86ce79d4460b1e2f4004fa3427fcbe3432a00dc1c90c4ec6",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubFixtureApproval.kt": "28bed38ee86ac4d10629f9123e0ac730bf06cb81c3e29bd4fb19f5630ac9ed09",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubApprovalBinding.kt": "3ba54a0604c41e35d322f553c159c80cfcaeca83db66c89dc6843dcf1f186524",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubOwnedFixtures.kt": "10effe65d702b85e8c4ea2cf0436148f370a1a7c1d8605e2136cc3362ccad61d",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubCommitReconciliation.kt": "2e5ed3dbfb849538bf31b7b247e6684d7d26aedb2b5cff951ad64ae11ea7e16c",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubRepositoryStateStore.kt": "d69f0e3efa518a604627e70d28742324220f71d1104162402ad3d003a94c5ec9",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubPendingApproval.kt": "e4b3e9852e225e9d44dfad52d3abb8a85088f264f1576945be6023f8e682250c",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubIntegrationTestMode.kt": "f8f877cbd68bef6db885aaf11ca06689b797f193d7ef33640e76d7de7d24ac76",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubChecklistScope.kt": "d887671bf37ac9e7f6c5adf2e85825817ef0935077b6825cd89a1c874a07273f",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubRequestMaterial.kt": "2c3a8ee0ecf3eeaa5af6de1665d0fc72ba4c90a4c63225d092515304830f9a67",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubRepositoryInput.kt": "2b3e63c70b649c77ccd7be4670e78ec0d8c92d1df28bf49f963d749892570218",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubFixturePatchConsentTest.kt": "d98070e55de6d61f703e6f15f4321dcc6c599926760ed7f2caf65262beab85a6",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubOwnedFixturesTest.kt": "6894ee03c6170ca6780bf4f8e60472e94aaadaa26c151d23aaf886bed8c6bc23",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubApprovalBindingTest.kt": "cc42bd9d196c6b26c6ae407d182bab9bd43b9e38b7e21ca3b6eaad07bd4842b0",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubDecisionNotificationAction.kt": "505236320a892f1c3e6a7a75229198f3c61d08533b80716f7158894900dff34d",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/CurrentRequestContract.kt": "7dee9b17b60be8a0b0f08cfc10f71af3173b4f3805f4cdd33f2ac206adde2c08",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GatewayIntegrationIntent.kt": "c0d9b5aea93bced0f9abde5782092389817fffeb89489c89ec1b9165887761f4",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/research/ResearchIntent.kt": "c8064b057871acaf9c0d5b9dd3e577d94a681eb5c9e3dd3fb1860ba51813769d",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubReviewComparison.kt": "891a1b5a36bd4cab9ab4c6559b16a03194dd2fd976458c1a982eb6ebb2acebe1",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/research/ResearchEvidence.kt": "87b3ac13116f4b2113ec663fe7af150e38810fca1af649dbbfe5f21a914d0aa0",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubChatDecisions.kt": "c0b3cb6602566fa13088fc675a76bbb437228e02d523ae8229aba0aea4b2796b",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubAuthorizationIdentity.kt": "cc58e7ac38203984f3e45b148ddcb5d197964b9df35b10cd4ed14ff6eb3fb0b5",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubConversationContext.kt": "a38c0a423b84454f7da68a34a536e58c046dd0e95bb4847c7e274fe16ace3504",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubIntegrationPreflight.kt": "477f7482e06b7ae4d80927391f8dda6e5504fe361d1579c0b4a793f1232367b2",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubCollaborationFixture.kt": "238bd345c1ae631e9ba6ce17313665be7e6fdf34081706022941cd9e13d309ee",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubCiFixture.kt": "f69e91f2354a43c6fcf23ae9b199b82684940c8f8c043e171ce9caecff8d6554",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubEvidenceBook.kt": "a4f78927a430e7de1a39bb7ceeb16380cfe65342cccfb51b5540afb7ee67a691",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubTaskContinuity.kt": "cbc543ef209fc42a3530618cd6d34a198271785dd07d8643a4f50e9d9d967973",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubTestChecklist.kt": "3b7d039067031cac3f13f9dd96a95b4a610087c3b7ed8b4e4e399109e0257f66",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubTaskCoverage.kt": "2c73afc33761f3118ddd716287bfe3275c97cff3c3e4b2d6d968c72c23d07602",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubNativeApprovalRecovery.kt": "5955c4432f486bfd4104545545d077a0e91c19b3b0f3d87c666f3afb587775b9",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/GitHubEngineeringAuthorization.kt": "bd7b029d4927a087857d3f581e75b5d20b1c403bab1754f68350d83238bab61e",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubWorkspaceClient.kt": "b478f6d3c04cf9501da4351efb6d6ca3b480d8956e2b0d10a967fd829ca11002",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubRequestCircuit.kt": "813e77d40c146095237b613076c42b797cba26baae8c08131770a9c190a5cc42",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubRequestScheduler.kt": "10936ee510c8d1a246ca65f70badf325716b701ff35c9f57199e56464163337b",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubOperationFamily.kt": "55375edb50971e6713aab7d6b8c17c3a3ff5bb3505d5403d938a0e310f4d3525",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/AgentContracts.kt": "408e331d5f7384f54a636e0ef812fc60c9a7c70879b2c4dee930c3673b3feff2",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/AgentContractValidation.kt": "48c5f0445d4f3283f2cdd4aa48edd7bc99cfb7a469bb036f48f9a0e1fb34f531",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/GitHubEngineeringRoom.kt": "7e145c3e2e238a998165fd00fd6cc8ee1a337313b02691a2c7ebb67c20a3cde2",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/GitHubEngineeringStateMachine.kt": "bbd0d0668d4d481b6d982208a845bdf1f6935a3e25a2208c863ee7d2b605fb0f",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/GitHubEngineeringApi.kt": "e51e66f3cb8524401555929ee5d1629e468c0bb9de7f93f36f3285b8f4332e28",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubExecutionLimits.kt": "f890fb0dd721f1eab28438ed1c61242a3af70a03f3ef1cd17e7cced1e456db00",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubNativeContinuation.kt": "1406be6c703562c1ac045f71d803883f0f511d047002c97a742c3b1695803f46",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubChatPolicy.kt": "f8fd04c1bae1212b0b4cf3ac1d48a8273c4734db09f1bc1eeac760ab8eb18250",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/database/entity/ToolConnection.kt": "2b168aaa0f954a86a614fae540fa57bbcc07c85c3f2ad67216fbd3a0afc7c5c4",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/database/entity/AgentRun.kt": "179ee985dbb0ea9f6978eb4a34bf17c79a47efb2e2be2dc502475f2062727ce2"
+  },
+  "exit": 0,
+  "scope": "Complete native fixture intent ledger, durable input decision queue, exact consent adapter, binding store, grant validation, pending descriptor projection and whole GitHubNativeApprovalRecovery. Real disk restart. Recovery exercises current native callback/fallback wiring against explicit mocked Android database, settings, auth and engineering-controller ports. Full AgentToolResolver, actual native engineering HTTP publication and Android UI are not exercised by this host suite."
+}

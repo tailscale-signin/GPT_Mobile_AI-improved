@@ -47,6 +47,62 @@ object ArchivedTextCodec {
             output.toString(Charsets.UTF_8.name()).also { require(it.length == length) }
         }.getOrDefault(value)
     }
+
+    /** Search backfill reads one bounded block at a time and closes on cancellation. */
+    suspend fun readSearchChunks(value: String, maximum: Int = 4096, emit: suspend (String) -> Unit) {
+        require(maximum in 256..8192)
+        SearchReader(value, maximum - 98).use { input ->
+            var tail = ""
+            while (true) {
+                val text = input.next() ?: break
+                val chunk = tail + text
+                emit(chunk)
+                var start = (chunk.length - 95).coerceAtLeast(0)
+                if (start < chunk.length && Character.isLowSurrogate(chunk[start])) start--
+                tail = chunk.substring(start)
+            }
+        }
+    }
+
+    /** Canonical body identity uses bounded UTF-8 buffers, including compressed legacy text. */
+    fun searchContentDigest(value: String): String {
+        val digest = java.security.MessageDigest.getInstance("SHA-256")
+        SearchReader(value, 4096).use { input ->
+            while (true) digest.update((input.next() ?: break).toByteArray(Charsets.UTF_8))
+        }
+        return digest.digest().joinToString("") { "%02x".format(it) }
+    }
+
+    private class SearchReader(value: String, block: Int) : AutoCloseable {
+        private val archived = value.startsWith(PREFIX)
+        private val payload = if (archived) value.removePrefix(PREFIX) else ""
+        private val expected = if (archived) payload.substringBefore(':').toInt().also { require(it in 0..MAX_CHARACTERS) } else value.length
+        private val reader = if (archived) {
+            GZIPInputStream(ByteArrayInputStream(Base64.getDecoder().decode(payload.substringAfter(':')))).reader(Charsets.UTF_8)
+        } else {
+            java.io.StringReader(value)
+        }
+        private val buffer = CharArray(block)
+        private var consumed = 0
+        private var pendingHigh: Char? = null
+
+        fun next(): String? {
+            while (true) {
+                val count = reader.read(buffer)
+                if (count < 0) {
+                    require(consumed == expected && pendingHigh == null) { "ARCHIVE_SEARCH_LENGTH" }
+                    return null
+                }
+                consumed += count
+                require(consumed <= expected) { "ARCHIVE_SEARCH_LENGTH" }
+                var text = pendingHigh?.toString().orEmpty() + String(buffer, 0, count)
+                pendingHigh = text.lastOrNull()?.takeIf(Character::isHighSurrogate)
+                if (pendingHigh != null) text = text.dropLast(1)
+                if (text.isNotEmpty()) return text
+            }
+        }
+        override fun close() = reader.close()
+    }
 }
 
 fun MessageV2.decodedArchiveText(): MessageV2 = if (!content.startsWith(ArchivedTextCodec.PREFIX) && !thoughts.startsWith(ArchivedTextCodec.PREFIX)) {

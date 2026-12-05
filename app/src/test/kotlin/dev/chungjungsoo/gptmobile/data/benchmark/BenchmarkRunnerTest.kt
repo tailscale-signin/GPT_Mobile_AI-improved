@@ -624,6 +624,124 @@ class BenchmarkRunnerTest {
     }
 
     @Test
+    fun overBudgetFixtureRoundRetainsTerminalAndRejectsWithoutDispatch() = runTest {
+        val fixture = GitHubEngineeringBenchmarkSuite.cases(autonomous = true).first()
+        var rounds = 0
+        val result = BenchmarkRunner({ _, supplied ->
+            object : AgentProviderSession {
+                override fun streamRound(tools: List<AgentToolDefinition>, exchanges: List<AgentToolExchange>) = flow {
+                    rounds++
+                    repeat(11) { index ->
+                        emit(ProviderEvent.ToolCall("over-$index", supplied.single { it.definition.name == "benchmark_github_workflow" }.definition.name, buildJsonObject { put("action", "read") }))
+                    }
+                    emit(ProviderEvent.Completed)
+                }
+            }
+        }).run(fixture, true)
+        assertEquals(1, rounds)
+        assertEquals(11, result.toolCalls)
+        assertEquals(0, result.successfulToolCalls)
+        assertEquals(1, result.rounds.size)
+        assertEquals(true, result.terminalReceived)
+        assertEquals(true, result.fixtureRoundRetired)
+        assertEquals(BENCHMARK_TOOL_CALL_LIMIT, result.failureCategory)
+        assertTrue(result.fixtureCallReceipts.all { it.disposition == "REJECTED_BUDGET" })
+        assertEquals(BenchmarkRecoveryAction.STOP_PROFILE, result.recoveryAction())
+        assertEquals(BenchmarkRecoveryAction.CONTINUE_INDEPENDENT_CASES, result.copy(cleanupReceipt = "not_required").recoveryAction())
+        assertEquals(BenchmarkRecoveryAction.QUARANTINE_RUNTIME, result.copy(cleanupReceipt = "cleanup_unconfirmed_local_blocked").recoveryAction())
+    }
+
+    @Test
+    fun assistedFormattingNeedsVerifiedWorkflowAndExactLabel() {
+        val fixture = BenchmarkCapabilitySuiteV2.cases(0).single { it.id == "diagnostic-call-limit" }
+        val expected = "PKG-test"
+        val prefixed = "FINAL_PARCEL_CODE=$expected"
+        val result = benchmarkAssistedOutcome(fixture, prefixed, expected, true, true, true)!!
+        assertTrue(result.correctedFormat)
+        assertTrue(result.deliveredAnswerMatches)
+        assertFalse(benchmarkAssistedOutcome(fixture, prefixed, expected, false, true, true)!!.deliveredAnswerMatches)
+        assertFalse(benchmarkAssistedOutcome(fixture, "$prefixed extra", expected, true, true, true)!!.deliveredAnswerMatches)
+        assertNull(benchmarkAssistedOutcome(fixture, prefixed, expected, true, false, true))
+        assertNull(benchmarkAssistedOutcome(fixture, prefixed, expected, true, true, false))
+    }
+
+    @Test
+    fun assistedReplayOnlyProjectsRepeatedUnexecutedErrors() {
+        val body = "FIXTURE_SCHEMA_INVALID: " + "correct the exact declared fields. ".repeat(12)
+        fun exchange(id: String, dispatched: Boolean) = AgentToolExchange(
+            listOf(ProviderEvent.ToolCall(id, "benchmark_lookup", buildJsonObject {})),
+            listOf(dev.chungjungsoo.gptmobile.data.agent.AgentToolResult(id, ToolResultContent.Text(body), true, errorCode = "FIXTURE_SCHEMA_INVALID", dispatched = dispatched))
+        )
+        val original = listOf(exchange("a", false), exchange("b", true), exchange("c", false))
+        val replay = benchmarkFixtureReplay(original, 3)
+        assertEquals(1, replay.receipt?.projectedResults)
+        assertEquals(original.map { it.calls }, replay.exchanges.map { it.calls })
+        assertEquals(original[1], replay.exchanges[1])
+        assertEquals(original[2], replay.exchanges[2])
+        assertEquals(body, (original.first().results.single().content as ToolResultContent.Text).text)
+        assertTrue((replay.exchanges.first().results.single().content as ToolResultContent.Text).text.length < body.length)
+    }
+
+    @Test
+    fun engineeringProgressGuardCanonicalizesArgumentsAndAllowsExpectedProgress() {
+        val guard = BenchmarkFixtureProgressGuard(2)
+        val first = buildJsonObject {
+            put("action", "read")
+            put("path", "missing")
+        }
+        val reordered = buildJsonObject {
+            put("path", "missing")
+            put("action", "read")
+        }
+        guard.recordFailure("benchmark_github_workflow", first)
+        assertTrue(guard.repeatedFailure("benchmark_github_workflow", reordered))
+        assertFalse(guard.finishRound(false))
+        assertFalse(guard.finishRound(false))
+        assertTrue(guard.finishRound(false))
+        assertFalse(guard.finishRound(true))
+        assertFalse(guard.repeatedFailure("benchmark_github_workflow", reordered))
+    }
+
+    @Test
+    fun exhaustedEngineeringCaseSkipsOnlyItsDependentAndRetainsIndependentCase() = runTest {
+        val first = BenchmarkCase("engineering", "Engineering", "tools", "fixture")
+        val dependent = BenchmarkCase("dependent", "Dependent", "task", "fixture", dependsOn = setOf(first.id))
+        val independent = BenchmarkCase("speed", "Speed", "speed", "fixture")
+        val invoked = mutableListOf<String>()
+        val retained = mutableListOf<BenchmarkSample>()
+        val reason = runBenchmarkSuite(
+            listOf(first, dependent, independent),
+            { _, fixture ->
+                invoked.add(fixture.id)
+                if (fixture.id == first.id) {
+                    BenchmarkSample(fixture.id, fixture.label, fixture.category, BenchmarkOutcome.ERROR, failureCategory = BENCHMARK_TOOL_NO_PROGRESS, terminalReceived = true, fixtureRoundRetired = true, cleanupReceipt = "not_required", failure = BenchmarkFailure(BENCHMARK_TOOL_NO_PROGRESS, "fixture_tools", "No progress", eventId = "root"))
+                } else {
+                    BenchmarkSample(fixture.id, fixture.label, fixture.category, BenchmarkOutcome.PASSED, terminalReceived = true)
+                }
+            },
+            { retained.add(it) }
+        )
+        assertNull(reason)
+        assertEquals(listOf(first.id, independent.id), invoked)
+        assertTrue(retained[1].dispositionOnly)
+        assertEquals(false, retained[1].requestDispatched)
+        assertEquals("root", retained[1].causedByEventId)
+        assertEquals(BenchmarkOutcome.PASSED, retained.last().outcome)
+    }
+
+    @Test
+    fun fixtureDispatchFenceDoesNotAdmitDuplicateOrOverBudgetCalls() {
+        val fence = BenchmarkFixtureDispatchGate(2)
+        assertTrue(fence.reserve("first"))
+        assertFalse(fence.reserve("first"))
+        assertTrue(fence.reserve("second"))
+        assertFalse(fence.reserve("third"))
+        assertTrue(fence.wasAdmitted("first"))
+        assertFalse(fence.wasAdmitted("third"))
+        assertTrue(fence.wasDenied("third"))
+    }
+
+    @Test
     fun githubFixtureToolRoundExhaustionIsGradedAsModelFailureNotGatewayFailure() = runTest {
         val test = GitHubProfileAuditSuite.cases(allActions = false).first()
         val fixture = requireNotNull(GitHubProfileAuditSuite.fixture(test))
@@ -643,7 +761,75 @@ class BenchmarkRunnerTest {
         assertEquals(3, result.toolCalls)
         assertEquals(0, result.successfulToolCalls)
         assertEquals(BenchmarkOutcome.FAILED, result.outcome)
-        assertEquals("MODEL_TOOL_ROUND_LIMIT", result.failureCategory)
+        assertEquals("MODEL_TOOL_SCHEMA_INVALID", result.failureCategory)
+        assertEquals("tool_round_limit", result.completionKind)
         assertEquals(BenchmarkRecoveryAction.CONTINUE_INDEPENDENT_CASES, result.recoveryAction())
+    }
+
+    @Test
+    fun channelArrivalDistinguishesProgressFromFinalAnswerAndMissingEvidence() {
+        val raw = "<progress_update>Working</progress_update>READY"
+        val output = benchmarkOutputView(raw)
+        val split = raw.indexOf("READY")
+        val arrivals = listOf(BenchmarkTextArrival(0, split, 100), BenchmarkTextArrival(split, raw.length, 500))
+        assertEquals(100L, benchmarkChannelArrival(raw, output.parts, arrivals, BenchmarkOutputChannel.PUBLIC_PROGRESS))
+        assertEquals(500L, benchmarkChannelArrival(raw, output.parts, arrivals, BenchmarkOutputChannel.FINAL_ANSWER, split))
+        assertNull(benchmarkChannelArrival(raw, output.parts, arrivals.take(1), BenchmarkOutputChannel.FINAL_ANSWER, split))
+    }
+
+    @Test fun malformedDependenciesFailBeforeAnyDispatch() = runTest {
+        val first = BenchmarkCase("first", "First", "task", "Reply READY", "READY")
+        val second = BenchmarkCase("second", "Second", "task", "Reply OK", "OK", dependsOn = setOf("first"))
+        val malformed = listOf(
+            listOf(first, first),
+            listOf(second),
+            listOf(second, first),
+            listOf(first.copy(dependsOn = setOf("second")), second)
+        )
+        malformed.forEach { suite ->
+            var dispatches = 0
+            val reason = runBenchmarkSuite(
+                suite,
+                { _, test ->
+                    dispatches++
+                    BenchmarkSample(test.id, test.label, test.category, BenchmarkOutcome.PASSED)
+                },
+                {}
+            )
+            assertTrue(reason.orEmpty().startsWith("FIXTURE_INVALID:"))
+            assertEquals(0, dispatches)
+        }
+        assertNull(benchmarkManifestIssue(listOf(first, second)))
+        assertNull(benchmarkManifestIssue(UnifiedProfileBenchmarkSuite.cases(0)))
+        assertNull(benchmarkManifestIssue(BenchmarkSuiteRegistry.full))
+    }
+
+    @Test fun adapterSettingsAreRetainedPerRoundWithoutClaimingProviderConfirmation() = runTest {
+        val runner = BenchmarkRunner({ _, _ ->
+            object : AgentProviderSession {
+                override fun streamRound(tools: List<AgentToolDefinition>, exchanges: List<AgentToolExchange>) = flow {
+                    emit(ProviderEvent.RequestConfigured(requestedOutputTokens = 2048, effectiveOutputTokens = 1024, advertisedToolCount = tools.size))
+                    emit(ProviderEvent.RequestConfigured(serializedOutputTokens = 512))
+                    emit(ProviderEvent.Usage(inputTokens = 17, outputTokens = 2, cachedPromptTokens = 0))
+                    if (exchanges.isEmpty()) {
+                        emit(ProviderEvent.ToolCall("first", "benchmark_lookup", buildJsonObject { put("key", "parcel") }))
+                    } else {
+                        val result = exchanges.last().results.single().content as ToolResultContent.Text
+                        emit(ProviderEvent.TextDelta(result.text))
+                        emit(ProviderEvent.Usage(effectiveSettingsConfirmed = true, cachedPromptTokens = 7))
+                    }
+                    emit(ProviderEvent.Completed)
+                }
+            }
+        })
+        val result = runner.run(BenchmarkCase("tool", "Tool", "tools", "Look up parcel"), true)
+        assertEquals(BenchmarkOutcome.PASSED, result.outcome)
+        assertEquals(2, result.rounds.size)
+        assertEquals(2, result.rounds[0].requestSettings.size)
+        assertEquals("1024", result.rounds[0].requestSettings.first().fields["effectiveOutputTokens"])
+        assertEquals("512", result.rounds[0].requestSettings.last().fields["serializedOutputTokens"])
+        assertNull(result.rounds[0].settingsConfirmedByProvider)
+        assertEquals(true, result.rounds[1].settingsConfirmedByProvider)
+        assertEquals(listOf(0, 7), result.rounds[1].cacheObservations.map { it.cachedPromptTokens })
     }
 }

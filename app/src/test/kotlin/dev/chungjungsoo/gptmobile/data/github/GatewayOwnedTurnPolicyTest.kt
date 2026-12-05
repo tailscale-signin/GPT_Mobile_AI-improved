@@ -60,4 +60,16 @@ class GatewayOwnedTurnPolicyTest {
         assertFalse(GatewayOwnedTurnPolicy.configured(profile, null, features))
         assertFalse(GatewayOwnedTurnPolicy.configured(profile, context, features.copy(githubProfileOverrides = mapOf(profile.uid to GitHubChatProfileOverride(githubTools = false, engineeringGatewayProfileUid = "engineering")))))
     }
+
+    @Test fun explicitGatewayPolicyHostsReadAndPlanWithoutUpgradingScope() {
+        for (policy in listOf(GatewayExecutionPolicy.GATEWAY_PREFERRED, GatewayExecutionPolicy.GATEWAY_REQUIRED)) {
+            for (request in listOf("Inspect the repository", "Review the branch", "What is the repository status?")) {
+                assertTrue(GatewayOwnedTurnPolicy.startsNewJob(request, policy))
+                assertTrue(GatewayOwnedTurnPolicy.intent(request) in setOf(GatewayOwnedTurnPolicy.Intent.READ, GatewayOwnedTurnPolicy.Intent.PLAN))
+            }
+            assertFalse(GatewayOwnedTurnPolicy.startsNewJob("Thanks", policy))
+            assertFalse(GatewayOwnedTurnPolicy.startsNewJob("Exercise authorized mutations inside the owned disposable fixture", policy))
+        }
+        assertFalse(GatewayOwnedTurnPolicy.startsNewJob("Inspect the repository"))
+    }
 }

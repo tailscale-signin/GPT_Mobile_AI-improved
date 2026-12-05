@@ -1,0 +1,69 @@
+{
+  "whole_sources": [
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/TaskProgressPresentation.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ProviderWaitDeadline.kt",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/TaskProgressPresentationTest.kt"
+  ],
+  "source_sha256": {
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/TaskProgressPresentation.kt": "6977b3cce0b8f90cd06fe93bfc944eb75feae97ae325ebc5989023dc85b51c11",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ProviderWaitDeadline.kt": "69171e8cc39e37569b90b0ebfadc6455731f5928f123389bdb7fb8d09a9cbe87",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/TaskProgressPresentationTest.kt": "ad0d4aed3935193d351c3efe75c971a4f1fdf300e87e33c4ca7e76bfc8aa01eb",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/database/entity/AgentRun.kt": "3caeb1139063222624590b46f90a64a2fb81b5dba733d666b171b3e6bb13b64d"
+  },
+  "compile_exit": 0,
+  "declaration_slices": [
+    {
+      "parent": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/database/entity/AgentRun.kt",
+      "compiled_file": "AgentRunStatus.kt",
+      "scope": "Complete exact status object; unrelated Room entity not compiled."
+    }
+  ],
+  "environment_ports": {
+    "ComposeEnvironmentPort.kt": "Constructs the unused CompositionLocal default slot only. Compose composition, rendering and lifecycle are not qualified."
+  },
+  "scope": "Whole current TaskProgressPresentation, ProviderWaitDeadline and all six TaskProgressPresentationTest methods. No production body changes or test exclusions.",
+  "junit_exit": 0,
+  "classes": [
+    "dev.chungjungsoo.gptmobile.presentation.ui.chat.TaskProgressPresentationTest"
+  ],
+  "worktree_head": "78b7e31fa9432dc619fbebbf15c5c585f931ae02",
+  "compiler_command": [
+    "java",
+    "-Xmx400m",
+    "-cp",
+    "/tmp/gptmobile-d7a45-tools/kotlin-compiler-embeddable-2.4.20.jar:/tmp/gptmobile-d7a45-tools/kotlin-stdlib-2.4.20.jar:/tmp/gptmobile-d7a45-tools/kotlin-script-runtime-2.4.20.jar:/tmp/gptmobile-d7a45-tools/kotlin-reflect-2.4.20.jar:/tmp/gptmobile-d7a45-tools/kotlinx-coroutines-core-jvm-1.11.0.jar:/tmp/gptmobile-d7a45-tools/annotations-26.0.2.jar",
+    "org.jetbrains.kotlin.cli.jvm.K2JVMCompiler",
+    "-no-stdlib",
+    "-no-reflect",
+    "-jvm-target",
+    "17",
+    "-classpath",
+    "/tmp/gptmobile-d7a45-tools/kotlin-stdlib-2.4.20.jar:/tmp/gptmobile-d7a45-tools/annotations-26.0.2.jar:/tmp/gptmobile-d7a45-tools/junit-4.13.2.jar:/tmp/gptmobile-d7a45-tools/hamcrest-core-1.3.jar",
+    "-d",
+    "/tmp/gptmobile-conformance-validation/presentation/tests.jar",
+    "/tmp/gptmobile-conformance-validation/presentation/sources/ComposeEnvironmentPort.kt",
+    "/tmp/gptmobile-conformance-validation/presentation/sources/AgentRunStatus.kt",
+    "/tmp/gptmobile-conformance-validation/presentation/sources/TaskProgressPresentationTest.kt",
+    "/tmp/gptmobile-conformance-validation/presentation/sources/ProviderWaitDeadline.kt",
+    "/tmp/gptmobile-conformance-validation/presentation/sources/TaskProgressPresentation.kt"
+  ],
+  "recipe_sha256": "92f605dff1b1f5efbf283d7c2cbfdb6596a4b8bd80b5bfcb5cb02ea60bdb2f3b",
+  "toolchain_sha256": {
+    "hamcrest-core-1.3.jar": "66fdef91e9739348df7a096aa384a5685f4e875584cce89386a7a47251c4d8e9",
+    "kotlinx-coroutines-core-jvm-1.11.0.jar": "d1d75aa01dffbb4d1c520e67e4c4e7f5f6174718e7cb4632412503f2f0e604fa",
+    "kotlin-stdlib-2.4.20.jar": "2226de463d309d4a5500a481320b3dea515a6981dcae1def531fbc158884e25f",
+    "kotlin-reflect-2.4.20.jar": "b4aac2a4686ffdc110602ce153e4a90ffd7f37fa86fcca9d3b3aa39c08f8c2fc",
+    "kotlin-compiler-embeddable-2.4.20.jar": "cf97161430683fb9af96dc6a7017ffae1fe8737b80d12eee11f2fe3e76f8ded8",
+    "junit-4.13.2.jar": "8e495b634469d64fb8acfa3495a065cbacc8a0fff55ce1e31007be4c16dc57d3",
+    "kotlin-script-runtime-2.4.20.jar": "fc5a19df78be445d84e8352e0d01098a6a8181324aa50c6f7bf850338e81e1b4",
+    "annotations-26.0.2.jar": "2037be378980d3ba9333e97955f3b2cde392aa124d04ca73ce2eee6657199297"
+  },
+  "compiled_source_sha256": {
+    "ComposeEnvironmentPort.kt": "c8be75fad12678a52638dac427e0ce0100120ddf334e85d65c3d8221f197ab97",
+    "AgentRunStatus.kt": "db68c8f2f8329792b3093544e727e138e01c8ab5c7b0ba265a2972079a85148c",
+    "TaskProgressPresentationTest.kt": "ad0d4aed3935193d351c3efe75c971a4f1fdf300e87e33c4ca7e76bfc8aa01eb",
+    "ProviderWaitDeadline.kt": "69171e8cc39e37569b90b0ebfadc6455731f5928f123389bdb7fb8d09a9cbe87",
+    "TaskProgressPresentation.kt": "6977b3cce0b8f90cd06fe93bfc944eb75feae97ae325ebc5989023dc85b51c11"
+  },
+  "source_changed_after_snapshot": []
+}

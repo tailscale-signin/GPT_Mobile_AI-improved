@@ -63,7 +63,7 @@ class InferenceCapabilities:
                                      reasoningControlState='UNVERIFIED')
             raise error
 
-    def _json(self, method, url, *, body=None, params=None, maximum=1024 * 1024, deadline_at=None, on_start=None):
+    def _json(self, method, url, *, body=None, params=None, maximum=1024 * 1024, deadline_at=None, on_start=None, expected_type=dict):
         if self.deadline_at is not None:
             deadline_at = min(deadline_at, self.deadline_at) if deadline_at is not None else self.deadline_at
         get = getattr(self.runtime, 'http_get', requests.get)
@@ -108,8 +108,8 @@ class InferenceCapabilities:
                     raise ExecutionBindingError('EXECUTION_METADATA_DEADLINE', 'The configured backend metadata exceeded its deadline.', 503)
                 raw.extend(chunk)
             value = json.loads(raw)
-            if not isinstance(value, dict):
-                raise ValueError('Expected an object')
+            if not isinstance(value, expected_type):
+                raise ValueError('Unexpected metadata shape')
             return value
         except (ExecutionBindingError, requests.RequestException, TimeoutError, ValueError, TypeError, RecursionError) as error:
             details = getattr(error, 'observation', None) or exception_failure(error, dependency)
@@ -197,6 +197,23 @@ class InferenceCapabilities:
             key = route['runtime_config_revision'], model
             self._generation(key, invalidate=True)
             self._clear_model(key)
+
+    def cache_slot(self, route, model, context_tokens=None):
+        """Optional read-only single-slot continuity proof, never inference."""
+        try:
+            slots = self._json('GET', route['metadata_base'] + '/slots', params={'model': model, 'autoload': 'false'},
+                               maximum=65536, deadline_at=time.monotonic() + .75, expected_type=list)
+            if not isinstance(slots, list) or len(slots) != 1 or not isinstance(slots[0], dict):
+                return None
+            slot = slots[0]
+            task = slot.get('id_task')
+            if (type(slot.get('id')) is not int or slot['id'] != 0 or type(task) is not int or not -1 <= task <= 2 ** 63 - 1
+                    or slot.get('is_processing') is not False
+                    or context_tokens is not None and slot.get('n_ctx') != context_tokens):
+                return None
+            return {'id': 0, 'id_task': task}
+        except (ExecutionBindingError, ValueError, TypeError, KeyError, requests.RequestException, TimeoutError):
+            return None
 
     def selected_model(self, model, *, force=False):
         """Read-only public handshake. Never expose backend addresses, templates or another model."""
@@ -490,6 +507,7 @@ class InferenceCapabilities:
             raise ExecutionBindingError('EXECUTION_CONTEXT_UNAVAILABLE', 'The selected model context capacity is unknown. Configure or expose its actual allocation before inference.')
         output = positive(props.get('max_output_tokens')) or positive(selected.get('max_output_tokens'))
         observed = {'schema_version': 1, 'provider_kind': route['provider_kind'], 'backend_endpoint_identity': route['endpoint_identity'],
+                    'runtime_config_revision': route['runtime_config_revision'],
                     'requested_model_id': model, 'reported_model_id': loaded_model, 'model_revision': revision,
                     'context_tokens': context, 'max_output_tokens': min(output or context, context),
                     'output_limit_source': 'provider_reported' if output else 'context_capacity',
@@ -501,6 +519,7 @@ class InferenceCapabilities:
                     'supported': ['SELECTED_ONLY', 'MODEL_IDENTITY', 'CONTEXT_BUDGET', 'JSON_OBJECT'],
                     'model_aliases': selected.get('aliases', []), 'observed_at_ms': int(time.time() * 1000),
                     'evidence_origin': 'GATEWAY_OBSERVED_PROVIDER_METADATA', 'hardware': {},
+                    'total_slots': positive(props.get('total_slots'), 8) if route['provider_kind'] == 'LLAMA' else None,
                     'limits_verified': True}
         for name in ('model_file_digest', 'offloaded_layers', 'accelerator', 'memory'):
             value = props.get(name)

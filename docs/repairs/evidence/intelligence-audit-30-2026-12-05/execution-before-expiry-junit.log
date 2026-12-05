@@ -1,0 +1,14 @@
+JUnit version 4.13.2
+....E..............................................................................................
+Time: 1.085
+There was 1 failure:
+1) unavailableResizedChildRestoresItsExactPinnedSourceBeforeAnotherCapacityAcrossRestarts(dev.chungjungsoo.gptmobile.data.agent.GitHubSavedPageResizeTest)
+java.lang.AssertionError: expected:<173330a2-beac-4431-b9cd-a67df451652a:8388608:4096> but was:<null>
+	at org.junit.Assert.fail(Assert.java:89)
+	at org.junit.Assert.failNotEquals(Assert.java:835)
+	at org.junit.Assert.assertEquals(Assert.java:120)
+	at org.junit.Assert.assertEquals(Assert.java:146)
+	at dev.chungjungsoo.gptmobile.data.agent.GitHubSavedPageResizeTest.unavailableResizedChildRestoresItsExactPinnedSourceBeforeAnotherCapacityAcrossRestarts(GitHubSavedPageResizeTest.kt:209)
+
+FAILURES!!!
+Tests run: 98,  Failures: 1

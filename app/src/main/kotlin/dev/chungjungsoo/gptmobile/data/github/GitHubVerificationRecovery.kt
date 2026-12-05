@@ -11,7 +11,7 @@ internal object GitHubVerificationRecovery {
     private val policyFields = setOf(
         "budget", "spend", "profile", "plugins", "tools", "remoteMcp", "location", "assist", "assistPolicy", "delegation",
         "conversationDelegation", "conversationResearch", "conversationGateway", "researchEnabled", "researchReviewer", "reasoning",
-        "githubProfileSelection", "githubProfileOverride", "engineering", "llamaReasoning"
+        "githubProfileSelection", "githubProfileOverride", "githubProfileOverride.intelligenceLevel", "githubProfileOverride.contextVariant", "engineering", "llamaReasoning"
     ) + setOf(
         "removed", "id", "uid", "name", "compatibleType", "enabled", "apiUrl", "token", "secretRef", "model", "temperature",
         "topP", "topK", "maxTokens", "accelerator", "systemPrompt", "stream", "reasoning", "timeout", "maxToolCalls",

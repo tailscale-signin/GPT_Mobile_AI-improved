@@ -1,0 +1,7 @@
+{
+  "mutation": "Restore the acoustic callback outer stream monitor around observer publication only. All other current production behavior and tests are unchanged.",
+  "original_source_receipt_sha256": "5b1f4b54a99b3e25e4ee321626aafee779c9daaac2b166cb70eb604b148574dc",
+  "mutated_source_sha256": "2ad30ddd0d5d475819ee118e24547da2209eb16a5ad8790ee063e6525d188b7d",
+  "compile_exit": 0,
+  "test_exit": 1
+}

@@ -54,6 +54,7 @@ class LocalModelRepositoryImpl(
     override suspend fun getById(catalogEntryId: String): LocalModel? = localModelDao.getById(catalogEntryId)
 
     override suspend fun resolveDownloadedPath(catalogEntryId: String): String? = withContext(ioDispatcher) {
+        awaitModelPreparation()
         val model = localModelDao.getById(catalogEntryId) ?: return@withContext null
         if (model.status != LocalModelStatus.READY) return@withContext null
         val file = storedFile(LocalModelDownloadPaths.relativeFilePath(model.catalogEntryId, model.commitHash, model.fileName))
@@ -69,6 +70,7 @@ class LocalModelRepositoryImpl(
     }
 
     override suspend fun startDownload(entry: CatalogEntry) {
+        awaitModelPreparation()
         withContext(ioDispatcher) {
             LocalModelTransferGuard.mutex(entry.id).withLock {
                 val existing = localModelDao.getById(entry.id)
@@ -135,6 +137,7 @@ class LocalModelRepositoryImpl(
     }
 
     override suspend fun cancelDownload(catalogEntryId: String) {
+        awaitModelPreparation()
         withContext(ioDispatcher) {
             workManager.cancelUniqueWork(LocalModelDownloadPaths.uniqueWorkName(catalogEntryId))
             LocalModelTransferGuard.mutex(catalogEntryId).withLock {
@@ -158,6 +161,7 @@ class LocalModelRepositoryImpl(
     }
 
     override suspend fun deleteModel(catalogEntryId: String) {
+        awaitModelPreparation()
         withContext(ioDispatcher) {
             LocalModelDownloadPaths.requireValidPathSegments(catalogEntryId)
             workManager.cancelUniqueWork(LocalModelDownloadPaths.uniqueWorkName(catalogEntryId))
@@ -184,6 +188,7 @@ class LocalModelRepositoryImpl(
     override suspend fun importPersisted(inputStream: InputStream, fileName: String, jobId: String, checkCurrent: () -> Unit, progress: (Long) -> Unit): LocalModelImportResult = performImport(inputStream, fileName, checkCurrent, progress, jobId)
 
     private suspend fun performImport(inputStream: InputStream, fileName: String, checkCurrent: () -> Unit, progress: (Long) -> Unit, stagingId: String?): LocalModelImportResult = withContext(ioDispatcher) {
+        awaitModelPreparation()
         val root = storageRoot()
         val result = if (fileName.endsWith(".localmodel", true) || fileName.endsWith(".zip", true)) {
             dev.chungjungsoo.gptmobile.data.localmodel.ModelBundleInstaller.install(inputStream, root, checkCurrent = checkCurrent, stagingId = stagingId, onProgress = progress)
@@ -204,6 +209,7 @@ class LocalModelRepositoryImpl(
     }
 
     override suspend fun linkSource(source: android.net.Uri, folder: Boolean, checkCurrent: () -> Unit, progress: (Long) -> Unit): LocalModelImportResult = withContext(ioDispatcher) {
+        awaitModelPreparation()
         val result = dev.chungjungsoo.gptmobile.data.localmodel.LocalModelReferenceInstaller.install(context, source, folder, storageRoot(), checkCurrent, progress)
         registerInstallation(result, (result as? LocalModelImportResult.Success)?.record?.fileName.orEmpty(), checkCurrent)
         result
@@ -329,6 +335,8 @@ class LocalModelRepositoryImpl(
     } else {
         context.getExternalFilesDir(null)
     }
+
+    private suspend fun awaitModelPreparation() = dev.chungjungsoo.gptmobile.presentation.FeaturePreparation.await(dev.chungjungsoo.gptmobile.presentation.StartupFeature.LOCAL_MODELS)
 
     private fun storageRoot(): File = externalStorageRoot() ?: context.filesDir
 

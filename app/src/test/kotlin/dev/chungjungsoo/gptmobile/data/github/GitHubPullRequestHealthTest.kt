@@ -97,6 +97,20 @@ class GitHubPullRequestHealthTest {
         assertEquals(null, gitHubPullRequestHealth(JsonObject(emptyMap()), head).requiredChecks)
     }
 
+    @Test fun onlyExplicitNullCanRepresentNoReviewRequirement() {
+        val source = response().toString()
+        fun withDecision(json: String) = Json.parseToJsonElement(source.replace("\"reviewDecision\":\"APPROVED\"", "\"reviewDecision\":$json")).jsonObject
+        val none = gitHubPullRequestHealth(withDecision("null"), head)
+        assertEquals("NOT_REQUIRED", none.review)
+        assertTrue(none.eligible)
+        for (invalid in listOf("{}", "[]", "false", "17", "\"NOT_REQUIRED\"")) {
+            val health = gitHubPullRequestHealth(withDecision(invalid), head)
+            assertEquals("UNKNOWN", health.review)
+            assertFalse(health.eligible)
+        }
+        assertFalse(gitHubPullRequestHealth(JsonObject(response() + ("errors" to JsonObject(emptyMap()))), head).eligible)
+    }
+
     @Test fun onlyCompleteCurrentEvidenceCanBecomeEligible() {
         val health = gitHubPullRequestHealth(response(), head)
         assertTrue(health.eligible)

@@ -1,0 +1,23 @@
+{
+  "scope": "Exact whole pullRequestLifecycle method and native negative test with real Ktor transport; positive supplemental test. Inherits pagination transport ports; GraphQL/merge unused throwing ports and request wrapper exclude execution journal. No full Android test qualification.",
+  "compiled_sha256": {
+    "GitHubReadRetry.kt": "2fa51f03989cd843faf895239d4df5cd57014871551c039d78e968eb65adeb6a",
+    "GitHubApiContract.kt": "0e4b0fc3b6dad586e91aa978a8f50c973084c0235e7684eac2870505632ccf59",
+    "GitHubResponseCache.kt": "a295907dffc9cc2a58b4a91d9f7949c5bf256b068ba9a67c9640a0c4db724b9a",
+    "DiagnosticPort.kt": "ed54aa3bb807f0e52a3914e8694d7637c04fc66f364fd86a628c5175f5469e44",
+    "SelectedWorkspacePaginationTest.kt": "89336a772aa0bc806194e4c336e3c074c074d120221b1890d8158f73ad6277a9",
+    "GitHubBoundedResponse.kt": "d3a36eba335d163f0eab6ef5a1f7ed0d6c5059023a723176620a47010dafdd0c",
+    "GitHubRestPagination.kt": "2764737705c0e37ccc15780ff115f93482418c2364e0c9cea1bc0abc2699e41c",
+    "NetworkPorts.kt": "1f293a2088d8ce45a07d01d34368c0c33617de27ed5df0b53c700b03e85ae63d",
+    "PullRequestHealthPort.kt": "e4c9a93f970287a8e7e6cdd254fe3038e84fa6e20287a3b1a72fad72c9ad41bd",
+    "SelectedWorkspaceTransport.kt": "2d60b927a293efdbb8ad333b8382f4ec1ce37c265fb596e5676daba55ed6b0c2",
+    "GitHubRequestCircuit.kt": "813e77d40c146095237b613076c42b797cba26baae8c08131770a9c190a5cc42",
+    "AccountingAndPolicyPorts.kt": "8963b522603e4825b1d4ece7f02ce42b55a1ee09984aa9480456dd299755f996",
+    "GitHubApiOrigins.kt": "09760bcd5b6949fd3623ec7b98a96ba58b82628ae8c75f87e7c1c1aa359565fe",
+    "GitHubReadFreshness.kt": "b9e917fa174d4feea4418a82ee1e6c5b0a990514201820e2d859c4ec67e27aa6",
+    "GitHubRequestScheduler.kt": "10936ee510c8d1a246ca65f70badf325716b701ff35c9f57199e56464163337b",
+    "PullRequestLeaseTest.kt": "b98d73df8dcae46616471726793c255e9c6deed1f22abecd1a2333c38f35200a"
+  },
+  "source_sha256": "062ed4db65addde96916b84ed340054ca9fc535092258fae16b3fce0f0ce9b0b",
+  "exit": 0
+}

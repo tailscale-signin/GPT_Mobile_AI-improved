@@ -1,0 +1,41 @@
+{
+  "schema": "github-pagination-root-fixtures.v1",
+  "intake_commit": "cc491a3b43ff1ff4d8bcec2cbd75b1d2bacf546f",
+  "integrated_opt_out_commit": "6d82a56546feb89d78b7f737a2e9d05094e151d7",
+  "finding": "Three fixture inputs/expectations still described the old sampling default after the current v3 full-traversal policy.",
+  "changes": [
+    "The complete preset class requires the v3 full preset within the existing 256-call/60-minute budget and separately verifies retained v2 sample compatibility.",
+    "The diagnostic matrix explicitly covers review, smoke, default full, retained v2 and explicit full pagination without changing evidence, persistence or privacy assertions.",
+    "The optional-inventory acceptance fixture explicitly requests sampled pagination; its positive full-inventory and budget/authority assertions remain intact."
+  ],
+  "baseline": {
+    "tests": 76,
+    "failures": 3,
+    "scope": "71 pre-existing request/extraction cases, all three preset tests, and two source-input-derived scope-only probes."
+  },
+  "fixed": {
+    "tests": 76,
+    "failures": 0,
+    "repository_tests": 74,
+    "scope_only_harness_probes": 2,
+    "source_files_verified": 52
+  },
+  "scope_limit": "The full diagnostic persistence and IntegrationAcceptance test classes are not executed by the two scope-only probes. Whole Android/VerifiedSession, full Checklist orchestration, provider-network and physical-device qualification remain separate required gates. Existing 71 scoped request/extraction cases retain their declared host boundaries.",
+  "separate_compile_repair": {
+    "revision": "cc491a3b43ff1ff4d8bcec2cbd75b1d2bacf546f",
+    "run_id": 46195955092,
+    "job_id": 141137144962,
+    "step": "Compile isolated preview unit tests",
+    "errors": [
+      "GitHubVerifiedSessionTest.kt:2206:51 Unresolved reference 'jsonPrimitive'",
+      "GitHubVerifiedSessionTest.kt:2207:66 Unresolved reference 'jsonPrimitive'"
+    ],
+    "repair": "Add the missing kotlinx.serialization.json.jsonPrimitive import. Assertions and production behavior are unchanged; full Android test compilation remains mandatory."
+  },
+  "evidence": {
+    "baseline-host-receipt.json": "c65be69249f34ac68fe4b100813f5d82f050a7fd51372fdc9236825e211e8f34",
+    "baseline-junit.log": "7f881fd8202f24d4aac0b403d04a8362212c5ef4849de446a28daa65bf8bc504",
+    "fixed-host-receipt.json": "25b6c7ee615e53cad8237c1cfdfb778a0e4984ff6b9209864be135f04dd8a19f",
+    "fixed-junit.log": "876ea612bfb7bb5c3a112922b17df5aaa323fd5d7bc0dc4207f754f3b98235ed"
+  }
+}

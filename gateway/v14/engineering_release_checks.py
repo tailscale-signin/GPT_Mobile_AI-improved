@@ -3,6 +3,7 @@ from datetime import datetime
 import hashlib
 import json
 import re
+import zipfile
 from urllib.parse import urlsplit
 
 import requests
@@ -130,4 +131,10 @@ def verify(backend, job, runs):
                 return dict(result, status=check['status'], reason='MERGE_' + kind.upper() + '_CHECK_FAILED')
         if requested[kind + '_checks']:
             result[kind + '_verification'] = 'PASSED'
+    from v14.engineering_acceptance import artifact_receipts
+    try:
+        result['requirement_evidence'] = artifact_receipts(backend, job, policy, payloads, runs)
+    except (KeyError, TypeError, ValueError, OSError, zipfile.BadZipFile):
+        return dict(result, status='BLOCKED', reason='TYPED_ACCEPTANCE_PRODUCER_EVIDENCE_INVALID')
+    result['device_tested'] = any(row['source'] == 'MANAGED_DEVICE_TRACE' for row in result['requirement_evidence'])
     return result

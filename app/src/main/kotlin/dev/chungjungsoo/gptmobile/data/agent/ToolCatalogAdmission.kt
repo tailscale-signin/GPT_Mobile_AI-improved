@@ -26,6 +26,17 @@ internal class GitHubToolContextBudgetException(
 ) {
     val admissionCapacityTokens: Int? get() = budget?.capacity
 
+    /** Reclaim only optional replay; never spend the protected answer or wire-safety reserve. */
+    fun replayReplanTarget(replayTokens: Long, admittedReplayLimit: Int): Int? {
+        val measured = budget ?: return null
+        if (requiredSchemaTokens <= availableSchemaTokens || measured.available != availableSchemaTokens) return null
+        val availableReplay = minOf(replayTokens, admittedReplayLimit.toLong())
+        val shortfall = requiredSchemaTokens - availableSchemaTokens + measured.baseOverrun
+        // Leave a small bounded margin for remeasured serialization.
+        val target = availableReplay - shortfall - 32
+        return target.takeIf { it >= dev.chungjungsoo.gptmobile.data.context.ReplayAllowance.MINIMUM_TOOL_REPLAY && it < replayTokens }?.toInt()
+    }
+
     fun admissionMessage(generationDispatched: Boolean) = githubSchemaBudgetMessage(requiredSchemaTokens, availableSchemaTokens, budget, admissionEvidence, generationDispatched)
 
     fun withAdmissionEvidence(evidence: JsonObject): GitHubToolContextBudgetException =
@@ -150,14 +161,28 @@ internal fun githubSchemaPhaseComplete(name: String, result: AgentToolResult, ar
 }
 
 /** Recheck warm as well as cold discoveries against the current request's remaining room. */
-internal fun fitProviderToolSchemas(definitions: List<AgentToolDefinition>, limits: AgentRunLimits, initialSchemaTokens: Long, replayTokens: Long, maxSchemaTokens: Int? = null, discoveryPaused: Boolean = false, completedOperations: List<String> = emptyList(), focusedOperation: String? = null, owedOperation: String? = null): List<AgentToolDefinition> {
+internal fun fitProviderToolSchemas(definitions: List<AgentToolDefinition>, limits: AgentRunLimits, initialSchemaTokens: Long, replayTokens: Long, maxSchemaTokens: Int? = null, discoveryPaused: Boolean = false, completedOperations: List<String> = emptyList(), focusedOperation: String? = null, owedOperation: String? = null): List<AgentToolDefinition> = try {
+    fitProviderToolSchemasOnce(definitions, limits, initialSchemaTokens, replayTokens, maxSchemaTokens, discoveryPaused, completedOperations, focusedOperation, owedOperation)
+} catch (capacity: GitHubToolContextBudgetException) {
+    // This gate runs before final wire preparation. Give it the same single
+    // annotation-only replan without changing validation or any reserve.
+    val compacted = definitions.map { tool ->
+        // A bound recovery wire must remain exact to preserve its underlying contract.
+        if (tool.modelVisible && tool.schemaProjection == null) tool.copy(inputSchema = dev.chungjungsoo.gptmobile.data.context.ToolSchemaDocumentation.compact(tool.inputSchema)) else tool
+    }
+    if (compacted == definitions) throw capacity
+    fitProviderToolSchemasOnce(compacted, limits, initialSchemaTokens, replayTokens, maxSchemaTokens, discoveryPaused, completedOperations, focusedOperation, owedOperation)
+}
+
+private fun fitProviderToolSchemasOnce(definitions: List<AgentToolDefinition>, limits: AgentRunLimits, initialSchemaTokens: Long, replayTokens: Long, maxSchemaTokens: Int?, discoveryPaused: Boolean, completedOperations: List<String>, focusedOperation: String?, owedOperation: String?): List<AgentToolDefinition> {
     val visible = definitions.filter { it.modelVisible }
     if (limits.contextTokens == Int.MAX_VALUE && maxSchemaTokens == null) return visible
     val base = (limits.initialContextTokens.toLong() - initialSchemaTokens).coerceAtLeast(0)
     val budget = GitHubSchemaBudget(limits.contextTokens, base + replayTokens, limits.finalResponseReserveTokens, minOf(256, limits.contextTokens / 16), wireSafety = true)
     var remaining = minOf(budget.available, maxSchemaTokens?.toLong() ?: Long.MAX_VALUE)
-    // The native status plan needs every admitted status/health read even when
-    // replay grows. Other engineering operations remain staged on demand.
+    // Status/health reads and the exact action selected by discovery or the
+    // accepted requirement stay ahead of optional schemas as replay grows.
+    // Failing this measured requirement is distinct from lacking authorization.
     val lookup = limits.githubTaskRequest?.let(GitHubLookupRoute::from)
     val scopedOperations = lookup?.let { setOf(it.operation) } ?: limits.githubTaskRequest?.takeIf {
         dev.chungjungsoo.gptmobile.data.github.GitHubStatusRequest.matches(it) &&
@@ -171,7 +196,7 @@ internal fun fitProviderToolSchemas(definitions: List<AgentToolDefinition>, limi
     val required = visible.filter { tool ->
         val operation = dev.chungjungsoo.gptmobile.data.agent.tool.GitHubOperationTool.operationName(tool.name)
         val requiredForGitHub = (limits.githubMode || limits.githubTask) &&
-            (tool.name == "read_recovery_context" || tool.name == owedOperation || operation in scopedOperations || lookup?.matchesTool(tool) == true)
+            (tool.name == "read_recovery_context" || tool.name == owedOperation || tool.name == focusedOperation || operation in scopedOperations || lookup?.matchesTool(tool) == true)
         val requested = tool.name in explicitlyRequired || operation in explicitlyRequired
         val requiredForRetry = maxSchemaTokens != null && (requested || AgentToolCapability.USER_DECISION in tool.capabilities)
         requiredForGitHub || requiredForRetry
@@ -193,8 +218,8 @@ internal fun fitProviderToolSchemas(definitions: List<AgentToolDefinition>, limi
         if (nativeOnly && optional.size > 1 && optional.sumOf { providerSchemaTokens(it, limits.githubMode) } > remaining) {
             // Keep the planner's order for unvisited contracts. After all have run,
             // prioritize the least recently completed one for follow-up evidence.
-            val next = optional.firstOrNull { it.name == focusedOperation } ?: optional.minBy { completedOperations.indexOf(it.name) }
-            val nextCost = providerSchemaTokens(next, limits.githubMode)
+            val next = required.firstOrNull { it.name == focusedOperation } ?: optional.minBy { completedOperations.indexOf(it.name) }
+            val nextCost = if (next.name in requiredNames) 0L else providerSchemaTokens(next, limits.githubMode)
             if (nextCost > remaining) {
                 throw GitHubToolContextBudgetException(nextCost + requiredSchemaTokens, budget.available, budget).withRequiredSchemas(required + next, limits.githubMode)
             }
@@ -238,7 +263,8 @@ internal fun fitProviderToolSchemas(definitions: List<AgentToolDefinition>, limi
     }
     ToolCatalogDiagnostics.recordOmissions("provider_round", omitted)
     val lookupAdmitted = lookup != null && required.any(lookup::matchesTool)
-    if ((limits.githubMode || limits.githubTask) && !discoveryFits && nextOperation == null && !lookupAdmitted && visible.any { it.name in omitted && ProgressiveToolCatalog.isGitHubTool(it) }) {
+    val focusedAdmitted = focusedOperation != null && focusedOperation in requiredNames
+    if ((limits.githubMode || limits.githubTask) && !discoveryFits && nextOperation == null && !lookupAdmitted && !focusedAdmitted && visible.any { it.name in omitted && ProgressiveToolCatalog.isGitHubTool(it) }) {
         val needed = visible.filter { ProgressiveToolCatalog.isGitHubTool(it) || it.name in requiredNames }
         throw GitHubToolContextBudgetException(needed.sumOf { providerSchemaTokens(it, limits.githubMode) }, budget.available, budget).withRequiredSchemas(needed, limits.githubMode)
     }
@@ -279,7 +305,7 @@ internal fun planAuthorizedToolContext(
     val lookup = if (effectiveGitHubMode) GitHubLookupRoute.from(task) else null
     val fullGitHubCatalog = effectiveGitHubMode && !scopedGitHubStatus && lookup == null
     // Current user intent wins over repository keywords in memory or workspace instructions.
-    if (!fullGitHubCatalog && CurrentRequestContract.from(task).conversational) return ContextBudgetService.plan(turns, prompt, emptyList(), limits, planningProvenance = planningProvenance)
+    if (!fullGitHubCatalog && CurrentRequestContract.from(task).conversational) return ContextBudgetService.plan(turns, prompt, emptyList(), limits, planningProvenance = planningProvenance, allowOutputReduction = allowOutputReduction)
     val definitions = tools.map { it.tool.definition }
     val recovery = definitions.filter { it.modelVisible && it.name == "read_recovery_context" }
     val required = (
@@ -298,7 +324,7 @@ internal fun planAuthorizedToolContext(
     val plannedOutput = normalized.outputTokens.takeIf { it > 0 } ?: minOf(4096, normalized.contextTokens / 4)
     val initialBudget = GitHubSchemaBudget(normalized.contextTokens, currentCosts.total.toLong(), plannedOutput, minOf(256, normalized.contextTokens / 16), minOf(8192, normalized.contextTokens / 8), currentCosts, wireSafety = true)
     val allRequiredTokens = (required + listOfNotNull(catalog?.definition)).distinctBy { it.name }.sumOf { providerSchemaTokens(it, effectiveGitHubMode) }
-    val staged = required.filter { dev.chungjungsoo.gptmobile.data.agent.tool.GitHubOperationTool.operationName(it.name) != null }
+    var staged = required.filter { dev.chungjungsoo.gptmobile.data.agent.tool.GitHubOperationTool.operationName(it.name) != null }
         .takeIf { effectiveGitHubMode && fullGitHubCatalog && normalized.contextTokens != Int.MAX_VALUE && it.size > 1 && allRequiredTokens > initialBudget.available }.orEmpty()
     catalog?.stageRequiredOperations(staged.map { it.name })
     val immediateRequired = if (staged.isEmpty()) required else required - staged.toSet() + staged.first()
@@ -329,7 +355,7 @@ internal fun planAuthorizedToolContext(
     // survives initial planning. Charge that path before optional schemas rather
     // than silently reducing executable authority to the schemas that happen to fit.
     val requiredDiscovery = catalog?.definition?.takeIf { effectiveGitHubMode || requiredGitHubSchemas.isNotEmpty() }
-    val pinnedSchemas = (immediateGitHubSchemas + immediateRequired + listOfNotNull(requiredDiscovery)).distinctBy { it.name }
+    var pinnedSchemas = (immediateGitHubSchemas + immediateRequired + listOfNotNull(requiredDiscovery)).distinctBy { it.name }
     var effectiveLimits = normalized
     var admittedGitHubBudget: GitHubSchemaBudget? = null
     if ((requiredGitHubSchemas.isNotEmpty() || requiredDiscovery != null) && normalized.contextTokens != Int.MAX_VALUE) {
@@ -339,12 +365,49 @@ internal fun planAuthorizedToolContext(
         val fitted = try {
             requestedBudget.fitInitialSchemas(requiredTokens, allowOutputReduction)
         } catch (failure: GitHubToolContextBudgetException) {
-            throw failure.withRequiredSchemas(pinnedSchemas, true)
+            val compact = pinnedSchemas.map(GitHubActionSchema::compactRead)
+            val compactTokens = compact.sumOf { providerSchemaTokens(it, githubMode = true) }
+            if (catalog == null) throw failure.withRequiredSchemas(pinnedSchemas, true)
+            val budget = try {
+                if (compactTokens >= requiredTokens) throw failure
+                requestedBudget.fitInitialSchemas(compactTokens, allowOutputReduction).also { pinnedSchemas = compact }
+            } catch (stillTooLarge: GitHubToolContextBudgetException) {
+                // Status is read-only and can acquire its authorized schemas in
+                // phases. Do not drop a required operation from the inventory
+                // merely because the combined wire declarations exceed this round.
+                if (!scopedGitHubStatus || requiredDiscovery == null) {
+                    throw stillTooLarge.withRequiredSchemas(compact, true)
+                }
+                val order = listOf("github_context", "github_pr", "github_ci")
+                val phases = compact.filter {
+                    dev.chungjungsoo.gptmobile.data.agent.tool.GitHubOperationTool.operationName(it.name) in order
+                }.sortedBy { order.indexOf(dev.chungjungsoo.gptmobile.data.agent.tool.GitHubOperationTool.operationName(it.name)) }
+                if (phases.size < 2 ||
+                    phases.map { it.name.substringAfter("__", "") }.distinct().size != 1 ||
+                    dev.chungjungsoo.gptmobile.data.agent.tool.GitHubOperationTool.operationName(phases.first().name) != "github_context"
+                ) {
+                    throw stillTooLarge.withRequiredSchemas(compact, true)
+                }
+                val firstPhase = compact.filter { it !in phases || it == phases.first() }
+                val firstCost = firstPhase.sumOf { providerSchemaTokens(it, githubMode = true) }
+                val measured = try {
+                    requestedBudget.fitInitialSchemas(firstCost, allowOutputReduction)
+                } catch (firstTooLarge: GitHubToolContextBudgetException) {
+                    throw firstTooLarge.withRequiredSchemas(firstPhase, true)
+                }
+                staged = phases
+                catalog.stageRequiredOperations(phases.map { it.name })
+                pinnedSchemas = firstPhase
+                measured
+            }
+            catalog.useConciseReadSchemas()
+            budget
         }
         admittedGitHubBudget = fitted
         if (fitted.output < output) effectiveLimits = normalized.copy(outputTokens = fitted.output)
     }
-    val prioritized = (pinnedSchemas + advertised.filter { it.name == ProgressiveToolCatalog.NAME } + advertised).distinctBy { it.name }
+    val deferredNames = if (scopedGitHubStatus) staged.drop(1).mapTo(hashSetOf()) { it.name } else emptySet()
+    val prioritized = (pinnedSchemas + advertised.filter { it.name == ProgressiveToolCatalog.NAME } + advertised.filter { it.name !in deferredNames }).distinctBy { it.name }
     val plan = ContextBudgetService.plan(
         turns,
         prompt,
@@ -353,7 +416,9 @@ internal fun planAuthorizedToolContext(
         admittedGitHubBudget?.toolResults,
         if (effectiveLimits.contextTokens == limits.contextTokens) planningProvenance else CapacityProvenance.UNKNOWN,
         reserveEstimatedSafety = prioritized.isNotEmpty(),
-        continuityRequiredSchemas = pinnedSchemas.mapTo(hashSetOf()) { it.name }.takeIf { effectiveGitHubMode }
+        continuityRequiredSchemas = pinnedSchemas.mapTo(hashSetOf()) { it.name }.takeIf { effectiveGitHubMode },
+        allowOutputReduction = allowOutputReduction,
+        requiredSchemaNames = pinnedSchemas.mapTo(hashSetOf()) { it.name }
     )
     val omittedRequired = pinnedSchemas.filterNot { wanted -> plan.tools.any { it.name == wanted.name } }
     if (omittedRequired.isNotEmpty()) {
@@ -383,23 +448,49 @@ internal fun reconcileDiscoveryExchange(exchanges: MutableList<AgentToolExchange
 internal fun reconcileDiscoveryResults(calls: List<ProviderEvent.ToolCall>, results: List<AgentToolResult>, definitions: List<AgentToolDefinition>): List<AgentToolResult> {
     val discoveryIds = calls.filter { it.name == ProgressiveToolCatalog.NAME }.mapTo(HashSet()) { it.callId }
     if (discoveryIds.isEmpty()) return results
-    val names = definitions.mapTo(HashSet()) { it.name }
+    val admitted = definitions.filter { it.modelVisible }.associateBy { it.name }
     return results.map { result ->
         val payload = (result.content as? ToolResultContent.Json)?.value as? JsonObject
         val available = payload?.get("available_next_round") as? JsonArray
         if (result.callId !in discoveryIds || payload == null || available == null) return@map result
-        val excluded = available.filter { ((it as? JsonObject)?.get("name") as? JsonPrimitive)?.content !in names }
-        val corrected = if (excluded.isEmpty()) {
-            payload
-        } else {
-            payload + mapOf(
-                "available_next_round" to JsonArray(available - excluded.toSet()),
-                "context_budget_excluded" to JsonArray(excluded.mapNotNull { (it as? JsonObject)?.get("name") }),
-                "next_step" to JsonPrimitive("Some discovered schemas could not fit the remaining request context. Use only the attached schemas; do not claim those excluded tools are callable.")
-            )
+        val selections = payload["selected_actions"] as? JsonObject
+        fun name(entry: kotlinx.serialization.json.JsonElement) = ((entry as? JsonObject)?.get("name") as? JsonPrimitive)?.contentOrNull
+        fun admitsAction(tool: AgentToolDefinition, action: String): Boolean {
+            val selector = (tool.inputSchema["properties"] as? JsonObject)?.get("action") as? JsonObject
+            return (selector?.get("enum") as? JsonArray)?.contains(JsonPrimitive(action)) == true
         }
-        val coverage = payload["coverage"] as? JsonObject
-        val reconciled = if (coverage == null) corrected else corrected + ("coverage" to JsonObject(coverage + ("schemas_admitted_next_round" to JsonPrimitive(available.size - excluded.size))))
-        result.copy(content = ToolResultContent.Json(JsonObject(reconciled)))
+        val budgetExcluded = available.filter { name(it)?.let(admitted::containsKey) != true }
+        val actionExcluded = available.filter { entry ->
+            val tool = name(entry)?.let(admitted::get) ?: return@filter false
+            val action = (selections?.get(tool.name) as? JsonPrimitive)?.contentOrNull ?: return@filter false
+            !admitsAction(tool, action)
+        }
+        val actual = available - (budgetExcluded + actionExcluded).toSet()
+        val actualNames = actual.mapNotNull(::name).toSet()
+        val corrected = buildJsonObject {
+            payload.forEach { (key, value) -> put(key, value) }
+            put("available_next_round", JsonArray(actual))
+            if (selections != null) put("selected_actions", JsonObject(selections.filterKeys { it in actualNames }))
+            val newlyAdvertised = payload["newly_advertised"] as? JsonArray
+            if (newlyAdvertised != null) put("newly_advertised", JsonArray(newlyAdvertised.filter { (it as? JsonPrimitive)?.contentOrNull in actualNames }))
+            if (budgetExcluded.isNotEmpty()) {
+                val earlier = (payload["context_budget_excluded"] as? JsonArray).orEmpty()
+                put("context_budget_excluded", JsonArray((earlier + budgetExcluded.mapNotNull { name(it)?.let(::JsonPrimitive) }).distinct()))
+            }
+            if (actionExcluded.isNotEmpty()) {
+                val earlier = (payload["action_schema_excluded"] as? JsonObject).orEmpty()
+                val rejectedActions = actionExcluded.mapNotNull { entry ->
+                    val toolName = name(entry) ?: return@mapNotNull null
+                    selections?.get(toolName)?.let { toolName to it }
+                }
+                put("action_schema_excluded", JsonObject(earlier + rejectedActions))
+            }
+            if (budgetExcluded.isNotEmpty() || actionExcluded.isNotEmpty()) {
+                put("next_step", "Some discovered schemas or selected actions were not attached to this request. Use only the attached action contracts; do not claim excluded actions are callable.")
+            }
+            val coverage = payload["coverage"] as? JsonObject
+            if (coverage != null) put("coverage", JsonObject(coverage + ("schemas_admitted_next_round" to JsonPrimitive(actual.size))))
+        }
+        result.copy(content = ToolResultContent.Json(corrected))
     }
 }

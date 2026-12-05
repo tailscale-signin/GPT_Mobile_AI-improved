@@ -1,0 +1,75 @@
+{
+  "schemaVersion": 1,
+  "repository": "tailscale-signin/GPT_Mobile_AI-improved",
+  "pullRequest": 2651,
+  "baseBranch": "main",
+  "baseSha": "6435462ac6f306d63b720205a9f2aafc33de1e4d",
+  "branch": "feature/windows-native-benchmark-kit",
+  "startingHead": "0bf3f1ae96a699fa4804910080417d42ad7a178f",
+  "status": "IMPLEMENTED_AWAITING_INTEGRATED_CI",
+  "intent": "Reject explicit selected-model replacement, sleeping or invalid loaded capacity during serving-token runtime revalidation, prevent a positively refreshed different runtime from becoming an estimate on stale capacity, and recheck authority after unavailable fresh metadata.",
+  "authorization": "Parent assigned the independently reproduced runtime fallback defect under the user's implementation authorization. No external writes; isolated follow-up commit only.",
+  "evidence": "Independent whole-source Ktor/output/admission negative control returned UTF8_ESTIMATE for requested selected after fresh metadata reported different-model; expected failure regression demonstrated the defect.",
+  "validation": [
+    {
+      "name": "current",
+      "result": "PASS",
+      "tests": 29,
+      "manifestSha256": "fcb3cb3772c461d7b3bbb09350bef31196b1fc4d8e492557e2ac4ba820ca1514",
+      "junitSha256": "13ca8b651806d00991b76ec28ceeed6b062fde07ba42102b910c4da7426a8adb",
+      "scope": "Complete prepared-turn, continuation, schema cache, action schema and final admission; exact provider DTOs and replay serialization. Nullable diagnostics/device provenance and unused planning-route DTO ports. Does not compile full AgentRunner, ProgressiveToolCatalog, NetworkClient or Android."
+    },
+    {
+      "name": "http",
+      "result": "PASS",
+      "tests": 7,
+      "manifestSha256": "e3f375604d8ba6e076cc14fded5d4331080f2eb353b86d61914b9ffdeea18e06",
+      "junitSha256": "7c794a1aced231cc425d2a5a8bafde598b4ebb7d59e9147cdd38e0a6c7e83c9d",
+      "scope": "Actual Ktor 3.6.0 MockEngine; whole LlamaCapacityRepository, serving counter, boundedMetadata reader, final admission, output preparation and HTTP tests. Gateway diagnostics/health/retry coordination and Android client factory are explicit ports. Tests exercise only direct private selected llama metadata/token paths, not Gateway or Android HTTP interceptors."
+    },
+    {
+      "name": "independent-negative-control",
+      "result": "REPRODUCED_THEN_FIXED",
+      "tests": 2,
+      "baseline": "Both unchanged tests failed on 0bf3f1ae production paths with stale UTF8_ESTIMATE admission.",
+      "candidate": "Both unchanged tests pass against this candidate using actual Ktor and whole production metadata/counter/output/admission paths.",
+      "candidateManifestSha256": "d3b444ddcf78110b824f863f185490cdb552c71093c5f700be046298a9979b02",
+      "candidateJunitSha256": "2882f2b423cb71f802407f1d29212da0a0782ea2223a259c837d2c2196651040"
+    },
+    {
+      "name": "ktlint-1.3.1",
+      "result": "PASS",
+      "files": 4
+    },
+    {
+      "name": "git-diff-check",
+      "result": "PASS"
+    },
+    {
+      "name": "canonical-fast",
+      "result": "BLOCKED_GENERATED_REFERENCE_STALE",
+      "passed": [
+        "CI policy"
+      ],
+      "message": "Repository reference is stale: run python3 scripts/generate_repository_reference.py",
+      "owner": "Root integrates all scope and regenerates reference."
+    }
+  ],
+  "sourceSha256": {
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/context/LlamaCapacityRepository.kt": "19dc695e01cf14421f365f0feda816b258ad368e770f1581bb2975239d002b1d",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/context/LlamaServingTokenCounter.kt": "e6cfbc0ee40547ecf77a42f1ca5c93db07a8f8f3e9b53b3094d570d92852d0a2",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/context/LlamaServingTokenCounterTest.kt": "200ebe5c9bd228099fa12aabff58852fc34ef3c58976434e42a39612936d3ebf",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/context/LlamaServingTokenHttpTest.kt": "a3bf535c862cb6ce78160adf099f57213ecd95a67d85614c8d4d3b517fab02ea"
+  },
+  "behavior": [
+    "Fresh HTTP200 must retain valid loaded allocation and exact selected model after counting. Replacement through model_alias or model, sleeping runtime, zero/missing allocation, missing model proof or invalid document rejects with REQUEST_IDENTITY_CHANGED.",
+    "A dedicated private exception bypasses the optional metadata catch. Prior positive metadata/count observations are invalidated before rejection.",
+    "A positively refreshed different runtime before counting rejects the stale snapshot rather than returning an optional count miss.",
+    "After unavailable fresh metadata, current authority is rechecked before the existing conservative estimate fallback; HTTP503 is tested separately from contradictory HTTP200."
+  ],
+  "limitations": [
+    "Full Android, complete NetworkClient interception and device qualification remain integrated-head gates. No budget or validation gate is relaxed.",
+    "Actual Ktor host harness retains explicit unrelated Android/Gateway ports documented in its manifest.",
+    "The original prepared-turn checkpoint remains historical evidence for commit 0bf3f1ae96a699fa4804910080417d42ad7a178f; this follow-up receipt binds the changed source."
+  ]
+}

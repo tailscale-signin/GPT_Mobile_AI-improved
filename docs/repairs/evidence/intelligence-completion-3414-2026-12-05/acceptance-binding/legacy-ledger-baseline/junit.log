@@ -1,0 +1,14 @@
+JUnit version 4.13.2
+...........E....................................................................
+Time: 0.756
+There was 1 failure:
+1) generatedSubordinateProofSurvivesLedgerRestorationAndKeepsTheNextValidationStep(dev.chungjungsoo.gptmobile.data.github.GitHubSubordinateAcceptanceTest)
+java.lang.AssertionError: expected:<[{"id":"6cd4cc8e2dc2ab8fc3ced254","parent_criterion_id":"fcb9a5dfade553f29058e87b","text":"Examine correctness bugs","phase":"DIAGNOSIS","evidence_producer":"DEFECT_ANALYSIS","depends_on":[],"condition_scope":"COMPLETE_ORIGINAL_CRITERION","conditional":false,"execution_authority":false,"source":"SUBORDINATE_PROOF_OBLIGATION","acceptance_state":"PASS","pending_dependencies":[],"acceptance":"The checked finding cites observed source content","receipt_ids":["change","source"]},{"id":"b06049bda1b9a2d6f5fc0426","parent_criterion_id":"fcb9a5dfade553f29058e87b","text":"offer solutions","phase":"REPORT","evidence_producer":"EVIDENCE_REPORT","depends_on":["6cd4cc8e2dc2ab8fc3ced254"],"condition_scope":"COMPLETE_ORIGINAL_CRITERION","conditional":false,"execution_authority":false,"source":"SUBORDINATE_PROOF_OBLIGATION","acceptance_state":"PASS","pending_dependencies":[],"acceptance":"The report cites checked observations; every earlier deliverable remains a separate acceptance obligation","receipt_ids":["change","source"]},{"id":"72bd656b1348a20468d52189","parent_criterion_id":"fcb9a5dfade553f29058e87b","text":"update the intelligence system","phase":"CHANGE","evidence_producer":"REVISION_AND_TESTS","depends_on":["b06049bda1b9a2d6f5fc0426"],"condition_scope":"COMPLETE_ORIGINAL_CRITERION","conditional":false,"execution_authority":false,"source":"SUBORDINATE_PROOF_OBLIGATION","acceptance_state":"PASS","pending_dependencies":[],"acceptance":"The exact published change is observed; validation remains a separate subordinate proof","receipt_ids":["change","source"]},{"id":"e00f0a03ba20140c32e89d7b","parent_criterion_id":"fcb9a5dfade553f29058e87b","text":"Validate the requested implementation at its resulting revision","phase":"VALIDATION","evidence_producer":"VALIDATION_JOBS","depends_on":["72bd656b1348a20468d52189"],"condition_scope":"COMPLETE_ORIGINAL_CRITERION","conditional":false,"execution_authority":false,"source":"SUBORDINATE_PROOF_OBLIGATION","acceptance_state":"NOT_TESTED","pending_dependencies":[],"acceptance":"No test jobs are linked to the published implementation revision","receipt_ids":["change","source"]}]> but was:<null>
+	at org.junit.Assert.fail(Assert.java:89)
+	at org.junit.Assert.failNotEquals(Assert.java:835)
+	at org.junit.Assert.assertEquals(Assert.java:120)
+	at org.junit.Assert.assertEquals(Assert.java:146)
+	at dev.chungjungsoo.gptmobile.data.github.GitHubSubordinateAcceptanceTest.generatedSubordinateProofSurvivesLedgerRestorationAndKeepsTheNextValidationStep(GitHubSubordinateAcceptanceTest.kt:131)
+
+FAILURES!!!
+Tests run: 79,  Failures: 1

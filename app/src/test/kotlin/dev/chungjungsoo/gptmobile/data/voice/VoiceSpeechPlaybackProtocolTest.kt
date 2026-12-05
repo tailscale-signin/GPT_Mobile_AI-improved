@@ -13,6 +13,110 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class VoiceSpeechPlaybackProtocolTest {
+    @Test fun unicodeManifestKeepsExactUtf16RangesForAccentsApostrophesHyphensAndNumbers() {
+        val segments = listOf("🙂 Français cafe\u0301 l’été d'água co‑op 12,50.", "Olá — São-Paulo; 1.234,56 2026-11-28!")
+        val manifest = VoiceSpeechCaptionManifest.from(segments)
+        assertEquals(2, manifest.version)
+        assertEquals(
+            setOf(
+                VoiceSpeechCaptionSpan(0, 3, 10), VoiceSpeechCaptionSpan(0, 12, 16), VoiceSpeechCaptionSpan(0, 18, 22),
+                VoiceSpeechCaptionSpan(0, 24, 29), VoiceSpeechCaptionSpan(0, 31, 35), VoiceSpeechCaptionSpan(0, 37, 41),
+                VoiceSpeechCaptionSpan(1, 0, 2), VoiceSpeechCaptionSpan(1, 6, 14), VoiceSpeechCaptionSpan(1, 17, 24), VoiceSpeechCaptionSpan(1, 26, 35)
+            ),
+            manifest.spans
+        )
+        assertEquals(
+            listOf("Français", "cafe\u0301", "l’été", "d'água", "co‑op", "12,50", "Olá", "São-Paulo", "1.234,56", "2026-11-28"),
+            manifest.spans.map { segments[it.segment].substring(it.first, it.last + 1) }
+        )
+        val astral = VoiceSpeechCaptionManifest.from(listOf("𐐀cole Grüße Italië Nederlands español"))
+        assertEquals(VoiceSpeechCaptionSpan(0, 0, 5), astral.spans.first())
+        assertEquals(5, astral.spans.size)
+    }
+
+    @Test fun unicodeManifestSeparatesPunctuationWithoutDroppingNumericSourceUnits() {
+        val text = "7 3.14 2,500.75 2026-11-28 a.b co--op 'été' l‘été"
+        val manifest = VoiceSpeechCaptionManifest.from(listOf(text))
+        assertEquals(
+            listOf(0..0, 2..5, 7..14, 16..25, 27..27, 29..29, 31..32, 35..36, 39..41, 44..48),
+            manifest.spans.map { it.first..it.last }
+        )
+        assertEquals(listOf("7", "3.14", "2,500.75", "2026-11-28", "a", "b", "co", "op", "été", "l‘été"), manifest.spans.map { text.substring(it.first, it.last + 1) })
+        assertEquals(1, VoiceSpeechCaptionManifest.from(listOf("co‐op")).spans.size)
+        assertTrue(runCatching { VoiceSpeechCaptionManifest.from(listOf("… - ’ \u0301")) }.isFailure)
+    }
+
+    @Test fun manifestIdentityBindsVersionSegmentationAndOriginalNormalization() {
+        val nfc = VoiceSpeechCaptionManifest.from(listOf("café"))
+        val nfd = VoiceSpeechCaptionManifest.from(listOf("cafe\u0301"))
+        assertEquals(setOf(VoiceSpeechCaptionSpan(0, 0, 3)), nfc.spans)
+        assertEquals(setOf(VoiceSpeechCaptionSpan(0, 0, 4)), nfd.spans)
+        assertFalse(nfc.hash == nfd.hash)
+        assertFalse(VoiceSpeechCaptionManifest.from(listOf("one", "two")).hash == VoiceSpeechCaptionManifest.from(listOf("one\u0000two")).hash)
+        assertFalse(VoiceSpeechCaptionManifest.from(listOf("one"), 1).hash == VoiceSpeechCaptionManifest.from(listOf("one"), 2).hash)
+        for (unknownVersion in listOf(0, 3)) {
+            assertTrue(runCatching { VoiceSpeechCaptionManifest.from(listOf("one"), unknownVersion) }.isFailure)
+        }
+    }
+
+    @Test fun historicalAsciiManifestRetainsItsExactIdentityAndCannotRegainCurrentQualification() {
+        val legacy = VoiceSpeechCaptionManifest.from(listOf("Français l’été 12,50"), 1)
+        assertEquals(1, legacy.version)
+        assertEquals(setOf(VoiceSpeechCaptionSpan(0, 0, 3), VoiceSpeechCaptionSpan(0, 5, 7), VoiceSpeechCaptionSpan(0, 9, 9), VoiceSpeechCaptionSpan(0, 12, 12)), legacy.spans)
+        assertEquals("84ad557e94555fdc7e588d3294981a72bf47dc0ea8268ca2ef78c056a4ac04ad", legacy.hash)
+        val config = configuration().copy(playbackProtocolVersion = 7)
+        val plan = VoiceSpeechPlaybackProtocol.plans(config).single()
+        assertEquals(7, plan.protocolVersion)
+        assertEquals(VoiceSpeechCaptionManifest.from(plan.segments, 1), plan.manifest)
+        val receipt = observed(plan)
+        assertEquals(7, receipt.protocolVersion)
+        assertEquals(VoiceSpeechPlaybackQuality.UNASSESSED, receipt.quality)
+        assertFalse(receipt.captionManifestValid)
+        val report = VoiceSpeechBenchmarkReport(1, config, VoiceSpeechBenchmarkRunState.COMPLETE, playbackResults = listOf(receipt))
+        val document = speechBenchmarkJson(report, local = true)
+        assertEquals(JsonPrimitive(1), document.getValue("playbackManifest").jsonArray.single().jsonObject["captionManifestVersion"])
+        val restored = requireNotNull(speechBenchmarkReportFromJson(document))
+        assertEquals(report, restored)
+        assertFalse(restored.configuration.currentProtocol)
+        assertNull(restored.recommendation())
+        assertEquals(restored, speechBenchmarkReportFromJson(speechBenchmarkJson(restored, local = true)))
+        val current = speechBenchmarkJson(report.copy(configuration = configuration(), playbackResults = listOf(observed(VoiceSpeechPlaybackProtocol.plans(configuration()).single()))), local = true)
+        assertEquals(JsonPrimitive(2), current.getValue("playbackManifest").jsonArray.single().jsonObject["captionManifestVersion"])
+    }
+
+    @Test fun olderPlaybackRemainsReadableWithoutQualifyingAdaptiveRefill() {
+        val current = configuration()
+        assertEquals(10, current.playbackProtocolVersion)
+        assertTrue(current.currentProtocol)
+        for (previousVersion in listOf(8, 9)) {
+            val historical = current.copy(playbackProtocolVersion = previousVersion)
+            val plan = VoiceSpeechPlaybackProtocol.plans(historical).single()
+            val currentPlan = VoiceSpeechPlaybackProtocol.plans(current).single()
+            assertEquals(previousVersion, plan.protocolVersion)
+            assertEquals(2, plan.manifest.version)
+            assertEquals("The Unicode source manifest does not change with scheduling", currentPlan.manifest, plan.manifest)
+            val receipt = observed(plan)
+            assertEquals(VoiceSpeechPlaybackQuality.UNASSESSED, receipt.quality)
+            assertFalse(receipt.captionManifestValid)
+            val report = VoiceSpeechBenchmarkReport(1, historical, VoiceSpeechBenchmarkRunState.COMPLETE, playbackResults = listOf(receipt))
+            assertEquals(VoiceSpeechBenchmarkOutcome.HISTORICAL, report.outcome)
+            val document = speechBenchmarkJson(report, local = true)
+            assertEquals(JsonPrimitive(2), document.getValue("playbackManifest").jsonArray.single().jsonObject["captionManifestVersion"])
+            val restored = requireNotNull(speechBenchmarkReportFromJson(document))
+            assertEquals(report, restored)
+            assertFalse(restored.configuration.currentProtocol)
+            assertEquals(VoiceSpeechBenchmarkOutcome.HISTORICAL, restored.outcome)
+            assertEquals(VoiceSpeechPlaybackQuality.UNASSESSED, restored.playbackResults.single().quality)
+            assertNull(restored.recommendation())
+            assertEquals(restored, speechBenchmarkReportFromJson(speechBenchmarkJson(restored, local = true)))
+            assertEquals(VoiceSpeechPlaybackQuality.PLAYBACK_VALIDATED, observed(currentPlan).quality)
+            val shared = requireNotNull(speechBenchmarkReportFromJson(speechBenchmarkJson(report)))
+            assertEquals(previousVersion, shared.configuration.playbackProtocolVersion)
+            assertEquals(VoiceSpeechBenchmarkOutcome.HISTORICAL, shared.outcome)
+            assertEquals(VoiceSpeechPlaybackQuality.UNASSESSED, shared.playbackResults.single().quality)
+        }
+    }
+
     @Test fun freshRoundVisitsEachProcessorBeforeRepeatsAndKeepsEachResidentCohortIntact() {
         val config = configuration(full = true).copy(backends = VoiceSpeechBenchmarkConfiguration.LOCAL_BACKENDS, backendOrderSeed = 1, playbackScenarios = VoiceSpeechPlaybackScenario.entries)
         val passes = VoiceSpeechPlaybackProtocol.passes(config)
@@ -64,6 +168,32 @@ class VoiceSpeechPlaybackProtocolTest {
         assertTrue(shared.configuration.deviceKey.isEmpty())
         assertFalse(shared.configuration.currentProtocol)
         assertNull(shared.recommendation())
+    }
+
+    @Test fun compiledPocketCancellationTargetsItsActualInferencePhaseAndExcludesAlignmentPreparation() {
+        val config = configuration(full = true).copy(
+            engine = VoiceSpeechBenchmarkEngine.POCKET_COMPILED,
+            backends = listOf(VoiceSpeechBackend.POCKET_GPU, VoiceSpeechBackend.POCKET_NPU),
+            engineVoiceId = "alba",
+            playbackScenarios = listOf(VoiceSpeechPlaybackScenario.CANCELLATION)
+        )
+        val plans = VoiceSpeechPlaybackProtocol.plans(config)
+        assertEquals(
+            setOf(VoiceSpeechCancellationTarget.PREPARATION, VoiceSpeechCancellationTarget.INFERENCE, VoiceSpeechCancellationTarget.PLAYBACK),
+            plans.mapNotNull { it.cancellationTarget }.toSet()
+        )
+        assertEquals(plans.mapNotNull { it.cancellationTarget }, plans.mapNotNull { it.recoveryAfter })
+        val plan = plans.first { it.cancellationTarget == VoiceSpeechCancellationTarget.INFERENCE }
+        val measurement = VoiceSpeechPlaybackMeasurement(VoiceSpeechBackend.POCKET_GPU, 0, plan)
+        measurement.preparationStarted()
+        measurement.engineReady(false)
+        for (stage in listOf(VoiceSpeechStage.PREPARING, VoiceSpeechStage.VALIDATING)) {
+            assertFalse(measurement.reached(VoiceSpeechCancellationTarget.INFERENCE, VoiceSpeechProgress(stage, 1, 1, 1, 1, false)))
+        }
+        val inference = VoiceSpeechProgress(VoiceSpeechStage.SYNTHESIS, 1, 2, 1, 2, false)
+        assertTrue(measurement.reached(VoiceSpeechCancellationTarget.INFERENCE, inference))
+        assertFalse(measurement.reached(VoiceSpeechCancellationTarget.INFERENCE, inference.copy(active = false)))
+        assertFalse(measurement.reached(VoiceSpeechCancellationTarget.INFERENCE, null))
     }
 
     @Test fun interruptedComparisonKeepsMeasuredProcessorsPartialAndUntouchedProcessorsUnrun() {
@@ -190,6 +320,41 @@ class VoiceSpeechPlaybackProtocolTest {
         assertEquals(VoiceSpeechPlaybackQuality.INCOMPLETE, incomplete.quality)
         assertTrue(observed(plan).captionManifestValid)
         assertEquals(VoiceSpeechPlaybackQuality.PLAYBACK_VALIDATED, observed(plan).quality)
+    }
+
+    @Test fun captionQualificationRequiresObservedRenderingWhileAllowingSkippedDisplayFrames() {
+        val result = observed(VoiceSpeechPlaybackPlan(VoiceSpeechPlaybackScenario.COLD_START, 0, listOf("the voice is ready.")))
+        assertEquals(4, result.renderedManifestWords)
+        for (rendered in listOf(null, 0, -1)) {
+            val unobserved = result.copy(renderedManifestWords = rendered)
+            assertFalse(unobserved.captionManifestValid)
+            assertEquals(VoiceSpeechPlaybackQuality.INCOMPLETE, unobserved.quality)
+        }
+        // Actual playback may cross brief words between display callbacks.
+        val skippedDisplayFrames = result.copy(renderedManifestWords = 1)
+        assertTrue(skippedDisplayFrames.captionManifestValid)
+        assertEquals(VoiceSpeechPlaybackQuality.PLAYBACK_VALIDATED, skippedDisplayFrames.quality)
+    }
+
+    @Test fun restoredReportWithoutRendererObservationCannotQualifyCaptions() {
+        val config = configuration()
+        val report = VoiceSpeechBenchmarkReport(
+            1L,
+            config,
+            state = VoiceSpeechBenchmarkRunState.COMPLETE,
+            playbackResults = listOf(observed(VoiceSpeechPlaybackProtocol.plans(config).first()))
+        )
+        val json = speechBenchmarkJson(report, local = true)
+        val row = json.getValue("playbackResults").jsonArray.single().jsonObject
+        assertEquals(report, speechBenchmarkReportFromJson(json))
+        for (missing in listOf(row - "renderedManifestWords", row + ("renderedManifestWords" to kotlinx.serialization.json.JsonNull))) {
+            val restored = requireNotNull(speechBenchmarkReportFromJson(JsonObject(json + ("playbackResults" to JsonArray(listOf(JsonObject(missing)))))))
+            val playback = restored.playbackResults.single()
+            assertNull(playback.renderedManifestWords)
+            assertFalse(playback.captionManifestValid)
+            assertEquals(VoiceSpeechPlaybackQuality.INCOMPLETE, playback.quality)
+            assertNull(restored.recommendation())
+        }
     }
 
     @Test fun stageBoundariesAndRealChunkEvidenceRemainDistinct() {

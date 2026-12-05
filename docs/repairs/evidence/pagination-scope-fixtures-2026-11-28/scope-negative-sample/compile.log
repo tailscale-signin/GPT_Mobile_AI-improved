@@ -1,0 +1,6 @@
+analysis/pagination-scope-cc/negative-sample/sources/GitHubChecklistBudget.kt:24:78: warning: unnecessary safe call on a non-null receiver of type 'JsonObject'.
+        (budget?.get("used") as? JsonPrimitive)?.intOrNull != null && (budget?.get("limit") as? JsonPrimitive)?.intOrNull != null
+                                                                             ^^
+analysis/pagination-scope-cc/negative-sample/sources/GitHubInventoryObservation.kt:13:64: warning: unnecessary safe call on a non-null receiver of type 'JsonObject'.
+        val revision = GitHubInventoryQuery.commitSha(inventory?.get("commit_sha"))
+                                                               ^^

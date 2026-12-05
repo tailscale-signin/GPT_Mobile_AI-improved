@@ -1,0 +1,12 @@
+{
+  "scope": "Whole production classes and whole JUnit tests, no ports or extracted declarations. No full Android build.",
+  "sources": {
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubRestPagination.kt": "2764737705c0e37ccc15780ff115f93482418c2364e0c9cea1bc0abc2699e41c",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubResponseCache.kt": "a295907dffc9cc2a58b4a91d9f7949c5bf256b068ba9a67c9640a0c4db724b9a",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubHealthPagination.kt": "cba2427d91a7853c7f4728785b769a1595dac95968d505fd4378bb60065db7e1",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubRestPaginationTest.kt": "50081ee31839e3a24ac33d7177a46ef44fb60ea72619ee20a30884877c2be36c",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubResponseCacheTest.kt": "10ddd8e110a437ddec1322e053ae675ff8411f33567eb1b81533a3117d5edf5d",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubHealthPaginationTest.kt": "7fe74b32de7eea435e3a5960a52bc7c8c86350892025d3cad1fe482df48de6f8"
+  },
+  "exit": 0
+}

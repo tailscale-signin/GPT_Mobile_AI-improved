@@ -93,6 +93,8 @@ class McpBackoffException(
 
 internal class McpCatalogueTimeoutException(timeout: Long) : IllegalStateException("MCP catalogue discovery exceeded $timeout ms; saved catalogue and connection settings retained. Retry discovery or check server load.")
 
+internal class McpCatalogInvalidatedException : IllegalStateException("MCP tools changed during discovery. Refresh the affected connection to use its complete current catalogue.")
+
 internal class McpInitializationTimeoutException : IllegalStateException("MCP_INITIALIZATION_TIMEOUT: MCP initialization timed out. Check the server process and protocol endpoint, then retry.")
 
 class McpEndpointConfigurationException(val httpStatus: Int? = null) :
@@ -115,10 +117,11 @@ class McpClientManager internal constructor(
     private val retryJitterMs: () -> Long = { kotlin.random.Random.nextLong(0, 1001) },
     private val catalogueScope: kotlinx.coroutines.CoroutineScope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.IO),
     private val catalogueTimeoutMs: Long = 30_000L,
-    private val savedCatalogues: McpCatalogStore? = null
+    private val savedCatalogues: McpCatalogStore? = null,
+    private val profileRegistry: ProfileToolRegistry? = null
 ) {
     @Inject
-    constructor(networkClient: NetworkClient, mediaStore: McpMediaStore, interactions: McpInteractions, tasks: dev.chungjungsoo.gptmobile.data.workspace.RemoteTaskStore, trust: dev.chungjungsoo.gptmobile.data.permissions.ToolTrustStore, statistics: dev.chungjungsoo.gptmobile.data.telemetry.tool.ToolStatisticsRepository, @dev.chungjungsoo.gptmobile.di.ReadinessScope scope: kotlinx.coroutines.CoroutineScope, savedCatalogues: McpCatalogStore) : this(networkClient(), mediaStore, interactions, modern = ModernMcpTransport(networkClient(), interactions, tasks), trust = trust, statistics = statistics, catalogueScope = scope, savedCatalogues = savedCatalogues)
+    constructor(networkClient: NetworkClient, mediaStore: McpMediaStore, interactions: McpInteractions, tasks: dev.chungjungsoo.gptmobile.data.workspace.RemoteTaskStore, trust: dev.chungjungsoo.gptmobile.data.permissions.ToolTrustStore, statistics: dev.chungjungsoo.gptmobile.data.telemetry.tool.ToolStatisticsRepository, @dev.chungjungsoo.gptmobile.di.ReadinessScope scope: kotlinx.coroutines.CoroutineScope, savedCatalogues: McpCatalogStore, profileRegistry: ProfileToolRegistry) : this(networkClient(), mediaStore, interactions, modern = ModernMcpTransport(networkClient(), interactions, tasks), trust = trust, statistics = statistics, catalogueScope = scope, savedCatalogues = savedCatalogues, profileRegistry = profileRegistry)
 
     private val mutex = Mutex()
     private val healthOrder = McpHealthObservationOrder()
@@ -132,6 +135,47 @@ class McpClientManager internal constructor(
     private val inFlight = mutableMapOf<String, InFlight>()
     private val _health = MutableStateFlow<Map<String, McpConnectionHealth>>(emptyMap())
     val health = _health.asStateFlow()
+    private val catalogueMutation = Any()
+    private val catalogueRevisions = ConcurrentHashMap<String, Long>()
+    private val invalidatedSavedCatalogues = ConcurrentHashMap.newKeySet<String>()
+
+    init {
+        modern?.onToolsChanged = ::toolsChanged
+    }
+
+    private fun catalogueRevision(uid: String) = catalogueRevisions[uid] ?: 0L
+
+    private fun requireCatalogueRevision(uid: String, revision: Long) {
+        if (catalogueRevision(uid) != revision) throw McpCatalogInvalidatedException()
+    }
+
+    /** Only a live, matching transport can expire this connection's retained metadata. */
+    internal suspend fun toolsChanged(config: McpConnectionConfig) {
+        val transportKey = config.validatedKey()
+        val accepted = synchronized(catalogueMutation) {
+            if (transportConfigurationKeys[config.connectionUid] != transportKey) {
+                false
+            } else {
+                catalogueRevisions.compute(config.connectionUid) { _, previous -> (previous ?: 0L) + 1 }
+                invalidatedSavedCatalogues += config.connectionUid
+                val key = transportKey + ":" + dev.chungjungsoo.gptmobile.data.readiness.ReadinessInvalidation.catalogueEpoch
+                catalogue.remove(key)
+                catalogueIdentities.remove(config.connectionUid)?.second?.let(catalogue::remove)
+                validatedCatalogues.remove(config.connectionUid)
+                restoredCatalogues.remove(key)
+                legacyContracts.remove(config.connectionUid)
+                _health.update { current ->
+                    val previous = current[config.connectionUid]
+                    if (previous == null) current else current + (config.connectionUid to previous.copy(toolReadiness = if (previous.availableToolCount == null) McpToolReadiness.NOT_DISCOVERED else McpToolReadiness.STALE))
+                }
+                true
+            }
+        }
+        if (!accepted) return
+        mutex.withLock { sessions[config.connectionUid]?.takeIf { it.key == transportKey }?.toolCatalog = null }
+        profileRegistry?.invalidateSource("mcp/${config.connectionUid}")
+        inventoryMetadata { savedCatalogues?.invalidate(config.connectionUid) }
+    }
 
     private suspend fun modernTransport(config: McpConnectionConfig, refresh: Boolean = false): ModernMcpTransport? {
         val key = config.validatedKey()
@@ -170,6 +214,16 @@ class McpClientManager internal constructor(
     private val restoredCatalogues = ConcurrentHashMap.newKeySet<String>()
     private val catalogueProducers = ConcurrentHashMap<String, kotlinx.coroutines.Deferred<List<Tool>>>()
 
+    private val legacyHttp by lazy { LegacyMcpDeclarations.observing(httpClient) }
+    private val legacyContracts = ConcurrentHashMap<String, Pair<String?, Map<String, JsonObject>>>()
+    internal fun declarations(uid: String, revision: String?) =
+        legacyContracts[uid]?.takeIf { it.first == revision }?.second ?: modern?.declarations(uid, revision).orEmpty()
+    internal fun inventoryVersion(uid: String) = modern?.inventoryVersion(uid)
+    internal suspend fun probeInventoryVersion(config: McpConnectionConfig): String? {
+        dev.chungjungsoo.gptmobile.data.privacy.PrivacyModeStore.requireUnprotectedTransport()
+        return modernTransport(config)?.inventoryVersion(config.connectionUid)
+    }
+
     fun catalogueDiscovery(connectionUid: String): ToolCatalogConnectionDiscovery {
         val health = healthSnapshot(connectionUid)
         val policyEpoch = dev.chungjungsoo.gptmobile.data.readiness.ReadinessInvalidation.catalogueEpoch
@@ -193,7 +247,10 @@ class McpClientManager internal constructor(
 
     fun peekTools(config: McpConnectionConfig): List<Tool>? = catalogue.peek(config.validatedKey() + ":" + dev.chungjungsoo.gptmobile.data.readiness.ReadinessInvalidation.catalogueEpoch)?.value
 
-    suspend fun peekToolsForConnection(uid: String, endpointUrl: String? = null, allowCleartext: Boolean = false): List<Tool>? {
+    suspend fun peekToolsForConnection(uid: String, endpointUrl: String? = null, allowCleartext: Boolean = false): List<Tool>? =
+        peekToolsForConnection(uid, endpointUrl, allowCleartext, false)
+
+    internal suspend fun peekToolsForConnection(uid: String, endpointUrl: String?, allowCleartext: Boolean, sessionMetadata: Boolean): List<Tool>? {
         val validatedKey = endpointUrl?.let { McpConnectionConfig(uid, it, allowCleartext).validatedKey() }
         val health = healthSnapshot(uid)
         if (health.state == McpConnectionHealthState.AUTHENTICATION_REQUIRED || protocolFailures.containsKey(uid)) return null
@@ -217,6 +274,12 @@ class McpClientManager internal constructor(
         )
         val snapshot = current ?: identity?.takeIf { staleNetworkEligible }?.let { catalogue.peek(it.second, 15 * 60_000L) }
         kotlinx.coroutines.currentCoroutineContext()[dev.chungjungsoo.gptmobile.data.readiness.ReadinessCacheObservation]?.read(snapshot != null, snapshot?.let { System.nanoTime() / 1_000_000 - it.observedAt > 300_000 } == true)
+        if (snapshot == null && sessionMetadata && health.state == McpConnectionHealthState.CONNECTED && health.toolReadiness == McpToolReadiness.READY) {
+            val key = identity?.second ?: return null
+            if (key.endsWith("|$networkEpoch:${identity.first}") && transportConfigurationKeys[uid]?.let { "$it:${identity.first}" } == key) {
+                return validatedCatalogues[uid]?.takeIf { it.first == key }?.second
+            }
+        }
         return snapshot?.value
     }
 
@@ -291,6 +354,7 @@ class McpClientManager internal constructor(
         fun cached(tools: List<Tool>) = McpDiscoveryReceipt(tools, McpDiscoverySource.CACHED).also { discoveryContext.onSource(it.source) }
         recordDecision(McpDiscoveryDecision.REQUESTED)
         val policyEpoch = dev.chungjungsoo.gptmobile.data.readiness.ReadinessInvalidation.catalogueEpoch
+        val inventoryRevision = catalogueRevision(config.connectionUid)
         protocolFailures[config.connectionUid]?.takeIf { !forceRefresh && it.first == config.quarantineIdentity() }?.let { (_, failure) ->
             recordDecision(McpDiscoveryDecision.PAUSED_CONFIGURATION)
             if (passiveBackoff && !awaitCompletion) return cached(emptyList())
@@ -340,17 +404,21 @@ class McpClientManager internal constructor(
         // schema is never a handshake/authorization receipt; live calls still validate.
         val restoreEpoch = catalogue.epoch
         if (restoredCatalogues.size > 64) restoredCatalogues.clear()
-        val restored = if (!forceRefresh && !awaitCompletion && restoredCatalogues.add(key)) {
+        val restored = if (!forceRefresh && !awaitCompletion && config.connectionUid !in invalidatedSavedCatalogues && restoredCatalogues.add(key)) {
             try {
                 savedCatalogues?.load(config.connectionUid, config.catalogueIdentity(), nowMs())?.takeIf {
                     policyEpoch == dev.chungjungsoo.gptmobile.data.readiness.ReadinessInvalidation.catalogueEpoch && restoreEpoch == catalogue.epoch
                 }?.let { tools ->
                     val bytes = tools.sumOf { it.toString().toByteArray().size }
-                    if (catalogue.restore(key, tools, bytes, restoreEpoch)) {
-                        catalogueIdentities[config.connectionUid] = policyEpoch to key
-                        tools
-                    } else {
-                        catalogue.peek(key)?.value
+                    synchronized(catalogueMutation) {
+                        if (catalogueRevision(config.connectionUid) != inventoryRevision) {
+                            null
+                        } else if (catalogue.restore(key, tools, bytes, restoreEpoch)) {
+                            catalogueIdentities[config.connectionUid] = policyEpoch to key
+                            tools
+                        } else {
+                            catalogue.peek(key)?.value
+                        }
                     }
                 }
             } catch (cancelled: CancellationException) {
@@ -384,17 +452,30 @@ class McpClientManager internal constructor(
                     kotlinx.coroutines.currentCoroutineContext().ensureActive()
                     val bytes = validateMcpCatalogue(tools)
                     check(policyEpoch == dev.chungjungsoo.gptmobile.data.readiness.ReadinessInvalidation.catalogueEpoch) { "MCP readiness invalidated during acquisition." }
-                    if (catalogue.publish(key, tools, bytes, epoch)) {
-                        if (catalogueIdentities.size >= 16) catalogueIdentities.keys.firstOrNull()?.let(catalogueIdentities::remove)
-                        catalogueIdentities[config.connectionUid] = policyEpoch to key
+                    val published = synchronized(catalogueMutation) {
+                        requireCatalogueRevision(config.connectionUid, inventoryRevision)
+                        catalogue.publish(key, tools, bytes, epoch).also { published ->
+                            if (published) {
+                                if (catalogueIdentities.size >= 16) catalogueIdentities.keys.firstOrNull()?.let(catalogueIdentities::remove)
+                                catalogueIdentities[config.connectionUid] = policyEpoch to key
+                            }
+                        }
+                    }
+                    if (published) {
                         try {
-                            savedCatalogues?.save(config.connectionUid, config.catalogueIdentity(), tools, nowMs())
+                            savedCatalogues?.save(config.connectionUid, config.catalogueIdentity(), tools, nowMs()) {
+                                catalogueRevision(config.connectionUid) == inventoryRevision && policyEpoch == dev.chungjungsoo.gptmobile.data.readiness.ReadinessInvalidation.catalogueEpoch && epoch == catalogue.epoch
+                            }
+                            synchronized(catalogueMutation) {
+                                if (catalogueRevision(config.connectionUid) == inventoryRevision) invalidatedSavedCatalogues.remove(config.connectionUid)
+                            }
                         } catch (cancelled: CancellationException) {
                             throw cancelled
                         } catch (failure: Exception) {
                             AppLogRecorder.record("MCP", "CATALOG_PERSIST_UNAVAILABLE · connection=${config.connectionUid} · reason=${failure.javaClass.simpleName} · liveCatalogRetained=true", "W")
                         }
                     }
+                    requireCatalogueRevision(config.connectionUid, inventoryRevision)
                     tools
                 }
             }.also { next ->
@@ -461,6 +542,7 @@ class McpClientManager internal constructor(
                 throw error
             }
             if (error is McpBackoffException) throw error
+            if (error is McpCatalogInvalidatedException) throw error
             // The remembered endpoint gate is not a new HTTP exchange or observation.
             if (error is McpEndpointConfigurationException && error.httpStatus == null) throw error
             if (error is McpProtocolConfigurationException) {
@@ -512,11 +594,16 @@ class McpClientManager internal constructor(
     }
 
     private suspend fun listToolsUnchecked(config: McpConnectionConfig, forceRefresh: Boolean, observation: McpHealthObservationOrder.Token): List<Tool> {
+        val revision = catalogueRevision(config.connectionUid)
         modernTransport(config, forceRefresh)?.let { transport ->
             return transport.listTools(config).also {
                 validateMcpCatalogue(it)
+                legacyContracts.remove(config.connectionUid)
                 dev.chungjungsoo.gptmobile.data.network.LocalServiceHealth.recordHandshakeSuccess(config.endpointUrl)
-                recordSuccess(config.connectionUid, availableToolCount = it.size, observation = observation, discoveredTools = it)
+                synchronized(catalogueMutation) {
+                    requireCatalogueRevision(config.connectionUid, revision)
+                    recordSuccess(config.connectionUid, availableToolCount = it.size, observation = observation, discoveredTools = it)
+                }
                 recordCatalog(config, it)
             }
         }
@@ -526,14 +613,22 @@ class McpClientManager internal constructor(
                 val now = nowMs()
                 session.toolCatalog?.takeIf { !forceRefresh && catalogueAvailability(config).executionAvailable && now - it.loadedAtMs < TOOL_CATALOG_TTL_MS }?.tools ?: withMcpConnectivityLease(config) {
                     val tools = mutableListOf<Tool>()
+                    val declarations = mutableMapOf<String, JsonObject>()
+                    var contractBytes = 0L
                     val seenCursors = mutableSetOf<String>()
                     var pageCount = 0
                     var cursor: String? = null
                     do {
                         check(++pageCount <= MAX_TOOL_PAGES) { "MCP server returned too many tool pages." }
-                        val page = session.client.listTools(
-                            request = if (cursor == null) ListToolsRequest() else ListToolsRequest(PaginatedRequestParams(cursor))
-                        )
+                        val (page, raw) = session.declarations.list {
+                            session.client.listTools(request = if (cursor == null) ListToolsRequest() else ListToolsRequest(PaginatedRequestParams(cursor)))
+                        }
+                        raw.zip(page.tools).forEach { (declaration, tool) ->
+                            val existing = declarations.put(tool.name, declaration)
+                            require(existing == null || existing == declaration) { "Conflicting MCP tool declarations" }
+                            if (existing == null) contractBytes += declaration.toString().toByteArray().size
+                            require(contractBytes <= 4L * 1024 * 1024) { "MCP catalogue exceeds metadata bounds" }
+                        }
                         kotlinx.coroutines.currentCoroutineContext()[dev.chungjungsoo.gptmobile.data.network.MetadataResponseObservation]?.responded()
                         dev.chungjungsoo.gptmobile.data.research.academic.ResearchConnectivityGate.shared.success(URI(config.endpointUrl).host)
                         tools += page.tools
@@ -541,16 +636,23 @@ class McpClientManager internal constructor(
                         cursor = page.nextCursor
                         check(cursor == null || seenCursors.add(cursor)) { "MCP server returned a repeated tools cursor." }
                     } while (cursor != null)
-                    tools.toList().also {
+                    tools.distinct().also {
                         validateMcpCatalogue(it)
                         observedNetwork = true
-                        session.toolCatalog = ToolCatalog(it, nowMs())
+                        synchronized(catalogueMutation) {
+                            requireCatalogueRevision(config.connectionUid, revision)
+                            legacyContracts[config.connectionUid] = config.configurationRevision to declarations.toMap()
+                            session.toolCatalog = ToolCatalog(it, nowMs())
+                        }
                     }
                 }
             }
         }
         if (observedNetwork) dev.chungjungsoo.gptmobile.data.network.LocalServiceHealth.recordHandshakeSuccess(config.endpointUrl)
-        if (observedNetwork) recordSuccess(config.connectionUid, availableToolCount = result.size, observation = observation, discoveredTools = result)
+        synchronized(catalogueMutation) {
+            requireCatalogueRevision(config.connectionUid, revision)
+            if (observedNetwork) recordSuccess(config.connectionUid, availableToolCount = result.size, observation = observation, discoveredTools = result)
+        }
         recordCatalog(config, result)
         return result
     }
@@ -567,7 +669,9 @@ class McpClientManager internal constructor(
         arguments: JsonObject,
         callId: String? = null,
         metadata: JsonObject? = null,
-        beforeDispatch: (suspend () -> Unit)? = null
+        beforeDispatch: (suspend () -> Unit)? = null,
+        expectedTool: Tool? = null,
+        expectedDeclaration: JsonObject? = null
     ): CallToolResult {
         dev.chungjungsoo.gptmobile.data.privacy.PrivacyModeStore.requireUnprotectedTransport()
         val key = config.validatedKey()
@@ -577,13 +681,57 @@ class McpClientManager internal constructor(
             providerCooldowns.remove(config.connectionUid)
             resetHealth(config.connectionUid)
         }
+        val inventoryRevision = catalogueRevision(config.connectionUid)
         val executableTools = if (catalogueAvailability(config).executionAvailable) {
             peekTools(config).orEmpty()
         } else {
             listTools(config, awaitCompletion = true)
         }
         if (!catalogueAvailability(config).executionAvailable) throw McpLocalToolRejection("MCP_DISCOVERY_REQUIRED", "MCP_DISCOVERY_REQUIRED: refresh the live tool catalogue before execution.")
-        if (executableTools.none { it.name == toolName }) throw McpLocalToolRejection("UNKNOWN_TOOL", "MCP_TOOL_UNAVAILABLE: the live catalogue no longer advertises this tool.")
+        val liveTool = executableTools.singleOrNull { it.name == toolName } ?: throw McpLocalToolRejection("UNKNOWN_TOOL", "MCP_TOOL_UNAVAILABLE: the live catalogue no longer advertises this tool.")
+        if (expectedTool != null && liveTool != expectedTool) throw McpLocalToolRejection("MCP_SCHEMA_CHANGED", "The tool declaration changed. Prepare a new call using its current schema.")
+        val declaration = declarations(config.connectionUid, config.configurationRevision)[toolName]
+        if (expectedDeclaration != null && declaration != expectedDeclaration) throw McpLocalToolRejection("MCP_SCHEMA_CHANGED", "The server changed its tool contract. Prepare a new call.")
+        val schema = declaration?.get("inputSchema") as? JsonObject ?: kotlinx.serialization.json.Json.encodeToJsonElement(io.modelcontextprotocol.kotlin.sdk.types.ToolSchema.serializer(), liveTool.inputSchema) as JsonObject
+        val outputSchema = declaration?.get("outputSchema")?.takeUnless { it == kotlinx.serialization.json.JsonNull }
+            ?: liveTool.outputSchema?.let { kotlinx.serialization.json.Json.encodeToJsonElement(io.modelcontextprotocol.kotlin.sdk.types.ToolSchema.serializer(), it) }
+        val outputContract = try {
+            dev.chungjungsoo.gptmobile.data.agent.CompiledToolContracts.compile(schema)
+            outputSchema?.let {
+                require(it is JsonObject) { "MCP output schemas must describe an object." }
+                dev.chungjungsoo.gptmobile.data.agent.CompiledToolContracts.compile(it)
+                it
+            }
+        } catch (_: IllegalArgumentException) {
+            throw McpLocalToolRejection("UNSUPPORTED_TOOL_SCHEMA", "The live input or output contract is outside the supported bounded schema dialect. Refresh the source or update its adapter before execution.")
+        } catch (_: IllegalStateException) {
+            throw McpLocalToolRejection("UNSUPPORTED_TOOL_SCHEMA", "The live input or output contract is outside the supported bounded schema dialect. Refresh the source or update its adapter before execution.")
+        }
+        if (dev.chungjungsoo.gptmobile.data.agent.ToolArgumentValidator.errors(arguments, schema).isNotEmpty()) {
+            throw McpLocalToolRejection("INVALID_ARGUMENTS", "Arguments do not satisfy the current tool schema.", "arguments")
+        }
+        val validatedCatalogue = validatedCatalogues[config.connectionUid]
+        fun requireCurrentContract() = synchronized(catalogueMutation) {
+            if (catalogueRevision(config.connectionUid) != inventoryRevision ||
+                transportConfigurationKeys[config.connectionUid] != key ||
+                healthSnapshot(config.connectionUid).state != McpConnectionHealthState.CONNECTED ||
+                validatedCatalogue == null ||
+                validatedCatalogues[config.connectionUid] != validatedCatalogue ||
+                peekTools(config)?.singleOrNull { it.name == toolName } != liveTool ||
+                declarations(config.connectionUid, config.configurationRevision)[toolName] != declaration
+            ) {
+                throw McpLocalToolRejection("MCP_SCHEMA_CHANGED", "The tool catalogue changed before dispatch. Prepare a new call using its current schema.")
+            }
+        }
+        // Admission may suspend for approval. Retain its exact declaration across
+        // that boundary; a refresh cannot silently substitute a new contract.
+        // An elapsed handshake freshness timer does not invalidate an admitted
+        // operation. Observed failures still clear its validated catalogue.
+        val admittedDispatch: suspend () -> Unit = {
+            requireCurrentContract()
+            beforeDispatch?.invoke()
+            requireCurrentContract()
+        }
         val observation = healthOrder.begin(config.connectionUid, key, config.configurationRevision)
         fun recordQuota(message: String) {
             if (isMcpQuotaFailure(message)) {
@@ -597,10 +745,10 @@ class McpClientManager internal constructor(
         return try {
             val result = withContext(dev.chungjungsoo.gptmobile.data.network.LocalMetadataReadAttempt(0, observation.operationId)) {
                 dev.chungjungsoo.gptmobile.data.privacy.PrivacyModeStore.requireUnprotectedTransport()
-                modernTransport(config)?.let { it.callTool(config, toolName, arguments, callId, metadata, beforeDispatch) }
+                modernTransport(config)?.let { it.callTool(config, toolName, arguments, callId, metadata, admittedDispatch) }
                     ?: withSession(config, retryStale = false, recordFailures = false, observation = observation) {
                         dev.chungjungsoo.gptmobile.data.privacy.PrivacyModeStore.requireUnprotectedTransport()
-                        beforeDispatch?.invoke()
+                        admittedDispatch()
                         it.client.callTool(
                             kotlinx.serialization.json.Json.decodeFromJsonElement(
                                 io.modelcontextprotocol.kotlin.sdk.types.CallToolRequest.serializer(),
@@ -619,13 +767,25 @@ class McpClientManager internal constructor(
                         )
                     }
             }
-            outcome = if (result.isError == true) dev.chungjungsoo.gptmobile.data.telemetry.tool.ToolOutcome.FAILURE else dev.chungjungsoo.gptmobile.data.telemetry.tool.ToolOutcome.SUCCESS
-            if (result.isError == true) {
+            val outputFailure = if (result.isError != true && outputContract != null) {
+                val structured = result.structuredContent
+                if (structured == null) "The tool did not return its declared structured output." else schemaError(outputContract, structured)
+            } else {
+                null
+            }
+            val executionFailed = result.isError == true || outputFailure != null
+            outcome = if (executionFailed) dev.chungjungsoo.gptmobile.data.telemetry.tool.ToolOutcome.FAILURE else dev.chungjungsoo.gptmobile.data.telemetry.tool.ToolOutcome.SUCCESS
+            if (executionFailed) {
                 healthOrder.publish(observation) {
                     _health.update { current ->
                         current + (config.connectionUid to (current[config.connectionUid] ?: McpConnectionHealth()).copy(executionVerified = false, executionObservedAtMs = nowMs()))
                     }
                 }
+            }
+            // Retain the response as post-dispatch evidence; invalid output never proves
+            // that a remote write had no effect or that its request may be replayed.
+            if (outputFailure != null) throw McpOutputContractRejected(result, outputFailure)
+            if (result.isError == true) {
                 val failure = result.toString()
                 if (isMcpCredentialFailure(failure)) {
                     providerCooldowns[config.connectionUid] = key to Long.MAX_VALUE
@@ -641,7 +801,7 @@ class McpClientManager internal constructor(
             throw cancelled
         } catch (error: Exception) {
             outcome = dev.chungjungsoo.gptmobile.data.telemetry.tool.ToolOutcome.FAILURE
-            if (error is McpBackoffException || error is McpLocalToolRejection || error is McpContinuationAdmissionRejected) throw error
+            if (error is McpBackoffException || error is McpLocalToolRejection || error is McpContinuationAdmissionRejected || error is McpOutputContractRejected || error is McpCatalogInvalidatedException) throw error
             if (error.isMcpUnauthorized()) {
                 val message = "MCP authentication or access failed. Open Manage connection for this provider and update its credentials."
                 providerCooldowns[config.connectionUid] = key to Long.MAX_VALUE
@@ -966,6 +1126,7 @@ class McpClientManager internal constructor(
         resetHealth(connectionUid)
         statistics?.observeHealth(connectionUid, "NOT_CHECKED", "CONFIG_CHANGED", nowMs())
         modern?.close(connectionUid)
+        legacyContracts.remove(connectionUid)
         val session = takeSession(connectionUid) ?: return
         runCatching { session.client.close() }
     }
@@ -981,6 +1142,7 @@ class McpClientManager internal constructor(
             statistics?.observeHealth(uid, "NOT_CHECKED", "CONFIG_CHANGED", nowMs())
         }
         modern?.closeAll()
+        legacyContracts.clear()
         mutex.lock()
         val active = try {
             sessions.values.toList().also { sessions.clear() }
@@ -1087,7 +1249,9 @@ class McpClientManager internal constructor(
                 val connectivity = dev.chungjungsoo.gptmobile.data.research.academic.ResearchConnectivityGate.shared
                 val lease = connectivity.acquire(endpointHost) ?: error("DNS_RECOVERY: MCP connection is waiting for the single connectivity probe; retryAfterMs=${connectivity.recoveryDelayMillis(endpointHost)}.")
                 try {
-                    val transport = StreamableHttpClientTransport(httpClient, config.endpointUrl) {
+                    val declarations = LegacyMcpDeclarations()
+                    val transport = StreamableHttpClientTransport(legacyHttp, config.endpointUrl) {
+                        declarations.mark(this)
                         responseEvidence?.let { attributes.put(dev.chungjungsoo.gptmobile.data.network.MetadataResponseObservation.requestAttribute, it) }
                         timeout {
                             connectTimeoutMillis = transportConnectTimeoutMs
@@ -1106,6 +1270,9 @@ class McpClientManager internal constructor(
                         )
                     )
                     interactions?.let { handler -> client.setElicitationHandler { handler.request(dev.chungjungsoo.gptmobile.data.security.DiagnosticRedactor.redact(config.endpointUrl), it) } }
+                    client.setNotificationHandler<io.modelcontextprotocol.kotlin.sdk.types.ToolListChangedNotification>(io.modelcontextprotocol.kotlin.sdk.types.Method.Defined.NotificationsToolsListChanged) {
+                        catalogueScope.async { toolsChanged(config) }
+                    }
                     try {
                         val connected = withTimeoutOrNull(effectiveSessionTimeoutMs) {
                             withContext(dev.chungjungsoo.gptmobile.data.network.LocalMetadataReadAttempt(0, observation.operationId)) { client.connect(transport) }
@@ -1117,7 +1284,7 @@ class McpClientManager internal constructor(
                         }
                         if (connected != true) throw McpInitializationTimeoutException()
                         AppLogRecorder.record("MCP", "Connect completed · operation_id=${observation.operationId} · connection=${config.connectionUid} · host=$endpointHost · elapsedMs=${nowMs() - connectStartedAtMs}")
-                        Session(key, client)
+                        Session(key, client, declarations)
                     } catch (cancelled: CancellationException) {
                         withContext(NonCancellable) { runCatching { withTimeoutOrNull(2_000) { client.close() } } }
                         // Parent cancellation is not a server outage and must not trip the MCP circuit.
@@ -1203,10 +1370,10 @@ class McpClientManager internal constructor(
 
     private fun McpConnectionConfig.validatedKey(): String {
         validateLocalConfiguration()
-        return "$endpointUrl|${authorizationHeader.orEmpty().sha256()}|${googleApiKey.orEmpty().sha256()}|${dev.chungjungsoo.gptmobile.data.network.LocalServiceHealth.networkEpoch}"
+        return "$endpointUrl|${connectionUid.sha256()}|${configurationRevision.orEmpty()}|${authorizationHeader.orEmpty().sha256()}|${googleApiKey.orEmpty().sha256()}|${dev.chungjungsoo.gptmobile.data.network.LocalServiceHealth.networkEpoch}"
     }
 
-    private class Session(val key: String, val client: Client) {
+    private class Session(val key: String, val client: Client, val declarations: LegacyMcpDeclarations) {
         val toolCatalogMutex = Mutex()
         var toolCatalog: ToolCatalog? = null
     }

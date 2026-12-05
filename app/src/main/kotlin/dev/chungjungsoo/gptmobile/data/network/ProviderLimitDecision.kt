@@ -23,13 +23,16 @@ data class ProviderLimitDecision(
     val consecutiveRejections: Int = 0,
     val checkpointContinuationAllowed: Boolean = false,
     val gitHubCheckpoint: GitHubProviderCheckpoint? = null,
-    val limitSource: String? = null
+    val limitSource: String? = null,
+    val gitHubTransportCheckpoint: GitHubTransportCheckpoint? = null
 ) {
-    val mayWait: Boolean get() = knownNotAccepted || checkpointContinuationAllowed && gitHubCheckpoint != null
+    val mayWait: Boolean get() = knownNotAccepted || checkpointContinuationAllowed && (gitHubCheckpoint != null || gitHubTransportCheckpoint != null)
 
     init {
         require(retryAt > 0 && scope.isNotBlank() && provider.isNotBlank())
         require(continuationPrefixDigest == null || continuationPrefixDigest.matches(Regex("[a-f0-9]{64}")))
+        require(gitHubCheckpoint == null || gitHubTransportCheckpoint == null)
+        require(gitHubTransportCheckpoint == null || !knownNotAccepted && checkpointContinuationAllowed && retrySource == "GITHUB_TOOL_TRANSPORT" && scope == gitHubTransportCheckpoint.key)
     }
 }
 

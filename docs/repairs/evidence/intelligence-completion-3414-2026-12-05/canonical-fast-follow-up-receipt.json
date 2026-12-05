@@ -1,0 +1,17 @@
+{
+  "command": "bash scripts/validate-local.sh fast",
+  "exit_code": 0,
+  "observed_parent": "cefd285e79890eb9a969f341b05cc946e3e32e83",
+  "qualification_scope": "Follow-up working tree; portable host gate, not Android/device/publication verification",
+  "reported": 1256,
+  "passed": 1249,
+  "skipped": 7,
+  "elapsed_test_seconds": 48.14,
+  "raw_log_sha256": "1072e3b2cd1af2c502ba7c8a52f8b0ef29f9472f017919578f8cf06010770d3a",
+  "normalized_log_sha256": "1072e3b2cd1af2c502ba7c8a52f8b0ef29f9472f017919578f8cf06010770d3a",
+  "normalization": "Trailing whitespace and blank EOF only",
+  "regex_literals": 2668,
+  "regex_dynamic_skipped": 174,
+  "regex_errors": 0,
+  "resource_xml_files": 38
+}

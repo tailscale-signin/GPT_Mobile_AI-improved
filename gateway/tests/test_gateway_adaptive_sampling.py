@@ -54,7 +54,7 @@ class AdaptiveSamplingTests(unittest.TestCase):
         backend = GitHubEngineeringBackend(SimpleNamespace())
         backend.api = Mock(return_value={'permissions': {'pull': True}})
         backend.save_adaptive_planning = lambda job, value: job['data'].update(adaptive_planning=copy.deepcopy(value))
-        job = dict(id='job', principal='owner', deadline=time.time() + 30, data={}, request=dict(objective='Redesign the UI', model='A', repository='owner/repo', sampling_policy=POLICY))
+        job = dict(id='job', principal='owner', deadline=time.time() + 30, data={}, request=dict(objective='Redesign the UI', model='A', repository='owner/repo', branch='feature/test', base='main', sampling_policy=POLICY))
         roles = []
         fail = True
         def execute(job, role, payload, cancellation):

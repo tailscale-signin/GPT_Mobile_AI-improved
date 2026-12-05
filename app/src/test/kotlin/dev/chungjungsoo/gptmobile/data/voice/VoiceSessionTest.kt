@@ -10,6 +10,82 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class VoiceSessionTest {
+    @Test fun firstAcousticCueCanBelongToALaterRepeatedSegment() {
+        val segments = mutableListOf<String>()
+        var observer: TimedSpokenRangeObserver? = null
+        val audio = object : VoiceAudio {
+            override val streamsReplies = true
+            override fun listen(listener: VoiceAudio.Listener) = error("Unexpected microphone")
+            override fun speak(text: String, complete: () -> Unit, error: (String) -> Unit) = kotlin.error("Expected streaming")
+            override fun bindTimedSpokenRange(spoken: TimedSpokenRangeObserver?) {
+                observer = spoken
+            }
+            override fun openReply(complete: () -> Unit, error: (String) -> Unit) = object : VoiceReplyPlayback {
+                override fun enqueue(text: String) {
+                    segments += text
+                }
+                override fun finish() = Unit
+            }
+            override fun stop() = Unit
+            override fun close() = Unit
+        }
+        val session = VoiceSession(audio, { error("Unexpected prompt") }, {})
+        session.access(true, false, true)
+        assertTrue(session.beginMessage("sparse-captions", manual = true))
+        val first = "Repeat this sentence. "
+        session.streamReply("sparse-captions", first)
+        session.reply("sparse-captions", first + first.trimEnd())
+        assertEquals(2, segments.size)
+        val timing = VoiceCaptionTiming("current", 100, 200, 130, 1_000, 1, true, cueProvenance = VoiceWordCueProvenance.FORCED_ALIGNMENT)
+        requireNotNull(observer)(1, segments[1], 0..5, timing)
+        assertEquals(first.length..first.length + 5, session.state.spokenRange)
+        session.close()
+    }
+
+    @Test fun onlyCurrentPlaybackAcousticEvidenceCanCorrectAnEstimatedSourceJump() {
+        var observer: TimedSpokenRangeObserver? = null
+        val spoken = mutableListOf<String>()
+        val output = object : VoiceAudio {
+            override val streamsReplies = true
+            override fun listen(listener: VoiceAudio.Listener) = error("Playback must not open the microphone")
+            override fun speak(text: String, complete: () -> Unit, error: (String) -> Unit) = kotlin.error("Streaming playback expected")
+            override fun bindTimedSpokenRange(spoken: TimedSpokenRangeObserver?) {
+                observer = spoken
+            }
+
+            override fun openReply(complete: () -> Unit, error: (String) -> Unit) = object : VoiceReplyPlayback {
+                override fun enqueue(text: String) {
+                    spoken += text
+                }
+
+                override fun finish() = Unit
+            }
+
+            override fun stop() = Unit
+            override fun close() = Unit
+        }
+        val playback = VoiceSession(output, { error("Playback must not dispatch a prompt") }, {})
+        playback.access(true, false, true)
+        val input = "One two three."
+        assertTrue(playback.beginMessage("caption-correction", manual = true))
+        playback.reply("caption-correction", input)
+        val utterance = spoken.single()
+        val timed = requireNotNull(observer)
+        val estimate = VoiceCaptionTiming("current", 200, 300, 250, 1_000, 1, true, cueProvenance = VoiceWordCueProvenance.ESTIMATED)
+        timed(0, utterance, 8..12, estimate)
+        assertEquals(8..12, playback.state.spokenRange)
+        val correction = estimate.copy(wordStartFrame = 200, wordEndFrame = 400, presentedFrame = 251, cueProvenance = VoiceWordCueProvenance.FORCED_ALIGNMENT, reconcilesEstimate = true)
+        timed(0, utterance, 0..2, correction.copy(playbackId = "foreign"))
+        assertEquals(8..12, playback.state.spokenRange)
+        timed(0, utterance, 0..2, correction.copy(cueProvenance = VoiceWordCueProvenance.ESTIMATED))
+        assertEquals(8..12, playback.state.spokenRange)
+        timed(0, utterance, 0..2, correction.copy(presentedFrame = 400))
+        assertEquals(8..12, playback.state.spokenRange)
+        timed(0, utterance, 0..2, correction)
+        assertEquals(0..2, playback.state.spokenRange)
+        playback.close()
+    }
+
     @Test fun literalPlaybackCaptionUsesTheSameProjectionForLiveAndReplayAndRejectsOldCallbacks() {
         var observer: ((Int, String, IntRange) -> Unit)? = null
         val spoken = mutableListOf<String>()

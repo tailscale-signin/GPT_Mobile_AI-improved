@@ -7,6 +7,52 @@ from v14.engineering_crypto import EngineeringCipher
 
 MAX_AGE_MS = 120000
 OMITTED = {'content', 'body', 'text', 'patch', 'message', 'summary', 'description', 'instructions', 'log', 'logs', 'error', 'error_message'}
+CRITERION_TYPES = {'SOURCE_CHANGE', 'BEHAVIOR_VERIFICATION', 'REMOTE_ACTION', 'DEVICE_QUALIFICATION', 'RELEASE_PUBLICATION'}
+VERIFIED_CRITERIA = {'BEHAVIOR_VERIFIED', 'REMOTE_ACTION_VERIFIED', 'DEVICE_QUALIFIED', 'RELEASE_PUBLISHED'}
+CRITERION_KINDS = {'SOURCE_CHANGE': {'behavior_test'}, 'BEHAVIOR_VERIFICATION': {'behavior_test'},
+                   'REMOTE_ACTION': {'api_receipt'}, 'DEVICE_QUALIFICATION': {'device_trace'},
+                   'RELEASE_PUBLICATION': {'artifact'}}
+CRITERION_SOURCES = {'SOURCE_CHANGE': {'HOST_VALIDATION', 'GITHUB_TEST_REPORT', 'MANAGED_DEVICE_TRACE'},
+                     'BEHAVIOR_VERIFICATION': {'HOST_VALIDATION', 'GITHUB_TEST_REPORT', 'MANAGED_DEVICE_TRACE'},
+                     'REMOTE_ACTION': {'GITHUB_OPERATION_JOURNAL'}, 'DEVICE_QUALIFICATION': {'MANAGED_DEVICE_TRACE'},
+                     'RELEASE_PUBLICATION': {'GITHUB_RELEASE_OBSERVATION'}}
+
+
+def criterion_type(requirement):
+    return requirement.get('type', 'SOURCE_CHANGE')
+
+
+def verification_only(request):
+    requirements = request.get('acceptance', [])
+    return bool(requirements) and all(criterion_type(item) == 'BEHAVIOR_VERIFICATION' for item in requirements)
+
+
+def verifies_existing_revision(request):
+    requirements = request.get('acceptance', [])
+    return bool(requirements) and all(criterion_type(item) != 'SOURCE_CHANGE' for item in requirements)
+
+
+def criterion_observed(kind, row, target_sha):
+    """Producer-specific success, separate from a successful transport or handler."""
+    if row.get('status') != 'PASSED':
+        return False
+    if kind in {'SOURCE_CHANGE', 'BEHAVIOR_VERIFICATION'}:
+        return row.get('scope') == 'behavior'
+    if kind == 'REMOTE_ACTION':
+        return (row.get('scope') == 'remote_action' and row.get('authorized') is True
+                and row.get('outcome') == 'CONFIRMED' and row.get('target_sha') == target_sha
+                and isinstance(row.get('operation_id'), str) and row['operation_id'].startswith('operation_')
+                and row.get('dispatch_observed') is True and row.get('remote_state_verified') is True)
+    if kind == 'DEVICE_QUALIFICATION':
+        return (row.get('scope') == 'device' and row.get('executed') is True and row.get('physical_device') is True
+                and row.get('target_sha') == target_sha and bool(row.get('device_id')) and bool(row.get('platform'))
+                and bool(row.get('execution_id')) and bool(re.fullmatch('[a-f0-9]{64}', str(row.get('artifact_sha256')))))
+    if kind == 'RELEASE_PUBLICATION':
+        return (row.get('scope') == 'release' and row.get('published') is True and row.get('draft') is False
+                and row.get('target_sha') == target_sha and type(row.get('release_id')) is int and row['release_id'] > 0
+                and bool(row.get('tag')) and type(row.get('asset_id')) is int and row['asset_id'] > 0
+                and row.get('asset_verified') is True and bool(re.fullmatch('sha256:[a-f0-9]{64}', str(row.get('digest')))))
+    return False
 
 
 def canonical(value):
@@ -88,6 +134,8 @@ class EvidenceLedger:
             receipt_id = 'ev_' + digest[:24]
             db.execute('INSERT INTO engineering_evidence VALUES(?,?,?,?,?,?,?,?)',
                        (job['id'], count, receipt_id, observed, kind, encrypted, previous_hash, digest))
+            from v14.workspace_evidence import index as index_workspace
+            index_workspace(db, job, payload, count, receipt_id)
             return {'receipt_id': receipt_id, 'sequence': count, 'observed_at_ms': observed, 'sha256': digest}
         return self.store.tx(save)
 
@@ -132,34 +180,56 @@ def completion_gate(job, readiness, merged=False, *, semantic_receipts=()):
         failures.append('Changed-file coverage is incomplete for this PR revision')
     changed = set(readiness.get('changed_files', []))
     passed = {check.get('name') for check in checks if check.get('status') == 'SUCCESS'}
-    requirements = []
+    requirements, deferred = [], []
     if not job['request'].get('acceptance'):
         failures.append('No explicit feature acceptance manifest is available')
     for requirement in job['request'].get('acceptance', []):
-        implemented = set(requirement['paths']) <= changed
+        kind = criterion_type(requirement)
         tested = set(requirement['checks']) <= passed
+        if requirement.get('phase') == 'POST_MERGE' and kind in {'REMOTE_ACTION', 'DEVICE_QUALIFICATION', 'RELEASE_PUBLICATION'} and not merged:
+            # Admission must bind every deferred requirement to a host-approved
+            # producer. Deferral permits merge only, never terminal completion.
+            approved = job['data'].get('admission', {}).get('typed_acceptance_producers', [])
+            expected = requirement.get('evidence', [])
+            if expected and all(any(producer.get('requirement_id') == requirement['id'] and producer.get('type') == kind
+                                    and producer.get('name') == item['name'] and producer.get('phase') == 'POST_MERGE'
+                                    for producer in approved) for item in expected):
+                if not tested:
+                    failures.append('Acceptance CI evidence missing: ' + requirement['id'])
+                deferred.append(requirement['id'])
+                requirements.append(dict(requirement, type=kind, status='AWAITING_POST_MERGE_EVIDENCE', receipt_ids=[],
+                                         changed_paths_required=False, head_sha=readiness.get('head_sha')))
+                continue
+        implemented = set(requirement['paths']) <= changed if kind == 'SOURCE_CHANGE' else True
         rows = [row for row in semantic_receipts if row.get('requirement_id') == requirement['id'] and row.get('trusted') is True
-                and row.get('source') in {'HOST_VALIDATION', 'GITHUB_TEST_REPORT', 'MANAGED_DEVICE_TRACE'} and row.get('receipt_id')]
+                and row.get('source') in CRITERION_SOURCES.get(kind, set()) and row.get('receipt_id')]
         current = [row for row in rows if row.get('head_sha') == readiness.get('head_sha') and row.get('repository') == job['request'].get('repository')
                    and row.get('branch') == job['request'].get('branch') and row.get('binding_id') == job['request'].get('execution_binding_id')]
         expected = requirement.get('evidence') or [{'kind': 'behavior_test', 'name': requirement['id']}]
-        matching = [row for row in current if any(row.get('kind') == item['kind'] and row.get('name') == item['name'] for item in expected)]
+        matching = [row for row in current if row.get('kind') in CRITERION_KINDS.get(kind, set())
+                    and any(row.get('kind') == item['kind'] and row.get('name') == item['name'] for item in expected)]
         contradicted = any(row.get('status') in {'FAILED', 'CONTRADICTED'} for row in matching)
-        verified = all(any(row.get('kind') == item['kind'] and row.get('name') == item['name'] and row.get('status') == 'PASSED'
-                           and row.get('scope') == 'behavior' for row in matching) for item in expected)
-        status = 'CONTRADICTED' if contradicted else 'BEHAVIOR_VERIFIED' if implemented and tested and verified else 'STALE' if rows and not current else 'IMPLEMENTED' if implemented else 'UNAVAILABLE'
-        requirements.append(dict(requirement, status=status, receipt_ids=[row['receipt_id'] for row in matching],
-                                 scope='Explicit typed behavior evidence at the exact repository revision', head_sha=readiness.get('head_sha')))
+        target_sha = data.get('merge_sha') if merged and (kind in {'DEVICE_QUALIFICATION', 'RELEASE_PUBLICATION'} or requirement.get('phase') == 'POST_MERGE') else readiness.get('head_sha')
+        verified = bool(expected) and all(any(row.get('kind') == item['kind'] and row.get('name') == item['name']
+                                             and criterion_observed(kind, row, target_sha) for row in matching) for item in expected)
+        success = {'SOURCE_CHANGE': 'BEHAVIOR_VERIFIED', 'BEHAVIOR_VERIFICATION': 'BEHAVIOR_VERIFIED',
+                   'REMOTE_ACTION': 'REMOTE_ACTION_VERIFIED', 'DEVICE_QUALIFICATION': 'DEVICE_QUALIFIED',
+                   'RELEASE_PUBLICATION': 'RELEASE_PUBLISHED'}.get(kind, 'UNAVAILABLE')
+        status = 'CONTRADICTED' if contradicted else success if implemented and tested and verified else 'STALE' if rows and not current else 'IMPLEMENTED' if kind == 'SOURCE_CHANGE' and implemented else 'UNAVAILABLE'
+        requirements.append(dict(requirement, type=kind, status=status, receipt_ids=[row['receipt_id'] for row in matching],
+                                 scope='Trusted producer evidence for this criterion and exact repository revision',
+                                 changed_paths_required=kind == 'SOURCE_CHANGE', head_sha=readiness.get('head_sha'), target_sha=target_sha))
         if not implemented or not tested or not verified or contradicted:
             failures.append('Acceptance evidence missing: ' + requirement['id'])
     if merged:
         result = data.get('result', {})
         if result.get('merged') is not True or result.get('merge_sha') != data.get('merge_sha'):
             failures.append('Actual merge result was not verified')
-    return {'schema': 'github.completion.v2', 'passed': not failures, 'failures': failures,
+    return {'schema': 'github.completion.v2', 'passed': not failures and not deferred, 'merge_ready': not failures,
+            'failures': failures + (['Post-merge acceptance evidence is pending'] if deferred else []), 'deferred_requirements': deferred,
             'head_sha': data.get('head_sha'), 'acceptance_configured': bool(job['request'].get('acceptance')), 'requirements': requirements,
-            'verified_requirements': [item['id'] for item in requirements if item['status'] == 'BEHAVIOR_VERIFIED'],
-            'remaining_requirements': [item['id'] for item in requirements if item['status'] != 'BEHAVIOR_VERIFIED'],
+            'verified_requirements': [item['id'] for item in requirements if item['status'] in VERIFIED_CRITERIA],
+            'remaining_requirements': [item['id'] for item in requirements if item['status'] not in VERIFIED_CRITERIA],
             'next_action': 'REVIEW_EXACT_COMMIT_FOR_MERGE' if not failures and not merged else 'NONE' if not failures else 'VERIFY_REMAINING_REQUIREMENTS',
             'scope': 'Explicit typed feature acceptance evidence plus exact-head workflow and merge receipts.',
             'benchmark_status': 'NOT_MEASURED', 'local_test_execution': 'NOT_MEASURED'}

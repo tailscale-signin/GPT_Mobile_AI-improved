@@ -1,5 +1,6 @@
 """Pure ASGI admission; principal context also scopes legacy jobs and caches."""
 import asyncio
+from v14.execution_lanes import control_call
 import hashlib
 import hmac
 import ipaddress
@@ -37,7 +38,7 @@ class PrincipalResolver:
             local_peer = False
         path = scope.get('path', '').removeprefix('/v1')
         paired = headers.get('x-gateway-control-principal')
-        if paired or path.startswith('/gateway/admin/retained-work/') or path in {"/gateway/admin/desktop-search", "/gateway/admin/maintenance", "/gateway/admin/dashboard", "/gateway/admin/settings", "/gateway/admin/engineering-admission"} or (
+        if paired or path.startswith('/gateway/admin/retained-work/') or path in {"/gateway/admin/retained-work", "/gateway/admin/desktop-search", "/gateway/admin/maintenance", "/gateway/admin/dashboard", "/gateway/admin/settings", "/gateway/admin/engineering-admission"} or (
                 path == '/gateway/admin/debug/export' and 'x-gateway-management' in headers):
             # A specific-interface listener is reached through that interface on
             # the same PC. The independent supervisor secret is still mandatory.
@@ -66,14 +67,14 @@ class PrincipalResolver:
             server = scope.get("server") or ("", 0)
             if (self.config.account_engineering and listener_accepts_overlay(host, server[0]) and overlay(peer[0])
                     and not any(k.startswith(("x-forwarded-", "tailscale-")) or k in {"forwarded", "origin", "cookie", "sec-fetch-site"} for k in headers)):
-                account = await asyncio.to_thread(accounts.resolve, server[0], peer[0])
+                account = await control_call(accounts.resolve, server[0], peer[0])
                 if account:
                     return Principal(account, frozenset({"chat", "jobs", "tools", "engineering"}))
             return Principal("network:shared", frozenset({"chat", "jobs", "tools"}))
         if not local_peer:
             return None
         if self.config.legacy_bearer and headers.get("authorization", "").lower().startswith("bearer "):
-            device = await asyncio.to_thread(self.store.authenticate, headers["authorization"][7:])
+            device = await control_call(self.store.authenticate, headers["authorization"][7:])
             return Principal(device, frozenset({"chat", "jobs", "tools"}), self.config.mode == "loopback") if device else None
         if self.config.mode == "loopback":
             # Forwarding headers on the direct listener are never identity proof.
@@ -217,7 +218,7 @@ class Admission:
         if path == "/gateway/session" and scope["method"] == "GET":
             return await JSONResponse({"csrfToken": csrf}, headers={"Cache-Control": "no-store"})(scope, receive, send)
         parts = path.strip("/").split("/")
-        if len(parts) >= 3 and parts[:2] == ["gateway", "jobs"] and not await asyncio.to_thread(self.store.owns, parts[2], principal.id):
+        if len(parts) >= 3 and parts[:2] == ["gateway", "jobs"] and not await control_call(self.store.owns, parts[2], principal.id):
             return await deny("unknown_job", 404)
         scope.setdefault("state", {})["principal"] = principal
         marker = current_device.set(principal.id)

@@ -3,6 +3,7 @@
 This plan is an execution aid. It never replaces the final completion/merge gate.
 """
 import copy
+import hashlib
 import re
 
 from v14.execution_binding import fingerprint
@@ -15,23 +16,95 @@ def identity(job):
                         job['data'].get('admission', {}).get('policy_sha256')])
 
 
-def status(job):
+def settings_binding(request):
+    # Hash the normalized request's execution controls. Exclude mutable job state
+    # and user prose. Old jobs retain their original head/acceptance/policy binding.
+    keys = ('profile_id', 'model', 'execution_binding_id', 'task_scope', 'duration_hours',
+            'repair_attempts', 'execution_budget', 'execution_mode', 'batch_policy_version',
+            'batch_preferences', 'context_variant', 'memory_mode', 'sampling_policy',
+            'specialist_roles', 'next_action_policy')
+    return fingerprint({key: request[key] for key in keys if key in request})
+
+
+def current_plan(job, plan):
+    return (plan['binding'] == identity(job) and
+            ('settings_binding' not in plan or plan['settings_binding'] == settings_binding(job['request'])))
+
+
+def unique_receipts(data, retained=()):
+    """A content identity may occur repeatedly, but conflicting bodies cannot supply proof."""
+    by_id = {}
+    for row in data.get('workspace_receipts', []):
+        ref = row.get('receipt_sha256')
+        if not isinstance(ref, str) or not ref:
+            continue
+        if ref not in by_id:
+            by_id[ref] = row
+        elif by_id[ref] != row:
+            by_id[ref] = None
+    for row in retained:
+        ref = row['receipt_sha256']
+        if ref not in by_id:
+            by_id[ref] = row
+        elif by_id[ref] is not None:
+            # Indexed rows are encrypted structural projections of the exact
+            # original receipt. They cannot override a conflicting live body.
+            from v14.workspace_evidence import FIELDS
+            if any(by_id[ref].get(key) != row.get(key) for key in FIELDS):
+                by_id[ref] = None
+    return {ref: row for ref, row in by_id.items() if row is not None}
+
+
+def receipt_map(job, backend=None, *, references=()):
+    from v14.workspace_evidence import check_receipts, lookup_receipts
+    retained = check_receipts(backend, job) if backend is not None else []
+    if references and backend is not None:
+        retained += list(lookup_receipts(backend, job, references).values())
+    return unique_receipts(job['data'], retained)
+
+
+def dependency_order(rows):
+    """Canonicalize forward references while preserving an already ordered legacy plan."""
+    pending = list(rows)
+    ordered, seen = [], set()
+    while pending:
+        for index, item in enumerate(pending):
+            if seen.issuperset(item['depends_on']):
+                ordered.append(pending.pop(index))
+                seen.add(item['id'])
+                break
+        else:
+            raise ValueError('Task dependencies must be acyclic and refer to packages in this plan')
+    return ordered
+
+
+def status(job, backend=None, *, receipts=None):
     data = job['data']
     plan = data.get('workspace_task_plan')
     if not plan:
         return {'state': 'NOT_PLANNED', 'items': [], 'completed': 0, 'total': 0, 'completion_authority': False}
-    current = plan['binding'] == identity(job)
+    current = current_plan(job, plan)
     active_patch = None
     if data.get('changes'):
         from v14.engineering_validation import patch_identity
         active_patch = patch_identity(data['head_sha'], data['changes'])
+    accepted = {row['id']: row for row in job['request'].get('acceptance', [])}
+    receipts = receipt_map(job, backend) if receipts is None else receipts
     rows, observed = [], set()
     for item in plan['items']:
         state = item['state'] if current else 'STALE'
         dependencies_observed = observed.issuperset(item['depends_on'])
-        if state == 'EVIDENCE_OBSERVED' and (not dependencies_observed or
-                active_patch is not None and item.get('observed_patch_identity') != active_patch):
-            state = 'PENDING'
+        if state == 'EVIDENCE_OBSERVED':
+            # A checkpoint is a reference to proof, not proof itself. Revalidate
+            # after restart, receipt retirement or a superseding check result.
+            expected = required_cases(accepted, item)
+            proof = [observed_check(data, receipts.get(ref)) for ref in item.get('receipt_ids', [])]
+            patch = item.get('observed_patch_identity')
+            cases = set().union(*(entry[1] for entry in proof if entry is not None))
+            if (not dependencies_observed or not patch or not expected or not proof
+                    or any(entry is None or entry[0] != patch for entry in proof)
+                    or not expected <= cases or active_patch is not None and patch != active_patch):
+                state = 'PENDING'
         if state == 'EVIDENCE_OBSERVED':
             observed.add(item['id'])
         rows.append(dict(item, state=state, ready=state == 'PENDING' and dependencies_observed))
@@ -66,30 +139,49 @@ def required_cases(accepted, row):
     return expected
 
 
-def next_work(job):
+def coordination_decision(mode, decision):
+    return {'schema': 'github.intelligence-decision.v7', 'owner': 'GATEWAY', 'mode': mode,
+            'action': 'REUSE_EVIDENCE' if decision.get('action') == 'task_plan_complete' else 'ACQUIRE',
+            'reason': decision['reason'], 'completion_authority': False,
+            'criterion_digests': [hashlib.sha256(key.encode('utf-8')).hexdigest() for key in decision['requirement_ids']]}
+
+
+def next_work(job, backend=None):
     """Choose a ready package from the accepted plan without giving the model additional operations."""
-    plan = status(job)
+    receipts = receipt_map(job, backend)
+    plan = status(job, receipts=receipts)
     ready = [item for item in plan['items'] if item['ready']]
     if not ready:
         return None
     accepted = {row['id']: row for row in job['request']['acceptance']}
     data = job['data']
     observations = {}
-    for receipt in data.get('workspace_receipts', []):
+    for reference, receipt in receipts.items():
         observation = observed_check(data, receipt)
-        reference = receipt.get('receipt_sha256')
-        if observation and reference:
+        if observation:
             patch, cases = observation
             observations.setdefault(patch, []).append((reference, cases))
     if data.get('changes'):
         from v14.engineering_validation import patch_identity
         patch = patch_identity(data['head_sha'], data['changes'])
         observations = {patch: observations.get(patch, [])}
-    children = {item['id']: 0 for item in ready}
+    children = {item['id']: set() for item in plan['items']}
     for item in plan['items']:
-        for dependency in item['depends_on']:
-            if dependency in children:
-                children[dependency] += 1
+        if item['state'] != 'EVIDENCE_OBSERVED':
+            for dependency in item['depends_on']:
+                children[dependency].add(item['id'])
+
+    def downstream(root):
+        # The admitted DAG has at most 80 nodes; count distinct reachable
+        # outstanding packages rather than double-counting diamond dependencies.
+        seen, pending = {root}, list(children[root])
+        while pending:
+            child = pending.pop()
+            if child not in seen:
+                seen.add(child)
+                pending.extend(children[child])
+        return len(seen) - 1
+
     decisions = []
     for item in ready:
         expected = required_cases(accepted, item)
@@ -109,12 +201,13 @@ def next_work(job):
         else:
             decision.update(reason='READY_DEPENDENCIES', role=item['role'], paths=item['paths'][:4],
                             evidence_cases=sorted(expected)[:8])
-        priority = (shortest is None, -children[item['id']], -len(item['requirement_ids']), len(item['paths']), item['id'])
+        priority = (shortest is None, -downstream(item['id']), -len(children[item['id']]),
+                    -len(item['requirement_ids']), len(item['paths']), item['id'])
         decisions.append((priority, decision))
     return min(decisions, key=lambda candidate: candidate[0])[1]
 
 
-def act(job, action):
+def act(job, action, backend=None):
     data = job['data']
     accepted = {row['id']: row for row in job.get('request', {}).get('acceptance', [])}
     if action['action'] == 'task_plan':
@@ -130,11 +223,14 @@ def act(job, action):
             role = value.get('role', 'editor')
             if name in seen or role not in ROLES:
                 raise ValueError('Choose unique task IDs and a supported worker role')
-            for selected, allowed, maximum in ((requirements, accepted, 32), (dependencies, seen, 16), (paths, data['tree'], 60)):
+            for selected, allowed, maximum in ((requirements, accepted, 32), (paths, data['tree'], 60)):
                 if (not isinstance(selected, list) or len(selected) > maximum or
                         any(not isinstance(item, str) or item not in allowed for item in selected) or
                         len(selected) != len(set(selected))):
                     raise ValueError('Task references must be distinct, observed and within the accepted scope')
+            if (not isinstance(dependencies, list) or len(dependencies) > 16
+                    or any(not isinstance(dep, str) for dep in dependencies) or len(set(dependencies)) != len(dependencies)):
+                raise ValueError('Choose up to sixteen distinct dependency IDs')
             if not requirements:
                 raise ValueError('Every work package must map to at least one accepted requirement')
             rows.append(dict(id=name, requirement_ids=requirements, depends_on=dependencies, paths=paths,
@@ -142,30 +238,31 @@ def act(job, action):
             seen.add(name)
         if set(accepted) - {key for row in rows for key in row['requirement_ids']}:
             raise ValueError('Every accepted requirement must remain covered by the task plan')
-        plan = dict(head_sha=data['head_sha'], binding=identity(job), items=rows)
+        rows = dependency_order(rows)
+        plan = dict(head_sha=data['head_sha'], binding=identity(job), settings_binding=settings_binding(job['request']), items=rows)
         previous = data.get('workspace_task_plan')
         if previous:
             shape = lambda item: {key: item[key] for key in ('id', 'requirement_ids', 'depends_on', 'paths', 'role')}
-            if previous['binding'] != plan['binding'] or list(map(shape, previous['items'])) != list(map(shape, rows)):
+            if not current_plan(job, previous) or list(map(shape, previous['items'])) != list(map(shape, rows)):
                 raise ValueError('The existing task plan has different scope; start a new revision-bound job')
         else:
             data['workspace_task_plan'] = plan
     elif action['action'] == 'task_plan_complete':
         plan = data.get('workspace_task_plan')
-        if not plan or plan['binding'] != identity(job):
+        if not plan or not current_plan(job, plan):
             raise ValueError('A current accepted task plan is required')
         row = next((item for item in plan['items'] if item['id'] == action.get('id')), None)
         references = action.get('receipt_sha256')
-        if not row or not isinstance(references, list) or not 1 <= len(references) <= 16 or any(not isinstance(ref, str) for ref in references):
+        if not row or not isinstance(references, list) or not 1 <= len(references) <= 16 or any(not isinstance(ref, str) for ref in references) or len(set(references)) != len(references):
             raise ValueError('Name a task and one to sixteen exact current workspace check receipts')
-        effective = next(item for item in status(job)['items'] if item['id'] == row['id'])
+        receipts = receipt_map(job, backend, references=references)
+        effective = next(item for item in status(job, receipts=receipts)['items'] if item['id'] == row['id'])
         if effective['state'] == 'EVIDENCE_OBSERVED':
             if references != row['receipt_ids']:
                 raise ValueError('This task already has different observed evidence')
-            return status(job)
+            return status(job, receipts=receipts)
         if not effective['ready']:
             raise ValueError('Observe the dependency evidence before completing this work package')
-        receipts = {item.get('receipt_sha256'): item for item in data.get('workspace_receipts', [])}
         named_cases, patches = set(), set()
         for reference in references:
             receipt = receipts.get(reference)
@@ -189,4 +286,4 @@ def act(job, action):
         row.update(state='EVIDENCE_OBSERVED', receipt_ids=copy.deepcopy(references), observed_cases=sorted(expected), observed_patch_identity=next(iter(patches)))
     elif action['action'] != 'task_plan_status':
         raise ValueError('Unknown task plan action')
-    return status(job)
+    return status(job, backend)

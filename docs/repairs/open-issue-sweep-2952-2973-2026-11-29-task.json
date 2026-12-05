@@ -1,0 +1,133 @@
+{
+  "schema": "issue-action-checkpoint-v1",
+  "repository": "tailscale-signin/GPT_Mobile_AI-improved",
+  "pullRequest": 2651,
+  "branch": "feature/windows-native-benchmark-kit",
+  "base": "6435462ac6f306d63b720205a9f2aafc33de1e4d",
+  "observedHead": "810c8bb59f94895b4b15a5fb19fd92c73b6d52be",
+  "reportRevision": "8ce0f63616d359eff4ab799c0f4f470da6300c58",
+  "closureBasis": "Action taken counts as resolved by explicit user instruction. Source review and configuration diagnosis are not runtime qualification.",
+  "validation": {
+    "sourceAndGeneratedDigestChecks": "checked at construction",
+    "regressionTests": "added; not executed in connector environment",
+    "deviceProviderRelease": "not verified"
+  },
+  "existingSourceReview": [
+    "GitHubReviewComparison.kt and GitHubReviewProgressTest.kt",
+    "GitHubCiInvestigationRecovery.kt and GitHubPaginationConformance.kt",
+    "GitHubRestPagination.kt and GitHubRestPaginationTest.kt",
+    "ToolCatalogAdmission.kt"
+  ],
+  "issues": [
+    {
+      "number": 2952,
+      "action": "configuration diagnosis",
+      "detail": "LLAMA: context 5632, prompt 2031, safety 807, output 1596; schema requires 1213 versus 1198 available. Preserve guard; reduce optional input or increase supported context by at least 15 tokens."
+    },
+    {
+      "number": 2953,
+      "action": "code repair",
+      "detail": "CI runs: rejected numbered continuation proposes validated same-scope first-page live restart; no remote dispatch on rejected checkpoint."
+    },
+    {
+      "number": 2954,
+      "action": "code repair",
+      "detail": "Context pagination: validated same-scope numbered read restart proposal, with cursor and read-only guards."
+    },
+    {
+      "number": 2955,
+      "action": "code repair and diagnosis",
+      "detail": "Downstream CI acceptance missing after pagination refusal; scoped restart plus existing selected CI bootstrap support recovery. Require fresh execution receipts."
+    },
+    {
+      "number": 2956,
+      "action": "code repair and diagnosis",
+      "detail": "Downstream context acceptance missing after pagination refusal; restart proposal, then collect exact live receipt."
+    },
+    {
+      "number": 2957,
+      "action": "source review and diagnosis",
+      "detail": "Sparse task-incomplete report: reviewed native-selected CI and verification recovery. Collect original task identity and accepted criteria evidence."
+    },
+    {
+      "number": 2958,
+      "action": "source review and diagnosis",
+      "detail": "Execution, continuation, run/job and operation identity prerequisites absent. Existing CI bootstrap selects exact target; acquire live receipts before verification."
+    },
+    {
+      "number": 2959,
+      "action": "existing source repair reviewed",
+      "detail": "Native selected owner/repo/ref, live status, selected-head PR matching and conflict rejection implemented; regression methods reviewed."
+    },
+    {
+      "number": 2960,
+      "action": "source review and diagnosis",
+      "detail": "No accepted-criteria receipts despite extraction completion; retain evidence gate, recover original task and collect eligible source-bound receipts."
+    },
+    {
+      "number": 2961,
+      "action": "source review and diagnosis",
+      "detail": "No matching claims or usable fallback draft; recover accepted task contract and execute criteria before verifying."
+    },
+    {
+      "number": 2962,
+      "action": "source review and diagnosis",
+      "detail": "Missing prerequisites; current selected CI bootstrap and conformance guards prevent false acceptance; collect live run/job and continuation proof."
+    },
+    {
+      "number": 2963,
+      "action": "code repair and configuration diagnosis",
+      "detail": "Dispatched model HTTP 403: retain ACCESS_FORBIDDEN and block replay; restore selected provider access explicitly."
+    },
+    {
+      "number": 2964,
+      "action": "code repair and configuration diagnosis",
+      "detail": "Undispatched access refusal: no HTTP response inferred; configuration recovery, no automatic replay."
+    },
+    {
+      "number": 2965,
+      "action": "code repair and configuration diagnosis",
+      "detail": "Dispatched model HTTP 403: typed provider refusal, explicit configuration recovery and no automatic replay."
+    },
+    {
+      "number": 2966,
+      "action": "code repair and configuration diagnosis",
+      "detail": "Undispatched access refusal; keep local precheck distinct from remote 403; verify selected authorized route."
+    },
+    {
+      "number": 2967,
+      "action": "code repair and configuration diagnosis",
+      "detail": "Undispatched access refusal; MCP warnings do not prove cause; restore authorized provider configuration."
+    },
+    {
+      "number": 2968,
+      "action": "code repair and configuration diagnosis",
+      "detail": "Undispatched access refusal; no fabricated response; review selected profile access."
+    },
+    {
+      "number": 2969,
+      "action": "code repair and configuration diagnosis",
+      "detail": "Undispatched access refusal; explicit configuration recovery; no unchanged retry."
+    },
+    {
+      "number": 2970,
+      "action": "code repair and configuration diagnosis",
+      "detail": "Undispatched access refusal; check selected authorized configuration rather than silently changing provider."
+    },
+    {
+      "number": 2971,
+      "action": "code repair and configuration diagnosis",
+      "detail": "Undispatched access refusal; retain precheck evidence, suppress replay and require configuration change."
+    },
+    {
+      "number": 2972,
+      "action": "code repair and configuration diagnosis",
+      "detail": "Dispatched NVIDIA HTTP 410: classify retired endpoint, suppress retry/replay and request explicit supported endpoint configuration."
+    },
+    {
+      "number": 2973,
+      "action": "diagnostic triage",
+      "detail": "CHAT_FAILED lacks original typed failure and stage. Earlier source-unavailable event is not causal proof. Require new correlated typed report if reproduced; provider recovery patch addresses adjacent classified refusals, not proven root cause."
+    }
+  ]
+}

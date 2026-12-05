@@ -4,14 +4,66 @@ import sys
 import tempfile
 import threading
 import unittest
+
+import requests
 from pathlib import Path
 from types import SimpleNamespace
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from v14.github_api_governor import DurableGitHubCooldowns, GitHubApiGovernor, GitHubApiRateWait
+from v14.github_api_governor import DurableGitHubCooldowns, GitHubApiGovernor, GitHubApiRateWait, GitHubTransportWait
 
 
 class GovernorTests(unittest.TestCase):
+    def test_transport_outage_restart_single_probe_and_mutation_fence(self):
+        wall = [1_800_000_000.0]
+        db = sqlite3.connect(':memory:')
+        self.addCleanup(db.close)
+
+        def transaction(action):
+            with db:
+                return action(db)
+
+        def start():
+            return GitHubApiGovernor(wall=lambda: wall[0], cooldowns=DurableGitHubCooldowns(transaction))
+
+        first = start()
+        for _ in range(3):
+            with self.assertRaises(requests.ConnectionError), first.lease('one'):
+                raise requests.ConnectionError('DNS unavailable')
+        after = start()
+        with self.assertRaises(GitHubTransportWait) as caught, after.lease('one'):
+            self.fail('cooldown must survive a restart')
+        self.assertFalse(caught.exception.dispatched)
+        self.assertIsNone(caught.exception.response)
+        with after.lease('other'):
+            after.observe('other', 200, {})
+        wall[0] += caught.exception.retry_after_seconds
+        with self.assertRaises(GitHubTransportWait), after.lease('one', mutating=True):
+            self.fail('mutation cannot probe')
+        with first.lease('one'):
+            with self.assertRaises(GitHubTransportWait), after.lease('one'):
+                self.fail('second host cannot take the same half-open slot')
+            first.observe('one', 403, {})
+        with after.lease('one', mutating=True):
+            after.observe('one', 201, {})
+
+    def test_abandoned_probe_expires_and_late_success_cannot_heal_the_new_outage(self):
+        from v14.github_api_governor import TransportWindow
+        open_window = TransportWindow(5, 3, 100)
+        abandoned = open_window.admit(101, False)
+        replacement = abandoned.admit(222, False)
+        failed = replacement.finish(replacement, 223, 'transient')
+        self.assertEqual(failed, failed.finish(abandoned, 224, 'response'))
+        self.assertEqual(233, failed.retry_at)
+
+    def test_tls_failures_and_local_admission_do_not_open_transport_circuit(self):
+        governor = GitHubApiGovernor()
+        for _ in range(4):
+            with self.assertRaises(requests.exceptions.SSLError), governor.lease('one'):
+                raise requests.exceptions.SSLError('certificate')
+        with governor.lease('one', mutating=True):
+            governor.observe('one', 200, {})
+
     def test_one_inflight_per_account_and_independent_accounts(self):
         governor = GitHubApiGovernor()
         barrier = threading.Event()
@@ -76,6 +128,49 @@ class GovernorTests(unittest.TestCase):
                     self.fail('the account-wide cooldown must survive a restart')
             now[0] += 60
             with after.lease('one', resource='search'), after.lease('two', resource='graphql'):
+                pass
+
+    def test_live_governors_refresh_shared_cooldown_before_dispatch(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / 'cooldowns.sqlite3'
+
+            def transaction(fn):
+                db = sqlite3.connect(path)
+                try:
+                    with db:
+                        return fn(db)
+                finally:
+                    db.close()
+
+            wall = [1_800_000_000.0]
+            elapsed = [0.0]
+            first = GitHubApiGovernor(clock=lambda: 100 + elapsed[0], wall=lambda: wall[0] + elapsed[0],
+                                      cooldowns=DurableGitHubCooldowns(transaction))
+            second = GitHubApiGovernor(clock=lambda: 7 + elapsed[0], wall=lambda: wall[0] + elapsed[0],
+                                       cooldowns=DurableGitHubCooldowns(transaction))
+            # Both governors already hold local account records before the restriction.
+            with first.lease('one'), second.lease('one'):
+                pass
+            first.observe('one', 403, {'X-RateLimit-Resource': 'search', 'X-RateLimit-Remaining': '0',
+                                       'X-RateLimit-Reset': str(int(wall[0] + 120))})
+            with self.assertRaises(GitHubApiRateWait) as caught, second.lease('one', resource='search'):
+                self.fail('an already-running governor must honor a committed resource cooldown')
+            self.assertFalse(caught.exception.dispatched)
+            self.assertEqual('OBSERVED_QUOTA_EXHAUSTED', caught.exception.reason)
+            self.assertEqual('120', caught.exception.response.headers['Retry-After'])
+            with second.lease('one'), second.lease('other', resource='search'):
+                pass
+            first.observe('one', 429, {'Retry-After': '180'})
+            # An older in-flight response cannot shorten the shared deadline.
+            second.observe('one', 429, {'Retry-After': '30'})
+            elapsed[0] += 31
+            with self.assertRaises(GitHubApiRateWait) as caught, second.lease('one', mutating=True):
+                self.fail('shared account cooldown must fence new mutations')
+            self.assertEqual('RATE_LIMIT_COOLDOWN', caught.exception.reason)
+            self.assertEqual('149', caught.exception.response.headers['Retry-After'])
+            self.assertFalse(caught.exception.dispatched)
+            elapsed[0] += 150
+            with second.lease('one', resource='search'), first.lease('one'):
                 pass
 
     def test_secondary_403_paces_and_auth_403_does_not(self):

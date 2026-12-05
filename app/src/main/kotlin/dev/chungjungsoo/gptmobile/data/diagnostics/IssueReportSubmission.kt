@@ -128,9 +128,18 @@ internal class IssueReportSubmission(
         private const val PROVIDER_TERMINAL_CAUSES_FEATURE = "PROVIDER_TERMINAL_CAUSES_V1"
         private const val TERMINAL_DELIVERY_CODES_FEATURE = "TERMINAL_DELIVERY_CODES_V1"
         private val EXTENDED_READINESS_FEATURES = setOf(
+            IssueReportIncidentCapsule.ACCEPTANCE_PROOF_FEATURE,
+            "ACCEPTANCE_SCOPE_EVIDENCE_V2",
+            IssueReportIncidentCapsule.ARGUMENT_VALIDATOR_TYPE_FEATURE,
+            IssueReportIncidentCapsule.PROVENANCE_FEATURE,
+            IssueReportDiagnostics.GITHUB_VALIDATION_CONTEXT_FEATURE,
+            IssueReportIncidentCapsule.CLAIM_REPAIR_FEATURE,
+            IssueReportCodes.APPLICATION_FAILURE_CAUSES_FEATURE,
             RepositoryOperationReportContract.FEATURE,
+            RepositoryOperationReportContract.TASK_SOURCE_FEATURE,
             IssueReport.FRAMEWORK_EXCEPTION_FRAMES_FEATURE,
             ExecutionCompletionDiagnostics.FEATURE,
+            GitHubRunActivity.FEATURE,
             ExecutionCompletionDiagnostics.PROVIDER_LIMIT_CAUSE_FEATURE,
             IssueReportDiagnostics.SAVED_PAGE_REPLAY_FEATURE,
             "REPLAY_BUDGET_EVIDENCE_V1",
@@ -141,10 +150,17 @@ internal class IssueReportSubmission(
             ExecutionCompletionDiagnostics.VISIBLE_OUTPUT_RECOVERY_FEATURE,
             IssueReportDiagnostics.COMBINED_SINGLE_PASS_FEATURE,
             VoiceExecutionDiagnostics.FEATURE,
+            VoiceExecutionDiagnostics.RECOGNITION_LIFECYCLE_FEATURE,
+            VoiceExecutionDiagnostics.MICROPHONE_OBSERVATION_FEATURE,
+            VoiceExecutionDiagnostics.FALLBACK_CAUSES_FEATURE,
+            DispatchStageDiagnostics.FEATURE,
             VoiceExecutionDiagnostics.STREAMING_BACKEND_FEATURE,
             VoiceExecutionDiagnostics.STREAMING_NPU_FEATURE,
             VoiceExecutionDiagnostics.STREAMING_PACK_FEATURE,
             IssueReportDiagnostics.VOICE_STREAMING_INSTALL_FEATURE,
+            IssueReportDiagnostics.VOICE_LARGE_MODEL_INSTALL_FEATURE,
+            IssueReportDiagnostics.VOICE_ALIGNMENT_INSTALL_FEATURE,
+            IssueReportDiagnostics.VOICE_INSTALL_WORKER_FEATURE,
             IssueReportIncidentCapsule.CONVERSATION_RECOVERY_FEATURE,
             IssueReportIncidentCapsule.TLS_TRANSPORT_PHASE_FEATURE,
             IssueReportDiagnostics.GITHUB_READ_REVISION_FEATURE,
@@ -160,11 +176,13 @@ internal class IssueReportSubmission(
             IssueReportDiagnostics.DEVICE_PRIVACY_POLICY_FEATURE,
             "AUDIO_FOCUS_MODE_V1",
             IssueReportDiagnostics.VOICE_FOCUS_RETRIES_FEATURE,
+            IssueReportDiagnostics.VOICE_FOCUS_FOUR_ATTEMPTS_FEATURE,
             IssueReportIncidentCapsule.FAILED_EVENT_OUTPUT_FEATURE,
             "CLAIM_EXTRACTION_SCHEMA_HASH_V1",
             GitHubAcceptancePublicationEvidence.FEATURE,
             dev.chungjungsoo.gptmobile.data.github.GitHubAcceptanceExplanation.FEATURE,
             GitHubAcceptancePublicationEvidence.OBSERVATION_FEATURE,
+            GitHubAcceptancePublicationEvidence.ISSUE_INTAKE_FEATURE,
             IssueReportIncidentCapsule.REPEAT_ADMISSION_FEATURE,
             IssueReportIncidentCapsule.REPEAT_HISTORY_FEATURE,
             IssueReportIncidentCapsule.GITHUB_CI_SEMANTIC_FEATURE,
@@ -183,7 +201,8 @@ internal class IssueReportSubmission(
             "TOOL_PROTOCOL_FRAME_DIAGNOSTICS_V1",
             PrivacyFailureEvidence.FEATURE,
             PrivacyFinalRequestFailureEvidence.FEATURE,
-            dev.chungjungsoo.gptmobile.data.network.gateway.GatewayCapabilityFailureEvidence.FEATURE
+            dev.chungjungsoo.gptmobile.data.network.gateway.GatewayCapabilityFailureEvidence.FEATURE,
+            IssueReportCodes.TYPED_ACCEPTANCE_FEATURE
         )
         private val REVIEW_CODES = setOf("REVIEW_INPUT_REQUIRED", "GITHUB_REVIEW_COMPARISON_REQUIRED")
         private val RECOVERY_CODES = setOf(
@@ -209,9 +228,20 @@ internal class IssueReportSubmission(
                     code(event)?.let(REPORT_EVENT::matchEntire)?.groupValues?.get(1)
                 }
             return buildSet {
+                if (code(context?.get("reasonCode")) in IssueReportIncidentCapsule.claimRepairCodes ||
+                    code(context?.get("recoveryAction")) in IssueReportIncidentCapsule.claimRepairActions
+                ) {
+                    add(IssueReportIncidentCapsule.CLAIM_REPAIR_FEATURE)
+                }
+                if (codes.any { it in IssueReportCodes.applicationFailureCauses } ||
+                    code(diagnostics?.values?.get("provider_failure_code")) in ProviderFailureReceipt.REQUIRED_TOOL_CODES
+                ) {
+                    add(IssueReportCodes.APPLICATION_FAILURE_CAUSES_FEATURE)
+                }
                 // READ_DEADLINE already belongs to the top-level, context and event contract.
                 // Its new tool diagnostic projection still negotiates through requiredServiceFeatures().
                 if (codes.any { it != "READ_DEADLINE" && it in RepositoryOperationReportContract.errorCodes }) add(RepositoryOperationReportContract.FEATURE)
+                if (codes.any { it in RepositoryOperationReportContract.taskSourceErrorCodes }) add(RepositoryOperationReportContract.TASK_SOURCE_FEATURE)
                 if (codes.any { it in ExecutionCompletionDiagnostics.codes } ||
                     code(context?.get("recoveryAction")) in ExecutionCompletionDiagnostics.actions ||
                     code(context?.get("reasonCode")) == "GITHUB_SEARCH_FUZZY_QUERY_INVALID" ||
@@ -241,6 +271,7 @@ internal class IssueReportSubmission(
                 if ("attachment" in report) add("REPORT_TEXT_ATTACHMENT_V1")
                 if (codes.any { it in REVIEW_CODES }) add("REVIEW_COMPARISON_V1")
                 if (codes.any { it in RECOVERY_CODES }) add("ISSUE_RECOVERY_CODES_V1")
+                if (codes.any { it in IssueReportCodes.typedAcceptanceCodes }) add(IssueReportCodes.TYPED_ACCEPTANCE_FEATURE)
                 if ("REPLAY_EVIDENCE_REQUIRED" in codes) add("REPLAY_BUDGET_EVIDENCE_V1")
                 if ("GITHUB_TOOL_CONTEXT_BUDGET" in codes) add("GITHUB_SCHEMA_BUDGET_EVIDENCE_V1")
                 if ("GITHUB_PROFILE_LOCKED" in codes) add("PROFILE_SELECTION_EVIDENCE_V1")

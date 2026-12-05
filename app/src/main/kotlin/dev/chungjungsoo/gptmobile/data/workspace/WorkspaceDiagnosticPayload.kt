@@ -3,6 +3,7 @@ package dev.chungjungsoo.gptmobile.data.workspace
 import dev.chungjungsoo.gptmobile.data.diagnostics.DiagnosticCaptureTimings
 import dev.chungjungsoo.gptmobile.data.diagnostics.DiagnosticRecordChunks
 import dev.chungjungsoo.gptmobile.data.diagnostics.DiagnosticValueProjector
+import dev.chungjungsoo.gptmobile.data.diagnostics.JavaHeapWorkDeferred
 import dev.chungjungsoo.gptmobile.data.diagnostics.diagnosticJsonShapeFailure
 import dev.chungjungsoo.gptmobile.data.diagnostics.diagnosticNodeBudget
 import dev.chungjungsoo.gptmobile.data.diagnostics.redactChatDebugData
@@ -25,7 +26,8 @@ internal data class WorkspaceDiagnosticPayload(
     val protected: Boolean,
     val payload: JsonElement? = null,
     val omissionReason: String? = null,
-    val decodedBytes: Int = 0
+    val decodedBytes: Int = 0,
+    val criteria: WorkspaceDiagnosticCriteria? = null
 )
 
 /** Reads at most one bounded receipt, validating authority both before and after decryption. */
@@ -40,7 +42,11 @@ internal suspend fun readWorkspaceDiagnosticPayload(
     read: suspend (String) -> ByteArray?,
     omitted: (String) -> Unit,
     projector: DiagnosticValueProjector? = null,
-    timings: dev.chungjungsoo.gptmobile.data.diagnostics.DiagnosticCaptureTimings? = null
+    timings: dev.chungjungsoo.gptmobile.data.diagnostics.DiagnosticCaptureTimings? = null,
+    compactOnOversize: Boolean = false,
+    reuse: WorkspaceDiagnosticReuse? = null,
+    sourceIdentity: String? = null,
+    revision: suspend (String) -> String? = { null }
 ): WorkspaceDiagnosticPayload {
     require(maximumBytes in 1024..1_048_576)
     fun <T> measure(phase: DiagnosticCaptureTimings.Phase, work: () -> T): T = if (timings == null) work() else timings.measure(phase, work)
@@ -50,7 +56,10 @@ internal suspend fun readWorkspaceDiagnosticPayload(
     if (chunks == null && (single == null || single.toString() == "null")) return WorkspaceDiagnosticPayload(false)
     fun missing(reason: String) = WorkspaceDiagnosticPayload(true, omissionReason = reason)
     beforeRead()
-    if (chatId <= 0 || !measureSuspending(DiagnosticCaptureTimings.Phase.PROTECTED_AUTHORIZATION, authorized)) return missing("PROTECTED_SOURCE_UNAVAILABLE")
+    if (chatId <= 0 || !measureSuspending(DiagnosticCaptureTimings.Phase.PROTECTED_AUTHORIZATION, authorized)) {
+        reuse?.clear()
+        return missing("PROTECTED_SOURCE_UNAVAILABLE")
+    }
     val references = when {
         chunks is JsonArray && chunks.size in 1..25 -> chunks.map { (it as? JsonPrimitive)?.contentOrNull }
         chunks != null -> return missing("PROTECTED_REFERENCE_INVALID")
@@ -72,13 +81,88 @@ internal suspend fun readWorkspaceDiagnosticPayload(
             measureSuspending(DiagnosticCaptureTimings.Phase.PROTECTED_STORAGE_STAT) { storedSize(requireNotNull(reference)) }
         } catch (cancelled: CancellationException) {
             throw cancelled
+        } catch (deferred: JavaHeapWorkDeferred) {
+            throw deferred
         } catch (_: Exception) {
             return missing("PROTECTED_STORAGE_UNAVAILABLE")
         } ?: return missing("PROTECTED_SIZE_UNAVAILABLE")
         // AndroidSecretVault stores at most 64 KiB plus its authenticated envelope.
         if (size !in 1..(64 * 1024L + 64)) return missing("PROTECTED_CHUNK_SIZE_LIMIT")
         physicalBytes += size
-        if (physicalBytes > maximumBytes.toLong() + references.size * 64L) return missing("PROTECTED_PAYLOAD_BYTE_LIMIT")
+        if (physicalBytes > maximumBytes.toLong() + references.size * 64L && !compactOnOversize) return missing("PROTECTED_PAYLOAD_BYTE_LIMIT")
+        if (physicalBytes > 1_500_000L + references.size * 64L) return missing("PROTECTED_PAYLOAD_BYTE_LIMIT")
+    }
+    suspend fun currentReuseKey(): String? {
+        if (reuse == null || sourceIdentity == null || expectedDigest == null) return null
+        val revisions = mutableListOf<String>()
+        for (reference in references) {
+            beforeRead()
+            val identity = try {
+                measureSuspending(DiagnosticCaptureTimings.Phase.PROTECTED_STORAGE_REVISION) { revision(requireNotNull(reference)) }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (deferred: JavaHeapWorkDeferred) {
+                throw deferred
+            } catch (_: Exception) {
+                null
+            } ?: return null
+            if (!identity.matches(Regex("[a-f0-9]{64}"))) return null
+            revisions += identity
+        }
+        return DiagnosticRecordChunks.sha256(listOf(chatId, sourceIdentity, maximumBytes, compactOnOversize, expectedDigest, references, revisions).joinToString("\n"))
+    }
+    val reuseKey = if (projector?.complete == false) null else currentReuseKey()
+    if (reuseKey != null) {
+        reuse?.get(reuseKey)?.let { hit ->
+            beforeRead()
+            if (!measureSuspending(DiagnosticCaptureTimings.Phase.PROTECTED_AUTHORIZATION, authorized)) {
+                reuse.clear()
+                return missing("PROTECTED_SOURCE_CHANGED")
+            }
+            val safe = (projector ?: DiagnosticValueProjector(maximumBytes, omitted)).element(requireNotNull(hit.payload.payload))
+            beforeRead()
+            if (!measureSuspending(DiagnosticCaptureTimings.Phase.PROTECTED_AUTHORIZATION, authorized) || currentReuseKey() != reuseKey) {
+                reuse.clear()
+                return missing("PROTECTED_SOURCE_CHANGED")
+            }
+            hit.omissions.forEach(omitted)
+            timings?.hydrationReused()
+            return hit.payload.copy(payload = safe)
+        }
+    }
+    val retainedOmissions = mutableListOf<String>()
+    fun reportOmission(reason: String) {
+        if (retainedOmissions.size < 32) retainedOmissions += reason
+        omitted(reason)
+    }
+    suspend fun retain(result: WorkspaceDiagnosticPayload): WorkspaceDiagnosticPayload {
+        if (reuseKey == null || result.payload == null || projector?.complete == false) return result
+        if (currentReuseKey() != reuseKey) {
+            reuse?.clear()
+            return missing("PROTECTED_SOURCE_CHANGED")
+        }
+        beforeRead()
+        if (!measureSuspending(DiagnosticCaptureTimings.Phase.PROTECTED_AUTHORIZATION, authorized)) {
+            reuse?.clear()
+            return missing("PROTECTED_SOURCE_CHANGED")
+        }
+        reuse?.retain(reuseKey, result, retainedOmissions)
+        return result
+    }
+    if (physicalBytes > maximumBytes.toLong() + references.size * 64L) {
+        if (expectedDigest == null) return missing("PROTECTED_PAYLOAD_BYTE_LIMIT")
+        return retain(
+            readProtectedDiagnosticProjection(
+                references.map(::requireNotNull),
+                expectedDigest,
+                maximumBytes,
+                beforeRead,
+                authorized,
+                { reference -> measureSuspending(DiagnosticCaptureTimings.Phase.PROTECTED_READ_DECRYPT) { read(reference) } },
+                ::reportOmission,
+                projector
+            )
+        )
     }
     // Authenticated vault envelopes are larger than their plaintext. Size the
     // scratch buffer from measured entries instead of allocating the full 1 MiB
@@ -93,6 +177,8 @@ internal suspend fun readWorkspaceDiagnosticPayload(
                 measureSuspending(DiagnosticCaptureTimings.Phase.PROTECTED_READ_DECRYPT) { read(requireNotNull(reference)) }
             } catch (cancelled: CancellationException) {
                 throw cancelled
+            } catch (deferred: JavaHeapWorkDeferred) {
+                throw deferred
             } catch (_: Exception) {
                 return missing("PROTECTED_STORAGE_UNAVAILABLE")
             } ?: return missing("PROTECTED_CHUNK_MISSING")
@@ -136,11 +222,21 @@ internal suspend fun readWorkspaceDiagnosticPayload(
         } ?: return missing("PROTECTED_PAYLOAD_INVALID_JSON")
         beforeRead()
         if (!measureSuspending(DiagnosticCaptureTimings.Phase.PROTECTED_AUTHORIZATION, authorized)) return missing("PROTECTED_SOURCE_CHANGED")
+        val criteria = if (compactOnOversize && expectedDigest != null) {
+            WorkspaceDiagnosticCriteria.fromSource(expectedDigest, value["acceptance_ledger"] as? JsonObject, WorkspaceDiagnosticReferences.from(value))
+        } else {
+            null
+        }
+        criteria?.omissionReason?.takeUnless { it == "PROTECTED_CRITERIA_NOT_RECORDED" }?.let(::reportOmission)
+        val ledger = value["acceptance_ledger"] as? JsonObject
+        val normalized = if (criteria == null) value else JsonObject(value + listOfNotNull(ledger?.let { "acceptance_ledger" to JsonObject(it - "diagnostic_pages") }).toMap() + ("diagnostic_criterion_index" to criteria.summary()))
         val projected = measure(DiagnosticCaptureTimings.Phase.PROTECTED_PROJECTION) {
-            (projector ?: DiagnosticValueProjector(maximumBytes, omitted)).element(value)
+            (projector ?: DiagnosticValueProjector(maximumBytes, ::reportOmission)).element(normalized)
         }
         val safe = measure(DiagnosticCaptureTimings.Phase.PROTECTED_REDACTION) { redactChatDebugData(projected) }
-        return WorkspaceDiagnosticPayload(true, safe, decodedBytes = used)
+        beforeRead()
+        if (!measureSuspending(DiagnosticCaptureTimings.Phase.PROTECTED_AUTHORIZATION, authorized)) return missing("PROTECTED_SOURCE_CHANGED")
+        return retain(WorkspaceDiagnosticPayload(true, safe, decodedBytes = used, criteria = criteria))
     } finally {
         output.fill(0)
     }

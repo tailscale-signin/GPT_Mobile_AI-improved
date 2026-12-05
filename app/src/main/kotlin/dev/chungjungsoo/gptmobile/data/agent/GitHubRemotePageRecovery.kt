@@ -1,0 +1,151 @@
+package dev.chungjungsoo.gptmobile.data.agent
+
+import dev.chungjungsoo.gptmobile.data.github.GitHubInventoryQuery
+import dev.chungjungsoo.gptmobile.data.github.GitHubPullFileInventory
+import dev.chungjungsoo.gptmobile.data.github.GitHubSemanticSummary
+import dev.chungjungsoo.gptmobile.data.github.githubOperationFamily
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.intOrNull
+import kotlinx.serialization.json.put
+
+/** Native read proof shared by missing-page recovery and bounded acquisition progress. */
+internal object GitHubRemotePageRecovery {
+    internal data class Observation(val query: JsonObject, val pages: Set<Int>, val records: Int, val correction: JsonObject)
+
+    fun correction(call: ProviderEvent.ToolCall, result: AgentToolResult): JsonObject? = observation(call, result)?.correction
+
+    fun coverage(call: ProviderEvent.ToolCall, result: AgentToolResult): Pair<String, Int>? =
+        observation(call, result)?.let { it.query.toString() to it.records }
+
+    fun observation(call: ProviderEvent.ToolCall, result: AgentToolResult): Observation? {
+        if (!result.isError ||
+            result.errorCode != "GITHUB_PAGINATION_INCOMPLETE" ||
+            !result.dispatched ||
+            result.sharedResult ||
+            call.callId != result.callId ||
+            result.toolCallBudgetExhausted ||
+            result.outputBudgetExhausted ||
+            result.combinedWorkBudgetExhausted ||
+            "view_cursor" in call.arguments
+        ) {
+            return null
+        }
+        // The facade adds coverage to the native dispatch receipt. Provider prose,
+        // MCP payload fields, cached copies and unanswered reads are not this proof.
+        val receipt = result.executionReceipt ?: return null
+        if (receipt["schema"] != JsonPrimitive("github.dispatch.v1") ||
+            receipt["phase"] != JsonPrimitive("OBSERVED") ||
+            receipt["parent_result_successful"] != JsonPrimitive(true) ||
+            listOf("call_id", "saved_view_source_call_id").any { it in receipt && receipt[it] != JsonPrimitive(call.callId) } ||
+            receipt.number("read_response_observations")?.let { it > 0 } != true
+        ) {
+            return null
+        }
+        val raw = ((result.retainedContent ?: result.content) as? ToolResultContent.Json)?.value as? JsonObject ?: return null
+        val data = GitHubSemanticSummary.data(raw)
+        val progress = data["pagination_progress"] as? JsonObject ?: return null
+        if (receipt["pagination_progress"] != progress ||
+            progress["schema"] != JsonPrimitive("github.pagination-progress.v1") ||
+            progress["complete"] != JsonPrimitive(false) ||
+            progress["upstream_changed_during_traversal"] == JsonPrimitive(true) ||
+            progress["acceptance_status"] != JsonPrimitive("NOT_MEASURED")
+        ) {
+            return null
+        }
+        val page = progress.number("remote_page")?.takeIf { it in 1..1000 } ?: return null
+        if (page != (call.arguments.number("page") ?: 1)) return null
+        val gap = progress.number("first_unobserved_page")?.takeIf { it in 1..1000 && it != page } ?: return null
+        val pages = progress["remote_pages_observed"] as? JsonArray ?: return null
+        if (pages.size !in 1..1000) return null
+        val numbers = pages.map { (it as? JsonPrimitive)?.takeUnless { number -> number.isString }?.intOrNull?.takeIf { number -> number in 1..1000 } ?: return null }.toSet()
+        val records = progress.number("unique_records_observed")?.takeIf { it in 1..100_000 } ?: return null
+        val total = progress.number("reported_total")
+        if ("reported_total" in progress && (total == null || total < records)) return null
+        if (numbers.size != pages.size ||
+            page !in numbers ||
+            gap in numbers ||
+            progress.number("upstream_rows_returned")?.let { it in 1..100 && it <= records } != true
+        ) {
+            return null
+        }
+        val resource = receipt["resource_context"] as? JsonObject ?: return null
+        if ("page" in resource && resource.number("page") != page) return null
+        val scope = buildJsonObject {
+            for (field in listOf("owner", "repo")) {
+                val value = resource.text(field)?.takeIf { it.isNotBlank() && it.length <= 256 } ?: return null
+                if (call.arguments.text(field)?.equals(value, ignoreCase = true) == false) return null
+                put(field, value.lowercase(java.util.Locale.ROOT))
+            }
+        }
+        val arguments = JsonObject(call.arguments + scope)
+        val family = call.name.githubOperationFamily()
+        val action = arguments.text("action") ?: if (family == "github_pr" && "action" !in arguments && arguments.number("pull_number")?.let { it > 0 } == true) "context" else null
+        val expected = when (family to action) {
+            "github_pr" to "context" -> GitHubPullFileInventory.recoveryArguments(call.arguments, data, JsonPrimitive(gap))
+            "github_pr" to "list" -> JsonObject(call.arguments + ("page" to JsonPrimitive(gap)))
+            "github_context" to "commits" -> {
+                val pinned = GitHubInventoryQuery.commitSha(data["commit_sha"]) ?: return null
+                if (listOf("commit_sha", "ref", "branch").mapNotNull { GitHubInventoryQuery.commitSha(arguments[it]) }.any { it != pinned }) return null
+                if (!resource.matchesRevisions(listOf("commit_sha", "head_sha", "expected_head_sha"), pinned)) return null
+                for (field in listOf("ref", "branch")) {
+                    if (field !in resource) continue
+                    val selector = resource.text(field)?.takeIf { it.isNotBlank() } ?: return null
+                    val revision = GitHubInventoryQuery.commitSha(JsonPrimitive(selector))
+                    if (revision != null && revision != pinned || arguments[field]?.let { it != resource[field] } == true) return null
+                }
+                JsonObject(call.arguments + mapOf("page" to JsonPrimitive(gap), "ref" to pinned, "commit_sha" to pinned))
+            }
+            else -> null
+        } ?: return null
+        val correction = data["correction_call"] as? JsonObject ?: return null
+        if (correction["tool"] != JsonPrimitive(call.name) || correction["arguments"] != expected) return null
+        val pageSize = expected.number("per_page") ?: if (family == "github_pr" && action == "list") 20 else 30
+        if (pageSize !in 1..100 || "per_page" in resource && resource.number("per_page") != pageSize) return null
+        val query = if (family == "github_pr" && action == "context") {
+            val coverage = data["changed_file_coverage"] as? JsonObject ?: return null
+            val expectedTotal = data.number("files_total")?.takeIf { it in 1..GitHubPullFileInventory.REST_LIMIT } ?: return null
+            if (total != expectedTotal ||
+                coverage.number("expected") != total ||
+                coverage.number("observed_unique") != records ||
+                coverage.number("missing") != total - records ||
+                coverage["complete"] != JsonPrimitive(false) ||
+                coverage["remote_pages_observed"] != pages ||
+                !resource.matchesRevisions(listOf("expected_head_sha", "head_sha"), expected.getValue("expected_head_sha")) ||
+                (
+                    "commit_sha" in resource &&
+                        (
+                            GitHubInventoryQuery.commitSha(resource["commit_sha"]) == null ||
+                                arguments["commit_sha"]?.let { GitHubInventoryQuery.commitSha(it) != GitHubInventoryQuery.commitSha(resource["commit_sha"]) } == true
+                            )
+                    ) ||
+                !resource.matchesRevisions(listOf("expected_base_sha", "base_sha"), expected.getValue("expected_base_sha"))
+            ) {
+                return null
+            }
+            buildJsonObject {
+                scope.forEach { (key, value) -> put(key, value) }
+                put("action", "context")
+                put("pull_number", arguments["pull_number"] ?: return null)
+                put("head_sha", expected.getValue("expected_head_sha"))
+                put("base_sha", expected.getValue("expected_base_sha"))
+                put("per_page", expected.getValue("per_page"))
+                put("files_total", expectedTotal)
+            }
+        } else {
+            GitHubInventoryQuery.arguments(call.name, arguments, data["commit_sha"])
+        }
+        val key = buildJsonObject {
+            put("tool", call.name)
+            put("query", query)
+        }
+        return Observation(key, numbers, records, correction)
+    }
+
+    private fun JsonObject.number(key: String): Int? = (get(key) as? JsonPrimitive)?.takeUnless { it.isString }?.intOrNull
+    private fun JsonObject.text(key: String): String? = (get(key) as? JsonPrimitive)?.takeIf { it.isString }?.content
+    private fun JsonObject.matchesRevisions(fields: List<String>, expected: kotlinx.serialization.json.JsonElement): Boolean =
+        fields.all { it !in this || GitHubInventoryQuery.commitSha(get(it))?.let { actual -> actual == GitHubInventoryQuery.commitSha(expected) } == true }
+}

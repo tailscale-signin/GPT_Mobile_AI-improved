@@ -37,46 +37,71 @@ internal object GitHubProgressPresentation {
     }
 
     fun introduction(rawTask: String): String {
-        val task = GitHubTaskContinuity.request(rawTask)
+        val task = GitHubTaskContinuity.request(rawTask).take(6000)
+        if (GitHubTaskContinuity.sessionAdvice(task)) return "I’ll review where this chat lost progress and use those findings to suggest changes to the GitHub integration."
+        if (GitHubTaskContinuity.sessionAudit(task)) return "I’ll review earlier runs for the findings and blockers recorded in this conversation and explain what they prevented."
+        if (GitHubTaskContinuity.analysisReport(task)) return "I’ll summarize the available findings and identify what still needs verification."
         if (Regex("""(?i)^\s*(?:what|which)\b.*\b(?:this session|this conversation|so far)\b""").containsMatchIn(task)) {
             return "I’ll review the findings and blockers recorded in this conversation and explain what they prevented."
-        }
-        val summaryRequest = Regex("""(?i)^(?:(?:please|can you|could you|would you)\s+)*(?:summari[sz]e|give me a summary of|provide a summary of)\s+(.+)""")
-            .find(taskLabel(task))?.groupValues?.get(1)?.trimEnd('.', '?', '!')
-        if (!summaryRequest.isNullOrBlank()) {
-            return when {
-                Regex("""(?i)^(?:how|where|why)\b""").containsMatchIn(summaryRequest) ->
-                    "I’ll trace $summaryRequest in the current source and summarize what I find."
-                Regex("""(?i)\b(?:pull request|PR)\b""").containsMatchIn(summaryRequest) ->
-                    "I’ll read the pull request and its changed files to summarize $summaryRequest."
-                else -> "I’ll check the current repository records and summarize $summaryRequest."
-            }
         }
         when (GitHubWorkflowPreset.fromRequest(task)?.id) {
             "diagnose_ci" -> return "I’ll find the failed jobs on this revision and read their logs to see which step broke."
             "review_branch" -> return "I’ll compare the branch with its base, then follow the changed lines into the relevant tests."
             "test_integration" -> return "I’ll check which GitHub tools are available here, then exercise the reads and fixture actions this repository allows."
-            "implement_issue" -> return "I’ll trace the reported behavior to its source, make the change on the selected branch and run the relevant tests."
+            "implement_issue" -> return "I’ll trace the reported behavior to its source and identify the change and tests it needs."
             "prepare_release" -> return "I’ll match the build and test results to the selected revision, then check the packages that would ship."
         }
-        val focus = taskFocus(task)
+        // Select a known purpose instead of inserting a clipped imperative from
+        // the request. This opening describes inspection, never write authority.
+        fun mentions(pattern: String) = Regex("(?i)\\b(?:$pattern)\\b").containsMatchIn(task)
+        val pullRequest = Regex("""(?i)\b(?:pull request|pr)\s*#?\s*(\d{1,10})\b""").find(task)?.groupValues?.get(1)
+        val issue = Regex("""(?i)\bissue\s*#?\s*(\d{1,10})\b""").find(task)?.groupValues?.get(1)
         return when {
+            GitHubIssueRemediation.issueOnlyObligation(task, "") ->
+                "I’ll check the complete open issue list to see which reports need action."
             GitHubStatusRequest.matches(task) ->
                 "I’ll check the repository status, open pull requests and checks on the selected branch."
-            Regex("""(?i)\b(?:summaries|summary (?:preview|text|format|style))\b""").containsMatchIn(focus) ->
-                "I’ll refine $focus around your request and concrete results, replacing repeated labels with short, distinct updates. I’ll check the opening message too."
+            mentions("summaries|summary (?:preview|text|format|style)|description previews?") ->
+                "I’ll check how the summaries are written and where the same wording repeats."
             GitHubTaskCoverage.matches(task) ->
-                "I’ll map $focus to available GitHub operations and their test evidence without treating unexecuted checks as successes."
-            Regex("""(?i)\b(?:fix|repair|debug|resolve|crash|failure)\b""").containsMatchIn(task) ->
-                "I’ll trace $focus through the current branch and verify the affected behavior before calling any repair complete."
-            Regex("""(?i)\b(?:merge|release|publish)\b""").containsMatchIn(task) ->
-                "I’ll check $focus against the latest PR, required checks and review state before treating it as ready to ship."
-            Regex("""(?i)\b(?:review|examine|exaine|investigate|audit|diagnos|analy[sz]e)""").containsMatchIn(task) ->
-                "I’ll start with $focus and follow the relevant changes through the current branch."
+                "I’ll compare the available GitHub tools with the recorded tests to see what is covered and what remains untested."
+            mentions("captions?|word timing|speech timing") ->
+                "I’ll trace how captions follow the audio and check where their timing diverges."
+            mentions("microphone|mic capture") ->
+                "I’ll trace microphone capture through voice chat and check where it can stop working."
+            mentions("voice|speech|audio|pronunciation") ->
+                "I’ll follow the audio path from generation to playback and check the behavior you described."
+            mentions("benchmarks?|benchmarking") ->
+                "I’ll check how the benchmark starts, then follow any failure into its setup and execution."
+            mentions("workflow runs?|recent runs?") ->
+                "I’ll look up the recent workflow runs and check their current status."
+            mentions("build|ci|checks?|tests?") && mentions("failed|failing|failure|broken|error") ->
+                "I’ll find the affected build or test and read its output to understand what went wrong."
+            pullRequest != null ->
+                "I’ll read PR #$pullRequest and compare its changes with the relevant checks and review feedback."
+            issue != null ->
+                "I’ll read issue #$issue and trace the reported behavior into the relevant code."
+            mentions("merge|release|publish|publishing") ->
+                "I’ll check the current changes, review state and build results to see what is ready to ship."
+            mentions("branch|pull requests?|commits?|changes") ->
+                "I’ll compare the branch with its base and follow the relevant changes into the source."
+            mentions("github|intelligence|integration") ->
+                "I’ll follow the GitHub workflow through the current code and check where progress breaks down."
+            mentions("fix|repair|debug|resolve|crash|failure") ->
+                "I’ll trace the reported problem through the current code and check what causes it."
+            mentions("summari[sz]e|summary") ->
+                "I’ll read the relevant records and pull together the findings that matter for your question."
+            mentions("explain|how|why") ->
+                "I’ll follow the relevant code and explain how it produces the behavior you’re asking about."
             else ->
-                "I’ll work through $focus in the current branch and check the result against what you requested."
+                "I’ll check the relevant source and repository records, then explain what they show."
         }
     }
+
+    /** Match only the old application-owned opening, never arbitrary findings. */
+    fun isLegacyIntroduction(text: String): Boolean = legacyIntroduction.matches(text.trim().replace(Regex("\\s+"), " "))
+
+    private val legacyIntroduction = Regex("""^I[’']ll work through .{1,120} in the current branch and check the result against what you requested\.$""")
 
     /** Obsolete application templates carry no new finding and must not replace public model prose. */
     fun isGenericProgress(text: String): Boolean {
@@ -123,24 +148,56 @@ internal object GitHubProgressPresentation {
         return "github-$kind-counts"
     }
 
-    /** A stable identity for known generic commit-history heartbeats, including saved chats. */
+    /** Stable rows for known mechanical activity, with case-sensitive targets. */
     fun semanticActivityKey(raw: String): String? {
-        val normalized = lineKey(raw)
-        val history = normalized == "reading recent changes" ||
-            normalized == "commit history result received" ||
-            normalized.startsWith("tracing recent repository commits") ||
-            normalized.startsWith("tracing recent commits relevant to") ||
-            normalized.startsWith("commit-history data retrieved for inspection") ||
-            normalized.startsWith("rechecking recent commits for new evidence")
-        if (!history) return null
-        return "github-commit-history:" + normalized.substringAfter(" · ", "")
+        val visible = preview(raw).trim()
+        val phrase = lineKey(visible.substringBefore(" · "))
+        val family = when {
+            phrase in commitActivity || commitPurpose.matches(phrase) -> "commit-history"
+            phrase in reviewActivity -> "review-comparison"
+            phrase in pullRequestActivity -> "pull-request-inspection"
+            phrase in repositoryActivity -> "repository-inspection"
+            else -> return null
+        }
+        return "github-$family:" + visible.substringAfter(" · ", "")
     }
 
-    fun legacyNarrative(raw: String): String = when (lineKey(raw)) {
-        "reading recent changes" -> "Tracing recent repository commits"
-        "commit history result received" -> "Commit-history data retrieved for inspection"
-        else -> raw
+    fun legacyNarrative(raw: String): String {
+        val visible = preview(raw).trim()
+        val replacement = when (lineKey(visible.substringBefore(" · "))) {
+            "reading recent changes" -> "Tracing recent repository commits"
+            "commit history result received" -> "Commit-history data retrieved for inspection"
+            "resolving exact review comparison revisions" -> "Checking which revisions to compare"
+            "inspecting pr changes" -> "Reading pull request details"
+            "pull request inspection result received" -> "Pull request details are ready to review"
+            "inspecting repository information" -> "Checking repository details"
+            "repository operation result received" -> "Repository details are ready to review"
+            else -> return raw
+        }
+        return replacement + if (" · " in visible) " · " + visible.substringAfter(" · ") else ""
     }
+
+    private val commitActivity = setOf(
+        "reading recent changes",
+        "commit history result received",
+        "tracing recent repository commits",
+        "commit-history data retrieved for inspection",
+        "rechecking recent commits for new evidence"
+    )
+    private val commitPurpose = Regex("""tracing recent commits relevant to (?:the integration audit|the pagination investigation|the preview redesign|the requested tests|the repository task)""")
+    private val reviewActivity = setOf("resolving exact review comparison revisions", "checking which revisions to compare")
+    private val pullRequestActivity = setOf(
+        "inspecting pr changes",
+        "pull request inspection result received",
+        "reading pull request details",
+        "pull request details are ready to review"
+    )
+    private val repositoryActivity = setOf(
+        "inspecting repository information",
+        "repository operation result received",
+        "checking repository details",
+        "repository details are ready to review"
+    )
 
     /** Compare displayed lines, including whitespace and formatting differences. */
     fun lineKey(text: String): String = preview(text).replace(Regex("\\s+"), " ").trim().trimEnd('.', '…').lowercase(java.util.Locale.ROOT)
@@ -213,11 +270,11 @@ internal class GitHubPreviewSequence(task: String) {
         task.contains("test", ignoreCase = true) -> "the requested tests"
         else -> "the repository task"
     }
-    private val observed = linkedMapOf<String, Int>()
+    private data class Identity(val family: String, val action: String, val target: String, val phase: GitHubPreviewPhase)
+    private val observed = linkedMapOf<Identity, Int>()
 
     fun offer(event: GitHubPreviewEvent): String? {
-        val identity = listOf(event.family, event.action, event.target, event.phase.name)
-            .joinToString("|").lowercase(java.util.Locale.ROOT)
+        val identity = Identity(event.family, event.action, event.target, event.phase)
         val occurrences = observed[identity] ?: 0
         observed[identity] = occurrences + 1
         while (observed.size > 256) observed.remove(observed.keys.first())
@@ -246,6 +303,12 @@ internal class GitHubPreviewSequence(task: String) {
                 if (started) "Comparing the selected revisions" else "Revision comparison retrieved for inspection"
             "github_context" to "capabilities" ->
                 if (started) "Mapping authorized GitHub operations" else "Authorized tool inventory retrieved for review"
+            "github_context" to "", "github_context" to "status" ->
+                if (started) "Checking repository status" else "Repository status is ready to review"
+            "github_context" to "repository" ->
+                if (started) "Checking repository details" else "Repository details are ready to review"
+            "github_context" to "resolve", "github_context" to "branch" ->
+                if (started) "Checking the branch revision" else "Branch revision is available for comparison"
             "github_read" to "" ->
                 if (started) "Examining the requested source" else "Source content retrieved for inspection"
             "github_search" to "" ->
@@ -254,10 +317,32 @@ internal class GitHubPreviewSequence(task: String) {
                 if (started) "Inspecting the CI job log" else "CI job log retrieved for inspection"
             "github_ci" to "jobs", "github_watch_checks" to "jobs" ->
                 if (started) "Examining the workflow jobs" else "Workflow job statuses retrieved for review"
+            "github_ci" to "runs", "github_watch_checks" to "runs" ->
+                if (started) "Looking up recent workflow runs" else "Workflow runs are ready to review"
+            "github_ci" to "run", "github_ci" to "status", "github_watch_checks" to "run", "github_watch_checks" to "status" ->
+                if (started) "Checking the workflow run" else "Workflow run details are ready to review"
+            "github_ci" to "workflows", "github_watch_checks" to "workflows" ->
+                if (started) "Looking up workflow definitions" else "Workflow definitions are ready to inspect"
+            "github_ci" to "definitions", "github_watch_checks" to "definitions" ->
+                if (started) "Reading the workflow configuration" else "Workflow configuration is ready to inspect"
+            "github_ci" to "artifacts", "github_watch_checks" to "artifacts" ->
+                if (started) "Looking up the run’s build artifacts" else "Build artifact details are ready to review"
+            "github_ci" to "", "github_watch_checks" to "" ->
+                if (started) "Checking build and test results" else "Build and test results are ready to review"
             "github_pr" to "reviews" ->
                 if (started) "Reviewing pull-request feedback" else "Pull-request feedback retrieved for inspection"
             "github_pr" to "list" ->
                 if (started) "Locating the relevant pull requests" else "Pull-request inventory retrieved for review"
+            "github_pr" to "", "github_pr" to "get", "github_pr" to "context" ->
+                if (started) "Reading pull request details" else "Pull request details are ready to review"
+            "github_pr" to "comments" ->
+                if (started) "Reading the pull request discussion" else "Pull request discussion is ready to review"
+            "github_issue" to "", "github_issue" to "get" ->
+                if (started) "Reading the issue report" else "Issue details are ready to review"
+            "github_issue" to "list" ->
+                if (started) "Looking up issue reports" else "Issue reports are ready to review"
+            "github_issue" to "comments" ->
+                if (started) "Reading the issue discussion" else "Issue discussion is ready to review"
             "github_commit" to "", "github_write" to "", "github_stage_patch" to "" ->
                 if (started) {
                     "Preparing an authorized change request"

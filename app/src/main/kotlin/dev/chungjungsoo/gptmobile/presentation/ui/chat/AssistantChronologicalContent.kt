@@ -10,6 +10,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -25,6 +26,9 @@ import dev.chungjungsoo.gptmobile.data.agent.displayResult
 import dev.chungjungsoo.gptmobile.data.database.entity.AssistantTimelineItem
 import dev.chungjungsoo.gptmobile.data.database.entity.AssistantTimelineItemType
 import dev.chungjungsoo.gptmobile.data.database.entity.ToolEvent
+import dev.chungjungsoo.gptmobile.data.database.entity.authorshipOrigin
+import dev.chungjungsoo.gptmobile.data.database.entity.responseAuthorshipLabel
+import dev.chungjungsoo.gptmobile.data.database.entity.uniformOutputOrigin
 import dev.chungjungsoo.gptmobile.data.database.entity.uniformResponseSource
 import dev.chungjungsoo.gptmobile.data.model.AppFeatureSettings
 import dev.chungjungsoo.gptmobile.data.research.feature.ResearchResponseBlock
@@ -171,13 +175,32 @@ internal fun AssistantChronologicalContent(
                     }
                 }
             }
-            if (hasGatewaySource) {
-                Text("Gateway", style = MaterialTheme.typography.labelMedium, color = ResponseSourceAppearance.gatewayForeground(MaterialTheme.colorScheme.primary, responseSurface), modifier = Modifier.padding(bottom = 4.dp))
+            val authorship = sourceItems.responseAuthorshipLabel() ?: "Gateway used".takeIf { hasGatewaySource }
+            if (authorship != null) {
+                Text(authorship, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(bottom = 4.dp))
+            }
+            val route = timeline.lastOrNull { it.gatewayRoute != null }?.gatewayRoute
+            val executionRequests = timeline.mapNotNull { it.executionRequest }.takeLast(4)
+            if (route != null || executionRequests.isNotEmpty()) {
+                route?.let { Text(it.summary(), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.testTag("response_route_owner")) }
+                var showRoute by remember(contentIdentity) { mutableStateOf(false) }
+                androidx.compose.material3.TextButton(onClick = { showRoute = !showRoute }, modifier = Modifier.testTag("response_route_details")) { Text(if (showRoute) "Hide execution details" else "Execution details") }
+                if (showRoute) {
+                    route?.let {
+                        Text(it.explanation(), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text("Selected model: ${it.modelId} · Policy: ${it.policy.title}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text(it.toolOwnerExplanation(), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    executionRequests.forEach { request ->
+                        request.presentation().forEach { detail -> Text(detail, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                    }
+                }
             }
             beforeAnswer()
             key(answerIdentity) {
                 CompositionLocalProvider(
                     LocalAnswerSource provides documentSource,
+                    LocalAnswerOrigin provides timeline.uniformOutputOrigin(),
                     LocalPrivacyProtectedValues provides privacyProtectedValues
                 ) {
                     if (originalSource != null) {
@@ -216,6 +239,7 @@ internal fun AssistantChronologicalContent(
                             key(displayProtection) {
                                 CompositionLocalProvider(
                                     LocalAnswerSource provides item.responseSource,
+                                    LocalAnswerOrigin provides item.authorshipOrigin(),
                                     LocalPrivacyProtectedValues provides displayProtection
                                 ) {
                                     // Retain the previous committed display while the next streamed

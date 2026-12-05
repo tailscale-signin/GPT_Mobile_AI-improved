@@ -1,0 +1,21 @@
+/workspace/scratch/c2fba99f511e/validation/app-routing/core-session/sources/38-AndroidVoiceAudio.kt:1007:22: warning: this call may have inconsistent results because 'AtomicReference' uses identity equality and 'Int?' does not have a consistent identity. Consider using 'AtomicInteger' instead.
+                if (!initializationLease.result.compareAndSet(null, status)) return@listener
+                     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/workspace/scratch/c2fba99f511e/validation/app-routing/core-session/sources/38-AndroidVoiceAudio.kt:1007:69: warning: this call may have inconsistent results because the type of this argument, 'Int', does not have a consistent identity.
+                if (!initializationLease.result.compareAndSet(null, status)) return@listener
+                                                                    ^^^^^^
+/workspace/scratch/c2fba99f511e/validation/app-routing/core-session/sources/42-MoonshineVoiceRecognizer.kt:577:13: warning: 'when' is exhaustive so 'else' is redundant here.
+            else -> return event
+            ^^^^
+/workspace/scratch/c2fba99f511e/validation/app-routing/core-session/sources/42-MoonshineVoiceRecognizer.kt:584:13: warning: 'when' is exhaustive so 'else' is redundant here.
+            else -> event
+            ^^^^
+/workspace/scratch/c2fba99f511e/validation/app-routing/core-session/sources/42-MoonshineVoiceRecognizer.kt:987:26: warning: this declaration overrides a deprecated member but is not marked as deprecated itself. Add the '@Deprecated' annotation or suppress the diagnostic.
+            override fun onLowMemory() = releaseWarmModel()
+                         ^^^^^^^^^^^
+/workspace/scratch/c2fba99f511e/validation/app-routing/core-session/sources/42-MoonshineVoiceRecognizer.kt:989:104: warning: 'static field TRIM_MEMORY_RUNNING_LOW: Int' is deprecated. Deprecated in Java.
+                if (level != ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN && level >= ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW) releaseWarmModel()
+                                                                                                       ^^^^^^^^^^^^^^^^^^^^^^^
+/workspace/scratch/c2fba99f511e/validation/app-routing/core-session/sources/84-VoiceTuningConfiguration.kt:26:113: warning: unnecessary safe call on a non-null receiver of type 'VoiceTuningPreferences'.
+        if (previousLanguage != language || before?.dictionary(language) != value.dictionary(language) || before?.pronunciationLanguage(language) != value.pronunciationLanguage(language)) {
+                                                                                                                ^^

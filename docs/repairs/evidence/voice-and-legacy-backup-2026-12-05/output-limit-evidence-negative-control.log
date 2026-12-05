@@ -1,0 +1,13 @@
+JUnit version 4.13.2
+....E.E
+Time: 0.017
+There were 2 failures:
+1) terminalLengthStopRetainsStreamPhaseAndPartialAnswerWithoutGrantingReplay(dev.chungjungsoo.gptmobile.data.agent.provider.ChatOutputLimitEvidenceTest)
+java.lang.IllegalArgumentException: Required value was null.
+	at dev.chungjungsoo.gptmobile.data.agent.provider.ChatOutputLimitEvidenceTest.terminalLengthStopRetainsStreamPhaseAndPartialAnswerWithoutGrantingReplay(ChatOutputLimitEvidenceTest.kt:15)
+2) terminalLengthStopWithoutVisibleTextDoesNotCertifyAnAnswer(dev.chungjungsoo.gptmobile.data.agent.provider.ChatOutputLimitEvidenceTest)
+java.lang.IllegalArgumentException: Required value was null.
+	at dev.chungjungsoo.gptmobile.data.agent.provider.ChatOutputLimitEvidenceTest.terminalLengthStopWithoutVisibleTextDoesNotCertifyAnAnswer(ChatOutputLimitEvidenceTest.kt:28)
+
+FAILURES!!!
+Tests run: 5,  Failures: 2

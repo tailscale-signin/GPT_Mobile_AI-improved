@@ -194,6 +194,9 @@ class GitHubProgressContinuationTest {
         val exhausted = JsonObject(resources + ("remaining_calls" to JsonPrimitive(0)))
         assertTrue(GitHubAnswerPresentation.resourceNotice(task, exhausted).contains("0 of 512"))
         assertFalse(GitHubAnswerPresentation.resourceNotice(task, exhausted).contains("github_stage_patch"))
+        val budgeted = GitHubAnswerPresentation.resourceNotice("Review this branch. Budget: at most 64 tool calls and 20 minutes.", resources)
+        assertTrue(budgeted.contains("504 of 512"))
+        assertFalse(budgeted.contains("github_stage_patch"))
         val notice = GitHubAnswerPresentation.resourceNotice("Which tools are available?", resources)
         assertTrue(notice.contains("504 of 512"))
         assertTrue(notice.contains("this round: github_read"))
@@ -406,6 +409,84 @@ class GitHubProgressContinuationTest {
         }
     }
 
+    @Test fun nativeComparisonGapCanResumeOnlyItsExactAuthorizedReadWithoutModelReplay() {
+        val base = "a".repeat(40)
+        val head = "b".repeat(40)
+        val generation = GitHubComparisonPage.newGeneration(false)
+        val args = Json.parseToJsonElement("""{"action":"changes","owner":"owner","repo":"repo","base_sha":"$base","commit_sha":"$head","page":4,"per_page":2}""").jsonObject
+        val data = Json.parseToJsonElement("""{"owner":"owner","repo":"repo","base_sha":"$base","head_sha":"$head","reason":"PAGINATION_CONTINUATION_OMITTED","tree_complete":true,"complete":false,"has_more":false,"upstream_has_more":false,"page":4,"effective_per_page":2,"files_total":7,"files":[{"filename":"src/Last.kt"}],"pagination_progress":{"schema":"github.pagination-progress.v1","complete":false,"contiguous_from_first_page":false,"upstream_changed_during_traversal":false,"remote_page":4,"terminal_page":4,"reported_total":7,"first_unobserved_page":2,"remote_pages_observed":[1,3,4],"upstream_rows_returned":1,"operation_id":"${generation.identity}"}}""").jsonObject
+        val expected = requireNotNull(GitHubComparisonPage.gapArguments(args, data, JsonPrimitive(2)))
+        val failure = buildJsonObject {
+            put("tool", "github_context")
+            put("trusted", true)
+            put("binding", "selected")
+            put("repository", "owner/repo")
+            put("dispatched", true)
+            put("success", false)
+            put("error_code", "GITHUB_PAGINATION_INCOMPLETE")
+            put("arguments", args)
+            put("execution", requireNotNull(GitHubComparisonPage.withGeneration(null, generation)))
+            put("result", data)
+        }
+        val verdict = JsonObject(
+            report() + buildJsonObject {
+                put("binding", "selected")
+                put("stage_budget", buildJsonObject { put("acquisition_allowed", true) })
+            }
+        )
+        val tools = listOf(GitHubOperationTool.definition("github_context"))
+        val observations = mapOf("gap" to failure)
+        fun next(rows: Map<String, JsonObject> = observations, candidate: JsonObject = verdict, available: List<AgentToolDefinition> = tools, calls: Int = 30, millis: Long = 1000) =
+            GitHubExecutionContinuation.nextComparisonGapRead(candidate, rows, available, calls, millis)
+        val call = requireNotNull(next())
+        assertEquals("github_context", call.name)
+        assertEquals(expected, call.arguments)
+        assertEquals(call.callId, requireNotNull(next()).callId)
+        assertFalse(GitHubExecutionContinuation.canResume(verdict, observations, 30, 1000))
+        assertTrue(GitHubExecutionContinuation.progressKeys(observations).isEmpty())
+        assertEquals(null, next(available = emptyList()))
+        assertEquals(null, next(calls = 1))
+        val criterion = Json.parseToJsonElement("""{"id":"diff","required":true,"state":"PARTIAL","receipt_ids":["gap"],"criterion_contract":{"evidence_producer":"DIFF_REVIEW"}}""").jsonObject
+        val lastPage = JsonObject(
+            verdict + buildJsonObject {
+                put("stage_budget", Json.parseToJsonElement("""{"remaining_calls":1,"acquisition_allowed":true,"cleanup_reserve":0,"verification_acquisition_allowed":true}"""))
+                put("acceptance_ledger", buildJsonObject { put("requirements", JsonArray(listOf(criterion))) })
+                put(
+                    "next_action_decision",
+                    buildJsonObject {
+                        put("schema", "github.next-action.v1")
+                        put("mode", "ACTIVE")
+                        put("action", "ACQUIRE")
+                        put("criterion_digest", GitHubEvidenceBook.digest("diff"))
+                        put("selected_actions", buildJsonObject { put("github_context", "changes") })
+                    }
+                )
+            }
+        )
+        assertEquals(expected, next(candidate = lastPage, calls = 1)?.arguments)
+        assertEquals(null, next(candidate = lastPage, calls = 1, millis = 0))
+        val unrelated = JsonObject(criterion + ("receipt_ids" to JsonArray(listOf(JsonPrimitive("another-gap")))))
+        assertEquals(null, next(candidate = JsonObject(lastPage + ("acceptance_ledger" to buildJsonObject { put("requirements", JsonArray(listOf(unrelated))) })), calls = 1))
+        val cleanup = JsonObject(lastPage.getValue("stage_budget").jsonObject + ("cleanup_reserve" to JsonPrimitive(1)))
+        assertEquals(null, next(candidate = JsonObject(lastPage + ("stage_budget" to cleanup)), calls = 1))
+        assertEquals(null, next(millis = 0))
+        assertEquals(null, next(candidate = JsonObject(verdict + ("binding" to JsonPrimitive("foreign")))))
+        assertEquals(null, next(candidate = JsonObject(verdict + ("task_outcome" to JsonPrimitive("BLOCKED")))))
+        assertEquals(null, next(candidate = JsonObject(verdict + ("stage_budget" to buildJsonObject { put("acquisition_allowed", false) }))))
+        val attempted = JsonObject(failure + ("arguments" to expected))
+        assertEquals(null, next(rows = linkedMapOf("attempted" to attempted, "gap" to failure)))
+        for (change in listOf(
+            mapOf("trusted" to JsonPrimitive(false)),
+            mapOf("verification_eligible" to JsonPrimitive(false)),
+            mapOf("shared_result" to JsonPrimitive(true)),
+            mapOf("repository" to JsonPrimitive("foreign/repo")),
+            mapOf("repository_role" to JsonPrimitive("READ_SOURCE")),
+            mapOf("execution" to requireNotNull(GitHubComparisonPage.withGeneration(null, GitHubComparisonPage.newGeneration(false))))
+        )) {
+            assertEquals(null, next(rows = mapOf("gap" to JsonObject(failure + change))))
+        }
+    }
+
     @Test fun budgetApprovalAndUncertainOutcomesCannotAutomaticallyContinue() {
         val receipts = mapOf("one" to receipt())
         assertTrue(GitHubExecutionContinuation.canResume(report(), receipts, 10, 1000))
@@ -415,7 +496,7 @@ class GitHubProgressContinuationTest {
         for (recovery in listOf("WAITING_FOR_APPROVAL", "USER_INPUT_REQUIRED", "RECONCILE_REMOTE_OUTCOME", "RESTORE_AUTHORIZED_CONFIGURATION", "RESUME_VERIFICATION")) {
             assertFalse(recovery, GitHubExecutionContinuation.canResume(report(recovery), receipts, 10, 1000))
         }
-        val freshVerification = JsonObject(report("RESUME_VERIFICATION") + mapOf("failure_code" to JsonPrimitive("GITHUB_EVIDENCE_ADVANCED_DURING_VERIFICATION"), "evidence_retention_complete" to JsonPrimitive(true)))
+        val freshVerification = GitHubVerificationInputFixture.withSavedRead(JsonObject(report("RESUME_VERIFICATION") + mapOf("failure_code" to JsonPrimitive("GITHUB_EVIDENCE_ADVANCED_DURING_VERIFICATION"), "evidence_retention_complete" to JsonPrimitive(true))), receipts)
         assertTrue(GitHubEffectiveRecovery.resolve(freshVerification).verificationOnly)
         assertFalse(
             "A fresh evidence delta cannot turn verifier-only recovery into automatic execution",

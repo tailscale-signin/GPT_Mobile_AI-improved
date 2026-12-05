@@ -7,12 +7,32 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class VoiceCaptionTimingTest {
-    @Test fun interpolationStopsAtAcceptedAudioAndFreezesDuringRefill() {
+    @Test fun interpolationStopsAtCurrentWordAndExpiresWithStalePlaybackObservations() {
         val timing = VoiceCaptionTiming("one", 100, 400, 150, 1_000, 1_000_000_000, true, bufferedEndFrame = 600)
-        assertEquals(350, timing.frameAt(1_200_000_000))
-        assertEquals(600, timing.frameAt(2_000_000_000))
+        assertEquals(200L, timing.frameAt(1_050_000_000))
+        assertEquals(250L, timing.frameAt(1_200_000_000))
+        assertEquals(250L, timing.frameAt(2_000_000_000))
+        assertEquals(400L, timing.copy(presentedFrame = 380).frameAt(2_000_000_000))
+        assertEquals(180L, timing.copy(bufferedEndFrame = 180).frameAt(2_000_000_000))
         assertEquals(150, timing.copy(playing = false).frameAt(2_000_000_000))
         assertEquals(150, timing.frameAt(900_000_000))
+    }
+
+    @Test fun aPlayingButStarvedTrackCannotAdvanceCaptionsFromNewlyQueuedAudio() {
+        val clock = VoicePlaybackClock(1_000)
+        val first = clock.position(100, null, null, 1_000_000_000, true)
+        assertTrue(first.presenting)
+        assertTrue(VoicePlaybackClock.captionsMayConsume(first, 0, false))
+        val held = clock.position(100, null, null, 1_050_000_000, true)
+        assertTrue(held.presenting)
+        assertFalse(VoicePlaybackClock.captionsMayConsume(held, 100, false))
+        val stalled = clock.position(100, null, null, 1_101_000_000, true)
+        assertFalse(stalled.presenting)
+        assertFalse(VoicePlaybackClock.captionsMayConsume(stalled, 100, false))
+        assertTrue(VoicePlaybackClock.captionsMayConsume(stalled, 100, true))
+        val resumed = clock.position(101, null, null, 1_102_000_000, true)
+        assertTrue(resumed.presenting)
+        assertTrue(VoicePlaybackClock.captionsMayConsume(resumed, 100, false))
     }
 
     @Test fun cueRetainsExactWordDurationAndCannotRewindAcrossRouteCorrection() {
@@ -48,6 +68,29 @@ class VoiceCaptionTimingTest {
         assertEquals(0..2, resumed?.range)
     }
 
+    @Test fun presentedTailCanCompleteBeforeEnqueueAccountingCatchesUp() {
+        val captions = VoicePcmCaptions()
+        captions.append(0, "one", listOf(0..2), intArrayOf(0, 1_000), 1_000)
+        assertEquals(0..2, captions.consumed(900)?.range)
+        val caughtUp = VoicePlaybackClock.captionFrames(1_000, 1_000, 0, acceptedFrames = 900)
+        assertEquals(1_000L, caughtUp)
+        assertEquals(IntRange.EMPTY, captions.consumed(caughtUp)?.range)
+        assertEquals(1_000L, VoicePlaybackClock.captionFrames(1_000, 1_000, -150, acceptedFrames = 900))
+        assertEquals(950L, VoicePlaybackClock.captionFrames(1_000, 1_000, 50, acceptedFrames = 900))
+    }
+
+    @Test fun stationaryMetadataReconciliationNeverStartsAnUnpresentedWord() {
+        val captions = VoicePcmCaptions()
+        captions.append(0, "one", listOf(0..2), intArrayOf(0, 1_000), 1_000)
+        captions.consumed(1_000)
+        captions.append(1, "two", listOf(0..2), intArrayOf(0, 200), 300)
+        assertNull(captions.reconcilePresented(1_000, 1_000))
+        assertEquals(IntRange.EMPTY, captions.active()?.range)
+        assertNull(captions.reconcilePresented(1_001, 1_000))
+        assertNull(captions.reconcilePresented(1_001, 1_002))
+        assertEquals(1, captions.consumed(1_001)?.segment)
+    }
+
     @Test fun aResumedTrackWaitsForItsFirstNewPresentedFrameBeforeAdvancingAnAheadCaption() {
         val clock = VoicePlaybackClock(1_000)
         val captions = VoicePcmCaptions()
@@ -57,15 +100,19 @@ class VoiceCaptionTimingTest {
         // The focus loss and gain can both occur between clock polls.
         val primed = clock.position(1_000, null, null, 2_000_000, true, interrupted = true)
         assertFalse(primed.presenting)
+        assertFalse(clock.hasPresentedSinceInterruption())
         val ahead = VoicePlaybackClock.captionFrames(primed.frames, 1_000, -150, acceptedFrames = 1_300)
         assertNull(captions.consumed(ahead, advancing = primed.presenting))
         assertFalse(clock.position(1_000, null, null, 5_000_000, true).presenting)
         val resumed = clock.position(1_001, null, null, 6_000_000, true)
         assertTrue(resumed.presenting)
+        assertTrue(clock.hasPresentedSinceInterruption())
         assertEquals(1, captions.consumed(VoicePlaybackClock.captionFrames(resumed.frames, 1_000, -150), resumed.presenting)?.segment)
         clock.routeChanged()
         assertFalse(clock.position(1_001, null, null, 7_000_000, true).presenting)
+        assertFalse(clock.hasPresentedSinceInterruption())
         assertTrue(clock.position(1_002, null, null, 8_000_000, true).presenting)
+        assertTrue(clock.hasPresentedSinceInterruption())
     }
 
     @Test fun aSealedShortTailCanRestartAfterUnderrunAndCompleteOnPresentationTime() {

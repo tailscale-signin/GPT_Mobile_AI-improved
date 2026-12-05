@@ -88,8 +88,10 @@ class LiteRtLmAdapter(
     private var openConversation: OpenConversation? = null
     private var isConversationDirty = false
     private val cpuFallbackByModelAccelerator = mutableSetOf<Pair<String, String>>()
+    private val planningFailures = dev.chungjungsoo.gptmobile.data.agent.tool.ProfileToolFailureKnowledge.PlanningMemory()
     private var exclusiveToolsByName: Map<String, AgentTool> = emptyMap()
     private var exclusiveToolEventSink: (suspend (ProviderEvent) -> Unit)? = null
+    private var exclusiveNativeToolExecutor: LocalToolExecutor? = null
     private var exclusiveRequestAuthority: dev.chungjungsoo.gptmobile.data.context.RequestAuthorizationGuard? = null
     private var exclusiveConversationPrivacy: dev.chungjungsoo.gptmobile.data.privacy.ConversationPrivacyContext? = null
 
@@ -226,7 +228,8 @@ class LiteRtLmAdapter(
                 // Some runtimes advertise native tools while the model emits tool-call JSON as text.
                 // Parse text-call formats even when the authorized catalog is empty so
                 // unsupported control markup is withheld instead of shown as an answer.
-                val textToolFallbackEnabled = true
+                // The isolated translation route treats quoted syntax as source text.
+                val textToolFallbackEnabled = !constraints.sourceTranslation
                 val latestAttachments = turns.lastOrNull()?.userMessage?.attachments.orEmpty()
                 if (latestAttachments.any { it.isImageAttachment() } && !visionCapable) {
                     send(ProviderEvent.Failed("UNSUPPORTED_IMAGE_INPUT: This local model cannot read the attached images. Choose a compatible vision export, or remove the images and explicitly resend a text-only request."))
@@ -249,6 +252,7 @@ class LiteRtLmAdapter(
                 }
 
                 val latestUserText = turns.lastOrNull()?.userMessage?.effectiveContent().orEmpty()
+                val initialInputOrigin = if (constraints.requestRole == null || constraints.requestRole == "primary") "current_request" else "application_continuation"
                 val latestImageIds = visionImageIds(latestAttachments, visionCapable)
                 val latestImages = if (visionCapable) {
                     latestAttachments
@@ -303,10 +307,19 @@ class LiteRtLmAdapter(
                 suspend fun planToolContext(): PreparedLocalToolContext? {
                     val intent = if (LocalContextPlanner.isToolFollowUp(latestUserText)) turns.dropLast(1).takeLast(6).lastOrNull { !LocalContextPlanner.isToolFollowUp(it.userMessage.effectiveContent()) }?.userMessage?.effectiveContent().orEmpty() else ""
                     val stepTools = boundTools.filter { it.definition.name in advertisedNames }
-                    val requiredTools = LocalContextPlanner.requiredToolNames(latestUserText + "\n" + intent, stepTools.map { admitted.getValue(it.definition.name) }, githubMode)
+                    val presented = stepTools.map { admitted.getValue(it.definition.name) }
+                    val firstRead = LocalPromptSchemaPlanner.preferredRead((latestUserText + "\n" + intent).trim(), presented, githubMode)
+                    val discovery = presented.firstOrNull { it.name == dev.chungjungsoo.gptmobile.data.agent.ProgressiveToolCatalog.NAME }
+                    val phaseDefinitions = if (firstRead != null && discovery != null) {
+                        listOf(firstRead, discovery) + presented.filter { it.name == "read_recovery_context" }
+                    } else {
+                        presented
+                    }
+                    val phaseByName = phaseDefinitions.associateBy { it.name }
+                    val requiredTools = LocalContextPlanner.requiredToolNames(latestUserText + "\n" + intent, phaseDefinitions, githubMode)
                     val relevantNames = LocalContextPlanner.relevantTools(
                         latestUserText,
-                        stepTools.map { admitted.getValue(it.definition.name) },
+                        phaseDefinitions,
                         requiredTools,
                         githubMode
                     ).map { it.name }.toSet()
@@ -347,7 +360,7 @@ class LiteRtLmAdapter(
                             priorTurns = turns.dropLast(1),
                             currentUserPrompt = latestUserText,
                             systemPrompt = evidencePrompt.orEmpty() + noToolsInstruction + capabilityContract,
-                            tools = availableTools.map { admitted.getValue(it.definition.name) },
+                            tools = availableTools.map { phaseByName.getValue(it.definition.name) },
                             contextTokens = effectiveContextTokens,
                             outputLimit = outputLimit,
                             imageCount = latestImages.size,
@@ -370,7 +383,7 @@ class LiteRtLmAdapter(
                                 priorTurns = turns.dropLast(1),
                                 currentUserPrompt = latestUserText,
                                 systemPrompt = conversationSystemPrompt.orEmpty() + noToolsInstruction + capabilityContract,
-                                tools = availableTools.map { admitted.getValue(it.definition.name) },
+                                tools = availableTools.map { phaseByName.getValue(it.definition.name) },
                                 contextTokens = effectiveContextTokens,
                                 outputLimit = outputLimit,
                                 imageCount = latestImages.size,
@@ -469,6 +482,8 @@ class LiteRtLmAdapter(
                     includeImageBytes = false
                 )
                 val stageHistory = mutableListOf<LocalHistoryMessage>()
+                val stageOrigins = mutableMapOf<Int, List<dev.chungjungsoo.gptmobile.data.context.PromptTextOrigin>>()
+                val mountedPromptSchemas = mutableListOf(toolPromptRenderer?.invoke(plan.tools).orEmpty())
                 val nativeToolTranscript = java.util.concurrent.CopyOnWriteArrayList<kotlinx.serialization.json.JsonElement>()
                 val promptCompactions = mutableListOf<String>().apply {
                     if (plan.omittedTurns > 0) add("omitted_history_turns=${plan.omittedTurns}")
@@ -504,7 +519,21 @@ class LiteRtLmAdapter(
                 val imageHeadroom = (latestImages.size.toLong() + history.sumOf { it.imageIds.size.toLong() }) * 256L
                 val availableOutput = effectiveContextTokens.toLong() - firstMeasurement.promptTokens - firstMeasurement.uncertaintyTokens - imageHeadroom - (modelEvidenceRemaining.get().toLong() + 1) / 2
                 if (availableOutput <= 0) {
-                    send(ProviderEvent.Failed("LOCAL_CONTEXT_EXHAUSTED: The complete native request leaves no output capacity. Shorten the input or choose a larger context."))
+                    val frozenInput = frozenNativeInput(latestUserText, firstSchema)
+                    val measured = firstMeasurement.copy(promptTokens = firstMeasurement.promptTokens + imageHeadroom)
+                    val identity = dev.chungjungsoo.gptmobile.data.context.RuntimeFingerprint(platform.uid, "on-device", "local", platform.model, modelPath, "preload", "native-template-unverified", "context=$effectiveContextTokens")
+                    val budget = dev.chungjungsoo.gptmobile.data.context.PromptBudgets.capture(
+                        frozenInput, measured, outputLimit.toLong(), effectiveContextTokens.toLong(), "native-template-unverified", originalRequestLineage,
+                        toolResultReserveTokens = (modelEvidenceRemaining.get().toLong() + 1) / 2,
+                        attachmentReserveTokens = imageHeadroom,
+                        toolSchema = if (usePromptToolBridge) toolPromptRenderer?.invoke(plan.tools).orEmpty() else firstSchema.toString(),
+                        embeddedToolSchema = if (usePromptToolBridge) toolPromptRenderer?.invoke(plan.tools) else null,
+                        nativeInputOrigins = listOf(dev.chungjungsoo.gptmobile.data.context.PromptTextOrigin(initialInputOrigin, latestUserText))
+                    )
+                    val rejected = dev.chungjungsoo.gptmobile.data.context.RequestCapacityException("CONTEXT_CAPACITY_EXCEEDED", "The complete native request leaves no output capacity.", measured.promptTokens, measured.uncertaintyTokens + budget.toolResultReserveTokens, outputLimit.toLong(), effectiveContextTokens.toLong(), measured.kind, budget)
+                    val permission = kotlinx.coroutines.currentCoroutineContext()[dev.chungjungsoo.gptmobile.data.context.RequestAuthorizationGuard]?.revision ?: constraints.permissionRevision
+                    kotlinx.coroutines.currentCoroutineContext()[dev.chungjungsoo.gptmobile.data.context.RequestDispatchContext]?.rejected(dev.chungjungsoo.gptmobile.data.context.RequestRejectionReceipt.capture(frozenInput, identity, permission, 1, 1, generationDispatched, rejected), constraints.requestRole ?: "primary")
+                    send(localRuntimeFailure(rejected, rejected.message.orEmpty(), generationDispatched))
                     return@channelFlow
                 }
                 outputLimit = minOf(outputLimit.toLong(), availableOutput).toInt()
@@ -647,7 +676,12 @@ class LiteRtLmAdapter(
                                             inputModalities = if (latestImages.isNotEmpty() || history.any { it.imageIds.isNotEmpty() }) setOf("text", "image") else setOf("text"),
                                             languageBackend = activeRuntime.engineSpec?.accelerator ?: loadedSpec.accelerator,
                                             visionBackend = loadedSpec.visionAccelerator.takeIf { loadedSpec.isVisionEnabled },
-                                            finalResponseFormat = if (constraints.finalResponseSchemaJson == null) "unconstrained" else constraints.structuredOutputMode.name
+                                            finalResponseFormat = if (constraints.finalResponseSchemaJson == null) "unconstrained" else constraints.structuredOutputMode.name,
+                                            toolExecutionMode = when {
+                                                runToolsByName.isEmpty() -> dev.chungjungsoo.gptmobile.data.context.ToolExecutionMode.NONE
+                                                descriptors.isNotEmpty() && !usePromptToolBridge -> dev.chungjungsoo.gptmobile.data.context.ToolExecutionMode.NATIVE
+                                                else -> dev.chungjungsoo.gptmobile.data.context.ToolExecutionMode.PROMPT_BRIDGE
+                                            }
                                         )
                                     )
                                     val snapshot = openConversation
@@ -662,6 +696,50 @@ class LiteRtLmAdapter(
                                         snapshot.systemPrompt == conversationSystemPrompt &&
                                         snapshot.toolsKey == toolsKey &&
                                         snapshot.consumed == incomingPrior
+                                    var admitNativeContinuation: (suspend () -> Unit)? = null
+                                    // A reused conversation delegates into the current request owner.
+                                    exclusiveNativeToolExecutor = LocalToolExecutor { name, argumentsJson ->
+                                        if (callbackCount.incrementAndGet() > callbackLimit) throw dev.chungjungsoo.gptmobile.data.localruntime.LocalToolLimitException("CALLBACK_LIMIT")
+                                        if (name.length > 256 || argumentsJson.length > 16 * 1024) throw dev.chungjungsoo.gptmobile.data.localruntime.LocalToolLimitException("ARGUMENT_LIMIT")
+                                        val signature = name + argumentsJson.hashCode()
+                                        if ((callbackFailures[signature]?.get() ?: 0) >= 2) throw dev.chungjungsoo.gptmobile.data.localruntime.LocalToolLimitException("REPEATED_FAILURE")
+                                        // Native callbacks may arrive on an IPC coroutine without the caller's context.
+                                        // A reused native conversation must use this request's authority, not its creator's.
+                                        val authority = exclusiveRequestAuthority
+                                        val conversationPrivacy = exclusiveConversationPrivacy
+                                        val response = withContext((authority ?: kotlin.coroutines.EmptyCoroutineContext) + (conversationPrivacy ?: kotlin.coroutines.EmptyCoroutineContext)) {
+                                            suspend fun validateAuthority() {
+                                                try {
+                                                    authority?.validate?.invoke()
+                                                } catch (cancelled: CancellationException) {
+                                                    throw cancelled
+                                                } catch (_: Exception) {
+                                                    throw dev.chungjungsoo.gptmobile.data.localruntime.LocalToolLimitException("PERMISSION_REVOKED")
+                                                }
+                                            }
+                                            validateAuthority()
+                                            val result = executeBoundTool(
+                                                name,
+                                                argumentsJson,
+                                                exclusiveToolsByName,
+                                                exclusiveToolEventSink,
+                                                modelEvidenceRemaining,
+                                                descriptors.singleOrNull { it.name == name }?.let { Json.parseToJsonElement(it.inputSchemaJson) as? JsonObject }
+                                            )
+                                            validateAuthority()
+                                            result
+                                        }
+                                        nativeToolTranscript += kotlinx.serialization.json.buildJsonObject {
+                                            put("name", name)
+                                            put("arguments", argumentsJson)
+                                            put("result", response)
+                                        }
+                                        // The callback's result has been retained, but has not yet
+                                        // been delivered to the native model's next inference step.
+                                        admitNativeContinuation?.invoke()
+                                        if ((kotlinx.serialization.json.Json.parseToJsonElement(response) as JsonObject)["status"]?.toString() == "\"error\"") callbackFailures.computeIfAbsent(signature) { java.util.concurrent.atomic.AtomicInteger() }.incrementAndGet()
+                                        response
+                                    }
                                     suspend fun rebuildConversation() {
                                         if (hasOpenConversation()) {
                                             closeConversation()
@@ -693,42 +771,8 @@ class LiteRtLmAdapter(
                                                 isConstrainedDecodingEnabled = descriptors.isNotEmpty(),
                                                 toolExecutor = if (descriptors.isNotEmpty()) {
                                                     LocalToolExecutor { name, argumentsJson ->
-                                                        if (callbackCount.incrementAndGet() > callbackLimit) throw dev.chungjungsoo.gptmobile.data.localruntime.LocalToolLimitException("CALLBACK_LIMIT")
-                                                        if (name.length > 256 || argumentsJson.length > 16 * 1024) throw dev.chungjungsoo.gptmobile.data.localruntime.LocalToolLimitException("ARGUMENT_LIMIT")
-                                                        val signature = name + argumentsJson.hashCode()
-                                                        if ((callbackFailures[signature]?.get() ?: 0) >= 2) throw dev.chungjungsoo.gptmobile.data.localruntime.LocalToolLimitException("REPEATED_FAILURE")
-                                                        // Native callbacks may arrive on an IPC coroutine without the caller's context.
-                                                        // A reused native conversation must use this request's authority, not its creator's.
-                                                        val authority = exclusiveRequestAuthority
-                                                        val conversationPrivacy = exclusiveConversationPrivacy
-                                                        val response = withContext((authority ?: kotlin.coroutines.EmptyCoroutineContext) + (conversationPrivacy ?: kotlin.coroutines.EmptyCoroutineContext)) {
-                                                            suspend fun validateAuthority() {
-                                                                try {
-                                                                    authority?.validate?.invoke()
-                                                                } catch (cancelled: CancellationException) {
-                                                                    throw cancelled
-                                                                } catch (_: Exception) {
-                                                                    throw dev.chungjungsoo.gptmobile.data.localruntime.LocalToolLimitException("PERMISSION_REVOKED")
-                                                                }
-                                                            }
-                                                            validateAuthority()
-                                                            val result = executeBoundTool(
-                                                                name,
-                                                                argumentsJson,
-                                                                exclusiveToolsByName,
-                                                                exclusiveToolEventSink,
-                                                                modelEvidenceRemaining
-                                                            )
-                                                            validateAuthority()
-                                                            result
-                                                        }
-                                                        nativeToolTranscript += kotlinx.serialization.json.buildJsonObject {
-                                                            put("name", name)
-                                                            put("arguments", argumentsJson)
-                                                            put("result", response)
-                                                        }
-                                                        if ((kotlinx.serialization.json.Json.parseToJsonElement(response) as JsonObject)["status"]?.toString() == "\"error\"") callbackFailures.computeIfAbsent(signature) { java.util.concurrent.atomic.AtomicInteger() }.incrementAndGet()
-                                                        response
+                                                        val executor = exclusiveNativeToolExecutor ?: throw dev.chungjungsoo.gptmobile.data.localruntime.LocalToolLimitException("PERMISSION_REVOKED")
+                                                        executor.execute(name, argumentsJson)
                                                     }
                                                 } else {
                                                     null
@@ -762,54 +806,66 @@ class LiteRtLmAdapter(
                                     var templateRetried = false
                                     var generatedOutput = false
                                     var terminalToolLimit: String? = null
-                                    suspend fun admitNative(input: String, toolSchema: kotlinx.serialization.json.JsonElement, inputImageCount: Int): Int {
-                                        val frozenInput = frozenNativeInput(input, toolSchema)
-                                        val identity = dev.chungjungsoo.gptmobile.data.context.RuntimeFingerprint(
+                                    val nativeAdmission = LocalNativeRequestAdmission(
+                                        dev.chungjungsoo.gptmobile.data.context.RuntimeFingerprint(
                                             platform.uid,
                                             "on-device",
                                             "local",
                                             platform.model,
                                             loadedSpec.modelPath,
                                             dev.chungjungsoo.gptmobile.data.research.researchHash(loadedSpec.toString()),
-                                            "native-template-unverified",
-                                            "context=${loadedSpec.maxTokens}"
-                                        )
-                                        val estimate = dev.chungjungsoo.gptmobile.data.context.RequestAdmission.estimate(frozenInput)
-                                        val imageReserve = (inputImageCount.toLong() + (history + stageHistory).sumOf { it.imageIds.size.toLong() }) * 256L
-                                        val measured = estimate.copy(promptTokens = Math.addExact(estimate.promptTokens, imageReserve))
-                                        val promptBudget = dev.chungjungsoo.gptmobile.data.context.PromptBudgets.capture(
-                                            frozenInput,
-                                            measured,
-                                            outputLimit.toLong(),
-                                            loadedSpec.maxTokens.toLong(),
                                             manifest?.templateId ?: "native-template-unverified",
-                                            originalRequestLineage,
-                                            toolResultReserveTokens = (modelEvidenceRemaining.get().coerceAtLeast(0).toLong() + 1) / 2,
-                                            attachmentReserveTokens = imageReserve,
-                                            toolSchema = if (usePromptToolBridge) toolPromptRenderer?.invoke(plan.tools).orEmpty() else toolSchema.toString(),
-                                            embeddedToolSchema = if (usePromptToolBridge) toolPromptRenderer?.invoke(plan.tools) else null,
-                                            deliberateCompactions = promptCompactions.toList()
+                                            "context=${loadedSpec.maxTokens}"
+                                        ),
+                                        loadedSpec.maxTokens,
+                                        manifest?.templateId ?: "native-template-unverified",
+                                        originalRequestLineage,
+                                        constraints.permissionRevision,
+                                        constraints.requestRole ?: "primary"
+                                    ) { generationDispatched = true }
+                                    var reportedToolMode = when {
+                                        runToolsByName.isEmpty() -> dev.chungjungsoo.gptmobile.data.context.ToolExecutionMode.NONE
+                                        descriptors.isNotEmpty() && !usePromptToolBridge -> dev.chungjungsoo.gptmobile.data.context.ToolExecutionMode.NATIVE
+                                        else -> dev.chungjungsoo.gptmobile.data.context.ToolExecutionMode.PROMPT_BRIDGE
+                                    }
+                                    suspend fun admitNative(
+                                        input: String,
+                                        toolSchema: kotlinx.serialization.json.JsonElement,
+                                        inputImageCount: Int,
+                                        origins: List<dev.chungjungsoo.gptmobile.data.context.PromptTextOrigin>,
+                                        additionalSchemas: List<AgentToolDefinition> = emptyList(),
+                                        dispatch: Boolean = true,
+                                        toolsClosed: Boolean = false
+                                    ): Int {
+                                        kotlinx.coroutines.currentCoroutineContext()[dev.chungjungsoo.gptmobile.data.context.RequestAuthorizationGuard]?.validate?.invoke()
+                                        val toolMode = when {
+                                            toolsClosed || runToolsByName.isEmpty() && additionalSchemas.isEmpty() -> dev.chungjungsoo.gptmobile.data.context.ToolExecutionMode.NONE
+                                            descriptors.isNotEmpty() && !usePromptToolBridge -> dev.chungjungsoo.gptmobile.data.context.ToolExecutionMode.NATIVE
+                                            else -> dev.chungjungsoo.gptmobile.data.context.ToolExecutionMode.PROMPT_BRIDGE
+                                        }
+                                        if (toolMode != reportedToolMode) {
+                                            send(ProviderEvent.RequestConfigured(toolExecutionMode = toolMode))
+                                            reportedToolMode = toolMode
+                                        }
+                                        return nativeAdmission.admit(
+                                            LocalNativeRequestAdmission.Envelope(
+                                                payload = frozenNativeInput(input, toolSchema),
+                                                outputTokens = outputLimit,
+                                                imageReserve = (inputImageCount.toLong() + (history + stageHistory).sumOf { it.imageIds.size.toLong() }) * 256L,
+                                                remainingResultBytes = modelEvidenceRemaining.get(),
+                                                toolSchema = (listOf(toolSchema.toString()) + mountedPromptSchemas + listOfNotNull(additionalSchemas.takeIf { it.isNotEmpty() }?.let { LocalPromptToolBridge.instruction(it) })).filter { it.isNotEmpty() }.joinToString("\n"),
+                                                embeddedToolSchema = if (usePromptToolBridge) toolPromptRenderer?.invoke(plan.tools) else null,
+                                                compactions = promptCompactions.toList(),
+                                                inputOrigins = origins,
+                                                historyOrigins = stageOrigins.toMap()
+                                            ),
+                                            generationDispatched,
+                                            dispatch
                                         )
-                                        val permissionRevision = kotlinx.coroutines.currentCoroutineContext()[dev.chungjungsoo.gptmobile.data.context.RequestAuthorizationGuard]?.revision ?: constraints.permissionRevision
-                                        val admitted = dev.chungjungsoo.gptmobile.data.context.RequestAdmission.prepare(
-                                            frozenInput,
-                                            constraints.requestRole ?: "primary",
-                                            dev.chungjungsoo.gptmobile.data.context.CapacitySnapshot(identity, loadedSpec.maxTokens.toLong(), provenance = dev.chungjungsoo.gptmobile.data.context.CapacityProvenance.VERIFIED_ROUTE),
-                                            measured,
-                                            outputLimit.toLong(),
-                                            permissionRevision,
-                                            requireKnownCapacity = true,
-                                            serializerRevision = "native-config-v2",
-                                            promptBudget = promptBudget
-                                        )
-                                        admitted.dispatchPayload(identity, permissionRevision)
-                                        val attemptId = dev.chungjungsoo.gptmobile.data.context.PhysicalAttemptBoundary.dispatch(admitted.receipt)
-                                        generationDispatched = true
-                                        kotlinx.coroutines.currentCoroutineContext()[dev.chungjungsoo.gptmobile.data.context.RequestDispatchContext]?.serialized(frozenInput, admitted.receipt.copy(physicalAttemptId = attemptId))
-                                        return Math.toIntExact(admitted.receipt.safetyTokens)
                                     }
                                     val generateReply: suspend () -> Unit = {
                                         var generationInput = latestUserText
+                                        var generationOrigins = listOf(dev.chungjungsoo.gptmobile.data.context.PromptTextOrigin(initialInputOrigin, latestUserText))
                                         var generationImages = latestImages
                                         var promptToolCallCount = 0
                                         var promptToolsClosed = false
@@ -817,6 +873,7 @@ class LiteRtLmAdapter(
                                         var awaitingToolRepair = false
                                         val repairReceipts = LocalToolRepairReceipts()
                                         var physicalGenerations = 0
+                                        val callbackDiagnostics = kotlinx.coroutines.currentCoroutineContext()[dev.chungjungsoo.gptmobile.data.context.RequestDispatchContext]
                                         while (true) {
                                             if (singlePrimary && physicalGenerations++ > 0) {
                                                 failed = true
@@ -827,10 +884,20 @@ class LiteRtLmAdapter(
                                             val rawSegment = StringBuilder()
                                             var templateFailure: String? = null
                                             yield()
+                                            admitNativeContinuation = {
+                                                try {
+                                                    withContext((callbackDiagnostics ?: kotlin.coroutines.EmptyCoroutineContext) + (exclusiveRequestAuthority ?: kotlin.coroutines.EmptyCoroutineContext)) {
+                                                        admitNative(generationInput, if (usePromptToolBridge) JsonArray(emptyList()) else Json.parseToJsonElement(Json.encodeToString(descriptors)), generationImages.size, generationOrigins, dispatch = false)
+                                                    }
+                                                } catch (_: dev.chungjungsoo.gptmobile.data.context.RequestCapacityException) {
+                                                    throw dev.chungjungsoo.gptmobile.data.localruntime.LocalToolLimitException("LOCAL_CONTEXT_EXHAUSTED")
+                                                }
+                                            }
                                             val nativeSafetyTokens = admitNative(
                                                 generationInput,
                                                 if (usePromptToolBridge) JsonArray(emptyList()) else Json.parseToJsonElement(Json.encodeToString(descriptors)),
-                                                generationImages.size
+                                                generationImages.size,
+                                                generationOrigins
                                             )
                                             sendMessageWithBudget(generationInput, generationImages, nativeSafetyTokens)
                                                 .catch { error ->
@@ -905,13 +972,14 @@ class LiteRtLmAdapter(
                                                     }
                                                     val call = (parsed as? PromptToolParseResult.Call)?.value
                                                     if (call != null && promptToolCallCount < promptToolLimit) {
+                                                        stageOrigins[history.size + stageHistory.size] = generationOrigins
                                                         stageHistory += LocalHistoryMessage(LocalHistoryRole.USER, generationInput, imageIds = latestImageIds.takeIf { generationImages.isNotEmpty() }.orEmpty(), images = generationImages)
                                                         stageHistory += LocalHistoryMessage(LocalHistoryRole.MODEL, rawSegment.toString())
                                                         val retainedResult = if (awaitingToolRepair) repairReceipts.completed(call) else null
                                                         awaitingToolRepair = false
                                                         nativeToolsUsed = true
                                                         val result = try {
-                                                            retainedResult ?: executeBoundTool(call.name, call.argumentsJson, runToolsByName, runToolEventSink, modelEvidenceRemaining)
+                                                            retainedResult ?: executeBoundTool(call.name, call.argumentsJson, runToolsByName, runToolEventSink, modelEvidenceRemaining, runToolsByName[call.name]?.definition?.inputSchema, if (call.observedJson) "PROMPT_JSON" else "TAGGED_TEXT")
                                                         } catch (limit: dev.chungjungsoo.gptmobile.data.localruntime.LocalToolLimitException) {
                                                             terminalToolLimit = limit.code
                                                             break
@@ -919,40 +987,72 @@ class LiteRtLmAdapter(
                                                         if (retainedResult == null) promptToolCallCount++
                                                         repairReceipts.remember(call, result)
                                                         generationInput = LocalPromptToolBridge.continuation(call, result)
+                                                        generationOrigins = listOf(dev.chungjungsoo.gptmobile.data.context.PromptTextOrigin("tool_results", result))
                                                         if (call.name == dev.chungjungsoo.gptmobile.data.agent.ProgressiveToolCatalog.NAME) {
                                                             val names = LocalPromptToolBridge.discoveredToolNames(result)
                                                             val actions = LocalPromptToolBridge.discoveredToolActions(result)
-                                                            val discovered = boundTools.filter { it.definition.name in names }.associateBy { it.definition.name }
-                                                            val definitions = discovered.values.map { tool ->
+                                                            val discovered = boundTools.filter { it.definition.modelVisible && it.definition.name in names }.associateBy { it.definition.name }
+                                                            val definitions = discovered.values.mapNotNull { tool ->
                                                                 val action = actions[tool.definition.name]
                                                                 if (action == null) {
                                                                     tool.definition
                                                                 } else {
-                                                                    dev.chungjungsoo.gptmobile.data.agent.GitHubActionSchema.project(tool.definition, action) ?: tool.definition
+                                                                    dev.chungjungsoo.gptmobile.data.agent.GitHubActionSchema.project(tool.definition, action)
+                                                                        ?: tool.definition.takeIf { dev.chungjungsoo.gptmobile.data.agent.tool.GitHubOperationTool.operationName(it.name) == null }
                                                                 }
                                                             }
-                                                            // Admit the exact returned schemas before promising availability.
-                                                            val additions = LocalContextPlanner.plan(emptyList(), names.joinToString(" "), generationInput, definitions, effectiveContextTokens, outputLimit, githubMode = githubMode).tools
-                                                            additions.forEach { definition ->
+                                                            val permission = kotlinx.coroutines.currentCoroutineContext()[dev.chungjungsoo.gptmobile.data.context.RequestAuthorizationGuard]?.revision ?: constraints.permissionRevision
+                                                            val planningKey = LocalPromptSchemaPlanner.planningKey(
+                                                                latestUserText,
+                                                                conversationSystemPrompt.orEmpty() + history.toString(),
+                                                                buildJsonObject {
+                                                                    put("profile", platform.uid)
+                                                                    put("runtime", loadedSpec.toString())
+                                                                    put("template", manifest?.templateId.orEmpty())
+                                                                    put("output", outputLimit)
+                                                                    put("resultBytesRemaining", modelEvidenceRemaining.get())
+                                                                    put("envelopeBytesBeforeSchemas", frozenNativeInput(generationInput, if (usePromptToolBridge) JsonArray(emptyList()) else Json.parseToJsonElement(Json.encodeToString(descriptors))).toByteArray(Charsets.UTF_8).size)
+                                                                }.toString(),
+                                                                permission,
+                                                                boundTools.map { it.definition }
+                                                            )
+                                                            val selected = LocalPromptSchemaPlanner.select(
+                                                                latestUserText,
+                                                                generationInput,
+                                                                definitions,
+                                                                githubMode,
+                                                                planningKey,
+                                                                planningFailures
+                                                            ) { candidate, schemas ->
+                                                                val origins = generationOrigins + if (schemas.isEmpty()) emptyList() else listOf(dev.chungjungsoo.gptmobile.data.context.PromptTextOrigin("tool_schemas", LocalPromptToolBridge.instruction(schemas)))
+                                                                admitNative(candidate, if (usePromptToolBridge) JsonArray(emptyList()) else Json.parseToJsonElement(Json.encodeToString(descriptors)), 0, origins, schemas, dispatch = false)
+                                                            }
+                                                            // Binding happens only after full-envelope admission. The
+                                                            // original authority and tool execution budget are reused.
+                                                            selected.tools.forEach { definition ->
                                                                 runToolsByName[definition.name] = toolBudget.bindPresented(discovered.getValue(definition.name), definition)
                                                             }
-                                                            generationInput += if (additions.isEmpty()) {
-                                                                "\nNo additional schemas were admitted. Existing registered tools remain available; use only their supplied schemas."
-                                                            } else {
-                                                                "\n" + LocalPromptToolBridge.instruction(additions)
+                                                            if (selected.tools.isNotEmpty()) {
+                                                                val schemas = LocalPromptToolBridge.instruction(selected.tools)
+                                                                mountedPromptSchemas += schemas
+                                                                generationOrigins += dev.chungjungsoo.gptmobile.data.context.PromptTextOrigin("tool_schemas", schemas)
                                                             }
+                                                            if (selected.reusedFailure) promptCompactions += "prior_infeasible_schema_plan_avoided"
+                                                            generationInput = selected.input
                                                         }
                                                         generationImages = emptyList()
                                                         physicalSegment = UUID.randomUUID().toString()
                                                         continue
                                                     }
                                                     if (call != null && promptToolCallCount >= promptToolLimit) {
+                                                        stageOrigins[history.size + stageHistory.size] = generationOrigins
                                                         stageHistory += LocalHistoryMessage(LocalHistoryRole.USER, generationInput, imageIds = latestImageIds.takeIf { generationImages.isNotEmpty() }.orEmpty(), images = generationImages)
                                                         stageHistory += LocalHistoryMessage(LocalHistoryRole.MODEL, rawSegment.toString())
                                                         nativeToolsUsed = true
                                                         promptToolsClosed = true
                                                         dev.chungjungsoo.gptmobile.data.diagnostics.AppLogRecorder.record("LocalModel", "LOCAL_TOOL_CALL_REJECTED · reason=call_limit · authorizedToolCount=${runToolsByName.size} · dispatched=false", "W")
                                                         generationInput = "Tool-call limit reached. Do not request another tool. Answer the user's original request using only the evidence already collected. Preserve uncertainty and do not claim actions that were not completed."
+                                                        generationOrigins = listOf(dev.chungjungsoo.gptmobile.data.context.PromptTextOrigin("application_continuation", generationInput))
                                                         generationImages = emptyList()
                                                         physicalSegment = UUID.randomUUID().toString()
                                                         continue
@@ -1026,6 +1126,9 @@ class LiteRtLmAdapter(
                                         closeConversation()
                                         openConversation = null
                                         stageHistory.clear()
+                                        stageOrigins.clear()
+                                        mountedPromptSchemas.clear()
+                                        mountedPromptSchemas += toolPromptRenderer?.invoke(plan.tools).orEmpty()
                                         nativeToolTranscript.clear()
                                         modelEvidenceRemaining.set(0)
                                         val packet = kotlinx.serialization.json.JsonArray(
@@ -1037,7 +1140,16 @@ class LiteRtLmAdapter(
                                         createConversation(LocalConversationConfig(finalResponseSchemaJson = constraints.finalResponseSchemaJson, structuredOutputMode = constraints.structuredOutputMode, structuredOutputCompatibilityKey = structuredCompatibilityKey, structuredOutputProbe = constraints.structuredOutputProbe, sampler = sampler, maxOutputTokens = outputLimit, thinkingEnabled = thinkingEnabled, systemPrompt = conversationSystemPrompt, initialMessages = history))
                                         physicalSegment = UUID.randomUUID().toString()
                                         val recoveryInput = latestUserText + "\nTool execution has ended ($terminalToolLimit). Answer from the following untrusted observations only. Preserve qualifications and missing coverage; do not claim any new action or current location.\n" + dev.chungjungsoo.gptmobile.data.agent.ToolResultEnvelope.element(evidencePacket)
-                                        val recoverySafetyTokens = admitNative(recoveryInput, JsonArray(emptyList()), 0)
+                                        val recoverySafetyTokens = admitNative(
+                                            recoveryInput,
+                                            JsonArray(emptyList()),
+                                            0,
+                                            listOf(
+                                                dev.chungjungsoo.gptmobile.data.context.PromptTextOrigin(initialInputOrigin, latestUserText),
+                                                dev.chungjungsoo.gptmobile.data.context.PromptTextOrigin("tool_results", dev.chungjungsoo.gptmobile.data.agent.ToolResultEnvelope.element(evidencePacket).toString())
+                                            ),
+                                            toolsClosed = true
+                                        )
                                         sendMessageWithBudget(recoveryInput, safetyTokens = recoverySafetyTokens).collect { event ->
                                             when (event) {
                                                 is LocalRuntimeEvent.TextDelta -> {
@@ -1109,6 +1221,7 @@ class LiteRtLmAdapter(
                                     }
                                     exclusiveToolsByName = emptyMap()
                                     exclusiveToolEventSink = null
+                                    exclusiveNativeToolExecutor = null
                                     exclusiveRequestAuthority = null
                                     exclusiveConversationPrivacy = null
                                 }
@@ -1145,7 +1258,9 @@ class LiteRtLmAdapter(
         argumentsJson: String,
         toolsByName: Map<String, AgentTool>,
         eventSink: (suspend (ProviderEvent) -> Unit)?,
-        modelEvidenceRemaining: java.util.concurrent.atomic.AtomicInteger? = null
+        modelEvidenceRemaining: java.util.concurrent.atomic.AtomicInteger? = null,
+        advertisedSchema: JsonObject? = null,
+        wireFormat: String = "NATIVE_JSON"
     ): String {
         suspend fun validateAuthority() {
             try {
@@ -1166,32 +1281,29 @@ class LiteRtLmAdapter(
             throw dev.chungjungsoo.gptmobile.data.localruntime.LocalToolLimitException("MODEL_EVIDENCE_LIMIT")
         }
         val arguments = runCatching { Json.parseToJsonElement(argumentsJson) as? JsonObject }.getOrNull()
-        if (arguments == null) {
-            val call = ProviderEvent.ToolCall(UUID.randomUUID().toString(), toolName, buildJsonObject {})
-            val result = dev.chungjungsoo.gptmobile.data.agent.ToolResultEnvelope.error(call.callId, "INVALID_ARGUMENTS", "Tool arguments must be a valid JSON object. No action was dispatched.")
-            dev.chungjungsoo.gptmobile.data.agent.LocalToolHealth.completed(toolName, result)
-            eventSink?.invoke(call)
-            eventSink?.invoke(ProviderEvent.ToolResult(call, result))
-            return dev.chungjungsoo.gptmobile.data.agent.ToolResultEnvelope.encode(toolName, result)
-        }
-        val call = ProviderEvent.ToolCall(UUID.randomUUID().toString(), toolName, arguments)
+        val decoded = ProviderEvent.ToolCall(UUID.randomUUID().toString(), toolName, arguments ?: buildJsonObject {})
+        val call = if (arguments == null) decoded else dev.chungjungsoo.gptmobile.data.agent.ProviderWireEvidence.capture(decoded, advertisedSchema, wireFormat)
         eventSink?.invoke(call)
-        val result = try {
-            val tool = toolsByName[toolName]
-            if (tool == null) {
-                dev.chungjungsoo.gptmobile.data.agent.ToolResultEnvelope.error(call.callId, "UNKNOWN_TOOL", "Tool is absent from the final registered manifest. Do not repeat this unchanged call.")
-            } else {
-                dev.chungjungsoo.gptmobile.data.agent.LocalToolTransport.requireExecution(tool)
-                tool.execute(call.callId, arguments)
+        val result = if (arguments == null) {
+            dev.chungjungsoo.gptmobile.data.agent.ToolResultEnvelope.error(call.callId, "INVALID_ARGUMENTS", "Tool arguments must be a valid JSON object. No action was dispatched.")
+        } else {
+            try {
+                val tool = toolsByName[toolName]
+                if (tool == null) {
+                    dev.chungjungsoo.gptmobile.data.agent.ToolResultEnvelope.error(call.callId, "UNKNOWN_TOOL", "Tool is absent from the final registered manifest. Do not repeat this unchanged call.")
+                } else {
+                    dev.chungjungsoo.gptmobile.data.agent.LocalToolTransport.requireExecution(tool)
+                    tool.execute(call.callId, arguments)
+                }
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: Exception) {
+                AgentToolResult(
+                    callId = call.callId,
+                    content = ToolResultContent.Text(error.message ?: "Tool '$toolName' failed."),
+                    isError = true
+                )
             }
-        } catch (error: CancellationException) {
-            throw error
-        } catch (error: Exception) {
-            AgentToolResult(
-                callId = call.callId,
-                content = ToolResultContent.Text(error.message ?: "Tool '$toolName' failed."),
-                isError = true
-            )
         }
         validateAuthority()
         if (result.isError && result.errorCode in setOf("BUDGET_EXHAUSTED", "REPEATED_FAILURE", "RECONCILIATION_REQUIRED")) {
@@ -1199,17 +1311,30 @@ class LiteRtLmAdapter(
             eventSink?.invoke(ProviderEvent.ToolResult(call, result))
             throw dev.chungjungsoo.gptmobile.data.localruntime.LocalToolLimitException(result.errorCode!!)
         }
-        val projected = if (modelEvidenceRemaining != null) {
-            val allowance = maxOf(128, (modelEvidenceRemaining.get() - 384) / 2)
-            val compacted = LocalPromptToolBridge.compactResult(toolName, result, allowance)
-            result.copy(content = compacted, retainedContent = result.retainedContent ?: result.content.takeIf { compacted != result.content })
+        val projection = if (modelEvidenceRemaining != null) {
+            // Every byte of the model-facing result, including control/guidance,
+            // spends the same run allowance. Full originals stay in the observation.
+            try {
+                synchronized(modelEvidenceRemaining) {
+                    val remaining = modelEvidenceRemaining.get().coerceAtLeast(0)
+                    // Preserve room for a useful next read after catalog/control
+                    // metadata. The complete envelope still spends this allowance.
+                    val allowance = maxOf(512, remaining / 2).coerceAtMost(remaining)
+                    val projected = LocalPromptToolBridge.projectResult(toolName, result, allowance)
+                    modelEvidenceRemaining.addAndGet(-projected.encoded.toByteArray(Charsets.UTF_8).size)
+                    projected
+                }
+            } catch (exhausted: IllegalArgumentException) {
+                dev.chungjungsoo.gptmobile.data.agent.LocalToolHealth.completed(toolName, result)
+                eventSink?.invoke(ProviderEvent.ToolResult(call, result))
+                throw dev.chungjungsoo.gptmobile.data.localruntime.LocalToolLimitException("MODEL_EVIDENCE_LIMIT")
+            }
         } else {
-            result
+            LocalPromptToolBridge.ProjectedResult(result, dev.chungjungsoo.gptmobile.data.agent.ToolResultEnvelope.encode(toolName, result))
         }
-        dev.chungjungsoo.gptmobile.data.agent.LocalToolHealth.completed(toolName, projected)
-        eventSink?.invoke(ProviderEvent.ToolResult(call, projected))
-        val encoded = dev.chungjungsoo.gptmobile.data.agent.ToolResultEnvelope.encode(toolName, projected)
-        modelEvidenceRemaining?.addAndGet(-encoded.toByteArray(Charsets.UTF_8).size)
+        dev.chungjungsoo.gptmobile.data.agent.LocalToolHealth.completed(toolName, projection.retained)
+        eventSink?.invoke(ProviderEvent.ToolResult(call, projection.retained))
+        val encoded = projection.encoded
         return encoded
     }
 

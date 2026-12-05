@@ -1,0 +1,97 @@
+{
+  "schema": "gateway.large-pr-retrieval-fixture.v1",
+  "evidence_lane": "SYNTHETIC_OFFLINE_FIXTURE",
+  "fixture_digest": "a00284c360b914a03f8bd29103e7fb4fe5a4ac1127b48c1986e3dd30f5307624",
+  "fixture_origin": "INCIDENT_SHAPE_NOT_TRANSCRIPT_REPLAY",
+  "tool_allowance": 64,
+  "inventory_files": 1100,
+  "inventory_calls": 14,
+  "target_range_count": 3,
+  "targets": [
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/AgentRunner.kt",
+      "start_line": 3200,
+      "end_line": 3203,
+      "symbol": "resumeExactContinuation"
+    },
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/repository/ChatRepositoryImpl.kt",
+      "start_line": 8900,
+      "end_line": 8903,
+      "symbol": "retainExactEvidence"
+    },
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/VoiceChatScreen.kt",
+      "start_line": 2000,
+      "end_line": 2003,
+      "symbol": "renderVerifiedProgress"
+    }
+  ],
+  "policies": {
+    "prefix_round_robin": {
+      "logical_tool_calls": 64,
+      "source_calls": 50,
+      "target_ranges_observed": 1,
+      "calls_to_first_target_range": 53,
+      "source_payload_bytes": 220278,
+      "blob_loads": 3,
+      "blob_bytes_loaded": 370471,
+      "unread_file_count": 2
+    },
+    "pinned_symbol_context": {
+      "logical_tool_calls": 15,
+      "source_calls": 1,
+      "target_ranges_observed": 3,
+      "calls_to_first_target_range": 15,
+      "source_payload_bytes": 3349,
+      "blob_loads": 4,
+      "blob_bytes_loaded": 370521,
+      "warm_additional_blob_loads": 0,
+      "warm_cache": {
+        "cached_files": 4,
+        "loaded_files": 4,
+        "cache_hit": true
+      },
+      "preparation_ms": 70.852,
+      "token_count": null,
+      "token_count_status": "NOT_MEASURED",
+      "token_estimate": 475,
+      "token_estimate_method": "UTF8_BYTES_DIVIDED_BY_FOUR",
+      "related_tests_observed": 1,
+      "tests_executed": false,
+      "coverage": {
+        "loaded_files": 4,
+        "selected_files": 4,
+        "eligible_files": 1100,
+        "tree_complete": true,
+        "selection_complete": true,
+        "exhaustive": false
+      },
+      "completion_authority": false
+    }
+  },
+  "no_progress_adjustment": {
+    "reason": "REPEATED_IMMUTABLE_RANGE",
+    "observed_repetitions": 3,
+    "recommended_action": {
+      "action": "read",
+      "head_sha": "a00284c360b914a03f8bd29103e7fb4fe5a4ac1127b48c1986e3dd30f5307624",
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/AgentRunner.kt",
+      "start_line": 161,
+      "line_count": 80
+    },
+    "completion_authority": false,
+    "basis": "Identical pinned blob, line range and content digest in the last three observations"
+  },
+  "network_calls": 0,
+  "model_calls": 0,
+  "paid_trials": 0,
+  "quality_score": null,
+  "full_review_completed": false,
+  "limitations": [
+    "The fixture provides a complete synthetic tree and current symbol anchors; discovery of those anchors is not measured.",
+    "Only three declared source targets are measured. Reading targets does not review all 1100 files.",
+    "Prefix round-robin is a declared control policy, not the unavailable original 64-call transcript.",
+    "Local preparation latency and estimated context tokens do not measure model quality, production latency or test health."
+  ]
+}

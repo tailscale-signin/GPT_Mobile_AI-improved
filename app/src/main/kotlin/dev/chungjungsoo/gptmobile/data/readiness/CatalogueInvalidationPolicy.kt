@@ -40,6 +40,7 @@ internal object CatalogueInvalidationPolicy {
                 smartSuggestions = next.smartSuggestions,
                 showReasoning = next.showReasoning,
                 diagnosticsCollection = next.diagnosticsCollection,
+                diagnosticNetworkHeaders = next.diagnosticNetworkHeaders,
                 profileAttributionColors = next.profileAttributionColors,
                 debugShowToolCalls = next.debugShowToolCalls,
                 debugShowTotalTokens = next.debugShowTotalTokens,

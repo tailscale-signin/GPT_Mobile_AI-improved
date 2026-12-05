@@ -1,0 +1,33 @@
+JUnit version 4.13.2
+.........E..E..E.........................E.....E.
+Time: 0.348
+There were 5 failures:
+1) supersededStoppedAndClosedRouteSelectionsCannotChangeAndroidAfterRelease(dev.chungjungsoo.gptmobile.data.voice.VoicePluginAudioTest)
+java.util.NoSuchElementException: List is empty.
+	at kotlin.collections.CollectionsKt___CollectionsKt.last(_Collections.kt:431)
+	at dev.chungjungsoo.gptmobile.data.voice.VoicePluginAudioTest.supersededStoppedAndClosedRouteSelectionsCannotChangeAndroidAfterRelease(49-VoicePluginAudioTest.kt:365)
+2) unconfirmedCaptureDoesNotChangeTheRouteOrAcceptALaterSuccess(dev.chungjungsoo.gptmobile.data.voice.VoicePluginAudioTest)
+java.util.NoSuchElementException: List is empty.
+	at kotlin.collections.CollectionsKt___CollectionsKt.single(_Collections.kt:619)
+	at dev.chungjungsoo.gptmobile.data.voice.VoicePluginAudioTest.unconfirmedCaptureDoesNotChangeTheRouteOrAcceptALaterSuccess(49-VoicePluginAudioTest.kt:353)
+3) routeSelectionWaitsForCaptureRetirementAndSelectsOnlyOnce(dev.chungjungsoo.gptmobile.data.voice.VoicePluginAudioTest)
+java.lang.AssertionError: expected:<0> but was:<1>
+	at org.junit.Assert.fail(Assert.java:89)
+	at org.junit.Assert.failNotEquals(Assert.java:835)
+	at org.junit.Assert.assertEquals(Assert.java:120)
+	at org.junit.Assert.assertEquals(Assert.java:146)
+	at dev.chungjungsoo.gptmobile.data.voice.VoicePluginAudioTest.routeSelectionWaitsForCaptureRetirementAndSelectsOnlyOnce(49-VoicePluginAudioTest.kt:337)
+4) routeChangeWaitsForBothRecordersWithinTheOriginalHandoffBudget(dev.chungjungsoo.gptmobile.data.voice.VoiceInterruptionRoutingTest)
+java.lang.AssertionError: expected:<[8000]> but was:<[]>
+	at org.junit.Assert.fail(Assert.java:89)
+	at org.junit.Assert.failNotEquals(Assert.java:835)
+	at org.junit.Assert.assertEquals(Assert.java:120)
+	at org.junit.Assert.assertEquals(Assert.java:146)
+	at dev.chungjungsoo.gptmobile.data.voice.VoiceInterruptionRoutingTest.routeChangeWaitsForBothRecordersWithinTheOriginalHandoffBudget(50-VoiceInterruptionRoutingTest.kt:159)
+5) unconfirmedOrCancelledMonitorCannotChangeTheAudioRoute(dev.chungjungsoo.gptmobile.data.voice.VoiceInterruptionRoutingTest)
+java.util.NoSuchElementException: List is empty.
+	at kotlin.collections.CollectionsKt___CollectionsKt.last(_Collections.kt:431)
+	at dev.chungjungsoo.gptmobile.data.voice.VoiceInterruptionRoutingTest.unconfirmedOrCancelledMonitorCannotChangeTheAudioRoute(50-VoiceInterruptionRoutingTest.kt:182)
+
+FAILURES!!!
+Tests run: 44,  Failures: 5

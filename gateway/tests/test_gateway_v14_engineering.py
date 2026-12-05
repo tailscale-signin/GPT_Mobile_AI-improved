@@ -249,6 +249,48 @@ class DurableEngineeringTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             self.store.create('owner', dict(self.request, objective='different'))
 
+    def test_full_history_preserves_original_request_reconciliation_and_rejects_new_jobs(self):
+        created = self.store.create('owner', self.request)
+        with patch('v14.engineering.ENGINEERING_HISTORY_LIMIT', 1):
+            self.assertEqual(created['id'], self.store.create('owner', self.request)['id'])
+            with self.assertRaises(ExecutionBindingError) as rejected:
+                self.store.create('owner', dict(self.request, request_id='new-request'))
+            self.assertEqual('ENGINEERING_HISTORY_CAPACITY', rejected.exception.code)
+            self.assertEqual(409, rejected.exception.status)
+        self.assertEqual(created['id'], self.store.get(created['id'], 'owner')['id'])
+        self.assertEqual(1, self.store.tx(lambda db: db.execute('SELECT COUNT(*) FROM engineering_jobs').fetchone()[0]))
+        self.assertEqual([], self.backend.calls)
+
+    def test_registered_history_releases_admission_slots_without_losing_request_identity(self):
+        from v14.engineering_backup import backup, register_history_archive, history_capacity
+        from v14.engineering_crypto import EngineeringCipher
+
+        first = self.store.create('owner', self.request)
+        cancelled = self.store.control(first['id'], 'owner', 'cancel', first['revision'])
+        self.assertEqual('CANCELLED', cancelled['state'])
+        before_events = self.store.updates(first['id'])
+        self.store.tx(lambda db: EngineeringCipher.key(db, create=True))
+        database = Path(self.temp.name) / 'jobs.db'
+        archive = Path(self.temp.name) / 'history.enc'
+        backup(database, archive, 'long private password')
+        with patch('v14.engineering.ENGINEERING_HISTORY_LIMIT', 1):
+            with self.assertRaises(ExecutionBindingError):
+                self.store.create('owner', dict(self.request, request_id='new-request'))
+            registered = register_history_archive(archive, database, 'long private password')
+            self.assertEqual(1, registered['registered_terminal_jobs'])
+            second = self.store.create('owner', dict(self.request, request_id='new-request'))
+            self.assertNotEqual(first['id'], second['id'])
+            self.assertEqual(first['id'], self.store.create('owner', self.request)['id'])
+            with self.assertRaises(ValueError):
+                self.store.create('owner', dict(self.request, objective='changed'))
+            self.assertIsNone(self.store.claim(first['id']))
+            self.assertIsNone(self.store.get(first['id'], 'other'))
+            self.assertEqual(before_events, self.store.updates(first['id']))
+        with patch('v14.engineering.ENGINEERING_RETAINED_HISTORY_LIMIT', 2):
+            with self.assertRaises(ExecutionBindingError):
+                self.store.create('owner', dict(self.request, request_id='third-request'))
+        self.assertEqual({'retained': 2, 'credited': 1, 'uncredited': 1}, self.store.tx(history_capacity))
+
     def test_android_wire_contract_requires_explicit_scope_and_derives_only_an_owned_branch(self):
         fixture = json.loads((Path(__file__).resolve().parents[1] / 'contracts/engineering-request-scope-v1.json').read_text())
         request = fixture['request']
@@ -468,6 +510,66 @@ class DurableEngineeringTests(unittest.TestCase):
         self.assertEqual('OPEN_PR', self.store.get(job['id'])['state'])
         self.assertNotIn('COMMIT', self.backend.calls)
         self.assertIn('reconcile:COMMIT', self.backend.calls)
+
+    def test_restart_reconciliation_restores_original_publication_receipt_from_durable_journal(self):
+        created = self.store.create('owner', self.request)
+        for _ in range(4):
+            self.service.tick(created['id'])
+        job, _, _ = self.store.claim(created['id'])
+        job['data']['execution_integrity'] = 'VERIFIED'
+        self.backend.physical_operation_journal = True
+        operations = self.service.operations
+        head = 'c' * 40
+        operation = operations.prepare(job, 'PATCH', '/repos/owner/repo/git/refs/heads/feature%2Fjob',
+                                       {'sha': head, 'force': False})
+        operations.dispatch(job, operation)
+        # Crash before a stage checkpoint publishes latest_operation.
+        self.assertNotIn('latest_operation', self.store.get(job['id'])['data'])
+        self.store.recover()
+        self.backend.recovered = {'head_sha': head}
+        restored = EngineeringService(self.store, self.backend)
+        restored.tick(job['id'])
+        saved = self.store.get(job['id'])
+        self.assertEqual('OPEN_PR', saved['state'])
+        self.assertEqual(operation['operation_id'], saved['data']['latest_operation']['operation_id'])
+        proof = saved['data']['mutation_reconciliations'][0]
+        self.assertEqual('gateway.mutation-reconciliation.v2', proof['schema'])
+        self.assertEqual(operation['revision'], proof['operation_revision'])
+        self.assertEqual({'head_sha': head}, restored.artifacts.json_value(saved, proof['remote_result_ref']))
+        self.assertEqual(operation['operation_id'], proof['operation_id'])
+        self.assertEqual('DISPATCHED', proof['original_state'])
+        self.assertEqual(head, proof['verified_head_sha'])
+        self.assertTrue(proof['remote_state_verified'])
+        self.assertFalse(proof['replay_performed'])
+        self.assertEqual('DISPATCHED', restored.operations.page(saved)['operations'][0]['state'])
+        self.assertNotIn('COMMIT', self.backend.calls)
+
+    def test_restart_does_not_attribute_remote_commit_to_tree_or_wrong_ref_intent(self):
+        for kind in ('tree', 'wrong-ref-sha', 'failed-ref'):
+            with self.subTest(kind=kind):
+                created = self.store.create('owner', dict(self.request, request_id='reconcile-' + kind))
+                for _ in range(4):
+                    self.service.tick(created['id'])
+                job, _, _ = self.store.claim(created['id'])
+                job['data']['execution_integrity'] = 'VERIFIED'
+                self.backend.physical_operation_journal = True
+                operations = self.service.operations
+                head = 'c' * 40
+                if kind == 'tree':
+                    operation = operations.prepare(job, 'POST', '/repos/owner/repo/git/trees', {'tree': []})
+                else:
+                    operation = operations.prepare(job, 'PATCH', '/repos/owner/repo/git/refs/heads/feature%2Fjob',
+                                                   {'sha': 'd' * 40 if kind == 'wrong-ref-sha' else head, 'force': False})
+                operations.dispatch(job, operation)
+                if kind == 'failed-ref':
+                    operations.finish(job, operation, {'http_status': 422}, 422)
+                self.store.recover()
+                self.backend.recovered = {'head_sha': head}
+                self.service.tick(job['id'])
+                saved = self.store.get(job['id'])
+                self.assertEqual('NEEDS_INPUT', saved['state'])
+                self.assertFalse(saved['data'].get('mutation_reconciliations'))
+                self.assertNotIn('COMMIT', self.backend.calls)
 
     def test_unknown_mutation_stops_for_reconciliation(self):
         job = self.store.create('owner', self.request)
@@ -903,6 +1005,72 @@ class DurableEngineeringTests(unittest.TestCase):
                 self.assertEqual(['PLAN'], calls)
                 self.assertFalse(self.store.get(job['id'])['data']['blocked_reason']['retryable'])
 
+    def test_physical_operation_dispatch_has_one_atomic_winner(self):
+        created = self.store.create('owner', self.request)
+        for _ in range(4):
+            self.service.tick(created['id'])
+        job, _, _ = self.store.claim(created['id'])
+        job['data']['execution_integrity'] = 'VERIFIED'
+        operations = self.service.operations
+        path = '/repos/owner/repo/git/refs/heads/feature/job'
+        body = {'sha': 'a' * 40}
+        first = operations.prepare(job, 'PATCH', path, body)
+        second = operations.prepare(job, 'PATCH', path, body)
+        self.assertEqual(first['operation_id'], second['operation_id'])
+        operations.dispatch(job, first)
+        with self.assertRaises(ExecutionBindingError) as rejected:
+            operations.dispatch(job, second)
+        self.assertEqual('EXECUTION_OPERATION_UNKNOWN_OUTCOME', rejected.exception.code)
+        self.assertTrue(rejected.exception.dispatched)
+        self.assertFalse(second['dispatched'])
+        operations.failed(job, second, RuntimeError('loser must not overwrite the winner'))
+        operations.finish(job, first, {'sha': 'a' * 40}, 200)
+        saved = operations.page(job)['operations']
+        self.assertEqual(1, len(saved))
+        self.assertEqual('COMPLETED', saved[0]['state'])
+        self.assertEqual({'sha': 'a' * 40}, self.service.artifacts.json_value(job, saved[0]['response_ref']))
+        replay = operations.prepare(job, 'PATCH', path, body)
+        self.assertEqual(saved[0], replay)
+
+    def test_physical_operation_freezes_context_and_terminal_response(self):
+        created = self.store.create('owner', self.request)
+        for _ in range(4):
+            self.service.tick(created['id'])
+        job, _, _ = self.store.claim(created['id'])
+        job['data']['execution_integrity'] = 'VERIFIED'
+        operations = self.service.operations
+        path = '/repos/owner/repo/git/refs/heads/feature/job'
+        body = {'sha': 'a' * 40}
+        original = operations.prepare(job, 'PATCH', path, body, context={'base': 'b' * 40})
+        with self.assertRaises(ExecutionBindingError):
+            operations.prepare(job, 'PATCH', path, body, context={'base': 'c' * 40})
+        operations.dispatch(job, original)
+        stale = copy.deepcopy(original)
+        operations.finish(job, original, {'sha': 'a' * 40}, 200)
+        with self.assertRaises(ExecutionBindingError):
+            operations.finish(job, stale, {'sha': 'c' * 40}, 200)
+        with self.assertRaises(ExecutionBindingError):
+            operations.prepare(job, 'PATCH', path, body, context={'base': 'c' * 40})
+        self.assertEqual(original, operations.page(job)['operations'][0])
+
+    def test_http_timeout_receipt_is_uncertain_and_not_replay_authority(self):
+        created = self.store.create('owner', self.request)
+        for _ in range(4):
+            self.service.tick(created['id'])
+        job, _, _ = self.store.claim(created['id'])
+        job['data']['execution_integrity'] = 'VERIFIED'
+        operations = self.service.operations
+        path = '/repos/owner/repo/git/refs/heads/feature/job'
+        body = {'sha': 'a' * 40}
+        operation = operations.prepare(job, 'PATCH', path, body)
+        operations.dispatch(job, operation)
+        operations.finish(job, operation, {'http_status': 408}, 408)
+        self.assertEqual('UNKNOWN_OUTCOME', operation['state'])
+        with self.assertRaises(ExecutionBindingError) as rejected:
+            operations.prepare(job, 'PATCH', path, body)
+        self.assertEqual('EXECUTION_OPERATION_UNKNOWN_OUTCOME', rejected.exception.code)
+        self.assertEqual(operation, operations.page(job)['operations'][0])
+
     def test_api_cooldown_before_dispatch_preserves_the_mutation_stage(self):
         job = self.store.create('owner', self.request)
         for _ in range(4):
@@ -963,6 +1131,45 @@ class DurableEngineeringTests(unittest.TestCase):
         self.assertEqual(1, len(writes))
         self.assertEqual(1, self.backend.calls.count('reconcile:COMMIT'))
         self.assertEqual('UNKNOWN_OUTCOME', self.store.get(job['id'])['data']['latest_operation']['state'])
+
+    def test_rate_limit_after_physical_write_retains_response_and_never_replays(self):
+        original_step = self.backend.step
+        for http_status in (429, 403):
+            with self.subTest(status=http_status):
+                self.backend.step = original_step
+                job = self.store.create('owner', dict(self.request, request_id='write-limit-' + str(http_status)))
+                for _ in range(4):
+                    self.service.tick(job['id'])
+                self.assertEqual('COMMIT', self.store.get(job['id'])['state'])
+                self.backend.physical_operation_journal = True
+                writes = []
+                def limited(claimed, phase):
+                    claimed['data']['execution_integrity'] = 'VERIFIED'
+                    operation = self.service.operations.prepare(claimed, 'PATCH', '/repos/owner/repo/git/refs/heads/feature/job', {'sha': 'a' * 40})
+                    self.service.operations.dispatch(claimed, operation)
+                    writes.append(operation['operation_id'])
+                    self.service.operations.finish(claimed, operation, {'http_status': http_status, 'error': 'fixture rate limit'}, http_status)
+                    response = requests.Response()
+                    response.status_code = http_status
+                    response.headers.update({'Retry-After': '60', 'X-RateLimit-Remaining': '0'})
+                    raise requests.HTTPError('fixture rate limit after dispatch', response=response)
+                self.backend.step = limited
+                self.service.tick(job['id'])
+                retained = self.store.get(job['id'])
+                operation = retained['data']['latest_operation']
+                self.assertEqual('NEEDS_INPUT', retained['state'])
+                self.assertEqual('FAILED', operation['state'])
+                self.assertTrue(operation['dispatched'])
+                self.assertEqual(http_status, operation['http_status'])
+                self.assertEqual(http_status, self.service.artifacts.json_value(retained, operation['response_ref'])['http_status'])
+                self.assertIn('reconcile', retained['message'].lower())
+                self.assertNotIn('provider_wait', retained)
+                for _ in range(3):
+                    self.time += 600
+                    self.assertNotIn(job['id'], self.store.due())
+                    self.service.tick(job['id'])
+                self.assertEqual(1, len(writes))
+        self.backend.step = original_step
 
     def test_stale_prompt_is_retired_and_unchanged_ci_polls_do_not_duplicate_updates(self):
         job = self.ready()

@@ -1,12 +1,15 @@
 import binascii
 import hashlib
 import json
+import os
 from pathlib import Path
 import re
+import shlex
 import struct
 import subprocess
 import sys
 import tempfile
+import textwrap
 import unittest
 from unittest.mock import Mock
 import zlib
@@ -117,6 +120,185 @@ class AndroidCompileMemoryTest(unittest.TestCase):
         self.assertLess(len(json.dumps(result)), 1000)
 
 
+class AndroidCompileAdmissionTest(unittest.TestCase):
+    captured_available = 8_161_484_800
+
+    def files(self, available):
+        files = AndroidCompileMemoryTest().files(swap_mib=64_000)
+        files['/proc/meminfo'] = re.sub(r'MemAvailable: \d+ kB', f'MemAvailable: {available // 1024} kB', files['/proc/meminfo'])
+        return files
+
+    def test_opt_in_handoff_reobserves_the_actual_shortfall_without_lowering_budget(self):
+        clock, sleeps, receipts = [0], [], []
+        def sleep(seconds):
+            sleeps.append(seconds)
+            clock[0] += seconds
+        def observe():
+            available = self.captured_available if clock[0] < 1 else compile_memory.REQUIRED_BYTES
+            return compile_memory.observe(self.files(available).get)
+        self.assertTrue(compile_memory.admit(30, observe, lambda: clock[0], sleep, receipts.append))
+        self.assertEqual([1], sleeps)
+        self.assertEqual(['INSUFFICIENT', 'SUFFICIENT'], [row['status'] for row in receipts])
+        self.assertEqual(['WAITING', 'READY'], [row['admission']['state'] for row in receipts])
+        self.assertEqual([self.captured_available, compile_memory.REQUIRED_BYTES], [row['availableBytes'] for row in receipts])
+        for row in receipts:
+            self.assertEqual(8960 * compile_memory.MIB, row['requiredBytes'])
+            self.assertFalse(row['swapCountsAsHeadroom'])
+            self.assertEqual(30_000, row['admission']['waitLimitMs'])
+
+    def test_default_remains_one_observation_and_never_waits(self):
+        receipt = compile_memory.observe(self.files(self.captured_available).get)
+        emitted, sleep = [], Mock()
+        self.assertFalse(compile_memory.admit(observer=lambda: receipt, sleep=sleep, emit=emitted.append))
+        self.assertEqual([receipt], emitted)
+        self.assertNotIn('admission', emitted[0])
+        sleep.assert_not_called()
+
+    def test_unknown_observation_fails_immediately_even_after_a_known_shortfall(self):
+        for unknown_first in (False, True):
+            with self.subTest(unknown_first=unknown_first):
+                clock, receipts, sleeps = [0], [], []
+                def sleep(seconds):
+                    sleeps.append(seconds)
+                    clock[0] += seconds
+                def observe():
+                    files = self.files(self.captured_available)
+                    if unknown_first or clock[0] >= 1:
+                        files.pop('/proc/meminfo')
+                    return compile_memory.observe(files.get)
+                self.assertFalse(compile_memory.admit(30, observe, lambda: clock[0], sleep, receipts.append))
+                self.assertEqual([] if unknown_first else [1], sleeps)
+                self.assertEqual('UNKNOWN', receipts[-1]['admission']['state'])
+                self.assertEqual(1 if unknown_first else 2, len(receipts))
+
+    def test_wait_and_observation_count_remain_bounded_when_memory_does_not_recover(self):
+        for advances in (False, True):
+            with self.subTest(clock_advances=advances):
+                clock, receipts, sleeps = [0], [], []
+                def sleep(seconds):
+                    sleeps.append(seconds)
+                    if advances:
+                        clock[0] += seconds
+                observe = lambda: compile_memory.observe(self.files(self.captured_available).get)
+                self.assertFalse(compile_memory.admit(30, observe, lambda: clock[0], sleep, receipts.append))
+                self.assertEqual(31, len(receipts))
+                self.assertEqual(30, sum(sleeps))
+                self.assertEqual('EXPIRED', receipts[-1]['admission']['state'])
+                self.assertTrue(all(row['status'] == 'INSUFFICIENT' for row in receipts))
+
+    def test_headroom_arriving_after_the_deadline_cannot_admit_compilation(self):
+        clock, receipts = [0], []
+        def sleep(_):
+            clock[0] = 31
+        def observe():
+            return compile_memory.observe(self.files(self.captured_available if clock[0] == 0 else compile_memory.REQUIRED_BYTES).get)
+        self.assertFalse(compile_memory.admit(30, observe, lambda: clock[0], sleep, receipts.append))
+        self.assertEqual('SUFFICIENT', receipts[-1]['status'])
+        self.assertEqual('EXPIRED', receipts[-1]['admission']['state'])
+
+    def test_admission_wait_cannot_be_unbounded(self):
+        for wait in (-1, 31, 1.5, True):
+            with self.subTest(wait=wait), self.assertRaises(ValueError):
+                compile_memory.admit(wait, observer=Mock(side_effect=AssertionError('No observation before valid admission bounds')))
+
+    def test_native_workflow_dispatches_once_only_after_the_guard_reports_ready(self):
+        root = Path(__file__).resolve().parents[2]
+        workflow = (root / '.github/workflows/native-memory-smoke.yml').read_text()
+        steps = re.split(r'(?m)^      - ', workflow)
+        step = next(row for row in steps if row.startswith('name: Compile native test app sources in a fresh process\n'))
+        command = textwrap.dedent(step.split('        run: |\n', 1)[1])
+        self.assertIn('check_android_compile_memory.py --wait-seconds 30', command)
+        self.assertEqual(1, workflow.count('--wait-seconds'))
+        for outcome, expected_count in (('recovered', 2), ('insufficient', 31), ('unknown', 1)):
+            with self.subTest(outcome=outcome), tempfile.TemporaryDirectory() as directory:
+                workspace = Path(directory)
+                guard = workspace / 'guard.py'
+                guard.write_text(textwrap.dedent(f'''\
+                    import sys
+                    sys.path.insert(0, {str(root / 'scripts')!r})
+                    import check_android_compile_memory as memory
+                    clock = [0]
+                    insufficient = {self.files(self.captured_available)!r}
+                    sufficient = {self.files(compile_memory.REQUIRED_BYTES)!r}
+                    def observe():
+                        files = sufficient if {outcome!r} == 'recovered' and clock[0] >= 1 else dict(insufficient)
+                        if {outcome!r} == 'unknown':
+                            files.pop('/proc/meminfo')
+                        return memory.observe(files.get)
+                    def sleep(seconds):
+                        clock[0] += seconds
+                    raise SystemExit(memory.main(sys.argv[1:], observer=observe, now=lambda: clock[0], sleep=sleep))
+                '''))
+                compiler = workspace / 'compiler.py'
+                compiler.write_text("from pathlib import Path\nPath('compiler-dispatch').write_text('once')\n")
+                run = command.replace('python3 scripts/check_android_compile_memory.py', f'{shlex.quote(sys.executable)} {shlex.quote(str(guard))}')
+                run = run.replace('python3 scripts/gradle_retry.py', f'{shlex.quote(sys.executable)} {shlex.quote(str(compiler))}')
+                result = subprocess.run(['bash', '-e', '-o', 'pipefail', '-c', run], cwd=workspace, capture_output=True, text=True, timeout=10)
+                self.assertEqual(0 if outcome == 'recovered' else 1, result.returncode, result.stderr)
+                self.assertEqual(outcome == 'recovered', (workspace / 'compiler-dispatch').exists())
+                receipts = [json.loads(row) for row in (workspace / 'native-smoke-production-memory.log').read_text().splitlines()]
+                self.assertEqual(expected_count, len(receipts))
+                self.assertEqual('READY' if outcome == 'recovered' else 'UNKNOWN' if outcome == 'unknown' else 'EXPIRED', receipts[-1]['admission']['state'])
+
+    def test_apk_download_unit_compilation_refusal_blocks_both_fresh_processes(self):
+        root = Path(__file__).resolve().parents[2]
+        workflow = (root / '.github/workflows/github-build-downloads.yml').read_text()
+        steps = re.split(r'(?m)^      - ', workflow)
+        compile_step = next(row for row in steps if row.startswith('name: Compile APK catalog unit tests in a fresh process\n'))
+        test_step = next(row for row in steps if row.startswith('name: Run APK catalog and download tests\n'))
+        for step in (compile_step, test_step):
+            self.assertIn('        shell: bash\n', step)
+        command = '\n'.join(textwrap.dedent(step.split('        run: |\n', 1)[1]) for step in (compile_step, test_step))
+        for outcome, compiler_exit in (('sufficient', 0), ('insufficient', 0), ('unknown', 0), ('sufficient', 7)):
+            with self.subTest(outcome=outcome, compiler_exit=compiler_exit), tempfile.TemporaryDirectory() as directory:
+                workspace = Path(directory)
+                guard = workspace / 'guard.py'
+                files = self.files(compile_memory.REQUIRED_BYTES if outcome == 'sufficient' else compile_memory.REQUIRED_BYTES - 1024)
+                if outcome == 'unknown':
+                    files.pop('/proc/self/cgroup')
+                guard.write_text(textwrap.dedent(f'''\
+                    import sys
+                    sys.path.insert(0, {str(root / 'scripts')!r})
+                    import check_android_compile_memory as memory
+                    files = {files!r}
+                    raise SystemExit(memory.main(sys.argv[1:], observer=lambda: memory.observe(files.get)))
+                '''))
+                gradle = workspace / 'gradlew'
+                gradle.write_text(f'#!{sys.executable}\n' + textwrap.dedent(f'''\
+                    import json, os, sys
+                    from pathlib import Path
+                    with Path('gradle-calls.jsonl').open('a') as stream:
+                        stream.write(json.dumps({{'pid': os.getpid(), 'arguments': sys.argv[1:]}}) + '\\n')
+                    raise SystemExit({compiler_exit} if ':app:compileDebugUnitTestKotlin' in sys.argv else 0)
+                '''))
+                gradle.chmod(0o755)
+                run = command.replace('python3 scripts/check_android_compile_memory.py', f'{shlex.quote(sys.executable)} {shlex.quote(str(guard))}')
+                run = run.replace('python3 scripts/gradle_retry.py', f'{shlex.quote(sys.executable)} {shlex.quote(str(root / "scripts/gradle_retry.py"))}')
+                # The workflow body must preserve pipeline failure itself; do not
+                # add pipefail here and accidentally repair a broken command.
+                result = subprocess.run(['bash', '-e', '-c', run], cwd=workspace,
+                                        env=dict(os.environ, RUNNER_TEMP=directory), capture_output=True, text=True, timeout=10)
+                expected_exit = compiler_exit if outcome == 'sufficient' else 1
+                self.assertEqual(expected_exit, result.returncode, result.stdout + result.stderr)
+                receipt = json.loads((workspace / 'github-build-downloads-test-memory.log').read_text())
+                self.assertEqual(outcome.upper(), receipt['status'])
+                self.assertEqual(8960 * compile_memory.MIB, receipt['requiredBytes'])
+                self.assertFalse(receipt['swapCountsAsHeadroom'])
+                journal = workspace / 'gradle-calls.jsonl'
+                calls = [json.loads(line) for line in journal.read_text().splitlines()] if journal.exists() else []
+                self.assertEqual(0 if outcome != 'sufficient' else 1 if compiler_exit else 2, len(calls))
+                if calls:
+                    self.assertEqual([':app:compileDebugUnitTestKotlin', ':app:compileDebugUnitTestJavaWithJavac'], calls[0]['arguments'][:2])
+                if len(calls) == 2:
+                    self.assertNotEqual(calls[0]['pid'], calls[1]['pid'])
+                    self.assertEqual(':app:testDebugUnitTest', calls[1]['arguments'][0])
+                    for call, heap in zip(calls, (6144, 4096)):
+                        self.assertIn('--no-daemon', call['arguments'])
+                        self.assertIn('--max-workers=1', call['arguments'])
+                        jvm = next(argument for argument in call['arguments'] if argument.startswith('-Dorg.gradle.jvmargs='))
+                        self.assertEqual([str(heap)], re.findall(r'-Xmx(\d+)m', jvm))
+
+
 class PipelineTest(unittest.TestCase):
     def assert_android_compile_stages(self, filename, stages, job_timeout, device_abi=False, heap_by_stage=None):
         root = Path(__file__).resolve().parents[2]
@@ -167,9 +349,15 @@ class PipelineTest(unittest.TestCase):
              ('kaptGenerateStubsDebugAndroidTestKotlin', 'kaptDebugAndroidTestKotlin'),
              ('compileDebugAndroidTestKotlin', 'compileDebugAndroidTestJavaWithJavac'),
              ('assembleDebug', 'assembleDebugAndroidTest')],
-            job_timeout=60, device_abi=True, heap_by_stage=[4096, 4096, 6144, 4096, 4096, 4096, 4096],
+            job_timeout=60, device_abi=True, heap_by_stage=[4096, 6144, 6144, 4096, 4096, 4096, 4096],
         )
         self.assertIn('timeout-minutes: 25', steps[package_index])
+        kapt = next(step for step in steps if step.startswith('name: Generate device regression KAPT sources\n'))
+        self.assertLess(kapt.index('scripts/check_android_compile_memory.py'), kapt.index('scripts/gradle_retry.py'))
+        self.assertIn('tee acceptance-kapt-memory.log', kapt)
+        self.assertIn('-Xlog:gc:file=${RUNNER_TEMP}/acceptance-kapt-gc.log:time,level,tags:filecount=2,filesize=8M', kapt)
+        self.assertIn('acceptance-kapt-gc.log*', workflow)
+        self.assertIn('acceptance-*.log', workflow)
         verification = next(i for i, step in enumerate(steps) if 'scripts/select_android_test_apk.py' in step)
         emulator = next(i for i, step in enumerate(steps) if 'uses: ./build/emulator-action-upstream' in step)
         self.assertLess(package_index, verification)
@@ -177,6 +365,19 @@ class PipelineTest(unittest.TestCase):
         self.assertIn('api: 34', workflow)
         self.assertIn('api: 36', workflow)
         self.assertIn('bash scripts/run_release0950_acceptance.sh', steps[emulator])
+
+    def test_every_enlarged_unit_compiler_has_a_matching_fresh_memory_gate(self):
+        root = Path(__file__).resolve().parents[2]
+        for name in ('audit-workspace.yml', 'marketplace-contracts.yml', 'pr-validation.yml', 'release-build.yml', 'geniex-preview.yml'):
+            with self.subTest(workflow=name):
+                steps = re.split(r'(?m)^      - ', (root / '.github/workflows' / name).read_text())
+                unit = next(step for step in steps if ':app:compileDebugUnitTestKotlin' in step)
+                self.assertLess(unit.index('scripts/check_android_unit_compile_memory.py'), unit.index('scripts/gradle_retry.py'))
+                self.assertIn('set -o pipefail', unit)
+                self.assertEqual(['6144'], re.findall(r'-Xmx(\d+)m', unit))
+                self.assertEqual(['768'], re.findall(r'-XX:MaxMetaspaceSize=(\d+)m', unit))
+                for bypass in ('continue-on-error:', '|| true', '--continue', ' -x '):
+                    self.assertNotIn(bypass, unit)
 
     def test_proven_compile_oom_phases_keep_a_fixed_cap_and_observed_headroom(self):
         root = Path(__file__).resolve().parents[2]
@@ -203,7 +404,7 @@ class PipelineTest(unittest.TestCase):
                 self.assertTrue(any(f'{prefix}-production-gc.log*' in candidate for candidate in uploads))
                 self.assertTrue(any(f'{prefix}-production-memory.log' in candidate or f'{prefix}-*.log' in candidate for candidate in uploads))
         audit = (root / '.github/workflows/audit-workspace.yml').read_text()
-        self.assertEqual(['4096', '6144', '4096', '4096', '4096'], re.findall(r'-Xmx(\d+)m', audit))
+        self.assertEqual(['6144', '6144', '6144', '4096', '4096'], re.findall(r'-Xmx(\d+)m', audit))
         for required in ('timeout-minutes: 135', ':app:compileDebugUnitTestKotlin', ':app:testDebugUnitTest', ':app:assembleDebug', ':app:lintDebug'):
             self.assertIn(required, audit)
 
@@ -212,7 +413,7 @@ class PipelineTest(unittest.TestCase):
             'build-apk.yml',
             [('kspDebugKotlin',), ('kaptDebugKotlin',),
              ('compileDebugKotlin', 'compileDebugJavaWithJavac'), ('assembleDebug',)],
-            job_timeout=90, heap_by_stage=[4096, 4096, 6144, 4096],
+            job_timeout=90, heap_by_stage=[4096, 6144, 6144, 4096],
         )
         provenance = next(i for i, step in enumerate(steps) if 'python3 scripts/check_qnn_provenance.py' in step)
         generation = next(i for i, step in enumerate(steps) if ':app:kspDebugKotlin' in step)
@@ -229,8 +430,11 @@ class PipelineTest(unittest.TestCase):
             [('kspNativeSmokeKotlin',), ('kaptNativeSmokeKotlin',),
              ('compileNativeSmokeKotlin', 'compileNativeSmokeJavaWithJavac'),
              ('minifyNativeSmokeWithR8',)],
-            job_timeout=50, heap_by_stage=[4096, 4096, 6144, 4096],
+            job_timeout=100, heap_by_stage=[4096, 6144, 6144, 4096],
         )
+        self.assertIn("apk_artifact_id: ${{ steps.share_apks.outputs.artifact-id }}", workflow)
+        self.assertIn("needs.smoke.result == 'success' || needs.smoke.outputs.apk_artifact_id != ''", workflow)
+        self.assertIn("id: share_apks", next(step for step in steps if "name: minified-native-smoke-apks" in step and "actions/upload-artifact@" in step))
         for step in steps:
             if 'scripts/gradle_retry.py' in step:
                 self.assertIn('-PnativeMemorySmoke=true', step)
@@ -260,9 +464,14 @@ class PipelineTest(unittest.TestCase):
         _, steps, test_index = self.assert_android_compile_stages(
             'github-build-downloads.yml',
             [('kspDebugKotlin',), ('kaptDebugKotlin',),
-             ('compileDebugKotlin', 'compileDebugJavaWithJavac'), ('testDebugUnitTest',)],
-            job_timeout=40, heap_by_stage=[4096, 4096, 6144, 4096],
+             ('compileDebugKotlin', 'compileDebugJavaWithJavac'),
+             ('compileDebugUnitTestKotlin', 'compileDebugUnitTestJavaWithJavac'), ('testDebugUnitTest',)],
+            job_timeout=40, heap_by_stage=[4096, 6144, 6144, 6144, 4096],
         )
+        annotations = next(step for step in steps if ':app:kaptDebugKotlin' in step)
+        self.assertIn('set -o pipefail', annotations)
+        self.assertLess(annotations.index('scripts/check_android_compile_memory.py'),
+                        annotations.index(':app:kaptDebugKotlin'))
         classes = [
             'dev.chungjungsoo.gptmobile.data.github.GitHubBuildCatalogTest',
             'dev.chungjungsoo.gptmobile.data.github.GitHubApkFilesTest',
@@ -279,6 +488,60 @@ class PipelineTest(unittest.TestCase):
         for name in classes:
             self.assertIn(f'app/build/test-results/testDebugUnitTest/TEST-{name}.xml', steps[evidence])
         self.assertIn('app/build/reports/tests/testDebugUnitTest/', steps[evidence])
+        for retained in ('github-build-downloads-test-memory.log', 'github-build-downloads-unit-compile-gc.log*',
+                         'github-build-downloads-tests-gc.log*'):
+            self.assertIn(retained, steps[evidence])
+
+    def test_preview_and_signed_release_kapt_keep_guarded_isolated_heap(self):
+        root = Path(__file__).resolve().parents[2] / '.github/workflows'
+        for filename, name, task, prefix, memory_log, seconds in (
+            ('geniex-preview.yml', 'Process isolated preview annotations in a separate process',
+             'kaptDebugKotlin', 'geniex-annotation', 'build/geniex-validation/annotation-memory.log', 540),
+            ('native-memory-smoke.yml', 'Generate native test app annotations in a fresh process',
+             'kaptNativeSmokeKotlin', 'native-smoke-kapt', 'native-smoke-kapt-memory.log', 1200),
+            ('release-build.yml', 'Generate debug KAPT sources',
+             'kaptDebugKotlin', 'release-validation-kapt', 'release-validation-kapt-memory.log', 1200),
+            ('release-build.yml', 'Generate release KAPT sources',
+             'kaptReleaseKotlin', 'release-kapt', 'release-kapt-memory.log', 1200),
+        ):
+            with self.subTest(workflow=filename, task=task):
+                workflow = (root / filename).read_text()
+                steps = re.split(r'(?m)^      - ', workflow)
+                step = next(candidate for candidate in steps if candidate.startswith('name: ' + name + '\n'))
+                self.assertIn('set -o pipefail', step)
+                self.assertLess(step.index('scripts/check_android_compile_memory.py'),
+                                step.index('scripts/gradle_retry.py'))
+                self.assertEqual(['6144'], re.findall(r'-Xmx(\d+)m', step))
+                self.assertEqual(['768'], re.findall(r'-XX:MaxMetaspaceSize=(\d+)m', step))
+                self.assertEqual([':app:' + task], re.findall(r':app:[A-Za-z]+', step))
+                for flag in ('--no-daemon', '--max-workers=1', f'--timeout-seconds {seconds}'):
+                    self.assertIn(flag, step)
+                for bypass in ('continue-on-error:', '|| true', '--continue', ' -x '):
+                    self.assertNotIn(bypass, step)
+                self.assertIn(f'tee {memory_log}', step)
+                self.assertIn(f'-Xlog:gc:file=${{RUNNER_TEMP}}/{prefix}-gc.log:time,level,tags:filecount=2,filesize=8M', step)
+                uploads = [candidate for candidate in steps if 'actions/upload-artifact@' in candidate and 'if: always()' in candidate]
+                self.assertTrue(any(f'{prefix}-gc.log*' in candidate for candidate in uploads))
+
+    def test_codeql_traces_ksp_kapt_and_compilation_with_independent_heaps(self):
+        workflow = (Path(__file__).resolve().parents[2] / '.github/workflows/codeql.yml').read_text()
+        steps = workflow.split("    - if: matrix.build-mode == 'manual'")
+        ksp = next(step for step in steps if ':app:clean :app:kspDebugKotlin' in step)
+        kapt = next(step for step in steps if ':app:kaptDebugKotlin' in step)
+        compiler = next(step for step in steps if ':app:compileDebugKotlin' in step)
+        self.assertLess(workflow.index(ksp), workflow.index(kapt))
+        self.assertLess(workflow.index(kapt), workflow.index(compiler))
+        self.assertIn('-Xmx4096m', ksp)
+        self.assertNotIn(':app:kapt', ksp)
+        self.assertNotIn(':app:ksp', kapt)
+        self.assertNotIn('--rerun-tasks', kapt)
+        self.assertIn(':app:kaptDebugKotlin --rerun', kapt)
+        for step in (kapt, compiler):
+            self.assertIn('-Xmx6144m', step)
+            self.assertLess(step.index('check_android_compile_memory.py'), step.index('gradle_retry.py'))
+            self.assertIn('--no-build-cache', step)
+            self.assertIn('--max-workers=1', step)
+        self.assertIn('codeql-kapt-gc.log*', workflow)
 
     def test_complete_preview_and_release_unit_suites_have_time_to_report(self):
         workflows = Path(__file__).resolve().parents[2] / '.github/workflows'

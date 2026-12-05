@@ -51,9 +51,26 @@ data class ProfileFailureRecord(
     @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER)
     val outputProgress: JsonObject? = null,
     @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER)
-    val toolReconciliation: JsonObject? = null
+    val toolReconciliation: JsonObject? = null,
+    @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER)
+    val httpRequestDispatched: Boolean? = null,
+    @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER)
+    val upstreamInferenceDispatched: Boolean? = null,
+    @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER)
+    val dispatchScope: String? = null,
+    /** Historical timing is diagnostic evidence, never a deadline authorizing another request. */
+    @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER)
+    val observedRetryAtMillis: Long? = null
 ) {
-    val isUserInputRequired: Boolean get() = category == "REVIEW_INPUT_REQUIRED" && phase == "review_comparison" && dispatched == false && "SELECT_REVIEW_BASELINE" in recoveryActions
+    val isUserInputRequired: Boolean get() = dispatched == false &&
+        (
+            category == "REVIEW_INPUT_REQUIRED" &&
+                phase == "review_comparison" &&
+                "SELECT_REVIEW_BASELINE" in recoveryActions ||
+                category == "GITHUB_CHOICE_PENDING" &&
+                phase == "user_decision" &&
+                "ANSWER_SAVED_CHOICE" in recoveryActions
+            )
 
     /** An expired local view needs its original source receipt, never a generic cursor retry. */
     val isSavedViewUnavailable: Boolean get() = category == "SAVED_VIEW_UNAVAILABLE"
@@ -83,26 +100,35 @@ data class ProfileFailureRecord(
             )
 
     companion object {
-        fun reviewRetryBlock(details: String?): String? = details?.takeIf { classify(it).category == "REVIEW_INPUT_REQUIRED" }?.let {
-            if (it.contains("SELECT_REVIEW_BASELINE") || it.contains("REVIEW_INPUT_REQUIRED") && it.contains("review_comparison")) {
-                "Choose a baseline for this branch review. Send the review request again with Baseline: <commit, tag or branch>. The saved draft and tool results are retained."
-            } else {
-                "This saved review requires an updated request or new evidence. Send an updated prompt; the saved draft and tool results are retained."
+        fun reviewRetryBlock(details: String?): String? {
+            if (details == null) return null
+            return when (classify(details).category) {
+                "GITHUB_CHOICE_PENDING" -> "Answer the saved choice to continue its original task. The prompt remains available after reopening this conversation."
+                "REVIEW_INPUT_REQUIRED" -> if (details.contains("SELECT_REVIEW_BASELINE") || details.contains("REVIEW_INPUT_REQUIRED") && details.contains("review_comparison")) {
+                    "Choose a baseline for this branch review. Send the review request again with Baseline: <commit, tag or branch>. The saved draft and tool results are retained."
+                } else {
+                    "This saved review requires an updated request or new evidence. Send an updated prompt; the saved draft and tool results are retained."
+                }
+                else -> null
             }
         }
 
-        private val phases = setOf("application_persistence", "admission", "model_preparation", "planning", "repository_admission", "provider_admission", "engineering_guard", "request_validation", "message_admission", "conversation_admission", "backend_admission", "binding_admission", "execution_admission", "connection_preflight", "dns_resolution", "dns", "connection", "response_stream", "tls", "cancelled", "transport", "provider_generation", "model_invocation", "tool_precheck", "tool_readiness", "tool_admission", "task_budget", "inventory_pagination", "tool_dispatch", "tool_execution", "tool_continuation", "tool_reconciliation", "backend_template", "gateway_recovery", "gateway_dispatch", "review_compatibility", "answer_review", "review_comparison", "acceptance_verification", "claim_extraction", "claim_verification", "verification", "final_synthesis", "delivery", "lifecycle")
+        private val phases = setOf("application_persistence", "admission", "model_preparation", "planning", "repository_admission", "provider_admission", "engineering_guard", "request_validation", "message_admission", "conversation_admission", "backend_admission", "binding_admission", "execution_admission", "connection_preflight", "dns_resolution", "dns", "connection", "response_stream", "tls", "cancelled", "transport", "provider_generation", "model_invocation", "tool_precheck", "tool_readiness", "tool_admission", "task_budget", "inventory_pagination", "tool_dispatch", "tool_execution", "tool_continuation", "tool_reconciliation", "backend_template", "gateway_recovery", "gateway_dispatch", "review_compatibility", "answer_review", "review_comparison", "acceptance_verification", "claim_extraction", "claim_verification", "verification", "final_synthesis", "delivery", "lifecycle", "user_decision")
         private val executionCode = Regex("EXECUTION_[A-Z0-9_]{1,72}")
         private val repositoryAdmissionCodes = setOf("GITHUB_REPOSITORY_UNAVAILABLE", "GITHUB_REF_UNAVAILABLE")
         private val githubSchemaAdmissionCodes = setOf("GITHUB_TOOL_CONTEXT_BUDGET", "GITHUB_TOOL_CONTRACT_UNSUPPORTED")
         private val capacityCodes = dev.chungjungsoo.gptmobile.data.context.RequestCapacityException.CODES + dev.chungjungsoo.gptmobile.data.network.RequestByteBudget.CODE
         private val readinessCodes = setOf("REQUIRED_TOOL_ACQUISITION_PENDING", "REQUIRED_TOOL_ACQUISITION_TIMED_OUT", "REQUIRED_TOOL_ACQUISITION_FAILED", "REQUIRED_TOOL_CAPABILITY_UNAVAILABLE", "REQUIRED_TOOL_AMBIGUOUS_CONFIGURATION", "REQUIRED_TOOL_AUTHORIZATION_REQUIRED")
         private val engineeringPreflightCodes = GatewayEngineeringPrerequisites.codes
+        private val engineeringPreflightCode = Regex(
+            "(?<![\\p{L}\\p{N}_])(?:${engineeringPreflightCodes.joinToString("|", transform = Regex::escape)})(?![\\p{L}\\p{N}_])",
+            RegexOption.IGNORE_CASE
+        )
         private val gatewayAdmissionCodes = dev.chungjungsoo.gptmobile.data.github.GatewayAdmissionReason.entries.mapTo(hashSetOf()) { "GATEWAY_${it.name}" }
         private val continuationCodes = setOf("OUTPUT_CONTINUATION_PENDING_TOOLS", "OUTPUT_CONTINUATION_NO_PROGRESS", "OUTPUT_CONTINUATION_BUDGET_EXHAUSTED", "OUTPUT_CONTINUATION_UNAVAILABLE", "FINAL_RESPONSE_REQUIRED")
         private val modelPreparationCodes = setOf("MODEL_PREPARATION_INCOMPLETE", "MODEL_PREPARATION_REJECTED", "MODEL_PREPARATION_STORAGE_UNAVAILABLE", "MODEL_PREPARATION_CONNECTION_FAILED")
-        private val providerStreamCodes = setOf("BILLING_UNAVAILABLE", "PROVIDER_CONTENT_POLICY", "PROVIDER_GENERATION_FAILED")
-        private val typedCodes = modelPreparationCodes + providerStreamCodes + setOf("GITHUB_TASK_IDENTITY_CHANGED", "WORKSPACE_EVIDENCE_CONFLICT", "REVIEW_INPUT_REQUIRED", "GITHUB_REVIEW_COMPARISON_REQUIRED", "PRIVACY_CONFIGURATION", "PRIVACY_PROVIDER_INELIGIBLE", "PRIVACY_FINAL_REQUEST_REJECTED", "PROVIDER_PRIVACY_RESTRICTED", "GITHUB_REPOSITORY_TARGET_REQUIRED", "GITHUB_REPOSITORY_TARGET_AMBIGUOUS", "REQUEST_REJECTED", "CIRCUIT_BREAKER_OPEN", "DNS_RESOLUTION_FAILED", "NETWORK_TIMEOUT", "NETWORK_DISCONNECTED", "CONNECTION_ABORTED", "TRANSPORT_EOF", "TLS_FAILURE", "CLIENT_CANCELLED", "AUTHENTICATION_FAILED", "ACCESS_FORBIDDEN", "DISPATCH_POLICY_CHANGED", "POLICY_STALE", "STALE_INVENTORY", "SERIALIZATION_ERROR", "PARSING_ERROR", "SERVICE_UNAVAILABLE", "PROVIDER_UNAVAILABLE", "GITHUB_TASK_INCOMPLETE", "GITHUB_VERIFICATION_INTERNAL_ERROR", "GITHUB_EVIDENCE_REQUIRED", "GITHUB_EVIDENCE_RETENTION_INCOMPLETE", "GITHUB_EVIDENCE_ADVANCED_DURING_VERIFICATION", "GITHUB_EXTRACTION_OUTPUT_LIMIT", "GITHUB_EXTRACTION_INVALID_RESPONSE", "GITHUB_EXTRACTION_TIMEOUT", "GITHUB_EXTRACTION_UNAVAILABLE", "GITHUB_EXTRACTION_FAILED", "GITHUB_TOOL_BUDGET_EXHAUSTED", "GITHUB_TASK_BUDGET_EXHAUSTED", "TOOL_BUDGET_EXHAUSTED", "TASK_BUDGET_EXHAUSTED", "VERIFICATION_RESERVE_REACHED", "SAVED_VIEW_UNAVAILABLE", "SAVED_VIEW_WRONG_OPERATION", "SAVED_VIEW_CURSOR_ALTERED", "DEPENDENCY_DEFERRED", "REPLAY_EVIDENCE_REQUIRED", "TOOL_OUTCOME_UNKNOWN", "TIMEOUT_OUTCOME_UNKNOWN", "DISPATCH_OUTCOME_UNKNOWN", "TOOL_RESULT_ID_MISMATCH", "RECONCILIATION_REQUIRED", "GATEWAY_OUTCOME_UNKNOWN", "GATEWAY_TOOL_OUTCOME_UNKNOWN", "REMOTE_OUTCOME_UNKNOWN")
+        private val providerStreamCodes = setOf("BILLING_UNAVAILABLE", "PROVIDER_CONTENT_POLICY", "PROVIDER_GENERATION_FAILED", "PROVIDER_PAYLOAD_ERROR")
+        private val typedCodes = modelPreparationCodes + providerStreamCodes + setOf("GITHUB_CHOICE_PENDING", "GITHUB_TASK_IDENTITY_CHANGED", "WORKSPACE_EVIDENCE_CONFLICT", "REVIEW_INPUT_REQUIRED", "GITHUB_REVIEW_COMPARISON_REQUIRED", "PRIVACY_CONFIGURATION", "PRIVACY_PROVIDER_INELIGIBLE", "PRIVACY_FINAL_REQUEST_REJECTED", "PROVIDER_PRIVACY_RESTRICTED", "GITHUB_REPOSITORY_TARGET_REQUIRED", "GITHUB_REPOSITORY_TARGET_AMBIGUOUS", "REQUEST_REJECTED", "CIRCUIT_BREAKER_OPEN", "DNS_RESOLUTION_FAILED", "NETWORK_TIMEOUT", "NETWORK_DISCONNECTED", "CONNECTION_ABORTED", "TRANSPORT_EOF", "TLS_FAILURE", "CLIENT_CANCELLED", "AUTHENTICATION_FAILED", "ACCESS_FORBIDDEN", "ENDPOINT_RETIRED", "DISPATCH_POLICY_CHANGED", "POLICY_STALE", "STALE_INVENTORY", "SERIALIZATION_ERROR", "PARSING_ERROR", "SERVICE_UNAVAILABLE", "PROVIDER_UNAVAILABLE", "GITHUB_TASK_INCOMPLETE", "GITHUB_VERIFICATION_INTERNAL_ERROR", "GITHUB_EVIDENCE_REQUIRED", "GITHUB_EVIDENCE_RETENTION_INCOMPLETE", "GITHUB_EVIDENCE_ADVANCED_DURING_VERIFICATION", "GITHUB_EXTRACTION_OUTPUT_LIMIT", "GITHUB_EXTRACTION_INVALID_RESPONSE", "GITHUB_EXTRACTION_SCHEMA_REPAIR_EXHAUSTED", "GITHUB_EXTRACTION_REPAIR_STATE_INVALID", "GITHUB_EXTRACTION_INPUT_LIMIT", "GITHUB_EXTRACTION_TIMEOUT", "GITHUB_EXTRACTION_UNAVAILABLE", "GITHUB_EXTRACTION_FAILED", "GITHUB_TOOL_BUDGET_EXHAUSTED", "GITHUB_TASK_BUDGET_EXHAUSTED", "TOOL_BUDGET_EXHAUSTED", "TASK_BUDGET_EXHAUSTED", "VERIFICATION_RESERVE_REACHED", "SAVED_VIEW_UNAVAILABLE", "SAVED_VIEW_WRONG_OPERATION", "SAVED_VIEW_CURSOR_ALTERED", "DEPENDENCY_DEFERRED", "REPLAY_EVIDENCE_REQUIRED", "TOOL_OUTCOME_UNKNOWN", "TIMEOUT_OUTCOME_UNKNOWN", "DISPATCH_OUTCOME_UNKNOWN", "TOOL_RESULT_ID_MISMATCH", "RECONCILIATION_REQUIRED", "GATEWAY_OUTCOME_UNKNOWN", "GATEWAY_TOOL_OUTCOME_UNKNOWN", "REMOTE_OUTCOME_UNKNOWN")
 
         internal fun retainedProviderCode(value: String?): String? = value?.uppercase(java.util.Locale.ROOT)?.takeIf {
             it in setOf("WAITING_FOR_APPROVAL", "PROVIDER_INVOCATION_FAILED", "REVIEW_INPUT_REQUIRED", "ENGINEERING_STATE_OR_INPUT_CHANGED") || it in ProviderRecoveryFailure.CODES || executionCode.matches(it) || it in continuationCodes || it in typedCodes || it in repositoryAdmissionCodes || it in githubSchemaAdmissionCodes || it in capacityCodes || it in gatewayAdmissionCodes || it in engineeringPreflightCodes || it in readinessCodes || it in dev.chungjungsoo.gptmobile.data.github.GitHubFailurePolicy.codes || it in dev.chungjungsoo.gptmobile.data.network.error.ProviderContractFailure.codes
@@ -114,15 +140,30 @@ data class ProfileFailureRecord(
                 it.matches(Regex("[A-Za-z0-9][A-Za-z0-9_-]{0,127}"))
             }
             val rejectedStatus = (details?.get("http_status") as? JsonPrimitive)?.contentOrNull in setOf("409", "422")
-            val code = retainedProviderCode(errorCode) ?: "REQUEST_REJECTED".takeIf { rejectedStatus }
+            // A current structured provider response may refine a generic failure.
+            val providerStatusCode = if (details?.get("failed_stage") in setOf(JsonPrimitive("model_invocation"), JsonPrimitive("provider_generation"), JsonPrimitive("response_stream"))) {
+                when (details?.get("http_status")) {
+                    JsonPrimitive(403) -> "ACCESS_FORBIDDEN"
+                    JsonPrimitive(410) -> "ENDPOINT_RETIRED"
+                    else -> null
+                }
+            } else {
+                null
+            }
+            val retainedCode = retainedProviderCode(errorCode)
+            val code = providerStatusCode?.takeIf { retainedCode == null || retainedCode in setOf("PROVIDER_INVOCATION_FAILED", "PROVIDER_GENERATION_FAILED") }
+                ?: retainedCode ?: "REQUEST_REJECTED".takeIf { rejectedStatus }
                 ?: "429".takeIf { errorCode == "429" || details?.get("http_status") == JsonPrimitive(429) }
             val observed = classify(listOfNotNull(if (code == "EXECUTION_OPERATION_UNKNOWN_OUTCOME") GatewayOutcomeRecovery.ERROR_CODE else code, message).joinToString(": "))
             val serverRequestId = dev.chungjungsoo.gptmobile.data.network.safeProviderRequestIdentity((details?.get("server_request_id") as? JsonPrimitive)?.contentOrNull)
             val generationCompleted = (details?.get("generation_completed") as? JsonPrimitive)?.takeUnless { it.isString }?.booleanOrNull
             val causeTypes = (details?.get("cause_types") as? JsonArray).orEmpty().take(16).mapNotNull { (it as? JsonPrimitive)?.contentOrNull?.takeIf { value -> value.length <= 160 && value.matches(Regex("[A-Za-z0-9_.$]+")) } }
             val recoveryActions = (listOfNotNull(details?.get("recovery_action") ?: details?.get("next_action")) + ((details?.get("recovery_actions") ?: details?.get("allowed_recovery_actions")) as? JsonArray).orEmpty()).mapNotNull { item ->
-                (item as? JsonPrimitive)?.contentOrNull?.uppercase(java.util.Locale.ROOT)?.takeIf { it in GatewayEngineeringPrerequisites.recoveryActions || it in setOf("REFRESH_REPOSITORY_ACCESS", "CHANGE_REPOSITORY", "SELECT_REF", "OPEN_ACTIVE_JOB", "RETURN_CLIENT_TOOL_RESULTS", "WAIT_FOR_ACTIVE_JOB", "QUEUE_INSTRUCTION", "RESOLVE_ACTIVE_JOB", "RETRY_AFTER_CONFIGURATION_CHANGE", "RESUME_UNFINISHED_WORK", "RECONCILE_REMOTE_OUTCOME", "SELECT_REVIEW_BASELINE", "RESTORE_REVIEW_COMPARISON_EVIDENCE", "RESUME_VERIFICATION", "RESTORE_AUTHORIZED_CONFIGURATION", "WAIT_PROVIDER_DEADLINE", "INSPECT_VERIFICATION_FAILURE", "INSPECT_CONTINUATION_FAILURE", "REPLAN_REQUEST_BUDGET", "SEND_ORIGINAL_REQUEST", "REVIEW_SAVED_RECOVERY", "RECONCILE_TOOL_RECEIPTS", "REVIEW_APPLICATION_EVIDENCE", "RESTORE_ACCEPTED_TASK_CONTRACT", "RESTORE_ACCEPTED_TASK_CRITERIA", "AUTHORIZE_NEW_TIME_WINDOW", "UPDATE_OUTPUT_CAPACITY_OR_REMAINING_REQUEST", "INSPECT_SAVED_PROVIDER_ATTEMPT") }
+                (item as? JsonPrimitive)?.contentOrNull?.uppercase(java.util.Locale.ROOT)?.takeIf { it in GatewayEngineeringPrerequisites.recoveryActions || it in setOf("ANSWER_SAVED_CHOICE", "REFRESH_REPOSITORY_ACCESS", "CHANGE_REPOSITORY", "SELECT_REF", "OPEN_ACTIVE_JOB", "RETURN_CLIENT_TOOL_RESULTS", "WAIT_FOR_ACTIVE_JOB", "QUEUE_INSTRUCTION", "RESOLVE_ACTIVE_JOB", "RETRY_AFTER_CONFIGURATION_CHANGE", "RESUME_UNFINISHED_WORK", "RECONCILE_REMOTE_OUTCOME", "SELECT_REVIEW_BASELINE", "SELECT_REVIEW_PULL_REQUEST", "RESTORE_REVIEW_COMPARISON_EVIDENCE", "RESUME_VERIFICATION", "RESTORE_AUTHORIZED_CONFIGURATION", "WAIT_PROVIDER_DEADLINE", "INSPECT_VERIFICATION_FAILURE", "INSPECT_CONTINUATION_FAILURE", "REPLAN_REQUEST_BUDGET", "SEND_ORIGINAL_REQUEST", "REVIEW_SAVED_RECOVERY", "RECONCILE_TOOL_RECEIPTS", "REVIEW_APPLICATION_EVIDENCE", "RESTORE_ACCEPTED_TASK_CONTRACT", "RESTORE_ACCEPTED_TASK_CRITERIA", "AUTHORIZE_NEW_TIME_WINDOW", "UPDATE_OUTPUT_CAPACITY_OR_REMAINING_REQUEST", "INSPECT_SAVED_PROVIDER_ATTEMPT", "REVIEW_EXTRACTION_CONTRACT_BEFORE_NEW_ATTEMPT", "INSPECT_SAVED_EXTRACTION_STATE", "UPDATE_EXTRACTION_INPUT_CAPACITY") }
             }.distinct()
+            val dispatchScope = (details?.get("dispatch_scope") as? JsonPrimitive)?.contentOrNull?.takeIf { it in setOf("HTTP_REQUEST", "UPSTREAM_INFERENCE") }
+            val httpRequestDispatched = (details?.get("http_request_dispatched") as? JsonPrimitive)?.takeUnless { it.isString }?.booleanOrNull
+            val upstreamInferenceDispatched = (details?.get("upstream_inference_dispatched") as? JsonPrimitive)?.takeUnless { it.isString }?.booleanOrNull
             // A local rejection must not replace an already ambiguous remote operation.
             if (observed.category in setOf(GatewayOutcomeRecovery.ERROR_CODE, "TOOL_OUTCOME_UNKNOWN")) {
                 // Positive acceptance and identity are useful observations, not proof
@@ -130,6 +171,10 @@ data class ProfileFailureRecord(
                 // receipt cannot establish that the earlier operation was never sent.
                 return observed.copy(
                     retryAllowed = false,
+                    httpRequestDispatched = httpRequestDispatched,
+                    upstreamInferenceDispatched = upstreamInferenceDispatched?.takeIf { it },
+                    dispatchScope = if (upstreamInferenceDispatched == true) "UPSTREAM_INFERENCE" else "HTTP_REQUEST".takeIf { httpRequestDispatched == true },
+                    dispatchState = "UNKNOWN",
                     dispatched = true.takeIf { observed.category == GatewayOutcomeRecovery.ERROR_CODE || details?.get("dispatched") == JsonPrimitive(true) },
                     remoteAcceptance = if ((details?.get("remote_acceptance") as? JsonPrimitive)?.contentOrNull in setOf("YES", "ACCEPTED")) RemoteRequestAcceptance.YES else observed.remoteAcceptance,
                     invocationId = invocationId,
@@ -148,6 +193,7 @@ data class ProfileFailureRecord(
                     it == "WORKSPACE_EVIDENCE_CONFLICT" -> ProfileFailureRecord(it, retryAllowed = false, phase = "application_persistence")
                     it in providerStreamCodes -> ProfileFailureRecord(it, retryAllowed = false, phase = "response_stream")
                     it in modelPreparationCodes -> ProfileFailureRecord(it, retryAllowed = false, phase = "model_preparation")
+                    it in engineeringPreflightCodes -> ProfileFailureRecord(it, retryAllowed = false, phase = "admission")
                     it == "ENGINEERING_STATE_OR_INPUT_CHANGED" -> ProfileFailureRecord(it, retryAllowed = false, phase = "engineering_guard")
                     it == "PROVIDER_INVOCATION_FAILED" -> ProfileFailureRecord(it, retryAllowed = false, phase = "model_invocation")
                     it == "GITHUB_VERIFICATION_INTERNAL_ERROR" -> ProfileFailureRecord(it, retryAllowed = false, phase = "verification")
@@ -174,6 +220,8 @@ data class ProfileFailureRecord(
                 observed
             }
             val stage = (details?.get("failed_stage") as? JsonPrimitive)?.contentOrNull?.takeIf { it == "approval" || it in phases }
+            val configurationBlocked = code in setOf("ACCESS_FORBIDDEN", "ENDPOINT_RETIRED") &&
+                legacy.category in setOf("ACCESS_FORBIDDEN", "ENDPOINT_RETIRED")
             val claimCheckpoint = legacy.category == "RATE_LIMIT" && ProviderWaitSchedulingResult.claimExtractionCheckpoint(details)
             val dispatchFact = details?.get("dispatched")
                 ?: details?.get("inference_dispatched")?.takeIf { stage == "connection_preflight" }
@@ -224,6 +272,9 @@ data class ProfileFailureRecord(
                 phase = stage ?: legacy.phase.ifBlank { "stage_not_recorded" },
                 retryAllowed = !claimCheckpoint && legacy.retryAllowed && (logicalContinuation || details?.get("retryable") != JsonPrimitive(false)),
                 dispatched = dispatched.takeUnless { finalRequestUncertain && it == false },
+                httpRequestDispatched = httpRequestDispatched,
+                upstreamInferenceDispatched = upstreamInferenceDispatched.takeUnless { finalRequestUncertain && it == false },
+                dispatchScope = dispatchScope,
                 remoteAcceptance = when {
                     finalRequestPriorAcceptance -> RemoteRequestAcceptance.YES
                     finalRequestUncertain -> RemoteRequestAcceptance.UNKNOWN
@@ -231,7 +282,9 @@ data class ProfileFailureRecord(
                     localCircuitRejection || authorityPrecheck || catalogPrecheck || repositoryPrecheck || dispatchState in setOf("not_dispatched", "precheck_rejected") -> RemoteRequestAcceptance.NO
                     else -> observedAcceptance
                 },
-                retryAfterMillis = if (legacy.category == "BILLING_UNAVAILABLE" && details?.get("provider_budget_kind") == JsonPrimitive("IN_FLIGHT_BUDGET") && details["provider_budget_retry"] == JsonPrimitive("MANUAL_AFTER_PROVIDER_DELAY")) {
+                retryAfterMillis = if (configurationBlocked) {
+                    null
+                } else if (legacy.category == "BILLING_UNAVAILABLE" && details?.get("provider_budget_kind") == JsonPrimitive("IN_FLIGHT_BUDGET") && details["provider_budget_retry"] == JsonPrimitive("MANUAL_AFTER_PROVIDER_DELAY")) {
                     retryAt ?: retryAfter?.let { System.currentTimeMillis() + it }
                 } else if (typedProviderCooldown) {
                     retryAt ?: retryAfter?.let { System.currentTimeMillis() + it } ?: legacy.retryAfterMillis
@@ -240,10 +293,11 @@ data class ProfileFailureRecord(
                 } else {
                     legacy.retryAfterMillis
                 },
+                observedRetryAtMillis = if (configurationBlocked) legacy.retryAfterMillis else legacy.observedRetryAtMillis,
                 invocationId = invocationId,
                 serverRequestId = serverRequestId,
                 generationCompleted = generationCompleted,
-                requestReplayAllowed = false.takeIf { claimCheckpoint || code in modelPreparationCodes || code in setOf("GITHUB_TASK_IDENTITY_CHANGED", "PROVIDER_INVOCATION_FAILED", "PRIVACY_PROVIDER_INELIGIBLE", "PRIVACY_FINAL_REQUEST_REJECTED", "ENGINEERING_STATE_OR_INPUT_CHANGED", "REVIEW_INPUT_REQUIRED", "GITHUB_VERIFICATION_INTERNAL_ERROR") }
+                requestReplayAllowed = false.takeIf { configurationBlocked || claimCheckpoint || code in modelPreparationCodes || code in setOf("GITHUB_TASK_IDENTITY_CHANGED", "PROVIDER_INVOCATION_FAILED", "PRIVACY_PROVIDER_INELIGIBLE", "PRIVACY_FINAL_REQUEST_REJECTED", "ENGINEERING_STATE_OR_INPUT_CHANGED", "REVIEW_INPUT_REQUIRED", "GITHUB_VERIFICATION_INTERNAL_ERROR") }
                     ?: (details?.get("request_replay_allowed") as? JsonPrimitive)?.takeUnless { it.isString }?.booleanOrNull,
                 causeTypes = causeTypes,
                 dispatchState = when {
@@ -251,7 +305,11 @@ data class ProfileFailureRecord(
                     finalRequestUncertain -> "UNKNOWN"
                     else -> dispatchState?.uppercase(java.util.Locale.ROOT)?.takeIf { it in setOf("NOT_DISPATCHED", "PRECHECK_REJECTED", "DISPATCHED", "FAILED", "COMPLETED", "UNKNOWN") }
                 },
-                recoveryActions = if (claimCheckpoint) listOf("RESUME_UNFINISHED_EXTRACTION_BATCHES_AFTER_RETRY_AT") else recoveryActions,
+                recoveryActions = when {
+                    claimCheckpoint -> listOf("RESUME_UNFINISHED_EXTRACTION_BATCHES_AFTER_RETRY_AT")
+                    configurationBlocked && recoveryActions.isEmpty() && details?.get("requires_reconciliation") != JsonPrimitive(true) -> listOf("RETRY_AFTER_CONFIGURATION_CHANGE")
+                    else -> recoveryActions
+                },
                 recoveryDetails = if (claimCheckpoint) {
                     JsonObject(details.orEmpty().filterKeys { it in setOf("failed_stage", "review_stage", "recovery_action", "provider_wait_no_wait_reason", "provider_wait_decision_state", "provider_wait_scheduler_state", "provider_wait_persisted") })
                 } else {
@@ -287,14 +345,14 @@ data class ProfileFailureRecord(
             val unavailablePolicy = details.contains("POLICY_SNAPSHOT_", true)
             val incompatible = demoExcluded || listOf("Serializer for subclass", "Serializer for class", "enforceable", "unsupported", "budget-blocked", "demo exclusion", "demo endpoint", "demo model", "demo provider", "TOOL_CHOICE_MISMATCH", "RESEARCH_CONFIGURATION_CHANGED", "COMBINED_OUTPUT_ALLOWANCE_CHANGED", "Profile is disabled", "PROFILE_DISABLED", "PROFILE_REMOVED", "PROFILE_CONFIGURATION_CHANGED", "PROFILE_IDENTITY_AMBIGUOUS", "GITHUB_PROFILE_LOCKED", "DISPATCH_POLICY_CHANGED", "Unknown Free route").any { details.contains(it, true) }
             val statuses = httpStatus.findAll(details).map { it.groupValues[1] }.toSet()
-            val permanentEndpoint = "410" in statuses || details.trim() == "410" || Regex("(?i)\\b410\\s+Gone\\b|endpoint.{0,40}(?:retired|removed|gone)|model.{0,30}(?:decommissioned|retired)").containsMatchIn(details)
+            val permanentEndpoint = details.contains("ENDPOINT_RETIRED", true) || "410" in statuses || details.trim() == "410" || Regex("(?i)\\b410\\s+Gone\\b|endpoint.{0,40}(?:retired|removed|gone)|model.{0,30}(?:decommissioned|retired)").containsMatchIn(details)
             val billing = "402" in statuses || details.trim() == "402" || details.contains("BILLING_UNAVAILABLE", true) || Regex("(?i)no credits remaining|credit balance|insufficient (?:credits|funds|balance)|billing.{0,30}(?:required|disabled|exhausted)|payment required").containsMatchIn(details)
             val reviewBlocked = details.contains("GITHUB_REPOSITORY_TARGET_REQUIRED", true) || details.contains("GITHUB_REPOSITORY_TARGET_AMBIGUOUS", true) || details.contains("GITHUB_REVIEW_INCOMPATIBLE", true) || details.contains("GITHUB_REVIEW_INDETERMINATE", true) || details.contains("REVIEW_INPUT_REQUIRED", true) || details.contains("GITHUB_REVIEW_COMPARISON_REQUIRED", true) || details.contains("Saved review requires new evidence", true) || details.contains("GITHUB_REVIEW_BLOCKED", true) || details.contains("unchanged draft will not be reviewed again", true)
             val privacyBlocked = listOf("PRIVACY_CONFIGURATION", "PROVIDER_PRIVACY_RESTRICTED", "POLICY_RESTRICTED", "PERSONAL_DATA_LOCAL_ONLY").any { details.contains(it, true) }
             val reviewBudgetExhausted = details.contains("GITHUB_REVIEW_BUDGET_EXHAUSTED", true)
             val githubCode = dev.chungjungsoo.gptmobile.data.github.GitHubFailurePolicy.recordedCode(details)
             val contract = dev.chungjungsoo.gptmobile.data.network.error.ProviderContractFailure.find(details)
-            val engineeringPreflight = engineeringPreflightCodes.firstOrNull { details.contains(it, true) }
+            val engineeringPreflight = engineeringPreflightCode.find(details)?.value?.uppercase(java.util.Locale.ROOT)
             val gatewayAdmission = gatewayAdmissionCodes.firstOrNull { details.contains(it, true) }
             val readinessCode = readinessCodes.firstOrNull { details.contains(it, true) }
             val repositoryAdmission = repositoryAdmissionCodes.firstOrNull { details.contains(it, true) }
@@ -335,6 +393,7 @@ data class ProfileFailureRecord(
                 repositoryAdmission != null -> repositoryAdmission
                 githubSchemaAdmission != null -> githubSchemaAdmission
                 capacityCode != null -> capacityCode
+                details.contains("GITHUB_CHOICE_PENDING", true) -> "GITHUB_CHOICE_PENDING"
                 details.contains("WAITING_FOR_APPROVAL", true) -> "WAITING_FOR_APPROVAL"
                 continuationCode != null -> continuationCode
                 verificationCode != null -> verificationCode
@@ -386,7 +445,7 @@ data class ProfileFailureRecord(
             }
             return ProfileFailureRecord(
                 category,
-                !incompatible && !unavailablePolicy && engineeringPreflight == null && repositoryAdmission == null && githubSchemaAdmission == null && capacityCode == null && gatewayAdmission == null && (continuationCode == null || continuationCode == "OUTPUT_CONTINUATION_UNAVAILABLE") && verificationCode == null && (readinessCode == null || readinessCode == "REQUIRED_TOOL_ACQUISITION_TIMED_OUT") && contract == null && githubCode?.let { dev.chungjungsoo.gptmobile.data.github.GitHubFailurePolicy.requiresCorrection(it) } != true && category !in setOf("GITHUB_TASK_IDENTITY_CHANGED", "WORKSPACE_EVIDENCE_CONFLICT", "PROVIDER_CONTENT_POLICY", "PROVIDER_GENERATION_FAILED", "TASK_INCOMPLETE", "EVIDENCE_REQUIRED", "REQUEST_REJECTED", "POLICY_STALE", "STALE_INVENTORY", "REVIEW_INPUT_REQUIRED", "PRIVACY_CONFIGURATION", "PRIVACY_PROVIDER_INELIGIBLE", "PRIVACY_FINAL_REQUEST_REJECTED", "QUEUED_JOB", "CACHED_UNUSABLE_RESPONSE", "ENDPOINT_RETIRED", "BILLING_UNAVAILABLE", "TOOL_OUTCOME_UNKNOWN", "TLS_FAILURE", "CLIENT_CANCELLED", "AUTHENTICATION_FAILED", "ACCESS_FORBIDDEN", "SERIALIZATION_ERROR", "WAITING_FOR_APPROVAL"),
+                !incompatible && !unavailablePolicy && engineeringPreflight == null && repositoryAdmission == null && githubSchemaAdmission == null && capacityCode == null && gatewayAdmission == null && (continuationCode == null || continuationCode == "OUTPUT_CONTINUATION_UNAVAILABLE") && verificationCode == null && (readinessCode == null || readinessCode == "REQUIRED_TOOL_ACQUISITION_TIMED_OUT") && contract == null && githubCode?.let { dev.chungjungsoo.gptmobile.data.github.GitHubFailurePolicy.requiresCorrection(it) } != true && category !in setOf("GITHUB_CHOICE_PENDING", "GITHUB_TASK_IDENTITY_CHANGED", "WORKSPACE_EVIDENCE_CONFLICT", "PROVIDER_CONTENT_POLICY", "PROVIDER_GENERATION_FAILED", "PROVIDER_PAYLOAD_ERROR", "TASK_INCOMPLETE", "EVIDENCE_REQUIRED", "REQUEST_REJECTED", "POLICY_STALE", "STALE_INVENTORY", "REVIEW_INPUT_REQUIRED", "PRIVACY_CONFIGURATION", "PRIVACY_PROVIDER_INELIGIBLE", "PRIVACY_FINAL_REQUEST_REJECTED", "QUEUED_JOB", "CACHED_UNUSABLE_RESPONSE", "ENDPOINT_RETIRED", "BILLING_UNAVAILABLE", "TOOL_OUTCOME_UNKNOWN", "TLS_FAILURE", "CLIENT_CANCELLED", "AUTHENTICATION_FAILED", "ACCESS_FORBIDDEN", "SERIALIZATION_ERROR", "WAITING_FOR_APPROVAL"),
                 retryAt.takeUnless { category in setOf("TASK_INCOMPLETE", "EVIDENCE_REQUIRED", "PRIVACY_PROVIDER_INELIGIBLE", "PRIVACY_FINAL_REQUEST_REJECTED") },
                 dispatched = false.takeIf { !circuit && category !in setOf("POLICY_STALE", "STALE_INVENTORY", "PRIVACY_PROVIDER_INELIGIBLE", "PRIVACY_FINAL_REQUEST_REJECTED") && (details.contains("dispatched=false", true) || details.contains("No request was dispatched", true)) },
                 phase = when {
@@ -406,6 +465,7 @@ data class ProfileFailureRecord(
                     category == "CLIENT_CANCELLED" -> "cancelled"
                     category in setOf("CONNECTION", "TIMEOUT", "TRANSPORT_EOF") -> "transport"
                     category == "TOOL_OUTCOME_UNKNOWN" -> "tool_dispatch"
+                    category == "GITHUB_CHOICE_PENDING" -> "user_decision"
                     category == "WAITING_FOR_APPROVAL" -> "tool_continuation"
                     category == "OUTPUT_CONTINUATION_PENDING_TOOLS" -> "tool_reconciliation"
                     category.startsWith("GITHUB_EXTRACTION_") -> "claim_extraction"

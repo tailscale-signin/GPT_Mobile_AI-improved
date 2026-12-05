@@ -1,0 +1,8 @@
+{
+  "scope": "Negative control restores frozen target at reserve entry; actual current test classes and all other current-source behavior retained",
+  "source_sha256": "061aaead6be479548530bed39b53a352ab1de644dc52029ad7faf14985fded12",
+  "mutation_sha256": "05aa0dc0c7371f9acb635bc92df483ef6d64450b548848196c6f4ae85d2a1583",
+  "compile_exit": 0,
+  "test_exit": 1,
+  "failure_expected": true
+}

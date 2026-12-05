@@ -1,0 +1,63 @@
+JUnit version 4.13.2
+...E......E.E.E..E...E.......E...E
+Time: 0.329
+There were 8 failures:
+1) encodedToolArgumentStringsKeepTheirWireTypesInExportedEvidence(dev.chungjungsoo.gptmobile.data.diagnostics.DiagnosticStoredValueTest)
+java.lang.AssertionError: expected:<{"action":"names","names":"[\"read_recovery_context\"]","nested":"{\"items\":[1,true,null]}"}> but was:<{"action":"names","names":["read_recovery_context"],"nested":{"items":[1,true,null]}}>
+	at org.junit.Assert.fail(Assert.java:89)
+	at org.junit.Assert.failNotEquals(Assert.java:835)
+	at org.junit.Assert.assertEquals(Assert.java:120)
+	at org.junit.Assert.assertEquals(Assert.java:146)
+	at dev.chungjungsoo.gptmobile.data.diagnostics.DiagnosticStoredValueTest.encodedToolArgumentStringsKeepTheirWireTypesInExportedEvidence(DiagnosticStoredValueTest.kt:19)
+2) embeddedJsonStringsRemainStringsWhileNestedCredentialsAreRedacted(dev.chungjungsoo.gptmobile.data.diagnostics.DiagnosticStoredValueTest)
+java.lang.AssertionError: expected:<{"payload":"{\"authorization\":\"Bearer private-value\",\"names\":\"[\\\"configured-secret-that-needs-redaction\\\"]\"}","array":["{\"authorization\":\"Bearer private-value\",\"names\":\"[\\\"configured-secret-that-needs-redaction\\\"]\"}"]}> but was:<{"payload":{"authorization":"Bearer private-value","names":["configured-secret-that-needs-redaction"]},"array":[{"authorization":"Bearer private-value","names":["configured-secret-that-needs-redaction"]}]}>
+	at org.junit.Assert.fail(Assert.java:89)
+	at org.junit.Assert.failNotEquals(Assert.java:835)
+	at org.junit.Assert.assertEquals(Assert.java:120)
+	at org.junit.Assert.assertEquals(Assert.java:146)
+	at dev.chungjungsoo.gptmobile.data.diagnostics.DiagnosticStoredValueTest.embeddedJsonStringsRemainStringsWhileNestedCredentialsAreRedacted(DiagnosticStoredValueTest.kt:78)
+3) retainedJsonStringCharactersShareTheRowBudgetAcrossCells(dev.chungjungsoo.gptmobile.data.diagnostics.DiagnosticStoredValueTest)
+java.lang.AssertionError: expected:<{"payload":"[                                                                                                    1                                                                                                    ]"}> but was:<{"payload":[1]}>
+	at org.junit.Assert.fail(Assert.java:89)
+	at org.junit.Assert.failNotEquals(Assert.java:835)
+	at org.junit.Assert.assertEquals(Assert.java:120)
+	at org.junit.Assert.assertEquals(Assert.java:146)
+	at dev.chungjungsoo.gptmobile.data.diagnostics.DiagnosticStoredValueTest.retainedJsonStringCharactersShareTheRowBudgetAcrossCells(DiagnosticStoredValueTest.kt:42)
+4) unchangedEmbeddedJsonRetainsItsExactStringBytesThroughProjectionAndRedaction(dev.chungjungsoo.gptmobile.data.diagnostics.DiagnosticStoredValueTest)
+java.lang.AssertionError: expected:<{"arguments":"  { \"path\" : \"a\\/b\", \"values\" : [ 1, true, null ], \"unicode\" : \"\\u0061\" }  ","array":[" [ \"reader\" ] "]}> but was:<{"arguments":{"path":"a/b","values":[1,true,null],"unicode":"a"},"array":[["reader"]]}>
+	at org.junit.Assert.fail(Assert.java:89)
+	at org.junit.Assert.failNotEquals(Assert.java:835)
+	at org.junit.Assert.assertEquals(Assert.java:120)
+	at org.junit.Assert.assertEquals(Assert.java:146)
+	at dev.chungjungsoo.gptmobile.data.diagnostics.DiagnosticStoredValueTest.unchangedEmbeddedJsonRetainsItsExactStringBytesThroughProjectionAndRedaction(DiagnosticStoredValueTest.kt:30)
+5) archivedJsonInsideAStringPreservesItsDecodedStringBoundary(dev.chungjungsoo.gptmobile.data.diagnostics.DiagnosticStoredValueTest)
+java.lang.AssertionError: expected:<"{\"token\":\"configured-secret-that-needs-redaction\",\"evidence\":\"retained evidence retained evidence retained evidence retained evidence retained evidence retained evidence retained evidence retained evidence retained evidence retained evidence retained evidence retained evidence retained evidence retained evidence retained evidence retained evidence retained evidence retained evidence retained evidence retained evidence retained evidence retained evidence retained evidence retained evidence retained evidence retained evidence retained evidence retained evidence retained evidence retained evidence retained evidence retained evidence retained evidence retained evidence retained evidence retained evidence retained evidence retained evidence retained evidence retained evidence retained evidence retained evidence retained evidence retained evidence retained evidence retained evidence retained evidence retained evidence retained evidence retained evidence retained evidence retained evidence retained evidence retained evidence retained evidence retained evidence retained evidence retained evidence retained evidence retained evidence retained evidence retained evidence retained evidence retained evidence retained evidence retained evidence retained evidence retained evidence retained evidence retained evidence retained evidence retained evidence retained evidence retained evidence retained evidence retained evidence retained evidence retained evidence retained evidence retained evidence retained evidence retained evidence retained evidence retained evidence retained evidence retained evidence retained evidence retained evidence retained evidence retained evidence retained evidence retained evidence retained evidence retained evidence retained evidence retained evidence retained evidence retained evidence retained evidence retained evidence \"}"> but was:<{"token":"configured-secret-that-needs-redaction","evidence":"retained evidence retained evidence retained evidence retained evidence retained evidence retained evidence retained evidence retained evidence retained evidence retained evidence retained evidence retained evidence retained evidence retained evidence retained evidence retained evidence retained evidence retained evidence retained evidence retained evidence retained evidence retained evidence retained evidence retained evidence retained evidence retained evidence retained evidence retained evidence retained evidence retained evidence retained evidence retained evidence retained evidence retained evidence retained evidence retained evidence retained evidence retained evidence retained evidence retained evidence retained evidence retained evidence retained evidence retained evidence retained evidence retained evidence retained evidence retained evidence retained evidence retained evidence retained evidence retained evidence retained evidence retained evidence retained evidence retained evidence retained evidence retained evidence retained evidence retained evidence retained evidence retained evidence retained evidence retained evidence retained evidence retained evidence retained evidence retained evidence retained evidence retained evidence retained evidence retained evidence retained evidence retained evidence retained evidence retained evidence retained evidence retained evidence retained evidence retained evidence retained evidence retained evidence retained evidence retained evidence retained evidence retained evidence retained evidence retained evidence retained evidence retained evidence retained evidence retained evidence retained evidence retained evidence retained evidence retained evidence retained evidence retained evidence retained evidence retained evidence "}>
+	at org.junit.Assert.fail(Assert.java:89)
+	at org.junit.Assert.failNotEquals(Assert.java:835)
+	at org.junit.Assert.assertEquals(Assert.java:120)
+	at org.junit.Assert.assertEquals(Assert.java:146)
+	at dev.chungjungsoo.gptmobile.data.diagnostics.DiagnosticStoredValueTest.archivedJsonInsideAStringPreservesItsDecodedStringBoundary(DiagnosticStoredValueTest.kt:97)
+6) retainedJsonStringArrayAndArchiveExpansionKeepTheAggregateCharacterBound(dev.chungjungsoo.gptmobile.data.diagnostics.DiagnosticStoredValueTest)
+java.lang.AssertionError: expected:<"[                                                                                                                                                                                                                                                                                                            1                                                                                                                                                                                                                                                                                                            ]"> but was:<[1]>
+	at org.junit.Assert.fail(Assert.java:89)
+	at org.junit.Assert.failNotEquals(Assert.java:835)
+	at org.junit.Assert.assertEquals(Assert.java:120)
+	at org.junit.Assert.assertEquals(Assert.java:146)
+	at dev.chungjungsoo.gptmobile.data.diagnostics.DiagnosticStoredValueTest.retainedJsonStringArrayAndArchiveExpansionKeepTheAggregateCharacterBound(DiagnosticStoredValueTest.kt:60)
+7) capturedStringArrayHasAValidLocalDiscoveryRecipe(dev.chungjungsoo.gptmobile.data.agent.DiscoveryArgumentsHostTest)
+java.lang.AssertionError: expected:<{"names":["read_recovery_context"],"catalog_only":true}> but was:<{"action":"names","names":"[\"read_recovery_context\"]"}>
+	at org.junit.Assert.fail(Assert.java:89)
+	at org.junit.Assert.failNotEquals(Assert.java:835)
+	at org.junit.Assert.assertEquals(Assert.java:120)
+	at org.junit.Assert.assertEquals(Assert.java:146)
+	at dev.chungjungsoo.gptmobile.data.agent.DiscoveryArgumentsHostTest.capturedStringArrayHasAValidLocalDiscoveryRecipe(DiscoveryArgumentsHostTest.kt:36)
+8) completeLocalNonActionInventoryCanBeSelectedWithoutLosingAnyNames(dev.chungjungsoo.gptmobile.data.agent.DiscoveryArgumentsHostTest)
+java.lang.AssertionError: expected:<["read_recovery_context","retained_reader"]> but was:<"[\"read_recovery_context\",\"retained_reader\"]">
+	at org.junit.Assert.fail(Assert.java:89)
+	at org.junit.Assert.failNotEquals(Assert.java:835)
+	at org.junit.Assert.assertEquals(Assert.java:120)
+	at org.junit.Assert.assertEquals(Assert.java:146)
+	at dev.chungjungsoo.gptmobile.data.agent.DiscoveryArgumentsHostTest.completeLocalNonActionInventoryCanBeSelectedWithoutLosingAnyNames(DiscoveryArgumentsHostTest.kt:48)
+
+FAILURES!!!
+Tests run: 26,  Failures: 8

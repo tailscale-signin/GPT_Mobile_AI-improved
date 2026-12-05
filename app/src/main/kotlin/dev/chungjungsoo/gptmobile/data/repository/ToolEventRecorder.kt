@@ -9,6 +9,7 @@ import dev.chungjungsoo.gptmobile.data.database.dao.AgentRunDao
 import dev.chungjungsoo.gptmobile.data.database.entity.ToolEvent
 import dev.chungjungsoo.gptmobile.data.database.entity.ToolEventResultType
 import dev.chungjungsoo.gptmobile.data.database.entity.ToolEventStatus
+import dev.chungjungsoo.gptmobile.data.diagnostics.IssueReportIncidentCapsule
 import dev.chungjungsoo.gptmobile.data.diagnostics.ToolReportDiagnostics
 import dev.chungjungsoo.gptmobile.data.diagnostics.captureIssueReport
 import dev.chungjungsoo.gptmobile.data.dto.openai.response.GatewayProgress
@@ -84,11 +85,13 @@ class ToolEventRecorder @Inject constructor(
         eventId: String,
         result: AgentToolResult,
         completedAt: Long,
-        error: String? = null
+        error: String? = null,
+        observedCall: dev.chungjungsoo.gptmobile.data.agent.ProviderEvent.ToolCall? = null
     ): ToolEvent? {
         val startedEvent = dao.getToolEventById(eventId)
         val healthEvent = HealthConnectTools.isHealthTool(startedEvent?.modelToolName.orEmpty()) ||
             HealthConnectTools.isHealthTool(startedEvent?.toolName.orEmpty())
+        val wire = if (healthEvent) emptyMap() else ToolReportDiagnostics.wireFields(startedEvent, result.callId, observedCall) + ToolReportDiagnostics.validatorFields(startedEvent, result)
         val safeError = if (healthEvent && result.isError) {
             "Health Connect: ${dev.chungjungsoo.gptmobile.data.health.HealthReadFailure.safeCode(result.errorCode)}. Check the indicated permission, time range or service state."
         } else {
@@ -118,14 +121,19 @@ class ToolEventRecorder @Inject constructor(
                 dev.chungjungsoo.gptmobile.data.agent.ToolFailureMetadata.normalize(normalized)
             } else {
                 dev.chungjungsoo.gptmobile.data.agent.ToolFailureMetadata.receipt(normalized, startedEvent?.modelToolName.orEmpty()).let { receipt ->
-                    if (receipt.executionReceipt == null) {
+                    if (receipt.executionReceipt == null && wire.isEmpty()) {
                         receipt
                     } else {
                         receipt.copy(
                             executionReceipt = JsonObject(
-                                receipt.executionReceipt + buildJsonObject {
+                                receipt.executionReceipt.orEmpty() - "provider_wire_diagnostics" + buildJsonObject {
+                                    if (wire.isNotEmpty()) put("provider_wire_diagnostics", JsonObject(wire))
                                     put("run_id", startedEvent?.runId.orEmpty())
                                     put("event_id", eventId)
+                                    put("checkpoint_dispatched", receipt.dispatched)
+                                    put("checkpoint_shared_result", receipt.sharedResult)
+                                    put("checkpoint_call_id", receipt.callId)
+                                    put("checkpoint_tool", startedEvent?.modelToolName.orEmpty())
                                     startedEvent?.startedAt?.let { put("started_at", it) }
                                     put("completed_at", completedAt)
                                 }
@@ -156,16 +164,26 @@ class ToolEventRecorder @Inject constructor(
             !normalizedResult.isError && content.value.isBlank() -> ToolEventResultType.EMPTY
             else -> content.type
         }
+        val waitingForChoice = !normalizedResult.dispatched &&
+            normalizedResult.errorCode == dev.chungjungsoo.gptmobile.data.agent.tool.GitHubDecisionTool.PENDING &&
+            startedEvent?.takeIf { it.callId == normalizedResult.callId }?.copy(result = stored, resultType = resultType, isError = normalizedResult.isError)
+                ?.let(dev.chungjungsoo.gptmobile.data.agent.ToolResultCheckpoint::waitingForUserChoice) == true
+        val failure = normalizedResult.isError && !waitingForChoice
 
         val affectedRows = dao.finishToolEvent(
             eventId = eventId,
             callId = normalizedResult.callId,
             result = stored,
             resultType = resultType,
-            status = if (normalizedResult.isError) ToolEventStatus.FAILED else ToolEventStatus.COMPLETED,
+            status = when {
+                waitingForChoice -> ToolEventStatus.WAITING_FOR_USER
+                failure -> ToolEventStatus.FAILED
+                else -> ToolEventStatus.COMPLETED
+            },
             isError = normalizedResult.isError,
             completedAt = completedAt,
-            error = if (normalizedResult.isError) safeError else null
+            error = if (failure) safeError else null,
+            expectedWaitingResult = startedEvent?.takeIf(dev.chungjungsoo.gptmobile.data.agent.ToolResultCheckpoint::waitingForUserChoice)?.result
         )
         if (affectedRows != 1) return null
         val archivedSourceFailure = ToolReportDiagnostics.archivedSourceFailure(startedEvent, normalizedResult)
@@ -175,22 +193,23 @@ class ToolEventRecorder @Inject constructor(
             normalizedResult.outputBudgetExhausted
         dev.chungjungsoo.gptmobile.data.diagnostics.AppLogRecorder.record(
             "Tool",
-            "Finished · runId=${startedEvent?.runId.orEmpty()} · callId=${normalizedResult.callId} · tool=${startedEvent?.toolName.orEmpty()} · error=${normalizedResult.isError} · dispatched=${normalizedResult.dispatched}" +
+            "Finished · runId=${startedEvent?.runId.orEmpty()} · callId=${normalizedResult.callId} · tool=${startedEvent?.toolName.orEmpty()} · error=$failure · dispatched=${normalizedResult.dispatched}" +
                 " · errorCode=${normalizedResult.errorCode ?: "none"}" +
                 ToolPrecheckEvidence.reasonCode(normalizedResult)?.let { " · reasonCode=$it" }.orEmpty() +
                 precheckArgumentShape(startedEvent?.arguments, normalizedResult) +
                 " · executionState=${dev.chungjungsoo.gptmobile.data.agent.ToolResultEnvelope.executionState(normalizedResult)} · retryable=${dev.chungjungsoo.gptmobile.data.agent.ToolFailureMetadata.retryable(normalizedResult)}" +
+                (if (waitingForChoice) " · waitingForChoice=true" else "") +
                 (normalizedResult.executionReceipt?.let { " · executionReceipt=$it · causalIncidentId=${(it["incident_id"] as? JsonPrimitive)?.content.orEmpty()}" }.orEmpty()) +
-                if (normalizedResult.isError) " · diagnosticPayloadRef=toolEvent:$eventId · displayPreviewTruncated=${safeError.orEmpty().length > 240} · reasonPreview=${dev.chungjungsoo.gptmobile.data.security.DiagnosticRedactor.redact(safeError.orEmpty()).take(240)}" else "",
-            if (normalizedResult.isError && !archivedSourceFailure || withheldRead) "E" else "I",
+                if (failure) " · diagnosticPayloadRef=toolEvent:$eventId · displayPreviewTruncated=${safeError.orEmpty().length > 240} · reasonPreview=${dev.chungjungsoo.gptmobile.data.security.DiagnosticRedactor.redact(safeError.orEmpty()).take(240)}" else "",
+            if (failure && !archivedSourceFailure || withheldRead) "E" else "I",
             reportCode = (
                 if (withheldRead) {
                     "BUDGET_RESTRICTED"
                 } else {
                     captureIssueReport { ToolReportDiagnostics.reportCode(startedEvent, normalizedResult) }
                 }
-                ).takeUnless { healthEvent || archivedSourceFailure },
-            reportFields = if (healthEvent || archivedSourceFailure || !normalizedResult.isError && !withheldRead) {
+                ).takeUnless { healthEvent || archivedSourceFailure || waitingForChoice },
+            reportFields = if (healthEvent || archivedSourceFailure || waitingForChoice || !normalizedResult.isError && !withheldRead) {
                 emptyMap()
             } else {
                 buildMap<String, Any?> {
@@ -210,6 +229,9 @@ class ToolEventRecorder @Inject constructor(
                                 "tool_event_persistence_operation", "tool_event_persistence_phase", "tool_event_persistence_failure",
                                 "tool_event_requested_sequence", "tool_event_assigned_sequence", "tool_event_previous_max_sequence", "tool_event_write_attempted"
                             ) &&
+                                it !in IssueReportIncidentCapsule.provenanceFields &&
+                                it !in IssueReportIncidentCapsule.argumentValidatorTypeFields &&
+                                it !in setOf("resolved_argument_field_names", "resolved_argument_field_types", "resolved_argument_shape_hash", "argument_field_names", "argument_field_types") &&
                                 it !in dev.chungjungsoo.gptmobile.data.agent.ToolRepeatAdmissionEvidence.REPORT_FIELD_NAMES &&
                                 it !in dev.chungjungsoo.gptmobile.data.agent.ToolInventoryPaginationEvidence.REPORT_FIELD_NAMES &&
                                 it !in dev.chungjungsoo.gptmobile.data.agent.GitHubSearchValidationEvidence.REPORT_FIELD_NAMES
@@ -223,7 +245,7 @@ class ToolEventRecorder @Inject constructor(
                     put("call_id", normalizedResult.callId)
                     put("tool", startedEvent?.modelToolName)
                     captureIssueReport {
-                        ToolReportDiagnostics.fields(startedEvent, result, ToolPrecheckEvidence.reasonCode(result))
+                        ToolReportDiagnostics.fields(startedEvent, result, ToolPrecheckEvidence.reasonCode(result)) + wire
                     }?.let { putAll(it) }
                     captureIssueReport {
                         dev.chungjungsoo.gptmobile.data.agent.ToolRepeatAdmissionEvidence.reportFields(result, startedEvent?.callId, startedEvent?.modelToolName, startedEvent?.arguments, startedEvent?.runId)
@@ -245,7 +267,8 @@ class ToolEventRecorder @Inject constructor(
 
     suspend fun applyGatewayProgress(runId: String, progress: GatewayProgress) {
         val seq = progress.sequence ?: return
-        agentRunDao.advanceGatewaySequence(runId, seq)
+        val jobId = progress.jobId ?: return
+        agentRunDao.advanceGatewayJobSequence(runId, jobId, seq)
     }
 
     suspend fun cancelRun(runId: String, completedAt: Long) {

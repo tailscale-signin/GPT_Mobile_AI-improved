@@ -1,0 +1,182 @@
+package dev.chungjungsoo.gptmobile.data.agent
+
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Test
+
+class GitHubIssueInventoryProgressTest {
+    @Test fun identicalEmptyIssueInventoriesCannotRenewProgressThroughCaptureMetadata() {
+        val progress = GitHubInvestigationProgress("Examine all issues and bugs")
+        repeat(4) { assertNull(progress.observe(inventory(it))) }
+        assertNotNull(progress.observe(inventory(4)))
+    }
+
+    @Test fun checklistProgressCannotRenewTheSameCompletedIssuePage() {
+        val progress = GitHubInvestigationProgress("Test all GitHub tools")
+        repeat(4) { assertNull(progress.observe(inventory(it))) }
+        assertNotNull(progress.observe(inventory(4)))
+    }
+
+    @Test fun identicalNonEmptyIssueInventoriesCannotRenewProgressThroughDisplayOrFieldOrder() {
+        val progress = GitHubInvestigationProgress("Examine all issues and bugs")
+        repeat(4) { index ->
+            val row = issue()
+            val ordered = if (index % 2 == 0) row else JsonObject(row.entries.reversed().associate { it.toPair() })
+            assertNull(progress.observe(inventory(index, listOf(ordered))))
+        }
+        assertNotNull(progress.observe(inventory(4, listOf(issue()))))
+    }
+
+    @Test fun everyObservedIssueFieldStillCountsWithoutDependingOnUpdatedAt() {
+        val progress = GitHubInvestigationProgress("Examine all issues and bugs")
+        val original = issue()
+        val variants = listOf(
+            original,
+            JsonObject(original + ("body" to JsonPrimitive("Additional diagnostic details"))),
+            JsonObject(original + ("labels" to JsonArray(listOf(JsonPrimitive("regression"))))),
+            JsonObject(original + ("comments" to JsonPrimitive(2))),
+            JsonObject(original + ("state" to JsonPrimitive("closed"))),
+            JsonObject(original + ("title" to JsonPrimitive("Revised issue title")))
+        )
+        var sequence = 0
+        for (row in variants) {
+            assertNull("Changed source facts must remain progress", progress.observe(inventory(sequence++, listOf(row))))
+            repeat(3) { assertNull(progress.observe(inventory(sequence++, listOf(row)))) }
+        }
+        assertNotNull(progress.observe(inventory(sequence, listOf(variants.last()))))
+    }
+
+    @Test fun changedQueryRepositoryAndConnectionRemainIndependentObservations() {
+        val variants = listOf(
+            inventory(0),
+            inventory(1, selectors = buildJsonObject { put("state", "closed") }),
+            inventory(2, selectors = buildJsonObject { put("labels", "bug") }),
+            inventory(3, repository = "another"),
+            inventory(4, connection = "other-account")
+        )
+        val progress = GitHubInvestigationProgress("Examine all issues and bugs")
+        for (exchange in variants) {
+            assertNull(progress.observe(exchange))
+            repeat(3) { assertNull(progress.observe(exchange)) }
+        }
+        assertNotNull(progress.observe(variants.last()))
+    }
+
+    @Test fun newIssuePagesAndChangedCoverageRemainProgress() {
+        val progress = GitHubInvestigationProgress("Examine all issues and bugs")
+        val pages = (1..6).map { page -> inventory(page, listOf(issue(page)), page = page, complete = page == 6) }
+        pages.forEach { assertNull(progress.observe(it)) }
+        repeat(3) { assertNull(progress.observe(pages.last())) }
+        assertNotNull(progress.observe(pages.last()))
+    }
+
+    @Test fun restartDoesNotRenewIdenticalIssueInventoryProgress() {
+        val original = (0..3).map { inventory(it) }
+        val restored = GitHubInvestigationProgress("Examine all issues and bugs")
+        restored.restore(original)
+        assertNotNull(restored.observe(inventory(4)))
+    }
+
+    @Test fun savedIssuePageOffsetsRetainTheirExistingSourceIdentity() {
+        fun saved(index: Int): AgentToolExchange {
+            val original = inventory(index)
+            val call = original.calls.single().copy(arguments = buildJsonObject { put("view_cursor", "saved-source:$index:1536") })
+            val result = original.results.single().copy(
+                dispatched = false,
+                executionReceipt = JsonObject(requireNotNull(original.results.single().executionReceipt) + ("source_result_sha256" to JsonPrimitive("a".repeat(64))))
+            )
+            return AgentToolExchange(listOf(call), listOf(result))
+        }
+        val progress = GitHubInvestigationProgress("Examine all issues and bugs")
+        repeat(6) { assertNull(progress.observe(saved(it))) }
+        repeat(3) { assertNull(progress.observe(saved(5))) }
+        assertNotNull(progress.observe(saved(5)))
+    }
+
+    private fun issue(number: Int = 1): JsonObject = buildJsonObject {
+        put("number", number)
+        put("title", "Observed failure")
+        put("body", "Original diagnostic details")
+        put("state", "open")
+        put("updated_at", "2026-12-05T12:00:00Z")
+        put("comments", 1)
+        put("labels", JsonArray(listOf(JsonPrimitive("bug"))))
+    }
+
+    private fun inventory(
+        index: Int,
+        issues: List<JsonObject> = emptyList(),
+        selectors: JsonObject = JsonObject(emptyMap()),
+        repository: String = "repo",
+        connection: String = "github_api",
+        page: Int = 1,
+        complete: Boolean = true
+    ): AgentToolExchange {
+        val perPage = if (index % 2 == 0) 100 else 30
+        val arguments = buildJsonObject {
+            put("action", "list")
+            if (index % 2 == 0) put("state", "open")
+            put("per_page", perPage)
+            put("page", page)
+            put("response_detail", if (index % 2 == 0) "full" else "compact")
+            put("verify_live", index % 2 == 0)
+            if (index % 2 == 0) {
+                put("owner", "OWNER")
+                put("repo", repository.uppercase(java.util.Locale.ROOT))
+                put("sort", "created")
+                put("direction", "asc")
+            }
+            selectors.forEach { (key, value) -> put(key, value) }
+        }
+        val call = ProviderEvent.ToolCall("call-$index", "github_issue__$connection", arguments)
+        val pagination = buildJsonObject {
+            put("schema", "github.pagination-progress.v1")
+            put("operation_id", "capture-$index")
+            put("query_id", "query-$index")
+            put("continuation_expiry", 1000L + index)
+            put("continuation_expiry_scope", "LOCAL_COVERAGE_OBSERVATION")
+            put("remote_page", page)
+            put("remote_pages_observed", JsonArray((1..page).map(::JsonPrimitive)))
+            put("unique_records_observed", issues.size * page)
+            put("complete", complete)
+        }
+        val payload = buildJsonObject {
+            put("resource_type", "issue")
+            put("items", JsonArray(issues))
+            put("returned", issues.size)
+            put("page", page)
+            put("per_page", perPage)
+            put("complete", complete)
+            put("has_more", !complete)
+            put("pagination_progress", pagination)
+            put("pagination_checkpoint_state", if (index % 2 == 0) "RETAINED" else "LOCAL")
+        }
+        val displayed = buildJsonObject {
+            put("schema", "github.operation.v1")
+            put("data", payload)
+            put("recovery_call", buildJsonObject { put("view_cursor", "capture-$index:0:1536") })
+        }
+        val receipt = buildJsonObject {
+            put("schema", "github.dispatch.v1")
+            put("phase", "OBSERVED")
+            put("source_result_sha256", index.toString(16).padStart(64, '0'))
+            put("parent_result_successful", true)
+            put("read_response_observations", 1)
+            put("mutation_requests", 0)
+            put("pagination_progress", pagination)
+            put(
+                "resource_context",
+                buildJsonObject {
+                    put("owner", "owner")
+                    put("repo", repository)
+                }
+            )
+        }
+        return AgentToolExchange(listOf(call), listOf(AgentToolResult(call.callId, ToolResultContent.Json(displayed), false, executionReceipt = receipt)))
+    }
+}

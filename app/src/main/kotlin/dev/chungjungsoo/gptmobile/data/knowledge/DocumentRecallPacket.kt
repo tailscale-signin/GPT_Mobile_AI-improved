@@ -7,8 +7,13 @@ data class DocumentRecallPacket(
     val chatId: Int,
     val scope: MemoryScope,
     val text: String = "",
-    val sources: List<DocumentRecallSource> = emptyList()
+    val sources: List<DocumentRecallSource> = emptyList(),
+    val searchAvailability: DocumentSearchAvailability = DocumentSearchAvailability.READY
 )
+
+enum class DocumentSearchAvailability { READY, REBUILT, UNAVAILABLE }
+
+data class DocumentSearchCandidates(val ids: List<String>, val availability: DocumentSearchAvailability = DocumentSearchAvailability.READY)
 
 data class DocumentRange(val text: String, val totalCharacters: Int, val nextOffset: Int)
 

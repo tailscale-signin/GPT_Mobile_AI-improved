@@ -1,0 +1,168 @@
+{
+  "schema_version": 1,
+  "repository": "tailscale-signin/GPT_Mobile_AI-improved",
+  "parent_pr": 2651,
+  "base_branch": "main",
+  "base_sha": "6435462ac6f306d63b720205a9f2aafc33de1e4d",
+  "working_branch": "feature/windows-native-benchmark-kit",
+  "starting_head": "78c717167212226d8a1903518a24625a95b0b843",
+  "intent": "Add explicit English-only and multilingual first-run voice presets, coordinating recognition and Pocket streaming selection, verified downloads and persistent recovery on the latest PR branch.",
+  "status": "IMPLEMENTED_AND_HOST_VERIFIED; full Android and physical-device qualification remain separate",
+  "requested_presets": {
+    "english": "Moonshine GPU recognition and Pocket streaming",
+    "multilingual": "Pocket Multilingual CPU and Nemotron 3.5 ASR Streaming 0.6B"
+  },
+  "constraints": [
+    "The pinned Moonshine runtime has CPU packs only. The English choice is labeled CPU; no unsupported GPU selection or silent compute fallback is advertised.",
+    "Do not auto-download the former fixed Tiny/Pocket/Kokoro bundle before the user chooses a preset.",
+    "Preserve existing configured users, cancellation, retry, verified pack identities and prior translation/caption fixes.",
+    "Publish with a current-head non-force update and report host checks separately from Android/device qualification."
+  ],
+  "implemented_presets": {
+    "english": {
+      "recognition": "MOONSHINE_TINY",
+      "compute": "CPU",
+      "speech_backend": "POCKET_CPU",
+      "download_bytes": 208000515
+    },
+    "multilingual": {
+      "recognition": "NEMOTRON_3_5",
+      "compute": "CPU",
+      "speech_backend": "POCKET_MULTILINGUAL_CPU",
+      "download_bytes": 1442277316
+    }
+  },
+  "gpu_constraint": {
+    "status": "UNAVAILABLE_IN_PINNED_MOONSHINE_RUNTIME",
+    "artifact": "ai.moonshine:moonshine-voice:0.1.6",
+    "evidence": "CPU-only catalog, native decoder route and packaged provider rejection; the UI explicitly names CPU.",
+    "publisher_source": "https://github.com/moonshine-ai/moonshine/blob/main/docs/execution-providers.md"
+  },
+  "changes": [
+    "Offer two explicit choices on first Voice entry and keep existing users in their saved configuration.",
+    "Apply recognition and speech presets using confirmed serialized preference writes, a durable pending operation and a retained UI target; recover incomplete saves without resetting completed customizations.",
+    "Preserve supported multilingual recognition locales, choose matching Pocket voices where available, and display actual recognition and reply languages.",
+    "Download only the selected recognition and Pocket packs with manifest-bound durable scheduling, owner-specific cancellation, verified-file reuse and explicit resume.",
+    "Stop automatic legacy Tiny/Pocket/Kokoro bundle installation; retain its explicit advanced action.",
+    "Gate entry on selected model/backend agreement and both verified packs; preserve onboarding fields through ordinary conversation saves."
+  ],
+  "validation": {
+    "preferences": {
+      "passed": 49,
+      "failed": 0,
+      "scope": "Whole changed preference stores/coordinator/ViewModel and actual installer sources; existing store/recognition/translation preference suites and new save/migration/recovery tests under Robolectric.",
+      "source_bindings": 83,
+      "mismatches": [],
+      "missing": [],
+      "manifest_sha256": "ee1889f4b4aba08978f0781defa579c9a8d8c430072264e2031b9152422ee6ec",
+      "junit_sha256": "58099ab34f9c6c65b9f57f2e83971a7bcc4a4327db21b18d82e30354aa6bb722"
+    },
+    "installer": {
+      "passed": 47,
+      "failed": 0,
+      "scheduler_checks": 10,
+      "core_checks": 37,
+      "scope": "Actual scheduler APIs with WorkManager scheduling service ported, immutable catalogs, small verified-file fixtures and failure/blocking sources; no production model download or native execution.",
+      "source_bindings": 18,
+      "mismatches": [],
+      "missing": [],
+      "manifest_sha256": "5e7b801439ac0dc90e53143b6043fbe53bc9198f2278b0effc1bdb3f9dd04cc4",
+      "scheduler_log_sha256": "1273db5626e11a633ffdb633f1d9890ee8fd855875f51ba4056d29ab10ed822b",
+      "core_log_sha256": "cf6e827e2f3d05c59e94085abe4a88b2b352496b9fab2a7ea4cfd0f7857579b5"
+    },
+    "compose": {
+      "passed": 11,
+      "failed": 0,
+      "scope": "Actual full setup composable, pinned Compose runtime and linked AAR resources under Robolectric; user callbacks, saving, failure, readiness, cancel/resume and selection semantics.",
+      "source_bindings": 86,
+      "mismatches": [],
+      "missing": [],
+      "manifest_sha256": "92a1769c9e0aecdb41f80c0fbb2d0fb1effe34a3dd8de16768edb50cf037730c",
+      "junit_sha256": "2c055562bf2d80852e0638b55df33d5b9dc676fb823da0c750b8184b1cf75fe4"
+    },
+    "navigation": {
+      "compile_exit": 0,
+      "scope": "Whole changed VoiceNavigation and actual setup/model/installer APIs; unrelated chat, backend controller and composable implementations are explicit compile-only ports. No full navigation execution claim.",
+      "source_bindings": 94,
+      "mismatches": [],
+      "missing": [],
+      "manifest_sha256": "07a36d5877f13d7aa845e79051dab3d68019b03bea142bb133254043ae5c8d15"
+    },
+    "visual": {
+      "status": "RENDERED_AND_INSPECTED",
+      "scope": "Actual setup composable in test Surface with Robolectric native graphics; both choices, sizes and CPU explanation have no observed clipping. Not a complete phone screenshot.",
+      "png_sha256": "d37644624b9d947b930b7e2cd37faf582c06e3cd21e7f2a3e92694589c785209"
+    },
+    "formatting": {
+      "tool": "ktlint 1.3.1",
+      "exit_code": 0,
+      "files": 23,
+      "log_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "full_android": {
+      "status": "NOT_RUN_LOCALLY",
+      "reason": "Required compilation preflight returned UNKNOWN effective cgroup headroom and observed available RAM below 8960 MiB. No memory gate, heap or qualification bypass."
+    },
+    "physical_device": {
+      "status": "NOT_MEASURED",
+      "scope": "Production model downloads, microphone accuracy, native inference/playback, GPU/NPU placement, thermal and battery behavior."
+    },
+    "counts_note": "Suites overlap in production coverage and some existing tests. Counts are separate executions, not full-application or unique-scenario qualification.",
+    "canonical_host": {
+      "command": "KOKORO_TEST_CMAKE=<verified CMake 3.22.1>/bin/cmake bash scripts/validate-local.sh fast",
+      "exit_code": 0,
+      "tests_run": 892,
+      "passed": 891,
+      "skipped": 1,
+      "log_sha256": "4a9706936fd097f7f6091db8c09f0891977757bef4a0d70c33482b55f0e546cd",
+      "parent_sha": "a232354f58f8aaa63dfb77df519499564829703e",
+      "scope": "Repository checks, generated maps/inventory, dependency/provenance, scanner, Python behavior tests, Android regex and resource preflight.",
+      "resolved_failure": "The first run found the newly declared Moonshine CPU limitation missing from release notes. The matching disclosure was added; the complete canonical command passed, including a rerun after the concurrent native-memory test commit."
+    },
+    "review": {
+      "status": "No remaining material finding in final source",
+      "scopes": [
+        "Preset readiness versus actual selected backend, precise retry target and real reply language",
+        "Confirmed cross-store persistence, migration and interrupted operations",
+        "Immutable scheduler plans, source ownership and stale cancellation",
+        "First-choice screen behavior and native-graphics rendering"
+      ]
+    }
+  },
+  "source_sha256": {
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/IssueReportDiagnostics.kt": "5e36d2e6c5ca99645ebe4e6c9ed8e7c39a5cca7f509572931d6c9bc1b8527203",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/RecognitionModelStore.kt": "e3b54da5a1025c2918640795c0acb7be272e6bc464363fc8558cb9b7f00d0174",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoiceInstallObservation.kt": "95942cc2a113f6119a23eafc24c2cc6e020fe559fdf62788bbb6f30f2196743c",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoiceInstallPlan.kt": "ade38309c92ff85d36d1ef5ff0e294e403dacb3fc96fd65a827c390f3e00f338",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoiceInstallSequence.kt": "4bfa5eb9ea687112c3ee3239e2fc48e69a31ad45ba2703629955f7b6cdd5cbda",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoicePluginInstall.kt": "41d255f5441aac9a3df7086256f4990dab848dfbac8f2011bd05cfaa1c02fb14",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/VoiceBackendPreferenceStore.kt": "72a612db457e6cb2c48e2611b959c85bd8ad258f47e07e5fdb9f28d11c11feae",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/VoiceChatScreen.kt": "5707f7c1742a1e33c3a11fe61941ecf8be44b93ad035ec1c47da581474d99b88",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/VoiceLanguageSetup.kt": "632658f2d3b5ba02e0033d1ba359fdb919ff8ae2a34c4d03a49b741ec90b3485",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/VoiceNavigation.kt": "1e9b4e048119bbf5379a929953a5a0b83a37ba80ff7278766ecfae05eae60662",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/VoicePreferenceStore.kt": "43205e8cad1e7925bfcec32931c44427e5baa00e8ac057a9a8175f6ddd8a5c37",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/VoicePreferencesViewModel.kt": "205afee0b967c59700226e869ea2341f3483f4c81ce3cc7fae53a641d5e335f3",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/VoiceSetupCoordinator.kt": "f6abb74ab8fc6e66f05e32dfbdf114492a3fe762d070e2e5d2bdeb4c645f0107",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/VoiceSetupPreset.kt": "548fea30ff57418fd6e92e4c7b5c4beb14d4e7d726c4841f5b124b8706b837bb",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/IssueReportDiagnosticsTest.kt": "3ee9d6fcda6ffb3f7cf2015d3983f55cd41e00ed64ca7e561dfca40d759eb8e1",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoiceInstallPlanTest.kt": "0887e224f85d1890b51eb6aa796b557c1a5b6aa1413365130f432dd88bc794dc",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoiceInstallSequenceTest.kt": "ac8292008fea995adcaede99bf75661bb7d1a8cf94c6f427f1ef9024b7815c35",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoicePluginInstallSelectionTest.kt": "3405a37ce34828108dcf4959970eeaef6900f0225d793b5f4d089897516ee4bc",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/VoiceLanguageSetupTest.kt": "d4d6e07c791edb53a7b558c8478da39aea8cbf3ea31b31b13d4b2c786296377e",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/VoicePreferenceStoreTest.kt": "881b346b689c5fba2fcba31f3637459397e72729b3c146becb7a3eb1df0435fb",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/VoiceSetupPreferencesTest.kt": "5039e91ae9c5b41065d35a93ad5f732c4e262555d4ab5edba62a40b318dca068",
+    "authentication/issue_report_diagnostics.py": "2be8a88e7a5acfb0f743c18407cbc65f502fed67dce3fc07105d0549dcdae2ff",
+    "authentication/test_incident_report_contract.py": "9d738b2c8d5266df19fb2042524244a6b471606f8328af3ff425da60eff97d0f"
+  },
+  "reconciliation": {
+    "parent_sha": "a232354f58f8aaa63dfb77df519499564829703e",
+    "upstream_change": "Native-memory smoke test fixture and its task record; release scope additions retained.",
+    "voice_source_effect": "None. Existing voice regression source hashes remain unchanged; generated references and canonical gate are refreshed on this parent."
+  },
+  "publication": {
+    "target_pr": 2651,
+    "branch": "feature/windows-native-benchmark-kit",
+    "expected_parent": "a232354f58f8aaa63dfb77df519499564829703e",
+    "method": "Expected-head non-force update with tested-tree comparison"
+  }
+}

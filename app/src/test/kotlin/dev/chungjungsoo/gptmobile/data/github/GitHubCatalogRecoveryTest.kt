@@ -67,6 +67,16 @@ class GitHubCatalogRecoveryTest {
         )
     }
 
+    @Test fun removingAllRepositoryGrantsInvalidatesTheRetainedDirectory() {
+        val old = tool("Read")
+        val receipts = mapOf("old" to receipt(old, true))
+        val state = GitHubAuthorizedCatalog.snapshot(receipts, listOf(discovery))
+        assertEquals(JsonPrimitive(false), state["complete"])
+        assertEquals(JsonPrimitive("CATALOG_AUTHORIZATION_CHANGED"), state["blocker"])
+        assertEquals(JsonArray(emptyList()), state["verified_github_names"])
+        assertNull(GitHubAuthorizedCatalog.next(listOf(discovery), receipts))
+    }
+
     @Test fun dynamicDescriptionDoesNotInvalidateSemanticCatalog() {
         val receipts = mapOf("catalog" to receipt(tool("old head"), true))
         val tools = listOf(discovery, tool("new head and progress"))

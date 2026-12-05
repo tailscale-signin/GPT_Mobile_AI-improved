@@ -83,6 +83,9 @@ def workspace_payloads(rows):
         return value
 
     for record in rows:
+        if record.get("kind") == "database_capture_coverage":
+            check("rowId" not in record and "fields" not in record, "Conflicting workspace coverage record")
+            continue
         fields = record.get("fields", {})
         payload = fields.get("payload")
         if "payload_ref" in fields:

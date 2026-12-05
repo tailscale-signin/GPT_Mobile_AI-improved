@@ -44,5 +44,7 @@ data class PendingPromptPayload(
     @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER)
     val recovery: dev.chungjungsoo.gptmobile.data.agent.TaskResumeDescriptor? = null,
     @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER)
-    val githubCiWatch: dev.chungjungsoo.gptmobile.data.github.GitHubCiWatchContinuation? = null
+    val githubCiWatch: dev.chungjungsoo.gptmobile.data.github.GitHubCiWatchContinuation? = null,
+    @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER)
+    val gatewayHandoff: dev.chungjungsoo.gptmobile.data.agent.GatewayHandoffQueueBinding? = null
 )

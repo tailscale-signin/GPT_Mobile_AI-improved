@@ -93,7 +93,16 @@ class MemoryDocumentRepository @Inject constructor(
         val boundary = scopeForChat(chatId)
         if (boundary.isTemporary) return DocumentRecallPacket(chatId, boundary)
         val projectId = boundary.project?.id
-        val lexicalIds = searchIndex?.candidates(query, chatId, projectId).orEmpty()
+        val lexical = searchIndex?.search(query, chatId, projectId)
+        if (lexical?.availability == DocumentSearchAvailability.UNAVAILABLE) {
+            return DocumentRecallPacket(
+                chatId,
+                boundary,
+                "Document search is temporarily unavailable. No document evidence was retrieved. Retry after the document index can be rebuilt.",
+                searchAvailability = DocumentSearchAvailability.UNAVAILABLE
+            )
+        }
+        val lexicalIds = lexical?.ids.orEmpty()
         val semanticScores = kotlinx.coroutines.withTimeoutOrNull(1500) { semantic?.searchDocuments(query, chatId, projectId) }.orEmpty().filterValues { it >= 0.2 }
         val candidates = if (searchIndex == null) {
             dao.scopedChunks(chatId, projectId)
@@ -104,10 +113,10 @@ class MemoryDocumentRepository @Inject constructor(
         val scoped = candidates.filter { it.documentId in documents }
         val engine = DocumentRagEngine()
         engine.indexChunks(scoped.map { DocumentRagEngine.DocumentChunk(it.documentId, it.chunkIndex, it.text) })
-        val lexical = engine.searchKeyword(query.take(1000), topK = 64).map { "${it.chunk.docId}:${it.chunk.chunkIndex}" }
+        val lexicalOrder = engine.searchKeyword(query.take(1000), topK = 64).map { "${it.chunk.docId}:${it.chunk.chunkIndex}" }
         val semanticOrder = semanticScores.entries.sortedByDescending { it.value }.map { it.key }
-        val ranked = scoped.sortedByDescending { chunk -> reciprocalRank(chunk.id, lexical) + reciprocalRank(chunk.id, semanticOrder) }
-            .filter { it.id in lexical || it.id in semanticScores }
+        val ranked = scoped.sortedByDescending { chunk -> reciprocalRank(chunk.id, lexicalOrder) + reciprocalRank(chunk.id, semanticOrder) }
+            .filter { it.id in lexicalOrder || it.id in semanticScores }
         val total = dao.scopedChunkCount(chatId, projectId)
         val broad = broadFallback && (ranked.isEmpty() || Regex("(?i)\\b(summari[sz]e|overview|all documents|whole document)\\b").containsMatchIn(query))
         val chosen = if (broad && total > 0) {
@@ -136,7 +145,7 @@ class MemoryDocumentRepository @Inject constructor(
                 append(snippet).append("\n\n")
             }
         }
-        return DocumentRecallPacket(chatId, boundary, text, sources)
+        return DocumentRecallPacket(chatId, boundary, text, sources, lexical?.availability ?: DocumentSearchAvailability.READY)
     }
 
     companion object {

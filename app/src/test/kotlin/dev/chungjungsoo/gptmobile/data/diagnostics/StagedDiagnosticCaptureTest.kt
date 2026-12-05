@@ -402,6 +402,34 @@ class StagedDiagnosticCaptureTest {
         }
     }
 
+    @Test fun repeatedHeapPressureUsesOneMoreTurnOnlyAfterDurableProgress() = temporary { directory ->
+        runBlocking {
+            suspend fun capture(key: String, progress: Boolean, rows: Int): Pair<List<Int>, List<String>> {
+                val starts = mutableListOf<Int>()
+                val stage = DiagnosticCaptureStage("workspace", "workspace.jsonl", resumableRecords = true) { sink ->
+                    val after = sink.resumeCursor?.get("row")?.jsonPrimitive?.content?.toInt() ?: 0
+                    starts += after
+                    if (progress || starts.size == 1) {
+                        val row = after + 1
+                        sink.record("row-$row")
+                        sink.checkpoint(JsonObject(mapOf("row" to JsonPrimitive(row))))
+                        if (row == rows) return@DiagnosticCaptureStage
+                    }
+                    throw JavaHeapWorkDeferred()
+                }
+                val capture = StagedDiagnosticCapture.capture(directory, key, listOf(stage), available)
+                assertEquals(progress && rows == 3, capture.complete)
+                assertEquals(capture.manifest, StagedDiagnosticCapture.verify(capture.file))
+                return starts to ZipFile(capture.file).use { zip ->
+                    zip.getInputStream(zip.getEntry("workspace.jsonl")).bufferedReader().use { it.readLines() }
+                }
+            }
+            assertEquals(listOf(0, 1, 2) to listOf("row-1", "row-2", "row-3"), capture("recovered", true, 3))
+            assertEquals(listOf(0, 1) to listOf("row-1"), capture("stalled", false, 3))
+            assertEquals(listOf(0, 1, 2) to listOf("row-1", "row-2", "row-3"), capture("bounded", true, 4))
+        }
+    }
+
     @Test fun heapDeferredSectionIsRetriedOnceAfterMeasuredHeadroomReturns() = temporary { directory ->
         runBlocking {
             var attempts = 0

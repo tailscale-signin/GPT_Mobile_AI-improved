@@ -1,0 +1,75 @@
+{
+  "transformation": "Remove only trailing whitespace and blank terminal lines from public log files; raw result text remains in original JSON receipts where recorded. Source inputs and outcomes are unchanged.",
+  "files": [
+    {
+      "path": "intelligence-completion-ktlint.log",
+      "original_sha256": "01ba4719c80b6fe911b091a7c05124b64eeece964e09c058ef8f9805daca546b",
+      "normalized_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "presentation-recovery-validation/junit.log",
+      "original_sha256": "d693b5a9520c00fb480c81316ea0ce8233369fa6f9e0cac7871a40897e5e2598",
+      "normalized_sha256": "d33b755e183a300075a714fd6b1f2f38e31e49c4a1534e4b9a5dec91ab21d481"
+    },
+    {
+      "path": "presentation-recovery-validation/compile.log",
+      "original_sha256": "01ba4719c80b6fe911b091a7c05124b64eeece964e09c058ef8f9805daca546b",
+      "normalized_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "runtime-observation-validation/junit.log",
+      "original_sha256": "5f6b29e5b68f29a6ea89907c23ba6f4987a1aa968298b19dd3c430142e8bd9f0",
+      "normalized_sha256": "878f0f30a0b1cb66c98e57f90dfea0a120332c38cc83ef3ad4a9d7266327fb67"
+    },
+    {
+      "path": "runtime-observation-validation/compile.log",
+      "original_sha256": "01ba4719c80b6fe911b091a7c05124b64eeece964e09c058ef8f9805daca546b",
+      "normalized_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "bound-repository/mutation/junit.log",
+      "original_sha256": "2eda3186b64ac0f85d5eed8c7c644bebccef11b5440c0d74c153f99001f0e0ae",
+      "normalized_sha256": "517a9e7ee6e972a71e8265d6f4b72ea905ac0bcabe055e336e60cc7ff2c52838"
+    },
+    {
+      "path": "bound-repository/mutation/compile.log",
+      "original_sha256": "01ba4719c80b6fe911b091a7c05124b64eeece964e09c058ef8f9805daca546b",
+      "normalized_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "bound-repository/fixed/junit.log",
+      "original_sha256": "1b414184640a99587f03391edc4679e242be6d9eb54fdee6ab796bdf12474839",
+      "normalized_sha256": "8cca2897bc1e6a30271da4bd53acc41e3401ad04c0ce8c35310e8ebf23bc22ea"
+    },
+    {
+      "path": "bound-repository/fixed/compile.log",
+      "original_sha256": "01ba4719c80b6fe911b091a7c05124b64eeece964e09c058ef8f9805daca546b",
+      "normalized_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "acceptance-binding/mutation-top-level-proof-only/junit.log",
+      "original_sha256": "fa027dd355cc9a21d6b5b9d33ae0d254a036845b87f34ae7e1421e0e3bfc0129",
+      "normalized_sha256": "8055e5bfdc8b1c308007f511a93bb446429dfce1c734eba93fe1371205302f79"
+    },
+    {
+      "path": "acceptance-binding/budget-integration/junit.log",
+      "original_sha256": "4cb899161e379b4dc5e12e7d461db25d5b720fa44e243c1be03e815bbc101f7a",
+      "normalized_sha256": "3707a6eeb869a4ba5c4112b05bf6008cbfcbecb4b6c2984414ffc83388e63a24"
+    },
+    {
+      "path": "acceptance-binding/mutation-missing-proof/junit.log",
+      "original_sha256": "db488b73e49efaf11c2df842402f61cc5ac6213d3fb4d43c9f94f02909fe94f8",
+      "normalized_sha256": "17ef85e0fe89142642a4891466dc38bfd46051e6108d0edce09c859b349490a8"
+    },
+    {
+      "path": "acceptance-binding/mutation-execution-selector/junit.log",
+      "original_sha256": "6ba48bc044d7f74c7111de0e4717598bfbc4db9713dae75ab60fec23e4fe3ee4",
+      "normalized_sha256": "3a2233b7e6a6a7de3aa700bb76550be066ecdc374e7fa3c60d27f3b964d69a2d"
+    },
+    {
+      "path": "acceptance-binding/current/junit.log",
+      "original_sha256": "a7ea8a96c428dfcb0035bfceef564325182db4134674f65446a36ec14a4473b9",
+      "normalized_sha256": "e8fc973bcacc075e4c5feaa35e404df32899660001bc5b4ce1a58acb4e56bd84"
+    }
+  ]
+}

@@ -76,7 +76,10 @@ class CompleteBackupManagerTest {
     @Before
     fun setup() {
         context = RuntimeEnvironment.getApplication()
-        database = Room.databaseBuilder(context, ChatDatabaseV2::class.java, "test-${UUID.randomUUID()}.db").addCallback(AgentToolBindingDatabase.callback).build()
+        database = Room.databaseBuilder(context, ChatDatabaseV2::class.java, "test-${UUID.randomUUID()}.db")
+            .addCallback(AgentToolBindingDatabase.callback)
+            .addCallback(dev.chungjungsoo.gptmobile.data.chat.search.ConversationSearchDatabase.callback)
+            .build()
         preferences = PreferenceDataStoreFactory.create(scope = scope) { File(context.cacheDir, "${UUID.randomUUID()}.preferences_pb") }
         coEvery { legacy.getBackupStatus() } returns BackupStatus()
         benchmarkStore = BenchmarkStore(context)

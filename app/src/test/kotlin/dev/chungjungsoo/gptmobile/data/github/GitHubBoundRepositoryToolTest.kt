@@ -4,6 +4,7 @@ import dev.chungjungsoo.gptmobile.data.agent.AgentTool
 import dev.chungjungsoo.gptmobile.data.agent.AgentToolDefinition
 import dev.chungjungsoo.gptmobile.data.agent.AgentToolExecutionOwner
 import dev.chungjungsoo.gptmobile.data.agent.AgentToolResult
+import dev.chungjungsoo.gptmobile.data.agent.GitHubTaskSourceRejected
 import dev.chungjungsoo.gptmobile.data.agent.OwnedAgentTool
 import dev.chungjungsoo.gptmobile.data.agent.PreparableAgentTool
 import dev.chungjungsoo.gptmobile.data.agent.ToolResultContent
@@ -20,6 +21,72 @@ import org.junit.Test
 
 class GitHubBoundRepositoryToolTest {
     private val selected = GitHubRepositoryContext("selected", "repository", "main")
+
+    @Test fun taskSourceBindingRunsAfterRepositoryAdmissionAndRetainsActualArguments() = runTest {
+        val delegate = RecordingTool("github_read__account")
+        var boundReads = 0
+        val bound = GitHubBoundRepositoryTool(delegate, selected, readSources = setOf("upstream/project"), sourceArguments = { definition, arguments ->
+            assertEquals(delegate.definition, definition)
+            assertEquals(JsonPrimitive("selected"), arguments["owner"])
+            assertEquals(JsonPrimitive("repository"), arguments["repo"])
+            boundReads++
+            JsonObject(arguments + ("commit_sha" to JsonPrimitive("a".repeat(40))))
+        })
+        val result = bound.execute("source", buildJsonObject { put("path", "app/src/Main.kt") })
+        assertFalse(result.isError)
+        assertEquals(JsonPrimitive("a".repeat(40)), delegate.executed.single()["commit_sha"])
+        assertEquals(delegate.executed.single(), result.executionReceipt?.get("canonical_arguments"))
+        val upstream = buildJsonObject {
+            put("owner", "upstream")
+            put("repo", "project")
+            put("path", "README.md")
+            put("commit_sha", "b".repeat(40))
+        }
+        assertFalse(bound.execute("upstream", upstream).isError)
+        assertEquals(upstream, delegate.executed.last())
+        assertEquals(1, boundReads)
+        val denied = bound.execute("foreign", JsonObject(upstream + ("owner" to JsonPrimitive("unselected"))))
+        assertFalse(denied.dispatched)
+        assertEquals(1, boundReads)
+    }
+
+    @Test fun preparedOperationRejectsAPrHeadChangedBeforeItsDispatch() = runTest {
+        val delegate = RecordingTool("github_commit__account")
+        var head = "a".repeat(40)
+        val bound = GitHubBoundRepositoryTool(delegate, selected, sourceArguments = { _, arguments ->
+            JsonObject(arguments + mapOf("branch" to JsonPrimitive("feature/current"), "expected_head_sha" to JsonPrimitive(head)))
+        })
+        val operation = bound.prepareExecution("write", buildJsonObject { put("action", "commit") })
+        assertEquals(1, delegate.prepared)
+        head = "b".repeat(40)
+        val denied = operation()
+        assertEquals("GITHUB_TASK_SOURCE_MISMATCH", denied.errorCode)
+        assertFalse(denied.dispatched)
+        assertTrue(delegate.executed.isEmpty())
+        val refreshed = bound.prepareExecution("new-write", buildJsonObject { put("action", "commit") }).invoke()
+        assertFalse(refreshed.isError)
+        assertEquals(JsonPrimitive(head), delegate.executed.single()["expected_head_sha"])
+    }
+
+    @Test fun sourceResolutionRejectionSurvivesDirectPreparedAndChildBoundaries() = runTest {
+        val delegate = RecordingTool("github_read__account")
+        val bound = GitHubBoundRepositoryTool(delegate, selected, sourceArguments = { _, _ ->
+            throw GitHubTaskSourceRejected("GITHUB_TASK_SOURCE_REQUIRED", "Resolve the task's PR before reading its source.")
+        })
+        val arguments = buildJsonObject { put("path", "README.md") }
+        val results = listOf(
+            bound.execute("direct", arguments),
+            bound.prepareExecution("prepared", arguments).invoke(),
+            bound.withChildBudget { it }.execute("child", arguments)
+        )
+        for (result in results) {
+            assertTrue(result.isError)
+            assertFalse(result.dispatched)
+            assertEquals("GITHUB_TASK_SOURCE_REQUIRED", result.errorCode)
+        }
+        assertTrue(delegate.executed.isEmpty())
+        assertEquals(0, delegate.prepared)
+    }
 
     private class RecordingTool(name: String) :
         PreparableAgentTool,

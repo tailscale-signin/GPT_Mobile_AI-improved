@@ -1,0 +1,13 @@
+{
+  "compile_exit": 0,
+  "junit_exit": 0,
+  "selected_tests": [
+    "dev.chungjungsoo.gptmobile.presentation.ui.voice.VoiceSetupPreferencesTest",
+    "dev.chungjungsoo.gptmobile.presentation.ui.voice.VoiceSetupPlanTest",
+    "dev.chungjungsoo.gptmobile.presentation.ui.voice.VoiceSetupPlanPreferencesTest",
+    "dev.chungjungsoo.gptmobile.data.voice.VoiceInstallPlanTest"
+  ],
+  "manifest_sha256": "74b6cf75cb16a44b172cf6b83aed32977d3bc6f37e7eb8eb309bfdb4b50457fa",
+  "full_android_qualification": false,
+  "physical_qualification": false
+}

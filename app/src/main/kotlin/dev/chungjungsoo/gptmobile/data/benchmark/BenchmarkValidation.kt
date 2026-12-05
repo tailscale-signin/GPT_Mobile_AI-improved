@@ -83,7 +83,7 @@ internal fun benchmarkValidation(
         "about 120 words" in test.prompt -> 90..150
         else -> null
     }
-    val concepts = if (test.category == "speed" && "180 to 220" in test.prompt) listOf("evaporation", "condensation", "cloud", "precipitation").associateWith { answer.contains(it, true) } else emptyMap()
+    val concepts = if (test.category == "speed" && test.workload != "visible_answer_canary_v1" && "180 to 220" in test.prompt) listOf("evaporation", "condensation", "cloud", "precipitation").associateWith { answer.contains(it, true) } else emptyMap()
     val mass = expected?.takeIf { test.workload == "extraction" }?.let { Regex("^([+-]?[0-9]+(?:\\.[0-9]+)?) kg$").matchEntire(it) }
     val number = if (mass != null) Regex("(?<![\\p{L}\\p{N}])[+-]?[0-9]+(?:\\.[0-9]+)?(?![\\p{L}\\p{N}])").find(answer)?.value else null
     val factual = when {
@@ -125,4 +125,22 @@ internal fun benchmarkRepetitionDiagnostic(answer: String): String? {
     val sentences = Regex("[^.!?\\n]+[.!?]?").findAll(answer.take(16_384)).map { it.value.trim().lowercase() }.filter { it.length >= 12 }.toList()
     val repeat = sentences.groupingBy { it }.eachCount().maxByOrNull { it.value } ?: return null
     return if (repeat.value >= 4 && repeat.value * repeat.key.length >= answer.length / 3) "REPEATED_PASSAGE:${repeat.value}:${benchmarkHash(repeat.key)}" else null
+}
+
+/** Chunk offsets refer to received text, not separators synthesized by the harness. */
+internal data class BenchmarkTextArrival(val start: Int, val end: Int, val elapsedMs: Long)
+
+internal fun benchmarkChannelArrival(
+    raw: String,
+    parts: List<BenchmarkOutputPart>,
+    arrivals: List<BenchmarkTextArrival>,
+    channel: BenchmarkOutputChannel,
+    minimumOffset: Int = 0
+): Long? {
+    val offset = parts.asSequence().filter { it.channel == channel }.mapNotNull { part ->
+        val start = maxOf(part.startUtf16, minimumOffset)
+        val end = minOf(part.endUtf16, raw.length)
+        (start until end).firstOrNull { !raw[it].isWhitespace() }
+    }.firstOrNull() ?: return null
+    return arrivals.firstOrNull { offset in it.start until it.end }?.elapsedMs
 }

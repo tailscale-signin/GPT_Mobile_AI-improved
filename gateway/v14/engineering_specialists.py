@@ -1,5 +1,6 @@
 """Bounded selected-model investigators. Suggestions carry no mutation authority."""
 from concurrent.futures import ThreadPoolExecutor, as_completed
+from contextvars import copy_context
 from copy import deepcopy
 import hashlib
 import json
@@ -115,7 +116,10 @@ def investigate(backend, job, tasks):
         return isinstance(value, dict) and value.get('status') == 'COMPLETED' and value.get('head_sha') == job['data']['head_sha']
 
     with ThreadPoolExecutor(max_workers=min(capacity, len(tasks)), thread_name_prefix='engineering-specialist') as pool:
-        pending = {pool.submit(worker, task): task['role'] for task in tasks if not reusable(task['role'])}
+        # Every specialist inherits its caller's authorization/cancellation context,
+        # but gets an independent Context; concurrent workers cannot enter one Context.
+        pending = {pool.submit(copy_context().run, worker, task): task['role']
+                   for task in tasks if not reusable(task['role'])}
         for future in as_completed(pending):
             result = future.result()
             saved['results'][pending[future]] = result

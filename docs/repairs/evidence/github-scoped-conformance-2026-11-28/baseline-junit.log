@@ -1,0 +1,20 @@
+JUnit version 4.13.2
+...E.E....................
+Time: 0.16
+There were 2 failures:
+1) qualifiedOperationSampleKeepsOptionalRemotePagesWithoutClaimingFullTraversal(dev.chungjungsoo.gptmobile.data.github.GitHubCapabilityConformanceTest)
+java.lang.AssertionError: Test all GitHub integration tools as a smoke test expected:<true> but was:<false>
+	at org.junit.Assert.fail(Assert.java:89)
+	at org.junit.Assert.failNotEquals(Assert.java:835)
+	at org.junit.Assert.assertEquals(Assert.java:120)
+	at dev.chungjungsoo.gptmobile.data.github.GitHubCapabilityConformanceTest.qualifiedOperationSampleKeepsOptionalRemotePagesWithoutClaimingFullTraversal(GitHubCapabilityConformanceTest.kt:225)
+2) optionalRemoteRecipesCannotBypassIdentityOrAuthorizationProof(dev.chungjungsoo.gptmobile.data.github.GitHubCapabilityConformanceTest)
+java.lang.AssertionError: expected:<"INCONCLUSIVE"> but was:<"PARTIAL">
+	at org.junit.Assert.fail(Assert.java:89)
+	at org.junit.Assert.failNotEquals(Assert.java:835)
+	at org.junit.Assert.assertEquals(Assert.java:120)
+	at org.junit.Assert.assertEquals(Assert.java:146)
+	at dev.chungjungsoo.gptmobile.data.github.GitHubCapabilityConformanceTest.optionalRemoteRecipesCannotBypassIdentityOrAuthorizationProof(GitHubCapabilityConformanceTest.kt:272)
+
+FAILURES!!!
+Tests run: 24,  Failures: 2

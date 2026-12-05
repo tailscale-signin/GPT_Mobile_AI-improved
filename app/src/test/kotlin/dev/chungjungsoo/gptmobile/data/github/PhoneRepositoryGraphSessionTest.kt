@@ -91,6 +91,7 @@ class PhoneRepositoryGraphSessionTest {
         put("action", action)
         put("ref", "main")
         put("commit_sha", revision)
+        if (action == "task_context_bundle") put("hydrate", true)
         cursor?.let { put("index_cursor", it) }
     }
 
@@ -106,6 +107,120 @@ class PhoneRepositoryGraphSessionTest {
         val result = withContext(caller) { session().repositoryMap("owner", "repo", arguments("architecture")) }
         assertEquals(treeSize, result.getValue("graph").jsonObject.getValue("expected_files").jsonPrimitive.int)
         assertTrue("Map preparation posted ${resumes.get()} times to the caller for $treeSize files", resumes.get() <= 3)
+    }
+
+    @Test fun newlyCachedRawSourceInvalidatesLazyQueriesBeforeItsShardExists() = runTest {
+        treeSize = 2
+        val reader = session()
+        reader.repositoryMap("owner", "repo", arguments("architecture"))
+        val query = JsonObject(arguments("query") + mapOf("query" to JsonPrimitive("File"), "indexed_only" to JsonPrimitive(false)))
+        val warm = reader.repositoryMap("owner", "repo", query)
+        assertTrue("Expected a lazy lookup of the retained tree-only map", warm["query_index"] is JsonObject)
+        val sha = "%040x".format(2)
+        state.write(
+            "account:owner/repo",
+            "blob:$sha",
+            buildJsonObject {
+                put("sha", sha)
+                put("content", "package sample\nfun newlyCached() = 1\n")
+            }
+        )
+        val refreshed = reader.repositoryMap("owner", "repo", query)
+        assertTrue((refreshed["nodes"] as JsonArray).any { it.jsonObject["name"] == JsonPrimitive("newlyCached") })
+        assertEquals(JsonPrimitive("PARTIALLY_INDEXED"), refreshed["source_coverage_state"])
+        assertEquals(0, blobs)
+    }
+
+    @Test fun traversalLimitsCannotBecomeLazyQueryCoverageMetadata() = runTest {
+        treeSize = 1
+        sourceText = "package sample\n" + (0..12).joinToString("\n") { index ->
+            "fun hop$index() = " + if (index == 12) "1" else "hop${index + 1}()"
+        }
+        for (action in listOf("path", "impact")) {
+            val reader = session(task = action, store = GitHubRepositoryStateStore())
+            reader.repositoryMap("owner", "repo", arguments("index"))
+            val traversal = reader.repositoryMap(
+                "owner",
+                "repo",
+                JsonObject(arguments(action) + mapOf("symbol" to JsonPrimitive(if (action == "path") "hop0" else "hop12"), "target" to JsonPrimitive("hop12")))
+            )
+            assertEquals(JsonPrimitive(action == "impact"), traversal.getValue("graph").jsonObject["graph_truncated"])
+            assertEquals(JsonPrimitive(action != "impact"), traversal["${action}_search_complete"])
+            val query = JsonObject(arguments("query") + ("query" to JsonPrimitive("hop")))
+            val first = reader.repositoryMap("owner", "repo", query)
+            assertFalse("Traversal responses cannot publish a shared query index", first["query_index"] is JsonObject)
+            assertEquals(JsonPrimitive(false), first.getValue("graph").jsonObject["graph_truncated"])
+            assertEquals(JsonPrimitive(true), first.getValue("graph").jsonObject["complete"])
+            val warm = reader.repositoryMap("owner", "repo", query)
+            assertTrue(warm["query_index"] is JsonObject)
+            assertEquals(first["graph"], warm["graph"])
+        }
+    }
+
+    @Test fun automaticWarmupUsesSmallBatchesAndRetainsTheSamePinnedFrontier() = runTest {
+        val first = withContext(PhoneRepositoryWarmupBudget { true }) { session().repositoryMap("owner", "repo", arguments("index")) }
+        assertEquals(PhoneRepositoryWarmupBudget.MAX_ATTEMPTS, blobs)
+        assertEquals(JsonPrimitive(8), first["prepared_through"])
+        assertEquals(JsonPrimitive(true), first["has_more"])
+        assertEquals(JsonPrimitive(false), first.getValue("graph").jsonObject["coverage_complete"])
+        val next = withContext(PhoneRepositoryWarmupBudget { true }) { session("restored-worker").repositoryMap("owner", "repo", arguments("index")) }
+        assertEquals(16, blobs)
+        assertEquals(JsonPrimitive(16), next["prepared_through"])
+        assertEquals(first["commit_sha"], next["commit_sha"])
+        assertTrue(state.contains("account:owner/repo", GitHubLiteralCandidateIndex.key("%040x".format(1))))
+    }
+
+    @Test fun warmupYieldKeepsCompletedSourceAndDoesNotFetchAfterForegroundStarts() = runTest {
+        val budget = PhoneRepositoryWarmupBudget { blobs < 2 }
+        val failure = runCatching { withContext(budget) { session().repositoryMap("owner", "repo", arguments("index")) } }.exceptionOrNull()
+        assertTrue(failure is PhoneRepositoryWarmupDeferred)
+        assertEquals(2, blobs)
+        val saved = session().repositoryMap("owner", "repo", arguments("status"))
+        assertEquals(JsonPrimitive(1), saved["prepared_through"])
+        assertEquals(JsonPrimitive(1), saved["indexed_blobs"])
+    }
+
+    @Test fun warmupRevocationDuringBlobDownloadPreventsSourceAndIndexPublication() = runTest {
+        var permitted = true
+        val reader = GitHubRepositorySession(
+            "account",
+            "connection",
+            "map-conversation",
+            "map",
+            state,
+            { path -> request(path).also { if ("/git/blobs/" in path) permitted = false } },
+            { _, _ -> error("Warmup cannot mutate GitHub") }
+        )
+        val failure = runCatching { withContext(PhoneRepositoryWarmupBudget { permitted }) { reader.repositoryMap("owner", "repo", arguments("index")) } }.exceptionOrNull()
+        assertTrue(failure is PhoneRepositoryWarmupDeferred)
+        assertEquals(1, blobs)
+        val sha = "%040x".format(1)
+        assertFalse(state.contains("account:owner/repo", "blob:$sha"))
+        assertFalse(state.contains("account:owner/repo", GitHubLiteralCandidateIndex.key(sha)))
+        assertFalse(state.contains("account:owner/repo", "phone-graph:${PhoneRepositoryGraph.PARSER_VERSION}:kt:$sha"))
+    }
+
+    @Test fun completedLegacyGraphMigratesLiteralFiltersInBoundedBatches() = runTest {
+        treeSize = 12
+        session().repositoryMap("owner", "repo", arguments("index"))
+        assertEquals(12, blobs)
+        val scope = "account:owner/repo"
+        val checkpoint = "phone-map-progress:v$GITHUB_TREE_CACHE_VERSION:$head:${PhoneRepositoryGraph.PARSER_VERSION}:order:${RepositorySourcePriority.VERSION}:repository"
+        state.update(scope, checkpoint) { JsonObject(requireNotNull(it) - "literal_index_version") }
+        for (number in 1..12) {
+            val sha = "%040x".format(number)
+            state.remove(scope, "blob:$sha")
+            state.remove(scope, GitHubLiteralCandidateIndex.key(sha))
+        }
+        val first = withContext(PhoneRepositoryWarmupBudget { true }) { session().repositoryMap("owner", "repo", arguments("index")) }
+        assertEquals(20, blobs)
+        assertEquals(JsonPrimitive(8), first["prepared_through"])
+        assertEquals(JsonPrimitive(false), first["preparation_finished"])
+        val second = withContext(PhoneRepositoryWarmupBudget { true }) { session().repositoryMap("owner", "repo", arguments("index")) }
+        assertEquals(24, blobs)
+        assertEquals(JsonPrimitive(12), second["prepared_through"])
+        assertEquals(JsonPrimitive(true), second["preparation_finished"])
+        for (number in 1..12) assertTrue(state.contains(scope, GitHubLiteralCandidateIndex.key("%040x".format(number))))
     }
 
     @Test fun repeatedBlobDeadlinesStopRefetchingAndIndependentPinnedReadsCanRecoverTheBundle() = runTest {
@@ -222,6 +337,89 @@ class PhoneRepositoryGraphSessionTest {
         assertEquals(JsonPrimitive("feature/same-source"), again["branch"])
         assertEquals(JsonPrimitive("PINNED_PACKET_REUSED"), again["cache_status"])
         assertEquals(1, blobs)
+    }
+
+    @Test fun taskContextReturnsALexicalPlanBeforeAnyColdSourceHydration() = runTest {
+        treeSize = 2
+        val args = JsonObject(arguments("task_context_bundle") - "hydrate" + ("query" to JsonPrimitive("src/File1.kt src/File2.kt")))
+        val reader = session()
+        val plan = reader.repositoryMap("owner", "repo", args)
+        assertEquals(0, blobs)
+        assertEquals(JsonPrimitive("LEXICAL_PLAN_READY"), plan["source_readiness"])
+        assertEquals(JsonPrimitive("CACHED_FIRST_BACKGROUND"), plan["source_hydration_mode"])
+        assertEquals(JsonPrimitive(500), plan["preparation_target_ms"])
+        assertEquals(JsonPrimitive(true), plan["hydration_resumable"])
+        val candidates = (plan.getValue("source_read_candidates") as JsonArray).map { it.jsonObject }
+        assertTrue(candidates.all { it["deferred_reason"] == JsonPrimitive("BACKGROUND_HYDRATION_REQUIRED") && it["read_required"] == JsonPrimitive(true) })
+        reader.execute(
+            "read_ranges",
+            "owner",
+            "repo",
+            buildJsonObject {
+                put("ref", "main")
+                put("commit_sha", head)
+                put("path", "src/File1.kt")
+                put("start_line", 1)
+                put("end_line", 2)
+            }
+        )
+        val hydrated = reader.repositoryMap("owner", "repo", args)
+        assertEquals(1, blobs)
+        assertEquals(JsonPrimitive("SOURCE_WINDOWS_PREPARED"), hydrated["source_readiness"])
+        assertTrue((hydrated.getValue("selected_paths") as JsonArray).contains(JsonPrimitive("src/File1.kt")))
+    }
+
+    @Test fun cachedFirstDeadlineReturnsPinnedPathsWhileOptionalSemanticPreparationIsDeferred() = runTest {
+        treeSize = 1
+        val reader = session()
+        reader.repositoryMap("owner", "repo", arguments("index"))
+        val fetched = blobs
+        var rankingStarted = false
+        val ranker = GitHubTaskContextRanking { _, _, _ ->
+            rankingStarted = true
+            kotlinx.coroutines.delay(10_000)
+            emptyMap()
+        }
+        val args = JsonObject(arguments("task_context_bundle") - "hydrate" + mapOf("query" to JsonPrimitive("src/File1.kt useful"), "variant" to JsonPrimitive("SEMANTIC")))
+        val plan = withContext(ranker) { reader.repositoryMap("owner", "repo", args) }
+        assertTrue(rankingStarted)
+        assertEquals(fetched, blobs)
+        assertEquals(JsonPrimitive("LEXICAL_PLAN_READY"), plan["source_readiness"])
+        assertEquals(JsonPrimitive("LEXICAL_PLAN_ONLY"), plan["source_completeness_scope"])
+        assertEquals(JsonPrimitive(head), plan["source_sha"])
+        assertEquals(JsonPrimitive(head), plan["commit_sha"])
+        assertTrue((plan.getValue("selected_ranges") as JsonArray).isEmpty())
+        assertTrue((plan.getValue("source_read_candidates") as JsonArray).isNotEmpty())
+    }
+
+    @Test fun taskContextHonorsTheNativeRemainingByteAllowanceWithoutRaisingTheFloor() = runTest {
+        treeSize = 1
+        sourceText = "fun useful() {\n" + (1..150).joinToString("\n") { "    check(\"source line $it\".isNotBlank())" } + "\n}"
+        val task = JsonObject(arguments("task_context_bundle") + mapOf("query" to JsonPrimitive("src/File1.kt useful"), "budget_bytes" to JsonPrimitive(24_000)))
+        val packet = withContext(dev.chungjungsoo.gptmobile.data.agent.ToolOutputAllowance(4096, 3072)) { session().repositoryMap("owner", "repo", task) }
+        assertTrue(packet.toString().encodeToByteArray().size <= 3072)
+        assertEquals(JsonPrimitive(head), packet["source_sha"])
+        assertEquals(JsonPrimitive(3072), packet["budget_bytes"])
+        assertTrue((packet["selected_ranges"] as JsonArray).isNotEmpty())
+        val fetched = blobs
+        val denied = runCatching {
+            withContext(dev.chungjungsoo.gptmobile.data.agent.ToolOutputAllowance(4096, 512)) { session("tiny").repositoryMap("owner", "repo", task) }
+        }.exceptionOrNull()
+        assertTrue(denied is GitHubReadValidation)
+        assertEquals("OUTPUT_LIMIT", (denied as GitHubReadValidation).code)
+        assertEquals(fetched, blobs)
+    }
+
+    @Test fun taskContextVerboseFlagRequestsTheSameBoundDiagnosticDetail() = runTest {
+        treeSize = 1
+        val task = JsonObject(arguments("task_context_bundle") - "hydrate" + mapOf("query" to JsonPrimitive("src/File1.kt useful"), "verbose" to JsonPrimitive(true)))
+        val packet = session().repositoryMap("owner", "repo", task)
+        assertEquals(JsonPrimitive("FULL"), packet["projection"])
+        assertEquals(JsonPrimitive(false), packet["metadata_omitted"])
+        assertTrue(packet.containsKey("source_read_progress"))
+        assertTrue(packet.containsKey("limitations"))
+        val detail = session("detail").repositoryMap("owner", "repo", JsonObject(task - "verbose" + ("response_detail" to JsonPrimitive("full"))))
+        assertEquals(JsonPrimitive("PINNED_PACKET_REUSED"), detail["cache_status"])
     }
 
     @Test fun packetReuseRequiresTheSameRepositoryRevisionQueryAndConfiguration() = runTest {

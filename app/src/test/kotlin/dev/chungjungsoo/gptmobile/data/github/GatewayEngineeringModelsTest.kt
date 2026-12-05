@@ -9,6 +9,44 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class GatewayEngineeringModelsTest {
+    @Test fun exactVerificationPreflightSurvivesSerializedAdmissionWithoutInventingAChange() {
+        val behavior = GatewayEngineeringAcceptance("verify", emptyList(), listOf("tests"), type = "BEHAVIOR_VERIFICATION")
+        val request = GatewayEngineeringRequest("owner/repo", "feature/job", "main", "Verify without committing", "local", chatId = 1, requestId = "original-command", sourceBranch = "feature/job", sourceSha = "a".repeat(40))
+        val selection = GatewayPullRequestAdoption(7, "a".repeat(40), "b".repeat(40))
+        val preflight = GatewayEngineeringPreflight("github.engineering-admission.v1", true, listOf(behavior), objectiveSha256 = GitHubRepositoryStateStore.digest(request.objective), sourceSha = request.sourceSha, adoptPr = selection)
+        val admitted = request.withPreflight(Json.decodeFromString(Json.encodeToString(preflight)))
+        val wire = Json.encodeToString(admitted)
+        val restored = Json.decodeFromString<GatewayEngineeringRequest>(wire)
+        assertEquals("original-command", restored.requestId)
+        assertEquals(request.sourceSha, restored.sourceSha)
+        assertEquals(selection, restored.adoptPr)
+        assertEquals(listOf(behavior), restored.acceptance)
+        assertTrue(wire.contains("\"adopt_pr\""))
+        assertFalse(Json.encodeToString(request).contains("\"adopt_pr\""))
+        requireGatewayCommitPermission(restored.objective, restored.taskScope, restored.acceptance)
+        assertTrue(runCatching { requireGatewayCommitPermission(request.objective, request.taskScope) }.isFailure)
+        for (changed in listOf(
+            request.copy(sourceSha = "c".repeat(40)),
+            request.copy(sourceBranch = "other"),
+            request.copy(branch = "main", sourceBranch = "main"),
+            request.copy(adoptPr = selection.copy(number = 8)),
+            request.copy(draftRepair = GitHubDraftRepair("owner/repo", 7, "a".repeat(40), "feature/job", "main"))
+        )) {
+            assertTrue(runCatching { changed.withPreflight(preflight.copy(sourceSha = changed.sourceSha)) }.isFailure)
+        }
+        assertTrue(runCatching { request.withPreflight(preflight.copy(adoptPr = null)) }.isFailure)
+        assertTrue(runCatching { request.withPreflight(preflight.copy(acceptance = listOf(GatewayEngineeringAcceptance("change", listOf("file"), listOf("tests"))))) }.isFailure)
+    }
+
+    @Test fun typedAcceptanceRoundTripsWithoutTurningVerificationIntoARequiredChange() {
+        val behavior = GatewayEngineeringAcceptance("verify", emptyList(), listOf("tests"), type = "BEHAVIOR_VERIFICATION")
+        val release = GatewayEngineeringAcceptance("release", emptyList(), listOf("tests"), listOf(GatewayRequirementEvidence("artifact", "package.zip")), "RELEASE_PUBLICATION", "POST_MERGE")
+        for (value in listOf(behavior, release)) assertEquals(value, Json.decodeFromString<GatewayEngineeringAcceptance>(Json.encodeToString(value)))
+        assertTrue(runCatching { GatewayEngineeringAcceptance("change", emptyList(), listOf("tests")) }.isFailure)
+        assertTrue(runCatching { behavior.copy(phase = "POST_MERGE") }.isFailure)
+        assertTrue(runCatching { release.copy(evidence = listOf(GatewayRequirementEvidence("behavior_test", "label"))) }.isFailure)
+    }
+
     @Test fun backupRetainsSettingsJobIdentityAndReconnectCursorWithoutApproval() {
         val request = GatewayEngineeringRequest("owner/repo", "feature/job", "main", "Fix tests", "local", 12, 5, 1, "stable-request")
         val job = GatewayEngineeringJob("eng_" + "a".repeat(32), request.repository, request.branch, 1, "MERGE_READY", 15, 1000.0, 5000.0, "Review commit", 7, 10, pr = 7, headSha = "b".repeat(40), mergeReady = true)

@@ -6,7 +6,8 @@ from unittest.mock import AsyncMock, patch
 import httpx
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
-from v14.private_inference import BASE, backend_json, install_private_inference, local_backend, text_request
+from v14.private_inference import BASE, backend_json, install_private_inference, local_backend, text_request, private_model_lease
+from v14.inference_scheduler import install_scheduler
 
 
 class PrivateInferenceTest(unittest.TestCase):
@@ -86,4 +87,31 @@ class PrivateInferenceTest(unittest.TestCase):
                 with self.assertRaises(httpx.HTTPStatusError):
                     await backend_json(client, "POST", "http://127.0.0.1/v1/chat/completions", self.message)
             self.assertEqual(calls, ["http://127.0.0.1/v1/chat/completions"])
+        asyncio.run(run())
+
+    def test_cancelled_private_waiter_releases_capacity_without_a_job_or_prompt_store(self):
+        async def run():
+            scheduler = install_scheduler(self.runtime)
+            first = scheduler.acquire('interactive')
+            async def waiting():
+                async with private_model_lease(self.runtime, self.message):
+                    self.fail('Cancelled private request entered inference')
+            task = asyncio.create_task(waiting())
+            try:
+                async def queued():
+                    while scheduler.snapshot()['queued'] == 0:
+                        await asyncio.sleep(.005)
+                await asyncio.wait_for(queued(), 1)
+                task.cancel()
+                with self.assertRaises(asyncio.CancelledError):
+                    await task
+                async def removed():
+                    while scheduler.snapshot()['queued']:
+                        await asyncio.sleep(.005)
+                await asyncio.wait_for(removed(), 1)
+                self.assertEqual(1, scheduler.snapshot()['active'])
+            finally:
+                scheduler.release(first)
+            self.assertEqual(0, scheduler.snapshot()['active'])
+            self.assertFalse(hasattr(self.runtime, 'engineering_service'))
         asyncio.run(run())

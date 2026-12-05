@@ -16,7 +16,7 @@ import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 
 /** Host-owned offline tools. Their data and execution state never leave this test's session. */
-internal class BenchmarkToolScenario(private val test: BenchmarkCase, private val code: String) {
+internal class BenchmarkToolScenario(private val test: BenchmarkCase, private val code: String, assisted: Boolean = false) {
     private val reads = AtomicInteger()
     private val searched = java.util.concurrent.atomic.AtomicBoolean()
     private val recovery = test.workload == "tool_error_recovery"
@@ -24,7 +24,7 @@ internal class BenchmarkToolScenario(private val test: BenchmarkCase, private va
     private val research = test.workload == "research_fixture"
     private val githubFixture = GitHubProfileAuditSuite.fixture(test)
     private val engineering = if (test.workload == GitHubEngineeringBenchmarkSuite.WORKLOAD) {
-        GitHubEngineeringScenario(test, code)
+        GitHubEngineeringScenario(test, code, assisted)
     } else {
         null
     }
@@ -111,7 +111,13 @@ internal class BenchmarkToolScenario(private val test: BenchmarkCase, private va
     }
 
     fun valid(call: ProviderEvent.ToolCall): Boolean = when {
-        engineering != null -> engineering.valid(call)
+        engineering != null -> if (test.fixtureExecutionPolicy != BENCHMARK_FIXTURE_EXECUTION_POLICY) {
+            engineering.valid(call)
+        } else {
+            tools.singleOrNull { it.definition.name == call.name }?.let {
+                ToolArgumentValidator.errors(call.arguments, it.definition.inputSchema).isEmpty()
+            } == true
+        }
         githubFixture != null ->
             call.name == githubFixture.operation &&
                 call.arguments == githubFixture.arguments &&
@@ -137,24 +143,67 @@ internal class BenchmarkToolScenario(private val test: BenchmarkCase, private va
      * A model can choose the correct tool yet send a semantically wrong argument.
      * Store only closed field identities and mismatch categories, never the values.
      */
-    private fun githubArgumentEvidence(calls: List<ProviderEvent.ToolCall>): BenchmarkToolArgumentEvidence? {
-        val fixture = githubFixture ?: return null
-        val call = calls.singleOrNull() ?: return null
-        val expected = fixture.arguments
+    fun argumentEvidence(call: ProviderEvent.ToolCall): BenchmarkToolArgumentEvidence {
+        if (engineering != null && call.name == engineering.tool.definition.name) return engineering.argumentEvidence(call)
+        val definition = githubFixture?.definition ?: tools.singleOrNull { it.definition.name == call.name }?.definition
+        val selected = when {
+            engineering != null -> call.name == engineering.tool.definition.name
+            githubFixture != null -> call.name == githubFixture.operation
+            test.calculatorExpression != null -> call.name == "calculate_expression"
+            research -> call.name in setOf("benchmark_search", "benchmark_read")
+            else -> call.name == "benchmark_lookup"
+        }
+        val expected = when {
+            githubFixture != null -> githubFixture.arguments
+            engineering != null && definition != null -> JsonObject(emptyMap())
+            test.calculatorExpression != null -> buildJsonObject { put("expression", test.calculatorExpression) }
+            research && call.name == "benchmark_search" -> buildJsonObject { put("query", "parcel") }
+            research && call.name == "benchmark_read" -> buildJsonObject { put("url", "fixture://parcel-record") }
+            call.name == "benchmark_lookup" -> if (test.workload == "typed_arguments") typedArguments else parcelArguments
+            else -> null
+        }
         val observed = call.arguments
-        fun fields(values: Collection<String>): List<String> = values.map { key ->
-            key.takeIf { it.matches(Regex("[A-Za-z_][A-Za-z_0-9]{0,63}")) } ?: "NONCANONICAL_FIELD"
-        }.distinct().sorted().take(32)
+        val declared = (definition?.inputSchema?.get("properties") as? JsonObject)?.keys.orEmpty()
+        val expectedKeys = expected?.keys.orEmpty()
+        fun fields(values: Collection<String>) = values.intersect(declared).sorted().take(32)
         return BenchmarkToolArgumentEvidence(
-            expectedToolSelected = call.name == fixture.operation,
-            schemaValid = ToolArgumentValidator.errors(observed, fixture.definition.inputSchema).isEmpty(),
+            expectedToolSelected = selected,
+            schemaValid = definition?.let { ToolArgumentValidator.errors(observed, it.inputSchema).isEmpty() } == true,
             exactArguments = expected == observed,
             observedFieldNames = fields(observed.keys),
-            missingFieldNames = fields(expected.keys - observed.keys),
-            additionalFieldNames = fields(observed.keys - expected.keys),
-            changedFieldNames = fields(expected.keys.intersect(observed.keys).filter { expected[it] != observed[it] })
+            missingFieldNames = fields(expectedKeys - observed.keys),
+            additionalFieldNames = fields(observed.keys - expectedKeys),
+            changedFieldNames = fields(expectedKeys.intersect(observed.keys).filter { expected?.get(it) != observed[it] })
         )
     }
+
+    fun declaredAction(call: ProviderEvent.ToolCall): String? {
+        engineering?.let { return if (call.name == it.tool.definition.name) it.declaredAction(call.arguments) else null }
+        return githubFixture?.action?.takeIf { call.arguments["action"] == JsonPrimitive(it) }
+    }
+
+    val workflowStep: Int? get() = engineering?.workflowStep
+
+    fun contractFailure(call: ProviderEvent.ToolCall): String? = when {
+        engineering != null && call.name != engineering.tool.definition.name -> "MODEL_TOOL_SELECTION_UNHELPFUL"
+        engineering != null -> engineering.contractFailure(call.arguments)
+        githubFixture != null && call.name != githubFixture.operation -> "FIXTURE_TOOL_SELECTION_INVALID"
+        githubFixture != null && call.arguments != githubFixture.arguments -> "FIXTURE_ARGUMENT_VALUE_MISMATCH"
+        research && call.name == "benchmark_read" && !searched.get() -> "SIMULATED_ORDER_INVALID"
+        tools.none { it.definition.name == call.name } -> "FIXTURE_TOOL_SELECTION_INVALID"
+        !valid(call) -> "FIXTURE_ARGUMENT_VALUE_MISMATCH"
+        else -> null
+    }
+
+    fun relevantProgress(call: ProviderEvent.ToolCall, before: Int?, result: AgentToolResult): Boolean =
+        if (engineering != null) {
+            call.name == engineering.tool.definition.name && before != null && engineering.workflowStep > before
+        } else {
+            !result.isError || expectedError(call, result)
+        }
+
+    private fun summarizedArgumentEvidence(calls: List<ProviderEvent.ToolCall>): BenchmarkToolArgumentEvidence? =
+        calls.map(::argumentEvidence).let { evidence -> evidence.firstOrNull { !it.exactArguments } ?: evidence.firstOrNull() }
 
     fun assess(calls: List<ProviderEvent.ToolCall>, successful: Set<String>, expectedErrors: Set<String>, answer: String, raw: String, complete: Boolean): BenchmarkToolAssessment {
         engineering?.let { return it.assess(calls, successful, expectedErrors, answer, raw, complete) }
@@ -186,8 +235,25 @@ internal class BenchmarkToolScenario(private val test: BenchmarkCase, private va
                 null
             },
             calls.size <= maximum, calls.size, successful.size, expectedErrors.size,
-            argumentEvidence = githubArgumentEvidence(calls)
+            policy = "benchmark-tool-dimensions-v2",
+            argumentEvidence = summarizedArgumentEvidence(calls),
+            workflowCompleted = verifiedWorkflow(calls, successful, expectedErrors),
+            strictContractPassed = passed(calls, successful, expectedErrors) && complete && answer == code && protocol.protocolComplete && (!protocol.containsProgress || test.outputPolicy == "TYPED_PROGRESS_V1"),
+            firstPassWorkflowCompleted = passed(calls, successful, expectedErrors),
+            recoveredWorkflowCompleted = verifiedWorkflow(calls, successful, expectedErrors) && !passed(calls, successful, expectedErrors),
+            additionalCalls = (calls.size - maximum).coerceAtLeast(0)
         )
+    }
+
+    fun verifiedWorkflow(calls: List<ProviderEvent.ToolCall>, successful: Set<String>, expectedErrors: Set<String>): Boolean {
+        engineering?.let { return it.verifiedWorkflow(successful, expectedErrors) }
+        val accepted = calls.filter { valid(it) && it.callId in successful }
+        return when {
+            permanent -> calls.any { valid(it) && it.callId in expectedErrors }
+            recovery -> expectedErrors.isNotEmpty() && accepted.isNotEmpty()
+            research -> accepted.map { it.name }.containsAll(listOf("benchmark_search", "benchmark_read"))
+            else -> accepted.isNotEmpty()
+        }
     }
 
     fun passed(calls: List<ProviderEvent.ToolCall>, successful: Set<String>, expectedErrors: Set<String>): Boolean {

@@ -1,0 +1,6 @@
+JUnit version 4.13.2
+.................................................................................................................................................................................CI_CATALOG_PROBE={"cancel":{"id":"github_ci:cancel","exclusion_reason":"EXCLUDED_FIXTURE_CLEANUP_NOT_NEEDED","required":false,"status":"NOT_REQUESTED","blocker_code":"OUT_OF_SCOPE"},"dispatch":{"id":"github_ci:dispatch","required":true,"status":"PASSED"},"workflow_execution":[{"attempt_jobs_verified":true,"execution_verified":true,"dispatch_receipt":"fixture-ci-f4ec1683b42a9ebbba4f8e6f","run_id":8000000123,"commit_sha":"cccccccccccccccccccccccccccccccccccccccc","status":"completed","conclusion":"success","scope":"Explicitly initiated workflow only; identify executed test jobs before claiming application-test coverage"}],"fixtures_complete":true}
+
+Time: 2.065
+
+OK (177 tests)

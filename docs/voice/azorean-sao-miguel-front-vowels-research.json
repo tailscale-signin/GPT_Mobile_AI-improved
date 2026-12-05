@@ -1,0 +1,83 @@
+{
+  "schemaVersion": 1,
+  "kind": "azorean-pronunciation-profile",
+  "id": "sao-miguel-front-vowels-research-v1",
+  "description": "Research profile that requires a model with trained front-rounded y support. The current tugão baseline must reject affected sentences. Not a validated accent.",
+  "baseLocale": "pt-PT",
+  "targetLocale": "pt-PT",
+  "targetSubdivision": "PT-20",
+  "targetIsland": "sao-miguel",
+  "status": "experimental",
+  "sources": [
+    {
+      "id": "leo-infinitive-discussion",
+      "url": "https://www.youtube.com/watch?v=6IqeBcjK_fk&t=233",
+      "description": "Creator-caption discussion of infinitive endings, including comer and passear. The guest corrects a blanket nasal-vowel explanation; no nasal-vowel replacement is inferred.",
+      "locator": "233.980–264.750 seconds; correction 239.740–247.116. Caption-derived, not independently measured phonetics."
+    },
+    {
+      "id": "henriques-vowels",
+      "url": "https://www.revistaconfluencia.org.br/rc/article/download/507/299/2137",
+      "description": "Henriques (2021), Os falares dos Açores e o Atlas Linguístico-Etnográfico das Ilhas. Documents front-rounded vowel examples and context variation.",
+      "locator": "Printed pages 525–526. The profile's exact contextual implementation is a hypothesis for testing."
+    }
+  ],
+  "rules": [
+    {
+      "id": "infinitive-final-r",
+      "enabled": true,
+      "operation": "delete",
+      "words": [
+        "comer",
+        "passear"
+      ],
+      "from": [
+        "ɾ",
+        "r",
+        "ʁ"
+      ],
+      "to": [],
+      "stress": "any",
+      "position": "word_final",
+      "evidenceIds": [
+        "leo-infinitive-discussion"
+      ],
+      "rationale": "Test omission of the final rhotic only in the two named infinitives. Preserve the backend's vowel, stress and all other phones. This does not assume all Azoreans omit every final R or claim that deletion alone reproduces the full ending."
+    },
+    {
+      "id": "primary-u-front-rounding",
+      "enabled": true,
+      "operation": "replace",
+      "words": [
+        "furnas",
+        "uva",
+        "figura",
+        "iogurte",
+        "gordura"
+      ],
+      "from": [
+        "u"
+      ],
+      "to": [
+        "y"
+      ],
+      "stress": "primary",
+      "position": "any",
+      "evidenceIds": [
+        "henriques-vowels"
+      ],
+      "rationale": "A research hypothesis for explicitly stressed U in cited example words. Unstressed assimilation and wider vowel shifts require separate evidence and implementation."
+    }
+  ],
+  "prosody": {
+    "lengthScale": 1.0,
+    "sentenceSilenceSeconds": 0.2,
+    "evidenceStatus": "neutral_pending_listening"
+  },
+  "limitations": [
+    "No native-listener acoustic qualification or identity-preservation measurement.",
+    "This is a word-scoped phoneme experiment, not an orthographic dialect converter.",
+    "Neutral timing is preserved; there is no claim of learned Sao Miguel intonation or cadence.",
+    "An offline Piper trial is not an Android voice package."
+  ]
+}

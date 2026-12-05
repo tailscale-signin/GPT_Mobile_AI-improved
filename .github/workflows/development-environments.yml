@@ -56,7 +56,8 @@ jobs:
       cancel-in-progress: false
     name: Offline development profile (${{ matrix.profile }})
     runs-on: ubuntu-latest
-    timeout-minutes: 110
+    # Allow the Android image export and the independent offline checkout checks to finish.
+    timeout-minutes: ${{ matrix.profile == 'android' && 180 || 110 }}
     strategy:
       fail-fast: false
       matrix:

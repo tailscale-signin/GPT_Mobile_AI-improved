@@ -1,11 +1,17 @@
 """Run isolated legacy suites, v14 integration/fault tests and browser checks."""
 import subprocess
 import os
+import re
 import sys
 from pathlib import Path
 
 STRESS_SUITE = 'test_gateway_diagnostic_stress.py'
+RECEIPT_QUALIFICATION_SUITE = 'test_github_intelligence_receipt_qualification.py'
 WINDOWS_ENGINEERING_SUITE = 'test_gateway_v14_engineering.py'
+WINDOWS_GRAPH_INDEX_SUITE = 'test_gateway_graph_index_jobs.py'
+WINDOWS_REPOSITORY_INDEX_SUITE = 'test_gateway_repository_index_sync.py'
+WINDOWS_SOURCE_AUTHORITY_SUITE = 'test_gateway_engineering_source_authority.py'
+WINDOWS_EXTERNAL_REFERENCE_SUITE = 'test_gateway_external_reference_cli.py'
 
 
 def suite_timeout(pattern, platform=None):
@@ -17,6 +23,18 @@ def suite_timeout(pattern, platform=None):
         # transactions. On Windows runners it can exceed the ordinary 120s gate.
         # Preserve the entire test and its faulthandler watchdog with a finite cap.
         return 480
+    if pattern in {WINDOWS_GRAPH_INDEX_SUITE, WINDOWS_REPOSITORY_INDEX_SUITE} and (sys.platform if platform is None else platform) == 'win32':
+        # The Windows 3.12 CI watchdog captured a synchronous SQLite commit,
+        # followed by two completed tests and the next test starting. Keep
+        # every durability and shutdown assertion, plus the hard deadline;
+        # allow the graph-index durability suites a bounded Windows allowance.
+        return 300
+    if pattern in {WINDOWS_SOURCE_AUTHORITY_SUITE, WINDOWS_EXTERNAL_REFERENCE_SUITE} and (sys.platform if platform is None else platform) == 'win32':
+        # These suites exercise multiple durable SQLite commits through real
+        # Gateway transitions. Hosted Windows Python 3.13 can spend most of
+        # the ordinary deadline in filesystem and TestClient worker waits;
+        # retain every assertion and a finite deadline for genuine stalls.
+        return 300
     return 120
 
 
@@ -44,9 +62,31 @@ def run_suite(root, pattern, timeout=120):
     summary = [line for line in result.stdout.splitlines()
                if line.startswith(('Ran ', 'OK', 'FAILED')) or 'Durable diagnostic stress:' in line]
     print(pattern + ': ' + '; '.join(summary), flush=True)
-    if result.returncode:
+    # unittest discovery exits successfully even when the pattern matches no
+    # tests. A required suite is not qualified by an empty execution.
+    executed = any(re.match(r'^Ran [1-9][0-9]* tests?\b', line) for line in summary)
+    # The hermetic receipt qualification suite must execute every case;
+    # unittest also returns zero for skips and expected failures. Preserve
+    # legitimate environment-dependent skips in the other Gateway suites.
+    receipt_complete = pattern != RECEIPT_QUALIFICATION_SUITE or (bool(summary) and summary[-1] == 'OK')
+    if result.returncode or not executed or not receipt_complete:
+        if not executed:
+            print(f'{pattern}: FAILED (no executed tests reported)', flush=True)
+        elif not receipt_complete:
+            print(f'{pattern}: FAILED (required receipt tests did not all pass)', flush=True)
         print(result.stdout, flush=True)
-    return result.returncode == 0
+    return result.returncode == 0 and executed and receipt_complete
+
+
+def suite_patterns(root):
+    suites = [p.name for p in sorted((root / 'tests').glob('test_gateway_*.py'))
+              if p.name != STRESS_SUITE]
+    # Keep explicitly required suites outside the legacy naming convention
+    # in the same isolated, fail-closed execution gate.
+    suites.extend(name for name in ('test_private_inference.py', RECEIPT_QUALIFICATION_SUITE)
+                  if name not in suites)
+    suites.append(STRESS_SUITE)
+    return suites
 
 
 def main():
@@ -57,11 +97,8 @@ def main():
     # Apply the existing per-file deadline to v14 too. Bundling its 294 cases
     # into one subprocess makes cumulative Windows I/O compete for one 120s
     # deadline even when every individual test continues making progress.
-    suites = [p.name for p in sorted((root / 'tests').glob('test_gateway_*.py'))
-              if p.name != STRESS_SUITE]
-    suites.extend(["test_private_inference.py", STRESS_SUITE])
-    for pattern in suites:
-        # Both endurance workloads retain finite, platform-appropriate watchdogs.
+    for pattern in suite_patterns(root):
+        # Disk-heavy durability and endurance workloads retain finite, platform-appropriate watchdogs.
         # Ordinary suites still fail if they run longer than 120 seconds.
         if not run_suite(root, pattern, timeout=suite_timeout(pattern)):
             failures.append(pattern)

@@ -1,5 +1,7 @@
 package dev.chungjungsoo.gptmobile.data.voice
 
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 
@@ -22,12 +24,18 @@ internal interface KokoroOutput {
     fun configureThreads(value: Int) = Unit
     fun configurePacing(pause: VoicePauseDuration, performance: VoicePerformanceMode) = Unit
     fun configurePronunciation(overrides: Map<String, String>, language: String = "en") = Unit
+    fun configureSpeechVolume(value: Float) = Unit
     fun configureCaptionOffset(milliseconds: Int) = Unit
+    fun configureCaptionAlignment(enabled: Boolean) = Unit
+    fun calibrateCaptionOffset(milliseconds: Int) = configureCaptionOffset(milliseconds)
     fun configureEngine(factory: VoicePhraseEngineFactory) = Unit
     fun benchmark(voice: KokoroVoice, completed: (String) -> Unit) = completed("This speech engine does not support calibration.")
     fun prewarm(voice: KokoroVoice, assetsOnly: Boolean = false) = Unit
     fun cancelPrewarm() = Unit
     fun releaseWarmModel() = Unit
+
+    /** Acknowledgement requires confirmed model and playback retirement from an open owner. */
+    fun releaseWarmModel(completed: () -> Unit) = releaseWarmModel()
     fun stop()
     fun stop(reason: String) = stop()
     fun bindReply(id: String) = Unit
@@ -38,7 +46,7 @@ internal interface KokoroOutput {
     fun awaitClosed(timeoutMs: Long): Boolean = true
 }
 
-internal typealias VoiceOfflineSpeech = (String, () -> Unit, (String) -> Unit) -> Unit
+internal typealias VoiceOfflineSpeech = (String, () -> Unit, (VoicePlaybackFailure) -> Unit) -> Unit
 
 /** Owns the microphone and playback backend for the visible voice session. */
 internal class VoicePluginAudio(
@@ -46,13 +54,16 @@ internal class VoicePluginAudio(
     private val local: VoiceRecognitionInput,
     private val kokoro: KokoroOutput?,
     private val captureOfflineSpeech: () -> VoiceOfflineSpeech,
-    private val releaseSystemRecognition: () -> Unit
+    private val releaseSystemRecognition: () -> Unit,
+    private val nowNanos: () -> Long = System::nanoTime
 ) : VoiceAudio {
     constructor(
         system: VoiceAudio,
         local: VoiceRecognitionInput,
         kokoro: KokoroOutput? = null,
-        offlineSpeech: VoiceOfflineSpeech = { _, _, error -> error("No offline Android voice is available.") },
+        offlineSpeech: VoiceOfflineSpeech = { _, _, error ->
+            error(VoicePlaybackFailure("No offline Android voice is available.", code = "OFFLINE_VOICE_UNAVAILABLE", sourceProvider = "system", stage = VoicePlaybackFailureStage.CATALOG))
+        },
         releaseSystemRecognition: () -> Unit
     ) : this(system, local, kokoro, captureOfflineSpeech = { offlineSpeech }, releaseSystemRecognition)
 
@@ -71,15 +82,19 @@ internal class VoicePluginAudio(
     private var interruptionEpoch = 0L
     private var playingTicket: Long? = null
     private var playbackLevel: () -> Float? = { null }
+    private val mutablePlaybackHasMeter = MutableStateFlow(false)
+
+    /** Route capability, not the latest sample: a quiet or refilling local meter stays metered. */
+    val playbackHasMeter: StateFlow<Boolean> get() = mutablePlaybackHasMeter
     var listeningStyle: VoiceListeningStyle
-        get() = (local as? MoonshineVoiceRecognizer)?.listeningStyle ?: VoiceListeningStyle.NATURAL
+        get() = (local as? LocalVoiceRecognitionInput)?.listeningStyle ?: VoiceListeningStyle.NATURAL
         set(value) {
-            (local as? MoonshineVoiceRecognizer)?.listeningStyle = value
+            (local as? LocalVoiceRecognitionInput)?.listeningStyle = value
         }
     var captureBatchMs: Int
-        get() = (local as? MoonshineVoiceRecognizer)?.captureBatchMs ?: 40
+        get() = (local as? LocalVoiceRecognitionInput)?.captureBatchMs ?: 40
         set(value) {
-            (local as? MoonshineVoiceRecognizer)?.captureBatchMs = value
+            (local as? LocalVoiceRecognitionInput)?.captureBatchMs = value
         }
 
     override fun configureInterruption(enabled: Boolean, interrupted: (() -> Unit)?) {
@@ -88,10 +103,11 @@ internal class VoicePluginAudio(
         if (!enabled) stopMonitoring(clearPlayback = false) else playingTicket?.let(::startMonitoring)
     }
 
-    private fun playbackBegan(ticket: Long, level: () -> Float? = { null }) {
+    private fun playbackBegan(ticket: Long, meter: StateFlow<Float?>? = null) {
         if (closed || playbackGeneration != ticket) return
         playingTicket = ticket
-        playbackLevel = level
+        playbackLevel = { meter?.value }
+        mutablePlaybackHasMeter.value = meter != null
         playbackStarted?.invoke()
         startMonitoring(ticket)
     }
@@ -112,7 +128,10 @@ internal class VoicePluginAudio(
     private fun stopMonitoring(clearPlayback: Boolean = true) {
         interruptionEpoch++
         monitoringTicket = null
-        if (clearPlayback) playingTicket = null
+        if (clearPlayback) {
+            playingTicket = null
+            mutablePlaybackHasMeter.value = false
+        }
         interruption?.stopInterruptionMonitoring()
     }
 
@@ -137,6 +156,16 @@ internal class VoicePluginAudio(
         kokoro?.configurePronunciation(cleaned, language)
     }
 
+    override fun configureSpeechVolume(value: Float) {
+        if (closed) return
+        val volume = VoiceSpeechVolume.normalize(value)
+        system.configureSpeechVolume(volume)
+        kokoro?.configureSpeechVolume(volume)
+    }
+
+    /** Recognition receives the written forms, not output phonetic substitutions. */
+    fun configureRecognitionVocabulary(words: List<String>) = local.configureVocabulary(words)
+
     override fun bindTimedSpokenRange(spoken: ((Int, String, IntRange, VoiceCaptionTiming) -> Unit)?) {
         kokoro?.bindTimedSpokenRange(spoken)
     }
@@ -156,6 +185,11 @@ internal class VoicePluginAudio(
         set(value) {
             if (closed || field == value) return
             stop()
+            if (field == VoiceRecognitionBackend.LOCAL_MOONSHINE && value == VoiceRecognitionBackend.ANDROID_SPEECH_SERVICE) {
+                // The Android route no longer needs the resident local model. Its owner
+                // queues native retirement; changing routes does not confirm completion.
+                (local as? LocalVoiceRecognitionInput)?.releaseWarmModel()
+            }
             releaseSystemRecognition()
             field = value
         }
@@ -183,7 +217,7 @@ internal class VoicePluginAudio(
         val origin = diagnosticProbe
         var finished = false
         fun current() = !closed && playbackGeneration == ticket
-        output.bindPlaybackStarted { if (current() && !useFallback) playbackBegan(ticket) { output.outputLevel?.value } }
+        output.bindPlaybackStarted { if (current() && !useFallback) playbackBegan(ticket, output.outputLevel) }
         system.bindPlaybackStarted { if (current() && useFallback) playbackBegan(ticket) }
         fun finishFallback() {
             if (!current() || fallbackStarted) return
@@ -194,8 +228,9 @@ internal class VoicePluginAudio(
                 if (current()) origin?.playbackFallback(original, "SUCCEEDED")
                 playbackFinished(ticket, complete)
             }, {
-                if (current()) origin?.playbackFallback(original, "FAILED")
-                playbackFinished(ticket) { error(VoicePlaybackFailure(it, original.cause, original.code, original.sourceProvider)) }
+                val chain = original.afterFallback(it)
+                if (current()) origin?.playbackFallback(chain, "FAILED")
+                playbackFinished(ticket) { error(chain) }
             })
         }
         val reply = output.openReplyWithFailure(voice, complete = {
@@ -228,32 +263,73 @@ internal class VoicePluginAudio(
         }
     }
 
-    override fun listen(listener: VoiceAudio.Listener) {
+    override fun listen(listener: VoiceAudio.Listener) = listenWithFeedback(listener, null)
+
+    override fun listenWithFeedback(listener: VoiceAudio.Listener, feedback: (() -> Boolean)?) {
         if (closed) return
         stopMonitoring()
         val ticket = ++playbackGeneration
         kokoro?.stop("microphone_started")
-        fun startRecognition() {
-            if (closed || playbackGeneration != ticket) return
+        awaitCaptureRelease(ticket) { released ->
+            if (!released) {
+                listener.failure(
+                    "The previous microphone session has not finished releasing. Your words are kept; wait before retrying or reopen Voice.",
+                    "VOICE_MICROPHONE_BUSY",
+                    cause = LocalVoiceCaptureException("Microphone release was not confirmed", "MICROPHONE_RELEASE_TIMEOUT", "capture_release")
+                )
+                return@awaitCaptureRelease
+            }
             when (recognitionBackend) {
                 VoiceRecognitionBackend.LOCAL_MOONSHINE -> {
                     system.stop()
                     releaseSystemRecognition()
-                    local.listen(listener)
+                    local.listenWithFeedback(listener, feedback)
                 }
                 VoiceRecognitionBackend.ANDROID_SPEECH_SERVICE -> {
-                    local.stop()
-                    system.listen(listener)
+                    system.listenWithFeedback(listener, feedback)
                 }
             }
         }
-        if (interruption == null) startRecognition() else interruption.afterInterruptionStopped(::startRecognition)
+    }
+
+    /** A route change must not reconfigure Android while either local recorder still owns capture. */
+    fun changeRoute(select: () -> Boolean, complete: (Boolean) -> Unit) {
+        if (closed) return
+        stop("audio_route_changed")
+        releaseSystemRecognition()
+        awaitCaptureRelease(playbackGeneration) { released -> complete(released && select()) }
+    }
+
+    private fun awaitCaptureRelease(ticket: Long, complete: (Boolean) -> Unit) {
+        val handoffStarted = nowNanos()
+        val completed = AtomicBoolean()
+        fun remainingWait() = (VoiceCaptureHandoff.TIMEOUT_MILLIS - TimeUnit.NANOSECONDS.toMillis((nowNanos() - handoffStarted).coerceAtLeast(0))).coerceIn(0, VoiceCaptureHandoff.TIMEOUT_MILLIS)
+        fun releaseCapture() {
+            if (closed || playbackGeneration != ticket) return
+            local.stopCapture(remainingWait()) { released ->
+                if (closed || playbackGeneration != ticket || !completed.compareAndSet(false, true)) return@stopCapture
+                complete(released)
+            }
+        }
+        if (interruption == null) {
+            releaseCapture()
+        } else {
+            val interruptionCompleted = AtomicBoolean()
+            interruption.stopInterruptionMonitoring(remainingWait()) { released ->
+                if (closed || playbackGeneration != ticket || !interruptionCompleted.compareAndSet(false, true)) return@stopInterruptionMonitoring
+                if (released) {
+                    releaseCapture()
+                } else if (completed.compareAndSet(false, true)) {
+                    complete(false)
+                }
+            }
+        }
     }
 
     override fun finishListening() {
         if (closed) return
         when (recognitionBackend) {
-            VoiceRecognitionBackend.LOCAL_MOONSHINE -> (local as? MoonshineVoiceRecognizer)?.finishListening()
+            VoiceRecognitionBackend.LOCAL_MOONSHINE -> local.finishListening()
             VoiceRecognitionBackend.ANDROID_SPEECH_SERVICE -> system.finishListening()
         }
     }
@@ -284,11 +360,11 @@ internal class VoicePluginAudio(
                 error(VoicePlaybackFailure("Local voice playback is unavailable. Check Kokoro in Voice settings; your response is kept in chat."))
                 return
             }
-            offlineSpeech(text, { playbackFinished(ticket, complete) }, { playbackFinished(ticket) { error(VoicePlaybackFailure(it)) } })
+            offlineSpeech(text, { playbackFinished(ticket, complete) }, { playbackFinished(ticket) { error(it) } })
             return
         }
         system.stop()
-        kokoro.bindPlaybackStarted { if (current()) playbackBegan(ticket) { kokoro.outputLevel?.value } }
+        kokoro.bindPlaybackStarted { if (current()) playbackBegan(ticket, kokoro.outputLevel) }
         kokoro.speakProjectedWithFailure(text, voice, complete = {
             if (!closed && ticket == playbackGeneration) {
                 stopMonitoring()
@@ -307,8 +383,9 @@ internal class VoicePluginAudio(
                         if (fallbackCurrent()) origin?.playbackFallback(failure, "SUCCEEDED")
                         playbackFinished(fallbackTicket, complete)
                     }, {
-                        if (fallbackCurrent()) origin?.playbackFallback(failure, "FAILED")
-                        playbackFinished(fallbackTicket) { error(VoicePlaybackFailure(it, failure.cause, failure.code, failure.sourceProvider)) }
+                        val chain = failure.afterFallback(it)
+                        if (fallbackCurrent()) origin?.playbackFallback(chain, "FAILED")
+                        playbackFinished(fallbackTicket) { error(chain) }
                     })
                 } else {
                     error(failure)

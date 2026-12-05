@@ -20,13 +20,15 @@ internal object GitHubStatusRequest {
         if (health(task)) add("github_ci")
     }
 
+    data class DeferredRead(val call: ProviderEvent.ToolCall, val notBefore: Long)
+
     /** Base reads happen first; remaining accepted calls can follow pinned pages or health obligations. */
-    fun nextCall(tools: List<AgentToolDefinition>, receipts: Map<String, JsonObject>, now: Long = System.currentTimeMillis(), epoch: Long? = null, task: String = "status", acceptedRepository: String? = null): ProviderEvent.ToolCall? {
+    fun nextCall(tools: List<AgentToolDefinition>, receipts: Map<String, JsonObject>, now: Long = System.currentTimeMillis(), epoch: Long? = null, task: String = "status", acceptedRepository: String? = null, remainingCalls: Int? = null, acceptedCriteria: List<String>? = null, protectLastPages: Boolean = true, observeCandidate: (ProviderEvent.ToolCall) -> Unit = {}, onDeferred: (DeferredRead) -> Unit = {}): ProviderEvent.ToolCall? {
         val selectedReceipts = GitHubStatusEvidence.selected(receipts, acceptedRepository)
         fun fresh(receipt: JsonObject) = GitHubStatusEvidence.fresh(receipt, now, epoch)
         fun connection(name: String) = name.substringAfter("__", "")
         fun sameOperation(left: String, right: String) = GitHubOperationTool.operationName(left) == GitHubOperationTool.operationName(right) && connection(left) == connection(right)
-        val contextTool = tools.firstOrNull { GitHubOperationTool.operationName(it.name) == "github_context" }
+        val contextTool = tools.firstOrNull { it.modelVisible && GitHubOperationTool.operationName(it.name) == "github_context" }
         val context = selectedReceipts.values.toList().asReversed().firstNotNullOfOrNull { receipt ->
             val name = (receipt["tool"] as? JsonPrimitive)?.content.orEmpty()
             if (contextTool == null || !sameOperation(name, contextTool.name) || (receipt["arguments"] as? JsonObject)?.get("action") != JsonPrimitive("status") || receipt["success"] != JsonPrimitive(true) || !fresh(receipt)) return@firstNotNullOfOrNull null
@@ -35,12 +37,20 @@ internal object GitHubStatusRequest {
         val head = (context?.get("commit_sha") as? JsonPrimitive)?.contentOrNull?.takeIf { it.matches(Regex("[a-fA-F0-9]{40}")) }
         val branch = (context?.get("branch") as? JsonPrimitive)?.contentOrNull?.takeIf(String::isNotBlank)
         fun call(operation: String, arguments: JsonObject, afterReceiptId: String? = null): ProviderEvent.ToolCall? {
-            val tool = tools.firstOrNull {
-                GitHubOperationTool.operationName(it.name) == operation &&
-                    (contextTool == null || connection(it.name) == connection(contextTool.name)) &&
-                    ToolArgumentValidator.errors(arguments, it.inputSchema).isEmpty()
-            } ?: return null
+            val family = tools.filter {
+                it.modelVisible &&
+                    GitHubOperationTool.operationName(it.name) == operation &&
+                    (contextTool == null || connection(it.name) == connection(contextTool.name))
+            }
+            val executable = family.firstOrNull { ToolArgumentValidator.errors(arguments, it.inputSchema).isEmpty() }
+            val tool = executable ?: family.singleOrNull() ?: return null
             val action = (arguments["action"] as? JsonPrimitive)?.content.orEmpty()
+            val reviewOnly = operation == "github_pr" && action == "context" && arguments["include_health"] == JsonPrimitive(true)
+            fun reviewed(receipt: JsonObject) = GitHubStatusEvidence.hasReviewDecision(
+                GitHubStatusEvidence.data(receipt),
+                (arguments["expected_head_sha"] as? JsonPrimitive)?.content.orEmpty(),
+                (arguments["expected_base_sha"] as? JsonPrimitive)?.content.orEmpty()
+            )
             val candidates = if (afterReceiptId == null) selectedReceipts.values else selectedReceipts.entries.dropWhile { it.key != afterReceiptId }.map { it.value }
             val attempts = candidates.filter {
                 sameOperation((it["tool"] as? JsonPrimitive)?.content.orEmpty(), tool.name) &&
@@ -55,6 +65,7 @@ internal object GitHubStatusRequest {
                         val actual = (it["arguments"] as? JsonObject)?.get(key)
                         when (key) {
                             "response_detail" -> true
+                            "include_checks" -> actual == value || reviewOnly && it["success"] == JsonPrimitive(true) && reviewed(it)
                             "per_page" -> action != "list" || !health(task) || actual == value || GitHubStatusEvidence.data(it)?.get("has_more") == JsonPrimitive(false)
                             "page" -> (actual ?: JsonPrimitive(1)) == value
                             "state" -> (actual ?: JsonPrimitive("open")) == value
@@ -62,11 +73,27 @@ internal object GitHubStatusRequest {
                         }
                     }
             }
+            var retryAt: Long? = null
             if (attempts.isNotEmpty()) {
-                val retryable = attempts.last()["error_code"] in setOf("NETWORK_ERROR", "HTTP_502", "HTTP_503", "HTTP_504", "TOOL_TIMEOUT").map(::JsonPrimitive)
+                val last = attempts.last()
+                val retryable = GitHubTransportRecovery.retryable(last) ||
+                    last["error_code"] in setOf("NETWORK_ERROR", "HTTP_502", "HTTP_503", "HTTP_504", "TOOL_TIMEOUT").map(::JsonPrimitive)
+                retryAt = GitHubTransportRecovery.retryAt(last)?.takeIf { it > now }
                 val successful = attempts.filter { it["success"] == JsonPrimitive(true) }
-                val truncatedSource = successful.isNotEmpty() && successful.all { (it["result"] as? JsonObject)?.get("observationTruncated") == JsonPrimitive(true) }
-                if (attempts.size >= 2) return null
+                fun truncated(receipt: JsonObject) = receipt["success"] == JsonPrimitive(true) &&
+                    (
+                        (receipt["result"] as? JsonObject)?.get("observationTruncated") == JsonPrimitive(true) ||
+                            GitHubStatusEvidence.data(receipt)?.get("observationTruncated") == JsonPrimitive(true)
+                        )
+                val truncatedSource = truncated(last)
+                // A previous successful page cannot consume the one recovery
+                // attempt for a subsequent truncated refresh at the same offset.
+                val refreshedPage = action == "checks" &&
+                    truncatedSource &&
+                    attempts.size == 2 &&
+                    attempts.first()["success"] == JsonPrimitive(true) &&
+                    !truncated(attempts.first())
+                if (attempts.size >= 2 && !refreshedPage) return null
                 val incompleteChecks = action == "checks" &&
                     head != null &&
                     arguments["page"] == JsonPrimitive(1) &&
@@ -77,14 +104,41 @@ internal object GitHubStatusRequest {
                 val workflowUnavailable = action == "status" &&
                     successful.lastOrNull()?.let(GitHubStatusEvidence::data)
                         ?.get("status_availability")?.let { it as? JsonObject }?.get("latest_workflow") == JsonPrimitive("Workflow read was unavailable")
-                val recoverableObservation = truncatedSource || incompleteChecks || workflowUnavailable
+                val incompleteReview = reviewOnly && last["success"] == JsonPrimitive(true) && !reviewed(last)
+                val recoverableObservation = truncatedSource || incompleteChecks || workflowUnavailable || incompleteReview
                 if (!recoverableObservation && (successful.isNotEmpty() || !retryable)) return null
             }
-            return ProviderEvent.ToolCall(
+            if (executable == null) {
+                // An action-projected schema can temporarily hide checks,
+                // commits or branch policy even though its connection is admitted.
+                val selector = ((tool.inputSchema["properties"] as? JsonObject)?.get("action") as? JsonObject)?.get("enum") as? JsonArray
+                if (selector?.size != 1 || !tool.description.startsWith("$operation action=")) return null
+                val directory = tools.singleOrNull { it.modelVisible && it.name == GitHubAuthorizedCatalog.TOOL } ?: return null
+                val full = GitHubOperationTool.definition(operation, tool.name)
+                val projected = dev.chungjungsoo.gptmobile.data.agent.GitHubActionSchema.project(full, action) ?: return null
+                if (ToolArgumentValidator.errors(arguments, projected.inputSchema).isNotEmpty()) return null
+                val acquire = buildJsonObject {
+                    put("names", JsonArray(listOf(JsonPrimitive(tool.name))))
+                    put("action", action)
+                    put("catalog_only", true)
+                }
+                if (ToolArgumentValidator.errors(acquire, directory.inputSchema).isNotEmpty() ||
+                    // A later page can need a contract displaced by an independent read.
+                    // Suppress duplicate discovery only since the page that issued this continuation.
+                    candidates.any { it["tool"] == JsonPrimitive(directory.name) && it["arguments"] == acquire && it["verification_eligible"] != JsonPrimitive(false) }
+                ) {
+                    return null
+                }
+                return ProviderEvent.ToolCall("status-discovery-$action-${receipts.size}", directory.name, acquire)
+            }
+            val next = ProviderEvent.ToolCall(
                 "status-$action-${receipts.size}" + if (attempts.isEmpty()) "" else "-recovery",
                 tool.name,
                 JsonObject(arguments + if ((tool.inputSchema["properties"] as? JsonObject)?.containsKey("response_detail") == true) mapOf("response_detail" to JsonPrimitive("compact")) else emptyMap())
             )
+            if (retryAt == null) return next
+            onDeferred(DeferredRead(next, retryAt))
+            return null
         }
         call("github_context", buildJsonObject { put("action", "status") })?.let { return it }
         if (head != null) {
@@ -126,6 +180,31 @@ internal object GitHubStatusRequest {
                 }
             )?.let { return it }
         }
+        val inventory = head?.let { GitHubStatusEvidence.checks(selectedReceipts, it, now, epoch) }
+        fun subsequentCheckPage(): ProviderEvent.ToolCall? {
+            val page = inventory?.nextPage ?: return null
+            return call(
+                "github_context",
+                buildJsonObject {
+                    put("action", "checks")
+                    put("commit_sha", head)
+                    put("page", page)
+                },
+                afterReceiptId = inventory.receiptIds.lastOrNull()
+            )
+        }
+        // Protect a finishable observation at the last affordable boundary. Independent reads
+        // can still progress if the inventory exceeds the remaining allowance or is in cooldown.
+        if (remainingCalls != null &&
+            remainingCalls > 0 &&
+            remainingCalls == inventory?.minimumRemainingPageReads &&
+            (acceptedCriteria == null || requirements(task)[2] in acceptedCriteria)
+        ) {
+            subsequentCheckPage()?.let { candidate ->
+                observeCandidate(candidate)
+                if (protectLastPages) return candidate
+            }
+        }
         call(
             "github_pr",
             buildJsonObject {
@@ -145,37 +224,29 @@ internal object GitHubStatusRequest {
                 }
             )?.let { return it }
         }
-        if (head != null) {
-            val inventory = GitHubStatusEvidence.checks(selectedReceipts, head, now, epoch)
-            inventory.nextPage?.let { page ->
-                call(
-                    "github_context",
-                    buildJsonObject {
-                        put("action", "checks")
-                        put("commit_sha", head)
-                        put("page", page)
-                    },
-                    afterReceiptId = inventory.receiptIds.firstOrNull()
-                )?.let { return it }
-            }
+        // Independent, bounded health observations must not wait for an arbitrarily
+        // long check inventory. The first check page still precedes these reads;
+        // incomplete check coverage remains explicitly incomplete until every page arrives.
+        if (health(task) && head != null && branch != null) {
+            call(
+                "github_context",
+                buildJsonObject {
+                    put("action", "branch")
+                    put("branch", branch)
+                }
+            )?.let { return it }
+            call(
+                "github_ci",
+                buildJsonObject {
+                    put("action", "runs")
+                    put("branch", branch)
+                    put("status", "failure")
+                    put("per_page", 5)
+                }
+            )?.let { return it }
         }
+        subsequentCheckPage()?.let { return it }
         if (!health(task) || head == null || branch == null) return null
-        call(
-            "github_context",
-            buildJsonObject {
-                put("action", "branch")
-                put("branch", branch)
-            }
-        )?.let { return it }
-        call(
-            "github_ci",
-            buildJsonObject {
-                put("action", "runs")
-                put("branch", branch)
-                put("status", "failure")
-                put("per_page", 5)
-            }
-        )?.let { return it }
         val pullPages = GitHubStatusEvidence.openPullPages(selectedReceipts, now, epoch)
         val pulls = pullPages.values
         // Use only observed PR identities and revision leases; never invent a PR or follow a tool-supplied write recipe.
@@ -194,7 +265,7 @@ internal object GitHubStatusRequest {
                         put("expected_base_sha", pullBase)
                         put("include_health", true)
                         put("include_files", false)
-                        put("include_checks", true)
+                        put("include_checks", false)
                     }
                 )?.let { return it }
             }
@@ -217,12 +288,32 @@ internal object GitHubStatusRequest {
     }
 
     /** Retain the next authorized read without consuming a call or extending its ceiling. */
-    fun checkpoint(tools: List<AgentToolDefinition>, receipts: Map<String, JsonObject>, now: Long, epoch: Long, task: String, acceptedRepository: String?, report: JsonObject, budget: JsonObject): JsonObject {
-        val next = nextCall(tools, receipts, now, epoch, task, acceptedRepository)
+    fun checkpoint(tools: List<AgentToolDefinition>, receipts: Map<String, JsonObject>, now: Long, epoch: Long, task: String, acceptedRepository: String?, report: JsonObject, budget: JsonObject, protectLastPages: Boolean = true, compareProofPlan: Boolean = true): JsonObject {
+        var proofCandidate: ProviderEvent.ToolCall? = null
+        var deferred: DeferredRead? = null
         val remaining = (budget["remaining_calls"] as? JsonPrimitive)?.intOrNull
+        val criteria = (report["requirements"] as? JsonArray)?.filterIsInstance<JsonObject>()?.mapNotNull { (it["requirement"] as? JsonPrimitive)?.contentOrNull }
+        val ready = nextCall(tools, receipts, now, epoch, task, acceptedRepository, remaining, criteria, protectLastPages, { proofCandidate = it }) { candidate ->
+            if (candidate.notBefore < (deferred?.notBefore ?: Long.MAX_VALUE)) deferred = candidate
+        }
+        val waiting = deferred.takeIf { ready == null }
+        val next = ready ?: waiting?.call
         val complete = report["completion_verified"] == JsonPrimitive(true)
-        val policy = (report["status_coverage"] as? JsonArray).orEmpty().filterIsInstance<JsonObject>()
-            .firstOrNull { it["item"] == JsonPrimitive("Required-check policy") && it["observed"] != JsonPrimitive(true) }
+        val coverage = (report["status_coverage"] as? JsonArray).orEmpty().filterIsInstance<JsonObject>()
+        val knownObservations = setOf(
+            "Selected branch and current commit",
+            "Recent commits",
+            "Open pull requests (draft/ready)",
+            "Checks and statuses for the current commit",
+            "Latest workflow",
+            "Required-check policy",
+            "Recent failures",
+            "Outstanding review decisions"
+        )
+        val missingObservations = coverage.filter { it["observed"] != JsonPrimitive(true) }
+            .mapNotNull { (it["item"] as? JsonPrimitive)?.contentOrNull?.takeIf(knownObservations::contains) }
+            .distinct()
+        val policy = coverage.firstOrNull { it["item"] == JsonPrimitive("Required-check policy") && it["observed"] != JsonPrimitive(true) }
         val policyAccessRequired = policy != null &&
             listOf("branch_protection_observation", "branch_rules_observation").any {
                 policy[it] in setOf(JsonPrimitive("ACCESS_DENIED"), JsonPrimitive("NOT_FOUND_OR_INACCESSIBLE"))
@@ -230,14 +321,36 @@ internal object GitHubStatusRequest {
         val code = when {
             complete -> "STATUS_OBSERVATIONS_COMPLETE"
             next != null && remaining == 0 -> "TOOL_BUDGET_EXHAUSTED"
+            waiting != null -> "GITHUB_TRANSPORT_WAIT"
             next != null -> "STATUS_READ_PENDING"
             else -> "STATUS_OBSERVATION_UNAVAILABLE"
         }
         return buildJsonObject {
             put("schema", "github.status-checkpoint.v1")
+            proofCandidate?.takeIf { compareProofPlan }?.let { candidate ->
+                fun fingerprint(call: ProviderEvent.ToolCall) = GitHubEvidenceBook.digest(call.name + "\u0000" + call.arguments.toString())
+                put(
+                    "proof_scheduling",
+                    buildJsonObject {
+                        put("mode", if (protectLastPages) "READ_ONLY_COHORT" else "SHADOW")
+                        put("candidate_read_hash", fingerprint(candidate))
+                        next?.let { put("selected_read_hash", fingerprint(it)) }
+                        put("selected_candidate", next?.let { it.name == candidate.name && it.arguments == candidate.arguments } == true)
+                        put("dispatch_observed", false)
+                    }
+                )
+            }
             put("stage_budget", budget)
+            val checkCost = ((report["check_inventory"] as? JsonObject)?.get("minimum_remaining_page_reads") as? JsonPrimitive)?.intOrNull
+            if (!complete && checkCost != null && checkCost > 0) {
+                put("minimum_check_page_reads", checkCost)
+                remaining?.let { put("check_page_allowance_shortfall", (checkCost - it).coerceAtLeast(0)) }
+            }
             put("read_only", true)
             put("plan_complete", complete)
+            if (!complete && missingObservations.isNotEmpty()) {
+                put("missing_observations", JsonArray(missingObservations.map(::JsonPrimitive)))
+            }
             put("remaining_requirement_ids", JsonArray((report["remaining_requirements"] as? JsonArray).orEmpty().filterIsInstance<JsonObject>().mapNotNull { it["id"] }))
             policy?.let { observation ->
                 put("policy_observation", JsonObject(observation.filterKeys { it in setOf("item", "observed", "reason", "receipt_ids", "branch_protection_observation", "branch_rules_observation", "branch_protection_http_status", "branch_rules_http_status") }))
@@ -249,6 +362,7 @@ internal object GitHubStatusRequest {
                         put("tool", call.name)
                         put("arguments", call.arguments)
                         put("requires_new_allowance", remaining == 0)
+                        waiting?.let { put("retry_not_before_ms", it.notBefore) }
                     }
                 )
             }
@@ -262,6 +376,7 @@ internal object GitHubStatusRequest {
                         when {
                             complete -> "NONE"
                             code == "TOOL_BUDGET_EXHAUSTED" -> "REVIEW_REMAINING_SCOPE_AND_BUDGET"
+                            waiting != null -> "RESUME_AFTER_TRANSPORT_COOLDOWN"
                             next != null -> "RESUME_UNVERIFIED_REQUIREMENTS"
                             policyAccessRequired -> "REFRESH_REPOSITORY_ACCESS"
                             else -> "RESOLVE_CAPABILITY_PREREQUISITE"
@@ -270,16 +385,25 @@ internal object GitHubStatusRequest {
                     if (next == null && policyAccessRequired) put("automatic_retry_allowed", false)
                     put(
                         "detail",
-                        when (code) {
-                            "TOOL_BUDGET_EXHAUSTED" -> "The accepted tool allowance is exhausted. The next read and unmet criteria are retained; further reads require a new allowance."
-                            "STATUS_READ_PENDING" -> "An authorized read remains in the status plan. Completed observations and their exact revisions are retained."
-                            "STATUS_OBSERVATION_UNAVAILABLE" -> (policy?.get("reason") as? JsonPrimitive)?.contentOrNull?.takeIf { it.isNotBlank() }
-                                ?: if (policyAccessRequired) {
-                                    "The selected connection could not observe the complete required-check policy. Retain the observed policy source and restore access to the unavailable endpoint before refreshing this branch at its current head. Missing or inaccessible protection does not prove the absence of requirements; repeating the unchanged read does not close this gap."
-                                } else {
-                                    "No further authorized status read is available. Unobserved policy, checks or review decisions remain unknown; inspect the retained gaps and read failures."
-                                }
-                            else -> "All accepted status observations are complete within their recorded scope."
+                        (
+                            when (code) {
+                                "TOOL_BUDGET_EXHAUSTED" -> "The accepted tool allowance is exhausted. The next read and unmet criteria are retained; further reads require a new allowance."
+                                "GITHUB_TRANSPORT_WAIT" -> "A read is waiting for its recorded transport retry time. Its exact arguments and the unfinished criteria are saved."
+                                "STATUS_READ_PENDING" -> "An authorized read remains in the status plan. Completed observations and their exact revisions are retained."
+                                "STATUS_OBSERVATION_UNAVAILABLE" -> (policy?.get("reason") as? JsonPrimitive)?.contentOrNull?.takeIf { it.isNotBlank() }
+                                    ?: if (policyAccessRequired) {
+                                        "The selected connection could not observe the complete required-check policy. Retain the observed policy source and restore access to the unavailable endpoint before refreshing this branch at its current head. Missing or inaccessible protection does not prove the absence of requirements; repeating the unchanged read does not close this gap."
+                                    } else if (missingObservations == listOf("Checks and statuses for the current commit")) {
+                                        "The current commit still needs complete check-run and commit-status evidence. Refresh the checks for the same revision using a connection that can read both."
+                                    } else {
+                                        "No further authorized status read is available. Unobserved policy, checks or review decisions remain unknown; inspect the retained gaps and read failures."
+                                    }
+                                else -> "All accepted status observations are complete within their recorded scope."
+                            }
+                            ) + if (!complete && missingObservations.isNotEmpty()) {
+                            " Missing observations: " + missingObservations.joinToString("; ") + "."
+                        } else {
+                            ""
                         }
                     )
                     remaining?.let { put("remaining_tool_calls", it) }
@@ -295,7 +419,10 @@ internal object GitHubStatusRequest {
             // Receipt-based status verification has no model/tool read reserve.
             // Preserve the accepted ceiling and observed counter verbatim.
             put("verification_reserve", 0)
-            put("acquisition_allowed", (observed["remaining_calls"] as? JsonPrimitive)?.intOrNull?.let { it > 0 } != false)
+            val remaining = (observed["remaining_calls"] as? JsonPrimitive)?.intOrNull
+            val cleanup = (observed["cleanup_reserve"] as? JsonPrimitive)?.intOrNull ?: 0
+            val canRead = remaining?.let { it > cleanup } ?: (observed["acquisition_allowed"] != JsonPrimitive(false))
+            put("acquisition_allowed", canRead && observed["stop_reason"] != JsonPrimitive("ACCEPTED_TASK_DEADLINE_REACHED"))
             put("allocation_policy", "READ_ONLY_STATUS_WITH_LOCAL_VERIFICATION")
         }
     )

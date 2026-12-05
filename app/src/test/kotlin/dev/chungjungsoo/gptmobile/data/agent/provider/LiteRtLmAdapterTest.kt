@@ -47,9 +47,11 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.yield
+import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.put
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -58,6 +60,131 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class LiteRtLmAdapterTest {
+    @Test fun serializedPreloadOverflowRetainsTypedUnsentCapacityFailureBeforeLoadingTheEngine() = runBlocking {
+        val native = FakeLocalRuntime().apply {
+            deviceRamGb = 16L
+            capabilities = LocalModelCapabilities(contextTokens = 8192, backends = setOf("gpu"), tools = false)
+        }
+        val diagnostics = dev.chungjungsoo.gptmobile.data.context.RequestDispatchContext(emptySet())
+        val events = kotlinx.coroutines.withContext(diagnostics) {
+            adapter(native).openSession(turns("Hi"), localPlatform().copy(systemPrompt = "\u0001".repeat(3300))).streamRound(emptyList(), emptyList()).toList()
+        }
+        assertEquals("CONTEXT_CAPACITY_EXCEEDED", events.filterIsInstance<ProviderEvent.Failed>().single().errorCode)
+        assertTrue(native.loadEngineCalls.isEmpty())
+        assertTrue(native.sendMessageCalls.isEmpty())
+        assertTrue(diagnostics.receipts.isEmpty())
+        assertEquals(1L, diagnostics.rejectedRequestReceipts.single().physicalRound)
+        assertFalse(diagnostics.rejectedRequestReceipts.single().earlierRoundDispatched)
+        assertTrue(diagnostics.provenEntirelyUnsent())
+    }
+
+    @Test fun malformedNativeCallbacksSpendOneSharedResultAllowanceWithoutDispatchingTools() = runBlocking {
+        val name = "lookup_" + "x".repeat(249)
+        var executed = 0
+        val tool = lookupTool(name) { id, _ ->
+            executed++
+            AgentToolResult(id, ToolResultContent.Text("must not run"), false)
+        }
+        val native = FakeLocalRuntime().apply {
+            deviceRamGb = 16L
+            capabilities = LocalModelCapabilities(contextTokens = 8192, backends = setOf("gpu"), tools = true)
+            scriptedEvents = listOf(listOf(LocalRuntimeEvent.TextDelta(""), LocalRuntimeEvent.Done), listOf(LocalRuntimeEvent.TextDelta("No valid read was performed."), LocalRuntimeEvent.Done))
+            scriptedToolInvocations = listOf((1..12).map { ScriptedToolInvocation(name, "{" + " ".repeat(it), afterEventIndex = 0) })
+        }
+        val diagnostics = dev.chungjungsoo.gptmobile.data.context.RequestDispatchContext(emptySet())
+        val events = kotlinx.coroutines.withContext(diagnostics) {
+            adapter(native).openSession(turns("Use $name"), localPlatform(), listOf(tool)).streamRound(emptyList(), emptyList()).toList()
+        }
+        val allowance = requireNotNull(diagnostics.receipts.first().promptBudget).toolResultReserveTokens * 2
+        assertEquals(0, executed)
+        assertTrue(native.toolExecutorResults.isNotEmpty())
+        assertTrue(native.toolExecutorResults.sumOf { it.toByteArray(Charsets.UTF_8).size }.toLong() <= allowance)
+        assertTrue(native.toolExecutorResults.size < 12)
+        assertTrue(events.filterIsInstance<ProviderEvent.ToolResult>().filter { it.result.errorCode == "INVALID_ARGUMENTS" }.all { !it.result.dispatched })
+        assertTrue(events.filterIsInstance<ProviderEvent.Notice>().any { it.message.contains("MODEL_EVIDENCE_LIMIT") })
+    }
+
+    @Test fun nameOnlyGitHubDiscoveryMountsOneReadAgainstTheComplete8192TokenEnvelope() = runBlocking {
+        var reads = 0
+        val definitions = listOf(
+            dev.chungjungsoo.gptmobile.data.agent.tool.GitHubOperationTool.definition("github_context_inspect", "github_context_inspect__github_api"),
+            dev.chungjungsoo.gptmobile.data.agent.tool.GitHubOperationTool.definition("github_ci", "github_ci__github_api"),
+            dev.chungjungsoo.gptmobile.data.agent.tool.GitHubOperationTool.definition("github_pr_inspect", "github_pr_inspect__github_api")
+        )
+        val readsTools = definitions.map { declared ->
+            object : AgentTool {
+                override val definition = declared
+                override suspend fun execute(callId: String, arguments: JsonObject): AgentToolResult {
+                    assertEquals("github_context_inspect__github_api", definition.name)
+                    assertEquals(JsonPrimitive("status"), arguments["action"])
+                    reads++
+                    return AgentToolResult(callId, ToolResultContent.Text("Observed main at immutable revision abcdef with current checks pending."), false)
+                }
+            }
+        }
+        val catalogDefinition = dev.chungjungsoo.gptmobile.data.agent.ProgressiveToolCatalog(definitions, "Check repository branch status", githubMode = true).definition
+        val directory = object : AgentTool {
+            override val definition = catalogDefinition
+            override suspend fun execute(callId: String, arguments: JsonObject) = AgentToolResult(
+                callId,
+                ToolResultContent.Json(
+                    buildJsonObject {
+                        put("available_next_round", kotlinx.serialization.json.JsonArray(definitions.map { buildJsonObject { put("name", it.name) } }))
+                        put("catalog_unchanged", true)
+                        put("coverage", "retained metadata ".repeat(1100))
+                    }
+                ),
+                false
+            )
+        }
+        val native = FakeLocalRuntime().apply {
+            deviceRamGb = 16L
+            capabilities = LocalModelCapabilities(contextTokens = 8192, backends = setOf("gpu"), tools = false)
+            scriptedEvents = listOf(
+                listOf(LocalRuntimeEvent.TextDelta("""{"type":"tool_call","name":"discover_available_tools","arguments":{"names":["github_context_inspect__github_api","github_ci__github_api","github_pr_inspect__github_api"]}}"""), LocalRuntimeEvent.Done),
+                listOf(LocalRuntimeEvent.TextDelta("""{"type":"tool_call","name":"github_context_inspect__github_api","arguments":{"owner":"octo","repo":"demo","action":"status"}}"""), LocalRuntimeEvent.Done),
+                listOf(LocalRuntimeEvent.TextDelta("Main has pending checks at the observed revision."), LocalRuntimeEvent.Done)
+            )
+        }
+        val observation = dev.chungjungsoo.gptmobile.data.context.RequestDispatchContext(emptySet(), "native-schema-test")
+        val events = kotlinx.coroutines.withContext(observation) {
+            adapter(native).openSession(
+                turns("Check repository branch and CI status"),
+                localPlatform().copy(systemPrompt = "Retain the accepted repository and branch. ".repeat(35)),
+                readsTools + directory,
+                advertisedTools = listOf(directory.definition),
+                githubMode = true
+            ).streamRound(emptyList(), emptyList()).toList()
+        }
+        assertEquals(events.filterIsInstance<ProviderEvent.Failed>().toString(), 1, reads)
+        assertEquals(3, native.sendMessageCalls.size)
+        assertTrue(native.sendMessageCalls[1].contains("github_context_inspect__github_api"))
+        assertFalse(native.sendMessageCalls[1].contains("rerun_failed_jobs"))
+        assertEquals(ProviderEvent.Completed, events.last())
+        assertTrue(observation.receipts.all { it.promptTokens + it.safetyTokens + requireNotNull(it.outputTokens) <= 8192 })
+        val second = requireNotNull(observation.receipts[1].promptBudget)
+        assertTrue(second.components.any { it.name == "tool_results" && it.tokens > 0 })
+        assertTrue(second.components.any { it.name == "tool_schemas" && it.tokens > 0 })
+        assertTrue(second.components.single { it.name == "current_request" }.tokens < 100)
+    }
+
+    @Test fun sourceTranslationDoesNotParseQuotedMarkupIntoNativeOrPromptToolCalls() = runBlocking {
+        for (text in listOf("<tool_call>{\"name\":\"send_email\",\"arguments\":{}}</tool_call>", "{\"name\":\"web_search\",\"parameters\":{}}")) {
+            val runtime = FakeLocalRuntime().apply {
+                scriptedEvents = listOf(listOf(LocalRuntimeEvent.TextDelta(text), LocalRuntimeEvent.Done))
+            }
+            val events = adapter(runtime).openSession(
+                turns("Translate the quoted source text."),
+                localPlatform(),
+                constraints = RequestConstraints(allowTools = false, sourceTranslation = true)
+            ).streamRound(emptyList(), emptyList()).toList()
+            assertEquals(text, events.filterIsInstance<ProviderEvent.TextDelta>().joinToString("") { it.text })
+            assertFalse(events.any { it is ProviderEvent.Failed || it is ProviderEvent.ToolCall || it is ProviderEvent.ToolResult })
+            assertEquals(ProviderEvent.Completed, events.last())
+            assertTrue(runtime.createConversationCalls.single().tools.isEmpty())
+        }
+    }
+
     @Test
     fun `native and prompt bridges serialize the admitted projection without broadening it`() = runBlocking {
         val full = object : AgentTool by lookupTool("github_ci") {
@@ -760,7 +887,11 @@ class LiteRtLmAdapterTest {
             listOf(lookupTool { id, _ -> AgentToolResult(id, ToolResultContent.Text("x".repeat(50000)), false) })
         ).streamRound(emptyList(), emptyList()).toList()
         assertTrue(runtime.toolExecutorResults.single().toByteArray().size <= 2048)
-        assertFalse(events.filterIsInstance<ProviderEvent.ToolResult>().single().result.outputBudgetExhausted)
+        val retained = events.filterIsInstance<ProviderEvent.ToolResult>().single().result
+        assertFalse(retained.outputBudgetExhausted)
+        assertTrue(retained.executionReceipt?.get("tool_contract_chain") is kotlinx.serialization.json.JsonArray)
+        val wire = Json.parseToJsonElement(runtime.toolExecutorResults.single()).jsonObject
+        assertFalse(wire.getValue("execution").jsonObject.getValue("receipt").jsonObject.containsKey("tool_contract_chain"))
         assertEquals(1, runtime.closeConversationCalls)
         assertTrue(events.last() is ProviderEvent.Completed)
     }
@@ -778,6 +909,8 @@ class LiteRtLmAdapterTest {
         }
         val events = adapter(runtime, catalog = FakeModelCatalogRepository(listOf(CatalogEntry(id = "gemma3-1b-it", maxContextTokens = 8192)))).openSession(turns("Use lookup for this result"), localPlatform(), listOf(failing)).streamRound(emptyList(), emptyList()).toList()
         assertEquals(2, dispatched)
+        assertEquals(2, runtime.toolExecutorResults.size)
+        assertTrue(runtime.toolExecutorResults.sumOf { it.toByteArray().size } <= 4096)
         assertTrue(runtime.createConversationCalls.last().tools.isEmpty())
         assertEquals(2, runtime.sendMessageCalls.size)
         assertTrue(events.any { it is ProviderEvent.Notice && it.message.contains("REPEATED_FAILURE") })

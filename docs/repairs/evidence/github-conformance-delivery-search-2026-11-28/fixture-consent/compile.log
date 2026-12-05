@@ -1,0 +1,3 @@
+fixture-consent-validation/final-integrated/sources/GitHubNativeApprovalRecovery.kt:235:138: warning: unnecessary safe call on a non-null receiver of type 'JsonObject'.
+            GitHubApprovalBinding.markDecision(store, taskId, scope, task.workingBranch, automatic = true, approvalSource = (fixtureGrant?.get("approval_source") as? JsonPrimitive)?.contentOrNull)
+                                                                                                                                         ^^

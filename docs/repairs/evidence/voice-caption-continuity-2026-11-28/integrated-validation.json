@@ -1,0 +1,118 @@
+{
+  "schema_version": 1,
+  "repository": "tailscale-signin/GPT_Mobile_AI-improved",
+  "integrated_head": "ca4a65e53bd7c92fdfd8f0845b79b0abedebdcb5",
+  "preserved_concurrent_head": "53a9bc65691f5ac69fd0e3f1bc8fb5dc4b93770a",
+  "observed_at_utc": "2026-11-28T20:30:29.278983+00:00",
+  "scopes": {
+    "caption_core": {
+      "manifest": "/workspace/scratch/07001a4706e2/validation/async-wrapper/current/manifest.json",
+      "manifest_sha256": "4dba012c1c988ac23aed016400c281b25232b0a205df235bad13d95a33dce6b2",
+      "checked_sources": 66,
+      "matching": true,
+      "differences": [],
+      "verification": "carried_forward_exact_source",
+      "junit_passed": 183,
+      "junit_log": "/workspace/scratch/07001a4706e2/validation/async-wrapper/current/junit.log",
+      "junit_log_sha256": "a2038c59a9d5c8dcb525f3d539da6e13930d0ba9194917ab76d5308eab47146c",
+      "test_jar_sha256": "95cb92309c5238b9460f8692828e23f8f1f3446276f2718f6a242801afcbea4f"
+    },
+    "benchmark_protocol_nine": {
+      "manifest": "/workspace/scratch/07001a4706e2/validation/benchmark-adapter/protocol-nine/manifest.json",
+      "manifest_sha256": "14bbf270a200e4b0de9fa30e0fdb9993cbe8989e44db80300ebe3ff0bc2f261b",
+      "checked_sources": 36,
+      "matching": true,
+      "differences": [],
+      "verification": "carried_forward_exact_source",
+      "junit_passed": 46,
+      "junit_log": "/workspace/scratch/07001a4706e2/validation/benchmark-adapter/protocol-nine/junit.log",
+      "junit_log_sha256": "3448f7cb1aec58ce2817b68a6463d1a37d5369297a4468c8f7c8b034b7daf4a4",
+      "test_jar_sha256": "f5afcd616a5199a54c961e3dd1bcf2ca74c5b8deae111fb7671063553efbd5dd"
+    },
+    "factory": {
+      "manifest": "/workspace/scratch/07001a4706e2/validation/pocket-factory/integrated-protocol9/manifest.json",
+      "manifest_sha256": "27184731a5628bda8face6d172b8b3a2930fcb864892ad28231695877a6653b8",
+      "checked_sources": 22,
+      "matching": true,
+      "differences": [],
+      "verification": "rerun_on_integrated_source_and_protocol9_dependencies",
+      "junit_passed": 7,
+      "junit_log": "/workspace/scratch/07001a4706e2/validation/pocket-factory/integrated-protocol9/junit.log",
+      "junit_log_sha256": "454983c1dbf2ff40efc44f3b42512cd1bf80bfde8775964d6c3192d4ad302218",
+      "test_jar_sha256": "8889b68015d49b1c91ed7ffeb03049ac3844f9aed0dbdb01f1f370a48996c836",
+      "linked_dependencies": [
+        {
+          "path": "/workspace/scratch/07001a4706e2/validation/async-wrapper/current/tests.jar",
+          "sha256": "95cb92309c5238b9460f8692828e23f8f1f3446276f2718f6a242801afcbea4f",
+          "matches": true
+        },
+        {
+          "path": "/workspace/scratch/07001a4706e2/validation/benchmark-adapter/protocol-nine/production.jar",
+          "sha256": "8be3f9d56b86bcb79b393b1b7bc1378d3449c15da790756f036b413f3df4822a",
+          "matches": true
+        }
+      ]
+    },
+    "output_worker": {
+      "manifest": "/workspace/scratch/07001a4706e2/validation/output-worker/integrated/source-receipt.json",
+      "manifest_sha256": "c3207020965effa47d50d1d9d9891f8eb43c3f1165741ff49697edaadcd5f98f",
+      "checked_sources": 65,
+      "matching": true,
+      "differences": [],
+      "whole_test_source_matches": true,
+      "test_source_sha256": "0930c92ddd7334e9f7463b37cec89234a425acfd8be9ea85280bc25c69732a24",
+      "extracted_test_methods": [
+        "translationVoiceSelectionReusesTheOpeningMultilingualModel",
+        "userStopCancelsTheOriginalFactoryAfterTranslationVoiceSelection",
+        "aDifferentTranslationModelCancelsTheOldPreparationBeforeOpeningAnother",
+        "pocketCaptionsReachThePresentedClockWhenTimingArrivesAfterItsPcm",
+        "incrementalPocketCaptionsReachThePresentedClockWhenTimingArrivesAfterItsPcm",
+        "answerHandoffReusesAnOpeningGraphAndUserStopStillCancelsIt",
+        "acousticCaptionCallbacksRefineLivePlaybackAndCannotReviveStoppedReplies",
+        "compiledPocketPreparationFailureKeepsTheRequestedGraphAndNeverMasqueradesAsFallbackSpeech",
+        "cpuCaptionEvidenceSurvivesFinalMetadataAndFailureWithoutHardwareEvidence",
+        "captionAlignmentPreferenceIsCapturedPerPlaybackWithBoundObserversAndAWarmEngine"
+      ],
+      "verification": "rerun_on_integrated_source",
+      "junit_passed": 10,
+      "junit_log": "/workspace/scratch/07001a4706e2/validation/output-worker/integrated/junit.log",
+      "junit_log_sha256": "b9706596cd17a91203bfc13f5ee17813ca51155afcbeb7c33282ebc27a234970",
+      "test_jar_sha256": "231483b0d964425289c53d635b1f7f654144582eb8ec4870c2319144d72606fa",
+      "declaration_reconciliation": [
+        {
+          "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoiceSpeechPlaybackProtocol.kt",
+          "tested": "a451e7d162fa0dd1c640c90c58a47515fac52f9e32d54d900bec04fd8adf723a",
+          "integrated": "043e61f575c30a92aa9f20392f657b75c9a7efdb17e9b5cafa34b75e6a22ee0e",
+          "compiled_declaration": "VoiceSpeechPrewarmMode",
+          "compiled_declaration_sha256": "81acd5b6ea64463aa22ba8ad740bbe0a7625f442fc309269cd3528ffbf59c878",
+          "declaration_unchanged": true,
+          "reason": "The output harness compiles only this exact enum declaration. The protocol9 constant/comment change is outside the extracted declaration and is exercised by the separate current46-test protocol scope."
+        }
+      ]
+    }
+  },
+  "qualifications": [
+    "Scopes overlap and must not be added into an aggregate Android qualification.",
+    "Tests use controlled native boundaries and do not establish physical audio timing, acoustic accuracy, acceleration, thermals or battery performance.",
+    "Factory validation links the exact current caption core and protocol-nine benchmark measurement jar. Physical QNN preflight and incidental diagnostics remain explicit fixture ports."
+  ],
+  "historical_component_scope": {
+    "manifest": "/workspace/scratch/07001a4706e2/validation/caption-native/current/manifest.json",
+    "manifest_sha256": "be976c747c1f96b330ace5565f1c2a3e5bef268ce7525b0d24659370f4d7f1fe",
+    "checked_sources": 65,
+    "matching": false,
+    "differences": [
+      {
+        "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/PocketCaptionWorker.kt",
+        "tested": "fabca9ac4e401c86db59393dd8c76141ebc675a2cbe6a9bb47309ac7d1b2c21b",
+        "integrated": "6230748b5ec150afbd96e1e4bab8ad83464769185ddba77b039dc19727b3cdc9"
+      }
+    ],
+    "junit_passed": 26,
+    "verification": "SUPERSEDED_BY_CURRENT_CAPTION_CORE_183",
+    "explanation": "The earlier26-case receipt predates a Kotlin formatting change in PocketCaptionWorker. The current exact-source183-case suite includes every one of these26 native and worker cases, so no additional rerun or separate pass claim is needed."
+  },
+  "same_head_after_audit": true,
+  "all_effective_source_bindings_match": true,
+  "all_scoped_runs_passed": true
+}

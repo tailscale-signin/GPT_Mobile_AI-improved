@@ -16,6 +16,81 @@ class GitHubRequestCompletionTest {
     private val sha = "a".repeat(40)
     private val task = "Implement the feature"
 
+    @Test fun implementationCoverageQuestionRequiresPinnedImplementationSourceInsteadOfWorkflowInventory() {
+        val question = "Would you say the below has all the implemented changes and if not what would be recommended?"
+        val request = "$question\n:\nWorked for 35m 31s\n# Implementation update\nFix the context.\nMerge the PR and publish the release."
+        assertEquals(listOf(question), GitHubRequestCompletion.requirements(request))
+        val claim = buildJsonObject {
+            put("kind", "fact")
+            put("status", "VERIFIED")
+            put("receipt_id", "evidence")
+        }
+        val answer = buildJsonObject {
+            put("requirement_claims", buildJsonObject { put(GitHubRequestCompletion.id(question), JsonArray(listOf(JsonPrimitive(0)))) })
+        }
+        fun assess(evidence: JsonObject) = GitHubRequestCompletion.evaluate(request, listOf(claim), answer, mapOf("evidence" to evidence))
+        val inventory = receipt("runs", buildJsonObject { put("total_count", 3) })
+        val blocked = assess(inventory)
+        assertEquals(JsonPrimitive("READ_ONLY"), blocked["task_kind"])
+        assertEquals(JsonPrimitive(false), blocked["completion_verified"])
+        val row = blocked.getValue("requirements").jsonArray.single().jsonObject
+        assertEquals(JsonPrimitive("CRITERION_SPECIFIC_ACCEPTANCE"), row["acceptance_evaluator_branch"])
+        assertEquals(JsonPrimitive("PINNED_SOURCE_ASSESSMENT_REQUIRED"), row["acceptance_mismatch"])
+        assertTrue(row.getValue("acceptance").toString().contains("source windows"))
+
+        fun source(path: String) = buildJsonObject {
+            put("trusted", true)
+            put("success", true)
+            put("verification_eligible", true)
+            put("tool", "github_read")
+            put("arguments", JsonObject(emptyMap()))
+            put("source_head_sha", sha)
+            put(
+                "result",
+                buildJsonObject {
+                    put("commit_sha", sha)
+                    put(
+                        "items",
+                        JsonArray(
+                            listOf(
+                                buildJsonObject {
+                                    put("path", path)
+                                    put("sha", "b".repeat(40))
+                                    put("expected_blob_sha", "b".repeat(40))
+                                    put("commit_sha", sha)
+                                    put("start_line", 1)
+                                    put("end_line", 1)
+                                    put("total_lines", 1)
+                                    put("content", "fun implementedBehavior() = verifyPinnedContext()")
+                                    put("range_complete", true)
+                                }
+                            )
+                        )
+                    )
+                }
+            )
+        }
+        assertEquals(JsonPrimitive(false), assess(source("AGENTS.md"))["completion_verified"])
+        assertEquals(JsonPrimitive(false), assess(JsonObject(source("Feature.kt") + ("source_head_sha" to JsonPrimitive("c".repeat(40)))))["completion_verified"])
+        val supported = assess(source("Feature.kt"))
+        assertEquals(JsonPrimitive("READ_ONLY"), supported["task_kind"])
+        assertEquals(JsonPrimitive(true), supported["completion_verified"])
+        assertFalse(supported.toString().contains("implementation_receipts"))
+        assertFalse(supported.toString().contains("test_receipts"))
+    }
+
+    @Test fun reviewingAWrittenImplementationPlanDoesNotRequireExecutingOrPublishingIt() {
+        val request = "Review this written implementation plan."
+        val claim = buildJsonObject {
+            put("kind", "recommendation")
+            put("status", "INFERRED")
+        }
+        val result = GitHubRequestCompletion.evaluate(request, listOf(claim), JsonObject(emptyMap()), emptyMap())
+        assertEquals(JsonPrimitive("READ_ONLY"), result["task_kind"])
+        assertEquals(JsonPrimitive(true), result["completion_verified"])
+        assertEquals(JsonPrimitive("INFORMATIONAL_CLAIMS"), result.getValue("requirements").jsonArray.single().jsonObject["acceptance_evaluator_branch"])
+    }
+
     @Test fun anInformationalAnswerWithoutCollectedEvidenceRequestsAReadAndRemainsUnverified() {
         val request = "Explain the selected repository implementation"
         val claims = List(2) {
@@ -195,7 +270,7 @@ class GitHubRequestCompletionTest {
         )
     }
 
-    private fun completed(extra: JsonObject? = null, selectedAttempt: Int = 1): Boolean {
+    private fun completed(extra: JsonObject? = null, selectedAttempt: Int = 1, requirement: String = task): Boolean {
         val records = linkedMapOf(
             "commit" to receipt("commit", JsonObject(emptyMap())),
             "tests" to receipt("jobs", jobs(selectedAttempt))
@@ -206,7 +281,7 @@ class GitHubRequestCompletionTest {
                 "acceptance",
                 buildJsonObject {
                     put(
-                        GitHubRequestCompletion.id(task),
+                        GitHubRequestCompletion.id(requirement),
                         buildJsonObject {
                             put("implementation_receipts", JsonArray(listOf(JsonPrimitive("commit"))))
                             put("test_receipts", JsonArray(listOf(JsonPrimitive("tests"))))
@@ -216,7 +291,12 @@ class GitHubRequestCompletionTest {
             )
         }
         val claims = listOf(buildJsonObject { put("status", "VERIFIED") })
-        return GitHubRequestCompletion.evaluate(task, claims, answer, records)["completion_verified"] == JsonPrimitive(true)
+        return GitHubRequestCompletion.evaluate(requirement, claims, answer, records)["completion_verified"] == JsonPrimitive(true)
+    }
+
+    @Test fun passingCodeAndTestReceiptsDoNotProveAnUnmappedHandsetCondition() {
+        assertTrue(completed())
+        assertFalse(completed(requirement = "Implement the feature only after the handset caption trial passes"))
     }
 
     @Test fun newerFailedJobAttemptInvalidatesSelectedEarlierSuccess() {

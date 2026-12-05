@@ -793,6 +793,43 @@ class IssueReportIncidentCapsuleTest {
         )
     }
 
+    @Test fun everyClaimValidationStageSurvivesApprovedDiagnosticsWithoutAdmittingRawOutput() {
+        val stages = setOf("CLAIM_LIST", "CLAIM_COUNT", "CLAIM_RECORD", "REQUIREMENT_MAP", "REQUIREMENT_IDS", "CLAIM_INDEXES", "ACCEPTANCE_MAP", "ACCEPTANCE_RECEIPTS", "QUESTIONS")
+        assertEquals(stages, dev.chungjungsoo.gptmobile.data.github.GitHubClaimBatches.validationStages)
+        for (stage in stages) {
+            val context = capture(
+                ReportFeature.CHAT,
+                "CHAT_FAILURE",
+                "GITHUB_TASK_INCOMPLETE",
+                mapOf(
+                    "diagnostic_area" to "PROVIDER",
+                    "failed_stage" to "claim_extraction",
+                    "claim_extraction_failure_kind" to "SCHEMA_REJECTED",
+                    "claim_extraction_validation_stage" to stage,
+                    "raw_model_response" to "private-response-token"
+                )
+            )
+            assertEquals(stage, JsonPrimitive(stage), requireNotNull(context.diagnostics).values["claim_extraction_validation_stage"])
+            val features = requireNotNull(context.diagnostics).requiredServiceFeatures()
+            assertTrue("GITHUB_VALIDATION_CONTEXT_V1" in features)
+            assertEquals(stage in IssueReportIncidentCapsule.claimRepairStages, IssueReportIncidentCapsule.CLAIM_REPAIR_FEATURE in features)
+            val approved = report(context).approvedPayload()
+            assertTrue(stage, approved.contains("\"claim_extraction_validation_stage\":\"$stage\""))
+            assertFalse(approved.contains("private-response-token"))
+        }
+        for (invalid in listOf(
+            JsonPrimitive("private-response-token"),
+            JsonPrimitive("REQUIREMENT_IDS: private-response-token"),
+            JsonPrimitive(1),
+            JsonPrimitive(true),
+            JsonNull,
+            JsonArray(listOf(JsonPrimitive("REQUIREMENT_IDS"))),
+            buildJsonObject { put("stage", "REQUIREMENT_IDS") }
+        )) {
+            assertNull(IssueReportIncidentCapsule.validValue("claim_extraction_validation_stage", invalid))
+        }
+    }
+
     @Test fun chatAcceptanceCanReportTheSharedBudgetWithoutClaimingToolDispatch() {
         val context = capture(
             ReportFeature.CHAT,

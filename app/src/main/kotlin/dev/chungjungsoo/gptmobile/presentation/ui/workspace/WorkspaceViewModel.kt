@@ -90,6 +90,11 @@ class WorkspaceViewModel @Inject constructor(
             }
         }
     }
+    internal suspend fun readDiagnosticContinuation(chat: Int, reference: kotlinx.serialization.json.JsonObject, offset: Int): kotlinx.serialization.json.JsonObject? {
+        // Match staged diagnostic export and refresh credential policy for every page.
+        val credentials = settings.fetchPlatformV2s().mapNotNull { it.token }
+        return workspace.diagnosticContinuation(chat, reference, credentials, offset)
+    }
     fun remote(entry: WorkspaceRecord, cancel: Boolean = false, answer: Boolean = false) = action {
         val handle = workspace.json.decodeFromString<RemoteTaskHandle>(entry.payload)
         val connection = requireNotNull(connections.getConnection(handle.connectionUid)) { "The original connection is unavailable." }

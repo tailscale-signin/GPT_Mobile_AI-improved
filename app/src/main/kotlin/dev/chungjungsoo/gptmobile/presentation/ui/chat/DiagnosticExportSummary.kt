@@ -17,7 +17,7 @@ internal fun diagnosticExportSummary(manifest: JsonObject): String {
     }
     val resumable = manifest["resumable"] != JsonPrimitive(false)
     val continuation = resumable && manifest["continuationAvailable"] == JsonPrimitive(true)
-    val resume = if (continuation) "Choose Resume diagnostic capture to export the next archive part with new history records." else "Choose Resume diagnostic capture to retry unfinished sections."
+    val resume = if (continuation) "Choose Resume diagnostic capture to export the next archive part with new history records." else "Choose Resume diagnostic capture to retry unfinished sections in this capture. A separate history part is available only when the manifest identifies one."
     val newCapture = when {
         applicationRecordingDisabled -> "Enable application log recording, reproduce the issue, then start a new diagnostic capture. Network diagnostics uses a separate setting."
         manifest.text("recoveryAction") == "NEW_CAPTURE_REQUIRED" -> "Start a new diagnostic capture after reproducing the issue. Missing historical evidence cannot be recovered by resuming this archive."

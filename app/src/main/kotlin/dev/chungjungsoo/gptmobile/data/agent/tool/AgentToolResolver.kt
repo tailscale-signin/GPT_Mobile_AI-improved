@@ -22,11 +22,13 @@ import dev.chungjungsoo.gptmobile.data.github.GitHubConversationContext
 import dev.chungjungsoo.gptmobile.data.github.GitHubDecisionMode
 import dev.chungjungsoo.gptmobile.data.github.GitHubLookupRoute
 import dev.chungjungsoo.gptmobile.data.github.GitHubMcpRepositoryRead
+import dev.chungjungsoo.gptmobile.data.github.GitHubRepositoryStateStore
 import dev.chungjungsoo.gptmobile.data.github.githubDecisionMode
 import dev.chungjungsoo.gptmobile.data.memory.MemoryGraphRepository
 import dev.chungjungsoo.gptmobile.data.model.AppFeatureSettings
 import dev.chungjungsoo.gptmobile.data.model.ChatMcpToolConfig
 import dev.chungjungsoo.gptmobile.data.model.ClientType
+import dev.chungjungsoo.gptmobile.data.model.MultiSearchResearchSelection
 import dev.chungjungsoo.gptmobile.data.model.PluginExecutionSettings
 import dev.chungjungsoo.gptmobile.data.model.ToolPluginId
 import dev.chungjungsoo.gptmobile.data.model.ToolServiceCatalog
@@ -49,6 +51,7 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.jsonPrimitive
@@ -70,7 +73,8 @@ data class ResolvedAgentTool(
     val authorizationIdentity: String? = null,
     val gitHubPlanningContext: dev.chungjungsoo.gptmobile.data.github.GitHubPlanningContext? = null,
     val canExecuteArguments: (suspend (JsonObject) -> Boolean)? = null,
-    val requiresPrivateServiceConsent: Boolean = false
+    val requiresPrivateServiceConsent: Boolean = false,
+    val historicalReliability: Int = 50
 )
 
 class AgentToolResolver @Inject constructor(
@@ -112,34 +116,207 @@ class AgentToolResolver @Inject constructor(
     private val toolApprovals: dev.chungjungsoo.gptmobile.data.permissions.ToolApprovalManager? = null,
     private val repositoryTransfers: dev.chungjungsoo.gptmobile.data.github.GatewayRepositoryOperations? = null,
     private val copilotGateway: dev.chungjungsoo.gptmobile.data.github.GatewayCopilotOperations? = null,
-    private val repositoryMaps: dev.chungjungsoo.gptmobile.data.github.RepositoryMapRepository? = null
+    private val repositoryMaps: dev.chungjungsoo.gptmobile.data.github.RepositoryMapRepository? = null,
+    private val universalToolRegistry: dev.chungjungsoo.gptmobile.data.agent.UniversalToolRegistry? = null,
+    private val profileIntelligence: ProfileToolIntelligence? = null
 ) {
-    suspend fun warmSelectedCatalogues(profileUid: String, limit: Int = 4) {
+    private class VoiceCatalogueScope(val epoch: Long, val network: Long, val connections: Set<String>) {
+        @Volatile var schemaCosts: Map<dev.chungjungsoo.gptmobile.data.agent.AgentToolDefinition, Int> = emptyMap()
+        fun current() = epoch == dev.chungjungsoo.gptmobile.data.readiness.ReadinessInvalidation.catalogueEpoch && network == dev.chungjungsoo.gptmobile.data.network.LocalServiceHealth.networkEpoch
+    }
+    private val voiceCatalogues = java.util.concurrent.ConcurrentHashMap<Pair<Int, String>, VoiceCatalogueScope>()
+
+    internal fun voiceSchemaCosts(chatId: Int, profileUid: String) =
+        voiceCatalogues[chatId to profileUid]?.takeIf { it.current() }?.schemaCosts.orEmpty()
+
+    internal suspend fun profileInventory(profileUid: String, refresh: Boolean = false, initialize: Boolean = false, onlySource: String? = null): List<ProfileInventoryStatus> {
+        val intelligence = profileIntelligence ?: return emptyList()
+        return intelligence.sources(profileUid, onlySource = onlySource).filter { onlySource == null || it.key.source == onlySource }.mapNotNull { source ->
+            if (!intelligence.current(source)) return@mapNotNull null
+            var failed = false
+            val snapshot = if (refresh || initialize) {
+                try {
+                    reconcileSource(source, null, refresh).let { observed ->
+                        if (observed.persisted) {
+                            observed
+                        } else {
+                            failed = true
+                            intelligence.registry.read(source.key)
+                        }
+                    }
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (_: Exception) {
+                    failed = true
+                    inventoryMetadata { intelligence.registry.read(source.key) }
+                }
+            } else {
+                inventoryMetadata { intelligence.registry.read(source.key) }
+            }
+            val discovery = source.connection?.let { mcpClientManager.catalogueDiscovery(it.connectionUid) }
+            val status = ProfileInventoryStatus(
+                source,
+                snapshot,
+                inventoryMetadata { intelligence.registry.health(source.key) }.orEmpty(),
+                discovery?.state in setOf(
+                    dev.chungjungsoo.gptmobile.data.agent.ToolCatalogDiscoveryState.AUTHENTICATION_REQUIRED,
+                    dev.chungjungsoo.gptmobile.data.agent.ToolCatalogDiscoveryState.CONFIGURATION_REQUIRED,
+                    dev.chungjungsoo.gptmobile.data.agent.ToolCatalogDiscoveryState.RECOVERY_BACKOFF,
+                    dev.chungjungsoo.gptmobile.data.agent.ToolCatalogDiscoveryState.FAILED
+                ),
+                failed,
+                inventoryMetadata { intelligence.registry.recentHistory(source.key) }.orEmpty(),
+                inventoryMetadata { intelligence.registry.changes(source.key) },
+                discovery,
+                inventoryMetadata { intelligence.registry.failureLessons(source.key, snapshot?.tools.orEmpty()) }.orEmpty(),
+                inventoryMetadata { intelligence.registry.health(source.key, System.currentTimeMillis()) }
+            )
+            status.takeIf { intelligence.current(source) }
+        }
+    }
+
+    /** Refresh one source shown by the user. Changed authority requires a new visible selection. */
+    internal suspend fun repairProfileInventory(expected: ProfileInventoryKey): ProfileInventoryStatus? {
+        val intelligence = profileIntelligence ?: return null
+        val source = intelligence.sources(expected.profile, onlySource = expected.source).singleOrNull { it.key == expected } ?: return null
+        if (!reconcileSource(source, null, true).persisted) return null
+        val observed = profileInventory(expected.profile, onlySource = expected.source).singleOrNull { it.source.key == expected }
+        return observed?.takeIf { intelligence.current(source) }
+    }
+
+    /** Advice only; resolve and dispatch still revalidate the saved profile and connection grants. */
+    internal suspend fun recoveryReadQualification(profileUid: String, names: Set<String>): Map<String, ProfileOperationalQualification.Result> {
+        fun unavailable() = names.associateWith { ProfileOperationalQualification.Result(ProfileOperationalQualification.State.EVIDENCE_UNAVAILABLE, 0, 0, null) }
+        return inventoryMetadata {
+            val intelligence = profileIntelligence ?: return@inventoryMetadata emptyMap()
+            val source = intelligence.sources(profileUid, onlySource = "native").singleOrNull { it.key.source == "native" } ?: return@inventoryMetadata emptyMap()
+            if (!intelligence.current(source)) return@inventoryMetadata unavailable()
+            // Do not swallow individual storage failures into an apparently untested profile.
+            val history = intelligence.registry.health(source.key)
+            val snapshot = intelligence.registry.read(source.key)
+            if (snapshot?.recovered == true || snapshot == null && history.isNotEmpty()) return@inventoryMetadata unavailable()
+            val now = System.currentTimeMillis()
+            val recent = intelligence.registry.health(source.key, now)
+            val observed = snapshot?.tools.orEmpty().filter { it.alias in names }.associate { entry ->
+                entry.alias to ProfileOperationalQualification.evaluate(entry.unavailableReason == null, recent[entry.fingerprint] ?: history[entry.fingerprint], now)
+            }
+            if (intelligence.current(source)) observed else unavailable()
+        } ?: unavailable()
+    }
+
+    private suspend fun reconcileSource(source: ProfileInventorySource, model: String?, force: Boolean): ProfileInventory {
+        var gatewayVersion: String? = null
+        val intelligence = requireNotNull(profileIntelligence)
+        return intelligence.reconcile(
+            source,
+            model,
+            force,
+            { gatewayVersion ?: source.connection?.let { mcpClientManager.inventoryVersion(it.connectionUid) } },
+            if (source.gateway != null) ({ intelligence.gatewayVersion(source) }) else source.connection?.let { connection -> { mcpClientManager.probeInventoryVersion(mcpConfig(connection)) } }
+        ) {
+            val connection = source.connection
+            if (source.gateway != null) {
+                intelligence.gatewayEntries(source).also { gatewayVersion = it.first }.second
+            } else if (connection == null) {
+                ProfileToolIntelligence.nativeEntries(resolve(source.key.profile, cachedCataloguesOnly = true, requestedModel = model, inventoryNativeOnly = true))
+            } else {
+                // The awaited listing either reaches the final page or throws. Optional/cached-only
+                // discovery can return an empty list while a producer is pending and cannot publish here.
+                // Automatic inventory repair still respects the transport's revision-bound
+                // configuration quarantine and recovery backoff. Only a requested refresh
+                // may bypass those gates; awaiting completion already prevents a partial
+                // catalogue from being published as the full inventory.
+                val result = discoverMcpToolsWithReceipt(connection, forceRefresh = force, awaitCompletion = true)
+                val raw = mcpClientManager.declarations(connection.connectionUid, source.revision)
+                result.tools.map { ProfileToolIntelligence.entry(source, it, raw[it.name]) }
+            }
+        }
+    }
+
+    internal suspend fun initializeGitHubInventories(eligible: () -> Boolean) {
+        val intelligence = profileIntelligence ?: return
+        for (profile in settingRepository.fetchPlatformV2s()) {
+            if (!eligible()) return
+            if (profile.enabled && !profile.disableAllTools && intelligence.githubProfile(profile.uid)) profileInventory(profile.uid, initialize = true)
+        }
+    }
+
+    suspend fun warmSelectedCatalogues(profileUid: String, limit: Int = 4) =
+        warmCatalogues(profileUid, limit.coerceIn(0, 64), null, null, remoteAllowed = true)
+
+    internal suspend fun warmLocalCatalogues(profileUid: String) {
+        if (dev.chungjungsoo.gptmobile.data.privacy.PrivacyModeStore.active() || kotlinx.coroutines.currentCoroutineContext()[dev.chungjungsoo.gptmobile.data.privacy.PrivateTurn] != null) return
+        val profile = settingRepository.fetchPlatformV2s().firstOrNull { it.uid == profileUid } ?: return
+        if (profile.enabled && !profile.disableAllTools) universalToolRegistry?.warm("$profileUid:0")
+    }
+
+    internal suspend fun warmVoiceCatalogues(chatId: Int, profileUid: String, config: ChatMcpToolConfig, remoteAllowed: Boolean = true) =
+        warmCatalogues(profileUid, Int.MAX_VALUE, chatId, config, remoteAllowed)
+
+    private suspend fun warmCatalogues(profileUid: String, limit: Int, voiceChat: Int?, config: ChatMcpToolConfig?, remoteAllowed: Boolean) {
         val privateTurn = kotlinx.coroutines.currentCoroutineContext()[dev.chungjungsoo.gptmobile.data.privacy.PrivateTurn]
         privateTurn?.validate()
-        if (privateTurn != null || dev.chungjungsoo.gptmobile.data.privacy.PrivacyModeStore.active()) return
+        if (privateTurn != null || dev.chungjungsoo.gptmobile.data.privacy.PrivacyModeStore.active() || config?.allToolsDisabled == true) return
         val features = settingRepository.getFeatureSettings()
         val profile = settingRepository.fetchPlatformV2s().firstOrNull { it.uid == profileUid } ?: return
-        if (!features.remoteMcpConnections || !profile.enabled || profile.disableAllTools || profile.disableRemoteTools) return
+        if (!profile.enabled || profile.disableAllTools) return
+        val discoverRemote = remoteAllowed && features.remoteMcpConnections && !profile.disableRemoteTools
         val personalContext = kotlinx.coroutines.currentCoroutineContext()[dev.chungjungsoo.gptmobile.data.permissions.PersonalDataContext]
-        val connections = toolConnectionRepository.listBindingsWithConnections(profileUid)
-            .filter { it.connection?.type == ToolConnectionType.MCP && pluginEnabledForBinding(features, profileUid, it) }
-            .filter { personalContext?.externalToolRejection(profile, "${it.binding.connectionUid}:${it.binding.toolName}") == null }
-            .mapNotNull { it.connection }.distinctBy { it.connectionUid }.take(limit.coerceIn(0, 64))
-        coroutineScope {
-            connections.map { connection ->
-                async {
-                    // This coordinator path only reads or silently refreshes an already installed grant;
-                    // missing/revoked OAuth raises a capability error and never opens an authorization UI.
-                    if (connection.authType != ToolConnectionAuthType.OAUTH || connection.secretRef != null) {
-                        try {
-                            discoverMcpTools(connection, passiveBackoff = true)
-                        } catch (cancelled: CancellationException) {
-                            throw cancelled
-                        } catch (_: Exception) { }
-                    }
+        val connections = if (!discoverRemote) {
+            emptyList()
+        } else {
+            toolConnectionRepository.listBindingsWithConnections(profileUid)
+                .filter { it.connection?.type == ToolConnectionType.MCP && pluginEnabledForBinding(features, profileUid, it) }
+                .filter { binding -> config?.isToolEnabled(listOfNotNull(binding.binding.connectionUid, binding.binding.toolName, binding.binding.connectionUid?.let { "$it:${binding.binding.toolName}" })) != false }
+                .filter { personalContext?.externalToolRejection(profile, "${it.binding.connectionUid}:${it.binding.toolName}") == null }
+                .mapNotNull { it.connection }.distinctBy { it.connectionUid }.take(limit)
+        }
+        val key = voiceChat?.let { it to profileUid }
+        val session = VoiceCatalogueScope(
+            dev.chungjungsoo.gptmobile.data.readiness.ReadinessInvalidation.catalogueEpoch,
+            dev.chungjungsoo.gptmobile.data.network.LocalServiceHealth.networkEpoch,
+            connections.mapTo(mutableSetOf()) { it.connectionUid }
+        )
+        if (key != null) voiceCatalogues[key] = session
+        val profileSources = if (voiceChat == null && profileIntelligence?.githubProfile(profileUid) == true) inventoryMetadata { profileIntelligence?.sources(profileUid) }.orEmpty().filter { it.gateway == null }.associateBy { it.connection?.connectionUid } else emptyMap()
+        try {
+            connections.chunked(4).forEach { batch ->
+                coroutineScope {
+                    batch.map { connection ->
+                        async {
+                            // This coordinator path only reads or silently refreshes an already installed grant;
+                            // missing/revoked OAuth raises a capability error and never opens an authorization UI.
+                            if (connection.authType != ToolConnectionAuthType.OAUTH || connection.secretRef != null) {
+                                try {
+                                    val source = profileSources[connection.connectionUid]
+                                    if (source != null) reconcileSource(source, profile.model, false) else discoverMcpTools(connection, passiveBackoff = true)
+                                } catch (cancelled: CancellationException) {
+                                    throw cancelled
+                                } catch (_: Exception) { }
+                            }
+                        }
+                    }.awaitAll()
                 }
-            }.awaitAll()
+            }
+            if (key == null && remoteAllowed) {
+                // Reuse the same resolver for local preparation. No generation or paid inference occurs.
+                // Persistent declarations never replace the live authorization checks in resolve().
+                resolve(profileUid, config, cachedCataloguesOnly = true, requestedModel = profile.model)
+            }
+            if (key != null) {
+                // Cache only the cost of immutable declarations. Executors, grants and per-turn tools resolve live.
+                try {
+                    val definitions = resolve(profileUid, config, cachedCataloguesOnly = true, requestedModel = profile.model).map { it.tool.definition }
+                    session.schemaCosts = definitions.associateWith(dev.chungjungsoo.gptmobile.data.context.ContextBudgetService::toolSchemaTokens)
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (_: Exception) {
+                    // Successfully discovered connections remain available even if an unrelated local declaration failed.
+                }
+                kotlinx.coroutines.awaitCancellation()
+            }
+        } finally {
+            if (key != null) voiceCatalogues.remove(key, session)
         }
     }
 
@@ -185,11 +362,13 @@ class AgentToolResolver @Inject constructor(
         onConnectionError: (String) -> Unit = {},
         examinationRunKey: String? = null,
         cachedCataloguesOnly: Boolean = false,
-        requestedModel: String? = null
+        requestedModel: String? = null,
+        inventoryNativeOnly: Boolean = false
     ): List<ResolvedAgentTool> {
         val privateTurn = kotlinx.coroutines.currentCoroutineContext()[dev.chungjungsoo.gptmobile.data.privacy.PrivateTurn]
         privateTurn?.validate()
-        if (chatToolConfig?.github != null && dev.chungjungsoo.gptmobile.data.github.GitHubTaskContinuity.sessionAudit(userMessage?.content.orEmpty())) return emptyList()
+        if (dev.chungjungsoo.gptmobile.data.github.GitHubTaskContinuity.offlineEvidence(userMessage?.content.orEmpty())) return emptyList()
+        if (userMessage != null && dev.chungjungsoo.gptmobile.data.github.GitHubTaskContinuity.localAuditTopic(listOf(userMessage), chatToolConfig, profileUid) != null) return emptyList()
         val platforms = settingRepository.fetchPlatformV2s()
         val featureSettings = GitHubChatPolicy.features(settingRepository.getFeatureSettings(), profileUid, chatToolConfig?.github)
         val platform = platforms.firstOrNull { it.uid == profileUid }?.let { GitHubChatPolicy.platform(it, featureSettings, chatToolConfig?.github) }
@@ -228,8 +407,8 @@ class AgentToolResolver @Inject constructor(
                 personalContext = kotlinx.coroutines.currentCoroutineContext()[dev.chungjungsoo.gptmobile.data.permissions.PersonalDataContext]
             )
         }
-        val researchSelection = chatToolConfig?.research ?: dev.chungjungsoo.gptmobile.data.model.MultiSearchResearchSelection(depth = featureSettings.delegationFor(profileUid).strategy)
-        fun paperAccess(features: AppFeatureSettings, current: PlatformV2?, selection: dev.chungjungsoo.gptmobile.data.model.MultiSearchResearchSelection): Boolean = if (examinationRunKey == null) {
+        val researchSelection = chatToolConfig?.research ?: MultiSearchResearchSelection(depth = featureSettings.delegationFor(profileUid).strategy)
+        fun paperAccess(features: AppFeatureSettings, current: PlatformV2?, selection: MultiSearchResearchSelection): Boolean = if (examinationRunKey == null) {
             dev.chungjungsoo.gptmobile.data.model.academicUnlockReason(selection, features, profileUid, current?.disableRemoteTools == false && !current.disableAllTools) == null
         } else {
             current != null && dev.chungjungsoo.gptmobile.data.research.feature.examinationAdmission(features, current, dev.chungjungsoo.gptmobile.data.research.feature.ExaminationRequest("", profileUid, userMessage?.chatId ?: 0, origin = dev.chungjungsoo.gptmobile.data.research.feature.ExaminationOrigin.USER_EXAMINE), chatToolConfig ?: ChatMcpToolConfig()) == null
@@ -245,27 +424,7 @@ class AgentToolResolver @Inject constructor(
         }
         val resolved = mutableListOf<ResolvedAgentTool>()
 
-        val decisionWorkspace = chatToolConfig?.github
-        if (!disableLocal && chatToolConfig?.allToolsDisabled != true && platform?.enabled == true && decisionWorkspace?.mainProfileUid == profileUid && userMessage != null && userMessage.chatId > 0 && userMessage.id > 0 && gitHubDecisions != null) {
-            val tool = GitHubDecisionTool(
-                gitHubDecisions,
-                userMessage.chatId,
-                userMessage.id,
-                profileUid,
-                decisionWorkspace,
-                persistent = factVault?.scopeForChat(userMessage.chatId)?.isTemporary == false,
-                allowed = {
-                    val live = settingRepository.getFeatureSettings()
-                    val current = settingRepository.fetchPlatformV2s().firstOrNull { it.uid == profileUid }?.let { GitHubChatPolicy.platform(it, live, decisionWorkspace) }
-                    val selected = live.conversationGitHub[userMessage.chatId]
-                    current?.enabled == true && !current.disableAllTools && !current.disableLocalTools && selected?.sameWorkspace(decisionWorkspace) == true
-                },
-                offered = { gitHubDecisionNotifications?.offered(it) },
-                useSuggestion = { settingRepository.getFeatureSettings().githubDecisionMode(userMessage.chatId, decisionWorkspace) != GitHubDecisionMode.ASK },
-                conversationIdentity = settingRepository.ensureConversationIdentity(userMessage.chatId)
-            )
-            resolved += ResolvedAgentTool(tool, null, "GitHub decisions", tool.definition.name, tool.definition.name)
-        }
+        appendGitHubDecisionTool(resolved, profileUid, platform, chatToolConfig, userMessage, disableLocal)
 
         resolved += resolveHealthTools(profileUid, platform, featureSettings, chatToolConfig, disableLocal)
 
@@ -297,50 +456,34 @@ class AgentToolResolver @Inject constructor(
             if (binding.binding.connectionUid == chatToolConfig?.github?.connectionUid) throw rejection
             return false
         }
-        val bindings = toolConnectionRepository.listBindingsWithConnections(profileUid)
-            .filter { binding ->
-                binding.connection?.type != ToolConnectionType.MCP ||
-                    allowRemoteMcp &&
-                    pluginEnabledForBinding(featureSettings, profileUid, binding) &&
-                    chatToolConfig?.isToolEnabled(listOfNotNull(binding.binding.connectionUid, binding.binding.toolName, binding.binding.connectionUid?.let { "$it:${binding.binding.toolName}" })) != false &&
-                    discoveryAllowed(binding)
-            }
-            .sortedWith(compareBy<AgentToolBindingWithConnection> { it.binding.toolName }.thenBy { it.binding.connectionUid ?: "" }.thenBy { it.binding.bindingUid })
-        bindings
-            .filterNot { it.connection?.type == ToolConnectionType.MCP }
-            .filter { binding -> pluginEnabledForBinding(featureSettings, profileUid, binding) }
-            .distinctBy { if (it.binding.toolName == WEB_SEARCH_TOOL) "${it.binding.toolName}:${it.binding.connectionUid}" else it.binding.toolName }
-            .forEach { binding ->
-                val isRemoteBinding = binding.binding.toolName in setOf(WEB_SEARCH_TOOL, BuiltInAgentTool.READ_URL, BuiltInAgentTool.GITHUB)
-                val isLocalBinding = !isRemoteBinding
-                if ((isRemoteBinding && !disableRemote) || (isLocalBinding && !disableLocal)) {
-                    if (binding.binding.toolName == BuiltInAgentTool.DEVICE_LOCATION && !allowDeviceLocation) {
-                        return@forEach
-                    }
-                    resolveBinding(binding, featureSettings, profileUid, userMessage)?.let { customResolvedTool ->
-                        resolved.removeAll { it.modelToolName == customResolvedTool.modelToolName }
-                        resolved += customResolvedTool
-                    }
-                }
-            }
+        val voiceCatalogue = if (chatToolConfig?.voiceResponsePolicy != null && userMessage != null) voiceCatalogues[userMessage.chatId to profileUid]?.takeIf { it.current() } else null
+        val bindings = eligibleBindings(profileUid, featureSettings, chatToolConfig, allowRemoteMcp, ::discoveryAllowed)
+        resolveExplicitBindings(bindings, resolved, featureSettings, profileUid, userMessage, disableRemote, disableLocal, allowDeviceLocation)
 
         val repositoryRead = if (allowRemoteMcp && chatToolConfig?.github == null && chatToolConfig?.allToolsDisabled != true && platform?.enabled == true) {
             GitHubMcpRepositoryRead.from(userMessage?.content.orEmpty())
         } else {
             null
         }
-        val mcpGroups = if (allowRemoteMcp) {
-            bindings
-                .filter { it.connection?.type == ToolConnectionType.MCP }
-                .filter { examinationRunKey == null || it.connection?.connectionUid == researchSelection.gatewayConnectionUid }
-                .filter { pluginEnabledForBinding(featureSettings, profileUid, it) }
-                .filter { it.connection?.alias != "deep_research" || academicAllowed && it.connection?.connectionUid == researchSelection.gatewayConnectionUid }
-                .groupBy { requireNotNull(it.connection).connectionUid }
-                .toSortedMap()
-                .values
-                .toList()
+        val mcpGroups = if (allowRemoteMcp && !inventoryNativeOnly) {
+            eligibleMcpGroups(bindings, featureSettings, profileUid, examinationRunKey, researchSelection, academicAllowed)
         } else {
             emptyList()
+        }
+        // Resolve the selected GitHub MCP connection before a live repository
+        // task enters the model loop. Unrelated connections retain lazy discovery.
+        // This changes discovery timing only; binding and privacy policy still apply.
+        val repositoryPreflight = userMessage?.content?.let {
+            dev.chungjungsoo.gptmobile.data.agent.IntelligenceIntent.from(it, selectedRepository = chatToolConfig?.github != null).repository &&
+                !dev.chungjungsoo.gptmobile.data.github.GitHubTaskContinuity.reportOnly(it)
+        } == true
+        val profileSources = if (!inventoryNativeOnly &&
+            chatToolConfig?.github?.mainProfileUid == profileUid &&
+            (userMessage == null || factVault?.scopeForChat(userMessage.chatId)?.isTemporary == false)
+        ) {
+            inventoryMetadata { profileIntelligence?.sources(profileUid, requestedModel) }.orEmpty().filter { it.gateway == null }.associateBy { it.connection?.connectionUid }
+        } else {
+            emptyMap()
         }
         if (mcpGroups.isNotEmpty()) {
             val mcpResults = coroutineScope {
@@ -348,7 +491,8 @@ class AgentToolResolver @Inject constructor(
                     async {
                         val connection = requireNotNull(mcpBindings.first().connection)
                         try {
-                            resolveMcpTools(connection, mcpBindings, featureSettings, profileUid, cachedCataloguesOnly, userMessage, chatToolConfig?.github) to null
+                            val livePreflight = repositoryPreflight && connection.requiresGitHubRepositoryPreflight(chatToolConfig?.github?.connectionUid)
+                            resolveMcpTools(connection, mcpBindings, featureSettings, profileUid, cachedCataloguesOnly && !livePreflight, userMessage, chatToolConfig?.github, sessionMetadata = voiceCatalogue?.connections?.contains(connection.connectionUid) == true, inventorySource = profileSources[connection.connectionUid], inventoryModel = requestedModel) to null
                         } catch (error: CancellationException) {
                             throw error
                         } catch (error: DispatchPolicyChangedException) {
@@ -389,6 +533,262 @@ class AgentToolResolver @Inject constructor(
             }
         }
 
+        appendAcademicTools(resolved, profileUid, featureSettings, chatToolConfig, userMessage, examinationRunKey, researchSelection, academicAllowed, ::paperAccess)
+
+        appendResearchEvidenceTools(resolved, profileUid, platform, featureSettings, chatToolConfig, userMessage, disableLocal, academicAllowed)
+
+        suspend fun admittedTools() = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+            finalizeResolvedTools(resolved, profileUid, platform, featureSettings, bindings, chatToolConfig, freeProfile, disableRemote, disableLocal, onConnectionError, chatId = userMessage?.chatId, consentPlatform = consentPlatform, personalContext = discoveryContext)
+        }
+        var finalized = admittedTools()
+        if (repositoryRead != null && mcpGroups.isNotEmpty() && finalized.none { it.nativeGitHub && it.gitHubPlanningContext?.repository != null }) {
+            val acquired = acquireOfficialRepositoryRead(repositoryRead, mcpGroups, finalized, featureSettings, profileUid, userMessage, consentPlatform, freeProfile)
+            if (acquired.isNotEmpty()) {
+                resolved += acquired
+                finalized = admittedTools()
+            }
+        }
+        // Only expose native fallbacks that survived the same filtering and data
+        // provenance wrappers as model-visible native operations.
+        nativeGraphFallbacks.set(finalized.filter { it.nativeGitHub && it.realToolName == "github_context" })
+        if (inventoryNativeOnly) return finalized
+        recordToolRegistry(profileUid, platform, chatToolConfig, userMessage, finalized)
+        val catalogTask = githubCatalogTask(profileUid, userMessage, hasGitHubRepositoryContext)
+        val githubTaskScope = dev.chungjungsoo.gptmobile.data.agent.GitHubTaskScope.fromTools(userMessage?.content.orEmpty(), chatToolConfig?.github, finalized)
+        val coldBindings = if (cachedCataloguesOnly && allowRemoteMcp && userMessage != null) {
+            coldMcpBindings(bindings, finalized, featureSettings, profileUid, chatToolConfig)
+        } else {
+            emptyList()
+        }
+        val nativeInventory = profileSources[null]?.let { source ->
+            inventoryMetadata { reconcileSource(source, requestedModel, false) }?.tools.orEmpty().associateBy { it.alias }
+        }.orEmpty()
+        val nativeSource = profileSources[null]
+        val nativeHistory = if (nativeSource?.settings?.toolReliabilityRanking == true) inventoryMetadata { profileIntelligence?.registry?.health(nativeSource.key) }.orEmpty() else emptyMap()
+        val reliability = finalized.associate { tool ->
+            val native = nativeInventory[tool.modelToolName]?.takeIf { it.input == tool.tool.definition.contractSchema }
+            tool.modelToolName to (native?.let { nativeHistory[it.fingerprint]?.reliability } ?: tool.historicalReliability)
+        }
+        val nativeLessons = if (nativeSource?.settings?.automaticToolRecovery == true) {
+            inventoryMetadata { profileIntelligence?.registry?.failureLessons(nativeSource.key, nativeInventory.values.toList()) }.orEmpty()
+        } else {
+            emptyList()
+        }
+        val failureGuidance = nativeInventory.mapValues { (_, item) -> nativeLessons.filter { it.fingerprint == item.fingerprint }.map { it.receipt(System.currentTimeMillis()) } }.toMutableMap()
+        for (source in profileSources.values.filter { it.connection != null && it.settings.automaticToolRecovery }) {
+            inventoryMetadata {
+                val intelligence = profileIntelligence ?: return@inventoryMetadata
+                val inventory = intelligence.registry.read(source.key) ?: return@inventoryMetadata
+                val lessons = intelligence.registry.failureLessons(source.key, inventory.tools)
+                if (intelligence.current(source, requestedModel)) {
+                    for (entry in inventory.tools) failureGuidance[entry.alias] = lessons.filter { it.fingerprint == entry.fingerprint }.map { it.receipt(System.currentTimeMillis()) }
+                }
+            }
+        }
+        val recordNative: suspend (String, JsonObject, AgentToolResult) -> Unit = { name, arguments, result ->
+            val item = nativeInventory[name]
+            if (item != null &&
+                nativeSource != null &&
+                (result.dispatched || ProfileToolFailureKnowledge.remedy(result.errorCode) != null) &&
+                !result.sharedResult &&
+                statistics?.preferences?.value?.collect != false &&
+                dev.chungjungsoo.gptmobile.data.privacy.PrivacyModeStore.active().not()
+            ) {
+                val admitted = finalized.firstOrNull { it.modelToolName == name }
+                val evidence = result.executionReceipt
+                if (admitted?.tool?.definition?.contractSchema == item.input &&
+                    (!admitted.nativeGitHub || item.permission == admitted.connectionUid && (!result.dispatched || evidence?.let(dev.chungjungsoo.gptmobile.data.github.GitHubConformanceSummary::executionObserved) == true))
+                ) {
+                    inventoryMetadata {
+                        if (profileIntelligence?.current(nativeSource, requestedModel) != true) return@inventoryMetadata
+                        val run = kotlinx.coroutines.currentCoroutineContext()[dev.chungjungsoo.gptmobile.data.agent.ToolRunContext]?.runId ?: userMessage?.let { "${it.chatId}/${it.id}" }.orEmpty()
+                        profileIntelligence?.registry?.observe(nativeSource.key, item, "$run/${result.callId}", if (result.isError) result.errorCode ?: "TOOL_FAILURE" else null, action = (arguments["action"] as? JsonPrimitive)?.content, dispatched = result.dispatched)
+                    }
+                }
+            }
+        }
+        if (coldBindings.isEmpty()) {
+            if (finalized.none { it.nativeGitHub } && finalized.size <= dev.chungjungsoo.gptmobile.data.agent.ProgressiveToolCatalog.INITIAL_TOOLS) return attachCrawlers(finalized, profileUid, platform, featureSettings, userMessage, chatToolConfig, consentPlatform)
+            val directory = dev.chungjungsoo.gptmobile.data.agent.ProgressiveToolCatalog(finalized.map { it.tool.definition }, catalogTask, githubMode = githubTaskScope.usesRepositoryIntelligence, reliability = reliability, onInvocation = recordNative, historicalFailureGuidance = failureGuidance, proactiveSelection = nativeSource?.settings?.proactiveToolSelection != false, adaptiveContext = nativeSource?.settings?.adaptiveToolContext != false)
+            return attachCrawlers(finalized, profileUid, platform, featureSettings, userMessage, chatToolConfig, consentPlatform) + ResolvedAgentTool(directory, null, "Authorized tool directory", directory.definition.name, directory.definition.name, progressiveCatalog = directory)
+        }
+        val discovered = java.util.concurrent.ConcurrentHashMap<String, ResolvedAgentTool>()
+        val attemptedConnections = java.util.concurrent.ConcurrentHashMap<String, String>()
+        val coldConnectionIds = coldBindings.mapNotNull { it.binding.connectionUid }.distinct()
+        val acquisitionState = {
+            dev.chungjungsoo.gptmobile.data.agent.ToolCatalogAcquisition(coldConnectionIds.map(mcpClientManager::catalogueDiscovery))
+        }
+        val directory = dev.chungjungsoo.gptmobile.data.agent.ProgressiveToolCatalog(finalized.map { it.tool.definition }, catalogTask, acquireCold = { query, names ->
+            val live = GitHubChatPolicy.features(settingRepository.getFeatureSettings(), profileUid, chatToolConfig?.github)
+            val current = settingRepository.fetchPlatformV2s().firstOrNull { it.uid == profileUid }?.let { GitHubChatPolicy.platform(it, live, chatToolConfig?.github) }
+            if (current == null || current != platform || !current.enabled) throw DispatchPolicyChangedException(listOf("profile"))
+            if (!live.remoteMcpConnections || current.disableAllTools || current.disableRemoteTools) throw DispatchPolicyChangedException(listOf("tool_inventory"))
+            val currentBindings = toolConnectionRepository.listBindingsWithConnections(profileUid)
+            val discoveryTask = query.ifBlank { catalogTask }
+            val githubDiscovery = isGitHubTask(discoveryTask)
+            val products = if (chatToolConfig?.github != null) IndexedFeatureToolSelection(discoveryTask, catalogTask) else null
+            val words = Regex("[\\p{L}\\p{N}]+").findAll(discoveryTask.lowercase(java.util.Locale.ROOT)).map { it.value }.filter { it.length > 2 }.toSet() + if (githubDiscovery) setOf("github", "git") else emptySet()
+            // Recheck the same provenance decision before network discovery as well as
+            // before execution. Repeating a tool name cannot reveal a policy-hidden tool.
+            val targets = coldBindings.filter { it in currentBindings && pluginEnabledForBinding(live, profileUid, it) && discoveryAllowed(it) }
+                .groupBy { it.binding.connectionUid }
+                .values.filter { group ->
+                    val presetId = group.first().connection?.takeIf { it.marketplaceOrigin == "MARKETPLACE" }?.marketplaceProviderId
+                    products?.excludesPreset(presetId) != true &&
+                        (
+                            products?.selectsPreset(presetId) == true ||
+                                (!githubDiscovery && products?.hasNamedProduct != true) ||
+                                group.any { item ->
+                                    item.binding.toolName in names ||
+                                        names.any { it.endsWith("__" + item.binding.toolName) } ||
+                                        githubDiscovery &&
+                                        (
+                                            GitHubOperationTool.operationName(item.binding.toolName) != null ||
+                                                Regex("(?i)github|gitmcp").containsMatchIn(item.binding.toolName + " " + item.connection?.name)
+                                            )
+                                }
+                            )
+                }.filter { group ->
+                    val uid = requireNotNull(group.first().connection).connectionUid
+                    // A background producer may finish after the interactive wait.
+                    // Its new revision makes it eligible in this run; unchanged
+                    // failures and pending producers are not repeatedly queried.
+                    attemptedConnections[uid] != mcpClientManager.catalogueDiscovery(uid).revision
+                }
+                .sortedByDescending { group ->
+                    val connection = group.first().connection
+                    val namedProduct = connection?.marketplaceOrigin == "MARKETPLACE" && products?.selectsPreset(connection.marketplaceProviderId) == true
+                    group.count { item -> item.binding.toolName in names || names.any { it.endsWith("__" + item.binding.toolName) } } * 1_000 +
+                        (if (namedProduct) 500 else 0) + words.count { word -> group.any { word in (it.binding.toolName + " " + it.connection?.name).lowercase(java.util.Locale.ROOT) } }
+                }.take(4)
+            val loaded = coroutineScope {
+                targets.map { group ->
+                    async {
+                        val connection = requireNotNull(group.first().connection)
+                        val requestedRevision = mcpClientManager.catalogueDiscovery(connection.connectionUid).revision
+                        try {
+                            resolveMcpTools(connection, group, live, profileUid, userMessage = userMessage, workspaceContext = chatToolConfig?.github, inventorySource = profileSources[connection.connectionUid], inventoryModel = requestedModel)
+                        } catch (cancelled: CancellationException) {
+                            throw cancelled
+                        } catch (changed: DispatchPolicyChangedException) {
+                            throw changed
+                        } catch (_: Exception) {
+                            onConnectionError("${connection.name}: discovery unavailable; other authorized tools remain available.")
+                            emptyList()
+                        } finally {
+                            attemptedConnections[connection.connectionUid] = requestedRevision
+                        }
+                    }
+                }.awaitAll().flatten()
+            }
+            // Recheck after I/O. Old grants/credentials cannot publish tools to a newer turn authority.
+            val refreshed = GitHubChatPolicy.features(settingRepository.getFeatureSettings(), profileUid, chatToolConfig?.github)
+            if (settingRepository.fetchPlatformV2s().firstOrNull { it.uid == profileUid }?.let { GitHubChatPolicy.platform(it, refreshed, chatToolConfig?.github) } != platform) throw DispatchPolicyChangedException(listOf("profile"))
+            if (refreshed != live || toolConnectionRepository.listBindingsWithConnections(profileUid) != currentBindings) throw DispatchPolicyChangedException(listOf("tool_inventory"))
+            val admitted = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { finalizeResolvedTools(loaded, profileUid, platform, live, currentBindings, chatToolConfig, freeProfile, disableRemote, disableLocal, onConnectionError, finalized.filter { it.nativeGitHub }, chatId = userMessage?.chatId, consentPlatform = consentPlatform, personalContext = kotlinx.coroutines.currentCoroutineContext()[dev.chungjungsoo.gptmobile.data.permissions.PersonalDataContext]) }
+            admitted.forEach { next ->
+                val previous = finalized.firstOrNull { it.modelToolName == next.modelToolName } ?: discovered[next.modelToolName]
+                check(previous == null || previous.connectionUid == next.connectionUid && previous.realToolName == next.realToolName) { "Ambiguous discovered tool alias; no action dispatched." }
+                discovered[next.modelToolName] = next
+            }
+            dev.chungjungsoo.gptmobile.data.agent.GitHubToolInventory.recordDiscovered(userMessage?.chatId, chatToolConfig?.github, admitted)
+            recordToolRegistry(profileUid, platform, chatToolConfig, userMessage, finalized + discovered.values)
+            aggregateWebSearch(finalized + discovered.values).map { it.tool.definition }
+        }, acquisitionState = acquisitionState, githubMode = githubTaskScope.usesRepositoryIntelligence, reliability = reliability, onInvocation = recordNative, historicalFailureGuidance = failureGuidance, proactiveSelection = nativeSource?.settings?.proactiveToolSelection != false, adaptiveContext = nativeSource?.settings?.adaptiveToolContext != false)
+        return attachCrawlers(finalized, profileUid, platform, featureSettings, userMessage, chatToolConfig, consentPlatform) + ResolvedAgentTool(directory, null, "Authorized tool directory", directory.definition.name, directory.definition.name, dynamicTools = { finalized + discovered.values }, progressiveCatalog = directory)
+    }
+
+    private suspend fun appendGitHubDecisionTool(
+        resolved: MutableList<ResolvedAgentTool>,
+        profileUid: String,
+        platform: PlatformV2?,
+        chatToolConfig: ChatMcpToolConfig?,
+        userMessage: MessageV2?,
+        disableLocal: Boolean
+    ) {
+        val decisionWorkspace = chatToolConfig?.github
+        if (!disableLocal && chatToolConfig?.allToolsDisabled != true && platform?.enabled == true && decisionWorkspace?.mainProfileUid == profileUid && userMessage != null && userMessage.chatId > 0 && userMessage.id > 0 && gitHubDecisions != null) {
+            val tool = GitHubDecisionTool(
+                gitHubDecisions,
+                userMessage.chatId,
+                userMessage.id,
+                profileUid,
+                decisionWorkspace,
+                persistent = factVault?.scopeForChat(userMessage.chatId)?.isTemporary == false,
+                allowed = {
+                    val live = settingRepository.getFeatureSettings()
+                    val current = settingRepository.fetchPlatformV2s().firstOrNull { it.uid == profileUid }?.let { GitHubChatPolicy.platform(it, live, decisionWorkspace) }
+                    val selected = live.conversationGitHub[userMessage.chatId]
+                    current?.enabled == true && !current.disableAllTools && !current.disableLocalTools && selected?.sameWorkspace(decisionWorkspace) == true
+                },
+                offered = { gitHubDecisionNotifications?.offered(it) },
+                useSuggestion = { settingRepository.getFeatureSettings().githubDecisionMode(userMessage.chatId, decisionWorkspace) != GitHubDecisionMode.ASK },
+                conversationIdentity = settingRepository.ensureConversationIdentity(userMessage.chatId)
+            )
+            resolved += ResolvedAgentTool(tool, null, "GitHub decisions", tool.definition.name, tool.definition.name)
+        }
+    }
+
+    private suspend fun eligibleBindings(
+        profileUid: String,
+        featureSettings: AppFeatureSettings,
+        chatToolConfig: ChatMcpToolConfig?,
+        allowRemoteMcp: Boolean,
+        discoveryAllowed: (AgentToolBindingWithConnection) -> Boolean
+    ): List<AgentToolBindingWithConnection> =
+        toolConnectionRepository.listBindingsWithConnections(profileUid)
+            .filter { binding ->
+                binding.connection?.type != ToolConnectionType.MCP ||
+                    allowRemoteMcp &&
+                    pluginEnabledForBinding(featureSettings, profileUid, binding) &&
+                    chatToolConfig?.isToolEnabled(listOfNotNull(binding.binding.connectionUid, binding.binding.toolName, binding.binding.connectionUid?.let { "$it:${binding.binding.toolName}" })) != false &&
+                    discoveryAllowed(binding)
+            }
+            .sortedWith(compareBy<AgentToolBindingWithConnection> { it.binding.toolName }.thenBy { it.binding.connectionUid ?: "" }.thenBy { it.binding.bindingUid })
+
+    private fun coldMcpBindings(
+        bindings: List<AgentToolBindingWithConnection>,
+        finalized: List<ResolvedAgentTool>,
+        featureSettings: AppFeatureSettings,
+        profileUid: String,
+        chatToolConfig: ChatMcpToolConfig?
+    ): List<AgentToolBindingWithConnection> =
+        bindings.filter { binding ->
+            binding.connection?.type == ToolConnectionType.MCP &&
+                pluginEnabledForBinding(featureSettings, profileUid, binding) &&
+                finalized.none { it.connectionUid == binding.binding.connectionUid && it.realToolName == binding.binding.toolName } &&
+                chatToolConfig?.isToolEnabled(listOfNotNull(binding.binding.connectionUid, binding.binding.toolName, binding.binding.connectionUid?.let { "$it:${binding.binding.toolName}" })) != false
+        }
+
+    private fun eligibleMcpGroups(
+        bindings: List<AgentToolBindingWithConnection>,
+        featureSettings: AppFeatureSettings,
+        profileUid: String,
+        examinationRunKey: String?,
+        researchSelection: MultiSearchResearchSelection,
+        academicAllowed: Boolean
+    ): List<List<AgentToolBindingWithConnection>> =
+        bindings
+            .filter { it.connection?.type == ToolConnectionType.MCP }
+            .filter { examinationRunKey == null || it.connection?.connectionUid == researchSelection.gatewayConnectionUid }
+            .filter { pluginEnabledForBinding(featureSettings, profileUid, it) }
+            .filter { it.connection?.alias != "deep_research" || academicAllowed && it.connection?.connectionUid == researchSelection.gatewayConnectionUid }
+            .groupBy { requireNotNull(it.connection).connectionUid }
+            .toSortedMap()
+            .values
+            .toList()
+
+    private suspend fun appendAcademicTools(
+        resolved: MutableList<ResolvedAgentTool>,
+        profileUid: String,
+        featureSettings: AppFeatureSettings,
+        chatToolConfig: ChatMcpToolConfig?,
+        userMessage: MessageV2?,
+        examinationRunKey: String?,
+        researchSelection: MultiSearchResearchSelection,
+        academicAllowed: Boolean,
+        paperAccess: (AppFeatureSettings, PlatformV2?, MultiSearchResearchSelection) -> Boolean
+    ) {
         val academicRemote = resolved.filter { tool -> DeepResearchTool.OPERATIONS.any { operation -> tool.realToolName == "deep_research_$operation" || tool.realToolName == "academic__deep_research_$operation" } }
         resolved.removeAll(academicRemote.toSet())
         if (academicAllowed && academicClient != null) {
@@ -458,7 +858,18 @@ class AgentToolResolver @Inject constructor(
                 resolved += ResolvedAgentTool(facade, remote?.connectionUid, "Deep Research", remote?.realToolName ?: facade.definition.name, facade.definition.name, shareableReadOnly = false, canReuseResult = access)
             }
         }
+    }
 
+    private suspend fun appendResearchEvidenceTools(
+        resolved: MutableList<ResolvedAgentTool>,
+        profileUid: String,
+        platform: PlatformV2?,
+        featureSettings: AppFeatureSettings,
+        chatToolConfig: ChatMcpToolConfig?,
+        userMessage: MessageV2?,
+        disableLocal: Boolean,
+        academicAllowed: Boolean
+    ) {
         if (researchArchive != null && articleExaminations != null && platform?.enabled == true && !disableLocal && featureSettings.researchFeature.enabled && featureSettings.isToolPluginEnabledForProfile(profileUid, ToolPluginId.DEEP_RESEARCH)) {
             val sourceChatId = userMessage?.chatId ?: 0
             val persistentResearch = sourceChatId == 0 || factVault?.scopeForChat(sourceChatId)?.isTemporary == false
@@ -483,121 +894,57 @@ class AgentToolResolver @Inject constructor(
                 }
             }
         }
+    }
 
-        suspend fun admittedTools() = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
-            finalizeResolvedTools(resolved, profileUid, platform, featureSettings, bindings, chatToolConfig, freeProfile, disableRemote, disableLocal, onConnectionError, chatId = userMessage?.chatId, consentPlatform = consentPlatform, personalContext = discoveryContext)
-        }
-        var finalized = admittedTools()
-        if (repositoryRead != null && mcpGroups.isNotEmpty() && finalized.none { it.nativeGitHub && it.gitHubPlanningContext?.repository != null }) {
-            val acquired = acquireOfficialRepositoryRead(repositoryRead, mcpGroups, finalized, featureSettings, profileUid, userMessage, consentPlatform, freeProfile)
-            if (acquired.isNotEmpty()) {
-                resolved += acquired
-                finalized = admittedTools()
-            }
-        }
-        // Only expose native fallbacks that survived the same filtering and data
-        // provenance wrappers as model-visible native operations.
-        nativeGraphFallbacks.set(finalized.filter { it.nativeGitHub && it.realToolName == "github_context" })
-        val catalogTask = githubCatalogTask(profileUid, scopedGitHubMessage(userMessage, chatToolConfig?.github), hasGitHubRepositoryContext)
-        val githubTaskScope = dev.chungjungsoo.gptmobile.data.agent.GitHubTaskScope.fromTools(userMessage?.content.orEmpty(), chatToolConfig?.github, finalized)
-        val coldBindings = if (cachedCataloguesOnly && allowRemoteMcp && userMessage != null) {
-            bindings.filter { binding ->
-                binding.connection?.type == ToolConnectionType.MCP &&
-                    pluginEnabledForBinding(featureSettings, profileUid, binding) &&
-                    finalized.none { it.connectionUid == binding.binding.connectionUid && it.realToolName == binding.binding.toolName } &&
-                    chatToolConfig?.isToolEnabled(listOfNotNull(binding.binding.connectionUid, binding.binding.toolName, binding.binding.connectionUid?.let { "$it:${binding.binding.toolName}" })) != false
-            }
-        } else {
-            emptyList()
-        }
-        if (coldBindings.isEmpty()) {
-            if (finalized.none { it.nativeGitHub }) return attachCrawlers(finalized, profileUid, platform, featureSettings, userMessage, chatToolConfig, consentPlatform)
-            val directory = dev.chungjungsoo.gptmobile.data.agent.ProgressiveToolCatalog(finalized.map { it.tool.definition }, catalogTask, githubMode = githubTaskScope.usesRepositoryIntelligence)
-            return attachCrawlers(finalized, profileUid, platform, featureSettings, userMessage, chatToolConfig, consentPlatform) + ResolvedAgentTool(directory, null, "Authorized tool directory", directory.definition.name, directory.definition.name, progressiveCatalog = directory)
-        }
-        val discovered = java.util.concurrent.ConcurrentHashMap<String, ResolvedAgentTool>()
-        val attemptedConnections = java.util.concurrent.ConcurrentHashMap<String, String>()
-        val coldConnectionIds = coldBindings.mapNotNull { it.binding.connectionUid }.distinct()
-        val acquisitionState = {
-            dev.chungjungsoo.gptmobile.data.agent.ToolCatalogAcquisition(coldConnectionIds.map(mcpClientManager::catalogueDiscovery))
-        }
-        val directory = dev.chungjungsoo.gptmobile.data.agent.ProgressiveToolCatalog(finalized.map { it.tool.definition }, catalogTask, acquireCold = { query, names ->
-            val live = GitHubChatPolicy.features(settingRepository.getFeatureSettings(), profileUid, chatToolConfig?.github)
-            val current = settingRepository.fetchPlatformV2s().firstOrNull { it.uid == profileUid }?.let { GitHubChatPolicy.platform(it, live, chatToolConfig?.github) }
-            if (current == null || current != platform || !current.enabled) throw DispatchPolicyChangedException(listOf("profile"))
-            if (!live.remoteMcpConnections || current.disableAllTools || current.disableRemoteTools) throw DispatchPolicyChangedException(listOf("tool_inventory"))
-            val currentBindings = toolConnectionRepository.listBindingsWithConnections(profileUid)
-            val discoveryTask = query.ifBlank { catalogTask }
-            val githubDiscovery = isGitHubTask(discoveryTask)
-            val products = if (chatToolConfig?.github != null) IndexedFeatureToolSelection(discoveryTask, catalogTask) else null
-            val words = Regex("[\\p{L}\\p{N}]+").findAll(discoveryTask.lowercase(java.util.Locale.ROOT)).map { it.value }.filter { it.length > 2 }.toSet() + if (githubDiscovery) setOf("github", "git") else emptySet()
-            // Recheck the same provenance decision before network discovery as well as
-            // before execution. Repeating a tool name cannot reveal a policy-hidden tool.
-            val targets = coldBindings.filter { it in currentBindings && pluginEnabledForBinding(live, profileUid, it) && discoveryAllowed(it) }
-                .groupBy { it.binding.connectionUid }
-                .values.filter { group ->
-                    val presetId = group.first().connection?.takeIf { it.marketplaceOrigin == "MARKETPLACE" }?.marketplaceProviderId
-                    products?.excludesPreset(presetId) != true &&
-                        (
-                            products?.selectsPreset(presetId) == true ||
-                                (!githubDiscovery && products?.hasNamedProduct != true) ||
-                                group.any { item ->
-                                    item.binding.toolName in names ||
-                                        names.any { it.endsWith("__" + item.binding.toolName) } ||
-                                        githubDiscovery &&
-                                        (
-                                            GitHubOperationTool.operationName(item.binding.toolName) != null ||
-                                                Regex("(?i)github|gitmcp").containsMatchIn(item.binding.toolName + " " + item.connection?.name)
-                                            )
-                                }
-                            )
-                }.filter { group ->
-                    val uid = requireNotNull(group.first().connection).connectionUid
-                    // A background producer may finish after the interactive wait.
-                    // Its new revision makes it eligible in this run; unchanged
-                    // failures and pending producers are not repeatedly queried.
-                    attemptedConnections[uid] != mcpClientManager.catalogueDiscovery(uid).revision
-                }
-                .sortedByDescending { group ->
-                    val connection = group.first().connection
-                    val namedProduct = connection?.marketplaceOrigin == "MARKETPLACE" && products?.selectsPreset(connection.marketplaceProviderId) == true
-                    group.count { item -> item.binding.toolName in names || names.any { it.endsWith("__" + item.binding.toolName) } } * 1_000 +
-                        (if (namedProduct) 500 else 0) + words.count { word -> group.any { word in (it.binding.toolName + " " + it.connection?.name).lowercase(java.util.Locale.ROOT) } }
-                }.take(4)
-            val loaded = coroutineScope {
-                targets.map { group ->
-                    async {
-                        val connection = requireNotNull(group.first().connection)
-                        val requestedRevision = mcpClientManager.catalogueDiscovery(connection.connectionUid).revision
-                        try {
-                            resolveMcpTools(connection, group, live, profileUid, userMessage = userMessage, workspaceContext = chatToolConfig?.github)
-                        } catch (cancelled: CancellationException) {
-                            throw cancelled
-                        } catch (changed: DispatchPolicyChangedException) {
-                            throw changed
-                        } catch (_: Exception) {
-                            onConnectionError("${connection.name}: discovery unavailable; other authorized tools remain available.")
-                            emptyList()
-                        } finally {
-                            attemptedConnections[connection.connectionUid] = requestedRevision
-                        }
+    /** Apply explicitly configured built-ins without expanding the resolver coroutine. */
+    private suspend fun resolveExplicitBindings(
+        bindings: List<AgentToolBindingWithConnection>,
+        resolved: MutableList<ResolvedAgentTool>,
+        featureSettings: AppFeatureSettings,
+        profileUid: String,
+        userMessage: MessageV2?,
+        disableRemote: Boolean,
+        disableLocal: Boolean,
+        allowDeviceLocation: Boolean
+    ) {
+        bindings
+            .filterNot { it.connection?.type == ToolConnectionType.MCP }
+            .filter { binding -> pluginEnabledForBinding(featureSettings, profileUid, binding) }
+            .distinctBy { if (it.binding.toolName == WEB_SEARCH_TOOL) "${it.binding.toolName}:${it.binding.connectionUid}" else it.binding.toolName }
+            .forEach { binding ->
+                val isRemoteBinding = binding.binding.toolName in setOf(WEB_SEARCH_TOOL, BuiltInAgentTool.READ_URL, BuiltInAgentTool.GITHUB)
+                val isLocalBinding = !isRemoteBinding
+                if ((isRemoteBinding && !disableRemote) || (isLocalBinding && !disableLocal)) {
+                    if (binding.binding.toolName == BuiltInAgentTool.DEVICE_LOCATION && !allowDeviceLocation) {
+                        return@forEach
                     }
-                }.awaitAll().flatten()
+                    resolveBinding(binding, featureSettings, profileUid, userMessage)?.let { customResolvedTool ->
+                        resolved.removeAll { it.modelToolName == customResolvedTool.modelToolName }
+                        resolved += customResolvedTool
+                    }
+                }
             }
-            // Recheck after I/O. Old grants/credentials cannot publish tools to a newer turn authority.
-            val refreshed = GitHubChatPolicy.features(settingRepository.getFeatureSettings(), profileUid, chatToolConfig?.github)
-            if (settingRepository.fetchPlatformV2s().firstOrNull { it.uid == profileUid }?.let { GitHubChatPolicy.platform(it, refreshed, chatToolConfig?.github) } != platform) throw DispatchPolicyChangedException(listOf("profile"))
-            if (refreshed != live || toolConnectionRepository.listBindingsWithConnections(profileUid) != currentBindings) throw DispatchPolicyChangedException(listOf("tool_inventory"))
-            val admitted = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { finalizeResolvedTools(loaded, profileUid, platform, live, currentBindings, chatToolConfig, freeProfile, disableRemote, disableLocal, onConnectionError, finalized.filter { it.nativeGitHub }, chatId = userMessage?.chatId, consentPlatform = consentPlatform, personalContext = kotlinx.coroutines.currentCoroutineContext()[dev.chungjungsoo.gptmobile.data.permissions.PersonalDataContext]) }
-            admitted.forEach { next ->
-                val previous = finalized.firstOrNull { it.modelToolName == next.modelToolName } ?: discovered[next.modelToolName]
-                check(previous == null || previous.connectionUid == next.connectionUid && previous.realToolName == next.realToolName) { "Ambiguous discovered tool alias; no action dispatched." }
-                discovered[next.modelToolName] = next
-            }
-            dev.chungjungsoo.gptmobile.data.agent.GitHubToolInventory.recordDiscovered(userMessage?.chatId, chatToolConfig?.github, admitted)
-            aggregateWebSearch(finalized + discovered.values).map { it.tool.definition }
-        }, acquisitionState = acquisitionState, githubMode = githubTaskScope.usesRepositoryIntelligence)
-        return attachCrawlers(finalized, profileUid, platform, featureSettings, userMessage, chatToolConfig, consentPlatform) + ResolvedAgentTool(directory, null, "Authorized tool directory", directory.definition.name, directory.definition.name, dynamicTools = { finalized + discovered.values }, progressiveCatalog = directory)
+    }
+
+    private suspend fun recordToolRegistry(profileUid: String, platform: PlatformV2?, config: ChatMcpToolConfig?, message: MessageV2?, tools: List<ResolvedAgentTool>) {
+        val registry = universalToolRegistry ?: return
+        if (platform?.enabled != true || config?.allToolsDisabled == true || dev.chungjungsoo.gptmobile.data.privacy.PrivacyModeStore.active()) return
+        val privateTurn = kotlinx.coroutines.currentCoroutineContext()[dev.chungjungsoo.gptmobile.data.privacy.PrivateTurn]
+        if (privateTurn != null) return
+        val persistent = message == null || factVault?.scopeForChat(message.chatId)?.isTemporary == false
+        val epoch = dev.chungjungsoo.gptmobile.data.readiness.ReadinessInvalidation.catalogueEpoch
+        val authority = dev.chungjungsoo.gptmobile.data.github.GitHubRepositoryStateStore.digest(
+            "$profileUid|${platform.providerConnectionUid}|${platform.compatibleType}|${platform.apiUrl}|${platform.model}|$epoch|${config?.hashCode()}|" +
+                tools.sortedBy { it.modelToolName }.joinToString("|") { "${it.modelToolName}:${it.connectionUid}:${it.authorizationIdentity}" }
+        )
+        val snapshot = registry.prepare(
+            "$profileUid:${message?.chatId ?: 0}",
+            authority,
+            tools.associateBy { it.modelToolName }.values.map { it.tool.definition },
+            tools.associate { it.modelToolName to it.connectionUid },
+            persistent
+        )
+        dev.chungjungsoo.gptmobile.data.diagnostics.AppLogRecorder.record("ToolCatalog", "HOST_REGISTRY · tools=${snapshot.toolCount} · reusedSchemas=${snapshot.reusedSchemas} · persisted=${snapshot.persisted} · authority=LIVE_RESOLVER · scope=PROFILE_CONVERSATION")
     }
 
     /** Non-inline stages keep the packaged resolver below ART's large-method limit. */
@@ -1385,6 +1732,15 @@ class AgentToolResolver @Inject constructor(
         ).execute(callId)
     }
 
+    /** A local identity hint can deny an expired run. Live tool resolution owns dispatch authorization. */
+    internal suspend fun savedGitHubAccountScope(connectionUid: String): String? = try {
+        gitHubPublicAuth?.durableIdentity(connectionUid)
+    } catch (cancelled: CancellationException) {
+        throw cancelled
+    } catch (_: IllegalArgumentException) {
+        null
+    }
+
     private suspend fun resolveGitHub(connection: ToolConnection?, profileUid: String, userMessage: MessageV2?, workspaceContext: dev.chungjungsoo.gptmobile.data.github.GitHubConversationContext? = null, requestedModel: String? = null): ResolvedAgentTool {
         val actualConnection = connection
         var authorizationFailed = false
@@ -1408,6 +1764,11 @@ class AgentToolResolver @Inject constructor(
             }
         }.orEmpty()
 
+        val durableIdentity = if (!authorizationFailed && actualConnection != null && gitHubPublicAuth != null && token.isNotBlank()) {
+            gitHubPublicAuth.durableIdentity(actualConnection.connectionUid)
+        } else {
+            dev.chungjungsoo.gptmobile.data.github.GitHubRepositoryStateStore.digest(token)
+        }
         val features = GitHubChatPolicy.features(settingRepository.getFeatureSettings(), profileUid, workspaceContext)
         val approvalProfile = settingRepository.fetchPlatformV2s().firstOrNull { it.uid == profileUid }
         val engineeringPrepare: (suspend (String, JsonObject) -> JsonObject)? = if (actualConnection != null && engineeringController != null) {
@@ -1420,7 +1781,37 @@ class AgentToolResolver @Inject constructor(
                 val branch = (args["branch"] as? kotlinx.serialization.json.JsonPrimitive)?.content.orEmpty()
                 val expectedHead = (args["expected_head_sha"] as? kotlinx.serialization.json.JsonPrimitive)?.content
                 var approvalBindingDigest: String? = null
+                var exactFixtureApproved = false
+                var fixtureApprovalSource: kotlinx.serialization.json.JsonElement? = null
                 if (workspaceContext != null && gitHubRepositoryState != null && userMessage != null) {
+                    val fixtureConsent = if (!authorizationFailed && gitHubPublicAuth != null && gitHubDecisions != null && stagedRun != null && expectedHead != null) {
+                        val authority = dev.chungjungsoo.gptmobile.data.github.GitHubFixturePatchConsent.Authority(
+                            workspaceContext,
+                            userMessage.chatId,
+                            userMessage.id,
+                            features.conversationIdentities[userMessage.chatId].orEmpty(),
+                            durableIdentity,
+                            dev.chungjungsoo.gptmobile.data.github.GitHubAuthorizationIdentity.permission(actualConnection.authType, actualConnection.toolPolicy, actualConnection.approvedReadTools, actualConnection.endpointUrl),
+                            dev.chungjungsoo.gptmobile.data.github.GitHubRepositoryStateStore.digest(userMessage.content)
+                        )
+                        val patch = dev.chungjungsoo.gptmobile.data.github.GitHubFixturePatchConsent.Patch(
+                            engineeringTaskId,
+                            branch,
+                            expectedHead,
+                            stagedRun.patchDigest,
+                            stagedRun.policyBranch,
+                            stagedRun.commitMessage,
+                            GitHubEngineeringAuthorization.files(stagedRun.patchJson)
+                        )
+                        dev.chungjungsoo.gptmobile.data.github.GitHubFixturePatchConsent.capture(gitHubRepositoryState, gitHubDecisions, authority, patch)
+                            ?: if (features.githubDecisionMode(userMessage.chatId, workspaceContext) == GitHubDecisionMode.AUTO_APPROVE) {
+                                dev.chungjungsoo.gptmobile.data.github.GitHubFixturePatchConsent.captureAutomatic(gitHubRepositoryState, gitHubDecisions, authority, patch, userMessage.content)
+                            } else {
+                                null
+                            }
+                    } else {
+                        null
+                    }
                     approvalBindingDigest = dev.chungjungsoo.gptmobile.data.github.GitHubApprovalBinding.bind(
                         gitHubRepositoryState,
                         engineeringTaskId,
@@ -1432,8 +1823,16 @@ class AgentToolResolver @Inject constructor(
                         approvalProfile?.let { dev.chungjungsoo.gptmobile.data.github.GitHubApprovalBinding.profileContract(it.compatibleType.name, it.apiUrl, it.providerConnectionUid, it.reasoning) }.orEmpty(),
                         expectedHead,
                         stagedRun?.patchDigest,
-                        requireSameSource = true
+                        requireSameSource = true,
+                        integrationTestMode = dev.chungjungsoo.gptmobile.data.github.GitHubIntegrationTestMode.newlyAccepted(userMessage.content),
+                        integrationPaginationMode = dev.chungjungsoo.gptmobile.data.github.GitHubChecklistScope.newlyAcceptedPagination(userMessage.content),
+                        fixturePatchConsent = fixtureConsent
                     )
+                    // Existing cards never inherit newly supplied consent. Only the native binding that
+                    // retained this exact grant can advertise that another user decision is unnecessary.
+                    exactFixtureApproved = fixtureConsent != null &&
+                        dev.chungjungsoo.gptmobile.data.github.GitHubApprovalBinding.fixturePatchConsent(gitHubRepositoryState, engineeringTaskId) == fixtureConsent
+                    if (exactFixtureApproved) fixtureApprovalSource = fixtureConsent?.get("approval_source")
                     dev.chungjungsoo.gptmobile.data.github.GitHubApprovalBinding.recordEvent(
                         gitHubRepositoryState,
                         engineeringTaskId,
@@ -1443,12 +1842,21 @@ class AgentToolResolver @Inject constructor(
                             put("branch", branch)
                             expectedHead?.let { put("expected_head_sha", it) }
                             stagedRun?.patchDigest?.let { put("patch_digest", it) }
-                            put("risk", if (stagedRun?.patchDigest.isNullOrBlank()) "PATCH_DIGEST_UNAVAILABLE" else "REVIEW_REQUIRED_NO_REMOTE_WRITE")
+                            put(
+                                "risk",
+                                if (exactFixtureApproved) {
+                                    "EXACT_FIXTURE_CONSENT_PENDING_NATIVE_REVALIDATION"
+                                } else if (stagedRun?.patchDigest.isNullOrBlank()) {
+                                    "PATCH_DIGEST_UNAVAILABLE"
+                                } else {
+                                    "REVIEW_REQUIRED_NO_REMOTE_WRITE"
+                                }
+                            )
                         }
                     )
                     engineeringController.scheduleApprovalRecovery(engineeringTaskId)
                 }
-                userMessage?.takeIf { it.chatId > 0 && it.id > 0 }?.let {
+                userMessage?.takeIf { !exactFixtureApproved && it.chatId > 0 && it.id > 0 }?.let {
                     gitHubDecisionNotifications?.prompt(
                         "github-approval-$engineeringTaskId",
                         it.chatId,
@@ -1469,19 +1877,18 @@ class AgentToolResolver @Inject constructor(
                     }
                     stagedRun?.patchDigest?.let { put("patch_digest", it) }
                     approvalBindingDigest?.let { put("approval_binding_sha256", it) }
-                    put("user_input_required", true)
+                    put("user_input_required", !exactFixtureApproved)
+                    if (exactFixtureApproved) {
+                        put("approval_source", requireNotNull(fixtureApprovalSource))
+                        put("fixture_consent_binding_sha256", requireNotNull(approvalBindingDigest))
+                    }
                     args["branch"]?.let { put("branch", it) }
                     expectedHead?.let { put("expected_head_sha", it) }
-                    put("next_action", "The exact patch is awaiting native approval in the GitHub chat card. Stop polling or restating the plan. Approve & Commit resumes the chat automatically; no remote write has occurred.")
+                    put("next_action", if (exactFixtureApproved) dev.chungjungsoo.gptmobile.data.github.GitHubFixturePatchConsent.PENDING_MESSAGE else "The exact patch is awaiting native approval in the GitHub chat card. Stop polling or restating the plan. Approve & Commit resumes the chat automatically; no remote write has occurred.")
                 }
             }
         } else {
             null
-        }
-        val durableIdentity = if (!authorizationFailed && actualConnection != null && gitHubPublicAuth != null && token.isNotBlank()) {
-            gitHubPublicAuth.durableIdentity(actualConnection.connectionUid)
-        } else {
-            dev.chungjungsoo.gptmobile.data.github.GitHubRepositoryStateStore.digest(token)
         }
         val credentialProvider: (suspend () -> String)? = if (!authorizationFailed && actualConnection != null && gitHubPublicAuth != null && token.isNotBlank()) {
             {
@@ -1654,6 +2061,23 @@ class AgentToolResolver @Inject constructor(
             repositoryScope = workspaceContext,
             credentialAdmissionFailed = authorizationFailed,
             workspaceQuery = workspaceQuery,
+            graphDefaultSource = { currentScope ->
+                val available = try {
+                    if (authorizationFailed || repositoryGraphs == null) {
+                        false
+                    } else {
+                        kotlinx.coroutines.withTimeoutOrNull(2000) {
+                            verifyGatewayGraphRead(currentScope)
+                            repositoryGraphs.readiness(currentScope) == null
+                        } == true
+                    }
+                } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                    throw cancelled
+                } catch (_: Exception) {
+                    false
+                }
+                if (available) "gateway" else "phone"
+            },
             graphQuery = if (!authorizationFailed &&
                 repositoryMaps != null &&
                 actualConnection != null &&
@@ -1773,16 +2197,6 @@ class AgentToolResolver @Inject constructor(
     private fun hasSelectedGitHubRepository(tools: List<ResolvedAgentTool>): Boolean =
         tools.any { (it.tool as? GitHubTool)?.hasRepositoryContext == true }
 
-    /** Keep scope assembly outside the large suspending resolver's DEX method. */
-    private fun scopedGitHubMessage(message: MessageV2?, context: dev.chungjungsoo.gptmobile.data.github.GitHubConversationContext?): MessageV2? {
-        if (message == null || context == null) return message
-        if (dev.chungjungsoo.gptmobile.data.agent.CurrentRequestContract.from(message.content).conversational) return message
-        // The workspace prompt includes general engineering tool names. It must not
-        // turn the current user's bounded status request into a source/write task.
-        if (dev.chungjungsoo.gptmobile.data.github.GitHubStatusRequest.matches(message.content) || GitHubLookupRoute.from(message.content) != null || GitHubCapabilityRequest.preserveCatalogQuery(message.content) || IndexedFeatureToolSelection(message.content).hasNamedProduct) return message
-        return message.copy(content = context.promptContext(message.content) + "\n\n" + message.content)
-    }
-
     private suspend fun githubCatalogTask(profileUid: String, userMessage: MessageV2?, selectedRepository: Boolean): String {
         val task = userMessage?.content.orEmpty()
         if (dev.chungjungsoo.gptmobile.data.agent.CurrentRequestContract.from(task).intent != "SUBSTANTIVE") return task
@@ -1791,11 +2205,17 @@ class AgentToolResolver @Inject constructor(
         val scope = "intent:$profileUid:${userMessage?.chatId ?: 0}"
         val temporary = userMessage?.chatId?.let { factVault?.scopeForChat(it)?.isTemporary == true } == true
         val previous = if (temporary) null else store?.read(scope, "github")?.get("task")?.let { (it as? kotlinx.serialization.json.JsonPrimitive)?.content }
+        // Only a matching conversation/profile's accepted repository intent can
+        // scope a short continuation. Unrelated requests still route independently.
+        val retainedRepository = previous?.let { dev.chungjungsoo.gptmobile.data.agent.IntelligenceIntent.from(it, false).repository } == true
+        if (!dev.chungjungsoo.gptmobile.data.agent.IntelligenceIntent.from(task, selectedRepository || retainedRepository).repository) return task
         val explicit = GitHubOperationTool.taskTools(task).isNotEmpty()
-        val followup = Regex("(?i)\\b(continue|resume|fix(?:es|ed|ing)?|repair(?:s|ed|ing)?|correct(?:ions?|ed|ing)?|changes?|patch|push|pushing|commit|committing|branch|release|review|test|build|write|writing)\\b").containsMatchIn(task)
+        val followup = Regex("(?i)\\b(continue|resume|implement|apply|integrate|fix(?:es|ed|ing)?|repair(?:s|ed|ing)?|correct(?:ions?|ed|ing)?|changes?|patch|push|pushing|commit|committing|branch|release|review|test|build|write|writing)\\b").containsMatchIn(task)
         val selectedTask = when {
             explicit -> task
-            followup && (selectedRepository || previous != null) -> "repository " + task + " " + previous.orEmpty()
+            followup && (selectedRepository || previous != null) ->
+                task + " in the selected repository" +
+                    if (dev.chungjungsoo.gptmobile.data.github.GitHubTaskContinuity.continuation(task)) "\n" + previous.orEmpty() else ""
             else -> task
         }
         // Catalogue selection must inspect the whole request before compacting its
@@ -1806,7 +2226,7 @@ class AgentToolResolver @Inject constructor(
         val capabilities = GitHubOperationTool.taskTools(selectedTask)
         // Capability prefixes preserve long engineering tasks, but would hide a
         // short status intent from the catalogue's request-start matcher.
-        val selected = if (capabilities.isEmpty() || dev.chungjungsoo.gptmobile.data.github.GitHubStatusRequest.matches(selectedTask) || GitHubLookupRoute.from(selectedTask) != null || GitHubCapabilityRequest.preserveCatalogQuery(selectedTask)) {
+        val selected = if (selectedTask.length <= 4096 || capabilities.isEmpty() || dev.chungjungsoo.gptmobile.data.github.GitHubStatusRequest.matches(selectedTask) || GitHubLookupRoute.from(selectedTask) != null || GitHubCapabilityRequest.preserveCatalogQuery(selectedTask)) {
             selectedTask.take(4096)
         } else {
             (capabilities.joinToString(" ") + "\n" + selectedTask).take(4096)
@@ -1924,19 +2344,46 @@ class AgentToolResolver @Inject constructor(
         cachedOnly: Boolean = false,
         userMessage: MessageV2? = null,
         workspaceContext: GitHubConversationContext? = null,
-        repositoryRead: GitHubMcpRepositoryRead? = null
+        repositoryRead: GitHubMcpRepositoryRead? = null,
+        sessionMetadata: Boolean = false,
+        inventorySource: ProfileInventorySource? = null,
+        inventoryModel: String? = null
     ): List<ResolvedAgentTool> {
+        suspend fun inventoryCurrent() = inventorySource == null || profileIntelligence?.current(inventorySource, inventoryModel) == true
+        if (!inventoryCurrent()) return emptyList()
         val selectedNames = bindings.map { it.binding.toolName }.toSet()
         val inventoryOnly = workspaceContext != null && GitHubCapabilityRequest.from(userMessage?.content.orEmpty()) != null
-        val remoteTools = GitHubProviderPolicy.acquireCatalog(
-            connection,
-            selectedNames,
-            githubMode = workspaceContext != null && !inventoryOnly,
-            cachedOnly = cachedOnly || inventoryOnly,
-            repositoryRead = repositoryRead,
-            cached = { mcpClientManager.peekToolsForConnection(connection.connectionUid, connection.endpointUrl, connection.allowCleartext).orEmpty() },
-            discover = { awaitCompletion -> discoverMcpTools(connection, awaitCompletion = awaitCompletion, passiveBackoff = !awaitCompletion) }
-        )
+        val registry = profileIntelligence?.registry
+        val cached = inventorySource?.let { inventoryMetadata { registry?.read(it.key) } }
+        if (!inventoryCurrent()) return emptyList()
+        val census = when {
+            inventorySource == null || registry == null -> null
+            inventoryOnly -> cached
+            cached != null && cached.observedAt > 0 && cached.checkedAt >= 0 -> cached
+            cachedOnly && !GitHubProviderPolicy.isOfficialGitHub(connection) -> cached
+            else -> try {
+                reconcileSource(inventorySource, inventoryModel, false)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (failure: Exception) {
+                if (cached == null) throw failure
+                cached
+            }
+        }
+        if (!inventoryCurrent()) return emptyList()
+        val remoteTools = if (census != null) {
+            census.tools.map { kotlinx.serialization.json.Json.decodeFromJsonElement(Tool.serializer(), requireNotNull(it.remote)) }
+        } else {
+            GitHubProviderPolicy.acquireCatalog(
+                connection,
+                selectedNames,
+                githubMode = workspaceContext != null && !inventoryOnly,
+                cachedOnly = cachedOnly || inventoryOnly,
+                repositoryRead = repositoryRead,
+                cached = { mcpClientManager.peekToolsForConnection(connection.connectionUid, connection.endpointUrl, connection.allowCleartext, sessionMetadata).orEmpty() },
+                discover = { awaitCompletion -> discoverMcpTools(connection, awaitCompletion = awaitCompletion, passiveBackoff = !awaitCompletion) }
+            )
+        }
         val missing = selectedNames - remoteTools.map { it.name }.toSet()
         val discovery = mcpClientManager.catalogueDiscovery(connection.connectionUid)
         val reason = when (discovery.state) {
@@ -1954,6 +2401,9 @@ class AgentToolResolver @Inject constructor(
             val event = if (missing.isEmpty()) "TOOLS_RESTORED" else "TOOLS_OMITTED"
             dev.chungjungsoo.gptmobile.data.diagnostics.AppLogRecorder.record("ToolCatalog", "$event · stage=resolution · connection=${connection.connectionUid} · count=${missing.size} · names=$names · namesTruncated=${missing.size > 16} · reason=$reason · discoveryState=${discovery.state} · errorCode=${discovery.errorCode ?: "none"} · cachedOnly=$cachedOnly · executionVerified=false")
         }
+        val records = census?.tools.orEmpty().associateBy { it.name }
+        val history = if (inventorySource != null && inventorySource.settings.toolReliabilityRanking) inventoryMetadata { registry?.health(inventorySource.key) }.orEmpty() else emptyMap()
+        if (!inventoryCurrent()) return emptyList()
         val janNafta = AmazonJanNaftaTool.recognizes(connection, remoteTools.map { it.name }.toSet())
         return remoteTools
             .filter { it.name in selectedNames }
@@ -1964,12 +2414,60 @@ class AgentToolResolver @Inject constructor(
                 } else {
                     remoteTool.name in connection.approvedReadTools.lines().map(String::trim)
                 }
+                val mapped = mcpToolDefinition(connection.alias, remoteTool)
+                val input = records[remoteTool.name]?.input
+                val definition = if (input != null) mapped.copy(inputSchema = JsonObject(input + mapped.inputSchema)) else mapped
                 val tool = McpAgentTool(
-                    definition = GitHubProviderPolicy.definition(connection, mcpToolDefinition(connection.alias, remoteTool)).copy(
+                    definition = GitHubProviderPolicy.definition(connection, definition).copy(
+                        normalizeMcpScalars = inventorySource?.settings?.correctToolArgumentTypes == true,
                         discoveryPresetId = connection.marketplaceProviderId.takeIf { connection.marketplaceOrigin == "MARKETPLACE" }
                     ),
                     authType = connection.authType,
                     connectionUid = connection.connectionUid,
+                    expectedTool = remoteTool,
+                    expectedDeclaration = records[remoteTool.name]?.declaration,
+                    catalogUnavailableReason = records[remoteTool.name]?.unavailableReason,
+                    selectedContract = records[remoteTool.name]?.let { entry ->
+                        buildJsonObject {
+                            put("schema", "gptmobile.selected-tool-contract.v1")
+                            put("real_tool_name", entry.name)
+                            put("model_tool_name", definition.name)
+                            put("entry_sha256", entry.recordDigest)
+                            put("input_schema_sha256", dev.chungjungsoo.gptmobile.data.agent.ToolContractFingerprint.exact(entry.input))
+                            inventorySource?.let {
+                                put("profile_sha256", GitHubRepositoryStateStore.digest(it.key.profile))
+                                put("source_sha256", GitHubRepositoryStateStore.digest(it.key.source))
+                                put("authority_sha256", it.key.authority)
+                                it.revision?.let { revision -> put("configuration_revision", revision) }
+                            }
+                        }
+                    },
+                    onInvocation = records[remoteTool.name]?.let { entry ->
+                        { arguments, result ->
+                            if (inventorySource != null && dev.chungjungsoo.gptmobile.data.privacy.PrivacyModeStore.active().not()) {
+                                completedMcpInventoryMetadata {
+                                    if ((result.dispatched || ProfileToolFailureKnowledge.remedy(result.errorCode) != null) && !result.sharedResult && statistics?.preferences?.value?.collect != false && inventoryCurrent()) {
+                                        val run = kotlinx.coroutines.currentCoroutineContext()[dev.chungjungsoo.gptmobile.data.agent.ToolRunContext]?.runId.orEmpty()
+                                        registry?.observe(
+                                            inventorySource.key,
+                                            entry,
+                                            "$run/${result.callId}",
+                                            if (result.isError) result.errorCode ?: "TOOL_FAILURE" else null,
+                                            action = (arguments["action"] as? JsonPrimitive)?.takeIf { it.isString }?.content,
+                                            dispatched = result.dispatched
+                                        )
+                                    }
+                                    if (inventorySource.settings.automaticToolRecovery &&
+                                        result.errorCode in setOf("UNKNOWN_TOOL", "MCP_SCHEMA_CHANGED", "INVALID_ARGUMENTS") &&
+                                        registry?.beginRecovery(inventorySource.key, entry) == true &&
+                                        profileIntelligence?.current(inventorySource, inventoryModel) == true
+                                    ) {
+                                        kotlinx.coroutines.withTimeoutOrNull(10_000L) { reconcileSource(inventorySource, inventoryModel, false) }
+                                    }
+                                }
+                            }
+                        }
+                    },
                     config = { forceRefresh, rejectedHeader ->
                         val current = toolConnectionRepository.getConnection(connection.connectionUid)
                             ?: error("MCP connection was uninstalled.")
@@ -1991,8 +2489,22 @@ class AgentToolResolver @Inject constructor(
                     remoteToolName = remoteTool.name,
                     outputSchema = remoteTool.outputSchema,
                     approvedReadOnly = approvedReadOnly,
-                    argumentAdmission = if (officialGitHub) {
-                        { arguments ->
+                    argumentAdmission = { arguments ->
+                        if (inventorySource != null) {
+                            val live = GitHubChatPolicy.features(settingRepository.getFeatureSettings(), profileUid, workspaceContext)
+                            val current = settingRepository.fetchPlatformV2s().firstOrNull { it.uid == profileUid }
+                            val grants = toolConnectionRepository.listBindingsWithConnections(profileUid)
+                            if (current?.enabled != true ||
+                                current.disableAllTools ||
+                                current.disableRemoteTools ||
+                                !live.remoteMcpConnections ||
+                                grants.none { it.connection == connection && it.binding.toolName == remoteTool.name && pluginEnabledForBinding(live, profileUid, it) } ||
+                                profileIntelligence?.current(inventorySource, inventoryModel) != true
+                            ) {
+                                throw McpLocalToolRejection("TOOL_AUTHORITY_CHANGED", "Profile or connection permissions changed. Resolve the tool again.")
+                            }
+                        }
+                        if (officialGitHub) {
                             if (dev.chungjungsoo.gptmobile.data.github.GitHubMcpRepositoryTool.requiresCopilotConsent(remoteTool.name, arguments)) {
                                 val allowed = try {
                                     dev.chungjungsoo.gptmobile.data.github.GitHubCopilotAgentMergePolicy.enabled(settingRepository.getFeatureSettings(), userMessage?.chatId, workspaceContext)
@@ -2004,8 +2516,6 @@ class AgentToolResolver @Inject constructor(
                                 if (!allowed) throw McpLocalToolRejection("GITHUB_COPILOT_DISABLED", "Copilot is off for this conversation. Enable it in GitHub plugin settings and in this saved chat before starting cloud work or requesting review.", "arguments")
                             }
                         }
-                    } else {
-                        null
                     },
                     firecrawlRead = ToolServiceCatalog.forConnection(connection).id == "service:firecrawl" &&
                         remoteTool.name in setOf("firecrawl_search", "firecrawl_scrape", "firecrawl_map"),
@@ -2035,6 +2545,7 @@ class AgentToolResolver @Inject constructor(
                     realToolName = remoteTool.name,
                     modelToolName = tool.definition.name,
                     shareableReadOnly = approvedReadOnly,
+                    historicalReliability = records[remoteTool.name]?.let { history[it.fingerprint]?.reliability } ?: 50,
                     canReuseResult = if (approvedReadOnly) {
                         (
                             {
@@ -2156,10 +2667,29 @@ internal class McpAgentTool(
     private val firecrawlRead: Boolean = false,
     private val metadata: (suspend () -> JsonObject)? = null,
     private val connectionUid: String? = null,
-    private val argumentAdmission: (suspend (JsonObject) -> Unit)? = null
+    private val argumentAdmission: (suspend (JsonObject) -> Unit)? = null,
+    private val expectedTool: Tool? = null,
+    private val expectedDeclaration: JsonObject? = null,
+    private val catalogUnavailableReason: String? = null,
+    private val selectedContract: JsonObject? = null,
+    private val onResult: (suspend (AgentToolResult) -> Unit)? = null,
+    private val onInvocation: (suspend (JsonObject, AgentToolResult) -> Unit)? = null
 ) : AgentTool,
     dev.chungjungsoo.gptmobile.data.agent.ApprovedReadOnlyAgentTool {
-    override suspend fun execute(callId: String, arguments: JsonObject): AgentToolResult {
+    override suspend fun execute(callId: String, arguments: JsonObject): AgentToolResult =
+        executeChecked(callId, arguments).let { result ->
+            if (selectedContract == null) result else result.copy(executionReceipt = JsonObject(result.executionReceipt.orEmpty() + ("selected_catalog_contract" to selectedContract)))
+        }.also { result ->
+            onResult?.invoke(result)
+            onInvocation?.invoke(arguments, result)
+        }
+
+    private suspend fun executeChecked(callId: String, arguments: JsonObject): AgentToolResult {
+        catalogUnavailableReason?.let { reason ->
+            // Availability covers the full retained input and output contract. In
+            // particular, an unsupported output cannot be discovered after a write.
+            return localRejection(callId, McpLocalToolRejection("UNSUPPORTED_TOOL_SCHEMA", reason), connectionUid)
+        }
         val isFileTool = isFileReadingTool(remoteToolName)
         val startLine = if (isFileTool) {
             arguments["start_line"]?.jsonPrimitive?.intOrNull
@@ -2196,13 +2726,15 @@ internal class McpAgentTool(
         val trustedMetadata = metadata?.invoke()
         val result = try {
             try {
-                clientManager.callTool(initialConfig, remoteToolName, remoteArguments, callId, trustedMetadata, beforeDispatch)
+                clientManager.callTool(initialConfig, remoteToolName, remoteArguments, callId, trustedMetadata, beforeDispatch, expectedTool, expectedDeclaration)
             } catch (error: Exception) {
                 if (error is CancellationException || authType != ToolConnectionAuthType.OAUTH || !error.isUnauthorized()) throw error
-                clientManager.callTool(config(true, initialConfig.authorizationHeader), remoteToolName, remoteArguments, callId, trustedMetadata, beforeDispatch)
+                clientManager.callTool(config(true, initialConfig.authorizationHeader), remoteToolName, remoteArguments, callId, trustedMetadata, beforeDispatch, expectedTool, expectedDeclaration)
             }
         } catch (rejected: McpLocalToolRejection) {
             return localRejection(callId, rejected, initialConfig.connectionUid)
+        } catch (rejected: McpOutputContractRejected) {
+            return invalidOutput(mapMcpToolResult(callId, rejected.result, startLine, endLine), rejected.message.orEmpty(), rejected.result)
         } catch (rejected: McpContinuationAdmissionRejected) {
             return dispatchedFailure(
                 dev.chungjungsoo.gptmobile.data.agent.ToolResultEnvelope.error(callId, rejected.code, rejected.message.orEmpty()),
@@ -2221,19 +2753,23 @@ internal class McpAgentTool(
         // A remote tool error can follow a successful side effect or refer to a nested
         // operation. Its prose cannot establish that this invocation was undispatched.
         if (result.isError == true) return dispatchedFailure(mapped, "MCP_TOOL_ERROR")
-        if (outputSchema != null) {
-            val schema = kotlinx.serialization.json.Json.encodeToJsonElement(io.modelcontextprotocol.kotlin.sdk.types.ToolSchema.serializer(), outputSchema) as JsonObject
+        val schema = expectedDeclaration?.get("outputSchema") as? JsonObject ?: outputSchema?.let { kotlinx.serialization.json.Json.encodeToJsonElement(io.modelcontextprotocol.kotlin.sdk.types.ToolSchema.serializer(), it) as JsonObject }
+        if (schema != null) {
             val structured = result.structuredContent
             val invalid = if (structured == null) "The tool did not return its declared structured output." else schemaError(schema, structured)
-            if (invalid != null) {
-                return dispatchedFailure(
-                    mapped.copy(content = ToolResultContent.Text(invalid), traceContent = ToolResultContent.Text(invalid), retainedContent = mapped.retainedContent ?: mapped.content),
-                    "MCP_OUTPUT_INVALID"
-                )
-            }
+            if (invalid != null) return invalidOutput(mapped, invalid, result)
         }
         return mapped
     }
+
+    private fun invalidOutput(mapped: AgentToolResult, message: String, original: io.modelcontextprotocol.kotlin.sdk.types.CallToolResult): AgentToolResult = dispatchedFailure(
+        mapped.copy(
+            content = ToolResultContent.Text(message),
+            traceContent = ToolResultContent.Text(message),
+            retainedContent = ToolResultContent.Json(kotlinx.serialization.json.Json.encodeToJsonElement(io.modelcontextprotocol.kotlin.sdk.types.CallToolResult.serializer(), original))
+        ),
+        "MCP_OUTPUT_INVALID"
+    )
 
     private fun localRejection(callId: String, rejected: McpLocalToolRejection, connection: String?): AgentToolResult =
         dev.chungjungsoo.gptmobile.data.agent.ToolFailureMetadata.receipt(
@@ -2264,6 +2800,21 @@ internal class McpAgentTool(
                 }
             )
         )
+    }
+}
+
+/**
+ * Completed MCP results remain authoritative when optional inventory work is deferred for memory.
+ * This boundary applies only to the production inventory observer; caller callbacks retain their
+ * normal failure behavior. Cancellation and fatal failures still propagate unchanged.
+ */
+internal suspend fun completedMcpInventoryMetadata(block: suspend () -> Unit) {
+    try {
+        inventoryMetadata(block)
+    } catch (cancelled: CancellationException) {
+        throw cancelled
+    } catch (failure: Exception) {
+        if (dev.chungjungsoo.gptmobile.data.agent.memoryDeferred(failure) == null) throw failure
     }
 }
 
@@ -2333,6 +2884,10 @@ private val READ_ONLY_TOOL_TOKENS = setOf(
 
 private fun Throwable.isUnauthorized(): Boolean = generateSequence(this) { it.cause?.takeUnless { cause -> cause === it } }.take(8)
     .any { error -> error is StreamableHttpError && error.code == 401 }
+
+/** An explicit workspace binding is authoritative for discovery timing, not permission. */
+internal fun ToolConnection.requiresGitHubRepositoryPreflight(selectedConnectionUid: String?): Boolean =
+    type == ToolConnectionType.MCP && (selectedConnectionUid?.let { it == connectionUid } ?: isGitHubMcpEndpoint())
 
 private fun ToolConnection.isGitHubMcpEndpoint(): Boolean {
     val endpoint = endpointUrl?.lowercase().orEmpty()

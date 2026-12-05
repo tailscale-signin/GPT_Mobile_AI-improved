@@ -98,12 +98,13 @@ class StagedChatDebugExportTest {
             }
             DiagnosticLogSnapshot(sources, 123, true, 0, snapshotDirectory = directory)
         }
+        coEvery { database.causalRunIndex(any(), any(), any()) } returns Unit
         coEvery { database.latestFailureSummary(any(), any(), any(), any(), any(), any()) } coAnswers {
             arg<suspend () -> Unit>(4)()
             buildJsonObject { put("kind", "compact_failure_summary") }
         }
-        coEvery { database.latestPolicyReferences(any(), any()) } coAnswers {
-            arg<suspend () -> Unit>(1)()
+        coEvery { database.policyReferences(any(), any(), any()) } coAnswers {
+            arg<suspend () -> Unit>(2)()
             buildJsonObject {
                 put("kind", "accepted_policy_workspace_references")
                 put("availability", "NO_RETAINED_WORKSPACE_POLICY_REFERENCES")
@@ -112,7 +113,7 @@ class StagedChatDebugExportTest {
             }
         }
         // Each stage supplies its own timing collector and live page-size callback.
-        coEvery { database.capture(any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), timings = any(), currentPageSize = any()) } coAnswers {
+        coEvery { database.capture(any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), timings = any(), currentPageSize = any(), protectedReuse = any()) } coAnswers {
             val consume = arg<suspend (JsonObject) -> Unit>(4)
             val omitted = arg<(String) -> Unit>(5)
             // The real database producer projects each bounded row before passing it to the adapter.

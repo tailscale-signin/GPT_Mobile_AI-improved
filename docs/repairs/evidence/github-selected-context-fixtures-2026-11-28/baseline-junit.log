@@ -1,0 +1,30 @@
+JUnit version 4.13.2
+.E.E.E.E.E
+Time: 0.099
+There were 5 failures:
+1) missingSelectedToolOrExhaustedBudgetCannotRunTheCorrection(dev.chungjungsoo.gptmobile.data.github.RootSavedPageContextSliceTest)
+java.lang.AssertionError
+	at org.junit.Assert.fail(Assert.java:87)
+	at org.junit.Assert.assertTrue(Assert.java:42)
+	at org.junit.Assert.assertNotNull(Assert.java:713)
+	at org.junit.Assert.assertNotNull(Assert.java:723)
+	at dev.chungjungsoo.gptmobile.data.github.RootSavedPageContextSliceTest.missingSelectedToolOrExhaustedBudgetCannotRunTheCorrection(RootSavedPageContextSliceTest.kt:22)
+2) legacyConflictingSelectorReceiptHasOneExactCorrectionAcrossResume(dev.chungjungsoo.gptmobile.data.github.RootSavedPageContextSliceTest)
+java.lang.IllegalArgumentException: Required value was null.
+	at dev.chungjungsoo.gptmobile.data.github.RootSavedPageContextSliceTest.legacyConflictingSelectorReceiptHasOneExactCorrectionAcrossResume(RootSavedPageContextSliceTest.kt:13)
+3) savedFragmentsFinishBeforeRemoteInventoryAndNeverDispatchMutationRecipes(dev.chungjungsoo.gptmobile.data.github.RootIncidentContextSliceTest)
+java.lang.AssertionError: expected:<{"view_cursor":"saved:1"}> but was:<{"action":"status"}>
+	at org.junit.Assert.fail(Assert.java:89)
+	at org.junit.Assert.failNotEquals(Assert.java:835)
+	at org.junit.Assert.assertEquals(Assert.java:120)
+	at org.junit.Assert.assertEquals(Assert.java:146)
+	at dev.chungjungsoo.gptmobile.data.github.RootIncidentContextSliceTest.savedFragmentsFinishBeforeRemoteInventoryAndNeverDispatchMutationRecipes(RootIncidentContextSliceTest.kt:51)
+4) restoredChecklistResumesFirstMissingOperationWithoutReplayingSuccess(dev.chungjungsoo.gptmobile.data.github.RootIncidentContextSliceTest)
+java.lang.IllegalArgumentException: Required value was null.
+	at dev.chungjungsoo.gptmobile.data.github.RootIncidentContextSliceTest.restoredChecklistResumesFirstMissingOperationWithoutReplayingSuccess(RootIncidentContextSliceTest.kt:23)
+5) pendingRunWatchIsPinnedAndIssuedOnlyOnce(dev.chungjungsoo.gptmobile.data.github.RootIncidentContextSliceTest)
+java.lang.IllegalArgumentException: Required value was null.
+	at dev.chungjungsoo.gptmobile.data.github.RootIncidentContextSliceTest.pendingRunWatchIsPinnedAndIssuedOnlyOnce(RootIncidentContextSliceTest.kt:74)
+
+FAILURES!!!
+Tests run: 5,  Failures: 5

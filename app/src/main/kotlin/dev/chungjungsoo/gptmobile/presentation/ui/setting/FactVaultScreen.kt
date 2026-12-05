@@ -76,6 +76,8 @@ fun FactVaultScreen(viewModel: FactVaultViewModel, onBack: () -> Unit, onOpenCon
     val connections by viewModel.connections.collectAsStateWithLifecycle()
     val documents by viewModel.documents.collectAsStateWithLifecycle(emptyList())
     val attachments by viewModel.attachments.collectAsStateWithLifecycle(emptyList())
+    val attachmentPage by viewModel.attachmentPage.collectAsStateWithLifecycle()
+    val attachmentPageNumber by viewModel.attachmentPageNumber.collectAsStateWithLifecycle()
     val busy by viewModel.busy.collectAsStateWithLifecycle()
     val error by viewModel.error.collectAsStateWithLifecycle()
     val status by viewModel.status.collectAsStateWithLifecycle()
@@ -84,6 +86,7 @@ fun FactVaultScreen(viewModel: FactVaultViewModel, onBack: () -> Unit, onOpenCon
     var tab by rememberSaveable { mutableStateOf(initialTab.substringBefore(':').takeIf { it in listOf("Memories", "Topics", "Documents", "Controls", "Review", "Overview") } ?: "Memories") }
     var filter by rememberSaveable { mutableStateOf("All") }
     var query by rememberSaveable { mutableStateOf("") }
+    androidx.compose.runtime.LaunchedEffect(query) { viewModel.searchAttachments(query) }
     var inspecting by remember { mutableStateOf<VaultFact?>(null) }
     var editing by remember { mutableStateOf<VaultFact?>(null) }
     var adding by remember { mutableStateOf(false) }
@@ -316,7 +319,15 @@ fun FactVaultScreen(viewModel: FactVaultViewModel, onBack: () -> Unit, onOpenCon
                             Text(stringResource(R.string.ui_v2_conversation_library), style = MaterialTheme.typography.titleLarge)
                             Text(stringResource(R.string.ui_v2_all_attachments_stay_linked_to_their_original_conversations_index), style = MaterialTheme.typography.bodySmall)
                             TextButton(onClick = viewModel::indexDocuments, enabled = !busy && vault.enabled) { Text(stringResource(R.string.ui_v2_index_document_text_locally)) }
-                            OutlinedTextField(query, { query = it }, label = { Text(stringResource(R.string.ui_v2_find_an_attachment)) }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                            OutlinedTextField(query, {
+                                query = it
+                                viewModel.searchAttachments(it)
+                            }, label = { Text(stringResource(R.string.ui_v2_find_an_attachment)) }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                                TextButton(onClick = viewModel::previousAttachments, enabled = attachmentPageNumber > 1) { Text("Previous") }
+                                Text("Page $attachmentPageNumber", style = MaterialTheme.typography.labelMedium)
+                                TextButton(onClick = viewModel::nextAttachments, enabled = attachmentPage.next != null) { Text("Next") }
+                            }
                         }
                         if (attachments.isEmpty()) item { Text(stringResource(R.string.ui_v2_attach_a_file_in_any_conversation_to_see_it_here)) }
                         items(attachments.filter { it.attachment.resolvedDisplayName.contains(query, true) }, key = { "${it.chatId}:${it.attachment.filePathForDisplay}" }) { entry ->

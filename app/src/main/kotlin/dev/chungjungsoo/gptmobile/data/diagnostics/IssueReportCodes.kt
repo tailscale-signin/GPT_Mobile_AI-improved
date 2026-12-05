@@ -2,6 +2,12 @@ package dev.chungjungsoo.gptmobile.data.diagnostics
 
 /** Public issue reports retain only application-owned codes, never arbitrary provider strings. */
 internal object IssueReportCodes {
+    const val TYPED_ACCEPTANCE_FEATURE = "GATEWAY_TYPED_ACCEPTANCE_V1"
+    val typedAcceptanceCodes = setOf("TYPED_ACCEPTANCE_PRODUCER_REQUIRED", "VERIFICATION_PR_REQUIRED")
+    val typedAcceptanceRecoveryActions = setOf("CONFIGURE_TYPED_ACCEPTANCE_PRODUCER", "SELECT_EXACT_PULL_REQUEST")
+    const val APPLICATION_FAILURE_CAUSES_FEATURE = "APPLICATION_FAILURE_CAUSES_V1"
+    val applicationFailureCauses = setOf("COMBINED_APPEND_REMOTE_COMPLETION_UNKNOWN", "GATEWAY_CONVERSATION_READ_ONLY", "TOOL_BATCH_REJECTED", "TOOL_BATCH_OVERSIZE")
+
     val allowed = setOf(
         "APP_ERROR",
         "WORKSPACE_EVIDENCE_CONFLICT",
@@ -15,6 +21,7 @@ internal object IssueReportCodes {
         "NO_AVAILABLE_PLATFORMS",
         "SUBMITTED_TURN_UNAVAILABLE",
         "COMBINED_REQUIREMENTS_UNMET",
+        "COMBINED_APPEND_REMOTE_COMPLETION_UNKNOWN",
         "REVIEW_INPUT_REQUIRED",
         "GITHUB_REVIEW_COMPARISON_REQUIRED",
         "PRIVACY_CONFIGURATION",
@@ -56,6 +63,7 @@ internal object IssueReportCodes {
         "LOCAL_PREFILL_TIMEOUT",
         "LOCAL_SERVICE_UNREACHABLE",
         "GATEWAY_UNREACHABLE",
+        "GATEWAY_CONVERSATION_READ_ONLY",
         "MODEL_PREPARATION_INCOMPLETE",
         "MODEL_PREPARATION_REJECTED",
         "MODEL_PREPARATION_STORAGE_UNAVAILABLE",
@@ -85,6 +93,8 @@ internal object IssueReportCodes {
         "TOOL_FAILURE",
         "TOOL_PRECHECK_FAILED",
         "TOOL_PROTOCOL_INVALID_FRAME",
+        "TOOL_BATCH_REJECTED",
+        "TOOL_BATCH_OVERSIZE",
         "TOOL_BUDGET_EXHAUSTED",
         "COMBINED_BUDGET_EXHAUSTED",
         "OUTPUT_LIMIT",
@@ -124,6 +134,8 @@ internal object IssueReportCodes {
         "VALIDATION_CHECK_UNSUPPORTED",
         "ACCEPTANCE_CONTRACT_REQUIRED",
         "ACCEPTANCE_PRODUCER_REQUIRED",
+        "TYPED_ACCEPTANCE_PRODUCER_REQUIRED",
+        "VERIFICATION_PR_REQUIRED",
         "SOURCE_REVISION_REQUIRED",
         "SOURCE_REVISION_CHANGED",
         "VALIDATION_REVISION_UNAVAILABLE",

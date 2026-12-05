@@ -1,0 +1,18 @@
+{
+  "command": "bash scripts/validate-local.sh fast",
+  "implementationCommit": "75b4d9337bb1e55ade9c99249314c4d7347bf09d",
+  "testedStagedTree": "2d4a5efa4591b3e7e8e52e8abb49869e1b51d7a6",
+  "startedAtUtc": "2026-12-05T17:36:34Z",
+  "status": "PASSED",
+  "qualification": "Complete canonical host gate on the latest combined sources and staged metadata after concurrent fixed-context retry integration; full Android and exact-head hosted checks remain independent. Historical checkpoint before the subsequent benchmark-intelligence commit8be2fb02; no claim about that later combined source.",
+  "exitCode": 0,
+  "finishedAtUtc": "2026-12-05T17:37:33Z",
+  "testsRun": 1253,
+  "skipped": 7,
+  "regexLiteralPatterns": 2645,
+  "regexDynamicPatternsSkipped": 171,
+  "regexErrors": 0,
+  "xmlResourcesChecked": 38,
+  "logSha256": "e68af749224f022f4a7fe59dc9f2512778a564e62b1c54f79efbe46c40292e0b",
+  "postRunSourceStable": true
+}

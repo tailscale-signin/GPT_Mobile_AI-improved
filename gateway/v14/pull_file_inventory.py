@@ -2,8 +2,10 @@
 import io
 import re
 
-from desktop.repository_validation import git_prefix
-from v14.engineering_source import prepare_source
+import requests
+
+from desktop.repository_validation import check_mirror, git_prefix, repository_name
+from v14.engineering_source import preparation_lock, prepare_source
 from v14.engineering_validation import cancellation_scope, load_policy, run_bounded
 from v14.validation_host import executable
 
@@ -22,12 +24,32 @@ def mirror_inventory(backend, job, base, head):
         if commit.get('sha') != sha:
             raise ValueError('Commit does not match the pinned revision')
         prepare_source(dict(job, data=dict(job['data'], head_sha=sha)), backend.token(), commit['tree']['sha'], cancel)
+    return pinned_mirror_diff(backend, job, base, head, mirror)
+
+
+def pinned_mirror_diff(backend, job, base, head, mirror):
+    """Read only existing exact objects, with no network or mutable-ref fallback."""
+    if not all(isinstance(sha, str) and re.fullmatch(r'[0-9a-f]{40}', sha) for sha in (base, head)):
+        raise ValueError('Cannot compare unpinned revisions')
+    git = executable('git')
+    cancel = backend.cancellation(job)
     output = io.BytesIO()
-    # Three-dot uses the PR merge base. No worktree, path interpolation, or external diff drivers.
-    command = git_prefix(executable('git')) + ['--no-replace-objects', '--git-dir=' + str(mirror),
-        'diff', '--no-ext-diff', '--no-textconv', '--find-renames', '--name-status', '-z', base + '...' + head, '--']
-    with cancellation_scope(cancel, job['deadline']):
-        status = run_bounded(command, mirror.parent, 60, maximum=16 * 1024 * 1024, destination=output)
+    with preparation_lock(mirror, cancel), cancellation_scope(cancel, job['deadline']):
+        check_mirror(git, repository_name(job['request']['repository']), mirror, cancel=cancel)
+        prefix = git_prefix(git) + ['-c', 'protocol.https.allow=never', '--no-replace-objects',
+                                   '--git-dir=' + str(mirror)]
+        shallow = run_bounded(prefix + ['rev-parse', '--is-shallow-repository'], mirror.parent, 10, maximum=4096)
+        if shallow['exit_code'] != 0 or shallow['output_tail'].strip() != 'false':
+            raise ValueError('The approved mirror lacks complete history')
+        for sha in (base, head):
+            commit = run_bounded(prefix + ['rev-parse', '--verify', sha + '^{commit}'], mirror.parent, 10, maximum=4096)
+            if commit['exit_code'] != 0 or commit['output_tail'].strip() != sha:
+                raise ValueError('The approved mirror lacks the exact pinned commit')
+        # Three-dot uses the PR merge base. Do not invoke external diff drivers,
+        # text conversion, hooks, a working tree, or a network fetch.
+        status = run_bounded(prefix + ['diff', '--no-ext-diff', '--no-textconv', '--find-renames',
+                                      '--name-status', '-z', base + '...' + head, '--'],
+                             mirror.parent, 60, maximum=16 * 1024 * 1024, destination=output)
     if status['exit_code'] != 0:
         raise ValueError('The approved mirror could not compare these commits')
     raw = output.getvalue()
@@ -44,6 +66,21 @@ def mirror_inventory(backend, job, base, head):
             raise ValueError('Incomplete or duplicate local filename')
         paths[path] = first if code.startswith(b'R') else None
     return paths
+
+
+def temporary_api_failure(error):
+    # TLS failures and explicit permission/rate-limit failures must not be
+    # converted into local access. Only transient transport or server failures.
+    if isinstance(error, requests.exceptions.SSLError):
+        return False
+    if isinstance(error, (requests.ConnectionError, requests.Timeout)):
+        return True
+    return isinstance(error, requests.HTTPError) and getattr(error.response, 'status_code', None) in {500, 502, 503, 504}
+
+
+def offline_inventory(backend, job, base, head):
+    _, mirror, _, _, _ = load_policy(job['request']['repository'])
+    return pinned_mirror_diff(backend, job, base, head, mirror)
 
 
 def collect(backend, job, pull, base, head):
@@ -63,8 +100,15 @@ def collect(backend, job, pull, base, head):
     limit = min(expected, REST_FILE_LIMIT)
     paths = {}
     reason = None
+    interrupted = False
     for start in range(0, max(1, limit), 100):
-        rows = backend.api(endpoint + '/files?per_page=100&page=' + str(1 + start // 100), job=job)
+        try:
+            rows = backend.api(endpoint + '/files?per_page=100&page=' + str(1 + start // 100), job=job)
+        except requests.RequestException as error:
+            if not temporary_api_failure(error):
+                raise
+            reason, interrupted = 'GITHUB_API_UNAVAILABLE_DURING_FILE_READ', True
+            break
         if not isinstance(rows, list):
             raise ValueError('Invalid PR file collection')
         for row in rows:
@@ -82,11 +126,15 @@ def collect(backend, job, pull, base, head):
     source = 'GITHUB_PR_FILES'
     if reason is None and expected > REST_FILE_LIMIT:
         reason = 'GITHUB_PR_FILE_LIMIT'
-    if reason:
+    if reason and not interrupted:
         try:
             exact = mirror_inventory(backend, job, base, head)
         except (InterruptedError, PermissionError):
             raise
+        except requests.RequestException as error:
+            if not temporary_api_failure(error):
+                raise
+            exact, interrupted, reason = None, True, 'GITHUB_API_UNAVAILABLE_DURING_MIRROR_PREPARATION'
         except (ValueError, FileNotFoundError, TimeoutError):
             exact = None
         if exact is not None:
@@ -94,11 +142,36 @@ def collect(backend, job, pull, base, head):
                 paths, source, reason = exact, 'APPROVED_GIT_MIRROR', None
             else:
                 reason = 'LOCAL_DIFF_DISAGREES_WITH_GITHUB'
-    if revision() != expected:
-        raise ValueError('PR file count changed while collecting its changed files')
+    if not interrupted:
+        try:
+            if revision() != expected:
+                raise ValueError('PR file count changed while collecting its changed files')
+        except requests.RequestException as error:
+            if not temporary_api_failure(error):
+                raise
+            reason, interrupted = 'GITHUB_API_UNAVAILABLE_DURING_REVALIDATION', True
+    local_inventory_complete = False
+    if interrupted:
+        # revision() succeeded at entry, binding this invocation to authorized
+        # exact base/head and count. Never start offline from an unverified target.
+        try:
+            exact = offline_inventory(backend, job, base, head)
+        except (InterruptedError, PermissionError):
+            raise
+        except (ValueError, FileNotFoundError, TimeoutError):
+            exact = None
+        if exact is not None:
+            if len(exact) == expected and all(path in exact and exact[path] == old for path, old in paths.items()):
+                paths, source = exact, 'APPROVED_GIT_MIRROR_OFFLINE'
+                local_inventory_complete = True
+            else:
+                reason = 'LOCAL_DIFF_DISAGREES_WITH_GITHUB'
     coverage = {'source': source, 'base_sha': base, 'head_sha': head, 'expected': expected,
-                'observed_unique': len(paths), 'missing': max(0, expected - len(paths)), 'complete': reason is None,
-                'renamed': {path: old for path, old in paths.items() if old is not None}}
+                'observed_unique': len(paths), 'missing': max(0, expected - len(paths)), 'complete': reason is None and not interrupted,
+                'renamed': {path: old for path, old in paths.items() if old is not None},
+                'remote_revision_revalidated': not interrupted, 'local_inventory_complete': local_inventory_complete}
+    if interrupted:
+        coverage['recovery_action'] = 'REVALIDATE_EXACT_PR_WHEN_GITHUB_RETURNS'
     if reason:
         coverage['reason'] = reason
     return list(paths), coverage

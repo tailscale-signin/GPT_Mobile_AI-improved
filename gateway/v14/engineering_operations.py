@@ -1,12 +1,35 @@
 """Durable physical mutation intent and uncertainty, separate from stage leases."""
 import json
+import re
 import time
+from urllib.parse import quote
 
 from v14.execution_binding import ExecutionBindingError, canonical, fingerprint
 from v14.debug import diagnostic_execution_event
 
 
 class EngineeringOperations:
+    # COMPLETED denotes an acknowledged HTTP response, not feature acceptance.
+    # Reconciliation remains a separate, independently verified observation.
+    TRANSITIONS = {
+        None: {'PREPARED'},
+        'PREPARED': {'PREPARED', 'PRECHECK_REJECTED', 'DISPATCHED'},
+        'PRECHECK_REJECTED': {'PREPARED'},
+        'DISPATCHED': {'COMPLETED', 'FAILED', 'UNKNOWN_OUTCOME'},
+        'COMPLETED': set(),
+        'FAILED': set(),
+        'UNKNOWN_OUTCOME': set(),
+    }
+
+    @staticmethod
+    def transition_error(previous):
+        dispatched = previous is not None and previous.get('dispatched') is True
+        code = ('EXECUTION_OPERATION_ALREADY_COMPLETED' if previous and previous.get('state') == 'COMPLETED'
+                else 'EXECUTION_OPERATION_UNKNOWN_OUTCOME' if dispatched else 'EXECUTION_OPERATION_PHASE_INVALID')
+        error = ExecutionBindingError(code, 'The durable mutation transition is no longer admissible. Retain and inspect the existing receipt; no operation was dispatched again.')
+        error.dispatched = dispatched
+        return error
+
     def __init__(self, service):
         self.service, self.store = service, service.store
 
@@ -22,14 +45,17 @@ class EngineeringOperations:
             row = db.execute('SELECT payload FROM engineering_operations WHERE id=? AND job_id=?', (identity, job['id'])).fetchone()
             return json.loads(row[0]) if row else None
         existing = self.store.tx(read)
+        request = {'method': method, 'path': path, 'body': body, 'context': context}
         if existing:
+            # The operation ID predates contextual intent. Verify the complete
+            # frozen request before returning a saved response or renewing a lease.
+            if canonical(self.service.artifacts.json_value(job, existing['request_ref'])) != canonical(request):
+                raise self.transition_error(existing)
             if existing['state'] == 'COMPLETED':
                 return existing
             if existing['dispatched']:
-                error = ExecutionBindingError('EXECUTION_OPERATION_UNKNOWN_OUTCOME', 'This exact mutation was dispatched. Reconcile its remote outcome before any retry.')
-                error.dispatched = True
-                raise error
-        request_ref = self.service.artifacts.put_json(job, {'method': method, 'path': path, 'body': body, 'context': context}, 'operation-intent')
+                raise self.transition_error(existing)
+        request_ref = self.service.artifacts.put_json(job, request, 'operation-intent')
         record = {'schema_version': 1, 'operation_id': identity, 'job_id': job['id'], 'revision': job['revision'],
                   'binding_id': job['request'].get('execution_binding_id'), 'lease_id': job['_execution_lease'],
                   'owner_epoch': job['_owner_epoch'], 'method': method, 'path': path,
@@ -42,14 +68,31 @@ class EngineeringOperations:
         def write(db):
             self.schema(db)
             previous = db.execute('SELECT payload FROM engineering_operations WHERE id=?', (record['operation_id'],)).fetchone()
+            previous = json.loads(previous[0]) if previous else None
+            prior_state = previous['state'] if previous else None
+            state = record['state']
+            if state not in self.TRANSITIONS.get(prior_state, set()):
+                raise self.transition_error(previous)
+            # A single physical dispatch must own all subsequent response
+            # receipts. A prepared record can renew its lease, but cannot
+            # change its immutable request, job, revision or binding.
+            if (record.get('job_id') != job['id'] or record.get('revision') != job['revision']
+                    or record.get('binding_id') != job['request'].get('execution_binding_id')
+                    or record.get('lease_id') != job['_execution_lease']
+                    or record.get('owner_epoch') != job['_owner_epoch']
+                    or record.get('dispatched') is not (state in {'DISPATCHED', 'COMPLETED', 'FAILED', 'UNKNOWN_OUTCOME'})):
+                raise self.transition_error(previous)
             if previous:
-                previous = json.loads(previous[0])
-                if previous.get('dispatched') and not record.get('dispatched'):
-                    raise ExecutionBindingError('EXECUTION_OPERATION_UNKNOWN_OUTCOME', 'A prior physical dispatch cannot be erased by a stale owner or precheck rejection.')
-                if previous['state'] == 'COMPLETED' and record['state'] != 'COMPLETED':
-                    raise ExecutionBindingError('EXECUTION_OPERATION_ALREADY_COMPLETED', 'Confirmed mutation evidence cannot be downgraded by a late failure.')
-            if record['state'] == 'DISPATCHED':
-                row = db.execute('SELECT state,revision,lease FROM engineering_jobs WHERE id=?', (job['id'],)).fetchone()
+                identity_fields = ('job_id', 'revision', 'binding_id', 'method', 'path', 'request_ref')
+                if any(previous.get(key) != record.get(key) for key in identity_fields):
+                    raise self.transition_error(previous)
+                if state != 'PREPARED' and any(previous.get(key) != record.get(key) for key in ('lease_id', 'owner_epoch')):
+                    raise self.transition_error(previous)
+                if prior_state == 'DISPATCHED' and previous.get('dispatched_at_ms') != record.get('dispatched_at_ms'):
+                    raise self.transition_error(previous)
+            if state in {'PREPARED', 'DISPATCHED'}:
+                row = db.execute('SELECT state,revision,lease FROM engineering_jobs WHERE id=? AND principal=?',
+                                 (job['id'], job['principal'])).fetchone()
                 epoch = db.execute('SELECT epoch FROM engineering_owner_epochs WHERE job_id=?', (job['id'],)).fetchone()
                 if not row or tuple(row) != (job['state'], job['revision'], job['_execution_lease']) or not epoch or epoch[0] != job['_owner_epoch']:
                     raise ExecutionBindingError('EXECUTION_OWNER_CHANGED', 'The operation owner changed before mutation dispatch.')
@@ -68,23 +111,35 @@ class EngineeringOperations:
             raise error
         try:
             self.service.validate_mutation(job)
-            record.update(state='DISPATCHED', dispatched=True, dispatched_at_ms=int(time.time() * 1000))
-            self.save(job, record)
         except Exception as error:
-            record.update(state='PRECHECK_REJECTED', dispatched=False, error_code=getattr(error, 'code', type(error).__name__))
-            self.save(job, record)
+            rejected = dict(record, state='PRECHECK_REJECTED', dispatched=False,
+                            error_code=getattr(error, 'code', type(error).__name__))
+            self.save(job, rejected)
+            record.update(rejected)
             raise
+        # Do not change the caller's copy until the atomic transition succeeds.
+        # In particular, a lost admission race must not be recorded as a
+        # dispatched failure by the enclosing HTTP error handler.
+        dispatched = dict(record, state='DISPATCHED', dispatched=True, dispatched_at_ms=int(time.time() * 1000))
+        self.save(job, dispatched)
+        record.update(dispatched)
 
     def finish(self, job, record, value, status):
+        if record['state'] != 'DISPATCHED':
+            raise self.transition_error(record)
         reference = self.service.artifacts.put_json(job, value, 'operation-result')
-        record.update(state='COMPLETED' if 200 <= status < 300 else 'FAILED' if 400 <= status < 500 else 'UNKNOWN_OUTCOME',
-                      response_ref=reference, http_status=status, completed_at_ms=int(time.time() * 1000))
-        self.save(job, record)
+        state = ('COMPLETED' if 200 <= status < 300 else
+                 'FAILED' if 400 <= status < 500 and status != 408 else 'UNKNOWN_OUTCOME')
+        completed = dict(record, state=state, response_ref=reference, http_status=status,
+                         completed_at_ms=int(time.time() * 1000))
+        self.save(job, completed)
+        record.update(completed)
 
     def failed(self, job, record, error):
         if record['state'] == 'DISPATCHED':
-            record.update(state='UNKNOWN_OUTCOME', error_code=getattr(error, 'code', type(error).__name__))
-            self.save(job, record)
+            unknown = dict(record, state='UNKNOWN_OUTCOME', error_code=getattr(error, 'code', type(error).__name__))
+            self.save(job, unknown)
+            record.update(unknown)
 
     def page(self, job, after=0):
         def read(db):
@@ -100,6 +155,74 @@ class EngineeringOperations:
             return any(json.loads(row[0]).get('dispatched') is True for row in rows)
         return self.store.tx(read)
 
+    def reconciliation_operation(self, job, phase, recovered):
+        """Find the exact durable publication intent, never a volatile last-operation hint.
+
+        Intermediate tree/commit creation is not branch publication. An equivalent
+        remote resource cannot settle an unrelated or explicitly failed dispatch.
+        """
+        if not isinstance(recovered, dict) or not recovered:
+            return None
+        root = '/repos/' + job['request']['repository']
+        branch, base = job['request']['branch'], job['request']['base']
+        data = job['data']
+        head = recovered.get('head_sha') if phase == 'COMMIT' else data.get('head_sha')
+        if not isinstance(head, str) or not re.fullmatch('[a-f0-9]{40}', head):
+            return None
+        pr = data.get('pr')
+        def read(db):
+            self.schema(db)
+            rows = db.execute('SELECT payload FROM engineering_operations WHERE job_id=? AND revision=? ORDER BY rowid',
+                              (job['id'], job['revision'])).fetchall()
+            return [json.loads(row[0]) for row in rows]
+        matches = []
+        for record in self.store.tx(read):
+            if (record.get('job_id') != job['id'] or record.get('revision') != job['revision']
+                    or record.get('binding_id') != job['request'].get('execution_binding_id')
+                    or record.get('dispatched') is not True
+                    or record.get('state') not in {'DISPATCHED', 'UNKNOWN_OUTCOME', 'COMPLETED'}):
+                continue
+            method, path = record.get('method'), record.get('path')
+            candidate = (
+                phase == 'COMMIT' and (method, path) in {
+                    ('POST', root + '/git/refs'), ('PATCH', root + '/git/refs/heads/' + quote(branch, safe=''))}
+                or phase == 'OPEN_PR' and (method, path) == ('POST', root + '/pulls')
+                or phase == 'PROMOTE' and (method, path) == ('POST', '/graphql')
+                or phase == 'MERGE' and type(pr) is int and pr > 0
+                and (method, path) == ('PUT', root + '/pulls/' + str(pr) + '/merge')
+            )
+            if not candidate:
+                continue
+            intent = self.service.artifacts.json_value(job, record['request_ref'])
+            if (not isinstance(intent, dict) or intent.get('method') != method
+                    or intent.get('path') != path or not isinstance(intent.get('body'), dict)):
+                continue
+            body = intent['body']
+            if phase == 'COMMIT':
+                expected = {'ref': 'refs/heads/' + branch, 'sha': head} if method == 'POST' else {'sha': head, 'force': False}
+                verified = body == expected and head != data.get('head_sha')
+            elif phase == 'OPEN_PR':
+                verified = (type(recovered.get('pr')) is int and recovered['pr'] > 0
+                            and body.get('head') == branch and body.get('base') == base
+                            and body.get('draft') is True)
+            elif phase == 'PROMOTE':
+                node = (data.get('readiness') or {}).get('node_id')
+                query = body.get('query')
+                verified = (recovered.get('promoted') is True and isinstance(node, str) and bool(node)
+                            and body.get('variables') == {'id': node} and isinstance(query, str)
+                            and 'markPullRequestReadyForReview' in query)
+            else:
+                approval = job.get('approval') or {}
+                merge_sha = recovered.get('merge_sha')
+                verified = (isinstance(merge_sha, str) and bool(re.fullmatch('[a-f0-9]{40}', merge_sha))
+                            and body == {'sha': head, 'merge_method': data.get('merge_method', 'squash')}
+                            and approval.get('head_sha') == head and approval.get('pr') == pr
+                            and approval.get('repository') == job['request']['repository']
+                            and approval.get('principal') == job['principal'])
+            if verified:
+                matches.append(record)
+        return matches[0] if len(matches) == 1 else None
+
     def dispatched_intent(self, job, method, path):
         def read(db):
             self.schema(db)
@@ -107,10 +230,14 @@ class EngineeringOperations:
                               (job['id'], job['revision'])).fetchall()
             records = [json.loads(row[0]) for row in rows]
             matches = [record for record in records if record.get('dispatched') is True
+                       and record.get('state') in {'DISPATCHED', 'UNKNOWN_OUTCOME', 'COMPLETED'}
+                       and record.get('job_id') == job['id'] and record.get('revision') == job['revision']
                        and record.get('method') == method and record.get('path') == path
                        and record.get('binding_id') == job['request'].get('execution_binding_id')]
             return matches[0] if len(matches) == 1 else None
         record = self.store.tx(read)
         if record:
-            return self.service.artifacts.json_value(job, record['request_ref'])
+            intent = self.service.artifacts.json_value(job, record['request_ref'])
+            if isinstance(intent, dict) and intent.get('method') == method and intent.get('path') == path:
+                return intent
         return None

@@ -43,6 +43,7 @@ class ResearchSessionStore @Inject constructor(@ApplicationContext context: Cont
     private val taskStore = ResearchTaskStore(directory)
     private val recoveryCorpora by lazy { dev.chungjungsoo.gptmobile.data.agent.RecoveryEvidenceCorpusStore(File(directory, "recovery-corpora")) }
     val executionState: kotlinx.coroutines.flow.StateFlow<Map<String, ResearchExecutionRecord>> get() = taskStore.executions
+    val storageRecoveryState: kotlinx.coroutines.flow.StateFlow<Map<String, ResearchStorageProblem>> get() = taskStore.recoveryProblems
     suspend fun execution(rootWorkId: String, persistent: Boolean = true) = taskStore.execution(rootWorkId, persistent)
     suspend fun reconcileExecutions(chatIds: Set<Int>) = taskStore.reconcile(chatIds)
     suspend fun reconcileAllExecutions() = taskStore.reconcile()
@@ -711,6 +712,18 @@ class ResearchSessionStore @Inject constructor(@ApplicationContext context: Cont
         }
     }
 
+    /** Reuse the most recent completed public findings within this conversation only. */
+    internal suspend fun implementationArtifact(chatId: Int, request: String, sourceMessageId: Int, expectedRunId: String? = null): ResearchImplementationArtifact? = withContext(Dispatchers.IO) {
+        if (!ResearchImplementationArtifact.requested(request)) return@withContext null
+        lock.withReadLock {
+            if (chatId in deletedChats) return@withReadLock null
+            val stored = sessionIndex.entries(chatId).filter { it.complete && (expectedRunId == null || it.runId == expectedRunId) }.take(8).mapNotNull { read(it.file) }
+            val current = mutable.value.values.filter { it.chatId == chatId && it.snapshot.complete && (expectedRunId == null || it.runId == expectedRunId) }
+            (current + stored).distinctBy { it.runId to it.snapshot.updatedAt }.sortedByDescending { it.snapshot.updatedAt }
+                .firstNotNullOfOrNull { ResearchImplementationArtifact.from(it, chatId, sourceMessageId) }
+        }
+    }
+
     /** Scope-bound immutable references survive retries without embedding previous recovery bundles. */
     internal suspend fun retainRecoveryCorpus(chatId: Int, rootWorkId: String, authority: String, corpus: dev.chungjungsoo.gptmobile.data.agent.RecoveryEvidenceCorpus): Pair<String, dev.chungjungsoo.gptmobile.data.agent.RecoveryEvidenceCorpus> = withContext(Dispatchers.IO) {
         lock.withReadLock {
@@ -913,11 +926,16 @@ class ResearchSessionStore @Inject constructor(@ApplicationContext context: Cont
 
     suspend fun featureDiagnostics(chatId: Int): JsonObject = withContext(Dispatchers.IO) {
         val executionRecords = taskStore.exportExecutions(setOf(chatId))
+        val storageProblems = Json.encodeToJsonElement(
+            kotlinx.serialization.builtins.ListSerializer(ResearchStorageProblem.serializer()),
+            taskStore.recoveryProblems.value.values.filter { it.chatId == null || it.chatId == chatId }
+        )
         val database = featureDatabase ?: return@withContext buildJsonObject {
             put("available", false)
             put("scope", "selected_chat")
             put("executionAuthority", "versioned_atomic_file")
             put("attempts", Json.encodeToJsonElement(kotlinx.serialization.builtins.ListSerializer(ResearchExecutionRecord.serializer()), executionRecords))
+            put("storageRecovery", storageProblems)
         }
         val dao = database.research()
         database.withTransaction {
@@ -930,6 +948,7 @@ class ResearchSessionStore @Inject constructor(@ApplicationContext context: Cont
                 put("acceptedTasks", Json.encodeToJsonElement(kotlinx.serialization.builtins.ListSerializer(AcceptedResearchTask.serializer()), taskStore.exportTasks(setOf(chatId))))
                 put("executionAuthority", "versioned_atomic_file")
                 put("attempts", Json.encodeToJsonElement(kotlinx.serialization.builtins.ListSerializer(ResearchExecutionRecord.serializer()), executionRecords))
+                put("storageRecovery", storageProblems)
                 put("sourceValidations", Json.encodeToJsonElement(kotlinx.serialization.builtins.ListSerializer(dev.chungjungsoo.gptmobile.data.research.feature.ResearchSourceValidation.serializer()), dao.allSourceValidations().filter { row -> dao.version(row.versionId)?.workId in workIds }))
                 put("identityResolutions", Json.encodeToJsonElement(kotlinx.serialization.builtins.ListSerializer(dev.chungjungsoo.gptmobile.data.research.feature.ResearchIdentityResolution.serializer()), dao.allIdentityResolutions().filter { it.workId in workIds && it.relatedWorkId in workIds }))
                 put("jobTransitions", Json.encodeToJsonElement(kotlinx.serialization.builtins.ListSerializer(dev.chungjungsoo.gptmobile.data.research.feature.ExaminationTransition.serializer()), jobs.flatMap { dao.transitions(it.jobId) }))

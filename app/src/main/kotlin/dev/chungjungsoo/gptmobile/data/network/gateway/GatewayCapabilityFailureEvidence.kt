@@ -1,5 +1,7 @@
 package dev.chungjungsoo.gptmobile.data.network.gateway
 
+import dev.chungjungsoo.gptmobile.data.network.ConnectionHealth
+import dev.chungjungsoo.gptmobile.data.network.LocalServiceUnavailableException
 import java.io.EOFException
 import java.net.ConnectException
 import java.net.NoRouteToHostException
@@ -57,7 +59,18 @@ internal object GatewayCapabilityFailureEvidence {
             causes.any { it is SocketTimeoutException || it.javaClass.name in setOf("io.ktor.client.plugins.HttpRequestTimeoutException", "io.ktor.client.network.sockets.SocketTimeoutException") } -> "TIMEOUT"
             causes.any { it is EOFException } -> "CONNECTION_CLOSED"
             causes.any { it is ConnectException || it is NoRouteToHostException || it is SocketException } -> "CONNECTION"
-            else -> "UNKNOWN"
+            else -> {
+                val local = causes.filterIsInstance<LocalServiceUnavailableException>().firstOrNull() ?: return "UNKNOWN"
+                // A cached preflight failure may have no socket exception. It establishes a local
+                // connectivity failure, without proving that GitHub or the Gateway received a request.
+                when (local.health) {
+                    ConnectionHealth.DNS_FAILED, ConnectionHealth.DNS_RECOVERY -> "DNS"
+                    ConnectionHealth.TLS_FAILED -> "TLS"
+                    ConnectionHealth.CONNECT_TIMEOUT -> "CONNECT_TIMEOUT"
+                    ConnectionHealth.REQUEST_TIMEOUT, ConnectionHealth.STREAM_IDLE_TIMEOUT -> "TIMEOUT"
+                    else -> "CONNECTION"
+                }
+            }
         }
     }
 

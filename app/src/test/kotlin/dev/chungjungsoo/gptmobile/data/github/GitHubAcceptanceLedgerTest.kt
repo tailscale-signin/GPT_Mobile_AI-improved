@@ -46,6 +46,40 @@ class GitHubAcceptanceLedgerTest {
         assertEquals(JsonPrimitive("NOT_RECORDED"), GitHubAcceptanceLedger.revisionEvidence(mapOf("bad" to json("""{"trusted":true,"source_head_sha":"main"}""")))["revision_state"])
     }
 
+    @Test fun diagnosticEvidenceDoesNotPromotePendingAcceptance() {
+        val source = json("""{"head_sha":"$sha","run_id":7,"run_attempt":2,"job_id":9,"total_lines":100,"diagnostic_excerpts":[{"line":42,"start_offset":0,"text":"HTTP/2 503 private-example"},{"line":43,"start_offset":0,"text":"##[error] generic exit"},{"line":201,"start_offset":0,"text":"Unresolved reference"}]}""")
+        val args = json("""{"action":"logs","expected_head_sha":"$sha","run_id":7,"run_attempt":2,"job_id":9}""")
+        val receipt = buildJsonObject {
+            put("trusted", true)
+            put("success", true)
+            put("repository", "owner/repo")
+            put("binding", "selected")
+            put("tool", "github_ci")
+            put("arguments", args)
+            put("result", source)
+            put("source_result_sha256", GitHubEvidenceBook.digest(source.toString()))
+        }
+        val verdict = json("""{"requirements":[{"id":"test","requirement":"Run CI tests","status":"PENDING"}]}""")
+        val attached = GitHubAcceptanceLedger.attach(verdict, mapOf("observed-log" to receipt))
+        val ledger = attached.getValue("acceptance_ledger").jsonObject
+        val evidence = ledger.getValue("ci_diagnostic_evidence").jsonObject
+        val row = evidence.getValue("observations").jsonArray.single().jsonObject
+        assertEquals(JsonPrimitive(1), evidence["total"])
+        assertEquals(JsonPrimitive("observed-log"), row["receipt_id"])
+        assertEquals(JsonPrimitive("HTTP_503"), row.getValue("signatures").jsonArray.single().jsonObject["signature"])
+        assertEquals(JsonPrimitive(false), row["test_execution_verified"])
+        assertEquals(JsonPrimitive(false), ledger["completion_verified"])
+        assertEquals(JsonPrimitive("NOT_TESTED"), ledger.getValue("requirements").jsonArray.single().jsonObject["state"])
+        assertFalse(evidence.toString().contains("private-example"))
+
+        val wrongAttempt = JsonObject(receipt + ("arguments" to JsonObject(args + ("run_attempt" to JsonPrimitive(3)))))
+        val wrongDigest = JsonObject(receipt + ("source_result_sha256" to JsonPrimitive("b".repeat(64))))
+        assertEquals(JsonPrimitive(0), GitHubCiDiagnosticEvidence.ledger(mapOf("wrong" to wrongAttempt, "digest" to wrongDigest))["total"])
+        val compact = JsonObject(receipt - "result" + ("semantic_summary" to GitHubSemanticSummary.from("github_ci", args, source)))
+        // A valid compact receipt can preserve the same historical signature after eviction.
+        assertEquals(JsonPrimitive(1), GitHubCiDiagnosticEvidence.ledger(mapOf("compact" to compact))["total"])
+    }
+
     @Test fun catalogDiscoveryAndAuthorizationNeverClaimSuccessfulExecution() {
         val row = GitHubTestChecklist.rows(emptyMap(), tools, "test all tools").single().jsonObject
         val readiness = row.getValue("readiness").jsonObject
@@ -68,7 +102,7 @@ class GitHubAcceptanceLedgerTest {
         val foreign = JsonObject(receipt + ("tool" to JsonPrimitive("github_context__other")))
         val excluded = GitHubTestChecklist.rows(mapOf("foreign" to foreign), definitions, "test all tools").map { it.jsonObject }.single { it["id"] == JsonPrimitive("github_context:status") }
         assertEquals(JsonPrimitive("BLOCKED"), excluded["acceptance_state"])
-        assertEquals(JsonPrimitive("NOT_AUTHORIZED"), excluded.getValue("readiness").jsonObject["authorization"])
+        assertEquals(JsonPrimitive("NOT_ADVERTISED"), excluded.getValue("readiness").jsonObject["authorization"])
         assertEquals(JsonPrimitive(false), excluded.getValue("readiness").jsonObject["tested"])
     }
 

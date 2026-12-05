@@ -1,5 +1,12 @@
 package dev.chungjungsoo.gptmobile.presentation.ui.voice
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.MutableTransitionState
+import androidx.compose.animation.core.rememberTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -25,27 +32,30 @@ import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.ArrowDropDown
 import androidx.compose.material.icons.rounded.ChatBubbleOutline
 import androidx.compose.material.icons.rounded.Check
-import androidx.compose.material.icons.rounded.Mic
-import androidx.compose.material.icons.rounded.MicOff
+import androidx.compose.material.icons.rounded.ClosedCaption
+import androidx.compose.material.icons.rounded.Language
+import androidx.compose.material.icons.rounded.Replay
 import androidx.compose.material.icons.rounded.Settings
-import androidx.compose.material.icons.rounded.Stop
-import androidx.compose.material.icons.rounded.Subtitles
-import androidx.compose.material.icons.rounded.VolumeOff
-import androidx.compose.material.icons.rounded.VolumeUp
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.IconToggleButton
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -55,22 +65,38 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.semantics.toggleableState
+import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.chungjungsoo.gptmobile.data.database.entity.PlatformV2
 import dev.chungjungsoo.gptmobile.data.voice.LocalVoiceModelState
+import dev.chungjungsoo.gptmobile.data.voice.LocalVoiceModelStatus
+import dev.chungjungsoo.gptmobile.data.voice.SpeechLanguage
 import dev.chungjungsoo.gptmobile.data.voice.SpeechLanguages
 import dev.chungjungsoo.gptmobile.data.voice.VoiceInterruptionStatus
+import dev.chungjungsoo.gptmobile.data.voice.VoiceMicrophoneAction
 import dev.chungjungsoo.gptmobile.data.voice.VoicePhase
+import dev.chungjungsoo.gptmobile.data.voice.VoicePortugueseProfile
 import dev.chungjungsoo.gptmobile.data.voice.VoiceRecognitionBackend
+import dev.chungjungsoo.gptmobile.data.voice.VoiceRecognitionCompute
+import dev.chungjungsoo.gptmobile.data.voice.VoiceRecognitionConfiguration
+import dev.chungjungsoo.gptmobile.data.voice.VoiceRecognitionModel
+import dev.chungjungsoo.gptmobile.data.voice.VoiceRecognitionTranscript
 import dev.chungjungsoo.gptmobile.data.voice.VoiceRecoveryAction
 import dev.chungjungsoo.gptmobile.data.voice.VoiceState
+import dev.chungjungsoo.gptmobile.data.voice.VoiceTranslationPair
+import dev.chungjungsoo.gptmobile.data.voice.VoiceTranslationPrompt
+import dev.chungjungsoo.gptmobile.data.voice.microphoneAction
 import dev.chungjungsoo.gptmobile.presentation.common.FadingDropdownMenu as DropdownMenu
 
 internal data class VoiceConversationUiState(
@@ -95,12 +121,30 @@ internal data class VoiceConversationUiState(
     val captionCursor: kotlinx.coroutines.flow.StateFlow<dev.chungjungsoo.gptmobile.data.voice.VoiceCaptionCursor>? = null,
     val handsFreeInterruption: Boolean = false,
     val interruptionState: kotlinx.coroutines.flow.StateFlow<VoiceInterruptionStatus>? = null,
-    val recognitionBackend: VoiceRecognitionBackend = SpeechLanguages.recognitionBackend(language)
+    val recognitionBackend: VoiceRecognitionBackend = SpeechLanguages.recognitionBackend(language),
+    val recognitionConfiguration: VoiceRecognitionConfiguration = VoiceRecognitionConfiguration(),
+    val replyLanguage: String = SpeechLanguages.default.tag,
+    val portugueseProfile: VoicePortugueseProfile = VoicePortugueseProfile(),
+    val textOnlyReply: Boolean = false,
+    val replyAvailabilityNotice: String? = null,
+    val translationMode: Boolean = false,
+    val replyLanguageProfiles: List<SpeechLanguage> = SpeechLanguages.synthesis,
+    val translationPair: VoiceTranslationPair = VoiceTranslationPair(),
+    val translationModel: LocalVoiceModelState? = null,
+    val pocketPortugalModel: LocalVoiceModelState? = null,
+    val translationSetupNotice: String? = null,
+    val translationRecognitionModel: LocalVoiceModelState? = null,
+    val translationRecognitionConfiguration: VoiceRecognitionConfiguration? = VoiceRecognitionConfiguration(VoiceRecognitionModel.NEMOTRON_3_5, VoiceRecognitionCompute.CPU),
+    val forcedAlignmentModel: LocalVoiceModelState? = null,
+    val forcedAlignmentEnabled: Boolean = true,
+    val portugueseModel: LocalVoiceModelState? = null,
+    val portugueseModelEnabled: Boolean = true,
+    val portugueseReplayReady: Boolean = false,
+    val portugueseSetupRequired: Boolean = false
 )
 
 internal class VoiceConversationActions(
     val selectProfile: (String) -> Unit,
-    val openTranscript: () -> Unit,
     val openSettings: () -> Unit,
     val showSettings: () -> Unit,
     val installLocalModel: () -> Unit,
@@ -114,15 +158,30 @@ internal class VoiceConversationActions(
     val replay: () -> Unit,
     val openChat: () -> Unit,
     val toggleMicrophone: () -> Unit,
-    val toggleCaptions: () -> Unit = {},
-    val openAudioRoute: () -> Unit,
+    val changeReplyLanguage: (String) -> Unit,
+    val changeTranslationMode: (Boolean) -> Unit,
     val end: () -> Unit,
-    val doneSpeaking: () -> Unit = {}
+    val changeTranslationPair: (VoiceTranslationPair) -> Unit = {},
+    val changePortugueseProfile: (VoicePortugueseProfile) -> Unit = {},
+    val installTranslationModel: () -> Unit = {},
+    val cancelTranslationModel: () -> Unit = {},
+    val installPocketPortugal: () -> Unit = {},
+    val cancelPocketPortugal: () -> Unit = {},
+    val useLocalTranslationRecognition: () -> Unit = {},
+    val cancelTranslationRecognition: () -> Unit = {},
+    val installForcedAlignment: () -> Unit = {},
+    val cancelForcedAlignment: () -> Unit = {},
+    val removeForcedAlignment: () -> Unit = {},
+    val changeCaptions: (Boolean) -> Unit = {},
+    val installPortugueseModel: () -> Unit = {},
+    val cancelPortugueseModel: () -> Unit = {},
+    val removePortugueseModel: () -> Unit = {}
 )
 
 @Composable
-internal fun VoiceConversationScreen(state: VoiceConversationUiState, actions: VoiceConversationActions) {
-    val colors = MaterialTheme.colorScheme
+internal fun VoiceConversationScreen(state: VoiceConversationUiState, actions: VoiceConversationActions, roomId: Int = 0) = key(roomId) {
+    val activity by rememberVoiceActivityColorFraction(voiceActivityActive(state.session))
+    val colors = voiceActivityColorScheme(MaterialTheme.colorScheme, activity)
     Column(
         Modifier.fillMaxSize().background(
             Brush.verticalGradient(
@@ -133,12 +192,76 @@ internal fun VoiceConversationScreen(state: VoiceConversationUiState, actions: V
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         VoiceConversationHeader(state, actions)
-        BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
-            val compact = maxHeight < 420.dp || LocalDensity.current.fontScale > 1.3f
-            VoiceConversationStatus(state, actions, compact, Modifier.fillMaxSize())
+        MaterialTheme(colorScheme = colors) {
+            CompositionLocalProvider(LocalContentColor provides colors.onSurface) {
+                BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
+                    val density = LocalDensity.current
+                    val compact = maxHeight < 420.dp || density.fontScale > 1.3f
+                    val typography = MaterialTheme.typography
+                    // The scrollable prompt must initially show its label and at least one line of dictation.
+                    val firstSourceLine = with(density) { typography.labelMedium.lineHeight.toDp() + typography.bodyLarge.lineHeight.toDp() } + 8.dp
+                    val sourceHeight = maxOf(maxHeight * .30f, firstSourceLine.coerceAtMost(maxHeight))
+                    val replyHeight = maxHeight * .48f
+                    Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
+                        VoiceTranslationSource(state.session.translationPrompt.takeIf { state.translationMode }, state.session.recognitionTranscript, Modifier.widthIn(max = 560.dp).fillMaxWidth().heightIn(max = sourceHeight))
+                        VoiceConversationStatus(state, actions, compact, Modifier.weight(1f).fillMaxWidth())
+                        if (state.translationMode || state.textOnlyReply) {
+                            VoiceTranslationReply(state, compact, Modifier.widthIn(max = 560.dp).fillMaxWidth().heightIn(max = replyHeight), visible = state.captions || state.textOnlyReply)
+                        }
+                        state.replyAvailabilityNotice?.let {
+                            Text(it, Modifier.widthIn(max = 560.dp).testTag("voice_reply_availability"), style = MaterialTheme.typography.bodySmall, textAlign = TextAlign.Center)
+                        }
+                    }
+                }
+            }
         }
         VoiceConversationControls(state, actions)
     }
+}
+
+@Composable
+private fun VoiceTranslationSource(prompt: VoiceTranslationPrompt?, timing: VoiceRecognitionTranscript?, modifier: Modifier) {
+    val latest by rememberUpdatedState(prompt)
+    val latestTiming by rememberUpdatedState(timing)
+    var timingSnapshot by remember { mutableStateOf<VoiceRecognitionTranscript?>(null) }
+    timingSnapshot?.let { VoiceRecognitionTimingsDialog(it) { timingSnapshot = null } }
+    val target = remember { MutableTransitionState<Long?>(null) }
+    target.targetState = prompt?.captureId
+    val transition = rememberTransition(target, label = "Translation source")
+    transition.AnimatedContent(
+        modifier = modifier,
+        contentAlignment = Alignment.TopCenter,
+        transitionSpec = { (fadeIn(tween(750)) togetherWith fadeOut(tween(250))).using(null) }
+    ) { captureId ->
+        if (captureId != null) {
+            var lastWords by remember(captureId) { mutableStateOf("") }
+            val words = latest?.takeIf { it.captureId == captureId }?.text ?: lastWords
+            SideEffect { lastWords = words }
+            Column(
+                Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 12.dp, vertical = 4.dp),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                Text("You", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+                Text(words, Modifier.testTag("voice_translation_source"), style = MaterialTheme.typography.bodyLarge, textAlign = TextAlign.Center, color = MaterialTheme.colorScheme.onSurface)
+                val observed = latestTiming?.takeIf { latest?.captureId == captureId && it.text == words && it.timings.isNotEmpty() }
+                if (observed != null) TextButton(onClick = { timingSnapshot = observed }) { Text("Timing") }
+            }
+        }
+    }
+}
+
+@Composable
+private fun VoiceTranslationReply(state: VoiceConversationUiState, compact: Boolean, modifier: Modifier, visible: Boolean = true) {
+    val current = state.session
+    var previous by remember { mutableStateOf<VoiceState?>(null) }
+    if (current.reply.isNotBlank() && (previous?.reply != current.reply || previous?.readingDetails != current.readingDetails)) {
+        SideEffect {
+            previous = VoiceState(reply = current.reply, readingDetails = current.readingDetails, replyComplete = true, captionPresentationId = current.captionPresentationId)
+        }
+    }
+    if (!visible) return
+    val display = current.takeIf { it.reply.isNotBlank() } ?: previous ?: return
+    VoiceLiveCaptions(display, compact, modifier, state.captionCursor.takeIf { display === current }, replyOnly = true)
 }
 
 @Composable
@@ -146,9 +269,6 @@ private fun VoiceConversationHeader(state: VoiceConversationUiState, actions: Vo
     Row(Modifier.widthIn(max = 640.dp).fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         IconButton(onClick = actions.end) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Back to chats", tint = MaterialTheme.colorScheme.onSurface) }
         VoiceProfilePicker(state, actions.selectProfile, Modifier.weight(1f))
-        IconButton(onClick = actions.openTranscript) {
-            Icon(Icons.Rounded.Subtitles, "Open full transcript", tint = MaterialTheme.colorScheme.primary)
-        }
         IconButton(onClick = actions.openSettings, enabled = state.preferencesApplied) {
             Icon(Icons.Rounded.Settings, "Voice settings", tint = MaterialTheme.colorScheme.onSurfaceVariant)
         }
@@ -208,7 +328,10 @@ private fun VoiceConversationStatus(state: VoiceConversationUiState, actions: Vo
             VoiceWave(state.session, Modifier.widthIn(max = 420.dp).fillMaxWidth().height(if (compact) 64.dp else 104.dp).clearAndSetSemantics {}, state.outputLevel, state.inputLevel)
         }
         val content: @Composable () -> Unit = {
-            if (state.captions) VoiceLiveCaptions(state.session, compact, Modifier.widthIn(max = 560.dp).fillMaxWidth(), state.captionCursor)
+            val showingInput = state.session.phase in setOf(VoicePhase.STARTING, VoicePhase.LISTENING, VoicePhase.FINALIZING, VoicePhase.REVIEWING) || state.session.hasDraft
+            if (!state.translationMode && (showingInput || state.captions && !state.textOnlyReply)) {
+                VoiceLiveCaptions(state.session, compact, Modifier.widthIn(max = 560.dp).fillMaxWidth(), state.captionCursor)
+            }
             VoiceConversationSetup(state, actions)
             VoiceConversationRecovery(state, actions)
         }
@@ -259,12 +382,31 @@ private fun VoiceConversationSetup(state: VoiceConversationUiState, actions: Voi
         TextButton(onClick = actions.openSettings) { Text("Choose another AI profile") }
         TextButton(onClick = actions.openChat) { Text("Review profile in chat") }
     }
+    if (state.translationMode && state.translationPair.requiresExplicitSource && state.translationPair.sourceLanguage == null) {
+        Text("Choose the spoken Portuguese variety in Translation languages before starting the microphone.", Modifier.testTag("voice_translation_source_required"), style = MaterialTheme.typography.bodyMedium, textAlign = TextAlign.Center)
+        return
+    }
+    if (state.translationMode && state.recognitionBackend == VoiceRecognitionBackend.ANDROID_SPEECH_SERVICE) {
+        VoiceTranslationRecognitionSetup(
+            state.translationRecognitionModel,
+            state.recognitionBackend,
+            state.recognitionConfiguration,
+            actions.useLocalTranslationRecognition,
+            actions.cancelTranslationRecognition,
+            Modifier.padding(top = 16.dp),
+            enabled = state.preferencesApplied,
+            targetConfiguration = state.translationRecognitionConfiguration
+        )
+    }
     if (!state.recognitionReady) {
         Spacer(Modifier.height(16.dp))
         if (state.recognitionBackend == VoiceRecognitionBackend.LOCAL_MOONSHINE) {
-            LocalVoiceSetupCard(state.localModel, actions.installLocalModel, actions.cancelLocalModelInstall, {})
-        } else {
-            Text("Android offline recognition is unavailable on this phone. Choose English and the Moonshine engine to use the bundled recognizer.", Modifier.padding(top = 8.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
+            LocalVoiceSetupCard(state.localModel, actions.installLocalModel, actions.cancelLocalModelInstall, {}, model = state.recognitionConfiguration.model, compute = state.recognitionConfiguration.compute)
+            if (!state.recognitionConfiguration.model.supportsLanguage(state.language)) {
+                TextButton(onClick = actions.showSettings) { Text("Choose a supported recognition language") }
+            }
+        } else if (!state.translationMode) {
+            Text("Android offline recognition is unavailable on this phone. Choose a local model that supports your recognition language.", Modifier.padding(top = 8.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
             TextButton(onClick = actions.showSettings) { Text("Choose speech language") }
         }
     }
@@ -274,7 +416,7 @@ private fun VoiceConversationSetup(state: VoiceConversationUiState, actions: Voi
 private fun VoiceConversationRecovery(state: VoiceConversationUiState, actions: VoiceConversationActions) {
     val interruption = state.interruptionState?.collectAsStateWithLifecycle()?.value
     if (state.handsFreeInterruption && state.session.phase == VoicePhase.SPEAKING && interruption == VoiceInterruptionStatus.UNAVAILABLE) {
-        Text("Hands-free interruption needs local speech and echo cancellation on this audio route. Tap the microphone to interrupt.", Modifier.testTag("voice_interruption_unavailable"), style = MaterialTheme.typography.bodySmall, textAlign = TextAlign.Center)
+        Text("Hands-free interruption needs local speech and echo cancellation on this audio route. Tap Stop to end the reply.", Modifier.testTag("voice_interruption_unavailable"), style = MaterialTheme.typography.bodySmall, textAlign = TextAlign.Center)
     }
     if (state.session.hasDraft && state.session.phase != VoicePhase.REVIEWING) {
         TextButton(onClick = actions.listen, enabled = state.enabled && state.voiceReady && state.preferencesApplied) { Text("Review captured text") }
@@ -284,99 +426,147 @@ private fun VoiceConversationRecovery(state: VoiceConversationUiState, actions: 
         Button(onClick = actions.sendDraft, enabled = state.draft.isNotBlank()) { Text("Send") }
         TextButton(onClick = actions.recordAgain) { Text("Record again") }
     }
-    if (state.session.phase == VoicePhase.LISTENING) TextButton(onClick = actions.doneSpeaking, modifier = Modifier.testTag("voice_done_speaking")) { Text("Done speaking") }
     state.session.notice?.let {
         Text(it, Modifier.padding(top = 16.dp).widthIn(max = 360.dp), style = MaterialTheme.typography.bodyMedium, color = if (state.remaining > 0) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.error, textAlign = TextAlign.Center)
+    }
+    if (state.portugueseSetupRequired) {
+        when (state.portugueseModel?.status) {
+            LocalVoiceModelStatus.READY -> Unit
+            LocalVoiceModelStatus.CHECKING -> Text("Checking Portuguese voices…", style = MaterialTheme.typography.bodySmall)
+            LocalVoiceModelStatus.DOWNLOADING -> {
+                Text("Downloading Portuguese voices…", style = MaterialTheme.typography.bodySmall)
+                TextButton(onClick = actions.cancelPortugueseModel) { Text("Cancel Portuguese download") }
+            }
+            else -> {
+                TextButton(
+                    onClick = actions.installPortugueseModel,
+                    enabled = state.portugueseModelEnabled && !state.session.awaitingReply,
+                    modifier = Modifier.testTag("voice_portuguese_download_recovery")
+                ) {
+                    Text(if (state.portugueseModel?.status == LocalVoiceModelStatus.FAILED) "Retry Portuguese voices" else "Download Portuguese voices")
+                }
+                state.portugueseModel?.message?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
+            }
+        }
     }
     state.session.recoveryAction?.let { action ->
         TextButton(onClick = { actions.repair(action) }) { Text(voiceRepairLabel(action)) }
         TextButton(onClick = actions.openVoiceConfiguration) { Text("Change voice configuration") }
         TextButton(onClick = actions.listen, enabled = state.remaining == 0) { Text("Try microphone after repair") }
     }
-    if (state.session.reply.isNotBlank() && state.session.phase in setOf(VoicePhase.PAUSED, VoicePhase.ERROR)) TextButton(onClick = actions.replay) { Text("Replay reply") }
+    if ((!state.textOnlyReply || state.portugueseReplayReady) && state.session.reply.isNotBlank() && state.session.phase in setOf(VoicePhase.PAUSED, VoicePhase.ERROR)) {
+        IconButton(onClick = actions.replay, modifier = Modifier.testTag("voice_replay_reply")) {
+            Icon(Icons.Rounded.Replay, contentDescription = "Restart reply", modifier = Modifier.size(20.dp))
+        }
+    }
     if (state.waitingApproval || state.session.phase == VoicePhase.ERROR || !state.enabled || !state.recognitionReady) TextButton(onClick = actions.openChat) { Text("Continue in chat") }
 }
 
 private fun voiceListeningHint(state: VoiceState, handsFreeInterruption: Boolean): String = when {
     state.phase == VoicePhase.PREPARING -> "Your reply is getting ready to play"
-    state.phase == VoicePhase.SPEAKING -> if (handsFreeInterruption) "Speak to interrupt when echo cancellation is available" else "Listening resumes after the reply"
+    state.phase == VoicePhase.SPEAKING -> if (handsFreeInterruption) "Speak to interrupt when echo cancellation is available" else "Tap Stop to end the reply"
     state.phase == VoicePhase.LISTENING -> "Go ahead, I’m listening."
     state.phase == VoicePhase.THINKING -> "Preparing your reply"
-    state.muted -> "Unmute when you’re ready to speak"
+    state.muted -> "Tap the microphone when you’re ready to speak"
     else -> "Use the microphone when you are ready"
 }
 
 @Composable
 private fun VoiceConversationControls(state: VoiceConversationUiState, actions: VoiceConversationActions) {
-    Row(
-        Modifier.padding(top = 8.dp).widthIn(max = 480.dp).fillMaxWidth(),
-        horizontalArrangement = Arrangement.SpaceEvenly,
-        verticalAlignment = Alignment.CenterVertically
+    var choosingLanguage by rememberSaveable { mutableStateOf(false) }
+    val action = state.session.microphoneAction
+    val canSelect = state.preferencesApplied && action == VoiceMicrophoneAction.LISTEN
+    Column(
+        Modifier.fillMaxWidth().padding(top = 4.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(4.dp)
     ) {
-        VoiceControl("Text chat", Icons.Rounded.ChatBubbleOutline, actions.openChat, false, Modifier.weight(1f))
-        VoiceMicrophoneControl(state, actions.toggleMicrophone)
-        VoiceControl("Audio", if (state.session.speaker) Icons.Rounded.VolumeUp else Icons.Rounded.VolumeOff, actions.openAudioRoute, !state.session.speaker, Modifier.weight(1f))
-        VoiceCaptionsControl(state, actions.toggleCaptions, Modifier.weight(1f))
-    }
-}
-
-@Composable
-private fun VoiceCaptionsControl(state: VoiceConversationUiState, toggle: () -> Unit, modifier: Modifier = Modifier) {
-    Column(modifier, horizontalAlignment = Alignment.CenterHorizontally) {
-        IconToggleButton(
-            checked = state.captions,
-            onCheckedChange = { toggle() },
-            enabled = state.preferencesApplied,
-            modifier = Modifier.size(52.dp).testTag("voice_captions_toggle")
-        ) {
-            Icon(Icons.Rounded.Subtitles, "Captions", Modifier.size(24.dp))
+        Box(Modifier.size(112.dp), contentAlignment = Alignment.Center) {
+            VoiceMicrophoneButton(
+                action = action,
+                onClick = actions.toggleMicrophone,
+                enabled = action != VoiceMicrophoneAction.LISTEN || state.enabled && state.voiceReady && state.preferencesApplied && state.recognitionReady && state.session.phase != VoicePhase.REVIEWING,
+                modifier = Modifier.size(88.dp).testTag("voice_microphone_toggle"),
+                iconSize = 44.dp,
+                listening = state.session.phase == VoicePhase.LISTENING
+            )
         }
-        Text("Captions", Modifier.padding(top = 8.dp), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurface, textAlign = TextAlign.Center)
-    }
-}
-
-@Composable
-private fun VoiceMicrophoneControl(state: VoiceConversationUiState, toggle: () -> Unit) {
-    val listening = state.session.phase == VoicePhase.LISTENING
-    val playing = state.session.phase in setOf(VoicePhase.PREPARING, VoicePhase.SPEAKING)
-    val colors = MaterialTheme.colorScheme
-    val (icon, label) = when {
-        playing -> Icons.Rounded.Stop to "Stop reply"
-        state.session.muted -> Icons.Rounded.MicOff to "Start listening"
-        state.session.phase == VoicePhase.ERROR -> Icons.Rounded.Mic to "Retry microphone"
-        state.session.phase == VoicePhase.PAUSED -> Icons.Rounded.Mic to "Start listening"
-        else -> Icons.Rounded.Mic to "Turn microphone off"
-    }
-    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-        IconButton(
-            onClick = toggle,
-            enabled = playing || state.enabled && state.voiceReady && state.preferencesApplied && state.recognitionReady,
-            modifier = Modifier.size(72.dp).testTag("voice_microphone_toggle")
-        ) {
-            Icon(icon, label, Modifier.size(32.dp), tint = if (listening || playing) colors.primary else colors.onSurface)
-        }
-        Text(
-            if (playing) {
-                "Stop reply"
-            } else if (listening) {
-                "Listening"
+        Row(Modifier.widthIn(max = 420.dp).fillMaxWidth(), verticalAlignment = Alignment.Top) {
+            VoiceControl(
+                "Captions",
+                Icons.Rounded.ClosedCaption,
+                { actions.changeCaptions(!state.captions) },
+                Modifier.weight(1f).testTag("voice_captions_toggle").semantics {
+                    role = Role.Switch
+                    toggleableState = if (state.captions) ToggleableState.On else ToggleableState.Off
+                    stateDescription = if (state.captions) "AI captions on" else "AI captions off"
+                },
+                enabled = state.preferencesApplied,
+                active = state.captions
+            )
+            VoiceControl("Text chat", Icons.Rounded.ChatBubbleOutline, actions.openChat, Modifier.weight(1f))
+            val language = if (state.translationMode) {
+                val pair = state.translationPair.normalized()
+                "${voiceReplyLanguageLabel(pair.baseLanguage, pair.portugueseProfile)} ↔ ${voiceReplyLanguageLabel(pair.translationLanguage, pair.portugueseProfile)}"
             } else {
-                "Microphone"
-            },
-            Modifier.widthIn(max = 128.dp),
-            style = MaterialTheme.typography.labelMedium,
-            color = colors.onSurface,
-            textAlign = TextAlign.Center
+                voiceReplyLanguageLabel(state.replyLanguage, state.portugueseProfile)
+            }
+            VoiceControl(
+                language,
+                Icons.Rounded.Language,
+                { choosingLanguage = true },
+                Modifier.weight(1f).testTag("voice_reply_language").semantics {
+                    contentDescription = if (state.translationMode) "Translation languages: $language" else "Reply language: $language"
+                },
+                canSelect
+            )
+        }
+    }
+    if (choosingLanguage && canSelect) {
+        VoiceReplyLanguageDialog(
+            state.replyLanguage, state.translationMode, actions.changeTranslationMode, select = {
+                actions.changeReplyLanguage(it)
+                choosingLanguage = false
+            }, dismiss = { choosingLanguage = false }, profiles = state.replyLanguageProfiles,
+            translationPair = state.translationPair,
+            changeTranslationPair = actions.changeTranslationPair,
+            translationModel = state.translationModel,
+            pocketPortugalModel = state.pocketPortugalModel,
+            installTranslationModel = actions.installTranslationModel,
+            cancelTranslationModel = actions.cancelTranslationModel,
+            installPocketPortugal = actions.installPocketPortugal,
+            cancelPocketPortugal = actions.cancelPocketPortugal,
+            translationSetupNotice = state.translationSetupNotice,
+            translationRecognitionModel = state.translationRecognitionModel,
+            translationRecognitionConfiguration = state.translationRecognitionConfiguration,
+            recognitionBackend = state.recognitionBackend,
+            recognitionConfiguration = state.recognitionConfiguration,
+            useLocalTranslationRecognition = actions.useLocalTranslationRecognition,
+            cancelTranslationRecognition = actions.cancelTranslationRecognition,
+            forcedAlignmentModel = state.forcedAlignmentModel,
+            forcedAlignmentEnabled = state.forcedAlignmentEnabled,
+            installForcedAlignment = actions.installForcedAlignment,
+            cancelForcedAlignment = actions.cancelForcedAlignment,
+            removeForcedAlignment = actions.removeForcedAlignment,
+            portugueseProfile = state.portugueseProfile,
+            changePortugueseProfile = actions.changePortugueseProfile,
+            portugueseModel = state.portugueseModel,
+            portugueseModelEnabled = state.portugueseModelEnabled,
+            installPortugueseModel = actions.installPortugueseModel,
+            cancelPortugueseModel = actions.cancelPortugueseModel,
+            removePortugueseModel = actions.removePortugueseModel
         )
+    } else if (choosingLanguage) {
+        androidx.compose.runtime.LaunchedEffect(Unit) { choosingLanguage = false }
     }
 }
 
 @Composable
-private fun VoiceControl(label: String, image: ImageVector, click: () -> Unit, selected: Boolean, modifier: Modifier = Modifier) {
-    Column(modifier, horizontalAlignment = Alignment.CenterHorizontally) {
-        IconButton(onClick = click, modifier = Modifier.size(52.dp)) {
-            Icon(image, label, Modifier.size(24.dp), tint = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface)
+private fun VoiceControl(label: String, image: ImageVector, click: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true, active: Boolean = true) {
+    TextButton(onClick = click, enabled = enabled, modifier = modifier, colors = ButtonDefaults.textButtonColors(contentColor = if (active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)) {
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            Icon(image, null, Modifier.size(22.dp))
+            Text(label, style = MaterialTheme.typography.labelMedium, textAlign = TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis)
         }
-        Text(label, Modifier.padding(top = 8.dp), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurface, textAlign = TextAlign.Center)
     }
 }

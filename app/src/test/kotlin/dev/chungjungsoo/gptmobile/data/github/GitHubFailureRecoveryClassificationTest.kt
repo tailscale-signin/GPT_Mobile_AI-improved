@@ -29,9 +29,30 @@ class GitHubFailureRecoveryClassificationTest {
                 val failure = ProfileFailureRecord.fromProvider("A previous tool returned $incidental; retryAfterMs=1000", code)
                 assertEquals(code, ProfileFailureRecord.classify(code).category, failure.category)
                 assertFalse("$code must not become retryable because of $incidental", failure.retryAllowed)
-                assertTrue("Retain the recorded timing without granting retry", failure.retryAfterMillis != null)
+                if (code == "ACCESS_FORBIDDEN") {
+                    // A configuration rejection must not acquire a scheduled retry
+                    // deadline from an unrelated tool response.
+                    assertEquals(null, failure.retryAfterMillis)
+                    assertTrue("Retain historical timing separately", failure.observedRetryAtMillis != null)
+                    assertEquals(false, failure.requestReplayAllowed)
+                    assertEquals(listOf("RETRY_AFTER_CONFIGURATION_CHANGE"), failure.recoveryActions)
+                } else {
+                    assertTrue("Retain the recorded timing without granting retry", failure.retryAfterMillis != null)
+                }
             }
         }
+    }
+
+    @Test fun configurationFailurePersistsHistoricalTimingWithoutSchedulingAReplay() {
+        val failure = ProfileFailureRecord.fromProvider("Previous tool GITHUB_PRIMARY_RATE_LIMITED; retryAfterMs=1000", "ACCESS_FORBIDDEN")
+        val json = kotlinx.serialization.json.Json
+        val restored = json.decodeFromString(ProfileFailureRecord.serializer(), json.encodeToString(ProfileFailureRecord.serializer(), failure))
+        assertEquals(failure, restored)
+        assertTrue(restored.observedRetryAtMillis != null)
+        assertEquals(null, restored.retryAfterMillis)
+        assertFalse(restored.retryAllowed)
+        assertEquals(false, restored.requestReplayAllowed)
+        assertEquals("ACCESS_FORBIDDEN", restored.category)
     }
 
     @Test fun uncertainOperationStillOutranksAnAuthoritativeLocalFailure() {

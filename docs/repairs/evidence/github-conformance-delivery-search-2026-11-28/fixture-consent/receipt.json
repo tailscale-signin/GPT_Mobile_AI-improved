@@ -1,0 +1,12 @@
+{
+  "repository": "/workspace/scratch/5372616b90f6/implementation",
+  "head_at_validation": "5f95c84c0ff43e1f6f348eb3b5ac7578da4fb204",
+  "completed_at_utc": "2026-11-29T03:14:51.686386+00:00",
+  "source_files_compared": 46,
+  "source_hash_drift": [],
+  "tests_passed": 44,
+  "compile_exit": 0,
+  "manifest_sha256": "a8335f13f6008eba942d1383a6194299f2d34040cfe34995970f07bdd9d266ec",
+  "tests_jar_sha256": "bec0ccaf4a3663905743d374433f177055a1eef797883da1766793889e129c1c",
+  "coverage_limit": "Complete native fixture intent ledger, durable input decision queue, exact consent adapter, binding store, grant validation, pending descriptor projection and whole GitHubNativeApprovalRecovery. Real disk restart. Recovery exercises current native callback/fallback wiring against explicit mocked Android database, settings, auth and engineering-controller ports. Full AgentToolResolver, actual native engineering HTTP publication and Android UI are not exercised by this host suite."
+}

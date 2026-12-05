@@ -1,0 +1,69 @@
+{
+  "schema_version": 1,
+  "repository": "tailscale-signin/GPT_Mobile_AI-improved",
+  "parent_pr": 2651,
+  "base_branch": "main",
+  "base_sha": "6435462ac6f306d63b720205a9f2aafc33de1e4d",
+  "target_branch": "feature/windows-native-benchmark-kit",
+  "starting_head": "befe00e97fe8fd1916960322b7148a2ae8ec113c",
+  "working_branch": "fix/pocket-word-timing",
+  "intent": "Repair shared English and seven-language Pocket word timing when the alignment pack is installed and verified; preserve audio continuity and concurrent PR work.",
+  "state": "verified_for_pr_submission",
+  "checks": [
+    {
+      "scope": "Kotlin capture/worker/source/aligner/replay/frame map/queue with platform and native-boundary ports",
+      "result": "passed",
+      "tests": 120,
+      "evidence": "evidence/pocket-word-timing-2026-12-05/kotlin-core.json"
+    },
+    {
+      "scope": "Production CPU JNI/model, seven languages",
+      "result": "passed",
+      "references": 14,
+      "rolling_windows": 54,
+      "controls": 15,
+      "evidence": "evidence/pocket-word-timing-2026-12-05/native.json"
+    },
+    {
+      "scope": "Isolated compiling CTC, capture-anchor and worker-retention negative controls",
+      "result": "expected_failures_observed"
+    },
+    {
+      "scope": "Shared selection, real compiled engine/factory with graph/platform/store ports",
+      "result": "passed",
+      "tests": 9,
+      "evidence": "evidence/pocket-word-timing-2026-12-05/selection.json"
+    },
+    {
+      "scope": "Compiled settings card, Compose/Robolectric with platform/model ports",
+      "result": "passed",
+      "tests": 1,
+      "evidence": "evidence/pocket-word-timing-2026-12-05/settings-card.json"
+    },
+    {
+      "scope": "Full local Android Gradle suite",
+      "result": "blocked",
+      "reason": "Required Gradle 9.8.0 distribution download: network unreachable; no build/runtime gate bypassed."
+    },
+    {
+      "scope": "Canonical host gate",
+      "result": "passed",
+      "tests_run": 1239,
+      "passed": 1232,
+      "conditional_skips": 7,
+      "command": "bash scripts/validate-local.sh fast"
+    }
+  ],
+  "limits": [
+    "Pack verification establishes artifact integrity, not runtime alignment or audible synchronization.",
+    "Physical phone playback requires separate device observation."
+  ],
+  "hosted_required": [
+    "Full Android build and unit suite, including KokoroStreamingOutputTest, VoiceBackendViewModelTest and VoiceBenchmarkSuiteTest",
+    "Current-head native speech-engine CI including actual Pocket-generated corpus"
+  ],
+  "review": [
+    "Independent capture/source/native ownership review identified and corrected compiled English language identity.",
+    "Independent selection review verified factory/readiness/benchmark/UI wiring and retained legacy-only compatibility."
+  ]
+}

@@ -2,7 +2,20 @@ package dev.chungjungsoo.gptmobile.data.voice
 
 internal typealias SpokenRangeObserver = (Int, String, IntRange) -> Unit
 
-internal data class VoicePcmCue(val frame: Long, val segment: Int, val text: String, val range: IntRange, val endFrame: Long = frame, val provenance: VoiceWordCueProvenance = VoiceWordCueProvenance.NATIVE_DURATION)
+internal data class VoicePcmCue(
+    val frame: Long,
+    val segment: Int,
+    val text: String,
+    val range: IntRange,
+    val endFrame: Long = frame,
+    val provenance: VoiceWordCueProvenance = VoiceWordCueProvenance.NATIVE_DURATION,
+    val streamStart: Long = -1,
+    val startByte: Int = -1,
+    val endByte: Int = -1,
+    val revision: Int = 0,
+    val deferredOnset: Boolean = false,
+    val reconcilesEstimate: Boolean = false
+)
 
 /** The pinned pack produces 600 PCM samples per predicted duration unit, at the requested speed. */
 internal fun kokoroWordFrames(durations: LongArray, wordTokens: IntArray, wordCount: Int, samples: Int): IntArray {
@@ -20,15 +33,38 @@ internal fun kokoroWordFrames(durations: LongArray, wordTokens: IntArray, wordCo
     }
 }
 
-/** The synthesis worker registers known cue timing before the output worker can consume its PCM. */
-internal class VoicePcmCaptions {
+/** Queue-local evidence, not a measurement of actual acoustic boundary accuracy. */
+internal data class VoiceCaptionReplacementObservation(
+    val captionFrame: Long,
+    val measuredWords: Int,
+    val queuedWords: Int,
+    val expiredWords: Int,
+    val sourceBlockedWords: Int,
+    val recoveredWords: Int,
+    val comparedEstimates: Int,
+    val minimumOnsetShiftFrames: Long?,
+    val maximumOnsetShiftFrames: Long?
+)
+
+/** PCM owns the clock. Synthesis cues and asynchronous acoustic corrections only observe it. */
+internal class VoicePcmCaptions(
+    private val preferAcousticCorrections: Boolean = false,
+    private val observeCorrections: Boolean = false
+) {
     private val pending = ArrayDeque<VoicePcmCue>()
     private var produced = 0L
     private var current: VoicePcmCue? = null
     private var lastConsumed = 0L
     private var openStreamCue: Pair<Long, VoicePcmCue>? = null
     private var lastStreamEnd = 0L
+    private var lastStreamIdentity: Pair<Long, Int>? = null
     private var currentRevised = false
+    private data class AcousticWindow(val streamStart: Long, val startByte: Int, val endByte: Int)
+    private val acousticWindows = ArrayDeque<AcousticWindow>()
+    private val presentedSource = mutableMapOf<Long, Int>()
+    private val presentedAcousticSource = mutableMapOf<Long, Int>()
+    private data class EstimatedBoundary(val endByte: Int, val frame: Long)
+    private val presentedEstimates = linkedMapOf<Pair<Long, Int>, EstimatedBoundary>()
 
     @Synchronized fun streamStart(): Long = produced
 
@@ -39,12 +75,29 @@ internal class VoicePcmCaptions {
             require(cue.range.isEmpty() || cue.range.first >= 0 && cue.range.last < text.length)
             require(cue.startFrame >= 0 && cue.endFrame > cue.startFrame)
             if (!cue.range.isEmpty()) {
-                val mapped = VoicePcmCue(streamStart + cue.startFrame, segment, text, cue.range, streamStart + cue.endFrame, cue.provenance)
+                val mapped = VoicePcmCue(streamStart + cue.startFrame, segment, text, cue.range, streamStart + cue.endFrame, cue.provenance, streamStart, cue.startByte, cue.endByte, cue.revision)
+                if (acousticWindows.any { it.streamStart == streamStart && cue.startByte < it.endByte && cue.endByte > it.startByte }) {
+                    // A later SDK estimate cannot overwrite a validated acoustic window.
+                    // Still retire the raw producer's open-prefix identity normally.
+                    if (cue.revision == 0) {
+                        if (cue.finalEnd && openStreamCue?.second?.startByte == cue.startByte) openStreamCue = null
+                        lastStreamEnd = mapped.endFrame
+                        lastStreamIdentity = streamStart to cue.startByte
+                    } else if (lastStreamIdentity == streamStart to cue.startByte) {
+                        lastStreamEnd = mapped.endFrame
+                    }
+                    continue
+                }
+                if (cue.revision > 0) {
+                    require(cue.finalEnd && cue.startByte >= 0 && cue.endByte > cue.startByte && mapped.endFrame <= produced + frames) { "STREAM_CUE_REVISION" }
+                    reviseEstimated(mapped)
+                    continue
+                }
                 val open = openStreamCue
                 if (!cue.finalEnd || open != null) require(mapped.endFrame <= produced + frames) { "STREAM_CUE_UNOBSERVED" }
                 val retained = if (open == null) {
                     require(mapped.frame >= lastStreamEnd) { "STREAM_CUE_OVERLAP" }
-                    pending.addLast(mapped)
+                    enqueueStreamCue(mapped)
                     mapped
                 } else {
                     val previous = open.second
@@ -54,31 +107,312 @@ internal class VoicePcmCaptions {
                             previous.segment == mapped.segment &&
                             previous.text == mapped.text &&
                             previous.range == mapped.range &&
+                            previous.startByte == mapped.startByte &&
+                            previous.endByte == mapped.endByte &&
                             previous.provenance == mapped.provenance &&
                             mapped.endFrame >= previous.endFrame
                     ) { "STREAM_CUE_REVISION" }
                     if (mapped == previous) {
                         previous
                     } else {
-                        // An open cue is always the last queued cue or the current one.
-                        // Replace it in place, rather than retaining one event per callback.
-                        if (pending.lastOrNull() === previous) {
-                            pending.removeLast()
-                            pending.addLast(mapped)
-                        } else {
-                            check(current === previous && pending.isEmpty()) { "STREAM_CUE_STATE" }
-                            current = mapped
-                            currentRevised = true
+                        // Acoustic replacement may reorder the queue or suppress an
+                        // overlapping estimate before the SDK finishes its prefix.
+                        // Preserve producer identity without reviving a discarded word.
+                        val index = pending.indexOfFirst { it === previous }
+                        when {
+                            index >= 0 -> pending[index] = mapped
+                            current === previous -> {
+                                current = mapped
+                                currentRevised = true
+                            }
+                            else -> check(previous.provenance == VoiceWordCueProvenance.ESTIMATED) { "STREAM_CUE_STATE" }
                         }
                         mapped
                     }
                 }
                 openStreamCue = if (cue.finalEnd) null else streamStart to retained
                 lastStreamEnd = retained.endFrame
-                if (cue.finalEnd) pending.addLast(VoicePcmCue(retained.endFrame, segment, text, IntRange.EMPTY, provenance = cue.provenance))
+                lastStreamIdentity = streamStart to cue.startByte
+                if (cue.finalEnd && (current === retained || pending.any { it === retained })) {
+                    enqueueStreamCue(retained.copy(frame = retained.endFrame, range = IntRange.EMPTY))
+                }
             }
         }
         produced += frames
+    }
+
+    /** Preserve frame order when an acoustic cue extends beyond a raw SDK interval. */
+    private fun enqueueStreamCue(cue: VoicePcmCue) {
+        val tail = pending.lastOrNull()
+        if (tail == null ||
+            tail.frame < cue.frame ||
+            tail.frame == cue.frame &&
+            (!cue.range.isEmpty() || tail.range.isEmpty())
+        ) {
+            pending.addLast(cue)
+            return
+        }
+        val index = pending.indexOfFirst {
+            it.frame > cue.frame || it.frame == cue.frame && cue.range.isEmpty() && !it.range.isEmpty()
+        }
+        if (index < 0) pending.addLast(cue) else pending.add(index, cue)
+    }
+
+    /**
+     * Replace only caption events in a validated acoustic window. The update cannot change
+     * produced PCM, the presentation watermark, AudioTrack state, or a native-duration cue.
+     * Late completed words are omitted. A corrected onset still ahead of presentation
+     * must not keep an estimated word highlighted before its actual speech.
+     */
+    fun replaceStream(streamStart: Long, startByte: Int, endByte: Int, cues: List<VoicePcmCue>): Boolean =
+        replaceStreamObserved(streamStart, startByte, endByte, cues) != null
+
+    @Synchronized fun replaceStreamObserved(streamStart: Long, startByte: Int, endByte: Int, cues: List<VoicePcmCue>): VoiceCaptionReplacementObservation? {
+        if (streamStart !in 0..produced || startByte < 0 || endByte <= startByte || cues.isEmpty() || cues.size > VoiceStreamFrames.MAX_CUES) return null
+        var previousByte = startByte
+        var previousFrame = streamStart
+        for (cue in cues) {
+            if (cue.streamStart != streamStart ||
+                cue.startByte < previousByte ||
+                cue.endByte <= cue.startByte ||
+                cue.endByte > endByte ||
+                cue.frame < previousFrame ||
+                cue.endFrame <= cue.frame ||
+                cue.endFrame > produced ||
+                cue.range.isEmpty() ||
+                cue.range.first < 0 ||
+                cue.range.last >= cue.text.length ||
+                cue.provenance !in ACOUSTIC_PROVENANCE
+            ) {
+                return null
+            }
+            previousByte = cue.endByte
+            previousFrame = cue.endFrame
+        }
+        fun affected(cue: VoicePcmCue): Boolean =
+            cue.streamStart == streamStart && cue.startByte < endByte && cue.endByte > startByte
+        val active = current
+        if (active?.let { affected(it) && it.provenance == VoiceWordCueProvenance.NATIVE_DURATION } == true ||
+            pending.any { affected(it) && it.provenance == VoiceWordCueProvenance.NATIVE_DURATION }
+        ) {
+            return null
+        }
+        // The bounded set also suppresses future provisional SDK updates in corrected windows.
+        if (acousticWindows.size >= VoiceIncrementalStreamLimits.MAX_CUES) return null
+        acousticWindows.removeAll { it.streamStart == streamStart && it.startByte >= startByte && it.endByte <= endByte }
+        acousticWindows.addLast(AcousticWindow(streamStart, startByte, endByte))
+        val provisionalWatermark = presentedSource[streamStart] ?: 0
+        val sourceWatermark = if (preferAcousticCorrections) presentedAcousticSource[streamStart] ?: 0 else provisionalWatermark
+        fun sameActiveWord(cue: VoicePcmCue): Boolean = active != null &&
+            !active.range.isEmpty() &&
+            affected(active) &&
+            active.startByte == cue.startByte &&
+            active.endByte == cue.endByte &&
+            active.segment == cue.segment &&
+            active.range == cue.range
+
+        // The latest SDK-estimated end can have been committed before acoustic
+        // evidence arrives. Admit only that exact word if its corrected audio is
+        // not finished, without rewinding the source watermark or replaying older words.
+        fun latestUnfinishedWord(cue: VoicePcmCue): Boolean = active != null &&
+            affected(active) &&
+            active.startByte == cue.startByte &&
+            active.endByte == cue.endByte &&
+            active.segment == cue.segment &&
+            active.text == cue.text &&
+            active.endByte == sourceWatermark &&
+            (active.provenance == VoiceWordCueProvenance.ESTIMATED || !active.range.isEmpty())
+        val future = cues.filter {
+            it.endFrame > lastConsumed && (it.startByte >= sourceWatermark || !preferAcousticCorrections && latestUnfinishedWord(it))
+        }.map { cue ->
+            if (preferAcousticCorrections) {
+                // Estimated source progress is not evidence that these words were heard.
+                // Use the actual acoustic onset and allow a bounded source correction.
+                cue.copy(reconcilesEstimate = cue.startByte < provisionalWatermark)
+            } else if (active != null &&
+                sameActiveWord(cue) &&
+                active.frame <= lastConsumed &&
+                cue.frame <= lastConsumed &&
+                cue.endFrame > active.frame
+            ) {
+                cue.copy(frame = active.frame)
+            } else {
+                cue
+            }
+        }
+        // Compare only exact source identities. Prefer a cue the clock actually
+        // crossed to an estimate still waiting in the queue. Retain no source text.
+        val shifts = if (observeCorrections) {
+            cues.mapNotNull { cue ->
+                val estimated = presentedEstimates[streamStart to cue.startByte]?.takeIf { it.endByte == cue.endByte }?.frame
+                    ?: pending.firstOrNull {
+                        !it.range.isEmpty() &&
+                            it.provenance == VoiceWordCueProvenance.ESTIMATED &&
+                            it.streamStart == streamStart &&
+                            it.startByte == cue.startByte &&
+                            it.endByte == cue.endByte
+                    }?.frame
+                estimated?.let { cue.frame - it }
+            }
+        } else {
+            emptyList()
+        }
+        val expired = cues.count { it.endFrame <= lastConsumed }
+        val observation = VoiceCaptionReplacementObservation(
+            lastConsumed,
+            cues.size,
+            future.size,
+            expired,
+            cues.size - expired - future.size,
+            future.count { it.reconcilesEstimate },
+            shifts.size,
+            shifts.minOrNull(),
+            shifts.maxOrNull()
+        )
+        pending.removeAll(::affected)
+        if (active != null && !active.range.isEmpty() && affected(active) && future.none { it.frame <= lastConsumed && it.endFrame > lastConsumed }) {
+            // Clear premature emphasis on the next advancing presentation. A deferred
+            // onset is not a completed word, so its source end must stay uncommitted.
+            val deferred = future.any { sameActiveWord(it) && it.frame > lastConsumed }
+            pending.addLast(active.copy(frame = minOf(active.endFrame, lastConsumed), range = IntRange.EMPTY, deferredOnset = deferred))
+        }
+        for (cue in future) {
+            pending.addLast(cue)
+            pending.addLast(cue.copy(frame = cue.endFrame, range = IntRange.EMPTY))
+        }
+        val ordered = pending.sortedWith(compareBy<VoicePcmCue> { it.frame }.thenBy { if (it.range.isEmpty()) 0 else 1 })
+        pending.clear()
+        pending.addAll(ordered)
+        return observation
+    }
+
+    /**
+     * The presented-frame watermark commits a word's identity and onset. Delayed
+     * SDK estimates can repair queued words and an active word's end, or defer a
+     * premature onset that now lies ahead of presentation. They cannot replay
+     * completed words. Native duration cues remain
+     * authoritative for their stream.
+     */
+    private fun reviseEstimated(mapped: VoicePcmCue) {
+        val index = pending.indexOfFirst {
+            !it.range.isEmpty() && it.streamStart == mapped.streamStart && it.startByte == mapped.startByte
+        }
+        if (index < 0) {
+            val previous = current?.takeIf { it.streamStart == mapped.streamStart && it.startByte == mapped.startByte }
+            if (previous == null) {
+                reviseOmittedEnd(mapped)
+                return
+            }
+            require(
+                previous.segment == mapped.segment &&
+                    previous.text == mapped.text &&
+                    (previous.range.isEmpty() || previous.range == mapped.range) &&
+                    previous.endByte == mapped.endByte &&
+                    previous.provenance == mapped.provenance &&
+                    mapped.revision > previous.revision
+            ) { "STREAM_CUE_REVISION" }
+            if (previous.provenance == VoiceWordCueProvenance.NATIVE_DURATION) return
+            if (previous.range.isEmpty()) {
+                // A final estimate can arrive after its old end was presented. Keep
+                // the completed state, but release its revised bound for later cues.
+                if (pending.isEmpty() && openStreamCue == null) {
+                    lastStreamEnd = mapped.endFrame
+                    current = mapped.copy(frame = mapped.endFrame, range = IntRange.EMPTY)
+                }
+                return
+            }
+            val marker = pending.firstOrNull() ?: return
+            if (!marker.range.isEmpty() || marker.startByte != previous.startByte || marker.streamStart != previous.streamStart) return
+            val following = pending.getOrNull(1)?.frame ?: Long.MAX_VALUE
+            if (mapped.endFrame > following) return
+            if (mapped.frame > lastConsumed) {
+                // A revised estimate can prove that the displayed word has not yet
+                // started. Withdraw its emphasis on the next advancing poll, then
+                // queue the new onset without declaring the source word completed.
+                val wasTail = pending.size == 1 && openStreamCue == null
+                pending[0] = previous.copy(frame = lastConsumed, endFrame = lastConsumed, range = IntRange.EMPTY, deferredOnset = true)
+                pending.add(1, mapped)
+                pending.add(2, mapped.copy(frame = mapped.endFrame, range = IntRange.EMPTY))
+                if (wasTail) lastStreamEnd = mapped.endFrame
+                return
+            }
+            if (mapped.endFrame <= previous.frame || marker.frame <= previous.frame) {
+                // The revised interval ended before this word's committed onset. Do
+                // not invent a replacement interval or revive it on a later revision.
+                // Queue only its observed end; the next advancing presentation clears
+                // the old highlight, while an explicitly paused caption stays frozen.
+                pending[0] = mapped.copy(frame = mapped.endFrame, range = IntRange.EMPTY)
+                if (pending.size == 1 && openStreamCue == null) lastStreamEnd = mapped.endFrame
+                return
+            }
+            val corrected = previous.copy(endFrame = mapped.endFrame, revision = mapped.revision)
+            current = corrected
+            currentRevised = true
+            pending[0] = corrected.copy(frame = corrected.endFrame, range = IntRange.EMPTY)
+            if (pending.size == 1 && openStreamCue == null) lastStreamEnd = corrected.endFrame
+            return
+        }
+        val previous = pending[index]
+        require(
+            previous.segment == mapped.segment &&
+                previous.text == mapped.text &&
+                previous.range == mapped.range &&
+                previous.endByte == mapped.endByte &&
+                previous.provenance == mapped.provenance &&
+                mapped.revision > previous.revision
+        ) { "STREAM_CUE_REVISION" }
+        if (previous.provenance == VoiceWordCueProvenance.NATIVE_DURATION) return
+        // A late onset cannot move a queued word behind the presentation watermark.
+        // Retain its previously accepted onset while applying the observed end, so
+        // a shortened tail can release the following word without stopping its PCM.
+        val corrected = if (lastConsumed > 0 && (previous.frame <= lastConsumed || mapped.frame <= lastConsumed)) {
+            mapped.copy(frame = previous.frame)
+        } else {
+            mapped
+        }
+        val marker = pending.getOrNull(index + 1) ?: return
+        if (!marker.range.isEmpty() || marker.frame != previous.endFrame || marker.startByte != previous.startByte || marker.streamStart != previous.streamStart) return
+        val before = if (index == 0) current?.endFrame ?: 0L else pending[index - 1].endFrame
+        val after = pending.getOrNull(index + 2)?.frame ?: Long.MAX_VALUE
+        if (corrected.endFrame <= corrected.frame) {
+            // The entire revised interval precedes the retained onset. This word
+            // has not been presented, so omit its caption instead of inventing a
+            // new interval. Keep its observed end marker to validate later cues.
+            if (mapped.frame < before || mapped.endFrame > after) return
+            val wasTail = index + 2 == pending.size && openStreamCue == null
+            pending[index] = mapped.copy(frame = mapped.endFrame, range = IntRange.EMPTY)
+            pending.removeAt(index + 1)
+            if (wasTail) lastStreamEnd = mapped.endFrame
+            return
+        }
+        // A neighbour may have crossed the watermark since the SDK made its
+        // correction. Preserve that committed interval instead of overlapping it.
+        if (corrected.frame < before || corrected.endFrame > after) return
+        pending[index] = corrected
+        pending[index + 1] = corrected.copy(frame = corrected.endFrame, range = IntRange.EMPTY)
+        if (index + 2 == pending.size && openStreamCue == null) lastStreamEnd = corrected.endFrame
+    }
+
+    /** An omitted word keeps only its observed end; later estimates must not revive it. */
+    private fun reviseOmittedEnd(mapped: VoicePcmCue) {
+        val index = pending.indexOfFirst {
+            it.range.isEmpty() && it.streamStart == mapped.streamStart && it.startByte == mapped.startByte
+        }
+        if (index < 0) return
+        val previous = pending[index]
+        require(
+            previous.segment == mapped.segment &&
+                previous.text == mapped.text &&
+                previous.endByte == mapped.endByte &&
+                previous.provenance == mapped.provenance &&
+                mapped.revision > previous.revision
+        ) { "STREAM_CUE_REVISION" }
+        if (previous.provenance == VoiceWordCueProvenance.NATIVE_DURATION) return
+        val before = if (index == 0) current?.endFrame ?: 0L else pending[index - 1].endFrame
+        val after = pending.getOrNull(index + 1)?.frame ?: Long.MAX_VALUE
+        if (mapped.frame < before || mapped.endFrame > after) return
+        pending[index] = mapped.copy(frame = mapped.endFrame, range = IntRange.EMPTY)
+        if (index + 1 == pending.size && openStreamCue == null) lastStreamEnd = mapped.endFrame
     }
 
     @Synchronized fun append(segment: Int, text: String, ranges: List<IntRange>, boundaries: IntArray, frames: Int) {
@@ -101,6 +435,7 @@ internal class VoicePcmCaptions {
         }
         produced += frames
         lastStreamEnd = produced
+        lastStreamIdentity = null
     }
 
     @Synchronized fun consumed(frames: Long, advancing: Boolean = true, completedThrough: Long? = null, onWordCrossed: ((VoicePcmCue) -> Unit)? = null): VoicePcmCue? {
@@ -110,8 +445,10 @@ internal class VoicePcmCaptions {
             val active = current?.takeUnless { it.range.isEmpty() } ?: return null
             val end = pending.firstOrNull()?.takeIf {
                 it.range.isEmpty() &&
-                    it.frame == active.endFrame &&
+                    (it.frame == active.endFrame || it.frame <= active.frame) &&
                     it.frame <= minOf(frames, lastConsumed, completedThrough) &&
+                    it.streamStart == active.streamStart &&
+                    it.startByte == active.startByte &&
                     it.segment == active.segment &&
                     it.text == active.text &&
                     it.provenance == active.provenance
@@ -120,19 +457,81 @@ internal class VoicePcmCaptions {
             // Clear only that word; neither the clock nor a following word may advance.
             pending.removeFirst()
             current = end
+            commitSource(end)
             currentRevised = false
             return end
         }
+        return consumeAdvancing(frames, onWordCrossed)
+    }
+
+    /** Reconcile metadata at an existing watermark without starting audio at its unplayed edge. */
+    @Synchronized fun reconcilePresented(frames: Long, presented: Long, onWordCrossed: ((VoicePcmCue) -> Unit)? = null): VoicePcmCue? {
+        if (frames != lastConsumed || frames !in 1L..presented) return null
+        return consumeAdvancing(frames, onWordCrossed, reconcileBefore = presented)
+    }
+
+    private fun consumeAdvancing(frames: Long, onWordCrossed: ((VoicePcmCue) -> Unit)?, reconcileBefore: Long? = null): VoicePcmCue? {
         lastConsumed = maxOf(lastConsumed, frames)
         var cue: VoicePcmCue? = current.takeIf { currentRevised }
         currentRevised = false
         while (pending.isNotEmpty() && pending.first().frame <= lastConsumed) {
+            val first = pending.first()
+            if (reconcileBefore != null && !first.range.isEmpty() && first.frame >= reconcileBefore) break
             val next = pending.removeFirst()
-            if (!next.range.isEmpty()) onWordCrossed?.invoke(next)
+            val visible = cue ?: current
+            if (next.range.isEmpty() &&
+                visible != null &&
+                !visible.range.isEmpty() &&
+                (next.streamStart != visible.streamStart || next.startByte != visible.startByte || next.segment != visible.segment || next.text != visible.text)
+            ) {
+                continue
+            }
+            // A neighbouring SDK estimate may still overlap a newer acoustic interval.
+            // Its stale marker/word cannot erase the validated word before that word ends.
+            if (!next.range.isEmpty() &&
+                visible != null &&
+                !visible.range.isEmpty() &&
+                visible.provenance in ACOUSTIC_PROVENANCE &&
+                next.provenance == VoiceWordCueProvenance.ESTIMATED &&
+                next.frame < visible.endFrame
+            ) {
+                continue
+            }
+            if (preferAcousticCorrections &&
+                next.provenance == VoiceWordCueProvenance.ESTIMATED &&
+                next.streamStart >= 0 &&
+                next.startByte >= 0 &&
+                next.startByte < (presentedAcousticSource[next.streamStart] ?: 0)
+            ) {
+                continue
+            }
+            if (!next.range.isEmpty()) {
+                if (observeCorrections && next.provenance == VoiceWordCueProvenance.ESTIMATED && next.streamStart >= 0 && next.startByte >= 0) {
+                    val identity = next.streamStart to next.startByte
+                    presentedEstimates.remove(identity)
+                    presentedEstimates[identity] = EstimatedBoundary(next.endByte, next.frame)
+                    while (presentedEstimates.size > 128) presentedEstimates.remove(presentedEstimates.keys.first())
+                }
+                onWordCrossed?.invoke(next)
+            }
+            commitSource(next)
             cue = next
         }
         if (cue != null) current = cue
         return cue
+    }
+
+    private fun commitSource(cue: VoicePcmCue) {
+        if (cue.streamStart < 0 || cue.startByte < 0) return
+        val boundary = if (cue.range.isEmpty() && !cue.deferredOnset) cue.endByte else cue.startByte
+        presentedSource[cue.streamStart] = maxOf(presentedSource[cue.streamStart] ?: 0, boundary)
+        if (preferAcousticCorrections && (cue.provenance in ACOUSTIC_PROVENANCE || cue.provenance == VoiceWordCueProvenance.NATIVE_DURATION)) {
+            presentedAcousticSource[cue.streamStart] = maxOf(presentedAcousticSource[cue.streamStart] ?: 0, boundary)
+        }
+    }
+
+    private companion object {
+        val ACOUSTIC_PROVENANCE = setOf(VoiceWordCueProvenance.ASR_ALIGNMENT, VoiceWordCueProvenance.FORCED_ALIGNMENT)
     }
 
     /** Retain the active cue during a pause/refill so the renderer can freeze the same word. */

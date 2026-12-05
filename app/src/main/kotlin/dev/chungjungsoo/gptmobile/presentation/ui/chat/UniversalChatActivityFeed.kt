@@ -41,7 +41,9 @@ internal fun universalActivityLineIdentity(line: String): String {
         GitHubProgressPresentation.liveKey(text)?.let { return "counter:$it" }
         GitHubProgressPresentation.semanticActivityKey(text)?.let { return "story:$it" }
     }
-    return "text:${GitHubProgressPresentation.lineKey(text)}"
+    // Arbitrary findings can contain case-sensitive paths, branches or model
+    // names. Only known mechanical rows above may ignore their prose casing.
+    return "text:" + text.replace(Regex("\\s+"), " ").trimEnd('.', '…')
 }
 
 /** Deduplicate old counter ticks without discarding distinct public findings. */
@@ -70,6 +72,25 @@ internal fun universalChatPublicCheckpoints(timeline: List<AssistantTimelineItem
         .toList()
         .let(::universalCoalescedActivityLines)
 
+/** Keep the latest public finding visible when a later tool heartbeat arrives. */
+internal fun universalChatLatestSummary(timeline: List<AssistantTimelineItem>): AssistantTimelineItem? =
+    timeline.lastOrNull { item ->
+        val line = publicCheckpointLine(item)
+        line != null && universalActivityLineIdentity(line).startsWith("text:")
+    }
+
+/** A promoted finding keeps its own author; equivalent history must not repeat it. */
+internal fun universalChatActivityLines(checkpoints: List<String>, summaryText: String?, currentActivity: String? = null): List<String> {
+    val summaryIdentity = summaryText?.let(::universalActivityLineIdentity)
+    val summaryHeadline = summaryText?.lineSequence()?.firstOrNull()
+    return buildList {
+        addAll(checkpoints)
+        if (!currentActivity.isNullOrBlank() && currentActivity != summaryHeadline) {
+            add(currentActivity)
+        }
+    }.filter { universalActivityLineIdentity(it) != summaryIdentity }.let(::universalCoalescedActivityLines)
+}
+
 internal fun publicCheckpointLine(item: AssistantTimelineItem): String? {
     val visible = item.type == AssistantTimelineItemType.NOTICE &&
         item.progressCheckpoint &&
@@ -89,14 +110,11 @@ internal fun publicCheckpointLine(item: AssistantTimelineItem): String? {
 }
 
 /** A request-specific opening without pretending a tool or source has been executed. */
-internal fun universalActivityOpening(task: String): String {
-    val focus = GitHubProgressPresentation.taskLabel(task).take(74)
-    return when {
-        Regex("""(?i)\b(compare|versus|difference)\b""").containsMatchIn(task) -> "Organizing the comparison: $focus"
-        Regex("""(?i)\b(design|draft|write|create)\b""").containsMatchIn(task) -> "Preparing the requested work: $focus"
-        Regex("""(?i)\b(find|search|research|investigate|analy[sz]e|examine)\b""").containsMatchIn(task) -> "Examining the request: $focus"
-        else -> "Preparing an answer to: $focus"
-    }
+internal fun universalActivityOpening(task: String): String = when {
+    Regex("""(?i)\b(compare|versus|difference)\b""").containsMatchIn(task) -> "I'll organize the comparison around the differences that matter to your request."
+    Regex("""(?i)\b(design|draft|write|create)\b""").containsMatchIn(task) -> "I'll shape the requested work around your requirements."
+    Regex("""(?i)\b(find|search|research|investigate|analy[sz]e|examine)\b""").containsMatchIn(task) -> "I'll examine the available information and keep the findings together here."
+    else -> "I'll work through your request and keep useful updates here."
 }
 
 /** Reuses the GitHub line transitions for every chat without enabling GitHub's
@@ -109,14 +127,18 @@ internal fun UniversalChatActivityFeed(
     toolEvents: List<ToolEvent>,
     active: Boolean,
     animate: Boolean,
-    expanded: Boolean
+    expanded: Boolean,
+    runStatus: String? = null,
+    hasError: Boolean = false
 ) {
     val checkpoints = remember(timeline) { universalChatPublicCheckpoints(timeline) }
+    val summary = remember(timeline) { universalChatLatestSummary(timeline) }
+    val summaryText = summary?.let(::publicCheckpointLine)
+    val presentation = taskProgressPresentation(runStatus, active, hasError, LocalTaskWaitKind.current)
     val currentActivity = remember(toolEvents, timeline) {
         generationActivityLabel(toolEvents, timeline).lineSequence()
             .firstOrNull().orEmpty().trim().take(200)
     }
-    val taskFocus = remember(task) { task.orEmpty().replace(Regex("\\s+"), " ").trim().take(92) }
     var showIntroduction by remember(task, active) { mutableStateOf(false) }
     LaunchedEffect(task, active) {
         if (active) {
@@ -127,29 +149,38 @@ internal fun UniversalChatActivityFeed(
         }
     }
     val hasToolActivity = toolEvents.isNotEmpty()
-    val lines = remember(checkpoints, currentActivity, taskFocus, showIntroduction, active, hasToolActivity, expanded) {
-        buildList {
-            if (active && showIntroduction && (hasToolActivity || expanded) && checkpoints.isEmpty() && taskFocus.isNotBlank()) {
-                add(universalActivityOpening(taskFocus))
-            }
-            addAll(checkpoints)
-            if (active && (hasToolActivity || expanded) && currentActivity.isNotBlank() && lastOrNull() != currentActivity) add(currentActivity)
-        }.let(::universalCoalescedActivityLines)
+    val opening = if (presentation.working && showIntroduction && checkpoints.isEmpty() && !task.isNullOrBlank()) universalActivityOpening(task) else null
+    val lines = remember(checkpoints, currentActivity, showIntroduction, presentation.working, hasToolActivity, summaryText, expanded) {
+        universalChatActivityLines(
+            checkpoints,
+            summaryText,
+            currentActivity.takeIf { presentation.working && (hasToolActivity || expanded || showIntroduction) }
+        )
     }
     // This is a source-backed execution visualization, not model-generated facts.
     // Show it only in expanded activity to keep everyday chats uncluttered.
     val receiptSummary = remember(toolEvents) { observedToolReceiptSummary(toolEvents) }
-    if (!active && !expanded) return
-    if (lines.isEmpty() && (!expanded || receiptSummary == null)) return
-    val visible = if (expanded) lines else lines.takeLast(2)
-    val motion = rememberGitHubProgressMotion(active && animate)
-    Column(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
+    if (!expanded && !presentation.showCollapsed) return
+    if (presentation.working && !expanded && !showIntroduction && !hasToolActivity && checkpoints.isEmpty()) return
+    val visible = if (expanded) lines else lines.takeLast(1)
+    val motion = rememberGitHubProgressMotion(presentation.working && animate)
+    Column(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        TaskProgressHeading(presentation)
+        val currentSummary = summaryText ?: opening
+        if (currentSummary != null) {
+            PublicActivitySummary(
+                text = remember(currentSummary) { GitHubProgressPresentation.preview(currentSummary) },
+                animateEntry = animate && presentation.working,
+                lineIdentity = "universal-summary:" + universalActivityLineIdentity(currentSummary),
+                sourceOwned = summary?.modelAuthored != true
+            )
+        }
         visible.forEachIndexed { index, line ->
             val identity = "universal:" + universalActivityLineIdentity(line)
             key(identity) {
                 GitHubActivityPreview(
                     raw = line,
-                    latest = active && index == visible.lastIndex,
+                    latest = presentation.working && index == visible.lastIndex,
                     motion = motion,
                     animateEntry = animate,
                     lineIdentity = identity
@@ -166,7 +197,8 @@ internal fun UniversalChatActivityFeed(
  * A typed source-owned aggregate for the universal activity feed.
  *
  * Every count comes from a retained ToolEvent. We do not inspect or display
- * model-generated prose, tool arguments, result bodies, URLs or credentials.
+ * model-generated prose, tool arguments, URLs or credentials. Only a bound local
+ * decision receipt can project an old failure-shaped record as a user wait.
  * An execution's COMPLETED state does not establish valid results or task
  * acceptance. Last known state wins for the same stable run/call identity.
  */
@@ -175,9 +207,10 @@ internal data class ObservedToolReceiptSummary(
     val failed: Int,
     val canceled: Int,
     val ongoing: Int,
-    val unknown: Int
+    val unknown: Int,
+    val waiting: Int = 0
 ) {
-    val total: Int get() = completed + failed + canceled + ongoing + unknown
+    val total: Int get() = completed + failed + canceled + ongoing + unknown + waiting
 }
 
 internal fun observedToolReceiptSummary(events: List<ToolEvent>): ObservedToolReceiptSummary? {
@@ -193,15 +226,17 @@ internal fun observedToolReceiptSummary(events: List<ToolEvent>): ObservedToolRe
     // A chart is useful for a genuine collection, not one or two tool calls.
     if (unique.size < 3) return null
     val completed = unique.count { it.status == ToolEventStatus.COMPLETED && !it.isError }
-    val failed = unique.count { it.status == ToolEventStatus.FAILED || it.status == ToolEventStatus.COMPLETED && it.isError }
+    val failed = unique.count { (it.status == ToolEventStatus.FAILED || it.status == ToolEventStatus.COMPLETED && it.isError) && !dev.chungjungsoo.gptmobile.data.agent.ToolResultCheckpoint.waitingForUserChoice(it) }
     val canceled = unique.count { it.status == ToolEventStatus.CANCELED }
-    val ongoing = unique.count { it.status == ToolEventStatus.RUNNING || it.status == ToolEventStatus.PENDING }
+    val waiting = unique.count { dev.chungjungsoo.gptmobile.data.agent.ToolResultCheckpoint.waitingForUserChoice(it) }
+    val ongoing = unique.count { (it.status == ToolEventStatus.RUNNING || it.status == ToolEventStatus.PENDING) && !dev.chungjungsoo.gptmobile.data.agent.ToolResultCheckpoint.waitingForUserChoice(it) }
     return ObservedToolReceiptSummary(
         completed = completed,
         failed = failed,
         canceled = canceled,
         ongoing = ongoing,
-        unknown = unique.size - completed - failed - canceled - ongoing
+        unknown = unique.size - completed - failed - canceled - ongoing - waiting,
+        waiting = waiting
     )
 }
 
@@ -214,6 +249,7 @@ internal fun toolReceiptCsv(summary: ObservedToolReceiptSummary): String =
             "Failed" to summary.failed,
             "Canceled" to summary.canceled,
             "Pending or running" to summary.ongoing,
+            "Waiting for your choice" to summary.waiting,
             "Unknown state" to summary.unknown
         ).forEach { (label, count) ->
             append(label).append(',').append(count).append("\r\n")
@@ -230,6 +266,7 @@ private fun ObservedToolReceiptChart(summary: ObservedToolReceiptSummary) {
         Triple("Failed", summary.failed, scheme.error),
         Triple("Canceled", summary.canceled, scheme.tertiary),
         Triple("Pending or running", summary.ongoing, scheme.secondary),
+        Triple("Waiting for your choice", summary.waiting, scheme.tertiary),
         Triple("Unknown state", summary.unknown, scheme.onSurfaceVariant)
     ).filter { it.second > 0 }
     Column(

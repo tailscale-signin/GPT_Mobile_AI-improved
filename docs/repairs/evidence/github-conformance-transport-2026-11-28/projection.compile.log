@@ -1,0 +1,6 @@
+/workspace/scratch/878f16d8b62d/validation/projection/sources/HostEvidenceBudgetTest.kt:36:34: warning: cast is redundant.
+  assertEquals(9*8+(last.content as ToolResultContent.Text).text.toByteArray().size,last.toolResultBudgetUsedBytes)
+                                 ^^^^^^^^^^^^^^^^^^^^^^^^^
+/workspace/scratch/878f16d8b62d/validation/projection/sources/HostEvidenceBudgetTest.kt:45:36: warning: cast is redundant.
+  assertFalse((result.traceContent as ToolResultContent.Text).text.contains("https://"))
+                                   ^^^^^^^^^^^^^^^^^^^^^^^^^

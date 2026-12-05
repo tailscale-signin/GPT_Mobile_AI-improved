@@ -1,0 +1,9 @@
+{
+  "compileExit": 0,
+  "testExit": 1,
+  "mutation": "Restore zero acoustic context formerly passed by shared English factory",
+  "sourceSha256": "0cb2aef26fc207287e5bcd5276116d64688435d2c495559d56be3bc777a3b6e6",
+  "mutantSha256": "82676a664522fd171e02e61795bef4341b5667ca6b1085bb73c5f7c2d150e126",
+  "source": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/PocketCaptionConfiguration.kt",
+  "result": "Expected failure: English source window shrinks from 12000 to 4000 frames without shared acoustic context."
+}

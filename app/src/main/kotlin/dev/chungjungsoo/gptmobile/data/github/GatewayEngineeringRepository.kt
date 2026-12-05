@@ -13,6 +13,8 @@ import dev.chungjungsoo.gptmobile.data.context.GatewayModelPreparationPhase
 import dev.chungjungsoo.gptmobile.data.context.GatewayModelPreparationRepository
 import dev.chungjungsoo.gptmobile.data.context.ReasoningPolicy
 import dev.chungjungsoo.gptmobile.data.database.entity.GatewayConversationRecord
+import dev.chungjungsoo.gptmobile.data.database.entity.PlatformV2
+import dev.chungjungsoo.gptmobile.data.model.AppFeatureSettings
 import dev.chungjungsoo.gptmobile.data.network.ProviderRequestConfig
 import dev.chungjungsoo.gptmobile.data.repository.SettingRepository
 import java.util.UUID
@@ -47,6 +49,8 @@ class GatewayEngineeringRepository @Inject constructor(
     private val lastPoll = mutableMapOf<String, Long>()
 
     suspend fun bindings(chatId: Int? = null): List<GatewayEngineeringBinding> = store.bindings(chatId)
+
+    internal suspend fun bindingHeaders(chatId: Int): List<GatewayEngineeringBinding> = store.bindings(chatId, includeUpdates = false)
 
     suspend fun ownsConversation(chatId: Int): Boolean {
         store.migrateLegacy()
@@ -389,10 +393,20 @@ class GatewayEngineeringRepository @Inject constructor(
     ): GatewayEngineeringBinding = submissionLock.withLock {
         conversations.requireUnprotectedConversation(chatId)
         require(objective.isNotBlank() && objective.length <= 16000 && taskScope in setOf("read", "plan", "implement"))
-        requireGatewayCommitPermission(objective, taskScope)
+        // Only an explicit verification contract can permit a no-commit request;
+        // untyped implementation still stops before capability or binding reads.
+        requireGatewayCommitPermission(objective, taskScope, options.acceptance)
         require(taskScope != "implement" || branch != base || sourceBranch == branch && sourceSha?.matches(Regex("(?:[a-fA-F0-9]{40}|[a-fA-F0-9]{64})")) == true) { "Implementing from the base branch requires its pinned source commit so the gateway can create a separate owned working branch." }
         require(commandId.isNotBlank() && commandId.length <= 128)
-        bindings().singleOrNull { it.request.requestId == commandId }?.let { existing ->
+        val retainedCommands = bindings().filter { it.request.requestId == commandId }
+        check(retainedCommands.size <= 1) { "GATEWAY_COMMAND_OWNERSHIP_AMBIGUOUS: Reconcile the saved command before submitting another turn." }
+        retainedCommands.singleOrNull()?.let { existing ->
+            // The Gateway transport profile is not the selected inference profile.
+            // A duplicate command cannot adopt a different model/profile authority.
+            val retainedProfile = existing.request.profileId ?: existing.executionSelection?.profileUid
+            check(retainedProfile == profileUid && (existing.executionSelection == null || existing.executionSelection.profileUid == profileUid)) {
+                "GATEWAY_COMMAND_PROFILE_MISMATCH: Reconnect to the original saved execution profile."
+            }
             check(existing.request.draftRepair == draftRepair) { "This command belongs to a different repair target." }
             check(existing.chatId == chatId && existing.request.objective == objective && existing.request.taskScope == taskScope && existing.request.repository == repository && existing.request.base == base && existing.request.branch == branch && existing.localUserMessageId == userMessageId && existing.localAssistantMessageId == assistantMessageId && existing.localRunId == runId && (selectedModel == null || existing.request.model == selectedModel)) { "This command already belongs to a different saved turn." }
             return@withLock reconnect(commandId, admissionAllowed)
@@ -412,7 +426,7 @@ class GatewayEngineeringRepository @Inject constructor(
         }
         val frozenConfig = gateway.engineeringConfig()
         val retainedConfig = savedBinding?.let { frozenConfig.withGatewayIdentity(GatewayScopeIdentity(gatewayId = it.gatewayId, principalId = it.principalId)) } ?: frozenConfig
-        val capability = client.capabilities(retainedConfig)
+        val capability = client.capabilities(retainedConfig, forceRefresh = true)
         if (runId != null) check(capability.supportsDurableChat) { "This gateway does not support durable chat admission. Update it before sending this saved turn." }
         capability.requireJobReadiness()
         val principal = requireNotNull(capability.principalId)
@@ -426,6 +440,81 @@ class GatewayEngineeringRepository @Inject constructor(
         val privacyScope = originalExecution?.get("privacy_scope")?.jsonPrimitive?.content ?: "$principal/chat/$chatId/repository/$repository"
         val selection = executionSelection(profile, connection, privacyScope)
         val originalAdmission = originalExecution?.let { GatewayExecutionAdmission(it, JsonObject(emptyMap())) }
+        prepareSubmissionModel(
+            chatId, storedProfile, profile, gateway, featuresAtAdmission, frozenConfig,
+            admissionConfig, capability, selection, originalAdmission, admissionAllowed
+        )
+        val policy = validateSubmissionPolicy(
+            chatId, profileUid, storedProfile, profile, gateway, featuresAtAdmission,
+            savedBinding, savedSnapshot, capability
+        )
+        val (preferences, batchMode, contextVariant, selectedPolicy) = policy
+        val budgetSelection = options.resolveBudget(capability, preferences.engineeringMode, objective, featuresAtAdmission.tokenBudget.totalRunTokens)
+        val admission = completeSubmissionAdmission(
+            profile,
+            gateway,
+            frozenConfig,
+            admissionConfig,
+            selection,
+            originalAdmission,
+            savedBinding
+        )
+        val remote = savedBinding ?: if (capability.supportsDurableChat) conversations.savedConversation(chatId, gateway.uid, gateway.apiUrl.trimEnd('/'), principal, profile.uid) else null
+        val binding = GatewayEngineeringBinding(
+            gateway.uid,
+            gateway.apiUrl.trimEnd('/'),
+            GatewayEngineeringRequest(
+                repository = repository, branch = branch, base = base, objective = objective,
+                model = profile.model, durationHours = budgetSelection.effectiveDurationHours, repairAttempts = options.repairAttempts,
+                chatId = chatId, requestId = commandId, acceptance = options.acceptance, profileId = profile.uid,
+                memoryMode = preferences.engineeringMemory, executionBindingId = admission.bindingId, taskScope = taskScope,
+                clientConversationId = if (capability.supportsDurableChat) conversations.clientConversationId(chatId) else null, conversationId = remote?.conversationId,
+                expectedRevision = remote?.revision?.takeIf { it >= 0 }, sourceBranch = sourceBranch, sourceSha = sourceSha,
+                executionBudget = budgetSelection.effectiveBudget, draftRepair = draftRepair, samplingPolicy = preferences.sampling,
+                executionMode = batchMode.takeUnless { it == "standard" },
+                batchPolicyVersion = 1.takeIf { batchMode == "full" },
+                contextVariant = contextVariant,
+                nextActionPolicy = selectedPolicy.takeIf { capability.nextActionPolicyProtocol == 1 }
+            ).let { request ->
+                if (capability.admissionPreflightProtocol == 1) {
+                    val preflight = client.preflight(identity?.let { frozenConfig.withGatewayIdentity(it) } ?: frozenConfig, request)
+                    request.withPreflight(preflight)
+                } else {
+                    check(taskScope != "implement" || request.acceptance.isNotEmpty()) { "Update the gateway to version 16 or configure explicit acceptance requirements before implementation. No job was submitted." }
+                    request
+                }
+            }.also { request -> requireGatewayCommitPermission(objective, taskScope, request.acceptance) },
+            principalId = principal,
+            executionSelection = selection,
+            executionAdmission = admission,
+            localUserMessageId = userMessageId,
+            localAssistantMessageId = assistantMessageId,
+            localRunId = runId,
+            gatewayId = identity?.gatewayId,
+            originalContext = originalContext,
+            budgetSelection = budgetSelection
+        )
+        store.add(binding)
+        settings.mutateFeatureSettings { it.copy(githubEngineeringSettings = options.copy(acceptance = emptyList())) }
+        schedule()
+        reconnect(commandId, admissionAllowed)
+    }
+
+    // These phases run under the caller's submissionLock. They deliberately
+    // preserve the original observation order and do not re-read saved authority.
+    private suspend fun prepareSubmissionModel(
+        chatId: Int,
+        storedProfile: PlatformV2,
+        profile: PlatformV2,
+        gateway: PlatformV2,
+        featuresAtAdmission: AppFeatureSettings,
+        frozenConfig: ProviderRequestConfig,
+        admissionConfig: ProviderRequestConfig,
+        capability: GatewayEngineeringCapabilities,
+        selection: GatewayExecutionSelection,
+        originalAdmission: GatewayExecutionAdmission?,
+        admissionAllowed: () -> Boolean
+    ) {
         if (originalAdmission != null) {
             try {
                 validateOriginalBinding(admissionConfig, selection, originalAdmission)
@@ -465,16 +554,41 @@ class GatewayEngineeringRepository @Inject constructor(
             }
         }
         if (!admissionAllowed()) throw GatewayEngineeringRequestRejected(403, "Remote tool permission changed during model preparation. The draft was not submitted.")
+    }
+
+    private data class SubmissionPolicy(
+        val preferences: GitHubChatProfileOverride,
+        val batchMode: String,
+        val contextVariant: GitHubContextVariant,
+        val selectedPolicy: GitHubNextActionMode
+    )
+
+    private suspend fun validateSubmissionPolicy(
+        chatId: Int,
+        profileUid: String,
+        storedProfile: PlatformV2,
+        profile: PlatformV2,
+        gateway: PlatformV2,
+        featuresAtAdmission: AppFeatureSettings,
+        savedBinding: GatewayConversationRecord?,
+        savedSnapshot: GatewayConversationSnapshot?,
+        capability: GatewayEngineeringCapabilities
+    ): SubmissionPolicy {
         val afterPreparation = settings.fetchPlatformV2s().singleOrNull { it.uid == profileUid && it.enabled }
         val currentFeatures = settings.getFeatureSettings()
         check(afterPreparation != null && ConfiguredDispatchAuthority.profileRevision(afterPreparation) == ConfiguredDispatchAuthority.profileRevision(storedProfile) && currentFeatures.llamaReasoningModes[profile.uid] == featuresAtAdmission.llamaReasoningModes[profile.uid] && currentFeatures.conversationReasoning[chatId] == featuresAtAdmission.conversationReasoning[chatId]) { "The selected model or reasoning setting changed during preparation. Review the retained draft before sending it." }
         check(savedBinding != null || currentFeatures.githubProfileOverrides[profile.uid]?.engineeringGatewayProfileUid == gateway.uid) { "The engineering gateway changed during model preparation." }
         val preferences = currentFeatures.githubProfileOverrides[profile.uid] ?: GitHubChatProfileOverride.newProfile
-        check(savedBinding != null || preferences.contextVariant == (featuresAtAdmission.githubProfileOverrides[profile.uid]?.contextVariant ?: GitHubContextVariant.TASK)) { "The repository context choice changed during model preparation. Review the retained draft before sending it." }
+        if (savedBinding == null) {
+            val accepted = featuresAtAdmission.githubProfileOverrides[profile.uid] ?: GitHubChatProfileOverride.newProfile
+            check(
+                GitHubIntelligencePlan.sameGatewayInputs(accepted, preferences) &&
+                    featuresAtAdmission.tokenBudget.totalRunTokens == currentFeatures.tokenBudget.totalRunTokens
+            ) { "The engineering settings changed during model preparation. Review the retained draft before sending it." }
+        }
         val batchMode = if (savedSnapshot != null) savedSnapshot.executionMode ?: "standard" else preferences.executionBatchMode
         val contextVariant = if (savedSnapshot != null) savedSnapshot.contextVariant ?: GitHubContextVariant.TASK else preferences.contextVariant
         val selectedPolicy = if (savedSnapshot != null) savedSnapshot.nextActionPolicy ?: GitHubNextActionMode.LEGACY else preferences.nextActionPolicy
-        check(savedBinding != null || preferences.nextActionPolicy == (featuresAtAdmission.githubProfileOverrides[profile.uid]?.nextActionPolicy ?: GitHubNextActionMode.ACTIVE)) { "The next action policy changed during model preparation. Review the retained draft before sending it." }
         check(batchMode in setOf("standard", "smart", "full")) { "Choose a supported Gateway execution mode." }
         check(
             batchMode == "standard" ||
@@ -483,7 +597,18 @@ class GatewayEngineeringRepository @Inject constructor(
                 } == true
         ) { "This Windows Gateway has not enabled $batchMode batching. Choose Standard or configure the execution mode on the host." }
         check(capability.samplingPolicyProtocol == 1) { "Update the desktop Gateway to support per-stage creativity before starting a new saved job. Existing saved jobs remain resumable." }
-        val budgetSelection = options.resolveBudget(capability, preferences.engineeringMode, objective, featuresAtAdmission.tokenBudget.totalRunTokens)
+        return SubmissionPolicy(preferences, batchMode, contextVariant, selectedPolicy)
+    }
+
+    private suspend fun completeSubmissionAdmission(
+        profile: PlatformV2,
+        gateway: PlatformV2,
+        frozenConfig: ProviderRequestConfig,
+        admissionConfig: ProviderRequestConfig,
+        selection: GatewayExecutionSelection,
+        originalAdmission: GatewayExecutionAdmission?,
+        savedBinding: GatewayConversationRecord?
+    ): GatewayExecutionAdmission {
         check(settings.fetchPlatformV2s().singleOrNull { it.uid == gateway.uid && it.enabled }?.engineeringConfig() == frozenConfig) { "The gateway configuration changed before binding admission." }
         val admission = if (originalAdmission == null) {
             client.prepareBinding(admissionConfig, selection)
@@ -495,45 +620,7 @@ class GatewayEngineeringRepository @Inject constructor(
         check(executionSelection(current.copy(model = profile.model, reasoning = profile.reasoning), current.providerConnectionUid?.let { settings.getProviderConnection(it) }, selection.privacyScope) == selection) { "The selected profile changed during admission. Review it before starting." }
         val currentGateway = if (savedBinding == null) settings.engineeringGateway(profile.uid) else settings.fetchPlatformV2s().singleOrNull { it.uid == gateway.uid && it.enabled }
         check(currentGateway?.engineeringConfig() == frozenConfig) { "The engineering gateway changed during admission." }
-        val remote = savedBinding ?: if (capability.supportsDurableChat) conversations.savedConversation(chatId, gateway.uid, gateway.apiUrl.trimEnd('/'), principal, profile.uid) else null
-        val binding = GatewayEngineeringBinding(
-            gateway.uid,
-            gateway.apiUrl.trimEnd('/'),
-            GatewayEngineeringRequest(
-                repository = repository, branch = branch, base = base, objective = objective,
-                model = profile.model, durationHours = budgetSelection.effectiveDurationHours, repairAttempts = options.repairAttempts,
-                chatId = chatId, requestId = commandId, acceptance = options.acceptance, profileId = profile.uid,
-                memoryMode = preferences.engineeringMemory, executionBindingId = admission.bindingId, taskScope = taskScope,
-                clientConversationId = if (capability.supportsDurableChat) conversations.clientConversationId(chatId) else null, conversationId = remote?.conversationId,
-                expectedRevision = remote?.revision?.takeIf { it >= 0 }, sourceBranch = sourceBranch, sourceSha = sourceSha,
-                executionBudget = budgetSelection.effectiveBudget, draftRepair = draftRepair, samplingPolicy = preferences.sampling,
-                executionMode = batchMode.takeUnless { it == "standard" },
-                batchPolicyVersion = 1.takeIf { batchMode == "full" },
-                contextVariant = contextVariant,
-                nextActionPolicy = selectedPolicy.takeIf { capability.nextActionPolicyProtocol == 1 }
-            ).let { request ->
-                if (capability.admissionPreflightProtocol == 1) {
-                    val preflight = client.preflight(identity?.let { frozenConfig.withGatewayIdentity(it) } ?: frozenConfig, request)
-                    request.copy(acceptance = preflight.acceptance)
-                } else {
-                    check(taskScope != "implement" || request.acceptance.isNotEmpty()) { "Update the gateway to version 16 or configure explicit acceptance requirements before implementation. No job was submitted." }
-                    request
-                }
-            },
-            principalId = principal,
-            executionSelection = selection,
-            executionAdmission = admission,
-            localUserMessageId = userMessageId,
-            localAssistantMessageId = assistantMessageId,
-            localRunId = runId,
-            gatewayId = identity?.gatewayId,
-            originalContext = originalContext,
-            budgetSelection = budgetSelection
-        )
-        store.add(binding)
-        settings.mutateFeatureSettings { it.copy(githubEngineeringSettings = options.copy(acceptance = emptyList())) }
-        schedule()
-        reconnect(commandId, admissionAllowed)
+        return admission
     }
 
     private suspend fun validateOriginalBinding(config: ProviderRequestConfig, selection: GatewayExecutionSelection, original: GatewayExecutionAdmission): GatewayExecutionAdmission {
@@ -579,10 +666,14 @@ class GatewayEngineeringRepository @Inject constructor(
         if (!allowCreate && binding.job == null && admissionState != "PENDING" && !store.commandLookupDue(requestId)) return@withLock binding
         val config = config(binding)
         if (System.nanoTime() / 1_000_000 - (lastPoll[requestId] ?: Long.MIN_VALUE / 2) < 2000 && !allowCreate) return@withLock binding
-        check(binding.principalId == client.principal(config, requireReady = false)) { "The gateway account changed. Restore the original connection before reconnecting to this job." }
+        check(binding.principalId == client.principal(config, requireReady = false, forceRefresh = allowCreate)) { "The gateway account changed. Restore the original connection before reconnecting to this job." }
         if (binding.job == null) {
             val capability = client.capabilities(config)
-            val identity = if (capability.conversationSync) history.identity(config) else null
+            val identity = if (capability.conversationSync) {
+                if (allowCreate) history.identity(config) else history.observeIdentity(config)
+            } else {
+                null
+            }
             check(identity == null || identity.principalId == binding.principalId && (binding.gatewayId == null || identity.gatewayId == binding.gatewayId)) { "The original gateway installation or account changed." }
             val receipt = try {
                 if (capability.conversationSync) {
@@ -763,7 +854,7 @@ class GatewayEngineeringRepository @Inject constructor(
         val binding = bindings().single { it.request.requestId == requestId }
         check(binding.job?.id == expected.id && binding.job?.revision == expected.revision) { "Refresh the job before confirming." }
         val config = config(binding)
-        check(binding.principalId == client.principal(config, requireReady = action == "approve")) { "The gateway account changed; the control request was not sent." }
+        check(binding.principalId == client.principal(config, requireReady = action == "approve", forceRefresh = true)) { "The gateway account changed; the control request was not sent." }
         val identity = if (binding.gatewayId != null || client.capabilities(config).conversationSync) history.identity(config) else null
         check(identity == null || identity.principalId == binding.principalId && (binding.gatewayId == null || binding.gatewayId == identity.gatewayId)) { "The original gateway or account changed; the control request was not sent." }
         check(config(binding) == config) { "The gateway credentials changed before control." }

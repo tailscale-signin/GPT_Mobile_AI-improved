@@ -1,11 +1,121 @@
 package dev.chungjungsoo.gptmobile.data.voice
 
+import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class VoicePluginAudioTest {
+    @Test fun playbackMeterFollowsTheActualRouteAcrossSilenceFallbackAndRetiredCallbacks() {
+        for (streaming in listOf(false, true)) {
+            for (hasMeter in listOf(false, true)) {
+                val meter = if (hasMeter) MutableStateFlow<Float?>(null) else null
+                var localStarted: (() -> Unit)? = null
+                var localComplete: (() -> Unit)? = null
+                var localError: ((VoicePlaybackFailure, Boolean) -> Unit)? = null
+                val output = object : KokoroOutput {
+                    override val outputLevel = meter
+                    override fun bindPlaybackStarted(started: (() -> Unit)?) {
+                        localStarted = started
+                    }
+                    override fun speak(text: String, voice: KokoroVoice, complete: () -> Unit, error: (String, Boolean) -> Unit) = error("Use the typed playback path", false)
+                    override fun speakProjectedWithFailure(text: String, voice: KokoroVoice, complete: () -> Unit, error: (VoicePlaybackFailure, Boolean) -> Unit) {
+                        localComplete = complete
+                        localError = error
+                    }
+                    override fun openReplyWithFailure(voice: KokoroVoice, complete: () -> Unit, error: (VoicePlaybackFailure, Boolean) -> Unit): VoiceReplyPlayback {
+                        localComplete = complete
+                        localError = error
+                        return object : VoiceReplyPlayback {
+                            override fun enqueue(text: String) = Unit
+                            override fun finish() = Unit
+                        }
+                    }
+                    override fun stop() = Unit
+                    override fun close() = Unit
+                }
+                val system = SystemAudio()
+                var fallbackComplete: (() -> Unit)? = null
+                val plugin = VoicePluginAudio(system, local, output, { _, complete, _ ->
+                    fallbackComplete = complete
+                    requireNotNull(system.onPlaybackStarted)()
+                }) {}.apply { kokoroVoice = KokoroVoice.HEART }
+                fun beginLocal() {
+                    if (streaming) {
+                        val reply = requireNotNull(plugin.openReplyWithFailure({}, { error(it) }))
+                        reply.enqueue("Retained answer.")
+                        reply.finish()
+                    } else {
+                        plugin.speakWithFailure("Retained answer.", {}, { error(it) })
+                    }
+                    assertFalse(plugin.playbackHasMeter.value)
+                    requireNotNull(localStarted)()
+                    assertEquals(hasMeter, plugin.playbackHasMeter.value)
+                }
+                beginLocal()
+                meter?.value = 0f
+                plugin.configureInterruption(false, null)
+                assertEquals("Silence and disabled interruption do not remove a meter", hasMeter, plugin.playbackHasMeter.value)
+                meter?.value = null
+                assertEquals("A temporarily unavailable sample remains a metered route", hasMeter, plugin.playbackHasMeter.value)
+                requireNotNull(localComplete)()
+                assertFalse(plugin.playbackHasMeter.value)
+                beginLocal()
+                val retiredLocalStart = requireNotNull(localStarted)
+                requireNotNull(localError)(VoicePlaybackFailure("Local output failed"), true)
+                assertFalse("Android fallback has no local PCM meter", plugin.playbackHasMeter.value)
+                retiredLocalStart()
+                assertFalse(plugin.playbackHasMeter.value)
+                requireNotNull(fallbackComplete)()
+                assertFalse(plugin.playbackHasMeter.value)
+                plugin.kokoroVoice = null
+                plugin.speak("System reply", {}, { error(it) })
+                requireNotNull(system.onPlaybackStarted)()
+                assertFalse(plugin.playbackHasMeter.value)
+                plugin.kokoroVoice = KokoroVoice.HEART
+                beginLocal()
+                val stoppedStart = requireNotNull(localStarted)
+                plugin.stop()
+                stoppedStart()
+                assertFalse(plugin.playbackHasMeter.value)
+                beginLocal()
+                val closedStart = requireNotNull(localStarted)
+                plugin.close()
+                closedStart()
+                assertFalse(plugin.playbackHasMeter.value)
+            }
+        }
+    }
+
+    @Test fun speechVolumeReachesSystemAndDeferredLocalPlaybackWithoutRestartingEither() {
+        val output = LocalOutput()
+        var creations = 0
+        val plugin = VoicePluginAudio(
+            system,
+            local,
+            DeferredKokoroOutput {
+                creations++
+                output
+            }
+        ) {}.apply { kokoroVoice = KokoroVoice.HEART }
+        plugin.configureSpeechVolume(2f)
+        assertEquals(2f, system.speechVolume, 0f)
+        assertEquals(0, creations)
+        plugin.speak("Keep speaking.", {}, { error(it) })
+        assertEquals(2f, output.speechVolume, 0f)
+        assertEquals(1, creations)
+        val systemStops = system.stops
+        val localStops = output.stopped
+        plugin.configureSpeechVolume(.4f)
+        assertEquals(.4f, system.speechVolume, 0f)
+        assertEquals(.4f, output.speechVolume, 0f)
+        assertEquals(systemStops, system.stops)
+        assertEquals(localStops, output.stopped)
+        assertEquals(1, creations)
+        plugin.close()
+    }
+
     @Test fun pronunciationSettingsReachSystemAndLocalOutputsWithTheSameValidatedTerms() {
         val output = LocalOutput()
         val plugin = VoicePluginAudio(system, local, output) {}
@@ -69,6 +179,14 @@ class VoicePluginAudioTest {
     }
 
     private class SystemAudio : VoiceAudio {
+        var onPlaybackStarted: (() -> Unit)? = null
+        override fun bindPlaybackStarted(started: (() -> Unit)?) {
+            onPlaybackStarted = started
+        }
+        var speechVolume = 1f
+        override fun configureSpeechVolume(value: Float) {
+            speechVolume = value
+        }
         var pronunciations: Map<String, String> = emptyMap()
         override fun configurePronunciation(overrides: Map<String, String>, language: String) {
             pronunciations = overrides
@@ -95,18 +213,35 @@ class VoicePluginAudioTest {
         }
     }
 
-    private class LocalInput : VoiceRecognitionInput {
+    private class LocalInput : LocalVoiceRecognitionInput {
         override var languageTag = "en-CA"
+        override var automaticLanguages = emptyList<String>()
+        override var listeningStyle = VoiceListeningStyle.NATURAL
+        override var captureBatchMs = 40
         var starts = 0
         var stops = 0
         var closes = 0
+        val warmReleaseCallbacks = mutableListOf<(() -> Unit)?>()
+        val stopsAtWarmRelease = mutableListOf<Int>()
+        var deferCaptureRelease = false
+        val captureReleaseCallbacks = mutableListOf<(Boolean) -> Unit>()
         var failure: String? = null
+        var listener: VoiceAudio.Listener? = null
         override fun listen(listener: VoiceAudio.Listener) {
             starts++
+            this.listener = listener
             failure?.let(listener::error) ?: listener.ready()
         }
         override fun stop() {
             stops++
+        }
+        override fun stopCapture(released: (Boolean) -> Unit) {
+            stop()
+            if (deferCaptureRelease) captureReleaseCallbacks += released else released(true)
+        }
+        override fun releaseWarmModel(completed: (() -> Unit)?) {
+            warmReleaseCallbacks += completed
+            stopsAtWarmRelease += stops
         }
         override fun close() {
             closes++
@@ -114,6 +249,10 @@ class VoicePluginAudioTest {
     }
 
     private class LocalOutput : KokoroOutput {
+        var speechVolume = 1f
+        override fun configureSpeechVolume(value: Float) {
+            speechVolume = value
+        }
         var pronunciations: Map<String, String> = emptyMap()
         override fun configurePronunciation(overrides: Map<String, String>, language: String) {
             pronunciations = overrides
@@ -175,6 +314,166 @@ class VoicePluginAudioTest {
         assertTrue(local.stops > 0)
     }
 
+    @Test fun systemCaptureWaitsForConfirmedLocalMicrophoneReleaseAndStartsOnlyOnce() {
+        local.deferCaptureRelease = true
+        audio.recognitionBackend = VoiceRecognitionBackend.ANDROID_SPEECH_SERVICE
+        audio.listen(listener)
+        assertEquals(0, system.starts)
+        local.captureReleaseCallbacks.single()(true)
+        assertEquals(1, system.starts)
+        local.captureReleaseCallbacks.single()(true)
+        assertEquals(1, system.starts)
+    }
+
+    @Test fun routeSelectionWaitsForCaptureRetirementAndSelectsOnlyOnce() {
+        audio.listen(listener)
+        local.deferCaptureRelease = true
+        val starts = local.starts
+        val completions = mutableListOf<Boolean>()
+        var selections = 0
+        val previousRetirements = retired
+        audio.changeRoute({
+            selections++
+            true
+        }, completions::add)
+        assertEquals(previousRetirements + 1, retired)
+        assertEquals(0, selections)
+        assertTrue(completions.isEmpty())
+        val release = local.captureReleaseCallbacks.single()
+        release(true)
+        release(true)
+        assertEquals(1, selections)
+        assertEquals(listOf(true), completions)
+        assertEquals(starts, local.starts)
+        assertEquals(0, system.starts)
+    }
+
+    @Test fun unconfirmedCaptureDoesNotChangeTheRouteOrAcceptALaterSuccess() {
+        local.deferCaptureRelease = true
+        val completions = mutableListOf<Boolean>()
+        var selections = 0
+        audio.changeRoute({
+            selections++
+            true
+        }, completions::add)
+        val release = local.captureReleaseCallbacks.single()
+        release(false)
+        release(true)
+        assertEquals(0, selections)
+        assertEquals(listOf(false), completions)
+    }
+
+    @Test fun supersededStoppedAndClosedRouteSelectionsCannotChangeAndroidAfterRelease() {
+        local.deferCaptureRelease = true
+        val selected = mutableListOf<Int>()
+        val completions = mutableListOf<Boolean>()
+        audio.changeRoute({
+            selected += 1
+            true
+        }, completions::add)
+        val superseded = local.captureReleaseCallbacks.last()
+        audio.changeRoute({
+            selected += 2
+            false
+        }, completions::add)
+        superseded(true)
+        assertTrue(selected.isEmpty())
+        local.captureReleaseCallbacks.last()(true)
+        assertEquals(listOf(2), selected)
+        assertEquals(listOf(false), completions)
+
+        audio.changeRoute({
+            selected += 3
+            true
+        }, completions::add)
+        val stopped = local.captureReleaseCallbacks.last()
+        audio.stop()
+        stopped(true)
+        audio.changeRoute({
+            selected += 4
+            true
+        }, completions::add)
+        val closed = local.captureReleaseCallbacks.last()
+        audio.close()
+        closed(true)
+        audio.changeRoute({
+            selected += 5
+            true
+        }, completions::add)
+        assertEquals(listOf(2), selected)
+        assertEquals(listOf(false), completions)
+    }
+
+    @Test fun stoppedOrReconfiguredCaptureCannotStartAfterALateRelease() {
+        local.deferCaptureRelease = true
+        audio.recognitionBackend = VoiceRecognitionBackend.ANDROID_SPEECH_SERVICE
+        audio.listen(listener)
+        val stopped = local.captureReleaseCallbacks.last()
+        audio.stop()
+        stopped(true)
+        assertEquals(0, system.starts)
+        audio.listen(listener)
+        val reconfigured = local.captureReleaseCallbacks.last()
+        audio.recognitionBackend = VoiceRecognitionBackend.LOCAL_MOONSHINE
+        reconfigured(true)
+        assertEquals(0, system.starts)
+        assertEquals(0, local.starts)
+        audio.listen(listener)
+        val closed = local.captureReleaseCallbacks.last()
+        audio.close()
+        closed(true)
+        assertEquals(0, local.starts)
+    }
+
+    @Test fun unconfirmedMicrophoneReleaseKeepsItsTypedCauseAndDoesNotStartEitherBackend() {
+        local.deferCaptureRelease = true
+        val failures = mutableListOf<Pair<String, Throwable?>>()
+        val observing = object : VoiceAudio.Listener by listener {
+            override fun failure(message: String, code: String, retryMillis: Long, retryable: Boolean, recoveryAction: VoiceRecoveryAction?, cause: Throwable?) {
+                failures += code to cause
+                assertFalse(retryable)
+            }
+        }
+        audio.recognitionBackend = VoiceRecognitionBackend.ANDROID_SPEECH_SERVICE
+        audio.listen(observing)
+        local.captureReleaseCallbacks.single()(false)
+        local.captureReleaseCallbacks.single()(true)
+        assertEquals(0, system.starts)
+        assertEquals(0, local.starts)
+        assertEquals("VOICE_MICROPHONE_BUSY", failures.single().first)
+        assertEquals("MICROPHONE_RELEASE_TIMEOUT", (failures.single().second as LocalVoiceCaptureException).code)
+    }
+
+    @Test fun leavingLocalRequestsWarmReleaseAfterCaptureStopsWithoutClaimingRetirement() {
+        audio.listen(listener)
+        val stopped = local.stops
+        audio.recognitionBackend = VoiceRecognitionBackend.ANDROID_SPEECH_SERVICE
+        assertEquals(listOf(stopped + 1), local.stopsAtWarmRelease)
+        assertEquals(1, local.warmReleaseCallbacks.size)
+        // Route selection requests cleanup; only the native owner can confirm retirement.
+        assertEquals(null, local.warmReleaseCallbacks.single())
+        assertEquals(0, local.closes)
+        assertEquals(VoiceRecognitionBackend.ANDROID_SPEECH_SERVICE, audio.recognitionBackend)
+    }
+
+    @Test fun warmReleaseOccursOncePerOpenLocalToSystemTransition() {
+        audio.recognitionBackend = VoiceRecognitionBackend.LOCAL_MOONSHINE
+        assertTrue(local.warmReleaseCallbacks.isEmpty())
+        audio.recognitionBackend = VoiceRecognitionBackend.ANDROID_SPEECH_SERVICE
+        audio.recognitionBackend = VoiceRecognitionBackend.ANDROID_SPEECH_SERVICE
+        audio.listen(listener)
+        audio.recognitionBackend = VoiceRecognitionBackend.LOCAL_MOONSHINE
+        audio.recognitionBackend = VoiceRecognitionBackend.LOCAL_MOONSHINE
+        assertEquals(1, local.warmReleaseCallbacks.size)
+        audio.recognitionBackend = VoiceRecognitionBackend.ANDROID_SPEECH_SERVICE
+        assertEquals(2, local.warmReleaseCallbacks.size)
+        assertTrue(local.warmReleaseCallbacks.all { it == null })
+        audio.close()
+        audio.recognitionBackend = VoiceRecognitionBackend.LOCAL_MOONSHINE
+        audio.recognitionBackend = VoiceRecognitionBackend.ANDROID_SPEECH_SERVICE
+        assertEquals(2, local.warmReleaseCallbacks.size)
+    }
+
     @Test fun spokenReplyStopsLocalInputAndUsesExistingOutput() {
         audio.listen(listener)
         val stopped = local.stops
@@ -223,6 +522,46 @@ class VoicePluginAudioTest {
         assertTrue(submitted.isEmpty())
         session.sendDraft()
         assertEquals(listOf("Keep my words"), submitted)
+    }
+
+    @Test fun supportedLocalTranslationStartsImmediatelyAfterSystemServiceQuotaAndDoesNotReuseItsLanguageEvidence() {
+        audio.recognitionBackend = VoiceRecognitionBackend.ANDROID_SPEECH_SERVICE
+        val session = VoiceSession(audio, { true }, {}).apply { autoContinue = true }
+        try {
+            session.access(true, true, true)
+            session.resume()
+            val old = requireNotNull(system.listener)
+            old.ready()
+            old.detectedLanguage("en-US")
+            system.cooldown = 60_000
+            old.repairRequired("Android is limited", 60_000, VoiceRecoveryAction.SPEECH_SERVICE)
+            assertEquals(VoiceRecoveryAction.SPEECH_SERVICE, session.state.recoveryAction)
+
+            val pair = listOf("en-US", "fr-FR")
+            session.recognitionConfigurationChanged()
+            local.automaticLanguages = pair
+            audio.recognitionBackend = SpeechLanguages.translationRecognitionBackend(
+                null,
+                VoiceRecognitionBackend.LOCAL_MOONSHINE,
+                VoiceRecognitionModel.NEMOTRON_3_5,
+                pair
+            )
+            session.resume()
+            assertEquals(1, system.starts)
+            assertEquals(1, local.starts)
+            assertEquals(0L, audio.retryAfterMillis())
+            assertEquals(0L, session.state.retryAtMillis)
+            assertEquals(null, session.state.recoveryAction)
+            assertEquals(VoicePhase.LISTENING, session.state.phase)
+
+            requireNotNull(local.listener).partial("Bonjour à tous")
+            old.detectedLanguage("en-US")
+            old.final("Old service result")
+            assertEquals("Bonjour à tous", session.state.transcript)
+            assertEquals(null, session.recognizedLanguageFor("Bonjour à tous", pair))
+        } finally {
+            session.close()
+        }
     }
 
     @Test fun sharedMicrophoneOwnershipRejectsOtherEnginesAndStaleRelease() {
@@ -330,7 +669,7 @@ class VoicePluginAudioTest {
             val output = StreamingOutput()
             val fallbackText = mutableListOf<String>()
             var offlineComplete: (() -> Unit)? = null
-            var offlineError: ((String) -> Unit)? = null
+            var offlineError: ((VoicePlaybackFailure) -> Unit)? = null
             var completed = 0
             val failures = mutableListOf<VoicePlaybackFailure>()
             val originalCause = IllegalStateException("Original native failure")
@@ -354,7 +693,9 @@ class VoicePluginAudioTest {
             assertEquals(0, completed)
             assertTrue(failures.isEmpty())
 
-            requireNotNull(offlineError)("Android voice failed")
+            val fallbackCause = IllegalArgumentException("Private fallback failure")
+            val fallback = VoicePlaybackFailure("Android voice failed", fallbackCause, "SERVICE_FAILED", "system", stage = VoicePlaybackFailureStage.PLAYBACK, platformErrorCode = -4)
+            requireNotNull(offlineError)(fallback)
             requireNotNull(offlineComplete)()
             requireNotNull(output.onComplete)()
             requireNotNull(output.onError)(original, true)
@@ -364,6 +705,8 @@ class VoicePluginAudioTest {
             assertEquals(originalCause, failures.single().cause)
             assertEquals("SYNTHESIS_FAILED", failures.single().code)
             assertEquals("qnn-gpu", failures.single().sourceProvider)
+            assertEquals(fallback, failures.single().fallbackFailure)
+            assertEquals(fallbackCause, failures.single().fallbackFailure?.cause)
             assertEquals(listOf("First second."), fallbackText)
             plugin.close()
         }
@@ -373,7 +716,7 @@ class VoicePluginAudioTest {
         val output = StreamingOutput()
         var fallbackCalls = 0
         var offlineComplete: (() -> Unit)? = null
-        var offlineError: ((String) -> Unit)? = null
+        var offlineError: ((VoicePlaybackFailure) -> Unit)? = null
         var completed = 0
         val failures = mutableListOf<VoicePlaybackFailure>()
         val plugin = VoicePluginAudio(system, local, output, { _, complete, error ->
@@ -388,7 +731,7 @@ class VoicePluginAudioTest {
         assertEquals(1, fallbackCalls)
         plugin.stop()
         requireNotNull(offlineComplete)()
-        requireNotNull(offlineError)("Stale Android callback")
+        requireNotNull(offlineError)(VoicePlaybackFailure("Stale Android callback"))
         requireNotNull(output.onComplete)()
         requireNotNull(output.onError)(VoicePlaybackFailure("Stale Kokoro callback"), true)
         reply.finish()

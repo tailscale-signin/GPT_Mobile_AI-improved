@@ -1,9 +1,16 @@
 package dev.chungjungsoo.gptmobile.data.agent
 
+import dev.chungjungsoo.gptmobile.data.agent.provider.withRemoteInferenceAdmission
 import dev.chungjungsoo.gptmobile.data.dto.openai.response.GatewayProgress
+import dev.chungjungsoo.gptmobile.data.localruntime.InferenceAdmission
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.toList
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.advanceTimeBy
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -11,6 +18,101 @@ import org.junit.Test
 
 @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
 class ProgressWatchdogSessionTest {
+    @Test
+    fun queuedRemoteRoundDoesNotConsumeModelProgressDeadline() = runTest {
+        val holding = CompletableDeferred<Unit>()
+        val release = CompletableDeferred<Unit>()
+        val benchmark = launch {
+            InferenceAdmission.benchmark {
+                holding.complete(Unit)
+                release.await()
+            }
+        }
+        holding.await()
+        var dispatched = false
+        val session = object : AgentProviderSession {
+            override fun streamRound(tools: List<AgentToolDefinition>, exchanges: List<AgentToolExchange>) = flow<ProviderEvent> {
+                dispatched = true
+                delay(500)
+                emit(ProviderEvent.TextDelta("answer"))
+                emit(ProviderEvent.Completed)
+            }
+        }
+        val round = async {
+            session.withRemoteInferenceAdmission("remote-queue")
+                .withProgressWatchdog(1000, 1000, 10_000, nowMillis = { testScheduler.currentTime })
+                .streamRound(emptyList(), emptyList()).toList()
+        }
+        runCurrent()
+        advanceTimeBy(3000)
+        runCurrent()
+        assertTrue(round.isActive)
+        assertEquals(false, dispatched)
+        release.complete(Unit)
+        benchmark.join()
+        assertEquals(listOf(ProviderEvent.TextDelta("answer"), ProviderEvent.Completed), round.await())
+        assertTrue(dispatched)
+    }
+
+    @Test
+    fun modelStallAfterAdmissionStillUsesTheOriginalProgressAllowance() = runTest {
+        val holding = CompletableDeferred<Unit>()
+        val release = CompletableDeferred<Unit>()
+        val benchmark = launch {
+            InferenceAdmission.benchmark {
+                holding.complete(Unit)
+                release.await()
+            }
+        }
+        holding.await()
+        val session = object : AgentProviderSession {
+            override fun streamRound(tools: List<AgentToolDefinition>, exchanges: List<AgentToolExchange>) = flow<ProviderEvent> { delay(10_000) }
+        }
+        val round = async {
+            session.withRemoteInferenceAdmission("post-queue-stall")
+                .withProgressWatchdog(1000, 1000, 10_000, nowMillis = { testScheduler.currentTime })
+                .streamRound(emptyList(), emptyList()).toList()
+        }
+        runCurrent()
+        advanceTimeBy(3000)
+        runCurrent()
+        assertTrue(round.isActive)
+        release.complete(Unit)
+        benchmark.join()
+        val failure = round.await().filterIsInstance<ProviderEvent.Failed>().single()
+        assertEquals("MODEL_PROGRESS_TIMEOUT", failure.progressDeadline?.deadline)
+        assertEquals(4000L, testScheduler.currentTime)
+    }
+
+    @Test
+    fun queuedRemoteRoundStillHonorsAcceptedOverallDeadlineWithoutDispatch() = runTest {
+        val holding = CompletableDeferred<Unit>()
+        val release = CompletableDeferred<Unit>()
+        val benchmark = launch {
+            InferenceAdmission.benchmark {
+                holding.complete(Unit)
+                release.await()
+            }
+        }
+        holding.await()
+        var dispatched = false
+        val session = object : AgentProviderSession {
+            override fun streamRound(tools: List<AgentToolDefinition>, exchanges: List<AgentToolExchange>) = flow<ProviderEvent> {
+                dispatched = true
+                emit(ProviderEvent.Completed)
+            }
+        }
+        val events = session.withRemoteInferenceAdmission("remote-deadline")
+            .withProgressWatchdog(100, 100, 1000, nowMillis = { testScheduler.currentTime })
+            .streamRound(emptyList(), emptyList()).toList()
+        assertEquals(false, dispatched)
+        assertEquals("RUN_DEADLINE_EXCEEDED", events.filterIsInstance<ProviderEvent.Failed>().single().progressDeadline?.deadline)
+        assertEquals(1000L, testScheduler.currentTime)
+        assertTrue(InferenceAdmission.blockers.value.isEmpty())
+        release.complete(Unit)
+        benchmark.join()
+    }
+
     @Test
     fun profileConnectionTimeoutIsCarriedIntoThePhysicalTransportContext() = runTest {
         var observed: Long? = null
@@ -119,6 +221,51 @@ class ProgressWatchdogSessionTest {
         assertEquals(1, events.filterIsInstance<ProviderEvent.Failed>().size)
         assertTrue(testScheduler.currentTime <= 6000)
         testScheduler.advanceUntilIdle()
+    }
+
+    @Test
+    fun completedAnswerFinishesWithinCleanupBudgetWhileTransportKeepsItsLease() = runTest {
+        var transportClosed = false
+        val session = object : AgentProviderSession {
+            override fun streamRound(tools: List<AgentToolDefinition>, exchanges: List<AgentToolExchange>) = flow<ProviderEvent> {
+                try {
+                    emit(ProviderEvent.TextDelta("verified answer"))
+                    emit(ProviderEvent.Completed)
+                } finally {
+                    kotlinx.coroutines.withContext(kotlinx.coroutines.NonCancellable) { delay(30_000) }
+                    transportClosed = true
+                }
+            }
+        }
+        val events = session.withProgressWatchdog(1000, 1000, 5000) { testScheduler.currentTime }.streamRound(emptyList(), emptyList()).toList()
+        assertEquals(listOf(ProviderEvent.TextDelta("verified answer"), ProviderEvent.Completed), events)
+        assertTrue("The delivered terminal decision must not wait for an uncooperative close", testScheduler.currentTime <= 5000)
+        assertEquals(false, transportClosed)
+        testScheduler.advanceUntilIdle()
+        assertEquals(true, transportClosed)
+    }
+
+    @Test
+    fun deliveredFailureIsPreservedWhileNonCooperativeCleanupIsBounded() = runTest {
+        var transportClosed = false
+        val failure = ProviderEvent.Failed("Original provider failure")
+        val session = object : AgentProviderSession {
+            override fun streamRound(tools: List<AgentToolDefinition>, exchanges: List<AgentToolExchange>) = flow<ProviderEvent> {
+                try {
+                    emit(ProviderEvent.ThinkingDelta("retained reasoning"))
+                    emit(failure)
+                } finally {
+                    kotlinx.coroutines.withContext(kotlinx.coroutines.NonCancellable) { delay(30_000) }
+                    transportClosed = true
+                }
+            }
+        }
+        val events = session.withProgressWatchdog(1000, 1000, 5000) { testScheduler.currentTime }.streamRound(emptyList(), emptyList()).toList()
+        assertEquals(listOf(ProviderEvent.ThinkingDelta("retained reasoning"), failure), events)
+        assertTrue("The original failure must finish within the cleanup budget", testScheduler.currentTime <= 5000)
+        assertEquals(false, transportClosed)
+        testScheduler.advanceUntilIdle()
+        assertEquals(true, transportClosed)
     }
 
     @Test

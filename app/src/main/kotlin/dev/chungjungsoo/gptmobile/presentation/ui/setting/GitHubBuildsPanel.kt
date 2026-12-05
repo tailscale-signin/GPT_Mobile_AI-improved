@@ -55,6 +55,8 @@ import dev.chungjungsoo.gptmobile.data.github.GitHubApkDownloadState
 import dev.chungjungsoo.gptmobile.data.github.GitHubApkDownloadStatus
 import dev.chungjungsoo.gptmobile.data.github.GitHubBuildSource
 import dev.chungjungsoo.gptmobile.data.github.GitHubDownloadedApk
+import dev.chungjungsoo.gptmobile.data.github.GitHubReleaseChannel
+import dev.chungjungsoo.gptmobile.data.github.inChannel
 import dev.chungjungsoo.gptmobile.presentation.common.ThemeIcon as Icon
 import java.time.Instant
 import java.time.ZoneId
@@ -79,7 +81,7 @@ fun GitHubBuildsPanel(
     LaunchedEffect(connectionUid, owner, repo, branch, state.source) { listState.scrollToItem(0) }
     LaunchedEffect(state.savedFileName) { if (state.savedFileName != null) listState.animateScrollToItem(0) }
     val currentList = state.list()
-    val builds = preferredGitHubBuildOrder(currentList.builds)
+    val builds = preferredGitHubBuildOrder(currentList.builds.filter { state.source == GitHubBuildSource.WORKFLOW || it.inChannel(state.releaseChannel) })
     val scopedDownloads =
         downloads.filter {
             it.connectionUid == connectionUid &&
@@ -119,6 +121,9 @@ fun GitHubBuildsPanel(
                 Text("Metadata checked ${java.text.DateFormat.getTimeInstance(java.text.DateFormat.SHORT).format(java.util.Date(refreshedAt))} · completed build metadata is reused", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
+        item("release-readiness") {
+            ReleaseReadinessCard(state, onInspect = { model.inspectCandidate() }, onUseLatest = { model.inspectCandidate(useLatest = true) })
+        }
         item {
             Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 FilterChip(selected = state.source == GitHubBuildSource.RELEASE, onClick = {
@@ -127,6 +132,22 @@ fun GitHubBuildsPanel(
                 FilterChip(selected = state.source == GitHubBuildSource.WORKFLOW, onClick = {
                     model.selectSource(GitHubBuildSource.WORKFLOW)
                 }, label = { Text(stringResource(R.string.github_builds_workflows)) })
+            }
+            if (state.source == GitHubBuildSource.RELEASE) {
+                Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    GitHubReleaseChannel.entries.forEach { channel ->
+                        FilterChip(selected = state.releaseChannel == channel, onClick = { model.selectReleaseChannel(channel) }, label = {
+                            Text(
+                                when (channel) {
+                                    GitHubReleaseChannel.STABLE -> "Stable"
+                                    GitHubReleaseChannel.PREVIEW -> "Preview"
+                                    GitHubReleaseChannel.ALL -> "All releases"
+                                }
+                            )
+                        })
+                    }
+                }
+                Text("Stable shows published releases. Preview shows releases marked as prerelease; workflow previews are in Workflows.", style = MaterialTheme.typography.labelSmall)
             }
             Text(
                 if (state.source ==

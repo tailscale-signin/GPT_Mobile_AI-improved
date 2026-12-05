@@ -328,6 +328,8 @@ internal object IssueReportIncidents {
     fun chatFailure(code: String?, rateLimited: Boolean) = chatFailure(code, rateLimited, null)
 
     fun chatFailure(code: String?, rateLimited: Boolean, error: Throwable?, fields: Map<String, Any?> = emptyMap(), invocationId: String? = null) {
+        // A durable user choice is an ordinary paused workflow, not an error popup.
+        if (code == "GITHUB_CHOICE_PENDING") return
         val input = IssueReportContext.fromFields("CHAT_FAILURE", fields)
         if (code == "REVIEW_INPUT_REQUIRED" &&
             input.stage == "review_comparison" &&
@@ -346,12 +348,21 @@ internal object IssueReportIncidents {
             input.requiresReconciliation != true &&
             input.remoteAcceptance !in setOf("YES", "UNKNOWN") &&
             !rateLimited
+        val appendCompletionUnknown = code == "COMBINED_APPEND_REMOTE_COMPLETION_UNKNOWN" &&
+            input.stage == "final_synthesis" &&
+            input.requiresReconciliation == true &&
+            input.retryable == false &&
+            input.resumeAllowed == false &&
+            input.recoveryAction == "REVIEW_SAVED_RECOVERY" &&
+            fields["failure_origin"] in setOf("APPLICATION", JsonPrimitive("APPLICATION")) &&
+            fields["request_replay_allowed"] in setOf(false, JsonPrimitive(false))
         val rejection = when (val category = fields["provider_rejection_category"]) {
             is String -> category
             is kotlinx.serialization.json.JsonPrimitive -> category.takeIf { it.isString }?.content
             else -> null
         }
         val specificCode = when {
+            appendCompletionUnknown -> "REMOTE_OUTCOME_UNKNOWN"
             verificationReserveReached || code == dev.chungjungsoo.gptmobile.data.github.GitHubAdaptiveSession.INCOMPLETE_CODE -> "GITHUB_TASK_INCOMPLETE"
             code == "BILLING_UNAVAILABLE" || rejection == "BILLING_UNAVAILABLE" && input.httpStatus in setOf(400, 402) -> "SOURCE_PAYMENT_REQUIRED"
             code == "OUTPUT_CONTINUATION_PENDING_TOOLS" && input.stage == "tool_reconciliation" && input.dispatched == false -> "RECONCILIATION_REQUIRED"
@@ -359,12 +370,13 @@ internal object IssueReportIncidents {
             code == "413" && input.httpStatus == 413 && input.provider != null -> "PROVIDER_PAYLOAD_ERROR"
             code == "TOOL_PROTOCOL_INVALID_FRAME" -> "TOOL_PROTOCOL_INVALID_FRAME"
             code == "GITHUB_REQUIRED_TOOL_CONTEXT_BUDGET" -> "GITHUB_TOOL_CONTEXT_BUDGET"
+            code == "GITHUB_REVIEW_CAPACITY" -> "REVIEW_INPUT_REQUIRED"
             code in dev.chungjungsoo.gptmobile.data.github.GatewayEngineeringPrerequisites.codes -> code
             code == "tool_use_failed" && input.provider != null -> "PROVIDER_PAYLOAD_ERROR"
             else -> IssueReportCodes.known(code)?.takeUnless { it == "CHAT_FAILED" }
         } ?: "SOURCE_UNAVAILABLE".takeIf { input.provider != null && input.httpStatus == 410 }
             ?: "GITHUB_TASK_INCOMPLETE".takeIf {
-                code in setOf("GITHUB_EXTRACTION_OUTPUT_LIMIT", "GITHUB_EXTRACTION_INVALID_RESPONSE", "GITHUB_EXTRACTION_TIMEOUT", "GITHUB_EXTRACTION_UNAVAILABLE", "GITHUB_EXTRACTION_FAILED")
+                code in setOf("GITHUB_EXTRACTION_OUTPUT_LIMIT", "GITHUB_EXTRACTION_INVALID_RESPONSE", "GITHUB_EXTRACTION_SCHEMA_REPAIR_EXHAUSTED", "GITHUB_EXTRACTION_REPAIR_STATE_INVALID", "GITHUB_EXTRACTION_INPUT_LIMIT", "GITHUB_EXTRACTION_TIMEOUT", "GITHUB_EXTRACTION_UNAVAILABLE", "GITHUB_EXTRACTION_FAILED")
             }
         // A confirmed provider-side 403 is not a transient transport retry.
         // Keep the provider's observed rejection category and HTTP status, but
@@ -430,8 +442,22 @@ internal object IssueReportIncidents {
                 else -> "CHAT_FAILED"
             }
         }
-        val diagnosticFields = if (verificationReserveReached && publicCode == "GITHUB_TASK_INCOMPLETE") {
+        val diagnosticFields = if (appendCompletionUnknown) {
+            fields + mapOf(
+                "diagnostic_area" to "INCIDENT",
+                "causal_failure_code" to code,
+                "original_error_code_hash" to IssueReportContext.identifierHash("chat-error-code", code)
+            )
+        } else if (verificationReserveReached && publicCode == "GITHUB_TASK_INCOMPLETE") {
             fields + ("reason_code" to "VERIFICATION_RESERVE_REACHED")
+        } else if (code == "GITHUB_REVIEW_CAPACITY" && publicCode == "REVIEW_INPUT_REQUIRED") {
+            // Retain the owned review cause without publishing arbitrary provider
+            // text or inferring whether its request reached the model.
+            fields + mapOf(
+                "diagnostic_area" to "INCIDENT",
+                "diagnostic_capture_mode" to "INCIDENT",
+                "original_error_code_hash" to IssueReportContext.identifierHash("chat-error-code", code)
+            )
         } else if (publicCode == "GITHUB_TASK_INCOMPLETE" && code == dev.chungjungsoo.gptmobile.data.github.GitHubAdaptiveSession.INCOMPLETE_CODE) {
             fields + ("original_error_code_hash" to IssueReportContext.identifierHash("chat-error-code", code))
         } else if (publicCode in dev.chungjungsoo.gptmobile.data.github.GatewayEngineeringPrerequisites.codes) {

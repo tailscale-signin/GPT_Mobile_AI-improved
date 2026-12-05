@@ -245,6 +245,51 @@ class WorkspaceIntelligenceTests(unittest.TestCase):
         self.assertFalse(result['items'][1]['ready'])
         self.assertFalse(result['completion_authority'])
 
+    def test_forward_dependencies_resume_in_order_and_conflicting_receipts_reopen_dependents(self):
+        plan = [{'id': 'dependent', 'requirement_ids': ['r2'], 'depends_on': ['first']},
+                {'id': 'first', 'requirement_ids': ['r1']}]
+        self.observe_check('proof', ['test.one'])
+        created = workspace_task_plan.act(self.job, {'action': 'task_plan', 'items': plan})
+        self.assertEqual(['first', 'dependent'], [row['id'] for row in created['items']])
+        receipt = self.job['data']['workspace_receipts'][0]
+        self.job['data']['workspace_receipts'].append(dict(receipt))
+        decision = workspace_task_plan.next_work(self.job)
+        candidate = workspace_task_plan.coordination_decision('SHADOW', decision)
+        self.assertEqual('github.intelligence-decision.v7', candidate['schema'])
+        self.assertEqual('REUSE_EVIDENCE', candidate['action'])
+        self.assertEqual([hashlib.sha256(b'r1').hexdigest()], candidate['criterion_digests'])
+        self.assertFalse(candidate['completion_authority'])
+        self.assertEqual(['proof'], decision['receipt_sha256'])
+        workspace_task_plan.act(self.job, dict(action='task_plan_complete', id='first', receipt_sha256=['proof']))
+        restored = json.loads(json.dumps(self.job))
+        self.assertEqual('dependent', workspace_task_plan.next_work(restored)['id'])
+        restored['data']['workspace_receipts'].append(dict(receipt, check_id='unrelated'))
+        self.assertEqual(0, workspace_task_plan.status(restored)['completed'])
+        self.assertNotIn('receipt_sha256', workspace_task_plan.next_work(restored))
+        with self.assertRaises(ValueError):
+            workspace_task_plan.act(restored, dict(action='task_plan_complete', id='first', receipt_sha256=['proof']))
+
+    def test_restarted_plan_checks_admitted_settings_and_reads_legacy_plans(self):
+        request = self.job['request']
+        request['next_action_policy'] = 'ACTIVE'
+        plan = [{'id': 'both', 'requirement_ids': ['r1', 'r2']}]
+        workspace_task_plan.act(self.job, {'action': 'task_plan', 'items': plan})
+        restored = json.loads(json.dumps(self.job))
+        self.assertTrue(workspace_task_plan.status(restored)['items'][0]['ready'])
+        restored['request']['execution_budget'] = {'model_calls': 4}
+        self.assertEqual('STALE', workspace_task_plan.status(restored)['state'])
+        self.assertIsNone(workspace_task_plan.next_work(restored))
+        with self.assertRaises(ValueError):
+            workspace_task_plan.act(restored, {'action': 'task_plan', 'items': plan})
+        del restored['data']['workspace_task_plan']['settings_binding']
+        self.assertEqual('CURRENT', workspace_task_plan.status(restored)['state'])
+
+    def test_unresolved_forward_reference_does_not_install_partial_plan(self):
+        with self.assertRaises(ValueError):
+            workspace_task_plan.act(self.job, {'action': 'task_plan', 'items': [
+                {'id': 'only', 'requirement_ids': ['r1', 'r2'], 'depends_on': ['missing']}]})
+        self.assertNotIn('workspace_task_plan', self.job['data'])
+
     def observe_check(self, name, cases, patch_id='p' * 64, **extra):
         self.job['data']['admission'] = {'policy_sha256': 'policy'}
         self.job['data'].setdefault('workspace_checks', {})[name] = {
@@ -272,6 +317,37 @@ class WorkspaceIntelligenceTests(unittest.TestCase):
             workspace_task_plan.act(self.job, decision)
         self.job['data']['head_sha'] = 'b' * 40
         self.assertIsNone(workspace_task_plan.next_work(self.job))
+
+    def test_scheduler_prioritizes_transitive_outstanding_dependencies(self):
+        self.observe_check('unrelated', [])
+        workspace_task_plan.act(self.job, {'action': 'task_plan', 'items': [
+            {'id': 'a-short', 'requirement_ids': ['r1']},
+            {'id': 'z-long', 'requirement_ids': ['r2']},
+            {'id': 'short-child', 'requirement_ids': ['r1'], 'depends_on': ['a-short']},
+            {'id': 'long-child', 'requirement_ids': ['r2'], 'depends_on': ['z-long']},
+            {'id': 'long-grandchild', 'requirement_ids': ['r2'], 'depends_on': ['long-child']},
+        ]})
+        self.assertEqual('z-long', workspace_task_plan.next_work(self.job)['id'])
+
+    def test_restarted_plan_revalidates_receipts_and_reopens_dependent_work(self):
+        self.observe_check('first', ['test.one'])
+        self.observe_check('second', ['test.two'])
+        workspace_task_plan.act(self.job, {'action': 'task_plan', 'items': [
+            {'id': 'one', 'requirement_ids': ['r1']},
+            {'id': 'two', 'requirement_ids': ['r2'], 'depends_on': ['one']},
+        ]})
+        for name, ref in (('one', 'first'), ('two', 'second')):
+            workspace_task_plan.act(self.job, {'action': 'task_plan_complete', 'id': name, 'receipt_sha256': [ref]})
+        self.assertEqual(2, workspace_task_plan.status(self.job)['completed'])
+        self.job['data']['workspace_checks']['first']['status'] = 'FAILED'
+        plan = workspace_task_plan.status(self.job)
+        self.assertEqual(0, plan['completed'])
+        self.assertTrue(plan['items'][0]['ready'])
+        self.assertFalse(plan['items'][1]['ready'])
+        self.assertEqual('one', workspace_task_plan.next_work(self.job)['id'])
+        self.job['data']['workspace_checks']['first']['status'] = 'PASSED'
+        self.job['data']['workspace_receipts'].pop(0)
+        self.assertEqual(0, workspace_task_plan.status(self.job)['completed'])
 
     def test_next_work_does_not_combine_different_candidate_patches(self):
         self.observe_check('one', ['test.one'], patch_id='1' * 64)

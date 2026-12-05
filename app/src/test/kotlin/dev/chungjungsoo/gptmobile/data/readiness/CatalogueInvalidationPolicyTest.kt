@@ -32,6 +32,7 @@ class CatalogueInvalidationPolicyTest {
             compactChatList = true,
             showReasoning = false,
             diagnosticsCollection = true,
+            diagnosticNetworkHeaders = true,
             debugShowNetwork = true,
             conversationReasoning = mapOf(7 to true),
             readiness = settings.readiness.copy(predictMemory = true)

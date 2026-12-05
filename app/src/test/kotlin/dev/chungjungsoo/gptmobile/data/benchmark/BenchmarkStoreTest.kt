@@ -26,6 +26,42 @@ class BenchmarkStoreTest {
         ApplicationProvider.getApplicationContext<Context>().deleteDatabase("benchmark_v2.db")
     }
 
+    @Test fun recoveredPreparationCannotRemainRunningOrFabricateAnExecution() = runBlocking {
+        val store = BenchmarkStore(ApplicationProvider.getApplicationContext<Context>())
+        try {
+            val profile = dev.chungjungsoo.gptmobile.data.database.entity.PlatformV2(uid = "preparation-profile", name = "Preparation profile", model = "model")
+            val cases = listOf(BenchmarkCase("case", "Case", "task", "Reply READY", "READY"))
+            for (userStopped in listOf(false, true)) {
+                val id = "preparation-$userStopped"
+                val origin = if (userStopped) BenchmarkStopOrigin.USER_STOP else BenchmarkStopOrigin.PROCESS_INTERRUPTION
+                val failure = benchmarkTerminationFailure(kotlinx.coroutines.CancellationException(), "admission", origin, "$id:preparation")
+                val preparation = BenchmarkPreparationReceipt(failure.eventId!!, "admission", if (userStopped) "CANCELED" else "WAITING", 1, elapsedMs = 100, queueWaitMs = 95, failure = failure.takeIf { userStopped })
+                val run = BenchmarkRun(id, profile.uid, profile.name, "OPENAI", profile.model, "config", false, BenchmarkMode.QUICK, 1, finished = false, samples = if (userStopped) cases.map { benchmarkUnattemptedDisposition(it, failure) } else emptyList(), batchId = id, caseManifest = cases, plannedTrials = cases.size, preparation = preparation)
+                val item = BenchmarkQueueItem(0, profile, id, "config", state = BenchmarkQueueState.RUNNING, startedAt = 1)
+                val batch = BenchmarkBatch(id, BenchmarkMode.QUICK, 1, listOf(item), state = BenchmarkBatchState.RUNNING, activeOrdinal = 0, caseManifest = cases, stopOrigin = BenchmarkStopOrigin.USER_STOP.takeIf { userStopped })
+                store.checkpoint(batch, run, event = "PREFLIGHT")
+                store.markInterruptedRuns()
+                store.recoverBatches()
+                val recovered = store.history.value.single { it.id == id }
+                assertEquals("INTERRUPTED", recovered.state)
+                assertEquals(origin, recovered.cancellationOrigin)
+                assertEquals(origin.name, recovered.preparation?.failure?.code)
+                assertEquals(userStopped, recovered.canceled)
+                assertEquals(BenchmarkQueueState.INTERRUPTED, store.batch(id)?.items?.single()?.state)
+                assertEquals(0, benchmarkCoverage(recovered).executed)
+                if (!userStopped) {
+                    assertEquals(null, recovered.preparation?.elapsedMs)
+                    assertEquals(100L, recovered.preparation?.lastObservedElapsedMs)
+                    assertEquals(null, recovered.preparation?.endedAt)
+                }
+                val backup = kotlinx.serialization.json.Json { ignoreUnknownKeys = true }.decodeFromString<BenchmarkBackupPayload>(store.exportJson())
+                assertTrue(backup.attempts.none { it.runId == id })
+            }
+        } finally {
+            store.close()
+        }
+    }
+
     @Test fun corruptOptionalMirrorAndFailedRecoveryCommitCannotBlockCanonicalHistory() = runBlocking {
         val application = ApplicationProvider.getApplicationContext<Context>()
         val prefs = application.getSharedPreferences("profile_benchmarks_v1", Context.MODE_PRIVATE)
@@ -661,6 +697,204 @@ class BenchmarkStoreTest {
             assertEquals(BenchmarkQueueState.INTERRUPTED, restored.items.first().state)
             assertEquals(listOf("next"), restored.pending.map { it.profile.uid })
             assertTrue(restored.canResume)
+        } finally {
+            store.close()
+        }
+    }
+
+    @Test fun localRestartRetainsSetupObservationButBackupImportClearsReuseAuthority() = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        context.getSharedPreferences("profile_benchmarks_v1", Context.MODE_PRIVATE).edit().clear().commit()
+        val run = BenchmarkRun(
+            "reuse-run", "profile", "Profile", "OPENAI", "model", "configuration", false, BenchmarkMode.STANDARD, 1,
+            readinessBinding = "opaque-account-generation-and-config", firstCaseStartedAt = 5,
+            readiness = BenchmarkReadinessReceipt(2, 4, listOf(BenchmarkReadinessCheck("configuration", BenchmarkReadinessStatus.PASSED)), setOf("configuration"))
+        )
+        val original = BenchmarkStore(context)
+        val exported = try {
+            original.save(run)
+            original.exportJson()
+        } finally {
+            original.close()
+        }
+        val reopened = BenchmarkStore(context)
+        try {
+            reopened.load()
+            assertEquals(run.readinessBinding, reopened.history.value.single().readinessBinding)
+            reopened.importBackupJson(exported)
+            val imported = reopened.history.value.single()
+            assertEquals(null, imported.readinessBinding)
+            assertEquals(run.readiness, imported.readiness)
+            assertEquals(5L, imported.firstCaseStartedAt)
+            val payload = kotlinx.serialization.json.Json { ignoreUnknownKeys = true }.decodeFromString<BenchmarkBackupPayload>(reopened.exportJson())
+            assertEquals(null, payload.runs.single().readinessBinding)
+        } finally {
+            reopened.close()
+        }
+    }
+
+    @Test fun failedRetestRevocationCommitsAtomicallyAndSurvivesDeletingItsHistory() = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        context.getSharedPreferences("profile_benchmarks_v1", Context.MODE_PRIVATE).edit().clear().commit()
+        val profile = dev.chungjungsoo.gptmobile.data.database.entity.PlatformV2(uid = "revocation-profile", name = "Profile", model = "model")
+        val source = BenchmarkRun("source", profile.uid, profile.name, "OPENAI", profile.model, "config", false, BenchmarkMode.STANDARD, 1, readinessBinding = "bound")
+        val reuse = BenchmarkSetupReuse(source.id, 2, 200, "bound", status = "INVALIDATED")
+        val quick = source.copy(id = "failed-retest", startedAt = 3, setupMode = BenchmarkSetupMode.QUICK_RETEST, readiness = BenchmarkReadinessReceipt(3, 4, emptyList(), emptySet(), reuse = reuse))
+        val batch = BenchmarkBatch("retest-batch", BenchmarkMode.STANDARD, 3, listOf(BenchmarkQueueItem(0, profile, quick.id, "config", state = BenchmarkQueueState.FAILED)), state = BenchmarkBatchState.COMPLETED_WITH_FAILURES)
+        val store = BenchmarkStore(context)
+        try {
+            store.save(source)
+            android.database.sqlite.SQLiteDatabase.openDatabase(context.getDatabasePath("benchmark_v2.db").path, null, android.database.sqlite.SQLiteDatabase.OPEN_READWRITE).use {
+                it.execSQL("CREATE TRIGGER reject_retest BEFORE INSERT ON benchmark_runs WHEN NEW.id = 'failed-retest' BEGIN SELECT RAISE(FAIL, 'Injected checkpoint failure'); END")
+            }
+            assertTrue(runCatching { store.checkpoint(batch, quick, event = "READINESS_CHECKPOINT") }.isFailure)
+            val unchanged = kotlinx.serialization.json.Json { ignoreUnknownKeys = true }.decodeFromString<BenchmarkBackupPayload>(store.exportJson())
+            assertEquals("bound", unchanged.runs.single { it.id == source.id }.readinessBinding)
+            android.database.sqlite.SQLiteDatabase.openDatabase(context.getDatabasePath("benchmark_v2.db").path, null, android.database.sqlite.SQLiteDatabase.OPEN_READWRITE).use { it.execSQL("DROP TRIGGER reject_retest") }
+            store.checkpoint(batch, quick, event = "READINESS_CHECKPOINT")
+            assertEquals(null, store.history.value.single { it.id == source.id }.readinessBinding)
+            store.delete(quick.id)
+        } finally {
+            store.close()
+        }
+        val reopened = BenchmarkStore(context)
+        try {
+            reopened.load()
+            assertEquals(null, reopened.history.value.single { it.id == source.id }.readinessBinding)
+            assertTrue(reopened.history.value.none { it.id == quick.id })
+        } finally {
+            reopened.close()
+        }
+    }
+
+    @Test fun preReceiptInterruptionRevokesSetupBeforeDeletingAndRestarting() = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        context.getSharedPreferences("profile_benchmarks_v1", Context.MODE_PRIVATE).edit().clear().commit()
+        val source = BenchmarkRun("source", "profile", "Profile", "OPENAI", "model", "config", false, BenchmarkMode.STANDARD, 1, readinessBinding = "bound")
+        val quick = source.copy(id = "pre-receipt-retest", startedAt = 3, finished = false, setupMode = BenchmarkSetupMode.QUICK_RETEST)
+        val initial = BenchmarkStore(context)
+        try {
+            initial.save(source)
+            initial.save(quick)
+            assertEquals("bound", initial.history.value.single { it.id == source.id }.readinessBinding)
+        } finally {
+            initial.close()
+        }
+        val recovered = BenchmarkStore(context)
+        try {
+            recovered.markInterruptedRuns()
+            val interrupted = recovered.history.value.single { it.id == quick.id }
+            assertEquals("INTERRUPTED", interrupted.state)
+            assertEquals(null, interrupted.readiness)
+            assertTrue(interrupted.finished)
+            assertEquals(null, recovered.history.value.single { it.id == source.id }.readinessBinding)
+            recovered.delete(quick.id)
+        } finally {
+            recovered.close()
+        }
+        val reopened = BenchmarkStore(context)
+        try {
+            reopened.load()
+            assertEquals(null, reopened.history.value.single { it.id == source.id }.readinessBinding)
+            assertTrue(reopened.history.value.none { it.id == quick.id })
+        } finally {
+            reopened.close()
+        }
+    }
+
+    @Test fun deletingUnfinishedPreReceiptRetestRevokesOnlyMatchingOlderSetup() = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        context.getSharedPreferences("profile_benchmarks_v1", Context.MODE_PRIVATE).edit().clear().commit()
+        val source = BenchmarkRun("source", "profile", "Profile", "OPENAI", "model", "config", false, BenchmarkMode.STANDARD, 1, readinessBinding = "bound")
+        val controls = listOf(source.copy(id = "different-binding", readinessBinding = "other"), source.copy(id = "different-profile", profileUid = "other-profile"), source.copy(id = "later-qualified", startedAt = 5))
+        val quick = source.copy(id = "pre-receipt-retest", startedAt = 3, finished = false, setupMode = BenchmarkSetupMode.QUICK_RETEST)
+        val store = BenchmarkStore(context)
+        try {
+            (listOf(source) + controls + quick).forEach { store.save(it) }
+            assertEquals(null, store.history.value.single { it.id == quick.id }.readiness)
+            store.delete(quick.id)
+            assertEquals(null, store.history.value.single { it.id == source.id }.readinessBinding)
+            controls.forEach { expected -> assertEquals(expected.readinessBinding, store.history.value.single { it.id == expected.id }.readinessBinding) }
+        } finally {
+            store.close()
+        }
+        val reopened = BenchmarkStore(context)
+        try {
+            reopened.load()
+            assertEquals(null, reopened.history.value.single { it.id == source.id }.readinessBinding)
+            assertTrue(reopened.history.value.none { it.id == quick.id })
+            controls.forEach { expected -> assertEquals(expected.readinessBinding, reopened.history.value.single { it.id == expected.id }.readinessBinding) }
+        } finally {
+            reopened.close()
+        }
+    }
+
+    @Test fun recoveryDoesNotRewriteArchivedInvalidatorsAndRevokesEveryChangedOwner() = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        context.getSharedPreferences("profile_benchmarks_v1", Context.MODE_PRIVATE).edit().clear().commit()
+        val source = BenchmarkRun("source", "profile", "Profile", "OPENAI", "model", "config", false, BenchmarkMode.STANDARD, 100, readinessBinding = "bound")
+        val archived = source.copy(id = "archived", startedAt = 1, readinessBinding = null, state = "INTERRUPTED", stoppedReason = "Previous interruption", readiness = BenchmarkReadinessReceipt(1, 2, emptyList(), emptySet(), reuse = BenchmarkSetupReuse("old-source", 1, 50, "bound", status = "INVALIDATED")))
+        val secondSource = source.copy(id = "second-source", profileUid = "second-profile")
+        val unfinished = source.copy(id = "unfinished", startedAt = 101, finished = false, setupMode = BenchmarkSetupMode.QUICK_RETEST)
+        val preparing = secondSource.copy(id = "preparing", startedAt = 102, preparation = BenchmarkPreparationReceipt("preparing:setup", "admission", "WAITING", 102))
+        val controls = listOf(source.copy(id = "different-binding", readinessBinding = "other"), source.copy(id = "different-profile", profileUid = "other-profile"), source.copy(id = "later-qualified", startedAt = 200))
+        val store = BenchmarkStore(context)
+        try {
+            (listOf(archived, source, secondSource, unfinished, preparing) + controls).forEach { store.save(it) }
+            android.database.sqlite.SQLiteDatabase.openDatabase(context.getDatabasePath("benchmark_v2.db").path, null, android.database.sqlite.SQLiteDatabase.OPEN_READWRITE).use {
+                it.execSQL("CREATE TRIGGER reject_archive_rewrite BEFORE INSERT ON benchmark_runs WHEN NEW.id = 'archived' BEGIN SELECT RAISE(FAIL, 'Unchanged history must not participate in recovery writes'); END")
+            }
+            // Optional derived-score publication may fail this trigger; canonical
+            // recovery must commit without rewriting or re-revoking the archive.
+            store.markInterruptedRuns()
+            assertEquals(archived, store.history.value.single { it.id == archived.id })
+            assertEquals("INTERRUPTED", store.history.value.single { it.id == unfinished.id }.state)
+            assertEquals("PROCESS_INTERRUPTION", store.history.value.single { it.id == preparing.id }.preparation?.failure?.code)
+            listOf(source, secondSource).forEach { expected -> assertEquals(null, store.history.value.single { it.id == expected.id }.readinessBinding) }
+            controls.forEach { expected -> assertEquals(expected.readinessBinding, store.history.value.single { it.id == expected.id }.readinessBinding) }
+            android.database.sqlite.SQLiteDatabase.openDatabase(context.getDatabasePath("benchmark_v2.db").path, null, android.database.sqlite.SQLiteDatabase.OPEN_READWRITE).use { it.execSQL("DROP TRIGGER reject_archive_rewrite") }
+        } finally {
+            store.close()
+        }
+        val reopened = BenchmarkStore(context)
+        try {
+            reopened.load()
+            listOf(source, secondSource).forEach { expected -> assertEquals(null, reopened.history.value.single { it.id == expected.id }.readinessBinding) }
+            assertEquals(archived, reopened.history.value.single { it.id == archived.id })
+            controls.forEach { expected -> assertEquals(expected.readinessBinding, reopened.history.value.single { it.id == expected.id }.readinessBinding) }
+        } finally {
+            reopened.close()
+        }
+    }
+
+    @Test fun recoveryRevocationFailureRollsBackTheNewInterruptionBeforeRetry() = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        context.getSharedPreferences("profile_benchmarks_v1", Context.MODE_PRIVATE).edit().clear().commit()
+        val source = BenchmarkRun("source", "profile", "Profile", "OPENAI", "model", "config", false, BenchmarkMode.STANDARD, 1, readinessBinding = "bound")
+        val unfinished = source.copy(id = "unfinished", startedAt = 3, finished = false, setupMode = BenchmarkSetupMode.QUICK_RETEST)
+        val store = BenchmarkStore(context)
+        try {
+            store.save(source)
+            store.save(unfinished)
+            android.database.sqlite.SQLiteDatabase.openDatabase(context.getDatabasePath("benchmark_v2.db").path, null, android.database.sqlite.SQLiteDatabase.OPEN_READWRITE).use {
+                it.execSQL("CREATE TRIGGER reject_recovery_revocation BEFORE INSERT ON benchmark_runs WHEN NEW.id = 'source' AND instr(NEW.payload, '\"readinessBinding\":null') > 0 BEGIN SELECT RAISE(FAIL, 'Injected recovery revocation failure'); END")
+            }
+            assertTrue(runCatching { store.markInterruptedRuns() }.isFailure)
+            assertEquals(source, store.history.value.single { it.id == source.id })
+            assertEquals(unfinished, store.history.value.single { it.id == unfinished.id })
+            android.database.sqlite.SQLiteDatabase.openDatabase(context.getDatabasePath("benchmark_v2.db").path, null, android.database.sqlite.SQLiteDatabase.OPEN_READWRITE).use { database ->
+                val json = kotlinx.serialization.json.Json { ignoreUnknownKeys = true }
+                listOf(source, unfinished).forEach { expected ->
+                    database.rawQuery("SELECT payload FROM benchmark_runs WHERE id = ?", arrayOf(expected.id)).use { cursor ->
+                        assertTrue(cursor.moveToFirst())
+                        assertEquals(expected, json.decodeFromString<BenchmarkRun>(cursor.getString(0)))
+                    }
+                }
+                database.execSQL("DROP TRIGGER reject_recovery_revocation")
+            }
+            store.markInterruptedRuns()
+            assertEquals(null, store.history.value.single { it.id == source.id }.readinessBinding)
+            assertEquals("INTERRUPTED", store.history.value.single { it.id == unfinished.id }.state)
         } finally {
             store.close()
         }

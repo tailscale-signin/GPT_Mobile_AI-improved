@@ -86,7 +86,7 @@ internal object GitHubNextActionPolicy {
 
     /** Current-run telemetry tied to an authorized schema and one declared action. */
     data class RouteMeasurement(val samples: Int, val succeeded: Int, val latencyMillis: Long?) {
-        val successPermille get() = if (samples > 0) (1000L * succeeded / samples).toInt() else 0
+        val successPermille get() = if (samples > 0) (1000L * succeeded.coerceIn(0, samples) / samples).toInt() else 0
     }
 
     data class Decision(
@@ -96,21 +96,44 @@ internal object GitHubNextActionPolicy {
         val dependentCount: Int = 0,
         val deferredCount: Int = 0,
         val unavailableCount: Int = 0,
-        val measurement: RouteMeasurement? = null
+        val measurement: RouteMeasurement? = null,
+        val verificationOnly: Boolean = false,
+        val weightedPriority: Long? = null,
+        val unclassifiedCount: Int = 0,
+        val proofObligation: JsonObject? = null
     ) {
         fun snapshot(mode: GitHubNextActionMode, legacy: GitHubRequirementToolFocus.Focus?): JsonObject = buildJsonObject {
             put("schema", "github.next-action.v1")
+            put(
+                "coordination",
+                buildJsonObject {
+                    put("schema", "github.intelligence-decision.v7")
+                    put("owner", "ANDROID")
+                    put("mode", mode.name)
+                    put("action", action.name)
+                    put("reason", reason)
+                    put("criterion_digests", JsonArray(listOfNotNull(focus?.criterion?.let { JsonPrimitive(GitHubEvidenceBook.digest(it)) })))
+                    put("completion_authority", false)
+                }
+            )
             put("mode", mode.name)
             put("action", action.name)
             put("reason", reason)
+            if (verificationOnly) put("verification_only", true)
             put("dependent_criteria", dependentCount)
+            weightedPriority?.let {
+                put("estimated_information_priority", it)
+                put("information_priority_basis", "DEPENDENCY_GAIN_ROUTE_RELIABILITY_LATENCY_RISK_ESTIMATE")
+            }
             measurement?.let {
                 put("route_samples", it.samples)
                 put("route_success_permille", it.successPermille)
                 it.latencyMillis?.let { elapsed -> put("route_estimated_ms", elapsed) }
             }
             put("deferred_criteria", deferredCount)
+            if (unclassifiedCount > 0) put("unclassified_criteria", unclassifiedCount)
             put("unavailable_candidates", unavailableCount)
+            proofObligation?.let { put("proof_obligation", it) }
             focus?.let {
                 put("decision_key", it.identity)
                 put("criterion_digest", GitHubEvidenceBook.digest(it.criterion))
@@ -122,13 +145,36 @@ internal object GitHubNextActionPolicy {
         }
     }
 
+    fun verificationOnly(report: JsonObject?): Boolean = activeDecision(report)?.let {
+        it["verification_only"] == JsonPrimitive(true) && it["action"] in setOf(JsonPrimitive("ACQUIRE"), JsonPrimitive("REUSE_EVIDENCE"))
+    } == true
+
+    private fun proofReadRoute(operation: String, action: String?): Boolean =
+        if (action != null) {
+            GitHubAuthorizationBoundary.isReplayableRead(operation, buildJsonObject { put("action", action) }) &&
+                !GitHubAuthorizationBoundary.isBranchSelection(operation, buildJsonObject { put("action", action) })
+        } else {
+            operation in setOf("github_context", "github_ci", "github_pr", "github_read", "github_search", "github_issue", "github_release", "github_repository", "repository_graph", "repository_workspace")
+        }
+
+    /** A proof gap may recover through a read, never by reopening a blocked mutation. */
+    private fun proofGapRoute(operation: String, action: String?): Boolean =
+        if (action == null) {
+            operation in setOf("github_read", "github_search")
+        } else {
+            proofReadRoute(operation, action)
+        }
+
     private data class Candidate(
         val focus: GitHubRequirementToolFocus.Focus,
         val rank: Int,
         val unlocks: Int,
+        val downstream: Int,
         val blocked: Boolean,
         val retainsEvidence: Boolean,
-        val measurement: RouteMeasurement?
+        val measurement: RouteMeasurement?,
+        val weightedPriority: Long,
+        val proofObligation: JsonObject
     )
 
     fun activeDecision(report: JsonObject?): JsonObject? = (report?.get("next_action_decision") as? JsonObject)?.takeIf {
@@ -140,6 +186,19 @@ internal object GitHubNextActionPolicy {
         return rows.firstOrNull { row -> GitHubEvidenceBook.digest(row.text("id")) == digest }
     }
 
+    /** A pending reconciliation remains in the ledger while its execution window or configuration is unavailable. */
+    fun admissionStop(report: JsonObject): String? {
+        val recovery = (report["execution_ledger"] as? JsonObject).text("recovery")
+        val budget = (report["stage_budget"] ?: (report["test_checklist"] as? JsonObject)?.get("stage_budget")) as? JsonObject
+        return when {
+            budget.text("stop_reason") == "ACCEPTED_TASK_DEADLINE_REACHED" ||
+                (report["original_failure"] as? JsonObject).text("stop_reason") == "ACCEPTED_TASK_DEADLINE_REACHED" ||
+                recovery == "AUTHORIZE_NEW_TIME_WINDOW" -> "AUTHORIZE_NEW_TIME_WINDOW"
+            recovery == "RESTORE_AUTHORIZED_CONFIGURATION" || report.text("task_outcome") == "CONFIGURATION_INVALIDATED" -> "RESTORE_AUTHORIZED_CONFIGURATION"
+            else -> null
+        }
+    }
+
     fun decide(
         report: JsonObject,
         measured: (String, String) -> RouteMeasurement? = { _, _ -> null },
@@ -147,6 +206,8 @@ internal object GitHubNextActionPolicy {
     ): Decision {
         val ledger = report["execution_ledger"] as? JsonObject
         val recovery = ledger.text("recovery")
+        val budget = (report["stage_budget"] ?: (report["test_checklist"] as? JsonObject)?.get("stage_budget")) as? JsonObject
+        admissionStop(report)?.let { return Decision(Action.WAIT, it) }
         if (recovery == "RECONCILE_REMOTE_OUTCOME" || (ledger?.get("unresolved_remote_outcomes") as? JsonPrimitive)?.intOrNull?.let { it > 0 } == true) {
             val graph = ledger?.get("pending_graph_index") is JsonObject
             val operation = if (graph) "repository_graph" else "github_context"
@@ -161,45 +222,105 @@ internal object GitHubNextActionPolicy {
             )
             return Decision(Action.RECONCILE, "UNKNOWN_REMOTE_OUTCOME", focus.takeIf { available(operation, action) })
         }
-        if (report["completion_verified"] == JsonPrimitive(true)) return Decision(Action.VERIFY, "DELIVER_VERIFIED_RESULT")
         when (recovery) {
-            "AUTHORIZE_NEW_TIME_WINDOW", "RESTORE_AUTHORIZED_CONFIGURATION", "RECONCILE_FIXTURE_AFTER_APPROVAL_REJECTION", "INSPECT_VERIFICATION_FAILURE",
+            "RECONCILE_FIXTURE_AFTER_APPROVAL_REJECTION", "INSPECT_VERIFICATION_FAILURE",
             "INSPECT_EXECUTION_FAILURE", "USER_INPUT_REQUIRED", "RESUME_VERIFICATION" ->
                 return Decision(if (recovery == "RESUME_VERIFICATION") Action.VERIFY else Action.WAIT, recovery)
         }
-        val budget = (report["stage_budget"] ?: (report["test_checklist"] as? JsonObject)?.get("stage_budget")) as? JsonObject
-        if (budget?.get("acquisition_allowed") == JsonPrimitive(false)) return Decision(Action.VERIFY, "PRESERVE_VERIFICATION_RESERVE")
+        if (report["completion_verified"] == JsonPrimitive(true) &&
+            (report["acceptance_ledger"] as? JsonObject)?.get("completion_verified") == JsonPrimitive(true) &&
+            recovery != "WAITING_FOR_APPROVAL"
+        ) {
+            return Decision(Action.VERIFY, "DELIVER_VERIFIED_RESULT")
+        }
+        val reserveOnly = budget?.get("acquisition_allowed") == JsonPrimitive(false)
+        if (reserveOnly && budget?.get("verification_acquisition_allowed") != JsonPrimitive(true)) return Decision(Action.VERIFY, "PRESERVE_VERIFICATION_RESERVE")
 
         val rows = GitHubAcceptanceWork.outstanding(report)
-        val dependencies = rows.flatMap { row -> (row["pending_dependencies"] as? JsonArray).orEmpty().filterIsInstance<JsonPrimitive>().map { it.content }.distinct() }
-            .groupingBy { it }.eachCount()
+        val dependents = rows.flatMap { row ->
+            (row["pending_dependencies"] as? JsonArray).orEmpty().filterIsInstance<JsonPrimitive>()
+                .map { it.content }.distinct().map { it to row.text("id") }
+        }.groupBy({ it.first }, { it.second })
+
+        // A long prerequisite chain can be more valuable than an equally sized
+        // immediate fan-out. Count unique reachable outstanding criteria with a
+        // bounded, cycle-safe walk; this is scheduling priority, never proof.
+        fun downstream(criterion: String): Int {
+            val visited = mutableSetOf(criterion)
+            val pending = ArrayDeque<String>()
+            pending.addLast(criterion)
+            while (pending.isNotEmpty() && visited.size <= 512) {
+                val current = pending.removeFirst()
+                for (dependent in dependents[current].orEmpty()) {
+                    if (visited.size > 512) break
+                    if (dependent.isNotBlank() && visited.add(dependent)) pending.addLast(dependent)
+                }
+            }
+            return visited.size - 1
+        }
+
         val waitingForCi = report["observation_state"] == JsonPrimitive("WAITING_FOR_CI")
         var unavailable = 0
+        var blockedCount = 0
+        var unclassifiedCount = 0
         val deferred = rows.count(GitHubAcceptanceWork::deferred)
         val candidates = rows.filterNot(GitHubAcceptanceWork::deferred).mapNotNull { row ->
-            val focus = GitHubRequirementToolFocus.fromRows(listOf(row)) ?: return@mapNotNull null
-            val linked = (row["eligible_receipt_count"] as? JsonPrimitive)?.intOrNull ?: 0
-            val reuse = linked > 0 && row.text("acceptance_mismatch") in setOf("NO_MATCHING_CLAIMS", "ACCEPTANCE_MAPPING_REQUIRED", "UNSUPPORTED_CLAIMS", "LINKED_RECEIPT_INELIGIBLE")
+            val originalFocus = GitHubRequirementToolFocus.fromRows(listOf(row)) ?: run {
+                unclassifiedCount++
+                return@mapNotNull null
+            }
+            val reuse = GitHubAcceptanceWork.reuseLinkedEvidence(row)
+            // A rejected write receipt is not permission to repeat the write. First
+            // reconcile its saved outcome through a read-only recovery contract.
+            val rejectedWrite = GitHubAcceptanceWork.rejectedLinkedEvidence(row) &&
+                originalFocus.actions.any { (operation, action) -> !proofReadRoute(operation, action) }
+            val focus = if (rejectedWrite) {
+                originalFocus.copy(
+                    identity = GitHubEvidenceBook.digest(originalFocus.identity + "|rejected-write-evidence"),
+                    query = "Reconcile the saved operation outcome before any further authorized mutation.",
+                    operations = listOf("github_context"),
+                    actions = mapOf("github_context" to "recovery"),
+                    stage = "REJECTED_WRITE_EVIDENCE"
+                )
+            } else {
+                originalFocus
+            }
+            val phase = (row["issue_phases"] as? JsonArray).orEmpty().filterIsInstance<JsonObject>().firstOrNull { it.text("stage") == originalFocus.stage }
+            val blocked = listOfNotNull(row, phase).any { it.text("state").ifBlank { it.text("acceptance_state").ifBlank { it.text("status") } } == "BLOCKED" }
+            val proofRecovery = blocked &&
+                phase == null &&
+                GitHubAcceptanceWork.recoverableProofGap(row) &&
+                focus.operations.any { proofGapRoute(it, focus.actions[it]) }
+            if (blocked && !reuse && !proofRecovery && focus.stage != "PREREQUISITE") {
+                blockedCount++
+                return@mapNotNull null
+            }
             val independentRead = focus.stage == "DIAGNOSIS" ||
                 focus.operations.isNotEmpty() &&
                 focus.operations.all { it in setOf("github_search", "github_read") } ||
                 (row["criterion_contract"] as? JsonObject).text("evidence_producer") in setOf("SOURCE_OBSERVATION", "DEFECT_ANALYSIS")
             if (waitingForCi && !reuse && !independentRead) return@mapNotNull null
-            val routes = if (reuse) emptyList() else focus.operations.filter { available(it, focus.actions[it]) }
+            val routes = if (reuse) {
+                emptyList()
+            } else {
+                focus.operations.filter { operation ->
+                    available(operation, focus.actions[operation]) &&
+                        (!reserveOnly || proofReadRoute(operation, focus.actions[operation])) &&
+                        (!proofRecovery || proofGapRoute(operation, focus.actions[operation]))
+                }
+            }
             if (!reuse && focus.operations.isNotEmpty() && routes.isEmpty()) {
                 unavailable++
                 return@mapNotNull null
             }
-            val unlocks = dependencies[focus.criterion] ?: 0
+            val unlocks = dependents[focus.criterion].orEmpty().distinct().size
             val rank = when {
                 reuse -> 0
-                focus.stage == "ISSUE_INVENTORY" || unlocks > 0 -> 1
+                focus.stage in setOf("ISSUE_INVENTORY", "PREREQUISITE") || unlocks > 0 -> 1
                 focus.stage in setOf("DIAGNOSIS", "CHANGE", "TEST", "CLOSURE") -> 2
                 focus.actions.any { (tool, action) -> GitHubAuthorizationBoundary.isReplayableRead(tool, buildJsonObject { put("action", action) }) } -> 3
                 else -> 4
             }
-            val phase = (row["issue_phases"] as? JsonArray).orEmpty().filterIsInstance<JsonObject>().firstOrNull { it.text("stage") == focus.stage }
-            val blocked = listOfNotNull(row, phase).any { it.text("state").ifBlank { it.text("acceptance_state").ifBlank { it.text("status") } } == "BLOCKED" }
             val selected = if (reuse) {
                 focus.copy(identity = GitHubEvidenceBook.digest(focus.identity + "|reuse"), query = "Verify the observations already linked to this criterion.", operations = emptyList(), actions = emptyMap(), stage = "LINKED_EVIDENCE")
             } else {
@@ -207,10 +328,13 @@ internal object GitHubNextActionPolicy {
             }
             val exact = selected.actions.entries.singleOrNull()
             val measuredRoute = exact?.let { measured(it.key, it.value) }?.takeIf { it.samples >= 3 }
-            Candidate(selected, rank, unlocks, blocked, reuse, measuredRoute)
+            val downstreamCount = downstream(focus.criterion)
+            val readOnly = selected.operations.isNotEmpty() && selected.operations.all { proofReadRoute(it, selected.actions[it]) }
+            val priority = GitHubOperationPriority.estimate(downstreamCount, measuredRoute, readOnly)
+            Candidate(selected, rank, unlocks, downstreamCount, blocked && !proofRecovery && focus.stage != "PREREQUISITE", reuse, measuredRoute, priority, GitHubProofObligation.from(row, selected.stage))
         }
         val next = candidates.minWithOrNull(
-            compareBy<Candidate> { it.blocked }.thenBy { it.rank }.thenByDescending { it.unlocks }
+            compareBy<Candidate> { it.blocked }.thenBy { it.rank }.thenByDescending { it.weightedPriority }.thenByDescending { it.downstream }.thenByDescending { it.unlocks }
                 .thenBy {
                     when {
                         it.measurement == null -> 1
@@ -223,9 +347,17 @@ internal object GitHubNextActionPolicy {
                 .thenBy { it.focus.criterion }
         )
             ?: return when {
+                unclassifiedCount > 0 -> Decision(
+                    Action.WAIT,
+                    "UNCLASSIFIED_REQUIRED_CRITERION",
+                    deferredCount = deferred + blockedCount,
+                    unavailableCount = unavailable,
+                    unclassifiedCount = unclassifiedCount
+                )
+                reserveOnly -> Decision(Action.VERIFY, "PRESERVE_VERIFICATION_RESERVE", deferredCount = deferred, unavailableCount = unavailable)
                 waitingForCi -> Decision(Action.WAIT, "WAIT_FOR_BOUND_CI_RUN", deferredCount = deferred, unavailableCount = unavailable)
                 unavailable > 0 -> Decision(Action.DISCOVER, "AUTHORIZED_CAPABILITY_NOT_LOADED", deferredCount = deferred, unavailableCount = unavailable)
-                recovery == "WAITING_FOR_APPROVAL" || deferred > 0 -> Decision(Action.WAIT, "AWAIT_CRITERION_PREREQUISITE", deferredCount = deferred)
+                recovery == "WAITING_FOR_APPROVAL" || deferred + blockedCount > 0 -> Decision(Action.WAIT, "AWAIT_CRITERION_PREREQUISITE", deferredCount = deferred + blockedCount)
                 else -> Decision(Action.VERIFY, "CHECK_RETAINED_EVIDENCE")
             }
         val action = when {
@@ -235,11 +367,24 @@ internal object GitHubNextActionPolicy {
             else -> Action.ACQUIRE
         }
         val reason = when {
+            reserveOnly -> "ACQUIRE_MISSING_VERIFICATION_EVIDENCE"
             waitingForCi -> "INDEPENDENT_DURING_CI"
             next.unlocks > 0 -> "UNBLOCKS_DEPENDENTS"
             else -> next.focus.stage.substringBefore(':')
         }
-        return Decision(action, reason, next.focus, next.unlocks, deferred, unavailable, next.measurement)
+        return Decision(
+            action,
+            reason,
+            next.focus,
+            next.unlocks,
+            deferred + blockedCount,
+            unavailable,
+            next.measurement,
+            verificationOnly = reserveOnly,
+            weightedPriority = next.weightedPriority,
+            unclassifiedCount = unclassifiedCount,
+            proofObligation = next.proofObligation
+        )
     }
 
     private fun JsonObject?.text(key: String) = (this?.get(key) as? JsonPrimitive)?.content.orEmpty()

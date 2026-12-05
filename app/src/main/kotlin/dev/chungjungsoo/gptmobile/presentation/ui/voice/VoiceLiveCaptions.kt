@@ -1,7 +1,5 @@
 package dev.chungjungsoo.gptmobile.presentation.ui.voice
 
-import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.rememberScrollableState
 import androidx.compose.foundation.gestures.scrollable
@@ -27,6 +25,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
@@ -55,28 +54,26 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.chungjungsoo.gptmobile.data.voice.VoiceCaptionCursor
 import dev.chungjungsoo.gptmobile.data.voice.VoiceCaptionTiming
 import dev.chungjungsoo.gptmobile.data.voice.VoicePhase
+import dev.chungjungsoo.gptmobile.data.voice.VoiceRecognitionTranscript
 import dev.chungjungsoo.gptmobile.data.voice.VoiceState
+import dev.chungjungsoo.gptmobile.data.voice.VoiceWordCueProvenance
 import kotlin.math.floor
 import kotlinx.coroutines.flow.StateFlow
 
 @Composable
 internal fun VoiceLiveCaptions(state: VoiceState, compact: Boolean, modifier: Modifier = Modifier, cursor: StateFlow<VoiceCaptionCursor>? = null) {
+    VoiceLiveCaptions(state, compact, modifier, cursor, replyOnly = false)
+}
+
+@Composable
+internal fun VoiceLiveCaptions(state: VoiceState, compact: Boolean, modifier: Modifier, cursor: StateFlow<VoiceCaptionCursor>?, replyOnly: Boolean) {
     val liveCursor = cursor?.collectAsStateWithLifecycle()?.value?.takeIf { it.belongsTo(state.captionPresentationId) }
     val observed = if (liveCursor == null) state else state.copy(spokenRange = liveCursor.range, playbackCaption = liveCursor.projectedText)
-    val caption = remember(observed.phase, observed.transcript, observed.reply, observed.playbackCaption, observed.hasDraft, observed.awaitingReply, observed.readingDetails, observed.replyComplete) {
-        VoiceCaption.from(observed)
+    val caption = remember(observed.phase, observed.transcript, observed.reply, observed.playbackCaption, observed.hasDraft, observed.awaitingReply, observed.readingDetails, observed.replyComplete, replyOnly) {
+        VoiceCaption.from(observed, replyOnly)
     }
     if (caption == null) return
     val speaking = state.phase == VoicePhase.SPEAKING
-    val motion = voiceMotionEnabled()
-    val opacity = remember(caption.speaker, state.captionPresentationId) { Animatable(if (speaking && motion) 0f else 1f) }
-    LaunchedEffect(opacity, motion) {
-        if (!motion) {
-            opacity.snapTo(1f)
-        } else if (opacity.value < 1f) {
-            opacity.animateTo(1f, tween(2000))
-        }
-    }
     // Transport timing may arrive after a readable preview. Only a new presentation
     // replaces the reader, so the first playback ID cannot jump or erase that preview.
     key(caption.speaker, state.captionPresentationId) {
@@ -86,22 +83,25 @@ internal fun VoiceLiveCaptions(state: VoiceState, compact: Boolean, modifier: Mo
             speaking,
             compact,
             liveCursor?.timing,
-            modifier.graphicsLayer { alpha = opacity.value }.testTag("voice_live_captions").padding(horizontal = 12.dp)
+            state.recognitionTranscript?.takeIf { caption.speaker == "You" && it.text == caption.text },
+            modifier.testTag("voice_live_captions").padding(horizontal = 12.dp)
         )
     }
 }
 
 @Composable
-private fun VoiceCaptionText(caption: VoiceCaption, spokenRange: IntRange?, speaking: Boolean, compact: Boolean, timing: VoiceCaptionTiming?, modifier: Modifier) {
+private fun VoiceCaptionText(caption: VoiceCaption, spokenRange: IntRange?, speaking: Boolean, compact: Boolean, timing: VoiceCaptionTiming?, recognition: VoiceRecognitionTranscript?, modifier: Modifier) {
     val wordCache = remember(caption.speaker) { VoiceCaptionWordCache() }
     val words = remember(caption.text) { wordCache.update(caption) }
+    val phrase = spokenRange?.takeIf { speaking && timing?.cueProvenance == VoiceWordCueProvenance.SYNTHESIS_SEGMENT && !it.isEmpty() }
     val active = when {
-        speaking -> caption.highlightRange(spokenRange, words)
-        caption.live && caption.speaker == "You" -> words.lastOrNull()
+        speaking -> caption.playbackWord(spokenRange, words, timing)
+        caption.live && caption.speaker == "You" -> recognition?.timings?.lastOrNull()?.range ?: words.lastOrNull()
         else -> null
     }
     var lastSpoken by remember { mutableIntStateOf(-1) }
-    if (speaking && active != null) SideEffect { lastSpoken = active.first }
+    val focus = active ?: phrase
+    if (speaking && focus != null) SideEffect { lastSpoken = focus.first }
     val base = if (compact) MaterialTheme.typography.bodyMedium else MaterialTheme.typography.bodyLarge
     val focusStyle = base.copy(fontSize = base.fontSize * 2, lineHeight = base.lineHeight * 2, textAlign = TextAlign.Center)
     val density = LocalDensity.current
@@ -115,6 +115,8 @@ private fun VoiceCaptionText(caption: VoiceCaption, spokenRange: IntRange?, spea
     val ink = MaterialTheme.colorScheme.onSurface
     val accessibleText = remember(caption.text) { AnnotatedString(caption.text) }
     val animate = voiceMotionEnabled()
+    var timingSnapshot by remember { mutableStateOf<VoiceRecognitionTranscript?>(null) }
+    timingSnapshot?.let { VoiceRecognitionTimingsDialog(it) { timingSnapshot = null } }
     BoxWithConstraints(modifier.fillMaxWidth()) {
         val width = constraints.maxWidth.coerceAtLeast(1)
         val layoutCache = remember(caption.speaker, focusStyle, measurer, width, normalTypeface, boldTypeface) { VoiceCaptionLayoutCache() }
@@ -125,7 +127,7 @@ private fun VoiceCaptionText(caption: VoiceCaption, spokenRange: IntRange?, spea
             }
         }
         val lastLine = lines.lastIndex.coerceAtLeast(0)
-        val offset = caption.focusOffset(active, lastSpoken, speaking)
+        val offset = caption.focusOffset(focus, lastSpoken, speaking)
         val liveLine = lines.lineForOffset(offset.coerceIn(0, caption.text.length))
         val lineHeight = with(density) { base.lineHeight.toPx() }
         val ribbonHeight = lineHeight * (2f * captionLineDisplacement(2f) + captionLineScale(2f))
@@ -135,8 +137,16 @@ private fun VoiceCaptionText(caption: VoiceCaption, spokenRange: IntRange?, spea
         val target = reader.position(liveLine, lastLine)
         val motion = remember { VoiceCaptionMotion(target) }
         val highlights = remember { VoiceCaptionHighlights() }
+        val motionLease = remember(motion) { VoiceCaptionAnimationLease(motion::playing) }
         val drawnPosition = remember { mutableFloatStateOf(target) }
         val frameNanos = remember { mutableLongStateOf(0L) }
+        // Draw reply emphasis from the current playback observation in this composition.
+        // A short word must not wait for (or be cancelled by) the scrolling animation.
+        val reply = caption.speaker == "AI reply"
+        val replyHighlights by rememberUpdatedState(remember(active) { active?.let { listOf(VoiceCaptionHighlight(it, true, 1f)) }.orEmpty() })
+        val visibleHighlights = remember(reply, highlights) {
+            { if (reply) replyHighlights else highlights.visible(frameNanos.longValue) }
+        }
         var previousLines by remember { mutableStateOf(emptyList<VoiceCaptionLine>()) }
 
         fun move(pixels: Float): Float {
@@ -152,8 +162,15 @@ private fun VoiceCaptionText(caption: VoiceCaption, spokenRange: IntRange?, spea
         }
 
         val scrolling = rememberScrollableState(::move)
-        LaunchedEffect(lines, target, active, speaking, animate, reader.following, returningToLive, timing?.playing) {
+        LaunchedEffect(lines, target, active, speaking, animate, reader.following, returningToLive, timing) {
             var now = withFrameNanos { it }
+            val manualMotion = !reader.following || returningToLive
+            val playbackMoving = when {
+                manualMotion -> true
+                caption.speaker == "AI reply" && lastSpoken >= 0 && !speaking -> false
+                else -> timing?.playing != false
+            }
+            motionLease.observe(playbackMoving, timing?.observedAtNanos?.takeUnless { manualMotion }, now)
             if (previousLines !== lines) {
                 val current = motion.sample(now).position
                 val mapped = captionReflowPosition(previousLines, lines, current)
@@ -161,20 +178,12 @@ private fun VoiceCaptionText(caption: VoiceCaption, spokenRange: IntRange?, spea
                 reader = reader.reanchor(mapped)
                 previousLines = lines
             }
-            val playbackMoving = when {
-                !reader.following || returningToLive -> true
-                caption.speaker == "AI reply" && lastSpoken >= 0 && !speaking -> false
-                else -> timing?.playing != false
-            }
-            motion.playing(playbackMoving, now)
-            val wordMs = timing?.takeIf { it.sampleRate > 0 && it.wordEndFrame > it.wordStartFrame }
-                ?.let { ((it.wordEndFrame - it.wordStartFrame) * 1000 / it.sampleRate).coerceIn(240, 420).toInt() } ?: 320
+            val wordMs = timing?.let { captionWordMotionDurationMs(it.wordStartFrame, it.wordEndFrame, it.frameAt(now), it.sampleRate) } ?: 320
             motion.retarget(reader.position(liveLine, lastLine), now, animate && reader.following, wordMs)
-            val onset = timing?.let {
-                captionWordOnsetNanos(it.wordStartFrame, it.wordEndFrame, it.presentedFrame, it.bufferedEndFrame, it.sampleRate, it.observedAtNanos, now, it.playing)
-            } ?: now
-            highlights.update(active, onset, now, animate)
+            if (timing != null && reader.following && animate) motion.refreshClock(now, wordMs)
+            if (!reply) highlights.update(active, now, now, animate)
             do {
+                motionLease.frame(now)
                 frameNanos.longValue = now
                 drawnPosition.floatValue = motion.sample(now).position.coerceIn(0f, lastLine.toFloat())
                 if (!motion.moving(now) && !highlights.animating(now)) break
@@ -216,8 +225,7 @@ private fun VoiceCaptionText(caption: VoiceCaption, spokenRange: IntRange?, spea
                                 measurer = measurer,
                                 ink = ink,
                                 accent = accent,
-                                highlights = highlights,
-                                nowNanos = { frameNanos.longValue },
+                                visibleHighlights = visibleHighlights,
                                 modifier = Modifier.align(Alignment.Center).fillMaxWidth()
                                     .height(with(density) { (lineHeight * 2).toDp() })
                                     .graphicsLayer {
@@ -245,6 +253,10 @@ private fun VoiceCaptionText(caption: VoiceCaption, spokenRange: IntRange?, spea
                         contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp)
                     ) {
                         Text("Return to live", color = accent, style = MaterialTheme.typography.labelLarge)
+                    }
+                } else if (!recognition?.timings.isNullOrEmpty()) {
+                    TextButton(onClick = { timingSnapshot = recognition }, modifier = Modifier.testTag("voice_recognition_show_timing")) {
+                        Text("Timing", color = accent, style = MaterialTheme.typography.labelLarge)
                     }
                 }
             }

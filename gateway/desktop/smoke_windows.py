@@ -15,7 +15,7 @@ import requests
 ROOT=Path(__file__).resolve().parents[2]
 sys.path.insert(0,str(ROOT/'gateway'))
 from desktop.configuration import atomic_json, validate
-from desktop.manager import request
+from desktop.manager import ManagerRequestError, request
 from desktop.native_launch import NATIVE_VIEWS
 from v14 import VERSION
 
@@ -33,14 +33,49 @@ def wait_state(root, expected, version=VERSION, timeout=100):
     raise RuntimeError((root/'logs'/'gateway.log').read_text(encoding='utf-8',errors='replace')[-12000:])
 
 
+BUSY_STOP_ERROR = 'Active work must finish before restarting'
+
+
+def request_stop_when_idle(root):
+    # A matching refusal is safe to retry; an unknown outcome is not. Keep
+    # the original manager command budget and a short separate idle window.
+    deadline = time.monotonic() + 50
+    retry_until = None
+    while True:
+        budget = deadline - time.monotonic()
+        if budget <= 0:
+            raise TimeoutError('Stop request budget exhausted before dispatch')
+        try:
+            return request(root, 'stop', timeout=budget)
+        except ManagerRequestError as error:
+            if str(error) != BUSY_STOP_ERROR:
+                raise
+            now = time.monotonic()
+            if retry_until is None:
+                retry_until = min(deadline, now + 2)
+            remaining = retry_until - now
+            if remaining <= 0:
+                raise
+            time.sleep(min(.25, remaining))
+            if time.monotonic() >= retry_until:
+                raise
+
 
 def stop_checked(root, child, phase, output):
     """Require both a confirmed stop receipt and a clean launcher exit."""
-    acknowledgement = request(root, 'stop')
+    request_error = None
     try:
-        exit_code = child.wait(timeout=40)
-    except subprocess.TimeoutExpired:
-        exit_code = None
+        acknowledgement = request_stop_when_idle(root)
+    except Exception as error:
+        request_error = error
+        acknowledgement = {}
+    if request_error is not None:
+        exit_code = child.poll()
+    else:
+        try:
+            exit_code = child.wait(timeout=40)
+        except subprocess.TimeoutExpired:
+            exit_code = None
     acknowledged = bool(acknowledgement.get('id')) and acknowledgement.get('accepted') is True
     if exit_code == 0 and acknowledged:
         return
@@ -55,6 +90,8 @@ def stop_checked(root, child, phase, output):
         'phase': phase,
         'launcherExitCode': exit_code,
         'stopAcknowledged': acknowledged,
+        'stopRequestErrorType': type(request_error).__name__ if request_error else None,
+        'stopRequestRefusedBusy': isinstance(request_error, ManagerRequestError) and str(request_error) == BUSY_STOP_ERROR,
         'supervisorState': status.get('state'),
         'supervisorVersion': status.get('version'),
         'supervisorUpdateState': status.get('updateState'),
@@ -74,7 +111,7 @@ def stop_checked(root, child, phase, output):
     except OSError:
         summary['logEvidence'] = 'unavailable'
         atomic_json(output/'smoke-failure.json', summary)
-    raise AssertionError(f'{phase}: stop verification failed (acknowledged={acknowledged}, code={exit_code}, state={status.get("state")})')
+    raise AssertionError(f'{phase}: stop verification failed (acknowledged={acknowledged}, code={exit_code}, state={status.get("state")})') from request_error
 
 
 def seed_density_receipts(root):
@@ -191,6 +228,11 @@ def main():
                 assert capture.is_file() and capture.stat().st_size > 0, capture.name
             assert native['width'] >= 900 and native['height'] >= 600
             assert native['highContrastPaletteExercised'] and native['reducedMotionExercised'] and native['focusAndScrollPreserved']
+            assert native['nativeProductCampaignsExercised'] is True
+            for name in ('native-native-products.png', 'native-native-products-scoreboard.png'):
+                capture = root / name
+                assert capture.is_file() and capture.stat().st_size > 0, name
+            results.append('native product campaign setup, budget preview and unknown scoreboard render at 900x600 without generating answers')
             assert native['simulatedLayoutScale'] == 1.5
             assert native['visibleCompactRows'] >= 30 and native['catalogReceipts'] >= 105
             assert native['selectionAndPinsPreserved'] and native['simulatedScales'] == [1.0,1.25,1.5,2.0]

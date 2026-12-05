@@ -31,9 +31,11 @@ internal object GitHubStatusEvidence {
         val totalStatuses: Int? = null,
         val complete: Boolean = false,
         val outcomes: Map<String, Int> = emptyMap(),
-        val nextPage: Int? = null
+        val nextPage: Int? = null,
+        val minimumRemainingPageReads: Int? = null
     ) {
         fun row() = buildJsonObject {
+            minimumRemainingPageReads?.let { put("minimum_remaining_page_reads", it) }
             put("observed_checks", observedChecks)
             put("outcomes", JsonObject(outcomes.mapValues { JsonPrimitive(it.value) }))
             totalChecks?.let { put("reported_total_checks", it) }
@@ -97,16 +99,26 @@ internal object GitHubStatusEvidence {
             if (!operation(receipt, "github_context", "checks") || receipt["success"] != JsonPrimitive(true) || !fresh(receipt, now, epoch)) return@forEach
             val data = data(receipt) ?: return@forEach
             val args = receipt["arguments"] as? JsonObject
-            if (data.text("commit_sha") != head || args?.text("commit_sha").orEmpty().let { it.isNotBlank() && it != head }) return@forEach
-            if (data["observationTruncated"] == JsonPrimitive(true)) return@forEach
+            val envelope = receipt["result"] as? JsonObject
+            val truncated = data["observationTruncated"] == JsonPrimitive(true) || envelope?.get("observationTruncated") == JsonPrimitive(true)
+            // A generic truncation envelope can omit the result SHA. Only an explicit
+            // matching input SHA can invalidate the earlier page in that case.
+            val returnedHead = data.text("commit_sha")
+            val requestedHead = args?.text("commit_sha").orEmpty()
+            if (requestedHead.isNotBlank() &&
+                requestedHead != head ||
+                returnedHead != head &&
+                !(truncated && returnedHead.isEmpty() && requestedHead == head)
+            ) {
+                return@forEach
+            }
             val number = data.integer("page") ?: args?.integer("page") ?: 1
             if (number !in 1..1000 || args?.integer("page")?.let { it != number } == true) return@forEach
-            // Refreshing page one starts a new mutable inventory at the same SHA.
-            // Older trailing pages cannot silently complete that new traversal.
-            if (number == 1) {
-                pages.clear()
-                pageSizes.clear()
-            }
+            // Mutable check membership can shift even at an immutable commit. A
+            // refreshed page invalidates every later offset from the older traversal.
+            pages.keys.removeAll { it >= number }
+            pageSizes.keys.removeAll { it >= number }
+            if (truncated) return@forEach
             pages[number] = id to data
             pageSizes[number] = pageSize(receipt, 100)
         }
@@ -163,6 +175,21 @@ internal object GitHubStatusEvidence {
         } else {
             emptyMap()
         }
+        val nextPage = (lastPage + 1).takeIf { contiguous && intact && last["has_more"] == JsonPrimitive(true) && lastPage < 1000 }
+        val size = pageSizes[lastPage]
+        val minimumReads = if (nextPage != null &&
+            size != null &&
+            totalChecks != null &&
+            totalStatuses != null &&
+            totalChecks >= runs.size &&
+            totalStatuses >= statuses.size
+        ) {
+            val missing = maxOf(totalChecks - runs.size, totalStatuses - statuses.size)
+            // Both inventories travel in one request. A continuation still needs one read even if totals changed.
+            maxOf(1, ((missing.toLong() + size - 1) / size).toInt())
+        } else {
+            null
+        }
         return CheckInventory(
             ids,
             runs.size,
@@ -171,7 +198,8 @@ internal object GitHubStatusEvidence {
             totalStatuses,
             complete,
             outcomes,
-            (lastPage + 1).takeIf { contiguous && intact && last["has_more"] == JsonPrimitive(true) && lastPage < 1000 }
+            nextPage,
+            minimumReads
         )
     }
 
@@ -190,6 +218,15 @@ internal object GitHubStatusEvidence {
             pages[page] = id to receipt
         }
         return pages.toSortedMap().values.toMap()
+    }
+
+    fun hasReviewDecision(data: JsonObject?, head: String, base: String): Boolean {
+        val health = data?.get("merge_health") as? JsonObject ?: return false
+        return head.isNotBlank() &&
+            base.isNotBlank() &&
+            health.text("headSha") == head &&
+            health.text("baseSha") == base &&
+            health.text("review") in setOf("APPROVED", "NOT_REQUIRED", "REVIEW_REQUIRED", "CHANGES_REQUESTED")
     }
 
     fun coverage(receipts: Map<String, JsonObject>, now: Long, epoch: Long, task: String, checks: CheckInventory): List<Coverage> {
@@ -298,8 +335,7 @@ internal object GitHubStatusEvidence {
                 pullBase.isNotBlank() &&
                 reviews.values.any { receipt ->
                     val args = receipt["arguments"] as? JsonObject
-                    val health = data(receipt)?.get("merge_health") as? JsonObject
-                    health != null && args?.integer("pull_number") == number && health.text("headSha") == pullHead && health.text("baseSha") == pullBase && health.text("review") in setOf("APPROVED", "NOT_REQUIRED", "REVIEW_REQUIRED", "CHANGES_REQUESTED")
+                    args?.integer("pull_number") == number && hasReviewDecision(data(receipt), pullHead, pullBase)
                 }
         }
         rows += Coverage("Outstanding review decisions", inventoryComplete && reviewsKnown, pulls.keys + reviews.keys, if (inventoryComplete && reviewsKnown) "" else "Every observed open PR needs a current head/base-matching review decision and the open-PR inventory must be complete.")
@@ -332,6 +368,8 @@ internal object GitHubStatusEvidence {
             buildJsonObject {
                 put("id", GitHubRequestCompletion.id(criterion))
                 put("requirement", criterion)
+                put("required_observations", JsonArray(items.map(::JsonPrimitive)))
+                put("missing_observations", JsonArray(items.filter { byItem[it]?.available != true }.map(::JsonPrimitive)))
                 put("status", if (passed) "PASSED" else "BLOCKED")
                 put("acceptance_state", if (passed) "PASS" else "BLOCKED")
                 put("acceptance_evaluator_branch", if (criterion == requirements[3]) "STATUS_UNCERTAINTY_REPORT" else "STATUS_OBSERVATION")

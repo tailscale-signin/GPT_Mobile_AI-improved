@@ -1,11 +1,11 @@
 package dev.chungjungsoo.gptmobile.data.workspace
 
-import androidx.room.withTransaction
 import dev.chungjungsoo.gptmobile.data.context.ContextPlan
 import dev.chungjungsoo.gptmobile.data.context.ConversationTurn
 import dev.chungjungsoo.gptmobile.data.database.ChatDatabaseV2
 import dev.chungjungsoo.gptmobile.data.database.entity.MessageV2
 import dev.chungjungsoo.gptmobile.data.database.entity.PlatformV2
+import dev.chungjungsoo.gptmobile.data.diagnostics.withMeasuredCheckpointTransaction
 import dev.chungjungsoo.gptmobile.data.github.gitHubWorkTiming
 import dev.chungjungsoo.gptmobile.data.rag.FactRecall
 import dev.chungjungsoo.gptmobile.data.security.DiagnosticRedactor
@@ -59,8 +59,20 @@ class WorkspaceRepository @Inject constructor(val database: ChatDatabaseV2, priv
                 val snapshot = "github-evidence:$binding:verification_current_$suffix"
                 val verdict = protectedSynthesisCheckpoint(snapshot)?.takeIf { it["binding"] == kotlinx.serialization.json.JsonPrimitive(binding) }
                 val contract = protectedSynthesisCheckpoint(key)?.takeIf { it["binding"] == kotlinx.serialization.json.JsonPrimitive(binding) }
-                val measurement = dev.chungjungsoo.gptmobile.data.github.GitHubWorkMeasurement.from(verdict, dao.taskSnapshotRunState(chatId, snapshot, key))
-                measurement.copy(timing = gitHubWorkTiming(chatId, binding, contract, decisions, measurement, dao.get(snapshot)?.updatedAt, observedAtMillis))
+                val runState = dao.taskSnapshotRunState(chatId, snapshot, key)
+                val measurement = dev.chungjungsoo.gptmobile.data.github.GitHubWorkMeasurement.from(verdict, runState)
+                val snapshotRecord = dao.get(snapshot)
+                val incidentAvailable = if (runState in setOf("BLOCKED", "PARTIAL", "FAILED", "INTERRUPTED", "EVIDENCE_MISSING")) {
+                    val run = snapshotRecord?.runId ?: dao.get(key)?.runId
+                    val incident = run?.let { protectedSynthesisCheckpoint("github-evidence:$binding:" + dev.chungjungsoo.gptmobile.data.github.GitHubRunIncident.key(it)) }
+                    run != null &&
+                        incident?.get("schema") == kotlinx.serialization.json.JsonPrimitive("github.run-incident.v1") &&
+                        incident["run_id"] == kotlinx.serialization.json.JsonPrimitive(run) &&
+                        (incident["stop_reason"] != null || incident["error_code"] != null)
+                } else {
+                    null
+                }
+                measurement.copy(timing = gitHubWorkTiming(chatId, binding, contract, decisions, measurement, snapshotRecord?.updatedAt, observedAtMillis), terminalIncidentAvailable = incidentAvailable)
             } else {
                 dev.chungjungsoo.gptmobile.data.github.GitHubWorkMeasurement.from(null)
             }
@@ -155,6 +167,34 @@ class WorkspaceRepository @Inject constructor(val database: ChatDatabaseV2, priv
         dao.save(WorkspaceRecord(id, "synthesis_checkpoint", "Combined writing progress", serialized, chatId, runId))
     }
 
+    /** A signed-in task and a single explicit grant share one execution owner across workers. */
+    internal suspend fun claimGitHubWindow(binding: String, grant: Int, request: Int, chatId: Int, runId: String): Boolean =
+        database.withMeasuredCheckpointTransaction {
+            require(binding.matches(Regex("[a-f0-9]{64}")) && grant > 0 && request >= grant)
+            val runs = database.agentPersistenceDao()
+            val run = runs.rawRecoveryRun(runId) ?: return@withMeasuredCheckpointTransaction false
+            val message = runs.rawRecoveryMessage(run.assistantMessageId) ?: return@withMeasuredCheckpointTransaction false
+            if (run.status in dev.chungjungsoo.gptmobile.data.database.entity.AgentRunStatus.terminal || run.chatId != chatId || message.chatId != chatId || message.currentRunId != runId || message.ownershipFence != run.ownershipFence) return@withMeasuredCheckpointTransaction false
+            val id = "github-window:$binding:$grant"
+            val previous = dao.get(id)
+            if (previous != null) {
+                if (previous.chatId != chatId || previous.kind != "github_window_owner") return@withMeasuredCheckpointTransaction false
+                if (previous.runId == runId) return@withMeasuredCheckpointTransaction true
+                val prior = previous.runId?.let { runs.rawRecoveryRun(it) } ?: return@withMeasuredCheckpointTransaction false
+                val priorRequest = previous.payload.toIntOrNull() ?: return@withMeasuredCheckpointTransaction false
+                if (prior.status == dev.chungjungsoo.gptmobile.data.database.entity.AgentRunStatus.WAITING_FOR_APPROVAL ||
+                    prior.status !in dev.chungjungsoo.gptmobile.data.database.entity.AgentRunStatus.terminal ||
+                    request < priorRequest ||
+                    request == priorRequest &&
+                    prior.status != dev.chungjungsoo.gptmobile.data.database.entity.AgentRunStatus.INTERRUPTED
+                ) {
+                    return@withMeasuredCheckpointTransaction false
+                }
+            }
+            dao.save(WorkspaceRecord(id, "github_window_owner", "GitHub time allowance", request.toString(), chatId, runId))
+            true
+        }
+
     /** Each encrypted chunk fits the vault limit. Publish metadata only after all chunks exist. */
     suspend fun saveProtectedSynthesisCheckpoint(id: String, chatId: Int, runId: String, payload: kotlinx.serialization.json.JsonObject, appendOnly: Boolean = false, engineeringMemory: Boolean = false, expectedDigest: String? = null, expectedRunFence: Long? = null): Boolean =
         saveProtectedCheckpointResult(id, chatId, runId, payload, appendOnly, engineeringMemory, expectedDigest, expectedRunFence).requireSaved()
@@ -224,17 +264,17 @@ class WorkspaceRepository @Inject constructor(val database: ChatDatabaseV2, priv
                 put("digest", kotlinx.serialization.json.JsonPrimitive(payloadDigest))
             }
             var previous: kotlinx.serialization.json.JsonObject? = null
-            val outcome = database.withTransaction {
-                if (database.chatRoomDao().getChatRoomsByIds(listOf(chatId)).singleOrNull()?.isTemporary != false) return@withTransaction ProtectedCheckpointWriteResult.Rejected
+            val outcome = database.withMeasuredCheckpointTransaction {
+                if (database.chatRoomDao().getChatRoomsByIds(listOf(chatId)).singleOrNull()?.isTemporary != false) return@withMeasuredCheckpointTransaction ProtectedCheckpointWriteResult.Rejected
                 val existing = dao.get(id)
                 previous = existing?.payload?.let { runCatching { Json.parseToJsonElement(it) as? kotlinx.serialization.json.JsonObject }.getOrNull() }
                 // Even an identical payload must not cross conversations or bypass a stale fence.
-                if (existing != null && existing.chatId != chatId) return@withTransaction ProtectedCheckpointWriteResult.Rejected
-                if (existing != null && existing.kind !in setOf("github_evidence", "github_engineering_memory", "synthesis_checkpoint")) return@withTransaction ProtectedCheckpointWriteResult.Rejected
-                if (expectedDigest != null && (existing?.runId != runId || existing.chatId != chatId || previous?.get("digest") != kotlinx.serialization.json.JsonPrimitive(expectedDigest))) return@withTransaction ProtectedCheckpointWriteResult.Rejected
+                if (existing != null && existing.chatId != chatId) return@withMeasuredCheckpointTransaction ProtectedCheckpointWriteResult.Rejected
+                if (existing != null && existing.kind !in setOf("github_evidence", "github_engineering_memory", "synthesis_checkpoint")) return@withMeasuredCheckpointTransaction ProtectedCheckpointWriteResult.Rejected
+                if (expectedDigest != null && (existing?.runId != runId || existing.chatId != chatId || previous?.get("digest") != kotlinx.serialization.json.JsonPrimitive(expectedDigest))) return@withMeasuredCheckpointTransaction ProtectedCheckpointWriteResult.Rejected
                 if (expectedFence != null || expectedStatus != null) {
-                    val run = database.agentPersistenceDao().rawRecoveryRun(runId) ?: return@withTransaction ProtectedCheckpointWriteResult.Rejected
-                    val owner = database.agentPersistenceDao().rawRecoveryMessage(run.assistantMessageId) ?: return@withTransaction ProtectedCheckpointWriteResult.Rejected
+                    val run = database.agentPersistenceDao().rawRecoveryRun(runId) ?: return@withMeasuredCheckpointTransaction ProtectedCheckpointWriteResult.Rejected
+                    val owner = database.agentPersistenceDao().rawRecoveryMessage(run.assistantMessageId) ?: return@withMeasuredCheckpointTransaction ProtectedCheckpointWriteResult.Rejected
                     if (run.chatId != chatId ||
                         owner.chatId != chatId ||
                         owner.currentRunId != runId ||
@@ -244,16 +284,16 @@ class WorkspaceRepository @Inject constructor(val database: ChatDatabaseV2, priv
                         expectedStatus != null &&
                         run.status != expectedStatus
                     ) {
-                        return@withTransaction ProtectedCheckpointWriteResult.Rejected
+                        return@withMeasuredCheckpointTransaction ProtectedCheckpointWriteResult.Rejected
                     }
                 }
                 if (existing != null && (appendOnly || existing.kind == "github_evidence")) {
                     val retained = protectedSynthesisCheckpoint(id)
                     val retainedDigest = retained?.let { digest(it.toString()) }
                     // Compare the actual retained bytes, not just metadata that could outlive its chunks.
-                    if (retained == payload && existing.kind == recordKind) return@withTransaction ProtectedCheckpointWriteResult.AlreadySaved
-                    if (engineeringMemory) return@withTransaction ProtectedCheckpointWriteResult.Rejected
-                    return@withTransaction ProtectedCheckpointWriteResult.Conflict(
+                    if (retained == payload && existing.kind == recordKind) return@withMeasuredCheckpointTransaction ProtectedCheckpointWriteResult.AlreadySaved
+                    if (engineeringMemory) return@withMeasuredCheckpointTransaction ProtectedCheckpointWriteResult.Rejected
+                    return@withMeasuredCheckpointTransaction ProtectedCheckpointWriteResult.Conflict(
                         WorkspaceEvidenceConflict(
                             id,
                             payloadDigest,
@@ -350,6 +390,42 @@ class WorkspaceRepository @Inject constructor(val database: ChatDatabaseV2, priv
         }
     }
 
+    /** Reconstruct an exported continuation only from the exact still-authorized protected row. */
+    internal suspend fun diagnosticContinuation(
+        chatId: Int,
+        recordId: String,
+        reference: kotlinx.serialization.json.JsonObject,
+        credentials: List<String>,
+        offset: Int = 0,
+        beforeRead: suspend () -> Unit = {}
+    ): kotlinx.serialization.json.JsonObject? {
+        beforeRead()
+        if (reference["parent_record_id_sha256"] != kotlinx.serialization.json.JsonPrimitive(digest(recordId))) return null
+        val record = dao.get(recordId) ?: return null
+        if (record.chatId != chatId || chatId <= 0 || record.kind !in setOf("github_evidence", "synthesis_checkpoint")) return null
+        val metadata = runCatching { Json.parseToJsonElement(record.payload) as? kotlinx.serialization.json.JsonObject }.getOrNull() ?: return null
+        val expected = (metadata["digest"] as? kotlinx.serialization.json.JsonPrimitive)?.content ?: return null
+        if (reference["parent_source_sha256"] != kotlinx.serialization.json.JsonPrimitive(expected)) return null
+        suspend fun current() = dao.get(recordId) == record && database.chatRoomDao().getChatRoomsByIds(listOf(chatId)).singleOrNull()?.isTemporary == false
+        if (!current()) return null
+        val source = protectedSynthesisCheckpoint(recordId) ?: return null
+        beforeRead()
+        if (!current()) return null
+        val previousValue = (reference["expected_value_sha256"] as? kotlinx.serialization.json.JsonPrimitive)?.content
+        val resolved = WorkspaceDiagnosticReferences.resolvePage(source, expected, reference, offset, previousValue) { dev.chungjungsoo.gptmobile.data.diagnostics.redactChatDebugData(it, credentials) } ?: return null
+        beforeRead()
+        return resolved.takeIf { current() }
+    }
+
+    /** Diagnostic review entry point: select the exact exported row inside the chosen chat. */
+    internal suspend fun diagnosticContinuation(chatId: Int, reference: kotlinx.serialization.json.JsonObject, credentials: List<String>, offset: Int = 0): kotlinx.serialization.json.JsonObject? {
+        val rowId = (reference["parent_row_id"] as? kotlinx.serialization.json.JsonPrimitive)?.content?.toLongOrNull()?.takeIf { it > 0 } ?: return null
+        val recordId = database.openHelper.readableDatabase.query(
+            androidx.sqlite.db.SimpleSQLiteQuery("SELECT id FROM workspace_records WHERE rowid = ? AND chatId = ?", arrayOf<Any>(rowId, chatId))
+        ).use { if (it.moveToFirst()) it.getString(0) else null } ?: return null
+        return diagnosticContinuation(chatId, recordId, reference, credentials, offset)
+    }
+
     /** Diagnostic-only bounded hydration; the caller has already measured this row in SQLite. */
     internal suspend fun diagnosticPayload(
         chatId: Int,
@@ -360,7 +436,9 @@ class WorkspaceRepository @Inject constructor(val database: ChatDatabaseV2, priv
         beforeRead: suspend () -> Unit,
         omitted: (String) -> Unit,
         projector: dev.chungjungsoo.gptmobile.data.diagnostics.DiagnosticValueProjector? = null,
-        timings: dev.chungjungsoo.gptmobile.data.diagnostics.DiagnosticCaptureTimings? = null
+        timings: dev.chungjungsoo.gptmobile.data.diagnostics.DiagnosticCaptureTimings? = null,
+        reuse: WorkspaceDiagnosticReuse? = null,
+        allowOversizeProjection: Boolean = true
     ): WorkspaceDiagnosticPayload {
         if (kind !in setOf("context", "github_evidence", "synthesis_checkpoint", "github_engineering_memory")) {
             return WorkspaceDiagnosticPayload(false)
@@ -391,7 +469,13 @@ class WorkspaceRepository @Inject constructor(val database: ChatDatabaseV2, priv
             read = vault::read,
             omitted = omitted,
             projector = projector,
-            timings = timings
+            timings = timings,
+            compactOnOversize = allowOversizeProjection &&
+                recordId.startsWith("github-evidence:") &&
+                listOf(":verification_current_", ":checklist_current_", ":answer_current_").any(recordId::contains),
+            reuse = reuse,
+            sourceIdentity = "$recordId:$kind:${digest(storedPayload)}",
+            revision = vault::recordRevision
         )
     }
 

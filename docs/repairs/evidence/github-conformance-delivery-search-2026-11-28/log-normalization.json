@@ -1,0 +1,23 @@
+{
+  "transformation": "Remove only extra terminal LF bytes so checked-in logs have one final newline; all diagnostic and test-result lines are unchanged. Original executor copies retain the raw bytes.",
+  "files": [
+    {
+      "path": "source-delivery/negative-control-junit.log",
+      "original_sha256": "39b129a3254b11f2e6444e167f06ef0dad36279e6ff9f8edef29a3568c99a2d7",
+      "retained_sha256": "6c019e5effa45349b521f61a3dfa7203cb35d8c1a88b98d3502b8705cd4b2a33",
+      "removed_terminal_lf_bytes": 1
+    },
+    {
+      "path": "source-delivery/junit.log",
+      "original_sha256": "e853ac10c1031f77ab51ad4fee08ce7f43135121644ab0194c7d604ee3b0c0cf",
+      "retained_sha256": "5e2a2f764fab83cf4ac6eed6e3195c558824253f9ace997aa9df690b827fe24d",
+      "removed_terminal_lf_bytes": 1
+    },
+    {
+      "path": "pagination/helpers-junit.log",
+      "original_sha256": "e09a968e2596ca18ca6d4f37376a4e6c97253b289f297b3a77343d82abb1cd09",
+      "retained_sha256": "34336c8c923903d5ff5fde4e32f166d2fa1ec1bf13a384da50347958a947e427",
+      "removed_terminal_lf_bytes": 1
+    }
+  ]
+}

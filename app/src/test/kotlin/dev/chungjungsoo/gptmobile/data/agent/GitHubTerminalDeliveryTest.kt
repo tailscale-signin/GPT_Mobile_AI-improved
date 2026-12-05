@@ -18,6 +18,25 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class GitHubTerminalDeliveryTest {
+    @Test fun localMemoryWaitReachesTheCoordinatorWithoutTerminalTextOrRetainedModelDispatch() = runTest {
+        val failure = dev.chungjungsoo.gptmobile.data.diagnostics.JavaHeapWorkDeferred(operation = "tool_replay", requiredHeadroomBytes = 32, estimatedAllocationBytes = 16, observedHeadroomBytes = 8)
+        val delivered = mutableListOf<AgentRunEvent>()
+        var retainedCalls = 0
+        val caught = runCatching {
+            flow<AgentRunEvent> {
+                emit(AgentRunEvent.ToolResultsRestored(103))
+                throw failure
+            }
+                .withGitHubTerminalDelivery(true) {
+                    retainedCalls++
+                    flowOf(it)
+                }.collect { delivered += it }
+        }.exceptionOrNull()
+        assertSame(failure, caught)
+        assertEquals(0, retainedCalls)
+        assertEquals(listOf(AgentRunEvent.ToolResultsRestored(103)), delivered)
+    }
+
     private fun provider(event: ProviderEvent) = AgentRunEvent.Provider(event)
 
     @Test fun terminalRestoreUsesTheAuthorizedUsefulReportBeforeItsGenericFallback() = runTest {
@@ -409,6 +428,27 @@ class GitHubTerminalDeliveryTest {
             assertFalse("dispatched" in details)
             assertFalse("http_status" in details)
         }
+    }
+
+    @Test fun upstreamExceptionKeepsObservedToolActivityWithoutInventingDispatch() = runTest {
+        val call = ProviderEvent.ToolCall("private-call", "github_read__account", buildJsonObject { put("path", "private/path.kt") })
+        val events = flow<AgentRunEvent> {
+            emit(AgentRunEvent.ToolResultsRestored(3))
+            emit(AgentRunEvent.ToolStarted(call))
+            throw IllegalStateException("private exception detail")
+        }.withGitHubTerminalDelivery(true).toList()
+        val failed = events.filterIsInstance<AgentRunEvent.Provider>().map { it.event }.filterIsInstance<ProviderEvent.Failed>().single()
+        val details = requireNotNull(failed.failureDetails)
+        assertEquals(kotlinx.serialization.json.JsonPrimitive("UPSTREAM_EXCEPTION"), details["github_run_stop_observation"])
+        assertEquals(kotlinx.serialization.json.JsonPrimitive("TOOL_STARTED"), details["github_run_last_observed_stage"])
+        assertEquals(kotlinx.serialization.json.JsonPrimitive(1), details["github_run_tool_started_events"])
+        assertEquals(kotlinx.serialization.json.JsonPrimitive(0), details["github_run_tool_finished_events"])
+        assertEquals(kotlinx.serialization.json.JsonPrimitive(3), details["github_run_restored_result_count"])
+        assertFalse("dispatched" in details)
+        assertFalse("retryable" in details)
+        assertFalse(details.toString().contains("private-call"))
+        assertFalse(details.toString().contains("private/path.kt"))
+        assertFalse(details.toString().contains("private exception detail"))
     }
 
     @Test fun emptyCompletionAndUnexpectedExceptionsCannotLeaveAnEmptyAnswer() = runTest {

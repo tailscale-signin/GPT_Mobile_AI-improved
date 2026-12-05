@@ -28,6 +28,14 @@ paths = ['''^gateway/v14/task_context\.py$''']
 regexTarget = "line"
 regexes = ['''^\s*'token_estimate_method': 'UTF8_BYTES_DIVIDED_BY_FOUR',\s*$''']
 
+# The offline retrieval fixture copies the exact public approximation label.
+# Pin its complete line and path; controls verify the source formula and generator.
+[[rules.allowlists]]
+condition = "AND"
+paths = ['''^docs/repairs/adaptive-evidence-execution-fixture\.json$''']
+regexTarget = "line"
+regexes = ['''^\s*"token_estimate_method": "UTF8_BYTES_DIVIDED_BY_FOUR",\s*$''']
+
 # Exact public model-file pin, checked by this harness and exported in its receipt.
 # Other hashes, fields and paths remain subject to the complete rule set.
 [[rules.allowlists]]
@@ -52,6 +60,22 @@ condition = "AND"
 paths = ['''^docs/repairs/evidence/speech-benchmark-1795470489503/combined-host-source-tests\.json$''']
 regexTarget = "line"
 regexes = ['''^\s*"mockk-agent-api-jvm-1\.14\.11\.jar": "9459d7eb7694b6e0039e19f7d1a89dfc7ae1fa782ff8d38f2952bda1ffa39242",\s*$''']
+
+# Exact public Kotlin build-tools API artifact pin in the two historical host receipts.
+# The regression verifies the approved Gradle digest and every path/field/value boundary.
+[[rules.allowlists]]
+condition = "AND"
+paths = ['''^docs/repairs/evidence/diagnostic-intelligence-2026-12-05/(host-root|memory-host/receipt)\.json$''']
+regexTarget = "line"
+regexes = ['''^\s*"kotlin-build-tools-api-2\.4\.20\.jar": "47a622dce7231b1916334b69a00bc1094adf6577e6492f9f06b3d9c2450fe459",\s*$''']
+
+# The same approved Kotlin artifact pin in six exact concurrent-worker receipts.
+# These paths and the full field/value declaration each have scanner controls.
+[[rules.allowlists]]
+condition = "AND"
+paths = ['''^docs/repairs/evidence/intelligence-completion-3414-2026-12-05/(toolchain|source-recovery/(fixed|negative-extraction|negative-focused|negative-reserve-binding|negative-reserve-head)/receipt)\.json$''']
+regexTarget = "line"
+regexes = ['''^\s*"kotlin-build-tools-api-2\.4\.20\.jar": "47a622dce7231b1916334b69a00bc1094adf6577e6492f9f06b3d9c2450fe459",\s*$''']
 
 # Exact public Compose UI test AAR checksum in the lifecycle API review.
 # Scanner controls bind it to the approved dependency pin. Only this complete
@@ -119,3 +143,127 @@ condition = "AND"
 paths = ['''^scripts/tests/fixtures/github-routing-pr-2568\.json$''']
 regexTarget = "line"
 regexes = ['''^\s*"key": "(6a6bd68782278399629870a5ae6b2cf801330b549f28ea897502996308a9a18c|c9038b866084f5176635e2d8868d5025fc07659b06edc1dd76b81af4d3dd7e16)",\s*$''']
+
+# Exact public Hugging Face tokenizer revision, verified by publisher identity and pinned model bytes.
+# Other values, fields, paths, surrounding content and adjacent credentials still scan.
+[[rules.allowlists]]
+condition = "AND"
+paths = ['''^app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/PocketCompiledSpeechCatalog\.kt$''']
+regexTarget = "line"
+regexes = ['''^\s*const val TOKENIZER_REVISION = "d29db7978e464fb90cb3359ee0c69a273b9142cc"\s*$''']
+
+# Exact historical tokenizer source digest, reproduced from the reviewed public source bytes.
+# Other values, fields, paths, surrounding content and adjacent credentials still scan.
+[[rules.allowlists]]
+condition = "AND"
+paths = ['''^docs/audits/pocket-caption-alignment\.json$''']
+regexTarget = "line"
+regexes = ['''^\s*"app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/PocketCompiledTokenizer\.kt": "557e169710ab0410c39eb69824a1b7da7d6524187acd9b31b0e5d20f0395f9d4",\s*$''']
+
+# Exact historical tokenizer test digest, reproduced from the reviewed public test bytes.
+# Other values, fields, paths, surrounding content and adjacent credentials still scan.
+[[rules.allowlists]]
+condition = "AND"
+paths = ['''^docs/audits/pocket-caption-alignment\.json$''']
+regexTarget = "line"
+regexes = ['''^\s*"app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/voice/PocketCompiledTokenizerTest\.kt": "cddc4bdbb0bf73528450094fd9947316b5d5f05d20dda9e0a3c5869a288ae695",\s*$''']
+
+# Exact historical LiteRT classes.jar digest, verified against the pinned Google publisher AAR.
+# Other values, fields, paths, surrounding content and adjacent credentials still scan.
+[[rules.allowlists]]
+condition = "AND"
+paths = ['''^docs/audits/pocket-caption-alignment\.json$''']
+regexTarget = "line"
+regexes = ['''^\s*"/workspace/scratch/d6788699ebc6/pocket-research/litert-api-2\.4\.1\.jar": "c3853a07330b1be8fb62ed880573e08567b827b764d714360d2e1c1c62249088",\s*$''']
+
+# Exact historical residency-source extract digest, reproduced from the production declaration.
+# Other values, fields, paths, surrounding content and adjacent credentials still scan.
+[[rules.allowlists]]
+condition = "AND"
+paths = ['''^docs/repairs/pocket-diagnostics-ci-review-2026-11-28\.json$''']
+regexTarget = "line"
+regexes = ['''^\s*"modelKey": "dc6e8f08a052df4f0cd2593187f5843a8d6b140e8cc2ddf23e00e6ab665c0375",\s*$''']
+
+# Exact historical Android smoke script digest, reproduced from the reviewed script bytes.
+# Other values, fields, paths, surrounding content and adjacent credentials still scan.
+[[rules.allowlists]]
+condition = "AND"
+paths = ['''^docs/repairs/pocket-caption-validation-2026-11-28\.json$''']
+regexTarget = "line"
+regexes = ['''^\s*"scripts/run_mediapipe_android_smoke\.sh": "83359303d3a9118d2c7490c750081748fd6136742cb3f3cb120fc93d88e8d8c5",\s*$''']
+
+# Exact public Zipformer English token-file digest, reproduced from the pinned
+# publisher bytes and bound to the historical catalog by the scanner controls.
+# Other values, fields, paths, surrounding content and adjacent credentials scan.
+[[rules.allowlists]]
+condition = "AND"
+paths = ['''^docs/audits/voice-recognition-models\.json$''']
+regexTarget = "line"
+regexes = ['''^\s*"tokens_sha256": "49e3c2646595fd907228b3c6787069658f67b17377c60aeb8619c4551b2316fb",\s*$''']
+
+# Exact public Zipformer French token-file digest; the same independent byte and
+# source proof applies. Only this complete field/value line at this path is exempt.
+[[rules.allowlists]]
+condition = "AND"
+paths = ['''^docs/audits/voice-recognition-models\.json$''']
+regexTarget = "line"
+regexes = ['''^\s*"tokens_sha256": "37fb3f2a7bcb85e5fff3f1f66be04e6fbb05077a22f56d177fe85704e945fb31",\s*$''']
+
+# Exact public multilingual alignment vocabulary digest, independently checked
+# against the pinned publisher bytes and retained immutable source declarations.
+[[rules.allowlists]]
+condition = "AND"
+paths = ['''^app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/PocketForcedAlignmentModelStore\.kt$''']
+regexTarget = "line"
+regexes = ['''^\s*const val TOKENS_SHA256 = "7d99997ef207ff14c2cfe825f2aa037528ea250113cc3c6392bfe49326884ba6"\s*$''']
+
+# The same verified public vocabulary bytes in one historical execution receipt.
+# Changed values, fields, paths and adjacent credential-like content still scan.
+[[rules.allowlists]]
+condition = "AND"
+paths = ['''^docs/audits/pocket-multilingual-caption-integration\.json$''']
+regexTarget = "line"
+regexes = ['''^\s*"validation/multilingual-alignment-research/omnilingual-v2-int8/tokens\.txt": "7d99997ef207ff14c2cfe825f2aa037528ea250113cc3c6392bfe49326884ba6"\s*$''']
+
+# Exact local implementation commit identifier in the capture-ownership receipt.
+# Its recorder method is bound to published source; this is not an API credential.
+[[rules.allowlists]]
+condition = "AND"
+paths = ['''^docs/repairs/evidence/gateway-job-observer-2026-11-28/capture-epoch-receipt\.json$''']
+regexTarget = "line"
+regexes = ['''^\s*"recorder_api_dependency": "41e29f3bca3745211ceab81fd0d9422f042cced0",\s*$''']
+
+# Six SHA-256 digests of public (phoneme ID, stress) int64 pairs, independently
+# reconstructed by the scanner controls from the pinned production frontend.
+# The whole line, exact field/value, and single audit path must all match.
+[[rules.allowlists]]
+condition = "AND"
+paths = ['''^docs/audits/portuguese-app-adapter-validation-2026-11-28\.json$''']
+regexTarget = "line"
+regexes = [
+    '''^\s*"tokenSha256": "32b0f92441f06446cfce0429ec38f3ca9df2fa58090ab9f0601f8f5199e6d61b",\s*$''',
+    '''^\s*"tokenSha256": "ce9a810d3604c685faa013637cebbd0d07aec59934ebba2e011a8a03f21f67ef",\s*$''',
+    '''^\s*"tokenSha256": "13b3243b86e6b257ef728d01bed2217cf09f5d57eab16b4cc5d3cbcaa73e2a95",\s*$''',
+    '''^\s*"tokenSha256": "a58a0ac821e516130d86d7d5b5c38bb24510a81b7f980ed5ece6fc48f18b5f5a",\s*$''',
+    '''^\s*"tokenSha256": "f02b74b9b210af3054e1247809ac71f075b524ebb5394149b30b08b0a0103e50",\s*$''',
+    '''^\s*"tokenSha256": "13e52c389fb76192ad171878019d399f1d5db97419c9eaedda19a1bfd722658e",\s*$''',
+]
+
+# Exact public Kyutai Portuguese tokenizer revision and verified publisher digest.
+# Same-line or adjacent credential-shaped content remains subject to every rule.
+[[rules.allowlists]]
+condition = "AND"
+paths = ['''^scripts/pocket_portuguese_voice\.py$''']
+regexTarget = "line"
+regexes = [
+    '''^\s*TOKENIZER_REVISION = "4e1e0a3e611c51c0b4ed8174fc10f32a54644303"\s*$''',
+    '''^\s*TOKENIZER_SHA256 = "b33e269f7f042a763080d71ba087d74d2f6759674b238a723c028e436b1a25ab"\s*$''',
+]
+
+# Actual immutable baseline commit for the English-factory regression receipt.
+# Controls verify the Git commit object and reject any other field/path/value.
+[[rules.allowlists]]
+condition = "AND"
+paths = ['''^docs/repairs/evidence/pocket-flow-and-voice-settings-2026-11-28/controls/english-factory-intake/manifest\.json$''']
+regexTarget = "line"
+regexes = ['''^\s*"baseline_wrapper_and_mediapipe_factory_ref": "e6fabfb087b47e7bf0e0d426e3959d535e33d205",\s*$''']

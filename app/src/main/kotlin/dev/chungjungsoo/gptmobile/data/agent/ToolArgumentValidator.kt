@@ -5,6 +5,7 @@ import dev.chungjungsoo.gptmobile.data.agent.tool.GitHubOperationTool
 import dev.chungjungsoo.gptmobile.data.diagnostics.IssueReportContext
 import dev.chungjungsoo.gptmobile.data.diagnostics.IssueReportIncidentCapsule
 import dev.chungjungsoo.gptmobile.data.github.githubOperationFamily
+import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
@@ -12,21 +13,32 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.buildJsonObject
-import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.longOrNull
 import kotlinx.serialization.json.put
 
 /** Host validation shared by native callbacks and ordinary tools. Never guesses identifiers. */
 internal object ToolArgumentValidator {
+    /** Legacy receipts continue through the existing schema and no-effect checks. */
+    fun compatibleSource(receipt: JsonObject): Boolean =
+        receipt["argument_validator_source"]?.let { it == JsonPrimitive(dev.chungjungsoo.gptmobile.data.audit.AppAuditSourceInventory.VALIDATOR_SOURCE_DIGEST) } ?: true
+
+    fun admission(arguments: JsonObject, presented: AgentToolDefinition, executor: AgentToolDefinition): Pair<AgentToolDefinition, List<String>> {
+        val presentedErrors = errors(arguments, presented.inputSchema)
+        if (presentedErrors.isNotEmpty() || presented.inputSchema == executor.inputSchema) return presented to presentedErrors
+        val underlying = presented.copy(inputSchema = executor.inputSchema, schemaProjection = null)
+        return underlying to errors(arguments, underlying.inputSchema)
+    }
+
     fun errors(arguments: JsonObject, schema: JsonObject): List<String> = validate(arguments, schema, "$", 0).take(12)
 
     /** Give the model the failed constraint, never a second copy of the whole tool catalog. */
     fun repairMessage(toolName: String, errors: List<String>, schema: JsonObject, arguments: JsonObject? = null): String {
         val guidance = when (toolName.githubOperationFamily()) {
             ProgressiveToolCatalog.NAME ->
-                "Search for tools using query. To inspect an action, supply names with exactly one tool name and a string action. " +
-                    "For the first inventory page use {}. For later pages copy the returned continuation_call. "
+                "Search with {\"query\":\"GitHub pull requests\",\"catalog_only\":true} or use {} for the first inventory page. " +
+                    "Only inspect an action with names:[one exact returned tool name] and a string action. A names string or action by itself is invalid. " +
+                    "For later pages copy continuation_call exactly, including its inventory version. "
             "github_write" ->
                 "Each files item must contain its own non-empty repository-relative path. " +
                     "For a replacement supply path and complete content; for a deletion supply path, delete=true and the observed expected_blob_sha. " +
@@ -38,8 +50,10 @@ internal object ToolArgumentValidator {
                 ""
             }
             "github_read" ->
-                "Use one to eight ranges with a repository-relative path and start_line>=1. " +
-                    "Choose either max_lines (1..2000) or end_line, never both; omit both for a bounded default read. end_line=-1 means bounded EOF. "
+                "Supply a retained evidence_id or one to eight ranges with an observed repository-relative path and start_line>=1. " +
+                    "If the path is unknown, search the selected repository and copy the returned source_read_call. " +
+                    "Choose either max_lines (1..2000) or end_line, never both; omit both for a bounded default read. end_line=-1 means bounded EOF. " +
+                    "Use commit_sha for an immutable revision; resolve a symbolic ref through github_context before reading. Do not discard the requested ref. "
             "github_ci" ->
                 "Use only the declared fields for the selected action. Runs filters use status; returned runs include conclusion. " +
                     "For failed runs set status=failure. For logs, use the job_id from action=jobs for the matching run and attempt. Find the run_id with action=runs on the requested head. " +
@@ -55,6 +69,12 @@ internal object ToolArgumentValidator {
                     "github_search does not accept it. max_new_blobs must be 1..100 (omit for the default); it is not a remote page size. " +
                     "pattern_match is not a supported field. Select a declared mode explicitly; unsupported search semantics are never silently discarded. " +
                     "For another page, use the last result's exact continuation_call. "
+            "repository_graph" -> if (arguments?.get("action") == JsonPrimitive("diff")) {
+                "Diff requires options.base_sha with the exact observed 40-character lowercase commit SHA. " +
+                    "Resolve the intended comparison base first; both revisions must be indexed on the selected Gateway. Do not guess a base or replace the selected head. "
+            } else {
+                ""
+            }
             else -> ""
         }
         val declared = (schema["properties"] as? JsonObject).orEmpty().keys.sorted().joinToString(", ").take(1000)
@@ -114,6 +134,7 @@ internal object ToolArgumentValidator {
         val jobRead = if (selector?.field == "job_id") ciJobDiscovery(arguments) else null
         val selectJobRead = jobRead != null && errors(jobRead, schema).isNotEmpty()
         val correction = when {
+            selectors.isNotEmpty() -> null
             selectJobRead -> buildJsonObject {
                 put("names", JsonArray(listOf(JsonPrimitive(toolName))))
                 put("action", requireNotNull(jobRead).getValue("action"))
@@ -135,7 +156,7 @@ internal object ToolArgumentValidator {
                         when {
                             selectors.isNotEmpty() -> "$message Use each correction_calls entry once with a fresh call ID to inspect its local action schema."
                             watchRecovery != null -> "$message Use recovery_call to discover the watch target in the selected repository."
-                            correction != null -> "$message Use correction_call for the bounded read."
+                            correction != null -> "$message Copy correction_call.tool and correction_call.arguments exactly with a fresh call ID; do not invent fields."
                             else -> message
                         }
                     )
@@ -196,7 +217,10 @@ internal object ToolArgumentValidator {
                     } else {
                         emptySet()
                     }
-                    val effectiveReadRules = if (nestedUnknown.isEmpty()) readRules else readRules + GitHubOperationArguments.ReadRule.RANGE_FIELDS
+                    val missingSourceSelector = operation == "github_read" && listOf("ranges", "evidence_id", "view_cursor").none(arguments::containsKey)
+                    val effectiveReadRules = readRules +
+                        (if (nestedUnknown.isEmpty()) emptySet() else setOf(GitHubOperationArguments.ReadRule.RANGE_FIELDS)) +
+                        (if (missingSourceSelector) setOf(GitHubOperationArguments.ReadRule.SOURCE_REQUIRED) else emptySet())
                     if (operation == "github_read") {
                         (arguments["ranges"] as? JsonArray)?.let { ranges ->
                             put("read_range_count", ranges.size)
@@ -210,6 +234,32 @@ internal object ToolArgumentValidator {
                     }
                     val declaredFields = (schema["properties"] as? JsonObject).orEmpty().keys
                     put("argument_validation_call_id", callId)
+                    put("argument_validation_tool", toolName)
+                    put("argument_validator_source", dev.chungjungsoo.gptmobile.data.audit.AppAuditSourceInventory.VALIDATOR_SOURCE_DIGEST)
+                    put("argument_validation_schema_fingerprint", ToolContractFingerprint.schema(schema))
+                    put(
+                        "argument_validation_types",
+                        buildJsonObject {
+                            for (field in arguments.keys.asSequence().filter(declaredFields::contains).sorted().take(16)) {
+                                val value = arguments[field] ?: continue
+                                put(
+                                    field,
+                                    when (value) {
+                                        JsonNull -> "null"
+                                        is JsonArray -> "array"
+                                        is JsonObject -> "object"
+                                        is JsonPrimitive -> if (value.isString) {
+                                            "string"
+                                        } else if (value.booleanOrNull != null) {
+                                            "boolean"
+                                        } else {
+                                            "number"
+                                        }
+                                    }
+                                )
+                            }
+                        }
+                    )
                     if (schema["additionalProperties"] == JsonPrimitive(false)) {
                         val hashes = arguments.keys.asSequence().filterNot(declaredFields::contains).sorted().take(8)
                             .mapNotNull { IssueReportContext.identifierHash("undeclared-tool-field", it) }.map(::JsonPrimitive).toList()
@@ -321,7 +371,37 @@ internal object ToolArgumentValidator {
         return JsonObject(corrected).takeIf { it != arguments && errors(it, schema).isEmpty() }
     }
 
+    /** Decode only one bounded, flat, distinct list. A JSON-shaped scalar is never a tool name. */
+    internal fun encodedDiscoveryNames(value: JsonElement?): JsonArray? {
+        val literal = (value as? JsonPrimitive)?.takeIf { it.isString }?.content ?: return null
+        if (literal.length !in 2..2048 || !literal.trimStart().startsWith("[")) return null
+        val decoded = runCatching { Json.parseToJsonElement(literal) }.getOrNull() as? JsonArray ?: return null
+        if (decoded.size !in 1..12 || decoded.distinct().size != decoded.size) return null
+        return decoded.takeIf { names ->
+            names.all { name -> name is JsonPrimitive && name.isString && name.content.isNotBlank() && name.content.length <= 160 }
+        }
+    }
+
     private fun discoveryCorrection(toolName: String, arguments: JsonObject, schema: JsonObject): JsonObject? {
+        if (toolName == ProgressiveToolCatalog.NAME &&
+            arguments.keys.all { it in setOf("query", "names", "action", "catalog_only") } &&
+            arguments["catalog_only"] in setOf(null, JsonPrimitive(true))
+        ) {
+            val action = (arguments["action"] as? JsonPrimitive)?.takeIf { it.isString && it.content.isNotBlank() && it.content.length <= 160 }
+            val names = arguments["names"] as? JsonArray
+            if (action != null &&
+                names != null &&
+                names.size in 2..12 &&
+                names.distinct().size == names.size &&
+                names.all { it is JsonPrimitive && it.isString && it.content.isNotBlank() && it.content.length <= 160 }
+            ) {
+                // Mixed tool families need their own declared actions. Offer an
+                // explicit contract lookup that preserves every requested name;
+                // never silently select one name or execute the requested action.
+                val discovery = JsonObject(arguments - "action" + ("catalog_only" to JsonPrimitive(true)))
+                return discovery.takeIf { errors(it, schema).isEmpty() }
+            }
+        }
         if (toolName == ProgressiveToolCatalog.NAME &&
             arguments.keys.all { it in setOf("query", "names", "action", "catalog_only") } &&
             arguments["catalog_only"] in setOf(null, JsonPrimitive(true)) &&
@@ -341,14 +421,21 @@ internal object ToolArgumentValidator {
             arguments.keys.all { it in setOf("query", "names", "catalog_only") } &&
             arguments["catalog_only"] in setOf(null, JsonPrimitive(true))
         ) {
-            val name = (arguments["names"] as? JsonPrimitive)?.takeIf { it.isString && it.content.isNotBlank() && it.content.length <= 160 }
+            val name = (arguments["names"] as? JsonPrimitive)?.takeIf { it.isString && it.content.isNotBlank() && it.content.length <= 2048 }
             val query = (arguments["query"] as? JsonPrimitive)?.takeIf { it.isString && it.content.isNotBlank() }
-            if (name != null && query != null) {
+            if (name != null && (query != null || arguments["query"] in setOf(null, JsonNull))) {
                 // This is a new local discovery proposal, not automatic scalar-name authorization.
-                // Preserve the literal selector as one name; never split it or infer a replacement.
+                // Apply the array envelope limit independently of the individual-name limit.
+                // Preserve a plain literal as one name; never split it or infer a replacement.
+                val discoveryNames = if (name.content.trimStart().startsWith("[")) {
+                    encodedDiscoveryNames(name) ?: return null
+                } else {
+                    if (name.content.length > 160) return null
+                    JsonArray(listOf(name))
+                }
                 val discovery = buildJsonObject {
-                    put("names", JsonArray(listOf(name)))
-                    put("query", query)
+                    put("names", discoveryNames)
+                    query?.let { put("query", it) }
                     put("catalog_only", true)
                 }
                 return discovery.takeIf { errors(it, schema).isEmpty() }
@@ -360,7 +447,30 @@ internal object ToolArgumentValidator {
         }
         if (toolName == "read_url") return readUrlCorrection(arguments, schema)
         val operation = toolName.githubOperationFamily()
-        if (operation == "github_pr" && arguments["action"] == JsonPrimitive("list")) {
+        if (operation == "github_issue" &&
+            arguments["action"] == JsonPrimitive("get") &&
+            arguments.keys.all { it in setOf("action", "owner", "repo", "issue_number") } &&
+            ("owner" in arguments) == ("repo" in arguments) &&
+            listOf("owner", "repo").all { key ->
+                key !in arguments || (arguments[key] as? JsonPrimitive)?.takeIf { it.isString }?.content?.isNotBlank() == true
+            } &&
+            (arguments["issue_number"] as? JsonPrimitive)?.takeUnless { it.isString }?.intOrNull?.let { it > 0 } == true
+        ) {
+            // An explicit issue lookup has a single read-only context equivalent.
+            // Offer a new schema-validated proposal; never dispatch the rejected call.
+            val corrected = JsonObject(arguments + ("action" to JsonPrimitive("context")))
+            return corrected.takeIf {
+                errors(it, schema).isEmpty() && GitHubOperationArguments.errors(operation, it).isEmpty()
+            }
+        }
+        pinnedRunsReadWithoutCursor(toolName, arguments)?.let { fresh ->
+            return fresh.takeIf { errors(it, schema).isEmpty() && GitHubOperationArguments.errors(operation, it).isEmpty() }
+        }
+        if (operation == "github_pr" &&
+            arguments["action"] == JsonPrimitive("list") ||
+            operation == "github_ci" &&
+            arguments["action"] == JsonPrimitive("runs")
+        ) {
             val properties = schema["properties"] as? JsonObject
             val pageSchema = properties?.get("per_page") as? JsonObject
             if (pageSchema?.get("type") != JsonPrimitive("integer") || "view_cursor" in arguments) return null
@@ -373,6 +483,9 @@ internal object ToolArgumentValidator {
         }
         jobsReadWithoutCursor(toolName, arguments)?.let { fresh ->
             return fresh.takeIf { errors(it, schema).isEmpty() }
+        }
+        if (operation == "github_search") {
+            searchModeActionCorrection(arguments, schema)?.let { return it }
         }
         if (operation == "github_search" &&
             arguments.keys.none { it in setOf("view_cursor", "search_id") } &&
@@ -429,6 +542,64 @@ internal object ToolArgumentValidator {
         return proposal.takeIf { errors(it, schema).isEmpty() }
     }
 
+    /**
+     * A declared search mode accidentally placed in action is an exact local
+     * alias, not permission to change the query or the repository selection.
+     * Only normalize a fresh source search using the admitted action schema.
+     */
+    internal fun searchModeActionCorrection(arguments: JsonObject, schema: JsonObject): JsonObject? {
+        val action = (arguments["action"] as? JsonPrimitive)?.takeIf { it.isString } ?: return null
+        val query = (arguments["query"] as? JsonPrimitive)?.takeIf { it.isString }?.content ?: return null
+        if (query.isBlank() ||
+            query.length > 200 ||
+            dev.chungjungsoo.gptmobile.data.github.GitHubInspection.issueSearchQualifier.containsMatchIn(query) ||
+            arguments.keys.any { it in setOf("view_cursor", "search_id") } ||
+            arguments["index_cursor"] !in setOf(null, JsonPrimitive(0)) ||
+            arguments["page"] !in setOf(null, JsonPrimitive(1)) ||
+            arguments["mode"] !in setOf(null, action)
+        ) {
+            return null
+        }
+        val properties = schema["properties"] as? JsonObject ?: return null
+        val modes = (properties["mode"] as? JsonObject)?.get("enum") as? JsonArray ?: return null
+        val actions = (properties["action"] as? JsonObject)?.get("enum") as? JsonArray ?: return null
+        if (action !in modes || action in actions) return null
+        val canonical = listOf("search", "search_repository", "search_code").map(::JsonPrimitive).firstOrNull { it in actions }
+            ?: return null
+        // Compose only the first-page corrections already supported for source searches.
+        // An unknown semantic field or advanced cursor still invalidates the entire proposal.
+        val corrected = (arguments + mapOf("action" to canonical, "mode" to action)).toMutableMap()
+        for (field in listOf("per_page", "response_detail")) {
+            if (field !in properties) corrected.remove(field)
+        }
+        val blobRules = properties["max_new_blobs"] as? JsonObject
+        val requested = integer(corrected["max_new_blobs"])
+        val minimum = integer(blobRules?.get("minimum"))
+        val maximum = integer(blobRules?.get("maximum"))
+        if (requested != null && minimum != null && maximum != null && minimum <= maximum) {
+            corrected["max_new_blobs"] = JsonPrimitive(requested.coerceIn(minimum, maximum))
+        }
+        return JsonObject(corrected).takeIf {
+            errors(it, schema).isEmpty() &&
+                GitHubOperationArguments.errors("github_search", it).isEmpty()
+        }
+    }
+
+    /** A new read proposal preserves explicit immutable filters; it is not permission to consume a saved cursor. */
+    internal fun pinnedRunsReadWithoutCursor(toolName: String, arguments: JsonObject): JsonObject? {
+        if (toolName.githubOperationFamily() != "github_ci" ||
+            arguments["action"] != JsonPrimitive("runs") ||
+            arguments.keys.any { it !in setOf("action", "owner", "repo", "head_sha", "status", "per_page", "page", "view_cursor") } ||
+            ("owner" in arguments) != ("repo" in arguments)
+        ) {
+            return null
+        }
+        val cursor = (arguments["view_cursor"] as? JsonPrimitive)?.takeIf { it.isString && it.content.isNotBlank() } ?: return null
+        if (cursor.content.length > 512 || dev.chungjungsoo.gptmobile.data.github.GitHubInventoryQuery.commitSha(arguments["head_sha"]) == null) return null
+        if (listOf("owner", "repo").any { key -> key in arguments && (arguments[key] as? JsonPrimitive)?.takeIf { it.isString && it.content.isNotBlank() } == null }) return null
+        return JsonObject(arguments - "view_cursor")
+    }
+
     /** A fresh jobs proposal keeps the supplied run ID. A cursor alone needs separate proof of issuance. */
     internal fun jobsReadWithoutCursor(toolName: String, arguments: JsonObject): JsonObject? {
         if (arguments["action"] != JsonPrimitive("jobs") || toolName.githubOperationFamily() != "github_ci") return null
@@ -440,8 +611,16 @@ internal object ToolArgumentValidator {
     }
 
     internal fun sourceReadArgumentCorrection(arguments: JsonObject): JsonObject? {
-        val argumentFields = setOf("owner", "repo", "commit_sha", "action", "response_detail", "path", "start_line", "end_line", "max_lines")
-        if (arguments["action"] !in setOf(null, JsonPrimitive("ranges")) || arguments.keys.any { it !in argumentFields }) return null
+        val argumentFields = setOf("owner", "repo", "commit_sha", "ref", "action", "response_detail", "path", "start_line", "end_line", "max_lines")
+        val readActions = setOf(null, JsonPrimitive("ranges"), JsonPrimitive("read"), JsonPrimitive("file"), JsonPrimitive("read_file"))
+        if (arguments["action"] !in readActions || arguments.keys.any { it !in argumentFields }) return null
+        // A full ref SHA is an immutable alias, not permission to change the selected repository revision.
+        // Symbolic or conflicting refs require explicit context resolution before any correction.
+        val ref = arguments["ref"]?.let {
+            dev.chungjungsoo.gptmobile.data.github.GitHubInventoryQuery.commitSha(it) ?: return null
+        }
+        val suppliedCommit = arguments["commit_sha"]
+        if (ref != null && suppliedCommit != null && dev.chungjungsoo.gptmobile.data.github.GitHubInventoryQuery.commitSha(suppliedCommit) != ref) return null
         val rawPath = arguments["path"] as? JsonPrimitive
         val path = rawPath?.takeIf { it.isString }?.content
         if (path.isNullOrBlank() || path.startsWith("/") || path.contains('\\') || path.split('/').any { it == "." || it == ".." }) {
@@ -450,7 +629,8 @@ internal object ToolArgumentValidator {
         val window = setOf("path", "start_line", "end_line", "max_lines")
         val range = JsonObject(arguments.filterKeys { it in window })
         return JsonObject(
-            arguments.filterKeys { it !in window } +
+            arguments.filterKeys { it !in window && it != "ref" } +
+                (ref?.let { mapOf("commit_sha" to it) } ?: emptyMap()) +
                 ("action" to JsonPrimitive("ranges")) +
                 ("ranges" to JsonArray(listOf(range)))
         )
@@ -534,7 +714,9 @@ internal object ToolArgumentValidator {
     private data class SelectorProblem(val field: String, val missing: Boolean, val reason: String?, val source: String, val discoveryAction: String = "list")
 
     internal fun ciJobDiscovery(arguments: JsonObject): JsonObject? {
-        if (arguments["action"] !in setOf(JsonPrimitive("logs"), JsonPrimitive("job"))) return null
+        val action = arguments["action"]
+        if (action !in setOf(JsonPrimitive("logs"), JsonPrimitive("job"), JsonPrimitive("jobs"))) return null
+        if (action == JsonPrimitive("jobs") && "job_id" !in arguments) return null
         val suppliedJob = arguments["job_id"] as? JsonPrimitive
         if (suppliedJob != null && !suppliedJob.isString && (suppliedJob.longOrNull ?: 0L) > 0) return null
         val repositoryFields = setOf("owner", "repo")
@@ -546,22 +728,41 @@ internal object ToolArgumentValidator {
         }
         val run = arguments["run_id"]
         if (run != null && (run !is JsonPrimitive || run.isString || (run.longOrNull ?: 0L) <= 0L)) return null
+        val fullSchema = GitHubOperationTool.definition("github_ci", "github_ci").inputSchema
+        if (action == JsonPrimitive("jobs")) {
+            // A known run can supply its actual jobs. Preserve its attempt, head,
+            // repository and paging constraints in this explicit new proposal.
+            val discovery = JsonObject(arguments - "job_id")
+            return discovery.takeIf { run != null && errors(it, fullSchema).isEmpty() && GitHubOperationArguments.errors("github_ci", it).isEmpty() }
+        }
         val filters = if (run == null) setOf("head_sha", "branch", "workflow_id") else setOf("run_id", "run_attempt")
-        val preserved = filters + repositoryFields
-        val supported = preserved + setOf("action", "job_id", "start_line", "end_line", "start_offset")
+        val preserved = filters + repositoryFields + "verify_live"
+        val supported = preserved + setOf("action", "job_id", "start_line", "end_line", "start_offset", "expected_head_sha")
         if (!supported.containsAll(arguments.keys)) return null
+        val expectedHead = arguments["expected_head_sha"]
+        if (expectedHead != null &&
+            (expectedHead !is JsonPrimitive || !expectedHead.isString || !expectedHead.content.matches(Regex("[a-fA-F0-9]{40}")) || expectedHead.content.all { it == '0' })
+        ) {
+            return null
+        }
+        // An exact log/job head is a run-list filter until a run is known.
+        // Keep it as an assertion on the subsequent jobs read; never broaden
+        // the lookup to another revision or discard an explicit live-read flag.
+        if (run == null && expectedHead != null && "head_sha" in arguments && arguments["head_sha"] != expectedHead) return null
         val discovery = buildJsonObject {
             put("action", if (run == null) "runs" else "jobs")
             arguments.filterKeys { it in preserved }.forEach { (field, value) -> put(field, value) }
+            expectedHead?.let { put(if (run == null) "head_sha" else "expected_head_sha", it) }
         }
-        val fullSchema = dev.chungjungsoo.gptmobile.data.agent.tool.GitHubOperationTool.definition("github_ci", "github_ci").inputSchema
         return discovery.takeIf { errors(it, fullSchema).isEmpty() && GitHubOperationArguments.errors("github_ci", it).isEmpty() }
     }
 
     /** Missing and malformed read selectors need a typed discovery path, not prose parsing. */
     private fun selectorProblem(operation: String, arguments: JsonObject, schema: JsonObject): SelectorProblem? {
         if ("view_cursor" in arguments) return null
-        if (operation == "github_ci" && arguments["action"] in setOf(JsonPrimitive("logs"), JsonPrimitive("job"))) {
+        if (operation == "github_ci" &&
+            (arguments["action"] in setOf(JsonPrimitive("logs"), JsonPrimitive("job")) || arguments["action"] == JsonPrimitive("jobs") && "job_id" in arguments)
+        ) {
             val field = (schema["properties"] as? JsonObject)?.get("job_id") as? JsonObject
             if (field?.get("type") != JsonPrimitive("integer")) return null
             val job = arguments["job_id"]
@@ -579,119 +780,6 @@ internal object ToolArgumentValidator {
         return SelectorProblem(field, value == null, if (issue) "ISSUE_SELECTOR_REQUIRED" else "PR_SELECTOR_REQUIRED", if (issue) "OBSERVED_GITHUB_ISSUE" else "OBSERVED_GITHUB_PR")
     }
 
-    private fun discriminatorScore(value: JsonElement, option: JsonObject): Int {
-        if (value !is JsonObject) return 0
-        val properties = option["properties"] as? JsonObject ?: return 0
-        var score = 0
-        for ((key, raw) in properties) {
-            val constraint = raw as? JsonObject ?: continue
-            val actual = value[key] ?: continue
-            val expected = constraint["const"]
-            val choices = constraint["enum"] as? JsonArray
-            if (expected != null && actual != expected || choices != null && actual !in choices) return -1
-            if (expected != null || choices != null) score++
-        }
-        // With no action, prefer the advertised default branch over cursor-only discovery.
-        if ("action" !in value &&
-            "action" in properties &&
-            (option["required"] as? JsonArray)?.contains(JsonPrimitive("action")) != true
-        ) {
-            score++
-        }
-        return score
-    }
-
-    private fun validate(value: JsonElement, schema: JsonObject, path: String, depth: Int, classes: MutableSet<String>? = null): List<String> {
-        if (depth > 24) {
-            classes?.add("COMPOSITE_CONSTRAINT")
-            return listOf("$path: schema nesting exceeds validation limit")
-        }
-        val errors = mutableListOf<String>()
-        fun invalid(message: String, kind: String) {
-            errors += message
-            classes?.add(kind)
-        }
-        fun matches(type: String): Boolean = when (type) {
-            "object" -> value is JsonObject
-            "array" -> value is JsonArray
-            "string" -> value is JsonPrimitive && value.isString
-            "integer" -> value is JsonPrimitive && !value.isString && value.content.toBigDecimalOrNull()?.let { it.stripTrailingZeros().scale() <= 0 } == true
-            "number" -> value is JsonPrimitive && !value.isString && value.content.toBigDecimalOrNull() != null
-            "boolean" -> value is JsonPrimitive && !value.isString && value.booleanOrNull != null
-            "null" -> value == JsonNull
-            else -> false
-        }
-        val types = when (val type = schema["type"]) {
-            is JsonPrimitive -> listOf(type.content)
-            is JsonArray -> type.filterIsInstance<JsonPrimitive>().map { it.content }
-            else -> emptyList()
-        }
-        if (types.isNotEmpty() && types.none(::matches)) {
-            classes?.add("WRONG_TYPE")
-            return listOf("$path: expected ${types.joinToString(" or ")}")
-        }
-        (schema["enum"] as? JsonArray)?.let { allowed ->
-            if (value !in allowed) {
-                invalid("$path: unsupported value; allowed: ${allowed.take(20).joinToString().take(500)}", "INVALID_ENUM")
-            }
-        }
-        schema["const"]?.let { if (value != it) invalid("$path: must equal the declared constant", "INVALID_ENUM") }
-        for (kind in listOf("allOf", "anyOf", "oneOf")) {
-            (schema[kind] as? JsonArray)?.filterIsInstance<JsonObject>()?.let { options ->
-                val optionClasses = options.map { linkedSetOf<String>() }
-                val failures = options.mapIndexed { index, option -> validate(value, option, path, depth + 1, optionClasses[index]) }
-                val matching = failures.count { it.isEmpty() }
-                when {
-                    kind == "allOf" -> failures.forEachIndexed { index, failure ->
-                        failure.take(4).forEach { errors += "$path: allOf[$index]: $it" }
-                        if (failure.isNotEmpty()) classes?.addAll(optionClasses[index])
-                    }
-                    matching == 0 -> {
-                        classes?.add("COMPOSITE_CONSTRAINT")
-                        val scores = options.map { discriminatorScore(value, it) }
-                        val bestScore = scores.maxOrNull() ?: 0
-                        val nearest = options.indices.filter { scores[it] == bestScore }
-                            .sortedBy { failures[it].size }.take(2)
-                        if (nearest.isEmpty()) errors += "$path: $kind has no declared alternatives"
-                        nearest.forEach { index ->
-                            failures[index].take(4).forEach { errors += "$path: $kind[$index]: $it" }
-                            classes?.addAll(optionClasses[index])
-                        }
-                    }
-                    kind == "oneOf" && matching != 1 -> invalid("$path: oneOf matches $matching branches; supply exactly one allowed argument form", "COMPOSITE_CONSTRAINT")
-                }
-            }
-        }
-        if (value is JsonObject) {
-            val properties = schema["properties"] as? JsonObject ?: JsonObject(emptyMap())
-            (schema["required"] as? JsonArray)?.filterIsInstance<JsonPrimitive>()?.forEach { if (it.content !in value) invalid("$path.${it.content}: required field missing", "MISSING_REQUIRED") }
-            value.forEach { (key, child) ->
-                val childSchema = properties[key] as? JsonObject ?: schema["additionalProperties"] as? JsonObject
-                if (childSchema != null) {
-                    errors += validate(child, childSchema, "$path.$key", depth + 1, classes)
-                } else if (schema["additionalProperties"] == JsonPrimitive(false) && key !in properties) {
-                    invalid("$path.$key: undeclared field", "UNKNOWN_FIELD")
-                }
-            }
-        }
-        if (value is JsonArray) {
-            (schema["minItems"] as? JsonPrimitive)?.intOrNull?.let { if (value.size < it) invalid("$path: too few items", "OUT_OF_RANGE") }
-            (schema["maxItems"] as? JsonPrimitive)?.intOrNull?.let { if (value.size > it) invalid("$path: too many items", "OUT_OF_RANGE") }
-            (schema["items"] as? JsonObject)?.let { item -> value.forEachIndexed { index, child -> errors += validate(child, item, "$path[$index]", depth + 1, classes) } }
-        }
-        if (value is JsonPrimitive && value.isString) {
-            (schema["minLength"] as? JsonPrimitive)?.intOrNull?.let { if (value.content.length < it) invalid("$path: too short", if (value.content.isEmpty()) "EMPTY_STRING" else "OUT_OF_RANGE") }
-            (schema["maxLength"] as? JsonPrimitive)?.intOrNull?.let { if (value.content.length > it) invalid("$path: too long", "OUT_OF_RANGE") }
-            (schema["pattern"] as? JsonPrimitive)?.contentOrNull?.let { pattern ->
-                if (runCatching { Regex(pattern).containsMatchIn(value.content) }.getOrDefault(false).not()) invalid("$path: pattern mismatch", "PATTERN_MISMATCH")
-            }
-        }
-        if (value is JsonPrimitive && !value.isString) {
-            value.content.toBigDecimalOrNull()?.let { number ->
-                (schema["minimum"] as? JsonPrimitive)?.content?.toBigDecimalOrNull()?.let { if (number < it) invalid("$path: below minimum", "OUT_OF_RANGE") }
-                (schema["maximum"] as? JsonPrimitive)?.content?.toBigDecimalOrNull()?.let { if (number > it) invalid("$path: above maximum", "OUT_OF_RANGE") }
-            }
-        }
-        return errors
-    }
+    private fun validate(value: JsonElement, schema: JsonObject, path: String, depth: Int, classes: MutableSet<String>? = null): List<String> =
+        ToolContractValidation.errors(value, schema, path, depth, classes)
 }

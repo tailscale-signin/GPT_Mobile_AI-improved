@@ -94,7 +94,7 @@ def _isolate_context(backend, local, saved):
     data.update(files={}, workspace_receipts=[], workspace_workers={}, active_instructions=[],
                 plan={'paths': list(paths), 'plan': saved['objective']})
     for key in ('changes', 'local_validation', 'repair_feedback', 'progress_notes', 'workflow',
-                'workflow_batch', 'ci', 'review', 'workspace_task_plan', 'workspace_summaries',
+                'workflow_batch', 'ci', 'review', 'workspace_task_plan', 'workspace_summaries', 'workspace_hypotheses',
                 'workspace_context_pack', 'workspace_next_edits', 'completion_verification',
                 'historical_memory', 'graph_context', 'conversation_context'):
         data.pop(key, None)
@@ -195,6 +195,9 @@ def advance(backend, job, action):
                 key = receipt['check_id']
                 parent.setdefault('workspace_checks', {})[key] = data['workspace_checks'][key]
                 parent['workspace_check_executions'] = data.get('workspace_check_executions', 0)
+                recorder = getattr(backend, 'record_evidence', None)
+                if callable(recorder):
+                    recorder(job, {'workspace_receipt': receipt})
                 # Make the exact observation available to the parent's task
                 # evidence graph without copying this worker's source exposure.
                 known = {item.get('receipt_sha256') for item in parent.get('workspace_receipts', [])}

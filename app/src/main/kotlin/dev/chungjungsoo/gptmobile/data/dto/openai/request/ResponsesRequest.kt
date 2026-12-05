@@ -64,7 +64,11 @@ data class ResponsesRequest(
 
     @SerialName("parallel_tool_calls")
     @EncodeDefault(EncodeDefault.Mode.NEVER)
-    val parallelToolCalls: Boolean? = null
+    val parallelToolCalls: Boolean? = null,
+
+    @SerialName("text")
+    @EncodeDefault(EncodeDefault.Mode.NEVER)
+    val text: JsonObject? = null
 )
 
 @OptIn(ExperimentalSerializationApi::class)

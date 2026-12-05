@@ -48,13 +48,14 @@ internal fun AgentProviderSession.withProgressWatchdog(
 
         override fun streamRound(tools: List<AgentToolDefinition>, exchanges: List<AgentToolExchange>): Flow<ProviderEvent> = channelFlow {
             val started = nowMillis()
+            val admissionWait = dev.chungjungsoo.gptmobile.data.localruntime.InferenceAdmissionWaitClock(nowMillis)
             val observation = AtomicReference(ProgressObservation(started, false))
             val timedOut = AtomicBoolean(false)
             val finished = CompletableDeferred<Unit>()
             // Transport cleanup is isolated: a broken socket's non-cooperative close
             // must not withhold the terminal event. The producer keeps its own runtime
             // lease until it actually stops; the watchdog never releases a native lease.
-            val transportScope = CoroutineScope(currentCoroutineContext().minusKey(Job) + SupervisorJob())
+            val transportScope = CoroutineScope(currentCoroutineContext().minusKey(Job) + SupervisorJob() + admissionWait)
             val seenTransitions = hashSetOf<String>()
             val nativeProgress = dev.chungjungsoo.gptmobile.data.localruntime.NativeProgressTracker()
             val firstStageTimes = mutableMapOf(ObservedProgressStage.WAITING_FOR_MODEL to started)
@@ -102,7 +103,7 @@ internal fun AgentProviderSession.withProgressWatchdog(
                         while (true) {
                             val prior = observation.get()
                             if (prior.terminal) return@collect
-                            val now = nowMillis()
+                            val now = nowMillis() - admissionWait.elapsedMillis()
                             val stage = when (event) {
                                 is ProviderEvent.TextDelta -> if (event.text.isNotEmpty()) ObservedProgressStage.ANSWER else prior.stage
                                 is ProviderEvent.ThinkingDelta -> if (event.text.isNotEmpty()) ObservedProgressStage.REASONING else prior.stage
@@ -161,19 +162,23 @@ internal fun AgentProviderSession.withProgressWatchdog(
                     delay(minOf(1000L, firstProgressMillis, idleMillis, settings.firstProgressMillis ?: Long.MAX_VALUE, settings.meaningfulIdleMillis ?: Long.MAX_VALUE, settings.queueMillis ?: Long.MAX_VALUE, settings.loadMillis ?: Long.MAX_VALUE, settings.roundDeadlineMillis ?: Long.MAX_VALUE))
                     val prior = observation.get()
                     if (prior.terminal || !upstream.isActive) break
-                    val now = nowMillis()
-                    val totalExpired = now - started >= minOf(roundMillis, settings.roundDeadlineMillis ?: Long.MAX_VALUE)
+                    val wallNow = nowMillis()
+                    val now = wallNow - admissionWait.elapsedMillis()
+                    // Resource admission is not model silence. The caller's accepted
+                    // wall-clock deadline still applies even while waiting to dispatch.
+                    val totalExpired = wallNow - started >= minOf(roundMillis, settings.roundDeadlineMillis ?: Long.MAX_VALUE)
                     val firstLimit = history.firstProgressMillis(observationKey(), firstProgressMillis, settings)
                     val phaseLimit = when (prior.stage) {
                         ObservedProgressStage.QUEUED -> settings.queueMillis ?: firstLimit
                         ObservedProgressStage.LOADING -> settings.loadMillis ?: firstLimit
                         else -> firstLimit
                     }
-                    val idleExpired = if (prior.meaningful) {
-                        now - prior.atMillis >= (settings.meaningfulIdleMillis ?: idleMillis)
-                    } else {
-                        now - prior.stageStarted >= phaseLimit
-                    }
+                    val idleExpired = !admissionWait.isWaiting() &&
+                        if (prior.meaningful) {
+                            now - prior.atMillis >= (settings.meaningfulIdleMillis ?: idleMillis)
+                        } else {
+                            now - prior.stageStarted >= phaseLimit
+                        }
                     if ((totalExpired || idleExpired) && observation.compareAndSet(prior, prior.copy(terminal = true))) {
                         timedOut.set(true)
                         val reason = when {
@@ -183,11 +188,11 @@ internal fun AgentProviderSession.withProgressWatchdog(
                             prior.stage == ObservedProgressStage.LOADING -> "LOAD_DEADLINE_EXCEEDED"
                             else -> "MODEL_PROGRESS_TIMEOUT"
                         }
-                        dispatch?.progress(prior.stage, now - started, dev.chungjungsoo.gptmobile.data.diagnostics.ProgressDeadlineCode.valueOf(reason))
+                        dispatch?.progress(prior.stage, wallNow - started, dev.chungjungsoo.gptmobile.data.diagnostics.ProgressDeadlineCode.valueOf(reason))
                         send(
                             ProviderEvent.Failed(
                                 "$reason: The model stopped making progress. Partial output and completed tool results are preserved; retry the unfinished stage.",
-                                progressDeadline = ProgressDeadlineOutcome(reason, prior.stage, now - started, now - prior.atMillis, prior.visible, prior.completedTools)
+                                progressDeadline = ProgressDeadlineOutcome(reason, prior.stage, wallNow - started, now - prior.atMillis, prior.visible, prior.completedTools)
                             )
                         )
                         channel.close()

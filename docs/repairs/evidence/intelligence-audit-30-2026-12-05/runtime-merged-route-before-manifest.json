@@ -1,0 +1,36 @@
+{
+  "exitCode": 1,
+  "head": "13d06e5874545bd1411a425537dd646226ef9c66",
+  "sourceHashes": {
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/AndroidVoiceAudio.kt": "b18b48abbb2a8c74fe157e5f7e0d74cabf852196e4233781ec81cfe73b629138",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoiceCommunicationRoute.kt": "215914811b1a5d9e8b20cee914ce483d653216881b82ab85b10de6eb03cc80ca",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoiceMicrophoneLease.kt": "3cdab80c8b85f7171d68b24b35150edace4b1b6bcdbdccc6a7cb6b27658b1a3a",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/AndroidRecognitionService.kt": "8c017af1b467dbf63295b630465eb777cd8a4b1fa575ce7f068e464c9bcf3038",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/RecognitionStartGate.kt": "74457bb5fc0f87a377d8d314bf193f295ce11307e192b3b32f9d711a76546996",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/AndroidRecognitionFailure.kt": "52924de75dd3b350c3e00528fa32e3fcacf164e70bdcc9a86bcf2497bd758192",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoiceSpeechVolume.kt": "e23439b00bb0f8c00750cb649a1bc5a6bc7ac1d03d90f37d2b50654fbca776bb",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/SpeechEngineState.kt": "c4e5e07a2f361754ee9cd9131ccf54f3d0f1386a81a685700f0be9ab24dbfcb4",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoicePlaybackFailure.kt": "bcbd80161e71eed583f4a692c5baaadc00cf69ddc2e8495bf6e7992463868269",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoiceCaptureFailure.kt": "f21ec198ed98ff3e72b85eb162f905a8f19c2c1d91e598c3b0a59c1992ee75e4",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/privacy/ConversationPrivacyContext.kt": "e0eeb6263103844f100d119c683b22ef16c30856ca675985bea7dbe98a66436b"
+  },
+  "testSource": {
+    "path": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/voice/AndroidRecognitionRecoveryTest.kt",
+    "sha256": "03243bbfe55426ae5814868e4a9c870fe3bbe02be6106471bef8867155d9e762",
+    "method": "routeAdmissionRollsBackRejectedChangesAndReleasesOnlyOwnedRoutes"
+  },
+  "extractionHashes": {
+    "VoiceAudioInterface.kt": "cb6ce0affa338a81da4f845c94c8fb11d8d26e7de4085bccc771e5872b36c673",
+    "AndroidRecognitionRecoveryRouteOnlyTest.kt": "7ef626c6e08d1a2dd30152cdf602efed11260df5bc45fe421fa292cf39045d9f"
+  },
+  "portHashes": {
+    "ExcludedVoicePorts.kt": "100f3c149775480abe1f4058f5688ea7d765bf4a6ef8fd0fa436c123a1830e6f",
+    "LogPort.kt": "2bf6989037211fb216a964b3fb8b6c7e78cc484fb4eb59f56432989d0b15d2e0",
+    "PrivacyPort.kt": "e6e42520cc016e03b6978d87e54cacc552d810251412147298adfd46dd056a89"
+  },
+  "sdks": [
+    34,
+    36
+  ],
+  "scope": "Full combined AndroidVoiceAudio, VoiceCommunicationRoute, microphone lease, speech recognition service/start gate/failure, speech volume/state/failure and privacy sources; exact VoiceAudio interface and unchanged route regression method/shared Service fixture. Test renamed only for single-method run; SDK expanded to 34/36. Real Robolectric Android frameworks and Mockito mocks. Diagnostic/log sinks are no-op ports; synthesis/pronunciation and capture-feedback are excluded fail-closed ports, caption/transcript uninvoked DTO ports. No physical route, JNI, full Android app or all107 prior tests claimed."
+}

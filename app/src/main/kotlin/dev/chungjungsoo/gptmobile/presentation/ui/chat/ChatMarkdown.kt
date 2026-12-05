@@ -301,10 +301,11 @@ private fun ChatMarkdownContent(
                             }
                             dev.chungjungsoo.gptmobile.data.diagnostics.AppLogRecorder.record("CombinedPalette", "DISPLAY_SPAN_MAPPING · run=${request.outputTrace?.runId ?: "unavailable"} · part=${request.outputTrace?.partId ?: "unavailable"} · contentIdentityDigest=${dev.chungjungsoo.gptmobile.data.research.researchHash(contentIdentity.toString())} · bodyDigest=${dev.chungjungsoo.gptmobile.data.research.researchHash(request.content)} · parser=$ATTRIBUTION_MARKDOWN_PARSER_VERSION · zeroLinkReason=$zeroReason · uniqueSpans=${profileSpans.count { it.profileUids.size == 1 }} · sharedSpans=${profileSpans.count { it.profileUids.size > 1 }} · linkedCharacters=${profileSpans.sumOf { it.end - it.start }} · represented=${profileSpans.flatMap { it.profileUids }.distinct().take(32)} · palette=PERSISTED_PROFILE_HUE · factualVerification=false")
                         }
-                        // Settled pages enter composition with their renderer syntax ready.
-                        // Theme/font/width and protected annotations are still applied by Compose.
-                        val renderer = if (request.streaming) null else checkNotNull(settledMarkdownRendererCache.prepare(combined, cacheable = request.sharedCacheAllowed) { renderContext.ensureActive() }) { "Markdown renderer preparation failed." }
-                        PreparedChatMarkdown(parsed, combined, memoryHighlightRanges(combined, request.memoryValues), ProfileSpanIndex(profileSpans), dev.chungjungsoo.gptmobile.data.research.researchHash(request.content), Regex("""\[[^\]\n]*]\([^)\n]+\)|https?://[^\s<>]+""").findAll(combined).map { it.range }.toList()).copy(renderer = renderer, rendererMayBeShared = request.sharedCacheAllowed)
+                        // Live and settled pages enter composition with matching renderer syntax.
+                        // Both parsers share this bounded background queue; live deltas never
+                        // populate the shared cache. Font, theme and layout remain current.
+                        val renderer = prepareChatMarkdownRenderer(combined, request.streaming, request.sharedCacheAllowed) { renderContext.ensureActive() }
+                        PreparedChatMarkdown(parsed, combined, memoryHighlightRanges(combined, request.memoryValues), ProfileSpanIndex(profileSpans), dev.chungjungsoo.gptmobile.data.research.researchHash(request.content), Regex("""\[[^\]\n]*]\([^)\n]+\)|https?://[^\s<>]+""").findAll(combined).map { it.range }.toList()).copy(renderer = renderer, rendererMayBeShared = !request.streaming && request.sharedCacheAllowed)
                     }
                 }
             }
@@ -353,7 +354,7 @@ private fun ChatMarkdownContent(
             }
             .toMap()
     }
-    val gatewaySource = ResponseSourceAppearance.isGateway(LocalAnswerSource.current)
+    val gatewaySource = ResponseSourceAppearance.isGatewayModel(LocalAnswerSource.current, LocalAnswerOrigin.current)
     val answerForeground = if (gatewaySource) ResponseSourceAppearance.gatewayForeground(MaterialTheme.colorScheme.primary, LocalAnswerSurface.current) else proseColor
     val normalTextColor = answerForeground ?: MaterialTheme.colorScheme.onSurface
     // One timestamp per arriving chunk, rather than one boxed Long per character.

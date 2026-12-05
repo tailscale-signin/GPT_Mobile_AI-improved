@@ -48,6 +48,48 @@ class AgentRunTerminalDiagnosticsTest {
         assertEquals("none", result.stage)
     }
 
+    @Test fun completedFlowWithIncompleteAcceptanceKeepsTheRecoveryAndStopCode() {
+        for (verification in listOf("PARTIAL", "PARTIAL_EVIDENCE", "BLOCKED", "FAILED")) {
+            val acceptance = dev.chungjungsoo.gptmobile.data.github.GitHubRunAcceptance.Assessment(
+                verification = verification,
+                evidenceId = "receipt",
+                requiredCriteria = 4,
+                verifiedCriteria = 1,
+                unresolvedOutcomes = 0,
+                taskState = "PARTIAL",
+                stopCode = "GITHUB_TASK_INCOMPLETE",
+                taskOutcome = "PARTIAL"
+            )
+            val result = AgentRunTerminalDiagnostics.from(AgentRunStatus.COMPLETED, null, acceptance)
+            assertEquals("COMPLETED", result.executionState)
+            assertEquals(verification, result.taskVerification)
+            assertEquals("task_acceptance", result.stage)
+            assertEquals("PARTIAL", result.taskOutcome)
+            assertEquals("GITHUB_TASK_INCOMPLETE", result.stopCode)
+            assertEquals("RESUME_UNFINISHED_WORK", result.recoveryAction)
+            assertEquals(null, result.dispatched)
+            assertEquals(RemoteRequestAcceptance.UNKNOWN, result.remoteAcceptance)
+        }
+    }
+
+    @Test fun completedFlowWithUnknownRemoteOutcomeRequiresReconciliation() {
+        val acceptance = dev.chungjungsoo.gptmobile.data.github.GitHubRunAcceptance.Assessment(
+            verification = "UNKNOWN_OUTCOME",
+            evidenceId = "receipt",
+            requiredCriteria = 2,
+            verifiedCriteria = 1,
+            unresolvedOutcomes = 1,
+            stopCode = "RECONCILIATION_REQUIRED"
+        )
+        val result = AgentRunTerminalDiagnostics.from(AgentRunStatus.COMPLETED, null, acceptance)
+        assertEquals("UNKNOWN_OUTCOME", result.executionState)
+        assertEquals("UNKNOWN_OUTCOME", result.taskVerification)
+        assertEquals("RECONCILIATION_REQUIRED", result.reason)
+        assertEquals("RECONCILIATION_REQUIRED", result.stopCode)
+        assertEquals("RECONCILE_TOOL_RECEIPTS", result.recoveryAction)
+        assertEquals(null, result.dispatched)
+    }
+
     @Test fun rejectedDispatchIsDistinguishedFromFailedDispatch() {
         val rejected = AgentRunTerminalDiagnostics.from(AgentRunStatus.FAILED, ProfileFailureRecord("DNS_RESOLUTION_FAILED", true, dispatched = false, phase = "dns"))
         val failed = AgentRunTerminalDiagnostics.from(AgentRunStatus.FAILED, ProfileFailureRecord("CONNECTION", true, dispatched = true, phase = "response_stream"))
@@ -102,6 +144,21 @@ class AgentRunTerminalDiagnosticsTest {
         assertEquals("claim_extraction", result.stage)
         assertEquals("extract-4", result.invocationId)
         assertEquals("RESUME_SAVED_BATCH_WITH_SMALLER_CLAIM_LIMIT", result.recoveryAction)
+    }
+
+    @Test fun stoppedClaimRepairRetainsItsSpecificRecoveryAction() {
+        val cases = mapOf(
+            "GITHUB_EXTRACTION_SCHEMA_REPAIR_EXHAUSTED" to "REVIEW_EXTRACTION_CONTRACT_BEFORE_NEW_ATTEMPT",
+            "GITHUB_EXTRACTION_REPAIR_STATE_INVALID" to "INSPECT_SAVED_EXTRACTION_STATE",
+            "GITHUB_EXTRACTION_INPUT_LIMIT" to "UPDATE_EXTRACTION_INPUT_CAPACITY"
+        )
+        for ((code, action) in cases) {
+            val failure = ProfileFailureRecord(code, false, phase = "claim_extraction")
+            val result = AgentRunTerminalDiagnostics.from(AgentRunStatus.PARTIAL, failure)
+            assertEquals(code, result.reason)
+            assertEquals(action, result.recoveryAction)
+            assertEquals("claim_extraction", result.stage)
+        }
     }
 
     @Test fun waitingApprovalRetainsIndependentApprovalStateAndRecoveryAction() {

@@ -2,6 +2,7 @@ package dev.chungjungsoo.gptmobile.data.github
 
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.booleanOrNull
@@ -56,7 +57,8 @@ internal fun gitHubPullRequestHealth(response: JsonObject, expectedHead: String,
     fun JsonObject.obj(key: String) = this[key] as? JsonObject
     fun JsonObject.text(key: String) = (this[key] as? JsonPrimitive)?.contentOrNull
     fun JsonObject.flag(key: String) = (this[key] as? JsonPrimitive)?.booleanOrNull
-    if (response["errors"] is JsonArray && (response["errors"] as JsonArray).isNotEmpty()) {
+    val errors = response["errors"]
+    if (errors != null && (errors !is JsonArray || errors.isNotEmpty())) {
         return GitHubPullRequestHealth(detail = "GitHub could not verify merge rules. Check repository access and refresh.")
     }
     val pr = response.obj("data")?.obj("repository")?.obj("pullRequest") ?: return GitHubPullRequestHealth()
@@ -64,7 +66,11 @@ internal fun gitHubPullRequestHealth(response: JsonObject, expectedHead: String,
     val health = GitHubPullRequestHealth(
         headSha = pr.text("headRefOid").orEmpty(),
         baseSha = pr.text("baseRefOid").orEmpty(),
-        review = pr.text("reviewDecision") ?: "NOT_REQUIRED",
+        review = when (val decision = pr["reviewDecision"]) {
+            JsonNull -> "NOT_REQUIRED"
+            is JsonPrimitive -> decision.content.takeIf { decision.isString && it in setOf("APPROVED", "REVIEW_REQUIRED", "CHANGES_REQUESTED") } ?: "UNKNOWN"
+            else -> "UNKNOWN"
+        },
         githubPermitsMerging = pr.text("mergeStateStatus") == "CLEAN" && pr.text("mergeable") == "MERGEABLE" && pr.flag("isDraft") == false
     )
     if (!health.baseSha.matches(Regex("[a-fA-F0-9]{40}"))) return health.copy(detail = "PR base revision is unavailable.")

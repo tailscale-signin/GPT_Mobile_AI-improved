@@ -19,6 +19,9 @@ internal class McpLocalToolRejection(val code: String, message: String, val phas
 /** A later continuation was blocked after an earlier tools/call already reached the server. */
 internal class McpContinuationAdmissionRejected(val code: String, message: String) : IllegalStateException(message)
 
+/** A server response failed its live output contract after the request was dispatched. */
+internal class McpOutputContractRejected(val result: io.modelcontextprotocol.kotlin.sdk.types.CallToolResult, message: String) : IllegalStateException(message)
+
 /** Validate before publishing a successful discovery receipt; a malformed list must never be ready. */
 internal fun validateMcpCatalogue(tools: List<io.modelcontextprotocol.kotlin.sdk.types.Tool>): Int {
     val bytes = tools.sumOf { it.toString().toByteArray(Charsets.UTF_8).size.toLong() }

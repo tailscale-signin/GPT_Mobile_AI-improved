@@ -5,13 +5,13 @@ import sys
 
 import check_android_compile_memory as production_memory
 
-HEAP_MIB, METASPACE_MIB, RESERVE_MIB = 4096, 1024, 2048
+HEAP_MIB, METASPACE_MIB, RESERVE_MIB = 6144, 768, 2048
 REQUIRED_BYTES = (HEAP_MIB + METASPACE_MIB + RESERVE_MIB) * production_memory.MIB
 
 
 def observe(reader=production_memory.read_text):
-    # Reuse the bounded RAM and complete visible cgroup observations. A known
-    # production shortfall may fit this smaller fixed budget; unknown data cannot.
+    # Reuse the bounded RAM and complete visible cgroup observations.
+    # Check the unit budget independently; unknown observations cannot admit it.
     receipt = production_memory.observe(reader)
     known = receipt['status'] in ('SUFFICIENT', 'INSUFFICIENT')
     receipt.update(heapMiB=HEAP_MIB, metaspaceMiB=METASPACE_MIB,
@@ -24,7 +24,7 @@ def main():
     receipt = observe()
     print(json.dumps(receipt, sort_keys=True))
     if receipt['status'] != 'SUFFICIENT':
-        print('Isolated Debug unit compilation requires 7168 MiB of verified RAM/cgroup headroom; swap is excluded. No compilation or retry was started.', file=sys.stderr)
+        print('Isolated Debug unit compilation requires 8960 MiB of verified RAM/cgroup headroom; swap is excluded. No compilation or retry was started.', file=sys.stderr)
         return 1
     return 0
 

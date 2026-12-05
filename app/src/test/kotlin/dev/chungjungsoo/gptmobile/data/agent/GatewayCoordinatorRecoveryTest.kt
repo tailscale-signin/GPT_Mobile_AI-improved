@@ -7,12 +7,14 @@ import dev.chungjungsoo.gptmobile.data.github.GitHubConversationContext
 import dev.chungjungsoo.gptmobile.data.model.AppFeatureSettings
 import dev.chungjungsoo.gptmobile.data.network.gateway.GatewayAPI
 import dev.chungjungsoo.gptmobile.data.network.gateway.GatewayCapabilities
+import dev.chungjungsoo.gptmobile.data.network.gateway.GatewayJobObservation
 import dev.chungjungsoo.gptmobile.data.network.gateway.GatewayJobResult
 import dev.chungjungsoo.gptmobile.data.network.gateway.GatewaySavedJob
 import dev.chungjungsoo.gptmobile.data.repository.ChatRepository
 import dev.chungjungsoo.gptmobile.data.repository.SettingRepository
 import io.mockk.coEvery
 import io.mockk.coVerify
+import io.mockk.every
 import io.mockk.mockk
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
@@ -38,6 +40,12 @@ class GatewayCoordinatorRecoveryTest {
             coEvery { chats.hasSavedGitHubTask(any()) } returns false
             coEvery { gateway.getCapabilities(any()) } returns GatewayCapabilities(supportsResultRecovery = true)
             coEvery { gateway.getJobResult("saved-job", any()) } returns complete
+            coEvery { gateway.observeSavedJobResult(any(), any(), any(), any()) } coAnswers {
+                val validate = arg<suspend () -> Unit>(3)
+                validate()
+                gateway.getJobResult(arg(0), arg(2)).also { validate() }
+            }
+            every { gateway.jobObservation(any(), any()) } returns GatewayJobObservation()
             coEvery { chats.restoreGatewayAnswer(any(), any(), any(), any(), any(), any()) } answers {
                 state = arg(4)
                 error = arg(5)
@@ -68,6 +76,28 @@ class GatewayCoordinatorRecoveryTest {
         fixture.coordinator().recoverInterruptedGatewayRuns()
         coVerify(exactly = 0) { fixture.gateway.getJobResult(any(), any()) }
         coVerify(exactly = 0) { fixture.gateway.cancelJob(any(), any()) }
+        coVerify(exactly = 0) { fixture.chats.restoreGatewayAnswer(any(), any(), any(), any(), any(), any()) }
+        assertTrue(fixture.state != AgentRunStatus.COMPLETED)
+    }
+
+    @Test fun retainedReplayDeadlineDoesNotTurnAnOldAcceptedJobIntoAReadFailure() = runTest {
+        val fixture = Fixture(old = true)
+        coEvery { fixture.gateway.getJobResult("saved-job", any()) } returns null
+        every { fixture.gateway.jobObservation(any(), any()) } returns GatewayJobObservation(resultReadDeferred = true, nextObservationDelayMillis = 10_000)
+        fixture.coordinator().recoverInterruptedGatewayRuns()
+        assertEquals(AgentRunStatus.INTERRUPTED, fixture.state)
+        coVerify(exactly = 0) { fixture.chats.finishInterruptedAgentRun(any(), any(), any(), any()) }
+        coVerify(exactly = 0) { fixture.chats.restoreGatewayAnswer(any(), any(), any(), any(), any(), any()) }
+        coVerify(exactly = 0) { fixture.gateway.cancelJob(any(), any()) }
+    }
+
+    @Test fun privacyRevokedDuringObservationCannotPublishTheSavedAnswer() = runTest {
+        val fixture = Fixture()
+        coEvery { fixture.gateway.getJobResult("saved-job", any()) } answers {
+            coEvery { fixture.chats.conversationPrivacyLocked(1) } returns true
+            fixture.complete
+        }
+        fixture.coordinator().recoverInterruptedGatewayRuns()
         coVerify(exactly = 0) { fixture.chats.restoreGatewayAnswer(any(), any(), any(), any(), any(), any()) }
         assertTrue(fixture.state != AgentRunStatus.COMPLETED)
     }

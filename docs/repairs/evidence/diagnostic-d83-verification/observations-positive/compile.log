@@ -1,0 +1,6 @@
+$OUT/sources/ExecutionRequestObservations.kt:29:50: warning: unnecessary safe call on a non-null receiver of type 'RequestRejectionReceipt'.
+        val budget = if (rejectedLatest) rejected?.promptBudget else last?.promptBudget
+                                                 ^^
+$OUT/sources/ExecutionRequestObservations.kt:43:62: warning: unnecessary safe call on a non-null receiver of type 'RequestRejectionReceipt'.
+            capacityProvenance = if (rejectedLatest) rejected?.capacityProvenance?.name else last?.capacityProvenance?.name,
+                                                             ^^

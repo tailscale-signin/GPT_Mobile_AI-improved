@@ -11,6 +11,30 @@ import org.junit.Assert.assertEquals
 import org.junit.Test
 
 class GitHubRecoveryCallsTest {
+    @Test fun quotedCiPageSizeRecoversWithoutChangingThePinnedHeadOrInvocation() {
+        val name = "github_ci__selected"
+        val arguments = buildJsonObject {
+            put("action", "runs")
+            put("commit_sha", "a".repeat(40))
+            put("page", 1)
+            put("per_page", "100")
+        }
+        val call = ProviderEvent.ToolCall("ci-page", name, arguments).captureProviderInvocation()
+        val selected = tool(name)
+        val corrected = GitHubRecoveryCalls.repairSourceRead(call, selected)
+        assertEquals(JsonObject(arguments + ("per_page" to JsonPrimitive(100))), corrected.arguments)
+        assertEquals(call.providerInvocation(), corrected.providerInvocation())
+        for (unsafe in listOf(
+            JsonObject(arguments + ("per_page" to JsonPrimitive("101"))),
+            JsonObject(arguments + ("per_page" to JsonPrimitive("1e2"))),
+            JsonObject(arguments + ("view_cursor" to JsonPrimitive("opaque"))),
+            JsonObject(arguments + ("action" to JsonPrimitive("jobs")))
+        )) {
+            val proposal = call.copy(arguments = unsafe)
+            assertEquals(proposal, GitHubRecoveryCalls.repairSourceRead(proposal, selected))
+        }
+    }
+
     @Test fun exactPinnedSourceRecipeSurvivesCompactionAndRoutesThroughReadAdmission() {
         val readName = "github_read__selected"
         val searchName = "github_search__selected"
@@ -353,6 +377,59 @@ class GitHubRecoveryCallsTest {
             assertEquals(original.providerInvocation(), repaired.providerInvocation())
             assertEquals(emptyList<String>(), ToolArgumentValidator.errors(repaired.arguments, tool.definition.inputSchema))
             assertEquals(repaired, GitHubRecoveryCalls.repairSourceRead(repaired, tool))
+        }
+    }
+
+    @Test fun explicitSearchModeInActionIsRecoveredWithoutChangingTheOriginalInvocation() {
+        val registered = tool("github_search__selected")
+        val original = Json.parseToJsonElement(
+            """{"action":"paths","query":"README","owner":"owner","repo":"repo","commit_sha":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}"""
+        ).jsonObject
+        val call = ProviderEvent.ToolCall("mode-alias", registered.definition.name, original).captureProviderInvocation()
+        val repaired = GitHubRecoveryCalls.repairSourceRead(call, registered)
+        assertEquals(JsonPrimitive("search"), repaired.arguments["action"])
+        assertEquals(JsonPrimitive("paths"), repaired.arguments["mode"])
+        assertEquals(original - "action", repaired.arguments - setOf("action", "mode"))
+        assertEquals(call.providerInvocation(), repaired.providerInvocation())
+        assertEquals(call.callId, repaired.callId)
+        assertEquals(emptyList<String>(), ToolArgumentValidator.errors(repaired.arguments, registered.definition.inputSchema))
+        for (raw in listOf(
+            """{"action":"paths","mode":"definitions","query":"README"}""",
+            """{"action":"paths","query":"is:issue crash"}""",
+            """{"action":"paths","query":"README","view_cursor":"unissued"}""",
+            """{"action":"paths","query":"README","index_cursor":2}""",
+            """{"action":"paths","query":"README","unknown":"value"}"""
+        )) {
+            val invalid = call.copy(arguments = Json.parseToJsonElement(raw).jsonObject)
+            assertEquals(invalid, GitHubRecoveryCalls.repairSourceRead(invalid, registered))
+        }
+    }
+
+    @Test fun combinedFirstPageSearchCorrectionsPreserveModeQueryAndInvocation() {
+        val registered = tool("github_search__selected")
+        val schema = registered.definition.inputSchema
+        val original = Json.parseToJsonElement(
+            """{"action":"paths","query":"README","per_page":50,"response_detail":"full","max_new_blobs":0,"index_cursor":0}"""
+        ).jsonObject
+        val call = ProviderEvent.ToolCall("combined-search", registered.definition.name, original).captureProviderInvocation()
+        val expected = Json.parseToJsonElement(
+            """{"action":"search","mode":"paths","query":"README","max_new_blobs":1,"index_cursor":0}"""
+        ).jsonObject
+        val repaired = GitHubRecoveryCalls.repairSourceRead(call, registered)
+        assertEquals(expected, repaired.arguments)
+        assertEquals(call.callId, repaired.callId)
+        assertEquals(call.providerInvocation(), repaired.providerInvocation())
+        assertEquals(emptyList<String>(), ToolArgumentValidator.errors(repaired.arguments, schema))
+        assertEquals(repaired, GitHubRecoveryCalls.repairSourceRead(repaired, registered))
+        for (raw in listOf(
+            """{"action":"paths","query":"README","per_page":50,"pattern_match":true}""",
+            """{"action":"paths","query":"README","per_page":50,"mode":"definitions"}""",
+            """{"action":"paths","query":"README","per_page":50,"index_cursor":2}""",
+            """{"action":"paths","query":"README","per_page":50,"max_new_blobs":"0"}""",
+            """{"action":"paths","query":"README","per_page":50,"view_cursor":"unissued"}"""
+        )) {
+            val rejected = call.copy(arguments = Json.parseToJsonElement(raw).jsonObject)
+            assertEquals(rejected, GitHubRecoveryCalls.repairSourceRead(rejected, registered))
         }
     }
 

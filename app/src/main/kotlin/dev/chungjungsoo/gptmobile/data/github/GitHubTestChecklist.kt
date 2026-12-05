@@ -40,7 +40,17 @@ internal object GitHubTestChecklist {
         Capability("github_commit", "delete_branch", "Fixture cleanup")
     )
 
-    fun integration(task: String): Boolean = !isGatewayIntegrationTask(task) && GitHubTaskCoverage.matches(task) && (Regex("(?i)\\b(?:tools?|integration|functionality)\\b").containsMatchIn(task) || task.trim().matches(Regex("(?i)(?:please\\s+)?test\\s+all[.!]?")))
+    fun integration(task: String): Boolean {
+        if (isGatewayIntegrationTask(task) || !GitHubTaskCoverage.matches(task)) return false
+        val explicitGitHub = Regex("(?i)\\bgithub\\b").containsMatchIn(task)
+        // The suite request in the diagnostic used "intergration". Accept that
+        // spelling only for an explicit GitHub test request; source work mentioning
+        // integrations must still go through the ordinary engineering planner.
+        return Regex("(?i)\\b(?:tools?|integrations?|functionality)\\b").containsMatchIn(task) ||
+            explicitGitHub &&
+            Regex("(?i)\\b(?:intergrations?|capabilities|operations)\\b").containsMatchIn(task) ||
+            task.trim().matches(Regex("(?i)(?:please\\s+)?test\\s+all[.!]?"))
+    }
 
     fun fixtureApprovalPreflight(mode: GitHubDecisionMode?, binding: String, repository: String, branch: String, runtime: JsonObject): JsonObject = buildJsonObject {
         val automatic = mode == GitHubDecisionMode.AUTO_APPROVE
@@ -79,7 +89,7 @@ internal object GitHubTestChecklist {
             }
         )
     }
-    private fun trusted(receipts: Map<String, JsonObject>) = receipts.values.filter { it["trusted"] == JsonPrimitive(true) && it["verification_eligible"] != JsonPrimitive(false) }
+    private fun trusted(receipts: Map<String, JsonObject>) = (receipts as? GitHubReceiptSnapshot)?.trusted ?: receipts.values.filter { it["trusted"] == JsonPrimitive(true) && it["verification_eligible"] != JsonPrimitive(false) }
     private fun matches(receipt: JsonObject, capability: Capability): Boolean = receipt.text("tool").githubOperationFamily() == capability.tool &&
         (receipt["arguments"] as? JsonObject)?.containsKey("view_cursor") != true &&
         (capability.action.isBlank() || (receipt["arguments"] as? JsonObject)?.text("action") == capability.action)
@@ -104,8 +114,21 @@ internal object GitHubTestChecklist {
             } else {
                 (arguments["per_page"] as? JsonPrimitive)?.intOrNull ?: issuingSize ?: GitHubComparisonPage.DEFAULT_SIZE
             }
-            val expected = comparisonPageArguments(recipe.text("tool"), arguments, issuer?.text("repository"), issuedSize)
-            val observed = comparisonPageArguments(receipt.text("tool"), actual, issuer?.text("repository"), observedSize)
+            val observedData = data(receipt)
+            // Explicit continuation pins and implicit workspace selectors can describe
+            // the same immutable comparison. Do not let either hide a different pair.
+            if (issuingData != null &&
+                observedData != null &&
+                listOf("base_sha", "head_sha").any { key ->
+                    val expectedPin = GitHubInventoryQuery.commitSha(issuingData[key])
+                    val observedPin = GitHubInventoryQuery.commitSha(observedData[key])
+                    expectedPin != null && observedPin != null && expectedPin != observedPin
+                }
+            ) {
+                return false
+            }
+            val expected = comparisonPageArguments(recipe.text("tool"), arguments, issuer?.text("repository"), issuedSize, issuingData)
+            val observed = comparisonPageArguments(receipt.text("tool"), actual, issuer?.text("repository"), observedSize, observedData)
             return observed == expected ||
                 observed["verify_live"] == JsonPrimitive(true) &&
                 expected["verify_live"] != JsonPrimitive(true) &&
@@ -118,14 +141,28 @@ internal object GitHubTestChecklist {
     }
 
     /** Receipts use their observed size; legacy native comparisons explicitly retain their fixed 100 rows. */
-    internal fun comparisonPageArguments(tool: String, arguments: JsonObject, repository: String? = null, effectivePageSize: Int? = null): JsonObject {
+    internal fun comparisonPageArguments(tool: String, arguments: JsonObject, repository: String? = null, effectivePageSize: Int? = null, observedComparison: JsonObject? = null): JsonObject {
         if (tool.githubOperationFamily() != "github_context" || arguments["action"] != JsonPrimitive("changes") || "view_cursor" in arguments) return arguments
         val target = repository?.lowercase(java.util.Locale.ROOT)?.split('/')?.takeIf { it.size == 2 && it.all(String::isNotBlank) }
         val sameTarget = target != null &&
             ("owner" !in arguments && "repo" !in arguments || arguments.text("owner").lowercase(java.util.Locale.ROOT) == target[0] && arguments.text("repo").lowercase(java.util.Locale.ROOT) == target[1])
         val scope = if (sameTarget) mapOf("owner" to JsonPrimitive(requireNotNull(target)[0]), "repo" to JsonPrimitive(target[1])) else emptyMap()
+        val base = GitHubInventoryQuery.commitSha(observedComparison?.get("base_sha"))
+        val head = GitHubInventoryQuery.commitSha(observedComparison?.get("head_sha"))
+
+        // Normalize only an omitted selector or an exact full-SHA alias. A mutable
+        // branch name or conflicting pin remains part of its original identity.
+        fun compatible(keys: List<String>, pin: JsonPrimitive?) = pin != null &&
+            keys.all { key ->
+                key !in arguments || GitHubInventoryQuery.commitSha(arguments[key]) == pin
+            }
+        val pinned = if (compatible(listOf("base_sha", "base"), base) && compatible(listOf("commit_sha", "ref", "branch"), head)) {
+            (arguments - setOf("base", "ref", "branch")) + mapOf("base_sha" to requireNotNull(base), "commit_sha" to requireNotNull(head))
+        } else {
+            arguments
+        }
         return JsonObject(
-            arguments + scope + mapOf(
+            pinned + scope + mapOf(
                 "page" to (arguments["page"] ?: JsonPrimitive(1)),
                 "per_page" to (effectivePageSize?.let(::JsonPrimitive) ?: arguments["per_page"] ?: JsonPrimitive(GitHubComparisonPage.DEFAULT_SIZE)),
                 "include_patches" to (arguments["include_patches"] ?: JsonPrimitive(false)),
@@ -151,20 +188,27 @@ internal object GitHubTestChecklist {
     }
 
     /** Follow only exact issued read recipes. Local fragments and remote pages are independent. */
-    fun pendingPages(receipts: Map<String, JsonObject>): List<JsonObject> {
+    fun pendingPages(receipts: Map<String, JsonObject>): List<JsonObject> = if (receipts is GitHubReceiptSnapshot) receipts.pendingPages { calculatePendingPages(receipts) } else calculatePendingPages(receipts)
+
+    private fun calculatePendingPages(receipts: Map<String, JsonObject>): List<JsonObject> {
         val observations = trusted(receipts)
-        val completed = observations.filter { it["success"] == JsonPrimitive(true) }
         val retired = GitHubSelfTestFixtures.retiredReadPredicate(receipts)
-        val recovered = observations.mapIndexedNotNull { index, receipt ->
-            val recovery = savedReadRecovery(receipt) ?: return@mapIndexedNotNull null
-            if (observations.drop(index + 1).none { it["success"] == JsonPrimitive(true) && sameCall(it, recovery, receipt) }) return@mapIndexedNotNull null
-            receipt.text("tool") to receipt["arguments"]
-        }.toSet()
+        // Intermediate gap reads remain incomplete until the last missing page
+        // arrives. Resolve their exact correction chain backwards from a later
+        // success, preserving task/repository identity at every link. A failed
+        // or unrelated final read cannot settle the preceding recipes.
+        val resolved = mutableListOf<JsonObject>()
+        for (receipt in observations.asReversed()) {
+            val recovery = savedReadRecovery(receipt)
+            if (receipt["success"] == JsonPrimitive(true) || recovery != null && resolved.any { sameCall(it, recovery, receipt) }) {
+                resolved += receipt
+            }
+        }
         data class Page(val issuer: JsonObject, val recipe: JsonObject)
         val pages = observations.flatMap { issuer ->
             issuedPages(issuer).filter { recipe ->
                 val local = (recipe["arguments"] as? JsonObject)?.containsKey("view_cursor") == true
-                (local || !retired(issuer)) && completed.none { sameCall(it, recipe, issuer) } && recipe.text("tool") to recipe["arguments"] !in recovered
+                (local || !retired(issuer)) && resolved.none { sameCall(it, recipe, issuer) }
             }.map { Page(issuer, it) }
         }.distinctBy { listOf(it.issuer["binding"], it.issuer["repository"], it.issuer["source_head_sha"], it.recipe) }
         return pages.filter { weak ->
@@ -238,7 +282,7 @@ internal object GitHubTestChecklist {
     /** An argument repair is admissible only for an exact local cursor returned by this facade. */
     private fun savedReadRecovery(receipt: JsonObject): JsonObject? {
         if (receipt["success"] == JsonPrimitive(true)) return null
-        if (receipt.text("error_code") == "GITHUB_PAGINATION_INCOMPLETE") return pullPageCorrection(receipt)
+        if (receipt.text("error_code") == "GITHUB_PAGINATION_INCOMPLETE") return remotePageCorrection(receipt)
         val root = data(receipt) ?: return null
         val recovery = (root["correction_call"] ?: root["recovery_call"] ?: root["source_recovery_call"]) as? JsonObject ?: return null
         val args = recovery["arguments"] as? JsonObject ?: return null
@@ -248,7 +292,25 @@ internal object GitHubTestChecklist {
             "INVALID_ARGUMENTS" -> {
                 val rejected = receipt["arguments"] as? JsonObject ?: return null
                 val cursor = rejected["view_cursor"] as? JsonPrimitive ?: return null
-                if (receipt["dispatched"] != JsonPrimitive(false) ||
+                val execution = receipt["execution"] as? JsonObject
+                val correctedCursor = args["view_cursor"] as? JsonPrimitive
+                val nativeAltered = execution?.get("reason_code") == JsonPrimitive("SAVED_VIEW_CURSOR_ALTERED") &&
+                    execution["saved_view_cursor_issued"] == JsonPrimitive(false) &&
+                    execution["saved_view_expired"] == JsonPrimitive(false) &&
+                    execution["saved_view_owner_operation"] == JsonPrimitive(receipt.text("tool").githubOperationFamily()) &&
+                    correctedCursor?.isString == true &&
+                    execution["saved_view_cursor_hash"] == JsonPrimitive(GitHubEvidenceBook.digest("github.saved-view.cursor.v1\u0000${cursor.content}")) &&
+                    execution["saved_view_correction_cursor_hash"] == JsonPrimitive(GitHubEvidenceBook.digest("github.saved-view.cursor.v1\u0000${correctedCursor.content}")) &&
+                    cursor.content.split(':').take(2) == correctedCursor.content.split(':').take(2)
+                if (nativeAltered) {
+                    if (receipt["dispatched"] != JsonPrimitive(false) ||
+                        root["correction_call"] != recovery ||
+                        name != receipt.text("tool") ||
+                        args.keys != setOf("view_cursor")
+                    ) {
+                        return null
+                    }
+                } else if (receipt["dispatched"] != JsonPrimitive(false) ||
                     root.text("schema") != "github.arguments.v1" ||
                     root.text("operation") != receipt.text("tool").githubOperationFamily() ||
                     root["correction_call"] != recovery ||
@@ -283,8 +345,11 @@ internal object GitHubTestChecklist {
         }
     }
 
-    private fun issuedPages(receipt: JsonObject): List<JsonObject> {
-        if (receipt["success"] != JsonPrimitive(true)) return listOfNotNull(pullPageCorrection(receipt))
+    internal fun issuedPages(receipt: JsonObject): List<JsonObject> {
+        // Version-bound schema-directory traversal belongs to GitHubAuthorizedCatalog.
+        // It must not consume repository pagination samples or appear as remote reads.
+        if (receipt.text("tool") == GitHubAuthorizedCatalog.TOOL) return emptyList()
+        if (receipt["success"] != JsonPrimitive(true)) return listOfNotNull(remotePageCorrection(receipt))
         val view = (receipt["view"] as? JsonObject) ?: (receipt["result"] as? JsonObject) ?: return emptyList()
         return buildList {
             // Complete original data satisfies display traversal, never remote pagination.
@@ -300,13 +365,14 @@ internal object GitHubTestChecklist {
     }
 
     /** Incomplete coverage can issue one native read for an observed gap without granting another query. */
-    private fun pullPageCorrection(receipt: JsonObject): JsonObject? {
+    private fun remotePageCorrection(receipt: JsonObject): JsonObject? {
         val name = receipt.text("tool")
+        val family = name.githubOperationFamily()
         if (receipt["trusted"] != JsonPrimitive(true) ||
             receipt["success"] != JsonPrimitive(false) ||
             receipt["verification_eligible"] == JsonPrimitive(false) ||
             receipt["repository_role"] == JsonPrimitive("READ_SOURCE") ||
-            name.githubOperationFamily() != "github_pr" ||
+            family !in setOf("github_pr", "github_context", "github_ci") ||
             receipt.text("error_code") != "GITHUB_PAGINATION_INCOMPLETE"
         ) {
             return null
@@ -315,8 +381,9 @@ internal object GitHubTestChecklist {
         val body = data(receipt) ?: return null
         val progress = body["pagination_progress"] as? JsonObject ?: return null
         val gap = (progress["first_unobserved_page"] as? JsonPrimitive)?.takeIf { !it.isString && it.intOrNull in 1..1000 } ?: return null
-        val repair = body["correction_call"] as? JsonObject ?: return null
-        if (repair.text("tool") != name ||
+        val repair = body["correction_call"] as? JsonObject
+        if ("correction_call" in body &&
+            repair?.text("tool") != name ||
             progress.text("schema") != "github.pagination-progress.v1" ||
             progress["complete"] != JsonPrimitive(false) ||
             progress["upstream_changed_during_traversal"] == JsonPrimitive(true) ||
@@ -325,19 +392,98 @@ internal object GitHubTestChecklist {
         ) {
             return null
         }
-        val expected = when (original.text("action")) {
-            "list" -> JsonObject(original + ("page" to gap))
-            "context" -> GitHubPullFileInventory.recoveryArguments(original, body, gap)
+        val expected = when (family to original.text("action")) {
+            "github_pr" to "list", "github_ci" to "workflows" -> JsonObject(original + ("page" to gap))
+            "github_pr" to "context" -> GitHubPullFileInventory.recoveryArguments(original, body, gap)
+            "github_context" to "changes" -> GitHubComparisonPage.gapArguments(original, body, gap)
+            "github_context" to "commits" -> {
+                // The facade resolves a mutable branch before issuing its gap
+                // recipe. Resume that observed immutable history, preserving
+                // the exact connection, repository, page size and other filters.
+                val pinned = body["commit_sha"] ?: return null
+                val normalized = GitHubInventoryQuery.commitSha(pinned) ?: return null
+                if (listOf("commit_sha", "ref", "branch").mapNotNull { GitHubInventoryQuery.commitSha(original[it]) }.any { it != normalized }) return null
+                JsonObject(original + mapOf("page" to gap, "ref" to pinned, "commit_sha" to pinned))
+            }
             else -> null
         } ?: return null
-        return repair.takeIf { it["arguments"] == expected }
+        if (repair != null) return repair.takeIf { it["arguments"] == expected }
+        // Only a directly observed native comparison can reconstruct an omitted
+        // recipe. Mutable inventories and malformed supplied recipes never use
+        // this path. Generation and repository evidence must match the receipt.
+        if (family != "github_context" ||
+            original.text("action") != "changes" ||
+            receipt["shared_result"] == JsonPrimitive(true) ||
+            receipt["source_observation_receipt_id"] != null ||
+            receipt.text("binding").isBlank() ||
+            !receipt.text("repository").equals("${body.text("owner")}/${body.text("repo")}", true) ||
+            !GitHubComparisonCoverage.retainedGapPage(receipt)
+        ) {
+            return null
+        }
+        val generation = GitHubComparisonPage.generation(receipt["execution"] as? JsonObject) ?: return null
+        if (progress["operation_id"] != JsonPrimitive(generation.identity)) return null
+        return buildJsonObject {
+            put("tool", name)
+            put("arguments", expected)
+        }
     }
+
+    /**
+     * A native, undispatched pagination rejection can offer a fresh page-one
+     * observation. This restarts the query without crediting the old traversal.
+     */
+    private fun remotePageRestart(receipt: JsonObject): JsonObject? {
+        if (receipt["trusted"] != JsonPrimitive(true) ||
+            receipt["success"] != JsonPrimitive(false) ||
+            receipt["dispatched"] != JsonPrimitive(false) ||
+            receipt["verification_eligible"] == JsonPrimitive(false) ||
+            receipt["repository_role"] == JsonPrimitive("READ_SOURCE") ||
+            receipt.text("error_code") != "GITHUB_PAGINATION_INCOMPLETE"
+        ) {
+            return null
+        }
+        val name = receipt.text("tool")
+        val original = receipt["arguments"] as? JsonObject ?: return null
+        val number = (original["page"] as? JsonPrimitive)?.takeUnless(JsonPrimitive::isString)?.intOrNull ?: return null
+        if (number <= 1 ||
+            setOf("view_cursor", "index_cursor", "after", "cursor", "next_cursor").any { it in original } ||
+            !GitHubPaginationConformance.collection(name, original)
+        ) {
+            return null
+        }
+        val body = data(receipt) ?: return null
+        if (body["complete"] != JsonPrimitive(false) || body.text("traversal_state") != "INCOMPLETE") return null
+        val checkpoint = body.text("schema") == "github.pagination-recovery.v1" &&
+            body.text("reason").startsWith("PAGINATION_CHECKPOINT_") &&
+            body["has_more"] == JsonPrimitive(false)
+        val lastPage = (body["last_remote_page"] as? JsonPrimitive)?.takeUnless(JsonPrimitive::isString)?.intOrNull
+        val terminal = body["pagination_complete"] == JsonPrimitive(false) && lastPage != null && lastPage in 1 until number
+        if (!checkpoint && !terminal) return null
+        val repair = body["correction_call"] as? JsonObject ?: return null
+        val expected = JsonObject(original + mapOf("page" to JsonPrimitive(1), "verify_live" to JsonPrimitive(true)))
+        return repair.takeIf {
+            it.text("tool") == name &&
+                it["arguments"] == expected &&
+                dev.chungjungsoo.gptmobile.data.permissions.GitHubAuthorizationBoundary.isReplayableRead(name, expected) &&
+                !dev.chungjungsoo.gptmobile.data.permissions.GitHubAuthorizationBoundary.isBranchSelection(name, expected)
+        }
+    }
+
+    /** A local rejection is still unresolved until its exact fresh read succeeds. */
+    private fun pendingPageRestarts(observations: List<JsonObject>): List<JsonObject> = observations.flatMapIndexed { index, issuer ->
+        val recipe = remotePageRestart(issuer) ?: return@flatMapIndexed emptyList()
+        val recovered = observations.drop(index + 1).any { it["success"] == JsonPrimitive(true) && sameCall(it, recipe, issuer) }
+        if (recovered) emptyList() else listOf(issuer to recipe)
+    }.distinctBy { (issuer, recipe) -> listOf(issuer["binding"], issuer["repository"], issuer["source_head_sha"], recipe) }.map { it.second }
 
     private fun remoteSamples(observations: List<JsonObject>): Int {
         val issued = observations.flatMap { issuer -> issuedPages(issuer).map { issuer to it } }
         return observations.count { receipt ->
             val args = receipt["arguments"] as? JsonObject ?: return@count false
-            "view_cursor" !in args &&
+            receipt.text("tool") != GitHubAuthorizedCatalog.TOOL &&
+                receipt["dispatched"] != JsonPrimitive(false) &&
+                "view_cursor" !in args &&
                 !(receipt.text("tool").githubOperationFamily() == "github_ci" && args.text("action") == "definitions" && "index_cursor" in args) &&
                 ((args["page"] as? JsonPrimitive)?.longOrNull?.let { it > 1 } == true || issued.any { (issuer, recipe) -> sameCall(receipt, recipe, issuer) })
         }
@@ -384,6 +530,7 @@ internal object GitHubTestChecklist {
                 !dev.chungjungsoo.gptmobile.data.permissions.GitHubAuthorizationBoundary.isBranchSelection(name, args)
         }
         val exhaustive = GitHubChecklistScope.exhaustive(task)
+        val bounded = GitHubChecklistScope.boundedConformance(task)
         val sampled = remoteSamples(observations)
         // A rejected call can contain extra selectors and therefore differ from
         // the original cursor-only recipe. Recover from the trusted rejection,
@@ -393,13 +540,13 @@ internal object GitHubTestChecklist {
         val considered = mutableSetOf<Pair<String, JsonObject>>()
         for ((index, failed) in observations.withIndex()) {
             if (workflowDependencyOnly) continue
-            val recovery = savedReadRecovery(failed) ?: continue
-            val pullGap = failed.text("error_code") == "GITHUB_PAGINATION_INCOMPLETE"
-            if (pullGap && !exhaustive && sampled >= 2) continue
+            val recovery = savedReadRecovery(failed) ?: remotePageRestart(failed) ?: continue
+            val remoteGap = failed.text("error_code") == "GITHUB_PAGINATION_INCOMPLETE"
+            if (remoteGap && !exhaustive && !bounded && sampled >= 2) continue
             val source = recoverySource(recovery) ?: continue
             if (!considered.add(source)) continue
             val args = recovery["arguments"] as JsonObject
-            if (localOnly && !pullGap && "view_cursor" !in args || !permitted(recovery) || same(failed, recovery)) continue
+            if (localOnly && !remoteGap && "view_cursor" !in args || !permitted(recovery) || same(failed, recovery)) continue
             // The durable receipts spend one correction per saved view or exact
             // recovery recipe. A later offset or process restart cannot reset it.
             if ((lastAttempts[source] ?: -1) > index) continue
@@ -443,8 +590,13 @@ internal object GitHubTestChecklist {
             val required = "view_cursor" in args || issueDependency
             // Missing resource dependencies must not trigger unbounded remote inventory traversal.
             // Preserve local view fragments, but cap sampled remote pages for ordinary tests.
-            if (!exhaustive && "view_cursor" !in args && sampled >= 8) continue
-            if (!exhaustive && !required && sampled >= 2) continue
+            if (bounded && "view_cursor" !in args && GitHubPaginationConformance.collection(page.text("tool"), args)) {
+                val attempts = GitHubPaginationConformance.attempts(page, observations)
+                if (issueDependency && attempts >= 8 || !issueDependency && (attempts >= 1 || GitHubPaginationConformance.advanced(page, observations))) continue
+            } else {
+                if (!exhaustive && "view_cursor" !in args && sampled >= 8) continue
+                if (!exhaustive && !required && sampled >= 2) continue
+            }
             // Every exact issued, authorized read is eligible, including tags,
             // issue history/comments and log-offset pages. All share the same cap.
             return call(page.text("tool"), args)
@@ -453,34 +605,65 @@ internal object GitHubTestChecklist {
     }
 
     /** Unknown graph writes cannot prevent unrelated reads or authorize fixture cleanup. */
-    fun nextIndependentRead(task: String, tools: List<AgentToolDefinition>, receipts: Map<String, JsonObject>, remainingToolCalls: Int? = null): ProviderEvent.ToolCall? {
+    fun nextIndependentRead(task: String, tools: List<AgentToolDefinition>, receipts: Map<String, JsonObject>, remainingToolCalls: Int? = null, verificationReserve: Int = 0): ProviderEvent.ToolCall? {
         if (!integration(task)) return null
         val nativeTools = tools.filter { it.name.githubOperationFamily() != "repository_graph" }
-        return nextCall(task, nativeTools, receipts, remainingToolCalls, independentReadsOnly = true)
+        return nextCall(task, nativeTools, receipts, remainingToolCalls, independentReadsOnly = true, verificationReserve = verificationReserve)
     }
 
-    fun schedule(task: String, authorized: List<AgentToolDefinition>, advertised: List<AgentToolDefinition>, receipts: Map<String, JsonObject>, remainingToolCalls: Int? = null, fixturePreflight: JsonObject? = null): GitHubChecklistSchedule.Plan {
+    fun schedule(task: String, authorized: List<AgentToolDefinition>, advertised: List<AgentToolDefinition>, receipts: Map<String, JsonObject>, remainingToolCalls: Int? = null, fixturePreflight: JsonObject? = null, verificationReserve: Int = 0): GitHubChecklistSchedule.Plan {
         val tools = authorized.ifEmpty { advertised }
-        val planned = nextCall(task, advertised, receipts, remainingToolCalls, fixturePreflight)
-        val authorizedNext = if (tools == advertised) planned else nextCall(task, tools, receipts, remainingToolCalls, fixturePreflight)
+        val revision = GitHubIntegrationRunContext.snapshot(receipts)
+        val acquisitionAllowed = revision["state"] != JsonPrimitive("INVALIDATED") && GitHubChecklistBudget.acquisitionAllowed(receipts, remainingToolCalls, verificationReserve)
+        val planned = nextCall(task, advertised, receipts, remainingToolCalls, fixturePreflight, verificationReserve = verificationReserve)
+        val authorizedNext = if (tools == advertised) planned else nextCall(task, tools, receipts, remainingToolCalls, fixturePreflight, verificationReserve = verificationReserve)
         val candidates = listOfNotNull(authorizedNext) +
-            GitHubSelfTestReads.available(tools, trusted(receipts))
-        return GitHubChecklistSchedule.select(
+            if (acquisitionAllowed && revision["context"] is JsonObject) GitHubSelfTestReads.available(tools, trusted(receipts), task) else emptyList()
+        val plan = GitHubChecklistSchedule.select(
             tools,
             advertised,
             receipts,
             candidates,
             planned,
-            GitHubAuthorizedCatalog.next(advertised, receipts, tools),
-            GitHubChecklistBudget.acquisitionAllowed(receipts, remainingToolCalls)
+            if (acquisitionAllowed) GitHubAuthorizedCatalog.next(advertised, receipts, tools) else null,
+            acquisitionAllowed
         )
+        val selectedBudget = buildJsonObject {
+            val remaining = GitHubChecklistBudget.remaining(receipts, remainingToolCalls)
+            put("remaining_calls_known", remaining != null)
+            remaining?.let { put("remaining_calls", it) }
+            put("verification_reserve", verificationReserve.coerceAtLeast(0))
+            put("cleanup_reserve", GitHubChecklistBudget.cleanupReserve(receipts))
+        }
+        return plan.copy(snapshot = JsonObject(plan.snapshot + ("selection_budget" to selectedBudget)))
     }
 
-    fun nextCall(task: String, tools: List<AgentToolDefinition>, receipts: Map<String, JsonObject>, remainingToolCalls: Int? = null, fixturePreflight: JsonObject? = null, independentReadsOnly: Boolean = false): ProviderEvent.ToolCall? {
+    fun nextCall(task: String, tools: List<AgentToolDefinition>, receipts: Map<String, JsonObject>, remainingToolCalls: Int? = null, fixturePreflight: JsonObject? = null, independentReadsOnly: Boolean = false, verificationReserve: Int = 0): ProviderEvent.ToolCall? {
         if (!integration(task) || tools.isEmpty()) return null
         val observations = trusted(receipts)
         val remaining = GitHubChecklistBudget.remaining(receipts, remainingToolCalls)
         if (remaining == 0) return null
+        if (GitHubIntegrationRunContext.invalidated(receipts)) {
+            // The old revision cannot acquire more coverage. Its cleanup obligations survive invalidation.
+            return GitHubSelfTestFixtures.next(task, tools, receipts, allowCreate = false, cleanupOnly = true, abortIncomplete = true)
+                ?.takeIf { candidate ->
+                    tools.any { it.modelVisible && it.name == candidate.name && GitHubSelfTestReads.valid(it, candidate.arguments) } &&
+                        (!independentReadsOnly || dev.chungjungsoo.gptmobile.data.permissions.GitHubAuthorizationBoundary.isReplayableRead(candidate.name, candidate.arguments))
+                }
+        }
+        if (GitHubIntegrationRunContext.snapshot(receipts)["context"] !is JsonObject) {
+            // Catalog discovery may precede this read, but capability execution must first resolve the selected branch.
+            for (tool in githubFamilyTools(tools, "github_context")) {
+                val arguments = buildJsonObject {
+                    put("action", "status")
+                    if ((tool.inputSchema["properties"] as? JsonObject)?.containsKey("verify_live") == true) put("verify_live", true)
+                }
+                if (tool.modelVisible && GitHubSelfTestReads.valid(tool, arguments) && observations.none { it.text("tool") == tool.name && it["arguments"] == arguments }) {
+                    return call(tool.name, arguments)
+                }
+            }
+            return null
+        }
         if (independentReadsOnly && remaining != null && remaining <= GitHubChecklistBudget.cleanupReserve(receipts)) return null
         // Filter while selecting, so a deferred mutation or subscription cannot
         // hide later inventory reads, dependency recipes or saved continuations.
@@ -488,7 +671,7 @@ internal object GitHubTestChecklist {
             (!independentReadsOnly || dev.chungjungsoo.gptmobile.data.permissions.GitHubAuthorizationBoundary.isReplayableRead(call.name, call.arguments))
         // Preserve cleanup allowance, but qualify required live reads while their
         // owned resource still exists. A verified deletion retires those reads.
-        val acquisitionAllowed = GitHubChecklistBudget.acquisitionAllowed(receipts, remainingToolCalls)
+        val acquisitionAllowed = GitHubChecklistBudget.acquisitionAllowed(receipts, remainingToolCalls, verificationReserve)
         val cleanup = GitHubSelfTestFixtures.next(task, tools, receipts, allowCreate = false, cleanupOnly = true, abortIncomplete = !acquisitionAllowed)
             ?.takeIf(::eligible)
         if (!acquisitionAllowed && cleanup != null) return cleanup
@@ -561,27 +744,12 @@ internal object GitHubTestChecklist {
             }
         }
         for (capability in capabilities.filter { it.automatic }) {
-            if (!acquisitionAllowed && capability.action != "checks") continue
+            if (!acquisitionAllowed && (capability.action != "checks" || !liveVerificationAllowed)) continue
             if (observations.any { matches(it, capability) }) continue
-            val head = observations.asReversed().firstNotNullOfOrNull { receipt ->
-                if (!matches(receipt, capabilities.first()) || receipt["success"] != JsonPrimitive(true)) return@firstNotNullOfOrNull null
-                val root = receipt["result"] as? JsonObject
-                ((root?.get("data") as? JsonObject) ?: root)?.get("commit_sha")
-            }
-            for (tool in githubFamilyTools(tools, capability.tool)) {
-                val arguments = buildJsonObject {
-                    put("action", capability.action)
-                    if (requiresLiveTransport(capability) && (tool.inputSchema["properties"] as? JsonObject)?.containsKey("verify_live") == true) put("verify_live", true)
-                    if (capability.action in setOf("branches", "workflows", "list", "commits", "runs")) put("per_page", if (capability.action == "workflows" || GitHubChecklistScope.exhaustive(task)) 100 else 30)
-                    if ((capability.action in setOf("checks", "commits") || capability.action == "runs" && !GitHubChecklistScope.exhaustive(task)) && head != null) put("commit_sha", head)
-                    if (capability.action == "list" && capability.tool in setOf("github_pr", "github_issue")) put("state", "all")
-                }
-                if (!GitHubSelfTestReads.valid(tool, arguments)) continue
-                call(tool.name, arguments).takeIf(::eligible)?.let { return it }
-            }
+            initialRead(capability, tools, observations, task)?.takeIf(::eligible)?.let { return it }
         }
         if (!acquisitionAllowed) return null
-        val read = GitHubSelfTestReads.available(tools, observations).firstOrNull(::eligible)
+        val read = GitHubSelfTestReads.available(tools, observations, task).firstOrNull(::eligible)
         // Acquire resource IDs before optional source/metadata samples. Once
         // dependencies are observed, finish an admissible fixture while its
         // cleanup allowance still fits instead of spending it on more samples.
@@ -591,17 +759,58 @@ internal object GitHubTestChecklist {
             if (cannotFinish) return read
         }
         continuation(task, tools, receipts, localOnly = false, workflowDependencyOnly = true)?.takeIf(::eligible)?.let { return it }
+        // Complete the requested read phase before creating more resources. Existing
+        // owned cleanup is selected above and retains its independent reserve.
+        if (GitHubChecklistScope.exhaustive(task) || GitHubChecklistScope.boundedConformance(task)) {
+            // A conformance run owes one actual advancing sample for each issued
+            // collection protocol. Finish that bounded queue before rotating to
+            // optional metadata or acquiring another unrelated action schema.
+            // continuation() retains the exact recipe and durable per-chain cap.
+            continuation(task, tools, receipts, localOnly = false)?.takeIf(::eligible)?.let { return it }
+        }
         // A fixture is bounded and must leave capacity for its verification and
         // cleanup; optional inventory sampling runs only after this decision.
         val fixtureAllowed = !independentReadsOnly &&
-            (remaining == null || remaining >= GitHubSelfTestFixtures.minimumCalls(tools) + GitHubChecklistBudget.VERIFICATION_RESERVE) &&
-            fixturePreflight?.get("state") == JsonPrimitive("READY")
+            (remaining == null || remaining >= GitHubSelfTestFixtures.minimumCalls(tools) + verificationReserve) &&
+            GitHubIntegrationPreflight.fixtureCreationApproved(task, receipts, tools, fixturePreflight)
         GitHubSelfTestFixtures.next(task, tools, receipts, allowCreate = fixtureAllowed)?.takeIf(::eligible)?.let { return it }
         if (read != null) return read
         return continuation(task, tools, receipts, localOnly = false)?.takeIf(::eligible)
     }
 
     private fun call(tool: String, args: JsonObject) = ProviderEvent.ToolCall("checklist-" + GitHubEvidenceBook.digest("$tool:$args").take(24), tool, args)
+
+    /** Planning and dispatch use the same schema-valid initial inventory recipe. */
+    private fun initialRead(capability: Capability, tools: List<AgentToolDefinition>, observations: List<JsonObject>, task: String): ProviderEvent.ToolCall? {
+        if (!capability.automatic || observations.any { matches(it, capability) }) return null
+        if (capability.tool == "repository_graph" && GitHubSelfTestGraph.sourceSharingBlocked(observations)) return null
+        val head = observations.asReversed().firstNotNullOfOrNull { receipt ->
+            if (!matches(receipt, capabilities.first()) || receipt["success"] != JsonPrimitive(true)) null else data(receipt)?.get("commit_sha")
+        }
+        if (head == null && (capability.tool != "github_context" || capability.action != "status")) return null
+        for (tool in githubFamilyTools(tools, capability.tool)) {
+            val arguments = buildJsonObject {
+                put("action", capability.action)
+                if ((requiresLiveTransport(capability) || capability.action == "status") && (tool.inputSchema["properties"] as? JsonObject)?.containsKey("verify_live") == true) put("verify_live", true)
+                if (capability.action in setOf("branches", "workflows", "list", "commits", "runs") || capability.action in setOf("tags", "checks") && (tool.inputSchema["properties"] as? JsonObject)?.containsKey("per_page") == true) {
+                    put(
+                        "per_page",
+                        if (GitHubChecklistScope.boundedConformance(task)) {
+                            10
+                        } else if (capability.action == "workflows" || GitHubChecklistScope.exhaustive(task)) {
+                            100
+                        } else {
+                            30
+                        }
+                    )
+                }
+                if ((capability.action in setOf("checks", "commits") || capability.action == "runs" && !GitHubChecklistScope.exhaustive(task)) && head != null) put("commit_sha", head)
+                if (capability.action == "list" && capability.tool in setOf("github_pr", "github_issue")) put("state", "all")
+            }
+            if (tool.modelVisible && GitHubSelfTestReads.valid(tool, arguments)) return call(tool.name, arguments)
+        }
+        return null
+    }
 
     /** Immutable definition pages share one transport capability. Qualifying it
      * once does not require replaying every cached page of the same pinned tree.
@@ -683,11 +892,19 @@ internal object GitHubTestChecklist {
         val selected = if (observedOnly) coverage.cumulative.filter { capability -> historical.any { matches(it, capability) } } else coverage.cumulative
         if (selected.isEmpty()) return JsonArray(emptyList())
         val allTrusted = trusted(receipts)
+        val boundedPages = if (GitHubChecklistScope.boundedConformance(task)) pendingPages(receipts) else emptyList()
         val knownPull = GitHubSelfTestReads.pullNumber(allTrusted)
-        val graphObservation = GitHubSelfTestPrerequisites.graphObservation(allTrusted)
-        val readyReads = GitHubSelfTestReads.available(tools, allTrusted).associateBy { it.name.githubOperationFamily() to it.arguments.text("action") }
+        val sharingBlocked = GitHubSelfTestGraph.sourceSharingBlocked(allTrusted)
+        val graphObservation = if (sharingBlocked) "SHARING_DISABLED" else GitHubSelfTestPrerequisites.graphObservation(allTrusted)
+        val readyReads = GitHubSelfTestReads.available(tools, allTrusted, task).associateBy { it.name.githubOperationFamily() to it.arguments.text("action") }
         val pendingApprovals = GitHubPendingApproval.snapshot(receipts).filterIsInstance<JsonObject>()
+        val fixtureCheckpoints = GitHubSelfTestFixtures.checkpoint(receipts).filterIsInstance<JsonObject>()
         val integrationCoverage = integration(task)
+        val fixtureWorkflow = if (integrationCoverage && GitHubIntegrationTestMode.selected(task) == GitHubIntegrationTestMode.FIXTURE && GitHubCiFixture.requested(tools)) {
+            GitHubSelfTestPrerequisites.selected(allTrusted)?.source?.let { GitHubCiFixture.selection(it, tools, allTrusted) }
+        } else {
+            null
+        }
         return JsonArray(
             selected.map { capability ->
                 val observed = historical.filter { matches(it, capability) }
@@ -697,7 +914,7 @@ internal object GitHubTestChecklist {
                     return tools.any { it.modelVisible && it.name == receipt.text("tool") && dev.chungjungsoo.gptmobile.data.agent.ToolArgumentValidator.errors(arguments, it.inputSchema).isEmpty() }
                 }
                 val authorized = tools.isNotEmpty() && (active.any { it.tool == capability.tool && it.action == capability.action } || observed.any(::permitted))
-                val eligible = observed.filter { it["verification_eligible"] != JsonPrimitive(false) && (tools.isEmpty() || permitted(it)) }
+                val eligible = observed.filter { it["verification_eligible"] != JsonPrimitive(false) && GitHubIntegrationRunContext.resourceConflicts(it).isEmpty() && (tools.isEmpty() || permitted(it)) }
                 val successes = eligible.mapNotNull { receipt ->
                     if (receipt["success"] != JsonPrimitive(true) || data(receipt)?.text("schema") == "github.repeat.v1") {
                         null
@@ -714,6 +931,8 @@ internal object GitHubTestChecklist {
                         GitHubPendingApproval.taskId(receipt)?.let { id -> pendingApprovals.any { it.text("engineering_task_id") == id } }
                             ?: (GitHubOperationOutcome.snapshot(receipt)["approval_pending"] == JsonPrimitive(true))
                     }
+                val pendingTaskIds = eligible.mapNotNull(GitHubPendingApproval::taskId).toSet()
+                val approvedFixturePublication = waitingApproval && !GitHubPendingApproval.requiresUserInput(JsonArray(pendingApprovals.filter { it.text("engineering_task_id") in pendingTaskIds }))
                 val failures = observed.filter { it["success"] != JsonPrimitive(true) }
                 val latest = eligible.lastOrNull()
                 val immediatePublication = capability.tool == "github_stage_patch" && (latest?.get("arguments") as? JsonObject)?.get("commit_immediately") == JsonPrimitive(true)
@@ -726,37 +945,69 @@ internal object GitHubTestChecklist {
                     else -> "NOT_TESTED"
                 }
                 val graphIncomplete = capability.tool == "repository_graph" && latest?.let { GitHubSelfTestGraph.incomplete(capability.action, it, allTrusted) } == true
+                val sampleContinuation = boundedPages.firstOrNull { page ->
+                    val args = page["arguments"] as? JsonObject
+                    args != null &&
+                        page.text("tool").githubOperationFamily() == capability.tool &&
+                        args.text("action") == capability.action &&
+                        GitHubPaginationConformance.collection(page.text("tool"), args) &&
+                        GitHubPaginationConformance.required(task, page, allTrusted)
+                }
                 val pending = latest?.takeIf { it["success"] == JsonPrimitive(true) }?.let(::data)
                 val observedPendingWatch = capability.tool == "github_watch_checks" && GitHubBoundedCheckWait.hasObservation(pending)
-                val incomplete = graphIncomplete || (pending?.text("status") in setOf("PENDING_LOG_AVAILABILITY", "PENDING_CHECKS") && !observedPendingWatch)
+                val incomplete = graphIncomplete || sampleContinuation != null || (pending?.text("status") in setOf("PENDING_LOG_AVAILABILITY", "PENDING_CHECKS") && !observedPendingWatch)
                 val excluded = capability.tool == "github_context" && capability.action == "repositories"
                 val unsupportedFixture = !readOnly(capability) && !GitHubSelfTestFixtures.supports(capability.tool, capability.action)
                 val ciActionWithoutRun = capability.tool == "github_ci" && capability.action in setOf("dispatch", "rerun", "cancel") && eligible.isEmpty() && observed.isEmpty()
+                val ciFixtureBlocker = fixtureWorkflow?.takeIf { ciActionWithoutRun && capability.action in setOf("dispatch", "cancel") && it.text("state") != "READY" }
+                    ?.text("blocker_code")?.let(GitHubCriterionBlocker::from)
                 val repositoryPrerequisites = if (capability.tool == "github_repository") GitHubRepositoryReadiness.read(capability.action, tools, allTrusted) else null
+                val graphSharingBlocked = capability.tool == "repository_graph" && sharingBlocked && (successes.isEmpty() || latest?.get("success") == JsonPrimitive(false))
                 val graphPrerequisites = if (capability.tool == "repository_graph") GitHubSelfTestGraph.requiredInputs(capability.action, allTrusted) else emptyList()
                 val repositoryStatusWithoutOperation = repositoryPrerequisites?.conditional == true && eligible.isEmpty() && observed.isEmpty()
-                val notRequested = GitHubChecklistScope.readOnly(task) && !readOnly(capability) || GitHubChecklistScope.supportedFixturePlan(task) && unsupportedFixture || ciActionWithoutRun
-                val readyCall = if (authorized && readOnly(capability) && (eligible.isEmpty() || graphIncomplete)) readyReads[capability.tool to capability.action] else null
+                val testLane = GitHubIntegrationTestMode.lane(capability.tool, capability.action, readOnly(capability))
+                val modeExclusion = GitHubIntegrationTestMode.exclusion(task, testLane)
+                    ?: "EXCLUDED_FIXTURE_CLEANUP_NOT_NEEDED".takeIf {
+                        capability.tool == "github_ci" &&
+                            capability.action == "cancel" &&
+                            observed.isEmpty() &&
+                            GitHubFixtureCleanupScope.cancellationNotNeeded(task, fixtureCheckpoints)
+                    }
+                    ?: "EXCLUDED_BY_DECLINED_FIXTURE_PLAN".takeIf { !readOnly(capability) && (fixturePreflight?.get("exact_fixture_consent") as? JsonObject)?.get("state") == JsonPrimitive("DECLINED") }
+                val notRequested = modeExclusion != null || GitHubChecklistScope.readOnly(task) && !readOnly(capability) || GitHubChecklistScope.supportedFixturePlan(task) && unsupportedFixture
+                val readyCall = if (authorized && readOnly(capability) && !graphSharingBlocked && (eligible.isEmpty() || graphIncomplete || sampleContinuation != null)) {
+                    sampleContinuation?.let { recipe ->
+                        val args = recipe["arguments"] as JsonObject
+                        call(recipe.text("tool"), args).takeIf { candidate -> tools.any { it.modelVisible && it.name == candidate.name && GitHubSelfTestReads.valid(it, args) } }
+                    } ?: readyReads[capability.tool to capability.action] ?: initialRead(capability, tools, allTrusted, task)
+                } else {
+                    null
+                }
                 val conditionalDecision = capability.tool == "github_decide" && observed.isEmpty()
                 val awaitingFixtureStart = !readOnly(capability) &&
                     GitHubSelfTestFixtures.supports(capability.tool, capability.action) &&
                     !waitingApproval &&
-                    GitHubSelfTestFixtures.checkpoint(receipts).isEmpty() &&
+                    fixtureCheckpoints.isEmpty() &&
                     successes.isEmpty() &&
                     failures.isEmpty()
-                val fixtureApprovalUnknown = awaitingFixtureStart && fixturePreflight?.text("state") !in setOf("READY", "CONDITIONAL")
-                val fixtureApprovalConditional = awaitingFixtureStart && fixturePreflight?.text("state") == "CONDITIONAL"
+                val fixtureApproved = awaitingFixtureStart && GitHubIntegrationPreflight.fixtureCreationApproved(task, receipts, tools, fixturePreflight)
+                val fixtureApprovalUnknown = awaitingFixtureStart && !fixtureApproved && fixturePreflight?.text("state") !in setOf("READY", "CONDITIONAL")
+                val fixtureApprovalConditional = awaitingFixtureStart && !fixtureApproved && (fixturePreflight?.text("state") == "CONDITIONAL" || !GitHubIntegrationTestMode.automaticFixturePolicyAllowed(task))
                 val blocker = when {
-                    fixtureApprovalUnknown -> "Fixture approval mode is unavailable. Recheck the effective approval policy for this task before creating a fixture."
-                    fixtureApprovalConditional -> "The effective approval mode requires an explicit fixture approval decision. In GitHub workspace > Settings > Chat decisions, choose Fixture-only auto-approval for codex-self-test/*, or use the existing Approve & Commit interaction. This task retains its original approval preflight; changing settings does not approve an already staged patch."
-                    awaitingFixtureStart -> "Fixture-only approval is available. The owned fixture still needs execution and verified cleanup within the remaining budget."
-                    ciActionWithoutRun -> "No workflow run or job ID was supplied or deliberately created for this task. This CI mutation is conditional and was not requested."
-                    repositoryStatusWithoutOperation -> "No repository creation, fork, import or clone was started in this task. This status read is conditional on a retained lifecycle receipt: operation_id for a gateway transfer, or expected_repository_id and the exact original destination for native creation. A selected revision or source path cannot supply that identity; no unrelated repository is created just to exercise status."
+                    modeExclusion != null -> "This capability is excluded by the selected test mode ($modeExclusion). Its catalog entry remains visible and is outside the active coverage denominator."
                     notRequested -> if (unsupportedFixture && GitHubChecklistScope.supportedFixturePlan(task)) "No supported owned-resource cleanup recipe is admitted for this action. It is outside this preset, remains untested, and requires a separate authorized fixture lifecycle." else "Write operations are excluded by the requested read-only scope."
                     excluded -> "Account-wide repository discovery is outside this workspace's selected repository scope."
+                    ciFixtureBlocker != null -> "The dedicated synthetic workflow must be registered, read at the selected revision and matched to the reviewed template before its owned fixture can run. ${ciFixtureBlocker.nextAction}."
+                    fixtureApprovalUnknown -> "Fixture approval mode is unavailable. Recheck the effective approval policy for this task before creating a fixture."
+                    fixtureApprovalConditional -> "Review the saved exact fixture plan when independent reads finish. Approve the complete plan once to authorize its exact synthetic fixture patches and cleanup. Changed or unmatched patches still require their own native approval. Continue retains the original plan and decision."
+                    awaitingFixtureStart -> "Fixture-only approval is available. The owned fixture still needs execution and verified cleanup within the remaining budget."
+                    ciActionWithoutRun -> "No owned workflow run or job ID was supplied or deliberately created for this task. The requested CI mutation is blocked until a dedicated workflow fixture, intended SHA and cleanup authority are verified."
+                    repositoryStatusWithoutOperation -> "No repository creation, fork, import or clone was started in this task. This status read is conditional on a retained lifecycle receipt: operation_id for a gateway transfer, or expected_repository_id and the exact original destination for native creation. A selected revision or source path cannot supply that identity; no unrelated repository is created just to exercise status."
                     eligible.isEmpty() && observed.isNotEmpty() -> "Current catalog excludes the historical receipts; reauthorize this operation before using them as proof."
+                    approvedFixturePublication -> "The approved fixture is being published. The saved task resumes after native verification."
                     waitingApproval -> "The exact staged patch is waiting for its existing Approve & Commit card. Generic continuation cannot grant approval; preserve the task and fixture."
                     transportMissing -> "Saved, local or mocked responses cannot qualify this remote operation; an authorized live read or verified mutation is still required."
+                    graphSharingBlocked -> GatewayGraphSharing.GUIDANCE
                     graphIncomplete -> "The graph response is incomplete. " + graphPrerequisites.joinToString("; ")
                     incomplete -> "The endpoint responded but traversal or log availability remains incomplete; follow the saved continuation or wait for the recorded state change."
                     failures.isNotEmpty() && (successes.isEmpty() || latest?.get("success") == JsonPrimitive(false)) -> "Resolve recorded errors: " + failures.map { it.text("error_code") }.distinct().joinToString(", ") + ". " + GitHubVerificationRecovery.advice(failures)
@@ -779,7 +1030,9 @@ internal object GitHubTestChecklist {
                     notRequested -> "NOT_REQUESTED"
                     excluded -> "OUT_OF_SCOPE"
                     waitingApproval -> "WAITING_FOR_APPROVAL"
+                    ciFixtureBlocker != null -> "BLOCKED"
                     fixtureApprovalUnknown || fixtureApprovalConditional || repositoryStatusWithoutOperation -> "CONDITIONAL"
+                    graphSharingBlocked && latest?.get("success") != JsonPrimitive(false) -> "BLOCKED"
                     incomplete || tools.isNotEmpty() && !authorized -> "BLOCKED"
                     latest?.get("success") == JsonPrimitive(false) -> if (latest["dispatched"] == JsonPrimitive(false)) "PREFLIGHT_REJECTED" else "FAILED"
                     transportMissing -> unqualifiedStatus
@@ -796,11 +1049,13 @@ internal object GitHubTestChecklist {
                     excluded -> GitHubCriterionBlocker.REPOSITORY_SCOPE_EXCLUDED
                     tools.isNotEmpty() && !authorized -> GitHubCriterionBlocker.AUTHORIZATION_REQUIRED
                     eligible.isEmpty() && observed.isNotEmpty() -> GitHubCriterionBlocker.HISTORICAL_CONTRACT_CHANGED
-                    waitingApproval -> GitHubCriterionBlocker.APPROVAL_REQUIRED
+                    waitingApproval -> if (approvedFixturePublication) GitHubCriterionBlocker.APPROVED_FIXTURE_PUBLICATION_PENDING else GitHubCriterionBlocker.APPROVAL_REQUIRED
+                    ciFixtureBlocker != null -> ciFixtureBlocker
                     fixtureApprovalUnknown -> GitHubCriterionBlocker.FIXTURE_APPROVAL_STATE_UNKNOWN
                     fixtureApprovalConditional -> GitHubCriterionBlocker.FIXTURE_APPROVAL_MODE_REQUIRED
                     awaitingFixtureStart && authorized -> GitHubCriterionBlocker.EXECUTION_NOT_EXERCISED
                     repositoryStatusWithoutOperation -> GitHubCriterionBlocker.REPOSITORY_LIFECYCLE_REQUIRED
+                    graphSharingBlocked -> GitHubCriterionBlocker.PRECHECK_REJECTED
                     transportMissing -> GitHubCriterionBlocker.LIVE_EVIDENCE_REQUIRED
                     graphIncomplete -> GitHubSelfTestGraph.blocker(capability.action, allTrusted) ?: GitHubCriterionBlocker.CONTINUATION_REQUIRED
                     incomplete -> GitHubCriterionBlocker.CONTINUATION_REQUIRED
@@ -822,6 +1077,8 @@ internal object GitHubTestChecklist {
                 }
                 buildJsonObject {
                     put("id", "${capability.tool}:${capability.action}")
+                    put("test_lane", testLane.name)
+                    modeExclusion?.let { put("exclusion_reason", it) }
                     put("scope", capability.scope)
                     put("required", integrationCoverage && !excluded && !notRequested && !conditionalDecision && !repositoryStatusWithoutOperation)
                     put(
@@ -857,6 +1114,12 @@ internal object GitHubTestChecklist {
                     put("status", status)
                     put("acceptance_state", if (waitingApproval) "WAITING_FOR_APPROVAL" else GitHubAcceptanceLedger.state(status).name)
                     blockerCode?.let { put("blocker_code", it.name) }
+                    if (graphSharingBlocked && !notRequested && !excluded && status !in setOf("PASSED", "RECOVERED")) {
+                        put("configuration_blocker", GatewayGraphSharing.BLOCKER_CODE)
+                        put("configuration_repair_action", GatewayGraphSharing.REPAIR_ACTION)
+                        put("repository_graph_observation", graphObservation)
+                    }
+                    if (ciFixtureBlocker != null) put("fixture_workflow_prerequisite", requireNotNull(fixtureWorkflow))
                     repositoryPrerequisites?.requiredInputs?.takeIf { it.isNotEmpty() }?.let { put("required_inputs", JsonArray(it.map(::JsonPrimitive))) }
                     if (graphPrerequisites.isNotEmpty() && status !in setOf("PASSED", "RECOVERED") && readyCall == null) put("required_inputs", JsonArray(graphPrerequisites.map(::JsonPrimitive)))
                     if (capability.tool == "repository_graph" && blockerCode?.name in GitHubSelfTestPrerequisites.graphInputBlockerCodes) {
@@ -881,6 +1144,7 @@ internal object GitHubTestChecklist {
                     )
                     put("response_validated", eligible.any { it["success"] == JsonPrimitive(true) })
                     put("waiting_for_approval", waitingApproval)
+                    if (waitingApproval) put("user_input_required", !approvedFixturePublication)
                     put("requires_live_transport", liveRequired)
                     if (capability.tool == "github_watch_checks") {
                         val inline = successes.any { (it["arguments"] as? JsonObject)?.get("wait_timeout_seconds") != null && GitHubBoundedCheckWait.hasObservation(data(it)) }
@@ -893,19 +1157,20 @@ internal object GitHubTestChecklist {
                         "readiness",
                         buildJsonObject {
                             put("discovered", discovered)
-                            val denied = latest?.text("error_code")?.let { code -> GitHubVerificationRecovery.authorizationBlocked(code) } == true
+                            val observedAuthorization = GitHubConformanceSummary.authorizationState(null, eligible)
                             val revalidation = latest?.text("error_code") in dev.chungjungsoo.gptmobile.data.agent.ToolFailureMetadata.authorityInvalidationCodes
                             val authorization = when {
+                                observedAuthorization == "DENIED" -> "DENIED"
                                 revalidation -> "REVALIDATION_REQUIRED"
-                                denied -> "DENIED"
+                                observedAuthorization in setOf("UNVERIFIED", "REVALIDATION_REQUIRED") -> observedAuthorization
                                 tools.isEmpty() -> "UNKNOWN"
                                 authorized -> "AUTHORIZED"
-                                else -> "NOT_AUTHORIZED"
+                                else -> "NOT_ADVERTISED"
                             }
                             put("schema", "github.capability-readiness.v1")
                             put("authorization_state", authorization)
                             put("authorization", authorization)
-                            val dispatched = eligible.filter { GitHubEvidenceOrigin.of(it) == "LIVE" }
+                            val dispatched = eligible.filter(GitHubConformanceSummary::executionObserved)
                             val latestDispatch = dispatched.lastOrNull()
                             val unavailable = latest?.text("error_code")?.let { code -> code.contains("PERMISSION") || code.contains("AUTHORIZATION") || code.contains("UNREACHABLE") || code.contains("UNAVAILABLE") } == true
                             put(
@@ -970,6 +1235,7 @@ internal object GitHubTestChecklist {
     /** Action coverage is one acceptance criterion, independent from build/device criteria. */
     fun capabilitiesComplete(task: String, receipts: Map<String, JsonObject>, tools: List<AgentToolDefinition>, fixturePreflight: JsonObject? = null, evaluatedCapabilities: JsonArray? = null): Boolean {
         if (tools.isEmpty()) return false
+        if (GitHubIntegrationRunContext.invalidated(receipts)) return false
         if (GitHubAuthorizedCatalog.required(tools, receipts) && GitHubAuthorizedCatalog.snapshot(receipts, tools)["complete"] != JsonPrimitive(true)) return false
         val coverage = (evaluatedCapabilities ?: rows(receipts, tools, task, fixturePreflight)).filterIsInstance<JsonObject>().filter { it["required"] == JsonPrimitive(true) }
         if (coverage.none { it.text("status") in setOf("PASSED", "RECOVERED") } || coverage.any { it.text("status") !in setOf("PASSED", "RECOVERED") }) return false
@@ -979,8 +1245,61 @@ internal object GitHubTestChecklist {
         if (mutations.any { !GitHubSelfTestFixtures.supports(it.tool, it.action) }) return false
         if (mutations.isNotEmpty() && !GitHubSelfTestFixtures.complete(receipts)) return false
         if (GitHubChecklistScope.exhaustive(task) && (pendingPages(receipts).isNotEmpty() || inventoryCoverage(receipts).any { (it as JsonObject).text("coverage") != "retrieval complete at observation" })) return false
+        if (GitHubChecklistScope.boundedConformance(task)) {
+            val observations = trusted(receipts)
+            if (pendingPageRestarts(observations).isNotEmpty() || pendingPages(receipts).any { GitHubPaginationConformance.required(task, it, observations) }) return false
+        }
         if (workflowExecutions(receipts).any { (it as JsonObject)["execution_verified"] != JsonPrimitive(true) }) return false
         return true
+    }
+
+    /** Shared receipt-qualified operation projection for progress and integration reports. */
+    internal fun qualifiedConformanceStatuses(checkpoint: JsonObject, expectedRequestDigest: String? = null): Map<String, String> {
+        val rows = (checkpoint["capabilities"] as? JsonArray).orEmpty().filterIsInstance<JsonObject>()
+            .filter { it["required"] != JsonPrimitive(false) && it.text("status") !in setOf("OUT_OF_SCOPE", "NOT_REQUESTED") }
+        val conformance = checkpoint["conformance_report"] as? JsonObject
+        val request = checkpoint.text("request_digest")
+        val counts = rows.groupingBy { it.text("id") }.eachCount()
+        val ledger = checkpoint["acceptance_ledger"] as? JsonObject
+        val revision = conformance?.get("revision_state") as? JsonObject
+        val matrix = (conformance?.get("per_operation_results") as? JsonArray)?.takeIf {
+            conformance?.text("schema") == "github.capability-conformance-report.v1" &&
+                request.matches(Regex("[a-f0-9]{64}")) &&
+                request == ledger?.text("request_digest") &&
+                (expectedRequestDigest == null || request == expectedRequestDigest) &&
+                it.all { entry -> entry is JsonObject }
+        }.orEmpty().filterIsInstance<JsonObject>().groupBy { it.text("operation") }
+        fun qualifiedState(row: JsonObject): String {
+            if (revision?.get("state") == JsonPrimitive("INVALIDATED")) return "INCONCLUSIVE"
+            val id = row.text("id")
+            val proof = matrix[id]?.singleOrNull()?.takeIf {
+                id.isNotBlank() && counts[id] == 1 && it["required"] == JsonPrimitive(true) && it["terminal"] == JsonPrimitive(true)
+            } ?: return "INCONCLUSIVE"
+            val status = proof.text("status")
+            if (status == "PASSED") {
+                val linked = (row["successful_receipt_ids"] as? JsonArray).orEmpty()
+                val qualifying = (proof["qualifying_receipt_ids"] as? JsonArray).orEmpty()
+                if (revision?.get("qualification_eligible") != JsonPrimitive(true)) return "INCONCLUSIVE"
+                if (proof["execution_observed"] != JsonPrimitive(true) || qualifying.isEmpty()) return "INCONCLUSIVE"
+                if (qualifying.any { it !is JsonPrimitive || !it.isString || it.content.isBlank() || it !in linked }) return "INCONCLUSIVE"
+            }
+            if (status == "FAILED" && proof["execution_observed"] != JsonPrimitive(true)) return "INCONCLUSIVE"
+            return status.takeIf { it in setOf("PASSED", "FAILED", "CLEANUP_FAILED", "BLOCKED_PREREQUISITE", "NOT_AUTHORIZED", "SKIPPED_UNSAFE", "PARTIAL", "INCONCLUSIVE") } ?: "INCONCLUSIVE"
+        }
+        // A response-only pass cannot fill a missing or ambiguous conformance row.
+        return rows.associate { it.text("id") to qualifiedState(it) }
+    }
+
+    internal fun conformanceComplete(checkpoint: JsonObject, expectedRequestDigest: String? = null): Boolean {
+        val report = checkpoint["conformance_report"] as? JsonObject ?: return false
+        val statuses = qualifiedConformanceStatuses(checkpoint, expectedRequestDigest)
+        val required = (report["per_operation_results"] as? JsonArray).orEmpty().filterIsInstance<JsonObject>()
+            .filter { it["required"] == JsonPrimitive(true) }
+        return report["completion_verified"] == JsonPrimitive(true) &&
+            statuses.isNotEmpty() &&
+            statuses.values.all { it == "PASSED" } &&
+            required.size == statuses.size &&
+            required.all { statuses[it.text("operation")] == "PASSED" }
     }
 
     /** Compact public progress uses evaluated outcomes, never receipt or call counts. */
@@ -988,16 +1307,26 @@ internal object GitHubTestChecklist {
         val catalog = (checkpoint["capabilities"] as? JsonArray).orEmpty().filterIsInstance<JsonObject>()
         val rows = catalog.filter { it["required"] != JsonPrimitive(false) && it.text("status") !in setOf("OUT_OF_SCOPE", "NOT_REQUESTED") }
         val excluded = catalog.size - rows.size
-        val completed = rows.count { it.text("acceptance_state").ifBlank { GitHubAcceptanceLedger.state(it.text("status")).name } == "PASS" }
-        val waiting = rows.count { it.text("status") == "WAITING_FOR_APPROVAL" }
+        val conformance = checkpoint["conformance_report"] as? JsonObject
+        val requiresConformance = checkpoint.containsKey("conformance_report")
+        val terminal = if (requiresConformance) qualifiedConformanceStatuses(checkpoint) else emptyMap()
+        val completed = rows.count { row -> if (row.text("id") in terminal) terminal[row.text("id")] == "PASSED" else row.text("acceptance_state").ifBlank { GitHubAcceptanceLedger.state(row.text("status")).name } == "PASS" }
+        val inconclusive = rows.count { terminal[it.text("id")] == "INCONCLUSIVE" }
+        val partial = rows.count { terminal[it.text("id")] == "PARTIAL" }
+        val waiting = rows.count { it.text("status") == "WAITING_FOR_APPROVAL" && it["user_input_required"] != JsonPrimitive(false) }
+        val publishingFixture = rows.count { it.text("status") == "WAITING_FOR_APPROVAL" && it["user_input_required"] == JsonPrimitive(false) }
         val conditional = rows.count { it.text("status") == "CONDITIONAL" }
-        val failed = rows.count { it.text("status") in setOf("FAILED", "PREFLIGHT_REJECTED") }
-        val blocked = rows.count { it.text("status") == "BLOCKED" }
+        val failed = rows.count { row -> if (row.text("id") in terminal) terminal[row.text("id")] in setOf("FAILED", "CLEANUP_FAILED") else row.text("status") in setOf("FAILED", "PREFLIGHT_REJECTED") }
+        val blocked = rows.count { row -> if (row.text("id") in terminal) terminal[row.text("id")] in setOf("BLOCKED_PREREQUISITE", "NOT_AUTHORIZED", "SKIPPED_UNSAFE") else row.text("status") == "BLOCKED" }
         val nextAction = if (next == null) {
             val criteria = (checkpoint["requirements"] as? JsonArray).orEmpty().filterIsInstance<JsonObject>().filter { it["required"] != JsonPrimitive(false) }
             when {
-                criteria.isNotEmpty() && criteria.all { it.text("acceptance_state") == "PASS" } -> "All requested criteria are verified."
+                (conformance?.get("revision_state") as? JsonObject)?.get("state") == JsonPrimitive("INVALIDATED") -> "The suite revision changed. Reconcile cleanup and start a new run."
+                criteria.isNotEmpty() &&
+                    criteria.all { it.text("acceptance_state") == "PASS" } &&
+                    (!requiresConformance || conformanceComplete(checkpoint)) -> "All requested criteria are verified."
                 rows.isNotEmpty() && completed == rows.size -> "Review the remaining task criteria."
+                publishingFixture > 0 && waiting == 0 -> "The approved fixture resumes after native publication verification."
                 else -> "Review required inputs and approvals in the results."
             }
         } else {
@@ -1014,7 +1343,7 @@ internal object GitHubTestChecklist {
                 }
             "Next: $label."
         }
-        return "Checks: $completed/${rows.size} verified" + (if (waiting > 0) "; $waiting waiting for approval" else "") + (if (conditional > 0) "; $conditional need fixture approval" else "") + (if (failed > 0) "; $failed failed" else "") + (if (blocked > 0) "; $blocked blocked" else "") + (if (excluded > 0) "; $excluded outside required scope" else "") + ". $nextAction"
+        return "Checks: $completed/${rows.size} verified" + (if (waiting > 0) "; $waiting waiting for approval" else "") + (if (publishingFixture > 0) "; $publishingFixture publishing approved fixture" else "") + (if (conditional > 0) "; $conditional need fixture approval" else "") + (if (failed > 0) "; $failed failed" else "") + (if (blocked > 0) "; $blocked blocked" else "") + (if (inconclusive > 0) "; $inconclusive inconclusive" else "") + (if (partial > 0) "; $partial partial" else "") + (if (excluded > 0) "; $excluded outside required scope" else "") + ". $nextAction"
     }
 
     /** Repeating identical observations is history, not forward execution progress. */
@@ -1032,6 +1361,7 @@ internal object GitHubTestChecklist {
                 )
             )
             put("pending_pages", JsonArray(pendingPages(receipts).sortedBy { it.toString() }))
+            put("semantic_progress", GitHubChecklistProgressEvidence.snapshot(receipts, GitHubSelfTestReads.available(tools, trusted(receipts), task)))
             put(
                 "pending_approvals",
                 JsonArray(
@@ -1044,7 +1374,14 @@ internal object GitHubTestChecklist {
                 "fixtures",
                 JsonArray(
                     GitHubSelfTestFixtures.checkpoint(receipts).map { raw ->
-                        JsonObject((raw as JsonObject).filterKeys { it in setOf("branch", "fixture_plan", "ownership_verified", "content_verified", "final_state_verified", "cleanup_status", "lifecycle_state", "lifecycle_reason") })
+                        val fixture = raw as JsonObject
+                        JsonObject(
+                            fixture.filterKeys { it in setOf("branch", "fixture_plan", "ownership_verified", "content_verified", "final_state_verified", "cleanup_status", "lifecycle_state", "lifecycle_reason", "resource_coverage_complete") } + buildJsonObject {
+                                (fixture["resource_fixtures"] as? JsonArray)?.let { children ->
+                                    put("resource_fixtures", JsonArray(children.filterIsInstance<JsonObject>().map { child -> JsonObject(child.filterKeys { it in setOf("kind", "number", "id", "workflow_id", "run_id", "run_attempt", "run_status", "run_conclusion", "workflow_succeeded", "jobs_required", "attempt_jobs_verified", "verification_pending", "creation_attempted", "ownership_verified", "ownership_read_verified", "final_state_verified", "exercised", "cleanup_status") }) }))
+                                }
+                            }
+                        )
                     }
                 )
             )
@@ -1054,10 +1391,11 @@ internal object GitHubTestChecklist {
     fun checkpoint(task: String, receipts: Map<String, JsonObject>, tools: List<AgentToolDefinition> = emptyList(), remainingToolCalls: Int? = null, fixturePreflight: JsonObject? = null, stageBudget: JsonObject? = null, acceptedContract: JsonObject? = null, executionPlan: JsonObject? = null): JsonObject = buildJsonObject {
         put("schema", "github.test-checklist.v3")
         put("request_digest", GitHubEvidenceBook.digest(task))
+        val scopedTask = GitHubChecklistScope.effectivePagination(task, acceptedContract)
         GitHubChecklistSchedule.current(executionPlan, receipts)?.let { put("execution_plan", it) }
-        val integrationCoverage = integration(task)
+        val integrationCoverage = integration(scopedTask)
         val catalog = coverageCatalog(receipts, tools)
-        val capabilities = rows(receipts, tools, task, fixturePreflight, catalog, observedOnly = !integrationCoverage)
+        val capabilities = rows(receipts, tools, scopedTask, fixturePreflight, catalog, observedOnly = !integrationCoverage)
         put("capabilities", capabilities)
         put("coverage_scope", if (integrationCoverage) "FULL_CATALOG" else "OBSERVED_CAPABILITIES")
         put("catalog_capability_count", catalog.cumulative.size)
@@ -1065,7 +1403,7 @@ internal object GitHubTestChecklist {
         put("omitted_unobserved_capability_count", catalog.cumulative.size - capabilities.size)
         put("catalog_count_scope", "Known catalog and historical observations; not a final authorized denominator or task acceptance count.")
         val requirements = if (integrationCoverage) {
-            GitHubIntegrationAcceptance.requirements(task, receipts, tools, fixturePreflight = fixturePreflight, evaluatedCapabilities = capabilities)
+            GitHubIntegrationAcceptance.requirements(scopedTask, receipts, tools, fixturePreflight = fixturePreflight, evaluatedCapabilities = capabilities)
         } else {
             JsonArray(
                 GitHubRequestCompletion.requirements(task).map { requirement ->
@@ -1088,7 +1426,7 @@ internal object GitHubTestChecklist {
         put("evidence_classes", GitHubIntegrationAcceptance.evidenceClasses(receipts))
         val budget = stageBudget ?: GitHubChecklistBudget.checkpoint(receipts, remainingToolCalls, GitHubSelfTestFixtures.minimumCalls(tools), acceptedContract)
         put("stage_budget", budget)
-        if (integrationCoverage) put("preparation", GitHubIntegrationPreparation.snapshot(task, receipts, tools, capabilities, remainingToolCalls, fixturePreflight, budget, acceptedContract))
+        if (integrationCoverage) put("preparation", GitHubIntegrationPreparation.snapshot(scopedTask, receipts, tools, capabilities, remainingToolCalls, fixturePreflight, budget, acceptedContract))
         put(
             "resume_plan",
             buildJsonObject {
@@ -1101,15 +1439,16 @@ internal object GitHubTestChecklist {
         )
         put("acceptance_ledger", GitHubAcceptanceLedger.snapshot(requirements = requirements, capabilities = capabilities, requestDigest = GitHubEvidenceBook.digest(task)))
         put("coverage_source", if (tools.isEmpty()) "BASELINE_CATALOG" else "AUTHORIZED_TOOL_ACTION_SCHEMAS")
-        put("pagination_policy", "Reuse complete persisted originals and their exact remote recipes; consume display fragments only when no complete original was retained; up to 32 definition pages per revision and eight exact-head executed-job continuation pages independently of two remote inventory samples, or eight while locating an issue dependency, unless complete inventory is explicitly requested; restore retained pages locally before one bounded read-only source recovery")
+        put("pagination_policy", "New bounded conformance proves page one and one issued advancing continuation per collection query; single-page endpoints report continuation unavailable. Inventory coverage remains separate. Preserve legacy sample/full contracts, up to 32 definition pages per revision and eight selected-revision job or issue dependency pages. Consume unread local source intervals and retain every optional remote continuation without inventing completeness.")
         val acceptance = if (integrationCoverage) {
             listOf("Each requested capability has a result or explicit untested/blocker reason", "Every claim cites matching branch/PR/SHA receipts", "Complete durable sources or required local fragments, and remote pages, consumed or explicitly pending", "Application test results bound to newly executed runs at tested SHA", "Coverage, measured score or limitation, failures and solutions retained", "Authorized isolated write fixtures verified and cleaned up")
         } else {
             listOf("Only the user's requested outputs are required acceptance criteria", "Every claim cites matching branch/PR/SHA receipts", "Read-only reviews require exact comparison revisions and relevant source reads, not unrelated mutation fixtures", "Unverified outputs and pending remote pages remain explicit")
         }
         put("acceptance", JsonArray(acceptance.map(::JsonPrimitive)))
-        put("pending_pages", JsonArray(pendingPages(receipts)))
-        val pagination = paginationResume(task, receipts, tools, (budget["remaining_calls"] as? JsonPrimitive)?.intOrNull)
+        val pending = JsonArray(pendingPages(receipts))
+        put("pending_pages", pending)
+        val pagination = paginationResume(scopedTask, receipts, tools, (budget["remaining_calls"] as? JsonPrimitive)?.intOrNull, (budget["verification_reserve"] as? JsonPrimitive)?.intOrNull ?: 0)
         val deadline = budget["stop_reason"] == JsonPrimitive("ACCEPTED_TASK_DEADLINE_REACHED")
         put(
             "pagination_resume",
@@ -1125,7 +1464,11 @@ internal object GitHubTestChecklist {
                 pagination
             }
         )
-        put("fixtures", GitHubSelfTestFixtures.checkpoint(receipts))
+        val fixtures = GitHubSelfTestFixtures.checkpoint(receipts)
+        put("fixtures", fixtures)
+        if (integrationCoverage) {
+            put("conformance_report", GitHubCapabilityConformance.snapshot(scopedTask, capabilities, receipts, fixtures, GitHubAuthorizedCatalog.snapshot(receipts, tools), pending))
+        }
         put("inventory_coverage", inventoryCoverage(receipts, (budget["remaining_calls"] as? JsonPrimitive)?.intOrNull))
         put("evidence_count", trusted(receipts).size)
         put("new_workflow_executions", workflowExecutions(receipts))
@@ -1168,8 +1511,9 @@ internal object GitHubTestChecklist {
             append("\n**${item.text("tool").githubOperationFamily()} / ${item.text("operation")} inventory:** ${inventorySummary(item)}." + scope.takeIf(String::isNotBlank)?.let { " Filters: $it." }.orEmpty() + "\n")
         }
         val pages = pendingPages(receipts)
-        if (pages.isNotEmpty()) {
-            append("\n**Pending pagination:** ${pages.size} issued continuation(s) remain unread; inventory completeness is not established. Complete retained sources satisfy display-fragment traversal; unread remote pages remain pending.\n")
+        val restarts = pendingPageRestarts(trusted(receipts))
+        if (pages.isNotEmpty() || restarts.isNotEmpty()) {
+            append("\n**Pending pagination:** ${pages.size} issued continuation(s) remain unread and ${restarts.size} rejected query restart(s) remain unresolved; inventory completeness is not established. Complete retained sources satisfy display-fragment traversal; unread remote pages remain pending.\n")
             val resume = paginationResume(task, receipts, tools)
             append("Pagination mode: ${resume.text("mode")}. ${resume.text("next_action")}\n")
         }
@@ -1177,22 +1521,53 @@ internal object GitHubTestChecklist {
     }
 
     /** Exact resumable reads remain separate from intentional smoke-test sampling. */
-    fun paginationResume(task: String, receipts: Map<String, JsonObject>, tools: List<AgentToolDefinition>, remainingToolCalls: Int? = null): JsonObject {
+    fun paginationResume(task: String, receipts: Map<String, JsonObject>, tools: List<AgentToolDefinition>, remainingToolCalls: Int? = null, verificationReserve: Int = 0): JsonObject {
         val pending = pendingPages(receipts)
         val observations = trusted(receipts)
+        val restarts = pendingPageRestarts(observations)
+        val pendingCount = pending.size + restarts.size
         val exhaustive = GitHubChecklistScope.exhaustive(task)
         val remaining = GitHubChecklistBudget.remaining(receipts, remainingToolCalls)
-        val acquisitionAllowed = GitHubChecklistBudget.acquisitionAllowed(receipts, remaining)
+        val acquisitionAllowed = GitHubChecklistBudget.acquisitionAllowed(receipts, remaining, verificationReserve)
         val next = if (acquisitionAllowed) continuation(task, tools, receipts, localOnly = true) ?: continuation(task, tools, receipts, localOnly = false) else null
         val rejected = pending.count { page -> observations.lastOrNull { it["tool"] == page["tool"] && it["arguments"] == page["arguments"] }?.get("success") == JsonPrimitive(false) }
         return buildJsonObject {
-            put("scope_version", if (GitHubChecklistScope.PRESET_SCOPE in task) 2 else 1)
+            put(
+                "scope_version",
+                when {
+                    GitHubChecklistScope.boundedConformance(task) -> 4
+                    GitHubChecklistScope.PRESET_SCOPE in task -> 3
+                    "[github-integration-scope:v2 catalog=full pagination=sample]" in task -> 2
+                    else -> 1
+                }
+            )
             put("catalog_scope", if (integration(task)) "FULL_CATALOG" else "OBSERVED_CAPABILITIES")
-            put("mode", if (exhaustive) "COMPLETE_INVENTORY_REQUESTED" else "BOUNDED_SMOKE_SAMPLE")
-            put("pending_count", pending.size)
+            put(
+                "mode",
+                if (exhaustive) {
+                    "COMPLETE_INVENTORY_REQUESTED"
+                } else if (GitHubChecklistScope.boundedConformance(task)) {
+                    "BOUNDED_CONFORMANCE"
+                } else {
+                    "BOUNDED_SMOKE_SAMPLE"
+                }
+            )
+            put(
+                "required_pending_count",
+                if (GitHubChecklistScope.boundedConformance(task)) {
+                    pending.count { GitHubPaginationConformance.required(task, it, observations) } + restarts.size
+                } else if (exhaustive) {
+                    pendingCount
+                } else {
+                    0
+                }
+            )
+            put("sample_budget_scope", if (GitHubChecklistScope.boundedConformance(task)) "ONE_ADVANCING_HOP_PER_OPERATION_QUERY" else "LEGACY_ACCEPTED_SCOPE")
+            put("pending_count", pendingCount)
+            put("pending_restart_count", restarts.size)
             put("failed_page_count", rejected)
             put("remote_samples_spent", remoteSamples(observations))
-            put("complete", pending.isEmpty())
+            put("complete", pendingCount == 0)
             put("acquisition_allowed", acquisitionAllowed)
             put("cleanup_reserve", GitHubChecklistBudget.cleanupReserve(receipts))
             GitHubSelfTestWorkflowJobs.dependencyObservation(tools, observations)?.let { observed ->
@@ -1212,11 +1587,12 @@ internal object GitHubTestChecklist {
             put(
                 "next_action",
                 when {
-                    pending.isEmpty() -> "No issued continuation remains; inspect independent inventory coverage for gaps."
+                    pendingCount == 0 -> "No issued continuation or rejected query restart remains; inspect independent inventory coverage for gaps."
                     !acquisitionAllowed -> "Acquisition budget is reserved for verification and owned-fixture cleanup. Reconcile the fixture before further optional reads; a larger allowance requires explicit authorization."
                     next != null -> "Continue the exact next_call read under the existing authorization and budget. No writes, decisions, workflow dispatch or merges are implied."
-                    rejected > 0 -> "Resolve the failed page's exact permission, validation or availability blocker before resuming. Unchanged failures are not retried."
-                    !exhaustive -> "Ordinary integration tests sample remote inventory within bounded limits. Request testing all tools and completing pending pagination to traverse retained read recipes; other permissions and budgets still apply."
+                    rejected > 0 || restarts.isNotEmpty() -> "Resolve the failed page's exact permission, validation or availability blocker before resuming. Unchanged failures are not retried."
+                    GitHubChecklistScope.boundedConformance(task) -> "Bounded conformance proves one issued advancing hop per operation. Remaining inventory is retained separately; use Complete read-only inventory in a new task to request full traversal within its accepted limits."
+                    !exhaustive -> "This saved task retains its accepted sample limits. Remaining remote continuations stay available for a separately accepted inventory traversal."
                     else -> "No currently authorized read recipe is executable. Restore the exact tool/schema/connection, then resume the saved checkpoint; do not invent a cursor or infer completeness."
                 }
             )
@@ -1243,9 +1619,20 @@ internal object GitHubTestChecklist {
         }
         data class InventoryKey(val first: String, val second: String?, val third: JsonObject, val repository: String, val binding: String)
         val groups = trusted.filter { receipt ->
+            val family = receipt.text("tool").githubOperationFamily()
+            val action = (receipt["arguments"] as? JsonObject)?.text("action")
+            // Discovery's action selects a future schema; it does not return a
+            // repository collection or establish an outstanding remote page.
+            val repositoryInventory = when (family) {
+                "github_ci" -> action in setOf("workflows", "runs")
+                "github_context" -> action in setOf("branches", "commits")
+                "github_issue", "github_pr" -> action == "list"
+                "github_release" -> action in setOf("list", "tags")
+                else -> false
+            }
             receipt["success"] == JsonPrimitive(true) &&
-                data(receipt)?.text("schema") != "github.repeat.v1" &&
-                (receipt["arguments"] as? JsonObject)?.text("action") in setOf("workflows", "branches", "list", "commits", "runs", "tags")
+                repositoryInventory &&
+                data(receipt)?.text("schema") != "github.repeat.v1"
         }.groupBy {
             val args = it["arguments"] as? JsonObject
             InventoryKey(it.text("tool"), args?.text("action"), filters(it), it.text("repository").lowercase(java.util.Locale.ROOT), it.text("binding"))
@@ -1318,7 +1705,7 @@ internal object GitHubTestChecklist {
                 val unresolvedFailure = trusted.withIndex().any { (index, failed) ->
                     if (failed["success"] == JsonPrimitive(true) || !belongs(failed)) return@any false
                     val later = trusted.drop(index + 1)
-                    val recovery = savedReadRecovery(failed)
+                    val recovery = savedReadRecovery(failed) ?: remotePageRestart(failed)
                     val reopened = recovery != null && later.any { it["success"] == JsonPrimitive(true) && sameCall(it, recovery, failed) }
                     !reopened && later.none { it["success"] == JsonPrimitive(true) && sameCall(it, failed, failed) }
                 }

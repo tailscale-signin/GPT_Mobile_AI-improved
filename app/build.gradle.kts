@@ -9,6 +9,7 @@ import java.nio.file.Files
 import java.nio.file.StandardCopyOption
 import java.security.MessageDigest
 import java.util.zip.ZipEntry
+import java.util.zip.ZipFile
 import java.util.zip.ZipInputStream
 import java.util.zip.ZipOutputStream
 import org.gradle.api.artifacts.transform.CacheableTransform
@@ -178,7 +179,11 @@ extensions.configure<ApplicationExtension> {
 
     // AGP's built-in Kotlin compiler does not consume Kotlin files added to Java source roots.
     sourceSets.getByName("main").kotlin.directories += if (geniexRuntime) "src/geniex/kotlin" else "src/litertOnly/kotlin"
+    sourceSets.getByName("test").resources.srcDir(rootProject.file("gateway/contracts"))
     defaultConfig {
+        val proofCohort = providers.gradleProperty("githubReadProofCohortPercent").getOrElse("0").toInt()
+        require(proofCohort in 0..100) { "githubReadProofCohortPercent must be between 0 and 100." }
+        buildConfigField("int", "GITHUB_READ_PROOF_COHORT_PERCENT", proofCohort.toString())
         buildConfigField("boolean", "LOCAL_INFERENCE_PROCESS", (providers.gradleProperty("localInferenceProcess").orNull != "false").toString())
         applicationId = if (geniexRuntime) "dev.melo.gptmobile.improved.geniex" else "dev.melo.gptmobile.improved"
         buildConfigField("boolean", "GENIEX_ENABLED", geniexRuntime.toString())
@@ -197,8 +202,8 @@ extensions.configure<ApplicationExtension> {
         targetSdk = 37
         // Interim release: Play-ready artifact gates remain mandatory while full
         // Unified Reliability v2 milestone acceptance is still in progress.
-        versionCode = 152
-        versionName = "0.9.66.18"
+        versionCode = 153
+        versionName = "0.9.66.19"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables {
@@ -211,6 +216,8 @@ extensions.configure<ApplicationExtension> {
         require(hfClientId.all { it.isLetterOrDigit() || it in "-_" }) { "Invalid HF OAuth client ID" }
         require(hfRedirect.isEmpty() || Regex("[a-z][a-z0-9+.-]*://[A-Za-z0-9/_.-]+").matches(hfRedirect)) { "Invalid HF OAuth redirect URI" }
         manifestPlaceholders["appAuthRedirectScheme"] = hfRedirect.substringBefore(":").ifEmpty { "gptmobile-hf-unconfigured" }
+        val sourceRepository = providers.environmentVariable("GITHUB_REPOSITORY").orNull?.takeIf { it.matches(Regex("[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+")) }.orEmpty()
+        buildConfigField("String", "APP_SOURCE_REPOSITORY", "\"$sourceRepository\"")
         buildConfigField("String", "APP_COMMIT", "\"${providers.environmentVariable("GITHUB_SHA").orElse(providers.exec { commandLine("git", "rev-parse", "HEAD") }.standardOutput.asText.map { it.trim() }).getOrElse("unknown")}\"")
         buildConfigField("String", "LITERT_LM_VERSION", "\"${libs.versions.litertlm.get()}\"")
         buildConfigField("String", "QAIRT_VERSION", "\"${if (geniexRuntime) "bundled-geniex-${libs.versions.geniex.get()}" else libs.versions.qnn.get()}\"")
@@ -290,6 +297,17 @@ extensions.configure<ApplicationExtension> {
         isMinifyEnabled = false
         isShrinkResources = false
     }
+    // Profile collection stays unminified; performance measurements use release R8/resource settings.
+    buildTypes.create("benchmarkOptimized") {
+        initWith(buildTypes.getByName("release"))
+        signingConfig = signingConfigs.getByName("debug")
+        matchingFallbacks += listOf("release")
+        isDebuggable = false
+    }
+    sourceSets.getByName("benchmarkOptimized").apply {
+        kotlin.directories += "src/benchmark/kotlin"
+        manifest.srcFile("src/benchmark/AndroidManifest.xml")
+    }
     // Exercise the production R8/native boundary without release signing keys
     // or touching an installed app's data. Normal device tests remain debug.
     if (providers.gradleProperty("nativeMemorySmoke").orNull == "true") {
@@ -353,6 +371,7 @@ extensions.configure<ApplicationExtension> {
                 "**/libLiteRtClGlAccelerator.so",
                 "**/libLiteRtDispatch_Qualcomm.so",
                 "**/libLiteRtCompilerPlugin_Qualcomm.so",
+                "**/liblitert_jni.so",
                 "**/liblitertlm_jni.so",
                 "**/liblitertlm_apple_framework.so",
                 "**/libYnnpack*.so",
@@ -478,11 +497,32 @@ extensions.configure<ApplicationAndroidComponentsExtension> {
     onVariants { variant ->
         variant.sources.assets?.addGeneratedSourceDirectory(prepareMemoryModel, PrepareMemoryModel::outputDirectory)
         variant.androidTest?.sources?.assets?.addStaticSourceDirectory("$projectDir/schemas")
-        if (variant.buildType in setOf("debug", "release", "benchmark", "nativeSmoke")) {
+        if (variant.buildType in setOf("debug", "release", "benchmark", "benchmarkOptimized", "nativeSmoke")) {
             // Compress DEX in directly distributed APKs to keep the existing download
             // budgets without dropping a runtime or ABI, including coverage-instrumented
             // debug builds. App-bundle packaging is separate.
             variant.packaging.dex.useLegacyPackaging.set(true)
+        }
+        if (variant.buildType in setOf("release", "benchmarkOptimized")) {
+            // AGP consumes both baseline-prof.txt and startup-prof.txt from this source root.
+            // The preceding capture/stage job supplies rules from this exact clean source/runtime.
+            requireNotNull(variant.sources.baselineProfiles).addStaticSourceDirectory("$projectDir/src/${variant.name}/generated/baselineProfiles")
+            requireNotNull(variant.sources.assets).addStaticSourceDirectory("$projectDir/build/generated/profileDelivery/${variant.name}/assets")
+        }
+    }
+}
+
+listOf("release", "benchmarkOptimized").forEach { variant ->
+    val capitalized = variant.replaceFirstChar(Char::uppercase)
+    val verifyProfiles = tasks.register<Exec>("verify${capitalized}BaselineProfiles") {
+        group = "verification"
+        description = "Require captured Baseline/Startup Profiles for the exact source and runtime."
+        workingDir(rootDir)
+        commandLine("python3", "scripts/baseline_profiles.py", "verify-staged", "--variant", variant, "--runtime", if (geniexRuntime) "geniex" else "legacy")
+    }
+    tasks.configureEach {
+        if (name in setOf("merge${capitalized}ArtProfile", "merge${capitalized}StartupProfile", "compile${capitalized}ArtProfile", "minify${capitalized}WithR8", "package$capitalized", "package${capitalized}Bundle")) {
+            dependsOn(verifyProfiles)
         }
     }
 }
@@ -657,6 +697,8 @@ dependencies {
     // Avoid parallel JetBrains Compose wrappers selecting a second platform dependency graph.
     implementation(libs.haze) { isTransitive = false }
     implementation(libs.litertlm)
+    implementation(libs.litert.compiled.core)
+    implementation(libs.litert.compiled.gpu)
 
     // QAIRT host libraries and matching HTP stubs/skeletons for LiteRT-LM NPU dispatch.
     if (geniexRuntime) {
@@ -737,3 +779,56 @@ extensions.configure<ApplicationExtension> {
     sourceSets.getByName("main").assets.srcDir(layout.buildDirectory.dir("generated/qnnAuditAssets").get().asFile)
 }
 tasks.named("preBuild").configure { dependsOn(qnnAuditAssets) }
+
+// Pocket CompiledModel has its own matching compiler and dispatch. Package them as verified
+// private assets, preserving LiteRT-LM's separately audited dispatch in the normal JNI directory.
+val pocketCompiledQualcomm = configurations.create("pocketCompiledQualcomm") {
+    isCanBeConsumed = false
+    isTransitive = false
+}
+dependencies {
+    add(pocketCompiledQualcomm.name, libs.litert.compiled.qualcomm)
+}
+
+@CacheableTask
+abstract class PreparePocketCompiledNpu : DefaultTask() {
+    @get:InputFiles
+    @get:PathSensitive(PathSensitivity.NONE)
+    abstract val libraries: ConfigurableFileCollection
+
+    @get:OutputDirectory
+    abstract val outputDirectory: DirectoryProperty
+
+    @TaskAction
+    fun prepare() {
+        fun digest(bytes: ByteArray) = MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) }
+        val archive = libraries.singleFile
+        check(digest(archive.readBytes()) == "bcdb085afef54baea3624fa6effc98c0535a06aad97e969f7e87b25303e8599d") {
+            "The Pocket Qualcomm runtime differs from the reviewed Google Maven artifact."
+        }
+        val hashes = mapOf(
+            "libLiteRtCompilerPlugin_Qualcomm.so" to "745fe1a13e173950ad2520980728d138085b3c1cc945c7d729f527fc1e7abfab",
+            "libLiteRtDispatch_Qualcomm.so" to "a5cdbc8da207eae2f9822fe6b19c61a8d26a584dbc71bb7a986b82195887a74e"
+        )
+        val destination = outputDirectory.dir("pocket-compiled-npu-2.4.1").get().asFile
+        destination.mkdirs()
+        ZipFile(archive).use { zip ->
+            hashes.forEach { (name, expected) ->
+                val entry = requireNotNull(zip.getEntry("jni/arm64-v8a/$name"))
+                val bytes = zip.getInputStream(entry).use { it.readBytes() }
+                check(digest(bytes) == expected) { "The Pocket Qualcomm library has changed: $name" }
+                File(destination, name).writeBytes(bytes)
+            }
+        }
+    }
+}
+
+val preparePocketCompiledNpu = tasks.register<PreparePocketCompiledNpu>("preparePocketCompiledNpu") {
+    libraries.from(pocketCompiledQualcomm)
+    outputDirectory.set(layout.buildDirectory.dir("generated/pocketCompiledAssets"))
+}
+extensions.configure<ApplicationAndroidComponentsExtension> {
+    onVariants { variant ->
+        if (!geniexRuntime) variant.sources.assets?.addGeneratedSourceDirectory(preparePocketCompiledNpu, PreparePocketCompiledNpu::outputDirectory)
+    }
+}

@@ -3,7 +3,9 @@ package dev.chungjungsoo.gptmobile.presentation.ui.chat
 import dev.chungjungsoo.gptmobile.data.database.entity.AssistantTimelineItem
 import dev.chungjungsoo.gptmobile.data.database.entity.AssistantTimelineItemType
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
 import org.junit.Test
 
 class UniversalChatActivityFeedTest {
@@ -11,9 +13,9 @@ class UniversalChatActivityFeedTest {
         fun step(text: String) = AssistantTimelineItem(AssistantTimelineItemType.NOTICE, text, progressCheckpoint = true, statusSummary = true)
         assertEquals(
             listOf("Reading source files."),
-            universalChatPublicCheckpoints(listOf(step("Reading source files."), step("READING   SOURCE FILES...")))
+            universalChatPublicCheckpoints(listOf(step("Reading source files."), step("Reading   source files...")))
         )
-        org.junit.Assert.assertTrue(universalActivityOpening("Compare two alternatives").startsWith("Organizing the comparison"))
+        org.junit.Assert.assertTrue(universalActivityOpening("Compare two alternatives").startsWith("I'll organize the comparison"))
     }
 
     @Test fun counterTicksCoalesceWithoutRewritingDistinctMilestones() {
@@ -89,6 +91,96 @@ class UniversalChatActivityFeedTest {
             statusSummary = true
         )
         assertEquals(listOf(summary.content), universalChatPublicCheckpoints(listOf(summary)))
+        assertEquals(summary, universalChatLatestSummary(listOf(summary)))
+    }
+
+    @Test fun latestFindingSurvivesCountersAndPrivateFollowups() {
+        val finding = AssistantTimelineItem(
+            AssistantTimelineItemType.NOTICE,
+            "### Findings\nThe documents agree on the measured result. Device confirmation is still pending.",
+            progressCheckpoint = true,
+            statusSummary = true
+        )
+        val counter = finding.copy(content = "Checks: 3 / 9")
+        val heartbeat = finding.copy(content = "Reading recent changes")
+        val private = finding.copy(content = "Internal delegated interpretation", delegationInvocationId = "private")
+        val hidden = finding.copy(type = AssistantTimelineItemType.THINKING, content = "Private reasoning")
+        assertEquals(finding, universalChatLatestSummary(listOf(finding, counter, heartbeat, private, hidden)))
+        assertNull(universalChatLatestSummary(listOf(private, hidden)))
+    }
+
+    @Test fun promotedEquivalentFindingDoesNotRepeatInHistoryOrChangeItsAuthor() {
+        for (modelAuthored in listOf(false, true)) {
+            val original = AssistantTimelineItem(
+                AssistantTimelineItemType.NOTICE,
+                "Two sources agree.",
+                progressCheckpoint = true,
+                statusSummary = true,
+                modelAuthored = !modelAuthored
+            )
+            val latest = original.copy(content = "Two   sources agree...", modelAuthored = modelAuthored, progressId = "latest-finding")
+            val timeline = listOf(original, latest)
+            val summary = universalChatLatestSummary(timeline)
+            assertSame(latest, summary)
+            assertEquals(modelAuthored, summary?.modelAuthored)
+            val checkpoints = universalChatPublicCheckpoints(timeline)
+            assertEquals(listOf(original.content), checkpoints)
+            assertEquals(emptyList<String>(), universalChatActivityLines(checkpoints, summary?.let(::publicCheckpointLine)))
+            assertEquals(emptyList<String>(), universalChatActivityLines(checkpoints, summary?.let(::publicCheckpointLine), "  Two sources agree…  "))
+        }
+    }
+
+    @Test fun promotingAFindingKeepsDifferentTargetsOutcomesAndMultilineBodies() {
+        val cases = listOf(
+            "Job 7 failed." to "Job 8 failed.",
+            "Job 7 failed." to "Job 7 did not fail.",
+            "### Findings\nJob 7 passed; device validation remains pending." to "### Findings\nJob 7 failed; device validation remains pending."
+        )
+        for ((earlier, latest) in cases) {
+            val first = AssistantTimelineItem(AssistantTimelineItemType.NOTICE, earlier, progressCheckpoint = true, statusSummary = true)
+            val last = first.copy(content = latest, modelAuthored = true)
+            val timeline = listOf(first, last)
+            assertSame(last, universalChatLatestSummary(timeline))
+            assertEquals(listOf(earlier), universalChatActivityLines(universalChatPublicCheckpoints(timeline), latest))
+        }
+    }
+
+    @Test fun caseSensitiveFileBranchAndModelTargetsRemainDistinctAfterPromotion() {
+        val cases = listOf(
+            "src/Foo.kt failed." to "src/foo.kt failed.",
+            "Branch Feature/Resume needs review." to "Branch feature/resume needs review.",
+            "Model Schema is unavailable." to "Model schema is unavailable."
+        )
+        for ((earlier, latest) in cases) {
+            val first = AssistantTimelineItem(AssistantTimelineItemType.NOTICE, earlier, progressCheckpoint = true, statusSummary = true)
+            val last = first.copy(content = latest, modelAuthored = true)
+            val timeline = listOf(first, last)
+            assertNotEquals(universalActivityLineIdentity(earlier), universalActivityLineIdentity(latest))
+            assertEquals(listOf(earlier, latest), universalChatPublicCheckpoints(timeline))
+            assertSame(last, universalChatLatestSummary(timeline))
+            assertEquals(listOf(earlier), universalChatActivityLines(universalChatPublicCheckpoints(timeline), latest))
+            assertEquals(listOf(earlier), universalChatActivityLines(listOf(latest), latest, currentActivity = earlier))
+        }
+    }
+
+    @Test fun multilineFindingCannotHideACurrentTargetThatDiffersOnlyInCase() {
+        val summary = "Reading src/Foo.kt\nThe saved read still needs inspection."
+        assertEquals(listOf("Reading src/foo.kt"), universalChatActivityLines(listOf(summary), summary, "Reading src/foo.kt"))
+        assertEquals(emptyList<String>(), universalChatActivityLines(listOf(summary), summary, "Reading src/Foo.kt"))
+    }
+
+    @Test fun aChangedCounterRemainsVisibleBelowAMultilineFindingWithThePreviousCount() {
+        val summary = "Checks: 1 / 9\nJob 7 passed; remaining checks are still running."
+        assertEquals(emptyList<String>(), universalChatActivityLines(listOf(summary), summary, "Checks: 1 / 9"))
+        assertEquals(listOf("Checks: 2 / 9"), universalChatActivityLines(listOf(summary), summary, "Checks: 2 / 9"))
+    }
+
+    @Test fun naturalOpeningDoesNotSpliceOrClaimToHaveExecutedThePrompt() {
+        val request = "Compare the SECRET_TOKEN settings and write a completely different report. ".repeat(5)
+        val opening = universalActivityOpening(request)
+        org.junit.Assert.assertFalse(opening.contains("SECRET_TOKEN"))
+        org.junit.Assert.assertFalse(opening.contains("checked"))
+        org.junit.Assert.assertTrue(opening.endsWith("."))
     }
 
     @Test fun sharedHeadlinesDoNotDiscardDifferentFindingsOrTruncateTheRemainingWork() {
@@ -114,16 +206,16 @@ class UniversalChatActivityFeedTest {
         assertEquals(lines.size, lines.map(::universalActivityLineIdentity).distinct().size)
         assertEquals(
             universalActivityLineIdentity(lines.first()),
-            universalActivityLineIdentity("  TRACING RECENT REPOSITORY COMMITS\r\nThe first source changed the read policy...  ")
+            universalActivityLineIdentity("  Tracing recent  repository commits\r\nThe first source changed the read policy...  ")
         )
         val item = AssistantTimelineItem(AssistantTimelineItemType.NOTICE, lines.first(), progressCheckpoint = true, statusSummary = true)
         assertEquals("Tracing recent repository commits", generationActivityLabel(emptyList(), listOf(item)))
     }
 
     @Test fun changingSingleLineCountersAndHeartbeatsKeepTheirRowIdentity() {
-        assertEquals(universalActivityLineIdentity("Checks: 1 / 9"), universalActivityLineIdentity("Checks: 4 / 9"))
+        assertEquals(universalActivityLineIdentity("Checks: 1 / 9"), universalActivityLineIdentity("CHECKS: 4 / 9"))
         assertEquals(universalActivityLineIdentity("Files: 1 / 3"), universalActivityLineIdentity("Files: 2 / 3"))
-        assertEquals(universalActivityLineIdentity("Reading recent changes"), universalActivityLineIdentity("Commit history result received"))
+        assertEquals(universalActivityLineIdentity("Reading recent changes"), universalActivityLineIdentity("COMMIT HISTORY RESULT RECEIVED"))
         assertEquals(
             listOf("Reading relevant files", "Checks: 4 / 9"),
             universalCoalescedActivityLines(listOf("Checks: 1 / 9", "Reading relevant files", "Checks: 4 / 9"))

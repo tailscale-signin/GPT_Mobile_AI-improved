@@ -102,7 +102,13 @@ internal object GitHubSelfTestPullReads {
             val call = if (expected == null) {
                 recoverUnheadedContext(tool, observations, selected, failed, previous, "pr-head-retry-$key") ?: return@mapNotNull null
             } else if (current != null && !current.content.equals(expected.content, true)) {
-                ProviderEvent.ToolCall("pr-head-retry-$key", tool.name, JsonObject(previous + ("expected_head_sha" to current)))
+                // Offsets describe the old revision; cursor-bound reads cannot be repinned.
+                if (setOf("view_cursor", "after", "cursor", "next_cursor").any { it in previous }) return@mapNotNull null
+                val restarted = previous.toMutableMap()
+                for (field in listOf("page", "check_page")) {
+                    if (field in previous) restarted[field] = JsonPrimitive(1)
+                }
+                ProviderEvent.ToolCall("pr-head-retry-$key", tool.name, JsonObject(restarted + ("expected_head_sha" to current)))
             } else {
                 val id = "pr-head-refresh-" + GitHubEvidenceBook.digest("${source.text("binding")}|${source.text("repository")}|${tool.name}|$number").take(24)
                 if (observations.any { it.text("call_id") == id || it.text("call_id").startsWith("$id-") }) return@mapNotNull null

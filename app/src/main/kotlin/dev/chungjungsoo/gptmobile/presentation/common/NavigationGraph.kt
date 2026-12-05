@@ -279,6 +279,14 @@ fun NavGraphBuilder.homeScreenNavigation(navController: NavHostController, onNew
                         "&mode=${chatRoom.conversationMode}$targetSuffix"
                 )
             },
+            onSearchMatchClick = { match ->
+                navController.navigate(
+                    "chat_room/${match.room.id}?enabled=${match.room.enabledPlatform.joinToString(",")}&mode=${match.room.conversationMode}" +
+                        "&targetMessageId=${match.messageId ?: -1}&searchRevision=${android.net.Uri.encode(match.revisionKey.orEmpty())}" +
+                        "&searchDocument=${android.net.Uri.encode(match.documentId.orEmpty())}&searchBlock=${match.block ?: 0}" +
+                        "&searchSource=${android.net.Uri.encode(match.sourceUid.orEmpty())}"
+                )
+            },
             navigateToNewChat = { origin ->
                 onNewChatOrigin(origin)
                 navController.navigate(Route.NEW_CHAT_FLOW)
@@ -385,6 +393,13 @@ internal fun NavGraphBuilder.chatScreenNavigation(navController: NavHostControll
             navArgument("regenerate") {
                 type = NavType.BoolType
                 defaultValue = false
+            },
+            navArgument("searchRevision") { defaultValue = "" },
+            navArgument("searchDocument") { defaultValue = "" },
+            navArgument("searchSource") { defaultValue = "" },
+            navArgument("searchBlock") {
+                type = NavType.IntType
+                defaultValue = 0
             },
             navArgument("targetMessageId") {
                 type = NavType.IntType
@@ -537,23 +552,29 @@ fun NavGraphBuilder.settingNavigation(
             )
         ) {
             val toolState by toolConnectionsViewModel.uiState.collectAsStateWithLifecycle()
-            val githubConnection = dev.chungjungsoo.gptmobile.presentation.ui.setting.gitHubModeConnection(toolState)
-            if (githubConnection != null) {
+            dev.chungjungsoo.gptmobile.presentation.ui.setting.GitHubConnectionEntry(
+                state = toolState,
+                onBack = { navController.navigateUp() },
+                onManageConnections = { navController.navigate(Route.TOOL_CONNECTIONS) },
+                setup = {
+                    dev.chungjungsoo.gptmobile.presentation.ui.setting.GitHubConnectionSetupScreen(
+                        viewModel = toolConnectionsViewModel,
+                        onBack = { navController.navigateUp() },
+                        onManageConnections = { navController.navigate(Route.TOOL_CONNECTIONS) },
+                        onLaunchOAuth = onLaunchOAuth
+                    )
+                }
+            ) { githubConnection ->
                 dev.chungjungsoo.gptmobile.presentation.ui.setting.GitHubWorkspaceScreen(
                     connection = githubConnection,
+                    viewModel = hiltViewModel(key = "github_workspace:${githubConnection.connectionUid}"),
+                    programmer = hiltViewModel(key = "github_programmer:${githubConnection.connectionUid}"),
                     onDismiss = { navController.navigateUp() },
                     onOpenConversation = { id -> navController.navigate("chat_room/$id") },
                     onReviewEvidenceAccess = { navController.navigate(Route.TOOL_CONNECTIONS) },
                     onNavigateToLocalModels = { navController.navigate(Route.LOCAL_MODELS + "?marketplace=true") },
                     onManageProfiles = { navController.navigate(Route.AI_PLATFORMS) },
                     onProfileSettings = { uid -> navController.navigate(Route.PLATFORM_SETTINGS.replace("{platformUid}", android.net.Uri.encode(uid))) }
-                )
-            } else {
-                dev.chungjungsoo.gptmobile.presentation.ui.setting.GitHubConnectionSetupScreen(
-                    viewModel = toolConnectionsViewModel,
-                    onBack = { navController.navigateUp() },
-                    onManageConnections = { navController.navigate(Route.TOOL_CONNECTIONS) },
-                    onLaunchOAuth = onLaunchOAuth
                 )
             }
         }
@@ -918,10 +939,24 @@ fun NavGraphBuilder.githubChatNavigation(navController: NavHostController, toolC
         )
     ) { entry ->
         val toolState by toolConnectionsViewModel.uiState.collectAsStateWithLifecycle()
-        val connection = dev.chungjungsoo.gptmobile.presentation.ui.setting.gitHubModeConnection(toolState)
-        if (connection != null) {
+        dev.chungjungsoo.gptmobile.presentation.ui.setting.GitHubConnectionEntry(
+            state = toolState,
+            onBack = { navController.navigateUp() },
+            onManageConnections = { navController.navigate(Route.TOOL_CONNECTIONS) },
+            setup = {
+                androidx.activity.compose.BackHandler { navController.navigateUp() }
+                dev.chungjungsoo.gptmobile.presentation.ui.setting.GitHubConnectionSetupScreen(
+                    viewModel = toolConnectionsViewModel,
+                    onBack = { navController.navigateUp() },
+                    onManageConnections = { navController.navigate(Route.TOOL_CONNECTIONS) },
+                    onLaunchOAuth = onLaunchOAuth
+                )
+            }
+        ) { connection ->
             dev.chungjungsoo.gptmobile.presentation.ui.setting.GitHubWorkspaceScreen(
                 connection = connection,
+                viewModel = hiltViewModel(key = "github_workspace:${connection.connectionUid}"),
+                programmer = hiltViewModel(key = "github_programmer:${connection.connectionUid}"),
                 onDismiss = { navController.navigateUp() },
                 initialProfileUid = entry.arguments?.getString("profileUid"),
                 newConversation = true,
@@ -931,14 +966,6 @@ fun NavGraphBuilder.githubChatNavigation(navController: NavHostController, toolC
                 onNavigateToLocalModels = { navController.navigate(Route.LOCAL_MODELS + "?marketplace=true") },
                 onManageProfiles = { navController.navigate(Route.AI_PLATFORMS) },
                 onProfileSettings = { uid -> navController.navigate(Route.PLATFORM_SETTINGS.replace("{platformUid}", android.net.Uri.encode(uid))) }
-            )
-        } else {
-            androidx.activity.compose.BackHandler { navController.navigateUp() }
-            dev.chungjungsoo.gptmobile.presentation.ui.setting.GitHubConnectionSetupScreen(
-                viewModel = toolConnectionsViewModel,
-                onBack = { navController.navigateUp() },
-                onManageConnections = { navController.navigate(Route.TOOL_CONNECTIONS) },
-                onLaunchOAuth = onLaunchOAuth
             )
         }
     }

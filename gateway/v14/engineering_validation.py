@@ -20,6 +20,9 @@ from concurrent.futures import ThreadPoolExecutor, as_completed
 
 _validation_cancel = ContextVar('validation_cancel', default=None)
 _validation_deadline = ContextVar('validation_deadline', default=None)
+MAX_SOURCE_ARCHIVE_BYTES = 128 * 1024 * 1024
+MAX_SOURCE_EXPANDED_BYTES = 256 * 1024 * 1024
+MAX_SOURCE_MEMBERS = 100000
 
 
 @contextmanager
@@ -33,14 +36,31 @@ def cancellation_scope(cancel, deadline=None):
         _validation_deadline.reset(deadline_token)
 
 
+def _checkout_relative_parts(relative, *, allow_trailing_separator=False):
+    """Parse a portable repository-relative path before joining it to a checkout."""
+    separator = chr(92)
+    if (not isinstance(relative, str) or not relative or chr(0) in relative
+            or relative.startswith(('/', separator)) or separator in relative or ':' in relative):
+        return None
+    candidate = relative[:-1] if allow_trailing_separator and relative.endswith('/') else relative
+    parts = candidate.split('/')
+    if not candidate or any(part in {'', '.', '..'} for part in parts):
+        return None
+    for part in parts:
+        normalized = part.rstrip(' .')
+        if (not normalized or normalized != part or normalized in {'.', '..'}
+                or normalized.casefold() == '.git'):
+            return None
+    return parts
+
 def _report_path(checkout, relative):
     """A report names one file in the disposable checkout, never a linked target."""
     root = Path(checkout).resolve()
-    if (not isinstance(relative, str) or not relative or Path(relative).is_absolute() or '\\' in relative
-            or any(part in {'', '.', '..', '.git'} for part in relative.split('/'))):
+    parts = _checkout_relative_parts(relative)
+    if parts is None:
         raise ValueError('Unsafe acceptance report path')
     path = root
-    for part in relative.split('/'):
+    for part in parts:
         path /= part
         # Reject symlink ancestors even when they point back inside the checkout:
         # removing the declared output must never remove another named file.
@@ -49,7 +69,6 @@ def _report_path(checkout, relative):
     if not path.resolve().is_relative_to(root):
         raise ValueError('Acceptance report escaped the isolated checkout')
     return path
-
 
 def prepare_behavior_reports(coverage, checkout):
     """Invalidate declared outputs before their command, including tracked reports."""
@@ -287,10 +306,12 @@ def validate_policy_entry(policy, *, allow_unprepared_image=False):
     for item in coverage:
         if not isinstance(item, dict) or set(item) != {'requirement_id', 'case_id', 'command_index', 'scope', 'report_path'} or item['scope'] != 'behavior' or type(item['command_index']) is not int or not 0 <= item['command_index'] < len(commands) or any(not isinstance(item[key], str) or not 1 <= len(item[key]) <= 200 for key in ('requirement_id', 'case_id', 'report_path')):
             raise ValueError('Host acceptance coverage must identify an exact behavior case and approved command')
-        if Path(item['report_path']).is_absolute() or any(part in {'', '.', '..', '.git'} for part in item['report_path'].split('/')) or '\\' in item['report_path']:
+        if _checkout_relative_parts(item['report_path']) is None:
             raise ValueError('Acceptance report must be a bounded checkout-relative path')
     from v14.engineering_release_checks import contract
     contract(policy.get('post_merge'), len(commands))
+    from v14.engineering_acceptance import producers
+    producers(policy)
     from v14 import workspace_environment
     setup_commands, public_env, _ = workspace_environment.read(policy)
     prepared = policy.get('prepared_environment')
@@ -326,29 +347,50 @@ def checkout_container_user():
 
 
 def materialize_checkout(job, mirror, changes, root, cancel):
-    # Archive is bounded while streaming, before extraction. No network fetch or credentials.
+    """Materialize a pinned Git archive with deterministic Linux EOL defaults.
+
+    Explicit versioned .gitattributes export/EOL rules remain honored. Host or
+    mirror defaults must not rewrite ordinary source or explicit raw/binary bytes.
+    """
+    # Compression reduces tar header/padding overhead within the transport allowance without
+    # excluding tracked source or increasing any transport/expanded-content bound.
+    # Pin Git's internal compressor: a mirror's tar filter must not select a shell command.
     head = job['data']['head_sha']
-    archive = root / 'source.tar'
+    archive = root / 'source.tar.gz'
     with archive.open('wb') as output, cancellation_scope(cancel, job.get('deadline')):
-        archive_result = run_bounded(['git', '--git-dir=' + str(mirror), 'archive', '--format=tar', head], root, 60, 128 * 1024 * 1024, output)
+        archive_result = run_bounded(['git', '-c', 'tar.tar.gz.command=git archive gzip',
+                                     '-c', 'core.autocrlf=false', '-c', 'core.eol=lf',
+                                     '--git-dir=' + str(mirror), 'archive', '--format=tar.gz', head],
+                                    root, 60, MAX_SOURCE_ARCHIVE_BYTES, output)
     if archive_result['exit_code'] != 0:
         raise ValueError('Pinned revision is not available in the approved repository mirror')
     checkout = root / 'checkout'
     checkout.mkdir()
-    with tarfile.open(archive) as source:
-        members = source.getmembers()
-        if len(members) > 100000 or sum(member.size for member in members) > 256 * 1024 * 1024:
-            raise ValueError('Expanded repository exceeds the validation budget')
-        for member in members:
-            path = Path(member.name)
-            if path.is_absolute() or '..' in path.parts or '.git' in path.parts or not (member.isfile() or member.isdir()):
+    with cancellation_scope(cancel, job.get('deadline')), tarfile.open(archive, mode='r:gz') as source:
+        members = []
+        expanded_bytes = 0
+        for member in source:
+            check_cancellation()
+            expanded_bytes += member.size
+            # Check each header before decoding the next payload. A small compressed
+            # archive cannot defer expansion/member admission until getmembers ends.
+            if len(members) >= MAX_SOURCE_MEMBERS or expanded_bytes > MAX_SOURCE_EXPANDED_BYTES:
+                raise ValueError('Expanded repository exceeds the validation budget')
+            is_directory = member.isdir()
+            parts = _checkout_relative_parts(member.name, allow_trailing_separator=is_directory)
+            if parts is None or not (member.isfile() or is_directory):
                 raise ValueError('Validation archive contains an unsafe path or link')
-        source.extractall(checkout, members=members, filter='data')
+            members.append(member)
+        def admitted_members():
+            for member in members:
+                check_cancellation()
+                yield member
+        source.extractall(checkout, members=admitted_members(), filter='data')
     for change in changes:
-        path = Path(change['path'])
-        if path.is_absolute() or '..' in path.parts or '.git' in path.parts:
+        parts = _checkout_relative_parts(change['path'])
+        if parts is None:
             raise ValueError('Unsafe patch path')
-        target = checkout / path
+        target = checkout.joinpath(*parts)
         if change['content'] is None:
             target.unlink()
         else:

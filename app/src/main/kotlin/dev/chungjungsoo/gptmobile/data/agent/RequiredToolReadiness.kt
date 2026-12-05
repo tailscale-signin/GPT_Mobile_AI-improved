@@ -28,7 +28,9 @@ internal fun requiredToolSchemas(requiredNames: Set<String>, tools: List<Resolve
         tool.modelToolName == name || "__" !in name && GitHubOperationTool.operationName(tool.modelToolName) == name
     }
     val callable = candidates.filter { it.tool.definition.modelVisible }
-    val acquisitionCode = tools.firstNotNullOfOrNull { it.progressiveCatalog?.acquisitionReadinessCode() }
+    // A ready required operation is independent of optional endpoint discovery.
+    // Do not consult (or wait for) unrelated catalog producers to admit it.
+    val acquisitionCode = if (callable.isEmpty()) tools.firstNotNullOfOrNull { it.progressiveCatalog?.acquisitionReadinessCode() } else null
     val reason = when {
         callable.isEmpty() && acquisitionCode != null -> acquisitionCode
         callable.isEmpty() -> "CAPABILITY_UNAVAILABLE"

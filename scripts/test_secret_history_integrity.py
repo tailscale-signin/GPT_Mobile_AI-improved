@@ -14,18 +14,31 @@ import subprocess
 import tempfile
 
 from test_gitleaks_model_pin import (
+    ADAPTIVE_CONTEXT_FIXTURE_PATH,
+    ADAPTIVE_CONTEXT_SOURCE_PATH,
     CALIBRATION_PATH,
     COMPOSE_EVIDENCE_PATH,
     EVIDENCE_PATH,
+    ESTIMATE_GENERATOR_PATH,
     HISTORY_OUTER_EVIDENCE_PATH,
+    KOTLIN_API_EVIDENCE,
     MOCKK_EVIDENCE_PATH,
     MODEL_PACK_PATH,
     NATIVE_PATH,
+    POCKET_FLOW_BASELINE_COMMIT,
+    POCKET_PROVENANCE_PATH,
+    RECOGNITION_PROVENANCE_PATH,
+    REVIEWED_PROVENANCE_PATH,
     ROUTING_FIXTURE_PATH,
     VERSION,
     WAVEFORM_EVIDENCE_PATH,
     isolated_environment,
+    pocket_history_fixture_inputs,
+    portuguese_history_fixture_inputs,
+    recognition_historical_inputs,
+    reviewed_historical_inputs,
     quiet,
+    verified_public_object,
 )
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -36,8 +49,11 @@ INPUTS = (
     "scripts/report_secret_history.py",
     "scripts/scan_secrets.py",
     "scripts/test_gitleaks_model_pin.py",
+    ADAPTIVE_CONTEXT_FIXTURE_PATH,
+    ADAPTIVE_CONTEXT_SOURCE_PATH,
     NATIVE_PATH,
     ROUTING_FIXTURE_PATH,
+    ESTIMATE_GENERATOR_PATH,
     EVIDENCE_PATH,
     CALIBRATION_PATH,
     MOCKK_EVIDENCE_PATH,
@@ -46,13 +62,19 @@ INPUTS = (
     HISTORY_OUTER_EVIDENCE_PATH,
     MODEL_PACK_PATH,
     "gradle/verification-metadata.xml",
+    *(path for path, _key in KOTLIN_API_EVIDENCE),
+    POCKET_PROVENANCE_PATH,
+    RECOGNITION_PROVENANCE_PATH,
+    REVIEWED_PROVENANCE_PATH,
 )
 
 
 def wrapper_case(directory, environment, name, missing_object=None):
     result = subprocess.run(
         ["bash", "scripts/scan_secret_history.sh"], cwd=directory,
-        env=environment, capture_output=True, text=True, timeout=60)
+        # Allow all expanded real-scanner controls to finish on a shared runner.
+        # Every control and the complete history scan must still pass.
+        env=environment, capture_output=True, text=True, timeout=180)
     controls = None
     for line in result.stdout.splitlines():
         if line.startswith("{"):
@@ -89,6 +111,14 @@ def main():
             raise ValueError("scanner_version")
         summary["scannerSha256"] = hashlib.sha256(scanner.read_bytes()).hexdigest()
         inputs = {path: (ROOT / path).read_bytes() for path in INPUTS}
+        inputs.update(pocket_history_fixture_inputs())
+        inputs.update(recognition_historical_inputs())
+        inputs.update(reviewed_historical_inputs())
+        inputs.update(portuguese_history_fixture_inputs())
+        public_commit = verified_public_object(POCKET_FLOW_BASELINE_COMMIT, "commit")
+        summary["publicReferenceObjects"] = [{
+            "object": POCKET_FLOW_BASELINE_COMMIT, "type": "commit", "bytes": len(public_commit),
+        }]
         summary["sourceInputsSha256"] = {
             path: hashlib.sha256(raw).hexdigest() for path, raw in inputs.items()}
         with tempfile.TemporaryDirectory(prefix="secret-history-integrity-") as temporary:
@@ -104,6 +134,13 @@ def main():
             (binary_directory / "gitleaks").symlink_to(scanner)
             environment["PATH"] = str(binary_directory) + os.pathsep + environment.get("PATH", "")
             quiet(["git", "init", "--quiet", "--template="], directory, environment)
+            # Preserve the actual reviewed commit preimage without adding a ref or
+            # changing the fixture history used by the missing-blob assertions.
+            imported = subprocess.run(
+                ["git", "hash-object", "-w", "-t", "commit", "--stdin"], cwd=directory,
+                env=environment, input=public_commit, capture_output=True, timeout=10)
+            if imported.returncode or imported.stdout.decode().strip() != POCKET_FLOW_BASELINE_COMMIT:
+                raise ValueError("public_commit_fixture_identity")
             historical = directory / "history-inert.txt"
             historical.write_text("Ordinary historical content for the missing-object control.\n")
             quiet(["git", "add", "--all"], directory, environment)
@@ -130,8 +167,9 @@ def main():
                 object_path.write_bytes(saved_object)
             summary["cases"].append(wrapper_case(directory, environment, "restored_historical_blob"))
         summary["passed"] = all(case["passed"] for case in summary["cases"])
-    except (OSError, ValueError, KeyError, TypeError, RuntimeError, subprocess.TimeoutExpired):
+    except (OSError, ValueError, KeyError, TypeError, RuntimeError, subprocess.TimeoutExpired) as failure:
         summary["error"] = "history_integrity_fixture_failed"
+        summary["errorType"] = type(failure).__name__
     if args.report:
         args.report.write_text(json.dumps(summary, indent=2) + "\n", encoding="utf-8")
     print(json.dumps(summary, sort_keys=True))

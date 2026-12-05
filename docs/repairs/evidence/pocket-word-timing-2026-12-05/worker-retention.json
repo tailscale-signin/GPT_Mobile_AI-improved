@@ -1,0 +1,39 @@
+{
+  "schema": "gptmobile.pocket-worker-retention-regression.v1",
+  "scope": "Current Kotlin worker and native-entry admission logic; model initialization/inference replaced with controlled callbacks. Does not execute ORT or Android playback.",
+  "regression": "samePlaybackBacklogRetainsACompletedColdLoadForTheNextWindow",
+  "behavior": "A completed cold model load survives same-playback reserve/backlog yield. Pending work still waits for speech reserve, then reuses one native owner. Superseded/cancelled constructors still retire before later replies.",
+  "before": {
+    "testExit": 1,
+    "tests": 24,
+    "failures": 1,
+    "expectedFailure": "Yielding optional work must retain the successfully opened current owner expected:<0> but was:<1>",
+    "sourceSha256": {
+      "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/PocketCaptionWorker.kt": "00a8003da62c6eb2eb4b4751584c2cf9fb821389d6e571054c9f5443185857fb",
+      "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/voice/PocketCaptionWorkerTest.kt": "14fed7e3271969c00c2f09535b524d435effc1dfe5a6b1b2503aff439574b984",
+      "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/PocketCaptionNativeGate.kt": "81de73a90a4e5e5f6ea2f4e94635096ef7a6ba6c6e4386ddc7cec686a96a2ea2",
+      "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/PocketCaptionWorkState.kt": "4f8f12f09a8e7a5f2b2bfc0add65550a77ea48a5f5f14491b10f8e35108ddca4"
+    },
+    "sourceMismatches": []
+  },
+  "after": {
+    "testExit": 0,
+    "tests": 24,
+    "failures": 0,
+    "sourceSha256": {
+      "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/PocketCaptionWorker.kt": "5dfcaec332955d1565d0b75acf04fc4c24e3bd85a0acc1c1c05cd84834f244f9",
+      "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/voice/PocketCaptionWorkerTest.kt": "14fed7e3271969c00c2f09535b524d435effc1dfe5a6b1b2503aff439574b984",
+      "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/PocketCaptionNativeGate.kt": "81de73a90a4e5e5f6ea2f4e94635096ef7a6ba6c6e4386ddc7cec686a96a2ea2",
+      "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/PocketCaptionWorkState.kt": "4f8f12f09a8e7a5f2b2bfc0add65550a77ea48a5f5f14491b10f8e35108ddca4"
+    },
+    "sourceMismatches": []
+  },
+  "preservedControls": [
+    "Cancelling an uninterruptible constructor retains ownership until actual return and retirement",
+    "Actual native-entry rechecks live speech reserve",
+    "Idle prewarm cannot start while speech is waiting",
+    "Cancellation and quarantine retain model ownership",
+    "One- and three-window queue capacities remain bounded"
+  ],
+  "formatting": "ktlint 1.3.1 clean on worker and test"
+}

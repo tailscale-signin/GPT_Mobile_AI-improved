@@ -18,7 +18,9 @@ class GitHubVerificationReportRecoveryTest {
         val failure = failed("AUTH_REQUIRED", false)
         val row = GitHubTestChecklist.rows(mapOf("denial" to failure), listOf(issueTool)).single() as JsonObject
         assertEquals(JsonPrimitive("PREFLIGHT_REJECTED"), row["status"])
-        assertEquals(JsonPrimitive("DENIED"), (row["readiness"] as JsonObject)["authorization"])
+        assertEquals(JsonPrimitive("UNVERIFIED"), (row["readiness"] as JsonObject)["authorization"])
+        val denied = GitHubTestChecklist.rows(mapOf("denial" to failed("PERMISSION_DENIED", false)), listOf(issueTool)).single() as JsonObject
+        assertEquals(JsonPrimitive("DENIED"), (denied["readiness"] as JsonObject)["authorization"])
         val advice = (row["next_action"] as JsonPrimitive).content
         assertTrue(advice.contains("before dispatch"))
         assertTrue(advice.contains("does not prove a GitHub token expired"))
@@ -61,9 +63,13 @@ class GitHubVerificationReportRecoveryTest {
         )
         val rows = GitHubTestChecklist.rows(emptyMap(), tools, "test all tools").filterIsInstance<JsonObject>()
         val fixture = rows.single { it["id"] == JsonPrimitive("github_ci:dispatch") }
-        assertEquals(JsonPrimitive("NOT_REQUESTED"), fixture["status"])
+        assertEquals(JsonPrimitive("CONDITIONAL"), fixture["status"])
         assertEquals(JsonPrimitive("CONDITIONAL_RESOURCE_NOT_PRESENT"), fixture["applicability"])
-        assertEquals(JsonPrimitive(false), fixture["required"])
+        assertEquals(JsonPrimitive(true), fixture["required"])
+        val readOnly = GitHubTestChecklist.rows(emptyMap(), tools, "test all tools read-only").filterIsInstance<JsonObject>()
+        val excluded = readOnly.single { it["id"] == JsonPrimitive("github_ci:dispatch") }
+        assertEquals(JsonPrimitive("NOT_REQUESTED"), excluded["status"])
+        assertEquals(JsonPrimitive(false), excluded["required"])
         val decision = rows.single { it["id"] == JsonPrimitive("github_decide:") }
         assertEquals(JsonPrimitive("UNTESTED"), decision["status"])
         assertEquals(JsonPrimitive("CONDITIONAL_USER_DECISION"), decision["applicability"])

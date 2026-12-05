@@ -1,0 +1,151 @@
+package dev.chungjungsoo.gptmobile.data.benchmark
+
+import kotlinx.serialization.Serializable
+
+/** Setup policy is independent of the scored fixture suite and generation policy. */
+@Serializable
+enum class BenchmarkSetupMode { FULL_QUALIFICATION, QUICK_RETEST }
+
+@Serializable
+data class BenchmarkSetupReuse(
+    val sourceRunId: String,
+    val observedAt: Long,
+    val expiresAt: Long,
+    val bindingDigest: String,
+    val reusedCheckIds: Set<String> = emptySet(),
+    val freshCanaryPassed: Boolean = false,
+    val servingRevision: String = "UNKNOWN",
+    val status: String = "PENDING_CANARY"
+)
+
+internal data class BenchmarkSchemaCompatibility(
+    val mode: BenchmarkStructuredOutputMode,
+    val nativeKey: String?,
+    val adapterFormat: Map<String, String>
+)
+
+internal data class BenchmarkQuickRetestSource(
+    val reuse: BenchmarkSetupReuse,
+    val schemas: Map<String, BenchmarkSchemaCompatibility>,
+    val outputBudgets: Map<String, BenchmarkOutputBudgetDecision> = emptyMap()
+)
+
+internal const val BENCHMARK_SETUP_REUSE_MAX_AGE_MS = 30 * 60_000L
+internal const val BENCHMARK_QUICK_READINESS_POLICY = "benchmark-readiness-quick-retest-v1"
+
+/** Only opaque configuration and authority digests persist; credentials and answers never enter this identity. */
+internal fun benchmarkSetupBinding(
+    profileConfiguration: String,
+    credentialGeneration: String?,
+    appRevision: String,
+    manifestDigest: String,
+    deviceRuntime: String?,
+    local: Boolean
+): String? {
+    if (profileConfiguration.isBlank() || manifestDigest.isBlank() || !appRevision.matches(Regex("[a-f0-9]{40}"))) return null
+    if (!local && credentialGeneration.isNullOrBlank() || local && deviceRuntime.isNullOrBlank()) return null
+    return benchmarkHash(listOf("benchmark-setup-binding-v1", profileConfiguration, credentialGeneration.orEmpty(), appRevision, manifestDigest, deviceRuntime.orEmpty(), local).joinToString("\u0000"))
+}
+
+internal fun BenchmarkSample.setupSchemaFormat(): Map<String, String> =
+    adapterRequestSettings.filterKeys { it in setOf("responseFormatMode", "responseSchemaDigest", "responseSchemaContract", "responseFormatDigest") }
+
+/** A fresh canary must still match the exact previously observed native/adapter contract. */
+internal fun BenchmarkSchemaCompatibility.matches(probe: BenchmarkReadinessProbe, local: Boolean): Boolean =
+    probe.passed &&
+        probe.state == "TERMINAL" &&
+        probe.structuredOutputMode == mode &&
+        probe.sample?.setupExecutionRetired(local) == true &&
+        if (local) nativeKey != null && probe.compatibilityKey == nativeKey else probe.sample?.setupSchemaFormat() == adapterFormat
+
+internal fun BenchmarkSample.setupExecutionRetired(local: Boolean): Boolean =
+    requestDispatched == true &&
+        terminalReceived == true &&
+        if (local) {
+            runtimeCleanup?.safeForSuccessor == true && runtimeExecutions.isNotEmpty() && runtimeExecutions.all { it.knownDispatched && it.hasNativeTerminal }
+        } else {
+            cleanupReceipt == "not_required" && runtimeExecutions.isEmpty() && gatewayJobIdHash == null
+        }
+
+/**
+ * Read the existing canonical run ledger. Imported, old, interrupted, incompatible or
+ * subsequently failing records cannot supply setup evidence. A quick run never renews TTL.
+ */
+internal fun benchmarkQuickRetestSource(
+    history: List<BenchmarkRun>,
+    current: BenchmarkRun,
+    plan: List<BenchmarkCase>,
+    now: Long
+): BenchmarkQuickRetestSource? {
+    val binding = current.readinessBinding ?: return null
+    if (current.mode != BenchmarkMode.STANDARD || current.setupMode != BenchmarkSetupMode.QUICK_RETEST) return null
+    val source = history.filter { run ->
+        run.id != current.id &&
+            run.profileUid == current.profileUid &&
+            run.readinessBinding == binding &&
+            run.mode == current.mode &&
+            run.configKey == current.configKey &&
+            run.appCommit == current.appCommit &&
+            run.executionPolicy == current.executionPolicy &&
+            run.outputBudgetPolicy == current.outputBudgetPolicy &&
+            run.suiteVersion == current.suiteVersion &&
+            run.fixtureManifestHash == current.fixtureManifestHash &&
+            run.caseManifest == plan &&
+            run.setupMode == BenchmarkSetupMode.FULL_QUALIFICATION &&
+            run.finished &&
+            !run.canceled &&
+            !run.resumedFromCheckpoint &&
+            run.stoppedReason == null &&
+            run.readiness?.ready == true &&
+            run.readiness.nativePrimaryFailureRetained.not() &&
+            run.readiness.reuse == null &&
+            run.samples.none { it.responseSchemaFailure() }
+    }.maxByOrNull { it.startedAt } ?: return null
+    val receipt = requireNotNull(source.readiness)
+    val captured = receipt.finishedAt ?: return null
+    if (now - captured !in 0 until BENCHMARK_SETUP_REUSE_MAX_AGE_MS) return null
+    // A failed canary/schema or an unretired newer run invalidates the older observation.
+    if (history.any { run ->
+            run.id != current.id &&
+                run.id != source.id &&
+                run.profileUid == source.profileUid &&
+                run.startedAt >= source.startedAt &&
+                (!run.finished || run.invalidatesRetainedSetup())
+        }
+    ) {
+        return null
+    }
+    val schemas = linkedMapOf<String, BenchmarkSchemaCompatibility>()
+    for (schema in plan.mapNotNull { it.responseSchemaJson }.distinct()) {
+        val digest = benchmarkHash(schema)
+        val mode = receipt.schemaModes[digest] ?: return null
+        val probes = receipt.probes.filter { it.schemaDigest == digest && it.structuredOutputMode == mode }
+        if (probes.size != 3 || probes.map { it.id }.distinct().size != 3 || probes.any { !it.passed || it.state != "TERMINAL" || it.sample?.setupExecutionRetired(current.local) != true }) return null
+        val keys = probes.map { it.compatibilityKey }.distinct()
+        val formats = probes.map { it.sample?.setupSchemaFormat() }.distinct()
+        if (current.local) {
+            if (keys.size != 1 || keys.single().isNullOrBlank() || probes.any { it.sample?.runtimeCleanup?.safeForSuccessor != true }) return null
+        } else {
+            if (formats.size != 1 || formats.single().isNullOrEmpty() || probes.any { it.sample?.cleanupReceipt != "not_required" }) return null
+        }
+        schemas[digest] = BenchmarkSchemaCompatibility(mode, keys.singleOrNull(), formats.singleOrNull().orEmpty())
+    }
+    if (schemas.isEmpty()) return null
+    return BenchmarkQuickRetestSource(BenchmarkSetupReuse(source.id, captured, captured + BENCHMARK_SETUP_REUSE_MAX_AGE_MS, binding), schemas, receipt.outputBudgets)
+}
+
+private fun BenchmarkSample.responseSchemaFailure(): Boolean =
+    category == "json" &&
+        outcome !in setOf(BenchmarkOutcome.PASSED, BenchmarkOutcome.SKIPPED) ||
+        failureCategory in setOf("CONSTRAINED_DECODING_FAILURE", "STRUCTURED_OUTPUT_MALFORMED", "STRUCTURED_OUTPUT_SCHEMA_MISMATCH", "STRUCTURED_OUTPUT_MODE_UNSUPPORTED", "BENCHMARK_SETUP_IDENTITY_CHANGED")
+
+/** Revocation lives on the original observation so deleting a failed retest cannot resurrect it. */
+internal fun BenchmarkRun.invalidatesRetainedSetup(): Boolean =
+    canceled ||
+        stoppedReason != null ||
+        resumedFromCheckpoint ||
+        state == "INTERRUPTED" ||
+        samples.any { it.responseSchemaFailure() } ||
+        readiness?.nativePrimaryFailureRetained == true ||
+        readiness?.rootFailure != null ||
+        readiness?.reuse?.status == "INVALIDATED"

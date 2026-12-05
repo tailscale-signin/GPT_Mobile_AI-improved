@@ -6,6 +6,7 @@ import dev.chungjungsoo.gptmobile.data.agent.ProviderEvent
 import dev.chungjungsoo.gptmobile.data.agent.ToolResultContent
 import dev.chungjungsoo.gptmobile.data.diagnostics.IssueReportContext
 import dev.chungjungsoo.gptmobile.data.diagnostics.IssueReportDiagnostics
+import dev.chungjungsoo.gptmobile.data.diagnostics.IssueReportIncidentCapsule
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
@@ -20,11 +21,70 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class GitHubAcceptanceReportDiagnosticsTest {
+    @Test fun proofAcceptanceLabelsSurviveCurrentAndRetainedProjectionWithoutPrivateProofBodies() {
+        val labels = IssueReportIncidentCapsule.acceptanceProofBranches.map { "acceptance_evaluator_branch" to it } +
+            IssueReportIncidentCapsule.acceptanceProofMismatches.map { "acceptance_mismatch" to it }
+        for ((field, value) in labels) {
+            val verdict = buildJsonObject {
+                put("completion_verified", false)
+                put(
+                    "acceptance_ledger",
+                    buildJsonObject {
+                        put("task_source_binding", buildJsonObject { put("repository", "private-owner/private-repo") })
+                        put(
+                            "requirements",
+                            JsonArray(
+                                listOf(
+                                    buildJsonObject {
+                                        put("id", "criterion-1")
+                                        put("required", true)
+                                        put("state", "NOT_TESTED")
+                                        put("category", "REQUIREMENT")
+                                        put(field, value)
+                                        put("reason", "private-proof-reason")
+                                        put("proof_obligations", JsonArray(listOf(buildJsonObject { put("body", "private-proof-body") })))
+                                    }
+                                )
+                            )
+                        )
+                    }
+                )
+            }
+            val before = verdict.toString()
+            for (retained in listOf(false, true)) {
+                val fields = GitHubAcceptanceReportDiagnostics.fields(verdict, retained)
+                val diagnostics = requireNotNull(IssueReportDiagnostics.fromFields("CHAT_FAILURE", fields, 1_800_000_000_000L))
+                assertEquals(JsonPrimitive(value), fields[field])
+                assertEquals(JsonPrimitive(value), diagnostics.values[field])
+                assertTrue(IssueReportIncidentCapsule.ACCEPTANCE_PROOF_FEATURE in diagnostics.requiredServiceFeatures())
+                assertEquals(JsonPrimitive(if (retained) "RETAINED_VERDICT" else "CURRENT_VERDICT"), diagnostics.values["acceptance_evidence_scope"])
+                assertFalse(fields.toString().contains("private-"))
+                assertFalse(diagnostics.toString().contains("private-"))
+                assertFalse("proof_obligations" in diagnostics.values)
+                assertFalse("task_source_binding" in diagnostics.values)
+                assertEquals(before, verdict.toString())
+            }
+        }
+    }
+
+    @Test fun directSmokeTestCommandsRetainIntegrationScope() {
+        for (task in listOf("Smoke test all authorized GitHub integration tools", "Smoke-test all authorized GitHub integration tools")) {
+            assertTrue(task, GitHubTaskCoverage.matches(task))
+            assertTrue(task, GitHubTestChecklist.integration(task))
+            assertFalse(task, GitHubChecklistScope.exhaustive(task))
+        }
+        assertFalse(GitHubTestChecklist.integration("Just a test message"))
+        assertFalse(GitHubTestChecklist.integration("Explain the smoke test results"))
+    }
+
     @Test fun retainedCheckpointsPreserveRecordedCoverageAndPaginationWithoutChangingAcceptance() = runTest {
         data class Case(val task: String, val scope: String, val pagination: String, val completionVerified: Boolean)
         val cases = listOf(
             Case("Review the selected branch against its base.", "OBSERVED_CAPABILITIES", "BOUNDED_SMOKE_SAMPLE", false),
-            Case("Test all authorized GitHub integration tools", "FULL_CATALOG", "BOUNDED_SMOKE_SAMPLE", true),
+            Case("Smoke test all authorized GitHub integration tools", "FULL_CATALOG", "BOUNDED_SMOKE_SAMPLE", true),
+            Case("Test all authorized GitHub integration tools", "FULL_CATALOG", "COMPLETE_INVENTORY_REQUESTED", false),
+            Case("Test all authorized GitHub integration tools [github-integration-scope:v2 catalog=full pagination=sample]", "FULL_CATALOG", "BOUNDED_SMOKE_SAMPLE", true),
+            Case("Test all authorized GitHub integration tools and discover the authorized catalog [github-integration-scope:v2 catalog=full pagination=sample]", "FULL_CATALOG", "BOUNDED_SMOKE_SAMPLE", false),
             Case("Test all authorized GitHub integration tools and complete pending pagination", "FULL_CATALOG", "COMPLETE_INVENTORY_REQUESTED", false)
         )
         for ((task, scope, pagination, completionVerified) in cases) {
@@ -46,8 +106,16 @@ class GitHubAcceptanceReportDiagnosticsTest {
                 put("stop_reason", GitHubIntegrationReport.stopReason(task, receipts, tools, checklist = checkpoint))
             }
             // The single authorized action satisfies bounded integration coverage;
-            // a review or explicitly exhaustive traversal still needs its own proof.
+            // a review or full traversal still needs its own proof.
             assertEquals(task, JsonPrimitive(completionVerified), verdict["completion_verified"])
+            if ("[github-integration-scope:v2" in task) {
+                val requirement = (checkpoint.getValue("requirements") as JsonArray).single() as JsonObject
+                assertEquals(JsonPrimitive(task), requirement["requirement"])
+                assertEquals(JsonPrimitive(GitHubRequestCompletion.id(task)), requirement["id"])
+                if ("discover the authorized catalog" in task) {
+                    assertEquals(JsonPrimitive("CATALOG_NOT_OBSERVED"), requirement["blocker_code"])
+                }
+            }
             assertTrue(book.retainAnswerIfCurrent("Saved private task report", verdict, epoch, receipts.keys))
             val restored = GitHubEvidenceBook("binding", "private-owner/private-repo", "main", setOf("github_context"), load = { saved[it] }, retainedIds = { saved.keys.filter { it.startsWith("ev_") } })
             restored.restore()
@@ -62,6 +130,31 @@ class GitHubAcceptanceReportDiagnosticsTest {
             assertEquals(JsonPrimitive(1), diagnostic.values["acceptance_pending_remote_continuations"])
             assertEquals(verdict, retained)
             assertFalse(diagnostic.toString().contains("private"))
+        }
+    }
+
+    @Test fun boundedConformanceScopeSurvivesPublicProjectionAndRequiresNegotiatedReceiver() {
+        for (mode in listOf("BOUNDED_CONFORMANCE", "BOUNDED_SMOKE_SAMPLE", "COMPLETE_INVENTORY_REQUESTED")) {
+            for (retained in listOf(false, true)) {
+                val verdict = buildJsonObject {
+                    put("acceptance_ledger", buildJsonObject {})
+                    put("completion_verified", false)
+                    put(
+                        "test_checklist",
+                        buildJsonObject {
+                            put("coverage_scope", "FULL_CATALOG")
+                            put("pagination_resume", buildJsonObject { put("mode", mode) })
+                        }
+                    )
+                }
+                val fields = GitHubAcceptanceReportDiagnostics.fields(verdict, retained)
+                val diagnostic = requireNotNull(IssueReportDiagnostics.fromFields("CHAT_FAILURE", fields, 1_800_000_000_000))
+                assertEquals(JsonPrimitive(mode), diagnostic.values["acceptance_pagination_mode"])
+                assertEquals(JsonPrimitive("FULL_CATALOG"), diagnostic.values["acceptance_capability_scope"])
+                assertTrue("ACCEPTANCE_SCOPE_EVIDENCE_V1" in diagnostic.requiredServiceFeatures())
+                assertEquals(mode == "BOUNDED_CONFORMANCE", "ACCEPTANCE_SCOPE_EVIDENCE_V2" in diagnostic.requiredServiceFeatures())
+                assertEquals(JsonPrimitive(false), verdict["completion_verified"])
+            }
         }
     }
 
@@ -324,6 +417,42 @@ class GitHubAcceptanceReportDiagnosticsTest {
         assertFalse(Json.encodeToString(IssueReportDiagnostics.serializer(), diagnostic).contains("private"))
     }
 
+    @Test fun stoppedConformanceRetainsItsObservedBudgetWithoutInventingUnknownCalls() {
+        fun verdict(known: Boolean, proof: Boolean = false, explicitBudget: Boolean = false) = buildJsonObject {
+            put("acceptance_ledger", GitHubAcceptanceLedger.snapshot(JsonArray(emptyList())))
+            put(
+                "stop_reason",
+                buildJsonObject {
+                    put(
+                        "admission_snapshot",
+                        buildJsonObject {
+                            put("schema", "github.conformance-admission.v1")
+                            put("remaining_tool_calls_known", known)
+                            put("remaining_tool_calls", 11)
+                            put("verification_reserve", 2)
+                            put("readiness_is_execution_proof", proof)
+                        }
+                    )
+                }
+            )
+            if (explicitBudget) put("stage_budget", buildJsonObject { put("remaining_calls", 7) })
+        }
+        for (retained in listOf(false, true)) {
+            val known = GitHubAcceptanceReportDiagnostics.fields(verdict(true), retained)
+            assertEquals(JsonPrimitive(11), known["remaining_calls"])
+            assertEquals(JsonPrimitive(2), known["verification_reserve"])
+            assertEquals(JsonPrimitive(false), (known["conformance_admission"] as JsonObject)["readiness_is_execution_proof"])
+            assertEquals(JsonPrimitive(7), GitHubAcceptanceReportDiagnostics.fields(verdict(true, explicitBudget = true), retained)["remaining_calls"])
+            val unknown = GitHubAcceptanceReportDiagnostics.fields(verdict(false), retained)
+            assertNull(unknown["remaining_calls"])
+            assertEquals(JsonPrimitive(2), unknown["verification_reserve"])
+            val invalid = GitHubAcceptanceReportDiagnostics.fields(verdict(true, proof = true), retained)
+            assertNull(invalid["conformance_admission"])
+            assertNull(invalid["remaining_calls"])
+            assertNull(invalid["verification_reserve"])
+        }
+    }
+
     @Test fun boundedSelectionDeclaresOmittedCriteriaAndNeverInventsMissingBudget() {
         val ledger = GitHubAcceptanceLedger.snapshot(JsonArray((1..12).map { requirement("criterion-$it", "Device test $it", "NOT_TESTED", true) }))
         val details = GitHubTaskLifecycle.acceptanceFailureDetails(buildJsonObject { put("acceptance_ledger", ledger) })
@@ -413,6 +542,121 @@ class GitHubAcceptanceReportDiagnosticsTest {
         assertEquals(JsonPrimitive(false), (verdict["acceptance_ledger"] as JsonObject)["completion_verified"])
         assertEquals(original, verdict.toString())
         assertFalse(fields.toString().contains("private"))
+    }
+
+    @Test fun integrationDiagnosticsDoNotPromoteUnqualifiedResponseAcceptance() = runTest {
+        val definition = AgentToolDefinition(
+            "github_context",
+            "Read repository status",
+            buildJsonObject { put("properties", buildJsonObject { put("action", buildJsonObject { put("const", "status") }) }) }
+        )
+        val book = GitHubEvidenceBook("task", "owner/repo", "main", setOf(definition.name), now = { 100 })
+        val call = ProviderEvent.ToolCall("status", definition.name, buildJsonObject { put("action", "status") })
+        book.observe(call, AgentToolResult(call.callId, ToolResultContent.Json(buildJsonObject { put("commit_sha", "a".repeat(40)) }), false))
+        val task = "test all tools read only"
+        val checklist = GitHubTestChecklist.checkpoint(task, book.snapshot().first, listOf(definition), remainingToolCalls = 0)
+        val ledger = checklist.getValue("acceptance_ledger") as JsonObject
+        val conformance = checklist.getValue("conformance_report") as JsonObject
+        val summary = conformance.getValue("verification_summary") as JsonObject
+        assertEquals(JsonPrimitive(1), (ledger.getValue("capability_counts") as JsonObject)["required_passed"])
+        assertEquals(JsonPrimitive(0), summary["verified"])
+        val verdict = buildJsonObject {
+            put("acceptance_ledger", ledger)
+            put("test_checklist", checklist)
+        }
+        val original = verdict.toString()
+        for (retained in listOf(false, true)) {
+            val fields = GitHubTaskLifecycle.acceptanceFailureDetails(verdict, retainedReport = retained)
+            assertEquals(summary["requested"], fields["required_capability_count"])
+            assertEquals(summary["verified"], fields["verified_capability_count"])
+            assertEquals(JsonPrimitive(1), fields["unmet_capability_count"])
+            assertEquals(JsonPrimitive(1), fields["blocked_capability_count"])
+            assertEquals(original, verdict.toString())
+            assertFalse(fields.toString().contains("owner/repo"))
+        }
+    }
+
+    @Test fun integrationDiagnosticPassRequiresExactTerminalExecutionAndLinkedReceipt() {
+        val receipt = JsonPrimitive("private-receipt")
+        val operation = buildJsonObject {
+            put("id", "github_context:status")
+            put("kind", "CAPABILITY")
+            put("required", true)
+            put("state", "PASS")
+            put("receipt_ids", JsonArray(listOf(receipt)))
+        }
+        val digest = GitHubEvidenceBook.digest("test all tools read only")
+        val ledger = buildJsonObject {
+            put("request_digest", digest)
+            put("capabilities", JsonArray(listOf(operation)))
+        }
+        val proof = buildJsonObject {
+            put("operation", "github_context:status")
+            put("required", true)
+            put("terminal", true)
+            put("status", "PASSED")
+            put("execution_observed", true)
+            put("qualifying_receipt_ids", JsonArray(listOf(receipt)))
+        }
+        val qualifiedRevision = buildJsonObject {
+            put("state", "LOCKED")
+            put("qualification_eligible", true)
+        }
+        fun verdict(
+            rows: List<JsonObject>,
+            request: String = digest,
+            ledgerRequest: String? = digest,
+            revision: JsonObject? = qualifiedRevision
+        ) = buildJsonObject {
+            put(
+                "acceptance_ledger",
+                buildJsonObject {
+                    ledger.forEach { (key, value) -> if (key != "request_digest") put(key, value) }
+                    ledgerRequest?.let { put("request_digest", it) }
+                }
+            )
+            put(
+                "test_checklist",
+                buildJsonObject {
+                    put("request_digest", request)
+                    put(
+                        "conformance_report",
+                        buildJsonObject {
+                            put("schema", "github.capability-conformance-report.v1")
+                            revision?.let { put("revision_state", it) }
+                            put("per_operation_results", JsonArray(rows))
+                        }
+                    )
+                }
+            )
+        }
+        val valid = GitHubAcceptanceReportDiagnostics.fields(verdict(listOf(proof)), retainedReport = true)
+        assertEquals(JsonPrimitive(1), valid["verified_capability_count"])
+        assertEquals(JsonPrimitive(0), valid["unmet_capability_count"])
+        val invalid = listOf(
+            verdict(emptyList()),
+            verdict(listOf(proof, proof)),
+            verdict(listOf(proof), request = "unrelated"),
+            verdict(listOf(proof), ledgerRequest = null),
+            verdict(listOf(proof), request = "", ledgerRequest = ""),
+            verdict(listOf(proof), request = "malformed", ledgerRequest = "malformed"),
+            verdict(listOf(proof), revision = null),
+            verdict(listOf(proof), revision = buildJsonObject { put("state", "LOCKED") }),
+            verdict(listOf(proof), revision = JsonObject(qualifiedRevision + ("qualification_eligible" to JsonPrimitive(false)))),
+            verdict(listOf(proof), revision = JsonObject(qualifiedRevision + ("state" to JsonPrimitive("INVALIDATED")))),
+            verdict(listOf(JsonObject(proof + ("operation" to JsonPrimitive("github_ci:jobs"))))),
+            verdict(listOf(JsonObject(proof + ("execution_observed" to JsonPrimitive(false))))),
+            verdict(listOf(JsonObject(proof + ("terminal" to JsonPrimitive(false))))),
+            verdict(listOf(JsonObject(proof + ("qualifying_receipt_ids" to JsonArray(listOf(JsonPrimitive("unrelated")))))))
+        )
+        for (entry in invalid) {
+            val fields = GitHubAcceptanceReportDiagnostics.fields(entry, retainedReport = false)
+            assertEquals(JsonPrimitive(0), fields["verified_capability_count"])
+            assertEquals(JsonPrimitive(1), fields["unmet_capability_count"])
+            assertFalse(fields.toString().contains("private-receipt"))
+        }
+        val ordinary = GitHubAcceptanceReportDiagnostics.fields(buildJsonObject { put("acceptance_ledger", ledger) }, retainedReport = true)
+        assertEquals(JsonPrimitive(1), ordinary["verified_capability_count"])
     }
 
     @Test fun recordedFailuresSurviveFinalPublicDiagnosticCompaction() {

@@ -4,23 +4,32 @@ import dev.chungjungsoo.gptmobile.data.agent.tool.GitHubOperationTool
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.intOrNull
+import kotlinx.serialization.json.put
 
 /** Read, review and delivery obligations cannot borrow unrelated commit or test receipts. */
 internal object GitHubCriterionAcceptance {
     /** The review prerequisite uses the same source proof as explicit inspection criteria. */
     fun observedSourcePaths(receipt: JsonObject): Set<String> = sourceObservations(receipt).mapTo(linkedSetOf()) { it.path }
 
+    data class ObservedRange(val path: String, val start: Int, val end: Int)
+
+    fun observedSourceRanges(receipt: JsonObject): List<ObservedRange> = sourceObservations(receipt).map { ObservedRange(it.path, it.start, it.end) }
+
     fun evaluate(
         criterion: GitHubAcceptanceContract.Criterion,
         acceptance: JsonObject?,
         linkedIds: Set<String>,
         receipts: Map<String, JsonObject>,
-        now: Long
+        now: Long,
+        sourceBinding: JsonObject? = null
     ): GitHubRequestCompletion.Assessment? {
-        val linked = linkedIds.mapNotNull(receipts::get).filter(::eligible)
-        val observations = linked.flatMap(::sourceObservations)
+        val linked = linkedIds.mapNotNull(receipts::get).filter(::eligible).filter {
+            sourceBinding == null || it["repository"] == sourceBinding["repository"] && it["binding"] == sourceBinding["binding"]
+        }
+        val observations = linked.flatMap(::sourceObservations).filter { sourceBinding == null || it.revision == sourceBinding.text("head_sha") }
         return when (criterion.producer) {
             GitHubAcceptanceContract.Producer.COMPARISON_OBSERVATION -> diffReview(linkedIds, receipts, comparisonOnly = true)
             GitHubAcceptanceContract.Producer.SOURCE_OBSERVATION -> inspection(criterion.text, observations)
@@ -32,7 +41,7 @@ internal object GitHubCriterionAcceptance {
             GitHubAcceptanceContract.Producer.DRAFT_PULL_REQUEST -> draftPullRequest(criterion.text, acceptance, receipts, now)
             GitHubAcceptanceContract.Producer.REGRESSION_AND_TESTS -> {
                 if (acceptance == null) return null
-                val assessment = GitHubRequestCompletion.engineeringAcceptance(acceptance, receipts)
+                val assessment = GitHubRequestCompletion.engineeringAcceptance(acceptance, receipts, expectedRepository = sourceBinding?.text("repository"), expectedHeadSha = sourceBinding?.text("head_sha"))
                 if (assessment.state != GitHubAcceptanceLedger.State.PASS) return assessment
                 val implementations = implementations(acceptance, receipts)
                 val changedTests = implementations.flatMap(::changedTestFiles)
@@ -49,7 +58,7 @@ internal object GitHubCriterionAcceptance {
             }
             GitHubAcceptanceContract.Producer.REVISION_AND_TESTS -> {
                 if (!Regex("(?i)\\bon a new (?:feature )?branch\\b").containsMatchIn(criterion.text) || acceptance == null) return null
-                val assessment = GitHubRequestCompletion.engineeringAcceptance(acceptance, receipts)
+                val assessment = GitHubRequestCompletion.engineeringAcceptance(acceptance, receipts, expectedRepository = sourceBinding?.text("repository"), expectedHeadSha = sourceBinding?.text("head_sha"))
                 if (assessment.state != GitHubAcceptanceLedger.State.PASS) return assessment
                 val implementations = implementations(acceptance, receipts)
                 val branches = linked.filter { native(it)?.text("action") == "create_branch" && GitHubEvidenceOrigin.of(it) == "LIVE" }
@@ -72,8 +81,55 @@ internal object GitHubCriterionAcceptance {
         }
     }
 
+    /** Keep executable proof gaps below their unchanged parent criterion. */
+    fun subordinateProof(
+        criterion: GitHubAcceptanceContract.Criterion,
+        acceptance: JsonObject?,
+        linkedIds: Set<String>,
+        receipts: Map<String, JsonObject>,
+        now: Long,
+        sourceBinding: JsonObject? = null
+    ): JsonArray {
+        val completed = mutableSetOf<String>()
+        return JsonArray(
+            criterion.proofObligations.map { proof ->
+                val pending = proof.dependencies.filter { it !in completed }
+                val child = GitHubAcceptanceContract.Criterion(proof.text, null, null, proof.producer, emptyList())
+                val assessment = (if (proof.phase == "CHANGE" && proof.producer == GitHubAcceptanceContract.Producer.REVISION_AND_TESTS) implementationProof(acceptance, receipts, sourceBinding) else evaluate(child, acceptance, linkedIds, receipts, now, sourceBinding))
+                    ?: if (proof.producer in setOf(GitHubAcceptanceContract.Producer.REVISION_AND_TESTS, GitHubAcceptanceContract.Producer.VALIDATION_JOBS)) {
+                        acceptance?.let { GitHubRequestCompletion.engineeringAcceptance(it, receipts, expectedRepository = sourceBinding?.text("repository"), expectedHeadSha = sourceBinding?.text("head_sha")) }
+                    } else {
+                        acceptance?.let { GitHubOperationAcceptance.evaluate(proof.text, it, receipts, now) }
+                            ?.let { GitHubRequestCompletion.Assessment(it.state, it.reason) }
+                    }
+                    ?: missing("Verify the complete accepted clause and its original conditions; a derived proof route cannot authorize or prove the operation")
+                val state = if (pending.isNotEmpty()) GitHubAcceptanceLedger.State.BLOCKED else assessment.state
+                if (state == GitHubAcceptanceLedger.State.PASS) completed += proof.id
+                JsonObject(
+                    proof.json() + buildJsonObject {
+                        put("acceptance_state", state.name)
+                        put("pending_dependencies", JsonArray(pending.map(::JsonPrimitive)))
+                        put("acceptance", if (pending.isEmpty()) assessment.reason else "Verify the preceding subordinate proof before this obligation")
+                        put("receipt_ids", JsonArray(linkedIds.sorted().map(::JsonPrimitive)))
+                    }
+                )
+            }
+        )
+    }
+
+    private fun implementationProof(acceptance: JsonObject?, receipts: Map<String, JsonObject>, sourceBinding: JsonObject?): GitHubRequestCompletion.Assessment {
+        val changes = acceptance?.let { implementations(it, receipts) }.orEmpty().filter {
+            GitHubIssueRemediation.publishedRevision(it) != null &&
+                (sourceBinding == null || it["source_head_sha"] == sourceBinding["head_sha"] && it["repository"] == sourceBinding["repository"] && it["binding"] == sourceBinding["binding"])
+        }
+        return if (changes.isEmpty()) missing("Link the verified published implementation at the accepted source revision before checking its tests") else passed("The exact published change is observed; validation remains a separate subordinate proof")
+    }
+
     private fun inspection(requirement: String, observations: List<SourceObservation>): GitHubRequestCompletion.Assessment {
         if (observations.isEmpty()) return missing("Link nonempty source windows with exact paths, blob identities and the pinned revision")
+        if (GitHubRequestCompletion.implementationCoverageReview(requirement) && observations.none { !instructionPath(it.path) }) {
+            return missing("Link the implementation source supporting this coverage assessment at the pinned revision; repository instructions or workflow inventories alone do not establish implemented behavior")
+        }
         if (Regex("(?i)\\binstructions?\\b").containsMatchIn(requirement) && !completeInstructions(observations)) {
             return missing("Read the complete applicable repository instructions; another source file cannot satisfy instruction inspection")
         }
@@ -108,9 +164,15 @@ internal object GitHubCriterionAcceptance {
     }
 
     private fun diffReview(linkedIds: Set<String>, receipts: Map<String, JsonObject>, comparisonOnly: Boolean = false): GitHubRequestCompletion.Assessment {
-        val coverage = GitHubComparisonCoverage.observe(receipts) { native(it)?.text("action") in setOf("changed_since", "compare_refs", "get_pull_request_files") }
+        fun comparison(row: JsonObject): Boolean {
+            val args = native(row) ?: return false
+            return args.text("action") in setOf("changed_since", "compare_refs", "get_pull_request_files") ||
+                args.text("action") == "pr_context" &&
+                args["review_inventory"] == JsonPrimitive(true)
+        }
+        val coverage = GitHubComparisonCoverage.observe(receipts, ::comparison)
         val head = receipts.values.lastOrNull { eligible(it) && it["head_observation"] == JsonPrimitive(true) }?.text("source_head_sha")
-        val current = coverage?.receipts?.values?.filter { native(it)?.text("action") in setOf("changed_since", "compare_refs", "get_pull_request_files") }.orEmpty()
+        val current = coverage?.receipts?.values?.filter(::comparison).orEmpty()
         return when {
             coverage == null || linkedIds.none { it in coverage.receipts } -> missing("Link the pinned comparison supporting this diff review")
             !coverage.complete -> blocked("Read every remote comparison page and retained fragment before completing the diff review")

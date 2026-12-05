@@ -1,0 +1,327 @@
+{
+  "schema": "engineering.issue-action-checkpoint.v1",
+  "repository": "tailscale-signin/GPT_Mobile_AI-improved",
+  "pull_request": 2651,
+  "target_branch": "feature/windows-native-benchmark-kit",
+  "inventory": {
+    "schema": "github.issue-inventory-checkpoint.v1",
+    "repository": "tailscale-signin/GPT_Mobile_AI-improved",
+    "query": {
+      "state": "open",
+      "sort": "created",
+      "direction": "asc",
+      "per_page": 100
+    },
+    "observed_at": "2026-11-29T01:21:05.643Z",
+    "completed_pages": [
+      {
+        "page": 1,
+        "row_count": 12,
+        "issue_count": 11,
+        "pull_request_count": 1,
+        "numbers": [
+          2651,
+          2887,
+          2888,
+          2889,
+          2890,
+          2891,
+          2892,
+          2893,
+          2894,
+          2895,
+          2896,
+          2897
+        ]
+      },
+      {
+        "page": 2,
+        "row_count": 0,
+        "issue_count": 0,
+        "pull_request_count": 0,
+        "numbers": []
+      }
+    ],
+    "confirmation": {
+      "repeated_first_page_stable": true,
+      "search_total": 11,
+      "search_incomplete": false
+    },
+    "next_cursor": null,
+    "has_more": false,
+    "complete": true,
+    "issue_numbers": [
+      2887,
+      2888,
+      2889,
+      2890,
+      2891,
+      2892,
+      2893,
+      2894,
+      2895,
+      2896,
+      2897
+    ]
+  },
+  "closure_basis": "The user explicitly accepts action taken as resolution. An action or closure does not imply physical-device, full Android or end-to-end qualification.",
+  "actions": [
+    {
+      "issue": 2887,
+      "url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/issues/2887",
+      "title": "[Debug] tools · INVALID_ARGUMENTS · NAMES_NOT_ARRAY",
+      "observed_updated_at": "2026-11-28T23:57:35Z",
+      "source_body_sha256": "b3251dee68dec8655754e92acf26eb88a113eb5f52c2b02fb934d073d258d10e",
+      "state": "ACTION_VERIFIED",
+      "action": "Apply the existing bounded local catalog canonicalizer before runner-owned schema validation. Preserve original invocation and separately retain canonical arguments. Exact current advertised name only; unknown, malformed, unadvertised and revoked scalar names and noncatalog mutation arguments remain rejected.",
+      "verification": [
+        "6 focused execution-boundary/readiness tests passed; exact parent reproduces two failures",
+        "Original report invocation and full Android/provider loop were not replayed"
+      ],
+      "evidence": "Reported tool_precheck INVALID_ARGUMENTS / NAMES_NOT_ARRAY with names argument type STRING; no dispatch. Current catalog and budget boundaries already have exact advertised-name normalization. The unbudgeted AgentRunner precheck bypassed it and reproduced the same rejection.",
+      "disposition": "Fixed reproducible local selector-admission gap; the original report has no raw private selector value, so its exact invocation was not replayed.",
+      "source_files": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/AgentRunner.kt"
+      ]
+    },
+    {
+      "issue": 2888,
+      "url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/issues/2888",
+      "title": "[Debug] chat · REQUIRED_TOOL_CAPABILITY_UNAVAILABLE · tool_admission",
+      "observed_updated_at": "2026-11-29T00:25:35Z",
+      "source_body_sha256": "0b0272f9115deba3ca018955186cf6dfab3bb1403811d6385b0187462ac4e7fe",
+      "state": "ACTION_VERIFIED",
+      "action": "Prioritize the empty local operation inventory over missing catalog wording and provide specific profile/chat/connection setup recovery plus saved-task resume guidance. Explicitly state this local check did not test repository authorization. Keep admission blocked and permission bypass false.",
+      "verification": [
+        "6 focused execution-boundary/readiness tests passed; exact parent reproduces two failures",
+        "Original report invocation and full Android/provider loop were not replayed"
+      ],
+      "evidence": "GitHub authorized and advertised tool counts both zero; CATALOG_TOOL_NOT_EXPOSED; application tool_admission failure; no operation dispatched or remote authorization evidence.",
+      "disposition": "Reporting/recovery clarified. The underlying selected-profile/chat/connection configuration still needs to expose authorized GitHub operations; no permissions were invented or tools silently enabled.",
+      "source_files": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubCapabilityReadiness.kt"
+      ]
+    },
+    {
+      "issue": 2889,
+      "url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/issues/2889",
+      "title": "[Debug] tools · GITHUB_PAGINATION_INCOMPLETE · tool_execution",
+      "observed_updated_at": "2026-11-29T00:26:05Z",
+      "source_body_sha256": "104515a5e2360721441888536f41a7614ace9544cdc504567a93746cb9e7f2ea",
+      "state": "ACTION_VERIFIED",
+      "action": "Applied durable continuation/coverage, stable tag-name identity and source-change checks; repaired missing release/tag pagination diagnostic projection; verified normal 100-item page continuation through HTTP/Boundary and facade/checklist scopes.",
+      "verification": [
+        "27 scoped facade/journal/continuation tests passed",
+        "24 real Ktor transport/accounting/list boundary tests passed",
+        "Normal first 100-item pages remain successful with exact remote continuation, including local display-fragment separation",
+        "3 scoped diagnostics/readiness tests and 136 receiver-contract tests passed"
+      ],
+      "evidence": "github_release tags, per_page=100, HTTP 200, dispatched=true, GITHUB_PAGINATION_INCOMPLETE; pagination diagnostic counts absent",
+      "disposition": "IMPLEMENTED_AND_SCOPED_VERIFIED; historical exact trigger undetermined",
+      "historical_causality_limit": "The five pagination reports show HTTP 200 and GITHUB_PAGINATION_INCOMPLETE but omit raw Link headers, issued cursors/continuations and traversal snapshots. Their exact historical trigger is not established. Current fixes address verified failure modes in the same operation family; the successful-first-page regression verifies the reported 100-item shape without asserting the historical fault was reproduced.",
+      "source_files": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/GitHubPaginationBoundary.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubPaginationJournal.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/ToolReportDiagnostics.kt"
+      ]
+    },
+    {
+      "issue": 2890,
+      "url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/issues/2890",
+      "title": "[Debug] tools · GITHUB_PAGINATION_INCOMPLETE · tool_execution",
+      "observed_updated_at": "2026-11-29T00:26:15Z",
+      "source_body_sha256": "0f5b5fb608f8d94ce5f5cf5b7213663682b51ea3ff5abb4f2099c97ae79db1e3",
+      "state": "ACTION_VERIFIED",
+      "action": "Applied durable continuation/coverage, release overlap detection and generation-safe resume; repaired missing release pagination diagnostic projection; verified normal 100-item first page, continuation and 101-record completion.",
+      "verification": [
+        "27 scoped facade/journal/continuation tests passed",
+        "24 real Ktor transport/accounting/list boundary tests passed",
+        "Normal first 100-item pages remain successful with exact remote continuation, including local display-fragment separation",
+        "3 scoped diagnostics/readiness tests and 136 receiver-contract tests passed"
+      ],
+      "evidence": "github_release list, per_page=100, HTTP 200, dispatched=true, GITHUB_PAGINATION_INCOMPLETE; pagination diagnostic counts absent",
+      "disposition": "IMPLEMENTED_AND_SCOPED_VERIFIED; historical exact trigger undetermined",
+      "historical_causality_limit": "The five pagination reports show HTTP 200 and GITHUB_PAGINATION_INCOMPLETE but omit raw Link headers, issued cursors/continuations and traversal snapshots. Their exact historical trigger is not established. Current fixes address verified failure modes in the same operation family; the successful-first-page regression verifies the reported 100-item shape without asserting the historical fault was reproduced.",
+      "source_files": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/GitHubPaginationBoundary.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubPaginationJournal.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/ToolReportDiagnostics.kt"
+      ]
+    },
+    {
+      "issue": 2891,
+      "url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/issues/2891",
+      "title": "[Debug] chat · GITHUB_TASK_INCOMPLETE · final_synthesis",
+      "observed_updated_at": "2026-11-29T00:26:20Z",
+      "source_body_sha256": "06ca18d16f48e2d9d4d5f1ee5deed49acf95a7c7d42aebf563e9882a5873db47",
+      "state": "ACTION_VERIFIED",
+      "action": "Separate test modes and dependency readiness, require complete requested pagination before new fixtures, provide durable exact approval, and evaluate built-in read-only inspection/scope/preservation criteria without requiring fixture mutation.",
+      "verification": [
+        "104 scoped JVM behavioral tests passed",
+        "Same suite against exact pre-fix IntegrationAcceptance compiles and fails three read-only completion regressions",
+        "Pending required traversal, no observations, unknown identity, moved revision, missing IDs and dispatched writes cannot earn a false inspection pass"
+      ],
+      "evidence": "Historical final-synthesis reports show pagination events, absent inputs/approval and 20 or 21 ready reads; original task and full receipts are absent.",
+      "disposition": "Concrete safe-default acceptance defect reproduced and repaired; exact historical stop cause remains unproven.",
+      "source_files": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubReadOnlyAcceptance.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubIntegrationAcceptance.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubIntegrationPreflight.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubTestChecklist.kt"
+      ]
+    },
+    {
+      "issue": 2892,
+      "url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/issues/2892",
+      "title": "[Debug] chat · REQUIRED_TOOL_CAPABILITY_UNAVAILABLE · tool_admission",
+      "observed_updated_at": "2026-11-29T00:26:27Z",
+      "source_body_sha256": "a8a659d6764f418b008343c4caa64d661169067c7b4c42a1e327066be847f18c",
+      "state": "ACTION_VERIFIED",
+      "action": "Same zero-operation admission clarification and regression as #2888; preserve safe no-dispatch blocker.",
+      "verification": [
+        "6 focused execution-boundary/readiness tests passed; exact parent reproduces two failures",
+        "Original report invocation and full Android/provider loop were not replayed"
+      ],
+      "evidence": "GitHub authorized and advertised tool counts both zero; CATALOG_TOOL_NOT_EXPOSED; application tool_admission failure; no operation dispatched or remote authorization evidence.",
+      "disposition": "Reporting/recovery clarified; local configuration prerequisite remains actionable, not a demonstrated remote authorization failure.",
+      "source_files": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubCapabilityReadiness.kt"
+      ]
+    },
+    {
+      "issue": 2893,
+      "url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/issues/2893",
+      "title": "[Debug] tools · GITHUB_PAGINATION_INCOMPLETE · tool_execution",
+      "observed_updated_at": "2026-11-29T00:27:17Z",
+      "source_body_sha256": "aa5dff7eca83a6f12efcb19dda5d2f05456f117e77ff010eb563e8a69202097e",
+      "state": "ACTION_VERIFIED",
+      "action": "Applied persistent page coverage and query-bound restoration, precise continuation/source states and monotonic journal merge; verified a normal 100-item page remains successful and issues the next recipe before coverage is evaluated as terminal.",
+      "verification": [
+        "27 scoped facade/journal/continuation tests passed",
+        "24 real Ktor transport/accounting/list boundary tests passed",
+        "Normal first 100-item pages remain successful with exact remote continuation, including local display-fragment separation",
+        "3 scoped diagnostics/readiness tests and 136 receiver-contract tests passed"
+      ],
+      "evidence": "github_context branches, per_page=100, HTTP 200, page 1, 100 unique records, 0 duplicates, contiguous=true, changed=false, INCOMPLETE",
+      "disposition": "IMPLEMENTED_AND_SCOPED_VERIFIED; historical exact trigger undetermined",
+      "historical_causality_limit": "The five pagination reports show HTTP 200 and GITHUB_PAGINATION_INCOMPLETE but omit raw Link headers, issued cursors/continuations and traversal snapshots. Their exact historical trigger is not established. Current fixes address verified failure modes in the same operation family; the successful-first-page regression verifies the reported 100-item shape without asserting the historical fault was reproduced.",
+      "source_files": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/GitHubPaginationBoundary.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubPaginationJournal.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/ToolReportDiagnostics.kt"
+      ]
+    },
+    {
+      "issue": 2894,
+      "url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/issues/2894",
+      "title": "[Debug] tools · GITHUB_PAGINATION_INCOMPLETE · tool_execution",
+      "observed_updated_at": "2026-11-29T00:27:28Z",
+      "source_body_sha256": "cc6e27e27282c13c462c912634713b50067e5ed3c031a638d325fd789d7f5f61",
+      "state": "ACTION_VERIFIED",
+      "action": "Applied persisted traversal, mutable-ref to resolved-SHA query identity normalization and revision-bound continuation; verified pinned commit HTTP query and exact recipe survive facade reconstruction and complete 100+1 rows.",
+      "verification": [
+        "27 scoped facade/journal/continuation tests passed",
+        "24 real Ktor transport/accounting/list boundary tests passed",
+        "Normal first 100-item pages remain successful with exact remote continuation, including local display-fragment separation",
+        "3 scoped diagnostics/readiness tests and 136 receiver-contract tests passed"
+      ],
+      "evidence": "github_context commits, per_page=100, HTTP 200, page 1, 100 unique records, 0 duplicates, contiguous=true, changed=false, INCOMPLETE",
+      "disposition": "IMPLEMENTED_AND_SCOPED_VERIFIED; historical exact trigger undetermined",
+      "historical_causality_limit": "The five pagination reports show HTTP 200 and GITHUB_PAGINATION_INCOMPLETE but omit raw Link headers, issued cursors/continuations and traversal snapshots. Their exact historical trigger is not established. Current fixes address verified failure modes in the same operation family; the successful-first-page regression verifies the reported 100-item shape without asserting the historical fault was reproduced.",
+      "source_files": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/GitHubPaginationBoundary.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubPaginationJournal.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/ToolReportDiagnostics.kt"
+      ]
+    },
+    {
+      "issue": 2895,
+      "url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/issues/2895",
+      "title": "[Debug] chat · GITHUB_TASK_INCOMPLETE · final_synthesis",
+      "observed_updated_at": "2026-11-29T00:27:34Z",
+      "source_body_sha256": "9f1161bd891ef760d38adf1cc9e1628d092baf94d314edd496289a482286fef0",
+      "state": "ACTION_VERIFIED",
+      "action": "Separate test modes and dependency readiness, require complete requested pagination before new fixtures, provide durable exact approval, and evaluate built-in read-only inspection/scope/preservation criteria without requiring fixture mutation.",
+      "verification": [
+        "104 scoped JVM behavioral tests passed",
+        "Same suite against exact pre-fix IntegrationAcceptance compiles and fails three read-only completion regressions",
+        "Pending required traversal, no observations, unknown identity, moved revision, missing IDs and dispatched writes cannot earn a false inspection pass"
+      ],
+      "evidence": "Historical final-synthesis reports show pagination events, absent inputs/approval and 20 or 21 ready reads; original task and full receipts are absent.",
+      "disposition": "Concrete safe-default acceptance defect reproduced and repaired; exact historical stop cause remains unproven.",
+      "source_files": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubReadOnlyAcceptance.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubIntegrationAcceptance.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubIntegrationPreflight.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubTestChecklist.kt"
+      ]
+    },
+    {
+      "issue": 2896,
+      "url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/issues/2896",
+      "title": "[Debug] chat · TOOL_UNAVAILABLE · tool_readiness",
+      "observed_updated_at": "2026-11-29T00:48:43Z",
+      "source_body_sha256": "a840d45d2705cc7216f2b3bc5c41f1b18bcdd533e23e82c9562269683fa1022d",
+      "state": "ACTION_VERIFIED",
+      "action": "Added the three fields to the receiver INCIDENT allowlist, exact app scope/action enums and strict boolean validation. Added receiver regression for profile-disabled routing, unchanged approved payload, no fabricated authentication title, wrong-area/free-text/integer rejection. The exact saved #2896 approved payload now validates unchanged.",
+      "verification": [
+        "3 scoped Kotlin diagnostic/readiness tests passed",
+        "136 full receiver-contract tests passed",
+        "Unmodified approved issue payload rejected before receiver parity repair and accepted after repair; profile tools remain disabled and no remote search dispatch is asserted"
+      ],
+      "evidence": "web_search, TOOL_UNAVAILABLE, tool_readiness, PROFILE_TOOLS_DISABLED, settings scope PROFILE, ENABLE_PROFILE_TOOLS, dispatched=false, retryable=false, remoteAcceptance=NO, permission_bypass_allowed=false",
+      "disposition": "REPORT_CONTRACT_FIXED_AND_VERIFIED; underlying readiness condition intentionally preserved and diagnosed",
+      "configuration_recovery": "If web search is intended, open the selected AI profile → Tools, enable approved tools, then retry. Existing chat-level tool selection and connection permissions remain authoritative. No setting was changed by this task.",
+      "source_files": [
+        "authentication/incident_report_contract.py",
+        "authentication/test_incident_report_contract.py"
+      ]
+    },
+    {
+      "issue": 2897,
+      "url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/issues/2897",
+      "title": "[Debug] tools · GITHUB_PAGINATION_INCOMPLETE · tool_execution",
+      "observed_updated_at": "2026-11-29T01:19:27Z",
+      "source_body_sha256": "51ad20a5461adb6109d56176c5d72a0bbc1d94ee5e54e11a22eb5f19ec814c09",
+      "state": "ACTION_VERIFIED",
+      "action": "Same verified runtime and diagnostic fixes as #2889; separate report retained in the issue mapping rather than counted as a distinct root-cause reproduction.",
+      "verification": [
+        "27 scoped facade/journal/continuation tests passed",
+        "24 real Ktor transport/accounting/list boundary tests passed",
+        "Normal first 100-item pages remain successful with exact remote continuation, including local display-fragment separation",
+        "3 scoped diagnostics/readiness tests and 136 receiver-contract tests passed"
+      ],
+      "evidence": "github_release tags, per_page=100, HTTP 200, dispatched=true, GITHUB_PAGINATION_INCOMPLETE; pagination diagnostic counts absent",
+      "disposition": "IMPLEMENTED_AND_SCOPED_VERIFIED; historical exact trigger undetermined",
+      "historical_causality_limit": "The five pagination reports show HTTP 200 and GITHUB_PAGINATION_INCOMPLETE but omit raw Link headers, issued cursors/continuations and traversal snapshots. Their exact historical trigger is not established. Current fixes address verified failure modes in the same operation family; the successful-first-page regression verifies the reported 100-item shape without asserting the historical fault was reproduced.",
+      "source_files": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/GitHubPaginationBoundary.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubPaginationJournal.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/ToolReportDiagnostics.kt"
+      ]
+    }
+  ],
+  "record_scope": "Prepared issue-action evidence before the authorized GitHub state updates. GitHub issue state is the authoritative closure record.",
+  "actioned_issue_count": 11,
+  "state": "ALL_INVENTORIED_ISSUES_ACTION_VERIFIED",
+  "closure_plan": {
+    "state": "AUTHORIZED_AFTER_BRANCH_PUBLICATION",
+    "repository": "tailscale-signin/GPT_Mobile_AI-improved",
+    "issue_numbers": [
+      2887,
+      2888,
+      2889,
+      2890,
+      2891,
+      2892,
+      2893,
+      2894,
+      2895,
+      2896,
+      2897
+    ],
+    "state_reason": "completed",
+    "issue_bodies_labels_assignees_preserved": true,
+    "pr_excluded": 2651
+  }
+}

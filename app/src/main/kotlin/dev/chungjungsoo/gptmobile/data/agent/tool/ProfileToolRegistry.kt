@@ -167,7 +167,7 @@ class ProfileToolRegistry internal constructor(
     internal suspend fun health(key: ProfileInventoryKey, now: Long? = null): Map<String, ProfileToolHealth> = io { db ->
         val results = mutableMapOf<String, ProfileToolHealth>()
         val window = if (now == null) "" else " AND at>? AND at<=?"
-        val arguments = if (now == null) key.args() else key.args() + arrayOf<Any>(now - ProfileToolFailureKnowledge.MAX_AGE_MS, now)
+        val arguments = if (now == null) key.args() else key.args().toList().plus(listOf(now - ProfileToolFailureKnowledge.MAX_AGE_MS, now)).toTypedArray()
         db.query("SELECT fingerprint, error, at FROM event WHERE profile=? AND source=? AND authority=? AND dispatched=1$window ORDER BY at,rowid", arguments).use { rows ->
             while (rows.moveToNext()) {
                 val fingerprint = rows.getString(0)
@@ -184,7 +184,7 @@ class ProfileToolRegistry internal constructor(
         val observations = mutableListOf<ProfileToolFailureKnowledge.Observation>()
         db.query(
             "SELECT fingerprint,action,error,at,policy,rowid FROM event WHERE profile=? AND source=? AND authority=? AND policy=? AND at>? AND at<=? ORDER BY at DESC,rowid DESC LIMIT 2048",
-            key.args() + arrayOf<Any>(ProfileToolFailureKnowledge.VERSION, now - ProfileToolFailureKnowledge.MAX_AGE_MS, now)
+            key.args().toList().plus(listOf(ProfileToolFailureKnowledge.VERSION, now - ProfileToolFailureKnowledge.MAX_AGE_MS, now)).toTypedArray()
         ).use { rows ->
             while (rows.moveToNext()) observations += ProfileToolFailureKnowledge.Observation(rows.getString(0), rows.getString(1), rows.getString(2), rows.getLong(3), rows.getInt(4), rows.getLong(5))
         }

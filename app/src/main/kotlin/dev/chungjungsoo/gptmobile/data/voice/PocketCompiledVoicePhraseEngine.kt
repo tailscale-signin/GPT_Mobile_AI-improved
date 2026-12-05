@@ -34,6 +34,7 @@ internal class PocketCompiledVoicePhraseEngine(
 
     @Volatile private var evidence: VoiceSpeechExecutionEvidence? = null
 
+    override val synthesisLanguageTag = "en-US"
     override val supportsStreaming = true
     override val supportsIncrementalInput = false
     override val executionProvider = if (backend == VoiceSpeechBackend.POCKET_GPU) "litert-compiled-pocket-gpu-requested" else "litert-compiled-pocket-npu-requested"

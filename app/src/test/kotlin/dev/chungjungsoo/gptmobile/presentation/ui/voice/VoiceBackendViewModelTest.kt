@@ -218,15 +218,25 @@ class VoiceBackendViewModelTest {
         englishCaptionAvailability(true)
     }
 
-    private fun kotlinx.coroutines.test.TestScope.englishCaptionAvailability(becomesReadyDuringPreparation: Boolean) {
+    @Test fun compiledCaptionPackAvailabilityRebuildsGpuAndNpuFactoriesWithoutDownloadingLegacyWeights() = runTest {
+        englishCaptionAvailability(false, VoiceSpeechBackend.POCKET_GPU)
+        englishCaptionAvailability(false, VoiceSpeechBackend.POCKET_NPU)
+    }
+
+    @Test fun compiledAlignmentReadyDuringPreparationCannotPublishTheEarlierLegacyFactory() = runTest {
+        englishCaptionAvailability(true, VoiceSpeechBackend.POCKET_GPU)
+        englishCaptionAvailability(true, VoiceSpeechBackend.POCKET_NPU)
+    }
+
+    private fun kotlinx.coroutines.test.TestScope.englishCaptionAvailability(becomesReadyDuringPreparation: Boolean, selectedBackend: VoiceSpeechBackend = VoiceSpeechBackend.POCKET_CPU) {
         val dispatcher = StandardTestDispatcher(testScheduler)
         Dispatchers.setMain(dispatcher)
         val applicationScope = CoroutineScope(SupervisorJob() + dispatcher)
         val owners = ViewModelStore()
         try {
             val saved = context().getSharedPreferences(UUID.randomUUID().toString(), Context.MODE_PRIVATE)
-            saved.edit().putString("backend", VoiceSpeechBackend.POCKET_CPU.name)
-                .putStringSet("streaming_voices", setOf("POCKET=marius")).commit()
+            saved.edit().putString("backend", selectedBackend.name)
+                .putStringSet("streaming_voices", setOf("POCKET=marius")).putString("compiled_pocket_voice", "mary").commit()
             val preferences = VoiceBackendPreferenceStore({ saved }, applicationScope)
             val settings = mockk<SettingRepository>()
             every { settings.observeProviderConnections() } returns MutableStateFlow(emptyList())
@@ -246,6 +256,8 @@ class VoiceBackendViewModelTest {
                 }
                 ready
             }
+            val compiled = mockk<PocketCompiledSpeechModelStore>(relaxed = true)
+            every { compiled.state } returns MutableStateFlow(LocalVoiceModelState())
             val model = VoiceBackendViewModel(
                 context(),
                 settings,
@@ -253,15 +265,16 @@ class VoiceBackendViewModelTest {
                 dispatcher,
                 createStreamingStore = { _, _ -> models },
                 createPocketCaptionStore = { legacy },
-                createPocketForcedAlignmentStore = { shared }
+                createPocketForcedAlignmentStore = { shared },
+                createCompiledPocketStore = { compiled }
             )
             owners.put("voice", model)
             runCurrent()
             val original = model.state.value.factory
-            assertTrue(original is MediaPipeVoicePhraseEngineFactory)
+            assertEquals(selectedBackend, original.selectedBackend)
             if (becomesReadyDuringPreparation) {
                 assertTrue(original.residentIdentity.contains(PocketForcedAlignmentModelStore.MODEL_SHA256))
-                assertEquals("marius", model.state.value.streamingVoiceId)
+                assertEquals(if (selectedBackend.isCompiledPocket) "mary" else "marius", model.state.value.streamingVoiceId)
                 assertTrue(model.state.value.loaded)
                 coVerify(exactly = 0) { shared.install() }
                 coVerify(exactly = 0) { legacy.install() }
@@ -277,8 +290,15 @@ class VoiceBackendViewModelTest {
             assertTrue(aligned.residentIdentity.contains(PocketForcedAlignmentModelStore.MODEL_SHA256))
             assertNotEquals(legacyIdentity, aligned.residentIdentity)
             assertEquals(legacyIdentity, original.residentIdentity)
-            assertEquals(VoiceSpeechBackend.POCKET_CPU, model.state.value.backend)
-            assertEquals("marius", model.state.value.streamingVoiceId)
+            assertEquals(selectedBackend, model.state.value.backend)
+            assertEquals(if (selectedBackend.isCompiledPocket) "mary" else "marius", model.state.value.streamingVoiceId)
+            if (selectedBackend.isCompiledPocket) {
+                every { compiled.isReady() } returns true
+                model.installStreamingModel()
+                runCurrent()
+                coVerify(exactly = 1) { compiled.install() }
+                coVerify(exactly = 0) { legacy.install() }
+            }
             sharedState.value = LocalVoiceModelState(status = LocalVoiceModelStatus.NOT_INSTALLED)
             runCurrent()
             assertEquals(legacyIdentity, model.state.value.factory.residentIdentity)

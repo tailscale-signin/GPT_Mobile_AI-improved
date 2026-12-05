@@ -607,10 +607,10 @@ internal class KokoroVoiceOutput(
         val id = UUID.randomUUID().toString()
         val startedAt = SystemClock.elapsedRealtime()
         val captionDiagnosticEpoch = AppLogRecorder.operationCaptureEpoch().takeIf {
-            key.factory.selectedBackend == VoiceSpeechBackend.POCKET_MULTILINGUAL_CPU && privacy?.enabled != true
+            key.factory.hasAcousticWordTiming && privacy?.enabled != true
         }
         val captions = VoicePcmCaptions(
-            preferAcousticCorrections = key.factory.selectedBackend in setOf(VoiceSpeechBackend.POCKET_CPU, VoiceSpeechBackend.POCKET_MULTILINGUAL_CPU),
+            preferAcousticCorrections = key.factory.hasAcousticWordTiming,
             observeCorrections = captionDiagnosticEpoch != null
         )
         val captionHealth = VoiceLiveCaptionHealth()
@@ -812,11 +812,11 @@ internal class KokoroVoiceOutput(
                         }
                     }
                     // Keep explicit benchmark cold/warm modes unchanged. Ordinary
-                    // multilingual preparation can open the optional independent
+                    // Pocket preparation can open the optional independent
                     // acoustic session while awaiting an answer, off the speech gate.
                     val warmModel = captionWarmModel
                     if (done == null &&
-                        factory.selectedBackend in setOf(VoiceSpeechBackend.POCKET_CPU, VoiceSpeechBackend.POCKET_MULTILINGUAL_CPU) &&
+                        factory.hasAcousticWordTiming &&
                         captionAlignmentEnabled &&
                         powerManager?.currentThermalStatus in 0..1 &&
                         warmModel != null

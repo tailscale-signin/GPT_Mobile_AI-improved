@@ -82,7 +82,7 @@ internal suspend fun voiceBenchContinuationSignature(
             else -> "UNAVAILABLE"
         }
     ).joinToString(":")
-    val forcedCaptionProfile = if (plan.any { it.engine == VoiceSpeechBenchmarkEngine.POCKET || it.engine == VoiceSpeechBenchmarkEngine.POCKET_MULTILINGUAL }) {
+    val forcedCaptionProfile = if (plan.any { it.engine in setOf(VoiceSpeechBenchmarkEngine.POCKET, VoiceSpeechBenchmarkEngine.POCKET_MULTILINGUAL, VoiceSpeechBenchmarkEngine.POCKET_COMPILED) }) {
         val forcedInspected = forcedAlignmentModels?.refreshIfIdle(forceVerification = false)
         listOf(
             "pocket-forced-captions-v1",

@@ -35,12 +35,15 @@ internal fun PocketCompiledModelCard(
     preview: () -> Unit = {},
     previewError: String? = null,
     setup: Boolean = false,
-    showVoiceSelection: Boolean = true
+    showVoiceSelection: Boolean = true,
+    forcedCaptionState: LocalVoiceModelState? = null
 ) {
     val current = state ?: LocalVoiceModelState(totalBytes = PocketCompiledSpeechCatalog.TOTAL_BYTES)
     val caption = captionState ?: LocalVoiceModelState(totalBytes = PocketCaptionModelStore.TOTAL_BYTES)
     val speechReady = current.status == LocalVoiceModelStatus.READY
-    val captionReady = caption.status == LocalVoiceModelStatus.READY
+    val sharedCaptionReady = forcedCaptionState?.status == LocalVoiceModelStatus.READY
+    val legacyCaptionReady = caption.status == LocalVoiceModelStatus.READY
+    val captionReady = sharedCaptionReady || legacyCaptionReady
     val uriHandler = LocalUriHandler.current
     val selected = voiceId?.takeIf { it in PocketCompiledSpeechCatalog.VOICES } ?: "alba"
     Surface(
@@ -68,8 +71,11 @@ internal fun PocketCompiledModelCard(
                     VoiceTransferProgress(transfer.transferStage, transfer.downloadedBytes, transfer.totalBytes)
                     TextButton(onClick = cancel) { Text("Cancel download") }
                 }
-                current.status == LocalVoiceModelStatus.CHECKING || caption.status == LocalVoiceModelStatus.CHECKING -> Text("Checking voice and caption packs…")
-                speechReady && captionReady -> Text("Voice and caption packs installed and verified", color = MaterialTheme.colorScheme.primary)
+                current.status == LocalVoiceModelStatus.CHECKING || !sharedCaptionReady && caption.status == LocalVoiceModelStatus.CHECKING -> Text("Checking voice and caption packs…")
+                speechReady && captionReady -> {
+                    Text("Voice and caption packs installed and verified", color = MaterialTheme.colorScheme.primary)
+                    if (sharedCaptionReady) Text("Using the shared Pocket word timing pack.", style = MaterialTheme.typography.bodySmall)
+                }
                 else -> Button(onClick = install, enabled = enabled, modifier = Modifier.testTag("download_pocket_compiled")) {
                     val bytes = (if (speechReady) 0L else PocketCompiledSpeechCatalog.TOTAL_BYTES) + (if (captionReady) 0L else PocketCaptionModelStore.TOTAL_BYTES)
                     val label = when {
@@ -81,14 +87,14 @@ internal fun PocketCompiledModelCard(
                 }
             }
             current.message?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
-            caption.message?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
-            if ((speechReady || captionReady) && !setup) {
+            if (!sharedCaptionReady) caption.message?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
+            if ((speechReady || legacyCaptionReady) && !setup) {
                 Row {
                     if (speechReady) TextButton(onClick = preview, enabled = enabled) { Text("Preview streaming voice") }
-                    TextButton(onClick = remove, enabled = enabled) { Text("Remove voice and caption packs") }
+                    TextButton(onClick = remove, enabled = enabled) { Text(if (sharedCaptionReady && !legacyCaptionReady) "Remove voice pack" else "Remove voice and caption packs") }
                 }
             }
-            Text("Live captions follow each short phrase's generated audio. The English caption timing pack adds word highlights during playback when the recognized words match the spoken text. Other phrases keep their audio-timed phrase highlight. Existing local recognition files are reused when available.", style = MaterialTheme.typography.bodySmall)
+            Text("Live captions follow the generated audio. The installed shared Pocket word timing pack refines word highlights; the legacy English caption pack is used when it is the only available pack. Until word timing arrives, captions keep the available phrase timing.", style = MaterialTheme.typography.bodySmall)
             if (speechReady && !captionReady) Text("Speech and phrase captions are available. Download caption timing to add word highlights.", style = MaterialTheme.typography.bodySmall)
             Text("Successful audio does not confirm which processor ran each graph.", style = MaterialTheme.typography.bodySmall)
             TextButton(onClick = { uriHandler.openUri("https://huggingface.co/mlboydaisuke/Pocket-TTS-LiteRT") }) { Text("Model source and voice terms") }

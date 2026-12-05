@@ -23,6 +23,15 @@ internal interface PocketCaptionAlignmentEngine : AutoCloseable {
         checkActive: () -> Unit
     ): PocketCaptionAlignment = align(text, samples, languageTag, checkActive)
 
+    /** Partial edge words are allowed only from this known source neighborhood. */
+    fun alignNeighborhood(
+        text: String,
+        samples: FloatArray,
+        languageTag: String?,
+        neighborhood: PocketCaptionNeighborhood,
+        checkActive: () -> Unit
+    ): PocketCaptionAlignment = PocketCaptionAlignment(PocketCaptionStatus.PHRASE_TIMING)
+
     /** Must be nonblocking and safe while the serialized synthesis owner is in native inference. */
     fun cancel() = Unit
 }

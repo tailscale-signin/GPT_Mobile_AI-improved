@@ -32,6 +32,24 @@ internal class PocketForcedCaptionAligner private constructor(
         leadingContextFrames: Int,
         trailingContextFrames: Int,
         checkActive: () -> Unit
+    ): PocketCaptionAlignment = alignSource(text, samples, languageTag, leadingContextFrames, trailingContextFrames, null, checkActive)
+
+    override fun alignNeighborhood(
+        text: String,
+        samples: FloatArray,
+        languageTag: String?,
+        neighborhood: PocketCaptionNeighborhood,
+        checkActive: () -> Unit
+    ): PocketCaptionAlignment = alignSource(text, samples, languageTag, 0, 0, neighborhood, checkActive)
+
+    private fun alignSource(
+        text: String,
+        samples: FloatArray,
+        languageTag: String?,
+        leadingContextFrames: Int,
+        trailingContextFrames: Int,
+        neighborhood: PocketCaptionNeighborhood?,
+        checkActive: () -> Unit
     ): PocketCaptionAlignment = synchronized(operationLock) {
         check(!closed && native != null)
         checkActive()
@@ -47,19 +65,32 @@ internal class PocketForcedCaptionAligner private constructor(
             return@synchronized PocketCaptionAlignment(PocketCaptionStatus.INVALID_TIMING)
         }
         if (!samples.all(Float::isFinite)) return@synchronized PocketCaptionAlignment(PocketCaptionStatus.INVALID_TIMING)
-        val request = PocketForcedCaptionSource.prepare(text, vocabulary) ?: return@synchronized PocketCaptionAlignment(PocketCaptionStatus.UNSUPPORTED_TEXT)
+        val neighborhoodRequest = if (neighborhood != null) {
+            PocketForcedCaptionSource.prepareNeighborhood(text, vocabulary, neighborhood)
+                ?: return@synchronized PocketCaptionAlignment(PocketCaptionStatus.UNSUPPORTED_TEXT)
+        } else {
+            null
+        }
+        val request = neighborhoodRequest?.source ?: PocketForcedCaptionSource.prepare(text, vocabulary)
+            ?: return@synchronized PocketCaptionAlignment(PocketCaptionStatus.UNSUPPORTED_TEXT)
         val result = try {
             PocketCaptionNativeGate.cancellable(checkActive, PocketCaptionWorkPhase.ALIGNING) {
                 checkActive()
                 if (admission?.invoke(true) != true) return@cancellable null
-                checkNotNull(native).alignWindow(samples, VOICE_PCM_SAMPLE_RATE, request.tokenIds, request.wordIndices, leadingContextFrames, trailingContextFrames).also { checkActive() }
+                val engine = checkNotNull(native)
+                val result = if (neighborhoodRequest != null) {
+                    engine.alignNeighborhood(samples, VOICE_PCM_SAMPLE_RATE, request.tokenIds, request.wordIndices, neighborhoodRequest.firstRequiredWord, neighborhoodRequest.endRequiredWord)
+                } else {
+                    engine.alignWindow(samples, VOICE_PCM_SAMPLE_RATE, request.tokenIds, request.wordIndices, leadingContextFrames, trailingContextFrames)
+                }
+                result.also { checkActive() }
             }
         } catch (failure: PocketForcedAlignment.Failure) {
             if (failure.code == "CAPTION_ALIGNMENT_CANCELLED") throw CancellationException("Pocket caption alignment cancelled").also { it.initCause(failure) }
             throw failure
         } ?: return@synchronized PocketCaptionAlignment(PocketCaptionStatus.MEMORY_NOT_ADMITTED)
         checkActive()
-        validate(request, samples.size, result)
+        validate(neighborhoodRequest?.target ?: request, samples.size, result)
     }
 
     override fun cancel() {
@@ -84,10 +115,10 @@ internal class PocketForcedCaptionAligner private constructor(
     private fun validate(request: PocketForcedCaptionRequest, frames: Int, result: PocketForcedAlignment.Result): PocketCaptionAlignment {
         val status = when (result.status) {
             "ALIGNED" -> PocketCaptionStatus.ALIGNED
-            "SILENCE", "TEXT_MISMATCH", "NO_PATH" -> PocketCaptionStatus.ACOUSTIC_REJECTION
+            "SILENCE", "TEXT_MISMATCH", "NO_PATH", "AMBIGUOUS_SOURCE" -> PocketCaptionStatus.ACOUSTIC_REJECTION
             "INVALID_TARGET" -> PocketCaptionStatus.UNSUPPORTED_TEXT
             "AUDIO_LIMIT" -> PocketCaptionStatus.AUDIO_LIMIT
-            "INVALID_AUDIO" -> PocketCaptionStatus.INVALID_TIMING
+            "INVALID_AUDIO", "BOUNDARY_TRUNCATED" -> PocketCaptionStatus.INVALID_TIMING
             else -> PocketCaptionStatus.NATIVE_ERROR
         }
         if (status != PocketCaptionStatus.ALIGNED) return PocketCaptionAlignment(status)
@@ -194,6 +225,8 @@ internal interface PocketForcedCaptionNativeApi : AutoCloseable {
     fun align(samples: FloatArray, sampleRate: Int, tokens: IntArray, words: IntArray): PocketForcedAlignment.Result
     fun alignWindow(samples: FloatArray, sampleRate: Int, tokens: IntArray, words: IntArray, leadingContextFrames: Int, trailingContextFrames: Int): PocketForcedAlignment.Result =
         align(samples, sampleRate, tokens, words)
+    fun alignNeighborhood(samples: FloatArray, sampleRate: Int, tokens: IntArray, words: IntArray, firstRequiredWord: Int, endRequiredWord: Int): PocketForcedAlignment.Result =
+        throw UnsupportedOperationException("Known source alignment is not available")
     fun cancel()
 }
 
@@ -202,6 +235,8 @@ private class JniPocketForcedCaptionNativeApi(model: File) : PocketForcedCaption
     override fun align(samples: FloatArray, sampleRate: Int, tokens: IntArray, words: IntArray) = native.align(samples, sampleRate, tokens, words)
     override fun alignWindow(samples: FloatArray, sampleRate: Int, tokens: IntArray, words: IntArray, leadingContextFrames: Int, trailingContextFrames: Int) =
         native.alignWindow(samples, sampleRate, tokens, words, leadingContextFrames, trailingContextFrames)
+    override fun alignNeighborhood(samples: FloatArray, sampleRate: Int, tokens: IntArray, words: IntArray, firstRequiredWord: Int, endRequiredWord: Int) =
+        native.alignNeighborhood(samples, sampleRate, tokens, words, firstRequiredWord, endRequiredWord)
     override fun cancel() = native.cancel()
     override fun close() = native.close()
 }

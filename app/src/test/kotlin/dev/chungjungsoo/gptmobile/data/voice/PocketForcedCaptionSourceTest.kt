@@ -10,6 +10,44 @@ import org.junit.Test
 class PocketForcedCaptionSourceTest {
     private val vocabulary = forcedCaptionTestVocabulary()
 
+    @Test fun knownNeighborhoodKeepsCentralUnicodeOccurrenceAndFullNativeSource() {
+        val text = "Avant café l’été après."
+        val start = "Avant ".toByteArray().size
+        val end = "Avant café l’été".toByteArray().size
+        val prepared = checkNotNull(PocketForcedCaptionSource.prepareNeighborhood(text, vocabulary, PocketCaptionNeighborhood(start, end)))
+        assertEquals(listOf("Avant", "café", "l’été", "après"), sourceWords(text, prepared.source))
+        assertEquals(listOf("café", "l’été"), sourceWords(text, prepared.target))
+        assertEquals(1, prepared.firstRequiredWord)
+        assertEquals(3, prepared.endRequiredWord)
+        assertArrayEquals(ids("café l'été"), prepared.target.tokenIds)
+        assertEquals(listOf(0, 1), prepared.target.wordIndices.filter { it >= 0 }.distinct())
+        assertEquals(start, prepared.target.words.first().startByte)
+        assertEquals(end, prepared.target.words.last().endByte)
+    }
+
+    @Test fun neighborhoodRejectsSplitScalarsWordsAndUnboundedSourceBeforeInference() {
+        val text = "café next"
+        for ((start, end) in listOf(-1 to 5, 0 to 0, 0 to 11, 4 to 5, 0 to 4, 1 to 5, 0 to 7, 5 to 6)) {
+            assertNull("$start:$end", PocketForcedCaptionSource.prepareNeighborhood(text, vocabulary, PocketCaptionNeighborhood(start, end)))
+        }
+        val nineWords = "one two three four five six seven eight nine"
+        assertTrue(PocketForcedCaptionSource.prepare(nineWords, vocabulary) != null)
+        assertNull(PocketForcedCaptionSource.prepareNeighborhood(nineWords, vocabulary, PocketCaptionNeighborhood(0, 3)))
+    }
+
+    @Test fun repeatedNeighborhoodWordsRetainTheSelectedOccurrenceWithoutStringSearch() {
+        val text = "café café café"
+        val start = "café ".toByteArray().size
+        val end = "café café".toByteArray().size
+        val prepared = checkNotNull(PocketForcedCaptionSource.prepareNeighborhood(text, vocabulary, PocketCaptionNeighborhood(start, end)))
+        assertEquals(1, prepared.firstRequiredWord)
+        assertEquals(listOf(PocketForcedCaptionWord(start, end)), prepared.target.words)
+        assertArrayEquals(ids("café"), prepared.target.tokenIds)
+        // The native lattice decides whether this occurrence is acoustically ambiguous;
+        // source parsing must not silently retarget it to the first matching spelling.
+        assertEquals(3, prepared.source.words.size)
+    }
+
     @Test fun allSevenLanguagesKeepOriginalWordsAndUtf8SpansWithoutRemovingAccents() {
         val text = "  Hello! ÉTÉ, Straße, mañana; l’estate coração IJsselmeer. "
         val request = checkNotNull(PocketForcedCaptionSource.prepare(text, vocabulary))

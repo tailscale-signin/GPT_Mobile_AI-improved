@@ -19,7 +19,8 @@ internal class PocketCaptionWorker(
         val discarded: () -> Unit,
         val warmOnly: Boolean = false,
         val leadingContextFrames: Int = 0,
-        val trailingContextFrames: Int = 0
+        val trailingContextFrames: Int = 0,
+        val neighborhood: PocketCaptionNeighborhood? = null
     ) {
         val privacy = ConversationPrivacyContext.capture()
     }
@@ -223,7 +224,11 @@ internal class PocketCaptionWorker(
                 started = nanoTime()
                 working = true
                 try {
-                    current.alignWindow(request.text, request.samples, request.languageTag, request.leadingContextFrames, request.trailingContextFrames, guard)
+                    if (request.neighborhood != null) {
+                        current.alignNeighborhood(request.text, request.samples, request.languageTag, request.neighborhood, guard)
+                    } else {
+                        current.alignWindow(request.text, request.samples, request.languageTag, request.leadingContextFrames, request.trailingContextFrames, guard)
+                    }
                 } finally {
                     synchronized(state) { activeAlignment = null }
                 }
@@ -232,11 +237,17 @@ internal class PocketCaptionWorker(
             if (result.status in setOf(PocketCaptionStatus.MEMORY_NOT_ADMITTED, PocketCaptionStatus.NATIVE_ERROR) && !retireAligner()) return false
             request.completed(result, openingMs + if (working) (nanoTime() - started).coerceAtLeast(0) / 1_000_000 else 0)
         } catch (_: CancellationException) {
+            val currentYield = synchronized(state) {
+                yielded && !interrupted && !stopping && runCatching { request.checkActive() }.isSuccess
+            }
             // A superseded constructor may return a handle only after cancellation. Retire
             // that owner on this worker; it cannot become the next reply's warm session.
-            if (opened && !retireAligner()) return false
+            // A speech-reserve/backlog yield within the same live reply is different:
+            // retain its successfully opened owner so the next window can use warm
+            // inference after reserve recovers instead of repeating the cold allocation.
+            if (opened && !currentYield && !retireAligner()) return false
             // Cancelled attempts cannot publish into the current or a later reply.
-            if (synchronized(state) { yielded && !interrupted && !stopping }) {
+            if (currentYield) {
                 runCatching {
                     request.checkActive()
                     request.discarded()

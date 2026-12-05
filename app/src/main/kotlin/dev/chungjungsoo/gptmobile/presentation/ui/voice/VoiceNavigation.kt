@@ -305,6 +305,7 @@ internal fun NavGraphBuilder.voiceNavigation(navController: NavHostController, o
                             PocketCompiledModelCard(
                                 state = backend.compiledPocketModel,
                                 captionState = backend.pocketCaptionModel,
+                                forcedCaptionState = backend.pocketForcedAlignmentModel,
                                 voiceId = backend.streamingVoiceId,
                                 selectVoice = backendOwner::selectStreamingVoice,
                                 enabled = backend.loaded && !backend.removingCompiledPocket,

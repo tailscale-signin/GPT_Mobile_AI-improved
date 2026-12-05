@@ -93,30 +93,18 @@ internal class MediaPipeVoicePhraseEngineFactory(
     val effectiveTargetBucket: Int = if (engine.isKokoro) kokoroBucket.sdkValue else 0
     private val isPocket = engine == MediaPipeSpeechEngine.POCKET || engine == MediaPipeSpeechEngine.POCKET_MULTILINGUAL
 
-    // English and multilingual Pocket share the verified acoustic pack. Keep the older
-    // English pack usable when it is the only installed aligner; never download on playback.
-    private val useForcedAlignment = engine == MediaPipeSpeechEngine.POCKET_MULTILINGUAL ||
-        engine == MediaPipeSpeechEngine.POCKET &&
-        forcedAlignmentModelStore?.isReady() == true
-    override val hasAcousticWordTiming: Boolean
-        get() = when {
-            !isPocket -> false
-            useForcedAlignment -> forcedAlignmentAdmission != null && forcedAlignmentModelStore?.isReady() == true
-            else -> captionModelStore?.isReady() == true
-        }
-
-    private val captionIdentity = if (isPocket) {
-        val alignment = when {
-            useForcedAlignment && forcedAlignmentModelStore != null ->
-                "${PocketForcedCaptionAligner.IMPLEMENTATION_ID}:${PocketForcedAlignmentModelStore.IMPLEMENTATION_ID}:${PocketForcedAlignmentModelStore.MODEL_SHA256}:${PocketForcedAlignmentModelStore.TOKENS_SHA256}:admission=${forcedAlignmentAdmission != null}"
-            engine == MediaPipeSpeechEngine.POCKET && captionModelStore != null ->
-                "${PocketCaptionModelStore.IMPLEMENTATION_ID}:${PocketCaptionModelStore.MODEL_SHA256}"
-            else -> "phrase-only"
-        }
-        ":captions=${PocketCaptionPolicy.IMPLEMENTATION_ID}:$alignment"
+    private val captions = if (isPocket) {
+        PocketCaptionConfiguration(
+            captionModelStore.takeIf { engine == MediaPipeSpeechEngine.POCKET },
+            forcedAlignmentModelStore,
+            forcedAlignmentAdmission,
+            requireForced = engine == MediaPipeSpeechEngine.POCKET_MULTILINGUAL
+        )
     } else {
-        ""
+        null
     }
+    override val hasAcousticWordTiming: Boolean get() = captions?.hasAcousticWordTiming == true
+    private val captionIdentity = captions?.let { ":captions=${it.identity}" }.orEmpty()
     private val regionalVoice = engine == MediaPipeSpeechEngine.POCKET_MULTILINGUAL && voiceId == PocketPortugal.VOICE
     private val packIdentity = if (regionalVoice) PocketPortugal.REVISION else model.sha256
     override fun playbackDictionary(dictionary: VoicePronunciationDictionary): VoicePronunciationDictionary =
@@ -171,26 +159,14 @@ internal class MediaPipeVoicePhraseEngineFactory(
                 open(request, ticket).also(::reportBackend)
             }
 
-            val forcedAlignment = useForcedAlignment
             val retain: (Any) -> Unit = { retained ->
                 unretiredCaptionEngine = retained
                 cleanupPending.set(true)
             }
-            return PocketCaptionVoicePhraseEngine(
+            return checkNotNull(captions).wrap(
                 prepared,
-                { checkActive ->
-                    if (forcedAlignment) {
-                        forcedAlignmentModelStore?.let { PocketForcedCaptionAligner.open(it, checkActive, retain, forcedAlignmentAdmission) }
-                    } else {
-                        captionModelStore?.takeIf { engine == MediaPipeSpeechEngine.POCKET }?.let { PocketCaptionAligner.open(it, checkActive, retain) }
-                    }
-                },
                 retain,
-                captionImplementationId = if (forcedAlignment) PocketForcedCaptionAligner.IMPLEMENTATION_ID else PocketCaptionModelStore.IMPLEMENTATION_ID,
-                captionModelSha256 = if (forcedAlignment) PocketForcedAlignmentModelStore.MODEL_SHA256 else PocketCaptionModelStore.MODEL_SHA256,
                 sourceWordTiming = !regionalVoice,
-                acousticContextFrames = if (engine == MediaPipeSpeechEngine.POCKET_MULTILINGUAL) VOICE_PCM_SAMPLE_RATE / 4 else 0,
-                maxPendingCaptionWindows = if (engine == MediaPipeSpeechEngine.POCKET_MULTILINGUAL) 3 else 1,
                 phraseClock = engine == MediaPipeSpeechEngine.POCKET_MULTILINGUAL
             )
         }

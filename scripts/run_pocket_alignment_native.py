@@ -28,6 +28,34 @@ def validate_acoustic_receipt(acoustic, expected_audio, model_sha256, vocabulary
             acoustic.get("modelSha256") != model_sha256 or
             acoustic.get("vocabularySha256") != vocabulary_sha256):
         raise RuntimeError("Native output did not retain every verified input identity and alignment")
+    rolling = acoustic.get("rollingNeighborhoods", [])
+    shifts_by_source = {name: set() for name in expected_audio}
+    identities = set()
+    if not isinstance(rolling, list) or not rolling:
+        raise RuntimeError("Native output omitted known-source rolling-window qualification")
+    for window in rolling:
+        try:
+            source = window["sourceWav"]
+            start, end = window["sourceStartFrame"], window["sourceEndFrame"]
+            first, last = window["firstRequiredSourceWord"], window["endRequiredSourceWord"]
+            words, shift = window["knownSourceWords"], window["windowShiftFrames"]
+            result = window["result"]
+            rate = result["inputRate"]
+            integers = (start, end, first, last, words, shift, rate, result["inputFrames"])
+            identity = (source, first, last, shift)
+            if (source not in expected_audio or any(type(value) is not int for value in integers) or
+                    start < 0 or end <= start or first < 1 or last - first < 2 or
+                    words != last - first + 2 or words > 8 or rate not in (16000, 24000) or
+                    abs(shift) != rate // 50 or result["inputFrames"] != end - start or
+                    result["inputFrames"] > rate * 8 or result.get("status") != "ALIGNED" or
+                    identity in identities):
+                raise RuntimeError("Native output has invalid or duplicated known-source rolling evidence")
+            identities.add(identity)
+            shifts_by_source[source].add(-1 if shift < 0 else 1)
+        except (KeyError, TypeError, AttributeError) as failure:
+            raise RuntimeError("Native output has malformed known-source rolling evidence") from failure
+    if any(shifts != {-1, 1} for shifts in shifts_by_source.values()):
+        raise RuntimeError("Native output did not qualify both edge perturbations for every source")
     projection = acoustic.get("sourceDomainProjection", [])
     if len(projection) != 1 or projection[0].get("basis") != "PAIRED_ANALYSIS_PCM" or projection[0].get("modelEmissionsCompared") is not False:
         raise RuntimeError("Native output did not retain the paired analysis PCM projection evidence")

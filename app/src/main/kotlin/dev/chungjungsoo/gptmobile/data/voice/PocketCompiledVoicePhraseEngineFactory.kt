@@ -13,9 +13,12 @@ internal class PocketCompiledVoicePhraseEngineFactory(
     private val backend: VoiceSpeechBackend,
     private val speakingRate: Float = 1f,
     private val voiceId: String = PocketCompiledSpeechCatalog.DEFAULT_VOICE,
-    private val captionModelStore: PocketCaptionModelStore = PocketCaptionModelStore(context)
+    captionModelStore: PocketCaptionModelStore = PocketCaptionModelStore(context),
+    forcedAlignmentModelStore: PocketForcedAlignmentModelStore? = null,
+    forcedAlignmentAdmission: ((Boolean) -> Boolean)? = null
 ) : VoicePhraseEngineFactory {
     private val application = context.applicationContext
+    private val captions = PocketCaptionConfiguration(captionModelStore, forcedAlignmentModelStore, forcedAlignmentAdmission)
     private val generation = AtomicLong()
     private val pending = AtomicReference<AtomicBoolean?>()
     private val cleanupFailed = AtomicBoolean()
@@ -28,9 +31,10 @@ internal class PocketCompiledVoicePhraseEngineFactory(
 
     override val selectedBackend get() = backend
     override val requiresKokoroAssets = false
+    override val hasAcousticWordTiming: Boolean get() = captions.hasAcousticWordTiming
     override val preparationTimeoutMs = if (backend == VoiceSpeechBackend.POCKET_NPU) 180_000L else 60_000L
     override val nativeCleanupPending get() = cleanupFailed.get()
-    override val residentIdentity = "${PocketCompiledSpeechCatalog.RUNTIME_ID}:${PocketCompiledSpeechCatalog.MODEL_SHA256}:${backend.name}:tempo=${VoiceTempoProcessor.IMPLEMENTATION_ID}:rate=${speakingRate.toBits()}:captions=${PocketCaptionPolicy.IMPLEMENTATION_ID}:${PocketCaptionModelStore.IMPLEMENTATION_ID}:${PocketCaptionModelStore.MODEL_SHA256}"
+    override val residentIdentity = "${PocketCompiledSpeechCatalog.RUNTIME_ID}:${PocketCompiledSpeechCatalog.MODEL_SHA256}:${backend.name}:tempo=${VoiceTempoProcessor.IMPLEMENTATION_ID}:rate=${speakingRate.toBits()}:captions=${captions.identity}"
     override val identity = "$residentIdentity:voice=$voiceId"
     override fun isReady() = modelStore.isReady()
 
@@ -87,10 +91,15 @@ internal class PocketCompiledVoicePhraseEngineFactory(
             }
             val engine = PocketCompiledVoicePhraseEngine(session, cancelled, backend, speakingRate, voiceId, (System.nanoTime() - started) / 1_000_000)
             preparing.set(false)
-            return PocketCaptionVoicePhraseEngine(engine, captionModelStore) { retained ->
-                cleanupFailed.set(true)
-                retainedAfterCleanupFailure = retained
-            }
+            return captions.wrap(
+                engine,
+                { retained ->
+                    cleanupFailed.set(true)
+                    retainedAfterCleanupFailure = retained
+                },
+                sourceWordTiming = false,
+                phraseClock = true
+            )
         } catch (error: Throwable) {
             var retired = error !is PocketCompiledCleanupFailure
             listOfNotNull(synthesizer, runtime).forEach { resource ->

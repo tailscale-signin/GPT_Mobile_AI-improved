@@ -17,7 +17,7 @@ internal data class PocketCaptionPart(val text: String, val startByte: Int)
 
 /** Acoustic analysis windows are bounded independently of the uninterrupted synthesis stream. */
 internal object PocketCaptionPolicy {
-    const val IMPLEMENTATION_ID = "pocket-playback-pcm-v9"
+    const val IMPLEMENTATION_ID = "pocket-playback-pcm-v10-known-source"
     const val MAX_INPUT_CHARACTERS = 2_048
     const val MAX_PHRASE_CHARACTERS = 128
     const val MAX_PHRASE_WORDS = 8
@@ -28,7 +28,8 @@ internal object PocketCaptionPolicy {
     private const val EDGE_PUNCTUATION = ".,;:!?()[]{}\"'“”‘’«»…—–。，、；：！？"
 
     /** Preserve every source character and byte offset. Oversized single words bypass alignment. */
-    fun parts(text: String): List<PocketCaptionPart>? {
+    fun parts(text: String, wordLimit: Int = MAX_PHRASE_WORDS): List<PocketCaptionPart>? {
+        require(wordLimit in 1..MAX_PHRASE_WORDS)
         if (text.length !in 1..MAX_INPUT_CHARACTERS) return null
         val tokens = nonWhitespace.findAll(text).toList()
         if (tokens.isEmpty() || tokens.any { it.value.length > MAX_PHRASE_CHARACTERS }) return null
@@ -38,7 +39,7 @@ internal object PocketCaptionPolicy {
         var byteOffset = 0
         while (firstToken < tokens.size) {
             var lastToken = firstToken
-            while (lastToken + 1 < tokens.size && lastToken - firstToken + 1 < MAX_PHRASE_WORDS) {
+            while (lastToken + 1 < tokens.size && lastToken - firstToken + 1 < wordLimit) {
                 if (tokens[lastToken].value.last() in ".!?。！？") break
                 val next = tokens[lastToken + 1]
                 if (next.range.last + 1 - start > MAX_PHRASE_CHARACTERS) break

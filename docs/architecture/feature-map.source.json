@@ -3558,7 +3558,8 @@
         "scripts/check_local_runtime_apk.py",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/PocketCaptionAligner.kt",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/PocketCaptionVoicePhraseEngine.kt",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/MediaPipeVoicePhraseEngineFactory.kt"
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/MediaPipeVoicePhraseEngineFactory.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/PocketCaptionConfiguration.kt"
       ],
       "tests": [
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/voice/PocketCompiledDecoderTest.kt",
@@ -3570,7 +3571,9 @@
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/VoicePreferenceStoreTest.kt",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/voice/PocketCaptionAlignerTest.kt",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/voice/PocketCaptionSynchronizationTest.kt",
-        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/voice/PocketCaptionVoicePhraseEngineTest.kt"
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/voice/PocketCaptionVoicePhraseEngineTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/voice/PocketCompiledCaptionFactoryTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/PocketCompiledModelCardTest.kt"
       ],
       "commands": [
         "python3 -m unittest scripts.tests.test_pocket_compiled_apk"
@@ -3589,7 +3592,7 @@
         "Compiled graphs have no native word alignment; require separate evidence, never invented boundaries.",
         "Rate/CPU-transformer threads retire incompatible engines; compiled English preserves other saved voices.",
         "Pocket keeps native boundaries/incremental input; missing refinement retains SDK estimates/post-tempo phrase cues.",
-        "English CPU and multilingual share verified CTC; English retains legacy-only installs. New setup includes shared alignment; old journals keep exact downloads."
+        "English CPU/compiled and multilingual share verified CTC; English retains legacy-only installs. New setup includes shared alignment; old journals keep exact downloads."
       ],
       "routing": {
         "role": "executor",
@@ -3809,7 +3812,11 @@
         "local-kokoro-runtime/src/main/cpp/pocket_ctc_alignment.h",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/PocketCaptionVoicePhraseEngine.kt",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/PocketCaptionWorker.kt",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/PocketCaptionNativeGate.kt"
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/PocketCaptionNativeGate.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/PocketCaptionCapture.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/PocketCaptionConfiguration.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/PocketCaptionWindow.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/PocketCaptionNeighborhood.kt"
       ],
       "tests": [
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/voice/PocketForcedCaptionAlignerTest.kt",
@@ -3822,13 +3829,16 @@
         "local-kokoro-runtime/src/test/java/dev/melo/kokoro/PocketForcedAlignmentNativeIntegration.java",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/voice/PocketCaptionWorkerTest.kt",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/voice/PocketCaptionNativeGateTest.kt",
-        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/voice/PocketCaptionVoicePhraseEngineTest.kt"
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/voice/PocketCaptionVoicePhraseEngineTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/voice/PocketCaptionRecoveryTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/voice/PocketCaptionConfigurationTest.kt"
       ],
       "commands": [],
       "documents": [
         "docs/architecture/pocket-multilingual-acoustic-alignment.md",
         "docs/licenses/pocket-multilingual-alignment.md",
-        "docs/audits/pocket-multilingual-acoustic-native.json"
+        "docs/audits/pocket-multilingual-acoustic-native.json",
+        "docs/repairs/pocket-word-timing-2026-12-05.md"
       ],
       "invariants": [
         "Pin CPU CTC/Unicode source spans for seven Pocket languages.",
@@ -3840,7 +3850,8 @@
         "Immediate PCM; one running/one pending analysis window cannot pause/re-segment/backpressure synthesis.",
         "Per-job privacy/attempt identity; late cues refine current/future highlights, never rewind heard words/revive cancelled replies.",
         "Separate source-domain conversion from cross-waveform acoustics; retain paired float32 PCM/exact token-word projection/negative controls.",
-        "No idle ORT spin; live reserves preempt warm alignment, cold load waits for producer EOS, callbacks leave the PCM monitor. Protocol 10/policy v4 invalidate older qualification."
+        "No idle ORT spin; live reserves preempt warm alignment, cold load requires measured speech reserve, callbacks leave the PCM monitor. Protocol 10/capture v10 invalidate older qualification.",
+        "Shared English CPU/compiled and multilingual CTC retain bounded known neighbors; complete central words alone produce cues. Accepted anchors correct only search windows; wrong/ambiguous/clipped targets stay rejected."
       ],
       "routing": {
         "role": "presentation",

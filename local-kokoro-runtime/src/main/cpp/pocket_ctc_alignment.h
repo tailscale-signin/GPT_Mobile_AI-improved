@@ -21,6 +21,7 @@ constexpr int kReceptiveField = 400;
 constexpr int kFrameOffset = (kReceptiveField - kFrameStride) / 2;
 constexpr int kMaximumSeconds = 8;
 constexpr int kMaximumTargets = 512;
+constexpr int kMaximumNeighborhoodWords = 8;
 constexpr int kVocabularySize = 10288;
 constexpr int kBlank = 0;
 constexpr int kSpace = 4;
@@ -56,6 +57,52 @@ inline int MinimumEmissionFrames(const std::vector<int32_t> &targets) {
   for (size_t i = 1; i < targets.size(); ++i)
     if (targets[i] == targets[i - 1]) ++required;
   return required;
+}
+
+struct Neighborhood {
+  bool valid = false, ambiguous = false;
+  int first_token = 0, end_token = 0;
+};
+
+/**
+ * Source occurrence is separate from an estimated PCM edge. Only known neighboring
+ * labels may be skipped at the edges, and every central word remains mandatory.
+ * A repeated complete central sequence cannot own an occurrence without a stronger
+ * source anchor. Reject it rather than select whichever repeated occurrence is loudest.
+ */
+inline Neighborhood KnownNeighborhood(const std::vector<int32_t> &targets,
+                                      const std::vector<int32_t> &owners,
+                                      int first_word, int end_word) {
+  Neighborhood result;
+  if (targets.empty() || targets.size() != owners.size()) return result;
+  const int words = *std::max_element(owners.begin(), owners.end()) + 1;
+  if (words < 1 || words > kMaximumNeighborhoodWords || first_word < 0 ||
+      end_word <= first_word || end_word > words) return result;
+  std::vector<int> starts(words, -1), ends(words, -1);
+  for (size_t i = 0; i < owners.size(); ++i) {
+    const int word = owners[i];
+    if (word < 0) continue;
+    if (word >= words) return result;
+    if (starts[word] < 0) starts[word] = static_cast<int>(i);
+    ends[word] = static_cast<int>(i) + 1;
+  }
+  if (std::find(starts.begin(), starts.end(), -1) != starts.end()) return result;
+  result.first_token = starts[first_word];
+  result.end_token = ends[end_word - 1];
+  result.valid = true;
+  const int length = result.end_token - result.first_token;
+  for (int first = 0; first < words; ++first) {
+    if (first == first_word) continue;
+    for (int end = first; end < words; ++end) {
+      if (ends[end] - starts[first] != length) continue;
+      if (std::equal(targets.begin() + result.first_token,
+                     targets.begin() + result.end_token, targets.begin() + starts[first])) {
+        result.ambiguous = true;
+        return result;
+      }
+    }
+  }
+  return result;
 }
 
 inline float TextAgreement(const std::vector<int32_t> &a,
@@ -94,7 +141,8 @@ inline Result Align(const float *logits, int frames, int vocabulary,
                     const std::vector<int32_t> &targets,
                     const std::vector<int32_t> &owners, int input_rate,
                     int input_frames, const std::function<void()> &check_active,
-                    int leading_context = 0, int trailing_context = 0) {
+                    int leading_context = 0, int trailing_context = 0,
+                    int first_word = -1, int end_word = -1) {
   Result result;
   if (!ValidTargets(targets, owners, vocabulary)) {
     result.status = "INVALID_TARGET";
@@ -110,7 +158,27 @@ inline Result Align(const float *logits, int frames, int vocabulary,
     result.status = "INVALID_AUDIO";
     return result;
   }
-  if (MinimumEmissionFrames(targets) > frames) return result;
+  const bool neighborhood = first_word >= 0 || end_word >= 0;
+  Neighborhood source;
+  source.first_token = 0;
+  source.end_token = static_cast<int>(targets.size());
+  if (neighborhood) {
+    source = KnownNeighborhood(targets, owners, first_word, end_word);
+    if (!source.valid || leading_context != 0 || trailing_context != 0) {
+      result.status = "INVALID_TARGET";
+      return result;
+    }
+    if (source.ambiguous) {
+      result.status = "AMBIGUOUS_SOURCE";
+      return result;
+    }
+  } else if (first_word != -1 || end_word != -1) {
+    result.status = "INVALID_TARGET";
+    return result;
+  }
+  const std::vector<int32_t> required(targets.begin() + source.first_token,
+                                       targets.begin() + source.end_token);
+  if (MinimumEmissionFrames(required) > frames) return result;
 
   const int states = static_cast<int>(targets.size()) * 2 + 1;
   const float negative = -std::numeric_limits<float>::infinity();
@@ -151,8 +219,15 @@ inline Result Align(const float *logits, int frames, int vocabulary,
     const bool trailing_edge = OriginalSample(t, input_rate, input_frames, false) >= input_frames - trailing_context;
 
     if (t == 0) {
-      previous[0] = (leading_edge ? maximum : row[kBlank]) - normalizer;
-      previous[1] = row[targets[0]] - normalizer;
+      if (neighborhood) {
+        // A copied window may begin inside a known prefix word. It cannot begin
+        // after the first mandatory token, nor consume arbitrary leading speech.
+        for (int s = 0; s <= 2 * source.first_token + 1; ++s)
+          previous[s] = row[labels[s]] - normalizer;
+      } else {
+        previous[0] = (leading_edge ? maximum : row[kBlank]) - normalizer;
+        previous[1] = row[targets[0]] - normalizer;
+      }
       continue;
     }
     std::fill(current.begin(), current.end(), negative);
@@ -169,6 +244,11 @@ inline Result Align(const float *logits, int frames, int vocabulary,
     previous.swap(current);
   }
   int state = previous[states - 1] >= previous[states - 2] ? states - 1 : states - 2;
+  if (neighborhood) {
+    state = 2 * (source.end_token - 1) + 1;
+    for (int s = state + 1; s < states; ++s)
+      if (previous[s] > previous[state]) state = s;
+  }
   const double score = previous[state];
   if (!std::isfinite(score)) return result;
   result.path_score = static_cast<float>(score / frames);
@@ -189,6 +269,14 @@ inline Result Align(const float *logits, int frames, int vocabulary,
       ++counts[token];
     }
     state -= back[static_cast<size_t>(t) * states + state];
+  }
+  if (neighborhood) {
+    // Compare against every known label actually traversed, including any partial
+    // edge word. Unexplained interior or edge speech still pays the full path gap.
+    lexical.clear();
+    for (size_t i = 0; i < targets.size(); ++i)
+      if (targets[i] != kSpace && counts[i] > 0) lexical.push_back(targets[i]);
+    result.agreement = TextAgreement(lexical, greedy);
   }
   if (leading_context > 0 || trailing_context > 0) {
     const auto decode = [&](int first, int end) {
@@ -221,7 +309,7 @@ inline Result Align(const float *logits, int frames, int vocabulary,
   const int words = *std::max_element(owners.begin(), owners.end()) + 1;
   std::vector<double> word_log_scores(words, 0);
   std::vector<int> word_counts(words, 0);
-  for (size_t i = 0; i < targets.size(); ++i) {
+  for (int i = source.first_token; i < source.end_token; ++i) {
     if (counts[i] <= 0 || starts[i] >= ends[i]) return result;
     token_log_scores[i] /= counts[i];
     if (owners[i] >= 0) {
@@ -230,7 +318,7 @@ inline Result Align(const float *logits, int frames, int vocabulary,
     }
   }
   result.minimum_word_score = 1;
-  for (int w = 0; w < words; ++w) {
+  for (int w = neighborhood ? first_word : 0; w < (neighborhood ? end_word : words); ++w) {
     if (word_counts[w] == 0) return result;
     result.minimum_word_score = std::min(result.minimum_word_score,
         static_cast<float>(std::exp(word_log_scores[w] / word_counts[w])));
@@ -243,10 +331,18 @@ inline Result Align(const float *logits, int frames, int vocabulary,
     result.status = "TEXT_MISMATCH";
     return result;
   }
+  if (neighborhood &&
+      ((source.first_token > 0 && starts[source.first_token] == 0) ||
+       (source.end_token < static_cast<int>(targets.size()) && ends[source.end_token - 1] == frames))) {
+    // A central token touching a clipped edge has no evidence of its complete
+    // onset/end. Neighbor words may be partial; published target words may not.
+    result.status = "BOUNDARY_TRUNCATED";
+    return result;
+  }
   result.starts.reserve(targets.size());
   result.ends.reserve(targets.size());
   result.scores.reserve(targets.size());
-  for (size_t i = 0; i < targets.size(); ++i) {
+  for (int i = source.first_token; i < source.end_token; ++i) {
     const int start = OriginalSample(starts[i], input_rate, input_frames, false);
     const int end = OriginalSample(ends[i], input_rate, input_frames, true);
     if (start >= end || (!result.ends.empty() && start < result.ends.back())) {
@@ -261,6 +357,21 @@ inline Result Align(const float *logits, int frames, int vocabulary,
   check_active();
   result.status = "ALIGNED";
   return result;
+}
+
+/** One known-source lattice reuses a single window's emissions; no model retry. */
+inline Result AlignNeighborhood(const float *logits, int frames, int vocabulary,
+                                const std::vector<int32_t> &targets,
+                                const std::vector<int32_t> &owners,
+                                int first_word, int end_word, int input_rate,
+                                int input_frames, const std::function<void()> &check_active) {
+  if (first_word < 0 || end_word <= first_word) {
+    Result invalid;
+    invalid.status = "INVALID_TARGET";
+    return invalid;
+  }
+  return Align(logits, frames, vocabulary, targets, owners, input_rate, input_frames,
+               check_active, 0, 0, first_word, end_word);
 }
 }  // namespace pocket_alignment
 #endif  // GPTMOBILE_POCKET_CTC_ALIGNMENT_H_

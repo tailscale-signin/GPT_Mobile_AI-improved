@@ -1991,6 +1991,7 @@ private fun VoiceChatSessionScreen(
                         PocketCompiledModelCard(
                             state = backend.compiledPocketModel,
                             captionState = backend.pocketCaptionModel,
+                            forcedCaptionState = backend.pocketForcedAlignmentModel,
                             voiceId = backend.streamingVoiceId,
                             selectVoice = backendOwner::selectStreamingVoice,
                             showVoiceSelection = false,

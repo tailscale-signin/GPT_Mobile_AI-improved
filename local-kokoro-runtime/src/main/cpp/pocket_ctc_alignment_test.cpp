@@ -22,6 +22,16 @@ pocket_alignment::Result Run(const std::vector<float> &logits,
   return pocket_alignment::Align(logits.data(), frames, 12, targets, owners, rate, input, [] {}, leading_context, trailing_context);
 }
 
+pocket_alignment::Result RunNeighborhood(const std::vector<float> &logits,
+                                        const std::vector<int32_t> &targets,
+                                        const std::vector<int32_t> &owners,
+                                        int first_word, int end_word, int rate = 16000) {
+  const int frames = static_cast<int>(logits.size() / 12);
+  const int input = (400 + (frames - 1) * 320) * rate / 16000;
+  return pocket_alignment::AlignNeighborhood(logits.data(), frames, 12, targets, owners,
+                                             first_word, end_word, rate, input, [] {});
+}
+
 // Independent exhaustive oracle for tiny paths: enumerate every valid state
 // sequence, including required blank states between identical target labels.
 double Oracle(const std::vector<float> &logits, const std::vector<int32_t> &target) {
@@ -151,6 +161,91 @@ void StreamingContext() {
         "context cannot consume the whole audio window");
 }
 
+void KnownSourceNeighborhood() {
+  const std::vector<int32_t> source{11, 9, 10, 9, 4, 5, 6, 4, 7, 8, 4, 10, 9, 11};
+  const std::vector<int32_t> owners{0, 0, 0, 0, -1, 1, 1, -1, 2, 2, -1, 3, 3, 3};
+  const std::vector<int> path{9, 0, 10, 0, 9, 4, 5, 0, 6, 0, 4, 0, 7, 0, 8, 4, 10, 0, 9, 0};
+  const auto logits = Peaks(path);
+  const auto result = RunNeighborhood(logits, source, owners, 1, 3);
+  Check(result.status == "ALIGNED", "known partial edge words must explain neighboring speech");
+  Check(result.starts == std::vector<int32_t>({1960, 2600, 3240, 3880, 4520}),
+        "only complete required targets may publish source bounds");
+  Check(result.ends == std::vector<int32_t>({2280, 2920, 3560, 4200, 4840}),
+        "neighbor occupancy cannot extend central token ends");
+  Check(result.path_gap < .001f && result.agreement == 1 && result.minimum_word_score > .99f,
+        "complete central evidence and all heard neighboring labels are required");
+  Check(Run(logits, {5, 6, 4, 7, 8}, {0, 0, -1, 1, 1}, 16000, 1320, 1680).status == "TEXT_MISMATCH",
+        "fixture must reproduce guessed-edge failure on the prior streaming contract");
+  const auto scaled = RunNeighborhood(logits, source, owners, 1, 3, 24000);
+  Check(scaled.status == "ALIGNED", "known source alignment must preserve original 24 kHz frames");
+  for (size_t i = 0; i < result.starts.size(); ++i) {
+    Check(scaled.starts[i] == result.starts[i] * 3 / 2, "known source start rescaled twice");
+    Check(scaled.ends[i] == result.ends[i] * 3 / 2, "known source end rescaled twice");
+  }
+  auto substituted = path;
+  substituted[12] = 11;
+  Check(RunNeighborhood(Peaks(substituted), source, owners, 1, 3).status == "TEXT_MISMATCH",
+        "known neighbors cannot excuse a substituted central word");
+  auto unrelated = path;
+  unrelated[2] = 8;
+  unrelated[4] = 8;
+  Check(RunNeighborhood(Peaks(unrelated), source, owners, 1, 3).status == "TEXT_MISMATCH",
+        "known-neighbor contract must not become wildcard edge speech");
+  Check(RunNeighborhood(Peaks(std::vector<int>(path.size(), 0)), source, owners, 1, 3).status == "TEXT_MISMATCH",
+        "silent input cannot own complete source words");
+  const auto ambiguous = RunNeighborhood(Peaks({0, 5, 0, 6, 0}),
+                                         {5, 6, 4, 5, 6, 4, 7, 8},
+                                         {0, 0, -1, 1, 1, -1, 2, 2}, 1, 2);
+  Check(ambiguous.status == "AMBIGUOUS_SOURCE" && ambiguous.starts.empty(),
+        "repeated complete target at another source occurrence must stay unqualified");
+  Check(RunNeighborhood(Peaks({5, 0, 6, 0}), {9, 4, 5, 6}, {0, -1, 1, 1}, 1, 2).status == "BOUNDARY_TRUNCATED",
+        "a mandatory word touching a clipped leading edge has no complete onset evidence");
+  Check(RunNeighborhood(Peaks({0, 5, 0, 6}), {5, 6, 4, 9}, {0, 0, -1, 1}, 0, 1).status == "BOUNDARY_TRUNCATED",
+        "a mandatory word touching a clipped trailing edge has no complete end evidence");
+  Check(RunNeighborhood(logits, source, owners, -1, 3).status == "INVALID_TARGET",
+        "invalid known-source selection cannot fall back to whole utterance mode");
+  Check(RunNeighborhood(logits, source, owners, 1, 5).status == "INVALID_TARGET",
+        "known-source required range cannot escape its source");
+}
+
+// Independent enumeration of optional known prefix/suffix states. The required
+// word is always traversed; no unconstrained emission state exists in the oracle.
+void ExhaustiveNeighborhoodScores() {
+  const std::vector<int32_t> source{5, 4, 6, 4, 7}, owners{0, -1, 1, -1, 2};
+  const std::vector<int> labels{0, 5, 0, 4, 0, 6, 0, 4, 0, 7, 0};
+  for (int frames = 1; frames <= 5; ++frames) {
+    for (int pattern = 0; pattern < 7; ++pattern) {
+      std::vector<float> logits(frames * 12);
+      for (size_t i = 0; i < logits.size(); ++i)
+        logits[i] = static_cast<float>((i * 11 + pattern * 13) % 29) / 9 - 2;
+      std::vector<double> normalizers(frames);
+      for (int t = 0; t < frames; ++t) {
+        const float *row = logits.data() + t * 12;
+        const double maximum = *std::max_element(row, row + 12);
+        double total = 0;
+        for (int v = 0; v < 12; ++v) total += std::exp(row[v] - maximum);
+        normalizers[t] = maximum + std::log(total);
+      }
+      double best = -std::numeric_limits<double>::infinity();
+      std::function<void(int, int, double)> visit = [&](int t, int state, double score) {
+        if (t == frames) {
+          if (state >= 5) best = std::max(best, score);
+          return;
+        }
+        for (int next = state; next <= state + 2 && next < static_cast<int>(labels.size()); ++next) {
+          if (next == state + 2 && (labels[next] == 0 || labels[next] == labels[state])) continue;
+          visit(t + 1, next, score + logits[t * 12 + labels[next]] - normalizers[t]);
+        }
+      };
+      for (int initial = 0; initial <= 5; ++initial)
+        visit(1, initial, logits[labels[initial]] - normalizers[0]);
+      const auto actual = RunNeighborhood(logits, source, owners, 1, 2);
+      Check(std::abs(actual.path_score - best / frames) < 2e-6,
+            "known source score differs from exhaustive optional-edge oracle");
+    }
+  }
+}
+
 void OriginalDomainClipping() {
   using pocket_alignment::OriginalSample;
   // Independent golden coordinates for the same emission boundaries. The
@@ -194,9 +289,12 @@ int main() {
     OriginalDomainClipping();
     WordMismatch();
     StreamingContext();
+    KnownSourceNeighborhood();
+    ExhaustiveNeighborhoodScores();
     InvalidInputAndCancellation();
     std::cout << "PASS: 42 exhaustive CTC paths, repeated labels, acoustic gaps, source-domain bounds, "
-                 "word mismatch, bounded streaming context, malformed targets and cancellation\n";
+                 "word mismatch, bounded streaming context, 35 exhaustive known-source paths, "
+                 "partial known neighbors, occurrence ambiguity, malformed targets and cancellation\n";
     return 0;
   } catch (const std::exception &error) {
     std::cerr << error.what() << '\n';

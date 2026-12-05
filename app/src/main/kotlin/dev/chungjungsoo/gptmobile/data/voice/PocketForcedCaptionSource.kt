@@ -15,6 +15,14 @@ internal data class PocketForcedCaptionRequest(
     val words: List<PocketForcedCaptionWord>
 )
 
+/** Native sees the known neighborhood; presentation receives only these complete target words. */
+internal data class PocketForcedCaptionNeighborhoodRequest(
+    val source: PocketForcedCaptionRequest,
+    val target: PocketForcedCaptionRequest,
+    val firstRequiredWord: Int,
+    val endRequiredWord: Int
+)
+
 /** The pinned CTC vocabulary contains Unicode scalars, not BPE pieces or guessed pronunciations. */
 internal class PocketForcedCaptionVocabulary private constructor(private val tokens: Map<Int, Int>) {
     fun token(codePoint: Int): Int? = tokens[codePoint]
@@ -61,7 +69,7 @@ internal class PocketForcedCaptionVocabulary private constructor(private val tok
  * searches a recognized string for a word or changes the text already sent to the synthesizer.
  */
 internal object PocketForcedCaptionSource {
-    const val IMPLEMENTATION_ID = "pocket-ctc-unicode-source-v1"
+    const val IMPLEMENTATION_ID = "pocket-ctc-unicode-source-v2-neighborhood"
     const val MAX_TARGET_TOKENS = 512
     private const val APOSTROPHES = "'’‘"
     private const val HYPHENS = "-‐‑"
@@ -75,6 +83,40 @@ internal object PocketForcedCaptionSource {
     private fun wordCharacter(value: Int): Boolean = letterOrNumber(value) || Character.getType(value) in markTypes
     private val numberTypes = setOf(Character.DECIMAL_DIGIT_NUMBER.toInt(), Character.LETTER_NUMBER.toInt(), Character.OTHER_NUMBER.toInt())
     private val markTypes = setOf(Character.NON_SPACING_MARK.toInt(), Character.COMBINING_SPACING_MARK.toInt(), Character.ENCLOSING_MARK.toInt())
+
+    fun prepareNeighborhood(
+        text: String,
+        vocabulary: PocketForcedCaptionVocabulary,
+        neighborhood: PocketCaptionNeighborhood
+    ): PocketForcedCaptionNeighborhoodRequest? {
+        if (text.length !in 1..PocketCaptionPolicy.MAX_PHRASE_CHARACTERS) return null
+        val bytes = text.toByteArray(Charsets.UTF_8)
+        if (neighborhood.targetStartByte < 0 || neighborhood.targetEndByte <= neighborhood.targetStartByte || neighborhood.targetEndByte > bytes.size) return null
+        // A byte range must not enter a Unicode scalar, even when its surrounding
+        // punctuation would otherwise be ignored by source normalization.
+        if (neighborhood.targetStartByte < bytes.size && (bytes[neighborhood.targetStartByte].toInt() and 0xC0) == 0x80) return null
+        if (neighborhood.targetEndByte < bytes.size && (bytes[neighborhood.targetEndByte].toInt() and 0xC0) == 0x80) return null
+        val source = prepare(text, vocabulary) ?: return null
+        if (source.words.size > PocketCaptionPolicy.MAX_PHRASE_WORDS) return null
+        val firstWord = source.words.indexOfFirst { it.endByte > neighborhood.targetStartByte }
+        val lastWord = source.words.indexOfLast { it.startByte < neighborhood.targetEndByte }
+        if (firstWord < 0 ||
+            lastWord < firstWord ||
+            source.words[firstWord].startByte < neighborhood.targetStartByte ||
+            source.words[lastWord].endByte > neighborhood.targetEndByte
+        ) {
+            return null
+        }
+        val firstToken = source.wordIndices.indexOfFirst { it == firstWord }
+        val endToken = source.wordIndices.indexOfLast { it == lastWord } + 1
+        if (firstToken < 0 || endToken <= firstToken) return null
+        val target = PocketForcedCaptionRequest(
+            source.tokenIds.copyOfRange(firstToken, endToken),
+            source.wordIndices.copyOfRange(firstToken, endToken).map { if (it < 0) -1 else it - firstWord }.toIntArray(),
+            source.words.subList(firstWord, lastWord + 1)
+        )
+        return PocketForcedCaptionNeighborhoodRequest(source, target, firstWord, lastWord + 1)
+    }
 
     fun prepare(text: String, vocabulary: PocketForcedCaptionVocabulary): PocketForcedCaptionRequest? {
         if (text.length !in 1..PocketCaptionPolicy.MAX_PHRASE_CHARACTERS) return null

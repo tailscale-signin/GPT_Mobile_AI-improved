@@ -123,29 +123,53 @@ internal class PocketCaptionVoicePhraseEngine internal constructor(
         } else {
             null
         }
+        lateinit var capture: PocketCaptionCapture
         val analysis = if (enabled && wordAlignmentSupported && onCaptionUpdate != null) {
-            PocketCaptionCapture(sourceWordTiming, { source, startByte, startFrame, samples, leadingContextFrames, trailingContextFrames ->
+            fun submit(window: PocketCaptionWindow) {
                 worker.submit(
                     PocketCaptionWorker.Request(
-                        source,
+                        window.text,
                         current.languageTag,
-                        samples,
+                        window.samples,
                         checkActive = { checkAttempt(ticket) },
                         completed = { result, elapsed ->
                             checkAttempt(ticket)
                             current.completed(result, elapsed)
                             val cues = result.cues.map { cue ->
-                                cue.copy(startByte = cue.startByte + startByte, endByte = cue.endByte + startByte, startFrame = cue.startFrame + startFrame, endFrame = cue.endFrame + startFrame)
+                                cue.copy(
+                                    startByte = cue.startByte + window.startByte,
+                                    endByte = cue.endByte + window.startByte,
+                                    startFrame = cue.startFrame + window.startFrame,
+                                    endFrame = cue.endFrame + window.startFrame
+                                )
                             }
-                            replayPhrase?.remember(cues, startFrame, samples)
-                            onCaptionUpdate(VoiceCaptionUpdate(startByte, startByte + source.toByteArray(Charsets.UTF_8).size, startFrame, startFrame + samples.size, cues, current.evidence()))
+                            if (result.status == PocketCaptionStatus.ALIGNED) capture.aligned(window, cues) else capture.rejected(result.status)
+                            replayPhrase?.remember(cues, window.startFrame, window.samples)
+                            onCaptionUpdate(VoiceCaptionUpdate(window.targetStartByte, window.targetEndByte, window.startFrame, window.endFrame, cues, current.evidence()))
                         },
-                        discarded = { current.unavailable(PocketCaptionStatus.BACKLOG) },
-                        leadingContextFrames = leadingContextFrames,
-                        trailingContextFrames = trailingContextFrames
+                        discarded = {
+                            if (ticket == generation.get() && !cancelled.get()) {
+                                capture.rejected(PocketCaptionStatus.BACKLOG)
+                                current.unavailable(PocketCaptionStatus.BACKLOG)
+                            }
+                        },
+                        leadingContextFrames = window.leadingContextFrames,
+                        trailingContextFrames = window.trailingContextFrames,
+                        neighborhood = window.neighborhood
                     )
                 )
-            }, current::unavailable, acousticContextFrames, sealedPhrase = phraseClock && text != null)
+            }
+            capture = PocketCaptionCapture(
+                sourceWordTiming,
+                { source, startByte, startFrame, samples, leading, trailing ->
+                    submit(PocketCaptionWindow(source, startByte, startFrame, samples, leading, trailing))
+                },
+                current::unavailable,
+                acousticContextFrames,
+                sealedPhrase = phraseClock && text != null,
+                submitNeighborhood = ::submit
+            )
+            capture
         } else {
             if (enabled) current.unavailable(PocketCaptionStatus.PHRASE_TIMING)
             null

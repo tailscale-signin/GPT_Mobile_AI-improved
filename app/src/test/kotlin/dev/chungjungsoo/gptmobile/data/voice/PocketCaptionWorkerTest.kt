@@ -17,6 +17,101 @@ import org.junit.Test
 /** Background ownership and request policy with controlled, bounded native callbacks. */
 class PocketCaptionWorkerTest {
     @Test
+    fun samePlaybackBacklogRetainsACompletedColdLoadForTheNextWindow() {
+        for (capacity in listOf(1, 3)) {
+            val constructing = CountDownLatch(1)
+            val returnFromNative = CountDownLatch(1)
+            val yielded = CountDownLatch(1)
+            val completed = CountDownLatch(capacity)
+            val loads = AtomicInteger()
+            val closes = AtomicInteger()
+            val worker = PocketCaptionWorker({ checkActive ->
+                PocketCaptionNativeGate.cancellable(checkActive, PocketCaptionWorkPhase.CONSTRUCTING) {
+                    loads.incrementAndGet()
+                    constructing.countDown()
+                    check(returnFromNative.await(3, TimeUnit.SECONDS))
+                    aligner(onClose = { closes.incrementAndGet() }) { PocketCaptionAlignment(PocketCaptionStatus.ALIGNED) }
+                }
+            }, { error("Unexpected cleanup failure") }, maxPendingWindows = capacity)
+            try {
+                worker.updatePlayback(VoiceCaptionPlaybackState(4_000, 400, true))
+                worker.submit(request(discarded = { yielded.countDown() }) { error("Obsolete copied window unexpectedly aligned") })
+                assertTrue(constructing.await(3, TimeUnit.SECONDS))
+                worker.updatePlayback(VoiceCaptionPlaybackState(100, 400, true))
+                repeat(capacity) { worker.submit(request { completed.countDown() }) }
+                returnFromNative.countDown()
+                assertTrue(yielded.await(3, TimeUnit.SECONDS))
+                assertEquals("Yielding optional work must retain the successfully opened current owner", 0, closes.get())
+                assertEquals(1, loads.get())
+                assertFalse("Speech admission must still hold the next window", completed.await(100, TimeUnit.MILLISECONDS))
+                worker.updatePlayback(VoiceCaptionPlaybackState(4_000, 400, true))
+                assertTrue(completed.await(3, TimeUnit.SECONDS))
+                assertEquals("Later copied windows must reuse the completed cold load", 1, loads.get())
+            } finally {
+                returnFromNative.countDown()
+                worker.close()
+            }
+            assertEquals(1, closes.get())
+        }
+    }
+
+    @Test
+    fun knownSourceRequestPreservesItsMandatoryWordsAndNativeAdmissionGuard() {
+        val completed = CountDownLatch(1)
+        val entered = CountDownLatch(1)
+        val leaveNative = CountDownLatch(1)
+        val neighborhood = PocketCaptionNeighborhood(6, 10)
+        val worker = PocketCaptionWorker({
+            object : PocketCaptionAlignmentEngine {
+                override fun align(text: String, samples: FloatArray, checkActive: () -> Unit): PocketCaptionAlignment =
+                    error("Known source request must retain its neighborhood")
+
+                override fun alignNeighborhood(
+                    text: String,
+                    samples: FloatArray,
+                    languageTag: String?,
+                    neighborhood: PocketCaptionNeighborhood,
+                    checkActive: () -> Unit
+                ): PocketCaptionAlignment {
+                    assertEquals("avant mot après", text)
+                    assertEquals("fr-FR", languageTag)
+                    assertEquals(PocketCaptionNeighborhood(6, 10), neighborhood)
+                    assertTrue("Actual native entry must still observe the worker guard", checkActive is PocketCaptionWorkGuard)
+                    return PocketCaptionNativeGate.cancellable(checkActive, PocketCaptionWorkPhase.ALIGNING) {
+                        entered.countDown()
+                        check(leaveNative.await(3, TimeUnit.SECONDS))
+                        PocketCaptionAlignment(PocketCaptionStatus.ALIGNED)
+                    }
+                }
+
+                override fun close() = Unit
+            }
+        }, { error("Unexpected cleanup failure") })
+        try {
+            worker.submit(
+                PocketCaptionWorker.Request(
+                    "avant mot après",
+                    "fr-FR",
+                    FloatArray(24_000),
+                    {},
+                    { _, _ -> completed.countDown() },
+                    { error("Unexpected discarded request") },
+                    neighborhood = neighborhood
+                )
+            )
+            assertTrue(entered.await(3, TimeUnit.SECONDS))
+            assertEquals(PocketCaptionWorkPhase.ALIGNING, worker.snapshot().phase)
+            assertTrue(worker.snapshot().nativeInFlight)
+            leaveNative.countDown()
+            assertTrue(completed.await(3, TimeUnit.SECONDS))
+            assertFalse(worker.snapshot().nativeInFlight)
+        } finally {
+            leaveNative.countDown()
+            worker.close()
+        }
+    }
+
+    @Test
     fun idlePreparationCannotStartWhileAReplyIsWaitingForSpeech() {
         val opened = AtomicInteger()
         val worker = PocketCaptionWorker({

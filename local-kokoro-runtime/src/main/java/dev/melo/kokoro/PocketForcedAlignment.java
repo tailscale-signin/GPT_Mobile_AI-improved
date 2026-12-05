@@ -2,7 +2,7 @@ package dev.melo.kokoro;
 
 /** Known-text CTC alignment of the actual Pocket PCM; never uses ASR emission points as word ends. */
 public final class PocketForcedAlignment implements AutoCloseable {
-    public static final String RUNTIME_ID = "ort1.31-omnilingual-ctc-v2-forced2-context";
+    public static final String RUNTIME_ID = "ort1.31-omnilingual-ctc-v2-forced3-known-source";
     public static final int SAMPLE_RATE = 16000;
     public static final int FRAME_STRIDE = 320;
     public static final int RECEPTIVE_FIELD = 400;
@@ -65,7 +65,7 @@ public final class PocketForcedAlignment implements AutoCloseable {
      * estimates of the acoustic boundaries; they are not a sample-accuracy guarantee.
      */
     public synchronized Result align(float[] mono, int sampleRate, int[] tokenIds, int[] wordIndices) {
-        return nativeAlign(checkedHandle(), mono, sampleRate, tokenIds, wordIndices, 0, 0);
+        return nativeAlign(checkedHandle(), mono, sampleRate, tokenIds, wordIndices, 0, 0, -1, -1);
     }
 
     /**
@@ -75,7 +75,25 @@ public final class PocketForcedAlignment implements AutoCloseable {
      */
     public synchronized Result alignWindow(float[] mono, int sampleRate, int[] tokenIds, int[] wordIndices,
                                            int leadingContextFrames, int trailingContextFrames) {
-        return nativeAlign(checkedHandle(), mono, sampleRate, tokenIds, wordIndices, leadingContextFrames, trailingContextFrames);
+        return nativeAlign(checkedHandle(), mono, sampleRate, tokenIds, wordIndices, leadingContextFrames, trailingContextFrames, -1, -1);
+    }
+
+    /**
+     * Aligns a bounded known source neighborhood using one acoustic forward pass. The
+     * required word range is half-open. Prefix/suffix words may be partial at the audio
+     * edges; every required token must have evidence. No guessed PCM edge grants wildcard
+     * speech permission. Returned token arrays contain only required words and their
+     * interior separators, with bounds in the unchanged original PCM frame domain.
+     * A repeated complete required sequence at another source occurrence is rejected as
+     * AMBIGUOUS_SOURCE; the caller can provide more distinctive central source context.
+     */
+    public synchronized Result alignNeighborhood(float[] mono, int sampleRate, int[] tokenIds,
+                                                  int[] wordIndices, int firstRequiredWord,
+                                                  int endRequiredWord) {
+        if (firstRequiredWord < 0 || endRequiredWord <= firstRequiredWord)
+            throw new Failure("CAPTION_ALIGNMENT_INVALID_TARGET");
+        return nativeAlign(checkedHandle(), mono, sampleRate, tokenIds, wordIndices,
+                0, 0, firstRequiredWord, endRequiredWord);
     }
 
     /** Only the currently active call is cancelled. An idle cancel does not poison the next call. */
@@ -114,7 +132,8 @@ public final class PocketForcedAlignment implements AutoCloseable {
 
     private static native long nativeCreate(String modelPath, int threads);
     private static native Result nativeAlign(long handle, float[] mono, int sampleRate, int[] tokenIds, int[] wordIndices,
-                                             int leadingContextFrames, int trailingContextFrames);
+                                             int leadingContextFrames, int trailingContextFrames,
+                                             int firstRequiredWord, int endRequiredWord);
     private static native void nativeCancel(long handle);
     private static native void nativeDelete(long handle);
 }

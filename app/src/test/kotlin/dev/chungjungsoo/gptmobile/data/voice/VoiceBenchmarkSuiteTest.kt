@@ -264,6 +264,26 @@ class VoiceBenchmarkSuiteTest {
         assertEquals(2, opened.get())
     }
 
+    @Test fun compiledContinuationTracksSharedAlignmentInstallationAndRemoval() = runBlocking {
+        val opened = AtomicInteger()
+        val captions = captionProfileStore("Verified English profile".toByteArray(), opened)
+        val forced = forcedCaptionProfileStore(opened)
+        val plan = listOf(VoiceBenchStage("English captions", VoiceSpeechBenchmarkEngine.POCKET_COMPILED, threads = 2, rate = 1f))
+        val english = voiceBenchContinuationSignature(KokoroVoice.HEART, 2, 1f, 0, "alba", plan, captions)
+        suspend fun withForcedPack() = voiceBenchContinuationSignature(KokoroVoice.HEART, 2, 1f, 0, "alba", plan, captions, forced)
+        assertEquals(english, withForcedPack())
+        assertEquals(0, opened.get())
+        forced.install()
+        val aligned = withForcedPack()
+        assertNotEquals(english, aligned)
+        val rows = plan.map { VoiceBenchResult(it.label) }
+        val previous = manifest(rows).copy(state = "INTERRUPTED", continuationSignature = english)
+        assertFalse(previous.canContinue(aligned, previous.build, previous.commit, previous.androidApi, rows))
+        forced.remove()
+        assertEquals(english, withForcedPack())
+        assertEquals(2, opened.get())
+    }
+
     @Test fun continuationDoesNotWaitForEitherOptionalCaptionDownload() = runBlocking {
         for (shared in listOf(false, true)) {
             val opened = AtomicInteger()

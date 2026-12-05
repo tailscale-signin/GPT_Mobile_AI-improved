@@ -1,5 +1,14 @@
 # Android 0.9.66.19 — GitHub intelligence, voice and Windows Gateway
 
+## Shared Pocket word timing repair
+
+- Use the installed shared alignment pack for CPU and compiled English Pocket, with legacy-only English compatibility and factory replacement when pack readiness changes.
+- Give shared English the surrounding audio required by the CTC aligner. Retain bounded known neighboring text in rolling windows, require every central target word, and recover source drift from accepted acoustic evidence.
+- Apply corrections to the currently presented audio without holding speech, rewriting PCM or reviving cancelled replies. Preserve native-entry cancellation, memory admission, privacy and model leases.
+- Include shared alignment in compiled benchmark continuation identity; unchanged model and vocabulary bytes need no new download.
+
+Source and validation boundaries are recorded in `docs/repairs/pocket-word-timing-2026-12-05.md`. Actual CPU model and focused Kotlin checks do not establish physical handset synchronization, annotated boundary accuracy or GPU/NPU placement; full Android checks remain required.
+
 ## Thirty-item diagnostic intelligence audit
 
 - Recover an oversized saved result through smaller native-issued ranges. Preserve the original body identity, require exact child delivery receipts and contiguous source coverage, and carry the reading stage's actual allowance into recovery. Source recovery retains the pinned revision and current authorization after a view expires.

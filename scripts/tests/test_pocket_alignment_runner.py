@@ -21,9 +21,35 @@ class NativeReceiptTest(unittest.TestCase):
     def receipt():
         return {"modelSha256": "model", "vocabularySha256": "vocabulary", "records": [
             {"wav": "source.wav", "wavSha256": "audio", "result": {"status": "ALIGNED"}}
+        ], "rollingNeighborhoods": [
+            {"sourceWav": "source.wav", "sourceStartFrame": 400, "sourceEndFrame": 16000,
+             "firstRequiredSourceWord": 1, "endRequiredSourceWord": 3, "knownSourceWords": 4,
+             "windowShiftFrames": shift,
+             "result": {"status": "ALIGNED", "inputRate": 16000, "inputFrames": 15600}}
+            for shift in (-320, 320)
         ], "sourceDomainProjection": [{"basis": "PAIRED_ANALYSIS_PCM", "modelEmissionsCompared": False,
             "exactTokenProjection": True, "exactDisplayedWordProjection": True, "missingScalingRejected": True,
             "analysisDomainClippingRejected": True, "doubleScalingRejected": True}]}
+
+    def test_whole_utterance_only_or_unbound_rolling_results_cannot_qualify(self):
+        mutations = [
+            lambda value: value.pop("rollingNeighborhoods"),
+            lambda value: value["rollingNeighborhoods"].clear(),
+            lambda value: value["rollingNeighborhoods"].pop(),
+            lambda value: value["rollingNeighborhoods"].append(copy.deepcopy(value["rollingNeighborhoods"][0])),
+            lambda value: value["rollingNeighborhoods"][0].update(sourceWav="unbound.wav"),
+            lambda value: value["rollingNeighborhoods"][0].update(windowShiftFrames=0),
+            lambda value: value["rollingNeighborhoods"][0].update(sourceStartFrame=True),
+            lambda value: value["rollingNeighborhoods"][0].update(knownSourceWords=9),
+            lambda value: value["rollingNeighborhoods"][0].update(firstRequiredSourceWord=0),
+            lambda value: value["rollingNeighborhoods"][0]["result"].update(inputFrames=15601),
+            lambda value: value["rollingNeighborhoods"][0]["result"].update(status="TEXT_MISMATCH"),
+        ]
+        for mutate in mutations:
+            receipt = self.receipt()
+            mutate(receipt)
+            with self.assertRaises(RuntimeError):
+                runner.validate_acoustic_receipt(receipt, {"source.wav": "audio"}, "model", "vocabulary")
 
     def test_missing_duplicate_changed_or_rejected_record_cannot_qualify(self):
         mutations = [

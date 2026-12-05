@@ -113,6 +113,61 @@ class KokoroStreamingOutputTest {
         }
     }
 
+    @Test
+    @Config(shadows = [PausePcmTrack::class])
+    fun installedAcousticTimingRecoversPocketWordsAfterEstimatedProgress() {
+        for (backend in listOf(VoiceSpeechBackend.POCKET_CPU, VoiceSpeechBackend.POCKET_MULTILINGUAL_CPU, VoiceSpeechBackend.POCKET_GPU, VoiceSpeechBackend.POCKET_NPU)) {
+            val callback = AtomicReference<((VoiceCaptionUpdate) -> Unit)?>()
+            val timings = CopyOnWriteArrayList<Pair<IntRange, VoiceCaptionTiming>>()
+            val failures = CopyOnWriteArrayList<VoicePlaybackFailure>()
+            val engine = object : VoicePhraseEngine {
+                override val supportsStreaming = true
+                override fun streamCaptioned(text: String, speaker: Int, speed: Float, onCaptionUpdate: (VoiceCaptionUpdate) -> Unit, emit: (VoicePcmChunk) -> Boolean) {
+                    callback.set(onCaptionUpdate)
+                    check(
+                        emit(
+                            VoicePcmChunk(
+                                FloatArray(14_400) { .1f },
+                                wordCues = listOf(VoiceWordCue(0, 5, 0, 1_200), VoiceWordCue(6, 11, 1_200, 2_400), VoiceWordCue(12, 19, 2_400, 14_400))
+                            )
+                        )
+                    )
+                }
+                override fun resetCancellation() = Unit
+                override fun cancel() = Unit
+                override fun close() = Unit
+            }
+            withStreamingOutput(false, VoicePauseDuration.NATURAL, engine, backend = backend, hasAcousticWordTiming = true) { output ->
+                PausePcmTrack.presentedLimit.set(4_800)
+                output.bindTimedSpokenRange { _, _, range, timing -> timings += range to timing }
+                output.speakWithFailure("hello voice answer.", KokoroVoice.HEART, {}, { failure, _ -> failures += failure })
+                assertTrue(awaitMainCondition { PausePcmTrack.writes.sumOf { it.size } == 14_400 && timings.any { it.first == 12..17 } })
+                val observed = VoiceCaptionAlignmentEvidence(93, "shared-pocket-ctc", "b".repeat(64), "en", "ALIGNED", 3, 0, 15)
+                requireNotNull(callback.get()).invoke(
+                    VoiceCaptionUpdate(
+                        0,
+                        19,
+                        0,
+                        14_400,
+                        listOf(
+                            VoiceWordCue(0, 5, 3_600, 7_200, VoiceWordCueProvenance.FORCED_ALIGNMENT),
+                            VoiceWordCue(6, 11, 7_200, 10_800, VoiceWordCueProvenance.FORCED_ALIGNMENT),
+                            VoiceWordCue(12, 19, 10_800, 14_400, VoiceWordCueProvenance.FORCED_ALIGNMENT)
+                        ),
+                        observed
+                    )
+                )
+                assertTrue("$backend must recover the word audible now after SDK estimates advanced", awaitMainCondition { timings.any { it.first == 0..4 && it.second.cueProvenance == VoiceWordCueProvenance.FORCED_ALIGNMENT } })
+                val corrected = timings.last { it.second.cueProvenance == VoiceWordCueProvenance.FORCED_ALIGNMENT }
+                assertEquals(3_600L, corrected.second.wordStartFrame)
+                assertEquals(7_200L, corrected.second.wordEndFrame)
+                assertEquals(4_800L, corrected.second.presentedFrame)
+                assertEquals(14_400, PausePcmTrack.writes.sumOf { it.size })
+                assertTrue(failures.isEmpty())
+            }
+        }
+    }
+
     @Test fun stoppingPlaybackKeepsBackgroundWorkDeferredUntilSynthesisRetires() {
         val entered = CountDownLatch(1)
         val release = CountDownLatch(1)
@@ -2071,6 +2126,7 @@ class KokoroStreamingOutputTest {
         onCancelPending: () -> Unit = {},
         backend: VoiceSpeechBackend = if (requiresKokoroAssets) VoiceSpeechBackend.GATEWAY_CUDA else VoiceSpeechBackend.PHONON_CPU,
         reportsReady: Boolean = true,
+        hasAcousticWordTiming: Boolean = false,
         run: (KokoroVoiceOutput) -> Unit
     ) {
         val context = ApplicationProvider.getApplicationContext<Context>()
@@ -2084,11 +2140,13 @@ class KokoroStreamingOutputTest {
         every { models.releaseUse() } returns Unit
         every { models.modelDirectory() } returns directory
         val needsAssets = requiresKokoroAssets
+        val acousticWordTiming = hasAcousticWordTiming
         val factory = object : VoicePhraseEngineFactory {
             override val identity = "streaming-pause-test-$requiresKokoroAssets"
             override val requiresKokoroAssets = needsAssets
             override fun isReady() = reportsReady
             override val selectedBackend = backend
+            override val hasAcousticWordTiming = acousticWordTiming
             override fun cancelPending() = onCancelPending()
             override fun create(directory: File, lexicon: String, threads: Int): VoicePhraseEngine {
                 beforeCreate()

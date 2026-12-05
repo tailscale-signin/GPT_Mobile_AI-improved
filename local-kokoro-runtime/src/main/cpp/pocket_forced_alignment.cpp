@@ -152,7 +152,7 @@ class Session {
 
   NativeResult Align(std::vector<float> samples, int sample_rate,
                      const std::vector<int32_t> &targets, const std::vector<int32_t> &owners,
-                     int leading_context, int trailing_context) {
+                     int leading_context, int trailing_context, int first_word, int end_word) {
     std::lock_guard<std::mutex> serial(execution_mutex_);
     auto run = std::make_shared<ActiveRun>();
     {
@@ -168,6 +168,23 @@ class Session {
     result.input_frames = static_cast<int>(samples.size());
     run->Check();
     if (!pocket_alignment::ValidTargets(targets, owners, kVocabularySize)) {
+      result.alignment.status = "INVALID_TARGET";
+      return result;
+    }
+    const bool neighborhood = first_word >= 0 || end_word >= 0;
+    auto source = pocket_alignment::Neighborhood{};
+    source.end_token = static_cast<int>(targets.size());
+    if (neighborhood) {
+      source = pocket_alignment::KnownNeighborhood(targets, owners, first_word, end_word);
+      if (!source.valid || leading_context != 0 || trailing_context != 0) {
+        result.alignment.status = "INVALID_TARGET";
+        return result;
+      }
+      if (source.ambiguous) {
+        result.alignment.status = "AMBIGUOUS_SOURCE";
+        return result;
+      }
+    } else if (first_word != -1 || end_word != -1) {
       result.alignment.status = "INVALID_TARGET";
       return result;
     }
@@ -218,7 +235,9 @@ class Session {
       return result;
     }
     const int expected_frames = 1 + (result.analysis_frames - pocket_alignment::kReceptiveField) / pocket_alignment::kFrameStride;
-    if (pocket_alignment::MinimumEmissionFrames(targets) > expected_frames) return result;
+    const std::vector<int32_t> required(targets.begin() + source.first_token,
+                                         targets.begin() + source.end_token);
+    if (pocket_alignment::MinimumEmissionFrames(required) > expected_frames) return result;
     run->Check();
     // Match the publisher's whole-utterance zero-mean/unit-variance input.
     // Center before squaring to avoid cancellation for nearly constant PCM.
@@ -259,8 +278,11 @@ class Session {
             "CAPTION_ALIGNMENT_OUTPUT_SCHEMA");
     result.emission_frames = expected_frames;
     const auto alignment_started = Clock::now();
-    result.alignment = pocket_alignment::Align(values[0].GetTensorData<float>(), expected_frames, kVocabularySize,
-        targets, owners, sample_rate, result.input_frames, [&] { run->Check(); }, leading_context, trailing_context);
+    result.alignment = neighborhood ?
+        pocket_alignment::AlignNeighborhood(values[0].GetTensorData<float>(), expected_frames, kVocabularySize,
+            targets, owners, first_word, end_word, sample_rate, result.input_frames, [&] { run->Check(); }) :
+        pocket_alignment::Align(values[0].GetTensorData<float>(), expected_frames, kVocabularySize,
+            targets, owners, sample_rate, result.input_frames, [&] { run->Check(); }, leading_context, trailing_context);
     result.alignment_micros = Micros(alignment_started);
     return result;
   }
@@ -299,7 +321,8 @@ Java_dev_melo_kokoro_PocketForcedAlignment_nativeCreate(JNIEnv *env, jclass, jst
 extern "C" JNIEXPORT jobject JNICALL
 Java_dev_melo_kokoro_PocketForcedAlignment_nativeAlign(JNIEnv *env, jclass, jlong handle, jfloatArray mono,
                                                      jint sample_rate, jintArray token_ids, jintArray word_indices,
-                                                     jint leading_context, jint trailing_context) {
+                                                     jint leading_context, jint trailing_context,
+                                                     jint first_word, jint end_word) {
   try {
     auto model = Borrow(handle);
     NativeResult rejected;
@@ -345,7 +368,8 @@ Java_dev_melo_kokoro_PocketForcedAlignment_nativeAlign(JNIEnv *env, jclass, jlon
     if (env->ExceptionCheck()) return nullptr;
     env->GetIntArrayRegion(word_indices, 0, count, owners.data());
     if (env->ExceptionCheck()) return nullptr;
-    return JavaResult(env, model->Align(std::move(samples), sample_rate, targets, owners, leading_context, trailing_context));
+    return JavaResult(env, model->Align(std::move(samples), sample_rate, targets, owners,
+                                      leading_context, trailing_context, first_word, end_word));
   } catch (const std::exception &error) { Failure(env, error); return nullptr; }
 }
 

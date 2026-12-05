@@ -33,6 +33,17 @@ class PocketCompiledVoicePhraseEngineTest {
         "HOST_TEST"
     )
 
+    @Test fun everyCompiledPresetKeepsTheEnglishLanguageForSharedAcousticAlignment() {
+        for (backend in listOf(VoiceSpeechBackend.POCKET_GPU, VoiceSpeechBackend.POCKET_NPU)) {
+            PocketCompiledVoicePhraseEngine(Session { it(FloatArray(6_000) { .25f }) }, AtomicBoolean(), backend, 1f, "alba", 0, "HOST_TEST").use { engine ->
+                for (voice in PocketCompiledSpeechCatalog.VOICES) {
+                    engine.selectVoice(voice)
+                    assertEquals("en-US", engine.synthesisLanguageTag)
+                }
+            }
+        }
+    }
+
     @Test
     fun successfulStreamingSplitsBoundedPacketsAndKeepsHardwareUnverified() {
         val session = Session { emit -> emit(FloatArray(48_001) { .25f }) }

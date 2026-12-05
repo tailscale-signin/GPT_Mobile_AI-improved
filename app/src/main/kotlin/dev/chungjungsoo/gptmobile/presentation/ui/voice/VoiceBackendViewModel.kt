@@ -506,10 +506,10 @@ internal class VoiceBackendViewModel internal constructor(
                 store.state.collect { model ->
                     val wasReady = mutable.value.pocketForcedAlignmentModel?.status == LocalVoiceModelStatus.READY
                     mutable.value = mutable.value.copy(pocketForcedAlignmentModel = model)
-                    if (mutable.value.backend == VoiceSpeechBackend.POCKET_CPU &&
+                    if ((mutable.value.backend == VoiceSpeechBackend.POCKET_CPU || mutable.value.backend.isCompiledPocket) &&
                         wasReady != (model.status == LocalVoiceModelStatus.READY)
                     ) {
-                        // A new factory identity retires an English engine opened before the
+                        // A new factory identity retires a CPU/compiled English engine opened before the
                         // shared pack was installed; existing warm keys stay immutable.
                         reconcile(force = true)
                     }
@@ -577,7 +577,7 @@ internal class VoiceBackendViewModel internal constructor(
                 val speech = compiledPocketModels()
                 speech.install()
                 currentCoroutineContext().ensureActive()
-                if (speech.isReady()) {
+                if (speech.isReady() && !pocketForcedAlignmentModels().isReady()) {
                     val captions = pocketCaptionModels()
                     currentCoroutineContext().ensureActive()
                     captions.install()
@@ -797,8 +797,17 @@ internal class VoiceBackendViewModel internal constructor(
             }
         }
         VoiceSpeechBackend.POCKET_GPU, VoiceSpeechBackend.POCKET_NPU -> Prepared(
-            PocketCompiledVoicePhraseEngineFactory(context, compiledPocketModels(), value.backend, rate, value.compiledPocketVoiceId, pocketCaptionModels()),
-            "Pocket streams English audio from a separate compiled pack. Live captions follow the generated audio in short phrases; the optional English alignment pack adds word highlights during playback. The selected accelerator is requested for the language model and vocoder; the decoder transformer uses CPU. Processor placement has not been verified on this phone."
+            PocketCompiledVoicePhraseEngineFactory(
+                context,
+                compiledPocketModels(),
+                value.backend,
+                rate,
+                value.compiledPocketVoiceId,
+                pocketCaptionModels(),
+                pocketForcedAlignmentModels(),
+                forcedAlignmentMemory::admit
+            ),
+            "Pocket streams English audio from a separate compiled pack. Live captions use the installed shared word timing pack, or the legacy English pack when it is the only one available. The selected accelerator is requested for the language model and vocoder; the decoder transformer uses CPU. Processor placement has not been verified on this phone."
         )
         VoiceSpeechBackend.LITERT_KOKORO_CPU, VoiceSpeechBackend.LITERT_KOKORO_GPU, VoiceSpeechBackend.LITERT_KOKORO_NPU,
         VoiceSpeechBackend.LITERT_KOKORO_GPU_OPTIMIZED, VoiceSpeechBackend.LITERT_KOKORO_SM8750,

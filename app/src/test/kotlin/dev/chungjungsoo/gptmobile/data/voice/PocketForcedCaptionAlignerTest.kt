@@ -13,6 +13,43 @@ import org.junit.Test
 
 /** Controlled native results verify the boundary contract, not a model's acoustic accuracy. */
 class PocketForcedCaptionAlignerTest {
+    @Test fun knownNeighborhoodPublishesOnlyCompleteCentralWordsWithOriginalByteOwnership() {
+        val text = "avant café prêt après"
+        val start = "avant ".toByteArray().size
+        val end = "avant café prêt".toByteArray().size
+        val fixture = Fixture()
+        fixture.open().use { engine ->
+            val result = engine.alignNeighborhood(text, FloatArray(24_000), "fr-FR", PocketCaptionNeighborhood(start, end)) {}
+            assertEquals(PocketCaptionStatus.ALIGNED, result.status)
+            assertEquals(listOf(1 to 3), fixture.neighborhoods)
+            assertEquals(listOf(0, 1, 2, 3), fixture.neighborhoodOwners.filter { it >= 0 }.distinct())
+            assertEquals(listOf("café", "prêt"), result.cues.map { text.toByteArray().copyOfRange(it.startByte, it.endByte).decodeToString() })
+            assertEquals(start, result.cues.first().startByte)
+            assertEquals(end, result.cues.last().endByte)
+            assertEquals(1, fixture.calls)
+        }
+    }
+
+    @Test fun rejectedNeighborhoodCannotPublishAmbiguousSourceCandidates() {
+        val fixture = Fixture { samples, _, _, _ -> forcedCaptionResult(0, samples.size, status = "AMBIGUOUS_SOURCE") }
+        fixture.open().use { engine ->
+            val result = engine.alignNeighborhood("go go later", FloatArray(24_000), "en-US", PocketCaptionNeighborhood(3, 5)) {}
+            assertEquals(PocketCaptionStatus.ACOUSTIC_REJECTION, result.status)
+            assertTrue(result.cues.isEmpty())
+        }
+    }
+
+    @Test fun neighborhoodSourceCutsAndUnexpectedNeighborSpansCannotEscapeValidation() {
+        val fixture = Fixture { samples, _, tokens, _ -> forcedCaptionResult(tokens.size + 1, samples.size) }
+        fixture.open().use { engine ->
+            assertEquals(PocketCaptionStatus.UNSUPPORTED_TEXT, engine.alignNeighborhood("avant café après", FloatArray(24_000), "fr-FR", PocketCaptionNeighborhood(7, 10)) {}.status)
+            assertEquals(0, fixture.calls)
+            val result = engine.alignNeighborhood("avant café après", FloatArray(24_000), "fr-FR", PocketCaptionNeighborhood(6, 11)) {}
+            assertEquals(PocketCaptionStatus.INVALID_TIMING, result.status)
+            assertTrue(result.cues.isEmpty())
+        }
+    }
+
     @Test fun acceptedTokenIntervalsKeepExactSourceBytesAndOriginal24kFrameDomain() {
         val original = FloatArray(12_000) { (it % 71 - 35) / 100f }
         val fixture = Fixture { samples, rate, tokens, _ ->
@@ -187,6 +224,8 @@ class PocketForcedCaptionAlignerTest {
         var opens = 0
         var calls = 0
         val contexts = mutableListOf<Pair<Int, Int>>()
+        val neighborhoods = mutableListOf<Pair<Int, Int>>()
+        var neighborhoodOwners = emptyList<Int>()
         var closed = 0
         var failClose = false
         var retained: Any? = null
@@ -206,6 +245,13 @@ class PocketForcedCaptionAlignerTest {
                 override fun alignWindow(samples: FloatArray, sampleRate: Int, tokens: IntArray, words: IntArray, leadingContextFrames: Int, trailingContextFrames: Int): PocketForcedAlignment.Result {
                     contexts += leadingContextFrames to trailingContextFrames
                     return align(samples, sampleRate, tokens, words)
+                }
+                override fun alignNeighborhood(samples: FloatArray, sampleRate: Int, tokens: IntArray, words: IntArray, firstRequiredWord: Int, endRequiredWord: Int): PocketForcedAlignment.Result {
+                    neighborhoods += firstRequiredWord to endRequiredWord
+                    neighborhoodOwners = words.toList()
+                    val first = words.indexOfFirst { it == firstRequiredWord }
+                    val end = words.indexOfLast { it == endRequiredWord - 1 } + 1
+                    return align(samples, sampleRate, tokens.copyOfRange(first, end), words.copyOfRange(first, end).map { if (it < 0) -1 else it - firstRequiredWord }.toIntArray())
                 }
                 override fun cancel() = Unit
                 override fun close() {

@@ -79,6 +79,76 @@ class PocketCaptionVoicePhraseEngineTest {
         }
     }
 
+    @Test fun knownNeighborAlignmentUpdatesOnlyItsTargetThroughTheLivePlaybackQueue() {
+        val text = "One. Two."
+        val timeline = VoiceStreamPause(VoiceStreamFrames(text), null)
+        val captions = VoicePcmCaptions(preferAcousticCorrections = true)
+        val updates = LinkedBlockingQueue<VoiceCaptionUpdate>()
+        val played = ArrayList<Float>()
+        val source = Source { _, emit ->
+            emit(VoicePcmChunk(FloatArray(30_000) { .25f }, wordCues = listOf(VoiceWordCue(0, 4, 0, 24_000))))
+            val update = requireNotNull(updates.poll(3, TimeUnit.SECONDS))
+            assertEquals(0, update.startByte)
+            assertEquals(4, update.endByte)
+            assertEquals(listOf(0..2), requireNotNull(timeline.captionUpdate(update)).cues.map { it.range })
+            assertEquals(0..2, captions.consumed(1_000)?.range)
+            assertEquals(VoiceWordCueProvenance.FORCED_ALIGNMENT, captions.active()?.provenance)
+            emit(VoicePcmChunk(FloatArray(18_000) { .5f }, wordCues = listOf(VoiceWordCue(5, 9, 24_000, 48_000))))
+        }
+        val engine = PocketCaptionVoicePhraseEngine(
+            source,
+            {
+                object : PocketCaptionAlignmentEngine {
+                    override fun align(text: String, samples: FloatArray, checkActive: () -> Unit): PocketCaptionAlignment =
+                        error("Known neighboring source must reach its typed alignment path")
+
+                    override fun alignNeighborhood(text: String, samples: FloatArray, languageTag: String?, neighborhood: PocketCaptionNeighborhood, checkActive: () -> Unit): PocketCaptionAlignment {
+                        checkActive()
+                        assertEquals("One. Two.", text)
+                        val cue = if (neighborhood.targetStartByte == 0) {
+                            VoiceWordCue(0, 3, 480, 20_000, VoiceWordCueProvenance.FORCED_ALIGNMENT)
+                        } else {
+                            VoiceWordCue(5, 8, 12_000, 30_000, VoiceWordCueProvenance.FORCED_ALIGNMENT)
+                        }
+                        return PocketCaptionAlignment(PocketCaptionStatus.ALIGNED, listOf(cue))
+                    }
+
+                    override fun close() = Unit
+                }
+            },
+            sourceWordTiming = true,
+            acousticContextFrames = 6_000
+        )
+        engine.use {
+            it.setCaptionAlignmentEnabled(true)
+            it.streamCaptioned(text, 0, 1f, { update ->
+                val mapped = requireNotNull(timeline.captionUpdate(update))
+                val replacement = mapped.cues.map { cue ->
+                    VoicePcmCue(cue.startFrame, 0, text, cue.range, cue.endFrame, cue.provenance, 0, cue.startByte, cue.endByte)
+                }
+                assertTrue(captions.replaceStream(0, mapped.startByte, mapped.endByte, replacement))
+                updates.add(update)
+            }) { chunk ->
+                val mapped = timeline.accept(chunk)
+                captions.appendStream(0, text, 0, mapped.cues, mapped.samples.size)
+                chunk.onTimelineAccepted?.invoke()
+                played.addAll(mapped.samples.asList())
+                true
+            }
+            timeline.finish()
+            // The second window completes after producer EOS and still updates
+            // the active presentation timeline without changing any played PCM.
+            val tail = requireNotNull(updates.poll(3, TimeUnit.SECONDS))
+            assertEquals(5, tail.startByte)
+            assertEquals(9, tail.endByte)
+            assertEquals(listOf(5..7), requireNotNull(timeline.captionUpdate(tail)).cues.map { it.range })
+            assertEquals(5..7, captions.consumed(26_000)?.range)
+            assertEquals(44_000L, captions.active()?.endFrame)
+            assertEquals(IntRange.EMPTY, captions.consumed(44_000)?.range)
+            assertArrayEquals(FloatArray(48_000) { index -> if (index < 30_000) .25f else .5f }, played.toFloatArray(), 0f)
+        }
+    }
+
     @Test fun declinedChunkAndItsLateTimelineAcknowledgementCannotStartCaptionWork() {
         val calls = AtomicInteger()
         val late = AtomicReference<(() -> Unit)?>()

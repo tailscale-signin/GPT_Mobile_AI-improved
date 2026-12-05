@@ -195,6 +195,52 @@ public final class PocketForcedAlignmentNativeIntegration {
         return new int[]{start, end};
     }
 
+    /**
+     * Actual publisher PCM through the new rolling-window JNI contract. Full-utterance
+     * model bounds select reproducible crops only; they are not human boundary truth.
+     * Crops deliberately begin/end inside neighboring words, with 20 ms perturbations.
+     * Required central source words are unchanged and complete in every crop.
+     */
+    private static void rollingNeighborhoods(PocketForcedAlignment model, Fixture fixture,
+                                              PocketForcedAlignment.Result reference,
+                                              Map<Integer, Integer> vocabulary, List<String> records) {
+        String[] words = fixture.target.words;
+        require(words.length >= 4, "Rolling source fixture needs central and neighboring words");
+        int observed = 0;
+        for (int group = 0; group < 2; ++group) {
+            int first = 1 + group * 3, end = Math.min(words.length - 1, first + 4);
+            if (end - first < 2) continue;
+            String[] knownWords = Arrays.copyOfRange(words, first - 1, end + 1);
+            Target known = target(String.join(" ", knownWords), vocabulary);
+            Target required = target(String.join(" ", Arrays.copyOfRange(words, first, end)), vocabulary);
+            require(known.words.length <= 8 && known.tokens.length <= PocketForcedAlignment.MAX_TARGET_TOKENS,
+                "Rolling source fixture exceeds the production neighborhood budget");
+            int[] before = wordInterval(reference, fixture.target, first - 1);
+            int[] after = wordInterval(reference, fixture.target, end);
+            int[] firstRequired = wordInterval(reference, fixture.target, first);
+            int[] lastRequired = wordInterval(reference, fixture.target, end - 1);
+            for (int shift : new int[]{-fixture.wave.rate / 50, fixture.wave.rate / 50}) {
+                int start = Math.max(0, Math.min((before[0] + before[1]) / 2 + shift, firstRequired[0] - fixture.wave.rate / 100));
+                int stop = Math.min(fixture.wave.samples.length, Math.max((after[0] + after[1]) / 2 + shift, lastRequired[1] + fixture.wave.rate / 100));
+                Wave window = new Wave(Arrays.copyOfRange(fixture.wave.samples, start, stop), fixture.wave.rate);
+                var result = model.alignNeighborhood(window.samples, window.rate, known.tokens, known.owners,
+                    1, known.words.length - 1);
+                records.add("{\"sourceWav\":" + json(fixture.path.getFileName().toString())
+                    + ",\"sourceStartFrame\":" + start + ",\"sourceEndFrame\":" + stop
+                    + ",\"firstRequiredSourceWord\":" + first + ",\"endRequiredSourceWord\":" + end
+                    + ",\"knownSourceWords\":" + known.words.length + ",\"windowShiftFrames\":" + shift
+                    + ",\"result\":" + record("rolling_known_source", result, required) + "}");
+                require(result.status.equals("ALIGNED"), "Known rolling source failed for " + fixture.language
+                    + " group=" + group + " shift=" + shift + ": " + result.status
+                    + " gap=" + result.pathGap + " agreement=" + result.textAgreement
+                    + " minimumWord=" + result.minimumWordScore);
+                bounds(result, window, required);
+                ++observed;
+            }
+        }
+        require(observed >= 2, "No rolling source fixture was actually executed");
+    }
+
     private static String timingComparison(String name, PocketForcedAlignment.Result analysis,
                                            PocketForcedAlignment.Result source, Target target) {
         List<String> differences = new ArrayList<>();
@@ -303,6 +349,14 @@ public final class PocketForcedAlignmentNativeIntegration {
         var allContext = model.alignWindow(new float[16000], 16000, target.tokens, target.owners, 8000, 8000);
         rejected(allContext, "INVALID_AUDIO");
         require(allContext.inferenceMicros == 0, "All-context audio reached inference");
+        Target repeated = target("go go later", vocabulary);
+        var ambiguous = model.alignNeighborhood(original.samples, original.rate, repeated.tokens, repeated.owners, 1, 2);
+        rejected(ambiguous, "AMBIGUOUS_SOURCE");
+        require(ambiguous.inferenceMicros == 0, "Ambiguous source allocated acoustic inference");
+        records.add(record("known_source_occurrence_ambiguity", ambiguous, target("go", vocabulary)));
+        var escaped = model.alignNeighborhood(original.samples, original.rate, repeated.tokens, repeated.owners, 1, 4);
+        rejected(escaped, "INVALID_TARGET");
+        require(escaped.inferenceMicros == 0, "Escaping source range reached acoustic inference");
         rejected(align(model, new Wave(new float[original.samples.length], original.rate), target), "SILENCE");
         float[] constant = new float[16000];
         Arrays.fill(constant, .25f);
@@ -428,7 +482,7 @@ public final class PocketForcedAlignmentNativeIntegration {
             fixtures.add(new Fixture(args[i], path, args[i + 2], wave(path), target(args[i + 2], vocabulary)));
         }
         List<String> records = new ArrayList<>(), controls = new ArrayList<>(), failures = new ArrayList<>();
-        List<String> comparisons = new ArrayList<>(), projectionChecks = new ArrayList<>();
+        List<String> comparisons = new ArrayList<>(), projectionChecks = new ArrayList<>(), rolling = new ArrayList<>();
         long started = System.nanoTime();
         try (var model = new PocketForcedAlignment(modelPath.toAbsolutePath().toString(), 2)) {
             long loadMicros = (System.nanoTime() - started) / 1000;
@@ -437,7 +491,14 @@ public final class PocketForcedAlignmentNativeIntegration {
                 var result = align(model, fixture.wave, fixture.target);
                 System.out.println(fixture.language + " " + fixture.path.getFileName() + " " + result.status
                     + " gap=" + result.pathGap + " agreement=" + result.textAgreement + " minimumWord=" + result.minimumWordScore);
-                if (result.status.equals("ALIGNED")) bounds(result, fixture.wave, fixture.target);
+                if (result.status.equals("ALIGNED")) {
+                    bounds(result, fixture.wave, fixture.target);
+                    try {
+                        rollingNeighborhoods(model, fixture, result, vocabulary, rolling);
+                    } catch (AssertionError failure) {
+                        failures.add(fixture.path.getFileName() + ":rolling_source:" + failure.getMessage());
+                    }
+                }
                 else failures.add(fixture.path.getFileName() + ":" + result.status);
                 if (first == null) first = result;
                 records.add("{\"language\":" + json(fixture.language) + ",\"wav\":" + json(fixture.path.getFileName().toString())
@@ -477,11 +538,12 @@ public final class PocketForcedAlignmentNativeIntegration {
                     + ",\n\"vocabularySha256\":" + json(digest(vocabularyPath))
                     + ",\n\"modelLoadMicros\":" + loadMicros + ",\n\"records\":[" + String.join(",\n", records)
                     + "],\n\"controls\":[" + String.join(",\n", controls)
+                    + "],\n\"rollingNeighborhoods\":[" + String.join(",\n", rolling)
                     + "],\n\"timingComparisons\":[" + String.join(",\n", comparisons)
                     + "],\n\"sourceDomainProjection\":[" + String.join(",\n", projectionChecks) + "]\n}\n");
             }
         }
         System.out.println("PASS: " + fixtures.size() + " provided references, warm reuse, mismatch, silence, "
-            + "source-domain timing, cancellation recovery and closed-handle checks.");
+            + "known-source rolling windows, source-domain timing, cancellation recovery and closed-handle checks.");
     }
 }

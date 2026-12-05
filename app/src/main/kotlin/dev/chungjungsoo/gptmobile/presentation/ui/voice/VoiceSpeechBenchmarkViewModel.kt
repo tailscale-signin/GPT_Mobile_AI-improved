@@ -301,16 +301,25 @@ internal class VoiceSpeechBenchmarkViewModel @Inject constructor(
                 writer.publish(writer.report.copy(state = VoiceSpeechBenchmarkRunState.FAILED, issue = VoiceSpeechBenchmarkIssue.MODEL_UNAVAILABLE, finishedAtMillis = System.currentTimeMillis()))
                 return writer.report
             }
-            if (sdkEngine == MediaPipeSpeechEngine.POCKET || sdkEngine == MediaPipeSpeechEngine.POCKET_MULTILINGUAL) {
+            if (compiledPocket || sdkEngine == MediaPipeSpeechEngine.POCKET || sdkEngine == MediaPipeSpeechEngine.POCKET_MULTILINGUAL) {
                 forcedAlignmentModels.refreshIfIdle(forceVerification = false)
-                if (sdkEngine == MediaPipeSpeechEngine.POCKET) pocketCaptionModels.refreshIfIdle(forceVerification = false)
+                if (compiledPocket || sdkEngine == MediaPipeSpeechEngine.POCKET) pocketCaptionModels.refreshIfIdle(forceVerification = false)
             }
             val thermal = context.getSystemService(PowerManager::class.java)
             val thermalStatus = { runCatching { thermal?.currentThermalStatus }.getOrNull() }
             val sdkFactory: (VoiceSpeechBackend) -> VoicePhraseEngineFactory = { backend ->
                 val configuration = writer.report.configuration
                 if (compiledPocket) {
-                    PocketCompiledVoicePhraseEngineFactory(context, compiledPocketModels, backend, configuration.speechRate, checkNotNull(configuration.engineVoiceId))
+                    PocketCompiledVoicePhraseEngineFactory(
+                        context,
+                        compiledPocketModels,
+                        backend,
+                        configuration.speechRate,
+                        checkNotNull(configuration.engineVoiceId),
+                        pocketCaptionModels,
+                        forcedAlignmentModels,
+                        forcedAlignmentMemory::admit
+                    )
                 } else {
                     mediaPipeSpeechBenchmarkFactory(
                         streamingModels,

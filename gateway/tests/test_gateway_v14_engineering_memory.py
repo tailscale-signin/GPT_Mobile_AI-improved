@@ -1,4 +1,5 @@
 import copy
+import gc
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
 import os
@@ -53,6 +54,7 @@ class EngineeringMemoryTests(unittest.TestCase):
                     'data': {'actor_id': 123, 'head_sha': 'a' * 40}}
 
     def tearDown(self):
+        gc.collect()
         self.temp.cleanup()
 
     def test_encrypted_restart_retrieval_and_every_permission_scope(self):

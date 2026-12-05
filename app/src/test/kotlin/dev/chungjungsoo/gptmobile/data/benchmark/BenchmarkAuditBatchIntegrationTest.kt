@@ -22,7 +22,6 @@ import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.flow.flow
-import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
@@ -83,10 +82,17 @@ class BenchmarkAuditBatchIntegrationTest {
                     else -> error("Unexpected benchmark prompt")
                 }
                 object : AgentProviderSession {
-                    override fun streamRound(tools: List<AgentToolDefinition>, exchanges: List<AgentToolExchange>) = if (profile.uid == "bad") {
-                        flowOf(ProviderEvent.TextDelta("{\"{\"status\":"), ProviderEvent.Failed("Malformed native JSON", errorCode = "STRUCTURED_OUTPUT_MALFORMED"))
-                    } else {
-                        flowOf(ProviderEvent.TextDelta(answer), ProviderEvent.Completed)
+                    override fun streamRound(tools: List<AgentToolDefinition>, exchanges: List<AgentToolExchange>) = flow {
+                        request.responseSchemaJson?.let { schema ->
+                            emit(ProviderEvent.RequestConfigured(responseFormatMode = "JSON_SCHEMA_STRICT", responseSchemaDigest = benchmarkHash(schema), responseSchemaContract = "CHAT_COMPLETIONS", responseFormatDigest = benchmarkHash("wire:$schema")))
+                        }
+                        if (profile.uid == "bad") {
+                            emit(ProviderEvent.TextDelta("{\"{\"status\":"))
+                            emit(ProviderEvent.Failed("Malformed native JSON", errorCode = "STRUCTURED_OUTPUT_MALFORMED"))
+                        } else {
+                            emit(ProviderEvent.TextDelta(answer))
+                            emit(ProviderEvent.Completed)
+                        }
                     }
                 }
             }

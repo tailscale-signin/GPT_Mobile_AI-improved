@@ -101,8 +101,7 @@ class BenchmarkExecutionCoordinator @Inject constructor(
             try {
                 // Starting the service is asynchronous. Fast failures/cancellation must
                 // not stop it before Android receives the foreground notification.
-                recovery?.join()
-                recoveryFailure?.let { throw it }
+                awaitRecovery()
                 prepareAndAwaitForeground(id, ready, prepare)
                 withContext(Dispatchers.IO) {
                     check(preferences.edit().putBoolean(KEY_RUNNING, true).putString("session_id", id).putString("status", "RUNNING").commit()) {
@@ -162,6 +161,17 @@ class BenchmarkExecutionCoordinator @Inject constructor(
         errorMutable.value = null
         job.start()
         return job
+    }
+
+    private suspend fun awaitRecovery() {
+        // Recovery owns saved-state reconciliation independently of this launch.
+        // Bound the wait without cancelling it or starting a competing writer.
+        val recovered = withTimeoutOrNull(10_000) {
+            recovery?.join()
+            true
+        } == true
+        check(recovered) { "Benchmark startup could not recover saved results within 10 seconds. Wait for recovery to finish, then retry." }
+        recoveryFailure?.let { throw it }
     }
 
     private suspend fun prepareAndAwaitForeground(id: String, ready: CompletableDeferred<Unit>, prepare: suspend () -> Unit) {

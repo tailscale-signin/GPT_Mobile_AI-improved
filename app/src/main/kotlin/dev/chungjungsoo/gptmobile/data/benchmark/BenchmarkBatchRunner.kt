@@ -450,6 +450,7 @@ class BenchmarkBatchRunner @Inject constructor(
             }
             if (!item.resumeCommittedCases && !externalEngineering && batch.suiteVersion >= 10 && batch.mode !in setOf(BenchmarkMode.QUICK, BenchmarkMode.DELEGATION)) {
                 stage = "readiness"
+                progress(BenchmarkProgress(item.profile.name, "Checking benchmark readiness", item.ordinal * suite.size, batch.items.size * suite.size))
                 val readiness = BenchmarkReadinessRunner(
                     metadata = { tools, schema -> withContext(BenchmarkRequestContext(policy, schema, readinessProbe = true)) { chats.benchmarkReadiness(primary, tools, schema) } },
                     execute = { test, request, retained ->

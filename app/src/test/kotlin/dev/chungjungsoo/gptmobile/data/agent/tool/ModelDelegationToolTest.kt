@@ -3,6 +3,8 @@ package dev.chungjungsoo.gptmobile.data.agent.tool
 import dev.chungjungsoo.gptmobile.data.database.entity.PlatformV2
 import dev.chungjungsoo.gptmobile.data.delegation.DelegationFallback
 import dev.chungjungsoo.gptmobile.data.delegation.WorkerSelectionMode
+import dev.chungjungsoo.gptmobile.data.localruntime.DeviceHardwareState
+import dev.chungjungsoo.gptmobile.data.localruntime.DeviceThermalState
 import dev.chungjungsoo.gptmobile.data.model.ClientType
 import dev.chungjungsoo.gptmobile.data.model.ModelDelegationSettings
 import kotlinx.coroutines.CancellationException
@@ -134,8 +136,9 @@ class ModelDelegationToolTest {
 
     @Test
     fun permitsNonFreeProviderTypesWhenConfiguredAndRejectsOversizedInput() = runTest {
+        val healthyHardware = { DeviceHardwareState(thermalState = DeviceThermalState.NORMAL, batteryPct = 80, isCharging = false, isPowerSaveMode = false) }
         for (type in ClientType.entries.filterNot { it == ClientType.FREE }) {
-            val tool = ModelDelegationTool(source, { enabled.copy(localPlatformsOnly = false) }, { listOf(target.copy(compatibleType = type)) }) { _, _, _ -> "OK" }
+            val tool = ModelDelegationTool(source, { enabled.copy(localPlatformsOnly = false) }, { listOf(target.copy(compatibleType = type)) }, healthyHardware) { _, _, _ -> "OK" }
             assertFalse(type.name, tool.execute("1", task).isError)
         }
         val tool = ModelDelegationTool(source, { enabled }, { listOf(target) }) { _, _, _ -> error("Must not run") }

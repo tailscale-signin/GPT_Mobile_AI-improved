@@ -34,6 +34,57 @@ class BenchmarkExecutionCoordinatorTest {
         coEvery { batch(any()) } returns null
     }
 
+    @Test fun stalledRecoveryReleasesTheLaunchWithoutStartingWorkAndAFreshRunCanRetry() = runBlocking {
+        val context = RuntimeEnvironment.getApplication()
+        context.getSharedPreferences("benchmark_execution_v1", Context.MODE_PRIVATE).edit().clear().commit()
+        val store = emptyStore()
+        val recoveryEntered = CompletableDeferred<Unit>()
+        val releaseRecovery = CompletableDeferred<Unit>()
+        val recoveryFinished = CompletableDeferred<Unit>()
+        coEvery { store.markInterruptedRuns() } coAnswers {
+            recoveryEntered.complete(Unit)
+            releaseRecovery.await()
+        }
+        coEvery { store.recoverBatches() } coAnswers {
+            recoveryFinished.complete(Unit)
+            Unit
+        }
+        val coordinator = BenchmarkExecutionCoordinator(context, store)
+        var preparations = 0
+        var executions = 0
+        try {
+            withTimeout(5000) { recoveryEntered.await() }
+            val first = requireNotNull(coordinator.launch("stalled-recovery", prepare = { preparations++ }) { executions++ })
+            assertTrue(coordinator.serviceReady("stalled-recovery"))
+            withTimeout(15_000) {
+                first.join()
+                coordinator.sessionId.first { it == null }
+            }
+            assertTrue(first.isCancelled)
+            assertFalse(coordinator.isRunning)
+            assertEquals(0, preparations)
+            assertEquals(0, executions)
+            assertFalse(recoveryFinished.isCompleted)
+            assertTrue(coordinator.errorMutable.value.orEmpty().contains("recover saved results within 10 seconds"))
+            assertEquals("FAILED", context.getSharedPreferences("benchmark_execution_v1", Context.MODE_PRIVATE).getString("status", null))
+
+            releaseRecovery.complete(Unit)
+            withTimeout(5000) { recoveryFinished.await() }
+            val retry = requireNotNull(coordinator.launch("recovered-retry", prepare = { preparations++ }) { executions++ })
+            assertTrue(coordinator.serviceReady("recovered-retry"))
+            withTimeout(5000) {
+                retry.join()
+                coordinator.sessionId.first { it == null }
+            }
+            assertFalse(retry.isCancelled)
+            assertEquals(1, preparations)
+            assertEquals(1, executions)
+            assertNull(coordinator.errorMutable.value)
+        } finally {
+            releaseRecovery.complete(Unit)
+        }
+    }
+
     @Test fun storageFailurePausesDurablyWithoutEscapingToTheProcessCrashHandler() = runBlocking {
         val context = RuntimeEnvironment.getApplication()
         context.deleteDatabase("benchmark_v2.db")

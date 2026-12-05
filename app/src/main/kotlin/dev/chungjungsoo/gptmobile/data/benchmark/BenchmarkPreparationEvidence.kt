@@ -6,7 +6,7 @@ import kotlinx.coroutines.withTimeoutOrNull
 /** Queue waiting has its own budget; generation deadlines begin only after admission. */
 internal const val BENCHMARK_ADMISSION_QUEUE_TIMEOUT_MS = 30_000L
 
-internal class BenchmarkDeadlineExceededException(val stage: String) : IllegalStateException("The benchmark $stage deadline expired.")
+internal class BenchmarkDeadlineExceededException(val stage: String) : IllegalStateException("The benchmark ${stage.replace('_', ' ')} deadline expired.")
 
 private data class BenchmarkDeadlineValue<T>(val value: T)
 

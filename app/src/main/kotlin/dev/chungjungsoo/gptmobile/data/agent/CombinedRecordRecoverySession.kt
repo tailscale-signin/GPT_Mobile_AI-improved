@@ -223,4 +223,10 @@ internal class CombinedRecordRecoverySession(
     }
 }
 
-internal class CombinedRecordFailure(reason: String) : IllegalStateException(reason)
+/** The parser matches this sentinel by identity, including across debug coroutine boundaries. */
+@OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
+internal class CombinedRecordFailure(reason: String) :
+    IllegalStateException(reason),
+    kotlinx.coroutines.CopyableThrowable<CombinedRecordFailure> {
+    override fun createCopy(): CombinedRecordFailure? = null
+}

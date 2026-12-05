@@ -805,7 +805,8 @@
         "gateway/benchmarks/PHONE_ACTIONS.md",
         "docs/engineering/github-routing-replay.md",
         "gateway/benchmarks/NATIVE_CAMPAIGNS.md",
-        "docs/architecture/feature-map-navigation-archive.json"
+        "docs/architecture/feature-map-navigation-archive.json",
+        "docs/repairs/benchmark-followup-recheck-2026-12-04-task.json"
       ],
       "invariants": [
         "Freeze source, profile, task, budget and environment before comparison.",
@@ -817,7 +818,8 @@
         "Standard uses the existing durable runner with original synthetic tasks and isolated offline engineering fixtures. Advanced native-product campaigns remain available.",
         "A Standard overall score requires a complete matching fixture manifest and executed evidence for every scored observation. Unsupported, missing, foreign or duplicate evidence stays unevaluated; incomplete results are not comparable.",
         "The nine-category custom profile score is separate from production qualification and is not an official SWE-bench score. Speed contributes only five percent and requires a correct completed answer.",
-        "Remote reservations cover provider rounds, not tool/approval waits. Preserve local ownership and global trial isolation; conflicting requests use FIFO and benchmark admission has a visible 30-second deadline without fabricating provider attempts."
+        "Remote reservations cover provider rounds, not tool/approval waits. Preserve local ownership and global trial isolation; conflicting requests use FIFO and benchmark admission has a visible 30-second deadline without fabricating provider attempts.",
+        "Nested streams retain live inherited ownership until their own cleanup; expired contexts cannot bypass admission. Recovery waits end after 10 seconds and readiness metadata after 60, retaining causal non-dispatch evidence."
       ],
       "routing": {
         "role": "evidence",

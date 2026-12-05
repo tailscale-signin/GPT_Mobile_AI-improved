@@ -24,13 +24,16 @@ internal class BenchmarkReadinessRunner(
         val scoped = scopedCapabilities && !local
         val schemas = plan.filter { it.responseSchemaJson != null }.groupBy { requireNotNull(it.responseSchemaJson) }
         val requiresTools = supportsTools && plan.any { it.category == "tools" }
+        val startedAt = now()
         val initial = try {
-            metadata(requiresTools, schemas.keys.firstOrNull())
+            // Metadata can wait for local model inspection or a remote capability check
+            // before the first probe obtains its separately bounded admission lease.
+            benchmarkWithinDeadline("readiness_metadata", 60_000) { metadata(requiresTools, schemas.keys.firstOrNull()) }
         } catch (failure: Exception) {
             currentCoroutineContext().ensureActive()
             if (failure is BenchmarkStorageFailure) throw failure
             val cause = benchmarkFailure(failure, "readiness").copy(eventId = failureEventId)
-            BenchmarkReadinessReceipt(now(), null, listOf(BenchmarkReadinessCheck("configuration", BenchmarkReadinessStatus.FAILED, cause.message)), setOf("configuration"), executionPolicy = policy, rootFailure = cause)
+            BenchmarkReadinessReceipt(startedAt, null, listOf(BenchmarkReadinessCheck("configuration", BenchmarkReadinessStatus.FAILED, cause.message)), setOf("configuration"), executionPolicy = policy, rootFailure = cause)
         }
         var receipt = initial.copy(finishedAt = null, executionPolicy = policy, policy = if (scoped) "benchmark-readiness-scoped-v1" else initial.policy, scopedBlockedCheckIds = emptySet())
         receipt = receipt.copy(checks = receipt.checks.filterNot { it.id == "json" }, requiredCheckIds = receipt.requiredCheckIds - "json" + schemas.keys.map { "json:${benchmarkHash(it)}" } + (if (requiresTools) setOf("tools") else emptySet()))

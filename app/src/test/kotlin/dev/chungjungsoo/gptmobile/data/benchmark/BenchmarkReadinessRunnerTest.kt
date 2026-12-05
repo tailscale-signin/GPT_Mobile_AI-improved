@@ -4,6 +4,10 @@ import dev.chungjungsoo.gptmobile.data.localruntime.GenerationConfigReceipt
 import dev.chungjungsoo.gptmobile.data.localruntime.RuntimeCleanupReceipt
 import dev.chungjungsoo.gptmobile.data.localruntime.RuntimeExecutionReceipt
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
@@ -39,6 +43,69 @@ class BenchmarkReadinessRunnerTest {
         return BenchmarkSample(test.id, test.label, test.category, BenchmarkOutcome.PASSED, outputCharacters = answer.length, canonicalAnswer = answer, terminalReceived = true, requestDispatched = true, runtimeExecutions = if (local) listOf(execution) else emptyList(), runtimeCleanup = cleanup().takeIf { local }, adapterRequestSettings = if (local || test.responseSchemaJson == null) emptyMap() else mapOf("responseFormatMode" to "JSON_SCHEMA_STRICT", "responseSchemaDigest" to benchmarkHash(test.responseSchemaJson), "responseSchemaContract" to "CHAT_COMPLETIONS", "responseFormatDigest" to benchmarkHash("wire:${test.responseSchemaJson}")))
     }
     private fun failed(test: BenchmarkCase, code: String, safe: Boolean = true) = BenchmarkSample(test.id, test.label, test.category, BenchmarkOutcome.ERROR, canonicalAnswer = "{\"Math\":", failureCategory = code, failure = BenchmarkFailure(code, "generation", "Retained primary failure"), runtimeCleanup = cleanup(safe))
+
+    @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
+    @Test
+    fun stalledMetadataEndsWithItsOwnFailureWithoutDispatchingAnyProbe() = runTest {
+        for (local in listOf(true, false)) {
+            val saved = mutableListOf<BenchmarkReadinessReceipt>()
+            val startedAt = testScheduler.currentTime
+            var metadataCanceled = false
+            val result = BenchmarkReadinessRunner(
+                { _, _ ->
+                    try {
+                        awaitCancellation()
+                    } finally {
+                        metadataCanceled = true
+                    }
+                },
+                { _, _, _ -> error("Unverified metadata must not dispatch a readiness probe") },
+                { saved += it },
+                now = { testScheduler.currentTime },
+                failureEventId = "metadata-timeout"
+            ).run(plan, policy, local, false, scopedCapabilities = true)
+
+            assertTrue(metadataCanceled)
+            assertEquals(startedAt + 60_000L, testScheduler.currentTime)
+            assertEquals(startedAt, result.startedAt)
+            assertEquals(startedAt + 60_000L, result.finishedAt)
+            assertFalse(result.ready)
+            assertFalse(result.independentCasesReady)
+            assertTrue(result.probes.isEmpty())
+            assertTrue(result.scopedBlockedCheckIds.isEmpty())
+            assertEquals("READINESS_METADATA_DEADLINE_EXCEEDED", result.rootFailure?.code)
+            assertEquals("The benchmark readiness metadata deadline expired.", result.rootFailure?.message)
+            assertEquals("metadata-timeout", result.rootFailure?.eventId)
+            assertEquals(BenchmarkReadinessStatus.FAILED, result.checks.single { it.id == "configuration" }.status)
+            assertTrue(result.checks.filter { it.id.startsWith("json:") }.all { it.status == BenchmarkReadinessStatus.NOT_STARTED && it.causedByEventId == "metadata-timeout" })
+            assertEquals(result, saved.last())
+        }
+    }
+
+    @Test fun cancelingMetadataPropagatesWithoutManufacturingATimeoutReceipt() = runTest {
+        val started = CompletableDeferred<Unit>()
+        val saved = mutableListOf<BenchmarkReadinessReceipt>()
+        var metadataCanceled = false
+        val runner = BenchmarkReadinessRunner(
+            { _, _ ->
+                started.complete(Unit)
+                try {
+                    awaitCancellation()
+                } finally {
+                    metadataCanceled = true
+                }
+            },
+            { _, _, _ -> error("Canceled preparation must not dispatch a readiness probe") },
+            { saved += it }
+        )
+        val job = launch { runner.run(plan, policy, true, false) }
+        started.await()
+        job.cancelAndJoin()
+
+        assertTrue(metadataCanceled)
+        assertTrue(job.isCancelled)
+        assertTrue(saved.isEmpty())
+    }
 
     @Test fun threeNativeProbesRequireOneActualLoadedKeyAndCompletedReceipt() = runTest {
         val saved = mutableListOf<BenchmarkReadinessReceipt>()

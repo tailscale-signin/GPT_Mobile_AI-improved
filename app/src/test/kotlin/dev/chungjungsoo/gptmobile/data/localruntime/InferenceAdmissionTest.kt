@@ -1,13 +1,25 @@
 package dev.chungjungsoo.gptmobile.data.localruntime
 
+import kotlin.coroutines.CoroutineContext
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.yield
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -508,5 +520,318 @@ class ResourceAwareInferenceAdmissionTest {
         org.junit.Assert.assertEquals(2_000L, clock.elapsedMillis())
         release.complete(Unit)
         holder.join()
+    }
+
+    @Test
+    fun cancellingOneParallelRoundKeepsTheOtherWaiterVisible() = kotlinx.coroutines.test.runTest {
+        val holding = CompletableDeferred<Unit>()
+        val release = CompletableDeferred<Unit>()
+        val benchmark = launch {
+            InferenceAdmission.benchmark {
+                holding.complete(Unit)
+                release.await()
+            }
+        }
+        holding.await()
+        var otherWaiterVisible = false
+        InferenceAdmission.remoteTask("shared-task") {
+            coroutineScope {
+                val first = launch { InferenceAdmission.remoteFlow(flow<Unit> {}, "endpoint-A").collect {} }
+                val second = launch { InferenceAdmission.remoteFlow(flow<Unit> {}, "endpoint-B").collect {} }
+                runCurrent()
+                first.cancelAndJoin()
+                runCurrent()
+                otherWaiterVisible = InferenceAdmission.blockers.value.any { "remote:endpoint-B" in it.resourceKeys }
+                second.cancelAndJoin()
+            }
+        }
+        release.complete(Unit)
+        benchmark.join()
+        assertTrue("The surviving queued round must retain its own blocker observation", otherWaiterVisible)
+        assertTrue(InferenceAdmission.blockers.value.isEmpty())
+    }
+
+    @Test
+    fun detachedSameResourceRoundRetainsAdmissionAfterParentReturns() = kotlinx.coroutines.test.runTest {
+        val started = CompletableDeferred<Unit>()
+        val finish = CompletableDeferred<Unit>()
+        lateinit var producerScope: CoroutineScope
+        lateinit var producer: Job
+        InferenceAdmission.shared(ResourceRequest.remote("parent", "endpoint")) {
+            producerScope = CoroutineScope(currentCoroutineContext().minusKey(Job) + SupervisorJob())
+            producer = producerScope.launch {
+                InferenceAdmission.remoteFlow(
+                    flow<Unit> {
+                        started.complete(Unit)
+                        finish.await()
+                    },
+                    "endpoint"
+                ).collect {}
+            }
+            started.await()
+        }
+        var measured = false
+        val benchmark = launch { InferenceAdmission.benchmark("successor", 10_000) { measured = true } }
+        runCurrent()
+        val measuredBeforeRetirement = measured
+        finish.complete(Unit)
+        producer.join()
+        producerScope.cancel()
+        benchmark.join()
+        assertFalse("A detached producer must retain admission until it actually retires", measuredBeforeRetirement)
+        assertTrue(measured)
+    }
+
+    @Test
+    fun expiredInheritedLeaseCannotDispatchInsideAnotherMeasurement() = kotlinx.coroutines.test.runTest {
+        lateinit var inheritedContext: CoroutineContext
+        InferenceAdmission.shared(ResourceRequest.remote("old-parent", "endpoint")) {
+            inheritedContext = currentCoroutineContext().minusKey(Job)
+        }
+        val holding = CompletableDeferred<Unit>()
+        val release = CompletableDeferred<Unit>()
+        val benchmark = launch {
+            InferenceAdmission.benchmark {
+                holding.complete(Unit)
+                release.await()
+            }
+        }
+        holding.await()
+        var dispatched = false
+        val producerScope = CoroutineScope(inheritedContext + SupervisorJob())
+        val producer = producerScope.launch {
+            InferenceAdmission.remoteFlow(flow<Unit> { dispatched = true }, "endpoint").collect {}
+        }
+        runCurrent()
+        val dispatchedInsideMeasurement = dispatched
+        release.complete(Unit)
+        benchmark.join()
+        producer.join()
+        producerScope.cancel()
+        assertFalse("A stale context cannot bypass a different measurement's live lease", dispatchedInsideMeasurement)
+        assertTrue(dispatched)
+    }
+
+    @Test
+    fun expiredOwnerCannotTrySharedOrReportLiveProvenance() = kotlinx.coroutines.test.runTest {
+        lateinit var inheritedContext: CoroutineContext
+        InferenceAdmission.shared(ResourceRequest.local("expired-local")) {
+            inheritedContext = currentCoroutineContext().minusKey(Job)
+        }
+        val holding = CompletableDeferred<Unit>()
+        val release = CompletableDeferred<Unit>()
+        val benchmark = launch {
+            InferenceAdmission.benchmark {
+                holding.complete(Unit)
+                release.await()
+            }
+        }
+        holding.await()
+        val result = withContext(inheritedContext) {
+            InferenceAdmission.currentLease() to InferenceAdmission.tryShared { "dispatched" }
+        }
+        release.complete(Unit)
+        benchmark.join()
+        assertNull(result.first)
+        assertNull(result.second)
+    }
+
+    @Test
+    fun detachedEmptyKeyWrappersKeepTheInheritedLocalReservation() = kotlinx.coroutines.test.runTest {
+        for (opportunistic in listOf(false, true)) {
+            val started = CompletableDeferred<Unit>()
+            val finish = CompletableDeferred<Unit>()
+            lateinit var producerScope: CoroutineScope
+            lateinit var producer: Job
+            InferenceAdmission.shared(ResourceRequest.local("native-parent")) {
+                producerScope = CoroutineScope(currentCoroutineContext().minusKey(Job) + SupervisorJob())
+                producer = producerScope.launch {
+                    val work: suspend () -> Unit = {
+                        started.complete(Unit)
+                        finish.await()
+                    }
+                    if (opportunistic) InferenceAdmission.tryShared(work) else InferenceAdmission.sharedFlow(flow<Unit> { work() }).collect {}
+                }
+                started.await()
+            }
+            val retainedLocalWork = InferenceAdmission.hasLocalRuntimeWork
+            var successorStarted = false
+            val successor = launch { InferenceAdmission.shared(ResourceRequest.local("native-successor")) { successorStarted = true } }
+            runCurrent()
+            val overlapped = successorStarted
+            finish.complete(Unit)
+            producer.join()
+            producerScope.cancel()
+            successor.join()
+            assertTrue("An empty-key wrapper must retain inherited native ownership", retainedLocalWork)
+            assertFalse("Parent completion must not release a live native child", overlapped)
+            assertFalse(InferenceAdmission.hasLocalRuntimeWork)
+        }
+    }
+
+    @Test
+    fun detachedEmptyKeyWrapperKeepsMeasurementIsolationUntilCleanup() = kotlinx.coroutines.test.runTest {
+        val started = CompletableDeferred<Unit>()
+        val finish = CompletableDeferred<Unit>()
+        lateinit var producerScope: CoroutineScope
+        lateinit var producer: Job
+        InferenceAdmission.benchmark("parent-measurement", 10_000) {
+            producerScope = CoroutineScope(currentCoroutineContext().minusKey(Job) + SupervisorJob())
+            producer = producerScope.launch {
+                InferenceAdmission.sharedFlow(
+                    flow<Unit> {
+                        started.complete(Unit)
+                        finish.await()
+                    }
+                ).collect {}
+            }
+            started.await()
+        }
+        val retainedIsolation = InferenceAdmission.isExclusiveBusy
+        var externalStarted = false
+        val states = mutableListOf<AdmissionOutcome>()
+        val external = launch {
+            InferenceAdmission.shared(ResourceRequest.remote("external", "endpoint"), { states += it }) { externalStarted = true }
+        }
+        runCurrent()
+        val overlapped = externalStarted
+        finish.complete(Unit)
+        producer.join()
+        producerScope.cancel()
+        external.join()
+        assertTrue("Detached cleanup must retain its measurement exclusion", retainedIsolation)
+        assertFalse("Independent inference cannot overlap the measurement's live cleanup", overlapped)
+        assertTrue(states.filterIsInstance<AdmissionOutcome.Waiting>().single().benchmarkBlocker)
+        assertFalse(InferenceAdmission.isExclusiveBusy)
+    }
+
+    @Test
+    fun queuedNestedWorkLosesBypassWhenItsParentRetires() = kotlinx.coroutines.test.runTest {
+        val holdingEndpoint = CompletableDeferred<Unit>()
+        val releaseEndpoint = CompletableDeferred<Unit>()
+        val holder = launch {
+            InferenceAdmission.shared(ResourceRequest.remote("endpoint-owner", "endpoint-B", concurrency = 1)) {
+                holdingEndpoint.complete(Unit)
+                releaseEndpoint.await()
+            }
+        }
+        holdingEndpoint.await()
+        val parentEntered = CompletableDeferred<Unit>()
+        val startChild = CompletableDeferred<Unit>()
+        val childQueued = CompletableDeferred<Unit>()
+        val resumeBenchmark = CompletableDeferred<Unit>()
+        val order = mutableListOf<String>()
+        val childWaits = mutableListOf<AdmissionOutcome.Waiting>()
+        var childResources: Set<String>? = null
+        lateinit var producerScope: CoroutineScope
+        lateinit var producer: Job
+        val parent = launch {
+            InferenceAdmission.shared(ResourceRequest.remote("parent-owner", "endpoint-A", concurrency = 1)) {
+                parentEntered.complete(Unit)
+                startChild.await()
+                producerScope = CoroutineScope(currentCoroutineContext().minusKey(Job) + SupervisorJob())
+                producer = producerScope.launch {
+                    InferenceAdmission.admit(ResourceRequest.remote("nested-child", "endpoint-B", concurrency = 1), {
+                        if (it is AdmissionOutcome.Waiting) {
+                            childWaits += it
+                            childQueued.complete(Unit)
+                        }
+                    }) { lease ->
+                        childResources = lease.resourceKeys
+                        order += "child"
+                    }
+                }
+                childQueued.await()
+            }
+        }
+        parentEntered.await()
+        val benchmark = launch {
+            InferenceAdmission.benchmark("earlier-measurement", 10_000, { if (it is AdmissionOutcome.Waiting) resumeBenchmark.await() }) { order += "benchmark" }
+        }
+        runCurrent()
+        startChild.complete(Unit)
+        parent.join()
+        runCurrent()
+        val observationAfterParent = InferenceAdmission.blockers.value.single { it.ownerId == "nested-child" }.resourceKeys
+        releaseEndpoint.complete(Unit)
+        holder.join()
+        runCurrent()
+        val bypassedEarlierWaiter = order.isNotEmpty()
+        resumeBenchmark.complete(Unit)
+        benchmark.join()
+        producer.join()
+        producerScope.cancel()
+        assertFalse("A retired parent's queued child must stop bypassing earlier independent work", bypassedEarlierWaiter)
+        assertEquals(listOf("benchmark", "child"), order)
+        assertEquals(setOf("remote:endpoint-A", "remote:endpoint-B"), childWaits.first().resourceKeys)
+        assertEquals(setOf("remote:endpoint-B"), observationAfterParent)
+        assertTrue(childWaits.any { it.resourceKeys == setOf("remote:endpoint-B") })
+        assertEquals(setOf("remote:endpoint-B"), childResources)
+    }
+
+    @Test
+    fun recursiveWrappersShareOneEndpointSlotWhileIndependentRootsRemainLimited() = kotlinx.coroutines.test.runTest {
+        val nested = CompletableDeferred<Unit>()
+        val release = CompletableDeferred<Unit>()
+        val parent = launch {
+            InferenceAdmission.shared(ResourceRequest.remote("parent", "endpoint", concurrency = 2)) {
+                InferenceAdmission.shared(ResourceRequest.remote("nested", "endpoint", concurrency = 2)) {
+                    nested.complete(Unit)
+                    release.await()
+                }
+            }
+        }
+        nested.await()
+        var independentStarted = false
+        val independent = launch {
+            InferenceAdmission.shared(ResourceRequest.remote("second-root", "endpoint", concurrency = 2)) {
+                independentStarted = true
+                release.await()
+            }
+        }
+        runCurrent()
+        var overflowStarted = false
+        val overflow = launch { InferenceAdmission.shared(ResourceRequest.remote("third-root", "endpoint", concurrency = 2)) { overflowStarted = true } }
+        runCurrent()
+        val admittedSecondRoot = independentStarted
+        val admittedOverflow = overflowStarted
+        release.complete(Unit)
+        parent.join()
+        independent.join()
+        overflow.join()
+        assertTrue(admittedSecondRoot)
+        assertFalse(admittedOverflow)
+        assertTrue(overflowStarted)
+    }
+
+    @Test
+    fun inheritedLimitsStayBoundToTheirOwnEndpoint() = kotlinx.coroutines.test.runTest {
+        val nested = CompletableDeferred<Unit>()
+        val release = CompletableDeferred<Unit>()
+        val parent = launch {
+            InferenceAdmission.shared(ResourceRequest.remote("parent", "endpoint-A", concurrency = 1)) {
+                InferenceAdmission.shared(ResourceRequest.remote("nested", "endpoint-B", concurrency = 4)) {
+                    nested.complete(Unit)
+                    release.await()
+                }
+            }
+        }
+        nested.await()
+        var admitted = 0
+        val others = (1..4).map { index ->
+            launch {
+                InferenceAdmission.shared(ResourceRequest.remote("independent-$index", "endpoint-B", concurrency = 4)) {
+                    admitted++
+                    release.await()
+                }
+            }
+        }
+        runCurrent()
+        val admittedBeforeRelease = admitted
+        release.complete(Unit)
+        parent.join()
+        others.forEach { it.join() }
+        assertEquals(3, admittedBeforeRelease)
+        assertEquals(4, admitted)
     }
 }

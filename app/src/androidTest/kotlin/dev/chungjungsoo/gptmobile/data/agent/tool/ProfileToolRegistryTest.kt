@@ -178,6 +178,38 @@ class ProfileToolRegistryTest {
         assertEquals(emptyList<ProfileToolEntry>(), registry.read(key)?.tools)
     }
 
+    @Test fun healthHistoryAndChangesRemainBoundToTheObservedContractAndAuthority() = runBlocking {
+        val initial = tool("read")
+        save(initial, tool("removed"))
+        registry.observe(key, initial, "failed", "INVALID_ARGUMENTS", 10)
+        registry.observe(key, initial, "success", null, 20)
+        registry.observe(key, initial, "success", null, 20)
+        val health = requireNotNull(registry.health(key)[initial.fingerprint])
+        assertEquals(1, health.successes)
+        assertEquals(1, health.failures)
+        assertEquals(0, health.consecutiveFailures)
+        assertEquals(20L, health.lastSuccessAt)
+        assertEquals(10L, health.lastFailureAt)
+        assertEquals(listOf(20L, 10L), registry.recentHistory(key).map { it.at })
+        save(tool("read", 2), tool("added"))
+        val changes = requireNotNull(registry.changes(key))
+        assertEquals(listOf("added"), changes.added)
+        assertEquals(listOf("removed"), changes.removed)
+        assertEquals(listOf("read"), changes.contractsChanged)
+        assertNull(registry.health(key)[tool("read", 2).fingerprint])
+        val changedAuthority = key.copy(authority = "different-grant")
+        assertNull(registry.changes(changedAuthority))
+        assertTrue(registry.recentHistory(changedAuthority).isEmpty())
+    }
+
+    @Test fun corruptGenerationCannotSupplyAChangeComparison() = runBlocking {
+        save(tool("read"))
+        save(tool("read", 2))
+        primary.writableDatabase.execSQL("UPDATE entry SET body='{}' WHERE slot=0")
+        assertNull(registry.changes(key))
+        assertNotNull(registry.read(key))
+    }
+
     @Test fun repeatedSchemaErrorsOnlyExpireTheMatchingConnectionOnce() = runBlocking {
         val entry = tool("read")
         save(entry)

@@ -25,6 +25,60 @@ class GitHubBuildCatalogTest {
     private val apkDigest = "sha256:${"d".repeat(64)}"
     private val archiveDigest = "sha256:${"e".repeat(64)}"
 
+    @Test fun `candidate reads branch again without fresh cache hiding a concurrent push`() = runTest {
+        var branchReads = 0
+        val next = "b".repeat(40)
+        val http = HttpClient(
+            MockEngine { request ->
+                assertEquals(HttpMethod.Get, request.method)
+                assertEquals("api.github.com", request.url.host)
+                when (request.url.encodedPath) {
+                    "/repos/owner/repo/branches/feature%2Frelease" -> {
+                        branchReads++
+                        respond("""{"commit":{"sha":"${if (branchReads == 1) commit else next}"}}""", headers = headersOf(HttpHeaders.ETag, "\"$branchReads\""))
+                    }
+                    "/repos/owner/repo/commits/$commit/check-runs" -> respond("""{"total_count":1,"check_runs":[{"id":1,"name":"unit","head_sha":"$commit","status":"completed","conclusion":"success"}]}""")
+                    "/repos/owner/repo/commits/$commit/status" -> respond("""{"sha":"$commit","total_count":0,"state":"pending","statuses":[]}""")
+                    "/repos/owner/repo/commits/$commit/pulls" -> respond("[]")
+                    else -> error("Unexpected candidate request ${request.url.encodedPath}")
+                }
+            }
+        )
+        try {
+            val candidate = GitHubBuildCatalog("token", http).candidateReadiness("owner", "repo", "feature/release")
+            assertEquals(2, branchReads)
+            assertEquals(commit, candidate.commitSha)
+            assertEquals(next, candidate.observedHead)
+            assertFalse(candidate.current)
+            assertEquals("PASSED", candidate.checks)
+        } finally {
+            http.close()
+        }
+    }
+
+    @Test fun `refresh checks only the pinned revision and pagination cannot masquerade as green`() = runTest {
+        val branchHead = "b".repeat(40)
+        val http = HttpClient(
+            MockEngine { request ->
+                when (request.url.encodedPath) {
+                    "/repos/owner/repo/branches/main" -> respond("""{"commit":{"sha":"$branchHead"}}""")
+                    "/repos/owner/repo/commits/$commit/check-runs" -> respond("""{"total_count":1,"check_runs":[{"id":1,"name":"unit","head_sha":"$commit","status":"completed","conclusion":"success"}]}""", headers = headersOf(HttpHeaders.Link, "<https://untrusted.example/next>; rel=\"next\""))
+                    "/repos/owner/repo/commits/$commit/status" -> respond("""{"sha":"$commit","total_count":0,"state":"pending","statuses":[]}""")
+                    "/repos/owner/repo/commits/$commit/pulls" -> respond("[]")
+                    else -> error("Candidate check unexpectedly moved to another revision or returned URL")
+                }
+            }
+        )
+        try {
+            val candidate = GitHubBuildCatalog("token", http).candidateReadiness("owner", "repo", "main", pinnedSha = commit)
+            assertEquals(commit, candidate.commitSha)
+            assertFalse(candidate.current)
+            assertEquals("UNKNOWN", candidate.checks)
+        } finally {
+            http.close()
+        }
+    }
+
     @Test
     fun `release catalog shows published APK assets newest first and uses trusted identity`() = runTest {
         val payload = buildJsonArray {

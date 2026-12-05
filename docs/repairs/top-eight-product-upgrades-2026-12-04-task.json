@@ -1,0 +1,182 @@
+{
+  "repository": "tailscale-signin/GPT_Mobile_AI-improved",
+  "base_branch": "main",
+  "base_sha": "6435462ac6f306d63b720205a9f2aafc33de1e4d",
+  "working_branch": "feature/windows-native-benchmark-kit",
+  "initial_pr_head": "7fa9fc40839dfa108fd672d1d5eed29aeb2efbcc",
+  "pull_request": 2651,
+  "intent": "Implement the accepted top-eight improvements on the existing PR: dependable recovery, release readiness, tool health, repository change impact, actionable benchmarks, live caption quality, device optimization and consistent progress. Project workspaces and response inspection are explicitly excluded.",
+  "state": "implemented_scoped_validation_complete",
+  "workstreams": {
+    "recovery_and_tool_health": "execution_review",
+    "release_and_change_impact": "root",
+    "voice_and_device_optimization": "voice_benchmark_review",
+    "benchmarks_and_progress": "product_review"
+  },
+  "qualification": "All eight requested improvements implemented. Canonical fast gate, scoped host behavior suites, formatting, source receipts and bounded release scope passed. Full Android and physical/live qualification remain distinct.",
+  "concurrency_policy": "Read live branch before integration and publication; preserve all incoming commits and requalify reconciled source. Never force-push over another worker.",
+  "validation": {
+    "focused_host_suites": [
+      {
+        "scope": "release state, impact and bounded retrieval",
+        "tests": 24,
+        "result": "passed",
+        "boundary": "Pure production Kotlin and JUnit, no platform stubs"
+      },
+      {
+        "scope": "release catalog transport",
+        "tests": 14,
+        "result": "passed",
+        "boundary": "Actual catalogue HTTP/cache/session/scheduler/quota code and Ktor MockEngine; explicit platform ports"
+      },
+      {
+        "scope": "recovery and tool health",
+        "tests": 33,
+        "result": "passed",
+        "boundary": "Production state/ownership/contract logic; explicit Android/domain dependency ports"
+      },
+      {
+        "scope": "caption health and phone optimization",
+        "tests": 72,
+        "result": "passed",
+        "boundary": "Production PCM queue/clock/health/admission/optimization/export; explicit platform ports and source-derived DTOs"
+      },
+      {
+        "scope": "benchmark overview and repeat safety",
+        "tests": 26,
+        "result": "passed",
+        "boundary": "Production benchmark/scorer/retry helpers with source-bound host ports"
+      },
+      {
+        "scope": "chat and research progress",
+        "tests": 38,
+        "result": "passed",
+        "boundary": "Production progress/research projections with source-bound host ports"
+      }
+    ],
+    "canonical_fast": {
+      "command": "bash scripts/validate-local.sh fast",
+      "status": "passed",
+      "tests": 1206,
+      "skipped": 7,
+      "failed": 0
+    },
+    "android_memory_preflight": {
+      "status": "UNKNOWN",
+      "MemAvailable": 8517058560,
+      "requiredBytes": 9395240960,
+      "cgroups": null,
+      "bypassed": false
+    },
+    "not_executed": [
+      "Full Android/Hilt/Compose integration",
+      "WorkManager and SQLite runtime regressions",
+      "Physical handset/accelerator/thermal/battery/acoustic qualification",
+      "Fresh live-provider benchmark",
+      "Merge or publication"
+    ],
+    "kotlin_formatting": {
+      "files": 99,
+      "status": "passed",
+      "version": "1.3.1"
+    },
+    "focused_test_executions": 207,
+    "scope_paths": 2473,
+    "production_source_sha256": {
+      "recovery": {
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ProviderWaitReattachment.kt": "dfb4192f339f40cac2682a832beb0948da0861d8aada25fad92a79e3f266b5ae",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ProviderWaitOwnership.kt": "733b3d8fc9fbb27fe866b0864a1585b5b6ee11520f0cdf498211ed5f40b03993",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ProviderWaitDeadline.kt": "483973620e37b3927f031b40544d7390b68cad3aeb4dff5bc6aa873893c8fa68",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolContractFingerprint.kt": "a5b8da1b4e3a49790b0042883c22fad83b947dc6abe6db0f3635cb4a8d76314a",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolCatalogAcquisition.kt": "97ad537a4db6926fa0b1b0b7f607c524cd147c0819b342a35866a1a7380a6f79",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/ProfileToolInventory.kt": "6012a4ae046579881b2ecabd5e1d41ed97bf7b25184298f2e8d5b80c95d08aca",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/ProfileToolInventoryChanges.kt": "d77d203fce26785325ce4fa9e95061ff009dadb2d95f15ece89d9d81bad97e9b",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/ProfileToolRegistry.kt": "32391e71227db8fcac6cff8ce422441786153e022f59f556a365977004132ca8",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/workspace/GitHubTaskRecoveryStatus.kt": "0f23be62739d1f48d982455d9cae7bcf35ca73b971c9c89169c099661d1772ca",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/workspace/GitHubWorkflowPrerequisites.kt": "ef774247fbfd6d90098f2b48efd203aadc2010155fb47c831333ba817df9d797",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/setting/ProfileToolHealthPresentation.kt": "78078c862ecbc7b8c76c42476eb2b5053a2d345036908224c077517bdde2174a"
+      },
+      "catalog": {
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubBuildCatalog.kt": "f91700b175e530e4e2675fc5da1c38c312a7cfee2139b8ca5bf6631766f7b5d1",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubBuildModels.kt": "24f04151d1be80d7d93592a0d61e00526c4ea4c674b9657ee86841dac73df579",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubReleaseCandidate.kt": "5d44e47a2862e34f55c624774f7b07ba429b0f1d99372f0829ed5540e47648fd",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubCheckSummary.kt": "1167a2e29a5a8fb46836bc398d0dda9093b68bc5ee09b9cc893a573649c00274",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubResponseCache.kt": "d3cf9d5baf8ddb31f4813289835426b5e79662ff85fc2a09676027b70ae775e1",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubRequestScheduler.kt": "9800e4afa5831aaaf600ea2479763f1d1553da72d263e030824e0c597205e116",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubRequestCircuit.kt": "ca24d2ce1747bd7ac0a47a7c04f38ac0ac74910da7e5abeeae6390d29b270dbe",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubReadRetry.kt": "683ff1fb0171401a30a40092a8f664f1318b324bf6973e85b89bd0a4dd1b691e",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubRateLimitManager.kt": "e286042d3303d9193a3ce9ce39713b2baf44fa73392e84b175a779cd833e6b0c",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubCooldownActive.kt": "f22bdb85e07aca5c1e287c9f18aa842b1b2011f07c28ad93fcb21370970d461d",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubSessionCaches.kt": "cd78c7f9f34e64f6d08ebee44b378b7dc0adc41f225faffcc7ef3b0ba0f6b153",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/network/ProviderRetryPolicy.kt": "fb9769b51f7006ddfadf78bd856a7ce82092112864364ddb8e97ce4478de508b",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/network/NetworkFailureKind.kt": "f1898bfee77548f2a36074132fcd1e9a3e9222e7f22fd34fa33950780d5dcd5c",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/network/LocalPrivacyPolicyRejection.kt": "a2f3c09b51e752029d46ac7f5f6ec9b74d585cb01f436a0fab37fb67480f2291"
+      },
+      "release_and_impact": {
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubBuildModels.kt": "24f04151d1be80d7d93592a0d61e00526c4ea4c674b9657ee86841dac73df579",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubCheckSummary.kt": "1167a2e29a5a8fb46836bc398d0dda9093b68bc5ee09b9cc893a573649c00274",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubReleaseCandidate.kt": "5d44e47a2862e34f55c624774f7b07ba429b0f1d99372f0829ed5540e47648fd",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubChangeImpact.kt": "c6f334102774d04314fd9281cad74ebde5a0fec28df8881fe2ce3ab6f344df4c",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubContextModels.kt": "fae7c90980bc0bd2d73dd26a4ed17e0d4a8745de795ebb1f11df3a3a9549c352",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubContextTerms.kt": "6b93a9881166aca44fcf788080b1ca944c46c777211b3b87c57e482e74dd58aa",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubHybridRanking.kt": "2e09b3af01728e5747d75346069da83374cab9f5dc9090aa775b5a8ec20b5b4f",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubTaskContextRanking.kt": "89c5abce358be311f478f74a29f5ba97926e37ec2199c2deb8e2eedf485f0e23",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/setting/ReleaseReadinessStep.kt": "1e29b1f10039fbf053d1a9a6949ffab3c2dee6651ebe57c16905bdd7b5b27bcf"
+      },
+      "voice_and_phone": {
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/localruntime/LocalRuntime.kt": "4a9b09d3535ec87879ecc94a883bb92994f34292c771a2c44d7f5f3b63f504f5",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoicePhraseEngine.kt": "dcfd42a6729d1b38fbd98e63427d747e49ee887925014270e88a8e84f939b294",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoiceStreamFrames.kt": "77d631d225d3d49c200fed021053bbb53c1bd7f8383d8ea1ac868a5061a1be48",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoiceSpeechExecutionEvidence.kt": "8eccd5ecf6437fa9ddeb0cab9e6c83bffba62903b3d3a315eb8c7b651c005f6c",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoiceSynthesisFeedback.kt": "040b699117d7cd1ac645628c29dda2d09c502560f3d7f71c3732b2a613b44e51",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/localruntime/DeviceHardwareState.kt": "14ec89810ff5886bbf3af22a024b3a1a9f9a68e9d2e459038733e83b46263719",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/localruntime/LocalMemoryBudget.kt": "8e2c7292bd687d4d4d690d90140d1a3a23f86f9298291dd32b9409519610cc16",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/localruntime/LocalWorkloadAdmission.kt": "78a662b7cae1437ea31a001556cb2d8b91b50fa8980b1f23789fdf98248d5079",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/localruntime/LocalExecutionPlan.kt": "08f2a0c1e4d04a367c1079fb6abf228791cef91e6f6ffb8493673e787e9b631b",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/localruntime/PhoneOptimization.kt": "7123385b8c803fa750d545b2cf8e0e713feedecc12c4353f5115961f2f79c942",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/localruntime/ThermalForecast.kt": "bd36ded859e15f317fd1872e03eda08cb77db738a455208477b4f18e48aee760",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoiceLiveCaptionHealth.kt": "e90316a343c0b2832b6bf78375f19522e8a47a2eb8a8f3d6bd9c13bdac6816b2",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoicePcmCaptions.kt": "bd571e9cf2a0954c00ff774965d91e4580bfcbe13e9a613d33ce6d391ae9b20c",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/PocketCaptionTiming.kt": "2e71f82293d34a034f6bc68d887e79f92fc6d6184fdfcb0f46361ed98024e88a",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/MediaPipeKokoroBucket.kt": "ee5d75d6b0c31211b2b60171b7bf595901f64d221a327763c760afe1df633866",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoicePlaybackClock.kt": "5368ca37b2f60639b5690d79bbdf2dd077b516957ad2182511ea65a02e42fb20",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoiceCaptionTiming.kt": "4070b6e04bb723a8e2d8949767cfc3c117c8055d96663e0d280ba23a509cf60f",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoiceCaptionRouteCalibration.kt": "900db9855623da81e9a9432d13c7cbe59fd28ab779c632a7f113a7133a201b86",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoicePlaybackControl.kt": "a911d17b8f4d77fc33664774a6b48b9b8104890a756a5885e2c28c8ec181edbe",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoiceSpeechBackend.kt": "b8f6c0e34dd69d05798cc91272ebb2332261689c442405f5b797860d0d328a66",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoicePerformanceHistory.kt": "7e1e144c4c2ba9a44414f00783bca0387052b5317a13a40c901d8b50659b63ca",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoicePerformanceExport.kt": "d13ba39b73142eba9068ab1cdd2bb890756883a6e0c5205e9dc26ed83883723a",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoiceExportJsonWriter.kt": "c166d607b9a49b8df97cb8933fb404fc2e222b29e3788ccea00aee58e43ce7d7"
+      },
+      "benchmarks_and_progress": {
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkRetry.kt": "3538387de1fa5b36f873fb4c85b7a875d998e73e794cb3ac14d454555dbc4f3e",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/setting/BenchmarkOverviewCard.kt": "5e4259f038e1ba08f6206d1be6780f9f23a85e2ded5e6f807ac19836139a076d",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/setting/BenchmarkOverviewPresentation.kt": "d2a4ec9bc77dd737b70e264c0f07fd62a4508fc2ef35c9ebb8109e681eda8ae2",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/setting/BenchmarkRepeatLocalEvidence.kt": "c246f791d1239466f5e2e2e173ef28474206709441854552a6120558aad9614d",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/setting/ProfileBenchmarkScreen.kt": "e1614152d3e39911df673cf67c30b1868fd713a9d17297ebfec3469c3fc65634",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/setting/ProfileBenchmarkViewModel.kt": "b75ce325c9f40db132df6062c0debc00d91dd275e3429a4cff00233202f7eeed",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/setting/UnifiedProfileBenchmarkPanel.kt": "cec61a9fea143d999ac89760b7f974178d766176728779f12445f7b627562965",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/TaskProgressPresentation.kt": "7567042490cd95152d5971b6833e9cb49be04551813d88624a4db656cd6a84e4",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/TaskProgressHeading.kt": "b67eafbd0cf514d392bd27c7eb8b52c7d828bc87bda4242ab1ddc9aa916f1148",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/ResearchProgressPresentation.kt": "15b09e43d04f0dd8fef46178de80af339d8ecf21a2e5282dcd38112c4799691f",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/ResearchAttemptProgressCard.kt": "7b60e3394236418cf8335149a4722c642898c8d0914c3bb7def1cfddf4e15b20",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/UniversalChatActivityFeed.kt": "46d9868c61d9f24e2ca51b348444340aa83ce1e484f86131983429d57e19199d",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/ChatBubble.kt": "3061f5fd7544e247a7680765ccbcdda177f54fc64ed205eb38c2734609b1e676",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/GitHubDecisionCard.kt": "e9bdbd221bc8c5a12402b1e3ff62d730f4dd64b1d878deccdbfa4d91629578f5"
+      }
+    }
+  },
+  "navigation": {
+    "features": 71,
+    "auxiliary_references_archived": 108,
+    "preservation": "Only supplementary uniquely referenced paths/tests beyond each first 12, unchanged from the task starting head; route entries, fixtures and this task sources remain active. All source, tests, rules and the 512 KiB reader limit remain intact."
+  },
+  "integration": {
+    "expected_parent": "7fa9fc40839dfa108fd672d1d5eed29aeb2efbcc",
+    "target_branch": "feature/windows-native-benchmark-kit",
+    "force_push": false,
+    "pr_remains_draft": true,
+    "merge_performed": false,
+    "publication_performed": false
+  }
+}

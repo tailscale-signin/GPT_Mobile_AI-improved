@@ -18,7 +18,6 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.yield
-import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
@@ -30,35 +29,6 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.longOrNull
 import kotlinx.serialization.json.put
-
-@Serializable
-enum class GitHubBuildSource { RELEASE, WORKFLOW }
-
-/** Asset identifiers are used to construct authenticated API downloads; remote download URLs are never retained. */
-@Serializable
-data class GitHubApkBuild(
-    val id: String,
-    val owner: String,
-    val repo: String,
-    val source: GitHubBuildSource,
-    val assetId: Long,
-    val title: String,
-    val fileName: String,
-    val sizeBytes: Long,
-    val createdAt: String,
-    val detailsUrl: String,
-    val branch: String? = null,
-    val commitSha: String? = null,
-    val releaseTag: String? = null,
-    val prerelease: Boolean = false,
-    val expired: Boolean = false,
-    val digest: String? = null,
-    val runId: Long? = null,
-    val runAttempt: Int? = null
-)
-
-@Serializable
-data class GitHubBuildPage(val builds: List<GitHubApkBuild>, val hasMore: Boolean)
 
 /**
  * Read-only discovery for the workspace Builds tab. One page loads 30 releases or
@@ -77,6 +47,35 @@ class GitHubBuildCatalog(
     }
 
     private val cache = if (client === sharedClient) GitHubSessionCaches.forCredential(token) else GitHubResponseCache()
+
+    /** Pin once, then refresh evidence for that exact revision even if another worker pushes. */
+    suspend fun candidateReadiness(owner: String, repo: String, branch: String, pinnedSha: String? = null): GitHubReleaseCandidate {
+        val root = repositoryRoot(owner, repo)
+        require(branch.isNotBlank() && branch.length <= 512 && branch.none(Char::isISOControl)) { "Choose a valid candidate branch." }
+        require(pinnedSha == null || COMMIT_SHA.matches(pinnedSha)) { "Choose an immutable candidate revision." }
+        suspend fun head(): String {
+            val branchValue = get("$root/branches/${GitHubWorkspaceClient.segment(branch)}", fresh = true).value as? JsonObject ?: invalidResponse()
+            return (branchValue["commit"] as? JsonObject)?.string("sha")?.takeIf(COMMIT_SHA::matches) ?: invalidResponse()
+        }
+        val before = head()
+        val candidate = pinnedSha ?: before
+        val evidence = coroutineScope {
+            listOf(
+                "$root/commits/$candidate/check-runs?filter=latest&per_page=100",
+                "$root/commits/$candidate/status?per_page=100",
+                "$root/commits/$candidate/pulls?per_page=100"
+            ).map { path -> async { get(path, fresh = true) } }.awaitAll()
+        }
+        val after = head()
+        val pulls = evidence[2].value as? JsonArray ?: invalidResponse()
+        return GitHubReleaseCandidate.project(
+            "$owner/$repo", branch, candidate, before, after,
+            evidence[0].value as? JsonObject ?: invalidResponse(),
+            evidence[1].value as? JsonObject ?: invalidResponse(),
+            pulls,
+            complete = evidence.none { it.hasNext == true } && (pulls.size < 100 || evidence[2].hasNext == false)
+        )
+    }
 
     suspend fun releases(owner: String, repo: String, page: Int = 1): GitHubBuildPage {
         val root = repositoryRoot(owner, repo)
@@ -187,11 +186,11 @@ class GitHubBuildCatalog(
         throw CatalogFailure("A workflow run has too many artifacts to list here. Open the run on GitHub to inspect its builds.")
     }
 
-    private suspend fun get(path: String, immutable: Boolean = false, identitySuffix: String = ""): ApiPage {
+    private suspend fun get(path: String, immutable: Boolean = false, identitySuffix: String = "", fresh: Boolean = false): ApiPage {
         val key = "build-catalog:$path:$identitySuffix"
         val cached = cache.get(key)
         fun cachedPage(): ApiPage = ApiPage(requireNotNull(cached).value.jsonObject.getValue("value"), cached.value.jsonObject["has_next"]?.jsonPrimitive?.booleanOrNull)
-        if (cached != null && (immutable || System.currentTimeMillis() - cached.storedAtMillis < 15000)) {
+        if (!fresh && cached != null && (immutable || System.currentTimeMillis() - cached.storedAtMillis < 15000)) {
             scheduler.recordCacheHit()
             return cachedPage()
         }

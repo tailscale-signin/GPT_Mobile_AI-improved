@@ -23,6 +23,19 @@ class ModelDelegationToolTest {
     private val task = buildJsonObject { put("task", "Summarize this text") }
 
     @Test
+    fun missingHardwareReadingsDoNotAdmitAnOptionalLocalWorkerOrAnUnapprovedReplacement() = runTest {
+        val local = target.copy(uid = "on-device", compatibleType = ClientType.LITERT_LM, model = "local-fixture")
+        val config = enabled.copy(targetProfileUid = local.uid, fallbackToAnotherProfile = false)
+        var dispatched = false
+        val tool = ModelDelegationTool(source, { config }, { listOf(local, target) }, { dev.chungjungsoo.gptmobile.data.localruntime.DeviceHardwareState() }) { _, _, _ ->
+            dispatched = true
+            "Should wait for readings"
+        }
+        assertTrue(tool.execute("unknown-sensors", task).isError)
+        assertFalse(dispatched)
+    }
+
+    @Test
     fun hardwareFallbackUsesOnlyApprovedDestinationsAndFixedSelectionCanWait() = runTest {
         val local = target.copy(uid = "on-device", compatibleType = ClientType.LITERT_LM, model = "local-fixture")
         val unapproved = target.copy(uid = "unapproved")

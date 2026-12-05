@@ -127,9 +127,9 @@ class AgentToolResolver @Inject constructor(
     internal fun voiceSchemaCosts(chatId: Int, profileUid: String) =
         voiceCatalogues[chatId to profileUid]?.takeIf { it.current() }?.schemaCosts.orEmpty()
 
-    internal suspend fun profileInventory(profileUid: String, refresh: Boolean = false, initialize: Boolean = false): List<ProfileInventoryStatus> {
+    internal suspend fun profileInventory(profileUid: String, refresh: Boolean = false, initialize: Boolean = false, onlySource: String? = null): List<ProfileInventoryStatus> {
         val intelligence = profileIntelligence ?: return emptyList()
-        return intelligence.sources(profileUid).map { source ->
+        return intelligence.sources(profileUid, onlySource = onlySource).filter { onlySource == null || it.key.source == onlySource }.map { source ->
             var failed = false
             val snapshot = if (refresh || initialize) {
                 try {
@@ -150,20 +150,32 @@ class AgentToolResolver @Inject constructor(
             } else {
                 inventoryMetadata { intelligence.registry.read(source.key) }
             }
-            val state = source.connection?.let { mcpClientManager.catalogueDiscovery(it.connectionUid).state }
+            val discovery = source.connection?.let { mcpClientManager.catalogueDiscovery(it.connectionUid) }
             ProfileInventoryStatus(
                 source,
                 snapshot,
                 inventoryMetadata { intelligence.registry.health(source.key) }.orEmpty(),
-                state in setOf(
+                discovery?.state in setOf(
                     dev.chungjungsoo.gptmobile.data.agent.ToolCatalogDiscoveryState.AUTHENTICATION_REQUIRED,
                     dev.chungjungsoo.gptmobile.data.agent.ToolCatalogDiscoveryState.CONFIGURATION_REQUIRED,
                     dev.chungjungsoo.gptmobile.data.agent.ToolCatalogDiscoveryState.RECOVERY_BACKOFF,
                     dev.chungjungsoo.gptmobile.data.agent.ToolCatalogDiscoveryState.FAILED
                 ),
-                failed
+                failed,
+                inventoryMetadata { intelligence.registry.recentHistory(source.key) }.orEmpty(),
+                inventoryMetadata { intelligence.registry.changes(source.key) },
+                discovery
             )
         }
+    }
+
+    /** Refresh one source shown by the user. Changed authority requires a new visible selection. */
+    internal suspend fun repairProfileInventory(expected: ProfileInventoryKey): ProfileInventoryStatus? {
+        val intelligence = profileIntelligence ?: return null
+        val source = intelligence.sources(expected.profile, onlySource = expected.source).singleOrNull { it.key == expected } ?: return null
+        if (!reconcileSource(source, null, true).persisted) return null
+        val observed = profileInventory(expected.profile, onlySource = expected.source).singleOrNull { it.source.key == expected }
+        return observed?.takeIf { intelligence.current(source) }
     }
 
     private suspend fun reconcileSource(source: ProfileInventorySource, model: String?, force: Boolean): ProfileInventory {

@@ -598,7 +598,8 @@ fun GitHubWorkspaceScreen(
                                         onCopilotEnabled = programmer::setCopilotEnabled,
                                         onBatchModes = programmer::batchModes,
                                         onAdmissionSetting = programmer::admissionSetting,
-                                        onOpenInventory = { inventoryOpen = true }
+                                        onOpenInventory = { inventoryOpen = true },
+                                        onManageConnections = onReviewEvidenceAccess
                                     )
                                     Row(
                                         Modifier.fillMaxWidth(),

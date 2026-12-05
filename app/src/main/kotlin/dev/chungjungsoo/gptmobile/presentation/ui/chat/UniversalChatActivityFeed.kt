@@ -70,6 +70,13 @@ internal fun universalChatPublicCheckpoints(timeline: List<AssistantTimelineItem
         .toList()
         .let(::universalCoalescedActivityLines)
 
+/** Keep the latest public finding visible when a later tool heartbeat arrives. */
+internal fun universalChatLatestSummary(timeline: List<AssistantTimelineItem>): AssistantTimelineItem? =
+    timeline.lastOrNull { item ->
+        val line = publicCheckpointLine(item)
+        line != null && universalActivityLineIdentity(line).startsWith("text:")
+    }
+
 internal fun publicCheckpointLine(item: AssistantTimelineItem): String? {
     val visible = item.type == AssistantTimelineItemType.NOTICE &&
         item.progressCheckpoint &&
@@ -89,14 +96,11 @@ internal fun publicCheckpointLine(item: AssistantTimelineItem): String? {
 }
 
 /** A request-specific opening without pretending a tool or source has been executed. */
-internal fun universalActivityOpening(task: String): String {
-    val focus = GitHubProgressPresentation.taskLabel(task).take(74)
-    return when {
-        Regex("""(?i)\b(compare|versus|difference)\b""").containsMatchIn(task) -> "Organizing the comparison: $focus"
-        Regex("""(?i)\b(design|draft|write|create)\b""").containsMatchIn(task) -> "Preparing the requested work: $focus"
-        Regex("""(?i)\b(find|search|research|investigate|analy[sz]e|examine)\b""").containsMatchIn(task) -> "Examining the request: $focus"
-        else -> "Preparing an answer to: $focus"
-    }
+internal fun universalActivityOpening(task: String): String = when {
+    Regex("""(?i)\b(compare|versus|difference)\b""").containsMatchIn(task) -> "I'll organize the comparison around the differences that matter to your request."
+    Regex("""(?i)\b(design|draft|write|create)\b""").containsMatchIn(task) -> "I'll shape the requested work around your requirements."
+    Regex("""(?i)\b(find|search|research|investigate|analy[sz]e|examine)\b""").containsMatchIn(task) -> "I'll examine the available information and keep the findings together here."
+    else -> "I'll work through your request and keep useful updates here."
 }
 
 /** Reuses the GitHub line transitions for every chat without enabling GitHub's
@@ -109,14 +113,18 @@ internal fun UniversalChatActivityFeed(
     toolEvents: List<ToolEvent>,
     active: Boolean,
     animate: Boolean,
-    expanded: Boolean
+    expanded: Boolean,
+    runStatus: String? = null,
+    hasError: Boolean = false
 ) {
     val checkpoints = remember(timeline) { universalChatPublicCheckpoints(timeline) }
+    val summary = remember(timeline) { universalChatLatestSummary(timeline) }
+    val summaryText = summary?.let(::publicCheckpointLine)
+    val presentation = taskProgressPresentation(runStatus, active, hasError)
     val currentActivity = remember(toolEvents, timeline) {
         generationActivityLabel(toolEvents, timeline).lineSequence()
             .firstOrNull().orEmpty().trim().take(200)
     }
-    val taskFocus = remember(task) { task.orEmpty().replace(Regex("\\s+"), " ").trim().take(92) }
     var showIntroduction by remember(task, active) { mutableStateOf(false) }
     LaunchedEffect(task, active) {
         if (active) {
@@ -127,29 +135,44 @@ internal fun UniversalChatActivityFeed(
         }
     }
     val hasToolActivity = toolEvents.isNotEmpty()
-    val lines = remember(checkpoints, currentActivity, taskFocus, showIntroduction, active, hasToolActivity, expanded) {
+    val opening = if (presentation.working && showIntroduction && checkpoints.isEmpty() && !task.isNullOrBlank()) universalActivityOpening(task) else null
+    val lines = remember(checkpoints, currentActivity, showIntroduction, presentation.working, hasToolActivity, summaryText, expanded) {
         buildList {
-            if (active && showIntroduction && (hasToolActivity || expanded) && checkpoints.isEmpty() && taskFocus.isNotBlank()) {
-                add(universalActivityOpening(taskFocus))
+            addAll(checkpoints.filter { it != summaryText })
+            if (presentation.working &&
+                (hasToolActivity || expanded || showIntroduction) &&
+                currentActivity.isNotBlank() &&
+                currentActivity != summaryText?.lineSequence()?.firstOrNull() &&
+                lastOrNull() != currentActivity
+            ) {
+                add(currentActivity)
             }
-            addAll(checkpoints)
-            if (active && (hasToolActivity || expanded) && currentActivity.isNotBlank() && lastOrNull() != currentActivity) add(currentActivity)
         }.let(::universalCoalescedActivityLines)
     }
     // This is a source-backed execution visualization, not model-generated facts.
     // Show it only in expanded activity to keep everyday chats uncluttered.
     val receiptSummary = remember(toolEvents) { observedToolReceiptSummary(toolEvents) }
-    if (!active && !expanded) return
-    if (lines.isEmpty() && (!expanded || receiptSummary == null)) return
-    val visible = if (expanded) lines else lines.takeLast(2)
-    val motion = rememberGitHubProgressMotion(active && animate)
-    Column(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
+    if (!expanded && !presentation.showCollapsed) return
+    if (presentation.working && !expanded && !showIntroduction && !hasToolActivity && checkpoints.isEmpty()) return
+    val visible = if (expanded) lines else lines.takeLast(1)
+    val motion = rememberGitHubProgressMotion(presentation.working && animate)
+    Column(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        TaskProgressHeading(presentation)
+        val currentSummary = summaryText ?: opening
+        if (currentSummary != null) {
+            PublicActivitySummary(
+                text = remember(currentSummary) { GitHubProgressPresentation.preview(currentSummary) },
+                animateEntry = animate && presentation.working,
+                lineIdentity = "universal-summary:" + universalActivityLineIdentity(currentSummary),
+                sourceOwned = summary?.modelAuthored != true
+            )
+        }
         visible.forEachIndexed { index, line ->
             val identity = "universal:" + universalActivityLineIdentity(line)
             key(identity) {
                 GitHubActivityPreview(
                     raw = line,
-                    latest = active && index == visible.lastIndex,
+                    latest = presentation.working && index == visible.lastIndex,
                     motion = motion,
                     animateEntry = animate,
                     lineIdentity = identity

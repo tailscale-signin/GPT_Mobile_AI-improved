@@ -67,7 +67,7 @@ class ChatReadinessCoordinator @Inject constructor(
         ReadinessInvalidation.advance()
         trim()
     }
-    private fun idle(): Boolean = AppForegroundTracker.visibility.value && uiReady.value && ReadinessWorkloadSignals.active.value == 0 && !InferenceAdmission.isExclusiveBusy && !runtime.getHardwareState().isModeratePressure && !runtime.getHardwareState().isThrottlingRequired
+    private fun idle(): Boolean = AppForegroundTracker.visibility.value && uiReady.value && ReadinessWorkloadSignals.active.value == 0 && !InferenceAdmission.isExclusiveBusy && runtime.getHardwareState().allowsOptionalWork
     internal fun networkAllowed(metered: Boolean): Boolean = metered || (context.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager)?.isActiveNetworkMetered == false
 
     /** Called from the visible voice room's coroutine; leaving or switching profile cancels this work. */
@@ -79,7 +79,7 @@ class ChatReadinessCoordinator @Inject constructor(
         if (!readiness.enabled || !profile.enabled || privacy.chatId == null || ReadinessWorkloadSignals.active.value != 0 || InferenceAdmission.isExclusiveBusy) return@withContext
         try {
             val hardware = runtime.getHardwareState()
-            if (hardware.isModeratePressure || hardware.isThrottlingRequired) return@withContext
+            if (!hardware.allowsOptionalWork) return@withContext
             when (profile.compatibleType) {
                 ClientType.LITERT_LM -> if (readiness.prepareSelectedLocalModel) helper.preparePrimary(profile)
                 // The room's GatewayModelSelectionController owns exact-model reconciliation for llama.cpp.
@@ -105,7 +105,7 @@ class ChatReadinessCoordinator @Inject constructor(
                 }
                 while (kotlinx.coroutines.currentCoroutineContext().isActive) {
                     val hardware = runtime.getHardwareState()
-                    hardwareAllowed.value = !hardware.isModeratePressure && !hardware.isThrottlingRequired
+                    hardwareAllowed.value = hardware.allowsOptionalWork
                     delay(1_000)
                 }
             }

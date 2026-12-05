@@ -3,6 +3,7 @@ package dev.chungjungsoo.gptmobile.presentation.ui.voice
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -54,6 +55,7 @@ internal fun VoiceTuningSettings(
             VoiceSettingSwitch("Speak a brief acknowledgment while thinking", value.spokenAcknowledgments) { change(value.copy(spokenAcknowledgments = it)) }
             VoiceChoice("Microphone batch", value.captureBatchMs.toString(), listOf(20, 40, 80, 100).map { it.toString() to "$it ms" }, { change(value.copy(captureBatchMs = it.toInt())) })
             VoiceSettingsSection("Caption adjustment")
+            VoiceCaptionHealthPanel(feedback?.collectAsStateWithLifecycle()?.value)
             VoiceCaptionAdjustment(value.captionOffsetMs, feedback, adjustCaptionOffset)
             VoiceSettingsSection("Performance")
             VoiceSynthesisStatus(feedback)
@@ -73,6 +75,10 @@ private fun VoiceCaptionAdjustment(defaultOffset: Int, feedback: StateFlow<Voice
         adjust(offset)
     }, valueRange = -500f..500f, steps = 99)
     Text(if (observed == null) "Changes apply to the next playback device." else "Saved for the playing ${observed.route} device.", style = MaterialTheme.typography.bodySmall)
+    TextButton(onClick = {
+        offset = 0
+        adjust(0)
+    }) { Text("Reset caption adjustment") }
     Text("Positive values delay the highlight. Audio playback keeps its natural speed.", style = MaterialTheme.typography.bodySmall)
 }
 

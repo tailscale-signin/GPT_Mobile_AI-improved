@@ -45,8 +45,10 @@ internal fun LocalRuntimeSettingsCard(viewModel: LocalRuntimeSettingsViewModel, 
     val comparisonError by viewModel.comparisonError.collectAsStateWithLifecycle()
     val trials by viewModel.runtimeTrials.collectAsStateWithLifecycle()
     val qualifications by viewModel.qualifications.collectAsStateWithLifecycle()
+    val optimization by viewModel.optimizationPreview.collectAsStateWithLifecycle()
     var selectedProfile by remember { mutableStateOf<String?>(null) }
     var sustained by remember { mutableStateOf(false) }
+    var compareProcessors by remember { mutableStateOf(false) }
     var expanded by remember { mutableStateOf(false) }
     var threads by remember(settings.localCpuThreads) { mutableStateOf(settings.localCpuThreads.toFloat()) }
     Card(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)) {
@@ -78,7 +80,7 @@ internal fun LocalRuntimeSettingsCard(viewModel: LocalRuntimeSettingsViewModel, 
                 readiness.observed?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
                 active.fallbackReason?.let { Text("Fallback: $it", style = MaterialTheme.typography.bodySmall) }
                 Text("Configured is your selected setup. Loaded is a prepared engine. Measured speed and reliability appear in Diagnostics.", style = MaterialTheme.typography.bodySmall)
-                onOpenDiagnostics?.let { open -> TextButton(onClick = open) { Text("View measurements and compare") } }
+                onOpenDiagnostics?.let { open -> TextButton(onClick = open) { Text("Optimize for this phone") } }
                 Text("The model package determines its engine. Choose a supported processor in the model profile; changing a global label cannot convert a model.", style = MaterialTheme.typography.bodySmall)
                 Text(npuStatus, style = MaterialTheme.typography.bodySmall)
                 if (dev.chungjungsoo.gptmobile.BuildConfig.GENIEX_ENABLED) Text("GenieX preview · Import a validated .localmodel bundle. Chat only; device qualification pending.", style = MaterialTheme.typography.bodySmall)
@@ -135,26 +137,42 @@ internal fun LocalRuntimeSettingsCard(viewModel: LocalRuntimeSettingsViewModel, 
                     Text("${it.reason} · request ${it.requestCompleted?.let { completed -> if (completed) "completed" else "interrupted" } ?: "not yet completed"}", style = MaterialTheme.typography.bodySmall)
                 }
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("Compare on this device", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
+                    Text("Optimize for this phone", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
                     dev.chungjungsoo.gptmobile.presentation.common.SettingsHelpIcon("Measures native prefill and decode separately, first visible answer, failures, and heat. Quick comparison is bounded to six minutes. Sustained mode adds three continuous 15-minute blocks per candidate, with a bounded 50-minute budget per candidate plus setup. Keep this screen open to start the foreground run. Native counts cover the last segment. Requested MTP is not proof of activation.")
                 }
-                val localProfiles = profiles.filter { it.compatibleType == dev.chungjungsoo.gptmobile.data.model.ClientType.LITERT_LM }
+                Text("1. Choose the local profile and comparison scope", style = MaterialTheme.typography.titleSmall)
+                val localProfiles = profiles.filter { it.enabled && it.compatibleType == dev.chungjungsoo.gptmobile.data.model.ClientType.LITERT_LM }
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     localProfiles.forEach { profile ->
-                        FilterChip((selectedProfile ?: localProfiles.firstOrNull()?.uid) == profile.uid, onClick = { selectedProfile = profile.uid }, label = { Text(profile.name) }, enabled = comparison == null)
+                        FilterChip((selectedProfile ?: localProfiles.firstOrNull()?.uid) == profile.uid, onClick = {
+                            selectedProfile = profile.uid
+                            viewModel.clearOptimizationPreview()
+                        }, label = { Text(profile.name) }, enabled = comparison == null && !busy)
                     }
                 }
                 Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("Compare compatible processors", Modifier.weight(1f))
+                    Switch(compareProcessors, {
+                        compareProcessors = it
+                        viewModel.clearOptimizationPreview()
+                    }, enabled = comparison == null && !busy)
+                }
+                Text(if (compareProcessors) "Setup will list compatible processor candidates for review." else "Uses only the profile’s selected processor. Saved choices and automatic fallback settings stay unchanged.", style = MaterialTheme.typography.bodySmall)
+                Row(verticalAlignment = Alignment.CenterVertically) {
                     Text("Sustained comparison (about 50 minutes per candidate)", Modifier.weight(1f))
-                    Switch(sustained, { sustained = it }, enabled = comparison == null)
+                    Switch(sustained, {
+                        sustained = it
+                        viewModel.clearOptimizationPreview()
+                    }, enabled = comparison == null && !busy)
                 }
                 if (comparison == null) {
-                    TextButton(onClick = { (selectedProfile ?: localProfiles.firstOrNull()?.uid)?.let { viewModel.compareProfile(it, sustained) } }, enabled = !busy && localProfiles.isNotEmpty()) { Text("Start comparison") }
+                    TextButton(onClick = { (selectedProfile ?: localProfiles.firstOrNull()?.uid)?.let { viewModel.prepareOptimization(it, sustained, compareProcessors) } }, enabled = !busy && localProfiles.isNotEmpty()) { Text("Check comparison setup") }
                 } else {
                     Text("${comparison!!.label} · ${comparison!!.completed} completed", style = MaterialTheme.typography.bodySmall)
                     androidx.compose.material3.LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
                     TextButton(onClick = viewModel::stopComparison) { Text("Stop comparison") }
                 }
+                PhoneOptimizationPanel(optimization, hardware, trials, qualifications, comparison == null && !busy, viewModel::startOptimization, viewModel::refresh)
                 comparisonError?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error) }
                 if (trials.isNotEmpty()) {
                     Row(Modifier.fillMaxWidth()) {
@@ -265,7 +283,7 @@ internal fun LocalRuntimeSettingsCard(viewModel: LocalRuntimeSettingsViewModel, 
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     listOf(1, 5, 10, 30, 0).forEach { minutes -> FilterChip(settings.localIdleMinutes == minutes, onClick = { viewModel.updateTuning(idle = minutes) }, label = { Text(if (minutes == 0) "Keep warm" else "$minutes min") }, enabled = !busy) }
                 }
-                Text("Thermal: ${hardware.thermalState.name.lowercase()} · Battery: ${hardware.batteryPct}%${if (hardware.isPowerSaveMode) " · Power saver" else ""}", style = MaterialTheme.typography.bodySmall)
+                Text(hardware.summary(), style = MaterialTheme.typography.bodySmall)
                 hardware.thermalHeadroom?.let { headroom ->
                     Text("10-second thermal forecast: ${(headroom * 100).toInt()}% of the severe-throttling threshold", style = MaterialTheme.typography.bodySmall)
                 }

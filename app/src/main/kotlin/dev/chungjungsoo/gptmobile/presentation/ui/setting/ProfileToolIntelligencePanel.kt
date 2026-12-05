@@ -28,6 +28,7 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.ViewModel
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dev.chungjungsoo.gptmobile.data.agent.tool.AgentToolResolver
+import dev.chungjungsoo.gptmobile.data.agent.tool.ProfileInventoryKey
 import dev.chungjungsoo.gptmobile.data.agent.tool.ProfileInventoryStatus
 import dev.chungjungsoo.gptmobile.data.github.GitHubChatProfileOverride
 import dev.chungjungsoo.gptmobile.data.github.GitHubConversationContext
@@ -46,6 +47,7 @@ import kotlinx.serialization.json.put
 @HiltViewModel
 internal class ProfileToolInventoryViewModel @Inject constructor(private val resolver: AgentToolResolver) : ViewModel() {
     suspend fun inventory(uid: String, refresh: Boolean) = resolver.profileInventory(uid, refresh)
+    suspend fun repair(source: ProfileInventoryKey) = resolver.repairProfileInventory(source)
 
     suspend fun verify(uid: String, workspace: GitHubConversationContext?): Pair<List<ProfileInventoryStatus>, Set<Pair<String, String>>> {
         val sources = inventory(uid, true)
@@ -70,7 +72,7 @@ internal class ProfileToolInventoryViewModel @Inject constructor(private val res
 }
 
 @Composable
-internal fun ProfileToolIntelligencePanel(uid: String, prefs: GitHubChatProfileOverride, workspace: GitHubConversationContext?, onSettings: (GitHubChatProfileOverride) -> Unit) {
+internal fun ProfileToolIntelligencePanel(uid: String, prefs: GitHubChatProfileOverride, workspace: GitHubConversationContext?, onSettings: (GitHubChatProfileOverride) -> Unit, onManageConnections: (() -> Unit)? = null) {
     GitHubSettingsSection("Tool Intelligence", if (prefs.persistentToolInventory) "Profile inventory enabled" else "Profile inventory off") {
         GitHubOverrideSwitch("Persistent inventory", "Save tool contracts in the encrypted local database.", prefs.persistentToolInventory, true) { onSettings(prefs.copy(persistentToolInventory = it)) }
         GitHubOverrideSwitch("Automatic schema updates", "Reconcile installed sources during active use.", prefs.automaticToolUpdates, prefs.persistentToolInventory) { onSettings(prefs.copy(automaticToolUpdates = it)) }
@@ -80,38 +82,66 @@ internal fun ProfileToolIntelligencePanel(uid: String, prefs: GitHubChatProfileO
         GitHubOverrideSwitch("Reliability ranking", "Prefer the more reliable tool when two tools match equally well.", prefs.toolReliabilityRanking, prefs.persistentToolInventory) { onSettings(prefs.copy(toolReliabilityRanking = it)) }
         GitHubOverrideSwitch("Automatic argument correction", "Correct unambiguous integer and boolean spellings before validation.", prefs.correctToolArgumentTypes, prefs.persistentToolInventory) { onSettings(prefs.copy(correctToolArgumentTypes = it)) }
         Text("Automatic argument validation and live permission checks are always active.")
-        if (prefs.persistentToolInventory) key(uid) { ProfileToolInventoryControls(uid, workspace) }
+        if (prefs.persistentToolInventory) key(uid) { ProfileToolInventoryControls(uid, workspace, onManageConnections) }
     }
 }
 
 @OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 @Composable
-private fun ProfileToolInventoryControls(uid: String, workspace: GitHubConversationContext?, model: ProfileToolInventoryViewModel = hiltViewModel()) {
+private fun ProfileToolInventoryControls(uid: String, workspace: GitHubConversationContext?, onManageConnections: (() -> Unit)?, model: ProfileToolInventoryViewModel = hiltViewModel()) {
     var sources by remember { mutableStateOf(emptyList<ProfileInventoryStatus>()) }
     var busy by remember { mutableStateOf(true) }
     var details by remember { mutableStateOf(false) }
+    var healthOpen by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf("") }
+    var generation by remember { mutableStateOf(0L) }
     var authorized by remember { mutableStateOf<Set<Pair<String, String>>?>(null) }
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
     suspend fun load(refresh: Boolean, verify: Boolean) {
+        val token = ++generation
         busy = true
         try {
             authorized = null
-            if (verify) {
-                val result = model.verify(uid, workspace)
+            val result = if (verify) {
+                model.verify(uid, workspace)
+            } else {
+                model.inventory(uid, refresh) to null
+            }
+            if (token == generation) {
                 sources = result.first
                 authorized = result.second
-            } else {
-                sources = model.inventory(uid, refresh)
+                message = if (sources.any { it.refreshFailed }) "Some sources could not refresh. Their last complete inventories are shown where available." else ""
             }
-            message = if (sources.any { it.refreshFailed }) "Some sources could not refresh. Their last complete inventories are shown where available." else ""
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (_: Exception) {
-            message = "Inventory unavailable. Check the profile and connection."
+            if (token == generation) message = "Inventory unavailable. Check the profile and connection."
         } finally {
-            busy = false
+            if (token == generation) busy = false
+        }
+    }
+    suspend fun repair(source: ProfileInventoryKey) {
+        if (source.profile != uid || sources.none { it.source.key == source }) return
+        val token = ++generation
+        busy = true
+        authorized = null
+        try {
+            val refreshed = model.repair(source)
+            if (token == generation) {
+                if (refreshed != null) {
+                    sources = sources.map { if (it.source.key == source) refreshed else it }
+                    message = "Refreshed ${refreshed.source.label}. Its current tool list and saved execution history are shown below."
+                } else {
+                    message = "This source changed or its refreshed inventory could not be saved. Check current availability before repairing it again."
+                }
+            }
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            if (token == generation) message = "This source could not refresh. Its last complete inventory remains saved; review its connection settings."
+        } finally {
+            if (token == generation) busy = false
         }
     }
     LaunchedEffect(uid, workspace) {
@@ -138,7 +168,7 @@ private fun ProfileToolInventoryControls(uid: String, workspace: GitHubConversat
     }
     val count = sources.sumOf { it.snapshot?.tools?.size ?: 0 }
     val verified = sources.sumOf { s -> s.snapshot?.tools.orEmpty().count { (s.health[it.fingerprint]?.successes ?: 0) > 0 } }
-    Text(if (busy) "Checking inventory…" else "$count discovered · $verified execution-verified")
+    Text(if (busy) "Checking inventory…" else "$count discovered · $verified with a successful recorded execution")
     Text("${sources.count { it.snapshot != null }} of ${sources.size} sources cached · ${sources.count { it.blocked }} currently blocked")
     authorized?.let { mounted ->
         val available = sources.sumOf { s -> s.snapshot?.tools.orEmpty().count { (s.source.key.source to it.alias) in mounted } }
@@ -146,9 +176,28 @@ private fun ProfileToolInventoryControls(uid: String, workspace: GitHubConversat
     }
     if (message.isNotEmpty()) Text(message)
     OutlinedButton({ scope.launch { load(true, false) } }, enabled = !busy) { Text("Refresh tool inventory") }
-    OutlinedButton({ scope.launch { load(true, true) } }, enabled = !busy) { Text("Run capability verification") }
+    OutlinedButton({ scope.launch { load(true, true) } }, enabled = !busy) { Text("Check current availability") }
+    OutlinedButton({ healthOpen = true }, enabled = !busy) { Text("Tool health and repair") }
+    Text("Availability checks do not execute tools. Execution history belongs to its recorded settings and schema.")
     TextButton({ details = true }, enabled = count > 0) { Text("View complete tool inventory") }
     TextButton({ export.launch("profile-tool-inventory.json") }, enabled = !busy && sources.isNotEmpty()) { Text("Export inventory diagnostics") }
+    if (healthOpen) {
+        ProfileToolHealthSheet(
+            sources,
+            authorized,
+            busy,
+            message,
+            onRepair = { source -> scope.launch { repair(source) } },
+            onCheckAvailability = { scope.launch { load(true, true) } },
+            onManageConnections = onManageConnections?.let { open ->
+                {
+                    healthOpen = false
+                    open()
+                }
+            },
+            onDismiss = { healthOpen = false }
+        )
+    }
     if (details) {
         var query by remember { mutableStateOf("") }
         var expanded by remember { mutableStateOf<Pair<String, String>?>(null) }
@@ -170,7 +219,12 @@ private fun ProfileToolInventoryControls(uid: String, workspace: GitHubConversat
                                     Text("Input schema\n${tool.input}")
                                     tool.output?.let { Text("Output schema\n$it") }
                                     if (tool.dependencies.isNotEmpty()) Text("Dependencies · ${tool.dependencies.joinToString()}")
-                                    source.health[tool.fingerprint]?.let { Text("${it.successes} successful · ${it.failures} failed · last error ${it.lastError ?: "none"}") }
+                                    source.health[tool.fingerprint]?.let { history ->
+                                        Text("${history.successes} successful · ${history.failures} failed")
+                                        history.lastSuccessAt?.let { Text("Last success: ${DateFormat.getDateTimeInstance().format(Date(it))}") }
+                                        history.lastFailureAt?.let { Text("Last failure: ${DateFormat.getDateTimeInstance().format(Date(it))} · ${history.lastError}") }
+                                        if (history.consecutiveFailures > 0) Text("${history.consecutiveFailures} consecutive failures")
+                                    }
                                     Text("Schema fingerprint · ${tool.fingerprint}")
                                 }
                             }
@@ -209,6 +263,9 @@ private fun inventoryReport(sources: List<ProfileInventoryStatus>, authorized: S
                                     put("successful_executions", health?.successes ?: 0)
                                     put("failed_executions", health?.failures ?: 0)
                                     health?.lastError?.let { put("last_error", it) }
+                                    health?.lastSuccessAt?.let { put("last_success_at", it) }
+                                    health?.lastFailureAt?.let { put("last_failure_at", it) }
+                                    health?.consecutiveFailures?.let { put("consecutive_failures", it) }
                                 }
                             }
                         )

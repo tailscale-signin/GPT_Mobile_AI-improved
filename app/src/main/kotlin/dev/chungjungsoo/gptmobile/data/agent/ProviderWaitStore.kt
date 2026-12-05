@@ -27,6 +27,7 @@ import dev.chungjungsoo.gptmobile.data.research.researchHash
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.flow.map
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
@@ -301,9 +302,16 @@ class ProviderWaitStore @Inject constructor(
             dao::recoveryRun,
             dao::rawProviderWait,
             project = { row -> ProviderWaitSchedule.prepare(listOf(row), settings::fetchPlatformV2s).single().project() },
-            enqueue = { scope, retryAt -> ProviderLimitResumeWorker.enqueue(context, scope, retryAt) }
+            enqueue = { scope, retryAt -> ProviderLimitResumeWorker.enqueueConfirmed(context, scope, retryAt) }
         )
     }
+
+    /** Live scheduler observations remain bound to the saved wait, never to a historical verdict. */
+    internal fun observeRecoveryOwners(rows: List<ProviderWait>): kotlinx.coroutines.flow.Flow<List<ProviderWaitOwnership>> =
+        observeProviderWaitOwners(rows) { scope ->
+            androidx.work.WorkManager.getInstance(context).getWorkInfosForUniqueWorkFlow("provider-limit:$scope")
+                .map { work -> work.map { it.state.name } }
+        }
 
     suspend fun combinedRoots(runIds: Set<String>): List<String> = database.agentPersistenceDao().providerWaits().filter { it.runId in runIds }.mapNotNull { row ->
         runCatching { json.decodeFromString<ProviderWaitCheckpoint>(row.checkpoint).tools?.combined?.rootBudgetId }.getOrNull()

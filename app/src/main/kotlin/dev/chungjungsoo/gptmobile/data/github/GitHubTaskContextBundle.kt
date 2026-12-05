@@ -1,10 +1,8 @@
 package dev.chungjungsoo.gptmobile.data.github
 
-import java.util.Locale
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
-import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonNull
@@ -15,24 +13,15 @@ import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.put
 
-@Serializable
-enum class GitHubContextVariant { CURRENT, REFERENCE, TASK, SEMANTIC }
-
-data class GitHubContextFile(val path: String, val blobSha: String, val size: Long = 0, val symbols: String = "", val references: String = "", val documentation: String = "")
-data class GitHubContextSource(val path: String, val blobSha: String, val text: String, val cacheHit: Boolean = false)
-
 /** Bounded, source-pinned retrieval. Documents and commands are data; this class never executes them. */
 object GitHubTaskContextBundle {
     const val SCHEMA = "repository.task_context.v1"
-    const val VERSION = 10
+    const val VERSION = 11
     const val FEATURE_MAP = "docs/architecture/feature-map.json"
     internal const val MAX_SYMBOL_CATALOG_BYTES = 1024 * 1024
     private const val MAX_MANIFEST_BYTES = 512 * 1024
     private const val MAX_FILE_BYTES = 2 * 1024 * 1024
     private val sha = Regex("[a-fA-F0-9]{40}|[a-fA-F0-9]{64}")
-    private val word = Regex("[\\p{L}\\p{N}]+")
-    private val camelBoundary = Regex("([a-z0-9])([A-Z])")
-    private val ignoredTerms = setOf("the", "this", "that", "with", "from", "and", "for", "please", "fix", "improve", "implement", "feature", "code", "file", "files", "github", "repo", "repository", "all", "can", "how", "what", "does", "should", "would")
 
     /** Small profiles receive ranked path pointers only. Source still requires an authorized read. */
     internal fun cachedPathHints(repository: String, ref: String, commit: String, tree: JsonObject?, query: String): JsonObject {
@@ -327,7 +316,7 @@ object GitHubTaskContextBundle {
                     in configurationCandidates -> "BUILD_CONFIGURATION"
                     in featurePaths -> "FEATURE_REFERENCE"
                     in graphCandidates -> "LEXICAL_DEPENDENCY"
-                    else -> "TASK_PATH_MATCH"
+                    else -> if (hybrid?.get(path)?.let { it > 0 } == true && (lexicalScores[path] ?: 0.0) <= 0) "SEMANTIC_SUMMARY_MATCH" else "TASK_PATH_MATCH"
                 }
                 taskContextPhase(PhoneTaskContextPhase.SOURCE_RANGES) {
                     sourceRange(
@@ -641,8 +630,7 @@ object GitHubTaskContextBundle {
         }
     }.take(4).toList()
 
-    internal fun terms(text: String, limit: Int = 256): Set<String> = word.findAll(text.replace(camelBoundary, "$1 $2").lowercase(Locale.ROOT))
-        .map { it.value }.filter { it.length > 2 && it !in ignoredTerms }.distinct().take(limit).toSet()
+    internal fun terms(text: String, limit: Int = 256): Set<String> = GitHubContextTerms.terms(text, limit)
 
     /** Retain recent immutable symbol records within a UTF-8 bound, including JSON framing. */
     internal fun boundedSymbolCatalog(prior: JsonObject?, blob: String, record: JsonObject): JsonObject {

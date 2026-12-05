@@ -9,6 +9,29 @@ import org.junit.Test
 class GitHubHybridRankingTest {
     private val sha = "a".repeat(40)
 
+    @Test fun retainedCallersCanEnterTheBoundedSemanticPoolWithoutMatchingTheQuestion() {
+        val primary = GitHubContextFile("core/Store.kt", sha, symbols = "resumeTask")
+        val caller = GitHubContextFile("zz/tests/ProcessRecovery.kt", sha, references = "resumeTask\notherCall")
+        val distractors = (0..200).map { GitHubContextFile("module$it/File.kt", sha, symbols = "Unrelated$it") }
+        val selected = GitHubHybridRanking.semanticCandidates(distractors + primary + caller, mapOf(primary.path to 10.0))
+        assertEquals(48, selected.size)
+        assertEquals(primary, selected.first())
+        assertTrue(caller in selected)
+        assertTrue(GitHubHybridRanking.summary(caller).contains("Reference candidates: resumeTask"))
+    }
+
+    @Test fun nonfiniteScoresAndRepetitiveReferencesCannotCrowdOutDiverseCandidates() {
+        val primary = GitHubContextFile("core/Store.kt", sha, symbols = "resumeTask")
+        val callers = (0..99).map { GitHubContextFile("callers/Caller$it.kt", sha, references = "resumeTask\n".repeat(2100)) }
+        val unrelated = (0..39).map { GitHubContextFile("module$it/Other.kt", sha, symbols = "Other$it") }
+        val scores = mapOf(primary.path to 10.0, unrelated.first().path to Double.POSITIVE_INFINITY)
+        val selected = GitHubHybridRanking.semanticCandidates(listOf(primary) + callers + unrelated, scores)
+        assertEquals(48, selected.size)
+        assertEquals(48, selected.map { it.path }.distinct().size)
+        assertEquals(primary, selected.first())
+        assertTrue(selected.count { it.path.startsWith("module") } >= 30)
+    }
+
     @Test fun sourceRootWordsDoNotPromoteUnrelatedFilesIntoThePrimarySet() {
         val files = listOf(GitHubContextFile("app/src/main/RepairStore.kt", sha, symbols = "repairReceipt"), GitHubContextFile("app/src/main/Screen.kt", sha), GitHubContextFile("app/build.gradle.kts", sha))
         val scores = GitHubHybridRanking.score("repairReceipt in app/src/main/RepairStore.kt", files)

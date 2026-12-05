@@ -95,7 +95,7 @@ class ModelDelegationTool(
             eligibleTargets.map { dev.chungjungsoo.gptmobile.core.InferenceCandidate(it.uid, it.compatibleType == ClientType.LITERT_LM) },
             config.targetProfileUid,
             dev.chungjungsoo.gptmobile.data.delegation.DelegationPolicyResolver.allowsAutomaticFallback(config),
-            hardware().isThrottlingRequired,
+            !hardware().allowsOptionalWork,
             config.processingOwnership >= 50 && (task.toByteArray(Charsets.UTF_8).size / 3 > 2000 || Regex("(?i)architecture|migration|multi.file|comprehensive").containsMatchIn(task))
         )
         val target = eligibleTargets.firstOrNull { it.uid == route.profileId }

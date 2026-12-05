@@ -59,6 +59,19 @@ class BenchmarkRetryTest {
         assertTrue(next.redactedEndpointProfileUids.isEmpty())
     }
 
+    @Test fun profileRepairCannotIncludeOtherFailuresIgnoreCooldownOrGuessDuplicateIdentity() {
+        val original = saved()
+        val other = original.items.single().copy(ordinal = 1, runId = "other-run", profile = profile.copy(uid = "other"))
+        val batch = original.copy(items = original.items + other)
+        assertEquals(listOf("old-run"), batch.retryCandidates(100, "old-run").map { it.runId })
+        assertEquals(listOf("old-run", "other-run"), batch.retryCandidates(100).map { it.runId })
+        assertTrue(batch.retryCandidates(100, "missing-run").isEmpty())
+        assertTrue(batch.copy(items = batch.items + original.items).retryCandidates(100, "old-run").isEmpty())
+        val cooling = batch.copy(items = batch.items.map { if (it.runId == "old-run") it.copy(failure = failure.copy(nextEligibleAt = 200)) else it })
+        assertTrue(cooling.retryCandidates(100, "old-run").isEmpty())
+        assertEquals(listOf("old-run"), cooling.retryCandidates(200, "old-run").map { it.runId })
+    }
+
     @Test fun invalidSavedSchemaCannotBeReplayedAsAnExactRetest() {
         val previous = saved()
         assertTrue(previous.replayManifestIssue()!!.startsWith("FIXTURE_INVALID"))

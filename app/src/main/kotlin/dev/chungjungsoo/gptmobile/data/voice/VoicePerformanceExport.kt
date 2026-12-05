@@ -31,7 +31,7 @@ private fun voicePerformanceJson(snapshot: VoicePerformanceSnapshot, latest: Voi
     val synthesis = latest?.takeIf { it.generatedAudioMs > 0 }
     val conversationLatency = rows.filter { it.metric == "speech_end_to_answer_audio" }
     val document = buildJsonObject {
-        put("schemaVersion", 5)
+        put("schemaVersion", 6)
         put("scope", "current_app_process")
         put("seriesWindow", "since_last_performance_reset")
         put("latestSynthesisWindow", "most_recent_synthesis_may_precede_series_reset")
@@ -125,6 +125,29 @@ private fun voicePerformanceJson(snapshot: VoicePerformanceSnapshot, latest: Voi
                     )
                     put("underruns", sample.underruns)
                     put("captionOffsetMs", sample.captionOffsetMs)
+                    put(
+                        "captionHealth",
+                        sample.captionHealth?.let { health ->
+                            buildJsonObject {
+                                put("scope", "CURRENT_PLAYBACK_AND_OUTPUT_ROUTE")
+                                put("measurement", "CUE_DELIVERY_NOT_ACOUSTIC_BOUNDARY_ACCURACY")
+                                put("denominator", "RETAINED_DISTINCT_ANALYZED_WORD_CUES_NOT_ALL_SPOKEN_WORDS")
+                                put("routeEpoch", health.routeEpoch)
+                                put("alignmentRequested", health.alignmentRequested)
+                                put("alignmentStatus", health.alignmentStatus?.name?.let(::JsonPrimitive) ?: JsonNull)
+                                put("analyzedWords", health.analyzedWords)
+                                put("beforeOnsetWords", health.beforeOnsetWords)
+                                put("duringWordWords", health.duringWordWords)
+                                put("expiredWords", health.expiredWords)
+                                put("presentedAlignedWords", health.presentedAlignedWords)
+                                put("presentedNativeSpans", health.presentedNativeSpans)
+                                put("presentedEstimatedSpans", health.presentedEstimatedSpans)
+                                put("presentedPhraseSpans", health.presentedPhraseSpans)
+                                put("observationsLimited", health.observationsLimited)
+                                put("acousticAccuracy", JsonNull)
+                            }
+                        } ?: JsonNull
+                    )
                     put("bufferReserveMs", sample.bufferMs)
                     put("productionRatio", sample.productionRatio?.takeIf { it.isFinite() && it >= 0 }?.let(::JsonPrimitive) ?: JsonNull)
                     put("firstAudioMs", sample.firstAudioMs?.let(::JsonPrimitive) ?: JsonNull)

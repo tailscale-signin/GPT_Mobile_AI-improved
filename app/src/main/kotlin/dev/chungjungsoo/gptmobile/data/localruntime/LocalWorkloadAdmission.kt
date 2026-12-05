@@ -4,7 +4,7 @@ import android.app.ActivityManager
 import android.content.Context
 import android.os.SystemClock
 
-internal enum class LocalAdmissionReason { THERMAL, MEMORY, PRESSURE, RECOVERING }
+internal enum class LocalAdmissionReason { THERMAL, MEMORY, PRESSURE, TELEMETRY_UNAVAILABLE, RECOVERING }
 internal data class LocalAdmissionRejection(val reason: LocalAdmissionReason, val message: String, val recoveryCause: LocalAdmissionReason? = null, val remainingMillis: Long? = null)
 
 /** Main-process admission owns optional work. Native contexts are never silently resized. */
@@ -34,11 +34,18 @@ class LocalWorkloadAdmission(private val clock: () -> Long = SystemClock::elapse
             return LocalAdmissionRejection(LocalAdmissionReason.MEMORY, "Not enough available memory for this model and context. Release another model or choose a smaller profile.")
         }
         if (!optional) return null
+        if (!hardware.telemetryAvailable) {
+            recoveredAt = null
+            recoveringFromPressure = true
+            recoveryCause = LocalAdmissionReason.TELEMETRY_UNAVAILABLE
+            recoveryDetail = hardware.unavailableReadings.joinToString(", ")
+            return LocalAdmissionRejection(LocalAdmissionReason.TELEMETRY_UNAVAILABLE, "Optional local work is waiting for device readings: $recoveryDetail. Refresh hardware readings and retry.")
+        }
         if (hardware.isModeratePressure || hardware.isThrottlingRequired) {
             recoveredAt = null
             recoveringFromPressure = true
             recoveryCause = LocalAdmissionReason.PRESSURE
-            recoveryDetail = listOfNotNull("thermal=${hardware.thermalState}".takeIf { hardware.isModeratePressure }, "Battery Saver".takeIf { hardware.isPowerSaveMode }, "battery=${hardware.batteryPct}%; unplugged".takeIf { !hardware.isCharging && hardware.batteryPct <= 25 }, "headroom=${hardware.thermalHeadroom}").joinToString("; ")
+            recoveryDetail = listOfNotNull("thermal=${hardware.thermalState}".takeIf { hardware.isModeratePressure }, "Battery Saver".takeIf { hardware.isPowerSaveMode == true }, "battery=${hardware.batteryPct}%; unplugged".takeIf { hardware.isCharging == false && hardware.batteryPct?.let { it <= 25 } == true }, "headroom=${hardware.thermalHeadroom}").joinToString("; ")
             return LocalAdmissionRejection(LocalAdmissionReason.PRESSURE, "Optional local work is paused under device pressure: $recoveryDetail")
         }
         if (!recoveringFromPressure) return null

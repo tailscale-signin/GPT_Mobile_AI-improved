@@ -21,7 +21,8 @@ internal data class VoiceSynthesisFeedback(
     val predictedNextSynthesisMs: Long? = null,
     val bufferState: String = "idle",
     val executionEvidence: VoiceSpeechExecutionEvidence? = null,
-    val cancellationMs: Long? = null
+    val cancellationMs: Long? = null,
+    val captionHealth: VoiceLiveCaptionHealthSnapshot? = null
 )
 
 /** Per-reply controller. Synthesis and playback may report measurements from separate workers. */

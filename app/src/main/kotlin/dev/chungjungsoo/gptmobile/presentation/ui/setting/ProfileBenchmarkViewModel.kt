@@ -26,7 +26,6 @@ import dev.chungjungsoo.gptmobile.data.benchmark.BenchmarkExecutionPolicy
 import dev.chungjungsoo.gptmobile.data.benchmark.BenchmarkMode
 import dev.chungjungsoo.gptmobile.data.benchmark.BenchmarkProgress
 import dev.chungjungsoo.gptmobile.data.benchmark.BenchmarkQueueItem
-import dev.chungjungsoo.gptmobile.data.benchmark.BenchmarkQueueState
 import dev.chungjungsoo.gptmobile.data.benchmark.BenchmarkStore
 import dev.chungjungsoo.gptmobile.data.benchmark.benchmarkConfigKey
 import dev.chungjungsoo.gptmobile.data.benchmark.benchmarkEngineeringComparisons
@@ -36,6 +35,8 @@ import dev.chungjungsoo.gptmobile.data.benchmark.benchmarkRetryBatch
 import dev.chungjungsoo.gptmobile.data.benchmark.benchmarkSnapshot
 import dev.chungjungsoo.gptmobile.data.benchmark.benchmarkSuite
 import dev.chungjungsoo.gptmobile.data.benchmark.replayManifestIssue
+import dev.chungjungsoo.gptmobile.data.benchmark.requestCategoryFor
+import dev.chungjungsoo.gptmobile.data.benchmark.retryCandidates
 import dev.chungjungsoo.gptmobile.data.benchmark.supportsCurrentSuiteRetry
 import dev.chungjungsoo.gptmobile.data.database.ChatDatabaseV2
 import dev.chungjungsoo.gptmobile.data.database.dao.AgentPersistenceDao
@@ -339,6 +340,9 @@ class ProfileBenchmarkViewModel @Inject internal constructor(
     val error = mutableError.asStateFlow()
     private val mutableReady = MutableStateFlow(false)
     val ready = mutableReady.asStateFlow()
+    private val mutableSetupInspection = MutableStateFlow<BenchmarkSetupInspection?>(null)
+    internal val setupInspection = mutableSetupInspection.asStateFlow()
+    private var setupInspectionJob: kotlinx.coroutines.Job? = null
     private val mutableDays = MutableStateFlow(30)
     val days = mutableDays.asStateFlow()
 
@@ -396,6 +400,8 @@ class ProfileBenchmarkViewModel @Inject internal constructor(
 
     fun select(profile: PlatformV2) {
         if (!execution.isRunning) {
+            setupInspectionJob?.cancel()
+            mutableSetupInspection.value = null
             preparedAuditModelBinding = null
             selectedUid.value = profile.uid
         }
@@ -751,6 +757,65 @@ class ProfileBenchmarkViewModel @Inject internal constructor(
         }
     }
 
+    /** Metadata-only inspection. The runner still performs fresh authenticated admission and probes. */
+    internal fun checkBenchmarkSetup(policy: BenchmarkExecutionPolicy) {
+        if (execution.isRunning || !mutableReady.value) return
+        val profile = selected.value ?: return
+        val environment = localEnvironment.value
+        val key = benchmarkConfigKey(profile, environment, policy)
+        setupInspectionJob?.cancel()
+        val observation = BenchmarkSetupInspection(profile.uid, key, policy)
+        mutableSetupInspection.value = observation
+        setupInspectionJob = viewModelScope.launch {
+            val completed = try {
+                val receipt = withContext(Dispatchers.IO) {
+                    kotlinx.coroutines.withTimeout(30_000) {
+                        val current = settings.fetchPlatformV2s().singleOrNull { it.uid == profile.uid }
+                            ?: error("This profile is no longer available.")
+                        check(benchmarkConfigKey(current, environment, policy) == key) { "The profile changed. Check its current setup again." }
+                        val plan = benchmarkSuite(BenchmarkMode.STANDARD)
+                        val schema = plan.firstNotNullOfOrNull { it.responseSchemaJson }
+                        withContext(dev.chungjungsoo.gptmobile.data.benchmark.BenchmarkRequestContext(policy, schema, readinessProbe = true, plannedRequestCategories = plan.map { it.requestCategoryFor(policy) }.toSet())) {
+                            chats.benchmarkReadiness(current, plan.any { it.category == "tools" }, schema)
+                        }
+                    }
+                }
+                observation.copy(checking = false, observedAt = System.currentTimeMillis(), receipt = receipt)
+            } catch (failure: kotlinx.coroutines.TimeoutCancellationException) {
+                observation.copy(checking = false, observedAt = System.currentTimeMillis(), failure = "Setup checking timed out. No benchmark answers were requested; check the connection and try again.")
+            } catch (failure: Exception) {
+                if (failure is CancellationException) throw failure
+                observation.copy(checking = false, observedAt = System.currentTimeMillis(), failure = safeMessage(failure))
+            }
+            if (mutableSetupInspection.value === observation) {
+                mutableSetupInspection.value = completed.takeIf { selected.value?.uid == profile.uid && localEnvironment.value == environment }
+            }
+        }
+    }
+
+    /** An explicit repeat uses the frozen manifest with new request identities and fresh admission. */
+    internal fun repeatStandardBenchmark(runId: String) {
+        if (execution.isRunning || !mutableReady.value || setupInspectionJob?.isActive == true) return
+        val run = history.value.singleOrNull { it.id == runId } ?: return
+        val profile = selected.value?.takeIf { it.uid == run.profileUid } ?: return
+        val policy = run.executionPolicy ?: return
+        val key = benchmarkConfigKey(profile, localEnvironment.value, policy)
+        val previous = batches.value.singleOrNull { it.id == run.batchId }
+        benchmarkRepeatPlanIssue(run, previous, key)?.let {
+            mutableError.value = it
+            return
+        }
+        benchmarkProfileConfigurationIssue(profile)?.let {
+            mutableError.value = it
+            return
+        }
+        val batch = checkNotNull(previous)
+        val item = batch.items.single { it.runId == run.id }.copy(profile = profile.benchmarkSnapshot(), configKey = key)
+        val repeated = benchmarkRetryBatch(batch, listOf(item), System.currentTimeMillis(), localEnvironment.value, policy)
+        mutableError.value = null
+        if (execution.startBatch(repeated) == null) mutableError.value = "Another benchmark owns execution. The repeat has not been queued."
+    }
+
     fun start(mode: BenchmarkMode, diagnostics: Boolean = false, executionPolicy: BenchmarkExecutionPolicy = BenchmarkExecutionPolicy.DETERMINISTIC_CAPABILITY_V1) {
         if (mode == BenchmarkMode.DELEGATION) {
             startDelegationBatch(BenchmarkMode.QUICK)
@@ -763,7 +828,7 @@ class ProfileBenchmarkViewModel @Inject internal constructor(
     fun startStandardBatch(mode: BenchmarkMode, executionPolicy: BenchmarkExecutionPolicy = BenchmarkExecutionPolicy.DETERMINISTIC_CAPABILITY_V1) = startSelected(selectedBenchmarks.value, mode, executionPolicy = executionPolicy)
 
     private fun startSelected(targets: List<PlatformV2>, mode: BenchmarkMode, diagnostics: Boolean = false, executionPolicy: BenchmarkExecutionPolicy = BenchmarkExecutionPolicy.DETERMINISTIC_CAPABILITY_V1) {
-        if (execution.isRunning || !mutableReady.value) return
+        if (execution.isRunning || !mutableReady.value || setupInspectionJob?.isActive == true) return
         val auditBinding = preparedAuditModelBinding
         if (auditBinding != null && (targets.size != 1 || targets.single().uid != auditBinding.profileUid || appAuditBenchmarkProfileHash(targets.single()) != auditBinding.profileSnapshotHash)) {
             mutableError.value = "The prepared audit's selected model changed or is unavailable. Prepare that audit check again; no replacement profile was queued."
@@ -827,8 +892,18 @@ class ProfileBenchmarkViewModel @Inject internal constructor(
 
     fun runFailedWithCurrentSuite(batchId: String) = retryFailed(batchId, currentSuite = true)
 
-    fun retryFailed(batchId: String, requestedPolicy: BenchmarkExecutionPolicy? = null, currentSuite: Boolean = false) {
-        if (execution.isRunning || !mutableReady.value) return
+    internal fun repairStandardBenchmark(runId: String) {
+        val run = history.value.singleOrNull { it.id == runId && it.mode == BenchmarkMode.STANDARD } ?: return
+        if (selected.value?.uid != run.profileUid) return
+        val batch = batches.value.singleOrNull { it.id == run.batchId && it.mode == run.mode } ?: return
+        if (!batch.supportsCurrentSuiteRetry() || batch.items.singleOrNull { it.runId == runId }?.profile?.uid != run.profileUid) return
+        retryFailedSelection(batch.id, currentSuite = true, onlyRunId = runId)
+    }
+
+    fun retryFailed(batchId: String, requestedPolicy: BenchmarkExecutionPolicy? = null, currentSuite: Boolean = false) = retryFailedSelection(batchId, requestedPolicy, currentSuite)
+
+    private fun retryFailedSelection(batchId: String, requestedPolicy: BenchmarkExecutionPolicy? = null, currentSuite: Boolean = false, onlyRunId: String? = null) {
+        if (execution.isRunning || !mutableReady.value || setupInspectionJob?.isActive == true) return
         val previous = batches.value.firstOrNull { it.id == batchId } ?: return
         if (currentSuite && !previous.supportsCurrentSuiteRetry()) {
             mutableError.value = "Start this audit from its own controls to accept a new plan. The saved experiment remains available."
@@ -852,10 +927,7 @@ class ProfileBenchmarkViewModel @Inject internal constructor(
         val now = System.currentTimeMillis()
         val policy = requestedPolicy ?: previous.executionPolicy ?: BenchmarkExecutionPolicy.DETERMINISTIC_CAPABILITY_V1
         val currentProfiles = profiles.value.associateBy { it.uid }
-        val failed = previous.items.filter { item ->
-            item.state in setOf(BenchmarkQueueState.FAILED, BenchmarkQueueState.BLOCKED, BenchmarkQueueState.INTERRUPTED) &&
-                (item.failure?.nextEligibleAt?.let { it <= now } ?: true)
-        }.mapNotNull { item ->
+        val failed = previous.retryCandidates(now, onlyRunId).mapNotNull { item ->
             val current = currentProfiles[item.profile.uid]?.takeIf { benchmarkProfileConfigurationIssue(it) == null } ?: return@mapNotNull null
             if (item.auditModelBinding != null && appAuditBenchmarkProfileHash(current) != item.auditModelBinding.profileSnapshotHash) return@mapNotNull null
             item.copy(profile = current.benchmarkSnapshot(), configKey = benchmarkConfigKey(current, localEnvironment.value, policy))

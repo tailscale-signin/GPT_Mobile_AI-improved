@@ -13,7 +13,7 @@ class UniversalChatActivityFeedTest {
             listOf("Reading source files."),
             universalChatPublicCheckpoints(listOf(step("Reading source files."), step("READING   SOURCE FILES...")))
         )
-        org.junit.Assert.assertTrue(universalActivityOpening("Compare two alternatives").startsWith("Organizing the comparison"))
+        org.junit.Assert.assertTrue(universalActivityOpening("Compare two alternatives").startsWith("I'll organize the comparison"))
     }
 
     @Test fun counterTicksCoalesceWithoutRewritingDistinctMilestones() {
@@ -89,6 +89,30 @@ class UniversalChatActivityFeedTest {
             statusSummary = true
         )
         assertEquals(listOf(summary.content), universalChatPublicCheckpoints(listOf(summary)))
+        assertEquals(summary, universalChatLatestSummary(listOf(summary)))
+    }
+
+    @Test fun latestFindingSurvivesCountersAndPrivateFollowups() {
+        val finding = AssistantTimelineItem(
+            AssistantTimelineItemType.NOTICE,
+            "### Findings\nThe documents agree on the measured result. Device confirmation is still pending.",
+            progressCheckpoint = true,
+            statusSummary = true
+        )
+        val counter = finding.copy(content = "Checks: 3 / 9")
+        val heartbeat = finding.copy(content = "Reading recent changes")
+        val private = finding.copy(content = "Internal delegated interpretation", delegationInvocationId = "private")
+        val hidden = finding.copy(type = AssistantTimelineItemType.THINKING, content = "Private reasoning")
+        assertEquals(finding, universalChatLatestSummary(listOf(finding, counter, heartbeat, private, hidden)))
+        assertNull(universalChatLatestSummary(listOf(private, hidden)))
+    }
+
+    @Test fun naturalOpeningDoesNotSpliceOrClaimToHaveExecutedThePrompt() {
+        val request = "Compare the SECRET_TOKEN settings and write a completely different report. ".repeat(5)
+        val opening = universalActivityOpening(request)
+        org.junit.Assert.assertFalse(opening.contains("SECRET_TOKEN"))
+        org.junit.Assert.assertFalse(opening.contains("checked"))
+        org.junit.Assert.assertTrue(opening.endsWith("."))
     }
 
     @Test fun sharedHeadlinesDoNotDiscardDifferentFindingsOrTruncateTheRemainingWork() {

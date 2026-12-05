@@ -58,7 +58,8 @@ internal data class GitHubWorkflowSnapshot(
     val providerRetryAtMillis: Long? = null,
     val providerOriginalRetryAtMillis: Long? = null,
     val providerRetrySchedulable: Boolean = false,
-    val authorityReviewAvailable: Boolean = false
+    val authorityReviewAvailable: Boolean = false,
+    val approvalRequired: Boolean = false
 )
 
 /** Presentation uses persisted verifier output. API success never becomes acceptance evidence. */
@@ -230,7 +231,8 @@ internal object GitHubWorkflowPresentation {
             providerRetryAtMillis = providerDeadline?.effectiveRetryAt ?: effective?.retryAtMillis,
             providerOriginalRetryAtMillis = providerDeadline?.retryAt ?: effective?.retryAtMillis,
             providerRetrySchedulable = providerDeadline != null && !pendingApproval && !unresolvedRemoteOutcome && retained != false && !evidenceReadFailed,
-            authorityReviewAvailable = recoverable && effective?.kind == GitHubEffectiveRecovery.Kind.REFRESH_AUTHORITY && !evidenceReadFailed
+            authorityReviewAvailable = recoverable && effective?.kind == GitHubEffectiveRecovery.Kind.REFRESH_AUTHORITY && !evidenceReadFailed,
+            approvalRequired = pendingApproval
         )
     }
 

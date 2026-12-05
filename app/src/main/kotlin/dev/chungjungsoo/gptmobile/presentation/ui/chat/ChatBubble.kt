@@ -516,14 +516,16 @@ fun OpponentChatBubble(
                                 else -> null
                             },
                             beforeAnswer = {
-                                if (githubTask == null && (isLoading || activityExpanded)) {
+                                if (githubTask == null && (activityExpanded || taskProgressPresentation(agentRun?.status, isLoading, isError).showCollapsed)) {
                                     UniversalChatActivityFeed(
                                         task = conversationTask,
                                         timeline = timeline,
                                         toolEvents = toolEvents,
                                         active = isLoading,
                                         animate = debugSettings.responseAnimation,
-                                        expanded = activityExpanded
+                                        expanded = activityExpanded,
+                                        runStatus = agentRun?.status,
+                                        hasError = isError
                                     )
                                 }
                                 if (githubTask != null && (activityExpanded || holdGitHubAnswer)) {

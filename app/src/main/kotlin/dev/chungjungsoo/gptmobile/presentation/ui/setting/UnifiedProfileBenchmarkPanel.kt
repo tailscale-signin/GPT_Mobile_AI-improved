@@ -34,17 +34,20 @@ internal fun UnifiedProfileBenchmarkPanel(
     onExport: () -> Unit,
     exportEnabled: Boolean,
     currentConfigKey: String? = null,
-    configurationIssue: String? = null
+    configurationIssue: String? = null,
+    plan: BenchmarkPlanPreview? = null,
+    setup: BenchmarkSetupInspection? = null,
+    onCheckSetup: (() -> Unit)? = null,
+    setupEnabled: Boolean = enabled,
+    repeatHistory: List<BenchmarkRun> = emptyList(),
+    onRepeat: (() -> Unit)? = null,
+    repeatIssue: String? = null,
+    onRepair: (() -> Unit)? = null
 ) {
     val result = remember(run) { run?.let(::unifiedProfileBenchmarkScore) }
     val earlier = remember(previous, run) {
         previous?.takeIf {
-            run != null &&
-                it.configKey == run.configKey &&
-                it.executionPolicy == run.executionPolicy &&
-                it.fixtureExecutionPolicy == run.fixtureExecutionPolicy &&
-                it.suiteVersion == run.suiteVersion &&
-                it.fixtureRotationSeed == run.fixtureRotationSeed
+            run != null && benchmarkRepeatComparisonIssue(run, it) == null
         }?.let(::unifiedProfileBenchmarkScore)?.takeIf { it.comparable }
     }
     fun score(value: Double) = String.format(Locale.ROOT, "%.1f", value)
@@ -53,7 +56,8 @@ internal fun UnifiedProfileBenchmarkPanel(
             Text(if (onRun != null) "Standard benchmark" else run?.profileName.orEmpty(), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
             onRun?.let { start ->
                 Text("${benchmarkSuite(BenchmarkMode.STANDARD).size} cases covering reasoning, tools, research, GitHub engineering and recovery. Uses the selected profile and saves progress automatically.")
-                Button(onClick = start, enabled = enabled, modifier = Modifier.fillMaxWidth()) { Text("Run Benchmark") }
+                if (plan != null && onCheckSetup != null) BenchmarkStartPlan(plan, setup, setupEnabled, onCheckSetup)
+                Button(onClick = start, enabled = enabled && setup?.checking != true, modifier = Modifier.fillMaxWidth()) { Text("Run Benchmark") }
                 configurationIssue?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error) }
                 Text("Standard measures the listed capabilities and one short delivery trial. Full uses a separate suite with repeated short, medium and long timing trials for performance comparisons.", style = MaterialTheme.typography.bodySmall)
                 Text("Provider usage is billed normally. GitHub tests use disposable in-memory fixtures.", style = MaterialTheme.typography.bodySmall)
@@ -69,6 +73,7 @@ internal fun UnifiedProfileBenchmarkPanel(
                 if (currentConfigKey != null && it.configKey != currentConfigKey) {
                     Text("Saved result from an earlier profile configuration. Run again to evaluate the current settings.", color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.bodySmall)
                 }
+                if (currentConfigKey == null || it.configKey == currentConfigKey) BenchmarkOverviewRecovery(it, enabled, onRepair)
             }
             Text("Overall intelligence", style = MaterialTheme.typography.titleMedium)
             Text(result?.overall?.let { "${score(it)} / 100" } ?: "Not fully evaluated", style = MaterialTheme.typography.headlineMedium, color = MaterialTheme.colorScheme.primary)
@@ -110,6 +115,7 @@ internal fun UnifiedProfileBenchmarkPanel(
                 Text("These are independently evaluated offline fixture levels, not live GitHub capability or cumulative readiness certification.", style = MaterialTheme.typography.labelSmall)
             }
             run?.let { BenchmarkConditionsSummary(it) }
+            run?.takeIf { it.finished }?.let { BenchmarkRepeatSummary(it, repeatHistory, onRepeat, repeatIssue, enabled) }
             Text(UnifiedProfileBenchmarkSuite.LIMITATION, style = MaterialTheme.typography.bodySmall)
             Text("Speed contributes 5%. It requires a correct completed answer and uses fixed 1-second first-text and 20-second total-time anchors. Cost, tokens, retries and original receipts remain in the export.", style = MaterialTheme.typography.bodySmall)
             TextButton(onClick = onExport, enabled = exportEnabled && run != null) { Text("Export results and evidence") }

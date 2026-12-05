@@ -63,6 +63,8 @@ class LocalRuntimeSettingsViewModel @Inject constructor(
     val npuStatus = _npuStatus.asStateFlow()
     private val _busy = MutableStateFlow(false)
     val busy = _busy.asStateFlow()
+    private val _optimizationPreview = MutableStateFlow<PhoneOptimizationPreview?>(null)
+    internal val optimizationPreview = _optimizationPreview.asStateFlow()
 
     init {
         refresh()
@@ -158,21 +160,28 @@ class LocalRuntimeSettingsViewModel @Inject constructor(
         }
         _status.value = "Saved. Performance changes apply to the next model load."
     }
-    fun compareProfile(uid: String, sustained: Boolean) = perform {
-        val profile = repository.fetchPlatformV2s().first { it.uid == uid && it.compatibleType == ClientType.LITERT_LM }
+    fun clearOptimizationPreview() {
+        _optimizationPreview.value = null
+    }
+
+    fun prepareOptimization(uid: String, sustained: Boolean, compareProcessors: Boolean = false) = perform {
+        _optimizationPreview.value = null
+        _hardware.value = runtime.getHardwareState()
+        _status.value = "Checking the installed model and comparison settings…"
+        val profile = repository.fetchPlatformV2s().first { it.uid == uid && it.enabled && it.compatibleType == ClientType.LITERT_LM }
         val selected = models.resolveLocalModelSelection(profile.model, profile.accelerator)
         val metadata = runtime.inspectModel(selected.path)
         val accelerator = LocalAccelerators.normalize(profile.accelerator)
         val base = dev.chungjungsoo.gptmobile.data.localruntime.LocalEngineSpec(
             modelPath = selected.path,
             accelerator = accelerator,
-            maxTokens = minOf(metadata?.contextTokens ?: 2048, 4096),
+            maxTokens = metadata?.takeIf { !it.dynamicContext }?.contextTokens ?: minOf(metadata?.contextTokens ?: 2048, 4096),
             speculativeDecoding = false,
             nativeMetricsEnabled = true,
             tuningLocked = true
         )
-        val backends = metadata?.backends.orEmpty().ifEmpty { setOf(accelerator) }
-        val candidates = backends.sorted().filter { it in setOf("cpu", "gpu", "opencl", "npu") }.flatMap { backend ->
+        val backends = dev.chungjungsoo.gptmobile.data.localruntime.phoneOptimizationBackends(accelerator, metadata?.backends.orEmpty(), compareProcessors)
+        val candidates = backends.flatMap { backend ->
             val candidate = base.copy(accelerator = backend)
             if (metadata?.backends?.contains("auto") == true) {
                 val configurations = if (backend == "cpu") {
@@ -186,9 +195,33 @@ class LocalRuntimeSettingsViewModel @Inject constructor(
             val ordinary = dev.chungjungsoo.gptmobile.data.benchmark.LocalBenchmarkCandidate("${profile.name} / ${backend.uppercase()} / MTP off", candidate)
             if (metadata?.speculative == true && backend == "gpu") listOf(ordinary, dev.chungjungsoo.gptmobile.data.benchmark.LocalBenchmarkCandidate("${profile.name} / GPU / MTP requested", candidate.copy(speculativeDecoding = true))) else listOf(ordinary)
         }
-        check(comparison.start(candidates, sustained)) { "Another benchmark is already running" }
-        _status.value = "Comparison started. It continues while you use other screens; Stop remains available in the benchmark notification."
+        val bounded = dev.chungjungsoo.gptmobile.data.localruntime.boundedPhoneOptimizationCandidates(candidates.groupBy { it.spec.accelerator }.values.toList())
+        check(bounded.isNotEmpty()) { "No compatible comparison candidates are available for this package." }
+        val keys = bounded.map { candidate ->
+            val sampler = if (candidate.spec.accelerator == "npu") "runtime_default" else "1|1.0|0.0"
+            dev.chungjungsoo.gptmobile.data.localruntime.RuntimeEvidenceIdentity.key(context, candidate.spec, sampler)
+        }
+        _optimizationPreview.value = PhoneOptimizationPreview(PhoneOptimizationProfileBinding.from(profile), bounded, keys, sustained, candidates.size - bounded.size)
+        _status.value = "Setup checked. Review the processors, context and duration before starting."
     }
+
+    fun startOptimization() = perform {
+        val preview = checkNotNull(_optimizationPreview.value) { "Check the comparison setup first." }
+        val current = repository.fetchPlatformV2s().firstOrNull { it.uid == preview.profile.uid && it.compatibleType == ClientType.LITERT_LM }
+        check(current != null && PhoneOptimizationProfileBinding.from(current) == preview.profile) { "The selected profile changed. Check setup again before starting." }
+        val resolved = models.resolveLocalModelSelection(current.model, current.accelerator)
+        check(preview.candidates.all { java.io.File(it.spec.modelPath).canonicalPath == java.io.File(resolved.path).canonicalPath }) { "The installed model selection changed. Check setup again." }
+        val hardware = runtime.getHardwareState().also { _hardware.value = it }
+        check(hardware.telemetryAvailable) { "Device readings are unavailable: ${hardware.unavailableReadings.joinToString(", ")}. Refresh hardware before comparing." }
+        check(hardware.allowsOptionalWork) { "Wait for stable temperature and battery headroom, then refresh hardware." }
+        for ((index, candidate) in preview.candidates.withIndex()) {
+            val sampler = if (candidate.spec.accelerator == "npu") "runtime_default" else "1|1.0|0.0"
+            check(dev.chungjungsoo.gptmobile.data.localruntime.RuntimeEvidenceIdentity.key(context, candidate.spec, sampler) == preview.keys[index]) { "Model, firmware or runtime changed after setup. Check setup again." }
+        }
+        check(comparison.start(preview.candidates, preview.sustained)) { "Another benchmark is already running" }
+        _status.value = "Comparison started. Completed measurements are saved; Stop remains available in the benchmark notification."
+    }
+
     fun stopComparison() = comparison.stop()
 
     fun verifyProfile(uid: String) = perform {

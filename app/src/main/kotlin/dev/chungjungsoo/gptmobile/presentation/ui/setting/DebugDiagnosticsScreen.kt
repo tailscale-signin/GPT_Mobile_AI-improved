@@ -286,7 +286,14 @@ internal fun HardwareDiagnostic(snapshot: DiagnosticsTelemetryProvider.Diagnosti
     MetricLine("App PSS / Java heap", "${snapshot.processMemoryMb} / ${snapshot.javaHeapMb} MB")
     MetricLine("Native heap allocated", "${snapshot.nativeHeapMb} MB")
     MetricLine("Thermal state", snapshot.thermalStatus)
-    MetricLine("Battery", "${snapshot.batteryPct.takeIf { it >= 0 }?.let { "$it%" } ?: "Unknown"}${if (snapshot.isCharging) " · charging" else ""}")
+    MetricLine(
+        "Battery",
+        "${snapshot.batteryPct.takeIf { it >= 0 }?.let { "$it%" } ?: "Unknown"}${when (snapshot.isCharging) {
+            true -> " · charging"
+            false -> " · unplugged"
+            null -> " · charging unknown"
+        }}"
+    )
     if (showNetwork) MetricLine("Network transport", snapshot.network)
     if (snapshot.qnnReady && QnnEnvironment.isQualcommPlatform()) MetricLine("QNN prerequisites", "Available · execution unverified")
 }

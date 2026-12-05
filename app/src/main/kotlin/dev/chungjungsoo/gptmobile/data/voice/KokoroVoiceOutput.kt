@@ -505,7 +505,9 @@ internal class KokoroVoiceOutput(
         if (closed || !models.isInstalled()) return completed("Install the voice model before calibration.")
         if (active != null || calibrating) return completed("Pause playback and finish the current calibration first.")
         if (!speechFactory.selectedBackend.supportsCpuThreadCalibration) return completed("Select on-device CPU or Auto speech to calibrate CPU threads.")
-        if ((powerManager?.currentThermalStatus ?: 0) >= PowerManager.THERMAL_STATUS_MODERATE) return completed("Let the phone cool before calibrating speech.")
+        val hardware = DeviceHardwareGovernor.inspectHardwareState(application)
+        if (!hardware.telemetryAvailable) return completed("Device readings are unavailable: ${hardware.unavailableReadings.joinToString(", ")}. Refresh readings before calibrating speech.")
+        if (!hardware.allowsOptionalWork) return completed("Wait for stable temperature and battery headroom before calibrating speech.")
         modelAcquisitionEpoch.incrementAndGet()
         cancelPrewarm()
         calibrating = true
@@ -528,7 +530,7 @@ internal class KokoroVoiceOutput(
                         VoiceCpuCalibrationProtocol.measure(
                             seed,
                             speed,
-                            active = { !closed && calibrationTicket == ticket && active == null && speechFactory.identity == selectionIdentity },
+                            active = { !closed && calibrationTicket == ticket && active == null && speechFactory.identity == selectionIdentity && DeviceHardwareGovernor.inspectHardwareState(application).allowsOptionalWork },
                             thermalStatus = { powerManager?.currentThermalStatus },
                             prepare = { threads ->
                                 candidate = loadModel(ModelKey(voice.lexicon, threads, factory)).engine.also { it.resetCancellation() }
@@ -542,7 +544,7 @@ internal class KokoroVoiceOutput(
                             processors = processors
                         )
                     }
-                    if (!closed && calibrationTicket == ticket && active == null && speechFactory.identity == selectionIdentity && powerManager?.currentThermalStatus in 0..1) {
+                    if (!closed && calibrationTicket == ticket && active == null && speechFactory.identity == selectionIdentity && DeviceHardwareGovernor.inspectHardwareState(application).allowsOptionalWork) {
                         val selected = VoiceCpuCalibration.select(samples)
                         calibration.edit().putInt(key, selected).apply()
                         measuredSynthesis.update { it.copy(threads = selected) }
@@ -611,6 +613,7 @@ internal class KokoroVoiceOutput(
             preferAcousticCorrections = key.factory.selectedBackend in setOf(VoiceSpeechBackend.POCKET_CPU, VoiceSpeechBackend.POCKET_MULTILINGUAL_CPU),
             observeCorrections = captionDiagnosticEpoch != null
         )
+        val captionHealth = VoiceLiveCaptionHealth()
         val captionWindowObservations = AtomicLong()
         val captionWindowsAccepted = AtomicLong()
         val captionWordsScheduled = AtomicLong()
@@ -819,7 +822,7 @@ internal class KokoroVoiceOutput(
                         warmModel != null
                     ) {
                         val hardware = DeviceHardwareGovernor.inspectHardwareState(application)
-                        if (!hardware.isModeratePressure && !hardware.isThrottlingRequired) {
+                        if (hardware.allowsOptionalWork) {
                             (warmModel.engine as? PocketCaptionVoicePhraseEngine)?.prewarmCaptionAlignment {
                                 !closed &&
                                     active == null &&
@@ -848,7 +851,7 @@ internal class KokoroVoiceOutput(
         val nativeCpu = (selected == VoiceSpeechBackend.CPU || selected == VoiceSpeechBackend.AUTO) && model.engine.executionProvider == "cpu"
         if ((!nativeCpu && !selected.isLiteRtKokoro) || powerManager?.currentThermalStatus !in 0..1) return false
         val hardware = DeviceHardwareGovernor.inspectHardwareState(application)
-        if (hardware.isModeratePressure || hardware.isThrottlingRequired) return false
+        if (!hardware.allowsOptionalWork) return false
         fun authorized() = !closed && active == null && !calibrating && warmupGeneration == generation && loaded === model
         val attempt = silentWarmup.begin(model.warmupIdentity, voice.speakerId, speed, configurationId, ::authorized, model.engine::resetCancellation, model.engine::cancel) ?: return false
         val deadline = Runnable { silentWarmup.cancel(attempt) }
@@ -1534,6 +1537,7 @@ internal class KokoroVoiceOutput(
         project: (List<VoiceStreamCue>) -> List<VoiceReplyStreamCaption>
     ) {
         if (active !== playback || closed) return
+        playback.captionHealth.alignmentStatus(playback.clock.routeEpoch, update.alignmentEvidence?.status?.let { value -> PocketCaptionStatus.entries.firstOrNull { it.name == value } })
         runCatching { update.alignmentEvidence?.let { playback.measurements?.captionAlignmentObserved(it) } }
         if (active !== playback || closed) return
         // Only the small frame-history read shares the producer's stream monitor.
@@ -1561,6 +1565,9 @@ internal class KokoroVoiceOutput(
             captionWindowDiagnostic(playback, update, "QUEUE_REJECTED")
             return
         }
+        val observedPresentation = playback.presentedFrames
+        val observedRoute = playback.clock.routeEpoch
+        for (cue in replacement) playback.captionHealth.aligned(cue.healthIdentity(), cue.frame, cue.endFrame, observedPresentation, observedRoute)
         captionWindowDiagnostic(playback, update, "QUEUE_ACCEPTED", observation)
         runCatching {
             for ((segment, _, cue) in captions) {
@@ -1755,7 +1762,8 @@ internal class KokoroVoiceOutput(
                 predictedNextSynthesisMs = playback.adaptive.predictedSynthesisMs(startup = !playback.firstFrame),
                 route = playback.route,
                 clockBasis = playback.clockBasis,
-                underruns = playback.underruns ?: playback.bufferRestarts
+                underruns = playback.underruns ?: playback.bufferRestarts,
+                captionHealth = playback.captionHealth.snapshot(playback.captionAlignmentEnabled && playback.key.factory.hasAcousticWordTiming)
             )
         }
     }
@@ -2020,6 +2028,7 @@ internal class KokoroVoiceOutput(
             playback.route = "unknown"
             playback.captionRouteKey = null
             playback.clock.routeChanged()
+            playback.captionHealth.route(playback.clock.routeEpoch)
             playback.hasTimestamp = false
             playback.nextTimestampAt = 0
             runCatching { playback.measurements?.outputRouteIdentity(null) }
@@ -2034,6 +2043,7 @@ internal class KokoroVoiceOutput(
             playback.captionRouteKey = routeKey
             if (changed) {
                 playback.clock.routeChanged()
+                playback.captionHealth.route(playback.clock.routeEpoch)
                 playback.hasTimestamp = false
                 playback.nextTimestampAt = 0
             }
@@ -2167,6 +2177,9 @@ internal class KokoroVoiceOutput(
                 )
                 main.post {
                     if (active === playback && !closed) {
+                        if (!cue.range.isEmpty()) {
+                            playback.captionHealth.presented(cue.healthIdentity(), cue.provenance, cue.frame, cue.endFrame, maxOf(presented, playback.presentedFrames), snapshot.routeEpoch, snapshot.playing && playback.captionPlaying == true && !playback.focusState.paused)
+                        }
                         val timed = playback.onTimedRange
                         if (timed != null) {
                             timed(cue.segment, cue.text, cue.range, snapshot)
@@ -2302,7 +2315,7 @@ internal class KokoroVoiceOutput(
         try {
             playback.firstPcmOrTerminal.countDown()
             measuredOutput.value = null
-            measuredSynthesis.update { it.copy(bufferState = "idle") }
+            measuredSynthesis.update { it.copy(bufferState = "idle", captionHealth = playback.captionHealth.snapshot(playback.captionAlignmentEnabled && playback.key.factory.hasAcousticWordTiming)) }
             main.removeCallbacks(playback.watchdog)
             playback.segments.cancel()
             playback.pcm.clear()

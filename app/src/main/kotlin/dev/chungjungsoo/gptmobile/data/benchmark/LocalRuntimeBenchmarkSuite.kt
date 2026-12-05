@@ -161,7 +161,13 @@ class LocalRuntimeBenchmarkSuite @Inject constructor(
         var characters = 0
         try {
             withTimeout(120_000) {
-                while ((!sustained && runtime.getHardwareState().isModeratePressure) || runtime.getHardwareState().isThrottlingRequired) delay(10_000)
+                while (true) {
+                    val hardware = runtime.getHardwareState()
+                    if (hardware.telemetryAvailable && (sustained || !hardware.isModeratePressure) && !hardware.isThrottlingRequired) break
+                    val waiting = if (!hardware.telemetryAvailable) "Waiting for device readings: ${hardware.unavailableReadings.joinToString(", ")}" else "Waiting for stable temperature and battery headroom"
+                    mutableProgress.value = mutableProgress.value?.copy(label = waiting)
+                    delay(10_000)
+                }
             }
             withTimeout(90_000) {
                 wasCold = cold || !runtime.isEngineLoaded(spec)

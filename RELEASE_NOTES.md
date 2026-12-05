@@ -1,5 +1,17 @@
 # Android 0.9.66.19 — GitHub intelligence, voice and Windows Gateway
 
+## Top-eight product improvements
+
+- Confirm durable provider-wait scheduling with Android, recheck its saved owner after acknowledgement, and expose missing/unconfirmed scheduler ownership with an actionable recovery card. Saved status alone no longer claims a live runner.
+- Pin an immutable candidate in Builds, refresh exact-revision evidence, detect branch movement, and distinguish implemented, tested, merged, published and installed states. Add Stable and Preview release filters while retaining workflow artifacts separately.
+- Extend the existing encrypted tool registry with exact-contract execution health, two-generation schema changes, connection guidance and authorized per-source repair.
+- Preview affected paths and test candidates in proposal review using the existing phone/Gateway maps and compiler call evidence. Preserve partial coverage, stale revisions and unexecuted-test status; expand bounded semantic candidates through retained references.
+- Add metadata-only benchmark setup checks, honest plan/history estimates, causal repair and new frozen-plan repeats with strict comparison identities.
+- Observe live acoustic cue arrival against presented audio, isolate replays/routes, expose caption timing health and export numeric-only diagnostics. Preserve PCM and existing alignment behavior.
+- Review phone optimization candidates before measuring, require explicit broader processor comparison, recheck exact artifact/runtime identity and preserve unknown hardware readings. GGUF offload-layer settings now belong to qualification identity.
+- Share natural task/outcome headings across ordinary and Combined chat and research, retain the latest public finding, and preserve expandable attempt history and safe recovery.
+- Top-eight product improvements have focused source-bound host regression coverage. Full Android/Compose, WorkManager and SQLite integration, fresh live-provider benchmarks, physical handset performance and speech accuracy remain separate qualification; source changes and host tests do not establish merge, publication or installation.
+
 ## Natural GitHub summary previews
 
 - Open with the purpose of the current task instead of repeating a truncated request. Describe new findings and blockers in direct, concise sentences.

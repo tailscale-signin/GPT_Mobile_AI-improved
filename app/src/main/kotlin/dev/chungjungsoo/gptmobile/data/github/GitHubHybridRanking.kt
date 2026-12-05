@@ -23,7 +23,7 @@ internal object GitHubHybridRanking {
         featureTests: Set<String> = emptySet()
     ): Map<String, Double> {
         val boundedQuery = query.take(6000)
-        val terms = GitHubTaskContextBundle.terms(boundedQuery, 48) - structuralTerms
+        val terms = GitHubContextTerms.terms(boundedQuery, 48) - structuralTerms
         val records = files.asSequence().take(20_000).distinctBy { it.path }.map { file ->
             Record(
                 file,
@@ -60,15 +60,25 @@ internal object GitHubHybridRanking {
     /** Keep lexical leaders and diverse summaries so embeddings can discover nonlexical files. */
     fun semanticCandidates(files: Collection<GitHubContextFile>, lexicalScores: Map<String, Double>): List<GitHubContextFile> {
         val eligible = files.asSequence().take(20_000).distinctBy { it.path }
-            .filter { it.symbols.isNotBlank() || it.documentation.isNotBlank() }.toList()
-        val lexical = eligible.sortedWith(compareByDescending<GitHubContextFile> { lexicalScores[it.path] ?: 0.0 }.thenBy { it.path }).take(24)
+            .filter { it.symbols.isNotBlank() || it.documentation.isNotBlank() || it.references.isNotBlank() }.toList()
+        val lexical = eligible.filter { lexicalScores[it.path]?.let { score -> score.isFinite() && score > 0 } == true }
+            .sortedWith(compareByDescending<GitHubContextFile> { lexicalScores[it.path] ?: 0.0 }.thenBy { it.path }).take(24)
         val used = lexical.mapTo(hashSetOf()) { it.path }
+        // Retained references add bounded dependency candidates before alphabetical
+        // directory sampling. These are lexical candidates, never compiler proof.
+        val symbols = lexical.asSequence().flatMap { it.symbols.lineSequence().take(256) }
+            .filter { it.length in 3..160 }.distinct().take(256).toSet()
+        val related = eligible.asSequence().filter { it.path !in used && it.references.isNotBlank() }
+            .map { file -> file to file.references.lineSequence().take(2048).distinct().count(symbols::contains) }
+            .filter { it.second > 0 }.sortedWith(compareByDescending<Pair<GitHubContextFile, Int>> { it.second }.thenBy { it.first.path })
+            .take(12).map { it.first }.toList()
+        used += related.map { it.path }
         val diverse = eligible.filter { it.path !in used }
             .groupBy { it.path.substringBeforeLast('/', "") }
             .toSortedMap().values.map { group ->
                 group.sortedWith(compareByDescending<GitHubContextFile> { it.documentation.isNotBlank() }.thenBy { it.path }).toMutableList()
             }
-        val selected = lexical.toMutableList()
+        val selected = (lexical + related).toMutableList()
         var depth = 0
         while (selected.size < 48 && diverse.any { depth < it.size }) {
             for (group in diverse) {
@@ -83,7 +93,8 @@ internal object GitHubHybridRanking {
     fun summary(file: GitHubContextFile): String = buildString {
         append(file.path.take(1024))
         if (file.symbols.isNotBlank()) append("\nDeclarations: ").append(file.symbols.take(1400))
-        if (file.documentation.isNotBlank()) append("\nDocumentation: ").append(file.documentation.take(1400))
+        if (file.documentation.isNotBlank()) append("\nDocumentation: ").append(file.documentation.take(900))
+        if (file.references.isNotBlank()) append("\nReference candidates: ").append(file.references.take(500))
     }
 
     /** Reciprocal-rank fusion avoids treating cosine similarity as a calibrated BM25F score. */

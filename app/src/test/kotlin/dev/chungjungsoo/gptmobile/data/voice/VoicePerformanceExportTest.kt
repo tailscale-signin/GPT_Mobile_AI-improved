@@ -16,6 +16,29 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class VoicePerformanceExportTest {
+    @Test fun captionHealthExportKeepsItsLiveDeliveryScopeAndDoesNotClaimAcousticAccuracy() {
+        val health = VoiceLiveCaptionHealth()
+        health.route(3)
+        health.alignmentStatus(3, PocketCaptionStatus.ALIGNED)
+        health.aligned(VoiceCaptionCueIdentity(0, 0, 0, 7), 100, 200, 250, 3)
+        health.aligned(VoiceCaptionCueIdentity(0, 0, 8, 15), 300, 400, 250, 3)
+        health.presented(VoiceCaptionCueIdentity(0, 0, 8, 15), VoiceWordCueProvenance.FORCED_ALIGNMENT, 300, 400, 350, 3, true)
+        val sample = VoiceSynthesisFeedback(generatedAudioMs = 1_000, captionHealth = health.snapshot(true))
+        val exported = Json.parseToJsonElement(voicePerformanceExport(VoicePerformanceSnapshot(), sample)).jsonObject
+            .getValue("latestSynthesis").jsonObject.getValue("captionHealth").jsonObject
+        assertEquals("CURRENT_PLAYBACK_AND_OUTPUT_ROUTE", exported.getValue("scope").jsonPrimitive.content)
+        assertEquals("CUE_DELIVERY_NOT_ACOUSTIC_BOUNDARY_ACCURACY", exported.getValue("measurement").jsonPrimitive.content)
+        assertEquals("RETAINED_DISTINCT_ANALYZED_WORD_CUES_NOT_ALL_SPOKEN_WORDS", exported.getValue("denominator").jsonPrimitive.content)
+        assertEquals(3L, exported.getValue("routeEpoch").jsonPrimitive.long)
+        assertEquals(2, exported.getValue("analyzedWords").jsonPrimitive.int)
+        assertEquals(1, exported.getValue("expiredWords").jsonPrimitive.int)
+        assertEquals(1, exported.getValue("presentedAlignedWords").jsonPrimitive.int)
+        assertEquals(JsonNull, exported["acousticAccuracy"])
+        assertFalse(exported.containsKey("text"))
+        assertFalse(exported.containsKey("routeKey"))
+        assertFalse(exported.containsKey("audio"))
+    }
+
     @Test fun portugueseNativeCpuProviderAndConfiguredThreadsRemainDistinctFromSdkRequests() {
         val history = VoicePerformanceHistory()
         history.observe("text_to_audio", 120, "PORTUGUESE", false)
@@ -110,7 +133,7 @@ class VoicePerformanceExportTest {
 
     @Test fun absentMeasurementsStayUnknownAndDoNotCertifyPhysicalPerformance() {
         val json = Json.parseToJsonElement(voicePerformanceExport(VoicePerformanceSnapshot())).jsonObject
-        assertEquals(5, json.getValue("schemaVersion").jsonPrimitive.int)
+        assertEquals(6, json.getValue("schemaVersion").jsonPrimitive.int)
         assertEquals(JsonNull, json["captureQueueMs"])
         assertEquals(JsonNull, json["thermalStatus"])
         assertEquals(JsonNull, json["latestSynthesis"])

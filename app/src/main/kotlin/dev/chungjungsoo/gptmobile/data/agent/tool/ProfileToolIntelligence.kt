@@ -37,7 +37,10 @@ internal data class ProfileInventoryStatus(
     val snapshot: ProfileInventory?,
     val health: Map<String, ProfileToolHealth>,
     val blocked: Boolean,
-    val refreshFailed: Boolean = false
+    val refreshFailed: Boolean = false,
+    val recentHistory: List<ProfileToolObservation> = emptyList(),
+    val changes: ProfileToolInventoryChanges? = null,
+    val discovery: dev.chungjungsoo.gptmobile.data.agent.ToolCatalogConnectionDiscovery? = null
 )
 
 /** Derive keys from current saved records. No credential, executor, chat or inferred permission is restored. */

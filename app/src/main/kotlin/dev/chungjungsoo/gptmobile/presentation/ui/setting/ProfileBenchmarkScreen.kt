@@ -65,11 +65,13 @@ import dev.chungjungsoo.gptmobile.data.audit.AppAuditOptions
 import dev.chungjungsoo.gptmobile.data.benchmark.BenchmarkExecutionPolicy
 import dev.chungjungsoo.gptmobile.data.benchmark.BenchmarkMode
 import dev.chungjungsoo.gptmobile.data.benchmark.BenchmarkOutcome
+import dev.chungjungsoo.gptmobile.data.benchmark.BenchmarkQueueState
 import dev.chungjungsoo.gptmobile.data.benchmark.BenchmarkRating
 import dev.chungjungsoo.gptmobile.data.benchmark.BenchmarkRun
 import dev.chungjungsoo.gptmobile.data.benchmark.benchmarkConfigKey
 import dev.chungjungsoo.gptmobile.data.benchmark.benchmarkRating
 import dev.chungjungsoo.gptmobile.data.benchmark.benchmarkSuite
+import dev.chungjungsoo.gptmobile.data.benchmark.supportsCurrentSuiteRetry
 import dev.chungjungsoo.gptmobile.data.database.entity.PlatformV2
 import dev.chungjungsoo.gptmobile.data.model.ClientType
 import dev.chungjungsoo.gptmobile.presentation.common.FadingAlertDialog as AlertDialog
@@ -236,6 +238,7 @@ fun ProfileBenchmarkScreen(
     val benchmarkCandidates by viewModel.benchmarkCandidates.collectAsStateWithLifecycle()
     val selectedBenchmarks by viewModel.selectedBenchmarks.collectAsStateWithLifecycle()
     val progress by viewModel.progress.collectAsStateWithLifecycle()
+    val setupInspection by viewModel.setupInspection.collectAsStateWithLifecycle()
     val error by viewModel.error.collectAsStateWithLifecycle()
     val storageWarning by viewModel.storageWarning.collectAsStateWithLifecycle()
     val ready by viewModel.ready.collectAsStateWithLifecycle()
@@ -423,15 +426,32 @@ fun ProfileBenchmarkScreen(
                 }
                 item(key = "standard_profile_benchmark") {
                     val policyHistory = standardHistory.filter { it.executionPolicy == executionPolicy }
+                    val currentKey = selected?.let { benchmarkConfigKey(it, localEnvironment, executionPolicy) }
+                    val lastRun = policyHistory.firstOrNull()
+                    val originalBatch = lastRun?.batchId?.let { id -> batches.singleOrNull { it.id == id } }
+                    val setup = setupInspection?.takeIf { it.profileUid == selected?.uid && it.configKey == currentKey && it.policy == executionPolicy }
+                    val plan = remember(currentKey, executionPolicy, policyHistory) { benchmarkPlanPreview(currentKey, executionPolicy, policyHistory) }
                     UnifiedProfileBenchmarkPanel(
-                        run = policyHistory.firstOrNull(),
-                        previous = policyHistory.drop(1).firstOrNull(),
-                        enabled = selectedEligible && ready && session == null && progress == null,
+                        run = lastRun,
+                        previous = lastRun?.let { current -> policyHistory.drop(1).firstOrNull { benchmarkRepeatComparisonIssue(current, it) == null } },
+                        enabled = selectedEligible && ready && session == null && progress == null && setupInspection?.checking != true,
                         onRun = { viewModel.start(BenchmarkMode.STANDARD, executionPolicy = executionPolicy) },
                         onExport = { requestExport(false, null) },
                         exportEnabled = ready && !exporting && !choosingExportDestination,
-                        currentConfigKey = selected?.let { benchmarkConfigKey(it, localEnvironment, executionPolicy) },
-                        configurationIssue = configurationIssue
+                        currentConfigKey = currentKey,
+                        configurationIssue = configurationIssue,
+                        plan = plan,
+                        setup = setup,
+                        onCheckSetup = { viewModel.checkBenchmarkSetup(executionPolicy) },
+                        setupEnabled = selected != null && ready && session == null && progress == null && setupInspection?.checking != true,
+                        repeatHistory = policyHistory,
+                        onRepeat = lastRun?.let { run -> { viewModel.repeatStandardBenchmark(run.id) } },
+                        repeatIssue = lastRun?.let { benchmarkRepeatPlanIssue(it, originalBatch, currentKey) },
+                        onRepair = lastRun?.takeIf { run ->
+                            originalBatch?.let { batch ->
+                                batch.supportsCurrentSuiteRetry() && batch.items.singleOrNull { it.runId == run.id }?.state in setOf(BenchmarkQueueState.FAILED, BenchmarkQueueState.BLOCKED, BenchmarkQueueState.INTERRUPTED)
+                            } == true
+                        }?.let { run -> { viewModel.repairStandardBenchmark(run.id) } }
                     )
                 }
             } else if (tab == STANDARD_BENCHMARK_RESULTS_TAB) {
@@ -446,7 +466,8 @@ fun ProfileBenchmarkScreen(
                         run = run,
                         previous = standardHistory.firstOrNull { it.startedAt < run.startedAt && it.configKey == run.configKey && it.executionPolicy == run.executionPolicy },
                         onExport = { requestExport(false, null) },
-                        exportEnabled = ready && !exporting && !choosingExportDestination
+                        exportEnabled = ready && !exporting && !choosingExportDestination,
+                        repeatHistory = standardHistory
                     )
                 }
             } else if (tab == ENGINEERING_BENCHMARK_TAB) {

@@ -5,10 +5,24 @@ import org.junit.Assert.assertNull
 import org.junit.Test
 
 class LocalWorkloadAdmissionTest {
+    private val observedNormal = DeviceHardwareState(DeviceThermalState.NORMAL, 80, false, false)
+
+    @Test fun `unknown sensors defer helpers and resume only after stable readings`() {
+        var now = 0L
+        val admission = LocalWorkloadAdmission { now }
+        val missing = requireNotNull(admission.evaluate(DeviceHardwareState(), 1_000, 100, 100, true))
+        org.junit.Assert.assertEquals(LocalAdmissionReason.TELEMETRY_UNAVAILABLE, missing.reason)
+        assertNull(admission.evaluate(DeviceHardwareState(), 1_000, 100, 100, false))
+        val recovered = requireNotNull(admission.evaluate(observedNormal, 1_000, 100, 100, true))
+        org.junit.Assert.assertEquals(LocalAdmissionReason.TELEMETRY_UNAVAILABLE, recovered.recoveryCause)
+        now = 30_000
+        assertNull(admission.evaluate(observedNormal, 1_000, 100, 100, true))
+    }
+
     @Test fun `helpers recover after stable headroom and yield immediately under pressure`() {
         var now = 0L
         val admission = LocalWorkloadAdmission { now }
-        val normal = DeviceHardwareState()
+        val normal = observedNormal
         assertNull(admission.rejection(normal, 1000, 100, 100, true))
         now = 30_000
         assertNull(admission.rejection(normal, 1000, 100, 100, true))
@@ -23,7 +37,7 @@ class LocalWorkloadAdmissionTest {
 
     @Test fun `low memory and severe heat reject work without mutating budgets`() {
         val admission = LocalWorkloadAdmission { 0L }
-        assertNotNull(admission.rejection(DeviceHardwareState(), 199, 100, 100, false))
+        assertNotNull(admission.rejection(observedNormal, 199, 100, 100, false))
         assertNotNull(admission.rejection(DeviceHardwareState(thermalState = DeviceThermalState.SEVERE), 1000, 100, 100, false))
     }
 
@@ -34,21 +48,21 @@ class LocalWorkloadAdmissionTest {
         val fourGiB = 4_294_967_296L
         val default = 768L * 1024 * 1024
 
-        assertNotNull(admission.rejection(DeviceHardwareState(), available, required, fourGiB, false))
-        assertNull(admission.rejection(DeviceHardwareState(), available, required, default, false))
+        assertNotNull(admission.rejection(observedNormal, available, required, fourGiB, false))
+        assertNull(admission.rejection(observedNormal, available, required, default, false))
     }
 
     @Test fun `recovery records original pressure cause and remaining time`() {
         var now = 0L
         val admission = LocalWorkloadAdmission { now }
-        admission.evaluate(DeviceHardwareState(isPowerSaveMode = true), 1000, 100, 100, true)
-        val recovering = requireNotNull(admission.evaluate(DeviceHardwareState(), 1000, 100, 100, true))
+        admission.evaluate(observedNormal.copy(isPowerSaveMode = true), 1000, 100, 100, true)
+        val recovering = requireNotNull(admission.evaluate(observedNormal, 1000, 100, 100, true))
         org.junit.Assert.assertEquals(LocalAdmissionReason.PRESSURE, recovering.recoveryCause)
         org.junit.Assert.assertEquals(30_000L, recovering.remainingMillis)
         org.junit.Assert.assertTrue(recovering.message.contains("Battery Saver"))
         now = 12_000
-        org.junit.Assert.assertEquals(18_000L, admission.evaluate(DeviceHardwareState(), 1000, 100, 100, true)?.remainingMillis)
+        org.junit.Assert.assertEquals(18_000L, admission.evaluate(observedNormal, 1000, 100, 100, true)?.remainingMillis)
         now = 30_000
-        assertNull(admission.evaluate(DeviceHardwareState(), 1000, 100, 100, true))
+        assertNull(admission.evaluate(observedNormal, 1000, 100, 100, true))
     }
 }

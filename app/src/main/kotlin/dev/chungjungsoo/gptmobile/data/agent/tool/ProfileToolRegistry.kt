@@ -14,63 +14,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
-import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
-import kotlinx.serialization.json.JsonArray
-import kotlinx.serialization.json.JsonObject
-import kotlinx.serialization.json.JsonPrimitive
-
-/** One source of declarations, scoped to the receiving profile, provider, model and current grants. */
-internal data class ProfileInventoryKey(val profile: String, val source: String, val authority: String)
-
-@Serializable
-internal data class ProfileToolEntry(
-    val name: String,
-    val alias: String,
-    val description: String,
-    val family: String,
-    val input: JsonObject,
-    val output: JsonObject? = null,
-    val dependencies: List<String> = emptyList(),
-    val permission: String,
-    val assigned: Boolean,
-    val remote: JsonObject? = null,
-    val declaration: JsonObject? = null
-) {
-    val fingerprint by lazy {
-        val inputHash = dev.chungjungsoo.gptmobile.data.agent.ToolContractFingerprint.schema(input)
-        val outputHash = output?.let(dev.chungjungsoo.gptmobile.data.agent.ToolContractFingerprint::schema).orEmpty()
-        GitHubRepositoryStateStore.digest("$name/$inputHash/$outputHash")
-    }
-    fun validate() {
-        require(name.isNotBlank() && alias.isNotBlank()) { "Missing tool identity" }
-        require(input["type"] == null || input["type"] == JsonPrimitive("object")) { "Tool arguments must be an object" }
-        for (schema in listOfNotNull(input, output)) {
-            require("properties" !in schema || schema["properties"] is JsonObject) { "Invalid schema properties" }
-            if ("required" in schema) {
-                val required = schema["required"] as? JsonArray
-                require(required != null && required.all { it is JsonPrimitive && it.isString } && required.distinct().size == required.size) { "Invalid required fields" }
-            }
-        }
-    }
-
-    val recordDigest by lazy { GitHubRepositoryStateStore.digest(Json.encodeToString(serializer(), this)) }
-}
-
-internal data class ProfileInventory(
-    val tools: List<ProfileToolEntry>,
-    val observedAt: Long,
-    val recovered: Boolean = false,
-    val providerVersion: String? = null,
-    val checkedAt: Long = observedAt,
-    val persisted: Boolean = true
-) {
-    fun fresh(now: Long) = !recovered && checkedAt >= 0 && now - observedAt in 0 until 24 * 60 * 60_000L
-}
-
-internal data class ProfileToolHealth(val successes: Int, val failures: Int, val lastAt: Long, val lastError: String?) {
-    val reliability: Int get() = ((successes.toLong() + 1) * 100 / (successes.toLong() + failures + 2)).toInt()
-}
 
 /** Two independently checksummed generations. A source publishes only after its final discovery page. */
 @Singleton
@@ -257,10 +201,45 @@ class ProfileToolRegistry internal constructor(private val helper: SupportSQLite
                 val fingerprint = rows.getString(0)
                 val error = rows.getString(1)
                 val old = results[fingerprint]
-                results[fingerprint] = ProfileToolHealth((old?.successes ?: 0) + if (error == null) 1 else 0, (old?.failures ?: 0) + if (error == null) 0 else 1, rows.getLong(2), error ?: old?.lastError)
+                results[fingerprint] = ProfileToolHealth.observe(old, error, rows.getLong(2))
             }
         }
         results
+    }
+
+    /** Bounded execution metadata only; arguments, results and original call IDs are never returned. */
+    internal suspend fun recentHistory(key: ProfileInventoryKey, limit: Int = 20): List<ProfileToolObservation> = io { db ->
+        val results = mutableListOf<ProfileToolObservation>()
+        db.query("SELECT fingerprint,name,error,at FROM event WHERE profile=? AND source=? AND authority=? ORDER BY at DESC,rowid DESC LIMIT ?", key.args() + limit.coerceIn(1, 64)).use { rows ->
+            while (rows.moveToNext()) results += ProfileToolObservation(rows.getString(0), rows.getString(1), rows.getString(2), rows.getLong(3))
+        }
+        results
+    }
+
+    /** Compare only two intact generations under the same authority. Unknown history stays unknown. */
+    internal suspend fun changes(key: ProfileInventoryKey): ProfileToolInventoryChanges? = withContext(Dispatchers.IO) {
+        val db = helper.readableDatabase
+        db.transaction {
+            val generations = mutableListOf<Pair<Long, List<ProfileToolEntry>>>()
+            db.query("SELECT slot,observed,digest FROM snapshot WHERE profile=? AND source=? AND authority=? ORDER BY serial DESC LIMIT 2", key.args()).use { snapshots ->
+                while (snapshots.moveToNext()) {
+                    val entries = mutableListOf<ProfileToolEntry>()
+                    val slot = snapshots.getInt(0)
+                    val valid = try {
+                        db.query("SELECT body FROM entry WHERE profile=? AND source=? AND authority=? AND slot=? ORDER BY ordinal", arrayOf<Any>(key.profile, key.source, key.authority, slot)).use { items ->
+                            while (items.moveToNext()) entries += Json.decodeFromString<ProfileToolEntry>(items.getString(0))
+                        }
+                        digest(entries) == snapshots.getString(2)
+                    } catch (_: IllegalArgumentException) {
+                        false
+                    }
+                    if (!valid) return@transaction null
+                    generations += snapshots.getLong(1) to entries
+                }
+            }
+            if (generations.size != 2) return@transaction null
+            ProfileToolInventoryChanges.compare(generations[1].second, generations[0].second, generations[1].first, generations[0].first)
+        }
     }
 
     private val recoveryAttempts = linkedMapOf<ProfileInventoryKey, Long>()

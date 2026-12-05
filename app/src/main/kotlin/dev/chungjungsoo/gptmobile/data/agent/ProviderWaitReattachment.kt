@@ -14,7 +14,7 @@ internal object ProviderWaitReattachment {
         loadRun: suspend (String) -> AgentRun?,
         loadWait: suspend (String) -> ProviderWait?,
         project: suspend (ProviderWait) -> ProviderWaitDeadline,
-        enqueue: (String, Long) -> Unit
+        enqueue: suspend (String, Long) -> Unit
     ): ProviderWaitDeadline? {
         val current = loadMessage(message.id) ?: return null
         if (current.chatId != message.chatId || current.platformType != message.platformType) return null
@@ -29,7 +29,22 @@ internal object ProviderWaitReattachment {
         val latestRun = loadRun(runId) ?: return null
         if (loadWait(runId) != row || latest.platformType != current.platformType || !owns(latest, latestRun, row) || expected != null && !sameOwner(expected, latestRun)) return null
         currentCoroutineContext().ensureActive()
-        if (latestRun.status != "RUNNING") enqueue(row.scope, deadline.effectiveRetryAt)
+        if (latestRun.status != "RUNNING") {
+            // The UI can report a scheduled recovery only after the scheduler has
+            // committed it. A lost acknowledgement leaves the saved wait intact.
+            enqueue(row.scope, deadline.effectiveRetryAt)
+            currentCoroutineContext().ensureActive()
+            val confirmedMessage = loadMessage(message.id) ?: return null
+            val confirmedRun = loadRun(runId) ?: return null
+            if (loadWait(runId) != row ||
+                !owns(confirmedMessage, confirmedRun, row) ||
+                confirmedMessage.platformType != current.platformType ||
+                expected != null &&
+                !sameOwner(expected, confirmedRun)
+            ) {
+                return null
+            }
+        }
         return deadline
     }
 

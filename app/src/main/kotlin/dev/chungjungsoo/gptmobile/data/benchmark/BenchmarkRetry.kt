@@ -8,6 +8,16 @@ internal fun BenchmarkBatch.supportsCurrentSuiteRetry(): Boolean = engineeringPl
     items.none { it.auditModelBinding != null } &&
     mode in setOf(BenchmarkMode.STANDARD, BenchmarkMode.QUICK, BenchmarkMode.FULL, BenchmarkMode.DIAGNOSTIC, BenchmarkMode.PERFORMANCE)
 
+/** A profile-level action cannot widen into retries for every failed profile in a batch. */
+internal fun BenchmarkBatch.retryCandidates(now: Long, onlyRunId: String? = null): List<BenchmarkQueueItem> {
+    if (onlyRunId != null && items.count { it.runId == onlyRunId } != 1) return emptyList()
+    return items.filter { item ->
+        (onlyRunId == null || item.runId == onlyRunId) &&
+            item.state in setOf(BenchmarkQueueState.FAILED, BenchmarkQueueState.BLOCKED, BenchmarkQueueState.INTERRUPTED) &&
+            (item.failure?.nextEligibleAt?.let { it <= now } ?: true)
+    }
+}
+
 internal fun BenchmarkBatch.replayManifestIssue(): String? {
     val manifest = caseManifest ?: when (mode) {
         BenchmarkMode.CPU_EXPERIMENT, BenchmarkMode.DELEGATION, BenchmarkMode.APP_AUDIT -> return null

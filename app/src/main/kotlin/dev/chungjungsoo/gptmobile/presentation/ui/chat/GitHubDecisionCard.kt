@@ -242,7 +242,7 @@ internal fun GitHubLiveProgressCard(timeline: List<dev.chungjungsoo.gptmobile.da
                     // "Show earlier" only reveals retained rows and adds no reading budget.
                     val animateEntry = remember { (lineIdentity to item.statusSummary) !in seenEntries }
                     if (item.statusSummary) {
-                        GitHubActivitySummary(item.content, animateEntry, lineIdentity, sourceOwned = !item.modelAuthored)
+                        PublicActivitySummary(item.content, animateEntry, lineIdentity, sourceOwned = !item.modelAuthored)
                     } else {
                         val searchRow = search?.takeIf {
                             item.progressId == "github-search-preview" ||
@@ -258,7 +258,7 @@ internal fun GitHubLiveProgressCard(timeline: List<dev.chungjungsoo.gptmobile.da
 }
 
 @Composable
-private fun GitHubActivitySummary(text: String, animateEntry: Boolean, lineIdentity: Any, sourceOwned: Boolean) {
+internal fun PublicActivitySummary(text: String, animateEntry: Boolean, lineIdentity: Any, sourceOwned: Boolean) {
     val entry = rememberGitHubActivityEntry(animateEntry)
     if (dev.chungjungsoo.gptmobile.data.github.GitHubRichSummaryPresentation.isRich(text)) {
         // The normal Markdown renderer already supports headings, bullets and

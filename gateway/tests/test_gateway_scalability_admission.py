@@ -21,7 +21,7 @@ from v14.service import ServiceState
 class ScalabilityAdmissionTests(unittest.TestCase):
     def test_shared_kotlin_python_contract_dialect(self):
         path = Path(__file__).resolve().parents[1] / 'contracts/tool-schema-v1.json'
-        for row in json.loads(path.read_text()):
+        for row in json.loads(path.read_text(encoding='utf-8')):
             with self.subTest(row['name']):
                 try:
                     validate_arguments(CompiledContract(row['schema']), row['arguments'])

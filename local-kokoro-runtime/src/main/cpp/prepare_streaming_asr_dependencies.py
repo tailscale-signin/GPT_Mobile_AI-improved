@@ -7,10 +7,26 @@ import importlib.util
 import json
 from pathlib import Path
 import tempfile
+import time
+import urllib.error
 import urllib.request
 
 HERE = Path(__file__).resolve().parent
 MANIFEST = HERE / "streaming_asr_dependencies.json"
+
+DOWNLOAD_ATTEMPTS = 4
+MAX_RETRY_DELAY_SECONDS = 60
+RETRYABLE_HTTP_CODES = {408, 429, 500, 502, 503, 504}
+
+
+def retry_delay(error, attempt):
+    retry_after = error.headers.get("Retry-After") if error.headers else None
+    if retry_after:
+        try:
+            return min(MAX_RETRY_DELAY_SECONDS, max(0, int(retry_after)))
+        except ValueError:
+            pass
+    return min(MAX_RETRY_DELAY_SECONDS, 2 ** (attempt + 1))
 
 
 def digest(path):
@@ -27,13 +43,26 @@ def checked_download(record, target):
     target.parent.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(prefix="asr-dependency-", dir=target.parent) as temporary:
         path = Path(temporary) / "download"
-        with path.open("wb") as output, urllib.request.urlopen(record["url"], timeout=60) as source:
-            received = 0
-            while data := source.read(64 * 1024):
-                received += len(data)
-                if received > record["bytes"]:
-                    raise ValueError("Native ASR dependency exceeded its pinned byte count")
-                output.write(data)
+        for attempt in range(DOWNLOAD_ATTEMPTS):
+            try:
+                with path.open("wb") as output, urllib.request.urlopen(record["url"], timeout=60) as source:
+                    received = 0
+                    while data := source.read(64 * 1024):
+                        received += len(data)
+                        if received > record["bytes"]:
+                            raise ValueError("Native ASR dependency exceeded its pinned byte count")
+                        output.write(data)
+                break
+            except urllib.error.HTTPError as error:
+                if error.code not in RETRYABLE_HTTP_CODES or attempt + 1 == DOWNLOAD_ATTEMPTS:
+                    raise
+                delay = retry_delay(error, attempt)
+                error.close()
+                time.sleep(delay)
+            except urllib.error.URLError:
+                if attempt + 1 == DOWNLOAD_ATTEMPTS:
+                    raise
+                time.sleep(min(MAX_RETRY_DELAY_SECONDS, 2 ** (attempt + 1)))
         if received != record["bytes"] or digest(path) != record["sha256"]:
             raise ValueError("Native ASR dependency differs from the immutable pin")
         # Same-filesystem replacement keeps partial bytes invisible to readers.

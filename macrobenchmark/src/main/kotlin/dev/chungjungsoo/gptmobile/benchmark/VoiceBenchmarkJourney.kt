@@ -7,8 +7,11 @@ import androidx.test.uiautomator.By
 import androidx.test.uiautomator.Direction
 import androidx.test.uiautomator.Until
 
-private const val VOICE_PACKAGE = "dev.melo.gptmobile.improved"
-internal fun voiceFixture() = Intent().setComponent(ComponentName(VOICE_PACKAGE, "dev.chungjungsoo.gptmobile.presentation.ui.benchmark.ChatBenchmarkActivity"))
+internal fun benchmarkTargetPackage(): String = androidx.test.platform.app.InstrumentationRegistry.getArguments().getString("targetAppPackage")
+    ?.also { require(it in setOf("dev.melo.gptmobile.improved", "dev.melo.gptmobile.improved.geniex")) }
+    ?: "dev.melo.gptmobile.improved"
+
+internal fun voiceFixture() = Intent().setComponent(ComponentName(benchmarkTargetPackage(), "dev.chungjungsoo.gptmobile.presentation.ui.benchmark.ChatBenchmarkActivity"))
     .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK).putExtra("screen", "voice")
 
 /** Native speech latency is measured in the app; this journey measures real UI rendering only. */

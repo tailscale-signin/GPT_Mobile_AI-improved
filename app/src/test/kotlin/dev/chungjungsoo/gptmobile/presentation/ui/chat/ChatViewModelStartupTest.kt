@@ -313,6 +313,11 @@ class ChatViewModelStartupTest {
             assertTrue(page.any { it.id == 1200 })
             assertTrue(page.any { it.id == 2401 })
             assertFalse(page.any { it.chatId != 7 })
+            val tail = dao.observeWindow(7, 119).first()
+            assertEquals((2161..2399 step 2).toList(), tail.filter { it.platformType == null }.map(MessageV2::id))
+            assertEquals(240, tail.size)
+            assertFalse(tail.any { it.id == 2401 })
+            assertEquals(2319, dao.olderWindowEnd(7, 2161, 79))
             assertEquals(620, dao.observeTurnCountThrough(7, 1239).first())
             assertEquals(1319, dao.newerWindowEnd(7, 1239, 40))
             assertNull(dao.newerWindowEnd(7, 2319, 40))
@@ -328,6 +333,33 @@ class ChatViewModelStartupTest {
         } finally {
             db.close()
         }
+    }
+
+    @Test fun currentSearchTargetClearsAPersistedHistoricalSelection() = runTest(dispatcher) {
+        StartupRecoveryGate.start(backgroundScope) {}
+        val original = longConversation(1)
+        val answer = original.last().copy(content = "current needle", activeRevisionIndex = 0, revisions = listOf(dev.chungjungsoo.gptmobile.data.database.entity.AssistantRevision("earlier", createdAt = 1)))
+        messages.value = listOf(original.first(), answer)
+        coEvery { repository.centeredWindowEnd(7, 2, 40) } returns null
+        val model = createViewModel(combined = false, targetMessageId = 2, searchRevision = dev.chungjungsoo.gptmobile.data.chat.search.conversationMessageKey(answer))
+        withTimeout(5_000) { model.isLoaded.first { it } }
+        assertEquals(dev.chungjungsoo.gptmobile.data.database.entity.ACTIVE_REVISION_LATEST, model.groupedMessages.value.assistantMessages.single().first().activeRevisionIndex)
+        assertNull(model.searchTargetNotice.value)
+    }
+
+    @Test fun ambiguousSearchTargetShowsAVisibleNoticeInsteadOfChoosingTheFirstHistoricalAnswer() = runTest(dispatcher) {
+        StartupRecoveryGate.start(backgroundScope) {}
+        val original = longConversation(1)
+        val saved = dev.chungjungsoo.gptmobile.data.database.entity.AssistantRevision("duplicate", createdAt = 1)
+        val answer = original.last().copy(content = "current", activeRevisionIndex = 0, revisions = listOf(saved, saved))
+        messages.value = listOf(original.first(), answer)
+        coEvery { repository.centeredWindowEnd(7, 2, 40) } returns null
+        val model = createViewModel(combined = false, targetMessageId = 2, searchRevision = dev.chungjungsoo.gptmobile.data.chat.search.conversationRevisionKey(saved))
+        withTimeout(5_000) { model.isLoaded.first { it } }
+        assertTrue(model.searchTargetNotice.value?.contains("cannot be identified uniquely") == true)
+        assertEquals(dev.chungjungsoo.gptmobile.data.database.entity.ACTIVE_REVISION_LATEST, model.groupedMessages.value.assistantMessages.single().first().activeRevisionIndex)
+        model.clearSearchTargetNotice()
+        assertNull(model.searchTargetNotice.value)
     }
 
     @Test fun oldTargetLoadsFortyTurnsAndSupportsLiveRepliesPagingAndReturningToLatest() = runTest(dispatcher) {
@@ -350,8 +382,9 @@ class ChatViewModelStartupTest {
         assertEquals(1081, model.groupedMessages.value.userMessages.first().id)
         assertEquals(1239, model.groupedMessages.value.userMessages.last().id)
         model.loadNewerMessages()
-        withTimeout(5_000) { model.groupedMessages.first { it.userMessages.size == 120 } }
-        assertEquals(1081, model.groupedMessages.value.userMessages.first().id)
+        withTimeout(5_000) { model.groupedMessages.first { it.userMessages.last().id == 1319 } }
+        assertEquals(80, model.groupedMessages.value.userMessages.size)
+        assertEquals(1161, model.groupedMessages.value.userMessages.first().id)
         assertEquals(1319, model.groupedMessages.value.userMessages.last().id)
         model.returnToLatest()
         withTimeout(5_000) { model.latestHistoryJump.first { it > 0 } }
@@ -1413,7 +1446,7 @@ class ChatViewModelStartupTest {
         activeRuns.value = runs.value.filter { it.status == AgentRunStatus.RUNNING }.associate { it.runId to ActiveAgentRun(it.runId, 7, it.profileUid, it.assistantMessageId) }
     }
 
-    private fun createViewModel(chatId: Int = 7, combined: Boolean = true, research: ResearchSessionStore? = null, combinedSettings: ConversationCombinedSettings? = null, toolConnections: ToolConnectionRepository = mockk(relaxed = true), testFeatures: AppFeatureSettings? = null, reasoningCapabilities: dev.chungjungsoo.gptmobile.data.context.ReasoningCapabilityRepository? = null, roomAvailable: Boolean = true, profileLoad: CompletableDeferred<List<PlatformV2>>? = null, modelPreparation: dev.chungjungsoo.gptmobile.data.context.GatewayModelPreparationRepository? = null, settings: SettingRepository = mockk(relaxed = true), history: kotlinx.coroutines.flow.Flow<List<MessageV2>> = messages, windowed: Boolean = false, targetMessageId: Int = -1): ChatViewModel {
+    private fun createViewModel(chatId: Int = 7, combined: Boolean = true, research: ResearchSessionStore? = null, combinedSettings: ConversationCombinedSettings? = null, toolConnections: ToolConnectionRepository = mockk(relaxed = true), testFeatures: AppFeatureSettings? = null, reasoningCapabilities: dev.chungjungsoo.gptmobile.data.context.ReasoningCapabilityRepository? = null, roomAvailable: Boolean = true, profileLoad: CompletableDeferred<List<PlatformV2>>? = null, modelPreparation: dev.chungjungsoo.gptmobile.data.context.GatewayModelPreparationRepository? = null, settings: SettingRepository = mockk(relaxed = true), history: kotlinx.coroutines.flow.Flow<List<MessageV2>> = messages, windowed: Boolean = false, targetMessageId: Int = -1, searchRevision: String = ""): ChatViewModel {
         val room = ChatRoomV2(id = chatId, title = "Saved chat", enabledPlatform = profiles.map { it.uid }, activePlatform = profiles.map { it.uid }, conversationMode = if (combined) ConversationMode.COMBINED else ConversationMode.STANDARD, draftText = "Saved draft")
         every { repository.observeMessageWindow(chatId, any()) } answers {
             val turns = secondArg<Int>()
@@ -1465,7 +1498,7 @@ class ChatViewModelStartupTest {
         val completions = mockk<GenerationCompletionStore>(relaxed = true)
         every { completions.items } returns MutableStateFlow(emptyList())
         return ChatViewModel(
-            savedStateHandle = SavedStateHandle(mapOf("chatRoomId" to chatId, "enabledPlatforms" to profiles.joinToString(",") { it.uid }, "conversationMode" to room.conversationMode, "targetMessageId" to targetMessageId)),
+            savedStateHandle = SavedStateHandle(mapOf("chatRoomId" to chatId, "enabledPlatforms" to profiles.joinToString(",") { it.uid }, "conversationMode" to room.conversationMode, "targetMessageId" to targetMessageId, "searchRevision" to searchRevision)),
             context = ApplicationProvider.getApplicationContext(),
             chatRepository = repository,
             settingRepository = settings,

@@ -446,6 +446,7 @@ fun ProfileBenchmarkScreen(
                         setupEnabled = selected != null && ready && session == null && progress == null && setupInspection?.checking != true,
                         repeatHistory = policyHistory,
                         onRepeat = lastRun?.let { run -> { viewModel.repeatStandardBenchmark(run.id) } },
+                        onQuickRetest = lastRun?.let { run -> { viewModel.repeatStandardBenchmark(run.id, quickRetest = true) } },
                         repeatIssue = lastRun?.let { benchmarkRepeatPlanIssue(it, originalBatch, currentKey) },
                         onRepair = lastRun?.takeIf { run ->
                             originalBatch?.let { batch ->

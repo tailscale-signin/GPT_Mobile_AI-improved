@@ -65,7 +65,8 @@ class BenchmarkBatchRunner @Inject constructor(
     private val appAuditRunner: AppAuditRunner? = null,
     private val auditModels: AppAuditSelectedModelServices? = null,
     private val pricing: ProviderPricingRepository? = null,
-    private val engineeringExecutor: BenchmarkEngineeringExternalExecutor? = null
+    private val engineeringExecutor: BenchmarkEngineeringExternalExecutor? = null,
+    private val secretVault: dev.chungjungsoo.gptmobile.data.security.SecretVault? = null
 ) {
     @Volatile private var child: Deferred<BenchmarkRun>? = null
 
@@ -451,6 +452,9 @@ class BenchmarkBatchRunner @Inject constructor(
             if (!item.resumeCommittedCases && !externalEngineering && batch.suiteVersion >= 10 && batch.mode !in setOf(BenchmarkMode.QUICK, BenchmarkMode.DELEGATION)) {
                 stage = "readiness"
                 progress(BenchmarkProgress(item.profile.name, "Checking benchmark readiness", item.ordinal * suite.size, batch.items.size * suite.size))
+                run = run.copy(readinessBinding = currentSetupBinding(batch, primary, requireNotNull(run.fixtureManifestHash)))
+                val quick = if (batch.setupMode == BenchmarkSetupMode.QUICK_RETEST) benchmarkQuickRetestSource(store.history.value, run, suite, System.currentTimeMillis()) else null
+                checkpointAfterCleanup(batch.id, run, event = "READINESS_BINDING")
                 val readiness = BenchmarkReadinessRunner(
                     metadata = { tools, schema -> withContext(BenchmarkRequestContext(policy, schema, readinessProbe = true)) { chats.benchmarkReadiness(primary, tools, schema) } },
                     execute = { test, request, retained ->
@@ -467,7 +471,10 @@ class BenchmarkBatchRunner @Inject constructor(
                     policy,
                     usesLocal,
                     supportsTools,
-                    scopedCapabilities = batch.mode == BenchmarkMode.STANDARD && item.auditModelBinding == null && primary.compatibleType in setOf(ClientType.OPENAI, ClientType.OPENROUTER, ClientType.ANTHROPIC, ClientType.GOOGLE, ClientType.GROQ, ClientType.NVIDIA)
+                    scopedCapabilities = batch.mode == BenchmarkMode.STANDARD && item.auditModelBinding == null && primary.compatibleType in setOf(ClientType.OPENAI, ClientType.OPENROUTER, ClientType.ANTHROPIC, ClientType.GOOGLE, ClientType.GROQ, ClientType.NVIDIA),
+                    quickRetest = quick,
+                    setupRefreshReason = if (batch.setupMode == BenchmarkSetupMode.QUICK_RETEST && quick == null) "No recent compatible setup record. Full readiness refresh is required." else null,
+                    revalidateReuse = { run.readinessBinding != null && currentSetupBinding(batch, primary, requireNotNull(run.fixtureManifestHash)) == run.readinessBinding }
                 )
                 if (!readiness.independentCasesReady) {
                     val cause = readiness.primaryFailure("${run.id}:readiness:failure")
@@ -510,6 +517,7 @@ class BenchmarkBatchRunner @Inject constructor(
                         val admissionWaitMs = (android.os.SystemClock.elapsedRealtime() - admissionStarted).coerceAtLeast(0)
                         val measurementLease = InferenceAdmission.currentLease()
                         val attemptStartedAt = System.currentTimeMillis()
+                        if (!test.warmup && run.firstCaseStartedAt == null) run = run.copy(firstCaseStartedAt = attemptStartedAt)
                         val attemptStartedElapsed = android.os.SystemClock.elapsedRealtime()
                         val attemptDeadlineAt = attemptStartedAt + benchmarkCaseDeadlineMs(batch.mode, test, batch.suiteVersion)
                         val attempt = BenchmarkAttempt(attemptId, batch.id, item.ordinal, run.id, test.id, index, attemptStartedAt, attemptDeadlineAt, logicalRequestId = requestId, queuedAt = queuedAt, recordKind = "EXECUTION", observedStartedAt = attemptStartedAt, observedDeadlineAt = attemptDeadlineAt)
@@ -1015,13 +1023,31 @@ class BenchmarkBatchRunner @Inject constructor(
             reviewerProvider = batch.delegationReviewer?.compatibleType?.name, reviewerModel = batch.delegationReviewer?.model,
             diagnosticMode = batch.diagnosticMode || batch.mode in setOf(BenchmarkMode.CPU_EXPERIMENT, BenchmarkMode.PERFORMANCE),
             deadlinePolicy = if (batch.suiteVersion >= 10) "benchmark-workload-deadlines-v2" else "benchmark-request-deadline-v1",
-            executionPolicy = batch.executionPolicy, fixtureRotationSeed = batch.fixtureRotationSeed,
+            executionPolicy = batch.executionPolicy, fixtureRotationSeed = batch.fixtureRotationSeed, setupMode = batch.setupMode,
             fixtureSetVersion = if (batch.suiteVersion >= 10) BenchmarkIntelligenceFixtures.VERSION else null,
             deviceBuild = Build.FINGERPRINT.takeIf { it.isNotBlank() },
             measurementPolicy = "benchmark-measurement-v${batch.measurementVersion}", aggregatePolicy = if (batch.suiteVersion >= 10) "benchmark-score-v6" else "benchmark-score-v5",
             pricingSnapshot = priceSnapshot,
             engineeringPlan = batch.engineeringPlan, engineeringRepeatIndex = item.engineeringRepeatIndex, engineeringContextVariant = item.engineeringContextVariant
         )
+    }
+
+    /** Re-read current authority. Vault ciphertext revisions detect replacement without hashing a credential. */
+    private suspend fun currentSetupBinding(batch: BenchmarkBatch, frozen: PlatformV2, manifest: String): String? {
+        val current = settings.fetchPlatformV2s().singleOrNull { it.uid == frozen.uid } ?: return null
+        if (current.benchmarkSnapshot() != frozen.benchmarkSnapshot()) return null
+        val local = current.compatibleType == ClientType.LITERT_LM
+        val connection = current.providerConnectionUid?.let { settings.getProviderConnection(it) }
+        if (current.providerConnectionUid != null && connection == null) return null
+        val reference = connection?.secretRef ?: current.secretRef
+        val generation = when {
+            local -> "local"
+            reference != null -> secretVault?.recordRevision(reference)?.let { revision -> benchmarkHash(listOf(reference, revision, connection?.uid, connection?.apiUrl, connection?.updatedAt).joinToString("\u0000")) }
+            !current.token.isNullOrBlank() -> null
+            else -> "no-credential"
+        }
+        val configuration = benchmarkHash(kotlinx.serialization.json.Json.encodeToString(PlatformV2.serializer(), current.copy(id = 0, name = "", token = null)))
+        return benchmarkSetupBinding(configuration, generation, dev.chungjungsoo.gptmobile.BuildConfig.APP_COMMIT, manifest, if (local) batch.localEnvironment + "\u0000" + Build.FINGERPRINT else null, local)
     }
 
     private suspend fun interrupt(id: String, origin: BenchmarkStopOrigin) {

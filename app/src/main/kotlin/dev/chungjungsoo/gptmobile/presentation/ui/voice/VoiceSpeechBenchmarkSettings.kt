@@ -162,6 +162,7 @@ internal fun VoiceSpeechBenchmarkSettings(
             }
         }
     }
+    if (!state.running) state.report?.takeIf { it.configuration.playback }?.let { VoiceWorkloadRecommendationPanel(it) }
     if (state.history.isNotEmpty() && !state.running) {
         var expanded by rememberSaveable { mutableStateOf(false) }
         TextButton(onClick = { expanded = !expanded }) { Text(if (expanded) "Hide earlier tests" else "Earlier individual tests") }
@@ -237,6 +238,7 @@ private fun VoiceSpeechBenchmarkResults(report: VoiceSpeechBenchmarkReport) {
     }
     notice?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
     report.recommendation()?.let { Text("Recommendation for this test: ${it.label}. An accelerator needs at least a ten percent gain across the same qualified workload, including startup cost.", color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.bodyMedium) }
+    if (report.configuration.playback) VoiceWorkloadRecommendationPanel(report)
     if (!nativeEngine) {
         val scope = if (report.configuration.pcmProcessingId == VoiceTempoProcessor.IMPLEMENTATION_ID) {
             "PCM timing and signal are measured after app tempo processing and before playback pause trimming."

@@ -19,7 +19,7 @@ class LocalWorkloadAdmission(private val clock: () -> Long = SystemClock::elapse
         evaluate(hardware, availableBytes, requiredBytes, reserveBytes, optional)?.message
 
     @Synchronized
-    internal fun evaluate(hardware: DeviceHardwareState, availableBytes: Long?, requiredBytes: Long, reserveBytes: Long, optional: Boolean): LocalAdmissionRejection? {
+    internal fun evaluate(hardware: DeviceHardwareState, availableBytes: Long?, requiredBytes: Long, reserveBytes: Long, optional: Boolean, javaReservedBytes: Long = JavaHeapWorkGate.reservedBytes): LocalAdmissionRejection? {
         if (hardware.thermalState >= DeviceThermalState.SEVERE || hardware.thermalHeadroom?.let { it.isFinite() && it >= 1f } == true) {
             recoveredAt = null
             recoveringFromPressure = true
@@ -27,12 +27,12 @@ class LocalWorkloadAdmission(private val clock: () -> Long = SystemClock::elapse
             recoveryDetail = "thermal=${hardware.thermalState}; headroom=${hardware.thermalHeadroom}"
             return LocalAdmissionRejection(LocalAdmissionReason.THERMAL, "Device is too hot for a new local request. Let it cool and retry.")
         }
-        val unreservedBytes = availableBytes?.let { (it - JavaHeapWorkGate.reservedBytes).coerceAtLeast(0) }
+        val unreservedBytes = unreservedLocalMemoryBytes(availableBytes, javaReservedBytes)
         if (LocalMemoryBudget(requiredBytes, reserveBytes, unreservedBytes).hasShortfall) {
             recoveredAt = null
             recoveringFromPressure = true
             recoveryCause = LocalAdmissionReason.MEMORY
-            recoveryDetail = "availableBytes=$availableBytes; requiredBytes=$requiredBytes; reserveBytes=$reserveBytes"
+            recoveryDetail = "availableBytes=$availableBytes; javaReservedBytes=$javaReservedBytes; effectiveAvailableBytes=$unreservedBytes; requiredBytes=$requiredBytes; reserveBytes=$reserveBytes"
             return LocalAdmissionRejection(LocalAdmissionReason.MEMORY, "Not enough available memory for this model and context. Release another model or choose a smaller profile.")
         }
         if (!optional) return null

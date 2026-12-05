@@ -14,7 +14,7 @@ import dev.chungjungsoo.gptmobile.data.dto.ApiState
 import dev.chungjungsoo.gptmobile.data.model.ChatMcpToolConfig
 import kotlinx.coroutines.flow.Flow
 
-data class ChatSearchMatch(val room: ChatRoomV2, val messageId: Int? = null)
+data class ChatSearchMatch(val room: ChatRoomV2, val messageId: Int? = null, val snippet: String? = null, val kind: String? = null, val revisionIndex: Int? = null, val block: Int? = null, val revisionKey: String? = null, val documentId: String? = null, val sourceUid: String? = null)
 
 interface ChatRepository {
     suspend fun warmVoiceCatalogues(chatId: Int, profileUid: String, config: dev.chungjungsoo.gptmobile.data.model.ChatMcpToolConfig, remoteAllowed: Boolean, history: List<List<dev.chungjungsoo.gptmobile.data.database.entity.MessageV2>>) = Unit
@@ -141,6 +141,7 @@ interface ChatRepository {
     fun observeMessageWindow(chatId: Int, turns: Int): Flow<List<MessageV2>> = observeMessagesV2(chatId)
     suspend fun centeredWindowEnd(chatId: Int, messageId: Int, turns: Int): Int?
     suspend fun newerWindowEnd(chatId: Int, end: Int, turns: Int): Int?
+    suspend fun olderWindowEnd(chatId: Int, first: Int, overlap: Int): Int? = null
     fun observeMessageWindowThrough(chatId: Int, end: Int, turns: Int): Flow<List<MessageV2>>
     fun observeTurnCountThrough(chatId: Int, end: Int): Flow<Int>
     fun observeReplyCount(chatId: Int): Flow<Int> = kotlinx.coroutines.flow.flowOf(0)

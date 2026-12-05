@@ -12,6 +12,7 @@ internal class PocketForcedCaptionAligner private constructor(
     private val admission: ((Boolean) -> Boolean)?,
     private val onNativeCleanupFailed: (Any) -> Unit
 ) : PocketCaptionAlignmentEngine {
+    override val supportsNativeCancellation: Boolean get() = true
     private val operationLock = Any()
 
     @Volatile private var native: PocketForcedCaptionNativeApi? = null
@@ -48,9 +49,9 @@ internal class PocketForcedCaptionAligner private constructor(
         if (!samples.all(Float::isFinite)) return@synchronized PocketCaptionAlignment(PocketCaptionStatus.INVALID_TIMING)
         val request = PocketForcedCaptionSource.prepare(text, vocabulary) ?: return@synchronized PocketCaptionAlignment(PocketCaptionStatus.UNSUPPORTED_TEXT)
         val result = try {
-            PocketCaptionNativeGate.exclusive {
+            PocketCaptionNativeGate.cancellable(checkActive, PocketCaptionWorkPhase.ALIGNING) {
                 checkActive()
-                if (admission?.invoke(true) != true) return@exclusive null
+                if (admission?.invoke(true) != true) return@cancellable null
                 checkNotNull(native).alignWindow(samples, VOICE_PCM_SAMPLE_RATE, request.tokenIds, request.wordIndices, leadingContextFrames, trailingContextFrames).also { checkActive() }
             }
         } catch (failure: PocketForcedAlignment.Failure) {
@@ -69,7 +70,7 @@ internal class PocketForcedCaptionAligner private constructor(
         retirementFailure?.let { throw PocketCaptionCleanupFailure(this, it) }
         if (closed) return@synchronized
         try {
-            PocketCaptionNativeGate.exclusive { native?.close() }
+            native?.let { current -> PocketCaptionNativeGate.exclusive { current.close() } }
         } catch (failure: Throwable) {
             retirementFailure = failure
             onNativeCleanupFailed(this)
@@ -168,7 +169,7 @@ internal class PocketForcedCaptionAligner private constructor(
         ): PocketForcedCaptionAligner {
             val aligner = PocketForcedCaptionAligner(lease, vocabulary, admission, onNativeCleanupFailed)
             try {
-                PocketCaptionNativeGate.exclusive {
+                PocketCaptionNativeGate.cancellable(checkActive, PocketCaptionWorkPhase.CONSTRUCTING) {
                     checkActive()
                     if (admission?.invoke(false) != true) throw PocketCaptionUnavailable(PocketCaptionStatus.MEMORY_NOT_ADMITTED)
                     aligner.native = nativeFactory(File(lease.directory, PocketForcedAlignmentModelStore.MODEL_FILE))

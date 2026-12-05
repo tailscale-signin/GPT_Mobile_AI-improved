@@ -16,7 +16,7 @@ import kotlinx.serialization.json.put
 /** Bounded, source-pinned retrieval. Documents and commands are data; this class never executes them. */
 object GitHubTaskContextBundle {
     const val SCHEMA = "repository.task_context.v1"
-    const val VERSION = 12
+    const val VERSION = 13
     const val FEATURE_MAP = "docs/architecture/feature-map.json"
     internal const val MAX_SYMBOL_CATALOG_BYTES = 1024 * 1024
     private const val MAX_MANIFEST_BYTES = 512 * 1024
@@ -129,7 +129,8 @@ object GitHubTaskContextBundle {
         localRankingFallback: String? = null,
         readState: ((String) -> GitHubContextReadState?)? = null,
         verbose: Boolean = false,
-        candidateRanker: (suspend (String, Collection<GitHubContextFile>, Map<String, Double>) -> Map<String, Double>?)? = null
+        candidateRanker: (suspend (String, Collection<GitHubContextFile>, Map<String, Double>) -> Map<String, Double>?)? = null,
+        lexicalRanker: (suspend (String, Collection<GitHubContextFile>, Set<String>, Set<String>, Set<String>) -> Pair<Map<String, Double>, JsonObject>)? = null
     ): JsonObject {
         require(repository.length <= 201 && repository.split('/').let { it.size == 2 && it.all(String::isNotBlank) }) { "Repository context requires owner/name." }
         require(sourceIdentityKind in setOf("GIT_COMMIT", "FROZEN_FIXTURE_MANIFEST"))
@@ -270,14 +271,18 @@ object GitHubTaskContextBundle {
         val selectedRanges = mutableListOf<JsonObject>()
         val wiring = mutableListOf<JsonObject>()
         var semanticApplied = false
+        var rankingExplanation: JsonObject? = null
         val graphCandidates = linkedSetOf<String>()
         val callerCandidates = linkedSetOf<String>()
         val configurationCandidates = linkedSetOf<String>()
         if (variant in setOf(GitHubContextVariant.TASK, GitHubContextVariant.SEMANTIC)) {
-            val candidates = accepted.values.filter { it.path != FEATURE_MAP && !it.path.endsWith(".md", true) }.map { entry ->
+            val baseCandidates = accepted.values.filter { it.path != FEATURE_MAP && !it.path.endsWith(".md", true) }
+            val candidates = baseCandidates.map { entry ->
                 entry.copy(documentation = (entry.documentation.take(1200) + " " + featureDescriptions[entry.path].orEmpty()).take(2400))
             }
-            val lexicalScores = GitHubHybridRanking.score(boundedQuery, candidates, featurePaths, featureEntries, featureTests)
+            val indexed = lexicalRanker?.invoke(boundedQuery, baseCandidates, featurePaths, featureEntries, featureTests)
+            rankingExplanation = indexed?.second
+            val lexicalScores = indexed?.first ?: GitHubHybridRanking.score(boundedQuery, candidates, featurePaths, featureEntries, featureTests)
             val hybrid = if (variant == GitHubContextVariant.SEMANTIC && candidateRanker != null) {
                 taskContextPhase(PhoneTaskContextPhase.SEMANTIC_RANKING) { candidateRanker(boundedQuery, candidates, lexicalScores) }
                     ?.filter { (path, score) -> path in accepted && score.isFinite() && score > 0 }
@@ -481,6 +486,7 @@ object GitHubTaskContextBundle {
             put("wiring_candidates", JsonArray(wiring.take(12)))
             put("semantic_applied", semanticApplied)
             put("ranking", if (semanticApplied) "BM25F_LOCAL_SUMMARY_EMBEDDINGS" else "BM25F_SOURCE_FIELDS")
+            rankingExplanation?.let { put("ranking_explanation", it) }
             if (variant == GitHubContextVariant.SEMANTIC) put("semantic_scope", "BOUNDED_LOCAL_CANDIDATE_SUMMARIES_AND_SELECTED_SOURCE")
             if (variant == GitHubContextVariant.SEMANTIC && !semanticApplied) put("semantic_fallback", localRankingFallback ?: "LOCAL_RANKER_UNAVAILABLE_OR_DEFERRED")
             put("cache_hit", loaded.isNotEmpty() && loaded.values.all { it.cacheHit })

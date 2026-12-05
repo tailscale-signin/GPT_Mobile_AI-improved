@@ -13,7 +13,7 @@ import kotlinx.serialization.json.put
 /** Projection never grants read authority or substitutes an excerpt for its immutable identity. */
 internal object GitHubTaskContextPacket {
     const val MIN_BYTES = 1024
-    private val diagnostic = setOf("test_paths", "source_read_progress", "source_read_progress_omitted", "stale_manifest_paths", "missing_paths", "wiring_candidates", "limitations", "cache")
+    private val diagnostic = setOf("test_paths", "source_read_progress", "source_read_progress_omitted", "stale_manifest_paths", "missing_paths", "wiring_candidates", "limitations", "cache", "ranking_explanation")
 
     fun fit(value: JsonObject, budgetBytes: Int, verbose: Boolean = false): JsonObject {
         val budget = budgetBytes.coerceAtMost(64_000)

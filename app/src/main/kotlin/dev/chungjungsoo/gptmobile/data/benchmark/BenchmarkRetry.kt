@@ -59,6 +59,7 @@ internal fun benchmarkRetryBatch(
         caseManifest = manifest,
         redactedEndpointProfileUids = emptySet(),
         engineeringPauseReason = null,
+        setupMode = BenchmarkSetupMode.FULL_QUALIFICATION,
         items = eligibleItems.mapIndexed { ordinal, item ->
             item.copy(
                 ordinal = ordinal,

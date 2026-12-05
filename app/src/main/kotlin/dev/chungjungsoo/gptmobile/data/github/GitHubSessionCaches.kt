@@ -61,6 +61,7 @@ internal object GitHubSessionCaches {
     }
 
     @Synchronized fun clear() {
+        GitHubPersistedRanking.clear()
         states.values.forEach { it.cache.clear() }
         states.clear()
         identities.clear()

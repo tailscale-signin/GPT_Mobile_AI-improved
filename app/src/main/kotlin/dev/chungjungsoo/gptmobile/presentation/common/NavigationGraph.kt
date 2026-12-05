@@ -279,6 +279,14 @@ fun NavGraphBuilder.homeScreenNavigation(navController: NavHostController, onNew
                         "&mode=${chatRoom.conversationMode}$targetSuffix"
                 )
             },
+            onSearchMatchClick = { match ->
+                navController.navigate(
+                    "chat_room/${match.room.id}?enabled=${match.room.enabledPlatform.joinToString(",")}&mode=${match.room.conversationMode}" +
+                        "&targetMessageId=${match.messageId ?: -1}&searchRevision=${android.net.Uri.encode(match.revisionKey.orEmpty())}" +
+                        "&searchDocument=${android.net.Uri.encode(match.documentId.orEmpty())}&searchBlock=${match.block ?: 0}" +
+                        "&searchSource=${android.net.Uri.encode(match.sourceUid.orEmpty())}"
+                )
+            },
             navigateToNewChat = { origin ->
                 onNewChatOrigin(origin)
                 navController.navigate(Route.NEW_CHAT_FLOW)
@@ -385,6 +393,13 @@ internal fun NavGraphBuilder.chatScreenNavigation(navController: NavHostControll
             navArgument("regenerate") {
                 type = NavType.BoolType
                 defaultValue = false
+            },
+            navArgument("searchRevision") { defaultValue = "" },
+            navArgument("searchDocument") { defaultValue = "" },
+            navArgument("searchSource") { defaultValue = "" },
+            navArgument("searchBlock") {
+                type = NavType.IntType
+                defaultValue = 0
             },
             navArgument("targetMessageId") {
                 type = NavType.IntType

@@ -19,6 +19,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -49,6 +50,7 @@ internal fun LocalRuntimeSettingsCard(viewModel: LocalRuntimeSettingsViewModel, 
     var selectedProfile by remember { mutableStateOf<String?>(null) }
     var sustained by remember { mutableStateOf(false) }
     var compareProcessors by remember { mutableStateOf(false) }
+    var optimizationWorkload by rememberSaveable { mutableStateOf(dev.chungjungsoo.gptmobile.data.localruntime.OptimizationWorkload.BALANCED) }
     var expanded by remember { mutableStateOf(false) }
     var threads by remember(settings.localCpuThreads) { mutableStateOf(settings.localCpuThreads.toFloat()) }
     Card(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)) {
@@ -141,6 +143,18 @@ internal fun LocalRuntimeSettingsCard(viewModel: LocalRuntimeSettingsViewModel, 
                     dev.chungjungsoo.gptmobile.presentation.common.SettingsHelpIcon("Measures native prefill and decode separately, first visible answer, failures, and heat. Quick comparison is bounded to six minutes. Sustained mode adds three continuous 15-minute blocks per candidate, with a bounded 50-minute budget per candidate plus setup. Keep this screen open to start the foreground run. Native counts cover the last segment. Requested MTP is not proof of activation.")
                 }
                 Text("1. Choose the local profile and comparison scope", style = MaterialTheme.typography.titleSmall)
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    dev.chungjungsoo.gptmobile.data.localruntime.OptimizationWorkload.entries.forEach { workload ->
+                        FilterChip(optimizationWorkload == workload, onClick = {
+                            optimizationWorkload = workload
+                            viewModel.clearOptimizationPreview()
+                        }, label = { Text(workload.label) }, enabled = comparison == null && !busy)
+                    }
+                }
+                Text(optimizationWorkload.description, style = MaterialTheme.typography.bodySmall)
+                if (optimizationWorkload in setOf(dev.chungjungsoo.gptmobile.data.localruntime.OptimizationWorkload.LONG_REPLIES, dev.chungjungsoo.gptmobile.data.localruntime.OptimizationWorkload.BALANCED) && !sustained) {
+                    Text("This objective needs sustained measurements. You can enable the sustained comparison below or review compatible saved results.", style = MaterialTheme.typography.bodySmall)
+                }
                 val localProfiles = profiles.filter { it.enabled && it.compatibleType == dev.chungjungsoo.gptmobile.data.model.ClientType.LITERT_LM }
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     localProfiles.forEach { profile ->
@@ -166,7 +180,7 @@ internal fun LocalRuntimeSettingsCard(viewModel: LocalRuntimeSettingsViewModel, 
                     }, enabled = comparison == null && !busy)
                 }
                 if (comparison == null) {
-                    TextButton(onClick = { (selectedProfile ?: localProfiles.firstOrNull()?.uid)?.let { viewModel.prepareOptimization(it, sustained, compareProcessors) } }, enabled = !busy && localProfiles.isNotEmpty()) { Text("Check comparison setup") }
+                    TextButton(onClick = { (selectedProfile ?: localProfiles.firstOrNull()?.uid)?.let { viewModel.prepareOptimization(it, sustained, compareProcessors, optimizationWorkload) } }, enabled = !busy && localProfiles.isNotEmpty()) { Text("Check comparison setup") }
                 } else {
                     Text("${comparison!!.label} · ${comparison!!.completed} completed", style = MaterialTheme.typography.bodySmall)
                     androidx.compose.material3.LinearProgressIndicator(modifier = Modifier.fillMaxWidth())

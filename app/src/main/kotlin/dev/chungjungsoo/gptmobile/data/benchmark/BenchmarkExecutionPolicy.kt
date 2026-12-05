@@ -222,12 +222,16 @@ data class BenchmarkReadinessReceipt(
     val verifiedStructuredCompatibilityKeys: Map<String, String> = emptyMap(),
     val policy: String = "benchmark-readiness-v1",
     val scopedBlockedCheckIds: Set<String> = emptySet(),
-    val rootFailure: BenchmarkFailure? = null
+    val rootFailure: BenchmarkFailure? = null,
+    val reuse: BenchmarkSetupReuse? = null,
+    val setupRefreshReason: String? = null
 ) {
-    val ready: Boolean get() = finishedAt != null && requiredCheckIds.isNotEmpty() && requiredCheckIds.all { id -> checks.singleOrNull { it.id == id }?.status == BenchmarkReadinessStatus.PASSED }
+    private val checksPassed: Boolean get() = finishedAt != null && requiredCheckIds.isNotEmpty() && requiredCheckIds.all { id -> checks.singleOrNull { it.id == id }?.status == BenchmarkReadinessStatus.PASSED }
+    val ready: Boolean get() = policy != BENCHMARK_QUICK_READINESS_POLICY && reuse == null && checksPassed
 
     /** A failed capability probe is not a successful overall readiness check. */
     val independentCasesReady: Boolean get() = ready ||
+        (policy == BENCHMARK_QUICK_READINESS_POLICY && checksPassed && reuse?.status == "CANARIES_CONFIRMED" && reuse.freshCanaryPassed && reuse.reusedCheckIds.isNotEmpty()) ||
         (
             finishedAt != null &&
                 policy == "benchmark-readiness-scoped-v1" &&
@@ -260,6 +264,7 @@ internal fun benchmarkEnrollment(profiles: List<PlatformV2>, localEnvironment: S
 }
 
 internal fun benchmarkReadinessExclusion(run: BenchmarkRun): String? = when {
+    run.setupMode == BenchmarkSetupMode.QUICK_RETEST || run.readiness?.reuse != null -> "QUICK_RETEST_REQUIRES_FULL_QUALIFICATION"
     run.readiness?.nativePrimaryFailureRetained == true -> "PRIMARY_STRUCTURED_FAILURE_RETAINED"
     run.suiteVersion >= 10 && run.mode !in setOf(BenchmarkMode.QUICK, BenchmarkMode.DELEGATION) && run.readiness?.ready != true -> "FINISHED_POSITIVE_READINESS_NOT_RECORDED"
     else -> null

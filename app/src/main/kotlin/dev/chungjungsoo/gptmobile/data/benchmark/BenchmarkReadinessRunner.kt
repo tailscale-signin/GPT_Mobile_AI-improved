@@ -19,7 +19,10 @@ internal class BenchmarkReadinessRunner(
         policy: BenchmarkExecutionPolicy,
         local: Boolean,
         supportsTools: Boolean,
-        scopedCapabilities: Boolean = false
+        scopedCapabilities: Boolean = false,
+        quickRetest: BenchmarkQuickRetestSource? = null,
+        setupRefreshReason: String? = null,
+        revalidateReuse: suspend () -> Boolean = { true }
     ): BenchmarkReadinessReceipt {
         val scoped = scopedCapabilities && !local
         val schemas = plan.filter { it.responseSchemaJson != null }.groupBy { requireNotNull(it.responseSchemaJson) }
@@ -35,7 +38,20 @@ internal class BenchmarkReadinessRunner(
             val cause = benchmarkFailure(failure, "readiness").copy(eventId = failureEventId)
             BenchmarkReadinessReceipt(startedAt, null, listOf(BenchmarkReadinessCheck("configuration", BenchmarkReadinessStatus.FAILED, cause.message)), setOf("configuration"), executionPolicy = policy, rootFailure = cause)
         }
-        var receipt = initial.copy(finishedAt = null, executionPolicy = policy, policy = if (scoped) "benchmark-readiness-scoped-v1" else initial.policy, scopedBlockedCheckIds = emptySet())
+        var receipt = initial.copy(
+            finishedAt = null,
+            executionPolicy = policy,
+            policy = if (quickRetest != null) {
+                BENCHMARK_QUICK_READINESS_POLICY
+            } else if (scoped) {
+                "benchmark-readiness-scoped-v1"
+            } else {
+                initial.policy
+            },
+            scopedBlockedCheckIds = emptySet(),
+            reuse = quickRetest?.reuse,
+            setupRefreshReason = setupRefreshReason
+        )
         receipt = receipt.copy(checks = receipt.checks.filterNot { it.id == "json" }, requiredCheckIds = receipt.requiredCheckIds - "json" + schemas.keys.map { "json:${benchmarkHash(it)}" } + (if (requiresTools) setOf("tools") else emptySet()))
 
         suspend fun save() = withContext(NonCancellable) { persist(receipt) }
@@ -44,6 +60,11 @@ internal class BenchmarkReadinessRunner(
         }
         suspend fun probe(test: BenchmarkCase, mode: BenchmarkStructuredOutputMode): BenchmarkReadinessProbe {
             currentCoroutineContext().ensureActive()
+            if (quickRetest != null && (now() !in quickRetest.reuse.observedAt until quickRetest.reuse.expiresAt || !revalidateReuse())) {
+                receipt = receipt.copy(reuse = receipt.reuse?.copy(status = "INVALIDATED"))
+                save()
+                throw BenchmarkProviderFailureException("The retained setup expired or its current configuration changed. Run Full qualification.", "BENCHMARK_SETUP_IDENTITY_CHANGED")
+            }
             val schemaDigest = test.responseSchemaJson?.let(::benchmarkHash)
             val pending = BenchmarkReadinessProbe(test.id, mode, null, null, false, schemaDigest, "RUNNING")
             receipt = receipt.copy(probes = receipt.probes + pending)
@@ -53,14 +74,17 @@ internal class BenchmarkReadinessRunner(
                 val key = sample.runtimeExecutions.takeIf { it.isNotEmpty() && it.all { execution -> !execution.configuration?.structuredOutputCompatibilityKey.isNullOrBlank() } }
                     ?.map { requireNotNull(it.configuration?.structuredOutputCompatibilityKey) }?.distinct()?.singleOrNull()
                 val observedMode = if (local || schemaDigest == null) mode else benchmarkRemoteStructuredMode(sample, schemaDigest)
-                val strict = observedMode != null &&
+                val reuseStillCurrent = quickRetest == null || (now() in quickRetest.reuse.observedAt until quickRetest.reuse.expiresAt && revalidateReuse())
+                val strict = reuseStillCurrent &&
+                    observedMode != null &&
                     sample.outcome == BenchmarkOutcome.PASSED &&
+                    (quickRetest == null || sample.setupExecutionRetired(local)) &&
                     !sample.answerTruncated &&
                     sample.terminalReceived == true &&
                     (test.category != "json" || runCatching { Json.parseToJsonElement(sample.canonicalAnswer.orEmpty()) == Json.parseToJsonElement(requireNotNull(test.expected)) }.getOrDefault(false)) &&
                     (!local || sample.runtimeCleanup?.safeForSuccessor == true)
                 val finished = pending.copy(sample = sample, structuredOutputMode = observedMode ?: mode, compatibilityKey = key, passed = strict, state = if (sample.outcome == BenchmarkOutcome.CANCELED) "INTERRUPTED" else "TERMINAL")
-                receipt = receipt.copy(probes = receipt.probes.dropLast(1) + finished)
+                receipt = receipt.copy(probes = receipt.probes.dropLast(1) + finished, reuse = receipt.reuse?.let { if (strict) it else it.copy(status = "INVALIDATED") })
                 if (strict && local && sample.runtimeExecutions.any { it.knownDispatched && it.hasNativeTerminal }) {
                     check("initialization", BenchmarkReadinessStatus.PASSED, "A matched native generation completed and cleanup was confirmed.")
                     check("memory", BenchmarkReadinessStatus.PASSED, "Actual measured request was admitted; larger requests still receive fresh admission.")
@@ -82,11 +106,12 @@ internal class BenchmarkReadinessRunner(
             save()
             return receipt
         }
-        if (schemas.isEmpty() || scoped) {
+        if (schemas.isEmpty() || scoped || quickRetest != null) {
             receipt = receipt.copy(requiredCheckIds = receipt.requiredCheckIds + "initialization")
             val test = BenchmarkCase("readiness-text", "Initialization readiness", "task", "Reply with exactly READY and nothing else.", "READY", validatorVersion = "benchmark-validator-v5")
             val result = probe(test, BenchmarkStructuredOutputMode.NATIVE_JSON_SAFE_V1)
             check("initialization", if (result.passed) BenchmarkReadinessStatus.PASSED else BenchmarkReadinessStatus.FAILED, sample = result.sample)
+            receipt = receipt.copy(reuse = receipt.reuse?.copy(freshCanaryPassed = result.passed, status = if (result.passed) "SCHEMA_CANARIES_PENDING" else "INVALIDATED"))
             if (!result.passed) {
                 receipt = receipt.terminalReadiness(now(), failureEventId)
                 save()
@@ -96,6 +121,32 @@ internal class BenchmarkReadinessRunner(
         for ((schema, examples) in schemas) {
             val digest = benchmarkHash(schema)
             val checkId = "json:$digest"
+            val retained = quickRetest?.schemas?.get(digest)
+            if (quickRetest != null) {
+                if (retained == null) {
+                    receipt = receipt.copy(reuse = receipt.reuse?.copy(status = "INVALIDATED"))
+                    check(checkId, BenchmarkReadinessStatus.FAILED, "The exact schema has no compatible retained setup observation.")
+                    break
+                }
+                val example = examples.first()
+                val expected = requireNotNull(example.expected)
+                val test = BenchmarkCase("readiness-canary-${digest.take(12)}", "Fresh structured-output canary", "json", "Return exactly this JSON value, without Markdown, explanation, or a prefix: $expected", expected, validatorVersion = "benchmark-validator-v5", responseSchemaJson = schema)
+                val canary = probe(test, retained.mode)
+                if (!retained.matches(canary, local)) {
+                    receipt = receipt.copy(reuse = receipt.reuse?.copy(status = "INVALIDATED"))
+                    check(checkId, BenchmarkReadinessStatus.FAILED, "The fresh canary failed or its observed runtime/schema format changed. Retained setup is invalidated; run Full qualification.", canary.sample)
+                    break
+                }
+                val acceptedKey = if (local) canary.compatibilityKey else benchmarkHash(listOf("remote-structured-v1", receipt.compatibilityKey, digest, retained.mode.name, retained.adapterFormat["responseFormatMode"], retained.adapterFormat["responseSchemaContract"], retained.adapterFormat["responseFormatDigest"] ?: "prompt-only").joinToString("\u0000"))
+                receipt = receipt.copy(
+                    schemaModes = receipt.schemaModes + (digest to retained.mode),
+                    verifiedStructuredCompatibilityKeys = receipt.verifiedStructuredCompatibilityKeys + if (retained.mode in setOf(BenchmarkStructuredOutputMode.PROMPT_JSON_VERIFIED_V1, BenchmarkStructuredOutputMode.PROVIDER_JSON_OBJECT_V1, BenchmarkStructuredOutputMode.PROMPT_JSON_REMOTE_VERIFIED_V1) && acceptedKey != null) mapOf(digest to acceptedKey) else emptyMap(),
+                    reuse = receipt.reuse?.let { it.copy(reusedCheckIds = it.reusedCheckIds + checkId) }
+                )
+                check(checkId, BenchmarkReadinessStatus.PASSED, if (local) "One fresh canary matched the retained native schema/configuration proof. Earlier repeated probes were reused; this is not fresh full qualification." else "One fresh canary matched the retained adapter/schema observation. Remote serving revision is unknown; reuse is provisional, not fresh full qualification.", canary.sample)
+                save()
+                continue
+            }
             val modes = listOf(BenchmarkStructuredOutputMode.NATIVE_JSON_SAFE_V1, BenchmarkStructuredOutputMode.PROMPT_JSON_VERIFIED_V1)
             var primaryFailure: BenchmarkReadinessProbe? = null
             var accepted: BenchmarkStructuredOutputMode? = null
@@ -163,7 +214,13 @@ internal class BenchmarkReadinessRunner(
             }
         }
         if (!supportsTools && plan.any { it.category == "tools" }) check("tools", BenchmarkReadinessStatus.UNSUPPORTED, "Tool support is unavailable; the main manifest retains unsupported tool cases.")
-        receipt = receipt.copy(structuredOutputMode = receipt.schemaModes.values.distinct().singleOrNull() ?: BenchmarkStructuredOutputMode.NATIVE_JSON_SAFE_V1, verifiedStructuredCompatibilityKey = receipt.verifiedStructuredCompatibilityKeys.values.distinct().singleOrNull()).terminalReadiness(now(), failureEventId)
+        receipt = receipt.copy(
+            structuredOutputMode = receipt.schemaModes.values.distinct().singleOrNull() ?: BenchmarkStructuredOutputMode.NATIVE_JSON_SAFE_V1,
+            verifiedStructuredCompatibilityKey = receipt.verifiedStructuredCompatibilityKeys.values.distinct().singleOrNull(),
+            reuse = receipt.reuse?.let { reuse ->
+                reuse.copy(status = if (reuse.status != "INVALIDATED" && reuse.freshCanaryPassed && schemas.keys.all { "json:${benchmarkHash(it)}" in reuse.reusedCheckIds } && receipt.requiredCheckIds.all { id -> receipt.checks.singleOrNull { it.id == id }?.status == BenchmarkReadinessStatus.PASSED }) "CANARIES_CONFIRMED" else "INVALIDATED")
+            }
+        ).terminalReadiness(now(), failureEventId)
         save()
         return receipt
     }

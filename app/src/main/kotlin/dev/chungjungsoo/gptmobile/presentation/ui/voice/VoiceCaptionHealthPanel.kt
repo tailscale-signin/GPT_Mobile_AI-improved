@@ -9,6 +9,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import dev.chungjungsoo.gptmobile.data.voice.PocketCaptionStatus
+import dev.chungjungsoo.gptmobile.data.voice.PocketCaptionWorkPhase
 import dev.chungjungsoo.gptmobile.data.voice.VoiceSynthesisFeedback
 
 @Composable
@@ -18,6 +19,18 @@ internal fun VoiceCaptionHealthPanel(sample: VoiceSynthesisFeedback?) {
         Text(health?.timingLabel ?: "Play a reply to check caption timing", style = MaterialTheme.typography.titleSmall)
         if (health != null && sample != null) {
             Text("${if (sample.bufferState == "idle") "Last playback" else "Current playback"} · ${sample.route} · route ${health.routeEpoch}", style = MaterialTheme.typography.bodySmall)
+            health.work?.let { work ->
+                val status = when (work.phase) {
+                    PocketCaptionWorkPhase.QUEUED -> "Timing work is queued; speech has priority."
+                    PocketCaptionWorkPhase.CONSTRUCTING -> "Preparing the timing model."
+                    PocketCaptionWorkPhase.ALIGNING -> "Refining word timing in the background."
+                    PocketCaptionWorkPhase.CANCELLATION_PENDING -> "Timing was cancelled; waiting for its current work to return."
+                    PocketCaptionWorkPhase.RETIRING -> "Releasing the previous timing model."
+                    PocketCaptionWorkPhase.QUARANTINED -> "Timing cleanup is unconfirmed. Further timing work is paused."
+                    else -> null
+                }
+                status?.let { Text(it, style = MaterialTheme.typography.bodySmall, modifier = Modifier.testTag("voice_caption_work_state")) }
+            }
             if (health.analyzedWords > 0) {
                 Text("${health.beforeOnsetWords} of ${health.analyzedWords} analyzed word cues arrived before speech; ${health.duringWordWords} arrived during their word and ${health.expiredWords} arrived after it ended.", style = MaterialTheme.typography.bodySmall)
                 Text("${health.presentedAlignedWords} acoustic word cues were still within their audio interval when delivered to captions.", style = MaterialTheme.typography.bodySmall)

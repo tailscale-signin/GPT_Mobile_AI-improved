@@ -1,5 +1,20 @@
 # Android 0.9.66.19 — GitHub intelligence, voice and Windows Gateway
 
+## Conversation, performance and benchmark improvements
+
+- Search titles and retained conversation content together, including historical answers, archives, Combined responses and contributor sources. Use bounded pages, source snippets and stable answer identities; stale or ambiguous hits show a changed-result notice. Indexing stays inside the encrypted database and removes deleted or temporary-chat content transactionally.
+- Page Starred replies and attachment collections. Bound transcript state to a moving window, preserve navigation in both directions and update active streaming rows through a separate live overlay.
+- Cancel queued caption preparation before native entry, recheck speech priority at actual admission and keep native resource ownership until retirement. Unsupported native calls are never reported as stopped merely because their caller was cancelled.
+- Bound retained shared tool results by per-result bytes, aggregate idle bytes and entry count. Evict idle results in LRU order and on memory pressure while preserving active subscribers, permissions and complete delivered results.
+- Complete required database and durable recovery before opening the app, then prepare optional local models and downloads independently. Show each feature's status and retry action; operations wait for their own preparation owner. Memory-admission receipts and retry backoff use the same captured Java reservation and effective headroom as the admission decision, while retaining the raw observed memory.
+- Persist source-bound repository term frequencies, postings and corpus statistics. Reconcile changed records incrementally, use bounded warm queries and expose ranking explanations without claiming loaded source or execution authority.
+- Generate real Baseline and Startup Profiles from the exact source/runtime, require their manifest and packaged profile assets for release delivery, and measure paired profile-compilation arms on the same optimized APK. GenieX capture requires a compatible trusted ARM64 device.
+- Add separate Full qualification and Quick retest controls. Quick retest may reuse recent exact-bound setup only after fresh text/schema canaries and tool checks; every scored task runs again. Configuration changes, expiry, import and failed canaries invalidate reuse, including after deletion or restart.
+- Add Fast conversation, Long spoken replies, Battery saving and Balanced recommendation views using compatible measured evidence. Sustained and energy-dependent choices require actual eligible observations; unknown values and explicit processor selections remain intact.
+- Give conversation history/search, transcript state, native preparation, startup preparation, benchmark reuse, payload accounting and repository ranking focused owners while retaining durable recovery boundaries.
+
+Source changes and host tests do not establish physical handset speedups, battery savings, native processor execution or live-provider quality. Quick retests remain provisional diagnostics; optimized A/B measurements share Startup Profile DEX layout. Exact-revision hosted and release gates remain required.
+
 ## Intelligence performance and stability improvements
 
 This update implements the ten reviewed intelligence scalability improvements:
@@ -609,7 +624,7 @@ Offline benchmark fixture recovery and the intelligent execution policy require 
 
 - The registered Sopro candidate remains disabled. Tokenizer, reference/session wiring, actual LiteRT execution, waveform parity and physical/acoustic qualification remain outstanding; registration is not runtime acceptance.
 - The diagnostic replay and pagination regressions are source-bound; live build-153 incident reproduction, complete conformance and exact-head CI remain required.
-- The shared tool-call cache change bounds idle entry count, not aggregate payload bytes; full Android coroutine and device memory qualification remain pending.
+- Shared tool-call retention now enforces both entry and conservative byte budgets. Active results retain their request ownership; physical-device memory behavior still requires measurement.
 
 The Sopro publisher-tokenizer parity host check is distinct from Android runtime tokenizer and reference/session integration; a passing host check does not enable the candidate or qualify LiteRT playback.
 

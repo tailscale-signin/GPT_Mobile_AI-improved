@@ -15,6 +15,9 @@
     <string name="edit">Edit</string>
     <string name="delete">Delete</string>
     <string name="retry">Retry</string>
+    <string name="feature_preparation_waiting">%1$s are preparing. Other features are ready.</string>
+    <string name="feature_preparation_failed">%1$s need preparation. Retry to use this feature.</string>
+    <string name="feature_download_preparation">Model downloads</string>
     <string name="go_back">Go back</string>
     <string name="back">Back</string>
     <string name="next">Next</string>

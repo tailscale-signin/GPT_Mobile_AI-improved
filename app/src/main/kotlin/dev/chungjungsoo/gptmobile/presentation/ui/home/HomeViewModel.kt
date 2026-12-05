@@ -73,7 +73,8 @@ class HomeViewModel @Inject constructor(
     private val pinnedOrderStore: dev.chungjungsoo.gptmobile.data.chat.PinnedConversationOrderStore,
     private val researchSessions: dev.chungjungsoo.gptmobile.data.research.ResearchSessionStore? = null,
     private val combinedBudgets: dev.chungjungsoo.gptmobile.data.agent.CombinedTurnBudgetStore? = null,
-    gatewayPreparation: GatewayModelPreparationRepository? = null
+    gatewayPreparation: GatewayModelPreparationRepository? = null,
+    private val conversationSearch: dev.chungjungsoo.gptmobile.data.chat.search.ConversationSearchRepository? = null
 ) : ViewModel() {
     private val gatewayModelSelection = GatewayModelSelectionController(gatewayPreparation, viewModelScope)
     val gatewayModelPreparation = gatewayModelSelection.states
@@ -116,7 +117,7 @@ class HomeViewModel @Inject constructor(
     val folderError = _folderError.asStateFlow()
 
     private fun publishFolderChats() {
-        val visible = allChats.filter { _selectedFolderId.value == null || folderMembers[it.id] == _selectedFolderId.value }
+        val visible = allChats.filter { _searchQuery.value.isNotBlank() || _selectedFolderId.value == null || folderMembers[it.id] == _selectedFolderId.value }
         _chatListState.update { it.copy(chats = sortChats(visible), selectedChatIds = it.selectedChatIds.intersect(visible.mapTo(mutableSetOf()) { room -> room.id })) }
     }
 
@@ -188,11 +189,54 @@ class HomeViewModel @Inject constructor(
 
     private val _searchQuery = MutableStateFlow("")
     val searchQuery = _searchQuery.asStateFlow()
+    private val searchController = conversationSearch?.let { ConversationSearchController(viewModelScope, it, chatRepository::searchMatchesV2) }
+    val searchState = searchController?.state ?: MutableStateFlow(ConversationSearchState())
+    fun filterSearch(scope: dev.chungjungsoo.gptmobile.data.chat.search.ConversationSearchScope) = searchController?.filter(scope)
+    fun nextSearchPage() = searchController?.next()
+    fun previousSearchPage() = searchController?.previous()
+    fun retrySearch() {
+        if (searchMaintenance?.isActive != true) startSearchMaintenance()
+        searchController?.retry()
+    }
+    private var searchMaintenance: kotlinx.coroutines.Job? = null
+    private fun startSearchMaintenance() {
+        val source = conversationSearch ?: return
+        searchMaintenance = viewModelScope.launch {
+            try {
+                source.maintain()
+            } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                _folderError.value = "Search indexing paused. Open search and tap Retry to continue."
+            }
+        }
+    }
 
     private val _favoriteSearchQuery = MutableStateFlow("")
     val favoriteSearchQuery = _favoriteSearchQuery.asStateFlow()
 
     private val rawFavoriteMessagesState = MutableStateFlow<List<MessageV2>>(emptyList())
+    private val favoriteCursors = MutableStateFlow<List<dev.chungjungsoo.gptmobile.data.chat.search.ConversationCollectionCursor?>>(listOf(null))
+    private val _favoritePage = MutableStateFlow(dev.chungjungsoo.gptmobile.data.chat.search.FavoriteConversationPage())
+    val favoritePage = _favoritePage.asStateFlow()
+    val favoritePageNumber = favoriteCursors.map { it.size }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), 1)
+    fun nextFavoritePage() {
+        if (_favoritePage.value.cursor != favoriteCursors.value.last() || _favoritePage.value.query != _favoriteSearchQuery.value) return
+        _favoritePage.value.next?.takeIf { it != favoriteCursors.value.last() }?.let { favoriteCursors.value = favoriteCursors.value + it }
+    }
+    fun previousFavoritePage() {
+        if (favoriteCursors.value.size > 1) favoriteCursors.value = favoriteCursors.value.dropLast(1)
+    }
+    fun openFavorite(message: MessageV2, open: (MessageV2) -> Unit) = viewModelScope.launch {
+        try {
+            val complete = chatRepository.completionMessage(message.chatId, message.id)?.takeIf { it.id == message.id }
+            if (complete != null) open(complete) else _folderError.value = "This saved reply is no longer available."
+        } catch (cancelled: kotlinx.coroutines.CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            _folderError.value = "This saved reply could not be opened. Try opening its conversation."
+        }
+    }
 
     private val _favoriteGroups = MutableStateFlow<List<String>>(DEFAULT_GROUPS)
     val favoriteGroups = _favoriteGroups.asStateFlow()
@@ -317,37 +361,61 @@ class HomeViewModel @Inject constructor(
         foldersRepository.folders.onEach { saved ->
             if (_selectedFolderId.value != null && saved.none { it.id == _selectedFolderId.value }) selectFolder(null)
         }.launchIn(viewModelScope)
-        // Set up debounced search for chats
-        _searchQuery
-            .debounce(SEARCH_DEBOUNCE_MS)
-            .distinctUntilChanged()
-            .mapLatest { query ->
-                val hidden = hiddenWorkspaceChildIds()
-                query to chatRepository.searchMatchesV2(query).filterNot { it.room.id in hidden }
-            }
-            .onEach { (query, rooms) ->
-                if (_searchQuery.value == query) {
-                    outcomeAnchors = rooms.filter { it.messageId != null }.associate { it.room.id to it.messageId }
-                    outcomeQuery = query
-                    allChats = rooms.map { it.room }
+        if (searchController != null && conversationSearch != null) {
+            startSearchMaintenance()
+            searchController.state.onEach { state ->
+                if (state.request.text == _searchQuery.value) {
+                    val hidden = hiddenWorkspaceChildIds()
+                    val matches = if (state.request.text.isBlank()) state.page.matches.filterNot { it.room.id in hidden } else state.page.matches
+                    outcomeAnchors = matches.filter { it.messageId != null }.associate { it.room.id to it.messageId }
+                    outcomeQuery = state.request.text
+                    allChats = matches.map { it.room }
                     publishFolderChats()
                 }
-            }
-            .launchIn(viewModelScope)
-
-        // Set up debounced search / observation for favorite messages
-        _favoriteSearchQuery
-            .debounce(SEARCH_DEBOUNCE_MS)
-            .distinctUntilChanged()
-            .flatMapLatest { query ->
-                if (query.isBlank()) {
-                    chatRepository.observeFavoriteAssistantMessages()
-                } else {
-                    chatRepository.searchFavoriteAssistantMessages(query)
+            }.launchIn(viewModelScope)
+        } else {
+            // Set up debounced search for chats
+            _searchQuery
+                .debounce(SEARCH_DEBOUNCE_MS)
+                .distinctUntilChanged()
+                .mapLatest { query ->
+                    val hidden = hiddenWorkspaceChildIds()
+                    query to chatRepository.searchMatchesV2(query).filterNot { it.room.id in hidden }
                 }
-            }
-            .onEach { favorites -> rawFavoriteMessagesState.update { favorites } }
-            .launchIn(viewModelScope)
+                .onEach { (query, rooms) ->
+                    if (_searchQuery.value == query) {
+                        outcomeAnchors = rooms.filter { it.messageId != null }.associate { it.room.id to it.messageId }
+                        outcomeQuery = query
+                        allChats = rooms.map { it.room }
+                        publishFolderChats()
+                    }
+                }
+                .launchIn(viewModelScope)
+        }
+
+        if (conversationSearch != null) {
+            combine(_favoriteSearchQuery.debounce(SEARCH_DEBOUNCE_MS), _selectedFavoriteGroup, _messageGroups, favoriteCursors) { query, group, groups, cursors ->
+                Triple(query, if (group == GROUP_ALL) null else groups.filterValues { it == group }.keys, cursors.last())
+            }.flatMapLatest { (query, ids, cursor) -> conversationSearch.favorites(query, ids, cursor) }
+                .onEach { page ->
+                    _favoritePage.value = page
+                    rawFavoriteMessagesState.value = page.messages
+                }.launchIn(viewModelScope)
+        } else {
+            // Set up debounced search / observation for favorite messages
+            _favoriteSearchQuery
+                .debounce(SEARCH_DEBOUNCE_MS)
+                .distinctUntilChanged()
+                .flatMapLatest { query ->
+                    if (query.isBlank()) {
+                        chatRepository.observeFavoriteAssistantMessages()
+                    } else {
+                        chatRepository.searchFavoriteAssistantMessages(query)
+                    }
+                }
+                .onEach { favorites -> rawFavoriteMessagesState.update { favorites } }
+                .launchIn(viewModelScope)
+        }
 
         // Observe persisted favorite groups and message-to-group mappings
         settingRepository.observeFavoriteGroups()
@@ -400,10 +468,12 @@ class HomeViewModel @Inject constructor(
     }
 
     fun updateFavoriteSearchQuery(query: String) {
+        favoriteCursors.value = listOf(null)
         _favoriteSearchQuery.update { query }
     }
 
     fun selectFavoriteGroup(group: String) {
+        favoriteCursors.value = listOf(null)
         if (group !in _favoriteGroups.value) return
         _selectedFavoriteGroup.update { group }
         persistFavoriteGroups(_favoriteGroups.value)
@@ -542,6 +612,7 @@ class HomeViewModel @Inject constructor(
 
     fun updateSearchQuery(query: String) {
         _searchQuery.update { query }
+        searchController?.query(query)
     }
 
     private suspend fun hiddenWorkspaceChildIds(): Set<Int> = emptySet()
@@ -743,6 +814,7 @@ class HomeViewModel @Inject constructor(
     fun disableSearchMode() {
         _chatListState.update { it.copy(isSearchMode = false) }
         _searchQuery.update { "" }
+        searchController?.query("")
     }
 
     fun enableSelectionMode() {

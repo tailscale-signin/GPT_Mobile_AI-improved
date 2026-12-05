@@ -5,6 +5,8 @@ import ai.moonshine.voice.TranscriberOption
 import java.io.File
 
 internal interface PocketCaptionAlignmentEngine : AutoCloseable {
+    /** A false value means cancellation can suppress publication, but cannot interrupt native inference. */
+    val supportsNativeCancellation: Boolean get() = false
     fun align(text: String, samples: FloatArray, checkActive: () -> Unit): PocketCaptionAlignment
 
     /** A warm multilingual engine may select a different output language before every reply. */
@@ -52,9 +54,9 @@ internal class PocketCaptionAligner private constructor(
         val analysisFrames = ((samples.size + ANALYSIS_BLOCK_FRAMES - 1) / ANALYSIS_BLOCK_FRAMES + 1) * ANALYSIS_BLOCK_FRAMES
         val analysis = samples.copyOf(analysisFrames)
         val transcript = try {
-            PocketCaptionNativeGate.exclusive {
+            PocketCaptionNativeGate.cancellable(checkActive, PocketCaptionWorkPhase.ALIGNING) {
                 checkActive()
-                if (admission?.invoke(true) != true) return@exclusive null
+                if (admission?.invoke(true) != true) return@cancellable null
                 native.transcribe(handle, analysis, VOICE_PCM_SAMPLE_RATE).also { checkActive() }
             }
         } finally {
@@ -102,7 +104,7 @@ internal class PocketCaptionAligner private constructor(
         ): PocketCaptionAligner {
             val aligner = PocketCaptionAligner(lease, native, onNativeCleanupFailed, admission)
             try {
-                PocketCaptionNativeGate.exclusive {
+                PocketCaptionNativeGate.cancellable(checkActive, PocketCaptionWorkPhase.CONSTRUCTING) {
                     checkActive()
                     if (admission?.invoke(false) != true) throw PocketCaptionUnavailable(PocketCaptionStatus.MEMORY_NOT_ADMITTED)
                     aligner.handle = native.load(lease.directory)

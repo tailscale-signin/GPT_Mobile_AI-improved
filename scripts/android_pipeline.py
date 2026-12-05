@@ -15,14 +15,14 @@ GUARDED_PHASES = ('kapt', 'compile')
 
 
 def command_for(runtime, variant, phase, output=None):
-    if runtime not in ('legacy', 'geniex') or variant not in ('debug', 'release', 'nativeSmoke'):
+    if runtime not in ('legacy', 'geniex') or variant not in ('debug', 'release', 'nativeSmoke', 'benchmark', 'benchmarkOptimized'):
         raise ValueError('Unknown runtime or build variant')
     suffix = variant[0].upper() + variant[1:]
     tasks = {'debug': [':app:assembleDebug'], 'shrink': [f':app:minify{suffix}WithR8'], 'lint': [f':app:lintVital{suffix}'],
              'package': [f':app:assemble{suffix}'], 'bundle': [':app:bundleRelease'], 'ui': [':app:testDebugUnitTest'],
              'ksp': [f':app:ksp{suffix}Kotlin'], 'kapt': [f':app:kapt{suffix}Kotlin'],
              'compile': [f':app:compile{suffix}Kotlin', f':app:compile{suffix}JavaWithJavac']}
-    if phase not in tasks or (phase in ('shrink', 'lint') and variant == 'debug') or (phase == 'bundle' and variant != 'release'):
+    if phase not in tasks or (phase in ('shrink', 'lint') and variant == 'debug') or (phase == 'shrink' and variant == 'benchmark') or (phase == 'bundle' and variant != 'release'):
         raise ValueError('Incompatible build phase/variant')
     command = [f'-PgeniexRuntime={str(runtime == "geniex").lower()}', *tasks[phase],
                '--no-daemon', '--max-workers=1', '--console=plain', '--stacktrace', '--profile',
@@ -92,7 +92,7 @@ def execute(runtime, variant, phase, output, run=subprocess.run):
             gc_log = output.with_name(output.stem + '-gc.log').resolve()
             checkpoint['gc_log'] = str(gc_log)
             atomic_json(output, checkpoint)
-        if phase == 'package' and variant in ('release', 'nativeSmoke'):
+        if phase == 'package' and variant in ('release', 'nativeSmoke', 'benchmark', 'benchmarkOptimized'):
             # A cold assemble runs lint analysis before ApkFlinger in the same JVM.
             # Like R8, lint retains its heap until that process exits. Complete the
             # mandatory lint tasks first, then package with their outputs up to date.
@@ -120,7 +120,7 @@ def execute(runtime, variant, phase, output, run=subprocess.run):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--runtime', choices=('legacy', 'geniex'), default='legacy')
-    parser.add_argument('--variant', choices=('debug', 'release', 'nativeSmoke'), default='debug')
+    parser.add_argument('--variant', choices=('debug', 'release', 'nativeSmoke', 'benchmark', 'benchmarkOptimized'), default='debug')
     parser.add_argument('--phase', choices=('debug', 'shrink', 'lint', 'package', 'bundle', 'ui', 'compile'), required=True)
     parser.add_argument('--output', type=Path, default=Path('build/reports/pipeline/checkpoint.json'))
     parser.add_argument('--plan', action='store_true', help='Validate and print the exact command without running it')
@@ -132,7 +132,7 @@ def main():
                                                                        args.output.with_name(args.output.stem + f'-{stage}.json'))
                                                             for stage in ('ksp', 'kapt')]
                           if args.phase == 'compile' else [command_for(args.runtime, args.variant, 'lint')]
-                          if args.phase == 'package' and args.variant in ('release', 'nativeSmoke') else [],
+                          if args.phase == 'package' and args.variant in ('release', 'nativeSmoke', 'benchmark', 'benchmarkOptimized') else [],
                           'remote_state_changed': False}))
         return 0
     return execute(args.runtime, args.variant, args.phase, args.output)

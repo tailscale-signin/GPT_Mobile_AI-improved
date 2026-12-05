@@ -33,8 +33,15 @@ jobs:
           else
             python3 scripts/check_release_trigger.py --unsigned-pr "$BASE_SHA"
           fi
-  build:
+  profiles:
     needs: candidate
+    if: needs.candidate.outputs.build == 'true'
+    uses: ./.github/workflows/baseline-profile-generation.yml
+    with:
+      artifact_name: unsigned-baseline-profiles-${{ github.sha }}-${{ github.run_id }}
+
+  build:
+    needs: [candidate, profiles]
     if: needs.candidate.outputs.build == 'true'
     name: Build Release APKs and AAB (unsigned)
     runs-on: ubuntu-latest
@@ -102,6 +109,13 @@ jobs:
 
       - name: Require qualified QNN dispatch provenance
         run: python3 scripts/check_qnn_provenance.py
+      - name: Download this workflow's exact-source profiles
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: unsigned-baseline-profiles-${{ github.sha }}-${{ github.run_id }}
+          path: build/profile-delivery
+      - name: Stage verified Baseline and Startup Profiles for release
+        run: python3 scripts/baseline_profiles.py stage --delivery build/profile-delivery --variant release
 
       # The shared compile phase runs KSP, guarded 6 GiB KAPT and production
       # compilation in separate JVMs. Its memory and GC evidence is uploaded below.
@@ -116,6 +130,7 @@ jobs:
         run: |
           python3 scripts/android_pipeline.py --variant release --phase package --output build/reports/pipeline/package.json
           python3 scripts/optimize_release_apks.py --zipalign "$ANDROID_HOME/build-tools/37.0.0/zipalign" app/build/outputs/apk/release/*-unsigned.apk
+          python3 scripts/baseline_profiles.py verify-packages --output build/reports/pipeline/baseline-apks.json app/build/outputs/apk/release/*-unsigned.apk
           python3 scripts/check_local_runtime_apk.py app/build/outputs/apk/release/*-unsigned.apk
           python3 scripts/check_no_telemetry.py app/build/outputs/apk/release/*-unsigned.apk
           python3 scripts/inventory_optional_payloads.py app/build/outputs/apk/release/*-unsigned.apk --output optional-payload-inventory.json
@@ -130,6 +145,7 @@ jobs:
           python3 scripts/check_mediapipe_jni.py app/build/outputs/bundle/release/*.aab
           python3 scripts/check_objectbox_jni.py app/build/outputs/bundle/release/*.aab
           python3 scripts/check_play_bundle.py app/build/outputs/bundle/release/*.aab
+          python3 scripts/baseline_profiles.py verify-packages --output build/reports/pipeline/baseline-bundle.json app/build/outputs/bundle/release/*.aab
           cp app/build/outputs/bundle/release/app-release.aab release-assets/app-release-unsigned.aab
           cd release-assets
           sha256sum *.apk *.aab > SHA256SUMS.txt

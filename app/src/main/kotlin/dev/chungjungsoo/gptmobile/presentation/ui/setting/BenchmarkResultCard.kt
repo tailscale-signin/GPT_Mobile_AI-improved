@@ -42,7 +42,10 @@ internal fun BenchmarkResultCard(result: BenchmarkResultPresentation) {
                 Text("Readiness requests are recorded separately. Model quality and speed have not been measured.", style = MaterialTheme.typography.bodySmall)
             }
             BenchmarkRuntimeSummary(run)
-            run?.let { BenchmarkPreparationDetails(it) }
+            run?.let {
+                BenchmarkPreparationDetails(it)
+                BenchmarkSetupReuseDetails(it)
+            }
             if (result.mode == BenchmarkMode.GITHUB_INTEGRATION) {
                 val offlineContract = run?.samples?.count { it.workload == "github_ai_fixture_v1" } ?: 0
                 val simulatedEngineering = run?.samples?.count { it.workload == "github_engineering_fixture_v1" } ?: 0

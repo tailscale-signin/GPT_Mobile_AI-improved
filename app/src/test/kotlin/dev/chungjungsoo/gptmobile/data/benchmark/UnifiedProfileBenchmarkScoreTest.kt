@@ -61,6 +61,14 @@ class UnifiedProfileBenchmarkScoreTest {
         assertEquals(100.0, result.coveragePercent, 0.0001)
     }
 
+    @Test fun quickRetestShowsFreshCategoryResultsWithoutAnOverallComparisonScore() {
+        val score = requireNotNull(unifiedProfileBenchmarkScore(run().copy(setupMode = BenchmarkSetupMode.QUICK_RETEST)))
+        assertTrue(score.categories.all { it.score != null })
+        assertNull(score.overall)
+        assertFalse(score.comparable)
+        assertEquals(100.0, score.coveragePercent, 0.0001)
+    }
+
     @Test fun anUnsupportedRepositoryCaseNeverBecomesZeroOrAnOverallPass() {
         val samples = plan.map(::sample).map {
             if (it.testId.endsWith(":pagination")) it.copy(outcome = BenchmarkOutcome.UNSUPPORTED, requestDispatched = false) else it

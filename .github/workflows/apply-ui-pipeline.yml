@@ -33,8 +33,20 @@ jobs:
         with:
           persist-credentials: false
       - run: bash scripts/validate-local.sh fast
-  qualify:
+  profiles:
     needs: preflight
+    if: inputs.stage == 'production'
+    strategy:
+      fail-fast: false
+      matrix:
+        runtime: ${{ fromJSON(inputs.runtime == 'both' && '["legacy","geniex"]' || format('["{0}"]', inputs.runtime)) }}
+    uses: ./.github/workflows/baseline-profile-generation.yml
+    with:
+      artifact_name: ui-baseline-profiles-${{ matrix.runtime }}-${{ github.sha }}-${{ github.run_id }}
+      runtime: ${{ matrix.runtime }}
+  qualify:
+    needs: [preflight, profiles]
+    if: ${{ !cancelled() && needs.preflight.result == 'success' && (needs.profiles.result == 'success' || inputs.stage != 'production') }}
     runs-on: ubuntu-latest
     timeout-minutes: 210
     strategy:
@@ -74,6 +86,17 @@ jobs:
         env:
           RUNTIME: ${{ matrix.runtime }}
         run: python3 scripts/android_pipeline.py --runtime "$RUNTIME" --phase debug --output build/reports/pipeline/build.json
+      - name: Download current runtime's exact-source generated profiles
+        if: inputs.stage == 'production'
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: ui-baseline-profiles-${{ matrix.runtime }}-${{ github.sha }}-${{ github.run_id }}
+          path: build/profile-delivery
+      - name: Stage source-bound production profiles
+        if: inputs.stage == 'production'
+        env:
+          PROFILE_RUNTIME: ${{ matrix.runtime }}
+        run: python3 scripts/baseline_profiles.py stage --runtime "$PROFILE_RUNTIME" --delivery build/profile-delivery --variant release
       - name: Prepare production candidate in separate compiler and packaging processes
         if: inputs.stage == 'production'
         timeout-minutes: 110
@@ -83,6 +106,7 @@ jobs:
           python3 scripts/android_pipeline.py --runtime "$RUNTIME" --variant release --phase compile --output build/reports/pipeline/release-compile.json
           python3 scripts/android_pipeline.py --runtime "$RUNTIME" --variant release --phase shrink --output build/reports/pipeline/shrink.json
           python3 scripts/android_pipeline.py --runtime "$RUNTIME" --variant release --phase package --output build/reports/pipeline/build.json
+          python3 scripts/baseline_profiles.py verify-packages --runtime "$RUNTIME" --output build/reports/pipeline/baseline-profiles.json app/build/outputs/apk/release/*.apk
       - name: Audit candidate native stack and telemetry
         env:
           RUNTIME: ${{ matrix.runtime }}

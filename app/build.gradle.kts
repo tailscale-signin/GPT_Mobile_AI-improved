@@ -297,6 +297,17 @@ extensions.configure<ApplicationExtension> {
         isMinifyEnabled = false
         isShrinkResources = false
     }
+    // Profile collection stays unminified; performance measurements use release R8/resource settings.
+    buildTypes.create("benchmarkOptimized") {
+        initWith(buildTypes.getByName("release"))
+        signingConfig = signingConfigs.getByName("debug")
+        matchingFallbacks += listOf("release")
+        isDebuggable = false
+    }
+    sourceSets.getByName("benchmarkOptimized").apply {
+        kotlin.directories += "src/benchmark/kotlin"
+        manifest.srcFile("src/benchmark/AndroidManifest.xml")
+    }
     // Exercise the production R8/native boundary without release signing keys
     // or touching an installed app's data. Normal device tests remain debug.
     if (providers.gradleProperty("nativeMemorySmoke").orNull == "true") {
@@ -486,11 +497,32 @@ extensions.configure<ApplicationAndroidComponentsExtension> {
     onVariants { variant ->
         variant.sources.assets?.addGeneratedSourceDirectory(prepareMemoryModel, PrepareMemoryModel::outputDirectory)
         variant.androidTest?.sources?.assets?.addStaticSourceDirectory("$projectDir/schemas")
-        if (variant.buildType in setOf("debug", "release", "benchmark", "nativeSmoke")) {
+        if (variant.buildType in setOf("debug", "release", "benchmark", "benchmarkOptimized", "nativeSmoke")) {
             // Compress DEX in directly distributed APKs to keep the existing download
             // budgets without dropping a runtime or ABI, including coverage-instrumented
             // debug builds. App-bundle packaging is separate.
             variant.packaging.dex.useLegacyPackaging.set(true)
+        }
+        if (variant.buildType in setOf("release", "benchmarkOptimized")) {
+            // AGP consumes both baseline-prof.txt and startup-prof.txt from this source root.
+            // The preceding capture/stage job supplies rules from this exact clean source/runtime.
+            requireNotNull(variant.sources.baselineProfiles).addStaticSourceDirectory("$projectDir/src/${variant.name}/generated/baselineProfiles")
+            requireNotNull(variant.sources.assets).addStaticSourceDirectory("$projectDir/build/generated/profileDelivery/${variant.name}/assets")
+        }
+    }
+}
+
+listOf("release", "benchmarkOptimized").forEach { variant ->
+    val capitalized = variant.replaceFirstChar(Char::uppercase)
+    val verifyProfiles = tasks.register<Exec>("verify${capitalized}BaselineProfiles") {
+        group = "verification"
+        description = "Require captured Baseline/Startup Profiles for the exact source and runtime."
+        workingDir(rootDir)
+        commandLine("python3", "scripts/baseline_profiles.py", "verify-staged", "--variant", variant, "--runtime", if (geniexRuntime) "geniex" else "legacy")
+    }
+    tasks.configureEach {
+        if (name in setOf("merge${capitalized}ArtProfile", "merge${capitalized}StartupProfile", "compile${capitalized}ArtProfile", "minify${capitalized}WithR8", "package$capitalized", "package${capitalized}Bundle")) {
+            dependsOn(verifyProfiles)
         }
     }
 }

@@ -48,6 +48,7 @@ internal class PocketCaptionVoicePhraseEngine internal constructor(
     override val supportsIncrementalInput: Boolean get() = delegate.supportsIncrementalInput
     override val executionProgress: VoiceSpeechProgress? get() = delegate.executionProgress
     override val captionAlignmentEvidence: VoiceCaptionAlignmentEvidence? get() = attempt?.evidence()
+    override val captionWorkState: PocketCaptionWorkSnapshot get() = worker.snapshot()
     internal val captionStatus: PocketCaptionStatus get() = attempt?.status ?: if (enabled) PocketCaptionStatus.BUFFERING else PocketCaptionStatus.DISABLED
 
     override val executionEvidence: VoiceSpeechExecutionEvidence?

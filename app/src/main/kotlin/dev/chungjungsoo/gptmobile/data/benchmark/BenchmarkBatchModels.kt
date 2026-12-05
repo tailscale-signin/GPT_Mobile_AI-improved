@@ -113,7 +113,8 @@ data class BenchmarkBatch(
     /** Imported route identity is unknown; starting a new batch accepts current settings. */
     val redactedEndpointProfileUids: Set<String> = emptySet(),
     val engineeringPlan: BenchmarkEngineeringPlan? = null,
-    val engineeringPauseReason: String? = null
+    val engineeringPauseReason: String? = null,
+    val setupMode: BenchmarkSetupMode = BenchmarkSetupMode.FULL_QUALIFICATION
 ) {
     val pending: List<BenchmarkQueueItem> get() = items.filter { it.state == BenchmarkQueueState.QUEUED }
     val handled: Int get() = items.count { it.terminal }

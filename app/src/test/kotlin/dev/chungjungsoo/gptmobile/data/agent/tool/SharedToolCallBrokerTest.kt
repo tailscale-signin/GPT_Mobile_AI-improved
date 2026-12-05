@@ -22,6 +22,86 @@ import org.junit.Test
 class SharedToolCallBrokerTest {
 
     @Test
+    fun `aggregate byte bound evicts least recently used idle result`() = runTest {
+        val broker = SharedToolCallBroker(maxResultBytes = 4096, maxRetainedBytes = 6200)
+        val calls = mutableMapOf<String, Int>()
+        suspend fun read(id: String) = broker.executeShared("scope", id, id, buildJsonObject {}) {
+            calls[id] = (calls[id] ?: 0) + 1
+            AgentToolResult(id, ToolResultContent.Text("x".repeat(1000)), false)
+        }
+        read("one")
+        read("two")
+        read("one")
+        read("tri")
+        assertEquals(2, broker.retention().entries)
+        assertTrue(broker.retention().bytes <= 6200)
+        read("one")
+        assertEquals(1, calls["one"])
+        read("two")
+        assertEquals(2, calls["two"])
+    }
+
+    @Test
+    fun `large retained body or metadata is delivered but never cached`() = runTest {
+        val broker = SharedToolCallBroker(maxResultBytes = 2048, maxRetainedBytes = 4096)
+        val bodies = listOf(
+            AgentToolResult("id", ToolResultContent.Text("small"), false, retainedContent = ToolResultContent.Text("x".repeat(2000))),
+            AgentToolResult("id", ToolResultContent.Text("small"), false, executionReceipt = buildJsonObject { put("receipt", "x".repeat(2000)) }),
+            AgentToolResult("id", ToolResultContent.Text("small"), false, assistMetadata = listOf(buildJsonObject { put("metadata", "x".repeat(2000)) }))
+        )
+        var executions = 0
+        for ((index, body) in bodies.withIndex()) {
+            repeat(2) {
+                val actual = broker.executeShared("scope", "$index", "id", buildJsonObject {}) {
+                    executions++
+                    body
+                }
+                assertEquals(body.content, actual.content)
+                assertEquals(body.retainedContent, actual.retainedContent)
+                assertEquals(body.executionReceipt, actual.executionReceipt)
+            }
+        }
+        assertEquals(6, executions)
+        assertEquals(0L, broker.retention().bytes)
+    }
+
+    @Test
+    fun `memory pressure evicts idle data but preserves in flight sharing and retirement`() = runTest {
+        val broker = SharedToolCallBroker()
+        val released = CompletableDeferred<Unit>()
+        var executions = 0
+        suspend fun read(id: String) = broker.executeShared("scope", id, id, buildJsonObject {}) {
+            executions++
+            if (id == "active") released.await()
+            AgentToolResult(id, ToolResultContent.Text("result"), false)
+        }
+        read("idle")
+        val first = async { read("active") }
+        runCurrent()
+        broker.trimMemory()
+        val second = async { read("active") }
+        runCurrent()
+        assertEquals(2, executions)
+        assertEquals(0L, broker.retention().bytes)
+        released.complete(Unit)
+        assertEquals(first.await().content, second.await().content)
+        assertEquals(0, broker.retention().entries)
+        read("active")
+        assertEquals(3, executions)
+    }
+
+    @Test
+    fun `expired results release accounting without new requests`() = runTest {
+        var clock = 0L
+        val broker = SharedToolCallBroker(ttlMillis = 10, nowMillis = { clock })
+        broker.executeShared("scope", "read", "id", buildJsonObject {}) { AgentToolResult("id", ToolResultContent.Text("result"), false) }
+        assertTrue(broker.retention().bytes > 0)
+        clock = 10
+        assertEquals(0L, broker.retention().bytes)
+        assertEquals(0, broker.retention().entries)
+    }
+
+    @Test
     fun `identical concurrent calls execute once and preserve each model call id`() = runBlocking {
         val broker = SharedToolCallBroker()
         val executions = AtomicInteger()

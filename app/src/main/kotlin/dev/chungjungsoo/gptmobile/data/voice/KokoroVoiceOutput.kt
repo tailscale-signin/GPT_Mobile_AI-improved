@@ -1763,7 +1763,7 @@ internal class KokoroVoiceOutput(
                 route = playback.route,
                 clockBasis = playback.clockBasis,
                 underruns = playback.underruns ?: playback.bufferRestarts,
-                captionHealth = playback.captionHealth.snapshot(playback.captionAlignmentEnabled && playback.key.factory.hasAcousticWordTiming)
+                captionHealth = playback.captionHealth.snapshot(playback.captionAlignmentEnabled && playback.key.factory.hasAcousticWordTiming, playback.captionEngine?.captionWorkState)
             )
         }
     }
@@ -2315,7 +2315,7 @@ internal class KokoroVoiceOutput(
         try {
             playback.firstPcmOrTerminal.countDown()
             measuredOutput.value = null
-            measuredSynthesis.update { it.copy(bufferState = "idle", captionHealth = playback.captionHealth.snapshot(playback.captionAlignmentEnabled && playback.key.factory.hasAcousticWordTiming)) }
+            measuredSynthesis.update { it.copy(bufferState = "idle", captionHealth = playback.captionHealth.snapshot(playback.captionAlignmentEnabled && playback.key.factory.hasAcousticWordTiming, playback.captionEngine?.captionWorkState)) }
             main.removeCallbacks(playback.watchdog)
             playback.segments.cancel()
             playback.pcm.clear()

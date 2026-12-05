@@ -1,0 +1,165 @@
+{
+  "repository": "tailscale-signin/GPT_Mobile_AI-improved",
+  "base_branch": "main",
+  "base_sha": "6435462ac6f306d63b720205a9f2aafc33de1e4d",
+  "working_branch": "feature/windows-native-benchmark-kit",
+  "initial_pr_head": "cd37a9a44d1da161d4e7a12b6ba73f4dc24d579a",
+  "pull_request": 2651,
+  "intent": "Implement all ten accepted performance and product improvements, preserve concurrent commits, publish a draft PR, qualify its current head, merge after required checks pass, qualify main and publish the signed release.",
+  "state": "implemented_pending_exact_head_qualification",
+  "concurrency_policy": "Isolated local worktrees, read the live branch before integration and publication, preserve incoming commits without force-pushing, and qualify the reconciled revision.",
+  "requirements": [
+    {
+      "id": 1,
+      "feature": "Correct indexed search across retained chat content with bounded hits and exact anchors",
+      "owner": "chat",
+      "status": "implemented_pending_hosted_qualification"
+    },
+    {
+      "id": 2,
+      "feature": "Bounded bidirectional transcript and isolated live response updates",
+      "owner": "chat",
+      "status": "implemented_pending_hosted_qualification"
+    },
+    {
+      "id": 3,
+      "feature": "Native-safe caption interruption and preparation ownership with speech priority",
+      "owner": "voice",
+      "status": "implemented_pending_hosted_qualification"
+    },
+    {
+      "id": 4,
+      "feature": "Byte-bounded shared tool retention and memory-pressure eviction",
+      "owner": "root",
+      "status": "implemented_pending_hosted_qualification"
+    },
+    {
+      "id": 5,
+      "feature": "Safe UI startup separated from feature-specific preparation",
+      "owner": "root",
+      "status": "implemented_pending_hosted_qualification"
+    },
+    {
+      "id": 6,
+      "feature": "Incremental persisted repository ranking with bounded query work and source identity",
+      "owner": "root",
+      "status": "implemented_pending_hosted_qualification"
+    },
+    {
+      "id": 7,
+      "feature": "Revision-bound Baseline/Startup Profile delivery and optimized measurements",
+      "owner": "benchmarks",
+      "status": "implemented_pending_hosted_qualification"
+    },
+    {
+      "id": 8,
+      "feature": "Explicit quick benchmark retest with valid setup reuse and fresh canary",
+      "owner": "benchmarks",
+      "status": "implemented_pending_hosted_qualification"
+    },
+    {
+      "id": 9,
+      "feature": "Qualified workload-specific phone and voice recommendations",
+      "owner": "voice",
+      "status": "implemented_pending_hosted_qualification"
+    },
+    {
+      "id": 10,
+      "feature": "Cohesive conversation, search, timeline and preparation ownership boundaries",
+      "owner": "chat_and_root",
+      "status": "implemented_pending_hosted_qualification"
+    }
+  ],
+  "validation": {
+    "status": "local_passed_hosted_pending",
+    "observed_results": [
+      "Root integrated JVM slice: 29 passed",
+      "Voice source-host suites: 196 passed across three declared scopes",
+      "Integrated benchmark JVM slice: 58 passed with source hashes unchanged",
+      "Conversation source-host/SQLite slice: 35 passed",
+      "Native memory admission integration JVM slice: 36 passed",
+      "Canonical fast on all implemented production source: 1224 tests reported, 7 conditional skips, no failures",
+      "Formatting, generated references, regex/resources and exact release scope passed"
+    ]
+  },
+  "delivery": {
+    "draft": true,
+    "pushed_commit": null,
+    "merged_commit": null,
+    "release_url": null
+  },
+  "integrated_concurrent_commits": [
+    "94cf1da65e46d116276eb7d3384294c56306b54b",
+    "3d9c50172aa99f7a0824c1318623a6d8644397f0",
+    "ec5f0081f4adb5a054d3f9df0bffd4baaa76abc3",
+    "9185e8ba162ab96161c584a69bca55afca05e5f3",
+    "9b4650c2c13dd00e3504f505fe6c15594705aeb7",
+    "e1035bbd44d6d478704c9b35f7158ece75a83589",
+    "2ad6f4dee08c88cb1dd093c23263b06f3153eba7",
+    "5cee7f057f8f1069f1db74588d39131a6b257d92"
+  ],
+  "local_validation": {
+    "root_jvm_tests": 29,
+    "result": "passed",
+    "full_android_compile": "not_started_memory_admission_unknown",
+    "memory_gate_preserved": true,
+    "boundaries": "Production Kotlin slices with dependency ports; no Android encryption/Compose/Hilt/native runtime or physical device qualification",
+    "fast_before_final_integration": {
+      "result": "passed",
+      "python_tests": 1213,
+      "conditional_skips": 7,
+      "regex_errors": 0,
+      "resource_preflight": "passed"
+    },
+    "voice_tests": {
+      "policy": 81,
+      "native_ownership": 52,
+      "benchmark": 63,
+      "result": "passed",
+      "boundary": "Source-host tests with controlled native callbacks, no device execution"
+    },
+    "chat_tests": {
+      "result": "passed",
+      "tests": 35,
+      "boundary": "Actual SQLite statements via JDBC and production Kotlin with platform ports; full Room/Compose/SQLCipher qualification pending"
+    },
+    "benchmark_tests": {
+      "kotlin": 58,
+      "python_scoped": 61,
+      "result": "passed",
+      "boundary": "Source-host Kotlin and Python behavior tests; full Room transactions, AGP, generated device profiles and physical measurements pending CI",
+      "integrated_source_result": "58 passed, no source drift"
+    },
+    "root_integrated_tests": 29,
+    "admission_integration_tests": {
+      "tests": 36,
+      "result": "passed",
+      "boundary": "Actual Java reservation and receipt/backoff policies on JVM; full PlannedLocalRuntime Android integration pending CI"
+    },
+    "fast_integrated_checkpoint": {
+      "result": "passed",
+      "python_tests": 1224,
+      "conditional_skips": 7,
+      "regex_literal_patterns": 2622,
+      "regex_dynamic_skipped": 171,
+      "regex_errors": 0,
+      "resources": "passed"
+    },
+    "final_source_fast": {
+      "result": "passed",
+      "python_tests": 1224,
+      "conditional_skips": 7,
+      "boundary": "All final production changes included; two concurrent retained-log whitespace-only commits integrated during this run. Exact immutable delivery head receives a fresh fast gate and hosted checks before merge."
+    }
+  },
+  "integrated_feature_commits": [
+    "346609ec505b6e6726a1f7a9f6a2d2716485adff",
+    "efbf7e85f3d81fd43b97f41d9c6475cd792010d6",
+    "23dc66dfa284dbbcced7a60231290e0571b734d0",
+    "a92de9070060f5d58dc3439d59125c92743cba47",
+    "c4ec7710c15a35a9d63a9c39d2126d92479d28b1",
+    "720ea0d8e8f6e21175c2f3ba9a0e649903cf3596",
+    "1da3de434f3ccf114b152bca63119bd0f8943677",
+    "4f58b9ea4a02c68d07ef64453ce82135cf809515"
+  ]
+}

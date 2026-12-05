@@ -213,7 +213,7 @@ internal fun unifiedProfileBenchmarkScore(run: BenchmarkRun): UnifiedProfileBenc
     }
     val evaluated = categories.sumOf { it.evaluated }
     val planned = categories.sumOf { it.planned }
-    val complete = validManifest && run.finished && !run.canceled && !run.resumedFromCheckpoint && run.stoppedReason == null && run.fixtureExecutionPolicy != "mixed-legacy-fixture-execution" && categories.all { it.complete }
+    val complete = run.setupMode == BenchmarkSetupMode.FULL_QUALIFICATION && run.readiness?.reuse == null && validManifest && run.finished && !run.canceled && !run.resumedFromCheckpoint && run.stoppedReason == null && run.fixtureExecutionPolicy != "mixed-legacy-fixture-execution" && categories.all { it.complete }
     return UnifiedProfileBenchmarkScore(
         run.id,
         categories,

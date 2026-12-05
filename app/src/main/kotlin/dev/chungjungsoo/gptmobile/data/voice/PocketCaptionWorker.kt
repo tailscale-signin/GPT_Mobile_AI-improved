@@ -37,6 +37,12 @@ internal class PocketCaptionWorker(
     private var yielded = false
     private var recentWorkMs = INITIAL_WORK_MS
     private var playbackSequence = 0L
+    private var phase = PocketCaptionWorkPhase.IDLE
+    private var nativeInFlight = false
+
+    fun snapshot(): PocketCaptionWorkSnapshot = synchronized(state) {
+        PocketCaptionWorkSnapshot(phase, pending.size, nativeInFlight, interrupted || yielded, aligner?.supportsNativeCancellation)
+    }
 
     init {
         require(maxPendingWindows in 1..3)
@@ -48,6 +54,7 @@ internal class PocketCaptionWorker(
             playback = state
             if (activeAlignment != null && (interrupted || yielded || state.synthesisPending && state.bufferedMs <= speechReserve(state))) {
                 if (!interrupted) yielded = true
+                phase = PocketCaptionWorkPhase.CANCELLATION_PENDING
                 // Cancellation can race the JNI call publishing its ActiveRun. Repeat
                 // on later playback polls until that invocation actually returns.
                 activeAlignment?.cancel()
@@ -67,6 +74,7 @@ internal class PocketCaptionWorker(
             }
             dropped = if (pending.size == maxPendingWindows) pending.removeFirst() else null
             pending.addLast(request)
+            if (running == null) phase = PocketCaptionWorkPhase.QUEUED
             if (thread == null) {
                 thread = Thread(::run, "PocketCaptionAlignment").apply {
                     isDaemon = true
@@ -85,7 +93,7 @@ internal class PocketCaptionWorker(
     /** Idle preparation uses the same single owner, with no user audio or alignment receipt. */
     fun prewarm(current: () -> Boolean) {
         synchronized(state) {
-            if (stopping || cleanupFailure != null || aligner != null || running != null || pending.isNotEmpty() || !current()) return
+            if (stopping || cleanupFailure != null || aligner != null || running != null || pending.isNotEmpty() || playback?.replyPending == true || !current()) return
             submit(
                 Request(
                     "",
@@ -117,6 +125,15 @@ internal class PocketCaptionWorker(
             dropped = pending.toList()
             pending.clear()
             interrupted = true
+            if (phase !in setOf(PocketCaptionWorkPhase.RETIRING, PocketCaptionWorkPhase.RETIRED, PocketCaptionWorkPhase.QUARANTINED)) {
+                phase = if (running != null || nativeInFlight) {
+                    PocketCaptionWorkPhase.CANCELLATION_PENDING
+                } else if (aligner != null) {
+                    PocketCaptionWorkPhase.READY
+                } else {
+                    PocketCaptionWorkPhase.IDLE
+                }
+            }
             // The native owner cannot complete, retire or start another invocation between
             // this ownership check and cancel. cancel() itself never waits for inference.
             activeAlignment?.cancel()
@@ -137,6 +154,7 @@ internal class PocketCaptionWorker(
                             running = it
                             interrupted = false
                             yielded = false
+                            phase = PocketCaptionWorkPhase.QUEUED
                         }
                     }
                 } ?: break
@@ -155,6 +173,7 @@ internal class PocketCaptionWorker(
             pending.forEach { it.samples.fill(0f) }
             pending.clear()
             running = null
+            if (cleanupFailure == null) phase = PocketCaptionWorkPhase.RETIRED
             state.notifyAll()
         }
     }
@@ -164,6 +183,8 @@ internal class PocketCaptionWorker(
         val sequence = synchronized(state) { playbackSequence }
         var working = false
         var openingMs = 0L
+        var opened = false
+        val guard = nativeGuard(request)
         try {
             // Cold ORT construction cannot be interrupted. Admit it on the caption thread
             // once enough audio is queued, then recheck the live reserve before inference.
@@ -173,10 +194,12 @@ internal class PocketCaptionWorker(
                 awaitSpeechReserve(request, opening = synchronized(state) { aligner == null })
             }
             started = nanoTime()
-            val current = synchronized(state) { aligner } ?: openAligner({ checkRequest(request) })?.also { opened ->
-                synchronized(state) { aligner = opened }
+            val current = synchronized(state) { aligner } ?: openAligner(guard)?.also { engine ->
+                synchronized(state) { aligner = engine }
+                opened = true
             }
             checkRequest(request)
+            synchronized(state) { phase = if (current != null) PocketCaptionWorkPhase.READY else PocketCaptionWorkPhase.IDLE }
             if (request.warmOnly) return true
             openingMs = (nanoTime() - started).coerceAtLeast(0) / 1_000_000
             val result = if (current == null) {
@@ -200,7 +223,7 @@ internal class PocketCaptionWorker(
                 started = nanoTime()
                 working = true
                 try {
-                    current.alignWindow(request.text, request.samples, request.languageTag, request.leadingContextFrames, request.trailingContextFrames) { checkRequest(request) }
+                    current.alignWindow(request.text, request.samples, request.languageTag, request.leadingContextFrames, request.trailingContextFrames, guard)
                 } finally {
                     synchronized(state) { activeAlignment = null }
                 }
@@ -209,6 +232,9 @@ internal class PocketCaptionWorker(
             if (result.status in setOf(PocketCaptionStatus.MEMORY_NOT_ADMITTED, PocketCaptionStatus.NATIVE_ERROR) && !retireAligner()) return false
             request.completed(result, openingMs + if (working) (nanoTime() - started).coerceAtLeast(0) / 1_000_000 else 0)
         } catch (_: CancellationException) {
+            // A superseded constructor may return a handle only after cancellation. Retire
+            // that owner on this worker; it cannot become the next reply's warm session.
+            if (opened && !retireAligner()) return false
             // Cancelled attempts cannot publish into the current or a later reply.
             if (synchronized(state) { yielded && !interrupted && !stopping }) {
                 runCatching {
@@ -234,7 +260,17 @@ internal class PocketCaptionWorker(
         } finally {
             if (working) recordWork(started, sequence)
             request.samples.fill(0f)
-            synchronized(state) { running = null }
+            synchronized(state) {
+                running = null
+                if (cleanupFailure == null) {
+                    phase = when {
+                        stopping -> PocketCaptionWorkPhase.RETIRING
+                        pending.isNotEmpty() -> PocketCaptionWorkPhase.QUEUED
+                        aligner != null -> PocketCaptionWorkPhase.READY
+                        else -> PocketCaptionWorkPhase.IDLE
+                    }
+                }
+            }
         }
         return true
     }
@@ -245,6 +281,28 @@ internal class PocketCaptionWorker(
             if (stopping || interrupted || yielded) throw CancellationException("Pocket caption work yielded")
         }
     }
+
+    private fun nativeGuard(request: Request) = PocketCaptionWorkGuard(
+        check = { checkRequest(request) },
+        entered = { entering ->
+            synchronized(state) {
+                checkRequest(request)
+                val admitted = if (request.warmOnly) playback?.replyPending != true else hasSpeechReserve(opening = entering == PocketCaptionWorkPhase.CONSTRUCTING)
+                if (!admitted) {
+                    yielded = true
+                    throw CancellationException("Speech reserve changed while caption native work was queued")
+                }
+                phase = entering
+                nativeInFlight = true
+            }
+        },
+        left = {
+            synchronized(state) {
+                nativeInFlight = false
+                phase = if (interrupted || yielded) PocketCaptionWorkPhase.CANCELLATION_PENDING else PocketCaptionWorkPhase.READY
+            }
+        }
+    )
 
     private fun awaitSpeechReserve(request: Request, opening: Boolean = false) {
         while (true) {
@@ -291,7 +349,9 @@ internal class PocketCaptionWorker(
     private fun speechReserve(state: VoiceCaptionPlaybackState): Long = maxOf(250, state.speechReserveMs) + 100
 
     private fun retireAligner(): Boolean {
-        val current = synchronized(state) { aligner } ?: return true
+        val current = synchronized(state) {
+            aligner?.also { phase = PocketCaptionWorkPhase.RETIRING }
+        } ?: return true
         return try {
             current.close()
             synchronized(state) { aligner = null }
@@ -313,6 +373,7 @@ internal class PocketCaptionWorker(
         synchronized(state) {
             cleanupFailure = failure
             stopping = true
+            phase = PocketCaptionWorkPhase.QUARANTINED
         }
         onCleanupFailed(failure)
     }
@@ -321,6 +382,7 @@ internal class PocketCaptionWorker(
         cancel()
         val worker = synchronized(state) {
             stopping = true
+            if (thread == null && cleanupFailure == null) phase = PocketCaptionWorkPhase.RETIRED
             state.notifyAll()
             thread
         }

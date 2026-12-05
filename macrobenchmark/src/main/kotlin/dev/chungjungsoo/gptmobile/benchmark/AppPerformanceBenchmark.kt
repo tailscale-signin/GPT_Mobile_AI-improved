@@ -18,7 +18,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 
-private const val PACKAGE = "dev.melo.gptmobile.improved"
+private val PACKAGE get() = benchmarkTargetPackage()
 private fun fixture(stream: Boolean = false) = Intent().setComponent(ComponentName(PACKAGE, "dev.chungjungsoo.gptmobile.presentation.ui.benchmark.ChatBenchmarkActivity")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK).putExtra("stream", stream)
 
 @RunWith(AndroidJUnit4::class)
@@ -286,9 +286,13 @@ class AppPerformanceBenchmark {
 class BaselineProfileGenerator {
     @get:Rule val profile = BaselineProfileRule()
 
-    @Test fun generate() = profile.collect(PACKAGE, includeInStartupProfile = true) {
+    @Test fun startup() = profile.collect(PACKAGE, includeInStartupProfile = true) {
         pressHome()
         startActivityAndWait()
+    }
+
+    @Test fun criticalJourneys() = profile.collect(PACKAGE, includeInStartupProfile = false) {
+        pressHome()
         startActivityAndWait(fixture())
         check(device.wait(Until.hasObject(By.res("benchmark_chat")), 10000))
         val list = device.findObject(By.res("benchmark_chat"))

@@ -59,6 +59,16 @@ gateway/.venv/
 # Generated desktop distributions
 /dist/
 /build/
+# Source-bound generated profiles arrive from the current workflow's capture artifact.
+/app/src/release/generated/baselineProfiles/
+/app/src/benchmarkOptimized/generated/baselineProfiles/
+# CI evidence is output, not part of the source tree bound to generated profiles.
+/device-evidence/
+/release-*.log
+/release-assets/
+/release-artifacts/
+/release-apk-size-report.json
+/optional-payload-inventory.json
 Gateway_v*_Implementation.zip
 gateway/desktop/native/**/bin/
 gateway/desktop/native/**/obj/

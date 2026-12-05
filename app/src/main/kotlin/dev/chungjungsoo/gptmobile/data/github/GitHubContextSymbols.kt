@@ -22,11 +22,14 @@ internal object GitHubContextSymbols {
                     // lowercased search terms. Only a retained source index can.
                     if ("declared_names" !in existing) put("declared_names", JsonArray(declaredNames.map(::JsonPrimitive)))
                     if (documentation.isNotBlank()) put("documentation", documentation)
+                    put("ranking_fields", GitHubRankingField.metadata(existing.text("definitions"), documentation, existing["ranking_fields"] as? JsonObject))
                 }
             )
         }
+        val definitions = GitHubContextTerms.terms(names.joinToString(" "), 2048).joinToString(" ").take(8192)
         return buildJsonObject {
-            put("definitions", GitHubContextTerms.terms(names.joinToString(" "), 2048).joinToString(" ").take(8192))
+            put("definitions", definitions)
+            put("ranking_fields", GitHubRankingField.metadata(definitions, documentation, existing?.get("ranking_fields") as? JsonObject))
             put("declared_names", JsonArray(declaredNames.map(::JsonPrimitive)))
             put("references", index.names("references", 6000).filter { it.length > 2 }.distinct().take(2048).joinToString("\n").take(16_384))
             if (documentation.isNotBlank()) put("documentation", documentation)
@@ -45,7 +48,8 @@ internal object GitHubContextSymbols {
             record?.text("documentation").orEmpty().take(1200),
             (record?.get("declared_names") as? JsonArray).orEmpty().asSequence()
                 .mapNotNull { (it as? JsonPrimitive)?.takeIf { name -> name.isString }?.contentOrNull }
-                .filter(::validName).distinct().take(256).toList()
+                .filter(::validName).distinct().take(256).toList(),
+            record?.get("ranking_fields") as? JsonObject
         )
     }
 

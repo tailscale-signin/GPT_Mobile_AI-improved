@@ -371,7 +371,11 @@ data class BenchmarkRun(
     val engineeringContextVariant: String? = null,
     val preparation: BenchmarkPreparationReceipt? = null,
     val fixtureExecutionPolicy: String? = null,
-    val resumedFromCheckpoint: Boolean = false
+    val resumedFromCheckpoint: Boolean = false,
+    val setupMode: BenchmarkSetupMode = BenchmarkSetupMode.FULL_QUALIFICATION,
+    /** Opaque current authority/configuration identity; cleared on backup import. */
+    val readinessBinding: String? = null,
+    val firstCaseStartedAt: Long? = null
 )
 
 data class BenchmarkDimension(val label: String, val score: Double?, val weight: Int, val detail: String)

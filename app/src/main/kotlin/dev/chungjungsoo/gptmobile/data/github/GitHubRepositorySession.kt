@@ -1132,6 +1132,9 @@ internal class GitHubRepositorySession(
                             localRankingFallback = kotlinx.coroutines.currentCoroutineContext()[GitHubTaskContextRanking]?.fallbackReason,
                             readState = progress::state,
                             verbose = verbose,
+                            lexicalRanker = { query, candidates, featurePaths, featureEntries, featureTests ->
+                                GitHubPersistedRanking.score(store, sourceScope, context.commitSha, generation(), query, candidates, featurePaths, featureEntries, featureTests)
+                            },
                             candidateRanker =
                             kotlinx.coroutines.currentCoroutineContext()[GitHubTaskContextRanking]?.let { ranker ->
                                 { query, candidates, lexical -> ranker.rankHybrid(query, candidates, lexical, context.accountId) }

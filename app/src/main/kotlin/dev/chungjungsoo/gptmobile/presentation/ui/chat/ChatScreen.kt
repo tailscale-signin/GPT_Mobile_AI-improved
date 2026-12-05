@@ -207,7 +207,7 @@ fun ChatScreen(
     bottomInteractionContent: (@Composable () -> Unit)? = null
 ) {
     val mediaPreview = rememberChatMediaPreview(chatViewModel.chatRoom, chatViewModel::addSelectedFile, chatViewModel::notifyAttachmentCopyFailed)
-    CompositionLocalProvider(LocalUniversalProgressInHeader provides false, LocalChatMediaPreview provides mediaPreview) {
+    CompositionLocalProvider(LocalUniversalProgressInHeader provides false, LocalChatMediaPreview provides mediaPreview, LocalConversationSearchTarget provides chatViewModel.searchTarget) {
         ConversationViewport { viewportWidth, viewportHeight ->
             ChatScreenContent(
                 chatViewModel = chatViewModel,
@@ -356,7 +356,7 @@ private fun ChatScreenContent(
     val hasOlderHistory by chatViewModel.olderHistoryAvailable.collectAsStateWithLifecycle()
     val hasNewerHistory by chatViewModel.newerHistoryAvailable.collectAsStateWithLifecycle()
     val latestHistoryJump by chatViewModel.latestHistoryJump.collectAsStateWithLifecycle()
-    val groupedMessages by chatViewModel.groupedMessages.collectAsStateWithLifecycle()
+    val groupedMessages by chatViewModel.conversationStructure.collectAsStateWithLifecycle()
     val academicGateways by chatViewModel.academicGateways.collectAsStateWithLifecycle()
     val invocationDiagnostics by chatViewModel.invocationDiagnostics.collectAsStateWithLifecycle()
     val invocationsByRun = remember(invocationDiagnostics) { invocationDiagnostics.groupBy { it.parentRunId } }
@@ -409,6 +409,15 @@ private fun ChatScreenContent(
             showExportOptions = true
             onExportHandled()
         }
+    }
+    val searchTargetNotice by chatViewModel.searchTargetNotice.collectAsStateWithLifecycle()
+    searchTargetNotice?.let { notice ->
+        AlertDialog(
+            onDismissRequest = chatViewModel::clearSearchTargetNotice,
+            title = { Text("Search result changed") },
+            text = { Text(notice, Modifier.testTag("conversation-search-target-unavailable")) },
+            confirmButton = { TextButton(onClick = chatViewModel::clearSearchTargetNotice) { Text("OK") } }
+        )
     }
     var showProfileManagement by rememberSaveable { mutableStateOf(false) }
     val freeProviderNotice by chatViewModel.freeProviderNotice.collectAsStateWithLifecycle()
@@ -573,7 +582,7 @@ private fun ChatScreenContent(
     var inspectedCombinedTurn by rememberSaveable(chatRoom.id) { mutableStateOf<String?>(null) }
     var inspectedCombinedProfileUid by rememberSaveable(chatRoom.id) { mutableStateOf<String?>(null) }
     LaunchedEffect(activePlatformUids, inspectedCombinedProfileUid) {
-        if (inspectedCombinedProfileUid != null && inspectedCombinedProfileUid !in activePlatformUids) {
+        if (inspectedCombinedProfileUid != null && inspectedCombinedProfileUid !in activePlatformUids && inspectedCombinedProfileUid != chatViewModel.searchTarget.sourceUid) {
             inspectedCombinedProfileUid = null
             inspectedCombinedTurn = null
         }
@@ -588,9 +597,9 @@ private fun ChatScreenContent(
                 val target = groupedMessages.assistantMessages.getOrNull(turnIndex)
                     ?.firstOrNull { it.id == chatViewModel.targetMessageId }
                 val question = groupedMessages.userMessages.getOrNull(turnIndex)
-                if (target != null && !target.isCombinedSynthesis() && question != null) {
+                if (target != null && question != null && (!target.isCombinedSynthesis() || chatViewModel.searchTarget.sourceUid.isNotBlank())) {
                     inspectedCombinedTurn = chatMessagePairKey(question, turnIndex)
-                    inspectedCombinedProfileUid = target.platformType
+                    inspectedCombinedProfileUid = chatViewModel.searchTarget.sourceUid.takeIf(String::isNotBlank) ?: target.platformType
                 }
             }
             combinedTargetSelected = true
@@ -809,7 +818,16 @@ private fun ChatScreenContent(
         githubScrollMode = promptAnchor.mode
         promptAnchorRevision++
     }
+    var historyAnchor by remember(chatRoom.id) { mutableStateOf<Triple<String, Int, List<Int>>?>(null) }
+    LaunchedEffect(groupedMessages.userMessages, historyAnchor) {
+        val (key, offset, before) = historyAnchor ?: return@LaunchedEffect
+        if (before == groupedMessages.userMessages.map { it.id }) return@LaunchedEffect
+        val turn = groupedMessages.userMessages.indexOfFirst { "message-${it.id}" == key }
+        listState.scrollToItem((turn - firstVisibleTurn).coerceAtLeast(0) + historyHeaderCount, if (turn >= firstVisibleTurn) (-offset).coerceAtLeast(0) else 0)
+        historyAnchor = null
+    }
     fun browseHistory(load: () -> Unit) {
+        historyAnchor = listState.layoutInfo.visibleItemsInfo.firstOrNull { it.key.toString().startsWith("message-") }?.let { Triple(it.key.toString(), it.offset, groupedMessages.userMessages.map { message -> message.id }) }
         isHoldingEntryCenter = false
         isFollowingBottom = false
         promptAnchor.detach()
@@ -976,7 +994,9 @@ private fun ChatScreenContent(
                     onExpandedChange = { chatHeaderExpanded = it },
                     progress = {
                         if (githubPromptMode && !isIdle && entryPositioned) {
-                            val latestReply = groupedMessages.assistantMessages.lastOrNull()?.lastOrNull()
+                            val latestRow by remember(newestPromptKey, chatViewModel) { chatViewModel.observeTurnMessages(groupedMessages.userMessages.lastOrNull()?.id ?: 0) }
+                                .collectAsStateWithLifecycle(emptyList())
+                            val latestReply = latestRow.lastOrNull()
                             val events = latestReply?.effectiveRunId()?.let(toolEventsByRun::get).orEmpty()
                             ChatGenerationProgress(
                                 toolEvents = events,
@@ -1083,7 +1103,9 @@ private fun ChatScreenContent(
                     val replyVisible by remember(listState, pairKey) {
                         derivedStateOf { listState.layoutInfo.visibleItemsInfo.any { it.key == pairKey } }
                     }
-                    val rowMessages = remember(pairKey) { ChatValueProjection<List<MessageV2>>() }.retain(groupedMessages.assistantMessages.getOrNull(index).orEmpty())
+                    val liveRow by remember(message.id, chatViewModel) { chatViewModel.observeTurnMessages(message.id) }
+                        .collectAsStateWithLifecycle(groupedMessages.assistantMessages.getOrNull(index).orEmpty())
+                    val rowMessages = remember(pairKey) { ChatValueProjection<List<MessageV2>>() }.retain(liveRow)
                     val turnRuns = runsByTurn[message.id].orEmpty()
                     val rowRunIds = remember(rowMessages, turnRuns) {
                         buildSet {

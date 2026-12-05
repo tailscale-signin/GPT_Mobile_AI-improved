@@ -14,6 +14,7 @@ import dev.chungjungsoo.gptmobile.data.localruntime.DeviceHardwareState
 import dev.chungjungsoo.gptmobile.data.localruntime.RuntimeQualificationResult
 import dev.chungjungsoo.gptmobile.data.localruntime.RuntimeTrial
 import dev.chungjungsoo.gptmobile.data.localruntime.phoneOptimizationSummary
+import dev.chungjungsoo.gptmobile.data.localruntime.phoneWorkloadRecommendation
 
 @Composable
 internal fun PhoneOptimizationPanel(
@@ -35,6 +36,7 @@ internal fun PhoneOptimizationPanel(
         TextButton(onClick = refreshHardware) { Text("Refresh hardware readings") }
         if (preview != null) {
             Text("2. Review this comparison", style = MaterialTheme.typography.titleSmall)
+            Text("Goal: ${preview.workload.label}", style = MaterialTheme.typography.bodyMedium)
             Text("${preview.candidates.size} configurations · ${preview.plannedTrials} initial trials, including warm-up · up to ${preview.maximumMinutes} minutes after resource admission", style = MaterialTheme.typography.bodySmall)
             preview.candidates.forEach { candidate ->
                 Text("${candidate.label} · ${candidate.spec.maxTokens} context tokens", style = MaterialTheme.typography.bodySmall)
@@ -50,6 +52,13 @@ internal fun PhoneOptimizationPanel(
             Text("${summary.completed} completed · ${summary.failed} failed · ${summary.interrupted} unfinished · ${summary.measuredPlans} measured configurations", style = MaterialTheme.typography.bodySmall)
             Text(summary.nextStep, style = MaterialTheme.typography.bodySmall)
             Text("Qualified configurations: ${summary.qualifiedPlans} · with measured energy: ${summary.energyMeasuredPlans}. Quick results never turn on automatic processor switching.", style = MaterialTheme.typography.bodySmall)
+            val recommendation = phoneWorkloadRecommendation(preview.workload, preview.keys, trials, qualifications)
+            Text(recommendation.explanation, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.testTag("phone_workload_recommendation"))
+            recommendation.selected?.let { selected ->
+                val candidate = preview.keys.indexOf(selected.key).takeIf { it >= 0 }?.let { preview.candidates.getOrNull(it) }
+                candidate?.let { Text(it.label, style = MaterialTheme.typography.bodySmall) }
+                Text("${recommendation.comparablePlans} comparable qualified configurations. Your saved processor and fallback choices are unchanged.", style = MaterialTheme.typography.bodySmall)
+            }
         }
     }
 }

@@ -17,6 +17,107 @@ import org.junit.Test
 /** Background ownership and request policy with controlled, bounded native callbacks. */
 class PocketCaptionWorkerTest {
     @Test
+    fun idlePreparationCannotStartWhileAReplyIsWaitingForSpeech() {
+        val opened = AtomicInteger()
+        val worker = PocketCaptionWorker({
+            opened.incrementAndGet()
+            null
+        }, { error("Unexpected cleanup failure") })
+        worker.use {
+            it.updatePlayback(VoiceCaptionPlaybackState(4_000, 900, false, replyPending = true))
+            it.prewarm { true }
+            assertEquals(PocketCaptionWorkPhase.IDLE, it.snapshot().phase)
+            assertEquals(0, opened.get())
+            assertEquals(0, it.snapshot().pendingWindows)
+        }
+    }
+
+    @Test
+    fun nativeEntryRechecksTheSpeechReserveAfterWaitingBehindAnotherCaptionOwner() {
+        val queued = CountDownLatch(1)
+        val discarded = CountDownLatch(1)
+        val loads = AtomicInteger()
+        val worker = PocketCaptionWorker({ checkActive ->
+            queued.countDown()
+            PocketCaptionNativeGate.cancellable(checkActive, PocketCaptionWorkPhase.CONSTRUCTING) {
+                loads.incrementAndGet()
+                aligner { PocketCaptionAlignment(PocketCaptionStatus.ALIGNED) }
+            }
+        }, { error("Unexpected cleanup failure") })
+        worker.use {
+            PocketCaptionNativeGate.exclusive {
+                it.updatePlayback(VoiceCaptionPlaybackState(4_000, 400, true))
+                it.submit(request(discarded = { discarded.countDown() }) { error("Speech priority was lost at native entry") })
+                assertTrue(queued.await(3, TimeUnit.SECONDS))
+                assertEquals(PocketCaptionWorkPhase.QUEUED, it.snapshot().phase)
+                it.updatePlayback(VoiceCaptionPlaybackState(100, 400, true))
+            }
+            assertTrue(discarded.await(3, TimeUnit.SECONDS))
+            assertEquals(0, loads.get())
+            assertFalse(it.snapshot().nativeInFlight)
+        }
+    }
+
+    @Test
+    fun cancellingAnUninterruptibleConstructorKeepsOwnershipUntilReturnAndRetiresBeforeTheNextReply() {
+        val constructing = CountDownLatch(1)
+        val returnFromNative = CountDownLatch(1)
+        val retiring = CountDownLatch(1)
+        val acknowledgeRetirement = CountDownLatch(1)
+        val completed = CountDownLatch(1)
+        val loads = AtomicInteger()
+        val closes = AtomicInteger()
+        val released = AtomicInteger()
+        val worker = PocketCaptionWorker({ checkActive ->
+            val first = loads.get() == 0
+            PocketCaptionNativeGate.cancellable(checkActive, PocketCaptionWorkPhase.CONSTRUCTING) {
+                loads.incrementAndGet()
+                if (first) {
+                    constructing.countDown()
+                    check(returnFromNative.await(5, TimeUnit.SECONDS))
+                }
+                // Deliberately model a legacy constructor which ignores cancellation and
+                // returns a live owner. The worker must retire it before admitting its successor.
+                aligner(onClose = {
+                    closes.incrementAndGet()
+                    if (first) {
+                        retiring.countDown()
+                        check(acknowledgeRetirement.await(5, TimeUnit.SECONDS))
+                    }
+                    released.incrementAndGet()
+                }) { PocketCaptionAlignment(PocketCaptionStatus.ALIGNED) }
+            }
+        }, { error("Unexpected cleanup failure") })
+        try {
+            worker.prewarm { true }
+            assertTrue(constructing.await(3, TimeUnit.SECONDS))
+            assertEquals(PocketCaptionWorkPhase.CONSTRUCTING, worker.snapshot().phase)
+            worker.beginPlayback()
+            worker.submit(request { completed.countDown() })
+            assertEquals(PocketCaptionWorkPhase.CANCELLATION_PENDING, worker.snapshot().phase)
+            assertTrue(worker.snapshot().nativeInFlight)
+            assertEquals(0, released.get())
+            returnFromNative.countDown()
+            assertTrue(retiring.await(3, TimeUnit.SECONDS))
+            assertEquals(PocketCaptionWorkPhase.RETIRING, worker.snapshot().phase)
+            assertFalse(worker.snapshot().nativeInFlight)
+            assertEquals(1, loads.get())
+            assertEquals(0, released.get())
+            acknowledgeRetirement.countDown()
+            assertTrue(completed.await(3, TimeUnit.SECONDS))
+            assertEquals(2, loads.get())
+            assertEquals(1, released.get())
+        } finally {
+            returnFromNative.countDown()
+            acknowledgeRetirement.countDown()
+            worker.close()
+        }
+        assertEquals(2, closes.get())
+        assertEquals(2, released.get())
+        assertEquals(PocketCaptionWorkPhase.RETIRED, worker.snapshot().phase)
+    }
+
+    @Test
     fun contextualRequestRetainsItsExactFramePermissionsAcrossTheBackgroundBoundary() {
         val observed = java.util.concurrent.LinkedBlockingQueue<Pair<Int, Int>>()
         val completed = CountDownLatch(1)
@@ -65,7 +166,7 @@ class PocketCaptionWorkerTest {
             }.also { opened.countDown() }
         }, { error("Unexpected cleanup failure") }, maxPendingWindows = 3)
         try {
-            worker.updatePlayback(VoiceCaptionPlaybackState(0, 900, true))
+            worker.updatePlayback(VoiceCaptionPlaybackState(0, 900, false, replyPending = false))
             worker.prewarm { true }
             assertTrue(opened.await(3, TimeUnit.SECONDS))
             assertEquals(0, calls.get())
@@ -633,6 +734,7 @@ class PocketCaptionWorkerTest {
         assertThrows(PocketCaptionCleanupFailure::class.java) { worker.close() }
         assertEquals(1, closes.get())
         assertEquals(0, callbacks.get())
+        assertEquals(PocketCaptionWorkPhase.QUARANTINED, worker.snapshot().phase)
         assertTrue(first.all { it == 0f })
         assertTrue(pending.all { it == 0f })
     }

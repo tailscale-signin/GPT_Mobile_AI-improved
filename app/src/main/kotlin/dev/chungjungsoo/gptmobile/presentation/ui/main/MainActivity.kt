@@ -101,14 +101,16 @@ class MainActivity : dev.chungjungsoo.gptmobile.presentation.ui.main.ProtectedAc
                                 androidx.compose.foundation.layout.Box(androidx.compose.ui.Modifier.fillMaxSize(), contentAlignment = androidx.compose.ui.Alignment.Center) { androidx.compose.material3.CircularProgressIndicator() }
                             }
                         } else {
-                            dev.chungjungsoo.gptmobile.presentation.common.GlassBackdropHost {
-                                SetupNavGraph(
-                                    navController = navController,
-                                    toolConnectionsViewModel = toolConnectionsViewModel,
-                                    onLaunchOAuth = ::launchOAuth,
-                                    onReportIssue = openReport,
-                                    onReportVoiceDownload = issueReportViewModel::openVoiceDownloadReport
-                                )
+                            FeaturePreparationHost {
+                                dev.chungjungsoo.gptmobile.presentation.common.GlassBackdropHost {
+                                    SetupNavGraph(
+                                        navController = navController,
+                                        toolConnectionsViewModel = toolConnectionsViewModel,
+                                        onLaunchOAuth = ::launchOAuth,
+                                        onReportIssue = openReport,
+                                        onReportVoiceDownload = issueReportViewModel::openVoiceDownloadReport
+                                    )
+                                }
                             }
                             LaunchedEffect(navController) {
                                 navController.checkForExistingSettings()

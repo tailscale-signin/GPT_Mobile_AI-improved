@@ -32,10 +32,8 @@ import javax.inject.Inject
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -118,6 +116,11 @@ class GPTMobileApp :
             )
         }
         registerActivityLifecycleCallbacks(AppForegroundTracker)
+        FeaturePreparation.configure(
+            applicationScope,
+            localModels = { startupDependencies().localModelRepository().reconcile() },
+            downloads = { startupDependencies().localModelRepository().awaitActiveDownloadScheduling() }
+        )
         StartupRecoveryGate.start(applicationScope) {
             val gateStartTime = SystemClock.elapsedRealtime()
             kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
@@ -229,12 +232,11 @@ class GPTMobileApp :
                     Log.e(TAG, "Unable to show credential migration warning.", error)
                 }
             }
-            startup.localModelRepository().reconcile()
-            startup.localModelRepository().awaitActiveDownloadScheduling()
             gatewayNetworkRecoveryMonitor.get().start()
             durablePromptQueue.get().start()
             Log.i(TAG, "Startup maintenance completed in ${SystemClock.elapsedRealtime() - gateStartTime}ms")
         }
+        FeaturePreparation.start()
 
         applicationScope.launch {
             StartupRecoveryGate.awaitReady()
@@ -258,6 +260,7 @@ class GPTMobileApp :
 
     override fun onTrimMemory(level: Int) {
         super.onTrimMemory(level)
+        dev.chungjungsoo.gptmobile.data.agent.tool.SharedToolMemoryPressure.trim()
         if (dev.chungjungsoo.gptmobile.data.localruntime.isInferenceProcess() || !StartupRecoveryGate.ready) return
         applicationScope.launch {
             val memoryPressure = dev.chungjungsoo.gptmobile.data.memory.MemoryTrimPolicy.releaseImmediately(level)
@@ -323,66 +326,4 @@ interface StartupDependencies {
     fun researchStartupReconciler(): dev.chungjungsoo.gptmobile.data.research.ResearchStartupReconciler
     fun localRuntime(): LocalRuntime
     fun agentRunCoordinator(): AgentRunCoordinator
-}
-
-object StartupRecoveryGate {
-    @Volatile private var job: kotlinx.coroutines.Deferred<Unit>? = null
-    private var recoveryScope: CoroutineScope? = null
-    private var recoveryBlock: (suspend () -> Unit)? = null
-    private val completedSteps = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
-    private val successful = kotlinx.coroutines.flow.MutableStateFlow(false)
-
-    @Synchronized
-    fun start(scope: CoroutineScope, block: suspend () -> Unit) {
-        completedSteps.clear()
-        successful.value = false
-        recoveryScope = scope
-        recoveryBlock = block
-        launchRecovery()
-    }
-
-    private fun launchRecovery() {
-        val scope = checkNotNull(recoveryScope)
-        val block = checkNotNull(recoveryBlock)
-        val recovery = scope.async(start = kotlinx.coroutines.CoroutineStart.LAZY) {
-            block()
-            successful.value = true
-        }
-        job = recovery
-        recovery.start()
-    }
-
-    @Synchronized
-    fun retry() {
-        if (job?.isActive == true || ready) return
-        launchRecovery()
-    }
-
-    /** Completed migration phases are not repeated after a later phase fails. Individual
-     * interrupted phases retain their existing transactional journals for process recovery. */
-    suspend fun step(name: String, block: suspend () -> Unit) {
-        if (name in completedSteps) return
-        block()
-        completedSteps.add(name)
-    }
-
-    val ready: Boolean get() = job?.let { it.isCompleted && !it.isCancelled } == true
-    suspend fun await() {
-        job?.await()
-    }
-    suspend fun awaitReady() {
-        successful.first { it }
-    }
-}
-
-internal suspend fun runStartupMaintenance(
-    interruptPersistedWork: suspend () -> Unit,
-    migrateSecrets: suspend () -> List<SecretMigrationError>
-): List<SecretMigrationError> {
-    interruptPersistedWork()
-    return try {
-        migrateSecrets()
-    } catch (error: Exception) {
-        listOf(SecretMigrationError("startup", error.message ?: "Credential migration failed."))
-    }
 }

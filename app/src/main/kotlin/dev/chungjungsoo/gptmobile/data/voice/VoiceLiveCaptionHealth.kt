@@ -12,7 +12,8 @@ internal data class VoiceLiveCaptionHealthSnapshot(
     val presentedNativeSpans: Int = 0,
     val presentedEstimatedSpans: Int = 0,
     val presentedPhraseSpans: Int = 0,
-    val observationsLimited: Boolean = false
+    val observationsLimited: Boolean = false,
+    val work: PocketCaptionWorkSnapshot? = null
 ) {
     val analyzedWords: Int get() = beforeOnsetWords + duringWordWords + expiredWords
     val timingLabel: String get() = when {
@@ -105,8 +106,8 @@ internal class VoiceLiveCaptionHealth(private val capacity: Int = 4_096) {
         }
     }
 
-    @Synchronized fun snapshot(alignmentRequested: Boolean): VoiceLiveCaptionHealthSnapshot = VoiceLiveCaptionHealthSnapshot(
-        epoch, alignmentRequested, status, before, during, expired, aligned, native, estimated, phrases, limited
+    @Synchronized fun snapshot(alignmentRequested: Boolean, work: PocketCaptionWorkSnapshot? = null): VoiceLiveCaptionHealthSnapshot = VoiceLiveCaptionHealthSnapshot(
+        epoch, alignmentRequested, status, before, during, expired, aligned, native, estimated, phrases, limited, work
     )
 }
 

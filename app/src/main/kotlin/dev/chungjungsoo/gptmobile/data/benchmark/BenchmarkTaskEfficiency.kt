@@ -141,7 +141,7 @@ fun benchmarkTaskEfficiency(run: BenchmarkRun): BenchmarkTaskEfficiency {
         pricedTasks = costs.count { it.first != null },
         missingTimingTasks = durations.count { it == null },
         costExclusions = costs.mapNotNull { it.second }.groupingBy { it }.eachCount(),
-        provisional = !run.finished || run.canceled || run.stoppedReason != null,
+        provisional = !run.finished || run.canceled || run.stoppedReason != null || run.setupMode == BenchmarkSetupMode.QUICK_RETEST || run.readiness?.reuse != null,
         setupElapsedMs = setupElapsed,
         setupPhysicalRequests = setup.flatMap { it.physicalRequestIds }.distinct().size,
         setupInputTokens = benchmarkMeasuredTokenTotal(setup, input = true),

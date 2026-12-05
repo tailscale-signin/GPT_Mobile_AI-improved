@@ -1,5 +1,7 @@
 package dev.chungjungsoo.gptmobile.data.localruntime
 
+import dev.chungjungsoo.gptmobile.data.diagnostics.JavaHeapWorkGate
+
 /** Avoid inspecting/loading an unchanged plan repeatedly while its memory deficit persists. */
 internal class LocalMemoryAdmissionBackoff(
     private val now: () -> Long = { System.nanoTime() / 1_000_000 }
@@ -14,7 +16,7 @@ internal class LocalMemoryAdmissionBackoff(
         blocked = null
     }
 
-    fun rejection(identity: String, availableBytes: Long?): LocalMemoryAdmissionException? {
+    fun rejection(identity: String, availableBytes: Long?, javaReservedBytes: Long = JavaHeapWorkGate.reservedBytes): LocalMemoryAdmissionException? {
         val (previousIdentity, previous, observedAt) = blocked ?: return null
         if (identity != previousIdentity || now() - observedAt !in 0 until 30_000L) {
             clear()
@@ -24,8 +26,13 @@ internal class LocalMemoryAdmissionBackoff(
         if (availableBytes == null) return null
         val fresh = previous.copy(
             availableBytes = availableBytes,
+            javaReservedBytes = javaReservedBytes,
             systemMemory = null,
-            memoryPlan = previous.memoryPlan?.copy(availableBytes = availableBytes)
+            memoryPlan = previous.memoryPlan?.copy(
+                availableBytes = availableBytes,
+                javaReservedBytes = javaReservedBytes,
+                effectiveAvailableBytes = unreservedLocalMemoryBytes(availableBytes, javaReservedBytes)
+            )
         )
         if (!fresh.budget.hasShortfall) {
             clear()

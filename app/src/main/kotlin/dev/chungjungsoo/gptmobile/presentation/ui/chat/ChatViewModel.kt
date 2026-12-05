@@ -92,6 +92,7 @@ import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.mapLatest
 import kotlinx.coroutines.flow.sample
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
@@ -137,41 +138,22 @@ class ChatViewModel @Inject constructor(
     private val gatewayEngineeringDefaults: dev.chungjungsoo.gptmobile.data.github.GatewayEngineeringDefaults? = null
 ) : ViewModel() {
     private val diagnosticPrivacyOwner = java.util.UUID.randomUUID().toString()
-    private data class TranscriptWindow(val turns: Int = PAGE_TURNS, val end: Int? = null, val latestJump: Int = 0) {
-        fun expanded() = (turns.toLong() + PAGE_TURNS).coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
-    }
-
-    private val transcriptWindow = MutableStateFlow(TranscriptWindow())
+    private val transcriptController = ConversationTranscriptController(
+        viewModelScope,
+        chatId = { _chatRoom.value.id },
+        oldestUserId = { oldestTranscriptUserId(_groupedMessages.value.userMessages) },
+        olderEnd = chatRepository::olderWindowEnd,
+        newerEnd = chatRepository::newerWindowEnd,
+        notice = { _attachmentNotice.value = it }
+    )
+    private val transcriptWindow = transcriptController.window
     val olderHistoryAvailable = MutableStateFlow(false)
     val newerHistoryAvailable = MutableStateFlow(false)
     val latestHistoryJump = MutableStateFlow(0)
 
-    fun loadOlderMessages() {
-        transcriptWindow.update { it.copy(turns = it.expanded()) }
-    }
-
-    fun loadNewerMessages() {
-        val page = transcriptWindow.value
-        val end = page.end ?: return
-        viewModelScope.launch {
-            try {
-                val next = chatRepository.newerWindowEnd(_chatRoom.value.id, end, PAGE_TURNS)
-                transcriptWindow.compareAndSet(page, page.copy(turns = page.expanded(), end = next))
-            } catch (cancelled: CancellationException) {
-                throw cancelled
-            } catch (_: Exception) {
-                _attachmentNotice.value = "Newer messages could not be loaded. Try again."
-            }
-        }
-    }
-
-    fun returnToLatest() {
-        transcriptWindow.update { TranscriptWindow(latestJump = it.latestJump + 1) }
-    }
-
-    private fun followAcceptedTurn() {
-        if (transcriptWindow.value.end != null) returnToLatest()
-    }
+    fun loadOlderMessages() = transcriptController.older()
+    fun loadNewerMessages() = transcriptController.newer()
+    fun returnToLatest() = transcriptController.latest()
 
     private fun visibleRows(chatId: Int, page: TranscriptWindow) = page.end?.let { chatRepository.observeMessageWindowThrough(chatId, it, page.turns) }
         ?: chatRepository.observeMessageWindow(chatId, page.turns)
@@ -425,6 +407,12 @@ class ChatViewModel @Inject constructor(
     private val _activePlatformUids = MutableStateFlow(initialPlatformUids)
     val activePlatformUids = _activePlatformUids.asStateFlow()
     val targetMessageId: Int = savedStateHandle.get<Int>("targetMessageId") ?: -1
+    val searchTarget = dev.chungjungsoo.gptmobile.data.chat.search.ConversationSearchTarget(targetMessageId, savedStateHandle["searchRevision"] ?: "", savedStateHandle["searchDocument"] ?: "", savedStateHandle["searchBlock"] ?: 0, savedStateHandle["searchSource"] ?: "")
+    private var searchRevisionApplied = savedStateHandle.get<Boolean>("searchRevisionApplied") ?: false
+    val searchTargetNotice = savedStateHandle.getStateFlow<String?>("searchTargetNotice", null)
+    fun clearSearchTargetNotice() {
+        savedStateHandle["searchTargetNotice"] = null
+    }
 
     private val currentTimeStamp: Long
         get() = System.currentTimeMillis() / 1000
@@ -606,6 +594,12 @@ class ChatViewModel @Inject constructor(
     // Chat messages currently in the chat room
     private val _groupedMessages = MutableStateFlow(GroupedMessages())
     val groupedMessages = _groupedMessages.asStateFlow()
+    private val structureProjection = ConversationStructureProjection()
+    val conversationStructure = combine(groupedMessages, activeAgentRuns) { rows, active -> structureProjection.project(rows, active.keys) }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), GroupedMessages())
+
+    private val turnIndex = ConversationTurnIndex()
+    fun observeTurnMessages(userId: Int) = groupedMessages.map { rows -> turnIndex.replies(rows, userId) }.distinctUntilChanged()
 
     private val _toolEventsByRun = MutableStateFlow<Map<String, List<ToolEvent>>>(emptyMap())
     val toolEventsByRun = _toolEventsByRun.asStateFlow()
@@ -623,6 +617,7 @@ class ChatViewModel @Inject constructor(
 
     // Each chat states for assistant chat messages
     // Index of the currently shown message's platform - default is 0 (first platform)
+    private val selectionMemory = ConversationSelectionMemory()
     private val _indexStates = MutableStateFlow(listOf<Int>())
     val indexStates = _indexStates.asStateFlow()
 
@@ -4520,14 +4515,24 @@ class ChatViewModel @Inject constructor(
                 .flatMapLatest { chatId ->
                     if (chatId > 0) {
                         transcriptWindow.flatMapLatest { page ->
+                            val liveOverlay = ConversationLiveOverlay()
                             val prefixCount = page.end?.let { chatRepository.observeTurnCountThrough(chatId, it) } ?: chatRepository.observeTurnCount(chatId)
-                            combine(visibleRows(chatId, page), agentRunCoordinator.streamMessages, prefixCount) { messages, live, count ->
-                                val rows = messages.map { message -> live[message.id]?.takeIf { it.currentRunId == message.currentRunId && it.ownershipFence == message.ownershipFence } ?: message }
-                                chatId to Triple(page, rows, count)
+                            combine(visibleRows(chatId, page), prefixCount, platformSlotUids) { messages, count, slots ->
+                                Triple(messages, count, slots)
+                            }.mapLatest { (messages, count, slots) ->
+                                pendingMessageGrouping += 1
+                                val grouped = try {
+                                    withContext(messageGroupingDispatcher) { groupPersistedMessages(messages, slots, chatId) }
+                                } finally {
+                                    pendingMessageGrouping -= 1
+                                }
+                                grouped to count
+                            }.combine(agentRunCoordinator.streamMessages) { (grouped, count), live ->
+                                chatId to Triple(page, liveOverlay.project(grouped, live), count)
                             }
                         }
                     } else {
-                        flowOf(chatId to Triple(TranscriptWindow(), emptyList(), 0))
+                        flowOf(chatId to Triple(TranscriptWindow(), GroupedMessages(), 0))
                     }
                 }
                 .catch { failure ->
@@ -4535,22 +4540,40 @@ class ChatViewModel @Inject constructor(
                     _roomLoadError.value = "Conversation history could not be loaded. Return to chat selection and try again."
                 }
                 .collect { (chatId, result) ->
-                    val (page, messages, count) = result
+                    val (page, groupedMessages, count) = result
                     if (chatId <= 0 || chatId != _chatRoom.value.id || page != transcriptWindow.value) return@collect
-                    val slots = enabledPlatformsInChat.toList()
-                    pendingMessageGrouping += 1
-                    val groupedMessages = try {
-                        withContext(messageGroupingDispatcher) { groupPersistedMessages(messages, slots, chatId) }
-                    } finally {
-                        pendingMessageGrouping -= 1
-                    }
-                    if (page != transcriptWindow.value || _chatRoom.value.id != chatId) return@collect
                     olderHistoryAvailable.value = count > groupedMessages.userMessages.size
                     newerHistoryAvailable.value = page.end != null
+                    val previousUsers = _groupedMessages.value.userMessages
+                    val changedWindow = previousUsers !== groupedMessages.userMessages
+                    if (changedWindow) selectionMemory.retain(previousUsers.map { it.id }, _indexStates.value)
                     _groupedMessages.update { groupedMessages }
                     latestHistoryJump.value = page.latestJump
-                    _indexStates.update { current ->
-                        List(groupedMessages.assistantMessages.size) { index -> current.getOrElse(index) { 0 } }
+                    if (changedWindow) _indexStates.value = selectionMemory.restore(groupedMessages.userMessages.map { it.id })
+                    if (!searchRevisionApplied && searchTarget.revisionKey.isNotBlank()) {
+                        val turn = groupedMessages.assistantMessages.indexOfFirst { row -> row.any { it.id == targetMessageId } }
+                        val slot = groupedMessages.assistantMessages.getOrNull(turn)?.indexOfFirst { it.id == targetMessageId } ?: -1
+                        val target = groupedMessages.assistantMessages.getOrNull(turn)?.getOrNull(slot) ?: groupedMessages.userMessages.firstOrNull { it.id == targetMessageId }
+                        if (target == null) {
+                            savedStateHandle["searchTargetNotice"] = "The matching message is no longer available. Search again to choose a new result."
+                            searchRevisionApplied = true
+                            savedStateHandle["searchRevisionApplied"] = true
+                        } else {
+                            val selected = try {
+                                withContext(messageGroupingDispatcher) { searchTarget.revision(target) }
+                            } catch (cancelled: CancellationException) {
+                                throw cancelled
+                            } catch (_: Exception) {
+                                null
+                            }
+                            val currentTarget = _groupedMessages.value.assistantMessages.getOrNull(turn)?.getOrNull(slot) ?: _groupedMessages.value.userMessages.firstOrNull { it.id == targetMessageId }
+                            if (page == transcriptWindow.value && chatId == _chatRoom.value.id && currentTarget == target) {
+                                if (turn >= 0 && slot >= 0) updateAssistantRevisionSelection(turn, slot) { selected ?: dev.chungjungsoo.gptmobile.data.database.entity.ACTIVE_REVISION_LATEST }
+                                if (selected == null) savedStateHandle["searchTargetNotice"] = "The matching saved text changed or cannot be identified uniquely. Its current version is shown. Search again to choose a new result."
+                                searchRevisionApplied = true
+                                savedStateHandle["searchRevisionApplied"] = true
+                            }
+                        }
                     }
                     _isLoaded.update { true }
                     advancePendingGeneration()

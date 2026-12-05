@@ -2,6 +2,7 @@ package dev.chungjungsoo.gptmobile.data.localruntime
 
 import android.content.Context
 import dev.chungjungsoo.gptmobile.data.benchmark.BenchmarkStore
+import dev.chungjungsoo.gptmobile.data.diagnostics.JavaHeapWorkGate
 import dev.chungjungsoo.gptmobile.data.repository.SettingRepository
 import java.io.File
 import kotlinx.coroutines.CoroutineScope
@@ -81,29 +82,33 @@ class PlannedLocalRuntime(
         nativeLoadAttempted: Boolean,
         accelerator: String? = delegate.loadedEngineSpec()?.accelerator
     ) {
+        // Capture once: admission, diagnostics, and the remembered failure share this exact budget.
+        val assessed = estimate.copy(javaReservedBytes = JavaHeapWorkGate.reservedBytes)
         val rejection =
             admission.evaluate(
                 getHardwareState(),
-                estimate.availableBytes,
-                estimate.requiredBytes,
-                estimate.reserveBytes,
-                optional = false
+                assessed.availableBytes,
+                assessed.requiredBytes,
+                assessed.reserveBytes,
+                optional = false,
+                javaReservedBytes = assessed.javaReservedBytes
             )
         mutableState.value =
-            state.value.copy(admissionReceipt = estimate.receipt(stage, rejection == null, delegate.loadedEngineSpec() != null))
+            state.value.copy(admissionReceipt = assessed.receipt(stage, rejection == null, delegate.loadedEngineSpec() != null))
         dev.chungjungsoo.gptmobile.data.diagnostics.AppLogRecorder.record(
             "LocalModel",
             "LOCAL_MEMORY_PREFLIGHT · stage=$stage · status=${if (rejection == null) "ADMITTED" else "REJECTED"}" +
-                " · reason=${rejection?.reason ?: "NONE"} · requiredBytes=${estimate.requiredBytes}" +
-                " · reserveBytes=${estimate.reserveBytes} · configuredReserveMb=${estimate.reserveBytes / (1024L * 1024)}" +
-                " · accelerator=${accelerator ?: "unknown"} · availableBytes=${estimate.availableBytes ?: "unknown"}" +
-                " · totalBudgetBytes=${estimate.budget.totalBytes} · shortfallBytes=${estimate.budget.shortfallBytes ?: "unknown"}" +
-                " · contextTokens=${estimate.contextTokens} · estimate=${estimate.method} · nativeLoadAttempted=$nativeLoadAttempted"
+                " · reason=${rejection?.reason ?: "NONE"} · requiredBytes=${assessed.requiredBytes}" +
+                " · reserveBytes=${assessed.reserveBytes} · configuredReserveMb=${assessed.reserveBytes / (1024L * 1024)}" +
+                " · accelerator=${accelerator ?: "unknown"} · availableBytes=${assessed.availableBytes ?: "unknown"}" +
+                " · javaReservedBytes=${assessed.javaReservedBytes} · effectiveAvailableBytes=${assessed.effectiveAvailableBytes ?: "unknown"}" +
+                " · totalBudgetBytes=${assessed.budget.totalBytes} · shortfallBytes=${assessed.budget.shortfallBytes ?: "unknown"}" +
+                " · contextTokens=${assessed.contextTokens} · estimate=${assessed.method} · nativeLoadAttempted=$nativeLoadAttempted"
         )
         if (rejection != null) {
             val failure =
                 if (rejection.reason == LocalAdmissionReason.MEMORY) {
-                    estimate.rejection(rejection.message, stage, nativeLoadAttempted)
+                    assessed.rejection(rejection.message, stage, nativeLoadAttempted)
                 } else {
                     IllegalStateException(
                         "${rejection.reason}_ADMISSION_REJECTED · stage=$stage · nativeLoadAttempted=$nativeLoadAttempted. ${rejection.message}"
@@ -122,6 +127,7 @@ class PlannedLocalRuntime(
                 mutableState.value =
                     actual.copy(
                         decision = state.value.decision,
+                        admissionReceipt = state.value.admissionReceipt,
                         requestedMtp = effective?.speculativeDecoding,
                         fallbackReason =
                         actual.fallbackReason ?: tuningNotice
@@ -136,7 +142,13 @@ class PlannedLocalRuntime(
         val current = settings.getFeatureSettings()
         val tuning = current.localEngineTuning()
         val retryIdentity = "$artifact|$spec|$tuning|${current.localMemoryReserveMb}|${current.localExecutionPolicy}"
-        memoryBackoff.rejection(retryIdentity, availableMemory())?.let { throw it }
+        memoryBackoff.rejection(retryIdentity, availableMemory())?.let { failure ->
+            synchronized(stateLock) {
+                admissionFailure = failure.message
+                mutableState.value = state.value.copy(admissionReceipt = failure.receipt, lifecycle = "FAILED", fallbackReason = failure.message)
+            }
+            throw failure
+        }
         delegate.preflightModel(spec.modelPath, spec.accelerator)
         val capabilities = delegate.inspectModel(spec.modelPath)
         val speculative = spec.speculativeDecoding ?: compatibleSpeculativeDecoding(tuning.speculativeDecoding, capabilities)
@@ -375,7 +387,7 @@ class PlannedLocalRuntime(
             requireAdmission(memoryEstimate, stage = "load", nativeLoadAttempted = false, accelerator = chosen.accelerator)
             memoryBackoff.clear()
         } catch (failure: LocalMemoryAdmissionException) {
-            memoryBackoff.remember(retryIdentity, memoryEstimate)
+            memoryBackoff.remember(retryIdentity, failure.estimate ?: memoryEstimate)
             throw failure
         }
         mutableState.value = state.value.copy(lifecycle = "LOADING", decision = decision)

@@ -131,6 +131,7 @@ internal interface VoicePhraseEngine : AutoCloseable {
     fun setCaptionAlignmentEnabled(enabled: Boolean) = Unit
 
     /** Safe on the playback worker: never acquires the synthesis owner or waits for native work. */
+    val captionWorkState: PocketCaptionWorkSnapshot? get() = null
     fun updateCaptionPlaybackState(state: VoiceCaptionPlaybackState) = Unit
 
     /** Live caption-off cancels optional work without cancelling speech or waiting for its owner. */

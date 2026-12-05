@@ -42,7 +42,8 @@ internal fun UnifiedProfileBenchmarkPanel(
     repeatHistory: List<BenchmarkRun> = emptyList(),
     onRepeat: (() -> Unit)? = null,
     repeatIssue: String? = null,
-    onRepair: (() -> Unit)? = null
+    onRepair: (() -> Unit)? = null,
+    onQuickRetest: (() -> Unit)? = null
 ) {
     val result = remember(run) { run?.let(::unifiedProfileBenchmarkScore) }
     val earlier = remember(previous, run) {
@@ -57,7 +58,7 @@ internal fun UnifiedProfileBenchmarkPanel(
             onRun?.let { start ->
                 Text("${benchmarkSuite(BenchmarkMode.STANDARD).size} cases covering reasoning, tools, research, GitHub engineering and recovery. Uses the selected profile and saves progress automatically.")
                 if (plan != null && onCheckSetup != null) BenchmarkStartPlan(plan, setup, setupEnabled, onCheckSetup)
-                Button(onClick = start, enabled = enabled && setup?.checking != true, modifier = Modifier.fillMaxWidth()) { Text("Run Benchmark") }
+                Button(onClick = start, enabled = enabled && setup?.checking != true, modifier = Modifier.fillMaxWidth()) { Text("Run Benchmark · Full qualification") }
                 configurationIssue?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error) }
                 Text("Standard measures the listed capabilities and one short delivery trial. Full uses a separate suite with repeated short, medium and long timing trials for performance comparisons.", style = MaterialTheme.typography.bodySmall)
                 Text("Provider usage is billed normally. GitHub tests use disposable in-memory fixtures.", style = MaterialTheme.typography.bodySmall)
@@ -65,7 +66,8 @@ internal fun UnifiedProfileBenchmarkPanel(
             run?.let {
                 Text("${it.provider} · ${it.model} · ${benchmarkResultDate(it.startedAt)}", style = MaterialTheme.typography.bodySmall)
                 BenchmarkPreparationDetails(it)
-                it.readiness?.takeIf { receipt -> !receipt.ready && receipt.independentCasesReady }?.let { receipt ->
+                BenchmarkSetupReuseDetails(it)
+                it.readiness?.takeIf { receipt -> !receipt.ready && receipt.independentCasesReady && receipt.scopedBlockedCheckIds.isNotEmpty() }?.let { receipt ->
                     Text("Partial readiness: ${receipt.scopedBlockedCheckIds.size} capability gates blocked. Independent cases retained; full qualification is unavailable.", style = MaterialTheme.typography.bodySmall)
                 }
                 if (it.resumedFromCheckpoint) Text("Resumed across a process interruption. Retained case results are diagnostic; overall ranking requires an uninterrupted qualified run.", style = MaterialTheme.typography.bodySmall)
@@ -79,7 +81,7 @@ internal fun UnifiedProfileBenchmarkPanel(
             Text(result?.overall?.let { "${score(it)} / 100" } ?: "Not fully evaluated", style = MaterialTheme.typography.headlineMedium, color = MaterialTheme.colorScheme.primary)
             result?.let {
                 Text("${it.categories.count { category -> category.complete }} of 9 categories complete · ${it.evaluated}/${it.planned} observations · ${score(it.coveragePercent)}% coverage", style = MaterialTheme.typography.bodySmall)
-                if (!it.comparable) Text("An overall score is available when every required observation is evaluated. Partial results cannot be ranked against complete runs.", style = MaterialTheme.typography.bodySmall)
+                if (!it.comparable) Text(if (run?.setupMode == dev.chungjungsoo.gptmobile.data.benchmark.BenchmarkSetupMode.QUICK_RETEST) "Quick retest observations are diagnostic. Choose Full qualification to obtain a comparable overall score." else "An overall score is available when every required observation is evaluated. Partial results cannot be ranked against complete runs.", style = MaterialTheme.typography.bodySmall)
                 if (it.comparable && earlier?.overall != null && it.overall != null) {
                     val delta = it.overall - earlier.overall
                     Text("${if (delta >= 0) "+" else ""}${score(delta)} points against the previous matching run", style = MaterialTheme.typography.bodySmall)
@@ -115,7 +117,7 @@ internal fun UnifiedProfileBenchmarkPanel(
                 Text("These are independently evaluated offline fixture levels, not live GitHub capability or cumulative readiness certification.", style = MaterialTheme.typography.labelSmall)
             }
             run?.let { BenchmarkConditionsSummary(it) }
-            run?.takeIf { it.finished }?.let { BenchmarkRepeatSummary(it, repeatHistory, onRepeat, repeatIssue, enabled) }
+            run?.takeIf { it.finished }?.let { BenchmarkRepeatSummary(it, repeatHistory, onRepeat, repeatIssue, enabled, onQuickRetest) }
             Text(UnifiedProfileBenchmarkSuite.LIMITATION, style = MaterialTheme.typography.bodySmall)
             Text("Speed contributes 5%. It requires a correct completed answer and uses fixed 1-second first-text and 20-second total-time anchors. Cost, tokens, retries and original receipts remain in the export.", style = MaterialTheme.typography.bodySmall)
             TextButton(onClick = onExport, enabled = exportEnabled && run != null) { Text("Export results and evidence") }

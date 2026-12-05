@@ -164,7 +164,7 @@ class LocalRuntimeSettingsViewModel @Inject constructor(
         _optimizationPreview.value = null
     }
 
-    fun prepareOptimization(uid: String, sustained: Boolean, compareProcessors: Boolean = false) = perform {
+    fun prepareOptimization(uid: String, sustained: Boolean, compareProcessors: Boolean = false, workload: dev.chungjungsoo.gptmobile.data.localruntime.OptimizationWorkload = dev.chungjungsoo.gptmobile.data.localruntime.OptimizationWorkload.BALANCED) = perform {
         _optimizationPreview.value = null
         _hardware.value = runtime.getHardwareState()
         _status.value = "Checking the installed model and comparison settings…"
@@ -201,7 +201,7 @@ class LocalRuntimeSettingsViewModel @Inject constructor(
             val sampler = if (candidate.spec.accelerator == "npu") "runtime_default" else "1|1.0|0.0"
             dev.chungjungsoo.gptmobile.data.localruntime.RuntimeEvidenceIdentity.key(context, candidate.spec, sampler)
         }
-        _optimizationPreview.value = PhoneOptimizationPreview(PhoneOptimizationProfileBinding.from(profile), bounded, keys, sustained, candidates.size - bounded.size)
+        _optimizationPreview.value = PhoneOptimizationPreview(PhoneOptimizationProfileBinding.from(profile), bounded, keys, sustained, candidates.size - bounded.size, workload)
         _status.value = "Setup checked. Review the processors, context and duration before starting."
     }
 

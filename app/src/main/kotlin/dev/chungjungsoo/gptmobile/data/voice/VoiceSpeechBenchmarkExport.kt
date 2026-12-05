@@ -119,8 +119,29 @@ internal fun speechBenchmarkJson(report: VoiceSpeechBenchmarkReport, local: Bool
     put("batteryEnergy", JsonNull)
     put("batteryCounterScope", "WHOLE_DEVICE_REMAINING_NWH_COUNTER_ENDPOINTS_AND_OBSERVED_POWER_EVENTS_NOT_ENGINE_ENERGY_OR_POWER")
     put("batteryCounterWindow", "BACKEND_PUBLICATION_WINDOW_INCLUDES_PREPARATION_WORKLOAD_REPORTING_AND_OBSERVED_CLEANUP_PARTIAL_WORK_RETAINED")
-    put("batteryCounterLimitations", "DEVICE_SUPPORT_RESOLUTION_AND_BROADCAST_DELIVERY_VARY_BACKGROUND_LOAD_AND_UNOBSERVED_TRANSITIONS_ARE_NOT_ISOLATED_NO_AUTOMATIC_ENERGY_RANKING")
+    put("batteryCounterLimitations", "DEVICE_SUPPORT_RESOLUTION_AND_BROADCAST_DELIVERY_VARY_BACKGROUND_LOAD_AND_UNOBSERVED_TRANSITIONS_ARE_NOT_ISOLATED_REVIEW_ONLY_COMPARISON_NO_AUTOMATIC_PROCESSOR_SELECTION")
     put("batteryCounterObservations", buildJsonArray { report.energyObservations.forEach { add(speechBenchmarkEnergyJson(it)) } })
+    put(
+        "workloadRecommendations",
+        buildJsonArray {
+            dev.chungjungsoo.gptmobile.data.localruntime.OptimizationWorkload.entries.forEach { workload ->
+                val recommendation = report.workloadRecommendation(workload)
+                add(
+                    buildJsonObject {
+                        put("workload", workload.name)
+                        nullable("requestedRoute", recommendation.backend?.name)
+                        put("comparableRoutes", recommendation.comparableRoutes)
+                        put("medianFirstAudioMs", number(recommendation.firstAudioMs))
+                        put("sustainedProductionRealTimeFactor", number(recommendation.sustainedProductionRealTimeFactor))
+                        put("wholeDeviceNanowattHoursPerAudioMinute", number(recommendation.deviceNanowattHoursPerAudioMinute))
+                        put("selectionApplied", false)
+                        put("energyScope", "WHOLE_DEVICE_MATCHED_CAMPAIGN_NOT_ENGINE_ATTRIBUTION")
+                        put("exclusions", buildJsonObject { recommendation.exclusions.forEach { (backend, reason) -> put(backend.name, reason) } })
+                    }
+                )
+            }
+        }
+    )
     put(
         "measurementAvailability",
         buildJsonObject {

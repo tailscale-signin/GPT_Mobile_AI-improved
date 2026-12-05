@@ -794,7 +794,7 @@ class ProfileBenchmarkViewModel @Inject internal constructor(
     }
 
     /** An explicit repeat uses the frozen manifest with new request identities and fresh admission. */
-    internal fun repeatStandardBenchmark(runId: String) {
+    internal fun repeatStandardBenchmark(runId: String, quickRetest: Boolean = false) {
         if (execution.isRunning || !mutableReady.value || setupInspectionJob?.isActive == true) return
         val run = history.value.singleOrNull { it.id == runId } ?: return
         val profile = selected.value?.takeIf { it.uid == run.profileUid } ?: return
@@ -811,7 +811,9 @@ class ProfileBenchmarkViewModel @Inject internal constructor(
         }
         val batch = checkNotNull(previous)
         val item = batch.items.single { it.runId == run.id }.copy(profile = profile.benchmarkSnapshot(), configKey = key)
-        val repeated = benchmarkRetryBatch(batch, listOf(item), System.currentTimeMillis(), localEnvironment.value, policy)
+        val repeated = benchmarkRetryBatch(batch, listOf(item), System.currentTimeMillis(), localEnvironment.value, policy).copy(
+            setupMode = if (quickRetest) dev.chungjungsoo.gptmobile.data.benchmark.BenchmarkSetupMode.QUICK_RETEST else dev.chungjungsoo.gptmobile.data.benchmark.BenchmarkSetupMode.FULL_QUALIFICATION
+        )
         mutableError.value = null
         if (execution.startBatch(repeated) == null) mutableError.value = "Another benchmark owns execution. The repeat has not been queued."
     }

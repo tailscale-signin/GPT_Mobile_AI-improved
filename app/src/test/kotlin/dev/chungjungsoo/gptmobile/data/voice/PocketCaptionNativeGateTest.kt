@@ -1,8 +1,10 @@
 package dev.chungjungsoo.gptmobile.data.voice
 
 import java.io.File
+import java.util.concurrent.CancellationException
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicReference
 import org.junit.Assert.assertEquals
@@ -13,6 +15,45 @@ import org.junit.Test
 
 /** Real caption lifecycle/gates with controlled native calls; no physical concurrency claim. */
 class PocketCaptionNativeGateTest {
+    @Test
+    fun cancelledQueuedConstructionReleasesItsLeaseBeforeTheOtherNativeOwnerReturns() {
+        for (multilingual in listOf(false, true)) {
+            val attempted = CountDownLatch(1)
+            val done = CountDownLatch(1)
+            val cancelled = AtomicBoolean()
+            val loads = AtomicInteger()
+            val releases = AtomicInteger()
+            val failure = AtomicReference<Throwable?>()
+            lateinit var queued: Thread
+            var leftWhileOccupied = false
+            PocketCaptionNativeGate.exclusive {
+                queued = Thread {
+                    try {
+                        open(multilingual, load = { loads.incrementAndGet() }, released = { releases.incrementAndGet() }, checkActive = {
+                            attempted.countDown()
+                            if (cancelled.get()) throw CancellationException("Superseded queued preparation")
+                        }).close()
+                        failure.set(AssertionError("Cancelled construction returned an engine"))
+                    } catch (_: CancellationException) {
+                        // The queued operation must observe cancellation without entering JNI.
+                    } catch (error: Throwable) {
+                        failure.set(error)
+                    } finally {
+                        done.countDown()
+                    }
+                }.also(Thread::start)
+                assertTrue(attempted.await(3, TimeUnit.SECONDS))
+                cancelled.set(true)
+                leftWhileOccupied = done.await(1, TimeUnit.SECONDS)
+            }
+            queued.join(3_000)
+            assertTrue("Cancellation of an unused lease cannot wait for unrelated native work", leftWhileOccupied)
+            assertEquals(0, loads.get())
+            assertEquals(1, releases.get())
+            assertNull(failure.get())
+        }
+    }
+
     @Test
     fun captionLoadInferenceAndRetirementCompleteWhileSpeechOwnerHoldsItsGate() {
         for (multilingual in listOf(false, true)) {
@@ -138,14 +179,15 @@ class PocketCaptionNativeGateTest {
 
     private fun samples() = FloatArray(12_000) { .1f }
 
-    private fun open(multilingual: Boolean, inference: () -> Unit = {}, close: () -> Unit = {}, cancel: () -> Unit = {}): PocketCaptionAlignmentEngine =
+    private fun open(multilingual: Boolean, inference: () -> Unit = {}, close: () -> Unit = {}, cancel: () -> Unit = {}, load: () -> Unit = {}, released: () -> Unit = {}, checkActive: () -> Unit = {}): PocketCaptionAlignmentEngine =
         if (multilingual) {
             PocketForcedCaptionAligner.open(
-                PocketForcedAlignmentModelStore.ModelLease(File("unused")) {},
+                PocketForcedAlignmentModelStore.ModelLease(File("unused"), released),
                 forcedCaptionTestVocabulary(),
-                {},
+                checkActive,
                 admission = { true }
             ) {
+                load()
                 object : PocketForcedCaptionNativeApi {
                     override fun align(samples: FloatArray, sampleRate: Int, tokens: IntArray, words: IntArray): dev.melo.kokoro.PocketForcedAlignment.Result {
                         inference()
@@ -157,11 +199,14 @@ class PocketCaptionNativeGateTest {
             }
         } else {
             PocketCaptionAligner.open(
-                PocketCaptionModelStore.ModelLease(File("unused")) {},
-                {},
+                PocketCaptionModelStore.ModelLease(File("unused"), released),
+                checkActive,
                 {},
                 object : PocketCaptionNativeApi {
-                    override fun load(directory: File) = 1
+                    override fun load(directory: File): Int {
+                        load()
+                        return 1
+                    }
                     override fun transcribe(model: Int, samples: FloatArray, sampleRate: Int): PocketCaptionTranscript {
                         inference()
                         return PocketCaptionTranscript(listOf(PocketCaptionWord("hello", 0.0, .1)), true)

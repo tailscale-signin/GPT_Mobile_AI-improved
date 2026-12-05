@@ -144,6 +144,18 @@ private fun voicePerformanceJson(snapshot: VoicePerformanceSnapshot, latest: Voi
                                 put("presentedEstimatedSpans", health.presentedEstimatedSpans)
                                 put("presentedPhraseSpans", health.presentedPhraseSpans)
                                 put("observationsLimited", health.observationsLimited)
+                                put(
+                                    "nativeWork",
+                                    health.work?.let { work ->
+                                        buildJsonObject {
+                                            put("phase", work.phase.name)
+                                            put("pendingWindows", work.pendingWindows)
+                                            put("nativeInFlight", work.nativeInFlight)
+                                            put("cancellationRequested", work.cancellationRequested)
+                                            put("inferenceCancellationSupported", work.inferenceCancellationSupported?.let(::JsonPrimitive) ?: JsonNull)
+                                        }
+                                    } ?: JsonNull
+                                )
                                 put("acousticAccuracy", JsonNull)
                             }
                         } ?: JsonNull

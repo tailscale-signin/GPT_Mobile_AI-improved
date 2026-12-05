@@ -76,7 +76,7 @@ internal fun BenchmarkOverviewRecovery(run: BenchmarkRun, enabled: Boolean, onRe
 }
 
 @Composable
-internal fun BenchmarkRepeatSummary(run: BenchmarkRun, history: List<BenchmarkRun>, onRepeat: (() -> Unit)?, repeatIssue: String?, enabled: Boolean) {
+internal fun BenchmarkRepeatSummary(run: BenchmarkRun, history: List<BenchmarkRun>, onRepeat: (() -> Unit)?, repeatIssue: String?, enabled: Boolean, onQuickRetest: (() -> Unit)? = null) {
     val matches = history.distinctBy { it.id }.filter { it.id != run.id && benchmarkRepeatComparisonIssue(run, it) == null }
     val scores = (listOf(run) + matches).mapNotNull { unifiedProfileBenchmarkScore(it)?.takeIf { score -> score.comparable }?.overall }.sorted()
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -92,8 +92,12 @@ internal fun BenchmarkRepeatSummary(run: BenchmarkRun, history: List<BenchmarkRu
             Text("Includes every complete run with matching test and execution evidence. This observed range is not a confidence interval.", style = MaterialTheme.typography.labelSmall)
         }
         if (onRepeat != null) {
-            OutlinedButton(onClick = onRepeat, enabled = enabled && repeatIssue == null) { Text("Repeat same test") }
+            OutlinedButton(onClick = onRepeat, enabled = enabled && repeatIssue == null) { Text("Repeat same test · Full qualification") }
             Text(repeatIssue ?: "Starts a new billed run with new request identities and the original test manifest.", style = MaterialTheme.typography.labelSmall)
+            onQuickRetest?.let { quick ->
+                OutlinedButton(onClick = quick, enabled = enabled && repeatIssue == null) { Text("Quick retest") }
+                Text("Reuses recent compatible setup after fresh text and schema canaries. If none remains, setup is refreshed. Every scored case runs again; quick results stay separate from full qualification.", style = MaterialTheme.typography.labelSmall)
+            }
         }
     }
 }

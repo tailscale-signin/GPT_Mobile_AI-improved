@@ -255,12 +255,29 @@ class BenchmarkStore @Inject constructor(@param:ApplicationContext context: Cont
     suspend fun save(run: BenchmarkRun) = withContext(Dispatchers.IO) {
         mutex.withLock {
             loadLocked()
-            dao.insertRuns(listOf(BenchmarkRunRecord(run.id, run.startedAt, json.encodeToString(run))))
+            database.withTransaction {
+                revokeRetainedSetupLocked(run)
+                dao.insertRuns(listOf(BenchmarkRunRecord(run.id, run.startedAt, json.encodeToString(run))))
+            }
             // Publish canonical state before any optional mirror or score work.
             mutableHistory.value = dao.runs().map { json.decodeFromString<BenchmarkRun>(it.payload) }
             if (run.finished) publishBestEffort(mutableHistory.value)
             scheduleMirror()
         }
+    }
+
+    /** Must share the transaction that records the invalidating canary or schema result. */
+    private suspend fun revokeRetainedSetupLocked(run: BenchmarkRun): List<BenchmarkRun> {
+        if (!run.invalidatesRetainedSetup()) return emptyList()
+        val bindings = setOfNotNull(run.readinessBinding, run.readiness?.reuse?.bindingDigest)
+        if (bindings.isEmpty()) return emptyList()
+        // Avoid decoding unrelated full run/sample ledgers at every failure checkpoint.
+        // The database prefilter is not authority: exact profile/binding checks follow.
+        val revoked = bindings.flatMap { dao.possibleSetupBindings(it, run.startedAt, run.id) }.distinctBy { it.id }.map { json.decodeFromString<BenchmarkRun>(it.payload) }
+            .filter { it.id != run.id && it.profileUid == run.profileUid && it.startedAt <= run.startedAt && it.readinessBinding in bindings }
+            .map { it.copy(readinessBinding = null) }
+        dao.insertRuns(revoked.map { BenchmarkRunRecord(it.id, it.startedAt, json.encodeToString(it)) })
+        return revoked
     }
 
     suspend fun delete(id: String) = withContext(Dispatchers.IO) {
@@ -273,6 +290,7 @@ class BenchmarkStore @Inject constructor(@param:ApplicationContext context: Cont
                 check(run?.samples?.any { it.engineeringCleanupPending() } != true) {
                     "Remote benchmark work must be reconciled before this saved result can be deleted."
                 }
+                if (run != null) revokeRetainedSetupLocked(if (run.finished) run else run.copy(stoppedReason = "An unfinished setup-reuse owner was deleted."))
                 dao.deleteRun(id)
             }
             mutableHistory.value = dao.runs().map { json.decodeFromString<BenchmarkRun>(it.payload) }
@@ -390,14 +408,22 @@ class BenchmarkStore @Inject constructor(@param:ApplicationContext context: Cont
 
     private suspend fun checkpointLocked(batch: BenchmarkBatch, run: BenchmarkRun?, attempts: List<BenchmarkAttempt>, event: String) {
         val sequence = dao.nextSequence(batch.id)
-        dao.checkpoint(
-            BenchmarkBatchRecord(batch.id, batch.createdAt, batch.state.name, json.encodeToString(batch)),
-            batch.items.map { BenchmarkQueueRecord(batch.id, it.ordinal, it.runId, it.state.name, json.encodeToString(it)) },
-            run?.let { BenchmarkRunRecord(it.id, it.startedAt, json.encodeToString(it)) },
-            attempts.map { BenchmarkAttemptRecord(it.id, it.batchId, it.ordinal, it.caseId, json.encodeToString(it)) },
-            BenchmarkEventRecord(batch.id, sequence, json.encodeToString(BenchmarkBatchEvent(batch.id, sequence, event, System.currentTimeMillis(), run?.id, attempts.lastOrNull()?.id)))
-        )
+        val revoked = database.withTransaction {
+            val revoked = run?.let { revokeRetainedSetupLocked(it) }.orEmpty()
+            dao.checkpoint(
+                BenchmarkBatchRecord(batch.id, batch.createdAt, batch.state.name, json.encodeToString(batch)),
+                batch.items.map { BenchmarkQueueRecord(batch.id, it.ordinal, it.runId, it.state.name, json.encodeToString(it)) },
+                run?.let { BenchmarkRunRecord(it.id, it.startedAt, json.encodeToString(it)) },
+                attempts.map { BenchmarkAttemptRecord(it.id, it.batchId, it.ordinal, it.caseId, json.encodeToString(it)) },
+                BenchmarkEventRecord(batch.id, sequence, json.encodeToString(BenchmarkBatchEvent(batch.id, sequence, event, System.currentTimeMillis(), run?.id, attempts.lastOrNull()?.id)))
+            )
+            revoked
+        }
         mutableBatches.value = (listOf(batch) + mutableBatches.value.filterNot { it.id == batch.id }).sortedByDescending { it.createdAt }
+        if (revoked.isNotEmpty()) {
+            val byId = revoked.associateBy { it.id }
+            mutableHistory.value = mutableHistory.value.map { byId[it.id] ?: it }
+        }
         if (run != null) mutableHistory.value = (listOf(run) + mutableHistory.value.filterNot { it.id == run.id }).sortedByDescending { it.startedAt }
         if (run?.finished == true) {
             scoreJob?.cancel()
@@ -868,7 +894,9 @@ class BenchmarkStore @Inject constructor(@param:ApplicationContext context: Cont
                 loadWarning = retainedBeforeLoad.notice
                 return@withLock BenchmarkBackupImportOutcome.RETAINED_PENDING_OWNERSHIP
             }
-            val restoredRuns = bundle.runs.distinctBy { it.id }.map { run ->
+            val restoredRuns = bundle.runs.distinctBy { it.id }.map { imported ->
+                // Imported measurements remain historical; they cannot grant setup-cache reuse.
+                val run = imported.copy(readinessBinding = null)
                 val origin = bundle.batches.firstOrNull { it.id == run.batchId }?.stopOrigin ?: run.cancellationOrigin ?: BenchmarkStopOrigin.PROCESS_INTERRUPTION
                 if (run.finished) run.withInterruptedPreparation(origin) else run.copy(finished = true, canceled = origin == BenchmarkStopOrigin.USER_STOP, state = "INTERRUPTED", cancellationOrigin = origin, stoppedReason = run.stoppedReason ?: "Benchmark was in progress at export; restored without replaying requests.").withInterruptedPreparation(origin)
             }.sortedByDescending { it.startedAt }

@@ -290,8 +290,10 @@ class ChatRepositoryImpl(
     private val gitHubApprovalState: dev.chungjungsoo.gptmobile.data.github.GitHubRepositoryStateStore? = null,
     private val privacyMode: PrivacyModeStore? = null,
     private val repositoryTaskContext: dev.chungjungsoo.gptmobile.data.github.GitHubTaskContextPreparation? = null,
-    private val modelPreparation: dev.chungjungsoo.gptmobile.data.context.GatewayModelPreparationRepository? = null
+    private val modelPreparation: dev.chungjungsoo.gptmobile.data.context.GatewayModelPreparationRepository? = null,
+    conversationSearch: dev.chungjungsoo.gptmobile.data.chat.search.ConversationSearchRepository? = null
 ) : ChatRepository {
+    private val history = dev.chungjungsoo.gptmobile.data.chat.ConversationHistoryRepository(chatRoomV2Dao, messageV2Dao, agentRunDao, workspace, conversationSearch)
     private suspend fun privacyAlternatives(profile: PlatformV2): String =
         privacyMode?.verifier?.alternatives(settingRepository.fetchPlatformV2s(), profile.uid).orEmpty()
 
@@ -8486,52 +8488,7 @@ class ChatRepositoryImpl(
 
     override suspend fun searchChatsV2(query: String): List<ChatRoomV2> = searchMatchesV2(query).map { it.room }
 
-    override suspend fun searchMatchesV2(query: String): List<ChatSearchMatch> {
-        if (query.isBlank()) return chatRoomV2Dao.getChatRooms().map { ChatSearchMatch(it) }
-        val (outcome, terms) = dev.chungjungsoo.gptmobile.data.github.GitHubSavedOutcome.query(query)
-            ?: return searchChatsV2Literal(query).map { ChatSearchMatch(it) }
-        val candidates = if (terms.isBlank()) chatRoomV2Dao.getChatRooms() else searchChatsV2Literal(terms)
-        val byId = candidates.filterNot { it.isTemporary }.associateBy { it.id }
-        return withContext(Dispatchers.IO) {
-            val anchors = if (outcome in setOf("completed", "interrupted", "blocked")) {
-                agentRunDao.chatsWithRecordedOutcome(outcome.uppercase(java.util.Locale.ROOT)).associate { it.chatId to it.messageId }
-            } else {
-                workspace?.chatsByOutcome(outcome, byId.keys).orEmpty()
-            }
-            anchors.mapNotNull { (id, message) -> byId[id]?.let { ChatSearchMatch(it, message) } }
-        }
-    }
-
-    private suspend fun searchChatsV2Literal(query: String): List<ChatRoomV2> {
-        val (titleMatches, messageMatchChatIds) = withContext(Dispatchers.IO) {
-            coroutineScope {
-                val titleJob = async { chatRoomV2Dao.searchChatRoomsByTitle(query) }
-                val contentJob = async { messageV2Dao.searchMessagesByContent(query) }
-                Pair(titleJob.await(), contentJob.await())
-            }
-        }
-
-        val messageMatches = if (messageMatchChatIds.isEmpty()) {
-            emptyList()
-        } else {
-            withContext(Dispatchers.IO) {
-                chatRoomV2Dao.getChatRoomsByIds(messageMatchChatIds)
-            }
-        }
-
-        val titleMatchIds = HashSet<Int>(titleMatches.size)
-        val combined = ArrayList<ChatRoomV2>(titleMatches.size + messageMatches.size)
-        for (room in titleMatches) {
-            titleMatchIds.add(room.id)
-        }
-        for (room in messageMatches) {
-            if (titleMatchIds.add(room.id)) {
-                combined.add(room)
-            }
-        }
-        combined.sortByDescending { it.updatedAt }
-        return combined
-    }
+    override suspend fun searchMatchesV2(query: String): List<ChatSearchMatch> = history.matches(query)
 
     override suspend fun checkCombinedQueuedJob(runId: String): String = withContext(Dispatchers.IO) {
         val run = requireNotNull(agentPersistenceDao.recoveryRun(runId))
@@ -8787,10 +8744,11 @@ class ChatRepositoryImpl(
     override suspend fun combinedSourceBlocks(reference: dev.chungjungsoo.gptmobile.data.database.entity.CombinedManifestReference, source: dev.chungjungsoo.gptmobile.data.database.entity.CombinedModelResponse, first: Int, count: Int): List<dev.chungjungsoo.gptmobile.data.agent.CombinedDocumentBlock> =
         dev.chungjungsoo.gptmobile.data.agent.CombinedDocuments.sourceBlocks(messageV2Dao, reference, source, first, count)
 
-    override fun observeMessageWindow(chatId: Int, turns: Int): Flow<List<MessageV2>> = messageV2Dao.observeWindow(chatId, (turns - 1).coerceAtLeast(0))
-    override suspend fun centeredWindowEnd(chatId: Int, messageId: Int, turns: Int): Int? = messageV2Dao.centeredWindowEnd(chatId, messageId, turns)
-    override suspend fun newerWindowEnd(chatId: Int, end: Int, turns: Int): Int? = messageV2Dao.newerWindowEnd(chatId, end, turns)
-    override fun observeMessageWindowThrough(chatId: Int, end: Int, turns: Int): Flow<List<MessageV2>> = messageV2Dao.observeWindowThrough(chatId, end, turns)
+    override fun observeMessageWindow(chatId: Int, turns: Int): Flow<List<MessageV2>> = history.observeWindow(chatId, turns)
+    override suspend fun centeredWindowEnd(chatId: Int, messageId: Int, turns: Int): Int? = history.centeredWindowEnd(chatId, messageId, turns)
+    override suspend fun olderWindowEnd(chatId: Int, first: Int, overlap: Int): Int? = history.olderWindowEnd(chatId, first, overlap)
+    override suspend fun newerWindowEnd(chatId: Int, end: Int, turns: Int): Int? = history.newerWindowEnd(chatId, end, turns)
+    override fun observeMessageWindowThrough(chatId: Int, end: Int, turns: Int): Flow<List<MessageV2>> = history.observeWindowThrough(chatId, end, turns)
     override fun observeTurnCountThrough(chatId: Int, end: Int): Flow<Int> = messageV2Dao.observeTurnCountThrough(chatId, end)
     override fun observeReplyCount(chatId: Int): Flow<Int> = messageV2Dao.observeReplyCount(chatId)
     override fun observeTurnCount(chatId: Int): Flow<Int> = messageV2Dao.observeTurnCount(chatId)

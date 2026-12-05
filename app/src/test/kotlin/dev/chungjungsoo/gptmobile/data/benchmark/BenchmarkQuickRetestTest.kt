@@ -1,0 +1,233 @@
+package dev.chungjungsoo.gptmobile.data.benchmark
+
+import dev.chungjungsoo.gptmobile.data.localruntime.GenerationConfigReceipt
+import dev.chungjungsoo.gptmobile.data.localruntime.RuntimeCleanupReceipt
+import dev.chungjungsoo.gptmobile.data.localruntime.RuntimeExecutionReceipt
+import kotlinx.coroutines.test.runTest
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class BenchmarkQuickRetestTest {
+    private val policy = BenchmarkExecutionPolicy.DETERMINISTIC_CAPABILITY_V1
+    private val plan = listOf(BenchmarkIntelligenceFixtures.batches(0).first())
+    private val schema = requireNotNull(plan.single().responseSchemaJson)
+    private val digest = benchmarkHash(schema)
+    private val format = mapOf("responseFormatMode" to "JSON_SCHEMA_STRICT", "responseSchemaDigest" to digest, "responseSchemaContract" to "CHAT_COMPLETIONS", "responseFormatDigest" to benchmarkHash("wire:$schema"))
+    private fun sample(test: BenchmarkCase) = BenchmarkSample(test.id, test.label, test.category, BenchmarkOutcome.PASSED, canonicalAnswer = test.expected, requestDispatched = true, terminalReceived = true, cleanupReceipt = "not_required", adapterRequestSettings = if (test.responseSchemaJson != null) format else emptyMap())
+    private fun metadata() = BenchmarkReadinessReceipt(100, null, listOf(BenchmarkReadinessCheck("configuration", BenchmarkReadinessStatus.PASSED)), setOf("configuration"), policy)
+    private fun source(): BenchmarkRun {
+        val receipt = metadata().copy(
+            finishedAt = 200,
+            requiredCheckIds = setOf("configuration", "json:$digest"),
+            checks = metadata().checks + BenchmarkReadinessCheck("json:$digest", BenchmarkReadinessStatus.PASSED),
+            schemaModes = mapOf(digest to BenchmarkStructuredOutputMode.NATIVE_JSON_SAFE_V1),
+            probes = (1..3).map { index -> BenchmarkReadinessProbe("probe-$index", BenchmarkStructuredOutputMode.NATIVE_JSON_SAFE_V1, sample(plan.single()).copy(testId = "probe-$index"), null, true, digest, "TERMINAL") }
+        )
+        return BenchmarkRun("qualified", "profile", "Profile", "OPENAI", "model", "config", false, BenchmarkMode.STANDARD, 100, suiteVersion = 15, appCommit = "a".repeat(40), executionPolicy = policy, caseManifest = plan, fixtureManifestHash = "fixtures", readiness = receipt, readinessBinding = "opaque-binding")
+    }
+    private fun current() = source().copy(id = "retest", startedAt = 300, finished = false, readiness = null, setupMode = BenchmarkSetupMode.QUICK_RETEST, samples = emptyList())
+    private fun retained() = requireNotNull(benchmarkQuickRetestSource(listOf(source()), current(), plan, 300))
+
+    @Test fun reuseRetainsOnlySetupContractAndNeverScoredAnswers() {
+        val old = source().copy(samples = listOf(sample(plan.single()).copy(canonicalAnswer = "PRIVATE OLD ANSWER")))
+        val proof = requireNotNull(benchmarkQuickRetestSource(listOf(old), current(), plan, 300))
+        assertEquals("qualified", proof.reuse.sourceRunId)
+        assertEquals(200L, proof.reuse.observedAt)
+        assertEquals(200 + BENCHMARK_SETUP_REUSE_MAX_AGE_MS, proof.reuse.expiresAt)
+        assertEquals(format, proof.schemas.getValue(digest).adapterFormat)
+        assertFalse(proof.toString().contains("PRIVATE OLD ANSWER"))
+        assertTrue(proof.reuse.reusedCheckIds.isEmpty())
+    }
+
+    @Test fun expiredFutureImportedInterruptedAndChangedSourcesCannotBeReused() {
+        val old = source()
+        val invalid = listOf(
+            old.copy(readinessBinding = null), old.copy(readinessBinding = "changed-credential-generation"),
+            old.copy(appCommit = "b".repeat(40)), old.copy(configKey = "changed-settings"),
+            old.copy(caseManifest = plan.map { it.copy(responseSchemaJson = "changed-schema") }),
+            old.copy(fixtureManifestHash = "changed-manifest"), old.copy(finished = false), old.copy(canceled = true),
+            old.copy(resumedFromCheckpoint = true), old.copy(stoppedReason = "interrupted"),
+            old.copy(setupMode = BenchmarkSetupMode.QUICK_RETEST),
+            old.copy(samples = listOf(sample(plan.single()).copy(category = "json", outcome = BenchmarkOutcome.FAILED)))
+        )
+        invalid.forEach { assertNull(benchmarkQuickRetestSource(listOf(it), current(), plan, 300)) }
+        assertNull(benchmarkQuickRetestSource(listOf(old), current(), plan, 199))
+        assertNull(benchmarkQuickRetestSource(listOf(old), current(), plan, 200 + BENCHMARK_SETUP_REUSE_MAX_AGE_MS))
+        assertNotNull(benchmarkQuickRetestSource(listOf(old), current(), plan, 199 + BENCHMARK_SETUP_REUSE_MAX_AGE_MS))
+    }
+
+    @Test fun laterSchemaFailureOrUnretiredRunInvalidatesOlderProofEvenAfterRestart() {
+        val invalidators = listOf(
+            current().copy(id = "prior-incomplete"),
+            current().copy(id = "prior-failed", finished = true, samples = listOf(sample(plan.single()).copy(failureCategory = "STRUCTURED_OUTPUT_SCHEMA_MISMATCH"))),
+            current().copy(id = "prior-canary", finished = true, readiness = metadata().copy(reuse = retained().reuse.copy(status = "INVALIDATED")))
+        )
+        invalidators.forEach { assertNull(benchmarkQuickRetestSource(listOf(source(), it), current().copy(startedAt = 400), plan, 400)) }
+    }
+
+    @Test fun unknownExecutionDuplicateProbesAndWireFormatChangesCannotSupplyProof() {
+        val old = source()
+        val receipt = requireNotNull(old.readiness)
+        val first = receipt.probes.first()
+        val changed = listOf(
+            first.copy(sample = first.sample!!.copy(requestDispatched = null)),
+            first.copy(sample = first.sample!!.copy(terminalReceived = false)),
+            first.copy(sample = first.sample!!.copy(cleanupReceipt = null)),
+            first.copy(sample = first.sample!!.copy(gatewayJobIdHash = "unretired-gateway")),
+            first.copy(sample = first.sample!!.copy(adapterRequestSettings = format + ("responseFormatDigest" to benchmarkHash("changed")))),
+            first.copy(id = receipt.probes[1].id)
+        )
+        changed.forEach { assertNull(benchmarkQuickRetestSource(listOf(old.copy(readiness = receipt.copy(probes = listOf(it) + receipt.probes.drop(1)))), current(), plan, 300)) }
+    }
+
+    @Test fun identityBindsAdapterSourceCredentialGenerationSchemaAndDeviceRuntime() {
+        fun binding(configuration: String = "endpoint-model-settings", generation: String? = "vault-generation", revision: String = "a".repeat(40), manifest: String = "schema-fixture-digest", device: String? = null, local: Boolean = false) = benchmarkSetupBinding(configuration, generation, revision, manifest, device, local)
+        val baseline = binding()
+        assertNotNull(baseline)
+        assertEquals(baseline, binding())
+        assertNotEquals(baseline, binding(configuration = "other-endpoint-or-model"))
+        assertNotEquals(baseline, binding(generation = "rotated-account"))
+        assertNotEquals(baseline, binding(revision = "b".repeat(40)))
+        assertNotEquals(baseline, binding(manifest = "new-schema"))
+        assertNull(binding(generation = null))
+        assertNull(binding(revision = "unknown"))
+        assertNull(binding(local = true))
+        assertNotEquals(binding(local = true, device = "native-runtime-device-A"), binding(local = true, device = "native-runtime-device-B"))
+    }
+
+    @Test fun freshTextAndOneSchemaCanaryAllowDiagnosticsWithoutFreshQualification() = runTest {
+        val calls = mutableListOf<String>()
+        val saved = mutableListOf<BenchmarkReadinessReceipt>()
+        val receipt = BenchmarkReadinessRunner({ _, _ -> metadata() }, { test, _, retain ->
+            calls += test.id
+            sample(test).also { retain(it) }
+        }, { saved += it }, now = { 300 }).run(plan, policy, false, false, quickRetest = retained())
+        assertEquals(2, calls.size)
+        assertEquals("readiness-text", calls.first())
+        assertEquals(2, receipt.probes.size)
+        assertTrue(receipt.independentCasesReady)
+        assertFalse(receipt.ready)
+        assertEquals("UNKNOWN", receipt.reuse!!.servingRevision)
+        assertEquals("CANARIES_CONFIRMED", receipt.reuse.status)
+        assertEquals(setOf("json:$digest"), receipt.reuse.reusedCheckIds)
+        assertTrue(receipt.reuse.freshCanaryPassed)
+        assertEquals(receipt, saved.last())
+        assertEquals("QUICK_RETEST_REQUIRES_FULL_QUALIFICATION", benchmarkReadinessExclusion(current().copy(readiness = receipt)))
+        assertTrue(benchmarkTaskEfficiency(current().copy(finished = true, readiness = receipt)).provisional)
+    }
+
+    @Test fun changedOrFailedCanaryStopsAndInvalidatesInsteadOfReusingOrSilentlyRetrying() = runTest {
+        for (mutate in listOf<(BenchmarkSample) -> BenchmarkSample>(
+            { it.copy(outcome = BenchmarkOutcome.FAILED) },
+            { it.copy(adapterRequestSettings = it.adapterRequestSettings + ("responseFormatDigest" to benchmarkHash("changed"))) },
+            { it.copy(cleanupReceipt = null) }
+        )) {
+            var calls = 0
+            val receipt = BenchmarkReadinessRunner({ _, _ -> metadata() }, { test, _, retain ->
+                calls++
+                sample(test).let { if (test.category == "json") mutate(it) else it }.also { retain(it) }
+            }, {}, now = { 300 }).run(plan, policy, false, false, quickRetest = retained())
+            assertEquals(2, calls)
+            assertFalse(receipt.independentCasesReady)
+            assertEquals("INVALIDATED", receipt.reuse!!.status)
+            assertTrue(receipt.reuse.reusedCheckIds.isEmpty())
+        }
+    }
+
+    @Test fun failedTextCanaryStopsBeforeAnySchemaRequest() = runTest {
+        var calls = 0
+        val receipt = BenchmarkReadinessRunner({ _, _ -> metadata() }, { test, _, retain ->
+            calls++
+            sample(test).copy(outcome = BenchmarkOutcome.FAILED).also { retain(it) }
+        }, {}, now = { 300 }).run(plan, policy, false, false, quickRetest = retained())
+        assertEquals(1, calls)
+        assertFalse(receipt.independentCasesReady)
+        assertEquals("INVALIDATED", receipt.reuse!!.status)
+    }
+
+    @Test fun configurationChangesBeforeDispatchInvalidateWithoutARequest() = runTest {
+        val saved = mutableListOf<BenchmarkReadinessReceipt>()
+        val result = runCatching {
+            BenchmarkReadinessRunner({ _, _ -> metadata() }, { _, _, _ -> error("Must not dispatch") }, { saved += it }, now = { 300 }).run(plan, policy, false, false, quickRetest = retained(), revalidateReuse = { false })
+        }
+        assertTrue(result.exceptionOrNull() is BenchmarkProviderFailureException)
+        assertEquals("INVALIDATED", saved.last().reuse!!.status)
+        assertTrue(saved.last().probes.isEmpty())
+    }
+
+    @Test fun configurationChangesDuringCanaryInvalidateItsResult() = runTest {
+        var current = true
+        var calls = 0
+        val receipt = BenchmarkReadinessRunner({ _, _ -> metadata() }, { test, _, retain ->
+            calls++
+            current = false
+            sample(test).also { retain(it) }
+        }, {}, now = { 300 }).run(plan, policy, false, false, quickRetest = retained(), revalidateReuse = { current })
+        assertEquals(1, calls)
+        assertFalse(receipt.independentCasesReady)
+        assertEquals("INVALIDATED", receipt.reuse!!.status)
+    }
+
+    @Test fun expiryDuringFreshCanaryCannotRenewRetainedSetup() = runTest {
+        val proof = retained()
+        var clock = 300L
+        var calls = 0
+        val receipt = BenchmarkReadinessRunner({ _, _ -> metadata() }, { test, _, retain ->
+            calls++
+            clock = proof.reuse.expiresAt
+            sample(test).also { retain(it) }
+        }, {}, now = { clock }).run(plan, policy, false, false, quickRetest = proof)
+        assertEquals(1, calls)
+        assertFalse(receipt.independentCasesReady)
+        assertEquals("INVALIDATED", receipt.reuse!!.status)
+        assertEquals(proof.reuse.expiresAt, receipt.reuse.expiresAt)
+    }
+
+    @Test fun localCanaryMustMatchActuallyDispatchedRetiredNativeConfiguration() = runTest {
+        fun native(test: BenchmarkCase, key: String): BenchmarkSample {
+            val configuration = GenerationConfigReceipt(test.id, 1, "engine", null, 256, measuredPromptTokens = 10, structuredOutputCompatibilityKey = key, observedAtElapsedMs = 1)
+            val execution = RuntimeExecutionReceipt(runtimeRequestId = test.id, nativeEntered = true, nativeReturned = true, terminalKind = "eos", promptTokens = 10, sampledTokens = 10, configuration = configuration)
+            val cleanup = RuntimeCleanupReceipt(test.id, requiredActions = setOf("close_conversation"), obligationsObserved = true, nativeClosureConfirmed = true, conversationClosed = true, engineHealthy = true)
+            return sample(test).copy(runtimeExecutions = listOf(execution), runtimeCleanup = cleanup, cleanupReceipt = "confirmed", adapterRequestSettings = emptyMap())
+        }
+        val original = source()
+        val observed = original.copy(local = true, readiness = original.readiness!!.copy(probes = original.readiness.probes.map { it.copy(compatibilityKey = "loaded", sample = native(plan.single().copy(id = it.id), "loaded")) }))
+        val proof = requireNotNull(benchmarkQuickRetestSource(listOf(observed), current().copy(local = true), plan, 300))
+        for (key in listOf("loaded", "changed-native-configuration")) {
+            val receipt = BenchmarkReadinessRunner({ _, _ -> metadata() }, { test, _, retain -> native(test, key).also { retain(it) } }, {}, now = { 300 }).run(plan, policy, true, false, quickRetest = proof)
+            assertEquals(key == "loaded", receipt.independentCasesReady)
+            assertEquals(if (key == "loaded") "CANARIES_CONFIRMED" else "INVALIDATED", receipt.reuse!!.status)
+            assertFalse(receipt.ready)
+        }
+    }
+
+    @Test fun explicitFullQualificationAlwaysPerformsEveryProbeAndDoesNotRenewOldQuickProof() = runTest {
+        var calls = 0
+        val receipt = BenchmarkReadinessRunner({ _, _ -> metadata() }, { test, _, retain ->
+            calls++
+            sample(test).also { retain(it) }
+        }, {}, now = { 300 }).run(plan, policy, false, false)
+        assertEquals(3, calls)
+        assertTrue(receipt.ready)
+        assertNull(receipt.reuse)
+        assertNull(benchmarkQuickRetestSource(listOf(source()), current().copy(setupMode = BenchmarkSetupMode.FULL_QUALIFICATION), plan, 300))
+        val quickOnly = source().copy(setupMode = BenchmarkSetupMode.QUICK_RETEST, readiness = receipt)
+        assertNull(benchmarkQuickRetestSource(listOf(quickOnly), current(), plan, 300))
+    }
+
+    @Test fun failedCanariesSchemaErrorsAndCancellationRevokeOriginalReuseAuthority() {
+        val run = current().copy(readiness = metadata().copy(reuse = retained().reuse.copy(status = "CANARIES_CONFIRMED")))
+        assertFalse(run.invalidatesRetainedSetup())
+        assertTrue(run.copy(canceled = true).invalidatesRetainedSetup())
+        assertTrue(run.copy(stoppedReason = "Interrupted").invalidatesRetainedSetup())
+        assertTrue(run.copy(readiness = run.readiness!!.copy(reuse = run.readiness.reuse!!.copy(status = "INVALIDATED"))).invalidatesRetainedSetup())
+        assertTrue(run.copy(samples = listOf(sample(plan.single()).copy(failureCategory = "STRUCTURED_OUTPUT_SCHEMA_MISMATCH"))).invalidatesRetainedSetup())
+        assertFalse(source().invalidatesRetainedSetup())
+        assertTrue(source().copy(samples = listOf(sample(plan.single()).copy(failureCategory = "STRUCTURED_OUTPUT_SCHEMA_MISMATCH"))).invalidatesRetainedSetup())
+    }
+}

@@ -248,14 +248,17 @@ class ColdHistoryWiringTests(unittest.TestCase):
         self.assertEqual(before, control.listing())
         self.assertEqual(detail, control.read(job['id']))
         self.assertEqual(job, self.store.get(job['id']))
-        damaged = next((self.root / 'cold-history').glob('*.bin'))
-        ciphertext = damaged.read_bytes()
-        damaged.write_bytes(ciphertext[:-1] + bytes([ciphertext[-1] ^ 1]))
+        cold_files = list((self.root / 'cold-history').glob('*.bin'))
+        self.assertTrue(cold_files)
+        ciphertexts = {path: path.read_bytes() for path in cold_files}
+        for path, ciphertext in ciphertexts.items():
+            path.write_bytes(ciphertext[:-1] + bytes([ciphertext[-1] ^ 1]))
         with self.assertRaises(ValueError):
             control.listing()
         with self.assertRaises(ValueError):
             control.read(job['id'])
-        damaged.write_bytes(ciphertext)
+        for path, ciphertext in ciphertexts.items():
+            path.write_bytes(ciphertext)
         for path in (self.root / 'cold-history').glob('*.bin'):
             path.unlink()
         with self.assertRaises(OSError):

@@ -104,6 +104,10 @@ class AndroidVoiceAudio internal constructor(
     private val communicationRoute = VoiceCommunicationRoute(audioManager)
     var routeChanged: (() -> Unit)? = null
     private var knownDevices: Set<Int>? = null
+    private var selectingCommunicationRoute = false
+    private fun notifyRouteChanged() {
+        if (!selectingCommunicationRoute) routeChanged?.invoke()
+    }
     private val routeCallback = object : AudioDeviceCallback() {
         private fun changed() {
             val devices = audioManager?.getDevices(AudioManager.GET_DEVICES_INPUTS or AudioManager.GET_DEVICES_OUTPUTS).orEmpty().map { it.id }.toSet()
@@ -111,7 +115,7 @@ class AndroidVoiceAudio internal constructor(
             knownDevices = devices
             if (previous != null && devices != previous && !closed) {
                 stop()
-                routeChanged?.invoke()
+                notifyRouteChanged()
             }
         }
         override fun onAudioDevicesAdded(addedDevices: Array<out AudioDeviceInfo>?) = changed()
@@ -229,10 +233,12 @@ class AndroidVoiceAudio internal constructor(
         if (routes().none { it.first == id }) return@runCatching false
         // Retrying the same requested route does not change the conversation's route.
         if (communicationRoute.hasSelection(id)) return@runCatching communicationRoute.select(id)
-        stop()
+        selectingCommunicationRoute = true
         try {
+            stop()
             communicationRoute.select(id)
         } finally {
+            selectingCommunicationRoute = false
             // Changing the selected device can leave the device inventory unchanged.
             routeChanged?.invoke()
         }

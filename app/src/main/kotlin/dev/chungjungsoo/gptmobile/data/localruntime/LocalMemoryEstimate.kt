@@ -34,6 +34,8 @@ internal data class LocalMemoryEstimate(
         contextTokens = contextTokens,
         method = method,
         existingEngineResident = existingEngineResident,
+        // Keep the admission decision anchored to the measurements that produced it.
+        observedAtMillis = memoryPlan?.observedAtMillis ?: systemMemory?.observedAtMillis ?: System.currentTimeMillis(),
         components = components,
         requestedContextTokens = requestedContextTokens,
         planIdentity = planIdentity,

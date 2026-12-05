@@ -36,7 +36,7 @@ internal class DiagnosticValueProjector(
             remainingExpansionCharacters -= expected.toInt()
             val decoded = ArchivedTextCodec.decode(value)
             if (decoded == value) return missing("ARCHIVE_DECODE_FAILED")
-            return projectText(decoded, depth + 1)
+            return projectText(decoded, depth + 1, original?.let { JsonPrimitive(decoded) })
         }
         val trimmed = value.trimStart()
         if (trimmed.startsWith('{') || trimmed.startsWith('[')) {
@@ -49,7 +49,10 @@ internal class DiagnosticValueProjector(
             } catch (_: IllegalArgumentException) {
                 null
             }
-            if (parsed != null) return projectElement(parsed, depth + 1)
+            if (parsed != null) {
+                val projected = projectElement(parsed, depth + 1)
+                return if (original != null && projected === parsed) original else projected
+            }
         }
         // A malformed or quoted container must never smuggle an opaque encoded secret.
         if (ArchivedTextCodec.PREFIX in value) return missing("EMBEDDED_ARCHIVE_NOT_EXPORTED")
@@ -102,7 +105,30 @@ internal class DiagnosticValueProjector(
                 }
                 rows?.let(::JsonArray) ?: value
             }
-            is JsonPrimitive -> if (value.isString) projectText(value.content, depth + 1, value) else value
+            is JsonPrimitive -> if (value.isString) {
+                // A stored row is JSON text, but a string inside that row is still
+                // a string. Inspect embedded JSON/archives within the same limits
+                // without changing the provider argument type in exported evidence.
+                val available = remainingCharacters
+                val projected = projectText(value.content, depth + 1, value)
+                val retained = if (projected is JsonPrimitive) {
+                    projected
+                } else {
+                    val text = projected.toString()
+                    if (text == value.content) value else JsonPrimitive(text)
+                }
+                if (retained.content.length > available) {
+                    missing("RECORD_CHARACTER_LIMIT")
+                } else {
+                    // Traversal charges keys and values; retained JSON text also
+                    // contains whitespace, escapes and punctuation. Charge only
+                    // the remainder so other cells cannot reuse that allowance.
+                    remainingCharacters = minOf(remainingCharacters, available - retained.content.length)
+                    retained
+                }
+            } else {
+                value
+            }
         }
     }
 

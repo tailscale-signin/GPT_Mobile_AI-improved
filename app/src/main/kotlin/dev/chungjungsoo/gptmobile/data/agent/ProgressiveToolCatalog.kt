@@ -650,6 +650,34 @@ class ProgressiveToolCatalog(
     internal fun canonicalArguments(arguments: JsonObject): JsonObject {
         if (arguments.keys.any { it !in setOf("query", "names", "action", "repository_hint", "catalog_only") }) return arguments
         val normalized = arguments.filterNot { (key, value) -> key in setOf("query", "names") && value == JsonNull }.toMutableMap()
+        // A provider may mistake the names selector for a discovery action.
+        // Recover only exact local tools whose complete simple contract declares
+        // no action field. Never reinterpret a backend action or acquire a connection.
+        if (normalized["action"] == JsonPrimitive("names") &&
+            arguments.keys.all { it in setOf("query", "names", "action", "catalog_only") } &&
+            normalized["catalog_only"] in setOf(null, JsonPrimitive(true)) &&
+            (normalized["query"] == null || (normalized["query"] as? JsonPrimitive)?.isString == true)
+        ) {
+            val names = normalized["names"] as? JsonArray ?: ToolArgumentValidator.encodedDiscoveryNames(normalized["names"])
+            val localSelectors = names != null &&
+                names.size in 1..12 &&
+                names.distinct().size == names.size &&
+                names.all { name ->
+                    val literal = (name as? JsonPrimitive)?.takeIf { it.isString }?.content
+                    val candidate = literal?.let(candidates::get) ?: return@all false
+                    val schema = candidate.inputSchema
+                    val fields = schema["properties"] as? JsonObject ?: return@all false
+                    candidate.modelVisible &&
+                        "action" !in fields &&
+                        schema["type"] == JsonPrimitive("object") &&
+                        schema.keys.none { it in setOf("allOf", "anyOf", "oneOf", "if", "then", "else", "\$ref") }
+                }
+            if (localSelectors) {
+                normalized.remove("action")
+                normalized["names"] = requireNotNull(names)
+                normalized["catalog_only"] = JsonPrimitive(true)
+            }
+        }
         // Some providers encode an entire names array as a JSON string. Recover
         // only exact local inventory names, with no action or cold acquisition.
         if (arguments.keys.all { it in setOf("query", "names", "catalog_only") } &&

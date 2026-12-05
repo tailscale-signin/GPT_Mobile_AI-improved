@@ -1,5 +1,14 @@
 # Android 0.9.66.19 — GitHub intelligence, voice and Windows Gateway
 
+## Diagnostic-driven intelligence recovery
+
+- Recover the exact local discovery selector when a provider encodes an authorized tool-name array as text and adds `action: "names"`; retain current inventory, schema and execution authority.
+- Count changes to issue facts and coverage as investigation progress, so regenerated pagination leases cannot indefinitely renew unchanged inventory reads.
+- Preserve nested diagnostic argument types and unchanged text while retaining archive redaction and shared depth, parse, character and expansion limits. Add source-bound regressions and a real staged-export integration case.
+- Preserve concurrent benchmark and CI work, and register the existing Android-source ktlint workflow path in the scoped release manifest without changing required workflows or qualification limits.
+
+The local fast gate and focused JVM regressions pass. Full Android compilation, the complete catalog executor, staged Room-to-ZIP integration and physical-device behavior still require their own qualification. See `docs/repairs/intelligence-diagnostics-3414-2026-12-05.md` for exact scopes and remaining design work.
+
 ## Benchmark suite 16 and tool intelligence — 35-item audit
 
 - Plan visible output within the saved profile and advertised model ceilings; retain actual physical reasoning-control receipts and separate output starvation from quality failure. Readiness uses distinct unscored workload canaries and preserves every original failed attempt.

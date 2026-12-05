@@ -1024,6 +1024,55 @@ class DiagnosticDatabaseSourceTest {
         assertTrue(omissions.isEmpty())
     }
 
+    @Test fun stagedForensicToolArgumentsPreserveEncodedAndTypedArrays() = runBlocking {
+        val runId = "tool-argument-types"
+        val chat = createRun(runId, null)
+        val arguments = listOf(
+            buildJsonObject {
+                put("action", "names")
+                put("names", " [ \"read_recovery_context\" ] ")
+            },
+            buildJsonObject {
+                put("names", JsonArray(listOf(JsonPrimitive("read_recovery_context"))))
+            }
+        )
+        arguments.forEachIndexed { index, value ->
+            database.agentPersistenceDao().insertToolEvent(
+                ToolEvent(
+                    "argument-event-$index", runId, index, "argument-call-$index", "connection", "Connection",
+                    "discover_available_tools", "discover_available_tools", value.toString(), "{}", ToolEventResultType.JSON,
+                    "COMPLETED", isError = false, startedAt = 1000L + index, completedAt = 2000L + index
+                )
+            )
+        }
+        val context = RuntimeEnvironment.getApplication()
+        val destination = File(context.cacheDir, "tool-argument-type-export").apply { mkdirs() }
+        try {
+            val room = ChatRoomV2(id = chat, title = "Tool argument evidence")
+            val exported = writeStagedChatDiagnostics(
+                context, destination, room, emptyList(), ChatMcpToolConfig(), AppFeatureSettings(), "", emptyList(),
+                source, null, false, false, fullHistory = true, contentMode = DiagnosticContentMode.FULL_FORENSIC
+            ) {}
+            ZipFile(exported.file).use { zip ->
+                for (entryName in listOf("latest-state.jsonl", "tool-receipts.jsonl")) {
+                    val rows = zip.getInputStream(zip.getEntry(entryName)).bufferedReader().use { reader ->
+                        reader.lineSequence().map { Json.parseToJsonElement(it).jsonObject }
+                            .filter { it["table"] == JsonPrimitive("tool_events") && it["fields"] is JsonObject }
+                            .map { it.getValue("fields").jsonObject }.associateBy { it.getValue("event_id").jsonPrimitive.content }
+                    }
+                    assertEquals(entryName, arguments.size, rows.size)
+                    arguments.forEachIndexed { index, value ->
+                        assertEquals(entryName, value, rows.getValue("argument-event-$index")["arguments"])
+                    }
+                }
+            }
+            assertEquals(exported.manifest, StagedDiagnosticCapture.verify(exported.file))
+        } finally {
+            DiagnosticCaptureStorage.deleteChat(context, chat)
+            destination.deleteRecursively()
+        }
+    }
+
     @Test fun stagedToolResultsOmitOriginalContentAndRetainExecutionEvidenceByDefault() = runBlocking {
         val runId = "tool-content-redaction"
         val chat = createRun(runId, null)

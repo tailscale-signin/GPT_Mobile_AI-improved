@@ -138,6 +138,9 @@ class WorkflowPolicyTest(unittest.TestCase):
         self.assertIn('path: build/reports/early-android-regressions/ci-junit.json', artifact)
         expected = {
             'dev.chungjungsoo.gptmobile.data.diagnostics.DiagnosticDatabaseSourceTest',
+            'dev.chungjungsoo.gptmobile.data.diagnostics.DiagnosticStoredValueTest',
+            'dev.chungjungsoo.gptmobile.data.agent.GitHubIssueInventoryProgressTest',
+            'dev.chungjungsoo.gptmobile.data.agent.ProgressiveToolCatalogRecoveryTest',
             'dev.chungjungsoo.gptmobile.data.context.ProviderTokenCalibrationTest',
             'dev.chungjungsoo.gptmobile.data.agent.GitHubSavedPageResizeTest',
             'dev.chungjungsoo.gptmobile.data.agent.AgentRunnerSavedPageResizeTest',

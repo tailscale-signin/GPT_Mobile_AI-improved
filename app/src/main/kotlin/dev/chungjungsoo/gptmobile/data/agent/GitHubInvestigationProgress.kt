@@ -1,12 +1,15 @@
 package dev.chungjungsoo.gptmobile.data.agent
 
 import dev.chungjungsoo.gptmobile.data.agent.tool.GitHubOperationTool
+import dev.chungjungsoo.gptmobile.data.github.GitHubEvidenceBook
 import dev.chungjungsoo.gptmobile.data.github.GitHubExecutionContinuation
+import dev.chungjungsoo.gptmobile.data.github.GitHubInventoryQuery
 import dev.chungjungsoo.gptmobile.data.github.GitHubSearchFrontier
 import dev.chungjungsoo.gptmobile.data.github.GitHubSemanticSummary
 import dev.chungjungsoo.gptmobile.data.github.GitHubTargetPolicy
 import dev.chungjungsoo.gptmobile.data.github.githubOperationFamily
 import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
@@ -92,7 +95,7 @@ internal class GitHubInvestigationProgress(private val acceptedTask: String = ""
             }
             val source = ((result.executionReceipt?.get("saved_view_source_sha256") ?: result.executionReceipt?.get("source_result_sha256")) as? JsonPrimitive)?.contentOrNull
             val cursor = (call.arguments["view_cursor"] as? JsonPrimitive)?.contentOrNull
-            val key = resolvedRevision(call, result) ?: mutableObservation(call, result) ?: if (source != null && source.matches(Regex("[a-f0-9]{64}"))) {
+            val key = resolvedRevision(call, result) ?: issueInventoryObservation(call, result) ?: mutableObservation(call, result) ?: if (source != null && source.matches(Regex("[a-f0-9]{64}"))) {
                 // Cursors may use another byte budget for exactly the same start position.
                 val offset = cursor?.split(':')?.getOrNull(1) ?: "initial"
                 val ranges = (payload?.get("items") as? JsonArray).orEmpty().filterIsInstance<JsonObject>().joinToString { row ->
@@ -186,6 +189,45 @@ internal class GitHubInvestigationProgress(private val acceptedTask: String = ""
             val fresh = exchange.calls.filter { calls.add(it.callId) }
             if (fresh.isNotEmpty()) observe(AgentToolExchange(fresh, exchange.results.filter { result -> fresh.any { it.callId == result.callId } }))
         }
+    }
+
+    /** Re-fetching the same issue page cannot buy progress with a new local pagination lease. */
+    private fun issueInventoryObservation(call: ProviderEvent.ToolCall, result: AgentToolResult): String? {
+        if (call.name.githubOperationFamily() != "github_issue" ||
+            "view_cursor" in call.arguments ||
+            (call.arguments["action"] as? JsonPrimitive)?.contentOrNull !in setOf("list", "list_issues")
+        ) {
+            return null
+        }
+        val receipt = result.executionReceipt ?: return null
+        if (receipt["schema"] != JsonPrimitive("github.dispatch.v1") || receipt["phase"] != JsonPrimitive("OBSERVED")) return null
+        val resource = receipt["resource_context"] as? JsonObject ?: return null
+        val scope = listOf("owner", "repo").associateWith { field ->
+            val observed = (resource[field] as? JsonPrimitive)?.takeIf { it.isString && it.content.isNotBlank() }?.content ?: return null
+            if ((call.arguments[field] as? JsonPrimitive)?.content?.equals(observed, true) == false) return null
+            JsonPrimitive(observed.lowercase(java.util.Locale.ROOT))
+        }
+        val raw = GitHubContinuationMemory.payload(result) ?: return null
+        val data = GitHubSemanticSummary.data(raw)
+        if (data["resource_type"] != JsonPrimitive("issue") || data["items"] !is JsonArray) return null
+        val query = GitHubInventoryQuery.arguments(call.name, JsonObject(call.arguments + scope)) - setOf("per_page", "sort", "direction")
+        val facts = data.toMutableMap().apply {
+            remove("per_page")
+            remove("pagination_checkpoint_state")
+            (get("pagination_progress") as? JsonObject)?.let { progress ->
+                put("pagination_progress", JsonObject(progress - setOf("operation_id", "query_id", "continuation_expiry", "continuation_expiry_scope")))
+            }
+        }
+
+        // Keep complete issue fields and observed coverage, including body, comments,
+        // labels and changed totals. Only local capture identity and display controls
+        // are removed; this digest is a progress key, never a source/evidence identity.
+        fun ordered(value: JsonElement): JsonElement = when (value) {
+            is JsonObject -> JsonObject(value.toSortedMap().mapValues { ordered(it.value) })
+            is JsonArray -> JsonArray(value.map(::ordered))
+            else -> value
+        }
+        return listOf("issue-inventory", call.name.substringAfter("__", ""), GitHubEvidenceBook.digest(ordered(JsonObject(query)).toString()), GitHubEvidenceBook.digest(ordered(JsonObject(facts)).toString())).joinToString("|")
     }
 
     private fun mutableObservation(call: ProviderEvent.ToolCall, result: AgentToolResult): String? {

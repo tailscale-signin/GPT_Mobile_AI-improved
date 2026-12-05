@@ -681,7 +681,9 @@
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubReceiptLedgerTest.kt",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubConformanceFeasibilityTest.kt",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubConformanceAdmissionDiagnosticsTest.kt",
-        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubIntelligenceHeapTest.kt"
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubIntelligenceHeapTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/GitHubIssueInventoryProgressTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/ProgressiveToolCatalogRecoveryTest.kt"
       ],
       "commands": [
         "bash scripts/validate-local.sh full",
@@ -691,7 +693,8 @@
         ".github/instructions/ai-engineering.md",
         "docs/ci-cd/modernization.md",
         "docs/repairs/intelligence-audit-30-2026-12-05.md",
-        "docs/repairs/diagnostic-intelligence-2026-12-05.md"
+        "docs/repairs/diagnostic-intelligence-2026-12-05.md",
+        "docs/repairs/intelligence-diagnostics-3414-2026-12-05.md"
       ],
       "invariants": [
         "Reconcile uncertain writes before replaying a mutation.",
@@ -1036,7 +1039,9 @@
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/workspace/DiagnosticContinuationRequest.kt",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/workspace/DiagnosticContinuationReader.kt",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/DiagnosticIncidentEnvelope.kt",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/DiagnosticMemoryWait.kt"
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/DiagnosticMemoryWait.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/DiagnosticStoredValue.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/ChatDebugRedactor.kt"
       ],
       "tests": [
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/FrameTimingWindowTest.kt",
@@ -1054,13 +1059,15 @@
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/workspace/DiagnosticContinuationReaderTest.kt",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/DiagnosticDatabaseSourceTest.kt",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/DiagnosticIncidentEnvelopeTest.kt",
-        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/DiagnosticMemoryWaitTest.kt"
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/DiagnosticMemoryWaitTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/DiagnosticStoredValueTest.kt"
       ],
       "commands": [],
       "documents": [
         "docs/contracts/repository-operation-report-v1.json",
         "docs/repairs/intelligence-audit-30-2026-12-05.md",
-        "docs/repairs/diagnostic-intelligence-2026-12-05.md"
+        "docs/repairs/diagnostic-intelligence-2026-12-05.md",
+        "docs/repairs/intelligence-diagnostics-3414-2026-12-05.md"
       ],
       "invariants": [
         "Keep diagnostic values within the shared closed vocabulary and exclude raw source/provider text.",

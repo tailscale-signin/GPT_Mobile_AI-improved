@@ -45,7 +45,8 @@ internal class ChatDebugRedactor(credentials: List<String> = emptyList()) {
             val text = value.content
             val embedded = if (text.trimStart().startsWith("{") || text.trimStart().startsWith("[")) runCatching { Json.parseToJsonElement(text) }.getOrNull() else null
             if (embedded is JsonObject || embedded is JsonArray) {
-                JsonPrimitive(clean(embedded).toString())
+                val safe = clean(embedded)
+                if (safe === embedded) value else JsonPrimitive(safe.toString())
             } else {
                 var safe = text
                 knownCredentials.forEach { safe = safe.replace(it, "[redacted]") }

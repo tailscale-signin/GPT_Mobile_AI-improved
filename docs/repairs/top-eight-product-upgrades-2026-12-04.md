@@ -171,6 +171,26 @@ reference-matching algorithm reproduced the new regression failures. The added
 full-panel Compose transition regression requires hosted Android execution.
 Source hashes and test boundaries are recorded in the companion checkpoint.
 
+Hosted catalogue run `47461561764` at `1f2bfa6a` exposed a test-clock race in the
+concurrent candidate-read fixtures. Their virtual admission deadline could expire
+while MockEngine completed work on a real IO thread. Repeated unchanged host
+execution reproduced both affected cases; a scratch diagnostic copy identified
+the queued-request deadline as the cause. The correction shares each test's
+virtual clock with its mock HTTP engine and isolates the default request scheduler.
+It retains the production concurrency and deadline and exercises the third queued
+evidence read. Before the concurrent ETag update, the corrected 14-test host suite
+passed 100 bounded repetitions (1,400 executions of those same tests) with no
+failures and an independent 14-test rerun.
+
+Concurrent commits `5eaa361e` and `7302c2d9` additionally make fresh candidate
+reads unconditional by omitting cached ETags. Both commits are preserved, and
+the combined test asserts two unconditional branch observations, the queued
+evidence read and pinned source identities. Ordinary catalogue caching remains
+unchanged. All 14 catalogue tests passed against the reconciled production source,
+and both changed Kotlin files passed formatting. Reconciled production/test hashes
+and host-port boundaries are recorded separately in the companion checkpoint.
+The combined head still requires hosted qualification.
+
 The production Android memory preflight returned UNKNOWN on this host: 8,517,058,560
 bytes MemAvailable, unverified cgroup headroom, and a required 9,395,240,960 bytes
 (8960 MiB). The gate was not lowered and no full Android compilation was started.

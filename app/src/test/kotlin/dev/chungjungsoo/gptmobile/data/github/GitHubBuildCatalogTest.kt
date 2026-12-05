@@ -8,10 +8,13 @@ import io.ktor.http.HttpMethod
 import io.ktor.http.HttpStatusCode
 import io.ktor.http.headersOf
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
@@ -28,30 +31,39 @@ class GitHubBuildCatalogTest {
     @Test fun `candidate reads branch again without fresh cache hiding a concurrent push`() = runTest {
         var branchReads = 0
         val next = "b".repeat(40)
-        val http = HttpClient(
-            MockEngine { request ->
-                assertEquals(HttpMethod.Get, request.method)
-                assertEquals("api.github.com", request.url.host)
-                when (request.url.encodedPath) {
-                    "/repos/owner/repo/branches/feature%2Frelease" -> {
-                        assertEquals(null, request.headers[HttpHeaders.IfNoneMatch])
-                        branchReads++
-                        respond("""{"commit":{"sha":"${if (branchReads == 1) commit else next}"}}""", headers = headersOf(HttpHeaders.ETag, "\"$branchReads\""))
+        val scheduler = GitHubRequestScheduler()
+        val http = HttpClient(MockEngine) {
+            engine {
+                // HTTP completion and queued admission must share runTest's virtual clock.
+                dispatcher = StandardTestDispatcher(testScheduler)
+                addHandler { request ->
+                    assertEquals(HttpMethod.Get, request.method)
+                    assertEquals("api.github.com", request.url.host)
+                    if (request.url.encodedPath.contains("/commits/")) delay(1)
+                    when (request.url.encodedPath) {
+                        "/repos/owner/repo/branches/feature%2Frelease" -> {
+                            assertEquals(null, request.headers[HttpHeaders.IfNoneMatch])
+                            branchReads++
+                            respond("""{"commit":{"sha":"${if (branchReads == 1) commit else next}"}}""", headers = headersOf(HttpHeaders.ETag, "\"$branchReads\""))
+                        }
+                        "/repos/owner/repo/commits/$commit/check-runs" -> respond("""{"total_count":1,"check_runs":[{"id":1,"name":"unit","head_sha":"$commit","status":"completed","conclusion":"success"}]}""")
+                        "/repos/owner/repo/commits/$commit/status" -> respond("""{"sha":"$commit","total_count":0,"state":"pending","statuses":[]}""")
+                        "/repos/owner/repo/commits/$commit/pulls" -> respond("[]")
+                        else -> error("Unexpected candidate request ${request.url.encodedPath}")
                     }
-                    "/repos/owner/repo/commits/$commit/check-runs" -> respond("""{"total_count":1,"check_runs":[{"id":1,"name":"unit","head_sha":"$commit","status":"completed","conclusion":"success"}]}""")
-                    "/repos/owner/repo/commits/$commit/status" -> respond("""{"sha":"$commit","total_count":0,"state":"pending","statuses":[]}""")
-                    "/repos/owner/repo/commits/$commit/pulls" -> respond("[]")
-                    else -> error("Unexpected candidate request ${request.url.encodedPath}")
                 }
             }
-        )
+        }
         try {
-            val candidate = GitHubBuildCatalog("token", http).candidateReadiness("owner", "repo", "feature/release")
+            val candidate = GitHubBuildCatalog("token", http, scheduler).candidateReadiness("owner", "repo", "feature/release")
             assertEquals(2, branchReads)
             assertEquals(commit, candidate.commitSha)
             assertEquals(next, candidate.observedHead)
             assertFalse(candidate.current)
             assertEquals("PASSED", candidate.checks)
+            assertEquals(JsonPrimitive(5), scheduler.metrics()["physical_requests"])
+            assertEquals(JsonPrimitive(1), scheduler.metrics()["peak_queued_requests"])
+            assertEquals(JsonPrimitive(0), scheduler.metrics()["queue_rejections"])
         } finally {
             http.close()
         }
@@ -59,19 +71,23 @@ class GitHubBuildCatalogTest {
 
     @Test fun `refresh checks only the pinned revision and pagination cannot masquerade as green`() = runTest {
         val branchHead = "b".repeat(40)
-        val http = HttpClient(
-            MockEngine { request ->
-                when (request.url.encodedPath) {
-                    "/repos/owner/repo/branches/main" -> respond("""{"commit":{"sha":"$branchHead"}}""")
-                    "/repos/owner/repo/commits/$commit/check-runs" -> respond("""{"total_count":1,"check_runs":[{"id":1,"name":"unit","head_sha":"$commit","status":"completed","conclusion":"success"}]}""", headers = headersOf(HttpHeaders.Link, "<https://untrusted.example/next>; rel=\"next\""))
-                    "/repos/owner/repo/commits/$commit/status" -> respond("""{"sha":"$commit","total_count":0,"state":"pending","statuses":[]}""")
-                    "/repos/owner/repo/commits/$commit/pulls" -> respond("[]")
-                    else -> error("Candidate check unexpectedly moved to another revision or returned URL")
+        val scheduler = GitHubRequestScheduler()
+        val http = HttpClient(MockEngine) {
+            engine {
+                dispatcher = StandardTestDispatcher(testScheduler)
+                addHandler { request ->
+                    when (request.url.encodedPath) {
+                        "/repos/owner/repo/branches/main" -> respond("""{"commit":{"sha":"$branchHead"}}""")
+                        "/repos/owner/repo/commits/$commit/check-runs" -> respond("""{"total_count":1,"check_runs":[{"id":1,"name":"unit","head_sha":"$commit","status":"completed","conclusion":"success"}]}""", headers = headersOf(HttpHeaders.Link, "<https://untrusted.example/next>; rel=\"next\""))
+                        "/repos/owner/repo/commits/$commit/status" -> respond("""{"sha":"$commit","total_count":0,"state":"pending","statuses":[]}""")
+                        "/repos/owner/repo/commits/$commit/pulls" -> respond("[]")
+                        else -> error("Candidate check unexpectedly moved to another revision or returned URL")
+                    }
                 }
             }
-        )
+        }
         try {
-            val candidate = GitHubBuildCatalog("token", http).candidateReadiness("owner", "repo", "main", pinnedSha = commit)
+            val candidate = GitHubBuildCatalog("token", http, scheduler).candidateReadiness("owner", "repo", "main", pinnedSha = commit)
             assertEquals(commit, candidate.commitSha)
             assertFalse(candidate.current)
             assertEquals("UNKNOWN", candidate.checks)

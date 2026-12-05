@@ -6,7 +6,7 @@
   "initial_pr_head": "7fa9fc40839dfa108fd672d1d5eed29aeb2efbcc",
   "pull_request": 2651,
   "intent": "Implement the accepted top-eight improvements on the existing PR: dependable recovery, release readiness, tool health, repository change impact, actionable benchmarks, live caption quality, device optimization and consistent progress. Project workspaces and response inspection are explicitly excluded.",
-  "state": "integration_corrections_pending_android_ci",
+  "state": "catalog_ci_fixture_correction_pending_android_ci",
   "workstreams": {
     "recovery_and_tool_health": "execution_review",
     "release_and_change_impact": "root",
@@ -258,6 +258,97 @@
       "version": "1.3.1",
       "files": 10,
       "status": "passed"
+    }
+  },
+  "catalog_ci_followup": {
+    "workflow_run": 47461561764,
+    "job": 145488215757,
+    "failed_test": "candidate reads branch again without fresh cache hiding a concurrent push",
+    "diagnosis": "The concurrent candidate-read test mixed runTest virtual admission deadlines with MockEngine real IO dispatch. An unchanged host suite reproduced failures in both candidate cases; scratch diagnostic instrumentation identified GitHubRequestScheduler.AdmissionRejected from the queued request deadline.",
+    "correction": "Bind both candidate HTTP engines to their test scheduler and supply an isolated production-default request scheduler. Exercise the queued third evidence read and assert five physical reads, absence of conditional ETags on fresh reads, original candidate identity and observed branch movement.",
+    "hosted_requalification": "required on the corrected head",
+    "observed_failure_commit": "1f2bfa6a8c12f257e01c73979e9da7e8597c86ae",
+    "parent_commit": "7302c2d9a0dbd630250ee2a9b1bb0970cac9257e",
+    "preserved_concurrent_commits": [
+      "5eaa361e4ecd5058eef5ed57f8dae83684714c76",
+      "7302c2d9a0dbd630250ee2a9b1bb0970cac9257e"
+    ],
+    "clock_fix_changed_production_policy": false,
+    "concurrent_read_policy": "Candidate branch/evidence reads remain live and now omit If-None-Match; ordinary catalog caching is unchanged. Preserve both incoming commits and assert unconditional fresh branch requests.",
+    "host_validation_before_concurrent_etag_change": {
+      "suite": "GitHubBuildCatalogTest",
+      "distinct_tests_passed": 14,
+      "failures": 0,
+      "bounded_repeat_suites": 100,
+      "repeated_test_executions": 1400,
+      "repeated_failures": 0,
+      "independent_review": "Approved; complete 14-test suite independently rerun with no source drift",
+      "boundaries": "Unchanged production catalogue, HTTP/cache, quota, scheduler/circuit and cancellation logic with actual Ktor 3.6.0 MockEngine. Host-only ports for workspace URI helper, unused repository/ref storage, dispatch telemetry, privacy marker exception types. No real HTTP service, Android runtime, credentials or handset qualification.",
+      "production_sha256": {
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubBuildCatalog.kt": "f91700b175e530e4e2675fc5da1c38c312a7cfee2139b8ca5bf6631766f7b5d1",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubBuildModels.kt": "24f04151d1be80d7d93592a0d61e00526c4ea4c674b9657ee86841dac73df579",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubReleaseCandidate.kt": "5d44e47a2862e34f55c624774f7b07ba429b0f1d99372f0829ed5540e47648fd",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubCheckSummary.kt": "1167a2e29a5a8fb46836bc398d0dda9093b68bc5ee09b9cc893a573649c00274",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubResponseCache.kt": "d3cf9d5baf8ddb31f4813289835426b5e79662ff85fc2a09676027b70ae775e1",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubRequestScheduler.kt": "9800e4afa5831aaaf600ea2479763f1d1553da72d263e030824e0c597205e116",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubRequestCircuit.kt": "ca24d2ce1747bd7ac0a47a7c04f38ac0ac74910da7e5abeeae6390d29b270dbe",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubReadRetry.kt": "683ff1fb0171401a30a40092a8f664f1318b324bf6973e85b89bd0a4dd1b691e",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubRateLimitManager.kt": "e286042d3303d9193a3ce9ce39713b2baf44fa73392e84b175a779cd833e6b0c",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubCooldownActive.kt": "f22bdb85e07aca5c1e287c9f18aa842b1b2011f07c28ad93fcb21370970d461d",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubSessionCaches.kt": "cd78c7f9f34e64f6d08ebee44b378b7dc0adc41f225faffcc7ef3b0ba0f6b153",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/network/ProviderRetryPolicy.kt": "fb9769b51f7006ddfadf78bd856a7ce82092112864364ddb8e97ce4478de508b",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/network/NetworkFailureKind.kt": "f1898bfee77548f2a36074132fcd1e9a3e9222e7f22fd34fa33950780d5dcd5c",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/network/LocalPrivacyPolicyRejection.kt": "a2f3c09b51e752029d46ac7f5f6ec9b74d585cb01f436a0fab37fb67480f2291"
+      },
+      "test_sha256": {
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubBuildCatalogTest.kt": "e84aa888feaa31d017e101d9805bf34502dea9e379bb3c936b9f01109e7e8aee"
+      },
+      "retained_limits": {
+        "concurrency": 2,
+        "maxQueued": 64,
+        "queueTimeoutMillis": 30000
+      },
+      "formatting": "ktlint 1.3.1 passed",
+      "source_parent": "1f2bfa6a8c12f257e01c73979e9da7e8597c86ae"
+    },
+    "host_validation": {
+      "suite": "GitHubBuildCatalogTest",
+      "distinct_tests_passed": 14,
+      "failures": 0,
+      "source_parent": "7302c2d9a0dbd630250ee2a9b1bb0970cac9257e",
+      "production_sha256": {
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubBuildCatalog.kt": "e62612894ab8dfd4072aaf0efe5c257cb4c576ed4a8827dbd34bfa618ee54d96",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubBuildModels.kt": "24f04151d1be80d7d93592a0d61e00526c4ea4c674b9657ee86841dac73df579",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubReleaseCandidate.kt": "5d44e47a2862e34f55c624774f7b07ba429b0f1d99372f0829ed5540e47648fd",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubCheckSummary.kt": "1167a2e29a5a8fb46836bc398d0dda9093b68bc5ee09b9cc893a573649c00274",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubResponseCache.kt": "d3cf9d5baf8ddb31f4813289835426b5e79662ff85fc2a09676027b70ae775e1",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubRequestScheduler.kt": "9800e4afa5831aaaf600ea2479763f1d1553da72d263e030824e0c597205e116",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubRequestCircuit.kt": "ca24d2ce1747bd7ac0a47a7c04f38ac0ac74910da7e5abeeae6390d29b270dbe",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubReadRetry.kt": "683ff1fb0171401a30a40092a8f664f1318b324bf6973e85b89bd0a4dd1b691e",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubRateLimitManager.kt": "e286042d3303d9193a3ce9ce39713b2baf44fa73392e84b175a779cd833e6b0c",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubCooldownActive.kt": "f22bdb85e07aca5c1e287c9f18aa842b1b2011f07c28ad93fcb21370970d461d",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubSessionCaches.kt": "cd78c7f9f34e64f6d08ebee44b378b7dc0adc41f225faffcc7ef3b0ba0f6b153",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/network/ProviderRetryPolicy.kt": "fb9769b51f7006ddfadf78bd856a7ce82092112864364ddb8e97ce4478de508b",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/network/NetworkFailureKind.kt": "f1898bfee77548f2a36074132fcd1e9a3e9222e7f22fd34fa33950780d5dcd5c",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/network/LocalPrivacyPolicyRejection.kt": "a2f3c09b51e752029d46ac7f5f6ec9b74d585cb01f436a0fab37fb67480f2291"
+      },
+      "test_sha256": {
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubBuildCatalogTest.kt": "8d64a343f0b856ed8e70c506f865ef6887d65149c4921d25b2095d122c0b4100"
+      },
+      "boundaries": "Unchanged production catalogue, HTTP/cache, quota, scheduler/circuit and cancellation logic with actual Ktor 3.6.0 MockEngine. Host-only ports for workspace URI helper, unused repository/ref storage, dispatch telemetry, privacy marker exception types. No real HTTP service, Android runtime, credentials or handset qualification.",
+      "formatting": "ktlint 1.3.1 passed production and test",
+      "independent_review": "Clock isolation and incoming unconditional fresh-read policy reviewed; no blockers",
+      "canonical_fast": {
+        "command": "bash scripts/validate-local.sh fast",
+        "status": "passed",
+        "tests": 1206,
+        "passed": 1199,
+        "skipped": 7,
+        "failed": 0,
+        "literal_regexes": 2575,
+        "dynamic_regexes_skipped": 169,
+        "xml_files": 38
+      }
     }
   }
 }

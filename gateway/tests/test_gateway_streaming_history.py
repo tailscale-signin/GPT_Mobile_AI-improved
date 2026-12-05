@@ -1,5 +1,6 @@
 """Authenticated streaming backup, cold read-through and failed-publication regressions."""
 import base64
+from contextlib import closing
 import hashlib
 import json
 import os
@@ -49,7 +50,7 @@ class StreamingHistoryTests(unittest.TestCase):
         self.assertTrue(report['operation_tombstones_preserved'])
         self.assertEqual(job, self.store.get(job['id']))
         self.assertEqual(content, EngineeringArtifacts(self.store).json_value(job, reference))
-        with sqlite3.connect(self.database) as db:
+        with closing(sqlite3.connect(self.database)) as db, db:
             self.assertEqual(0, db.execute('SELECT COUNT(*) FROM engineering_artifact_chunks').fetchone()[0])
             self.assertEqual(1, db.execute('SELECT COUNT(*) FROM engineering_artifact_pins').fetchone()[0])
             self.assertEqual(('request', 'request-digest'), db.execute('SELECT request_id,request_digest FROM engineering_jobs').fetchone())
@@ -93,7 +94,7 @@ class StreamingHistoryTests(unittest.TestCase):
         from cryptography.hazmat.primitives.ciphers.aead import AESGCM
         from v14.engineering_backup import AAD, derive
         job, content, reference, archive = self.seed()
-        with sqlite3.connect(self.database) as db:
+        with closing(sqlite3.connect(self.database)) as db, db:
             binary, key = db.serialize(), EngineeringCipher.key(db)
         salt, nonce = os.urandom(16), os.urandom(12)
         payload = json.dumps({'schema_version': 1, 'encryption_version': 1, 'database': base64.b64encode(binary).decode(), 'engineering_key': base64.b64encode(key).decode()}).encode()

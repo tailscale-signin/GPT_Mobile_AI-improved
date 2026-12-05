@@ -484,6 +484,7 @@ class BenchmarkBatchRunner @Inject constructor(
                 checkpointAfterCleanup(batch.id, run, event = "READINESS_FINISHED")
             }
             val unsupportedBands = run.samples.filter { it.failureCategory == "UNSUPPORTED_INPUT_BAND" }.mapTo(mutableSetOf()) { it.workload }
+            val updateCaseRun: (BenchmarkRun) -> Unit = { run = it }
             for ((index, test) in suite.withIndex()) {
                 currentCoroutineContext().ensureActive()
                 if ((engineering != null || item.resumeCommittedCases) && run.samples.any { it.testId == test.id }) continue
@@ -503,210 +504,26 @@ class BenchmarkBatchRunner @Inject constructor(
                 stage = "request"
                 val attemptId = "${run.id}:${test.id}:0"
                 currentCaseFailureEventId = "$attemptId:failure"
-                val requestId = "benchmark-${run.id}-${test.id}"
-                val invocations = java.util.concurrent.CopyOnWriteArrayList<String>()
-                val physicalRequests = java.util.concurrent.CopyOnWriteArrayList<String>()
-                var interruptedSample: BenchmarkSample? = null
-                progress(BenchmarkProgress(item.profile.name, "Waiting for resources · ${test.label}", item.ordinal * suite.size + index, batch.items.size * suite.size))
-                val admissionStarted = android.os.SystemClock.elapsedRealtime()
-                val queuedAt = System.currentTimeMillis()
-                var enteredAdmission = false
-                try {
-                    InferenceAdmission.benchmark(ownerId = requestId, queueTimeoutMillis = BENCHMARK_ADMISSION_QUEUE_TIMEOUT_MS) {
-                        enteredAdmission = true
-                        val admissionWaitMs = (android.os.SystemClock.elapsedRealtime() - admissionStarted).coerceAtLeast(0)
-                        val measurementLease = InferenceAdmission.currentLease()
-                        val attemptStartedAt = System.currentTimeMillis()
-                        if (!test.warmup && run.firstCaseStartedAt == null) run = run.copy(firstCaseStartedAt = attemptStartedAt)
-                        val attemptStartedElapsed = android.os.SystemClock.elapsedRealtime()
-                        val attemptDeadlineAt = attemptStartedAt + benchmarkCaseDeadlineMs(batch.mode, test, batch.suiteVersion)
-                        val attempt = BenchmarkAttempt(attemptId, batch.id, item.ordinal, run.id, test.id, index, attemptStartedAt, attemptDeadlineAt, logicalRequestId = requestId, queuedAt = queuedAt, recordKind = "EXECUTION", observedStartedAt = attemptStartedAt, observedDeadlineAt = attemptDeadlineAt)
-                        val currentBatch = checkNotNull(store.batch(batch.id))
-                        val caseCheckpoint = currentBatch.copy(items = currentBatch.items.map { if (it.ordinal == item.ordinal) it.copy(activeCaseId = test.id, completedCases = benchmarkCoverage(run).executed) else it })
-                        checkpoint(caseCheckpoint, run, listOf(attempt), "CASE_STARTED")
-                        var cleanup = "not_required"
-                        var cleanupDurationMs: Long? = null
-                        var nativeIdentity: BenchmarkNativeIdentity? = null
-                        var cleanupDetails: dev.chungjungsoo.gptmobile.data.localruntime.RuntimeCleanupReceipt? = null
-                        var before = if (usesLocal) observeBenchmarkRuntime(runtime) else null
-                        val beforeInspectionId = if (usesLocal) runtime.latestInspectionReceipt?.inspectionId else null
-                        var latestInspection: dev.chungjungsoo.gptmobile.data.localruntime.RuntimeInspectionReceipt? = null
-                        var after: BenchmarkRuntimeObservation? = null
-                        var executionReceipt: dev.chungjungsoo.gptmobile.data.localruntime.RuntimeExecutionReceipt? = null
-                        val auditSession = item.auditModelBinding?.let { BenchmarkAuditModelSession(it.configurationRevision, { verifyAuditModelBinding(item) }) }
-                        val resources = BenchmarkResourceRecorder { scope ->
-                            BenchmarkResourceSample(test.id, System.currentTimeMillis(), Debug.getPss(), Runtime.getRuntime().totalMemory() - Runtime.getRuntime().freeMemory(), battery(), thermal(), if (usesLocal) runtime.processPssBytes else null, scope, android.os.SystemClock.elapsedRealtime())
-                        }
-                        runCatching { resources.observe("before_execution") }
-                        val sampler = kotlinx.coroutines.CoroutineScope(currentCoroutineContext()).launch(Dispatchers.IO) {
-                            while (isActive) {
-                                delay(1000)
-                                runCatching { resources.observe("execution") }
-                            }
-                        }
-                        try {
-                            val sample = try {
-                                check(!usesLocal || !localCleanupBlocked) { "NATIVE_QUARANTINED: Previous native cleanup was not acknowledged." }
-                                if (usesLocal) {
-                                    checkLocalConditions()
-                                    validateEnvironment(batch)
-                                }
-                                if (usesLocal && test.performanceTrial?.requestedLoadRegime == "cold") {
-                                    benchmarkWithinDeadline("cold_reset", 30_000) { runtime.unloadEngine() }
-                                    check(runtime.loadedEngineSpec() == null) { "COLD_ENGINE_RESET_UNCONFIRMED: The previous engine is still resident." }
-                                    before = observeBenchmarkRuntime(runtime)
-                                }
-                                progress(BenchmarkProgress(item.profile.name, test.label, item.ordinal * suite.size + index, batch.items.size * suite.size))
-                                if (test.workload in unsupportedBands) {
-                                    BenchmarkSample(test.id, test.label, test.category, BenchmarkOutcome.UNSUPPORTED, error = "Unsupported input band established by an earlier case; no request sent.", workload = test.workload, warmup = test.warmup, requestDispatched = false, failureCategory = "UNSUPPORTED_INPUT_BAND")
-                                } else if (externalEngineering) {
-                                    benchmarkWithinDeadline("request", benchmarkCaseDeadlineMs(batch.mode, test, batch.suiteVersion)) {
-                                        requireNotNull(engineeringExecutor).execute(
-                                            primary,
-                                            test,
-                                            requireNotNull(engineering),
-                                            requestId,
-                                            contextVariant = item.engineeringContextVariant,
-                                            onInterrupted = { interruptedSample = it },
-                                            onCheckpoint = { observed ->
-                                                val durable = observed.copy(
-                                                    attemptId = attemptId,
-                                                    logicalRequestId = requestId,
-                                                    endToEndDurationMs = (android.os.SystemClock.elapsedRealtime() - admissionStarted).coerceAtLeast(0)
-                                                )
-                                                run = run.withEngineeringSample(durable)
-                                                checkpointAfterCleanup(
-                                                    batch.id,
-                                                    run,
-                                                    listOf(
-                                                        attempt.copy(
-                                                            state = "STARTED",
-                                                            sample = durable,
-                                                            requestDispatched = durable.requestDispatched,
-                                                            dispatchUncertain = durable.engineeringCleanupPending(),
-                                                            physicalRequestIds = durable.physicalRequestIds,
-                                                            invocationIds = durable.invocationIds
-                                                        )
-                                                    ),
-                                                    "ENGINEERING_CANDIDATE_CHECKPOINT"
-                                                )
-                                            }
-                                        )
-                                    }
-                                } else if (batch.mode == BenchmarkMode.DELEGATION) {
-                                    chats.runDelegationBenchmark(primary, test, requestId, checkNotNull(batch.delegationSettings).copy(targetProfileUid = target.uid, fallbackToAnotherProfile = false), frozenProfiles = listOfNotNull(primary, target, reviewer).associateBy { it.uid })
-                                } else {
-                                    val requestContext = requestContext(run, test, policy)
-                                    val runner = BenchmarkRunner(
-                                        timeoutMs = benchmarkCaseDeadlineMs(batch.mode, test, batch.suiteVersion),
-                                        openSession = { turns, tools ->
-                                            val create: suspend () -> dev.chungjungsoo.gptmobile.data.agent.AgentProviderSession = {
-                                                chats.openBenchmarkSession(primary, turns, tools, requestId, test.requestCategoryFor(policy), onInvocation = { invocations.addIfAbsent(it) }, onPhysicalRequest = { physicalRequests.addIfAbsent(it) })
-                                            }
-                                            auditSession?.open(create) ?: create()
-                                        },
-                                        now = android.os.SystemClock::elapsedRealtime,
-                                        onInterrupted = { interruptedSample = it },
-                                        observeRuntime = { if (usesLocal) runtime.latestExecutionReceipt else null }
-                                    )
-                                    val prepared = prepareTest(test)
-                                    withContext(requestContext) {
-                                        if (test.cpuExperiment != null) withContext(dev.chungjungsoo.gptmobile.data.localruntime.LocalRuntimeTrialContext(test.cpuExperiment)) { runner.run(prepared, supportsTools) } else runner.run(prepared, supportsTools)
-                                    }
-                                }
-                            } finally {
-                                withContext(NonCancellable) { sampler.cancelAndJoin() }
-                                runCatching { resources.observe("before_cleanup") }
-                                if (usesLocal) {
-                                    runCatching {
-                                        after = observeBenchmarkRuntime(runtime)
-                                        executionReceipt = runtime.latestExecutionReceipt
-                                        latestInspection = runtime.latestInspectionReceipt
-                                        nativeIdentity = benchmarkNativeIdentity(runtime, run.id, attemptId, measurementLease, after!!.identity)
-                                    }
-                                }
-                                val cleanupStarted = android.os.SystemClock.elapsedRealtime()
-                                try {
-                                    cleanupDetails = cleanupLocal(usesLocal, "benchmark:${run.id}:${test.id}")
-                                    cleanup = benchmarkCleanupLabel(cleanupDetails)
-                                } finally {
-                                    cleanupDurationMs = (android.os.SystemClock.elapsedRealtime() - cleanupStarted).coerceAtLeast(0)
-                                    runCatching { resources.observe("after_cleanup") }
-                                }
-                            }
-                            if (sample.failureCategory == "UNSUPPORTED_INPUT_BAND") unsupportedBands += test.workload
-                            val actual = after?.state
-                            val runtimeVersion = actual?.backend?.let(::actualRuntimeVersion)
-                            sample.physicalRequestIds.forEach { physicalRequests.addIfAbsent(it) }
-                            sample.invocationIds.forEach { invocations.addIfAbsent(it) }
-                            val executions = benchmarkExecutionReceipts(sample, executionReceipt, physicalRequests.toSet())
-                            val resident = if (before != null && after != null) benchmarkResidentMatch(requireNotNull(before), after!!, executions.lastOrNull()) else null
-                            var retained = sample.copy(
-                                attemptId = attemptId, runtimeSnapshot = actual, actualRuntimeVersion = runtimeVersion, workerPssBytes = resources.snapshots().lastOrNull { it.scope == "before_cleanup" }?.workerPssBytes, workerPssScope = "before_cleanup", cleanupReceipt = benchmarkEngineeringCleanupReceipt(externalEngineering, sample, cleanup), runtimeCleanup = cleanupDetails, cleanupDurationMs = cleanupDurationMs, admissionWaitMs = admissionWaitMs, nativeIdentity = nativeIdentity, failure = if (cleanup == "cleanup_unconfirmed_local_blocked") BenchmarkFailure("NATIVE_CLEANUP_UNCONFIRMED", "cleanup", "Native cleanup was not acknowledged; later local work is blocked.", owner = "runtime", scope = "local_runtime") else sample.failure, physicalRequestIds = physicalRequests.toList(), logicalRequestId = requestId, invocationIds = invocations.toList(),
-                                runtimeExecutions = executions,
-                                auditModelConfiguration = auditSession?.receipt,
-                                requestDispatched = if (executions.any { it.knownDispatched }) true else sample.requestDispatched,
-                                requestAdmitted = if (sample.knownExecuted()) true else sample.requestAdmitted,
-                                loadRegime = resident?.regime ?: "remote_unknown", residentMatch = resident, cacheConfigured = after?.loaded?.cacheEnabled,
-                                endToEndDurationMs = (android.os.SystemClock.elapsedRealtime() - admissionStarted).coerceAtLeast(0),
-                                generationDurationMs = benchmarkNativeGenerationDuration(executions),
-                                peakExecutionWorkerPssBytes = resources.peakExecutionWorkerPssBytes, peakExecutionClientPssKb = resources.peakExecutionClientPssKb
-                            )
-                            retained = retained.withPreparationEvidence(beforeInspectionId, latestInspection, attemptStartedElapsed, android.os.SystemClock.elapsedRealtime(), before)
-                            retained = retained.copy(cacheRegime = benchmarkObservedCache(retained))
-                            retained = retained.copy(deadlineReceipt = benchmarkDeadlineReceipt(batch.mode, test, batch.suiteVersion), settingsReceipt = benchmarkSettingsReceipt(primary, test, policy, retained, requestContext(run, test, policy))).withFailureScope(batch.recoveryPolicy == "INDEPENDENT_CASES_AFTER_CONFIRMED_CLEANUP_V1")
-                            if (test.cpuExperiment?.cacheRegime == "cache_hot" && retained.cacheRegime != "observed_cached_prefix") retained = retained.copy(timingEligible = false, throughputExclusion = "REQUESTED_CACHE_HOT_REUSE_NOT_OBSERVED")
-                            val allSamples = run.samples.filterNot { it.testId == retained.testId } + retained
-                            val observedTimingCache = allSamples.filter { it.category == "speed" && !it.warmup && it.knownExecuted() }.map { it.cacheRegime }.distinct()
-                            run = run.copy(
-                                samples = allSamples, runtimeSnapshot = actual, runtimeVersion = if (retained.knownExecuted()) runtimeVersion ?: run.runtimeVersion else run.runtimeVersion, backend = if (retained.knownExecuted()) actual?.backend?.displayName ?: run.backend else run.backend, accelerator = if (retained.knownExecuted()) actual?.engineSpec?.accelerator ?: run.accelerator else run.accelerator, peakClientPssKb = listOfNotNull(run.peakClientPssKb, resources.peakClientPssKb).maxOrNull(), cleanupReceipt = cleanup, runtimeCleanup = cleanupDetails, resources = run.resources + resources.snapshots(),
-                                engineWasLoaded = if (index == 0) resident?.exactMatch == true else run.engineWasLoaded,
-                                loadRegime = if (index == 0) retained.loadRegime else run.loadRegime,
-                                cacheRegime = observedTimingCache.singleOrNull() ?: if (observedTimingCache.isEmpty()) "unknown" else "mixed_observed_reuse",
-                                peakExecutionWorkerPssBytes = listOfNotNull(run.peakExecutionWorkerPssBytes, resources.peakExecutionWorkerPssBytes).maxOrNull(), peakExecutionClientPssKb = listOfNotNull(run.peakExecutionClientPssKb, resources.peakExecutionClientPssKb).maxOrNull()
-                            )
-                            checkpoint(caseCheckpoint.copy(items = caseCheckpoint.items.map { if (it.ordinal == item.ordinal) it.copy(completedCases = benchmarkCoverage(run).executed, activeCaseId = null) else it }), run, listOf(attempt.copy(state = "TERMINAL", requestDispatched = retained.requestDispatched, dispatchUncertain = retained.requestDispatched == null, sample = retained, physicalRequestIds = retained.physicalRequestIds, logicalRequestId = requestId, invocationIds = retained.invocationIds)), "CASE_FINISHED")
-                        } catch (failure: Exception) {
-                            if (failure is BenchmarkStorageFailure) throw failure
-                            val reason = terminationFailure(failure, "request", "$attemptId:failure")
-                            val childAborted = reason.code == "CHILD_OPERATION_ABORTED" && currentCoroutineContext().isActive && requestedStop == null
-                            interruptedSample?.physicalRequestIds?.forEach { physicalRequests.addIfAbsent(it) }
-                            interruptedSample?.invocationIds?.forEach { invocations.addIfAbsent(it) }
-                            val executions = benchmarkExecutionReceipts(interruptedSample, executionReceipt, physicalRequests.toSet())
-                            var retained = (interruptedSample ?: BenchmarkSample(test.id, test.label, test.category, reason.outcome(), workload = test.workload, warmup = test.warmup)).copy(
-                                outcome = reason.outcome(),
-                                failure = reason, failureCategory = reason.code, runtimeStage = reason.stage, error = reason.message,
-                                attemptId = attemptId, cleanupReceipt = benchmarkEngineeringCleanupReceipt(externalEngineering, interruptedSample, cleanup), runtimeCleanup = cleanupDetails, cleanupDurationMs = cleanupDurationMs, admissionWaitMs = admissionWaitMs, nativeIdentity = nativeIdentity, physicalRequestIds = physicalRequests.toList(), logicalRequestId = requestId, invocationIds = invocations.toList(),
-                                runtimeExecutions = executions,
-                                auditModelConfiguration = auditSession?.receipt,
-                                requestDispatched = if (executions.any { it.knownDispatched }) true else interruptedSample?.requestDispatched,
-                                requestAdmitted = if (executions.any { it.knownDispatched }) true else interruptedSample?.requestAdmitted,
-                                runtimeSnapshot = after?.state, actualRuntimeVersion = after?.state?.backend?.let(::actualRuntimeVersion),
-                                workerPssBytes = resources.snapshots().lastOrNull { it.scope == "before_cleanup" }?.workerPssBytes, workerPssScope = "before_cleanup",
-                                endToEndDurationMs = (android.os.SystemClock.elapsedRealtime() - admissionStarted).coerceAtLeast(0),
-                                generationDurationMs = benchmarkNativeGenerationDuration(executions),
-                                peakExecutionWorkerPssBytes = resources.peakExecutionWorkerPssBytes, peakExecutionClientPssKb = resources.peakExecutionClientPssKb
-                            )
-                            retained = retained.withPreparationEvidence(beforeInspectionId, latestInspection, attemptStartedElapsed, android.os.SystemClock.elapsedRealtime(), before)
-                            retained = retained.copy(cacheRegime = benchmarkObservedCache(retained))
-                            retained = retained.copy(deadlineReceipt = benchmarkDeadlineReceipt(batch.mode, test, batch.suiteVersion), settingsReceipt = benchmarkSettingsReceipt(primary, test, policy, retained, requestContext(run, test, policy)))
-                            run = run.copy(samples = run.samples.filterNot { it.testId == retained.testId } + retained, resources = run.resources + resources.snapshots(), peakClientPssKb = listOfNotNull(run.peakClientPssKb, resources.peakClientPssKb).maxOrNull(), peakExecutionWorkerPssBytes = listOfNotNull(run.peakExecutionWorkerPssBytes, resources.peakExecutionWorkerPssBytes).maxOrNull(), peakExecutionClientPssKb = listOfNotNull(run.peakExecutionClientPssKb, resources.peakExecutionClientPssKb).maxOrNull(), runtimeCleanup = cleanupDetails, cleanupReceipt = cleanup)
-                            // The receipt is committed before releasing measurement/native ownership.
-                            checkpointAfterCleanup(batch.id, run, listOf(attempt.copy(state = if (reason.outcome() == BenchmarkOutcome.CANCELED) "INTERRUPTED" else "TERMINAL", dispatchUncertain = retained.requestDispatched == null, requestDispatched = retained.requestDispatched, physicalRequestIds = retained.physicalRequestIds, logicalRequestId = requestId, invocationIds = retained.invocationIds, sample = retained)), "CASE_INTERRUPTED")
-                            if (!childAborted || retained.recoveryAction(batch.recoveryPolicy == "INDEPENDENT_CASES_AFTER_CONFIRMED_CLEANUP_V1") != BenchmarkRecoveryAction.CONTINUE_INDEPENDENT_CASES) throw failure
-                        }
-                    }
-                } catch (failure: Exception) {
-                    if (!enteredAdmission && failure !is BenchmarkStorageFailure) {
-                        val elapsed = (android.os.SystemClock.elapsedRealtime() - admissionStarted).coerceAtLeast(0)
-                        val reason = terminationFailure(failure, "admission", "$attemptId:failure")
-                        val waiting = benchmarkAdmissionOnlySample(test, reason, elapsed).copy(attemptId = attemptId, logicalRequestId = requestId)
-                        run = run.copy(samples = run.samples + waiting)
-                        val receipt = BenchmarkAttempt(attemptId, batch.id, item.ordinal, run.id, test.id, index, queuedAt, queuedAt + BENCHMARK_ADMISSION_QUEUE_TIMEOUT_MS, state = "NOT_ADMITTED", requestDispatched = false, sample = waiting, logicalRequestId = requestId, queuedAt = queuedAt, recordKind = "ADMISSION")
-                        checkpointAfterCleanup(batch.id, run, listOf(receipt), "CASE_NOT_ADMITTED")
-                    }
-                    throw failure
-                }
+                executeProfileCase(
+                    batch = batch,
+                    item = item,
+                    initialRun = run,
+                    test = test,
+                    index = index,
+                    suiteSize = suite.size,
+                    attemptId = attemptId,
+                    primary = primary,
+                    target = target,
+                    reviewer = reviewer,
+                    policy = policy,
+                    supportsTools = supportsTools,
+                    usesLocal = usesLocal,
+                    engineering = engineering,
+                    externalEngineering = externalEngineering,
+                    unsupportedBands = unsupportedBands,
+                    progress = progress,
+                    updateRun = updateCaseRun
+                )
                 val last = run.samples.last()
                 if (last.engineeringCleanupPending()) return run.awaitingEngineeringReconciliation()
                 if (last.recoveryAction(batch.recoveryPolicy == "INDEPENDENT_CASES_AFTER_CONFIRMED_CLEANUP_V1") !in setOf(BenchmarkRecoveryAction.CONTINUE_INDEPENDENT_CASES, BenchmarkRecoveryAction.SKIP_DEPENDENTS)) {
@@ -762,6 +579,239 @@ class BenchmarkBatchRunner @Inject constructor(
                 throw error
             }
             return retained
+        }
+    }
+
+    private suspend fun executeProfileCase(
+        batch: BenchmarkBatch,
+        item: BenchmarkQueueItem,
+        initialRun: BenchmarkRun,
+        test: BenchmarkCase,
+        index: Int,
+        suiteSize: Int,
+        attemptId: String,
+        primary: PlatformV2,
+        target: PlatformV2,
+        reviewer: PlatformV2?,
+        policy: BenchmarkExecutionPolicy,
+        supportsTools: Boolean,
+        usesLocal: Boolean,
+        engineering: BenchmarkEngineeringPlan?,
+        externalEngineering: Boolean,
+        unsupportedBands: MutableSet<String>,
+        progress: (BenchmarkProgress) -> Unit,
+        updateRun: (BenchmarkRun) -> Unit
+    ) {
+        var run = initialRun
+        try {
+            val requestId = "benchmark-${run.id}-${test.id}"
+            val invocations = java.util.concurrent.CopyOnWriteArrayList<String>()
+            val physicalRequests = java.util.concurrent.CopyOnWriteArrayList<String>()
+            var interruptedSample: BenchmarkSample? = null
+            progress(BenchmarkProgress(item.profile.name, "Waiting for resources · ${test.label}", item.ordinal * suiteSize + index, batch.items.size * suiteSize))
+            val admissionStarted = android.os.SystemClock.elapsedRealtime()
+            val queuedAt = System.currentTimeMillis()
+            var enteredAdmission = false
+            try {
+                InferenceAdmission.benchmark(ownerId = requestId, queueTimeoutMillis = BENCHMARK_ADMISSION_QUEUE_TIMEOUT_MS) {
+                    enteredAdmission = true
+                    val admissionWaitMs = (android.os.SystemClock.elapsedRealtime() - admissionStarted).coerceAtLeast(0)
+                    val measurementLease = InferenceAdmission.currentLease()
+                    val attemptStartedAt = System.currentTimeMillis()
+                    if (!test.warmup && run.firstCaseStartedAt == null) run = run.copy(firstCaseStartedAt = attemptStartedAt)
+                    val attemptStartedElapsed = android.os.SystemClock.elapsedRealtime()
+                    val attemptDeadlineAt = attemptStartedAt + benchmarkCaseDeadlineMs(batch.mode, test, batch.suiteVersion)
+                    val attempt = BenchmarkAttempt(attemptId, batch.id, item.ordinal, run.id, test.id, index, attemptStartedAt, attemptDeadlineAt, logicalRequestId = requestId, queuedAt = queuedAt, recordKind = "EXECUTION", observedStartedAt = attemptStartedAt, observedDeadlineAt = attemptDeadlineAt)
+                    val currentBatch = checkNotNull(store.batch(batch.id))
+                    val caseCheckpoint = currentBatch.copy(items = currentBatch.items.map { if (it.ordinal == item.ordinal) it.copy(activeCaseId = test.id, completedCases = benchmarkCoverage(run).executed) else it })
+                    checkpoint(caseCheckpoint, run, listOf(attempt), "CASE_STARTED")
+                    var cleanup = "not_required"
+                    var cleanupDurationMs: Long? = null
+                    var nativeIdentity: BenchmarkNativeIdentity? = null
+                    var cleanupDetails: dev.chungjungsoo.gptmobile.data.localruntime.RuntimeCleanupReceipt? = null
+                    var before = if (usesLocal) observeBenchmarkRuntime(runtime) else null
+                    val beforeInspectionId = if (usesLocal) runtime.latestInspectionReceipt?.inspectionId else null
+                    var latestInspection: dev.chungjungsoo.gptmobile.data.localruntime.RuntimeInspectionReceipt? = null
+                    var after: BenchmarkRuntimeObservation? = null
+                    var executionReceipt: dev.chungjungsoo.gptmobile.data.localruntime.RuntimeExecutionReceipt? = null
+                    val auditSession = item.auditModelBinding?.let { BenchmarkAuditModelSession(it.configurationRevision, { verifyAuditModelBinding(item) }) }
+                    val resources = BenchmarkResourceRecorder { scope ->
+                        BenchmarkResourceSample(test.id, System.currentTimeMillis(), Debug.getPss(), Runtime.getRuntime().totalMemory() - Runtime.getRuntime().freeMemory(), battery(), thermal(), if (usesLocal) runtime.processPssBytes else null, scope, android.os.SystemClock.elapsedRealtime())
+                    }
+                    runCatching { resources.observe("before_execution") }
+                    val sampler = kotlinx.coroutines.CoroutineScope(currentCoroutineContext()).launch(Dispatchers.IO) {
+                        while (isActive) {
+                            delay(1000)
+                            runCatching { resources.observe("execution") }
+                        }
+                    }
+                    try {
+                        val sample = try {
+                            check(!usesLocal || !localCleanupBlocked) { "NATIVE_QUARANTINED: Previous native cleanup was not acknowledged." }
+                            if (usesLocal) {
+                                checkLocalConditions()
+                                validateEnvironment(batch)
+                            }
+                            if (usesLocal && test.performanceTrial?.requestedLoadRegime == "cold") {
+                                benchmarkWithinDeadline("cold_reset", 30_000) { runtime.unloadEngine() }
+                                check(runtime.loadedEngineSpec() == null) { "COLD_ENGINE_RESET_UNCONFIRMED: The previous engine is still resident." }
+                                before = observeBenchmarkRuntime(runtime)
+                            }
+                            progress(BenchmarkProgress(item.profile.name, test.label, item.ordinal * suiteSize + index, batch.items.size * suiteSize))
+                            if (test.workload in unsupportedBands) {
+                                BenchmarkSample(test.id, test.label, test.category, BenchmarkOutcome.UNSUPPORTED, error = "Unsupported input band established by an earlier case; no request sent.", workload = test.workload, warmup = test.warmup, requestDispatched = false, failureCategory = "UNSUPPORTED_INPUT_BAND")
+                            } else if (externalEngineering) {
+                                benchmarkWithinDeadline("request", benchmarkCaseDeadlineMs(batch.mode, test, batch.suiteVersion)) {
+                                    requireNotNull(engineeringExecutor).execute(
+                                        primary,
+                                        test,
+                                        requireNotNull(engineering),
+                                        requestId,
+                                        contextVariant = item.engineeringContextVariant,
+                                        onInterrupted = { interruptedSample = it },
+                                        onCheckpoint = { observed ->
+                                            val durable = observed.copy(
+                                                attemptId = attemptId,
+                                                logicalRequestId = requestId,
+                                                endToEndDurationMs = (android.os.SystemClock.elapsedRealtime() - admissionStarted).coerceAtLeast(0)
+                                            )
+                                            run = run.withEngineeringSample(durable)
+                                            checkpointAfterCleanup(
+                                                batch.id,
+                                                run,
+                                                listOf(
+                                                    attempt.copy(
+                                                        state = "STARTED",
+                                                        sample = durable,
+                                                        requestDispatched = durable.requestDispatched,
+                                                        dispatchUncertain = durable.engineeringCleanupPending(),
+                                                        physicalRequestIds = durable.physicalRequestIds,
+                                                        invocationIds = durable.invocationIds
+                                                    )
+                                                ),
+                                                "ENGINEERING_CANDIDATE_CHECKPOINT"
+                                            )
+                                        }
+                                    )
+                                }
+                            } else if (batch.mode == BenchmarkMode.DELEGATION) {
+                                chats.runDelegationBenchmark(primary, test, requestId, checkNotNull(batch.delegationSettings).copy(targetProfileUid = target.uid, fallbackToAnotherProfile = false), frozenProfiles = listOfNotNull(primary, target, reviewer).associateBy { it.uid })
+                            } else {
+                                val requestContext = requestContext(run, test, policy)
+                                val runner = BenchmarkRunner(
+                                    timeoutMs = benchmarkCaseDeadlineMs(batch.mode, test, batch.suiteVersion),
+                                    openSession = { turns, tools ->
+                                        val create: suspend () -> dev.chungjungsoo.gptmobile.data.agent.AgentProviderSession = {
+                                            chats.openBenchmarkSession(primary, turns, tools, requestId, test.requestCategoryFor(policy), onInvocation = { invocations.addIfAbsent(it) }, onPhysicalRequest = { physicalRequests.addIfAbsent(it) })
+                                        }
+                                        auditSession?.open(create) ?: create()
+                                    },
+                                    now = android.os.SystemClock::elapsedRealtime,
+                                    onInterrupted = { interruptedSample = it },
+                                    observeRuntime = { if (usesLocal) runtime.latestExecutionReceipt else null }
+                                )
+                                val prepared = prepareTest(test)
+                                withContext(requestContext) {
+                                    if (test.cpuExperiment != null) withContext(dev.chungjungsoo.gptmobile.data.localruntime.LocalRuntimeTrialContext(test.cpuExperiment)) { runner.run(prepared, supportsTools) } else runner.run(prepared, supportsTools)
+                                }
+                            }
+                        } finally {
+                            withContext(NonCancellable) { sampler.cancelAndJoin() }
+                            runCatching { resources.observe("before_cleanup") }
+                            if (usesLocal) {
+                                runCatching {
+                                    after = observeBenchmarkRuntime(runtime)
+                                    executionReceipt = runtime.latestExecutionReceipt
+                                    latestInspection = runtime.latestInspectionReceipt
+                                    nativeIdentity = benchmarkNativeIdentity(runtime, run.id, attemptId, measurementLease, after!!.identity)
+                                }
+                            }
+                            val cleanupStarted = android.os.SystemClock.elapsedRealtime()
+                            try {
+                                cleanupDetails = cleanupLocal(usesLocal, "benchmark:${run.id}:${test.id}")
+                                cleanup = benchmarkCleanupLabel(cleanupDetails)
+                            } finally {
+                                cleanupDurationMs = (android.os.SystemClock.elapsedRealtime() - cleanupStarted).coerceAtLeast(0)
+                                runCatching { resources.observe("after_cleanup") }
+                            }
+                        }
+                        if (sample.failureCategory == "UNSUPPORTED_INPUT_BAND") unsupportedBands += test.workload
+                        val actual = after?.state
+                        val runtimeVersion = actual?.backend?.let(::actualRuntimeVersion)
+                        sample.physicalRequestIds.forEach { physicalRequests.addIfAbsent(it) }
+                        sample.invocationIds.forEach { invocations.addIfAbsent(it) }
+                        val executions = benchmarkExecutionReceipts(sample, executionReceipt, physicalRequests.toSet())
+                        val resident = if (before != null && after != null) benchmarkResidentMatch(requireNotNull(before), after!!, executions.lastOrNull()) else null
+                        var retained = sample.copy(
+                            attemptId = attemptId, runtimeSnapshot = actual, actualRuntimeVersion = runtimeVersion, workerPssBytes = resources.snapshots().lastOrNull { it.scope == "before_cleanup" }?.workerPssBytes, workerPssScope = "before_cleanup", cleanupReceipt = benchmarkEngineeringCleanupReceipt(externalEngineering, sample, cleanup), runtimeCleanup = cleanupDetails, cleanupDurationMs = cleanupDurationMs, admissionWaitMs = admissionWaitMs, nativeIdentity = nativeIdentity, failure = if (cleanup == "cleanup_unconfirmed_local_blocked") BenchmarkFailure("NATIVE_CLEANUP_UNCONFIRMED", "cleanup", "Native cleanup was not acknowledged; later local work is blocked.", owner = "runtime", scope = "local_runtime") else sample.failure, physicalRequestIds = physicalRequests.toList(), logicalRequestId = requestId, invocationIds = invocations.toList(),
+                            runtimeExecutions = executions,
+                            auditModelConfiguration = auditSession?.receipt,
+                            requestDispatched = if (executions.any { it.knownDispatched }) true else sample.requestDispatched,
+                            requestAdmitted = if (sample.knownExecuted()) true else sample.requestAdmitted,
+                            loadRegime = resident?.regime ?: "remote_unknown", residentMatch = resident, cacheConfigured = after?.loaded?.cacheEnabled,
+                            endToEndDurationMs = (android.os.SystemClock.elapsedRealtime() - admissionStarted).coerceAtLeast(0),
+                            generationDurationMs = benchmarkNativeGenerationDuration(executions),
+                            peakExecutionWorkerPssBytes = resources.peakExecutionWorkerPssBytes, peakExecutionClientPssKb = resources.peakExecutionClientPssKb
+                        )
+                        retained = retained.withPreparationEvidence(beforeInspectionId, latestInspection, attemptStartedElapsed, android.os.SystemClock.elapsedRealtime(), before)
+                        retained = retained.copy(cacheRegime = benchmarkObservedCache(retained))
+                        retained = retained.copy(deadlineReceipt = benchmarkDeadlineReceipt(batch.mode, test, batch.suiteVersion), settingsReceipt = benchmarkSettingsReceipt(primary, test, policy, retained, requestContext(run, test, policy))).withFailureScope(batch.recoveryPolicy == "INDEPENDENT_CASES_AFTER_CONFIRMED_CLEANUP_V1")
+                        if (test.cpuExperiment?.cacheRegime == "cache_hot" && retained.cacheRegime != "observed_cached_prefix") retained = retained.copy(timingEligible = false, throughputExclusion = "REQUESTED_CACHE_HOT_REUSE_NOT_OBSERVED")
+                        val allSamples = run.samples.filterNot { it.testId == retained.testId } + retained
+                        val observedTimingCache = allSamples.filter { it.category == "speed" && !it.warmup && it.knownExecuted() }.map { it.cacheRegime }.distinct()
+                        run = run.copy(
+                            samples = allSamples, runtimeSnapshot = actual, runtimeVersion = if (retained.knownExecuted()) runtimeVersion ?: run.runtimeVersion else run.runtimeVersion, backend = if (retained.knownExecuted()) actual?.backend?.displayName ?: run.backend else run.backend, accelerator = if (retained.knownExecuted()) actual?.engineSpec?.accelerator ?: run.accelerator else run.accelerator, peakClientPssKb = listOfNotNull(run.peakClientPssKb, resources.peakClientPssKb).maxOrNull(), cleanupReceipt = cleanup, runtimeCleanup = cleanupDetails, resources = run.resources + resources.snapshots(),
+                            engineWasLoaded = if (index == 0) resident?.exactMatch == true else run.engineWasLoaded,
+                            loadRegime = if (index == 0) retained.loadRegime else run.loadRegime,
+                            cacheRegime = observedTimingCache.singleOrNull() ?: if (observedTimingCache.isEmpty()) "unknown" else "mixed_observed_reuse",
+                            peakExecutionWorkerPssBytes = listOfNotNull(run.peakExecutionWorkerPssBytes, resources.peakExecutionWorkerPssBytes).maxOrNull(), peakExecutionClientPssKb = listOfNotNull(run.peakExecutionClientPssKb, resources.peakExecutionClientPssKb).maxOrNull()
+                        )
+                        checkpoint(caseCheckpoint.copy(items = caseCheckpoint.items.map { if (it.ordinal == item.ordinal) it.copy(completedCases = benchmarkCoverage(run).executed, activeCaseId = null) else it }), run, listOf(attempt.copy(state = "TERMINAL", requestDispatched = retained.requestDispatched, dispatchUncertain = retained.requestDispatched == null, sample = retained, physicalRequestIds = retained.physicalRequestIds, logicalRequestId = requestId, invocationIds = retained.invocationIds)), "CASE_FINISHED")
+                    } catch (failure: Exception) {
+                        if (failure is BenchmarkStorageFailure) throw failure
+                        val reason = terminationFailure(failure, "request", "$attemptId:failure")
+                        val childAborted = reason.code == "CHILD_OPERATION_ABORTED" && currentCoroutineContext().isActive && requestedStop == null
+                        interruptedSample?.physicalRequestIds?.forEach { physicalRequests.addIfAbsent(it) }
+                        interruptedSample?.invocationIds?.forEach { invocations.addIfAbsent(it) }
+                        val executions = benchmarkExecutionReceipts(interruptedSample, executionReceipt, physicalRequests.toSet())
+                        var retained = (interruptedSample ?: BenchmarkSample(test.id, test.label, test.category, reason.outcome(), workload = test.workload, warmup = test.warmup)).copy(
+                            outcome = reason.outcome(),
+                            failure = reason, failureCategory = reason.code, runtimeStage = reason.stage, error = reason.message,
+                            attemptId = attemptId, cleanupReceipt = benchmarkEngineeringCleanupReceipt(externalEngineering, interruptedSample, cleanup), runtimeCleanup = cleanupDetails, cleanupDurationMs = cleanupDurationMs, admissionWaitMs = admissionWaitMs, nativeIdentity = nativeIdentity, physicalRequestIds = physicalRequests.toList(), logicalRequestId = requestId, invocationIds = invocations.toList(),
+                            runtimeExecutions = executions,
+                            auditModelConfiguration = auditSession?.receipt,
+                            requestDispatched = if (executions.any { it.knownDispatched }) true else interruptedSample?.requestDispatched,
+                            requestAdmitted = if (executions.any { it.knownDispatched }) true else interruptedSample?.requestAdmitted,
+                            runtimeSnapshot = after?.state, actualRuntimeVersion = after?.state?.backend?.let(::actualRuntimeVersion),
+                            workerPssBytes = resources.snapshots().lastOrNull { it.scope == "before_cleanup" }?.workerPssBytes, workerPssScope = "before_cleanup",
+                            endToEndDurationMs = (android.os.SystemClock.elapsedRealtime() - admissionStarted).coerceAtLeast(0),
+                            generationDurationMs = benchmarkNativeGenerationDuration(executions),
+                            peakExecutionWorkerPssBytes = resources.peakExecutionWorkerPssBytes, peakExecutionClientPssKb = resources.peakExecutionClientPssKb
+                        )
+                        retained = retained.withPreparationEvidence(beforeInspectionId, latestInspection, attemptStartedElapsed, android.os.SystemClock.elapsedRealtime(), before)
+                        retained = retained.copy(cacheRegime = benchmarkObservedCache(retained))
+                        retained = retained.copy(deadlineReceipt = benchmarkDeadlineReceipt(batch.mode, test, batch.suiteVersion), settingsReceipt = benchmarkSettingsReceipt(primary, test, policy, retained, requestContext(run, test, policy)))
+                        run = run.copy(samples = run.samples.filterNot { it.testId == retained.testId } + retained, resources = run.resources + resources.snapshots(), peakClientPssKb = listOfNotNull(run.peakClientPssKb, resources.peakClientPssKb).maxOrNull(), peakExecutionWorkerPssBytes = listOfNotNull(run.peakExecutionWorkerPssBytes, resources.peakExecutionWorkerPssBytes).maxOrNull(), peakExecutionClientPssKb = listOfNotNull(run.peakExecutionClientPssKb, resources.peakExecutionClientPssKb).maxOrNull(), runtimeCleanup = cleanupDetails, cleanupReceipt = cleanup)
+                        // The receipt is committed before releasing measurement/native ownership.
+                        checkpointAfterCleanup(batch.id, run, listOf(attempt.copy(state = if (reason.outcome() == BenchmarkOutcome.CANCELED) "INTERRUPTED" else "TERMINAL", dispatchUncertain = retained.requestDispatched == null, requestDispatched = retained.requestDispatched, physicalRequestIds = retained.physicalRequestIds, logicalRequestId = requestId, invocationIds = retained.invocationIds, sample = retained)), "CASE_INTERRUPTED")
+                        if (!childAborted || retained.recoveryAction(batch.recoveryPolicy == "INDEPENDENT_CASES_AFTER_CONFIRMED_CLEANUP_V1") != BenchmarkRecoveryAction.CONTINUE_INDEPENDENT_CASES) throw failure
+                    }
+                }
+            } catch (failure: Exception) {
+                if (!enteredAdmission && failure !is BenchmarkStorageFailure) {
+                    val elapsed = (android.os.SystemClock.elapsedRealtime() - admissionStarted).coerceAtLeast(0)
+                    val reason = terminationFailure(failure, "admission", "$attemptId:failure")
+                    val waiting = benchmarkAdmissionOnlySample(test, reason, elapsed).copy(attemptId = attemptId, logicalRequestId = requestId)
+                    run = run.copy(samples = run.samples + waiting)
+                    val receipt = BenchmarkAttempt(attemptId, batch.id, item.ordinal, run.id, test.id, index, queuedAt, queuedAt + BENCHMARK_ADMISSION_QUEUE_TIMEOUT_MS, state = "NOT_ADMITTED", requestDispatched = false, sample = waiting, logicalRequestId = requestId, queuedAt = queuedAt, recordKind = "ADMISSION")
+                    checkpointAfterCleanup(batch.id, run, listOf(receipt), "CASE_NOT_ADMITTED")
+                }
+                throw failure
+            }
+        } finally {
+            // Publish retained progress before the profile-level failure handler runs.
+            // The callback is the same nonthrowing assignment for every case in this profile.
+            updateRun(run)
         }
     }
 

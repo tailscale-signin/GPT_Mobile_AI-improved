@@ -143,7 +143,7 @@ class PlannedLocalRuntime(
         val current = settings.getFeatureSettings()
         val tuning = current.localEngineTuning()
         val retryIdentity = "$artifact|$spec|$tuning|${current.localMemoryReserveMb}|${current.localExecutionPolicy}"
-        memoryBackoff.rejection(retryIdentity, availableMemory())?.let { failure ->
+        memoryBackoff.rejection(retryIdentity, availableMemory(), javaReservedBytes().coerceAtLeast(0))?.let { failure ->
             synchronized(stateLock) {
                 admissionFailure = failure.message
                 mutableState.value = state.value.copy(admissionReceipt = failure.receipt, lifecycle = "FAILED", fallbackReason = failure.message)

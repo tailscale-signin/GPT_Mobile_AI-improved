@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
   "generated_by": "python3 scripts/generate_app_audit_inventory.py",
-  "source_digest": "0e8164d93e6cc6e4ccae84d242f7292901037c77ddb9cc3d8e7873ea5666c820",
+  "source_digest": "a8c5410976dcd7503cac3322c3cb79baaa37c79b417114fe21edfd686430854a",
   "file_count": 3583,
-  "indexed_line_count": 623737,
+  "indexed_line_count": 623800,
   "line_coverage_available": false,
   "coverage_meaning": "Source association only. No file, line, branch or UI interaction is marked executed by this inventory.",
   "scope": {
@@ -41,7 +41,7 @@
       "id": "chat_ui",
       "label": "Chat, rendering and interaction",
       "file_count": 685,
-      "indexed_line_count": 118431
+      "indexed_line_count": 118430
     },
     {
       "id": "accessibility_and_localization",
@@ -89,7 +89,7 @@
       "id": "local_inference",
       "label": "Local inference and admission",
       "file_count": 115,
-      "indexed_line_count": 15215
+      "indexed_line_count": 15216
     },
     {
       "id": "gateway_client",
@@ -107,7 +107,7 @@
       "id": "github",
       "label": "GitHub and engineering workspace",
       "file_count": 404,
-      "indexed_line_count": 78193
+      "indexed_line_count": 78206
     },
     {
       "id": "research",
@@ -137,7 +137,7 @@
       "id": "benchmark",
       "label": "Benchmarks and app audit",
       "file_count": 167,
-      "indexed_line_count": 28568
+      "indexed_line_count": 28618
     },
     {
       "id": "auth_and_security",
@@ -4456,8 +4456,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkBatchRunner.kt",
       "area_id": "benchmark",
       "kind": "source",
-      "sha256": "e47e1de764fe38c41d90857a81f27004d32497c80d42615cd5f890e180a4f7c2",
-      "indexed_lines": 1148
+      "sha256": "a3cc6e5dcefed8913f0df5033bac265e80f7ab00767d2168dfaca458df93282e",
+      "indexed_lines": 1198
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkCapabilitySuite.kt",
@@ -9741,8 +9741,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubVerifiedSession.kt",
       "area_id": "github",
       "kind": "source",
-      "sha256": "e3fe20dc78ed9d5e90e05cb9a194008d8e31e9cefd11c1f62588e05fe43b497d",
-      "indexed_lines": 3189
+      "sha256": "681b490de42d69946b7a47257f1d830354c1322794472a9055d9eef613dde0b9",
+      "indexed_lines": 3202
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubWatchBackoff.kt",
@@ -10938,8 +10938,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/localruntime/PlannedLocalRuntime.kt",
       "area_id": "local_inference",
       "kind": "source",
-      "sha256": "d3b2f331e819cbf4cafe1c6ab4e15d4c06c3f194ddbdb5c1edf48e43b28c7e6b",
-      "indexed_lines": 618
+      "sha256": "9d8adef26b052b38733179c2641929e4dc137545f523a5d30b9fc131872e75e6",
+      "indexed_lines": 619
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/localruntime/ProcessGenerationDeadline.kt",
@@ -17238,8 +17238,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/ChatViewModel.kt",
       "area_id": "chat_ui",
       "kind": "source",
-      "sha256": "5e3856458229eab635e32f5afd28c350980cf45526a57d37813bf1598a18c10e",
-      "indexed_lines": 5416
+      "sha256": "77b521a2d56d66f99702a29709bb4bdb6a81c520ac697456fb1678cdce5965a2",
+      "indexed_lines": 5415
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/CloudModelPickerDialog.kt",

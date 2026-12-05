@@ -1140,63 +1140,7 @@ internal class GitHubVerifiedSession(
         val reservedReceipts = evidence.snapshot().first
         val acquisitionAllowed = GitHubChecklistBudget.acquisitionAllowed(reservedReceipts, remainingToolCalls(), reserve)
         val remaining = remainingToolCalls()
-        // A wave boundary cannot turn available, reserved proof work into a
-        // tool-less partial report. Complete that exact-commit read first; its
-        // application-issued receipt does not clear the pending synthesis wave.
-        if (!acquisitionAllowed && !delegate.handlesToolsInternally && remaining != null && evidence.remainingTaskMillis() != 0L) {
-            val verification = GitHubVerificationReserve.next(
-                tools.filter { evidence.trustsTool(it.name) },
-                reservedReceipts,
-                remaining,
-                GitHubChecklistBudget.cleanupReserve(reservedReceipts)
-            )
-            if (verification != null) {
-                validatePublication()
-                lifecycle(dev.chungjungsoo.gptmobile.data.diagnostics.RunDiagnosticKind.CONTINUATION_SELECTED)
-                progress("Using the remaining verification allowance to check test jobs at the published commit")
-                emit(verification)
-                emit(ProviderEvent.Completed)
-                return
-            }
-        }
-        if (synthesizeReview && evidence.remainingTaskMillis() != 0L && (acquisitionAllowed || !delegate.handlesToolsInternally)) {
-            synthesizeReviewWave(tools, exchanges, acquisitionAllowed)
-            return
-        }
-        if (!verificationRead && !acquisitionAllowed) {
-            val savedDraft = (evidence.retainedClaimExtraction()?.get("draft") as? JsonPrimitive)?.content?.takeIf(String::isNotBlank)
-            if (savedDraft != null) {
-                emitAll(publish(savedDraft, GitHubAcceptancePublicationEvidence.Entry.SAVED_CLAIM_EXTRACTION, continuationTools = tools, continuationExchanges = exchanges))
-                return
-            }
-            val verificationDraft = GitHubVerificationReserve.candidate(reservedReceipts)
-            if (verificationDraft != null) {
-                emitAll(publish(verificationDraft, GitHubAcceptancePublicationEvidence.Entry.RETAINED_OBSERVATIONS))
-                return
-            }
-            if (GitHubRequestCompletion.informational(task) && remainingToolCalls()?.let { it > 0 } == true && evidence.remainingTaskMillis() != 0L) {
-                val receipts = evidence.snapshot().first
-                val candidate = withContext(computationDispatcher) { GitHubPartialReport.fromReceipts(receipts) }
-                if (candidate.isNotBlank() &&
-                    GitHubPendingApproval.snapshot(receipts).isEmpty() &&
-                    receipts.values.none { GitHubExecutionLedger.receiptState(it) == GitHubExecutionLedger.ReceiptState.UNKNOWN_OUTCOME }
-                ) {
-                    emitAll(publish(candidate, GitHubAcceptancePublicationEvidence.Entry.RETAINED_OBSERVATIONS))
-                    return
-                }
-            }
-            // The normal provider path must honor the same reserve as the checklist.
-            // Publish the immutable receipt snapshot while verification capacity remains.
-            // Resume uses the durable task; this does not renew its authorized allowance.
-            emitAll(
-                publish(
-                    null,
-                    GitHubAcceptancePublicationEvidence.Entry.RETAINED_FAILURE,
-                    failureCode = "VERIFICATION_RESERVE_REACHED"
-                )
-            )
-            return
-        }
+        if (completeReservedEvidenceRound(tools, exchanges, synthesizeReview, verificationRead, reservedReceipts, acquisitionAllowed, remaining)) return
         val latest = exchanges.lastOrNull()
         val patchCall = latest?.calls?.lastOrNull { it.name.substringBefore("__") == "github_stage_patch" }
         var selectedReviewer: AgentProviderSession? = null
@@ -1355,6 +1299,75 @@ internal class GitHubVerifiedSession(
             }
         }
         deliverDraftRound(round, tools, exchanges)
+    }
+
+    private suspend fun FlowCollector<ProviderEvent>.completeReservedEvidenceRound(
+        tools: List<AgentToolDefinition>,
+        exchanges: List<AgentToolExchange>,
+        synthesizeReview: Boolean,
+        verificationRead: Boolean,
+        reservedReceipts: Map<String, JsonObject>,
+        acquisitionAllowed: Boolean,
+        remaining: Int?
+    ): Boolean {
+        // A wave boundary cannot turn available, reserved proof work into a
+        // tool-less partial report. Complete that exact-commit read first; its
+        // application-issued receipt does not clear the pending synthesis wave.
+        if (!acquisitionAllowed && !delegate.handlesToolsInternally && remaining != null && evidence.remainingTaskMillis() != 0L) {
+            val verification = GitHubVerificationReserve.next(
+                tools.filter { evidence.trustsTool(it.name) },
+                reservedReceipts,
+                remaining,
+                GitHubChecklistBudget.cleanupReserve(reservedReceipts)
+            )
+            if (verification != null) {
+                validatePublication()
+                lifecycle(dev.chungjungsoo.gptmobile.data.diagnostics.RunDiagnosticKind.CONTINUATION_SELECTED)
+                progress("Using the remaining verification allowance to check test jobs at the published commit")
+                emit(verification)
+                emit(ProviderEvent.Completed)
+                return true
+            }
+        }
+        if (synthesizeReview && evidence.remainingTaskMillis() != 0L && (acquisitionAllowed || !delegate.handlesToolsInternally)) {
+            synthesizeReviewWave(tools, exchanges, acquisitionAllowed)
+            return true
+        }
+        if (!verificationRead && !acquisitionAllowed) {
+            val savedDraft = (evidence.retainedClaimExtraction()?.get("draft") as? JsonPrimitive)?.content?.takeIf(String::isNotBlank)
+            if (savedDraft != null) {
+                emitAll(publish(savedDraft, GitHubAcceptancePublicationEvidence.Entry.SAVED_CLAIM_EXTRACTION, continuationTools = tools, continuationExchanges = exchanges))
+                return true
+            }
+            val verificationDraft = GitHubVerificationReserve.candidate(reservedReceipts)
+            if (verificationDraft != null) {
+                emitAll(publish(verificationDraft, GitHubAcceptancePublicationEvidence.Entry.RETAINED_OBSERVATIONS))
+                return true
+            }
+            if (GitHubRequestCompletion.informational(task) && remainingToolCalls()?.let { it > 0 } == true && evidence.remainingTaskMillis() != 0L) {
+                val receipts = evidence.snapshot().first
+                val candidate = withContext(computationDispatcher) { GitHubPartialReport.fromReceipts(receipts) }
+                if (candidate.isNotBlank() &&
+                    GitHubPendingApproval.snapshot(receipts).isEmpty() &&
+                    receipts.values.none { GitHubExecutionLedger.receiptState(it) == GitHubExecutionLedger.ReceiptState.UNKNOWN_OUTCOME }
+                ) {
+                    emitAll(publish(candidate, GitHubAcceptancePublicationEvidence.Entry.RETAINED_OBSERVATIONS))
+                    return true
+                }
+            }
+            // The normal provider path must honor the same reserve as the checklist.
+            // Publish the immutable receipt snapshot while verification capacity remains.
+            // Resume uses the durable task; this does not renew its authorized allowance.
+            emitAll(
+                publish(
+                    null,
+                    GitHubAcceptancePublicationEvidence.Entry.RETAINED_FAILURE,
+                    failureCode = "VERIFICATION_RESERVE_REACHED"
+                )
+            )
+            return true
+        }
+        return false
     }
 
     private suspend fun FlowCollector<ProviderEvent>.synthesizeReviewWave(tools: List<AgentToolDefinition>, exchanges: List<AgentToolExchange>, acquisitionAllowed: Boolean) {

@@ -1963,6 +1963,7 @@
     "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/repository/SettingRepositoryCopilotDefaultsTest.kt",
     "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/repository/ToolEventRecorderTest.kt",
     "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/research/DirectResearchModelFactoryTest.kt",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/research/ResearchEvidenceManifestTest.kt",
     "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/research/ResearchImplementationArtifactTest.kt",
     "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/research/ResearchRecoveryEvidenceTest.kt",
     "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/research/ResearchTaskIndexTest.kt",

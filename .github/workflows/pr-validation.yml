@@ -176,12 +176,21 @@ jobs:
             --tests 'dev.chungjungsoo.gptmobile.data.diagnostics.IssueReportIncidentsTest' \
             --tests 'dev.chungjungsoo.gptmobile.data.agent.CombinedAppendRecoverySessionTest' \
             --tests 'dev.chungjungsoo.gptmobile.data.benchmark.BenchmarkQueuePolicyTest' \
+            --tests 'dev.chungjungsoo.gptmobile.data.benchmark.BenchmarkBatchRunnerTest' \
+            --tests 'dev.chungjungsoo.gptmobile.data.benchmark.BenchmarkBatchReceiptIntegrationTest' \
             --tests 'dev.chungjungsoo.gptmobile.data.github.GitHubTaskTrustTest' \
             --tests 'dev.chungjungsoo.gptmobile.data.agent.GitHubFreshProgressRunnerTest' \
             --tests 'dev.chungjungsoo.gptmobile.data.agent.ProfileFailureRecordTest' \
             --tests 'dev.chungjungsoo.gptmobile.data.github.GitHubClaimRepairTest' \
             --tests 'dev.chungjungsoo.gptmobile.data.github.GitHubReviewWaveSessionTest' \
             --tests 'dev.chungjungsoo.gptmobile.data.research.ResearchTaskIndexTest' \
+            --tests 'dev.chungjungsoo.gptmobile.data.github.GitHubTransportSessionContinuationTest.dnsFailureParksTheReviewBeforeBlockedPublicationAndRestoresItsExactRead' \
+            --tests 'dev.chungjungsoo.gptmobile.data.localruntime.PlannedLocalRuntimeTest.reservationDeficitAndBackoffUseTheAdmissionSnapshotBeforeNativeLoading' \
+            --tests 'dev.chungjungsoo.gptmobile.data.research.ResearchEvidenceManifestTest.partialsAndDeliveryReceiptsAreRetainedSeparatelyAndStaleGenerationCannotAcceptAReport' \
+            --tests 'dev.chungjungsoo.gptmobile.presentation.ui.chat.ChatViewModelStartupTest.ambiguousSearchTargetShowsAVisibleNoticeInsteadOfChoosingTheFirstHistoricalAnswer' \
+            --tests 'dev.chungjungsoo.gptmobile.presentation.ui.chat.ChatViewModelStartupTest.currentSearchTargetClearsAPersistedHistoricalSelection' \
+            --tests 'dev.chungjungsoo.gptmobile.presentation.ui.chat.TaskProgressRenderTest.promotedFindingDoesNotRepeatWhenPausedHistoryIsExpanded' \
+            --tests 'dev.chungjungsoo.gptmobile.presentation.ui.chat.TaskProgressRenderTest.publicFindingRemainsVisibleWithTheLatestCountAndTypedWait' \
             --tests 'dev.chungjungsoo.gptmobile.data.agent.IntelligentToolBatchTest' \
             --tests 'dev.chungjungsoo.gptmobile.data.agent.AgentPolicyInvalidationTest.precheckStopsQueuedWritesAndDiscoveryWhileKeepingCompletedReceipts' \
             --tests 'dev.chungjungsoo.gptmobile.data.agent.AgentPolicyInvalidationTest.invokedUnmanagedMutationIsUnknownAndBothSchedulersStopQueuedSiblings' \

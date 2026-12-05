@@ -174,6 +174,7 @@
     *** renderPublicationCoverage(...);
     *** buildRetainedPublicationReport(...);
     *** runIntegrationChecklist(...);
+    *** completeReservedEvidenceRound(...);
 }
 
 # Boundaries extracted from minified coroutine methods that exceeded the ART limit.
@@ -193,4 +194,9 @@
 -keepclassmembers,allowobfuscation class dev.chungjungsoo.gptmobile.data.research.feature.ArticleExaminationCoordinator {
     *** retrieveExaminationArticle(...);
     *** buildExaminationSource(...);
+}
+
+# Preserve the admitted benchmark case as its own coroutine optimization boundary.
+-keepclassmembers,allowobfuscation class dev.chungjungsoo.gptmobile.data.benchmark.BenchmarkBatchRunner {
+    *** executeProfileCase(...);
 }

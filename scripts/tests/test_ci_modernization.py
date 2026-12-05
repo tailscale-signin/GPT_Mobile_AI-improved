@@ -141,6 +141,8 @@ class WorkflowPolicyTest(unittest.TestCase):
             'dev.chungjungsoo.gptmobile.data.diagnostics.IssueReportIncidentsTest',
             'dev.chungjungsoo.gptmobile.data.agent.CombinedAppendRecoverySessionTest',
             'dev.chungjungsoo.gptmobile.data.benchmark.BenchmarkQueuePolicyTest',
+            'dev.chungjungsoo.gptmobile.data.benchmark.BenchmarkBatchRunnerTest',
+            'dev.chungjungsoo.gptmobile.data.benchmark.BenchmarkBatchReceiptIntegrationTest',
             'dev.chungjungsoo.gptmobile.data.github.GitHubTaskTrustTest',
             'dev.chungjungsoo.gptmobile.data.agent.GitHubFreshProgressRunnerTest',
             'dev.chungjungsoo.gptmobile.data.agent.ProfileFailureRecordTest',
@@ -201,6 +203,13 @@ class WorkflowPolicyTest(unittest.TestCase):
         for name in expected:
             self.assertTrue((SCRIPTS.parent / 'app/src/test/kotlin' / (name.replace('.', '/') + '.kt')).is_file(), name)
         method_selectors = {
+            'dev.chungjungsoo.gptmobile.data.github.GitHubTransportSessionContinuationTest.dnsFailureParksTheReviewBeforeBlockedPublicationAndRestoresItsExactRead',
+            'dev.chungjungsoo.gptmobile.data.localruntime.PlannedLocalRuntimeTest.reservationDeficitAndBackoffUseTheAdmissionSnapshotBeforeNativeLoading',
+            'dev.chungjungsoo.gptmobile.data.research.ResearchEvidenceManifestTest.partialsAndDeliveryReceiptsAreRetainedSeparatelyAndStaleGenerationCannotAcceptAReport',
+            'dev.chungjungsoo.gptmobile.presentation.ui.chat.ChatViewModelStartupTest.ambiguousSearchTargetShowsAVisibleNoticeInsteadOfChoosingTheFirstHistoricalAnswer',
+            'dev.chungjungsoo.gptmobile.presentation.ui.chat.ChatViewModelStartupTest.currentSearchTargetClearsAPersistedHistoricalSelection',
+            'dev.chungjungsoo.gptmobile.presentation.ui.chat.TaskProgressRenderTest.promotedFindingDoesNotRepeatWhenPausedHistoryIsExpanded',
+            'dev.chungjungsoo.gptmobile.presentation.ui.chat.TaskProgressRenderTest.publicFindingRemainsVisibleWithTheLatestCountAndTypedWait',
             'dev.chungjungsoo.gptmobile.data.agent.AgentPolicyInvalidationTest.precheckStopsQueuedWritesAndDiscoveryWhileKeepingCompletedReceipts',
             'dev.chungjungsoo.gptmobile.data.agent.AgentPolicyInvalidationTest.invokedUnmanagedMutationIsUnknownAndBothSchedulersStopQueuedSiblings',
             'dev.chungjungsoo.gptmobile.data.agent.AgentPolicyInvalidationTest.requiredActionUsesOneCurrentCatalogSnapshotBeforeSchemaFitting',

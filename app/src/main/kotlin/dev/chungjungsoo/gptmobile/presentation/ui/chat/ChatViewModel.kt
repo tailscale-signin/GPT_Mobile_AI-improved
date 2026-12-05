@@ -841,6 +841,7 @@ class ChatViewModel @Inject constructor(
     private var composerRestored = false
     private var modelsRestored = false
     private val draftMutex = Mutex()
+    private val transcriptEditMutex = Mutex()
 
     init {
         observeVoiceAdmission()
@@ -4224,8 +4225,6 @@ class ChatViewModel @Inject constructor(
         val updated = previous.selectRevision(nextIndex(previous))
         if (updated != previous) applyTranscriptEdit(turnIndex, platformIndex, previous, updated)
     }
-
-    private val transcriptEditMutex = Mutex()
 
     private fun applyTranscriptEdit(turnIndex: Int, platformIndex: Int, before: MessageV2, after: MessageV2) {
         val userId = _groupedMessages.value.userMessages.getOrNull(turnIndex)?.id ?: return

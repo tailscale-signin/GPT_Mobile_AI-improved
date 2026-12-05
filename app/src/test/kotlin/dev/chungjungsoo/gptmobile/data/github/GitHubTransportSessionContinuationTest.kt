@@ -8,16 +8,21 @@ import dev.chungjungsoo.gptmobile.data.agent.AgentTool
 import dev.chungjungsoo.gptmobile.data.agent.AgentToolDefinition
 import dev.chungjungsoo.gptmobile.data.agent.AgentToolExchange
 import dev.chungjungsoo.gptmobile.data.agent.AgentToolResult
+import dev.chungjungsoo.gptmobile.data.agent.GitHubProviderReplayEvidence
+import dev.chungjungsoo.gptmobile.data.agent.GitHubTransportResumeContext
 import dev.chungjungsoo.gptmobile.data.agent.ProviderEvent
+import dev.chungjungsoo.gptmobile.data.agent.ToolBatchCheckpoint
 import dev.chungjungsoo.gptmobile.data.agent.ToolResultContent
 import dev.chungjungsoo.gptmobile.data.agent.provider.withProviderGenerationAdmission
 import dev.chungjungsoo.gptmobile.data.agent.tool.GitHubOperationTool
 import dev.chungjungsoo.gptmobile.data.network.ProviderLimitDecision
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -29,9 +34,18 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.Rule
 import org.junit.Test
+import org.junit.rules.TemporaryFolder
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
 
+@RunWith(RobolectricTestRunner::class)
+@Config(manifest = Config.NONE, sdk = [34])
 class GitHubTransportSessionContinuationTest {
+    @get:Rule val temporaryFolder = TemporaryFolder()
+
     private fun json(text: String) = Json.parseToJsonElement(text).jsonObject
 
     @Test fun exactLiveVerificationReadUsesProofReserveAndOrdinaryAcquisitionCannot() = runBlocking {
@@ -168,6 +182,8 @@ class GitHubTransportSessionContinuationTest {
     @Test fun dnsFailureParksTheReviewBeforeBlockedPublicationAndRestoresItsExactRead() = runBlocking {
         val binding = "d".repeat(64)
         val task = "Review the latest PR branch. Budget: 1 minute."
+        val checkpointFile = temporaryFolder.root.resolve("review-transport.json")
+        val toolCheckpoint = ToolBatchCheckpoint(checkpointFile, "original-tool-turn")
         val pull = GitHubOperationTool.definition("github_pr", "github_pr__selected").copy(githubSelectedRepository = "owner/repo", githubSelectedRef = "main")
         val tools = listOf(pull)
         val saved = mutableMapOf<String, JsonObject>()
@@ -190,7 +206,8 @@ class GitHubTransportSessionContinuationTest {
             transportResume = resume,
             deferTransportWait = { plan ->
                 scheduled += plan
-                val checkpoint = GitHubTransportWait.checkpoint(plan, "original-tool-turn", "e".repeat(64), "original-run", 7)
+                val journal = requireNotNull(GitHubProviderReplayEvidence.journalDigest(toolCheckpoint.providerWaitReceipts()))
+                val checkpoint = GitHubTransportWait.checkpoint(plan, toolCheckpoint.taskBinding, journal, "original-run", 7)
                 wait = checkpoint
                 val reference = GitHubTransportWait.reference(checkpoint)
                 ProviderEvent.Failed(
@@ -217,6 +234,7 @@ class GitHubTransportSessionContinuationTest {
         val executor = object : AgentTool {
             override val definition = pull
             override suspend fun execute(callId: String, arguments: JsonObject): AgentToolResult {
+                assertEquals(1, requireNotNull(currentCoroutineContext()[GitHubRetryAllowance.OperationScope]).claim("/repos/owner/repo/pulls"))
                 remoteCalls++
                 return AgentToolResult(
                     callId,
@@ -230,6 +248,7 @@ class GitHubTransportSessionContinuationTest {
         }
         val events = AgentRunner(
             AgentRunLimits(maxToolCalls = 64, maxRounds = 16, githubTask = true, githubMode = true, githubTaskRequest = task),
+            checkpoint = toolCheckpoint,
             onToolResult = { call, result -> firstBook.observe(call, result) },
             remainingTaskMillis = firstBook::remainingTaskMillis
         ).run(session(firstBook), listOf(executor)).toList()
@@ -240,6 +259,11 @@ class GitHubTransportSessionContinuationTest {
         assertEquals(1, remoteCalls)
         assertEquals(0, providerCalls)
         assertEquals(0, generationChecks)
+        val original = events.filterIsInstance<AgentRunEvent.ToolFinished>().single()
+        val originalAllowance = requireNotNull(original.result.executionReceipt?.get("retry_allowance") as? JsonObject)
+        val originalRoot = (originalAllowance.getValue("root_operation") as JsonPrimitive).content
+        assertEquals(JsonPrimitive(1), originalAllowance["physical_attempts"])
+        assertEquals(originalRoot, toolCheckpoint.retainedRetryOperation(original.call))
         val initial = scheduled.single()
         assertTrue(initial.roundsUsed > 0)
         assertEquals(61_000L, initial.taskDeadlineMillis)
@@ -268,17 +292,35 @@ class GitHubTransportSessionContinuationTest {
         val success = object : AgentTool {
             override val definition = pull
             override suspend fun execute(callId: String, arguments: JsonObject): AgentToolResult {
+                val allowance = requireNotNull(currentCoroutineContext()[GitHubRetryAllowance.OperationScope])
+                assertEquals(originalAllowance["root_operation"], allowance.receipt()["root_operation"])
+                assertEquals(originalAllowance["deadline_ms"], allowance.receipt()["deadline_ms"])
+                assertEquals(2, allowance.claim("/repos/owner/repo/pulls"))
                 remoteCalls++
                 assertEquals(initial.call.callId, callId)
                 assertEquals(initial.call.arguments, arguments)
                 return AgentToolResult(callId, ToolResultContent.Json(json("""{"items":[{"number":2651,"state":"open"}],"has_more":false}""")), false)
             }
         }
-        AgentRunner(
-            AgentRunLimits(maxToolCalls = 64, maxRounds = 16, githubTask = true, githubMode = true, githubTaskRequest = task),
-            onToolResult = { call, result -> resumedBook.observe(call, result) },
-            remainingTaskMillis = resumedBook::remainingTaskMillis
-        ).run(resumed, listOf(success)).first { it is AgentRunEvent.ToolFinished }
+        // Reopen the original journal and retry sidecar, as the owned transport wake does.
+        // A new empty checkpoint must not grant this retained read another retry allowance.
+        val reopened = ToolBatchCheckpoint(checkpointFile, toolCheckpoint.taskBinding)
+        assertEquals(originalRoot, reopened.retainedRetryOperation(initial.call, binding))
+        val completed = withContext(GitHubTransportResumeContext(GitHubTransportWait.reference(requireNotNull(wait)))) {
+            AgentRunner(
+                AgentRunLimits(maxToolCalls = 64, maxRounds = 16, githubTask = true, githubMode = true, githubTaskRequest = task),
+                checkpoint = reopened,
+                onToolResult = { call, result -> resumedBook.observe(call, result) },
+                remainingTaskMillis = resumedBook::remainingTaskMillis
+            ).run(resumed, listOf(success)).first { it is AgentRunEvent.ToolFinished && it.call.callId == initial.call.callId }
+        } as AgentRunEvent.ToolFinished
+        assertFalse(completed.result.isError)
+        assertTrue(completed.result.dispatched)
+        val resumedAllowance = requireNotNull(completed.result.executionReceipt?.get("retry_allowance") as? JsonObject)
+        assertEquals(originalAllowance["root_operation"], resumedAllowance["root_operation"])
+        assertEquals(originalAllowance["deadline_ms"], resumedAllowance["deadline_ms"])
+        assertEquals(JsonPrimitive(2), resumedAllowance["physical_attempts"])
+        assertEquals(JsonPrimitive(1), resumedAllowance["retries_used"])
         assertEquals(initial.roundsUsed + 1, resumed.restoredLoopRounds())
         assertEquals(2, remoteCalls)
         assertEquals(0, providerCalls)

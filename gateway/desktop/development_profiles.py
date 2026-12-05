@@ -132,18 +132,22 @@ PRODUCTION_MEMORY_CHECK = r'''#!/usr/bin/env python3
 """Verify the fixed production-compiler budget on the hosted Linux cgroup-v2 VM.
 
 Only numeric resource observations leave this check. Swap is recorded, never
-counted as RAM. Unknown headroom fails; no smaller heap or retry is selected.
+counted as RAM. An explicit handoff wait may reobserve known insufficient RAM;
+unknown headroom fails immediately. No smaller heap or compilation retry is selected.
 """
+import argparse
 import json
 from pathlib import Path, PurePosixPath
 import re
 import sys
+import time
 
 MIB = 1024 * 1024
 HEAP_MIB, METASPACE_MIB, RESERVE_MIB = 6144, 768, 2048
 REQUIRED_BYTES = (HEAP_MIB + METASPACE_MIB + RESERVE_MIB) * MIB
 MAX_READ_BYTES = 64 * 1024
 MAX_CGROUP_DEPTH = 32
+MAX_ADMISSION_WAIT_SECONDS = 30
 
 
 def read_text(path):
@@ -242,10 +246,47 @@ def observe(reader=read_text):
     return receipt
 
 
-def main():
-    receipt = observe()
-    print(json.dumps(receipt, sort_keys=True))
-    if receipt['status'] != 'SUFFICIENT':
+def admit(wait_seconds=0, observer=observe, now=time.monotonic, sleep=time.sleep, emit=None):
+    """Wait only for observed resource release, without owning or starting a build.
+
+    The extra observation bound also fails closed if an injected/platform clock
+    cannot advance. Every measurement is retained, including the final refusal.
+    """
+    if type(wait_seconds) is not int or not 0 <= wait_seconds <= MAX_ADMISSION_WAIT_SECONDS:
+        raise ValueError('Admission wait must be an integer between 0 and 30 seconds')
+    if emit is None:
+        emit = lambda receipt: print(json.dumps(receipt, sort_keys=True), flush=True)
+    started = now()
+    deadline = started + wait_seconds
+    for index in range(wait_seconds + 1):
+        receipt = observer()
+        observed = now()
+        expired = wait_seconds > 0 and observed > deadline
+        ready = receipt['status'] == 'SUFFICIENT' and not expired
+        waiting = receipt['status'] == 'INSUFFICIENT' and observed < deadline and index < wait_seconds
+        if wait_seconds:
+            receipt = dict(receipt, admission={
+                'waitLimitMs': wait_seconds * 1000,
+                'elapsedMs': max(0, int((observed - started) * 1000)),
+                'observation': index + 1,
+                'state': ('UNKNOWN' if receipt['status'] == 'UNKNOWN' else 'READY' if ready else
+                          'WAITING' if waiting else 'EXPIRED'),
+            })
+        emit(receipt)
+        if ready or not waiting:
+            return ready
+        sleep(min(1, max(0, deadline - now())))
+    return False
+
+
+def main(argv=None, observer=observe, now=time.monotonic, sleep=time.sleep):
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--wait-seconds', type=int, default=0, metavar='0..30',
+                        help='Bounded admission wait after a successful isolated compiler phase; default is one observation.')
+    args = parser.parse_args(argv)
+    if not 0 <= args.wait_seconds <= MAX_ADMISSION_WAIT_SECONDS:
+        parser.error('--wait-seconds must be between 0 and 30')
+    if not admit(args.wait_seconds, observer=observer, now=now, sleep=sleep):
         print('Production compilation requires 8960 MiB of verified RAM/cgroup headroom; swap is excluded. No compilation or retry was started.', file=sys.stderr)
         return 1
     return 0

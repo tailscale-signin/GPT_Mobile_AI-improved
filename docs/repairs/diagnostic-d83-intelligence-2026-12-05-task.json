@@ -203,10 +203,26 @@
       "commits_scanned": 7714,
       "findings": 0,
       "scope": "Observed full local Git history after reconciling concurrent receipt paths; current pushed-history workflow remains required."
+    },
+    {
+      "kind": "scanner_integrity_fixture_closure",
+      "result": "PASS",
+      "controls_per_valid_fixture": 382,
+      "missing_blob_exit": 128,
+      "history_findings": 0,
+      "evidence": "docs/repairs/evidence/diagnostic-d83-verification/scanner-fixture-closure/result.json"
+    },
+    {
+      "kind": "gateway_profile_archive_validation",
+      "result": "PASS",
+      "tests": 40,
+      "skips": 0,
+      "dependency_policy": "Pinned gateway/requirements.txt installed with --require-hashes.",
+      "scope": "Actual Git/materialization to Python, Node and Android build contexts, archive bounds, and existing validation command/report boundary tests. Docker execution remains hosted."
     }
   ],
   "publication": {
-    "status": "DRAFT_PUSH_PENDING_CURRENT_HEAD_CI",
+    "status": "CI_REPAIR_PUSH_PENDING_CURRENT_HEAD_CI",
     "qualified_sha": null,
     "published_sha": null,
     "planned_android_version": "0.9.66.19",
@@ -218,8 +234,12 @@
     "cefd285e79890eb9a969f341b05cc946e3e32e83",
     "c2d4fa4a76f97fdf117baa4bd525f66509d7f7f2",
     "ababafa786865cb0a466e3b4959ff4dafa6db87a",
-    "df1b4c4683ad6c792d60267726501c66dd213bc1"
+    "df1b4c4683ad6c792d60267726501c66dd213bc1",
+    "7765113518b349522f48967890c667a32edfea2f",
+    "c1bcff26716aa43f8bf8baa2e0a9b360f42de2cc",
+    "fc482af9a98a31993c9ea84b33437b8b01c21a09"
   ],
   "checkpoint_scope": "This tracked checkpoint records source preparation. Later immutable current-head workflow and published release receipts establish delivery; implementation does not claim captured-device reproduction.",
-  "remote_implementation_commit": "f654afc1b6445da6eac602bfad9017685c082e8c"
+  "remote_implementation_commit": "8599c5efd52ee4e9f2364f693557eae7b5b2e447",
+  "initial_remote_implementation_commit": "f654afc1b6445da6eac602bfad9017685c082e8c"
 }

@@ -448,6 +448,34 @@ class AndroidRecognitionRecoveryTest {
         verify(manager, times(2)).mode = AudioManager.MODE_NORMAL
     }
 
+    @Test fun routeAdmissionUsesDeviceIdentityWhenDisplayNameIsMissingOrUnreadable() {
+        val manager = mock(AudioManager::class.java)
+        val device = mock(AudioDeviceInfo::class.java)
+        `when`(device.id).thenReturn(71)
+        `when`(manager.availableCommunicationDevices).thenReturn(listOf(device))
+        `when`(manager.mode).thenReturn(AudioManager.MODE_NORMAL)
+        `when`(manager.setCommunicationDevice(device)).thenReturn(true)
+        val context = object : ContextWrapper(RuntimeEnvironment.getApplication()) {
+            override fun getSystemService(name: String): Any? = if (name == Context.AUDIO_SERVICE) manager else super.getSystemService(name)
+        }
+        val owner = AndroidVoiceAudio(context, Executor { it.run() }, { _, _ -> mock(TextToSpeech::class.java) }, Service(), RecognitionStartGate { 0L })
+        var resets = 0
+        owner.routeChanged = { resets++ }
+        try {
+            assertEquals(listOf(71 to "Audio device"), owner.routes())
+            `when`(device.productName).thenReturn(" ")
+            assertEquals(listOf(71 to "Audio device"), owner.routes())
+            `when`(device.productName).thenThrow(IllegalStateException("Device metadata unavailable"))
+            assertEquals(listOf(71 to "Audio device"), owner.routes())
+            assertTrue(owner.selectRoute(71))
+            assertEquals(1, resets)
+            verify(manager).setCommunicationDevice(device)
+        } finally {
+            owner.close()
+        }
+        verify(manager).clearCommunicationDevice()
+    }
+
     @Test fun doneSpeakingDuringQualificationNeverStartsALateMicrophone() {
         val service = Service().apply { deferSupport = true }
         val audio = audio(service, RecognitionStartGate { 0L })

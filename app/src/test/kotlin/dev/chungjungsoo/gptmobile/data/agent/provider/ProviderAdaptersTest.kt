@@ -89,6 +89,39 @@ import org.junit.Test
 
 class ProviderAdaptersTest {
 
+    @Test fun nextResultReservationSurvivesEveryRemoteAdapterAndPermittedToolRole() = runBlocking {
+        val original = RequestConstraints(nextToolResultReserveTokens = 8192)
+        for (role in listOf("primary", "github-task-resume", "github-execution-continuation", "github-output-continuation", "github-patch-review-followup", "research-review")) {
+            assertEquals(8192, original.forRole(role).nextToolResultReserveTokens)
+            assertEquals(0, original.withoutTools().forRole(role).nextToolResultReserveTokens)
+        }
+        for (role in listOf("synthesis", "title")) {
+            assertEquals(0, original.forRole(role).nextToolResultReserveTokens)
+        }
+        for (constraints in listOf(original.forRole("primary"), original.withoutTools().forRole("primary"))) {
+            val openai = FakeOpenAIAPI(ArrayDeque(listOf(emptyFlow())), ArrayDeque(listOf(emptyFlow())))
+            val groq = FakeGroqAPI(ArrayDeque(listOf(emptyFlow())))
+            OpenAICompatibleAdapter(openai, groq, attachmentEncoder()).openSession(turns(), platform(ClientType.CUSTOM), constraints)
+                .streamRound(listOf(definition), emptyList()).toList()
+            OpenAICompatibleAdapter(openai, groq, attachmentEncoder()).openSession(turns(), platform(ClientType.GROQ), constraints)
+                .streamRound(listOf(definition), emptyList()).toList()
+            OpenAIResponsesAdapter(openai, attachmentEncoder()).openSession(turns(), platform(ClientType.OPENAI), constraints)
+                .streamRound(listOf(definition), emptyList()).toList()
+            val anthropic = FakeAnthropicAPI(ArrayDeque(listOf(emptyFlow())))
+            AnthropicMessagesAdapter(anthropic, attachmentEncoder()).openSession(turns(), platform(ClientType.ANTHROPIC), constraints)
+                .streamRound(listOf(definition), emptyList()).toList()
+            val google = FakeGoogleAPI(ArrayDeque(listOf(emptyFlow())))
+            GeminiAdapter(google, attachmentEncoder()).openSession(turns(), platform(ClientType.GOOGLE), constraints)
+                .streamRound(listOf(definition), emptyList()).toList()
+            val configs = openai.configs + groq.configs + anthropic.configs + google.configs
+            assertEquals(5, configs.size)
+            configs.forEach { config ->
+                assertEquals(constraints.nextToolResultReserveTokens, config.nextToolResultReserveTokens)
+                assertEquals(constraints.allowTools, config.allowToolRequests)
+            }
+        }
+    }
+
     @Test fun benchmarkSchemaReachesEveryNativeProviderAndPublishesTheActualContract() = runBlocking {
         val schema = dev.chungjungsoo.gptmobile.data.benchmark.BenchmarkFixtureSchemas.basicJson
         val expected = NetworkClient.json.parseToJsonElement(schema)

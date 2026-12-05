@@ -225,12 +225,15 @@ class AndroidVoiceAudio internal constructor(
     var selectedVoice: String? = null
     val processingLocation: String get() = if (translationLanguages.isEmpty() && allowOnlineSpeech && conversationPrivacy()?.enabled != true) "System speech service may use the network" else "On device speech only"
     fun routeName(): String = runCatching { audioManager?.communicationDevice?.productName?.toString() }.getOrNull() ?: "System audio route"
-    fun routes(): List<Pair<Int, String>> = audioManager?.availableCommunicationDevices.orEmpty().map { it.id to it.productName.toString() }
+    fun routes(): List<Pair<Int, String>> = audioManager?.availableCommunicationDevices.orEmpty().map { device ->
+        val name = runCatching { device.productName?.toString()?.takeIf(String::isNotBlank) }.getOrNull()
+        device.id to (name ?: "Audio device")
+    }
     fun ownsCommunicationRoute(): Boolean = communicationRoute.ownsCurrent()
     fun selectRoute(id: Int): Boolean = runCatching {
         if (closed) return@runCatching false
         // An invalid choice must not stop the active session or notify route observers.
-        if (routes().none { it.first == id }) return@runCatching false
+        if (audioManager?.availableCommunicationDevices.orEmpty().none { it.id == id }) return@runCatching false
         // Retrying the same requested route does not change the conversation's route.
         if (communicationRoute.hasSelection(id)) return@runCatching communicationRoute.select(id)
         selectingCommunicationRoute = true

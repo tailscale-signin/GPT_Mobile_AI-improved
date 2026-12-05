@@ -299,13 +299,19 @@ internal class GitHubResultViews(
                 true,
                 errorCode = "SAVED_VIEW_UNAVAILABLE",
                 dispatched = false,
-                executionReceipt = savedViewDiagnostics(
-                    scope,
-                    cursor,
-                    known?.operation ?: scopedEntry?.operation,
-                    if (known != null) true else scopedEntry?.let { cursor in it.issuedCursors },
-                    if (known != null) known.reason == "EXPIRED" else scopedEntry?.let { false },
-                    known?.sourceSha256 ?: scopedEntry?.sourceSha256
+                executionReceipt = JsonObject(
+                    savedViewDiagnostics(
+                        scope,
+                        cursor,
+                        known?.operation ?: scopedEntry?.operation,
+                        if (known != null) true else scopedEntry?.let { cursor in it.issuedCursors },
+                        if (known != null) known.reason == "EXPIRED" else scopedEntry?.let { false },
+                        known?.sourceSha256 ?: scopedEntry?.sourceSha256
+                    ) + buildJsonObject {
+                        // Keep the native-issued recipe with its exact cursor,
+                        // source and scope proof when the body is compacted.
+                        known?.recovery?.let { put("source_recovery_call", it) }
+                    }
                 )
             )
         }
@@ -424,6 +430,14 @@ internal class GitHubResultViews(
                     put("saved_view_body_bytes", page.toString().encodeToByteArray().size)
                     // Bind the native page separately from later replay/control annotations.
                     put("saved_view_body_sha256", GitHubRepositoryStateStore.digest(page.toString()))
+                    // Preserve the native interval and issued smaller recipes across
+                    // replay compaction. Child deliveries can cover this source range
+                    // without pretending this original body was sent to a provider.
+                    dev.chungjungsoo.gptmobile.data.agent.GitHubSavedPageRange.fromPage(page)?.let { put("saved_view_page_range", it.receipt()) }
+                    page["recovery_call"]?.let { put("saved_view_recovery_call", it) }
+                    page["recovery_options"]?.let { put("saved_view_recovery_options", it) }
+                    page["continuation_call"]?.let { put("saved_view_continuation_call", it) }
+                    page["continuation_options"]?.let { put("saved_view_continuation_options", it) }
                     if (entry.originalError) entry.originalErrorCode?.let { put("saved_view_original_error_code", it) }
                     if (context.isNotEmpty()) put("saved_view_selectors_hash", selectorsHash(cursor, context))
                 }

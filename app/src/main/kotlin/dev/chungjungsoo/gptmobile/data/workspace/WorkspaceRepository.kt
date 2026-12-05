@@ -390,6 +390,42 @@ class WorkspaceRepository @Inject constructor(val database: ChatDatabaseV2, priv
         }
     }
 
+    /** Reconstruct an exported continuation only from the exact still-authorized protected row. */
+    internal suspend fun diagnosticContinuation(
+        chatId: Int,
+        recordId: String,
+        reference: kotlinx.serialization.json.JsonObject,
+        credentials: List<String>,
+        offset: Int = 0,
+        beforeRead: suspend () -> Unit = {}
+    ): kotlinx.serialization.json.JsonObject? {
+        beforeRead()
+        if (reference["parent_record_id_sha256"] != kotlinx.serialization.json.JsonPrimitive(digest(recordId))) return null
+        val record = dao.get(recordId) ?: return null
+        if (record.chatId != chatId || chatId <= 0 || record.kind !in setOf("github_evidence", "synthesis_checkpoint")) return null
+        val metadata = runCatching { Json.parseToJsonElement(record.payload) as? kotlinx.serialization.json.JsonObject }.getOrNull() ?: return null
+        val expected = (metadata["digest"] as? kotlinx.serialization.json.JsonPrimitive)?.content ?: return null
+        if (reference["parent_source_sha256"] != kotlinx.serialization.json.JsonPrimitive(expected)) return null
+        suspend fun current() = dao.get(recordId) == record && database.chatRoomDao().getChatRoomsByIds(listOf(chatId)).singleOrNull()?.isTemporary == false
+        if (!current()) return null
+        val source = protectedSynthesisCheckpoint(recordId) ?: return null
+        beforeRead()
+        if (!current()) return null
+        val previousValue = (reference["expected_value_sha256"] as? kotlinx.serialization.json.JsonPrimitive)?.content
+        val resolved = WorkspaceDiagnosticReferences.resolvePage(source, expected, reference, offset, previousValue) { dev.chungjungsoo.gptmobile.data.diagnostics.redactChatDebugData(it, credentials) } ?: return null
+        beforeRead()
+        return resolved.takeIf { current() }
+    }
+
+    /** Diagnostic review entry point: select the exact exported row inside the chosen chat. */
+    internal suspend fun diagnosticContinuation(chatId: Int, reference: kotlinx.serialization.json.JsonObject, credentials: List<String>, offset: Int = 0): kotlinx.serialization.json.JsonObject? {
+        val rowId = (reference["parent_row_id"] as? kotlinx.serialization.json.JsonPrimitive)?.content?.toLongOrNull()?.takeIf { it > 0 } ?: return null
+        val recordId = database.openHelper.readableDatabase.query(
+            androidx.sqlite.db.SimpleSQLiteQuery("SELECT id FROM workspace_records WHERE rowid = ? AND chatId = ?", arrayOf<Any>(rowId, chatId))
+        ).use { if (it.moveToFirst()) it.getString(0) else null } ?: return null
+        return diagnosticContinuation(chatId, recordId, reference, credentials, offset)
+    }
+
     /** Diagnostic-only bounded hydration; the caller has already measured this row in SQLite. */
     internal suspend fun diagnosticPayload(
         chatId: Int,
@@ -400,7 +436,8 @@ class WorkspaceRepository @Inject constructor(val database: ChatDatabaseV2, priv
         beforeRead: suspend () -> Unit,
         omitted: (String) -> Unit,
         projector: dev.chungjungsoo.gptmobile.data.diagnostics.DiagnosticValueProjector? = null,
-        timings: dev.chungjungsoo.gptmobile.data.diagnostics.DiagnosticCaptureTimings? = null
+        timings: dev.chungjungsoo.gptmobile.data.diagnostics.DiagnosticCaptureTimings? = null,
+        reuse: WorkspaceDiagnosticReuse? = null
     ): WorkspaceDiagnosticPayload {
         if (kind !in setOf("context", "github_evidence", "synthesis_checkpoint", "github_engineering_memory")) {
             return WorkspaceDiagnosticPayload(false)
@@ -433,7 +470,10 @@ class WorkspaceRepository @Inject constructor(val database: ChatDatabaseV2, priv
             projector = projector,
             timings = timings,
             compactOnOversize = recordId.startsWith("github-evidence:") &&
-                listOf(":verification_current_", ":checklist_current_", ":answer_current_").any(recordId::contains)
+                listOf(":verification_current_", ":checklist_current_", ":answer_current_").any(recordId::contains),
+            reuse = reuse,
+            sourceIdentity = "$recordId:$kind:${digest(storedPayload)}",
+            revision = vault::recordRevision
         )
     }
 

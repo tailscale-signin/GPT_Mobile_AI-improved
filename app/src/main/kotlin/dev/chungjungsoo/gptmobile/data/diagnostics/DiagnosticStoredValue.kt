@@ -17,6 +17,8 @@ internal class DiagnosticValueProjector(
     private var remainingExpansionCharacters = maximumCharacters
     private var remainingParseCharacters = maximumCharacters.toLong() * 4
     private var remainingNodes = diagnosticNodeBudget(maximumCharacters)
+    internal var complete: Boolean = true
+        private set
 
     init {
         require(maximumCharacters in 1..1_048_576)
@@ -65,12 +67,14 @@ internal class DiagnosticValueProjector(
                 fun copyPrefix() = value.entries.asSequence().take(processed).associateTo(linkedMapOf()) { (key, child) -> key to child }
                 for ((key, child) in value) {
                     if (ArchivedTextCodec.PREFIX in key) {
+                        complete = false
                         if (fields == null) fields = copyPrefix()
                         omitted("ARCHIVED_FIELD_NAME_NOT_EXPORTED")
                         processed++
                         continue
                     }
                     if (key.length > remainingCharacters || remainingNodes <= 0) {
+                        complete = false
                         if (fields == null) fields = copyPrefix()
                         omitted("DIAGNOSTIC_NODE_OR_CHARACTER_LIMIT")
                         break
@@ -87,6 +91,7 @@ internal class DiagnosticValueProjector(
                 var rows: MutableList<JsonElement>? = null
                 for ((index, child) in value.withIndex()) {
                     if (remainingNodes <= 0) {
+                        complete = false
                         if (rows == null) rows = value.take(index).toMutableList()
                         omitted("DIAGNOSTIC_NODE_LIMIT")
                         break
@@ -102,6 +107,7 @@ internal class DiagnosticValueProjector(
     }
 
     private fun missing(reason: String): JsonPrimitive {
+        complete = false
         omitted(reason)
         return JsonPrimitive("[diagnostic value omitted: $reason]")
     }

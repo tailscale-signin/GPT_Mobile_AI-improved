@@ -24,13 +24,15 @@ data class PromptBudgetReceipt(
     val components: List<PromptBudgetComponent>,
     val promptTokens: Long,
     val safetyTokens: Long,
+    /** Future input headroom; tool results already serialized are included only in promptTokens. */
     val toolResultReserveTokens: Long,
     val attachmentReserveTokens: Long,
     val outputAllowanceTokens: Long?,
     val contextTokens: Long?,
     val deliberateCompactions: List<String> = emptyList(),
     /** Exact UTF-8 request envelope, distinct from estimated token attribution. Null in older receipts. */
-    val serializedRequestBytes: Long? = null
+    val serializedRequestBytes: Long? = null,
+    val tokenEstimateCalibration: ProviderTokenCalibrationEvidence? = null
 ) {
     val dominantComponent: PromptBudgetComponent? get() = components.maxByOrNull { it.tokens }
 
@@ -143,7 +145,11 @@ internal object PromptBudgets {
         val schema = toolSchema ?: root?.get("tools")?.toString().orEmpty()
         return PromptBudgetReceipt(
             originalRequestLineage = originalRequestLineage ?: researchHash(originalInput?.toString() ?: payload),
-            tokenizerIdentity = if (measurement.kind == TokenMeasurementKind.SERVING_TOKENIZER) "serving_tokenizer_identity_unreported" else "utf8_bytes_div_3_v1",
+            tokenizerIdentity = when {
+                measurement.kind == TokenMeasurementKind.SERVING_TOKENIZER -> "serving_tokenizer_identity_unreported"
+                measurement.calibration?.applied == true -> "${measurement.calibration.revision}:estimate"
+                else -> "utf8_bytes_div_3_v1"
+            },
             templateIdentity = templateIdentity,
             toolSchemaHash = researchHash(schema),
             measurement = measurement.kind,
@@ -155,7 +161,8 @@ internal object PromptBudgets {
             outputAllowanceTokens = outputTokens,
             contextTokens = contextTokens,
             deliberateCompactions = deliberateCompactions,
-            serializedRequestBytes = serializedBytes
+            serializedRequestBytes = serializedBytes,
+            tokenEstimateCalibration = measurement.calibration
         )
     }
 }

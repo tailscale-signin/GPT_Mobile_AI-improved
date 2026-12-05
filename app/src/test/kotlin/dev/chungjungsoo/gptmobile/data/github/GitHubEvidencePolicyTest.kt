@@ -682,6 +682,43 @@ class GitHubEvidencePolicyTest {
         }
     }
 
+    @Test fun completedClaimBatchesStayQualifiedAndDeduplicatedWithoutCompletingTheWholeTask() {
+        val finding = "The observed branch supplies a starting point for further review."
+        val receipt = json("""{"trusted":true,"success":true,"observed_at_ms":1000,"epoch":0,"tool":"github_context","arguments":{"action":"status"},"result":{"branch":"main"}}""")
+        val batch = json(
+            """{"claims":[{"kind":"inferred","text":"$finding","sources":[{"receipt_id":"source","pointer":"/branch","value":"main"}]}],"requirement_claims":{},"acceptance":{},"questions":[]}"""
+        )
+        fun publish(receipts: Map<String, JsonObject>) = GitHubEvidencePolicy.partial(
+            receipts,
+            1000,
+            0,
+            "Explain the observed branch and remaining work",
+            "GITHUB_EXTRACTION_OUTPUT_LIMIT",
+            completedBatches = listOf(batch, batch)
+        )
+        val (text, report) = publish(mapOf("source" to receipt))
+        assertEquals(1, Regex(Regex.escape(finding)).findAll(text).count())
+        assertEquals(1, report.getValue("claims").jsonArray.size)
+        assertEquals(JsonPrimitive("INFERRED"), report.getValue("claims").jsonArray.single().jsonObject["status"])
+        assertEquals(JsonPrimitive("completed_claim_batches"), report["fallback"])
+        assertEquals(JsonPrimitive(false), report["completion_verified"])
+        assertEquals(JsonPrimitive("PARTIAL"), report["task_outcome"])
+        assertEquals(JsonPrimitive(true), report["resume_required"])
+        assertTrue(text.contains("incomplete", ignoreCase = true))
+        for (rejected in listOf(
+            emptyMap(),
+            mapOf("source" to JsonObject(receipt + ("trusted" to JsonPrimitive(false)))),
+            mapOf("source" to JsonObject(receipt + ("verification_eligible" to JsonPrimitive(false)))),
+            mapOf("source" to JsonObject(receipt + ("observed_at_ms" to JsonPrimitive(0)))),
+            mapOf("source" to JsonObject(receipt + ("result" to buildJsonObject { put("branch", "other") })))
+        )) {
+            val (hidden, rejectedReport) = publish(rejected)
+            assertFalse(hidden.contains(finding))
+            assertEquals(JsonPrimitive(false), rejectedReport["completion_verified"])
+            assertTrue(rejectedReport.getValue("claims").jsonArray.none { it.jsonObject["status"] in setOf(JsonPrimitive("VERIFIED"), JsonPrimitive("INFERRED")) })
+        }
+    }
+
     @Test fun partialFallbackKeepsLowLevelCheckReceiptsOutOfTheConversation() {
         val receipt = json(
             """{"trusted":true,"success":true,"observed_at_ms":1000,"epoch":0,"result":{"state":"RUNNING","commit_sha":"${"a".repeat(40)}","check_runs":[{"id":124918855388,"name":"emulator (34, pixel_2)","html_url":"https://github.com/owner/repo/actions/runs/42/job/124918855388","status":"completed","conclusion":"success"}]}}"""

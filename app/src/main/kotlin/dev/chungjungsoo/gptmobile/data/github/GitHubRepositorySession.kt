@@ -2689,12 +2689,11 @@ internal class GitHubRepositorySession(
                             put("sha", after[path]?.get("sha") ?: JsonNull)
                             put("previous_sha", before[path]?.get("sha") ?: JsonNull)
                             if (includePatches) {
-                                val patch = patches[path]?.get("patch") as? JsonPrimitive
-                                put("patch_available", patch != null)
-                                patch?.content?.let {
-                                    put("patch", utf8Prefix(it, MAX_EXCERPT_BYTES))
-                                    put("patch_truncated", it.encodeToByteArray().size > MAX_EXCERPT_BYTES)
-                                } ?: put("patch_unavailable_reason", "GitHub omitted the patch (binary, oversized, or outside its 300-file compare limit). Read the pinned before/after blobs for this file.")
+                                GitHubPatchEvidence.present(
+                                    patches[path]?.get("patch"),
+                                    MAX_EXCERPT_BYTES,
+                                    "GitHub omitted the patch (binary, oversized, or outside its 300-file compare limit). Read the pinned before/after blobs for this file."
+                                ).forEach { (key, value) -> put(key, value) }
                             }
                         }
                     }
@@ -2725,17 +2724,6 @@ internal class GitHubRepositorySession(
 
         const val MAX_BLOB_BYTES = 2 * 1024 * 1024
         const val MAX_EXCERPT_BYTES = 32 * 1024
-        internal fun utf8Prefix(value: String, bytes: Int): String {
-            if (bytes <= 0) return ""
-            if (value.length <= bytes / 4 || value.encodeToByteArray().size <= bytes) return value
-            var low = 0
-            var high = minOf(value.length, bytes)
-            while (low < high) {
-                val middle = (low + high + 1) / 2
-                if (value.substring(0, middle).encodeToByteArray().size <= bytes) low = middle else high = middle - 1
-            }
-            if (low > 0 && Character.isHighSurrogate(value[low - 1])) low--
-            return value.substring(0, low)
-        }
+        internal fun utf8Prefix(value: String, bytes: Int): String = GitHubPatchEvidence.utf8Prefix(value, bytes)
     }
 }

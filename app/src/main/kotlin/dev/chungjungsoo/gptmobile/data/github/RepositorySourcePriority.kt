@@ -11,7 +11,7 @@ import kotlinx.serialization.json.put
 
 /** Stable preparation order; inventory membership and immutable blob reuse are unchanged. */
 internal object RepositorySourcePriority {
-    const val VERSION = 6
+    const val VERSION = 7
     const val MAX_FOCUSED_PATHS = 256
     const val BOUNDED_SAMPLE = "BOUNDED_SOURCE_SAMPLE"
     const val SAMPLE_FILES = 4
@@ -130,12 +130,7 @@ internal object RepositorySourcePriority {
         val name = parts.last()
         // Vendored/generated source is still discoverable and explicitly readable.
         // Its size and alphabetical position must not delay the app's own source.
-        if (parts.any { it in setOf("vendor", "vendors", "third_party", "third-party", "node_modules", "generated", "dist", "mathjax") } ||
-            name.endsWith(".min.js") ||
-            name.endsWith(".min.css")
-        ) {
-            return 5
-        }
+        if (generatedOrVendored(path)) return 5
         // Establish architecture/build entry points before broad source parsing.
         // This is a preparation order, never evidence that a build was executed.
         if (name in setOf("readme", "readme.md", "agents.md", "build.gradle", "build.gradle.kts", "settings.gradle", "settings.gradle.kts", "package.json", "pyproject.toml", "cargo.toml", "go.mod", "cmakelists.txt", "androidmanifest.xml", "mainactivity.kt", "mainactivity.java", "mainapplication.kt", "mainapplication.java", "application.kt", "application.java", "main.java", "app.tsx", "main.py", "main.kt", "feature-map.json", "feature-map.source.json", "repository-index.json")) return 1
@@ -156,6 +151,15 @@ internal object RepositorySourcePriority {
         }
         if (name.endsWith(".md")) return 3
         return 4
+    }
+
+    fun generatedOrVendored(path: String): Boolean {
+        val parts = path.lowercase(Locale.ROOT).split('/')
+        val name = parts.last()
+        return parts.any { it in setOf("vendor", "vendors", "third_party", "third-party", "node_modules", "generated", "dist", "mathjax") } ||
+            name in setOf("appauditsourceinventory.kt", "app-code-inventory.json") ||
+            name.endsWith(".min.js") ||
+            name.endsWith(".min.css")
     }
 
     private fun JsonObject.path() = (get("path") as? JsonPrimitive)?.contentOrNull.orEmpty()

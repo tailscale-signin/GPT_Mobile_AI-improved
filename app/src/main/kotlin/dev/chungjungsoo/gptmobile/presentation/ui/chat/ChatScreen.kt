@@ -1126,6 +1126,12 @@ private fun ChatScreenContent(
                                     dev.chungjungsoo.gptmobile.util.SafeClipboard.copy(context, copiedText)
                                 }
                             },
+                            onCopyResponse = { copiedText, response ->
+                                scope.launch {
+                                    val provenance = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { assistantOutputProvenance(response, copiedText) }
+                                    dev.chungjungsoo.gptmobile.util.SafeClipboard.copy(context, copiedText, provenance.label, provenance.clipboardMetadata())
+                                }
+                            },
                             onPlatformClick = { turn, platform ->
                                 isHoldingEntryCenter = false
                                 isFollowingBottom = false
@@ -1988,6 +1994,7 @@ internal fun ChatMessagePair(
     onEditQuestion: (MessageV2) -> Unit,
     onEditAssistant: (Int, Int) -> Unit,
     onCopyText: (String) -> Unit,
+    onCopyResponse: (String, MessageV2?) -> Unit = { text, _ -> onCopyText(text) },
     onPlatformClick: (Int, Int) -> Unit,
     onPlatformLongPress: (String) -> Unit,
     onSelectText: (String) -> Unit,
@@ -2490,7 +2497,7 @@ internal fun ChatMessagePair(
                         canShowPreviousRevision = canShowPreviousRevision,
                         canShowNextRevision = canShowNextRevision,
                         onCopyClick = {
-                            documentScope.launch { onCopyText(readAssistantActionText()) }
+                            documentScope.launch { onCopyResponse(readAssistantActionText(), selectedAssistantMessage) }
                         },
                         onSelectClick = {
                             documentScope.launch { onSelectText(readAssistantActionText()) }

@@ -6,8 +6,8 @@ internal object EffectiveOutputAllowance {
 
     data class Decision(val tokens: Long, val source: String)
 
-    fun resolve(requested: Long?, providerCeiling: Long?, contextCeiling: Long?, measurement: RequestMeasurement, minimumTokens: Long = 1): Decision {
-        require(minimumTokens > 0)
+    fun resolve(requested: Long?, providerCeiling: Long?, contextCeiling: Long?, measurement: RequestMeasurement, minimumTokens: Long = 1, toolResultReserveTokens: Long = 0): Decision {
+        require(minimumTokens > 0 && toolResultReserveTokens >= 0)
         val explicit = requested?.takeIf { it > 0 }
         var tokens = explicit ?: DEFAULT_TOKENS
         var source = if (explicit == null) "adaptive_default" else "explicit_request"
@@ -19,13 +19,14 @@ internal object EffectiveOutputAllowance {
         }
         val minimum = minOf(minimumTokens, tokens)
         contextCeiling?.takeIf { it > 0 }?.let {
-            val prompt = Math.addExact(measurement.promptTokens, measurement.uncertaintyTokens)
+            val safety = Math.addExact(measurement.uncertaintyTokens, toolResultReserveTokens)
+            val prompt = Math.addExact(measurement.promptTokens, safety)
             if (prompt >= it) {
                 throw RequestCapacityException(
                     "CONTEXT_CAPACITY_EXCEEDED",
                     "no output headroom remains; input was retained",
                     measurement.promptTokens,
-                    measurement.uncertaintyTokens,
+                    safety,
                     tokens,
                     it,
                     measurement.kind
@@ -37,7 +38,7 @@ internal object EffectiveOutputAllowance {
                     "CONTEXT_CAPACITY_EXCEEDED",
                     "only $headroom output tokens remain; this stage needs at least $minimum. Replan optional schemas and replay before dispatch; required input is retained",
                     measurement.promptTokens,
-                    measurement.uncertaintyTokens,
+                    safety,
                     minimum,
                     it,
                     measurement.kind

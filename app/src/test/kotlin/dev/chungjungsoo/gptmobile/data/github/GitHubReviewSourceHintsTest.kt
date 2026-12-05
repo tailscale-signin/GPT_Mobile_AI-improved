@@ -102,6 +102,18 @@ class GitHubReviewSourceHintsTest {
         assertFalse(work.checkpoint.containsKey("source_review_verified"))
     }
 
+    @Test fun generatedInventoryDoesNotDisplaceChangedBehaviorUnlessExplicitlyRequested() {
+        val generated = "app/src/main/kotlin/audit/AppAuditSourceInventory.kt"
+        val source = "app/src/main/kotlin/runtime/ZRuntime.kt"
+        val files = listOf(file(generated, patch = "@@ -1 +1 @@"), file(source, patch = "@@ -900 +910 @@"))
+        val behavior = plan(files = files, request = "Review changed runtime behavior", preview = true)
+        assertEquals(JsonPrimitive(source), ranges(behavior).single()["path"])
+        assertEquals(JsonPrimitive(890), ranges(behavior).single()["start_line"])
+        val requested = plan(files = files, request = "Review AppAuditSourceInventory.kt", preview = true)
+        assertEquals(JsonPrimitive(generated), ranges(requested).single()["path"])
+        assertFalse(behavior.checkpoint.containsKey("source_review_verified"))
+    }
+
     @Test fun metadataFreeHeadersHaveASmallExplicitAllowance() {
         val work = plan()
         assertEquals(JsonPrimitive(2), work.checkpoint["header_fallback_windows"])

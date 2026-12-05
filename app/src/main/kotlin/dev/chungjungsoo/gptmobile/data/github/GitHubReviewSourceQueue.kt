@@ -40,6 +40,7 @@ internal object GitHubReviewSourceQueue {
         }
         val hints = GitHubReviewSourceHints.collect(task, receipts, candidates, repository, binding)
         val taskTerms = GitHubContextTerms.terms(task.take(64 * 1024))
+        val explicitPaths = RepositorySourcePriority.resolve(files.map { it.text("filename") }, RepositorySourcePriority.requestPaths(task)).toSet()
         val ranks = files.associateWith { row ->
             val path = row.text("filename")
             (if (task.contains(path) || task.contains(path.substringAfterLast('/'))) 32 else 0) +
@@ -47,7 +48,8 @@ internal object GitHubReviewSourceQueue {
                 (if (integrationReview && (path.contains("github", true) || path.contains("gateway", true))) 8 else 0) +
                 (if (source.containsMatchIn(path)) 4 else 0) + (if (test.containsMatchIn(path)) 0 else 2) +
                 GitHubContextTerms.terms(path.substringAfterLast('/'), 32).count { it in taskTerms }.coerceAtMost(4) * 3 +
-                maxOf(hints.score(head, path), hints.score(base, row.text("previous_filename").takeIf(::validPath) ?: path))
+                maxOf(hints.score(head, path), hints.score(base, row.text("previous_filename").takeIf(::validPath) ?: path)) -
+                (if (path !in explicitPaths && RepositorySourcePriority.generatedOrVendored(path)) 64 else 0)
         }
         val ranked = files.sortedWith(compareByDescending<JsonObject> { ranks.getValue(it) }.thenBy { it.text("filename") })
         // Keep one relevant test in the seed without discarding task-named source.

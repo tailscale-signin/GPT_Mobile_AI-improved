@@ -84,11 +84,13 @@ internal suspend fun readProtectedDiagnosticProjection(
                     return count
                 }
             }
+            val projection = ProtectedProjectionReader(maximumBytes)
             ProtectedProjectionResult(
                 value = JsonReader(reader).use { json ->
                     json.strictness = Strictness.STRICT
-                    ProtectedProjectionReader(maximumBytes).read(json)
-                }
+                    projection.read(json)
+                },
+                references = projection.references.build()
             )
         } catch (cancelled: CancellationException) {
             throw cancelled
@@ -171,15 +173,21 @@ internal suspend fun readProtectedDiagnosticProjection(
             }
             )
     )
-    val safe = redactChatDebugData((projector ?: DiagnosticValueProjector(maximumBytes, omitted)).element(summary))
+    val criteria = WorkspaceDiagnosticCriteria.fromSource(expectedDigest, value["acceptance_ledger"] as? JsonObject, result.references)
+    criteria?.omissionReason?.takeUnless { it == "PROTECTED_CRITERIA_NOT_RECORDED" }?.let(omitted)
+    // Pages have their own bounded export records. Do not spend the summary's
+    // budget on them or allow a partial generic projection to claim completeness.
+    val ledger = summary["acceptance_ledger"] as? JsonObject
+    val boundedSummary = if (ledger == null) summary else JsonObject(summary + ("acceptance_ledger" to JsonObject(ledger - "diagnostic_pages")) + listOfNotNull(criteria?.let { "diagnostic_criterion_index" to it.summary() }).toMap())
+    val safe = redactChatDebugData((projector ?: DiagnosticValueProjector(maximumBytes, omitted)).element(boundedSummary))
     beforeRead()
     if (!authorized()) return@coroutineScope WorkspaceDiagnosticPayload(true, omissionReason = "PROTECTED_SOURCE_CHANGED")
     // Keep the original omission visible even though useful bounded evidence survived.
     omitted("PROTECTED_PAYLOAD_BYTE_LIMIT")
-    return@coroutineScope WorkspaceDiagnosticPayload(true, payload = safe, decodedBytes = used)
+    return@coroutineScope WorkspaceDiagnosticPayload(true, payload = safe, decodedBytes = used, criteria = criteria)
 }
 
-private data class ProtectedProjectionResult(val value: JsonObject? = null, val omissionReason: String? = null)
+private data class ProtectedProjectionResult(val value: JsonObject? = null, val omissionReason: String? = null, val references: WorkspaceDiagnosticReferences? = null)
 
 private class ProtectedProjectionLimit(val reason: String) : IOException(reason)
 
@@ -191,9 +199,10 @@ private class ClearingDiagnosticPipe : PipedInputStream(8192) {
 }
 
 /** Select only known summary fields; large arrays and source text are skipped by the parser. */
-private class ProtectedProjectionReader(maximumBytes: Int) {
-    private var remaining = minOf(maximumBytes / 2, 64 * 1024)
-    private var nodes = 4096
+private class ProtectedProjectionReader(maximumBytes: Int, characterBudget: Int = minOf(maximumBytes / 2, 64 * 1024), nodeBudget: Int = 4096) {
+    val references = WorkspaceDiagnosticReferences.Builder()
+    private var remaining = characterBudget
+    private var nodes = nodeBudget
     private val scalarFields = setOf(
         "schema", "run_id", "binding", "ownership_fence", "task_state", "task_outcome", "stop_code", "verification",
         "latest_verdict", "completion_verified", "response_delivered", "required_criteria", "verified_criteria",
@@ -209,6 +218,7 @@ private class ProtectedProjectionReader(maximumBytes: Int) {
         while (reader.hasNext()) {
             val name = reader.nextName()
             require(name.length <= 256)
+            if (WorkspaceDiagnosticReferences.isRecoveryField(name)) references.continuation(name)
             when {
                 name in scalarFields && reader.peek() !in setOf(JsonToken.BEGIN_ARRAY, JsonToken.BEGIN_OBJECT) -> boundedValue(reader, 0)?.let { fields[name] = it }
                 name in summaryFields -> boundedValue(reader, 0)?.let { fields[name] = it }
@@ -227,7 +237,13 @@ private class ProtectedProjectionReader(maximumBytes: Int) {
         while (reader.hasNext()) {
             val name = reader.nextName()
             require(name.length <= 256)
-            if (name in scalarFields || name in summaryFields || name == "diagnostic_projection") {
+            if (name in setOf("requirements", "capabilities") && reader.peek() == JsonToken.BEGIN_ARRAY) {
+                criterionReferences(reader, name)
+            } else if (name == "diagnostic_pages" && reader.peek() == JsonToken.BEGIN_ARRAY) {
+                // This independent budget preserves every compact criterion while
+                // large raw requirements, tool results and history are skipped.
+                fields[name] = criterionPages(reader)
+            } else if (name in scalarFields || name in summaryFields) {
                 boundedValue(reader, 0)?.let { fields[name] = it }
             } else {
                 reader.skipValue()
@@ -235,6 +251,74 @@ private class ProtectedProjectionReader(maximumBytes: Int) {
         }
         reader.endObject()
         return JsonObject(fields)
+    }
+
+    private fun criterionReferences(reader: JsonReader, kind: String) {
+        reader.beginArray()
+        var index = 0
+        while (reader.hasNext()) {
+            val selected = linkedMapOf<String, JsonElement>()
+            if (reader.peek() == JsonToken.BEGIN_OBJECT) {
+                reader.beginObject()
+                val bounded = ProtectedProjectionReader(1024, 64 * 1024, 16_384)
+                while (reader.hasNext()) {
+                    val name = reader.nextName()
+                    if (name in setOf("receipt_ids", "pending_dependencies") && reader.peek() == JsonToken.BEGIN_ARRAY) {
+                        selected[name] = referenceDigests(reader, name == "pending_dependencies")
+                    } else if (name in setOf("id", "state", "receipt_ids", "pending_dependencies")) {
+                        selected[name] = bounded.boundedValue(reader, 0) ?: JsonNull
+                    } else {
+                        reader.skipValue()
+                    }
+                }
+                reader.endObject()
+                if (bounded.remaining <= 0 || bounded.nodes <= 0) {
+                    selected["receipt_ids"] = JsonNull
+                    selected["pending_dependencies"] = JsonNull
+                }
+            } else {
+                reader.skipValue()
+            }
+            references.criterion(JsonObject(selected), kind, index++, alreadyHashed = true)
+        }
+        reader.endArray()
+    }
+
+    private fun referenceDigests(reader: JsonReader, dependency: Boolean): JsonElement {
+        val digests = linkedSetOf<String>()
+        var complete = true
+        reader.beginArray()
+        while (reader.hasNext()) {
+            if (reader.peek() == JsonToken.STRING && digests.size < 16_384) {
+                val identity = reader.nextString()
+                digests += DiagnosticRecordChunks.sha256(if (dependency) "gptmobile.acceptance-dependency.v1:$identity" else identity)
+            } else {
+                complete = false
+                reader.skipValue()
+            }
+        }
+        reader.endArray()
+        return if (complete) JsonArray(digests.map(::JsonPrimitive)) else JsonNull
+    }
+
+    private fun criterionPages(reader: JsonReader): JsonArray {
+        val pages = mutableListOf<JsonElement>()
+        var characters = 0
+        reader.beginArray()
+        while (reader.hasNext()) {
+            if (pages.size >= WorkspaceDiagnosticCriteria.MAXIMUM_PAGES || characters >= WorkspaceDiagnosticCriteria.MAXIMUM_CHARACTERS) {
+                reader.skipValue()
+                // A sentinel makes a truncated index explicitly invalid, including
+                // the case where the retained prefix was itself a valid page set.
+                if (pages.lastOrNull() != JsonNull) pages.add(JsonNull)
+                continue
+            }
+            val page = ProtectedProjectionReader(1024, minOf(128 * 1024, WorkspaceDiagnosticCriteria.MAXIMUM_CHARACTERS - characters), 8192).boundedValue(reader, 0) ?: JsonNull
+            characters += page.toString().length
+            pages.add(page)
+        }
+        reader.endArray()
+        return JsonArray(pages)
     }
 
     private fun boundedValue(reader: JsonReader, depth: Int): JsonElement? {

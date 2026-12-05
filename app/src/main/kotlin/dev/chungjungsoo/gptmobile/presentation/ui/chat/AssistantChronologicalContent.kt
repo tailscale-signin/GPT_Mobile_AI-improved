@@ -180,6 +180,7 @@ internal fun AssistantChronologicalContent(
                 Text(authorship, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(bottom = 4.dp))
             }
             timeline.lastOrNull { it.gatewayRoute != null }?.gatewayRoute?.let { route ->
+                Text(route.summary(), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.testTag("response_route_owner"))
                 var showRoute by remember(route) { mutableStateOf(false) }
                 androidx.compose.material3.TextButton(onClick = { showRoute = !showRoute }, modifier = Modifier.testTag("response_route_details")) { Text(if (showRoute) "Hide execution details" else "Why this route?") }
                 if (showRoute) {

@@ -8,6 +8,8 @@ import dev.chungjungsoo.gptmobile.data.repository.ToolConnectionRepository
 import dev.chungjungsoo.gptmobile.data.workspace.WorkspaceRepository
 import javax.inject.Inject
 import javax.inject.Singleton
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -24,6 +26,64 @@ class GitHubEngineeringMemory @Inject constructor(
     private val decisions: GitHubChatDecisions,
     private val authentication: GitHubPublicAuthCoordinator
 ) {
+    private val recoveryMemoryMutex = Mutex()
+
+    /** Separate bounded local memory lane; raw sources/cursors never leave their original evidence store. */
+    internal suspend fun savedPageRecovery(
+        context: GitHubConversationContext,
+        chatId: Int,
+        settings: GitHubChatProfileOverride,
+        privateDestination: Boolean,
+        environment: dev.chungjungsoo.gptmobile.data.agent.GitHubSavedPageRecoveryMemory.Environment,
+        authorize: suspend () -> Unit
+    ): dev.chungjungsoo.gptmobile.data.agent.GitHubSavedPageRecoveryMemory? {
+        if (!settings.githubTools ||
+            settings.engineeringMemory == GitHubEngineeringMemoryMode.SESSION_ONLY ||
+            !privateDestination &&
+            !settings.allowCloudEngineeringMemory ||
+            !environment.valid()
+        ) {
+            return null
+        }
+        authorize()
+        val scope = scope(context, Phase.PREPARE_SCOPE)
+        val permission = permission(context, Phase.PREPARE_PERMISSION)
+        val id = "engineering:$scope:recovery-playbooks:$chatId"
+        suspend fun current() {
+            authorize()
+            if (scope(context, Phase.REVALIDATE_SCOPE, refreshAuthorization = false) != scope || permission(context, Phase.REVALIDATE_PERMISSION) != permission) {
+                throw GitHubEngineeringMemoryAccessRejected(Phase.REVALIDATE_AUTHORIZATION, Reason.AUTHORIZATION_CHANGED)
+            }
+        }
+        suspend fun retained(): JsonObject? {
+            val row = workspace.dao.get(id) ?: return null
+            if (row.chatId != chatId || row.runId != scope || row.kind != "github_engineering_memory") {
+                throw GitHubEngineeringMemoryAccessRejected(Phase.REVALIDATE_AUTHORIZATION, Reason.AUTHORIZATION_CHANGED)
+            }
+            return workspace.protectedSynthesisCheckpoint(id)
+        }
+        val initial = retained()?.takeIf { it["scope"] == JsonPrimitive(scope) && it["chat_id"] == JsonPrimitive(chatId) }
+        current()
+        // Provider credentials/policy and the repository identity/read policy
+        // both participate; rotating either starts with deterministic ordering.
+        val scopedEnvironment = environment.copy(authority = GitHubEvidenceBook.digest("${environment.authority}|$scope|$permission"))
+        return dev.chungjungsoo.gptmobile.data.agent.GitHubSavedPageRecoveryMemory(scopedEnvironment, initial) { update ->
+            recoveryMemoryMutex.withLock {
+                current()
+                val retained = retained()
+                if (retained != null && (retained["scope"] != JsonPrimitive(scope) || retained["chat_id"] != JsonPrimitive(chatId))) {
+                    throw GitHubEngineeringMemoryAccessRejected(Phase.REVALIDATE_AUTHORIZATION, Reason.AUTHORIZATION_CHANGED)
+                }
+                val merged = JsonObject(dev.chungjungsoo.gptmobile.data.agent.GitHubSavedPageRecoveryMemory.merge(retained, update) + mapOf("scope" to JsonPrimitive(scope), "chat_id" to JsonPrimitive(chatId)))
+                if (merged != retained) {
+                    check(workspace.saveProtectedSynthesisCheckpoint(id, chatId, scope, merged, engineeringMemory = true, expectedDigest = retained?.let { GitHubEvidenceBook.digest(it.toString()) })) {
+                        "Recovery memory changed or is no longer authorized."
+                    }
+                }
+                current()
+            }
+        }
+    }
     private suspend fun connection(context: GitHubConversationContext, phase: Phase): ToolConnection {
         val connection = connections.getConnection(context.connectionUid)
             ?: throw GitHubEngineeringMemoryAccessRejected(phase, Reason.CONNECTION_MISSING)
@@ -53,7 +113,7 @@ class GitHubEngineeringMemory @Inject constructor(
         return GitHubAuthorizationIdentity.permission(connection.authType, connection.toolPolicy, connection.approvedReadTools, connection.endpointUrl)
     }
 
-    suspend fun prepare(context: GitHubConversationContext, chatId: Int, taskId: String, task: String, settings: GitHubChatProfileOverride, privateDestination: Boolean, budgetCharacters: Int, attachments: List<dev.chungjungsoo.gptmobile.data.model.ChatAttachment> = emptyList()): String {
+    suspend fun prepare(context: GitHubConversationContext, chatId: Int, taskId: String, task: String, settings: GitHubChatProfileOverride, privateDestination: Boolean, budgetCharacters: Int, attachments: List<dev.chungjungsoo.gptmobile.data.model.ChatAttachment> = emptyList(), toolSchemas: Map<String, JsonObject> = emptyMap(), providerRouteSha256: String? = null): String {
         if (!settings.githubTools || settings.engineeringMemory == GitHubEngineeringMemoryMode.SESSION_ONLY) return ""
         val scope = scope(context, Phase.PREPARE_SCOPE)
         val permission = permission(context, Phase.PREPARE_PERMISSION)
@@ -155,7 +215,7 @@ class GitHubEngineeringMemory @Inject constructor(
             .distinctBy { it.id }.sortedByDescending { it.updatedAt }
         val candidates = rows.mapNotNull { row ->
             workspace.protectedSynthesisCheckpoint(row.id)?.takeIf {
-                it["kind"] != JsonPrimitive("task_checkpoint_reference") &&
+                it["kind"] !in setOf(JsonPrimitive("task_checkpoint_reference"), JsonPrimitive("recovery_playbooks")) &&
                     (it["kind"] != JsonPrimitive("user_outcome") || it["chat_id"] == JsonPrimitive(chatId) && it["commit_sha"] == JsonPrimitive(context.commitSha)) &&
                     it["scope"] in authorizedScopes.map(::JsonPrimitive) &&
                     (it["kind"] != JsonPrimitive("task_checkpoint") || it["chat_id"] == JsonPrimitive(chatId))
@@ -168,7 +228,15 @@ class GitHubEngineeringMemory @Inject constructor(
         val failureGroups = candidates.values.filter { signature(it) != null }.groupBy { signature(it) }.mapValues { (_, records) ->
             records.mapNotNull { (it["source_receipt"] as? JsonPrimitive)?.contentOrNull }.distinct()
         }
-        val recoveryReplays = GitHubReviewRecoveryMemory.replayed(candidates.values.mapNotNull { it["inventory_recovery_observation"] as? JsonObject })
+        val recoveryReplays = GitHubReviewRecoveryMemory.replayed(
+            candidates.values.mapNotNull { it["inventory_recovery_observation"] as? JsonObject },
+            currentToolSchemas = toolSchemas.mapValues { GitHubEvidenceBook.digest(it.value.toString()) },
+            currentApiVersion = GitHubWorkspaceClient.API_VERSION,
+            currentAppSourceSha = (GitHubRuntimeIdentity.current()["app_source_sha"] as? JsonPrimitive)?.contentOrNull.orEmpty(),
+            currentAuthorizationSha256 = kotlinx.coroutines.currentCoroutineContext()[dev.chungjungsoo.gptmobile.data.context.RequestAuthorizationGuard]?.revision?.let(GitHubEvidenceBook::digest),
+            currentProviderRouteSha256 = providerRouteSha256,
+            currentMemoryAuthoritySha256 = GitHubEvidenceBook.digest("$scope|$permission")
+        )
         val lookupText = candidates.mapValues { (_, record) ->
             listOfNotNull(signature(record), (record["error_code"] as? JsonPrimitive)?.contentOrNull, (record["content"] as? JsonPrimitive)?.contentOrNull).joinToString(" ")
         }
@@ -298,6 +366,7 @@ class GitHubEngineeringMemory @Inject constructor(
         val family = tool.githubOperationFamily()
         val signature = if (kind == "failure" && code != null && family.matches(Regex("github_[a-z0-9_]{1,64}"))) "$family/$code" else null
         val result = receipt["result"] ?: if (signature != null) buildJsonObject { put("error_code", code) } else return
+        val inventoryRecovery = if (family == "github_pr") GitHubReviewRecoveryMemory.observation(receipt, GitHubEvidenceBook.digest("$scope|${permission(context, Phase.OBSERVE_SCOPE)}")) else null
         val record = buildJsonObject {
             put("schema_version", 1)
             put("scope", scope)
@@ -313,7 +382,7 @@ class GitHubEngineeringMemory @Inject constructor(
             root?.get("context_graph")?.let { put("context_graph", it) }
             receipt["error_code"]?.let { put("error_code", it) }
             signature?.let { put("failure_signature", it) }
-            GitHubReviewRecoveryMemory.observation(receipt)?.let { put("inventory_recovery_observation", it) }
+            inventoryRecovery?.let { put("inventory_recovery_observation", it) }
         }
         workspace.saveProtectedSynthesisCheckpoint(key, chatId, scope, record, appendOnly = true, engineeringMemory = true)
     }

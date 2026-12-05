@@ -2356,6 +2356,87 @@ class GitHubVerifiedSessionTest {
         assertEquals(JsonNull, checkpoint.getValue("batches").jsonArray[1])
     }
 
+    @Test fun laterBatchOutputFailurePublishesQualifiedFindingsOnceAcrossRestartWithoutPendingDraft() = runBlocking {
+        val stored = mutableMapOf<String, JsonObject>()
+        fun book() = GitHubEvidenceBook("sections", "o/r", "main", setOf("github_context"), now = { 1000 }, load = { stored[it] }, save = { key, value -> stored[key] = value })
+        val initialBook = book()
+        initialBook.observe(
+            ProviderEvent.ToolCall("branch", "github_context", buildJsonObject { put("action", "status") }),
+            AgentToolResult("branch", ToolResultContent.Json(buildJsonObject { put("branch", "main") }), false)
+        )
+        val receiptId = initialBook.snapshot().first.keys.single()
+        val task = "Explain the change\n- Document the source\n- Explain the effect\n- List the remaining work\n- Give the result"
+        val finding = "The recorded branch supplies a starting point for the remaining analysis."
+        val response = buildJsonObject {
+            put(
+                "claims",
+                JsonArray(
+                    listOf(
+                        buildJsonObject {
+                            put("kind", "inferred")
+                            put("text", finding)
+                            put(
+                                "sources",
+                                JsonArray(
+                                    listOf(
+                                        buildJsonObject {
+                                            put("receipt_id", receiptId)
+                                            put("pointer", "/branch")
+                                            put("value", "main")
+                                        }
+                                    )
+                                )
+                            )
+                        }
+                    )
+                )
+            )
+        }.toString()
+        val requests = mutableListOf<Int>()
+        val privateDraft = "Private pending section asserts an unverified implementation."
+        val initial = GitHubVerifiedSession(answer(privateDraft), initialBook, task, { 8192 }, { prompt ->
+            val batch = Json.parseToJsonElement(prompt).jsonObject.getValue("batch").jsonPrimitive.content.toInt()
+            requests += batch
+            if (batch == 1) {
+                answer(response)
+            } else {
+                object : AgentProviderSession {
+                    override fun streamRound(tools: List<AgentToolDefinition>, exchanges: List<AgentToolExchange>) =
+                        flowOf(ProviderEvent.TextDelta("{\"claims\":[\"Unverified pending claim"), ProviderEvent.Usage(finishReason = "length"), ProviderEvent.Completed)
+                }
+            }
+        }, {}, {}, now = { 1000 })
+        fun assertPartial(events: List<ProviderEvent>) {
+            assertEquals("GITHUB_EXTRACTION_OUTPUT_LIMIT", (events.last() as ProviderEvent.Failed).errorCode)
+            assertFalse(ProviderEvent.Completed in events)
+            val text = events.filterIsInstance<ProviderEvent.TextDelta>().joinToString("") { it.text }
+            assertEquals(1, Regex(Regex.escape(finding)).findAll(text).count())
+            assertFalse(text.contains(privateDraft) || text.contains("Unverified pending claim"))
+            assertTrue(text.contains("incomplete", ignoreCase = true))
+        }
+        assertPartial(initial.streamRound(emptyList(), emptyList()).toList())
+        assertEquals(listOf(1, 2, 2), requests)
+        val before = requireNotNull(book().retainedClaimExtraction())
+        assertEquals(JsonNull, before.getValue("batches").jsonArray[1])
+        val completed = before.getValue("batches").jsonArray.first()
+        val noRegeneration = object : AgentProviderSession {
+            override fun streamRound(tools: List<AgentToolDefinition>, exchanges: List<AgentToolExchange>) = error("The saved private draft must not regenerate")
+        }
+        var publication: JsonObject? = null
+        val resumed = GitHubVerifiedSession(noRegeneration, book(), task, { 8192 }, { error("The unchanged exhausted batch must not renew its allowance") }, {}, {}, now = { 1000 }, currentRequest = "Continue", onPublication = { publication = it })
+        assertPartial(resumed.streamRound(emptyList(), emptyList()).toList())
+        assertEquals(listOf(1, 2, 2), requests)
+        assertEquals(completed, requireNotNull(book().retainedClaimExtraction()).getValue("batches").jsonArray.first())
+        val report = requireNotNull(publication)
+        assertEquals(JsonPrimitive(false), report["completion_verified"])
+        assertEquals(JsonPrimitive(true), report["resume_required"])
+        assertEquals(JsonPrimitive("PARTIAL"), report["task_outcome"])
+        assertEquals(JsonPrimitive("completed_claim_batches"), report["fallback"])
+        val qualified = report.getValue("claims").jsonArray.map { it.jsonObject }.single { it["text"] == JsonPrimitive(finding) }
+        assertEquals(JsonPrimitive("INFERRED"), qualified["status"])
+        assertEquals(JsonPrimitive(receiptId), qualified.getValue("sources").jsonArray.single().jsonObject["receipt_id"])
+    }
+
     @Test fun exhaustedSchemaRepairRetainsSuccessfulBatchesAndCannotRenewOnContinue() = runBlocking {
         val stored = mutableMapOf<String, JsonObject>()
         fun book() = GitHubEvidenceBook("b", "o/r", "main", emptySet(), now = { 1000 }, load = { stored[it] }, save = { key, value -> stored[key] = value })

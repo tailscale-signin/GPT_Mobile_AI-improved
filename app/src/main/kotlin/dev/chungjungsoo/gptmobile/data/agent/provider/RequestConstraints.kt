@@ -40,6 +40,8 @@ data class RequestConstraints(
     val freshResponse: Boolean = false,
     val contextCeiling: Int? = null,
     val plannedContextCapacity: dev.chungjungsoo.gptmobile.data.context.PlannedContextCapacity? = null,
+    /** Future bounded result only; current replay is part of the serialized prompt. */
+    val nextToolResultReserveTokens: Int = 0,
     val permissionRevision: String = "legacy-unverified",
     val requireKnownCapacity: Boolean = false,
     val finalResponseSchemaJson: String? = null,
@@ -64,6 +66,7 @@ data class RequestConstraints(
         }
         require(restoredGatewayJob == null || !gatewayNewStageAfterTerminal)
         require(maxOutputTokens == null || maxOutputTokens > 0)
+        require(nextToolResultReserveTokens >= 0)
         require(continuationPrefixDigest == null || continuationPrefixDigest.matches(Regex("[a-f0-9]{64}")))
     }
 
@@ -79,6 +82,9 @@ data class RequestConstraints(
         val briefHelper = visibleRepair || role in setOf("answer_contract_rewrite", "github-claim-extraction", "github-progress-summary") || role.startsWith("github-review") && !role.endsWith("repair")
         return copy(
             requestRole = role,
+            // Tool-capable review/research stages can own no Gateway job. The
+            // final serializer releases this plan when no callable tool remains.
+            nextToolResultReserveTokens = nextToolResultReserveTokens.takeIf { allowTools && role !in setOf("synthesis", "title") } ?: 0,
             restoredGatewayJob = restoredGatewayJob.takeIf { taskRole },
             gatewayNewStageAfterTerminal = gatewayNewStageAfterTerminal && taskRole,
             gatewayConversationKey = gatewayConversationKey.takeIf { conversationRole },
@@ -112,7 +118,7 @@ data class RequestConstraints(
     }
 
     /** Text-only continuation changes tool access, never the accepted reasoning policy. */
-    fun withoutTools(): RequestConstraints = copy(allowTools = false, allowGatewayLocalTools = false)
+    fun withoutTools(): RequestConstraints = copy(allowTools = false, allowGatewayLocalTools = false, nextToolResultReserveTokens = 0)
 
     fun outputLimit(preferred: Int?): Int? = dev.chungjungsoo.gptmobile.data.context.RequestLimitResolver.output(preferred, maxOutputTokens ?: combined?.let { it.plan?.outputTokens(it.role) }).tokens
 }

@@ -3713,7 +3713,7 @@ class ChatViewModel @Inject constructor(
             val exported = groupPersistedMessages(snapshot, selectedPlatforms, roomId)
             val content = if (github != null) {
                 val turns = exported.userMessages.mapIndexed { index, user ->
-                    user.content to exported.assistantMessages.getOrNull(index).orEmpty().map { assistantExportText(it, format) }
+                    user.content to exported.assistantMessages.getOrNull(index).orEmpty().map { assistantExportDocument(it, format) }
                 }
                 val transcript = githubConversationExport(
                     room.title,
@@ -3733,7 +3733,7 @@ class ChatViewModel @Inject constructor(
                     ).content
             } else {
                 exported.assistantMessages.flatten()
-                    .map { assistantExportText(it, format, debugMode = includeDebug) }
+                    .map { assistantExportDocument(it, format, debugMode = includeDebug) }
                     .filter(String::isNotBlank)
                     .joinToString("\n\n")
             }

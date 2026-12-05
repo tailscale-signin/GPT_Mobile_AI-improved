@@ -1198,9 +1198,8 @@ class GitHubWorkspaceClient(
                             buildJsonObject {
                                 project(item, "filename", "status", "additions", "deletions", "changes", "sha", "previous_filename").forEach { (key, value) -> put(key, value) }
                                 if (patches) {
-                                    val patch = (item["patch"] as? JsonPrimitive)?.takeIf { it.isString }?.content
-                                    patch?.let { put("patch", if (fullPatches) it else GitHubRepositorySession.utf8Prefix(it, 2000)) }
-                                    put("patch_truncated", patch == null || !fullPatches && patch.encodeToByteArray().size > 2000)
+                                    GitHubPatchEvidence.present(item["patch"], if (fullPatches) Int.MAX_VALUE else 2000)
+                                        .forEach { (key, value) -> put(key, value) }
                                 }
                             }
                         }

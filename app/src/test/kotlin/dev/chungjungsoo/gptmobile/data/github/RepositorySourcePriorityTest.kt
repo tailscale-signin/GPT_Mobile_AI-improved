@@ -43,6 +43,15 @@ class RepositorySourcePriorityTest {
         assertEquals(JsonPrimitive("100644"), entries.first()["mode"])
     }
 
+    @Test fun generatedAuditInventoryIsDeferredWithoutLosingExplicitTaskFocus() {
+        val generated = "app/src/main/kotlin/audit/AppAuditSourceInventory.kt"
+        val implementation = "app/src/main/kotlin/runtime/ZRuntime.kt"
+        val entries = listOf(generated, implementation).map(::entry)
+        assertEquals(implementation, RepositorySourcePriority.ordered(entries).first().getValue("path").jsonPrimitive.content)
+        assertEquals(generated, RepositorySourcePriority.ordered(entries, listOf(generated)).first().getValue("path").jsonPrimitive.content)
+        assertEquals(5, RepositorySourcePriority.tier(generated))
+    }
+
     @Test fun architectureAndBuildEntryPointsAreReadyBeforeBroadSourceEnrichment() {
         val paths = listOf("src/Alpha.kt", "README.md", "app/build.gradle.kts", "app/src/main/AndroidManifest.xml", "app/src/main/MainActivity.kt", "vendor/README.md")
         val ordered = RepositorySourcePriority.ordered(paths.map(::entry)).map { it.getValue("path").jsonPrimitive.content }

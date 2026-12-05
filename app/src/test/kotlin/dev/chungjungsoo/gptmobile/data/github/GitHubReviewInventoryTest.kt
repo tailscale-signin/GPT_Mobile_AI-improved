@@ -101,6 +101,16 @@ class GitHubReviewInventoryTest {
             put("observed_at_ms", if (terminal) 2 else 1)
             put("arguments", arguments)
             put("authorization_revision_sha256", "e".repeat(64))
+            put("tool_schema_sha256", "f".repeat(64))
+            put("provider_route_sha256", "7".repeat(64))
+            put("api_version", "2026-03-10")
+            put(
+                "runtime_identity",
+                buildJsonObject {
+                    put("app_source_sha", "9".repeat(40))
+                    put("identity_source", "RUNNING_PROCESS_BUILD_CONFIG")
+                }
+            )
             put("success", terminal)
             put("trusted", true)
             put("verification_eligible", true)
@@ -117,16 +127,60 @@ class GitHubReviewInventoryTest {
         }
         val one = listOf(attempt("one", false), attempt("one", true))
         val two = listOf(attempt("two", false), attempt("two", true, Fixture(301).collect()))
-        fun replays(receipts: List<JsonObject>) = GitHubReviewRecoveryMemory.replayed(receipts.mapNotNull(GitHubReviewRecoveryMemory::observation))
+        fun replays(receipts: List<JsonObject>, schema: String = "f".repeat(64), appSource: String = "9".repeat(40), apiVersion: String = "2026-03-10", authority: String? = "e".repeat(64), route: String? = "7".repeat(64), memoryAuthority: String? = "6".repeat(64), now: Long = 3) =
+            GitHubReviewRecoveryMemory.replayed(
+                receipts.mapNotNull { GitHubReviewRecoveryMemory.observation(it, "6".repeat(64)) },
+                mapOf("github_pr__selected" to schema),
+                apiVersion,
+                appSource,
+                authority,
+                route,
+                memoryAuthority,
+                now
+            )
         assertTrue(replays(one).isEmpty())
         val corroborated = replays(one + two).values.single()
         assertEquals(JsonPrimitive(2), corroborated["independent_runs"])
         assertEquals(JsonPrimitive(head), corroborated["head_sha"])
+        assertEquals(JsonPrimitive("github.inventory-recovery-proof.v3"), (corroborated["compatibility"] as JsonObject)["proof_schema"])
         assertTrue(replays(one + two + two.last()).isEmpty())
         assertTrue(replays(one + two.first() + attempt("two", true, cached)).isEmpty())
         assertTrue(replays(one + two.first() + attempt("two", true, previous = "failure-one")).isEmpty())
         assertTrue(replays(one + two.first() + JsonObject(two.last() + ("shared_result" to JsonPrimitive(true)))).isEmpty())
         assertTrue(replays(one + two.first() + JsonObject(two.last() + ("authorization_revision_sha256" to JsonPrimitive("a".repeat(64))))).isEmpty())
+        // Corroboration cannot be pooled across schema, runtime, API, permission, or request-shape changes.
+        for ((key, value) in listOf(
+            "tool_schema_sha256" to JsonPrimitive("8".repeat(64)),
+            "provider_route_sha256" to JsonPrimitive("8".repeat(64)),
+            "api_version" to JsonPrimitive("2027-01-01"),
+            "runtime_identity" to buildJsonObject {
+                put("app_source_sha", "8".repeat(40))
+                put("identity_source", "RUNNING_PROCESS_BUILD_CONFIG")
+            },
+            "arguments" to JsonObject(arguments + ("include_patches" to JsonPrimitive(false)))
+        )) {
+            assertTrue(replays(one + two.map { JsonObject(it + (key to value)) }).isEmpty())
+        }
+        for (key in listOf("tool_schema_sha256", "api_version", "runtime_identity", "provider_route_sha256", "observed_at_ms")) {
+            assertNull(GitHubReviewRecoveryMemory.observation(JsonObject(one.first() - key), "6".repeat(64)))
+        }
+        assertTrue(replays(one + two, schema = "8".repeat(64)).isEmpty())
+        assertTrue(replays(one + two, appSource = "8".repeat(40)).isEmpty())
+        assertTrue(replays(one + two, apiVersion = "2027-01-01").isEmpty())
+        assertTrue(replays(one + two, authority = "8".repeat(64)).isEmpty())
+        assertTrue(replays(one + two, authority = null).isEmpty())
+        assertTrue(replays(one + two, route = "8".repeat(64)).isEmpty())
+        assertTrue(replays(one + two, route = null).isEmpty())
+        assertTrue(replays(one + two, memoryAuthority = "8".repeat(64)).isEmpty())
+        assertTrue(replays(one + two, memoryAuthority = null).isEmpty())
+        val lastFresh = replays(one + two, now = GitHubReviewRecoveryMemory.MAXIMUM_AGE_MILLIS).values.single()
+        assertEquals(JsonPrimitive(GitHubReviewRecoveryMemory.MAXIMUM_AGE_MILLIS + 1), lastFresh["expires_at_ms"])
+        assertTrue(replays(one + two, now = GitHubReviewRecoveryMemory.MAXIMUM_AGE_MILLIS + 1).isEmpty())
+        assertTrue(replays(one + two, now = GitHubReviewRecoveryMemory.MAXIMUM_AGE_MILLIS + 2).isEmpty())
+        assertTrue(replays(one + two, now = 1).isEmpty())
+        assertTrue(replays(one + two, appSource = "unknown").isEmpty())
+        val advanced = two.dropLast(1) + JsonObject(two.last() + ("arguments" to JsonObject(arguments + ("inventory_after_page" to JsonPrimitive(1)))))
+        assertEquals(1, replays(one + advanced).size)
     }
 
     @Test fun largeInventoryReturnsMetadataAndCountsDistinctPathsIndependentlyOfSourceReview() = runBlocking {

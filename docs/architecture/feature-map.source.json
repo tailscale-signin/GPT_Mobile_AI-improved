@@ -652,7 +652,10 @@
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolBatchCheckpoint.kt",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/DurableTransitionJournal.kt",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/ProfileToolRegistry.kt",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/ProfileToolInventoryStorage.kt"
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/ProfileToolInventoryStorage.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/GitHubSavedPageRange.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubEffectiveRecovery.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubEvidencePolicy.kt"
       ],
       "tests": [
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/GitHubToolTest.kt",
@@ -667,7 +670,11 @@
         "scripts/tests/test_secret_history_reporting.py",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/AgentPolicyInvalidationTest.kt",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolBatchDeliveryProofTest.kt",
-        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolProgressAndBudgetTest.kt"
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolProgressAndBudgetTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/GitHubSavedPageResizeTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/AgentRunnerSavedPageResizeTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/GitHubSavedViewRecoveryTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubRecoveryProjectionTest.kt"
       ],
       "commands": [
         "bash scripts/validate-local.sh full",
@@ -675,7 +682,8 @@
       ],
       "documents": [
         ".github/instructions/ai-engineering.md",
-        "docs/ci-cd/modernization.md"
+        "docs/ci-cd/modernization.md",
+        "docs/repairs/intelligence-audit-30-2026-12-05.md"
       ],
       "invariants": [
         "Reconcile uncertain writes before replaying a mutation.",
@@ -699,7 +707,8 @@
         "Only host-declared coordinators whose children re-enter the batch scheduler leave physical capacity to those children; nested writes and unknown tools retain the global limit, and caller arguments cannot grant exemption.",
         "An orphan journal or committed head requires snapshot recovery; it cannot reset dispatch or round debt.",
         "Published and warm tool declarations own the exact persisted bytes independently of mutable discovery inputs.",
-        "A native capacity refusal suppresses equally small reads without revoking independently issued larger cursors; malformed refusal recipes cannot grant a new cursor, and every read retains original scope, byte and attempt limits."
+        "A native capacity refusal suppresses equally small reads without revoking independently issued larger cursors; malformed refusal recipes cannot grant a new cursor, and every read retains original scope, byte and attempt limits.",
+        "Issued resized children retain original source identity and count only after exact delivery; expired children restore their exact pinned source once. Completed qualified claim batches remain visible without declaring an incomplete task complete."
       ],
       "routing": {
         "role": "executor",
@@ -939,7 +948,8 @@
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/ConversationTimelineProjection.kt",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/ConversationTranscriptController.kt",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/ConversationSelectionMemory.kt",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/chat/ConversationHistoryRepository.kt"
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/chat/ConversationHistoryRepository.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/AssistantOutputProvenance.kt"
       ],
       "tests": [
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/ChatMarkdownParserTest.kt",
@@ -951,7 +961,8 @@
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/setting/GitHubHeaderStateTest.kt",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/TaskProgressPresentationTest.kt",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/ConversationTimelineProjectionTest.kt",
-        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/ConversationTranscriptControllerTest.kt"
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/ConversationTranscriptControllerTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/AssistantOutputProvenanceTest.kt"
       ],
       "commands": [],
       "documents": [
@@ -1009,7 +1020,13 @@
         "scripts/check_issue_reporting_configuration.py",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/ProviderFailureReport.kt",
         "authentication/issue_report_app.py",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/AndroidVoiceAudio.kt"
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/AndroidVoiceAudio.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/workspace/WorkspaceDiagnosticPayload.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/workspace/WorkspaceDiagnosticCriteria.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/workspace/WorkspaceDiagnosticReferences.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/workspace/WorkspaceDiagnosticReuse.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/workspace/DiagnosticContinuationRequest.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/workspace/DiagnosticContinuationReader.kt"
       ],
       "tests": [
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/FrameTimingWindowTest.kt",
@@ -1020,11 +1037,17 @@
         "scripts/tests/test_issue_reporting_configuration.py",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/ToolReportIncidentProjectionTest.kt",
         "authentication/test_failure_details.py",
-        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/IssueReportIncidentsTest.kt"
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/IssueReportIncidentsTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/workspace/ProtectedDiagnosticProjectionTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/workspace/WorkspaceDiagnosticReuseTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/workspace/DiagnosticContinuationRequestTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/workspace/DiagnosticContinuationReaderTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/DiagnosticDatabaseSourceTest.kt"
       ],
       "commands": [],
       "documents": [
-        "docs/contracts/repository-operation-report-v1.json"
+        "docs/contracts/repository-operation-report-v1.json",
+        "docs/repairs/intelligence-audit-30-2026-12-05.md"
       ],
       "invariants": [
         "Keep diagnostic values within the shared closed vocabulary and exclude raw source/provider text.",
@@ -1047,7 +1070,8 @@
         "Known explicitly undispatched tool admission failures retain their exact code and application-verification domain without borrowing earlier provider usage; uncertain remote outcomes and private payload boundaries remain intact.",
         "New application failure causes and required-tool provider-code projections require APPLICATION_FAILURE_CAUSES_V1 from extended readiness before exact approved bytes are submitted; legacy code positions do not gain an unnecessary capability requirement.",
         "Small heaps hydrate capture records cooperatively; frozen log snapshots retain content-mode identity, hashes, redaction and guard enforcement without repeated payload parsing.",
-        "Network header detail and compact exchange records retain their original capture epoch across privacy, tracking and setting transitions."
+        "Network header detail and compact exchange records retain their original capture epoch across privacy, tracking and setting transitions.",
+        "Bounded criterion/reference child records retain authenticated source identity; overflow has a paged diagnostic-only continuation. Reauthorize every page, redact current credentials before slicing, and reject changed sources or redacted representations."
       ],
       "routing": {
         "role": "user_control",
@@ -1866,7 +1890,14 @@
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubReviewWave.kt",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubReviewSourceHints.kt",
         "gateway/v14/workspace_evidence.py",
-        "gateway/v14/workspace_progress.py"
+        "gateway/v14/workspace_progress.py",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/GitHubSavedPageRecoveryMemory.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubEngineeringMemory.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubEngineeringMemoryPreparation.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubReviewRecoveryMemory.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubSpecialistAdmission.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubSpecialistEvidence.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubSpecialistWork.kt"
       ],
       "tests": [
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/GitHubIntelligenceScoreTest.kt",
@@ -1880,13 +1911,21 @@
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubReviewWaveSessionTest.kt",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubReviewSourceHintsTest.kt",
         "gateway/tests/test_gateway_workspace_evidence.py",
-        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/PhoneRepositoryGraphTest.kt"
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/PhoneRepositoryGraphTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubEngineeringMemoryPreparationTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/GitHubSavedPageResizeTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubReviewInventoryTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubSpecialistAdmissionTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubSpecialistEvidenceTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubSpecialistWorkTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubSpecialistSessionTest.kt"
       ],
       "documents": [
         "docs/architecture/intelligence-system-7.0.md",
         "gateway/benchmarks/README.md",
         "docs/repairs/gateway-integration-upgrade-2026-12-04.md",
-        "docs/architecture/adaptive-evidence-execution.md"
+        "docs/architecture/adaptive-evidence-execution.md",
+        "docs/repairs/intelligence-audit-30-2026-12-05.md"
       ],
       "commands": [
         "python3 -m unittest discover -s gateway/tests -p test_gateway_github_intelligence.py"
@@ -1906,7 +1945,9 @@
         "Frozen schema/replay preparation and final serialized wire have distinct bound identities; cached schema projections do not grant execution authority.",
         "Pasted reports are review data, not criteria or write/release authority; only explicit user adoption can authorize their instructions.",
         "Read-only implementation-coverage assessments require relevant pinned source evidence; workflow definition inventory does not establish implementation or test execution.",
-        "Claim repair preserves exact payload/schema and bounded attempts across restart. Unsettled or exhausted attempts cannot authorize unchanged replay or erase completed batches."
+        "Claim repair preserves exact payload/schema and bounded attempts across restart. Unsettled or exhausted attempts cannot authorize unchanged replay or erase completed batches.",
+        "Learned saved-page success requires exact provider delivery. Bounded encrypted cases expire after seven days and match provider/credential, source, schema, API and authority identity; they can reorder only currently issued valid choices and cannot replenish execution allowance.",
+        "Incident/source work packages and independent verification retain exact receipt/revision identity, current profile consent and live user controls. Atomic reservations share the normal durable model/worker ledger and physical request deadline; advisory claims cannot grant evidence or completion authority."
       ],
       "routing": {
         "role": "executor",
@@ -2819,7 +2860,12 @@
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/context/PreparedContextBudget.kt",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/context/PreparedTurnScope.kt",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolResultEnvelope.kt",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolReplayPreparation.kt"
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolReplayPreparation.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/context/ProviderTokenCalibration.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/context/ToolResultReservation.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/context/PromptBudgetReceipt.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/network/ModelOutputPreparation.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/network/ModelRequestPreparation.kt"
       ],
       "tests": [
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/context/GitHubPlannedContextCapacityTest.kt",
@@ -2833,10 +2879,17 @@
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/AgentRunnerTest.kt",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolResultEnvelopeTest.kt",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/provider/LiteRtLmAdapterTest.kt",
-        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolExecutionContractIdentityTest.kt"
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolExecutionContractIdentityTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/context/ProviderTokenCalibrationTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/network/CalibratedModelOutputPreparationTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/network/ToolResultReservationPreparationTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/network/ToolResultReservationDispatchTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/accounting/InvocationTokenCalibrationTest.kt"
       ],
       "commands": [],
-      "documents": [],
+      "documents": [
+        "docs/repairs/intelligence-audit-30-2026-12-05.md"
+      ],
       "invariants": [
         "Planning, replay, continuation and final serialization retain one effective ceiling and its provenance; a smaller current route requires replanning.",
         "Fresh exact model metadata may establish capabilities. An adaptive target, stale cache or alias spelling guess cannot establish provider capacity.",
@@ -2847,7 +2900,9 @@
         "Replay fitting measures serialized envelopes and binds mandatory context. Optional history may leave; pending calls, owed bodies and priority evidence stay exact. Acknowledge final projected bytes only.",
         "Annotation compaction preserves exact wire/contract invocation identities. Measure replay overhead before admission; private source selection retains required controls.",
         "Serving token counts qualify only the complete request at its verified private runtime. Changed template, model, permission or wire identity invalidates them.",
-        "Keep full contract audit chains in events/journals, outside model result envelopes. Preserve execution identity, outcome and unchanged byte limits."
+        "Keep full contract audit chains in events/journals, outside model result envelopes. Preserve execution identity, outcome and unchanged byte limits.",
+        "Reserve the next bounded tool result through actual wire admission while counting existing replay once. No-tool synthesis and private saved-page reading release only future headroom.",
+        "Calibration remains an expiring estimate bound to current model, route, template, serializer and request shape. Only independent complete usage can train; a serving tokenizer takes precedence and capacity ceilings stay unchanged."
       ],
       "routing": {
         "role": "executor",

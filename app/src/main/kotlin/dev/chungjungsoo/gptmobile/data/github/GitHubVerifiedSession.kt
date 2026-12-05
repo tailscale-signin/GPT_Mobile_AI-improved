@@ -73,7 +73,8 @@ internal class GitHubVerifiedSession(
     private val deferTransportWait: (suspend (GitHubTransportWait.Plan) -> ProviderEvent.Failed?)? = null,
     private val transportResume: JsonObject? = null,
     private val openReviewSynthesis: (suspend (String) -> AgentProviderSession)? = null,
-    private val reviewSynthesisBudget: (() -> GitHubContinuationBudget)? = null
+    private val reviewSynthesisBudget: (() -> GitHubContinuationBudget)? = null,
+    private val independentSpecialistReview: (suspend (Map<String, JsonObject>, Long) -> JsonObject?)? = null
 ) : AgentProviderSession by delegate {
     override val handlesToolResultRecovery: Boolean = GitHubTestChecklist.integration(task) ||
         GitHubTaskContinuity.reportOnly(currentRequest) ||
@@ -2118,11 +2119,16 @@ internal class GitHubVerifiedSession(
             val coverage = renderPublicationCoverage(receipts, epoch, originalFailure, fixturePreflight)
             verificationPhase = GitHubVerificationFault.Phase.CLAIM_PLANNING
             val verifyPackagingDraft = pendingPackagingRepair(ciObservation?.second) && !draft.isNullOrBlank()
+            val specialistReview = if (descendantsSettled && draft != null && status == null && coverage == null && lookupObservation == null && ciObservation == null) {
+                independentSpecialistReview?.invoke(receipts, epoch).also { validatePublication() }
+            } else {
+                null
+            }
             val verificationPlan = if (draft == null || status != null || coverage != null || lookupObservation != null || ciObservation != null && !verifyPackagingDraft) {
                 null
             } else {
                 progress("Verifying factual claims against exact tool receipts")
-                withContext(computationDispatcher) { verificationRequests(draft, receipts) }
+                withContext(computationDispatcher) { verificationRequests(draft, receipts, specialistReview) }
             }
             val requests = (verificationPlan as? VerificationPlan.Ready)?.requests
             verificationPhase = GitHubVerificationFault.Phase.CLAIM_EXTRACTION
@@ -2137,7 +2143,9 @@ internal class GitHubVerifiedSession(
                     observed
                 }
             }
-            val rendered = status ?: coverage ?: packagingRepair ?: selectedCiObservation ?: lookupObservation ?: extraction?.rendered ?: partial(receipts, epoch, publicationFailureCode ?: "GITHUB_EXTRACTION_UNAVAILABLE")
+            val rendered = (status ?: coverage ?: packagingRepair ?: selectedCiObservation ?: lookupObservation ?: extraction?.rendered ?: partial(receipts, epoch, publicationFailureCode ?: "GITHUB_EXTRACTION_UNAVAILABLE")).let { result ->
+                if (specialistReview == null) result else result.first to JsonObject(result.second + ("specialist_review" to JsonObject(GitHubSpecialistWork.diagnostic(specialistReview) + ("included_in_claim_context" to JsonPrimitive(requests.orEmpty().any { "\"specialist_advice\":" in it.payload })))))
+            }
             // Claim extraction and deterministic rendering can be slower than an
             // owned tool receipt reaching the evidence book. Never publish a
             // verdict for an older epoch after new repository evidence arrives.
@@ -2849,11 +2857,11 @@ internal class GitHubVerifiedSession(
         return (GitHubCiSizeGate.describe(gate) + "\n\n" + text) to JsonObject(report + observed.filterKeys { it in observedFields })
     }
 
-    private suspend fun partial(receipts: Map<String, JsonObject>, epoch: Long, failureCode: String? = null, fixturePreflight: JsonObject? = null, inspectExtractorFailure: Boolean = false): Pair<String, JsonObject> = withContext(computationDispatcher) {
+    private suspend fun partial(receipts: Map<String, JsonObject>, epoch: Long, failureCode: String? = null, fixturePreflight: JsonObject? = null, inspectExtractorFailure: Boolean = false, completedBatches: List<JsonObject> = emptyList()): Pair<String, JsonObject> = withContext(computationDispatcher) {
         val budget = evidence.stageBudget(receipts, remainingToolCalls(), GitHubSelfTestFixtures.minimumCalls(authorizedTools))
         val remaining = (budget["remaining_calls"] as? JsonPrimitive)?.intOrNull
         val preflight = fixturePreflight ?: if (GitHubTestChecklist.integration(task)) evidence.fixtureApprovalPreflight() else null
-        GitHubEvidencePolicy.partial(receipts, now(), epoch, task, failureCode, authorizedTools, remaining, budget, evidence.acceptedPromptContract(), preflight, inspectExtractorFailure, issueWork = evidence.issueRemediation(task))
+        GitHubEvidencePolicy.partial(receipts, now(), epoch, task, failureCode, authorizedTools, remaining, budget, evidence.acceptedPromptContract(), preflight, inspectExtractorFailure, issueWork = evidence.issueRemediation(task), completedBatches = completedBatches)
     }
 
     private suspend fun claimExtractionContext(receipts: Map<String, JsonObject>, epoch: Long): String = withContext(computationDispatcher) {
@@ -2903,7 +2911,7 @@ internal class GitHubVerifiedSession(
             rejectedLimit: dev.chungjungsoo.gptmobile.data.network.ProviderLimitDecision? = null
         ): ClaimExtraction {
             val inspectTimeout = code == "GITHUB_EXTRACTION_TIMEOUT" && providerFailure?.transportComplete == false
-            val (text, report) = partial(receipts, epoch, code, inspectExtractorFailure = inspectTimeout)
+            val (text, report) = partial(receipts, epoch, code, inspectExtractorFailure = inspectTimeout, completedBatches = completed.filterNotNull())
             val retained = JsonObject(
                 report + buildJsonObject {
                     put("extraction_batches_completed", completedCount())
@@ -3103,7 +3111,7 @@ internal class GitHubVerifiedSession(
         ) : VerificationPlan
     }
 
-    private fun verificationRequests(draft: String, receipts: Map<String, JsonObject>): VerificationPlan {
+    private fun verificationRequests(draft: String, receipts: Map<String, JsonObject>, specialistReview: JsonObject? = null): VerificationPlan {
         val hardLimit = inputLimit()
         val groups = GitHubIssueRemediation.verificationWindow(task, issueWork, receipts, now(), evidence.semanticSteps()).chunked(GitHubClaimBatches.REQUIREMENTS_PER_BATCH)
         val criterionContracts = GitHubAcceptanceContract.criteria(task, GitHubRequestCompletion.requirements(task, issueWork, evidence.semanticSteps())).associateBy { it.id }
@@ -3174,6 +3182,12 @@ internal class GitHubVerifiedSession(
                     selected += entry
                     request = next
                 }
+            }
+            // Optional advice never evicts exact source evidence or required task criteria.
+            specialistReview?.let { assessment ->
+                val original = kotlinx.serialization.json.Json.parseToJsonElement(request) as JsonObject
+                val advised = JsonObject(original + ("specialist_advice" to GitHubSpecialistWork.synthesisAdvice(assessment))).toString()
+                if (TextTokenEstimate.estimate(advised) <= limit) request = advised
             }
             GitHubClaimBatches.Request(request, ids.toSet())
         }

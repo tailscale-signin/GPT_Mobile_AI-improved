@@ -552,7 +552,13 @@ class GitHubPersistentEvidenceTest {
         val files = result.getValue("files").jsonArray.map { it.jsonObject }
         assertEquals(1, compares)
         assertEquals(JsonPrimitive(true), files[0]["patch_available"])
+        assertEquals(JsonPrimitive("COMPLETE"), files[0]["patch_state"])
+        assertEquals(JsonPrimitive(false), files[0]["patch_truncated"])
+        assertFalse("patch_unavailable_reason" in files[0])
         assertEquals(JsonPrimitive(false), files[1]["patch_available"])
+        assertEquals(JsonPrimitive("UNAVAILABLE"), files[1]["patch_state"])
+        assertEquals(JsonPrimitive(false), files[1]["patch_truncated"])
+        assertTrue("patch_unavailable_reason" in files[1])
         assertEquals(JsonPrimitive(old), result["base_sha"])
         assertEquals(JsonPrimitive(head), result["head_sha"])
     }

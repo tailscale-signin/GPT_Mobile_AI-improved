@@ -434,12 +434,15 @@ internal object GitHubEvidencePolicy {
     }
 
     /** A formatter outage cannot turn a private draft into proof or erase retained observations. */
-    fun partial(receipts: Map<String, JsonObject>, now: Long, epoch: Long, task: String = "", failureCode: String? = null, tools: List<dev.chungjungsoo.gptmobile.data.agent.AgentToolDefinition> = emptyList(), remainingToolCalls: Int? = null, stageBudget: JsonObject? = null, acceptedContract: JsonObject? = null, fixturePreflight: JsonObject? = null, inspectExtractorFailure: Boolean = false, issueWork: GitHubIssueRemediation.Context? = null): Pair<String, JsonObject> {
+    fun partial(receipts: Map<String, JsonObject>, now: Long, epoch: Long, task: String = "", failureCode: String? = null, tools: List<dev.chungjungsoo.gptmobile.data.agent.AgentToolDefinition> = emptyList(), remainingToolCalls: Int? = null, stageBudget: JsonObject? = null, acceptedContract: JsonObject? = null, fixturePreflight: JsonObject? = null, inspectExtractorFailure: Boolean = false, issueWork: GitHubIssueRemediation.Context? = null, completedBatches: List<JsonObject> = emptyList()): Pair<String, JsonObject> {
         if (GitHubTaskCoverage.matches(task)) return testing(receipts, now, epoch, task, tools, remainingToolCalls, stageBudget, acceptedContract, fixturePreflight)
         val allowHistorical = historicalReview(task)
         val fallback = fallbackClaims(receipts, now, epoch, task, allowHistorical)
-        val claims = fallback.claims.toMutableList()
-        claims += buildJsonObject {
+        // Completed extraction windows retain their exact requirement/source
+        // mappings. Reverify them against this publication's receipts rather
+        // than replacing qualified findings with a generic failure summary.
+        val completed = completedBatches.takeIf { it.isNotEmpty() }?.let(GitHubClaimBatches::combine)
+        val limitation = buildJsonObject {
             put("kind", "not_measured")
             put(
                 "subject",
@@ -457,7 +460,11 @@ internal object GitHubEvidencePolicy {
                 }
             )
         }
-        val (observations, report) = render(buildJsonObject { put("claims", JsonArray(claims)) }, receipts, now, epoch, task, acceptedContract = acceptedContract, issueWork = issueWork)
+        val answer = completed ?: buildJsonObject { put("claims", JsonArray(fallback.claims + limitation)) }
+        // The original bounded claim plan may already use its full allowance.
+        // Its incomplete-stage notice belongs outside those accepted claims.
+        val (qualified, report) = render(answer, receipts, now, epoch, task, acceptedContract = acceptedContract, issueWork = issueWork, includeRemainingWork = completed == null)
+        val observations = qualified + if (completed == null) "" else "\n\n**Report limit:** ${safe(limitation.string("subject"))}"
         val pendingApprovals = GitHubPendingApproval.snapshot(receipts)
         val waitingForApproval = pendingApprovals.isNotEmpty()
         val fixturePending = pendingApprovals.filterIsInstance<JsonObject>().any { it.string("branch").startsWith("codex-self-test/") }
@@ -474,6 +481,7 @@ internal object GitHubEvidencePolicy {
             !GitHubWorkflowPreset.implementation(task) &&
                 !waitingForApproval &&
                 rejectedApprovals.isEmpty() &&
+                completed == null &&
                 (failureCode == "REPLAY_EVIDENCE_REQUIRED" || extractionInterrupted || action == "PUBLISH_RETAINED_EVIDENCE_AND_SAVE_REMAINING_CHECKS")
         }?.let { GitHubPartialReport.reviewProgress(it, receipts, now, epoch) }
         val ending = when {
@@ -489,7 +497,7 @@ internal object GitHubEvidencePolicy {
         }
         val fallbackScope = if (fallback.omitted > 0) "\n\nThis bounded summary inspected ${fallback.inspected} of ${fallback.candidates} successful trusted receipts. Omitted observations remain retained; their absence from this summary does not establish absence from the repository." else ""
         val body = reviewProgress?.let {
-            it + if (extractionInterrupted) "\n\n**Report limit:** ${safe(claims.last().string("subject"))}" else ""
+            it + if (extractionInterrupted) "\n\n**Report limit:** ${safe(limitation.string("subject"))}" else ""
         } ?: run {
             val coverage = GitHubTaskCoverage.rows(receipts)
             val operations = if (coverage.isEmpty()) {
@@ -509,7 +517,7 @@ internal object GitHubEvidencePolicy {
                 "partial" to JsonPrimitive(true),
                 "completion_verified" to JsonPrimitive(false),
                 "answer_available" to JsonPrimitive(true),
-                "fallback" to JsonPrimitive("receipt_only"),
+                "fallback" to JsonPrimitive(if (completed == null) "receipt_only" else "completed_claim_batches"),
                 "compact_review_checkpoint" to JsonPrimitive(reviewProgress != null),
                 "fallback_candidate_receipts" to JsonPrimitive(fallback.candidates),
                 "fallback_inspected_receipts" to JsonPrimitive(fallback.inspected),

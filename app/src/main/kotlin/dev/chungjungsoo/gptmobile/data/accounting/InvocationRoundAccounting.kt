@@ -19,7 +19,8 @@ internal class InvocationRoundAccounting(
     private val retainAccounting: Boolean,
     private val liveRequests: MutableStateFlow<Map<String, ModelInvocation>>,
     private val researchTrace: ResearchStageTrace?,
-    private val turnKey: String
+    private val turnKey: String,
+    private val tokenCalibration: dev.chungjungsoo.gptmobile.data.context.ProviderTokenCalibration = dev.chungjungsoo.gptmobile.data.context.ProviderTokenCalibration.shared
 ) {
     private val parentRunId = record.parentRunId
     private val kind = record.kind
@@ -57,6 +58,7 @@ internal class InvocationRoundAccounting(
     private val recoveryAttemptEvidence = linkedMapOf<String, kotlinx.serialization.json.JsonObject>()
     private val savedJobAttemptEvidence = linkedMapOf<String, kotlinx.serialization.json.JsonObject>()
     private var savedResultJobId: String? = null
+    private var calibrationReusedOrMixed = false
     private fun recoveryEvidence() = GatewayRecoveryEvidence.combine(recoveryAttemptEvidence, savedJobAttemptEvidence)
     private fun observedRecoveryExecution() = recoveryAttempts.isNotEmpty() || recoveryAttemptEvidence.values.any(GatewayRecoveryEvidence::observedBackendExecution)
     private fun observedInferenceDispatch() = observedRecoveryExecution() || generatedBytes > 0 || toolCallCount > 0 || providerGenerationCompleted
@@ -91,6 +93,16 @@ internal class InvocationRoundAccounting(
         outputSource = outputCounter.source
     }
     fun recoveredUsageEvent(): ProviderEvent.Usage? = recoveryUsage()?.event(record.id)
+    private fun updateTokenCalibration(entirelyUnsent: Boolean) {
+        tokenCalibration.observeCompleted(
+            dispatch.receipts.toList(),
+            inputCounter.value,
+            inputCounter.source,
+            inputCounter.phase == dev.chungjungsoo.gptmobile.data.agent.ProviderUsagePhase.FINAL,
+            providerGenerationCompleted && status == "COMPLETED" && !entirelyUnsent,
+            calibrationReusedOrMixed || savedResultJobId != null || recoveryAttempts.isNotEmpty() || recoveryAttemptEvidence.isNotEmpty() || savedJobAttemptEvidence.isNotEmpty()
+        )
+    }
     fun retainedInput(): Int = if (measuredUsageSource(inputSource)) input ?: record.inputTokens else maxOf(input ?: 0, record.inputTokens)
     fun retainedOutput(): Int = if (measuredUsageSource(outputSource)) output ?: 0 else maxOf(output ?: 0, ((generatedBytes + 2) / 3).coerceAtMost(Int.MAX_VALUE.toLong()).toInt())
     fun retainedInputSource(): String = if (inputSource == "not_dispatched" || input != null && retainedInput() == input) inputSource else "estimated"
@@ -253,6 +265,7 @@ internal class InvocationRoundAccounting(
             }
             is ProviderEvent.Usage -> {
                 if (event.invocationId != null && event.invocationId != record.id) return
+                if ((event.retryAttempts ?: 1) > 1 || event.writerObservationKey != null || event.advisoryRole != null) calibrationReusedOrMixed = true
                 GatewayRecoveryEvidence.fromRecovery(event.gatewayRecovery)?.let(::recordRecoveryEvidence)
                 event.reasoningControlReceipt?.let { requestSettings = it.evidence() }
                 event.gatewayProvenance?.let { gatewayProvenance = it }
@@ -277,6 +290,9 @@ internal class InvocationRoundAccounting(
                 applyRecoveryUsage()
             }
             is ProviderEvent.GatewayMetadataCaptured -> {
+                // A follower may have a new HTTP attempt but the same backend generation.
+                // Empty/later metadata cannot turn that reused result into an independent sample.
+                if (event.metadata.transportVerified && event.metadata.singleflightRole != "leader") calibrationReusedOrMixed = true
                 serverRequestId = event.metadata.requestId ?: serverRequestId
                 savedResultJobId = event.metadata.takeIf { it.transportVerified && it.singleflightRole == "saved_result" }
                     ?.jobId?.takeIf { it.matches(Regex("[A-Za-z0-9_-]{1,128}")) }
@@ -396,6 +412,7 @@ internal class InvocationRoundAccounting(
             outputSource = "not_dispatched"
             status = "NOT_DISPATCHED"
         }
+        updateTokenCalibration(entirelyUnsent)
         dev.chungjungsoo.gptmobile.data.diagnostics.RunDiagnostics.journal?.record(parentRunId, dev.chungjungsoo.gptmobile.data.diagnostics.RunDiagnosticKind.INVOCATION_FINISHED, dev.chungjungsoo.gptmobile.data.diagnostics.RunDiagnosticRole.from(kind), invocationId = record.id, inputTokens = input?.toLong(), outputTokens = output?.toLong(), visibleBytes = visibleBytes, reasoningBytes = reasoningBytes, elapsedMillis = (System.nanoTime() - started) / 1_000_000, successful = (status == "COMPLETED").takeUnless { status == "WAITING_REMOTE_JOB" }, measured = !estimatedUsage())
         researchTrace?.usage(
             dev.chungjungsoo.gptmobile.data.research.ResearchUsageObservation(

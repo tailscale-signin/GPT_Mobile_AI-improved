@@ -823,7 +823,7 @@ class GitHubWorkspaceViewModel @Inject constructor(
             packet["files"]?.jsonArray.orEmpty().forEach { row ->
                 val file = row.jsonObject
                 appendLine("\n${file.text("filename")} · ${file.text("status")}")
-                appendLine(file.text("patch").ifBlank { "Patch unavailable." })
+                appendLine(dev.chungjungsoo.gptmobile.data.github.GitHubPatchEvidence.display(file))
                 if (file.flag("patch_truncated")) appendLine("Partial patch; read the file at this head for complete evidence.")
             }
             appendLine("\nChecks: ${packet["checks"]}")

@@ -54,6 +54,38 @@ class AndroidVoiceCaptureRouteTest {
         }
     }
 
+    @Test fun exhaustedOwnedRouteWaitRequiresManualRetryAfterAvailabilityChanges() {
+        val blocked = Fixture()
+        blocked.owned = true
+        var observations = 0
+        blocked.silencing = {
+            observations++
+            true
+        }
+        try {
+            val failure = assertThrows(LocalVoiceCaptureException::class.java) { blocked.capture.start() }
+            assertEquals("MICROPHONE_CAPTURE_SILENCED", failure.code)
+            assertFalse(failure.retryable)
+            assertFalse(mayRecreateVoiceCapture(failure, 1, 0))
+            assertTrue(observations in 2..42)
+            assertEquals(0, blocked.reads)
+            verify(exactly = 1) { blocked.record.startRecording() }
+        } finally {
+            blocked.capture.close()
+        }
+        verify(exactly = 1) { blocked.record.release() }
+
+        val restored = Fixture()
+        restored.owned = true
+        try {
+            restored.capture.start()
+            assertArrayEquals(FloatArray(1600) { .5f }, restored.capture.read(), 0f)
+            assertEquals(1, restored.reads)
+        } finally {
+            restored.capture.close()
+        }
+    }
+
     @Test fun privateCaptureStillHonorsSystemMuteAndTelephoneCalls() {
         for ((mode, muted) in listOf(AudioManager.MODE_IN_CALL to false, AudioManager.MODE_IN_COMMUNICATION to true)) {
             val fixture = Fixture()

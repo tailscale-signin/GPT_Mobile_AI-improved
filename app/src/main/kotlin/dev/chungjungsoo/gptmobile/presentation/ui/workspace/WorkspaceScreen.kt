@@ -180,6 +180,7 @@ fun WorkspaceScreen(onBack: () -> Unit, onChat: (Int) -> Unit, initialChat: Int 
                             item {
                                 Text("Retained research evidence", style = MaterialTheme.typography.titleLarge)
                                 Text("Search snippets and tool results keep their original event and time. Refreshing creates a new request.", style = MaterialTheme.typography.bodySmall)
+                                DiagnosticContinuationReader(selectedChat, model::readDiagnosticContinuation)
                             }
                             items(records.filter { it.kind == "evidence" && it.chatId == selectedChat }, key = { it.id }) { entry ->
                                 val pin = remember(entry.payload) { model.workspace.json.decodeFromString<ResearchPin>(entry.payload) }

@@ -1,5 +1,31 @@
 # Android 0.9.66.19 — GitHub intelligence, voice and Windows Gateway
 
+## Thirty-item diagnostic intelligence audit
+
+- Recover an oversized saved result through smaller native-issued ranges. Preserve the original body identity, require exact child delivery receipts and contiguous source coverage, and carry the reading stage's actual allowance into recovery. Source recovery retains the pinned revision and current authorization after a view expires.
+- Preserve the planned next-tool-result space through every remote adapter, output-cap decision and final serialized admission. Count already serialized replay once; release future-result space for synthesis and private saved-page reading. Reject a request before dispatch when its input, safety margin, next result and useful answer cannot fit together.
+- Calibrate text token estimates from complete independent provider observations for the same route, model, template, serializer and request shape. Preserve measured tokenizer precedence, a conservative safety reserve and the existing context ceiling. Retries, partial usage, saved results and Gateway followers cannot train the estimator.
+- Keep verified completed sections visible when a later analysis batch exhausts its output allowance. Resume from the durable batch boundary, deduplicate published findings, and preserve the task's incomplete status until its remaining criteria are verified.
+- Render recovery actions and controls from one typed task decision. Keep original failures and historical recovery actions without allowing them to override current resume or verification permissions.
+- Give changed implementation files priority over generated inventory during review and graph preparation. Preserve pinned source receipts and partial-coverage labels in bounded independent reviewer packets. Invalidate learned recovery advice when its runtime, API, schema, permission or request shape changes.
+- Split retained evidence into bounded incident and source work packages for an approved worker, then challenge the returned claims with a separately approved verifier. Share finite input, output, physical-request and deadline limits; retain centralized repository ownership and current receipt-based publication checks.
+- Retain delivered page-resize outcomes and failed alternatives as expiring recovery lessons. Match the current provider route, permissions, app/API/schema and source shape before ordering current issued page choices. Historical lessons provide advice and cannot create a cursor, authorize an operation or establish current delivery.
+- Use one complete/truncated/unavailable patch state across repository tools and UI. A present patch cannot also carry an unavailable reason, and bounded excerpts preserve exact UTF-8 prefixes.
+- Qualify visible Gateway ownership with its execution receipt; retain the fallback reason. Export complete validated criterion and reference pages as bounded child records with source and parent identity. Read overflow through the authorized diagnostic continuation reader, with current credential redaction and source-change checks on every page. Reuse protected hydration only after fresh authority and ciphertext checks. Preserve causal output provenance and incremental report rendering.
+- Announce microphone readiness after the first captured PCM frame. Recover capture independently of inference, retaining a decoder only while no decoder fault has been observed.
+- Map all thirty recommendations to production paths and behavior tests in `docs/repairs/intelligence-audit-30-2026-12-05-task.json`. Add the captured saved-page and budget cases to early Android regressions, retain the full suite, and require the persistent tool-registry tests on both acceptance emulators.
+
+Provider token calibration remains an expiring empirical estimate. It does not verify an unknown context limit or guarantee live-provider token savings. Cold starts, changed shapes, multimodal input and ambiguous usage retain the conservative fallback. Physical microphone behavior, frame timing and live model quality still require measurements on the target devices and services.
+
+## Retained voice, backup and pagination repairs
+
+- Preserve the captured memory-observation timestamp when serializing an admission receipt. Select valid communication devices even when their optional display names are absent or unreadable.
+- Restore older backups without requiring derived conversation-search tables, and avoid recreating FTS shadow tables during export. Keep canonical schema validation, encryption, privacy and rollback boundaries intact.
+- Request privacy-sensitive capture for explicit voice input. Confirm capture and interruption-monitor retirement before changing an owned communication route; stale callbacks cannot change a successor's route, and releasing a route does not acquire another application's audio mode.
+- Preserve remote-read sample allowance after an undispatched pagination rejection. Keep its exact recovery pending until a matching fresh read succeeds.
+- Retain the observed response-stream stage and partial-text boundary for an output-limit failure, without granting another request or weakening stronger error evidence.
+- Refresh generated references and the exact release path list for these earlier branch repairs and the thirty-item audit. Requalify the combined revision through the existing hosted gates.
+
 ## Integration and recovery repairs
 
 - Preserve the original physical-request allowance and deadline when an interrupted read resumes. A missing retry ledger or unbound legacy dispatch requires recovery before another request can be sent.

@@ -130,7 +130,8 @@ class AgentRunner(
     private val gitHubAdmissionContracts: List<AgentToolDefinition>? = null,
     private val gitHubAdmissionBinding: String? = null,
     private val recordGitHubCapabilities: (suspend (JsonObject) -> Unit)? = null,
-    private val loopAllowanceOwner: String? = diagnosticRunId
+    private val loopAllowanceOwner: String? = diagnosticRunId,
+    private val savedPageRecoveryMemory: GitHubSavedPageRecoveryMemory? = null
 ) {
     private val replayRenderCache = ToolExchangeCompactor.RenderCache()
     private val retryAllowance by lazy {
@@ -311,13 +312,14 @@ class AgentRunner(
         val retainedUnknownOutcome = recovery?.unsettledCalls.orEmpty().any { !replayableRead(it, toolByName[it.name]) }
         val ciInvestigation = GitHubCiInvestigationRecovery(limits.githubTaskRequest)
         ciInvestigation.restoreAuthorizedHistory(recoveredInvestigationExchanges)
-        val state = LoopState(initialExecutableToolByName, initialExposedDefinitions, initialRounds, initialToolCallCount, initialToolMayHaveExecuted, initialRetriedWithoutTools, recovery, retainedUnknownOutcome, diagnosticRunId, limits.githubTaskRequest.orEmpty(), recoveredInvestigationExchanges)
+        val state = LoopState(initialExecutableToolByName, initialExposedDefinitions, initialRounds, initialToolCallCount, initialToolMayHaveExecuted, initialRetriedWithoutTools, recovery, retainedUnknownOutcome, diagnosticRunId, limits.githubTaskRequest.orEmpty(), recoveredInvestigationExchanges, savedPageRecoveryMemory)
         if (state.restoredCalls.isNotEmpty() && recovery != null) {
             AppLogRecorder.record("Recovery", "TOOL_BATCH_RESTORED · checkpointVersion=1 · pendingCalls=${state.restoredCalls.size} · previouslyDispatched=${state.restoredDispatched.size} · completed=${recovery.completedCount} · failed=${recovery.failedCount} · uncertain=${recovery.unknownCount} · queued=${recovery.queuedCount} · rejected=${recovery.rejectedCount} · snapshotLoadMs=${recovery.loadMillis} · objectiveMs=${recovery.objectiveMillis ?: "none"} · objectiveStatus=${recovery.objectiveStatus} · measurement=checkpoint_load_only")
         }
         val executionToolCallLimit = ToolBudgetPolicy.executionLimit(limits)
         if (!restoreCompletedExchanges(recovery, toolByName, exchanges, state)) return null
         state.savedResultRecovery.observeDelivered(exchanges, state.deliveredResultDigests, replayRenderCache)
+        savedPageRecoveryMemory?.flush()
         exchanges.forEach(ciInvestigation::observe)
         val completedOperations = linkedSetOf<String>()
         exchanges.forEach { recordCompletedGitHubOperations(it, completedOperations, restoredJournal = true) }
@@ -542,7 +544,11 @@ class AgentRunner(
             RoundResult(calls = listOf(automaticRead.call), completed = true, observedCalls = 1)
         } else {
             val fitted = recordFittedGitHubCatalog(executableToolByName.values, roundDefinitions, rounds)
-            collectRound(session, roundDefinitions, exchanges, (observedLimit - observedToolCalls).coerceAtLeast(0), searchContext.successful, searchContext.names, consumedCallIds, deliveredResultDigests, retainedUnknownOutcome || unknownOutcomes.isNotEmpty(), admittedReplayLimit, pendingSavedPages, savedPageReading).also { observed ->
+            collectRound(session, roundDefinitions, exchanges, (observedLimit - observedToolCalls).coerceAtLeast(0), searchContext.successful, searchContext.names, consumedCallIds, deliveredResultDigests, retainedUnknownOutcome || unknownOutcomes.isNotEmpty(), admittedReplayLimit, pendingSavedPages, savedPageReading, resizeSavedPage = { pending, allowance ->
+                automaticRecovery?.deliveryRefused(pending, allowance)
+                automaticRecovery?.restoreMissingPage(pending, exchanges, authorizedPageTools, allowance, reopenAvailable = true) != null
+            }).also { observed ->
+                savedPageRecoveryMemory?.flush()
                 if (fitted != null && observed.invocationId != null) {
                     recordGitHubCapabilities?.invoke(dev.chungjungsoo.gptmobile.data.github.GitHubCapabilityReadiness.roundEvidence(fitted, rounds, observed.invocationId))
                 }
@@ -566,11 +572,12 @@ class AgentRunner(
                 return@with LoopRoundPreparation.Continue
             }
             val pending = pendingSavedPages.filterKeys { it in preparedRound.unacknowledgedSavedPages }
-            val reopenSchema = automaticRecovery?.owedPageSchema(pending, authorizedPageTools, exchanges, replayRenderCache, recoveryPageBudget, reopenAvailable = true)
+            val sourcePageBudget = preparedRound.savedPageSourceAllowance?.let { minOf(recoveryPageBudget, it) } ?: recoveryPageBudget
+            val reopenSchema = automaticRecovery?.owedPageSchema(pending, authorizedPageTools, exchanges, replayRenderCache, sourcePageBudget, reopenAvailable = true)
             if (reopenSchema != null && reopenSchema != owedSchema) {
                 roundDefinitions = fitRoundDefinitions(state, selected, initialSchemaTokens, completedOperations, reopenSchema, exchanges, pending) ?: return@with LoopRoundPreparation.Stop
             }
-            val restore = nextAutomaticRead(session, exchanges, roundDefinitions, state, ciInvestigation, admittedReplayLimit, executionToolCallLimit, observedLimit, pending, reopenAvailable = true)
+            val restore = nextAutomaticRead(session, exchanges, roundDefinitions, state, ciInvestigation, admittedReplayLimit, executionToolCallLimit, observedLimit, pending, reopenAvailable = true, sourcePageBudget = sourcePageBudget)
             if (restore == null) {
                 emit(
                     AgentRunEvent.Provider(
@@ -672,6 +679,7 @@ class AgentRunner(
             finalizationToolRepairAttempted = true
         }
         savedResultRecovery.observeDelivered(exchanges, deliveredResultDigests, replayRenderCache)
+        savedPageRecoveryMemory?.flush()
         val resolvedCalls = resolveRoundCalls(round.calls, restoringBatch, exchanges, executableToolByName, savedResultRecovery, explicitSavedReread)
         resolvedCalls.filterNot { it.callId in restoredCompleted }.forEach { emit(AgentRunEvent.Provider(it)) }
         val calls = routeSearchCalls(resolvedCalls, executableToolByName)
@@ -1313,7 +1321,8 @@ class AgentRunner(
         observedLimit: Int,
         pendingSavedPages: Map<String, String?>,
         reopenAvailable: Boolean = false,
-        sessionActionRequired: Boolean = false
+        sessionActionRequired: Boolean = false,
+        sourcePageBudget: Int? = null
     ): AutomaticRead? {
         return with(state) {
             if (session.handlesToolResultRecovery ||
@@ -1328,10 +1337,14 @@ class AgentRunner(
             val remoteAllowed = !session.handlesToolsInternally && !retainedUnknownOutcome && unknownOutcomes.isEmpty() && limits.combined?.requested?.singlePass != true
             if (pendingSavedPages.isNotEmpty()) {
                 if (!remoteAllowed || ToolBudgetPolicy.remainingAllowance(executionToolCallLimit, toolCallCount) <= 0) return null
-                val pageBudget = minOf(replayLimit, limits.maxRetainedEvidenceTokens.coerceIn(1024, 262_144))
+                val pageBudget = minOf(replayLimit, limits.maxRetainedEvidenceTokens.coerceIn(1024, 262_144), sourcePageBudget ?: Int.MAX_VALUE)
                 val restore = savedResultRecovery.restoreMissingPage(pendingSavedPages, exchanges, definitions.filter { it.name in executableToolByName }, pageBudget, reopenAvailable)
                 return restore?.let {
-                    val status = if ("view_cursor" in it.arguments) "Restoring the exact saved page from the authorized local view." else "Reading the original file ranges at their pinned commit to recover the saved page."
+                    val status = when {
+                        it.callId.startsWith("saved-result-consume-resize-") -> "Reading a smaller part of the saved page within the current context allowance."
+                        "view_cursor" in it.arguments -> "Restoring the exact saved page from the authorized local view."
+                        else -> "Reading the original file ranges at their pinned commit to recover the saved page."
+                    }
                     AutomaticRead(it, status)
                 }
             }
@@ -1396,7 +1409,8 @@ class AgentRunner(
         val retainedUnknownOutcome: Boolean,
         diagnosticRunId: String?,
         acceptedTask: String,
-        recoveredInvestigationExchanges: List<AgentToolExchange> = emptyList()
+        recoveredInvestigationExchanges: List<AgentToolExchange> = emptyList(),
+        savedPageRecoveryMemory: GitHubSavedPageRecoveryMemory? = null
     ) {
         var executableToolByName = initialExecutableToolByName
         var exposedDefinitions = initialExposedDefinitions
@@ -1442,7 +1456,8 @@ class AgentRunner(
         )
         val savedResultRecovery = GitHubReplayRecovery.State(
             recovery?.completedExchanges.orEmpty().flatMap { it.calls } + recovery?.pending.orEmpty(),
-            recovery?.completedExchanges.orEmpty().flatMap { it.results } + recovery?.pendingCompletedExchange?.results.orEmpty()
+            recovery?.completedExchanges.orEmpty().flatMap { it.results } + recovery?.pendingCompletedExchange?.results.orEmpty(),
+            savedPageRecoveryMemory
         )
         init {
             investigation.restore(recoveredInvestigationExchanges + recovery?.completedExchanges.orEmpty())
@@ -2161,7 +2176,8 @@ class AgentRunner(
         )
         deferredCalls.zip(deferredResults).forEach { (call, result) -> checkpoint?.complete(call, result) }
         // Retain successful saved-page admission before replay compaction can evict it.
-        savedResultRecovery?.record(calls, executedResults + deferredResults)
+        savedResultRecovery?.record(calls, executedResults + deferredResults, live = true)
+        savedPageRecoveryMemory?.flush()
         val savedReadAvailable = savedResultRecovery != null &&
             GitHubReplayRecovery.nextSavedRead(
                 exchanges + AgentToolExchange(calls, executedResults + deferredResults),
@@ -2816,7 +2832,8 @@ class AgentRunner(
         val evidenceCorrectionEligible: Boolean = false,
         val savedPageDelivery: Boolean = false,
         val savedPageReading: JsonObject? = null,
-        val unacknowledgedSavedPages: Set<String> = emptySet()
+        val unacknowledgedSavedPages: Set<String> = emptySet(),
+        val savedPageSourceAllowance: Int? = null
     )
 
     private fun recoverableRoundFailure(message: String, hasToolContext: Boolean): Boolean = (
@@ -2850,7 +2867,8 @@ class AgentRunner(
         hasUnknownOutcome: Boolean,
         replayLimit: Int = effectiveReplayTokens,
         requiredSavedPageDigests: Map<String, String?> = emptyMap(),
-        savedPageReading: JsonObject? = null
+        savedPageReading: JsonObject? = null,
+        resizeSavedPage: (Map<String, String?>, Int) -> Boolean = { _, _ -> false }
     ): RoundResult {
         val calls = mutableListOf<ProviderEvent.ToolCall>()
         val admission = ToolRoundAdmission(minOf(MAX_BUFFERED_TOOL_CALLS, remainingObserved), maxSameTool = MAX_SAME_TOOL_CALLS_PER_RUN)
@@ -2886,6 +2904,7 @@ class AgentRunner(
         var deliveredBodies: Map<String, String> = emptyMap()
         var deliveryOnly = false
         var unacknowledgedSavedPages = emptySet<String>()
+        var savedPageSourceAllowance: Int? = null
         var completedReading: JsonObject? = null
         var invocationStage = "planning"
         var invocationStarted = false
@@ -3071,6 +3090,14 @@ class AgentRunner(
                     owed.any { (id, digest) -> digest == null || originalResults[id] == null } -> "SAVED_PAGE_BODY_UNAVAILABLE"
                     pairCosts.size == owed.size && smallestPair != null && smallestPair > sourceAllowance -> "SAVED_PAGE_EXCEEDS_ALLOWANCE"
                     else -> "SAVED_PAGE_DELIVERY_MISMATCH"
+                }
+                if (state == "SAVED_PAGE_EXCEEDS_ALLOWANCE" && mayStage && resizeSavedPage(owed, sourceAllowance)) {
+                    // The fully framed reading stage is authoritative. Reuse its
+                    // measured allowance when selecting an issued smaller page;
+                    // do not retry the same oversized body at the outer limit.
+                    unacknowledgedSavedPages = owed.keys
+                    savedPageSourceAllowance = sourceAllowance
+                    return@flow
                 }
                 val pageIds = owed.keys.take(3).filter { it.matches(Regex("[A-Za-z0-9_.:-]{1,96}")) }.joinToString(", ")
                 val recovery = when (state) {
@@ -3430,7 +3457,7 @@ class AgentRunner(
         // Do not emit from finally: a cancelled or failed consumer cannot accept
         // another event. Genuine provider failures still retain observed usage.
         emitRoundUsage()
-        if (unacknowledgedSavedPages.isNotEmpty()) return RoundResult(unacknowledgedSavedPages = unacknowledgedSavedPages)
+        if (unacknowledgedSavedPages.isNotEmpty()) return RoundResult(unacknowledgedSavedPages = unacknowledgedSavedPages, savedPageSourceAllowance = savedPageSourceAllowance)
         if (!replayDelivery.acknowledgesCallerBodies) {
             // A nested continuation can replace replay with a projected protocol
             // or prose. Its completion proves neither these original bodies nor

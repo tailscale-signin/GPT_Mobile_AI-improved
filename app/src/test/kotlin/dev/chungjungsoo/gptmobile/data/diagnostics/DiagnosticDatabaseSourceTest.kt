@@ -34,6 +34,7 @@ import kotlinx.serialization.json.put
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -50,12 +51,14 @@ class DiagnosticDatabaseSourceTest {
     private lateinit var workspace: WorkspaceRepository
     private lateinit var source: DiagnosticDatabaseSource
     private val values = mutableMapOf<String, ByteArray>()
+    private var vaultReads = 0
     private val vault = object : SecretVault {
         override suspend fun put(secretRef: String, secret: ByteArray) {
             values[secretRef] = secret.copyOf()
         }
-        override suspend fun read(secretRef: String) = values[secretRef]?.copyOf()
+        override suspend fun read(secretRef: String) = values[secretRef]?.copyOf().also { vaultReads++ }
         override suspend fun storedSize(secretRef: String) = values[secretRef]?.size?.plus(38)?.toLong()
+        override suspend fun recordRevision(secretRef: String) = values[secretRef]?.let { DiagnosticRecordChunks.hex(java.security.MessageDigest.getInstance("SHA-256").digest(it)) }
         override suspend fun delete(secretRef: String) {
             values.remove(secretRef)
         }
@@ -486,6 +489,91 @@ class DiagnosticDatabaseSourceTest {
         assertFalse(rows.toString().contains("must-never-export"))
         assertFalse(rows.toString().contains("workspace-memory-"))
         assertTrue(omissions.isEmpty())
+    }
+
+    @Test fun oversizedProtectedCriterionIndexPrecedesItsParentAndSharesItsAuthenticatedIdentity() = runBlocking {
+        val chat = createRun("criteria-run", null)
+        val ledger = buildJsonObject {
+            put(
+                "requirements",
+                JsonArray(
+                    List(133) { index ->
+                        buildJsonObject {
+                            put("id", "requirement-$index")
+                            put("criterion", "private-criterion-canary-$index")
+                            put("kind", "REQUIREMENT")
+                            put("state", "NOT_TESTED")
+                        }
+                    }
+                )
+            )
+        }
+        val indexed = JsonObject(ledger + ("diagnostic_projection" to dev.chungjungsoo.gptmobile.data.github.GitHubAcceptanceDiagnostics.snapshot(ledger)) + ("diagnostic_pages" to JsonArray(dev.chungjungsoo.gptmobile.data.github.GitHubAcceptanceDiagnostics.pages(ledger))))
+        val payload = buildJsonObject {
+            put("task_state", "BLOCKED")
+            put("acceptance_ledger", indexed)
+            put(
+                "task_recovery_checkpoint",
+                buildJsonObject {
+                    put("view_cursor", "private-continuation-canary")
+                    put("page", 3)
+                }
+            )
+            put("history", JsonArray(List((1_340_000 - indexed.toString().length) / 1000) { JsonPrimitive("private-history-canary" + "x".repeat(978)) }))
+        }
+        assertTrue(payload.toString().length in 1_300_000..1_500_000)
+        val recordId = "github-evidence:binding:verification_current_snapshot"
+        workspace.saveProtectedSynthesisCheckpoint(recordId, chat, "criteria-run", payload)
+        val rows = mutableListOf<JsonObject>()
+        val omissions = mutableListOf<String>()
+        source.capture(chat, "workspace", 256 * 1024, {}, { rows += it }, omissions::add, sourcePageSize = 1)
+        val criteria = rows.filter { it["kind"] == JsonPrimitive("protected_criterion") }
+        assertEquals(133, criteria.size)
+        assertEquals((1..133).toList(), criteria.map { it.getValue("fields").jsonObject.getValue("ordinal").jsonPrimitive.int })
+        val parent = rows.single { it["table"] == JsonPrimitive("workspace_records") }
+        assertTrue(rows.indexOf(parent) > rows.indexOf(criteria.last()))
+        assertTrue(criteria.all { it["parent_row_id"] == parent["rowId"] && it["parent_source_sha256"] == JsonPrimitive(WorkspaceRepository.digest(payload.toString())) && it["parent_record_id_sha256"] == JsonPrimitive(WorkspaceRepository.digest(recordId)) })
+        assertFalse(criteria.toString().contains("private-criterion-canary"))
+        assertFalse(rows.toString().contains("private-history-canary"))
+        assertFalse(rows.toString().contains("private-continuation-canary"))
+        assertTrue("PROTECTED_PAYLOAD_BYTE_LIMIT" in omissions)
+        val continuation = rows.single { it["kind"] == JsonPrimitive("protected_continuation_reference") }
+        val restored = requireNotNull(dev.chungjungsoo.gptmobile.data.workspace.readDiagnosticContinuationRequest(chat, continuation.toString(), 0) { selected, reference, offset -> workspace.diagnosticContinuation(selected, reference, emptyList(), offset) })
+        assertEquals(payload["task_recovery_checkpoint"], kotlinx.serialization.json.Json.parseToJsonElement(restored.getValue("content").jsonPrimitive.content))
+        assertNull(workspace.diagnosticContinuation(chat + 1, recordId, continuation, emptyList()))
+        assertNull(workspace.diagnosticContinuation(chat, recordId, JsonObject(continuation + ("parent_source_sha256" to JsonPrimitive("0".repeat(64)))), emptyList()))
+        var checks = 0
+        assertNull(
+            workspace.diagnosticContinuation(chat, recordId, continuation, emptyList(), beforeRead = {
+                if (++checks == 2) database.openHelper.writableDatabase.execSQL("UPDATE chats_v2 SET is_temporary = 1 WHERE chat_id = ?", arrayOf<Any>(chat))
+            })
+        )
+        database.openHelper.writableDatabase.execSQL("UPDATE chats_v2 SET is_temporary = 0 WHERE chat_id = ?", arrayOf<Any>(chat))
+        workspace.saveProtectedSynthesisCheckpoint(recordId, chat, "criteria-run", JsonObject(payload + ("task_state" to JsonPrimitive("CHANGED"))))
+        assertNull(workspace.diagnosticContinuation(chat, recordId, continuation, emptyList()))
+    }
+
+    @Test fun sharedCaptureHydrationReuseRechecksRowsAndSkipsRepeatedVaultDecryptionAcrossStages() = runBlocking {
+        val chat = createRun("reuse-run", null)
+        workspace.saveProtectedSynthesisCheckpoint(
+            "github-evidence:binding:verification_current_snapshot",
+            chat,
+            "reuse-run",
+            buildJsonObject {
+                put("task_state", "BLOCKED")
+                put("prompt", "private-request-canary")
+            }
+        )
+        val reuse = dev.chungjungsoo.gptmobile.data.workspace.WorkspaceDiagnosticReuse(DiagnosticContentRedactor()::redact)
+        val timings = DiagnosticCaptureTimings()
+        source.capture(chat, "latest_state", 4096, {}, {}, {}, timings = timings, protectedReuse = reuse)
+        val firstReads = vaultReads
+        assertTrue(firstReads > 0)
+        val rows = mutableListOf<JsonObject>()
+        source.capture(chat, "workspace", 4096, {}, { rows += it }, {}, timings = timings, protectedReuse = reuse)
+        assertEquals(firstReads, vaultReads)
+        assertEquals(JsonPrimitive(1L), timings.json()["protectedHydrationReuseHits"])
+        assertFalse(rows.toString().contains("private-request-canary"))
     }
 
     @Test fun oversizedVerificationUsesMatchingCompactEventAndOutputWithoutDroppingTheFailure() = runBlocking {

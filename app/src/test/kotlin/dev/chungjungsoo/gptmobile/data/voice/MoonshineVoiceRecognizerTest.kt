@@ -18,6 +18,77 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class MoonshineVoiceRecognizerTest {
+    @Test fun recorderStartupDoesNotAnnounceListeningBeforeCapturedPcm() {
+        val emptyRead = CountDownLatch(1)
+        val accepted = CountDownLatch(1)
+        val capture = FakeCapture(beforeRead = { emptyRead.countDown() })
+        val decoder = FakeDecoder { accepted.countDown() }
+        val fixture = Fixture(decoder, capture = capture)
+        try {
+            fixture.audio.listen(fixture.listener)
+            assertTrue(emptyRead.await(3, TimeUnit.SECONDS))
+            fixture.drain()
+            assertEquals(0, fixture.readyEvents.get())
+            capture.chunks.add(FloatArray(1600) { .1f })
+            assertTrue(accepted.await(3, TimeUnit.SECONDS))
+            fixture.drain()
+            assertEquals(1, fixture.readyEvents.get())
+        } finally {
+            fixture.close()
+        }
+    }
+
+    @Test fun capturePolicyFailureRetainsAnInitializedReusableRecognizer() {
+        val initialized = CountDownLatch(1)
+        val failure = LocalVoiceCaptureException("Input silenced", "MICROPHONE_CAPTURE_SILENCED", "capture_read", retryable = false)
+        val decoder = FakeDecoder(reusable = true, beforeStart = { initialized.countDown() })
+        val capture = FakeCapture(readFailure = failure, beforeRead = { assertTrue(initialized.await(3, TimeUnit.SECONDS)) })
+        val fixture = Fixture(decoder, capture = capture)
+        try {
+            fixture.audio.listen(fixture.listener)
+            assertTrue(capture.released.await(3, TimeUnit.SECONDS))
+            fixture.worker.submit {}.get(3, TimeUnit.SECONDS)
+            fixture.drain()
+            assertEquals(listOf("VOICE_MICROPHONE_BUSY"), fixture.codes)
+            assertEquals(0, fixture.readyEvents.get())
+            assertEquals(1, decoder.streamReleases.get())
+            assertEquals(0, decoder.closeCount.get())
+            assertEquals(0, fixture.releases.get())
+        } finally {
+            fixture.close()
+        }
+        assertEquals(1, decoder.closeCount.get())
+        assertEquals(1, fixture.releases.get())
+    }
+
+    @Test fun captureFailureCannotHideALaterDecoderFaultAndRetainAnUnhealthyModel() {
+        for (failDuringAccept in listOf(false, true)) {
+            val failure = LocalVoiceCaptureException("Input silenced", "MICROPHONE_CAPTURE_SILENCED", "capture_read", retryable = false)
+            val captured = AtomicInteger()
+            val capture = FakeCapture()
+            val decoder = FakeDecoder(reusable = true, beforeStart = { assertTrue(capture.released.await(3, TimeUnit.SECONDS)) }, finishFailure = IllegalStateException("Native finalize failed").takeUnless { failDuringAccept }) {
+                if (failDuringAccept) throw IllegalStateException("Native accept failed")
+            }
+            val fixture = Fixture(decoder, capture = capture, captureFactory = {
+                object : LocalVoiceCapture by capture {
+                    override fun read(): FloatArray = if (captured.getAndIncrement() == 0) FloatArray(1600) { .1f } else throw failure
+                }
+            })
+            try {
+                fixture.audio.listen(fixture.listener)
+                assertTrue(decoder.closed.await(3, TimeUnit.SECONDS))
+                fixture.worker.submit {}.get(3, TimeUnit.SECONDS)
+                fixture.drain()
+                assertEquals(0, decoder.streamReleases.get())
+                assertEquals(1, decoder.closeCount.get())
+                assertEquals(1, fixture.releases.get())
+                assertTrue(fixture.finals.isEmpty())
+            } finally {
+                fixture.close()
+            }
+        }
+    }
+
     @Test fun coldModelCapturesFirstWordsAndFinishesCaptureBeforeLoadingCompletes() {
         val loading = CountDownLatch(1)
         val finishLoading = CountDownLatch(1)
@@ -1519,6 +1590,7 @@ class MoonshineVoiceRecognizerTest {
         private val closeFailure: Throwable? = null,
         private val reusable: Boolean = false,
         private val beforeStart: () -> Unit = {},
+        private val finishFailure: Throwable? = null,
         private val accept: FakeDecoder.() -> Unit = {}
     ) : LocalSpeechDecoder {
         override val supportsReuse: Boolean get() = reusable
@@ -1556,6 +1628,7 @@ class MoonshineVoiceRecognizerTest {
         }
         override fun finish() {
             threads.add(Thread.currentThread())
+            finishFailure?.let { throw it }
             finalOnFinish?.let { events(LocalSpeechEvent.Final(it)) }
         }
         override fun close() {

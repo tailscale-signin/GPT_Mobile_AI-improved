@@ -201,6 +201,13 @@ internal object GitHubEffectiveRecovery {
         val pending = (report["remaining_requirements"] as? JsonArray).orEmpty().filterIsInstance<JsonObject>().mapNotNull { it["id"] }
         val output = report["output_checkpoint"] as? JsonObject
         val scheduler = report.text("provider_wait_scheduler_state")
+        val wakeOwner = when {
+            decision.kind == Kind.NONE -> "NONE"
+            decision.kind == Kind.WAIT_FOR_PROVIDER && report["provider_wait_persisted"] == JsonPrimitive(true) && scheduler == "ENQUEUED" -> "PROVIDER_WAIT_SCHEDULER"
+            decision.kind == Kind.WAIT_FOR_PROVIDER && report["provider_wait_persisted"] == JsonPrimitive(true) -> "PROVIDER_WAIT_REATTACHMENT"
+            decision.continueWork || decision.kind == Kind.WAIT_FOR_PROVIDER -> "UNCONFIRMED"
+            else -> "USER_ACTION"
+        }
         val checkpoint = buildJsonObject {
             put("schema", "github.task-recovery-checkpoint.v1")
             put("decision_scope", "TASK")
@@ -212,21 +219,35 @@ internal object GitHubEffectiveRecovery {
             output?.get("state")?.let { put("output_attempt_state", it) }
             put("pending_requirement_ids", JsonArray(pending))
             put("effective_recovery", decision.json())
-            put(
-                "wake_owner",
-                when {
-                    decision.kind == Kind.NONE -> "NONE"
-                    decision.kind == Kind.WAIT_FOR_PROVIDER && report["provider_wait_persisted"] == JsonPrimitive(true) && scheduler == "ENQUEUED" -> "PROVIDER_WAIT_SCHEDULER"
-                    decision.kind == Kind.WAIT_FOR_PROVIDER && report["provider_wait_persisted"] == JsonPrimitive(true) -> "PROVIDER_WAIT_REATTACHMENT"
-                    decision.continueWork || decision.kind == Kind.WAIT_FOR_PROVIDER -> "UNCONFIRMED"
-                    else -> "USER_ACTION"
-                }
-            )
+            put("wake_owner", wakeOwner)
+            put("user_action_required", wakeOwner == "USER_ACTION")
             put("request_replay_allowed", false)
         }
         // This projection is saved inside the same verdict as pending work. A child
         // output checkpoint cannot retire acceptance or invent a registered wake.
-        return JsonObject(report + mapOf("effective_recovery" to decision.json(), "task_recovery_checkpoint" to checkpoint))
+        val canonical = buildJsonObject {
+            report["recovery_action"]?.takeIf { it != JsonPrimitive(decision.action) && "recorded_recovery_action" !in report }?.let { put("recorded_recovery_action", it) }
+            put("recovery_action", decision.action)
+            put("resume_allowed", decision.continueWork)
+            put("user_verification_retry_allowed", decision.verificationOnly)
+            put("user_action_required", wakeOwner == "USER_ACTION")
+            put("request_replay_allowed", false)
+            put("effective_recovery", decision.json())
+            put("task_recovery_checkpoint", checkpoint)
+            (report["execution_ledger"] as? JsonObject)?.let { ledger ->
+                put(
+                    "execution_ledger",
+                    JsonObject(
+                        ledger + buildJsonObject {
+                            ledger["recovery"]?.takeIf { it != JsonPrimitive(decision.action) && "recorded_recovery" !in ledger }?.let { put("recorded_recovery", it) }
+                            put("recovery", decision.action)
+                            put("user_action_required", wakeOwner == "USER_ACTION")
+                        }
+                    )
+                )
+            }
+        }
+        return JsonObject(report + canonical)
     }
 
     fun publicationText(text: String, report: JsonObject, receipts: Map<String, JsonObject>): String {

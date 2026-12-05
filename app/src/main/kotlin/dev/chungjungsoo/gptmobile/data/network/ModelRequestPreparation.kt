@@ -29,9 +29,11 @@ internal class ModelRequestPreparation(client: NetworkClient) {
         val queuedCapacity = CapacitySnapshot(runtime, config.contextCeiling?.takeIf { it > 0 && it < Int.MAX_VALUE }?.toLong(), provenance = CapacityProvenance.UNKNOWN)
         val capacity = RequestAdmission.auxiliaryCapacity(config.requestRole, config.plannedContextCapacity?.retainProvenance(queuedCapacity, config.contextCeiling) ?: queuedCapacity)
         val measurement = RequestAdmission.estimate(payload)
-        val budget = dev.chungjungsoo.gptmobile.data.context.PromptBudgets.capture(payload, measurement, outputTokens?.toLong(), capacity.contextTokens, runtime.templateRevision)
+        val preparedPlan = context[dev.chungjungsoo.gptmobile.data.context.PreparedTurnScope]?.forRequest(config.requestRole)
+        val resultReserve = modelToolResultReserve(Json.parseToJsonElement(payload) as JsonObject, config.nextToolResultReserveTokens, config.allowToolRequests, config.requestRole, preparedPlan?.advertisedTools ?: 0, context[dev.chungjungsoo.gptmobile.data.agent.SavedPageDeliveryRound] != null)
+        val budget = dev.chungjungsoo.gptmobile.data.context.PromptBudgets.capture(payload, measurement, outputTokens?.toLong(), capacity.contextTokens, runtime.templateRevision, toolResultReserveTokens = resultReserve)
         requireRequestByteBudget(budget, config, model)
-        val prepared = RequestAdmission.prepare(payload, config.requestRole, capacity, measurement, outputTokens?.toLong(), revision, config.requireKnownCapacity, "queued-native-v1", promptBudget = budget, requestDeadline = context[WorkerRequestBudget]?.preflight(), preparedTurnPlan = context[dev.chungjungsoo.gptmobile.data.context.PreparedTurnScope]?.forRequest(config.requestRole))
+        val prepared = RequestAdmission.prepare(payload, config.requestRole, capacity, measurement, outputTokens?.toLong(), revision, config.requireKnownCapacity, "queued-native-v1", promptBudget = budget, requestDeadline = context[WorkerRequestBudget]?.preflight(), preparedTurnPlan = preparedPlan)
         config.freeDiagnostics?.admission = prepared.receipt
         prepared.receipt.outputTokens?.takeIf { it in 1..Int.MAX_VALUE.toLong() }?.toInt()?.let { config.onSerializedOutputTokens?.invoke(it) }
         val wire = prepared.dispatchPayload(runtime, revision)
@@ -157,6 +159,9 @@ internal class ModelRequestPreparation(client: NetworkClient) {
             original = JsonObject(original + ("response_format" to dev.chungjungsoo.gptmobile.data.github.GitHubReviewSchema.format))
         }
         val root = if (reasoning != null) dev.chungjungsoo.gptmobile.data.context.ReasoningPolicy.apply(original, reasoning) else original
+        val requestContext = kotlinx.coroutines.currentCoroutineContext()
+        val preparedPlan = requestContext[dev.chungjungsoo.gptmobile.data.context.PreparedTurnScope]?.forRequest(config.requestRole)
+        val resultReserve = modelToolResultReserve(root, config.nextToolResultReserveTokens, config.allowToolRequests, config.requestRole, preparedPlan?.advertisedTools ?: 0, requestContext[dev.chungjungsoo.gptmobile.data.agent.SavedPageDeliveryRound] != null)
         val permissionRevision = kotlinx.coroutines.currentCoroutineContext()[dev.chungjungsoo.gptmobile.data.context.RequestAuthorizationGuard]?.revision ?: config.permissionRevision
         val minimumOutput = dev.chungjungsoo.gptmobile.data.context.UsefulOutputBudget.minimum(
             config.requestRole,
@@ -165,7 +170,9 @@ internal class ModelRequestPreparation(client: NetworkClient) {
             hasTools,
             config.allowReasoning && (reasoning?.effective ?: config.reasoningMode) != dev.chungjungsoo.gptmobile.data.context.ReasoningMode.OFF
         )
-        val (outputPreparation, servingTokens) = prepareMeasuredModelOutput(root, config.providerType, transmitted, snapshot, capacityObservation, minimumOutput) { candidate ->
+        val serializerRevision = if (config.freeProvider == dev.chungjungsoo.gptmobile.data.model.FreeAiProvider.POLLINATIONS) PollinationsClassic.SERIALIZER_REVISION else "provider-json-v1"
+        val estimator = dev.chungjungsoo.gptmobile.data.context.ProviderTokenCalibration.shared.estimator(snapshot.fingerprint, serializerRevision)
+        val (outputPreparation, servingTokens) = prepareMeasuredModelOutput(root, config.providerType, transmitted, snapshot, capacityObservation, minimumOutput, estimator::estimate, toolResultReserveTokens = resultReserve) { candidate ->
             llama.measureRequest(candidate, config, model, discovered) {
                 val context = kotlinx.coroutines.currentCoroutineContext()
                 context[WorkerRequestBudget]?.preflight()
@@ -179,7 +186,7 @@ internal class ModelRequestPreparation(client: NetworkClient) {
         if (config.freeProvider == dev.chungjungsoo.gptmobile.data.model.FreeAiProvider.POLLINATIONS) PollinationsClassic.requireOutputAllowance(finalAllowance.tokens)
         dev.chungjungsoo.gptmobile.data.research.feature.ExaminationOutputBudget.requireCapacity(config.requestRole, finalAllowance.tokens)
         dev.chungjungsoo.gptmobile.data.context.ProviderMessageValidator.validate(finalPayload, config.intentionalAssistantPrefill)
-        val measured = servingTokens?.forRequest(finalPayload, snapshot.fingerprint) ?: RequestAdmission.estimate(finalPayload)
+        val measured = servingTokens?.forRequest(finalPayload, snapshot.fingerprint) ?: estimator.estimate(finalPayload)
         dev.chungjungsoo.gptmobile.data.diagnostics.AppLogRecorder.record(
             "Admission",
             "OUTPUT_ALLOWANCE · role=${config.requestRole} · tokens=${finalAllowance.tokens} · minimumUsefulTokens=$minimumOutput · source=${finalAllowance.source} · schemaDocumentationCompacted=${outputPreparation.schemaDocumentationCompacted} · providerCeiling=${discovered?.outputTokens ?: "unknown"} · effectiveCeiling=${snapshot.outputTokens ?: "unknown"} · providerConfirmed=${discovered?.provenance == CapacityProvenance.VERIFIED_ROUTE && discovered?.outputTokens != null}"
@@ -196,6 +203,7 @@ internal class ModelRequestPreparation(client: NetworkClient) {
             finalAllowance.tokens,
             snapshot.contextTokens,
             snapshot.fingerprint.templateRevision,
+            toolResultReserveTokens = outputPreparation.toolResultReserveTokens,
             deliberateCompactions = if (outputPreparation.schemaDocumentationCompacted) listOf("tool_schema_annotations_v1") else emptyList()
         ).let { if (servingTokens == null) it else it.copy(tokenizerIdentity = servingTokens.tokenizerIdentity) }
         requireRequestByteBudget(budget, config, model)
@@ -222,11 +230,13 @@ internal class ModelRequestPreparation(client: NetworkClient) {
                 "reasoningControl" to reasoning?.transmittedControl,
                 "reasoningTemplateProbeVerified" to reasoning?.templateProbeVerified,
                 "reasoningObserved" to reasoning?.observedComputationEnabled,
-                "toolReserveState" to "serialized_results_replace_planning_estimate",
+                "toolReserveState" to if (resultReserve > 0) "NEXT_BOUNDED_RESULT_RESERVED" else "NO_FUTURE_TOOL_REQUEST",
+                "nextToolResultReserveTokens" to resultReserve,
+                "serializedReplayIncludedInPrompt" to true,
                 "usageMeasured" to false
             )
         )
-        val prepared = RequestAdmission.prepare(finalPayload, config.requestRole, snapshot, measured, finalAllowance.tokens, permissionRevision, requireKnownCapacity = config.requireKnownCapacity, serializerRevision = if (config.freeProvider == dev.chungjungsoo.gptmobile.data.model.FreeAiProvider.POLLINATIONS) PollinationsClassic.SERIALIZER_REVISION else "provider-json-v1", reasoning = reasoning, messageValidatorRevision = dev.chungjungsoo.gptmobile.data.context.ProviderMessageValidator.VERSION, promptBudget = budget, requestDeadline = kotlinx.coroutines.currentCoroutineContext()[WorkerRequestBudget]?.preflight(), capacityObservation = capacityObservation, preparedTurnPlan = kotlinx.coroutines.currentCoroutineContext()[dev.chungjungsoo.gptmobile.data.context.PreparedTurnScope]?.forRequest(config.requestRole), servingTokenMeasurement = servingTokens)
+        val prepared = RequestAdmission.prepare(finalPayload, config.requestRole, snapshot, measured, finalAllowance.tokens, permissionRevision, requireKnownCapacity = config.requireKnownCapacity, serializerRevision = serializerRevision, reasoning = reasoning, messageValidatorRevision = dev.chungjungsoo.gptmobile.data.context.ProviderMessageValidator.VERSION, promptBudget = budget, requestDeadline = kotlinx.coroutines.currentCoroutineContext()[WorkerRequestBudget]?.preflight(), capacityObservation = capacityObservation, preparedTurnPlan = preparedPlan, servingTokenMeasurement = servingTokens)
         dev.chungjungsoo.gptmobile.data.diagnostics.AppLogRecorder.record(
             "Admission",
             "FINAL_REQUEST · role=${config.requestRole} · promptTokens=${prepared.receipt.promptTokens} · outputTokens=${prepared.receipt.outputTokens ?: "unknown"} · safety=${prepared.receipt.safetyTokens} · admittedContextTokens=${prepared.receipt.contextTokens ?: "unknown"} · routeContextTokens=${discovered?.contextTokens ?: "unknown"} · configuredContextCeiling=${declared ?: "unset"} · measurement=${prepared.receipt.measurement} · capacity=${prepared.receipt.capacityProvenance} · checked=${prepared.receipt.capacityChecked} · reasoningRequested=${reasoning?.requested} · reasoningControlMode=${reasoning?.effective} · reasoningControl=${reasoning?.transmittedControl} · reasoningObserved=unknown"

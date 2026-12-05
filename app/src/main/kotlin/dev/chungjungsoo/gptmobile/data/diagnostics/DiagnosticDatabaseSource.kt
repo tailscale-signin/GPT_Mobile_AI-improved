@@ -278,7 +278,8 @@ class DiagnosticDatabaseSource @Inject constructor(
         sourceRecord: (DiagnosticSourceRecord?) -> Unit = {},
         sourcePageSize: Int = 16,
         timings: DiagnosticCaptureTimings = DiagnosticCaptureTimings(),
-        currentPageSize: () -> Int = { sourcePageSize }
+        currentPageSize: () -> Int = { sourcePageSize },
+        protectedReuse: dev.chungjungsoo.gptmobile.data.workspace.WorkspaceDiagnosticReuse? = null
     ) = withContext(Dispatchers.IO) {
         require(chatId > 0 && maximumCharacters in 1024..1_048_576 && maximumSourceBytes in maximumCharacters..1_048_576)
         require(sourcePageSize in 1..16)
@@ -306,7 +307,7 @@ class DiagnosticDatabaseSource @Inject constructor(
             val state = tableStates[table.name] as? JsonObject
             if (state?.get("completed") == JsonPrimitive(true)) continue
             try {
-                captureTable(source, table, chatId, maximumSourceBytes, beforeRead, consume, omitted, metadata, state, { save(table.name, it) }, sourceRecord, sourcePageSize, timings, currentPageSize)
+                captureTable(source, table, chatId, maximumSourceBytes, beforeRead, consume, omitted, metadata, state, { save(table.name, it) }, sourceRecord, sourcePageSize, timings, currentPageSize, protectedReuse)
             } catch (_: SQLException) {
                 omitted("DIAGNOSTIC_TABLE_READ_FAILED")
                 consume(
@@ -334,7 +335,8 @@ class DiagnosticDatabaseSource @Inject constructor(
         sourceRecord: (DiagnosticSourceRecord?) -> Unit,
         sourcePageSize: Int,
         timings: DiagnosticCaptureTimings,
-        currentPageSize: () -> Int
+        currentPageSize: () -> Int,
+        protectedReuse: dev.chungjungsoo.gptmobile.data.workspace.WorkspaceDiagnosticReuse?
     ) {
         var omissionCount = saved?.number("omissionCount") ?: 0L
         fun recordOmission(reason: String) {
@@ -481,6 +483,7 @@ class DiagnosticDatabaseSource @Inject constructor(
                     continue
                 }
                 // Protected receipts are expanded only after the bounded row cursor is closed.
+                var criteria: dev.chungjungsoo.gptmobile.data.workspace.WorkspaceDiagnosticCriteria? = null
                 val projectedFields = if (table.name == "workspace_records") {
                     val storedPayload = (fields["payload"] as? JsonPrimitive)?.contentOrNull.orEmpty()
                     val protected = timings.measureSuspending(DiagnosticCaptureTimings.Phase.PROTECTED_HYDRATION) {
@@ -493,9 +496,11 @@ class DiagnosticDatabaseSource @Inject constructor(
                             beforeRead,
                             ::recordOmission,
                             projector,
-                            timings
+                            timings,
+                            protectedReuse
                         )
                     }
+                    criteria = protected.criteria
                     if (protected.decodedBytes > 0) {
                         sourceRecord(DiagnosticSourceRecord(table.name, rowId, sourceBytes, maximumCharacters, hydratedBytes = protected.decodedBytes))
                     }
@@ -528,6 +533,14 @@ class DiagnosticDatabaseSource @Inject constructor(
                     )
                 } else {
                     fields
+                }
+                // A complete compact index precedes the larger parent summary.
+                // Its child records share the parent's authenticated source hash.
+                // The cursor/file boundary advances only after the whole group,
+                // so interruption discards an incomplete group before resuming.
+                criteria?.records(rowId, DiagnosticRecordChunks.sha256((fields["id"] as? JsonPrimitive)?.contentOrNull.orEmpty()))?.forEach { record ->
+                    beforeRead()
+                    consume(record)
                 }
                 consume(
                     buildJsonObject {

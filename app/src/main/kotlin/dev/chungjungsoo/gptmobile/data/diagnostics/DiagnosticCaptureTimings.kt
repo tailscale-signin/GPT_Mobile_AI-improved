@@ -11,6 +11,7 @@ internal class DiagnosticCaptureTimings(private val nanoTime: () -> Long = Syste
         PROTECTED_HYDRATION,
         PROTECTED_AUTHORIZATION,
         PROTECTED_STORAGE_STAT,
+        PROTECTED_STORAGE_REVISION,
         PROTECTED_READ_DECRYPT,
         PROTECTED_DIGEST,
         PROTECTED_SHAPE,
@@ -30,6 +31,11 @@ internal class DiagnosticCaptureTimings(private val nanoTime: () -> Long = Syste
     private var bodyReferenceReuseHits = 0L
     private val verifiedShapes = linkedSetOf<Pair<Int, String>>()
     private var shapeReuseHits = 0L
+    private var hydrationReuseHits = 0L
+
+    fun hydrationReused() {
+        hydrationReuseHits++
+    }
 
     fun hasVerifiedShape(nodeBudget: Int, digest: String): Boolean {
         val hit = (nodeBudget to digest) in verifiedShapes
@@ -79,6 +85,7 @@ internal class DiagnosticCaptureTimings(private val nanoTime: () -> Long = Syste
         put("redactionReuseHits", redactionReuseHits)
         put("payloadBodyReferenceReuseHits", bodyReferenceReuseHits)
         put("protectedShapeReuseHits", shapeReuseHits)
+        put("protectedHydrationReuseHits", hydrationReuseHits)
         put(
             "phases",
             buildJsonObject {

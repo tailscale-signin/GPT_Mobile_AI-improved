@@ -20,7 +20,7 @@ internal fun List<AssistantTimelineItem>.responseAuthorshipLabel(): String? {
     }
     val gateway = any { item ->
         val source = item.responseSource ?: item.generation?.responseSource
-        source?.let { it.transport == ResponseTransport.GATEWAY && it.gatewayVerified } == true || item.gatewayRoute?.let { it.jobId != null && it.dispatched == true } == true
+        source?.let { it.transport == ResponseTransport.GATEWAY && it.gatewayVerified } == true || item.gatewayRoute?.hasAcceptedGatewayJob() == true
     }
     return if (gateway) "$author · Gateway used" else author.takeUnless { it == "Response" }
 }

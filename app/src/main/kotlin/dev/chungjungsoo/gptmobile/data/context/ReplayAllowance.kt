@@ -2,7 +2,7 @@ package dev.chungjungsoo.gptmobile.data.context
 
 /** Allocate reply and actionable evidence within the resolved route ceiling. */
 internal object ReplayAllowance {
-    const val MINIMUM_TOOL_REPLAY = 128
+    const val MINIMUM_TOOL_REPLAY = ToolResultReservation.MINIMUM_TOKENS
     const val MINIMUM_GITHUB_CYCLE_REPLAY = 640
     const val MINIMUM_GITHUB_FINAL_REPLY = 256
     private const val MAX_TARGET_TOOL_REPLAY = 1024

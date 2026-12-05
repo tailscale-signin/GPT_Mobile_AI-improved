@@ -46,7 +46,7 @@ data class CapacitySnapshot(
 enum class TokenMeasurementKind { SERVING_TOKENIZER, UTF8_ESTIMATE }
 
 @Serializable
-data class RequestMeasurement(val promptTokens: Long, val uncertaintyTokens: Long, val kind: TokenMeasurementKind) {
+data class RequestMeasurement(val promptTokens: Long, val uncertaintyTokens: Long, val kind: TokenMeasurementKind, val calibration: ProviderTokenCalibrationEvidence? = null) {
     init {
         require(promptTokens >= 0 && uncertaintyTokens >= 0)
     }
@@ -71,7 +71,8 @@ data class RequestAdmissionReceipt(
     val promptBudget: PromptBudgetReceipt? = null,
     val requestDeadline: RequestDeadlineReceipt? = null,
     val preparedTurn: PreparedTurnReceipt? = null,
-    val servingTokenMeasurement: ServingTokenMeasurement? = null
+    val servingTokenMeasurement: ServingTokenMeasurement? = null,
+    val tokenEstimateCalibration: ProviderTokenCalibrationEvidence? = null
 )
 
 /** Holds the actual admitted bytes. This digest is internal and must never label a redacted export. */
@@ -87,7 +88,7 @@ class PreparedModelRequest internal constructor(
     }
 }
 
-/** One checked-Long invariant; preview reserves are not added again after evidence is serialized. */
+/** One checked-Long invariant; current replay is measured once and a future result reserve is charged once. */
 object RequestAdmission {
     /** Auxiliary titles are optional: reject oversized input rather than dispatch unchecked. */
     fun auxiliaryCapacity(role: String, capacity: CapacitySnapshot): CapacitySnapshot =
@@ -112,9 +113,10 @@ object RequestAdmission {
     ): PreparedModelRequest {
         require(role.isNotBlank() && permissionRevision.isNotBlank())
         require(outputTokens == null || outputTokens > 0)
+        require(measurement.calibration == null || measurement.kind == TokenMeasurementKind.UTF8_ESTIMATE && measurement.calibration.requestSha256 == researchHash(payload) && measurement.calibration.runtimeIdentity == ProviderTokenCalibration.runtimeIdentity(capacity.fingerprint, serializerRevision)) { "TOKEN_ESTIMATE_IDENTITY_CHANGED" }
         require(servingTokenMeasurement == null || servingTokenMeasurement.forRequest(payload, capacity.fingerprint) == measurement) { "SERVING_TOKEN_MEASUREMENT_IDENTITY_CHANGED" }
         require(capacityObservation == null || capacityObservation.capacity == capacity) { "CAPACITY_OBSERVATION_IDENTITY_CHANGED" }
-        require(promptBudget == null || promptBudget.promptTokens == measurement.promptTokens && promptBudget.safetyTokens == measurement.uncertaintyTokens && promptBudget.outputAllowanceTokens == outputTokens && promptBudget.contextTokens == capacity.contextTokens) { "PROMPT_BUDGET_IDENTITY_CHANGED" }
+        require(promptBudget == null || promptBudget.promptTokens == measurement.promptTokens && promptBudget.safetyTokens == measurement.uncertaintyTokens && promptBudget.outputAllowanceTokens == outputTokens && promptBudget.contextTokens == capacity.contextTokens && promptBudget.tokenEstimateCalibration == measurement.calibration) { "PROMPT_BUDGET_IDENTITY_CHANGED" }
         val reservedInput = promptBudget?.toolResultReserveTokens ?: 0
         val safety = Math.addExact(measurement.uncertaintyTokens, reservedInput)
         val promptWithSafety = Math.addExact(measurement.promptTokens, safety)
@@ -132,7 +134,7 @@ object RequestAdmission {
             components = Collections.unmodifiableList(promptBudget.components.toList()),
             deliberateCompactions = Collections.unmodifiableList(promptBudget.deliberateCompactions.toList())
         )
-        val receipt = RequestAdmissionReceipt(role, serializerRevision, capacity.fingerprint, permissionRevision, measurement.promptTokens, outputTokens, safety, capacity.contextTokens, capacity.provenance, measurement.kind, total != null && capacity.contextTokens != null, reasoning, messageValidatorRevision = messageValidatorRevision, promptBudget = frozenBudget, requestDeadline = requestDeadline, servingTokenMeasurement = servingTokenMeasurement)
+        val receipt = RequestAdmissionReceipt(role, serializerRevision, capacity.fingerprint, permissionRevision, measurement.promptTokens, outputTokens, safety, capacity.contextTokens, capacity.provenance, measurement.kind, total != null && capacity.contextTokens != null, reasoning, messageValidatorRevision = messageValidatorRevision, promptBudget = frozenBudget, requestDeadline = requestDeadline, servingTokenMeasurement = servingTokenMeasurement, tokenEstimateCalibration = measurement.calibration)
         val turn = PreparedTurnReceipt.capture(payload, receipt, capacity, preparedTurnPlan)
         return PreparedModelRequest(payload, receipt.copy(preparedTurn = turn), turn.wireSha256)
     }
@@ -140,7 +142,7 @@ object RequestAdmission {
     fun estimate(payload: String): RequestMeasurement {
         val bytes = payload.toByteArray(Charsets.UTF_8).size.toLong()
         val prompt = Math.addExact(bytes, 2) / 3
-        // Deliberately labeled heuristic. It is never a serving-tokenizer or calibrated count.
+        // This is the uncalibrated fallback, never a serving-tokenizer or provider count.
         return RequestMeasurement(prompt, estimateSafety(prompt), TokenMeasurementKind.UTF8_ESTIMATE)
     }
 

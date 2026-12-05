@@ -17,9 +17,24 @@ data class GatewayRouteDecision(
     val jobId: String? = null,
     val dispatched: Boolean? = false
 ) {
+    /** A route preference or owner label cannot substitute for a retained host admission. */
+    fun hasAcceptedGatewayJob(): Boolean = owner in setOf("GATEWAY", "EXISTING") && !jobId.isNullOrBlank() && dispatched == true
+
+    fun summary(): String = when {
+        hasAcceptedGatewayJob() -> "Gateway job accepted"
+        owner == "APPLICATION" -> "Application report from retained evidence"
+        owner == "CHECKING" -> "Checking execution route"
+        owner in setOf("BLOCKED", "BLOCKED_PRECHECK") -> "Execution route blocked"
+        owner == "GATEWAY" || reason == "SUBMISSION_UNCONFIRMED" -> "Gateway acceptance unconfirmed"
+        owner == "EXISTING" -> "Continuing the saved execution route"
+        reason == "PROFILE_UNSUPPORTED" -> "Client execution · Gateway unsupported for this profile"
+        reason == "DURABLE_CHAT_UNSUPPORTED" -> "Client execution · saved Gateway jobs unavailable"
+        else -> "Client execution · selected profile"
+    }
+
     fun explanation(): String = when (owner) {
         "CHECKING" -> "The selected route has not confirmed an execution owner. ${reasonText()}"
-        "GATEWAY" -> "Gateway owns this ${scope.replace('_', ' ')} task using the selected model."
+        "GATEWAY" -> if (hasAcceptedGatewayJob()) "Gateway owns this ${scope.replace('_', ' ')} task using the selected model." else "Gateway acceptance is not confirmed by a retained job receipt. Reconcile the original submission before starting another task."
         "BLOCKED" -> "Gateway execution is required. ${reasonText()} No client task was started."
         "BLOCKED_PRECHECK" -> "The selected route was rejected before task dispatch. ${reasonText()}"
         "EXISTING" -> if (reason in setOf("SUBMISSION_UNCONFIRMED", "BOUND_GITHUB_TRANSPORT")) reasonText() else "Continuing the original saved task and its model binding."

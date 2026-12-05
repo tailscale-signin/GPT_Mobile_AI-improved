@@ -211,6 +211,7 @@ internal class MoonshineVoiceRecognizer internal constructor(
         val captureAttempts = AtomicInteger()
         val failure = AtomicReference<RecognitionFailure?>()
         val pendingCaptureRecovery = AtomicReference<LocalVoiceCaptureException?>()
+        val decoderFailureObserved = AtomicBoolean()
 
         // A cold model can initialize while the already requested microphone captures
         // the beginning of the turn. Never drop its first words or grow without bound.
@@ -435,6 +436,7 @@ internal class MoonshineVoiceRecognizer internal constructor(
                             run.diagnostics?.acousticSpeechEnded(event.elapsedAgoMs + queueAge)
                         }
                         is LocalSpeechEvent.Failure -> {
+                            run.decoderFailureObserved.set(true)
                             recordFailure(run, event.code, "Local speech stopped unexpectedly. Your captured text is retained; tap to try again.")
                             engineEvent(run, "decoder_callback_failure")
                             requestEnd(run)
@@ -497,10 +499,15 @@ internal class MoonshineVoiceRecognizer internal constructor(
         } catch (failure: SecurityException) {
             recordFailure(run, "MICROPHONE_PERMISSION_CHANGED", "Microphone permission changed. Allow microphone access in Android settings and try again.", failure)
         } catch (failure: LinkageError) {
+            run.decoderFailureObserved.set(true)
             recordFailure(run, "NATIVE_RUNTIME_LINKAGE", "The local speech runtime could not load on this device. Select the Android speech service or update the app.", failure)
         } catch (failure: OutOfMemoryError) {
+            run.decoderFailureObserved.set(true)
             recordFailure(run, "NATIVE_MEMORY_PRESSURE", "Local speech could not load because memory is low. Close other heavy apps or select the Android speech service.", failure)
         } catch (failure: Exception) {
+            // A prior capture failure can win the user-facing failure priority.
+            // That must never hide a later decoder fault from the reuse policy.
+            run.decoderFailureObserved.set(true)
             recordFailure(
                 run,
                 when (failure) {
@@ -511,6 +518,9 @@ internal class MoonshineVoiceRecognizer internal constructor(
                 failure.message?.takeIf { failure is LocalVoiceCaptureException || failure is VoiceRecognitionRuntimeException } ?: "Local speech stopped unexpectedly. Your captured text is retained; tap to try again.",
                 failure
             )
+        } catch (failure: Throwable) {
+            run.decoderFailureObserved.set(true)
+            throw failure
         } finally {
             run.decoder = null
             run.ending.set(true)
@@ -520,7 +530,14 @@ internal class MoonshineVoiceRecognizer internal constructor(
             run.cancelSilenceDeadline?.invoke()
             run.cancelTurnDeadline?.invoke()
             // Model reuse never overlaps native inference or stream release.
-            val keepWarm = decoder?.supportsReuse == true && !closed && run.failure.get() == null && run.modelEpoch == modelEpoch.get()
+            val captureOnlyFailure = run.failure.get()?.let {
+                it.cause is LocalVoiceCaptureException && it.code in setOf("MICROPHONE_CAPTURE_SILENCED", "MICROPHONE_DEAD_OBJECT", "MICROPHONE_START_FAILED", "MICROPHONE_NOT_RECORDING")
+            } == true
+            val keepWarm = decoder?.supportsReuse == true &&
+                !closed &&
+                !run.decoderFailureObserved.get() &&
+                (run.failure.get() == null || captureOnlyFailure && run.decoderReady.get() && !run.captureReleaseUnconfirmed.get()) &&
+                run.modelEpoch == modelEpoch.get()
             try {
                 if (decoder != null && keepWarm) {
                     decoder.releaseStream()
@@ -663,6 +680,7 @@ internal class MoonshineVoiceRecognizer internal constructor(
             "incidentId" to run.lease, "durationMs" to durationMillis, "cancelled" to run.cancelled.get(),
             "ending" to run.ending.get(), "acceptedChunks" to run.acceptedChunks.get(),
             "capturedChunks" to run.capturedChunks.get(), "captureAttempts" to run.captureAttempts.get(),
+            "decoderFailureObserved" to run.decoderFailureObserved.get(),
             "queuedChunks" to run.audio.size, "transcriptChars" to run.transcript.length,
             "captureRecoveryCode" to run.pendingCaptureRecovery.get()?.code,
             "failureCode" to (failure?.code ?: "none"), "permissionGranted" to hasPermission()
@@ -794,21 +812,31 @@ internal class MoonshineVoiceRecognizer internal constructor(
         if (run.cancelled.get() || run.ending.get()) return
         capture.start()
         if (run.cancelled.get() || run.ending.get()) return
-        engineEvent(run, "capture_ready")
-        run.diagnostics?.microphoneReady()
+        engineEvent(run, "capture_started")
         val attempt = run.captureAttempts.get()
         run.captureReadyAttempt.set(attempt)
         armSilenceDeadline(run)
         run.cancelTurnDeadline = schedule(30_000) {
             if (run.capture === capture && run.captureAttempts.get() == attempt && !run.cancelled.get()) requestEnd(run)
         }
-        val cuePlayed = run.feedback?.invoke() == true
-        val cueEnd = if (cuePlayed) System.nanoTime() + 150_000_000 else 0
-        deliver(run) { run.listener.ready() }
+        var captureReady = false
+        var cueEnd = 0L
         while (!run.cancelled.get() && !run.ending.get()) {
             val samples = capture.read()
             if (samples.isEmpty()) continue
-            if (System.nanoTime() < cueEnd) {
+            val readinessSample = !captureReady
+            if (!captureReady) {
+                // Recorder state and granted focus do not prove that Android is
+                // delivering input. Announce readiness only after admitted PCM.
+                captureReady = true
+                run.pendingCaptureRecovery.set(null)
+                engineEvent(run, "capture_ready")
+                run.diagnostics?.microphoneReady()
+                val cuePlayed = run.feedback?.invoke() == true
+                cueEnd = if (cuePlayed) System.nanoTime() + 150_000_000 else 0
+                deliver(run) { run.listener.ready() }
+            }
+            if (!readinessSample && System.nanoTime() < cueEnd) {
                 capture.recycle(samples)
                 continue
             }
@@ -1271,7 +1299,9 @@ internal class AndroidVoiceCapture(
             "MICROPHONE_CAPTURE_SILENCED",
             phase,
             "Android is silencing microphone input. Keep Voice open in the foreground, finish any active call or other recording, and try again.",
-            retryable = capturedSamples == 0L && maySettleInputRoute()
+            // Recreating the same input after this bounded wait cannot change
+            // Android's capture policy. A later explicit retry starts a new wait.
+            retryable = capturedSamples == 0L && remainingInputRoutePolls > 0 && maySettleInputRoute()
         )
         stop()
         throw failure

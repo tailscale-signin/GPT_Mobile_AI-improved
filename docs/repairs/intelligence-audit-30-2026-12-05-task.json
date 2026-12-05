@@ -1,0 +1,1887 @@
+{
+  "schemaVersion": 1,
+  "repository": "tailscale-signin/GPT_Mobile_AI-improved",
+  "pullRequest": 2651,
+  "baseBranch": "main",
+  "baseSha": "6435462ac6f306d63b720205a9f2aafc33de1e4d",
+  "workingBranch": "feature/windows-native-benchmark-kit",
+  "implementationParent": "f9e3dd5e9a18f3ed8ac92cb489fa3ead49794ffc",
+  "intent": "Implement all thirty diagnostic-audit improvements, preserving concurrent branch commits; submit draft, qualify latest PR head, merge under current rules, independently qualify merged main and publish Android and Gateway through existing signed workflow.",
+  "status": "IMPLEMENTED_AWAITING_EXACT_HEAD_HOSTED_QUALIFICATION",
+  "authorization": "User authorized implementation of all thirty recommendations, draft PR, merge after green checks, and publication after main is green.",
+  "features": [
+    {
+      "id": 1,
+      "name": "Automatically resize retained evidence pages",
+      "priority": "P0",
+      "owner": "execution_failures",
+      "status": "FIXED_PENDING_HOSTED_QUALIFICATION",
+      "productionPaths": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/GitHubReplayRecovery.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/GitHubSavedPageRange.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/GitHubResultViews.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/AgentRunner.kt"
+      ],
+      "tests": [
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/GitHubSavedPageResizeTest.kt#captured8181BytePageUsesIssuedSmallerRangesWithin2285TokensAcrossRestarts",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/GitHubSavedPageResizeTest.kt#gapsDuplicatePrefixesAndForeignSourceScopeOrCursorCannotDischargeOriginalRange",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/GitHubSavedPageResizeTest.kt#smallerRecoveryPreservesAuthorityUnknownBodyAndExistingAttemptBudgets",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/AgentRunnerSavedPageResizeTest.kt#runnerDeliversIssuedSmallerNativeSourcePagesBeforeContinuingTheAnswer"
+      ],
+      "validation": "4 new range/receipt regressions passed in source-bound host suite; baseline f9e3 compiled and failed all4. Full AgentRunner integration test added; Android CI pending.",
+      "residualLimitations": "Only native-issued local child cursors within the current allowance are selected. Legacy compacted receipts lacking range/body identity remain blocked. Context/output/32-attempt/mutation fences are unchanged; a truly irreducible page can still block.",
+      "reviewedAgainst": "f9e3dd5e9a18f3ed8ac92cb489fa3ead49794ffc",
+      "acceptanceBehavior": "Measure complete call/result replay and use only issued, source-bound smaller page recipes. Persist native ranges and original body identities across restart; consume an admitted child before planning another size. If a resized saved view expires, restore the exact pinned source once and read its recovered cursor once."
+    },
+    {
+      "id": 2,
+      "name": "Keep continuation state compact and stable across retries",
+      "priority": "P0",
+      "owner": "execution_failures",
+      "status": "EXISTING_IMPLEMENTATION_PENDING_HOSTED_QUALIFICATION",
+      "productionPaths": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubExecutionContinuation.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubContinuationBudget.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/GitHubContinuationMemory.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolReplayPreparation.kt"
+      ],
+      "tests": [
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubExecutionContinuationFindingTest.kt#smallGatewayResumeKeepsTheExactRequestAndCompleteReceiptSelectorsInsideItsWireBudget",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubExecutionContinuationFindingTest.kt#continuationOnlyElidesExactlyDuplicatedContractText",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolReplayPreparationTest.kt#sourceCompactionRebindsInstructionsAndAnsweredChoicesFromAnEvictedCarrier",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolReplayPreparationTest.kt#privateReplayAndFinalCarrierFilteringRetainTheOriginalNormalizedControl"
+      ],
+      "validation": "Source/test inspected; both ToolReplayPreparation methods passed in97-test host suite. GitHubExecutionContinuationFindingTest execution pending Android CI.",
+      "residualLimitations": "Accepted request and irreducible protocol remain verbatim; optional projection is bounded. No context ceiling expansion.",
+      "reviewedAgainst": "f9e3dd5e9a18f3ed8ac92cb489fa3ead49794ffc",
+      "acceptanceBehavior": "Rebuild continuation from durable task, accepted scope, current evidence and pending protocol. Elide only exact repeated acceptance text, retain original identities and finite allowances, and reuse unchanged replay measurements rather than appending old failure prose."
+    },
+    {
+      "id": 3,
+      "name": "Reserve capacity for both tool results and the requested answer",
+      "priority": "P0",
+      "owner": "tools_conformance",
+      "status": "FIXED_PENDING_HOSTED_QUALIFICATION",
+      "productionPaths": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/context/ToolResultReservation.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/context/ContextBudgetService.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/context/PreparedContextBudget.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/context/ReplayAllowance.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/provider/RequestConstraints.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/provider/ProviderAdapters.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/network/ProviderRequestConfig.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/network/ModelOutputPreparation.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/network/ModelRequestPreparation.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/context/EffectiveOutputAllowance.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/context/PromptBudgetReceipt.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/context/RequestAdmission.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/repository/ChatRepositoryImpl.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/provider/LiteRtLmAdapter.kt"
+      ],
+      "tests": [
+        {
+          "path": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/network/ToolResultReservationPreparationTest.kt",
+          "methods": [
+            "finalSerializedEnvelopeReservesTheNextResultWithoutChargingCurrentReplayTwice",
+            "aToolRequestThatWouldConsumeItsNextResultHeadroomIsRejectedBeforeDispatch",
+            "synthesisDisabledToolsAndPrivateReadingReleaseOnlyTheFutureReservation",
+            "servingTokenizerAndFinalCapIdentityRemainAuthoritativeWithAResultReservation"
+          ],
+          "validation": "passed_portable_exact_production_algorithms"
+        },
+        {
+          "path": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/network/ToolResultReservationDispatchTest.kt",
+          "methods": [
+            "actualSerializerPreservesFutureResultHeadroomAndDeliversTheNextBoundedResult",
+            "ordinaryAndQueuedBoundariesRejectMissingFutureHeadroomBeforeAnyPhysicalAttempt",
+            "preparedPromptToolsReserveHeadroomAndExplicitToolClosureReleasesIt"
+          ],
+          "validation": "pending_android_ci_actual_ModelRequestPreparation_boundary"
+        },
+        {
+          "path": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/provider/ProviderAdaptersTest.kt",
+          "methods": [
+            "nextResultReservationSurvivesEveryRemoteAdapterAndPermittedToolRole"
+          ],
+          "validation": "pending_android_ci_actual_remote_adapters"
+        },
+        {
+          "path": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/context/PromptBudgetReceiptTest.kt",
+          "methods": [
+            "toolResultHeadroomIsReservedSeparatelyAndOnlyOnce"
+          ],
+          "validation": "passed_portable_existing_companion"
+        },
+        {
+          "path": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/context/EffectiveOutputAllowanceTest.kt",
+          "methods": [
+            "capturedTaskResumeCannotDispatchThe192TokenRemainderAsAUsefulTaskTurn",
+            "usefulMinimumHonorsDeliberateUserAndProviderCeilings"
+          ],
+          "validation": "passed_portable_existing_companion"
+        },
+        {
+          "path": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/network/OutputAllowanceSerializationTest.kt",
+          "methods": [
+            "captured5632TokenTaskResumeReplansSchemaDocumentationAndAdmitsUsefulOutput",
+            "mandatoryInputCannotBeClippedToManufactureUsefulOutput",
+            "newlySerializedOutputCapIsChargedBeforeAdmission"
+          ],
+          "validation": "passed_portable_existing_companion"
+        }
+      ],
+      "validation": {
+        "portableJUnit": {
+          "passed": 36,
+          "classes": [
+            "ProviderTokenCalibrationTest",
+            "CalibratedModelOutputPreparationTest",
+            "MeasuredModelOutputPreparationTest",
+            "ToolResultReservationPreparationTest",
+            "PromptBudgetReceiptTest",
+            "EffectiveOutputAllowanceTest",
+            "OutputAllowanceSerializationTest"
+          ],
+          "log": "<audit-workspace>/tools-budget-validation/junit.log",
+          "sourceManifest": "<audit-workspace>/tools-budget-validation/manifest.json"
+        },
+        "negativeControl": {
+          "type": "single deliberate reserve-omission mutation of EffectiveOutputAllowance; not an unchanged-baseline compile",
+          "tests": 36,
+          "failures": 3,
+          "failedMethods": [
+            "servingTokenizerAndFinalCapIdentityRemainAuthoritativeWithAResultReservation",
+            "aToolRequestThatWouldConsumeItsNextResultHeadroomIsRejectedBeforeDispatch",
+            "finalSerializedEnvelopeReservesTheNextResultWithoutChargingCurrentReplayTwice"
+          ],
+          "log": "<audit-workspace>/tools-budget-negative/junit.log",
+          "mutationManifest": "<audit-workspace>/tools-budget-negative/negative-control.json"
+        },
+        "changedKotlinLint": "All14 changed Kotlin files passed final ktlint 1.3.1.",
+        "gitDiffCheck": "Passed",
+        "fullAndroidGate": "Not bypassed; UNKNOWN verified headroom. Full compilation and wrapper integration execution pending parent CI.",
+        "remoteActions": "None"
+      },
+      "reviewedAgainst": "f9e3dd5e9a18f3ed8ac92cb489fa3ead49794ffc",
+      "acceptanceBehavior": "ChatRepositoryImpl carries the complete current ContextPlan result reserve through RequestConstraints and all four remote adapter configuration paths. Tool-capable review/research roles retain this budget independently of Gateway job ownership. The final serializer evaluates actual tool contracts, explicit tool closure, protected native prompt-tool provenance and private saved-page reading scope. The same future-result amount reaches output-cap selection, final serialized PromptBudgetReceipt and RequestAdmission; prior replay is already included once in prompt tokens. The final prompt + estimate uncertainty + future result + useful output must fit before an attempt or inclusion receipt is produced. Synthesis, closed tools and private saved-page reading release future headroom. Schema annotation compaction precedes cutting below the useful output minimum. Existing native LiteRT planning and dispatch already reserve its remaining bounded evidence pool and are unchanged. Existing replay/page shrinking and source-issued cursor recovery handle results larger than an available delivery page.",
+      "fixedGap": "Planning had reserved results, but ordinary/queued remote dispatch defaulted the result reserve to zero and output-cap selection ignored it. Final JSON growth could consume planned result headroom. The previous source/test map classified this as existing_verified based on a manually injected reserve test; this entry supersedes that classification.",
+      "caveats": [
+        "Full Android compilation and actual ModelRequestPreparation/ProviderAdapters wrapper tests require parent CI because the host full-build headroom gate is UNKNOWN; it was not bypassed.",
+        "Portable compilation uses complete production budget/serializer algorithms and exact serving-token declaration slices; only the SHA256 owner and unrelated route owner are adapted. It is not a live provider or native device run.",
+        "The new ordinary boundary test validates serialization/inclusion of the next bounded result and attempt counts, not semantic comprehension by a live model.",
+        "Unknown route capacity retains its existing unverified/declared treatment; the reserve does not manufacture a verified capacity or tokenizer measurement.",
+        "Finite useful-output and replay/page/attempt limits remain enforced; an irreducible input/result may still be blocked explicitly."
+      ]
+    },
+    {
+      "id": 4,
+      "name": "Calibrate token estimates and verify the capacity envelope",
+      "priority": "P1",
+      "owner": "parent",
+      "status": "FIXED_PENDING_HOSTED_QUALIFICATION",
+      "productionPaths": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/context/ProviderTokenCalibration.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/context/RequestAdmission.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/context/PromptBudgetReceipt.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/network/ModelOutputPreparation.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/network/ModelRequestPreparation.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/accounting/InvocationRoundAccounting.kt"
+      ],
+      "tests": [
+        {
+          "path": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/context/ProviderTokenCalibrationTest.kt",
+          "validation": "portable_passed_final_source"
+        },
+        {
+          "path": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/network/CalibratedModelOutputPreparationTest.kt",
+          "validation": "portable_passed_final_source"
+        },
+        {
+          "path": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/accounting/InvocationTokenCalibrationTest.kt",
+          "validation": "pending_android_ci"
+        }
+      ],
+      "validation": {
+        "scope": "combined final budget/calibration algorithms",
+        "testsRun": 36,
+        "includesCalibrationTests": 9,
+        "sourceManifest": "evidence/intelligence-audit-30-2026-12-05/budget-manifest.json",
+        "actualAccountingWrapper": "pending_android_ci"
+      },
+      "acceptanceBehavior": "Observed final usage calibrates matching runtime/route/model/template/serializer/request shapes. Six independent requests precede a maximum 25% reduction; at least 25% safety remains. Underestimates raise admission immediately. Bounded, expiring, process-local observations never change capacity ceilings or become measured usage. One frozen estimator serves output planning and final serialization; exact serving tokenizer takes precedence. Mixed/retried/saved/follower/partial observations cannot train.",
+      "residualLimitations": "Empirical estimate, not tokenizer proof. Unknown shapes, cold starts, expiry, ambiguous usage and multimodal requests retain the raw fallback. No live-provider savings claim."
+    },
+    {
+      "id": 5,
+      "name": "Load instructions and tool schemas for the current phase",
+      "priority": "P1",
+      "owner": "execution_failures",
+      "status": "EXISTING_IMPLEMENTATION_PENDING_HOSTED_QUALIFICATION",
+      "productionPaths": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/repository/ChatRepositoryImpl.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubExecutionContinuation.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubSamplingPolicy.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ProgressiveToolCatalog.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/GitHubActionSchema.kt"
+      ],
+      "tests": [
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubExecutionContinuationFindingTest.kt#continuationOnlyElidesExactlyDuplicatedContractText",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/context/PromptBudgetReceiptTest.kt#failedStageRecoveryKeepsTheSmallLocalContract"
+      ],
+      "validation": "Source/test inspected. Full phase/prompt integration execution pending Android CI; ProgressiveToolCatalog owned by tools_conformance.",
+      "residualLimitations": "Current execution/resume contracts remove only exact duplicated acceptance text; text-only review/synthesis and selected operation schemas are projected separately. Global scope, authority and pending protocol remain mandatory.",
+      "reviewedAgainst": "f9e3dd5e9a18f3ed8ac92cb489fa3ead49794ffc",
+      "acceptanceBehavior": "Retain invariant authorization and protocol while projecting phase-specific instructions and the next operation schema. ProgressiveToolCatalog preserves the selected action/contract handoff across retries and invalidates it when authority or schema changes."
+    },
+    {
+      "id": 6,
+      "name": "Continue long analyses at verified section boundaries",
+      "priority": "P1",
+      "owner": "execution_failures",
+      "status": "FIXED_PENDING_HOSTED_QUALIFICATION",
+      "productionPaths": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/GitHubOutputContinuationSession.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/LongResponseContinuationContext.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/repository/ChatRepositoryImpl.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubVerifiedSession.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubEvidencePolicy.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubEvidenceBook.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubClaimBatches.kt"
+      ],
+      "tests": [
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/GitHubOutputContinuationSessionTest.kt#extractedSegmentCollectorCheckpointsLargeDraftWithoutDuplicatingPublishedText",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/GitHubOutputContinuationSessionTest.kt#processRestartRetainsDraftAndDoesNotReplenishClaimedBudget",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/GitHubOutputContinuationSessionTest.kt#interruptedTextResumesFromItsDurablePrefixWithoutRestartingGeneration",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/GitHubOutputContinuationSessionTest.kt#repeatedOutputStopsWithoutPublishingDuplicatedText",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubVerifiedSessionTest.kt#laterBatchOutputFailurePublishesQualifiedFindingsOnceAcrossRestartWithoutPendingDraft",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubEvidencePolicyTest.kt#completedClaimBatchesStayQualifiedAndDeduplicatedWithoutCompletingTheWholeTask"
+      ],
+      "validation": "Production-wired completed batch publication fix in commit 00b1f38fc; changed-file ktlint and diff check pass. New full session/policy behavior regressions await Android CI; not represented as host-executed.",
+      "residualLimitations": "Finite output continuation and schema repair attempt limits remain enforced. Existing durable per-requirement extraction windows supply section identity/next-batch cursor; no raw unfinished draft is published. Whole-task acceptance stays incomplete after a later verification failure.",
+      "reviewedAgainst": "f9e3dd5e9a18f3ed8ac92cb489fa3ead49794ffc",
+      "acceptanceBehavior": "Persist extraction batches and output continuation checkpoints. Revalidate and publish completed evidence-qualified claim batches when a later batch fails, deduplicate findings and keep unchecked drafts private. The whole task stays incomplete until the remaining acceptance criteria pass."
+    },
+    {
+      "id": 7,
+      "name": "Make recovery one executable decision shared by planner and UI",
+      "priority": "P0",
+      "owner": "execution_failures",
+      "status": "FIXED_PENDING_HOSTED_QUALIFICATION",
+      "productionPaths": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubEffectiveRecovery.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubExecutionLedger.kt"
+      ],
+      "tests": [
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubRecoveryProjectionTest.kt#capturedReplayBlockerPublishesOneActionWhilePreservingHistoricalFields",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubRecoveryProjectionTest.kt#canonicalProjectionDoesNotInventResumeReplayOrSchedulerOwnership"
+      ],
+      "validation": "Both new canonical recovery regressions passed using whole actual GitHubEffectiveRecovery class in97-test host suite.",
+      "residualLimitations": "Historical actions retain recorded_recovery_action/recorded_recovery and original_failure. user_action_required distinguishes an explicit review click from user_input_required; neither grants replay or renews authorization.",
+      "reviewedAgainst": "f9e3dd5e9a18f3ed8ac92cb489fa3ead49794ffc",
+      "acceptanceBehavior": "Use one typed recovery decision for current action, owner, precondition, fallback and visible controls. Historical failures/actions remain recorded separately and cannot override current execution, replay or resume permission."
+    },
+    {
+      "id": 8,
+      "name": "Reconcile task ownership, pending prompts, and resumes atomically",
+      "priority": "P1",
+      "owner": "execution_failures",
+      "status": "EXISTING_IMPLEMENTATION_PENDING_HOSTED_QUALIFICATION",
+      "productionPaths": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/queue/PendingPromptDao.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/TaskRecoveryAction.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubNativeContinuation.kt"
+      ],
+      "tests": [
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/queue/PendingPromptContinuationTest.kt#approvedContinuationIsEnqueuedOnceAndItsConsumedFenceSurvivesRecreation",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/queue/PendingPromptContinuationTest.kt#repeatedCallbackPreservesTheFirstAcceptedContextAndRejectsAnotherIntent",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubCiWatchContinuationTest.kt#transactionRejectsChangedTypedRecoveryAndKeepsTheNativeOnlyContinueFence"
+      ],
+      "validation": "Source/test inspected; Room transaction tests pending Android CI.",
+      "residualLimitations": "Consumed queue rows are intentional durable idempotency fences. No queue deletion or lease renewal was added.",
+      "reviewedAgainst": "f9e3dd5e9a18f3ed8ac92cb489fa3ead49794ffc",
+      "acceptanceBehavior": "Retain stable task identity and transactional pending-prompt ownership. Consumed queue rows fence duplicate resume callbacks across recreation; changed accepted context, typed recovery or late worker ownership cannot silently replace the original continuation."
+    },
+    {
+      "id": 9,
+      "name": "Commit pagination results and their next action together",
+      "priority": "P0",
+      "owner": "execution_failures",
+      "status": "EXISTING_IMPLEMENTATION_PENDING_HOSTED_QUALIFICATION",
+      "productionPaths": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubTestChecklist.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/GitHubSavedReadProgress.kt"
+      ],
+      "tests": [
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubChecklistPaginationTest.kt#successfulPageClosesPendingContinuation",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubCommitPaginationRecoveryTest.kt#completingSeveralTerminalPageGapsRetiresTheWholeCorrectionChain",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubCommitPaginationRecoveryTest.kt#interruptedGapChainResumesOnlyItsUnreadTailWithinTheExistingScopeAndBudget"
+      ],
+      "validation": "Source/test audit independently confirmed by tools_conformance. GitHubSavedReadProgressTest passed in97-test host suite; checklist/commit classes pending Android CI.",
+      "residualLimitations": "Receipt-chain progress retains gaps and only exact later successful transitions retire an obligation; the old archive does not prove these current fixes absent.",
+      "reviewedAgainst": "f9e3dd5e9a18f3ed8ac92cb489fa3ead49794ffc",
+      "acceptanceBehavior": "Apply successful page receipts and their successor obligations to the durable traversal. Retire only exact satisfied gaps, reject stale/backward obligations and resume the unread tail after interruption. A reused page does not create new progress."
+    },
+    {
+      "id": 10,
+      "name": "Distinguish cursor validity from observation freshness",
+      "priority": "P0",
+      "owner": "execution_failures",
+      "status": "EXISTING_IMPLEMENTATION_PENDING_HOSTED_QUALIFICATION",
+      "productionPaths": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubReadFreshness.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubTestChecklist.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/GitHubResultViews.kt"
+      ],
+      "tests": [
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubReadFreshnessTest.kt#pinnedSourceAndMutableStateUseDistinctFreshnessDecisions",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubReadFreshnessTest.kt#mutationInvalidationPreservesPinnedSourceAndClearsWhenRefreshed",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubObservationFreshnessTest.kt#staleClaimSelectsOnlyItsExactMutableReadAndDoesNotRepeatAfterRestart",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/GitHubSavedPageResizeTest.kt#nativeSourceReaderPersistsRangeAndIssuedRecipesWithoutRefreshingSource"
+      ],
+      "validation": "Source/test audit independently confirmed by tools_conformance. New native source identity regression passed host; live/mutable freshness tests pending Android CI.",
+      "residualLimitations": "Local TTL refresh remains distinct from remote observation freshness; pinned source hash is unchanged by child reads. Expired mutable observations still need scoped re-observation.",
+      "reviewedAgainst": "f9e3dd5e9a18f3ed8ac92cb489fa3ead49794ffc",
+      "acceptanceBehavior": "Keep pinned source identity separate from mutable observation freshness. Local saved-view expiry triggers scoped source recovery without changing the immutable revision; live observations still require their appropriate refresh and reconciliation."
+    },
+    {
+      "id": 11,
+      "name": "Separate remote pagination from local result delivery",
+      "priority": "P0",
+      "owner": "execution_failures",
+      "status": "FIXED_PENDING_HOSTED_QUALIFICATION",
+      "productionPaths": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/GitHubReplayRecovery.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/GitHubSavedReadProgress.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/GitHubResultViews.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolResultDeliveryProof.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubTestChecklist.kt"
+      ],
+      "tests": [
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/GitHubSavedPageResizeTest.kt#captured8181BytePageUsesIssuedSmallerRangesWithin2285TokensAcrossRestarts",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolReplayPreparationTest.kt#anUnfitSavedBodyCannotAcquireItsOriginalDeliveryDigest"
+      ],
+      "validation": "Both methods passed host; all ToolResultDeliveryProofTest cases passed within97.",
+      "residualLimitations": "Native capture, exact provider delivery, contiguous immutable range coverage and remote traversal remain distinct. Covering children do not insert original call ID/body digest into the provider-delivered ledger.",
+      "reviewedAgainst": "f9e3dd5e9a18f3ed8ac92cb489fa3ead49794ffc",
+      "acceptanceBehavior": "Keep remote traversal, native source capture, provider delivery and analysis coverage distinct. Delivered child intervals can satisfy contiguous source-range obligations without claiming that the original oversized body or call digest was delivered."
+    },
+    {
+      "id": 12,
+      "name": "Reuse the versioned per-profile tool registry",
+      "priority": "P1",
+      "owner": "tools_conformance",
+      "status": "EXISTING_IMPLEMENTATION_PENDING_HOSTED_QUALIFICATION",
+      "productionPaths": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/ProfileToolRegistry.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/ProfileToolInventoryStorage.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/ProfileToolIntelligence.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/AgentToolResolver.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ProgressiveToolCatalog.kt"
+      ],
+      "tests": [
+        {
+          "path": "app/src/androidTest/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/ProfileToolRegistryTest.kt",
+          "methods": [
+            "restartRestoresFullSchemaWithZeroDiscoveryCalls",
+            "warmReadsDoNotDecodeSchemasAndOneChangedContractWritesOnlyItsDeclaration",
+            "unchangedLightweightProbeAvoidsListingAndChangedVersionReconciles",
+            "profileProviderConnectionAndGrantsIsolateMetadataAndOutcomes",
+            "revokedGrantAndDeletedProfileFenceInFlightRefresh"
+          ],
+          "validation": "pending_device"
+        },
+        {
+          "path": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/GitHubDiscoveryHandoffTest.kt",
+          "methods": [
+            "mostRecentDiscoverySurvivesPlannerFocusUntilItsExactActionIsDispatched",
+            "revokedAliasAndChangedContractCannotInheritAnEarlierDiscoveryHandoff",
+            "exactSelectedActionTakesPriorityOverDirectoryAndUnrelatedSchemasAtEveryContextSize"
+          ],
+          "validation": "pending_android_ci"
+        },
+        {
+          "path": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/ProfileInventoryDiscoveryTest.kt",
+          "methods": [
+            "sourceRepairRejectsChangedAuthorityBeforeDiscovery",
+            "failedRefreshCannotPublishCachedInventoryAfterAuthorityChanges"
+          ],
+          "validation": "pending_android_ci"
+        }
+      ],
+      "validation": [],
+      "acceptanceBehavior": "AgentToolResolver -> ProfileToolIntelligence.reconcile validates live profile/source/authority keys. Persistent schemas survive restart; unchanged provider versions avoid listings. ProgressiveToolCatalog retains the exact action/contract until matching real dispatch; unrelated or shared results cannot consume it.",
+      "caveats": [
+        "SQLite/encryption tests require Android instrumentation; no device was used. Schema availability does not grant invocation permission."
+      ],
+      "title": "Reuse the versioned per-profile tool registry",
+      "reviewedAgainst": "f9e3dd5e9a18f3ed8ac92cb489fa3ead49794ffc"
+    },
+    {
+      "id": 13,
+      "name": "Compile requests into executable work units and proof routes",
+      "priority": "P1",
+      "owner": "tools_conformance",
+      "status": "EXISTING_IMPLEMENTATION_PENDING_HOSTED_QUALIFICATION",
+      "productionPaths": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubAcceptanceContract.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubAcceptanceWork.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubCriterionAcceptance.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/GitHubNextActionPolicy.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubVerifiedSession.kt"
+      ],
+      "tests": [
+        {
+          "path": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubAcceptanceContractTest.kt",
+          "methods": [
+            "capturedCompoundRequestHasStableAtomicCriteriaAndExactSourceSpans",
+            "compiledProofRoutesKeepUnknownClausesUnmappedAndCarryNoAuthority",
+            "patchAndDraftClaimsCannotPassMissingRegressionValidationOrDiffReview"
+          ],
+          "validation": "pending_android_ci"
+        },
+        {
+          "path": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubAcceptanceWorkTest.kt",
+          "methods": [
+            "independentWorkLeadsAndVerifiedRowsStayOutOfThePlan",
+            "replayIncludesOnlyActionableCriteriaAndTheirTransitiveDependencies",
+            "advisoryClausesMustAccountForTheWholeOriginalRequirement",
+            "existingProofIsRemappedBeforeAcquiringMoreEvidence"
+          ],
+          "validation": "pending_android_ci"
+        }
+      ],
+      "validation": [],
+      "acceptanceBehavior": "Accepted wording compiles into stable criterion IDs, source spans, producer/predicate routes and dependencies. Matching acceptance evaluators and next-action selection use those units; retained evidence includes passed prerequisites of actionable criteria.",
+      "caveats": [
+        "Unknown/ambiguous/conditional clauses intentionally retain REQUEST_SPECIFIC/NEEDS_INTERPRETATION. This is not universal natural-language proof compilation and cannot broaden accepted authority."
+      ],
+      "title": "Compile requests into executable work units and proof routes",
+      "reviewedAgainst": "f9e3dd5e9a18f3ed8ac92cb489fa3ead49794ffc"
+    },
+    {
+      "id": 14,
+      "name": "Resolve resource prerequisites before scheduling dependent checks",
+      "priority": "P1",
+      "owner": "tools_conformance",
+      "status": "EXISTING_IMPLEMENTATION_PENDING_HOSTED_QUALIFICATION",
+      "productionPaths": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubSelfTestPrerequisites.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubSelfTestReads.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubTestChecklist.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubOperationPlanner.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/GitHubChecklistDiscoveryProgress.kt"
+      ],
+      "tests": [
+        {
+          "path": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubSelfTestPrerequisitesTest.kt",
+          "methods": [
+            "aMissingJobDependencyDoesNotPretendAWorkflowRanOrOverrideItsFailure",
+            "graphObservationRequiresTheSelectedTaskRepositoryAndRevision"
+          ],
+          "validation": "pending_android_ci"
+        },
+        {
+          "path": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubSelfTestReadsTest.kt",
+          "methods": [
+            "dependencyInventoriesPrecedeOptionalMetadataAndDefinitionPages",
+            "historicalGreenRunCannotSupplyCurrentRevisionAcceptance",
+            "logReadsStayWithinTheExactRevisionRun",
+            "successfulEmptyJobsQueryDoesNotSuppressTheNextBoundedDependencyRead",
+            "readyReadMatrixCoversAllFourteenAndUnlocksObservedResources"
+          ],
+          "validation": "pending_android_ci"
+        },
+        {
+          "path": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubChecklistPaginationTest.kt",
+          "methods": [
+            "targetedDependencyPagesPrecedeBroadHistoryWithoutChangingIssuedSelectors",
+            "workflowDependencyPagesNeedCurrentAuthorityRevisionAndAnUnresolvedExecutableJob"
+          ],
+          "validation": "pending_android_ci"
+        }
+      ],
+      "validation": [],
+      "acceptanceBehavior": "Typed selected-workspace prerequisites feed PR/issue/run/job/log reads. Exact-revision dependency pages outrank broad history while unrelated executable reads remain possible. Discovery cannot prove resource existence or execution.",
+      "caveats": [
+        "Absent prerequisites remain concrete blocked/not-observed states; no workflow run or fixture is fabricated."
+      ],
+      "title": "Resolve resource prerequisites before scheduling dependent checks",
+      "reviewedAgainst": "f9e3dd5e9a18f3ed8ac92cb489fa3ead49794ffc"
+    },
+    {
+      "id": 15,
+      "name": "Separate conformance fixtures from exhaustive repository inventory",
+      "priority": "P1",
+      "owner": "tools_conformance",
+      "status": "EXISTING_IMPLEMENTATION_PENDING_HOSTED_QUALIFICATION",
+      "productionPaths": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubIntegrationTestMode.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubChecklistScope.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubPaginationConformance.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubTestChecklist.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubFixtureApproval.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubFixtureCleanupScope.kt"
+      ],
+      "tests": [
+        {
+          "path": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubBoundedConformanceTest.kt",
+          "methods": [
+            "newContractDefaultsToBoundedWhileSavedInventoryRemainsExhaustive",
+            "plannerUsesSmallFirstPagesAndIndependentContinuationAllowances",
+            "conformancePassesAfterOneHopWithoutClaimingTheInventoryComplete",
+            "repeatedRowsForeignBindingsAndUnissuedPageNumbersCannotPass"
+          ],
+          "validation": "pending_android_ci"
+        },
+        {
+          "path": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubFixtureTestModeTest.kt",
+          "methods": [
+            "newFreeformRunsFreezeReadOnlyWithoutChangingHistoricalTaskIdentity",
+            "mutationAndProtectedSelectionsNeverReuseFixtureAutomaticApproval",
+            "conflictingOrUnknownModesCannotEscalateTheReadOnlySelection"
+          ],
+          "validation": "pending_android_ci"
+        },
+        {
+          "path": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubFixtureCleanupScopeTest.kt",
+          "methods": [
+            "onlySuccessfulOwnedAndRemovedFixtureLifecyclesCanExcludeUnneededCancellation",
+            "pendingUnknownFailedAndPreviouslyCancelledChildrenRemainRequired"
+          ],
+          "validation": "pending_android_ci"
+        }
+      ],
+      "validation": [],
+      "acceptanceBehavior": "New conformance contracts default to bounded pagination/read-only scope; explicit exhaustive intent and accepted historical contracts survive. READ_ONLY/FIXTURE/MUTATION/PROTECTED_RESOURCE selection never grants authority. Owned fixture lifecycle receipts govern cleanup and exclusions.",
+      "caveats": [
+        "Read-only tests cannot pass mutation/protected capabilities. No live fixture mutation was performed."
+      ],
+      "title": "Separate conformance fixtures from exhaustive repository inventory",
+      "reviewedAgainst": "f9e3dd5e9a18f3ed8ac92cb489fa3ead49794ffc"
+    },
+    {
+      "id": 16,
+      "name": "Make retrieval selective and rate-aware",
+      "priority": "P1",
+      "owner": "tools_conformance",
+      "status": "EXISTING_IMPLEMENTATION_PENDING_HOSTED_QUALIFICATION",
+      "productionPaths": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubRequestScheduler.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubResponseCache.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubReadFreshness.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubWorkspaceClient.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubReviewInventory.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubTestChecklist.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubLookupRoute.kt"
+      ],
+      "tests": [
+        {
+          "path": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubSchedulerAndPaginationTest.kt",
+          "methods": [
+            "immutableReadsJoinAndCancellationReleasesQueueForVisiblePriority",
+            "primaryQuotasAreResourceScopedButSecondaryCooldownIsAccountWide",
+            "mutableInvalidationPreservesImmutableBodiesAndOtherRepositories"
+          ],
+          "validation": "pending_android_ci"
+        },
+        {
+          "path": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubReadFreshnessTest.kt",
+          "methods": [
+            "pinnedSourceAndMutableStateUseDistinctFreshnessDecisions",
+            "mutationInvalidationPreservesPinnedSourceAndClearsWhenRefreshed"
+          ],
+          "validation": "pending_android_ci"
+        },
+        {
+          "path": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubReviewInventoryTest.kt",
+          "methods": [
+            "hundredFilePagesFinishTheDiagnosticInventoryWithFewerRemoteRequests",
+            "fourPageBatchesDoNotReadPreviouslyCommittedPrefixRows",
+            "upgradedCollectorResumesLegacyPageSixteenWithoutRereadingItsPrefix"
+          ],
+          "validation": "portable_passed"
+        }
+      ],
+      "validation": [],
+      "acceptanceBehavior": "Scheduler bounds two concurrent requests,64 queued,64 joiners and priority bypasses; immutable calls share results, per-resource primary limits differ from account-wide secondary cooldown. Conditional reads and intent/payload-specific page sizes are wired. Inventory checkpoints retain50/100 page sizes and completed prefix pages.",
+      "caveats": [
+        "Sizing is task/operation-based, not an online statistical optimizer; changing per_page mid-chain would invalidate coverage. No live network performance benchmark ran."
+      ],
+      "title": "Make retrieval selective and rate-aware",
+      "reviewedAgainst": "f9e3dd5e9a18f3ed8ac92cb489fa3ead49794ffc"
+    },
+    {
+      "id": 17,
+      "name": "Measure useful progress and schedule work fairly",
+      "priority": "P0",
+      "owner": "execution_failures",
+      "status": "FIXED_PENDING_HOSTED_QUALIFICATION",
+      "productionPaths": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/GitHubReplayRecovery.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubExecutionContinuation.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubVerifiedSession.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubAcceptanceWork.kt"
+      ],
+      "tests": [
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/GitHubSavedPageResizeTest.kt#captured8181BytePageUsesIssuedSmallerRangesWithin2285TokensAcrossRestarts",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubAuditContinuationTest.kt#changedUnrelatedObservationDoesNotClaimTaskAdvancement",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubProgressContinuationTest.kt#onlyChangedSuccessfulOperationsCountAsProgress",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubProgressContinuationTest.kt#progressingExecutionPassesThreeCorrectionsAndStopsAtItsOriginalFiniteAllowance"
+      ],
+      "validation": "Child-delivery-before-new-page assertion passed host. Existing requirement progress tests source-inspected, execution pending Android CI.",
+      "residualLimitations": "A fitting admitted child is consumed before another size is planned at the same offset. Existing useful-progress scoring stays tied to changed successful task-relevant operations; no tool budget replenishment.",
+      "reviewedAgainst": "f9e3dd5e9a18f3ed8ac92cb489fa3ead49794ffc",
+      "acceptanceBehavior": "Credit changed successful task-relevant evidence, newly delivered ranges, resolved dependencies and accepted sections. Consume useful local delivery before retrying capacity, retain fair ready-work selection and preserve the original finite task/call budget."
+    },
+    {
+      "id": 18,
+      "name": "Review changed behavior using diffs and symbols",
+      "priority": "P1",
+      "owner": "tools_conformance",
+      "status": "FIXED_PENDING_HOSTED_QUALIFICATION",
+      "productionPaths": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubReviewSourceHints.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubReviewSourceQueue.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubReviewComparison.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubSearchContext.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/RepositorySourcePriority.kt"
+      ],
+      "tests": [
+        {
+          "path": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubReviewSourceHintsTest.kt",
+          "methods": [
+            "generatedInventoryDoesNotDisplaceChangedBehaviorUnlessExplicitlyRequested",
+            "taskNamedSymbolAndItsPatchHunkLeadTheWaveWithoutDroppingOtherHunks",
+            "missingPatchesUseRetainedDeclarationLinesAndKeepBaseIndependent",
+            "incidentSourceGetsItsMatchingTestBeforeAnAlphabeticalUnrelatedTest",
+            "anEarlierHeaderReadCannotRetireANewlyLocatedIncidentFunction"
+          ],
+          "validation": "pending_android_ci"
+        },
+        {
+          "path": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubReviewWaveSessionTest.kt",
+          "methods": [
+            "aPinnedWaveDispatchesBothRevisionsThenInvokesReasoningBeforeTheNextWave"
+          ],
+          "validation": "pending_android_ci"
+        }
+      ],
+      "validation": [],
+      "acceptanceBehavior": "Existing source waves pair pinned before/after hunks with retained declaration locations, known blob identity and related tests. Added deferred ranking for generated/vendored inventories unless explicitly named. Header fallback remains48 lines and cannot retire a later-located incident function.",
+      "caveats": [
+        "Bounded lexical/diff windows are not complete language-semantic whole-function proof. All changed files stay discoverable; wave completion is not exhaustive review."
+      ],
+      "title": "Review changed behavior using diffs and symbols",
+      "reviewedAgainst": "f9e3dd5e9a18f3ed8ac92cb489fa3ead49794ffc"
+    },
+    {
+      "id": 19,
+      "name": "Build a task-focused repository graph on demand",
+      "priority": "P1",
+      "owner": "tools_conformance",
+      "status": "FIXED_PENDING_HOSTED_QUALIFICATION",
+      "productionPaths": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/RepositorySourcePriority.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubRepositorySession.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/PhoneRepositoryGraphRepository.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/PhoneRepositorySourceIndex.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/PhoneRepositoryWarmupQueue.kt"
+      ],
+      "tests": [
+        {
+          "path": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/RepositorySourcePriorityTest.kt",
+          "methods": [
+            "generatedAuditInventoryIsDeferredWithoutLosingExplicitTaskFocus",
+            "stackFrameSelectsCurrentPackageAndRelatedTestsBeforeGeneralIndexing",
+            "ambiguousOrIncompleteTreeNeverInventsAnIncidentPath"
+          ],
+          "validation": "pending_android_ci"
+        },
+        {
+          "path": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/PhoneRepositoryPriorityPreparationTest.kt",
+          "methods": [
+            "focusedPathsTakeTheFirstBatchAndChangedPriorityInvalidatesOldCursors",
+            "headAdvanceReusesUnchangedShardsAndDownloadsOnlyNewBlobIdentities",
+            "focusedHydrationRestoresEvictedTextWhileReusingItsExistingGraphShard"
+          ],
+          "validation": "pending_android_ci"
+        }
+      ],
+      "validation": [],
+      "acceptanceBehavior": "Task filenames/stack paths/pinned PR paths precede general indexing; companions follow. Generated inventory deferral added and priority VERSION bumped6->7 to invalidate old frontier ordering. Immutable shards and blobs survive unaffected head changes.",
+      "caveats": [
+        "Tree membership and parsed source coverage remain separate. Graph is bounded lexical evidence; no universal full-repository indexing was forced."
+      ],
+      "title": "Build a task-focused repository graph on demand",
+      "reviewedAgainst": "f9e3dd5e9a18f3ed8ac92cb489fa3ead49794ffc"
+    },
+    {
+      "id": 20,
+      "name": "Keep app, branch, review, and tested revisions distinct",
+      "priority": "P1",
+      "owner": "tools_conformance",
+      "status": "EXISTING_IMPLEMENTATION_PENDING_HOSTED_QUALIFICATION",
+      "productionPaths": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubRuntimeIdentity.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubEvidenceBook.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubIntegrationRunContext.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubInteractionComparison.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubReviewDependencyImpact.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubReviewComparison.kt"
+      ],
+      "tests": [
+        {
+          "path": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubInteractionAuditTest.kt",
+          "methods": [
+            "comparisonUsesBuildAndPreviousHeadOnlyWithinTheVerifiedRepository",
+            "aChangedDependencyRechecksOnlyThePriorObservedCallerAtTheNewHead"
+          ],
+          "validation": "pending_android_ci"
+        },
+        {
+          "path": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubReviewBaselineTest.kt",
+          "methods": [
+            "comparisonCoverageSeparatesObservedSourceFromPendingFilesAndReviewAcceptance",
+            "latestPullReviewRequiresAnAuthorizedPrTargetInsteadOfTheSelectedBranchBaseline"
+          ],
+          "validation": "pending_android_ci"
+        },
+        {
+          "path": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubSchedulerAndPaginationTest.kt",
+          "methods": [
+            "prFileContinuationRejectsChangedBaseEvenWhenHeadIsUnchanged",
+            "failureDigestLinksTheJobsOwnCheckAndJunitReceiptEvenWhenThePrTestedAMerge"
+          ],
+          "validation": "pending_android_ci"
+        }
+      ],
+      "validation": [],
+      "acceptanceBehavior": "Receipts distinguish process/app source from selected source and executed test revisions. Interaction review compares installed build/prior PR head only within verified source repository; prior claims stay at old SHA and affected callers are reread at new head.",
+      "caveats": [
+        "Dependency coverage remains bounded and explicitly unverified for completeness. Device metadata does not prove device execution; missing app source stays unavailable."
+      ],
+      "title": "Keep app, branch, review, and tested revisions distinct",
+      "reviewedAgainst": "f9e3dd5e9a18f3ed8ac92cb489fa3ead49794ffc"
+    },
+    {
+      "id": 21,
+      "name": "Use bounded specialist workers with an independent verifier",
+      "priority": "P2",
+      "owner": "tools_conformance",
+      "status": "FIXED_PENDING_HOSTED_QUALIFICATION",
+      "productionPaths": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ResearchRunLedger.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/DelegatedRequestPrompt.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/context/PhysicalAttemptBoundary.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubSpecialistAdmission.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubSpecialistEvidence.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubSpecialistWork.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubVerifiedSession.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/repository/ChatRepositoryImpl.kt"
+      ],
+      "tests": [
+        {
+          "path": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubSpecialistWorkTest.kt",
+          "class": "dev.chungjungsoo.gptmobile.data.github.GitHubSpecialistWorkTest",
+          "methods": [
+            "samePinnedCaseGainsTwoEvidenceDomainsWithoutDuplicateReadsOrUnboundedTokens",
+            "malformedSourcesQuotesAndRevisionClaimsCannotReachTheVerifier",
+            "anIndependentVerifierCanRejectEveryInterpretationWithoutPublishingItAsProof",
+            "independentIdentityAndLiveAuthorityAreRequiredBeforeEveryDispatch",
+            "exhaustedAggregateBudgetsAndTimeoutCannotRenewWorkerAttempts",
+            "configuredConcurrencyBoundsWorkersAndVerificationRunsAfterTheySettle",
+            "restoredAdviceRequiresTheExactSourceSetAndCannotChangeClaimBindings",
+            "maximumSourceAndClaimPacketsFitTheDefaultVerifierEnvelopeBeforeWorkersAreAdmitted",
+            "aRefinedAcceptedTaskInvalidatesAdviceBeforeVerificationEvenWhenSourcesStayPinned",
+            "unicodePacketsReserveUtf8TokensAndEscapedControlFieldsAreRejected"
+          ],
+          "validation": "passed_source_bound"
+        },
+        {
+          "path": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubSpecialistAdmissionTest.kt",
+          "class": "dev.chungjungsoo.gptmobile.data.github.GitHubSpecialistAdmissionTest",
+          "methods": [
+            "specialistCallsConsumeTheNormalDelegationAllowanceAcrossPartialReportsAndRestart",
+            "insufficientRootCapacityAtomicallyRejectsTheWholeBundleBeforeAnyWorker",
+            "providerRetriesAndRepairsCannotCreateAnotherPhysicalGenerationForOnePackage",
+            "nestedAdmissionPreservesTheParentAuthorityDeadlineAndRequestCeiling",
+            "pausedPrimaryOnlyAndStoppedResearchPreventHelperDispatchWithoutCancellingThePrimary"
+          ],
+          "validation": "passed_source_bound"
+        },
+        {
+          "path": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubSpecialistEvidenceTest.kt",
+          "class": "dev.chungjungsoo.gptmobile.data.github.GitHubSpecialistEvidenceTest",
+          "methods": [
+            "currentReceiptPacketsKeepPinnedIdentityRedactSecretsAndBoundUtf8Excerpts",
+            "foreignExcludedStaleAndUnpinnedReceiptsNeverBecomeSpecialistSources",
+            "changingTheAcceptedTaskOrObservedSourceChangesTheReusableCaseIdentity"
+          ],
+          "validation": "passed_source_bound"
+        },
+        {
+          "path": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubSpecialistSessionTest.kt",
+          "class": "dev.chungjungsoo.gptmobile.data.github.GitHubSpecialistSessionTest",
+          "methods": [
+            "actualPublicationUsesSpecialistAdviceOnlyInsideReceiptValidatedClaimExtraction",
+            "declinedOptionalSpecialistsLeaveThePrimaryReceiptReportAvailable"
+          ],
+          "validation": "pending_hosted_android_ci"
+        },
+        {
+          "path": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/repository/DelegatedChildResultTest.kt",
+          "class": "dev.chungjungsoo.gptmobile.data.repository.DelegatedChildResultTest",
+          "methods": [
+            "Combined verifier does not report recovered search output as completed verification",
+            "structured roles require transport completion even with visible output",
+            "DNS failures do not invent input usage but received content retains the estimate",
+            "repair jumps to final answer allowance and honors the profile ceiling",
+            "short factual answers are usable instead of counted as empty",
+            "direct text is a completed delegated result",
+            "completed tool result rescues an otherwise empty delegate without another generation",
+            "usage or reasoning without usable text stays completed empty",
+            "extraction failure is distinct from an empty completion",
+            "usable content survives a trailing provider failure",
+            "exact cap with unfinished text is treated as likely truncation",
+            "natural ending or unused cap is not treated as truncation",
+            "structured completed tool output is extractable and tool errors are ignored",
+            "legacyLimitNoticeIsNeverUsableResearchOrContributorContent"
+          ],
+          "validation": "pending_hosted_android_ci"
+        },
+        {
+          "path": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/ResearchRunLedgerTest.kt",
+          "class": "dev.chungjungsoo.gptmobile.data.agent.ResearchRunLedgerTest",
+          "methods": [
+            "sharedSafetyCeilingsSurviveRestoreAndReserveReview",
+            "safetyBytesAndTimeCannotBeDisabledByAbsentUserLimits",
+            "enabledUserLimitStaysStoppedAcrossRestore",
+            "corruptOrOverflowingAccountingCannotCreateANewAllowance",
+            "failedReservationWritePreventsDispatch",
+            "byteChunksReserveAheadWithoutWritingEveryRead",
+            "overlappingWorkersChargeElapsedWallTimeOnce",
+            "reservationNeverExceedsUserLimitAndStopDoesNotRefundIt",
+            "delegationCountersAreDistinctIdempotentAndSurviveRestartWithoutMintingAllowance",
+            "delegationReservationCannotDispatchAfterPersistenceFailure"
+          ],
+          "validation": "passed_source_bound"
+        },
+        {
+          "path": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/network/WorkerRequestBudgetTest.kt",
+          "class": "dev.chungjungsoo.gptmobile.data.network.WorkerRequestBudgetTest",
+          "methods": [
+            "denied durable admission does not count as a physical request",
+            "preflight records queue and preparation time without consuming a request",
+            "physical ceiling is shared across worker and repair requests",
+            "deadline prevents another request from starting",
+            "coordinator retries cannot multiply into provider retries"
+          ],
+          "validation": "passed_source_bound"
+        }
+      ],
+      "title": "Use bounded specialist workers with an independent verifier",
+      "reviewedAgainst": "f9e3dd5e9a18f3ed8ac92cb489fa3ead49794ffc",
+      "parentIntegratedCommit": "a90c98f7d",
+      "supersedes": "tools-item-map.json item21 existing_verified caveat",
+      "limits": {
+        "max_model_packages": 3,
+        "max_physical_generations": 3,
+        "max_concurrent_workers": 2,
+        "aggregate_estimated_input_tokens_ceiling": 4096,
+        "worker_output_tokens_total_ceiling": 512,
+        "verifier_output_tokens_ceiling": 384,
+        "runtime_ms_ceiling": 90000,
+        "source_excerpt_utf8_bytes": 500,
+        "sources_per_domain": 2,
+        "source_records_considered": 64,
+        "task_excerpt_utf8_bytes": 300,
+        "current_user_and_parent_limits_can_narrow": true
+      },
+      "measuredValidation": {
+        "sourceBoundTestsPassed": 33,
+        "newSpecialistMethodsPassed": 18,
+        "existingLedgerAndWorkerBudgetMethodsPassed": 15,
+        "negativeControl": {
+          "change": "Disconnect shared durable reservation and composed physical attempt boundary in an isolated source copy",
+          "testsRun": 33,
+          "expectedFailures": 4,
+          "otherTestsPassed": 29,
+          "failureMethods": [
+            "pausedPrimaryOnlyAndStoppedResearchPreventHelperDispatchWithoutCancellingThePrimary",
+            "insufficientRootCapacityAtomicallyRejectsTheWholeBundleBeforeAnyWorker",
+            "providerRetriesAndRepairsCannotCreateAnotherPhysicalGenerationForOnePackage",
+            "specialistCallsConsumeTheNormalDelegationAllowanceAcrossPartialReportsAndRestart"
+          ]
+        },
+        "ktlintFilesPassed": 13,
+        "diffCheck": "passed",
+        "independentReview": "runtime_diagnostics accepted final source with no remaining blocker"
+      },
+      "comparison": {
+        "case_id": "f6b3fe639003d2252f240ed5b2286e3d99679e9022ff946921e7a8361e167af7",
+        "measurement_kind": "DETERMINISTIC_PROTOCOL_FIXTURE",
+        "live_model_quality_measured": false,
+        "live_latency_measured": false,
+        "strategies": {
+          "SPECIALISTS": {
+            "worker_packages": 2,
+            "valid_worker_packets": 2,
+            "verifier_packages": 1,
+            "model_requests": 3,
+            "source_fetches": 0,
+            "duplicate_worker_sources": 0,
+            "supported_domains": 2,
+            "input_tokens": 1713,
+            "reserved_output_tokens": 896
+          },
+          "SINGLE_WORKER_BASELINE": {
+            "worker_packages": 1,
+            "valid_worker_packets": 1,
+            "verifier_packages": 1,
+            "model_requests": 2,
+            "source_fetches": 0,
+            "duplicate_worker_sources": 0,
+            "supported_domains": 1,
+            "input_tokens": 1078,
+            "reserved_output_tokens": 896
+          }
+        }
+      },
+      "validationArtifacts": {
+        "runner": "<audit-workspace>/tools-specialist-validation/run.py",
+        "sourceManifest": "<audit-workspace>/tools-specialist-validation/manifest.json",
+        "compileLog": "<audit-workspace>/tools-specialist-validation/compile.log",
+        "testLog": "<audit-workspace>/tools-specialist-validation/junit.log",
+        "comparison": "<audit-workspace>/tools-specialist-validation/comparison.json",
+        "lint": "<audit-workspace>/tools-specialist-validation/ktlint.log",
+        "negativeManifest": "<audit-workspace>/tools-specialist-validation/disconnected-admission/manifest.json",
+        "negativeTestLog": "<audit-workspace>/tools-specialist-validation/disconnected-admission/junit.log"
+      },
+      "pendingValidation": [
+        "Hosted full Android compilation and GitHubSpecialistSessionTest actual publication integration (2 methods).",
+        "Hosted DelegatedChildResultTest structured transport-completion wrapper with3 new roles."
+      ],
+      "caveats": [
+        "Baseline comparison is deterministic protocol-fixture coverage:2 supported evidence domains versus1,0 additional source fetches or duplicated worker sources. It does not measure live model quality or latency.",
+        "Specialists use the already approved worker and distinct reviewer profiles; they do not broaden consent, execute tools or acquire mutation authority. If prerequisites, authority or finite budgets are unavailable, primary receipt verification continues without optional specialist advice.",
+        "Full local Android guard remains blocked on UNKNOWN verified8960MiB headroom and was not bypassed."
+      ],
+      "changedFileSha256": {
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ResearchRunLedger.kt": "5375d7be39ed3f8cede3c5f7eb3a7533e08bc989d2076c2f9f5c57f7af6c295b",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/DelegatedRequestPrompt.kt": "d3d99afeba5739bdb636ce63c0a48654e489f7a913760c41fc05f5dca1ea1ef4",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/context/PhysicalAttemptBoundary.kt": "2458a5e94b09cd5ae8af63b7eacbe3a612985d8e7e9064e56a2327d1feded276",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubSpecialistAdmission.kt": "9e6fc7f39780205c4808360ea4ded4354bb02f78e9e1e4c964ab9b4628f1ed8f",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubSpecialistEvidence.kt": "4e49c785f54d07161599198a498050b9027df1232c061cd103ea37c095a48014",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubSpecialistWork.kt": "8a09f704549535048444131217f930a3ec96ca5e221761c154b1d612e14ce3d1",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubVerifiedSession.kt": "50e6dc71274bd36b04fc11b3ef4b716ce15dcfad7780bb827e0e6c5ea60be556",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/repository/ChatRepositoryImpl.kt": "5b6305e69e5ddef269f2b891001d010afc20a57612aa702adefc9b07554386ee",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubSpecialistAdmissionTest.kt": "957f154108c1bff40ecba84dba626448afa488451629c8d2bd893842d957a6f0",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubSpecialistEvidenceTest.kt": "8ce15c84dc0db7f8841b2738fcf55b409ad7f27c1082b978b7c29881df5173fd",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubSpecialistSessionTest.kt": "2fa86baeb41280074de9f3cb38c7c02b0d1be3f025a72b526cfd6a0c13166115",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubSpecialistWorkTest.kt": "10e16ca034b15834d8db800fcd566a7cd477309e0177d43dd899618eec092b8c",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/repository/DelegatedChildResultTest.kt": "f3d542b1d04441cf083eee2c595f234132c6499cd3960d3dd8f2c868558ccf77"
+      },
+      "integrationReview": {
+        "commit": "a90c98f7d3a3d956067c408fece493b3ce844b65",
+        "compiledSourceAndTestFilesHashMatched": 27,
+        "scope": "Read-only call-site integration check; no broad new tests",
+        "result": "No concrete blocker found",
+        "preserved": [
+          "item21 callback, accepted-task re-read, live controls, actual delegate catalog and shared ledger reserve",
+          "item22 native-catalog guard (empty memory tools for internal Gateway executor), provider route binding and current source/permission guard",
+          "item3 future tool-result reserve in prepared role and actual serializer; pure synthesis/private delivery release; calibrated snapshot and native tokenizer precedence",
+          "item6 completed.filterNotNull publication through GitHubClaimBatches.combine and current EvidencePolicy rendering under incomplete status"
+        ]
+      },
+      "localImplementationCommit": "4e7142025b564f3d0d87d0b9d36e6ec89c3b9a6c",
+      "acceptanceBehavior": "ChatRepositoryImpl installs the actual final-publication callback only when the accepted delegation policy and actual resolved delegate_to_model tool permit it; existing maximum-intelligence team consent and distinct canonical reviewer admission still apply. GitHubSpecialistEvidence selects at most6 exact current trusted receipt observations,500 UTF-8 bytes each, bound to repository/head/epoch/result digest/full accepted-task digest; no conversation history or new source reads are sent. GitHubSpecialistWork schedules disjoint incident/source packages (one approved worker profile) and a separate independently configured verifier after workers settle. Exact source IDs, revision, quote, schema and verdict coverage are validated before advisory synthesis. ResearchRunLedger atomically reserves normal model_invocations/research_operations/worker_calls dimensions for the whole bundle. Later normal delegation and process-restored ledgers consume the same allowance. One shared WorkerRequestBudget bounds physical HTTP requests and runtime; composing PhysicalAttemptBoundary permits one physical generation per package, including native/template repairs, while preserving inherited authority and limits. Current run pause/primary-only/research-stop, source/task revision and team permissions are rechecked before reuse, work and each physical dispatch. Optional helper rejection preserves the primary receipt report. One protected append-only task claim with run ownership fencing prevents restart/retry multiplication. Reusable advice requires exact current case and team consent; unknown outcomes are not retried. Worst-case JSON escaping and UTF-8 verifier envelopes are preflighted before workers or durable task claim; optional final advice cannot displace mandatory source evidence or criteria. GitHubVerifiedSession only inserts advisory packets into the existing exact-receipt claim extractor. The existing evidence policy remains the publication/completion authority; diagnostics explicitly keep execution_authority=false and completion_verified=false.",
+      "validation": {
+        "sourceBoundTestsPassed": 33,
+        "newSpecialistMethodsPassed": 18,
+        "existingLedgerAndWorkerBudgetMethodsPassed": 15,
+        "negativeControl": {
+          "change": "Disconnect shared durable reservation and composed physical attempt boundary in an isolated source copy",
+          "testsRun": 33,
+          "expectedFailures": 4,
+          "otherTestsPassed": 29,
+          "failureMethods": [
+            "pausedPrimaryOnlyAndStoppedResearchPreventHelperDispatchWithoutCancellingThePrimary",
+            "insufficientRootCapacityAtomicallyRejectsTheWholeBundleBeforeAnyWorker",
+            "providerRetriesAndRepairsCannotCreateAnotherPhysicalGenerationForOnePackage",
+            "specialistCallsConsumeTheNormalDelegationAllowanceAcrossPartialReportsAndRestart"
+          ]
+        },
+        "ktlintFilesPassed": 13,
+        "diffCheck": "passed",
+        "independentReview": "runtime_diagnostics accepted final source with no remaining blocker"
+      }
+    },
+    {
+      "id": 22,
+      "name": "Learn version-bound recovery playbooks from verified outcomes",
+      "priority": "P2",
+      "owner": "execution_failures",
+      "status": "FIXED_PENDING_HOSTED_QUALIFICATION",
+      "productionPaths": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/AgentRunner.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/GitHubReplayRecovery.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/GitHubSavedPageRecoveryMemory.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubEngineeringMemory.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubEngineeringMemoryPreparation.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubEvidenceBook.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubReviewRecoveryMemory.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/repository/ChatRepositoryImpl.kt"
+      ],
+      "tests": [
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/GitHubSavedPageResizeTest.kt#learnedDeliveredResizeSurvivesRestartAndReordersOnlyCurrentCompatibleIssuedPages",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubReviewInventoryTest.kt#historicalInventoryRecoveryRequiresTwoIndependentlyDispatchedAndLinkedReplays",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubEngineeringMemoryTest.kt#savedPagePlaybooksUseApprovedProtectedStorageAndSurviveServiceRecreation",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubEngineeringMemoryPreparationTest.kt#optionalRecoveryPlaybooksRequireSelectedNativeToolsAndColdStartOnUnavailableHistory"
+      ],
+      "title": "Learn version-bound recovery playbooks from verified outcomes",
+      "reviewedAgainst": "f9e3dd5e9a18f3ed8ac92cb489fa3ead49794ffc",
+      "validation": "Final-source99 replay/native-memory tests and18 inventory/patch tests passed. Disconnecting learned ordering compiled and produced exactly the new selection regression failure, with98 existing tests passing. Ktlint/diff checks pass. Full EngineMemory/ChatRepository/Room and optional admission test execution remains hosted CI.",
+      "acceptanceBehavior": "128 bounded encrypted cases per approved repository/profile/chat scope; seven-day expiry; route/provider credential policy, repository identity/read permission, API/app/schema/source-shape compatibility. Live native captures remain CAPTURED until exact call/source/scope/cursor/body provider delivery. Failed alternatives remain distinct. Historical advice only reorders currently issued/schema-valid candidates; pending source restoration/reconciliation and finite budgets retain priority. Optional history unavailable/disabled/private mode takes cold deterministic ordering.",
+      "residualLimitations": "Learning is bounded to issued saved-page sizing and pinned PR inventory deadline recovery; no mutation replay authority is learned. Cross-run reuse is within the existing approved repository/profile/chat memory scope, respects session-only and cloud-sharing/private choices, and uses the configured provider route identity. Missing legacy fields, expired/future observations or incompatible context take deterministic fallback. No live-provider speed or token-saving claim.",
+      "localImplementationCommit": "e13be1c732e895f3f03af9368d92d0ea9237d021"
+    },
+    {
+      "id": 23,
+      "name": "Normalize evidence and status contracts",
+      "priority": "P1",
+      "owner": "tools_conformance",
+      "status": "FIXED_PENDING_HOSTED_QUALIFICATION",
+      "productionPaths": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubPatchEvidence.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubRepositorySession.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubWorkspaceClient.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubCommitDetail.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/setting/GitHubWorkspaceViewModel.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubCapabilityConformance.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubRequestCompletion.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubIntegrationReport.kt"
+      ],
+      "tests": [
+        {
+          "path": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubPatchEvidenceTest.kt",
+          "methods": [
+            "presentPatchCannotAlsoCarryAnUnavailableReason",
+            "omittedAndNonStringPatchesAreUnavailableInsteadOfTruncated",
+            "everyUtf8BudgetPreservesAnExactPrefixAndCanonicalState",
+            "emptyPatchIsCompleteEvenWhenNoBytesRemain"
+          ],
+          "validation": "portable_passed"
+        },
+        {
+          "path": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubCommitDetailTest.kt",
+          "methods": [
+            "optedInPatchesRespectTotalAndIndividualUtf8Budgets",
+            "missingAndCompletePatchesHaveDistinctCoverageSignals"
+          ],
+          "validation": "portable_passed"
+        },
+        {
+          "path": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubPersistentEvidenceTest.kt",
+          "methods": [
+            "changesPatchesUsePinnedCommitsAndPreserveMissingBinaryFiles"
+          ],
+          "validation": "pending_android_ci"
+        }
+      ],
+      "validation": [],
+      "acceptanceBehavior": "Canonical COMPLETE/TRUNCATED/UNAVAILABLE drives patch flags/bytes/reasons for compare,PR context,commit detail and UI. Fixes nullable-builder Elvis path producing unavailable reason for present patch. Missing/null/nonstring is unavailable; budget-limited present string truncated; empty valid patch complete. UTF8 prefix preserved.",
+      "caveats": [
+        "Compatibility booleans retained. Patch availability cannot establish task completion; API conformance/source review/executed tests remain separate."
+      ],
+      "title": "Normalize evidence and status contracts",
+      "reviewedAgainst": "f9e3dd5e9a18f3ed8ac92cb489fa3ead49794ffc"
+    },
+    {
+      "id": 24,
+      "name": "Qualify Gateway routes per profile and show actual ownership",
+      "priority": "P1",
+      "owner": "runtime",
+      "status": "FIXED_PENDING_HOSTED_QUALIFICATION",
+      "productionPaths": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GatewayRouteDecision.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/database/entity/ResponseAuthorship.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/GatewayChatSubmission.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/AssistantChronologicalContent.kt"
+      ],
+      "tests": [
+        {
+          "path": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GatewayRouteDecisionTest.kt",
+          "methods": [
+            "claimedGatewayOwnerRequiresAnAcceptedJobReceipt",
+            "unsupportedProfileIsVisibleWithoutOpeningTheDetailedRoute",
+            "savedRequiredRouteRetainsItsSelectedIdentityAndBlocker",
+            "ordinaryClientRouteCannotClaimHostExecution"
+          ],
+          "validation": "portable_passed"
+        },
+        {
+          "path": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/database/entity/ResponseAuthorshipTest.kt",
+          "methods": [
+            "applicationReportAfterGatewayInferenceDoesNotBecomeAiAuthorship",
+            "mixedAndUnknownHistoryCannotAcquireOneModelsAuthorship",
+            "applicationTailPreservesEarlierModelLineage",
+            "exactReplayPreservesOriginalAuthorshipWithoutClaimingNewGeneration"
+          ],
+          "validation": "portable_passed"
+        },
+        {
+          "path": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/GatewayChatSubmissionTest.kt",
+          "methods": [
+            "normalSendPreservesSelectedModelDestinationAndOriginalTurnIds",
+            "cloudGitHubImplementationStaysOnItsSelectedAppRouteWithoutLocalModelReadiness",
+            "lostCreateResponseWithSavedCommandReturnsUnconfirmedHandoffAndNeverAProviderFallback"
+          ],
+          "validation": "pending_android_ci"
+        }
+      ],
+      "validation": {
+        "portableDiagnostics": {
+          "passed": 37,
+          "logs": "<audit-workspace>/runtime-validation/diagnostics",
+          "scope": "Actual protected payload/streaming index/reference/continuation request/reuse algorithms and selected repository tests with explicit unrelated boundary ports; not Room/Compose/Android vault qualification."
+        },
+        "portableRoutingProvenance": {
+          "passed": 13,
+          "logs": "<audit-workspace>/runtime-validation/provenance"
+        },
+        "portableExistingPaging": {
+          "passed": 2,
+          "log": "<audit-workspace>/runtime-validation/provenance/paging-tests.log"
+        },
+        "portableVoice": {
+          "passed": 13,
+          "logs": "<audit-workspace>/runtime-validation/voice"
+        },
+        "robolectricAudioCapture": {
+          "passed": 42,
+          "sdks": [
+            34,
+            36
+          ],
+          "logs": "<audit-workspace>/runtime-validation/capture"
+        },
+        "changedKotlinLint": "All 34 changed Kotlin files passed; final two-file invalid-shape control also passed.",
+        "androidRegex": "2628 literal patterns, 171 dynamic patterns skipped, 0 errors.",
+        "fullAndroidGate": "Not bypassed: verified headroom UNKNOWN; full Android CI integration required.",
+        "remoteActions": "None",
+        "gitDiffCheck": "Passed",
+        "canonicalFast": "Invoked bash scripts/validate-local.sh fast: CI policy passed, then stopped at stale architecture index. Parent owns shared generated inventory regeneration and integrated canonical validation.",
+        "totalScopedPassed": 107
+      },
+      "title": "Qualify Gateway routes per profile and show actual ownership",
+      "acceptanceBehavior": "Existing capability/profile negotiation preserves route policy. A visible route label distinguishes unsupported direct-client routing from outage; Gateway authorship requires accepted job identity plus observed dispatch. Unconfirmed submissions keep reconciliation semantics.",
+      "caveats": [
+        "No unsupported profile adapter is invented; current explicitly supported Gateway policy remains authoritative. No live Gateway dispatch performed."
+      ],
+      "reviewedAgainst": "f9e3dd5e9a18f3ed8ac92cb489fa3ead49794ffc"
+    },
+    {
+      "id": 25,
+      "name": "Export every critical criterion and continuation without monolithic payload loss",
+      "priority": "P1",
+      "owner": "runtime",
+      "status": "FIXED_PENDING_HOSTED_QUALIFICATION",
+      "productionPaths": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/workspace/WorkspaceDiagnosticCriteria.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/workspace/WorkspaceDiagnosticReferences.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/workspace/DiagnosticContinuationRequest.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/workspace/ProtectedDiagnosticProjection.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/workspace/WorkspaceDiagnosticPayload.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/workspace/WorkspaceRepository.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/DiagnosticDatabaseSource.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/workspace/DiagnosticContinuationReader.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/workspace/WorkspaceScreen.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/workspace/WorkspaceViewModel.kt"
+      ],
+      "tests": [
+        {
+          "path": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/workspace/ProtectedDiagnosticProjectionTest.kt",
+          "methods": [
+            "checkpointAboveThirteenHundredKilobytesExportsAll133AuthenticatedCriteriaIndependently",
+            "everyReferenceAndRecoveryCursorReconstructsAcrossBoundedRecordsWithoutPublishingPrivateTokens",
+            "referenceBudgetOverflowKeepsTypedSourceContinuationsInsteadOfACompleteTruncatedPrefix",
+            "aLargeDependencyArrayIsHashedIncrementallyWithoutLosingItsTail",
+            "indexAndRecoveryRootLimitsAlwaysRetainOneGenericSourceContinuation",
+            "activeCredentialsAreRedactedBeforePagingAndChangedPoliciesCannotSpliceRepresentations",
+            "forgedOrMissingPagesNeverBecomeACompleteCompactIndex",
+            "sourceChangeOrRevokedOwnershipCannotPublishAnyDetachedCriteria"
+          ],
+          "validation": "portable_passed"
+        },
+        {
+          "path": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/workspace/DiagnosticContinuationRequestTest.kt",
+          "methods": [
+            "reviewEntryPointPassesTheChosenConversationReferenceAndPageToTheAuthorizedReader",
+            "invalidOversizedOrUnscopedReferencesCannotReachProtectedStorage"
+          ],
+          "validation": "portable_passed"
+        },
+        {
+          "path": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/DiagnosticDatabaseSourceTest.kt",
+          "methods": [
+            "oversizedProtectedCriterionIndexPrecedesItsParentAndSharesItsAuthenticatedIdentity"
+          ],
+          "validation": "pending_android_ci"
+        },
+        {
+          "path": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/workspace/DiagnosticContinuationReaderTest.kt",
+          "methods": [
+            "userCanReadEverySourcePageAndChangingConversationClearsTheOldResult"
+          ],
+          "validation": "pending_android_ci"
+        }
+      ],
+      "validation": {
+        "portableDiagnostics": {
+          "passed": 37,
+          "logs": "<audit-workspace>/runtime-validation/diagnostics",
+          "scope": "Actual protected payload/streaming index/reference/continuation request/reuse algorithms and selected repository tests with explicit unrelated boundary ports; not Room/Compose/Android vault qualification."
+        },
+        "portableRoutingProvenance": {
+          "passed": 13,
+          "logs": "<audit-workspace>/runtime-validation/provenance"
+        },
+        "portableExistingPaging": {
+          "passed": 2,
+          "log": "<audit-workspace>/runtime-validation/provenance/paging-tests.log"
+        },
+        "portableVoice": {
+          "passed": 13,
+          "logs": "<audit-workspace>/runtime-validation/voice"
+        },
+        "robolectricAudioCapture": {
+          "passed": 42,
+          "sdks": [
+            34,
+            36
+          ],
+          "logs": "<audit-workspace>/runtime-validation/capture"
+        },
+        "changedKotlinLint": "All 34 changed Kotlin files passed; final two-file invalid-shape control also passed.",
+        "androidRegex": "2628 literal patterns, 171 dynamic patterns skipped, 0 errors.",
+        "fullAndroidGate": "Not bypassed: verified headroom UNKNOWN; full Android CI integration required.",
+        "remoteActions": "None",
+        "gitDiffCheck": "Passed",
+        "canonicalFast": "Invoked bash scripts/validate-local.sh fast: CI policy passed, then stopped at stale architecture index. Parent owns shared generated inventory regeneration and integrated canonical validation.",
+        "totalScopedPassed": 107
+      },
+      "title": "Export complete criterion and continuation references within bounded records",
+      "acceptanceBehavior": "Authenticated compact criteria, full receipt/dependency digest pages, and typed recovery manifests and allowlisted diagnostic-root fallback precede parent records. All children bind parent row/id/source SHA. Inline index limits retain one generic source-root continuation. Workspaces > Evidence exposes an authorized, credential-redacted 4096-character paged reader; source replacement, conversation revocation, forged pointers, and changed redaction policy reject continued reads. Raw history/checkpoint omission remains explicit; no execution grant is created.",
+      "caveats": [
+        "Root/overflow continuation requires the exact still-retained authorized local source and exposes only diagnostic criterion/reference/readiness and permitted recovery fields; unrelated history/drafts remain excluded. The archive is not a standalone execution checkpoint.",
+        "Global protected source cap remains 1500000 bytes; criterion pages 256 KiB/16 pages, inline reference storage 256 KiB, at most 1024 criterion manifests and 256 recovery manifests plus one generic root fallback.",
+        "Room/Compose integration awaits required Android CI."
+      ],
+      "reviewedAgainst": "f9e3dd5e9a18f3ed8ac92cb489fa3ead49794ffc"
+    },
+    {
+      "id": 26,
+      "name": "Reduce export hydration, decryption, and allocation work",
+      "priority": "P1",
+      "owner": "runtime",
+      "status": "FIXED_PENDING_HOSTED_QUALIFICATION",
+      "productionPaths": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/workspace/WorkspaceDiagnosticReuse.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/workspace/WorkspaceDiagnosticPayload.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/workspace/WorkspaceRepository.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/DiagnosticCaptureTimings.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/DiagnosticStoredValue.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/DiagnosticDatabaseSource.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/StagedChatDebugExport.kt"
+      ],
+      "tests": [
+        {
+          "path": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/workspace/WorkspaceDiagnosticReuseTest.kt",
+          "methods": [
+            "sameAuthorizedCiphertextReusesOnlyContentRedactedOutputWithoutAnotherDecrypt",
+            "changedCiphertextWithTheSamePlaintextMetadataCannotReuseOldOutput",
+            "authorityRevocationOrRevisionChangeDuringAHitDiscardsTheCachedResult",
+            "missingRevisionNewCapturePolicyOrChangedAuthorityIdentityRequiresFreshHydration",
+            "reuseStillConsumesTheCurrentRowsProjectionBudgetAndHasABoundedLifetime",
+            "capacityDeferralIsNotConvertedIntoStorageFailureOrCachedEvidence"
+          ],
+          "validation": "portable_passed"
+        },
+        {
+          "path": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/DiagnosticDatabaseSourceTest.kt",
+          "methods": [
+            "sharedCaptureHydrationReuseRechecksRowsAndSkipsRepeatedVaultDecryptionAcrossStages"
+          ],
+          "validation": "pending_android_ci"
+        }
+      ],
+      "validation": {
+        "portableDiagnostics": {
+          "passed": 37,
+          "logs": "<audit-workspace>/runtime-validation/diagnostics",
+          "scope": "Actual protected payload/streaming index/reference/continuation request/reuse algorithms and selected repository tests with explicit unrelated boundary ports; not Room/Compose/Android vault qualification."
+        },
+        "portableRoutingProvenance": {
+          "passed": 13,
+          "logs": "<audit-workspace>/runtime-validation/provenance"
+        },
+        "portableExistingPaging": {
+          "passed": 2,
+          "log": "<audit-workspace>/runtime-validation/provenance/paging-tests.log"
+        },
+        "portableVoice": {
+          "passed": 13,
+          "logs": "<audit-workspace>/runtime-validation/voice"
+        },
+        "robolectricAudioCapture": {
+          "passed": 42,
+          "sdks": [
+            34,
+            36
+          ],
+          "logs": "<audit-workspace>/runtime-validation/capture"
+        },
+        "changedKotlinLint": "All 34 changed Kotlin files passed; final two-file invalid-shape control also passed.",
+        "androidRegex": "2628 literal patterns, 171 dynamic patterns skipped, 0 errors.",
+        "fullAndroidGate": "Not bypassed: verified headroom UNKNOWN; full Android CI integration required.",
+        "remoteActions": "None",
+        "gitDiffCheck": "Passed",
+        "canonicalFast": "Invoked bash scripts/validate-local.sh fast: CI policy passed, then stopped at stale architecture index. Parent owns shared generated inventory regeneration and integrated canonical validation.",
+        "totalScopedPassed": 107
+      },
+      "title": "Reuse authorized content-redacted protected hydration within one export",
+      "acceptanceBehavior": "One export invocation owns one frozen redactor/cache, capped at 512 KiB (128 KiB reduced-memory) and 16 entries. Current row/chat identity, policy limit, plaintext hash and every encrypted chunk revision bind reuse; authority/revisions are rechecked on hits and misses. Projection still spends each current row budget. Cache retains only encoded content-redacted output and fixed-vocabulary/hash indices, and clears on completion/pressure/revocation.",
+      "caveats": [
+        "Measured host tests prove avoided repeated decryption and refusal controls, not an end-to-end Android speedup or 50% workspace-stage reduction.",
+        "Continuation review is manual on-demand reading, outside export hydration reuse."
+      ],
+      "reviewedAgainst": "f9e3dd5e9a18f3ed8ac92cb489fa3ead49794ffc"
+    },
+    {
+      "id": 27,
+      "name": "Carry causal identity and output origin through every stage",
+      "priority": "P1",
+      "owner": "runtime",
+      "status": "FIXED_PENDING_HOSTED_QUALIFICATION",
+      "productionPaths": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/AssistantOutputProvenance.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/ChatScreen.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/ChatViewModel.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/util/SafeClipboard.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/OutputFingerprint.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/database/entity/ResponseAuthorship.kt"
+      ],
+      "tests": [
+        {
+          "path": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/AssistantOutputProvenanceTest.kt",
+          "methods": [
+            "applicationReportExportAndClipboardRetainOriginWithoutInventingProviderTiming",
+            "historicalExportUsesItsOwnRunAndDoesNotBorrowLiveInvocationOrFence",
+            "retainedModelAuthorshipDoesNotBecomeANewModelInvocation",
+            "mismatchedTimelineOrCopiedSourceRemainsUnattributed",
+            "mixedPartsRemainDistinctAndLargeLineageIsExplicitlyBounded"
+          ],
+          "validation": "portable_passed"
+        }
+      ],
+      "validation": {
+        "portableDiagnostics": {
+          "passed": 37,
+          "logs": "<audit-workspace>/runtime-validation/diagnostics",
+          "scope": "Actual protected payload/streaming index/reference/continuation request/reuse algorithms and selected repository tests with explicit unrelated boundary ports; not Room/Compose/Android vault qualification."
+        },
+        "portableRoutingProvenance": {
+          "passed": 13,
+          "logs": "<audit-workspace>/runtime-validation/provenance"
+        },
+        "portableExistingPaging": {
+          "passed": 2,
+          "log": "<audit-workspace>/runtime-validation/provenance/paging-tests.log"
+        },
+        "portableVoice": {
+          "passed": 13,
+          "logs": "<audit-workspace>/runtime-validation/voice"
+        },
+        "robolectricAudioCapture": {
+          "passed": 42,
+          "sdks": [
+            34,
+            36
+          ],
+          "logs": "<audit-workspace>/runtime-validation/capture"
+        },
+        "changedKotlinLint": "All 34 changed Kotlin files passed; final two-file invalid-shape control also passed.",
+        "androidRegex": "2628 literal patterns, 171 dynamic patterns skipped, 0 errors.",
+        "fullAndroidGate": "Not bypassed: verified headroom UNKNOWN; full Android CI integration required.",
+        "remoteActions": "None",
+        "gitDiffCheck": "Passed",
+        "canonicalFast": "Invoked bash scripts/validate-local.sh fast: CI policy passed, then stopped at stale architecture index. Parent owns shared generated inventory regeneration and integrated canonical validation.",
+        "totalScopedPassed": 107
+      },
+      "title": "Retain selected-revision output origin through copy and export",
+      "acceptanceBehavior": "Actual copy/export paths attach source-checked selected revision/run/fence/route and part origin/invocation metadata; retained model identity stays retained, application reports stay application output, mixed/unknown lineage stays explicit. Exact output bytes are fingerprinted. Clipboard body remains exact, metadata is in ClipDescription. Historical exports never borrow current ownership.",
+      "caveats": [
+        "No new provider invocation or latency is inferred by report rendering/copy/export; existing per-stage monotonic tracing remains separately scoped. Full Android clipboard/Compose/ViewModel compilation awaits CI."
+      ],
+      "reviewedAgainst": "f9e3dd5e9a18f3ed8ac92cb489fa3ead49794ffc"
+    },
+    {
+      "id": 28,
+      "name": "Render stable report blocks incrementally",
+      "priority": "P1",
+      "owner": "runtime",
+      "status": "EXISTING_IMPLEMENTATION_PENDING_HOSTED_QUALIFICATION",
+      "productionPaths": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/AssistantResponsePresentation.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/BoundedAssistantDocument.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/AssistantChronologicalContent.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/ChatMarkdown.kt"
+      ],
+      "tests": [
+        {
+          "path": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/AssistantResponsePresentationTest.kt",
+          "methods": [
+            "renderingUsesBoundedPagesBeforeTheDurableStorageLimit",
+            "completedReportUsesSmallerVisualPagesWithoutDroppingTextOrChangingStoragePages"
+          ],
+          "validation": "portable_passed"
+        },
+        {
+          "path": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/BoundedAssistantDocumentTransitionTest.kt",
+          "methods": [
+            "changedRevisionHidesTheOldPageUntilTheNewBoundedReadCompletes"
+          ],
+          "validation": "pending_android_ci"
+        }
+      ],
+      "validation": {
+        "portableDiagnostics": {
+          "passed": 37,
+          "logs": "<audit-workspace>/runtime-validation/diagnostics",
+          "scope": "Actual protected payload/streaming index/reference/continuation request/reuse algorithms and selected repository tests with explicit unrelated boundary ports; not Room/Compose/Android vault qualification."
+        },
+        "portableRoutingProvenance": {
+          "passed": 13,
+          "logs": "<audit-workspace>/runtime-validation/provenance"
+        },
+        "portableExistingPaging": {
+          "passed": 2,
+          "log": "<audit-workspace>/runtime-validation/provenance/paging-tests.log"
+        },
+        "portableVoice": {
+          "passed": 13,
+          "logs": "<audit-workspace>/runtime-validation/voice"
+        },
+        "robolectricAudioCapture": {
+          "passed": 42,
+          "sdks": [
+            34,
+            36
+          ],
+          "logs": "<audit-workspace>/runtime-validation/capture"
+        },
+        "changedKotlinLint": "All 34 changed Kotlin files passed; final two-file invalid-shape control also passed.",
+        "androidRegex": "2628 literal patterns, 171 dynamic patterns skipped, 0 errors.",
+        "fullAndroidGate": "Not bypassed: verified headroom UNKNOWN; full Android CI integration required.",
+        "remoteActions": "None",
+        "gitDiffCheck": "Passed",
+        "canonicalFast": "Invoked bash scripts/validate-local.sh fast: CI policy passed, then stopped at stale architecture index. Parent owns shared generated inventory regeneration and integrated canonical validation.",
+        "totalScopedPassed": 107
+      },
+      "title": "Render stable report blocks incrementally",
+      "acceptanceBehavior": "Base f9e3dd5e already routes long reports above 4096 characters through 2048-character visual pages, off-main conflated preparation, stable selected-revision/owner identities and an eight-page LRU, while durable storage pages remain independent. Exact existing tests retain a 5892-character report across at least three visual pages without losing text.",
+      "caveats": [
+        "No redundant renderer rewrite. Release-like frame timing, physical display refresh-rate measurements and device scrolling/resizing remain pending hardware qualification."
+      ],
+      "reviewedAgainst": "f9e3dd5e9a18f3ed8ac92cb489fa3ead49794ffc"
+    },
+    {
+      "id": 29,
+      "name": "Repair microphone capture recovery independently of speech inference",
+      "priority": "P0",
+      "owner": "runtime",
+      "status": "FIXED_PENDING_HOSTED_QUALIFICATION",
+      "productionPaths": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/MoonshineVoiceRecognizer.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoiceCaptureFailure.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoiceCommunicationRoute.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoiceMicrophoneLease.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/AndroidVoiceAudio.kt"
+      ],
+      "tests": [
+        {
+          "path": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/voice/MoonshineVoiceRecognizerTest.kt",
+          "methods": [
+            "recorderStartupDoesNotAnnounceListeningBeforeCapturedPcm",
+            "capturePolicyFailureRetainsAnInitializedReusableRecognizer",
+            "captureFailureCannotHideALaterDecoderFaultAndRetainAnUnhealthyModel",
+            "coldModelCapturesFirstWordsAndFinishesCaptureBeforeLoadingCompletes",
+            "startupCaptureHasABoundedThirtySecondBudgetWhileTheDecoderLoads",
+            "cancellationDuringModelLoadingStopsCaptureAndDiscardsEarlyAudio",
+            "persistentSystemSilencingReleasesEachRecorderAndWaitsForManualRetry",
+            "finishingAnUnrecoveredSilentCapturePreservesItsCauseWithoutFinalizingEmptyInput",
+            "capturedPcmClearsTheEarlierSilencingCauseEvenWhenNoWordsAreRecognized",
+            "closeDuringInferenceNeverFreesNativeStateUntilInferenceReturns",
+            "prewarmCoalescesRequestsWithoutMicrophonePermissionAndRetainsOneVerifiedLease",
+            "languageVocabularyAndStyleChangesRetireIncompatibleWarmModels",
+            "unconfirmedNativeRetirementHoldsTheLeaseAndCannotRetryDestructionOrCreateACapture"
+          ],
+          "validation": "portable_passed"
+        },
+        {
+          "path": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/voice/AndroidVoiceCaptureRouteTest.kt",
+          "methods": [
+            "exhaustedOwnedRouteWaitRequiresManualRetryAfterAvailabilityChanges",
+            "appSelectedCommunicationRouteCanSettleBeforeTheFirstRead",
+            "unrelatedCommunicationModeCannotAcquireTheRouteGrace",
+            "privateCaptureStillHonorsSystemMuteAndTelephoneCalls",
+            "withdrawnRouteOwnershipEndsTheWaitWithoutReadingAudio",
+            "cancellationWhileAnOwnedRouteSettlesNeverReadsPcm",
+            "aSilencedFirstBufferIsDiscardedWhileTheOwnedRouteRecovers",
+            "anOwnedRouteCannotRestartAfterAcceptingEvenAPartialBuffer"
+          ],
+          "validation": "robolectric_api34_36_passed"
+        },
+        {
+          "path": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/voice/AndroidVoiceCaptureTest.kt",
+          "methods": [
+            "systemSilencedInputStopsBeforeAnyPcmIsRead"
+          ],
+          "validation": "pending_android_ci"
+        },
+        {
+          "path": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/voice/AndroidRecognitionRecoveryTest.kt",
+          "methods": [
+            "routeAdmissionRollsBackRejectedChangesAndReleasesOnlyOwnedRoutes",
+            "routeAdmissionUsesDeviceIdentityWhenDisplayNameIsMissingOrUnreadable"
+          ],
+          "validation": "robolectric_api34_36_passed_scoped_methods"
+        }
+      ],
+      "validation": {
+        "portableDiagnostics": {
+          "passed": 37,
+          "logs": "<audit-workspace>/runtime-validation/diagnostics",
+          "scope": "Actual protected payload/streaming index/reference/continuation request/reuse algorithms and selected repository tests with explicit unrelated boundary ports; not Room/Compose/Android vault qualification."
+        },
+        "portableRoutingProvenance": {
+          "passed": 13,
+          "logs": "<audit-workspace>/runtime-validation/provenance"
+        },
+        "portableExistingPaging": {
+          "passed": 2,
+          "log": "<audit-workspace>/runtime-validation/provenance/paging-tests.log"
+        },
+        "portableVoice": {
+          "passed": 13,
+          "logs": "<audit-workspace>/runtime-validation/voice"
+        },
+        "robolectricAudioCapture": {
+          "passed": 42,
+          "sdks": [
+            34,
+            36
+          ],
+          "logs": "<audit-workspace>/runtime-validation/capture"
+        },
+        "changedKotlinLint": "All 34 changed Kotlin files passed; final two-file invalid-shape control also passed.",
+        "androidRegex": "2628 literal patterns, 171 dynamic patterns skipped, 0 errors.",
+        "fullAndroidGate": "Not bypassed: verified headroom UNKNOWN; full Android CI integration required.",
+        "remoteActions": "None",
+        "gitDiffCheck": "Passed",
+        "canonicalFast": "Invoked bash scripts/validate-local.sh fast: CI policy passed, then stopped at stale architecture index. Parent owns shared generated inventory regeneration and integrated canonical validation.",
+        "totalScopedPassed": 107,
+        "combinedRouteFollowup": {
+          "testsRun": 22,
+          "sdks": [
+            34,
+            36
+          ],
+          "sourceHashes": "evidence/intelligence-audit-30-2026-12-05/runtime-merged-route-manifest.json",
+          "negativeControl": "Original unchanged route regression failed on both API34/API36 before the display-name fix; full combined AndroidVoiceAudio was compiled.",
+          "qualification": "Full combined AndroidVoiceAudio, VoiceCommunicationRoute, microphone lease, speech recognition service/start gate/failure, speech volume/state/failure and privacy sources; exact VoiceAudio interface and unchanged original route regression method/shared Service fixture, new display-name regression and complete unchanged VoiceCommunicationRouteTest. Route test class renamed only for scoped-method run; SDK expanded to 34/36. Real Robolectric Android frameworks and Mockito mocks. Diagnostic/log sinks are no-op ports; synthesis/pronunciation and capture-feedback are excluded fail-closed ports, caption/transcript uninvoked DTO ports. No physical route, JNI, full Android app or all107 prior tests claimed. Unprotected-transport guard is an uninvoked fail-closed port."
+        }
+      },
+      "title": "Separate first-PCM capture readiness and bounded recovery from decoder health",
+      "acceptanceBehavior": "Listening/UI/cue readiness occurs after first nonempty admitted PCM. Exhausted existing bounded route grace cannot trigger identical recorder recreation. Capture-only failure retains a healthy initialized reusable recognizer after confirmed capture release; any later decoder callback/accept/finish/native fault independently prevents reuse, even if capture failure won error priority. Existing route ownership, privacySensitive request, stop/restart and native retirement fences remain intact. Communication-route selection uses actual device identities independently of optional display names; missing, blank or unreadable names retain a safe display label and cannot prevent a valid selection attempt.",
+      "caveats": [
+        "Host injected decoder/capture and real Android Robolectric framework behavior were exercised. No physical microphone arbitration, native model inference or hardware latency qualification was claimed."
+      ],
+      "reviewedAgainst": "f9e3dd5e9a18f3ed8ac92cb489fa3ead49794ffc"
+    },
+    {
+      "id": 30,
+      "name": "Turn these exact failure chains into regression gates",
+      "priority": "P0",
+      "owner": "parent",
+      "status": "FIXED_PENDING_HOSTED_QUALIFICATION",
+      "productionPaths": [
+        ".github/workflows/pr-validation.yml",
+        "scripts/run_release0950_acceptance.sh",
+        "scripts/tests/test_native_memory_smoke.py",
+        "scripts/tests/test_ci_modernization.py"
+      ],
+      "tests": [
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/GitHubSavedPageResizeTest.kt#captured8181BytePageUsesIssuedSmallerRangesWithin2285TokensAcrossRestarts",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/AgentRunnerSavedPageResizeTest.kt#runnerDeliversIssuedSmallerNativeSourcePagesBeforeContinuingTheAnswer",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/network/CalibratedModelOutputPreparationTest.kt#capturedShapesRetainFourThousandOutputTokensWithoutRaisingContextLimits",
+        "app/src/androidTest/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/ProfileToolRegistryTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/network/ToolResultReservationDispatchTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubSpecialistSessionTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/workspace/DiagnosticContinuationReaderTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubEngineeringMemoryTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/voice/AndroidRecognitionRecoveryTest.kt#routeAdmissionRollsBackRejectedChangesAndReleasesOnlyOwnedRoutes",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/voice/AndroidRecognitionRecoveryTest.kt#routeAdmissionUsesDeviceIdentityWhenDisplayNameIsMissingOrUnreadable",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/localruntime/LocalMemoryReservationAdmissionTest.kt#rawSystemAndNestedPlanObservationsStayDistinctFromEffectiveAdmissionAndSurviveExport"
+      ],
+      "validation": {
+        "earlySelectors": "All 168 exact class/method/wildcard selectors resolve to JUnit tests; complete suite retained; original 540-second subset bound unchanged.",
+        "emulatorAcceptance": "All21 ProfileToolRegistryTest methods required on API34 and API36",
+        "localReceiptContractTestsPassed": 2,
+        "fullAndroidExecution": "pending_exact_head_hosted_qualification",
+        "earlyWorkflowContractTestsPassed": 7
+      },
+      "acceptanceBehavior": "Captured failure dimensions feed behavior regressions and a compiling negative control. Early Android classes run in the real app test graph; the full unit/coverage gates still run. Emulator acceptance requires every named registry persistence test. Exact source manifests and all30 source/test mappings are retained."
+    }
+  ],
+  "validation": [
+    {
+      "scope": "baseline canonical fast gate",
+      "revision": "f9e3dd5e9a18f3ed8ac92cb489fa3ead49794ffc",
+      "result": "FAILED_PREEXISTING_STALE_REPOSITORY_REFERENCE",
+      "evidence": "python3 scripts/generate_repository_reference.py --check"
+    },
+    {
+      "scope": "full Android compiler admission",
+      "revision": "f9e3dd5e9a18f3ed8ac92cb489fa3ead49794ffc",
+      "result": "NOT_ADMITTED",
+      "reason": "8960 MiB verified RAM/cgroup headroom could not be established; full compilation remains a hosted gate."
+    },
+    {
+      "scope": "canonical fast gate after regenerating preexisting stale reference and app-audit inventories",
+      "revision": "f9e3dd5e9a18f3ed8ac92cb489fa3ead49794ffc",
+      "workingTree": "generated references and task checkpoint only",
+      "result": "PASSED",
+      "testsRun": 1238,
+      "skipped": 7,
+      "regexErrors": 0,
+      "qualification": "Host repository checks only; full Android remains hosted qualification."
+    },
+    {
+      "scope": "bounded scoped JVM behavior tests",
+      "result": "PASSED",
+      "execution": 97,
+      "tools": 18,
+      "calibration": 9,
+      "negativeControl": {
+        "base": "f9e3dd5e9a18f3ed8ac92cb489fa3ead49794ffc",
+        "newRegressionFailures": 4,
+        "existingPasses": 91
+      },
+      "qualification": "Actual source algorithms and documented Android boundary adapters; full app and new accounting wrapper remain hosted gates. Final calibration hardening will be rerun before commit."
+    },
+    {
+      "scope": "emulator receipt-gate contract",
+      "result": "PASSED",
+      "testsRun": 2,
+      "command": "python3 -m unittest scripts.tests.test_native_memory_smoke.LatestFeatureAcceptanceReceiptsTest",
+      "qualification": "Validates required result packets, not Android execution."
+    },
+    {
+      "scope": "final provider calibration estimator/admission/output regressions",
+      "result": "PASSED",
+      "testsRun": 9,
+      "sourceHashes": "evidence/intelligence-audit-30-2026-12-05/calibration-manifest.json",
+      "independentReview": "Gateway follower independence gap fixed; actual accounting integration tests added for hosted execution. No remaining blocker found by independent source review.",
+      "localImplementationCommit": "4cf48a544",
+      "qualification": "Historical calibration checkpoint; the later36-test budget suite re-executes these calibration tests after physical result-reserve integration and records the final source hashes."
+    },
+    {
+      "scope": "saved-page expiry/eviction follow-up",
+      "result": "PASSED",
+      "testsRun": 98,
+      "negativeControl": {
+        "base": "a2003976d21499b52dd6e2fdaec079581950d8aa",
+        "existingPasses": 97,
+        "newRegressionFailures": 1
+      },
+      "qualification": "Exact source-bound host suite; persistent native store and full runner are explicitly hosted Android gates."
+    },
+    {
+      "scope": "combined final budget/calibration/source admission algorithms",
+      "result": "PASSED",
+      "testsRun": 36,
+      "sourceHashes": "evidence/intelligence-audit-30-2026-12-05/budget-manifest.json",
+      "integratedSourceHashesMatched": true,
+      "negativeControl": {
+        "kind": "single reserve-omission mutation",
+        "testsRun": 36,
+        "newRegressionFailures": 3
+      },
+      "qualification": "Actual serialization, calibration, budget and tokenizer precedence algorithms; full adapter/ModelRequestPreparation wrappers remain hosted Android gates."
+    },
+    {
+      "scope": "runtime diagnostics, route/provenance, bounded paging and voice",
+      "result": "PASSED",
+      "executions": 107,
+      "breakdown": {
+        "diagnostics": 37,
+        "routingProvenance": 13,
+        "existingPaging": 2,
+        "voice": 13,
+        "robolectricAudioCaptureApi34And36": 42
+      },
+      "sourceVerification": [
+        {
+          "scope": "diagnostics",
+          "integratedSourceFilesMatched": 27
+        },
+        {
+          "scope": "provenance",
+          "integratedSourceFilesMatched": 17
+        },
+        {
+          "scope": "voice",
+          "integratedSourceFilesMatched": 11
+        },
+        {
+          "scope": "capture",
+          "integratedSourceFilesMatched": 7
+        }
+      ],
+      "qualification": "Explicit production algorithms/selected source slices with documented boundary adapters; full Room/Compose/Android integration remains hosted. Physical capture/rendering/live-model measurements remain unclaimed."
+    },
+    {
+      "scope": "final native recovery playbooks and inventory compatibility",
+      "result": "PASSED",
+      "nativeReplayAndMemory": 99,
+      "inventoryAndPatch": 18,
+      "negativeControl": {
+        "kind": "deliberate disconnection of learned ordering",
+        "compileExit": 0,
+        "expectedNewFailures": 1,
+        "existingPasses": 98
+      },
+      "sourceVerification": [
+        {
+          "scope": "memory-fixed",
+          "matchedSourceFiles": 74
+        },
+        {
+          "scope": "inventory-memory",
+          "matchedSourceFiles": 10
+        }
+      ],
+      "receipt": "evidence/intelligence-audit-30-2026-12-05/playbooks-validation.json",
+      "qualification": "Production recovery algorithms/source slices and documented ports; complete ChatRepository/AgentRunner/Room integration remains hosted."
+    },
+    {
+      "scope": "final bounded specialists, shared root/physical budgets and source factory",
+      "result": "PASSED",
+      "testsRun": 33,
+      "newMethods": 18,
+      "existingLedgerAndBudgetMethods": 15,
+      "sourceHashes": "evidence/intelligence-audit-30-2026-12-05/specialists-manifest.json",
+      "negativeControl": {
+        "kind": "deliberate shared-ledger/physical-boundary disconnection",
+        "testsRun": 33,
+        "expectedNewFailures": 4,
+        "otherPasses": 29
+      },
+      "comparison": "evidence/intelligence-audit-30-2026-12-05/specialists-comparison.json",
+      "qualification": "Actual production coordinator/admission/source algorithms and shared budget classes with declared ports; complete publication/transport wrappers remain hosted."
+    },
+    {
+      "scope": "combined production source integration",
+      "result": "PASSED_SOURCE_REVIEW",
+      "revision": "a90c98f7d3a3d956067c408fece493b3ce844b65",
+      "sourceManifestMatches": {
+        "replayAndPlaybooks": 74,
+        "inventoryRecovery": 10,
+        "budgetAndCalibration": 20,
+        "specialistsAndSharedLedger": 27
+      },
+      "qualification": "Exact source hashes and read-only call-site review; not additional test executions."
+    },
+    {
+      "scope": "first combined canonical fast gate",
+      "revision": "a06a5eb87b09d146607fd69c6a3e58e9457d8872",
+      "workingTree": "all thirty implementations, concurrent memory/voice fixes and pending metadata",
+      "result": "FAILED_EXPECTED_SELECTOR_CONTRACT_NOT_UPDATED",
+      "testsRun": 1238,
+      "failures": 2,
+      "skipped": 7,
+      "reason": "Both success/failure subcases in the early-regression workflow contract expected the prior selector set; the 44 new validated selectors must be explicitly included without relaxing exact-set or report-isolation assertions."
+    },
+    {
+      "scope": "combined canonical fast gate after exact selector-contract update",
+      "revision": "13d06e5874545bd1411a425537dd646226ef9c66",
+      "workingTree": "pending metadata and release declarations; before the follow-up device-label route fix",
+      "result": "PASSED",
+      "testsRun": 1238,
+      "skipped": 7,
+      "regexLiteralPatterns": 2638,
+      "regexDynamicPatternsSkipped": 171,
+      "regexErrors": 0,
+      "xmlResourcesChecked": 38,
+      "qualification": "Host repository checks; superseded by final rerun after source integration. Complete Android remains hosted qualification."
+    },
+    {
+      "scope": "combined communication route follow-up",
+      "result": "PASSED",
+      "localImplementationCommit": "f0352a5d37dac8cc12778e0883e44b2566789e70",
+      "testsRun": 22,
+      "sdks": [
+        34,
+        36
+      ],
+      "sourceHashes": "evidence/intelligence-audit-30-2026-12-05/runtime-merged-route-manifest.json",
+      "qualification": "Full combined AndroidVoiceAudio, VoiceCommunicationRoute, microphone lease, speech recognition service/start gate/failure, speech volume/state/failure and privacy sources; exact VoiceAudio interface and unchanged original route regression method/shared Service fixture, new display-name regression and complete unchanged VoiceCommunicationRouteTest. Route test class renamed only for scoped-method run; SDK expanded to 34/36. Real Robolectric Android frameworks and Mockito mocks. Diagnostic/log sinks are no-op ports; synthesis/pronunciation and capture-feedback are excluded fail-closed ports, caption/transcript uninvoked DTO ports. No physical route, JNI, full Android app or all107 prior tests claimed. Unprotected-transport guard is an uninvoked fail-closed port."
+    },
+    {
+      "scope": "final integrated canonical fast gate",
+      "result": "PASSED",
+      "command": "bash scripts/validate-local.sh fast",
+      "localImplementationCommit": "f0352a5d37dac8cc12778e0883e44b2566789e70",
+      "testsRun": 1238,
+      "skipped": 7,
+      "evidence": "evidence/intelligence-audit-30-2026-12-05/canonical-fast-receipt.json",
+      "qualification": "Complete canonical host gate on integrated source and staged metadata after concurrent fixes; not full Android compilation, device execution or hosted qualification. The result record and exact release path declaration are added afterward and checked separately."
+    }
+  ],
+  "publication": {
+    "status": "NOT_STARTED",
+    "targetAndroid": "0.9.66.19",
+    "targetVersionCode": 153,
+    "targetGateway": "18.1.6",
+    "requiredGate": "Current PR checks and branch rules; exact merged-main required workflows; signed release provenance and assets.",
+    "localTriggerVerified": {
+      "comparedWithMain": "6435462ac6f306d63b720205a9f2aafc33de1e4d",
+      "androidVersionReleaseRequested": true,
+      "jointGatewayPublicationRequested": true,
+      "qualification": "Read-only evaluation of the existing release trigger; publication has not begun."
+    }
+  },
+  "concurrentUpdates": [
+    {
+      "sha": "d07b080ec1fd72297ddd9389cfa57103a44c3dd0",
+      "action": "Merged into integration work without replacing any remote commit",
+      "change": "Preserve the two-second cancellation assertion; allow bounded Windows worker cleanup scheduling in its test fixture."
+    },
+    {
+      "sha": "fd4862a736c65c2936a5832e06eca7854ffed1a3",
+      "action": "Merged without replacing concurrent changes; Gateway package hash validation passed.",
+      "change": "Updated the exact manifest digest for the Windows cleanup regression."
+    },
+    {
+      "sha": "6aae6325041ed1de28a02c8ae8d3ddcbff1999e9",
+      "action": "Merged without replacing concurrent changes; combined route regression requires refreshed evidence.",
+      "change": "Preserve the captured timestamp in local memory observations and suppress duplicate route notifications during explicit communication-route selection."
+    },
+    {
+      "sha": "b1582fb219432caf6385e6838f1e15bcbc681c04",
+      "action": "Merged without replacing concurrent changes; retained every declared path and extended the exact path list for the audit implementation.",
+      "change": "Declare twenty-five omitted earlier voice, backup, pagination and Gateway test paths."
+    }
+  ]
+}

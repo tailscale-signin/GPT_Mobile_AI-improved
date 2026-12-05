@@ -263,7 +263,8 @@ class AndroidVoiceCaptureTest {
             val failure = assertThrows(LocalVoiceCaptureException::class.java) { fixture.capture.start() }
             assertEquals("MICROPHONE_CAPTURE_SILENCED", failure.code)
             assertEquals("capture_start", failure.phase)
-            assertTrue(failure.retryable)
+            assertFalse(failure.retryable)
+            assertFalse(mayRecreateVoiceCapture(failure, 1, 0))
             assertEquals(0L, failure.capturedSamples)
             assertTrue(fixture.capture.read().isEmpty())
             verify(fixture.record, never()).read(any(ShortArray::class.java), anyInt(), anyInt(), anyInt())

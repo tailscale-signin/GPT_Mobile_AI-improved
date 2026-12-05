@@ -377,6 +377,7 @@ internal class GitHubEvidenceBook(
             put("original_invocation_fingerprint", call.originalInvocationFingerprint ?: digest("${call.callId}:${call.name}:${call.arguments}"))
             put("tool", call.name)
             put("api_version", GitHubWorkspaceClient.API_VERSION)
+            inferenceProfile?.let { put("provider_route_sha256", dev.chungjungsoo.gptmobile.data.context.CapturedProviderAuthority.routeRevision(it)) }
             currentToolContracts[call.name]?.let { put("tool_schema_sha256", digest(it.toString())) }
             sourceRunId?.let { put("source_run_id", it) }
             put("repository", evidenceRepository)

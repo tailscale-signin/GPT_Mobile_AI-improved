@@ -113,7 +113,7 @@ class StagedChatDebugExportTest {
             }
         }
         // Each stage supplies its own timing collector and live page-size callback.
-        coEvery { database.capture(any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), timings = any(), currentPageSize = any()) } coAnswers {
+        coEvery { database.capture(any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), timings = any(), currentPageSize = any(), protectedReuse = any()) } coAnswers {
             val consume = arg<suspend (JsonObject) -> Unit>(4)
             val omitted = arg<(String) -> Unit>(5)
             // The real database producer projects each bounded row before passing it to the adapter.

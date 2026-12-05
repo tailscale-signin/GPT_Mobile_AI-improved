@@ -173,7 +173,7 @@
     "desktop/conversation_client.py": "9664c7533f1e6c69ba72e6a25116186b4b57352100c769e00d333f5c15bce249",
     "desktop/dashboard.py": "445fb6e0e38d990fa00e5cd2ce23f0857b955799edf9a540f25470668b9740d4",
     "desktop/dashboard_model.py": "a67c96270dd1e6a7b615405f188497200a0df5c2f02fcda0daa9122844ce9256",
-    "desktop/development_profiles.py": "6f7edcf093e5e0395a2d71bab8e47807f78e9232ab885a8a2f02e950322188a7",
+    "desktop/development_profiles.py": "e4928053521a4d7043d827671e393a94b0943c1223be5d7ec0658d175b4e2f15",
     "desktop/engineering_composer.py": "3b5e48078ccdca4e2b7b100e2ffc2f0bfbaa685e36795800ff0b886c1b02598c",
     "desktop/engineering_setup.py": "540d2dabd25624fc4fe77c88e9016d0cb04e33365792bfcc72ab432c91460539",
     "desktop/engineering_setup_panel.py": "fcb491bd6a0a381d9789cc6f04d3d9ece18f70f2fe09a692c6d7f86752e39b91",

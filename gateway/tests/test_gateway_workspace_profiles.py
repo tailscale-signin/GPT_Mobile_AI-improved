@@ -35,7 +35,7 @@ class PreparedProfileTests(TestCase):
     def test_image_preparation_allows_android_export_and_returns_the_received_image_id(self):
         head = 'a' * 40
         def checkout(job, mirror, changes, root, cancel):
-            (root/'source.tar').touch()
+            (root/'source.tar.gz').touch()
             (root/'gradlew').touch()
             return root
         with patch('v14.engineering_validation.materialize_checkout', side_effect=checkout):

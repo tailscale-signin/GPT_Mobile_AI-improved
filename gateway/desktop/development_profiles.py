@@ -377,19 +377,19 @@ def prepare_image(profile, base, mirror, head, cancel, *, run_build=None, custom
         checkout = materialize_checkout(job, mirror, [], root, cancel or threading.Event())
         # Only this verified archive and our recipe enter the build context.
         # Do not interpret a repository Dockerfile or .dockerignore.
-        archive = root / 'source.tar'
+        archive = root / 'source.tar.gz'
         if profile == ANDROID and not (checkout / 'gradlew').is_file():
             raise ValueError('Android preparation requires the Gradle wrapper in the repository root')
         context = root / 'build'
         context.mkdir()
-        archive.rename(context / 'source.tar')
+        archive.rename(context / 'source.tar.gz')
         recipe = 'FROM ' + base + '\n'
         if profile == ANDROID:
             (context / 'gateway-android-packages').write_bytes(ANDROID_PACKAGES.encode())
             recipe += ANDROID_TOOLS
         if profile == NODE:
             recipe += 'RUN apt-get update && apt-get install -y --no-install-recommends python3 && rm -rf /var/lib/apt/lists/*\nENV COREPACK_HOME=/opt/corepack\nRUN npm install -g typescript-language-server@4.3.4 typescript@5.9.3\n'
-        recipe += 'WORKDIR /seed\nADD source.tar /seed/\n'
+        recipe += 'WORKDIR /seed\nADD source.tar.gz /seed/\n'
         if profile == ANDROID:
             # git archive omits .git. ARG supplies the approved source only while building.
             (context / 'gateway-gradle-build').write_text(GRADLE_BUILD, encoding='utf-8', newline='\n')

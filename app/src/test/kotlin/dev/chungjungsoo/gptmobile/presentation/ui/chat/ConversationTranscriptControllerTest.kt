@@ -53,6 +53,59 @@ class ConversationTranscriptControllerTest {
         assertEquals(220, controller.window.value.end)
     }
 
+    @Test fun delayedReadFailuresCannotPublishIntoAnotherConversation() = runTest {
+        val notices = mutableListOf<String>()
+        for (older in listOf(true, false)) {
+            val result = CompletableDeferred<Int?>()
+            var chat = 7
+            val controller = ConversationTranscriptController(backgroundScope, { chat }, { 100 }, { _, _, _ -> result.await() }, { _, _, _ -> result.await() }, notices::add)
+            val page = TranscriptWindow(120, 220)
+            controller.window.value = page
+            if (older) controller.older() else controller.newer()
+            runCurrent()
+            chat = 8
+            result.completeExceptionally(java.io.IOException("The previous conversation read failed"))
+            runCurrent()
+            assertEquals(page, controller.window.value)
+        }
+        assertEquals(emptyList<String>(), notices)
+    }
+
+    @Test fun delayedReadFailuresCannotPublishAfterReturningToLatestOrChangingPage() = runTest {
+        val notices = mutableListOf<String>()
+        for (older in listOf(true, false)) {
+            for (latest in listOf(true, false)) {
+                val result = CompletableDeferred<Int?>()
+                val controller = ConversationTranscriptController(backgroundScope, { 7 }, { 100 }, { _, _, _ -> result.await() }, { _, _, _ -> result.await() }, notices::add)
+                controller.window.value = TranscriptWindow(120, 220)
+                if (older) controller.older() else controller.newer()
+                runCurrent()
+                if (latest) controller.latest() else controller.window.value = TranscriptWindow(120, 260)
+                val destination = controller.window.value
+                result.completeExceptionally(java.io.IOException("The previous page read failed"))
+                runCurrent()
+                assertEquals(destination, controller.window.value)
+            }
+        }
+        assertEquals(emptyList<String>(), notices)
+    }
+
+    @Test fun currentConversationAndPageStillReportReadFailures() = runTest {
+        val notices = mutableListOf<String>()
+        for (older in listOf(true, false)) {
+            val result = CompletableDeferred<Int?>()
+            val controller = ConversationTranscriptController(backgroundScope, { 7 }, { 100 }, { _, _, _ -> result.await() }, { _, _, _ -> result.await() }, notices::add)
+            val page = TranscriptWindow(120, 220)
+            controller.window.value = page
+            if (older) controller.older() else controller.newer()
+            runCurrent()
+            result.completeExceptionally(java.io.IOException("The current page read failed"))
+            runCurrent()
+            assertEquals(page, controller.window.value)
+        }
+        assertEquals(listOf("Older messages could not be loaded. Try again.", "Newer messages could not be loaded. Try again."), notices)
+    }
+
     @Test fun returningToTailKeepsBoundAndResponseSelectionsSurvivePageEviction() = runTest {
         val controller = ConversationTranscriptController(backgroundScope, { 7 }, { 100 }, { _, _, _ -> null }, { _, _, _ -> null }, { error(it) })
         controller.window.value = TranscriptWindow(120, 220)

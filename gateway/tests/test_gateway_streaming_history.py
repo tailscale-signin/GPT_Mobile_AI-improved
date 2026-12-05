@@ -193,3 +193,221 @@ history.compact(sys.argv[1], sys.argv[2], 'long private password')
             with self.assertRaises((ValueError, InvalidTag)):
                 restore(broken, self.root / 'unpublished', 'long private password')
             self.assertFalse((self.root / 'unpublished').exists())
+
+
+class ColdHistoryWiringTests(unittest.TestCase):
+    def setUp(self):
+        import test_gateway_v14_engineering as fixtures
+        self.fixture = fixtures.DurableEngineeringTests()
+        self.fixture.setUp()
+        self.addCleanup(self.fixture.tearDown)
+        self.store, self.service = self.fixture.store, self.fixture.service
+        self.runtime = self.fixture.runtime
+        self.root = Path(self.fixture.temp.name)
+        self.database = self.root / 'jobs.db'
+
+    def compact_jobs(self, legacy=False):
+        self.store.tx(lambda db: EngineeringCipher.key(db, create=True))
+        archive = self.root / 'wiring.enc'
+        backup(self.database, archive, 'cold wiring password')
+        report = compact(archive, self.database, 'cold wiring password')
+        if legacy:
+            self.legacy_markers()
+        return report
+
+    def legacy_markers(self):
+        # Packages before metadata indexing retained only the small marker.
+        # Keep both copies equal without altering original encrypted bytes.
+        def old_markers(db):
+            for job_id, raw in db.execute('SELECT job_id,marker_json FROM engineering_cold_jobs').fetchall():
+                value = json.loads(raw)
+                value.pop('recovery_of', None)
+                value.pop('diagnostic_capture', None)
+                marker = json.dumps(value, sort_keys=True, separators=(',', ':'))
+                db.execute('UPDATE engineering_cold_jobs SET marker_json=? WHERE job_id=?', (marker, job_id))
+                db.execute('UPDATE engineering_jobs SET data=? WHERE id=?', (marker, job_id))
+        self.store.tx(old_markers)
+
+    def finished_job(self):
+        created = self.store.create('owner', self.fixture.request)
+        job, lease, _ = self.store.claim(created['id'])
+        job['diagnostic_capture'] = {'session_id': 'cold-session'}
+        job['message'] = 'Retained terminal detail'
+        job['data']['head_sha'] = 'a' * 40
+        job['data']['final_report'] = {'terminal_receipt': {'status': 'FAILED', 'checkpoint_revision': job['revision']}}
+        self.store.complete(job, lease, 'FAILED', {})
+        return self.store.get(job['id'])
+
+    def test_supervisor_listing_and_removal_lookup_keep_the_original_compacted_job(self):
+        from v14.retained_work_control import RetainedWorkControl
+        job = self.finished_job()
+        control = RetainedWorkControl(self.runtime, self.service)
+        before, detail = control.listing(), control.read(job['id'])
+        self.assertTrue(detail['removal_available'])
+        self.assertEqual(1, self.compact_jobs(legacy=True)['compacted_terminal_jobs'])
+        self.assertEqual(before, control.listing())
+        self.assertEqual(detail, control.read(job['id']))
+        self.assertEqual(job, self.store.get(job['id']))
+        damaged = next((self.root / 'cold-history').glob('*.bin'))
+        ciphertext = damaged.read_bytes()
+        damaged.write_bytes(ciphertext[:-1] + bytes([ciphertext[-1] ^ 1]))
+        with self.assertRaises(ValueError):
+            control.listing()
+        with self.assertRaises(ValueError):
+            control.read(job['id'])
+        damaged.write_bytes(ciphertext)
+        for path in (self.root / 'cold-history').glob('*.bin'):
+            path.unlink()
+        with self.assertRaises(OSError):
+            control.listing()
+        with self.assertRaises(OSError):
+            control.read(job['id'])
+
+    def test_diagnostic_capture_keeps_verified_receipts_for_legacy_compacted_jobs(self):
+        from v14.diagnostic_support import engineering_inventory
+        job = self.finished_job()
+        before = engineering_inventory(self.service, 'owner', 'cold-session')
+        self.assertEqual([job['id']], [item['job_id'] for item in before['jobs']])
+        self.assertEqual(1, self.compact_jobs(legacy=True)['compacted_terminal_jobs'])
+        self.assertEqual(before, engineering_inventory(self.service, 'owner', 'cold-session'))
+        self.assertEqual([], engineering_inventory(self.service, 'other-owner', 'cold-session')['jobs'])
+        self.assertEqual([], engineering_inventory(self.service, 'owner', 'other-session')['jobs'])
+        for path in (self.root / 'cold-history').glob('*.bin'):
+            path.unlink()
+        with self.assertRaises(OSError):
+            engineering_inventory(self.service, 'owner', 'cold-session')
+
+    def test_dashboard_keeps_authenticated_terminal_metadata_after_compaction(self):
+        from types import SimpleNamespace
+        from v14.activity import desktop_snapshot
+        job = self.finished_job()
+        self.store.tx(lambda db: db.execute('CREATE TABLE gateway_jobs(job_id TEXT,public_json TEXT,status TEXT,created_at REAL,updated_at REAL)'))
+        service = SimpleNamespace(snapshot=lambda: {})
+        tracker = SimpleNamespace(snapshot=lambda principal: {})
+        snapshot = lambda: desktop_snapshot(self.runtime, service, tracker, principal='owner', include_inventory=False)
+        before = snapshot()
+        self.assertIsNone(before['historyError'])
+        self.assertEqual(job['created_at'], before['engineering'][0]['started'])
+        self.assertEqual(1, self.compact_jobs(legacy=True)['compacted_terminal_jobs'])
+        after = snapshot()
+        self.assertIsNone(after['historyError'])
+        self.assertEqual(before['engineering'], after['engineering'])
+        for path in (self.root / 'cold-history').glob('*.bin'):
+            path.unlink()
+        self.assertIsNotNone(snapshot()['historyError'])
+
+    def test_nullable_query_identities_are_distinct_from_missing_legacy_fields(self):
+        from v14.diagnostic_support import engineering_inventory
+        from v14.engineering_cold_history import job_payload
+        job = self.finished_job()
+        job['diagnostic_capture'] = None
+        self.store.tx(lambda db: db.execute('UPDATE engineering_jobs SET data=? WHERE id=?', (json.dumps(job), job['id'])))
+        self.assertEqual(1, self.compact_jobs()['compacted_terminal_jobs'])
+        marker = self.store.read(lambda db: json.loads(db.execute('SELECT marker_json FROM engineering_cold_jobs').fetchone()[0]))
+        self.assertIn('diagnostic_capture', marker)
+        self.assertIn('recovery_of', marker)
+        self.assertIsNone(marker['diagnostic_capture'])
+        self.assertIsNone(marker['recovery_of'])
+        with patch('v14.engineering_cold_history.job_payload', wraps=job_payload) as hydrate:
+            self.assertEqual([], engineering_inventory(self.service, 'owner', 'no-capture')['jobs'])
+            hydrate.assert_not_called()
+        with patch.object(self.store, 'decode', wraps=self.store.decode) as hydrate:
+            self.assertIsNone(self.store.recovery_for(job))
+            # recovery_for reads the parent once, but no legacy candidates.
+            self.assertEqual(1, hydrate.call_count)
+        self.legacy_markers()
+        with patch('v14.engineering_cold_history.job_payload', wraps=job_payload) as hydrate:
+            self.assertEqual([], engineering_inventory(self.service, 'owner', 'no-capture')['jobs'])
+            self.assertEqual(1, hydrate.call_count)
+        with patch.object(self.store, 'decode', wraps=self.store.decode) as hydrate:
+            self.assertIsNone(self.store.recovery_for(job))
+            self.assertEqual(2, hydrate.call_count)
+
+
+class ColdRecoveryWiringTests(unittest.TestCase):
+    def setUp(self):
+        import test_gateway_post_merge_recovery as fixtures
+        self.fixture = fixtures.PostMergeRecoveryTests()
+        self.fixture.setUp()
+        self.addCleanup(self.fixture.doCleanups)
+        self.store, self.service = self.fixture.store, self.fixture.service
+        self.root = Path(self.fixture.fixture.temp.name)
+        self.database = self.root / 'jobs.db'
+
+    compact_jobs = ColdHistoryWiringTests.compact_jobs
+    legacy_markers = ColdHistoryWiringTests.legacy_markers
+
+    def test_legacy_compacted_recovery_is_reconciled_once_from_its_original_parent(self):
+        from v14.engineering_post_merge_recovery import enqueue
+        parent = self.fixture.job
+        with patch('v14.engineering_source.prepare_source'):
+            child = enqueue(self.service, parent, self.fixture.failed)
+        claimed, lease, _ = self.store.claim(child['id'])
+        self.store.complete(claimed, lease, 'FAILED', {'answer': 'retained child result'})
+        child = self.store.get(child['id'])
+        self.assertEqual(child['id'], self.store.recovery_for(parent)['id'])
+        original_parent = self.store.get(parent['id'])
+        self.assertEqual(1, self.compact_jobs(legacy=True)['compacted_terminal_jobs'])
+        self.assertEqual(child, self.store.recovery_for(parent))
+        with patch('v14.engineering_source.prepare_source') as prepare:
+            self.assertEqual(child['id'], enqueue(self.service, parent, self.fixture.failed)['id'])
+            prepare.assert_not_called()
+        self.assertEqual(original_parent, self.store.get(parent['id']))
+        self.assertEqual(2, len(self.store.list('owner')))
+        for path in (self.root / 'cold-history').glob('*.bin'):
+            path.unlink()
+        with self.assertRaises(OSError):
+            self.store.recovery_for(parent)
+        with patch('v14.engineering_source.prepare_source') as prepare:
+            with self.assertRaises(OSError):
+                enqueue(self.service, parent, self.fixture.failed)
+            prepare.assert_not_called()
+        self.assertEqual(2, self.store.read(lambda db: db.execute('SELECT COUNT(*) FROM engineering_jobs').fetchone()[0]))
+
+    def test_reconciling_a_compacted_parent_preserves_its_full_original_payload(self):
+        from v14.engineering_post_merge_recovery import enqueue
+        parent = self.fixture.job
+        with patch('v14.engineering_source.prepare_source'):
+            child = enqueue(self.service, parent, self.fixture.failed)
+        claimed, lease, _ = self.store.claim(child['id'])
+        self.store.complete(claimed, lease, 'FAILED', {'answer': 'retained child result'})
+        parent['data']['answer'] = 'retained parent result'
+        self.store.complete(parent, self.fixture.lease, 'FAILED', {'answer': 'retained parent result'})
+        parent, child = self.store.get(parent['id']), self.store.get(child['id'])
+        self.assertEqual(2, self.compact_jobs()['compacted_terminal_jobs'])
+        self.assertEqual(child, self.store.recovery_for(parent))
+        self.assertEqual(parent, self.store.get(parent['id']))
+        self.assertEqual('retained parent result', self.store.get(parent['id'])['data']['answer'])
+        self.assertEqual(2, self.store.read(lambda db: db.execute('SELECT COUNT(*) FROM engineering_cold_jobs').fetchone()[0]))
+
+    def test_missing_recovery_metadata_promotes_cold_parent_and_keeps_portable_backup_valid(self):
+        from v14.engineering_post_merge_recovery import enqueue
+        parent = self.fixture.job
+        with patch('v14.engineering_source.prepare_source'):
+            child = enqueue(self.service, parent, self.fixture.failed)
+        claimed, lease, _ = self.store.claim(child['id'])
+        self.store.complete(claimed, lease, 'FAILED', {})
+        parent['data']['answer'] = 'original parent evidence'
+        self.store.complete(parent, self.fixture.lease, 'FAILED', {})
+        parent, child = self.store.get(parent['id']), self.store.get(child['id'])
+        parent['data'].pop('post_merge_recovery_job_id')
+        parent['data'].pop('recovery_budget_reservation')
+        self.store.tx(lambda db: db.execute('UPDATE engineering_jobs SET data=? WHERE id=?', (json.dumps(parent), parent['id'])))
+        self.assertEqual(2, self.compact_jobs()['compacted_terminal_jobs'])
+        ciphertexts = {path: path.read_bytes() for path in (self.root / 'cold-history').glob('*.bin')}
+        self.assertEqual(child, self.store.recovery_for(parent))
+        # The existing UPDATE trigger atomically removes only the promoted
+        # parent's cold marker. Its original encrypted record is never rewritten.
+        remaining = self.store.read(lambda db: [row[0] for row in db.execute('SELECT job_id FROM engineering_cold_jobs')])
+        self.assertEqual([child['id']], remaining)
+        self.assertEqual(ciphertexts, {path: path.read_bytes() for path in ciphertexts})
+        self.assertEqual(parent, self.store.get(parent['id']))
+        self.assertEqual(child['id'], parent['data']['post_merge_recovery_job_id'])
+        self.assertEqual(child['request']['execution_budget'], parent['data']['recovery_budget_reservation'])
+        self.assertEqual('original parent evidence', parent['data']['answer'])
+        portable = self.root / 'repaired-parent.enc'
+        backup(self.database, portable, 'cold wiring password')
+        recovered = restore(portable, self.root / 'repaired-restored', 'cold wiring password')
+        self.store.runtime._durable_connect = lambda: sqlite3.connect(recovered)
+        self.assertEqual(parent, self.store.get(parent['id']))
+        self.assertEqual(child, self.store.get(child['id']))

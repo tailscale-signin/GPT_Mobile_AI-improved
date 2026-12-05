@@ -188,6 +188,9 @@ jobs:
             --tests 'dev.chungjungsoo.gptmobile.data.repository.ChatRepositoryImplTest.nativeToolProgressAfterGatewayTelemetryReplacesStalePreflightSummary' \
             --tests 'dev.chungjungsoo.gptmobile.data.agent.provider.LiteRtLmAdapterTest' \
             --tests 'dev.chungjungsoo.gptmobile.data.agent.ToolResultEnvelopeTest' \
+            --tests 'dev.chungjungsoo.gptmobile.data.agent.tool.McpOutputContractTest' \
+            --tests 'dev.chungjungsoo.gptmobile.data.agent.tool.McpAgentToolRecoveryTest' \
+            --tests 'dev.chungjungsoo.gptmobile.presentation.ui.chat.ChatViewModelStartupTest.sendingFromAnOldDeepLinkRetainsAllAcceptedEvidenceAndFollowsTheNewReply' \
             --tests 'dev.chungjungsoo.gptmobile.data.benchmark.BenchmarkAuditBatchIntegrationTest.failedReadinessKeepsItsOwnEvidenceAndTheNextProfileRunsItsEntireFrozenManifest' \
             --tests 'dev.chungjungsoo.gptmobile.data.voice.KokoroSilentWarmupTest' \
             --tests 'dev.chungjungsoo.gptmobile.data.voice.PocketForcedCaptionIntegrationTest.warmReuseReadsActualLanguageAfterEverySuccessfulVoiceChange' \

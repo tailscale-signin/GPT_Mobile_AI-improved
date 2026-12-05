@@ -425,7 +425,14 @@
     "Persist aggregate physical read retry allowance, absolute deadline and server cooldown across HTTP retries, continuation and restart while distinguishing local rejection from actual dispatch.",
     "Use shared cursor-bound event observation with post-commit notifications, bounded pages, pre-header stream capacity admission, reconnect and polling recovery.",
     "Stream authenticated encrypted evidence archives and reclaim verified terminal hot history through explicit offline compaction while preserving pins, operation tombstones and authenticated cold reads.",
-    "Implement all ten accepted product and performance improvements: encrypted incremental full-history search with exact answer anchors and paged collections; bounded transcript/live overlays; native-safe preparation cancellation; byte-bounded shared result retention; independent optional feature preparation; persisted incremental repository ranking; exact-source Baseline/Startup Profile delivery and optimized measurements; explicit fresh-canary Quick retests; measured workload recommendations; and focused ownership extraction. Preserve concurrent intelligence/Gateway changes, recovery identity, fixed build memory admission and current-head release gates."
+    "Implement all ten accepted product and performance improvements: encrypted incremental full-history search with exact answer anchors and paged collections; bounded transcript/live overlays; native-safe preparation cancellation; byte-bounded shared result retention; independent optional feature preparation; persisted incremental repository ranking; exact-source Baseline/Startup Profile delivery and optimized measurements; explicit fresh-canary Quick retests; measured workload recommendations; and focused ownership extraction. Preserve concurrent intelligence/Gateway changes, recovery identity, fixed build memory admission and current-head release gates.",
+    "Keep benchmark service and control state bound to original execution; settle bounded Stop/Skip receipts before same-batch reuse.",
+    "Split GitHub answer preparation and deferred agent receipts into smaller compiler stages without weakening packaged DEX limits.",
+    "Require the complete mandatory Gateway startup import closure before runtime composition.",
+    "Validate live MCP output before execution success and preserve uncertain-write evidence without replay.",
+    "Preserve authenticated Gateway cold-history listings, diagnostic capture, recovery reconciliation and portable backup identity.",
+    "Restore accepted-turn transcript navigation after extraction and avoid duplicate voice workload recommendations.",
+    "Keep delayed transcript errors on their original page and reset ranking diagnostics after the last indexed file is removed."
   ],
   "limitations": [
     "Fourth-attempt audio-focus diagnostics require the updated receiver advertising VOICE_FOCUS_RETRY_COUNT_V2. Older receivers retain the approved report without dispatch; no fourth-attempt count is truncated. Playback policy and physical handset qualification remain independent.",
@@ -3272,7 +3279,13 @@
     "scripts/validation/run_sopro_android_smoke.py",
     "scripts/validation/run_sopro_emulator_smoke.py",
     "scripts/validation/sopro_litert_android_assets.json",
-    "scripts/validation/validate_portuguese_app_adapter.py"
+    "scripts/validation/validate_portuguese_app_adapter.py",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/McpCatalogueAvailability.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/service/BenchmarkForegroundService.kt",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/McpOutputContractTest.kt",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/service/BenchmarkForegroundServiceTest.kt",
+    "docs/repairs/wiring-stability-2026-12-05-task.json",
+    "gateway/tests/test_gateway_package_runtime.py"
   ],
   "publicationRequest": {
     "android": "0.9.66.19",

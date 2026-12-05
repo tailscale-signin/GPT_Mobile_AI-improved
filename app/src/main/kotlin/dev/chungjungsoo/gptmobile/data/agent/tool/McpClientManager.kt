@@ -695,9 +695,13 @@ class McpClientManager internal constructor(
         val schema = declaration?.get("inputSchema") as? JsonObject ?: kotlinx.serialization.json.Json.encodeToJsonElement(io.modelcontextprotocol.kotlin.sdk.types.ToolSchema.serializer(), liveTool.inputSchema) as JsonObject
         val outputSchema = declaration?.get("outputSchema")?.takeUnless { it == kotlinx.serialization.json.JsonNull }
             ?: liveTool.outputSchema?.let { kotlinx.serialization.json.Json.encodeToJsonElement(io.modelcontextprotocol.kotlin.sdk.types.ToolSchema.serializer(), it) }
-        try {
+        val outputContract = try {
             dev.chungjungsoo.gptmobile.data.agent.CompiledToolContracts.compile(schema)
-            outputSchema?.let(dev.chungjungsoo.gptmobile.data.agent.CompiledToolContracts::compile)
+            outputSchema?.let {
+                require(it is JsonObject) { "MCP output schemas must describe an object." }
+                dev.chungjungsoo.gptmobile.data.agent.CompiledToolContracts.compile(it)
+                it
+            }
         } catch (_: IllegalArgumentException) {
             throw McpLocalToolRejection("UNSUPPORTED_TOOL_SCHEMA", "The live input or output contract is outside the supported bounded schema dialect. Refresh the source or update its adapter before execution.")
         } catch (_: IllegalStateException) {
@@ -763,13 +767,25 @@ class McpClientManager internal constructor(
                         )
                     }
             }
-            outcome = if (result.isError == true) dev.chungjungsoo.gptmobile.data.telemetry.tool.ToolOutcome.FAILURE else dev.chungjungsoo.gptmobile.data.telemetry.tool.ToolOutcome.SUCCESS
-            if (result.isError == true) {
+            val outputFailure = if (result.isError != true && outputContract != null) {
+                val structured = result.structuredContent
+                if (structured == null) "The tool did not return its declared structured output." else schemaError(outputContract, structured)
+            } else {
+                null
+            }
+            val executionFailed = result.isError == true || outputFailure != null
+            outcome = if (executionFailed) dev.chungjungsoo.gptmobile.data.telemetry.tool.ToolOutcome.FAILURE else dev.chungjungsoo.gptmobile.data.telemetry.tool.ToolOutcome.SUCCESS
+            if (executionFailed) {
                 healthOrder.publish(observation) {
                     _health.update { current ->
                         current + (config.connectionUid to (current[config.connectionUid] ?: McpConnectionHealth()).copy(executionVerified = false, executionObservedAtMs = nowMs()))
                     }
                 }
+            }
+            // Retain the response as post-dispatch evidence; invalid output never proves
+            // that a remote write had no effect or that its request may be replayed.
+            if (outputFailure != null) throw McpOutputContractRejected(result, outputFailure)
+            if (result.isError == true) {
                 val failure = result.toString()
                 if (isMcpCredentialFailure(failure)) {
                     providerCooldowns[config.connectionUid] = key to Long.MAX_VALUE
@@ -785,7 +801,7 @@ class McpClientManager internal constructor(
             throw cancelled
         } catch (error: Exception) {
             outcome = dev.chungjungsoo.gptmobile.data.telemetry.tool.ToolOutcome.FAILURE
-            if (error is McpBackoffException || error is McpLocalToolRejection || error is McpContinuationAdmissionRejected || error is McpCatalogInvalidatedException) throw error
+            if (error is McpBackoffException || error is McpLocalToolRejection || error is McpContinuationAdmissionRejected || error is McpOutputContractRejected || error is McpCatalogInvalidatedException) throw error
             if (error.isMcpUnauthorized()) {
                 val message = "MCP authentication or access failed. Open Manage connection for this provider and update its credentials."
                 providerCooldowns[config.connectionUid] = key to Long.MAX_VALUE

@@ -284,8 +284,15 @@ def compact(archive, database, password):
                     archive_id = uuid.uuid4().hex
                     identity = 'cold-job:' + row[0] + ':' + archive_id
                     descriptor = write_record(database.parent, [(0, EngineeringCipher.encrypt(db, identity, row[8]).encode())])
+                    capture = value.get('diagnostic_capture')
                     marker = json.dumps({'id': row[0], 'principal': row[1], 'state': row[4], 'revision': row[5],
-                        'request': value['request'], 'cold_history_ref': archive_id, 'data': {}}, sort_keys=True, separators=(',', ':'))
+                        'request': value['request'], 'cold_history_ref': archive_id, 'data': {},
+                        # These nullable identities keep existing SQL lookups
+                        # selective. Payloads and receipts still require verified
+                        # cold reads; absent keys identify older compacted rows.
+                        'recovery_of': value.get('recovery_of'),
+                        'diagnostic_capture': {'session_id': capture.get('session_id')} if isinstance(capture, dict) else None},
+                        sort_keys=True, separators=(',', ':'))
                     db.execute('INSERT INTO engineering_cold_jobs VALUES(?,?,?,?,?,?,?)',
                         (row[0], row[1], row[4], row[5], marker, EngineeringCipher.encrypt(db, identity + ':index', json.dumps(descriptor)), receipt['database_sha256']))
                     db.execute('UPDATE engineering_jobs SET data=? WHERE id=?', (marker, row[0]))

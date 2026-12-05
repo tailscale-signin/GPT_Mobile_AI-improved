@@ -58,7 +58,6 @@ class BenchmarkForegroundService : Service() {
             published = true
             true
         } catch (_: Exception) {
-            published = false
             false
         }
     }
@@ -71,14 +70,19 @@ class BenchmarkForegroundService : Service() {
             }
             return START_NOT_STICKY
         }
-        activeSessionId = requestedSession
+        // A cancelled run's start can arrive after its successor has acquired the
+        // coordinator. Promote every request, but retain the live notification's
+        // owner and never let that stale delivery stop the successor's service.
+        if (requestedSession != null && requestedSession == coordinator.sessionId.value) {
+            activeSessionId = requestedSession
+        }
         if (!publishForeground()) {
-            coordinator.serviceUnavailable("Android could not publish the benchmark foreground notification. The run was stopped; completed samples remain saved.")
-            stopSelf(startId)
+            coordinator.serviceUnavailable("Android could not publish the benchmark foreground notification. The run was stopped; completed samples remain saved.", requestedSession)
+            stopCurrentOrIdleStart(requestedSession, startId)
             return START_NOT_STICKY
         }
-        if (!coordinator.serviceReady(intent?.getStringExtra(EXTRA_SESSION_ID))) {
-            stopSelf(startId)
+        if (!coordinator.serviceReady(requestedSession)) {
+            stopCurrentOrIdleStart(requestedSession, startId)
             return START_NOT_STICKY
         }
         if (!observing) {
@@ -95,6 +99,11 @@ class BenchmarkForegroundService : Service() {
                 .apply { acquire(MAX_WAKE_LOCK_MS) }
         }
         return START_NOT_STICKY
+    }
+
+    private fun stopCurrentOrIdleStart(requestedSession: String?, startId: Int) {
+        val currentSession = coordinator.sessionId.value
+        if (currentSession == null || currentSession == requestedSession) stopSelf(startId)
     }
 
     private fun buildNotification(progress: BenchmarkProgress? = null): Notification {

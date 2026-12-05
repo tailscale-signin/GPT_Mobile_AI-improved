@@ -55,6 +55,10 @@ class BenchmarkExecutionCoordinator @Inject constructor(
     @Volatile
     private var active: Job? = null
 
+    // Control writes remain independent of worker cancellation, but their original
+    // execution retains ownership until every admitted receipt has settled.
+    private val pendingControls = mutableMapOf<Job, MutableList<Job>>()
+
     @Volatile
     var stopReason: String? = null
         private set
@@ -119,6 +123,10 @@ class BenchmarkExecutionCoordinator @Inject constructor(
         active = job
         job.invokeOnCompletion { failure ->
             scope.launch(Dispatchers.IO) {
+                val controls = synchronized(this@BenchmarkExecutionCoordinator) {
+                    pendingControls.remove(job)?.toList().orEmpty()
+                }
+                controls.forEach { it.join() }
                 synchronized(this@BenchmarkExecutionCoordinator) {
                     if (active === job) {
                         val durable = benchmarkStore.batches.value.firstOrNull { it.id == id }?.state
@@ -252,29 +260,43 @@ class BenchmarkExecutionCoordinator @Inject constructor(
         }
     }
 
+    @Synchronized
     fun skipProfile(id: String? = sessionMutable.value) {
         if (id == null || id != sessionMutable.value) return
-        scope.launch {
+        val owner = active?.takeUnless { it.isCompleted } ?: return
+        launchControl(owner) {
             try {
-                batchRunner?.requestStop(id, BenchmarkStopOrigin.USER_SKIP)
+                check(
+                    withTimeoutOrNull(5_000) {
+                        batchRunner?.requestStop(id, BenchmarkStopOrigin.USER_SKIP)
+                        true
+                    } == true
+                ) { "Skip persistence exceeded its time limit." }
             } catch (failure: Exception) {
-                errorMutable.value = "Could not save Skip. The queue has been paused."
-                active?.cancel()
+                if (failure is kotlinx.coroutines.CancellationException) throw failure
+                synchronized(this@BenchmarkExecutionCoordinator) {
+                    if (sessionMutable.value == id && active === owner) {
+                        errorMutable.value = "Could not save Skip. The queue has been paused."
+                        owner.cancel()
+                    }
+                }
             }
         }
     }
 
+    @Synchronized
     fun serviceUnavailable(reason: String, id: String? = sessionMutable.value) {
-        if (id != sessionMutable.value) return
+        if (id == null || id != sessionMutable.value || active?.isCompleted != false) return
         errorMutable.value = reason
         cancel(reason, id, BenchmarkStopOrigin.SERVICE_INTERRUPTION)
     }
 
+    @Synchronized
     fun cancel(reason: String = "Stopped by user.", id: String? = sessionMutable.value, origin: BenchmarkStopOrigin = BenchmarkStopOrigin.USER_STOP) {
         if (id == null || id != sessionMutable.value) return
+        val owner = active?.takeUnless { it.isCompleted } ?: return
         stopReason = reason
-        val owner = active
-        scope.launch {
+        launchControl(owner) {
             try {
                 kotlinx.coroutines.withTimeoutOrNull(5_000) {
                     if (batchRunner?.requestStop(id, origin) != true) {
@@ -284,9 +306,26 @@ class BenchmarkExecutionCoordinator @Inject constructor(
                     }
                 }
             } finally {
-                if (sessionMutable.value == id && active === owner) owner?.cancel()
+                synchronized(this@BenchmarkExecutionCoordinator) {
+                    if (sessionMutable.value == id && active === owner) owner.cancel()
+                }
             }
         }
+    }
+
+    /** Called only while the coordinator monitor still owns control admission. */
+    private fun launchControl(owner: Job, block: suspend () -> Unit) {
+        val control = scope.launch(start = CoroutineStart.LAZY) { block() }
+        pendingControls.getOrPut(owner) { mutableListOf() }.add(control)
+        control.invokeOnCompletion {
+            synchronized(this@BenchmarkExecutionCoordinator) {
+                pendingControls[owner]?.let { pending ->
+                    pending.remove(control)
+                    if (pending.isEmpty()) pendingControls.remove(owner)
+                }
+            }
+        }
+        control.start()
     }
 
     companion object {

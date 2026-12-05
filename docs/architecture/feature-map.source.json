@@ -855,12 +855,14 @@
         "gateway/desktop/native/MainWindow.Control.cs",
         "gateway/desktop/native/MainWindow.Diagnostics.cs",
         "gateway/desktop/native/Core/JobQueuePresentation.cs",
-        "gateway/desktop/native/Core/JobControlHistory.cs"
+        "gateway/desktop/native/Core/JobControlHistory.cs",
+        "gateway/v14/package.py"
       ],
       "tests": [
         "gateway/tests/test_gateway_desktop_native_ui.py",
         "gateway/desktop/native/tests/Program.cs",
-        "gateway/tests/test_gateway_queue_controls.py"
+        "gateway/tests/test_gateway_queue_controls.py",
+        "gateway/tests/test_gateway_package_runtime.py"
       ],
       "commands": [],
       "documents": [],
@@ -869,7 +871,8 @@
         "Failure diagnostics retain one captured hit and bounded content-free application geometry, focus and stacking observations.",
         "Gateway packaging binds every included source and test byte to the reviewed source inventory.",
         "Windows Jobs pages retain original-owner evidence; terminal removal is reversible and pending/uncertain work stays visible.",
-        "An unavailable host inventory remains distinct from an empty or fully observed job list."
+        "An unavailable host inventory remains distinct from an empty or fully observed job list.",
+        "Package validation requires the complete unconditional startup import closure before loading the composition root."
       ],
       "routing": {
         "role": "presentation",
@@ -2538,7 +2541,9 @@
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/setting/ProfileToolHealthPresentation.kt",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/setting/ProfileToolIntelligencePanel.kt",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/McpClientManager.kt",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/ModernMcpTransport.kt"
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/ModernMcpTransport.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/McpCatalogueAvailability.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/AgentToolResolver.kt"
       ],
       "tests": [
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/McpToolMapperTest.kt",
@@ -2549,13 +2554,16 @@
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/IndexedFeatureToolSelectionTest.kt",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/ProfileToolInventoryChangesTest.kt",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/setting/ProfileToolHealthPresentationTest.kt",
-        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/McpDispatchEpochTest.kt"
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/McpDispatchEpochTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/McpOutputContractTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/McpAgentToolRecoveryTest.kt"
       ],
       "commands": [],
       "documents": [],
       "invariants": [
         "Tool Health uses existing encrypted inventory generations and exact-contract execution history. Targeted source repair rechecks current authority and backoff; discovery/admission never claims successful execution.",
-        "Dispatch and continuation retain the admitted catalog epoch and exact contract across approval delays; observed invalidation refuses stale calls and preserves uncertain write outcomes."
+        "Dispatch and continuation retain the admitted catalog epoch and exact contract across approval delays; observed invalidation refuses stale calls and preserves uncertain write outcomes.",
+        "Successful MCP output must satisfy the live declared contract before execution health is verified. Invalid post-dispatch output retains original evidence and cannot authorize a repeated write."
       ],
       "routing": {
         "role": "executor",
@@ -3010,7 +3018,9 @@
         "gateway/v14/jobs.py",
         "gateway/v14/activity.py",
         "gateway/desktop/control_store.py",
-        "gateway/v14/inference_resources.py"
+        "gateway/v14/inference_resources.py",
+        "gateway/v14/engineering_cold_history.py",
+        "gateway/v14/diagnostic_support.py"
       ],
       "tests": [
         "gateway/tests/test_gateway_checkpoint_capacity.py",
@@ -3022,7 +3032,8 @@
         "gateway/tests/test_gateway_v14_engineering.py",
         "gateway/tests/test_gateway_engineering_always_on.py",
         "gateway/tests/test_gateway_scheduler_recovery.py",
-        "gateway/tests/test_gateway_queue_controls.py"
+        "gateway/tests/test_gateway_queue_controls.py",
+        "gateway/tests/test_gateway_streaming_history.py"
       ],
       "commands": [],
       "documents": [
@@ -3034,7 +3045,8 @@
         "Evidence-capacity refusal preserves the prior checkpoint and independent mutation receipts under the current lease.",
         "Cancellation is original-owner/revision/generation bound; a local stop does not establish remote mutation or tool cancellation.",
         "Queue replacement, admission and active-capacity accounting are transactional; failed callbacks release only their own scheduler resources.",
-        "A saved client-tool handoff resumes only its original account, conversation, job and root task; new instructions wait for terminal remote proof, and duplicate Continue actions reuse the original recovery queue row."
+        "A saved client-tool handoff resumes only its original account, conversation, job and root task; new instructions wait for terminal remote proof, and duplicate Continue actions reuse the original recovery queue row.",
+        "Cold-history listings, diagnostics and recovery read authenticated original payloads. Legacy markers retain lookup compatibility; missing or damaged archives cannot admit duplicate recovery."
       ],
       "routing": {
         "role": "executor",
@@ -3135,7 +3147,9 @@
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkQuickRetest.kt",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/setting/BenchmarkSetupReuseDetails.kt",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkStore.kt",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkReadinessRunner.kt"
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkReadinessRunner.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkExecutionCoordinator.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/service/BenchmarkForegroundService.kt"
       ],
       "tests": [
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/UnifiedProfileBenchmarkScoreTest.kt",
@@ -3144,7 +3158,9 @@
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkFixtureSchemasTest.kt",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/setting/BenchmarkOverviewPresentationTest.kt",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkQuickRetestTest.kt",
-        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkStoreTest.kt"
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkStoreTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkExecutionCoordinatorTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/service/BenchmarkForegroundServiceTest.kt"
       ],
       "commands": [],
       "documents": [
@@ -3155,7 +3171,8 @@
         "Unknown outcomes stay unknown, correctness dominates speed, and offline fixtures do not establish production qualification.",
         "Validate owned schemas before dispatch; current-suite retests use new identities. Preserve historical manifests, causal setup failures and observed adapter formats; unstarted cases remain unscored.",
         "Metadata-only setup cannot authorize or qualify inference. Frozen-plan repeats create new request identities and require matching configuration, policy and manifest; pooled comparison also requires compatible observed implementation and local runtime evidence.",
-        "Quick retest retains only recent exact-bound full setup, repeats fresh canaries and every scored case, cannot renew the original proof or become comparable qualification, and transactionally revokes failed or imported authority."
+        "Quick retest retains only recent exact-bound full setup, repeats fresh canaries and every scored case, cannot renew the original proof or become comparable qualification, and transactionally revokes failed or imported authority.",
+        "Stale service starts and control failures cannot cancel or relabel another execution. Admitted bounded Stop/Skip writes settle before the same batch identity can resume."
       ],
       "routing": {
         "role": "user_control",

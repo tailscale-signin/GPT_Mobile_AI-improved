@@ -588,7 +588,9 @@ class EngineeringStore:
                          (parent['id'], parent['principal'])).fetchone()
         if row is None:
             raise ExecutionBindingError('POST_MERGE_RECOVERY_IDENTITY_UNAVAILABLE', 'The recovery parent is unavailable.')
-        stored = json.loads(row[0])
+        from v14.engineering_cold_history import job_payload
+        stored = job_payload(db, row[0])
+        retained = deepcopy(stored)
         linked = stored['data'].get('post_merge_recovery_job_id')
         if linked is not None and linked != child['id']:
             raise ExecutionBindingError('POST_MERGE_RECOVERY_IDENTITY_UNAVAILABLE', 'The parent already names another recovery.')
@@ -607,16 +609,27 @@ class EngineeringStore:
             stored['data']['post_merge'] = dict(
                 stored['data']['post_merge_recovery_origin'], status='PENDING', original_status='FAILED',
                 reason='MERGE_RECOVERY_RUNNING', recovery_job_id=child['id'])
-        db.execute('UPDATE engineering_jobs SET data=? WHERE id=?', (json.dumps(stored), parent['id']))
+        if stored != retained:
+            db.execute('UPDATE engineering_jobs SET data=? WHERE id=?', (json.dumps(stored), parent['id']))
 
     def _recovery_in_transaction(self, db, parent):
-        rows = db.execute("SELECT data,state,revision FROM engineering_jobs WHERE json_extract(data, '$.recovery_of')=? LIMIT 4097",
-                          (parent['id'],)).fetchall()
+        # Older cold markers did not retain the queryable parent identity.
+        # Authenticate their original payload before filtering; a missing file
+        # cannot be mistaken for an absent child and admit a duplicate recovery.
+        rows = db.execute("SELECT data,state,revision FROM engineering_jobs WHERE json_extract(data, '$.recovery_of')=? "
+                          "OR (principal=? AND json_extract(data,'$.cold_history_ref') IS NOT NULL "
+                          "AND json_type(data,'$.recovery_of') IS NULL)", (parent['id'], parent['principal']))
+        children = {}
+        for row in rows:
+            child = self.decode(row, db)
+            if child.get('recovery_of') == parent['id']:
+                children[child['id']] = child
+                if len(children) > 4096:
+                    break
         mapped = db.execute('SELECT child_job_id FROM engineering_recoveries WHERE parent_job_id=?', (parent['id'],)).fetchone()
         linked = parent.get('data', {}).get('post_merge_recovery_job_id')
-        if not rows and not mapped and not linked:
+        if not children and not mapped and not linked:
             return None
-        children = {child['id']: child for child in map(self.decode, rows)}
         child = children.get(mapped[0]) if mapped else next(iter(children.values()), None)
         if len(children) > 1:
             # Explicit paused follow-ups retain their original parent identity.

@@ -2680,6 +2680,8 @@ internal class McpAgentTool(
             }
         } catch (rejected: McpLocalToolRejection) {
             return localRejection(callId, rejected, initialConfig.connectionUid)
+        } catch (rejected: McpOutputContractRejected) {
+            return invalidOutput(mapMcpToolResult(callId, rejected.result, startLine, endLine), rejected.message.orEmpty(), rejected.result)
         } catch (rejected: McpContinuationAdmissionRejected) {
             return dispatchedFailure(
                 dev.chungjungsoo.gptmobile.data.agent.ToolResultEnvelope.error(callId, rejected.code, rejected.message.orEmpty()),
@@ -2702,15 +2704,19 @@ internal class McpAgentTool(
         if (schema != null) {
             val structured = result.structuredContent
             val invalid = if (structured == null) "The tool did not return its declared structured output." else schemaError(schema, structured)
-            if (invalid != null) {
-                return dispatchedFailure(
-                    mapped.copy(content = ToolResultContent.Text(invalid), traceContent = ToolResultContent.Text(invalid), retainedContent = mapped.retainedContent ?: mapped.content),
-                    "MCP_OUTPUT_INVALID"
-                )
-            }
+            if (invalid != null) return invalidOutput(mapped, invalid, result)
         }
         return mapped
     }
+
+    private fun invalidOutput(mapped: AgentToolResult, message: String, original: io.modelcontextprotocol.kotlin.sdk.types.CallToolResult): AgentToolResult = dispatchedFailure(
+        mapped.copy(
+            content = ToolResultContent.Text(message),
+            traceContent = ToolResultContent.Text(message),
+            retainedContent = ToolResultContent.Json(kotlinx.serialization.json.Json.encodeToJsonElement(io.modelcontextprotocol.kotlin.sdk.types.CallToolResult.serializer(), original))
+        ),
+        "MCP_OUTPUT_INVALID"
+    )
 
     private fun localRejection(callId: String, rejected: McpLocalToolRejection, connection: String?): AgentToolResult =
         dev.chungjungsoo.gptmobile.data.agent.ToolFailureMetadata.receipt(

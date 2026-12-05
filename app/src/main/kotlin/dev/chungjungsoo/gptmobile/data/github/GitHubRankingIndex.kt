@@ -124,6 +124,7 @@ internal class GitHubRankingIndex {
     }
 
     fun score(query: String, featurePaths: Set<String> = emptySet(), featureEntries: Set<String> = emptySet(), featureTests: Set<String> = emptySet()): Map<String, Double> {
+        scoredFiles = 0
         if (records.isEmpty()) return emptyMap()
         val bounded = query.take(6000)
         val terms = GitHubContextTerms.terms(bounded, 48) - STRUCTURAL_TERMS

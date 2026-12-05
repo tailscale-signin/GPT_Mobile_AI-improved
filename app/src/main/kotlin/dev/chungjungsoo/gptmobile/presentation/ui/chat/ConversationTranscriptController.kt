@@ -42,7 +42,7 @@ internal class ConversationTranscriptController(
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (_: Exception) {
-                notice("Older messages could not be loaded. Try again.")
+                if (owner == chatId() && window.value == page) notice("Older messages could not be loaded. Try again.")
             }
         }
     }
@@ -58,7 +58,7 @@ internal class ConversationTranscriptController(
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (_: Exception) {
-                notice("Newer messages could not be loaded. Try again.")
+                if (owner == chatId() && window.value == page) notice("Newer messages could not be loaded. Try again.")
             }
         }
     }

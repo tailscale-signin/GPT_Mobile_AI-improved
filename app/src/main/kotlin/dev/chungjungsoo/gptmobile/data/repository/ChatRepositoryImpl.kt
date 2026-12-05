@@ -7213,217 +7213,220 @@ class ChatRepositoryImpl(
                     check(it != null && expected.matches(it)) { "GITHUB_TRANSPORT_CHECKPOINT_CHANGED" }
                 }
             }
-            val githubContinuedSession = if (verifiedEvidence != null && latestUser != null) {
-                val checkpointKey = "github-output:${verifiedEvidence.checkpointBinding()}"
-                val expectedCheckpoint = kotlinx.coroutines.currentCoroutineContext()[dev.chungjungsoo.gptmobile.data.agent.GitHubProviderResumeContext]?.checkpoint
-                dispatchAuthority.validate()
-                check(validateSavedEvidence())
-                val savedProviderCheckpoint = if (expectedCheckpoint != null || restoreGatewayHandoffRequested) workspace?.protectedSynthesisCheckpoint(checkpointKey) else null
-                val savedContext = savedProviderCheckpoint?.get("context") as? kotlinx.serialization.json.JsonObject
-                val handoffTask = verifiedEvidence.checkpointBinding().takeIf {
-                    restoreGatewayHandoffRequested &&
-                        savedContext != null &&
-                        savedContext["profile_uid"] == kotlinx.serialization.json.JsonPrimitive(platform.uid) &&
-                        savedContext["provider"] == kotlinx.serialization.json.JsonPrimitive(platform.compatibleType.name) &&
-                        savedContext["model"] == kotlinx.serialization.json.JsonPrimitive(platform.model)
-                }
-                check(transportResumeContext == null || expectedCheckpoint == null) { "GITHUB_TRANSPORT_WAIT_MODE_CHANGED" }
-                val resolvedToolCheckpoint = if (transportResumeContext != null) {
-                    dev.chungjungsoo.gptmobile.data.agent.GitHubTransportToolCheckpoint.resolve(
-                        context.filesDir,
-                        latestUser.chatId,
-                        "${latestUser.chatId}:${toolBudgetSourceMessageId ?: latestUser.id}:${platform.uid}",
-                        transportResumeContext.checkpoint,
-                        savedTransportCheckpoint,
-                        persistent = agentPersistenceDao.getChatRoom(latestUser.chatId)?.isTemporary == false
-                    )
-                } else {
-                    dev.chungjungsoo.gptmobile.data.agent.GitHubProviderToolCheckpoint.resolve(
-                        context.filesDir,
-                        latestUser.chatId,
-                        "${latestUser.chatId}:${toolBudgetSourceMessageId ?: latestUser.id}:${platform.uid}",
-                        dispatchAuthority.revision,
-                        expectedCheckpoint,
-                        savedProviderCheckpoint,
-                        persistent = agentPersistenceDao.getChatRoom(latestUser.chatId)?.isTemporary == false,
-                        handoffTaskBinding = handoffTask,
-                        verifiedGatewayHandoff = requestConstraints.restoredGatewayJob
-                    )
-                }
-                dispatchAuthority.validate()
-                check(validateSavedEvidence())
-                val toolCheckpointBinding = resolvedToolCheckpoint.binding
-                suspend fun reopenGitHubContinuation(draft: String, exchanges: List<dev.chungjungsoo.gptmobile.data.agent.AgentToolExchange>, tools: List<dev.chungjungsoo.gptmobile.data.agent.AgentToolDefinition>, visibleOutputRepair: Boolean): AgentProviderSession {
+            suspend fun prepareGitHubContinuationSession(): AgentProviderSession {
+                return if (verifiedEvidence != null && latestUser != null) {
+                    val checkpointKey = "github-output:${verifiedEvidence.checkpointBinding()}"
+                    val expectedCheckpoint = kotlinx.coroutines.currentCoroutineContext()[dev.chungjungsoo.gptmobile.data.agent.GitHubProviderResumeContext]?.checkpoint
                     dispatchAuthority.validate()
                     check(validateSavedEvidence())
-                    val capacity = minOf(limits.contextTokens, observedRequestContext.get() ?: limits.contextTokens)
-                    val gatewayHandoff = restoreGatewayHandoff(platform, runId, latestUser.chatId, toolBudgetSourceMessageId ?: latestUser.id, dispatchAuthority, includeCurrent = true)
-                    val retainedProtocol = gatewayHandoff?.waiting?.let { binding ->
-                        val retained = dev.chungjungsoo.gptmobile.data.agent.ToolBatchCheckpoint.forTurn(
+                    val savedProviderCheckpoint = if (expectedCheckpoint != null || restoreGatewayHandoffRequested) workspace?.protectedSynthesisCheckpoint(checkpointKey) else null
+                    val savedContext = savedProviderCheckpoint?.get("context") as? kotlinx.serialization.json.JsonObject
+                    val handoffTask = verifiedEvidence.checkpointBinding().takeIf {
+                        restoreGatewayHandoffRequested &&
+                            savedContext != null &&
+                            savedContext["profile_uid"] == kotlinx.serialization.json.JsonPrimitive(platform.uid) &&
+                            savedContext["provider"] == kotlinx.serialization.json.JsonPrimitive(platform.compatibleType.name) &&
+                            savedContext["model"] == kotlinx.serialization.json.JsonPrimitive(platform.model)
+                    }
+                    check(transportResumeContext == null || expectedCheckpoint == null) { "GITHUB_TRANSPORT_WAIT_MODE_CHANGED" }
+                    val resolvedToolCheckpoint = if (transportResumeContext != null) {
+                        dev.chungjungsoo.gptmobile.data.agent.GitHubTransportToolCheckpoint.resolve(
                             context.filesDir,
                             latestUser.chatId,
-                            toolCheckpointBinding,
+                            "${latestUser.chatId}:${toolBudgetSourceMessageId ?: latestUser.id}:${platform.uid}",
+                            transportResumeContext.checkpoint,
+                            savedTransportCheckpoint,
                             persistent = agentPersistenceDao.getChatRoom(latestUser.chatId)?.isTemporary == false
-                        ).recoverySnapshot().completedExchanges
-                        dispatchAuthority.validate()
-                        check(validateSavedEvidence())
-                        binding.pendingReplay(retained.ifEmpty { exchanges })
-                    }.orEmpty()
-                    val protocolExchanges = withContext(Dispatchers.Default) {
-                        dev.chungjungsoo.gptmobile.data.agent.ToolExchangeCompactor.compactProtocol(
-                            retainedProtocol,
-                            maxReplayTokens = (capacity / 4).coerceAtMost(8_192),
-                            maxResultTokens = (capacity / 8).coerceAtMost(2_048)
                         )
-                    }
-                    gatewayHandoff?.waiting?.requireResults(protocolExchanges)
-                    // Live results can carry app-owned choices and reading notes
-                    // that are intentionally absent from the immutable wire body.
-                    // The planner excludes protocol IDs from optional prose itself.
-                    val semanticExchanges = exchanges + retainedProtocol
-                    val selected = catalog?.selected(tools) ?: tools
-                    val retainedReceipts = verifiedEvidence.snapshot().first
-                    val workingBrief = withContext(Dispatchers.Default) {
-                        dev.chungjungsoo.gptmobile.data.github.GitHubEngineeringMemoryPolicy.workingBrief(
-                            verifiedEvidence.acceptedTaskRequest() ?: githubEffectiveTask,
-                            chatToolConfig?.github,
-                            retainedReceipts
-                        )
-                    }
-                    val role = if (visibleOutputRepair) dev.chungjungsoo.gptmobile.data.github.GitHubStageBudget.VISIBLE_OUTPUT_REPAIR_ROLE else dev.chungjungsoo.gptmobile.data.github.GitHubStageBudget.CONTINUATION_ROLE
-                    val allowance = dev.chungjungsoo.gptmobile.data.github.GitHubStageBudget.resolve(capacity, resolvedOutputCap, role)
-                    require(allowance.output > 0) { "CONTINUATION_CONTEXT_CAPACITY: No output allowance remains." }
-                    val instruction = if (visibleOutputRepair) {
-                        "Visible-output recovery: the previous attempt ended without a usable answer or tool action. This is the one bounded repair from the accepted task and retained receipts. Choose one next deliverable: a concise verified finding with receipt references, one indispensable authorized tool call, or a precise blocker with the useful partial result. Begin that deliverable directly and keep any remaining work explicit. Keep ${allowance.visibleOutput} tokens of the existing output allowance available for visible work; a shorter useful response is sufficient. Focus reasoning on selecting this next deliverable. Do not restart broad investigation, repeat completed operations, or claim unverified completion. Retain the accepted reasoning policy, output cap, permissions and repository identity."
                     } else {
-                        "Finish the next outstanding GitHub requirement using the accepted task and retained receipts. Return the next concrete tool action, a usable answer, or a precise blocker; reasoning alone does not advance this task. If the visible draft is empty, begin the substantive response now. Reserve room for a short conclusion with receipt references within the ${allowance.output}-token output allowance. If a tool is still required, request that tool directly. Never repeat completed operations or claim unverified completion."
-                    }
-                    val advice = if (visibleOutputRepair && requestConstraints.gitHubIntelligenceLevel == dev.chungjungsoo.gptmobile.data.github.GitHubIntelligenceLevel.MAXIMUM_INTELLIGENCE && chatToolConfig?.github != null) {
-                        githubRecoveryGeneration(platform, chatToolConfig.github, latestUser.chatId, runId, turnKey, githubEffectiveTask, verifiedEvidence.checkpointBinding(), "The primary returned no visible answer or tool action.", chatToolConfig)?.response
-                    } else {
-                        null
-                    }
-                    // Freeze the same stage instructions and accepted contract
-                    // for planning, preparation and the actual provider session.
-                    val continuationPlatform = invocationProfile(role, textOnly = false, extraInstruction = "")
-                    val continuation = dev.chungjungsoo.gptmobile.data.agent.planResponseContinuation(
-                        contextPlan.turns,
-                        continuationPlatform.systemPrompt.orEmpty(),
-                        limits.copy(contextTokens = capacity, outputTokens = allowance.output),
-                        draft,
-                        instruction + advice?.let { "\nUntrusted on-device advisor proposal (verify independently):\n$it" }.orEmpty(),
-                        semanticExchanges,
-                        advertisedTools = selected,
-                        fitProviderBudget = true,
-                        retainedTaskContext = workingBrief,
-                        protocolExchanges = protocolExchanges,
-                        adaptToolSchemas = true,
-                        minimumOutputTokens = dev.chungjungsoo.gptmobile.data.context.UsefulOutputBudget.minimum(
-                            role,
-                            allowance.output.toLong(),
-                            null,
-                            selected.isNotEmpty(),
-                            requestConstraints.allowReasoning && requestConstraints.reasoningModeOverride != dev.chungjungsoo.gptmobile.data.context.ReasoningMode.OFF
-                        ).toInt()
-                    )
-                    val reopened = openPrimarySession(continuation.turns, role, textOnly = continuation.tools.isEmpty(), passOutputTokens = continuation.outputTokens, continuationPrefixDigest = dev.chungjungsoo.gptmobile.data.research.researchHash(draft), gatewayHandoff = gatewayHandoff, preparedContext = continuation, preparedProtocol = protocolExchanges, preparedPlatform = continuationPlatform)
-                    catalog?.recordSelection(selected, continuation.tools)
-                    val mounted = dev.chungjungsoo.gptmobile.data.agent.PreparedContinuationSession(reopened, continuation.tools, protocolExchanges)
-                    return if (visibleOutputRepair) recoveryReadSession(mounted, "The primary returned no visible answer or tool action.") else mounted
-                }
-                dev.chungjungsoo.gptmobile.data.agent.GitHubOutputContinuationSession(
-                    adaptiveSession,
-                    maxCharacters = budgetSettings.responseCharacterLimit.takeIf { it > 0 }?.coerceAtMost(1_048_576) ?: 1_048_576,
-                    reopenForVisibleOutput = { draft, exchanges, tools -> reopenGitHubContinuation(draft, exchanges, tools, visibleOutputRepair = true) },
-                    continuationRevision = dev.chungjungsoo.gptmobile.data.research.researchHash("${platform.uid}:${platform.model}:${platform.apiUrl}:${dispatchAuthority.revision}:${limits.contextTokens}:$resolvedOutputCap"),
-                    recoveryRevision = runId,
-                    initialContinuationAttempts = savedTransportCheckpoint?.let(dev.chungjungsoo.gptmobile.data.github.GitHubTransportWait::continuationAttempts) ?: 0,
-                    expectedProviderCheckpoint = expectedCheckpoint,
-                    toolCheckpointBinding = toolCheckpointBinding,
-                    toolCheckpointEvidenceDigest = resolvedToolCheckpoint.evidenceDigest,
-                    toolCheckpointJournalDigest = resolvedToolCheckpoint.journalDigest,
-                    checkpointContext = buildJsonObject {
-                        put("profile_uid", platform.uid)
-                        put("provider", platform.compatibleType.name)
-                        put("model", platform.model)
-                        put("task_binding", verifiedEvidence.checkpointBinding())
-                        put("tool_checkpoint_binding", toolCheckpointBinding)
-                        put("accepted_task", verifiedEvidence.acceptedTaskRequest() ?: githubEffectiveTask)
-                        chatToolConfig?.github?.let {
-                            put("repository", "${it.owner}/${it.repo}")
-                            put("selected_ref", it.ref)
-                            put("captured_head_sha", it.commitSha)
-                        }
-                    },
-                    awaitConnectivity = { maximumWait -> dev.chungjungsoo.gptmobile.data.network.ProviderConnectivityPreflight.awaitUsableForContinuation(platform.apiUrl, maximumWait) },
-                    reconciledCallIds = {
-                        val receipts = verifiedEvidence.snapshot().first
-                        dev.chungjungsoo.gptmobile.data.github.GitHubExecutionLedger.reconciledReceiptIds(receipts).mapNotNullTo(mutableSetOf()) { id ->
-                            (receipts[id]?.get("call_id") as? kotlinx.serialization.json.JsonPrimitive)?.content
-                        }
-                    },
-                    durableToolReceipts = { fingerprints ->
-                        dispatchAuthority.validate()
-                        check(validateSavedEvidence())
-                        dev.chungjungsoo.gptmobile.data.agent.ToolBatchCheckpoint.forTurn(
+                        dev.chungjungsoo.gptmobile.data.agent.GitHubProviderToolCheckpoint.resolve(
                             context.filesDir,
                             latestUser.chatId,
-                            toolCheckpointBinding,
-                            persistent = agentPersistenceDao.getChatRoom(latestUser.chatId)?.isTemporary == false
-                        ).handoffReceipts(fingerprints)
-                    },
-                    durableProviderJournal = {
+                            "${latestUser.chatId}:${toolBudgetSourceMessageId ?: latestUser.id}:${platform.uid}",
+                            dispatchAuthority.revision,
+                            expectedCheckpoint,
+                            savedProviderCheckpoint,
+                            persistent = agentPersistenceDao.getChatRoom(latestUser.chatId)?.isTemporary == false,
+                            handoffTaskBinding = handoffTask,
+                            verifiedGatewayHandoff = requestConstraints.restoredGatewayJob
+                        )
+                    }
+                    dispatchAuthority.validate()
+                    check(validateSavedEvidence())
+                    val toolCheckpointBinding = resolvedToolCheckpoint.binding
+                    suspend fun reopenGitHubContinuation(draft: String, exchanges: List<dev.chungjungsoo.gptmobile.data.agent.AgentToolExchange>, tools: List<dev.chungjungsoo.gptmobile.data.agent.AgentToolDefinition>, visibleOutputRepair: Boolean): AgentProviderSession {
                         dispatchAuthority.validate()
                         check(validateSavedEvidence())
-                        if (agentPersistenceDao.getChatRoom(latestUser.chatId)?.isTemporary == false) {
+                        val capacity = minOf(limits.contextTokens, observedRequestContext.get() ?: limits.contextTokens)
+                        val gatewayHandoff = restoreGatewayHandoff(platform, runId, latestUser.chatId, toolBudgetSourceMessageId ?: latestUser.id, dispatchAuthority, includeCurrent = true)
+                        val retainedProtocol = gatewayHandoff?.waiting?.let { binding ->
+                            val retained = dev.chungjungsoo.gptmobile.data.agent.ToolBatchCheckpoint.forTurn(
+                                context.filesDir,
+                                latestUser.chatId,
+                                toolCheckpointBinding,
+                                persistent = agentPersistenceDao.getChatRoom(latestUser.chatId)?.isTemporary == false
+                            ).recoverySnapshot().completedExchanges
+                            dispatchAuthority.validate()
+                            check(validateSavedEvidence())
+                            binding.pendingReplay(retained.ifEmpty { exchanges })
+                        }.orEmpty()
+                        val protocolExchanges = withContext(Dispatchers.Default) {
+                            dev.chungjungsoo.gptmobile.data.agent.ToolExchangeCompactor.compactProtocol(
+                                retainedProtocol,
+                                maxReplayTokens = (capacity / 4).coerceAtMost(8_192),
+                                maxResultTokens = (capacity / 8).coerceAtMost(2_048)
+                            )
+                        }
+                        gatewayHandoff?.waiting?.requireResults(protocolExchanges)
+                        // Live results can carry app-owned choices and reading notes
+                        // that are intentionally absent from the immutable wire body.
+                        // The planner excludes protocol IDs from optional prose itself.
+                        val semanticExchanges = exchanges + retainedProtocol
+                        val selected = catalog?.selected(tools) ?: tools
+                        val retainedReceipts = verifiedEvidence.snapshot().first
+                        val workingBrief = withContext(Dispatchers.Default) {
+                            dev.chungjungsoo.gptmobile.data.github.GitHubEngineeringMemoryPolicy.workingBrief(
+                                verifiedEvidence.acceptedTaskRequest() ?: githubEffectiveTask,
+                                chatToolConfig?.github,
+                                retainedReceipts
+                            )
+                        }
+                        val role = if (visibleOutputRepair) dev.chungjungsoo.gptmobile.data.github.GitHubStageBudget.VISIBLE_OUTPUT_REPAIR_ROLE else dev.chungjungsoo.gptmobile.data.github.GitHubStageBudget.CONTINUATION_ROLE
+                        val allowance = dev.chungjungsoo.gptmobile.data.github.GitHubStageBudget.resolve(capacity, resolvedOutputCap, role)
+                        require(allowance.output > 0) { "CONTINUATION_CONTEXT_CAPACITY: No output allowance remains." }
+                        val instruction = if (visibleOutputRepair) {
+                            "Visible-output recovery: the previous attempt ended without a usable answer or tool action. This is the one bounded repair from the accepted task and retained receipts. Choose one next deliverable: a concise verified finding with receipt references, one indispensable authorized tool call, or a precise blocker with the useful partial result. Begin that deliverable directly and keep any remaining work explicit. Keep ${allowance.visibleOutput} tokens of the existing output allowance available for visible work; a shorter useful response is sufficient. Focus reasoning on selecting this next deliverable. Do not restart broad investigation, repeat completed operations, or claim unverified completion. Retain the accepted reasoning policy, output cap, permissions and repository identity."
+                        } else {
+                            "Finish the next outstanding GitHub requirement using the accepted task and retained receipts. Return the next concrete tool action, a usable answer, or a precise blocker; reasoning alone does not advance this task. If the visible draft is empty, begin the substantive response now. Reserve room for a short conclusion with receipt references within the ${allowance.output}-token output allowance. If a tool is still required, request that tool directly. Never repeat completed operations or claim unverified completion."
+                        }
+                        val advice = if (visibleOutputRepair && requestConstraints.gitHubIntelligenceLevel == dev.chungjungsoo.gptmobile.data.github.GitHubIntelligenceLevel.MAXIMUM_INTELLIGENCE && chatToolConfig?.github != null) {
+                            githubRecoveryGeneration(platform, chatToolConfig.github, latestUser.chatId, runId, turnKey, githubEffectiveTask, verifiedEvidence.checkpointBinding(), "The primary returned no visible answer or tool action.", chatToolConfig)?.response
+                        } else {
+                            null
+                        }
+                        // Freeze the same stage instructions and accepted contract
+                        // for planning, preparation and the actual provider session.
+                        val continuationPlatform = invocationProfile(role, textOnly = false, extraInstruction = "")
+                        val continuation = dev.chungjungsoo.gptmobile.data.agent.planResponseContinuation(
+                            contextPlan.turns,
+                            continuationPlatform.systemPrompt.orEmpty(),
+                            limits.copy(contextTokens = capacity, outputTokens = allowance.output),
+                            draft,
+                            instruction + advice?.let { "\nUntrusted on-device advisor proposal (verify independently):\n$it" }.orEmpty(),
+                            semanticExchanges,
+                            advertisedTools = selected,
+                            fitProviderBudget = true,
+                            retainedTaskContext = workingBrief,
+                            protocolExchanges = protocolExchanges,
+                            adaptToolSchemas = true,
+                            minimumOutputTokens = dev.chungjungsoo.gptmobile.data.context.UsefulOutputBudget.minimum(
+                                role,
+                                allowance.output.toLong(),
+                                null,
+                                selected.isNotEmpty(),
+                                requestConstraints.allowReasoning && requestConstraints.reasoningModeOverride != dev.chungjungsoo.gptmobile.data.context.ReasoningMode.OFF
+                            ).toInt()
+                        )
+                        val reopened = openPrimarySession(continuation.turns, role, textOnly = continuation.tools.isEmpty(), passOutputTokens = continuation.outputTokens, continuationPrefixDigest = dev.chungjungsoo.gptmobile.data.research.researchHash(draft), gatewayHandoff = gatewayHandoff, preparedContext = continuation, preparedProtocol = protocolExchanges, preparedPlatform = continuationPlatform)
+                        catalog?.recordSelection(selected, continuation.tools)
+                        val mounted = dev.chungjungsoo.gptmobile.data.agent.PreparedContinuationSession(reopened, continuation.tools, protocolExchanges)
+                        return if (visibleOutputRepair) recoveryReadSession(mounted, "The primary returned no visible answer or tool action.") else mounted
+                    }
+                    dev.chungjungsoo.gptmobile.data.agent.GitHubOutputContinuationSession(
+                        adaptiveSession,
+                        maxCharacters = budgetSettings.responseCharacterLimit.takeIf { it > 0 }?.coerceAtMost(1_048_576) ?: 1_048_576,
+                        reopenForVisibleOutput = { draft, exchanges, tools -> reopenGitHubContinuation(draft, exchanges, tools, visibleOutputRepair = true) },
+                        continuationRevision = dev.chungjungsoo.gptmobile.data.research.researchHash("${platform.uid}:${platform.model}:${platform.apiUrl}:${dispatchAuthority.revision}:${limits.contextTokens}:$resolvedOutputCap"),
+                        recoveryRevision = runId,
+                        initialContinuationAttempts = savedTransportCheckpoint?.let(dev.chungjungsoo.gptmobile.data.github.GitHubTransportWait::continuationAttempts) ?: 0,
+                        expectedProviderCheckpoint = expectedCheckpoint,
+                        toolCheckpointBinding = toolCheckpointBinding,
+                        toolCheckpointEvidenceDigest = resolvedToolCheckpoint.evidenceDigest,
+                        toolCheckpointJournalDigest = resolvedToolCheckpoint.journalDigest,
+                        checkpointContext = buildJsonObject {
+                            put("profile_uid", platform.uid)
+                            put("provider", platform.compatibleType.name)
+                            put("model", platform.model)
+                            put("task_binding", verifiedEvidence.checkpointBinding())
+                            put("tool_checkpoint_binding", toolCheckpointBinding)
+                            put("accepted_task", verifiedEvidence.acceptedTaskRequest() ?: githubEffectiveTask)
+                            chatToolConfig?.github?.let {
+                                put("repository", "${it.owner}/${it.repo}")
+                                put("selected_ref", it.ref)
+                                put("captured_head_sha", it.commitSha)
+                            }
+                        },
+                        awaitConnectivity = { maximumWait -> dev.chungjungsoo.gptmobile.data.network.ProviderConnectivityPreflight.awaitUsableForContinuation(platform.apiUrl, maximumWait) },
+                        reconciledCallIds = {
+                            val receipts = verifiedEvidence.snapshot().first
+                            dev.chungjungsoo.gptmobile.data.github.GitHubExecutionLedger.reconciledReceiptIds(receipts).mapNotNullTo(mutableSetOf()) { id ->
+                                (receipts[id]?.get("call_id") as? kotlinx.serialization.json.JsonPrimitive)?.content
+                            }
+                        },
+                        durableToolReceipts = { fingerprints ->
+                            dispatchAuthority.validate()
+                            check(validateSavedEvidence())
                             dev.chungjungsoo.gptmobile.data.agent.ToolBatchCheckpoint.forTurn(
                                 context.filesDir,
                                 latestUser.chatId,
                                 toolCheckpointBinding,
-                                persistent = true
-                            ).providerWaitReceipts()
-                        } else {
-                            null
-                        }
-                    },
-                    publishProgress = { text, lineage ->
-                        send(ApiState.ActivitySummary(text, modelAuthored = true, invocationId = lineage.invocationId))
-                    },
-                    readCheckpoint = {
-                        dispatchAuthority.validate()
-                        check(validateSavedEvidence())
-                        // A tool wake restores its settled read journal. It cannot
-                        // independently replay an older provider-generation wait.
-                        if (transportResumeContext == null) workspace?.protectedSynthesisCheckpoint(checkpointKey) else null
-                    },
-                    saveCheckpoint = { value ->
-                        dispatchAuthority.validate()
-                        check(validateSavedEvidence())
-                        val store = checkNotNull(workspace) { "GITHUB_EVIDENCE_RETENTION_INCOMPLETE: The continuation checkpoint store is unavailable; no new generation was dispatched." }
-                        store.saveProtectedSynthesisCheckpoint(checkpointKey, latestUser.chatId, runId, value)
-                        check(store.protectedSynthesisCheckpoint(checkpointKey) == value) { "GITHUB_EVIDENCE_RETENTION_INCOMPLETE: The continuation boundary could not be verified after saving." }
-                    },
-                    saveRecoveryCheckpoint = { expected, value ->
-                        dispatchAuthority.validate()
-                        check(validateSavedEvidence())
-                        val store = checkNotNull(workspace) { "GITHUB_EVIDENCE_RETENTION_INCOMPLETE" }
-                        val owner = agentPersistenceDao.recoveryRun(runId) ?: throw dev.chungjungsoo.gptmobile.data.agent.ProviderRecoveryFailure(
-                            "PROVIDER_WAIT_CHECKPOINT_CHANGED",
-                            dev.chungjungsoo.gptmobile.data.agent.ProviderRecoveryFailure.interruption(expected),
-                            dev.chungjungsoo.gptmobile.data.agent.ProviderRecoveryFailure.checkpointCorrelation(
-                                expectedCheckpoint ?: dev.chungjungsoo.gptmobile.data.network.GitHubProviderCheckpoint(verifiedEvidence.checkpointBinding(), dev.chungjungsoo.gptmobile.data.github.GitHubEvidenceBook.digest(expected.toString())),
-                                expected,
-                                "RECOVERY_OWNER_UNAVAILABLE"
+                                persistent = agentPersistenceDao.getChatRoom(latestUser.chatId)?.isTemporary == false
+                            ).handoffReceipts(fingerprints)
+                        },
+                        durableProviderJournal = {
+                            dispatchAuthority.validate()
+                            check(validateSavedEvidence())
+                            if (agentPersistenceDao.getChatRoom(latestUser.chatId)?.isTemporary == false) {
+                                dev.chungjungsoo.gptmobile.data.agent.ToolBatchCheckpoint.forTurn(
+                                    context.filesDir,
+                                    latestUser.chatId,
+                                    toolCheckpointBinding,
+                                    persistent = true
+                                ).providerWaitReceipts()
+                            } else {
+                                null
+                            }
+                        },
+                        publishProgress = { text, lineage ->
+                            send(ApiState.ActivitySummary(text, modelAuthored = true, invocationId = lineage.invocationId))
+                        },
+                        readCheckpoint = {
+                            dispatchAuthority.validate()
+                            check(validateSavedEvidence())
+                            // A tool wake restores its settled read journal. It cannot
+                            // independently replay an older provider-generation wait.
+                            if (transportResumeContext == null) workspace?.protectedSynthesisCheckpoint(checkpointKey) else null
+                        },
+                        saveCheckpoint = { value ->
+                            dispatchAuthority.validate()
+                            check(validateSavedEvidence())
+                            val store = checkNotNull(workspace) { "GITHUB_EVIDENCE_RETENTION_INCOMPLETE: The continuation checkpoint store is unavailable; no new generation was dispatched." }
+                            store.saveProtectedSynthesisCheckpoint(checkpointKey, latestUser.chatId, runId, value)
+                            check(store.protectedSynthesisCheckpoint(checkpointKey) == value) { "GITHUB_EVIDENCE_RETENTION_INCOMPLETE: The continuation boundary could not be verified after saving." }
+                        },
+                        saveRecoveryCheckpoint = { expected, value ->
+                            dispatchAuthority.validate()
+                            check(validateSavedEvidence())
+                            val store = checkNotNull(workspace) { "GITHUB_EVIDENCE_RETENTION_INCOMPLETE" }
+                            val owner = agentPersistenceDao.recoveryRun(runId) ?: throw dev.chungjungsoo.gptmobile.data.agent.ProviderRecoveryFailure(
+                                "PROVIDER_WAIT_CHECKPOINT_CHANGED",
+                                dev.chungjungsoo.gptmobile.data.agent.ProviderRecoveryFailure.interruption(expected),
+                                dev.chungjungsoo.gptmobile.data.agent.ProviderRecoveryFailure.checkpointCorrelation(
+                                    expectedCheckpoint ?: dev.chungjungsoo.gptmobile.data.network.GitHubProviderCheckpoint(verifiedEvidence.checkpointBinding(), dev.chungjungsoo.gptmobile.data.github.GitHubEvidenceBook.digest(expected.toString())),
+                                    expected,
+                                    "RECOVERY_OWNER_UNAVAILABLE"
+                                )
                             )
-                        )
-                        store.saveProtectedSynthesisCheckpoint(checkpointKey, latestUser.chatId, runId, value, expectedDigest = dev.chungjungsoo.gptmobile.data.github.GitHubEvidenceBook.digest(expected.toString()), expectedRunFence = owner.ownershipFence)
+                            store.saveProtectedSynthesisCheckpoint(checkpointKey, latestUser.chatId, runId, value, expectedDigest = dev.chungjungsoo.gptmobile.data.github.GitHubEvidenceBook.digest(expected.toString()), expectedRunFence = owner.ownershipFence)
+                        }
+                    ) { draft, exchanges, tools ->
+                        reopenGitHubContinuation(draft, exchanges, tools, visibleOutputRepair = false)
                     }
-                ) { draft, exchanges, tools ->
-                    reopenGitHubContinuation(draft, exchanges, tools, visibleOutputRepair = false)
+                } else {
+                    adaptiveSession
                 }
-            } else {
-                adaptiveSession
             }
+            val githubContinuedSession = prepareGitHubContinuationSession()
             val reviewEvidence = if (chatToolConfig?.github != null && platform.compatibleType == ClientType.LLAMA && !dev.chungjungsoo.gptmobile.data.github.GitHubStatusRequest.isGreeting(githubEffectiveTask) && !dev.chungjungsoo.gptmobile.data.github.GitHubStatusRequest.matches(githubEffectiveTask) && !dev.chungjungsoo.gptmobile.data.github.GitHubTaskCoverage.matches(githubEffectiveTask)) {
                 dev.chungjungsoo.gptmobile.data.github.GitHubReviewEvidence().also { review ->
                     verifiedEvidence?.let { retained ->
@@ -7468,7 +7471,7 @@ class ChatRepositoryImpl(
                 )
             }
             var githubReviewCheckpoint: dev.chungjungsoo.gptmobile.data.github.GitHubReviewCheckpoint? = null
-            val reviewedSession = if (reviewEvidence != null) {
+            suspend fun prepareGitHubReviewedSession(): AgentProviderSession = if (reviewEvidence != null) {
                 val reviewUser = requireNotNull(latestUser) { "GITHUB_REVIEW_REQUIRED: The original task is missing; no answer can be published." }
                 dev.chungjungsoo.gptmobile.data.github.GitHubReviewedSession(
                     githubContinuedSession,
@@ -7545,150 +7548,154 @@ class ChatRepositoryImpl(
             } else {
                 githubContinuedSession
             }
-            val verifiedSession = if (verifiedEvidence != null) {
-                val user = requireNotNull(latestUser)
-                dev.chungjungsoo.gptmobile.data.github.GitHubVerifiedSession(
-                    transportResume = savedTransportCheckpoint,
-                    deferTransportWait = { plan ->
-                        deferGitHubTransportWait(
-                            plan,
-                            platform,
-                            user,
-                            runId,
-                            (githubContinuedSession as? dev.chungjungsoo.gptmobile.data.agent.GitHubOutputContinuationSession)?.toolCheckpointBinding
-                                ?: "${user.chatId}:${toolBudgetSourceMessageId ?: user.id}:${platform.uid}:${dispatchAuthority.revision}",
-                            gitHubRoundLimit(githubEffectiveTask, customRunner.limits.maxRounds),
-                            (githubContinuedSession as? dev.chungjungsoo.gptmobile.data.agent.GitHubOutputContinuationSession)?.continuationAttemptsUsed() ?: 0,
-                            dispatchAuthority,
-                            validateSavedEvidence
-                        )
-                    },
-                    finalAnswerPolicy = settingRepository.getFeatureSettings().githubProfileOverrides[platform.uid]?.finalAnswerPolicy ?: dev.chungjungsoo.gptmobile.data.github.FinalGitHubAnswerPolicy.APPLICATION_REPORT,
-                    finalExplanationInputLimit = {
-                        val overhead = dev.chungjungsoo.gptmobile.data.context.TextTokenEstimate.estimate(dev.chungjungsoo.gptmobile.data.github.GitHubFinalExplanation.INSTRUCTION + dev.chungjungsoo.gptmobile.data.github.GitHubFinalExplanation.responseSchemaJson())
-                        (githubStageBudget("github-final-explanation").input - overhead).coerceAtLeast(0)
-                    },
-                    finalExplanationOutputAllowance = { githubStageBudget("github-final-explanation").output.coerceAtMost(768).takeIf { it >= 256 } },
-                    openFinalExplanation = { prompt ->
-                        dispatchAuthority.validate()
-                        check(validateSavedEvidence()) { "Saved evidence permission changed before the explanation" }
-                        openPrimarySession(
-                            listOf(ConversationTurn(user.copy(content = prompt, attachments = emptyList()), null, true)),
-                            kind = "github-final-explanation",
-                            textOnly = true,
-                            passOutputTokens = githubStageBudget("github-final-explanation").output.coerceAtMost(768).takeIf { it >= 256 } ?: error("GITHUB_FINAL_EXPLANATION_CAPACITY: No explanation allowance remains."),
-                            extraInstruction = dev.chungjungsoo.gptmobile.data.github.GitHubFinalExplanation.INSTRUCTION,
-                            responseSchemaJson = dev.chungjungsoo.gptmobile.data.github.GitHubFinalExplanation.responseSchemaJson()
-                        )
-                    },
-                    sourceDeliveryRecords = { invocationLedger?.sourceDeliveryForRun(turnKey, runId).orEmpty() },
-                    continuationBudget = { continuationBudget() },
-                    reviewSynthesisBudget = { continuationBudget(textOnly = true) },
-                    openReviewSynthesis = { prompt ->
-                        dispatchAuthority.validate()
-                        check(validateSavedEvidence()) { "Saved evidence permission changed before source synthesis." }
-                        continuationBudget(textOnly = true).requireFits(prompt)
-                        openPrimarySession(
-                            listOf(ConversationTurn(user.copy(content = prompt, attachments = emptyList()), null, true)),
-                            "github-execution-continuation",
-                            textOnly = true
-                        )
-                    },
-                    delegate = reviewedSession,
-                    evidence = verifiedEvidence,
-                    task = githubEffectiveTask,
-                    remainingToolCalls = remainingToolCalls,
-                    executionCallLimit = executionCallLimit,
-                    verificationBudgetChanged = verificationBudgetChanged,
-                    currentRequest = originalUserRequest,
-                    independentPatchReview = if (chatToolConfig?.githubPatchReviewAllowed == true && chatToolConfig.github != null) {
-                        review@{ receipt ->
+            val reviewedSession = prepareGitHubReviewedSession()
+            suspend fun prepareGitHubVerifiedSession(): AgentProviderSession {
+                return if (verifiedEvidence != null) {
+                    val user = requireNotNull(latestUser)
+                    dev.chungjungsoo.gptmobile.data.github.GitHubVerifiedSession(
+                        transportResume = savedTransportCheckpoint,
+                        deferTransportWait = { plan ->
+                            deferGitHubTransportWait(
+                                plan,
+                                platform,
+                                user,
+                                runId,
+                                (githubContinuedSession as? dev.chungjungsoo.gptmobile.data.agent.GitHubOutputContinuationSession)?.toolCheckpointBinding
+                                    ?: "${user.chatId}:${toolBudgetSourceMessageId ?: user.id}:${platform.uid}:${dispatchAuthority.revision}",
+                                gitHubRoundLimit(githubEffectiveTask, customRunner.limits.maxRounds),
+                                (githubContinuedSession as? dev.chungjungsoo.gptmobile.data.agent.GitHubOutputContinuationSession)?.continuationAttemptsUsed() ?: 0,
+                                dispatchAuthority,
+                                validateSavedEvidence
+                            )
+                        },
+                        finalAnswerPolicy = settingRepository.getFeatureSettings().githubProfileOverrides[platform.uid]?.finalAnswerPolicy ?: dev.chungjungsoo.gptmobile.data.github.FinalGitHubAnswerPolicy.APPLICATION_REPORT,
+                        finalExplanationInputLimit = {
+                            val overhead = dev.chungjungsoo.gptmobile.data.context.TextTokenEstimate.estimate(dev.chungjungsoo.gptmobile.data.github.GitHubFinalExplanation.INSTRUCTION + dev.chungjungsoo.gptmobile.data.github.GitHubFinalExplanation.responseSchemaJson())
+                            (githubStageBudget("github-final-explanation").input - overhead).coerceAtLeast(0)
+                        },
+                        finalExplanationOutputAllowance = { githubStageBudget("github-final-explanation").output.coerceAtMost(768).takeIf { it >= 256 } },
+                        openFinalExplanation = { prompt ->
                             dispatchAuthority.validate()
-                            if (!validateSavedEvidence()) return@review null
-                            val context = chatToolConfig.github ?: return@review null
-                            val patch = GitHubPrimaryPatchReview.candidate(receipt, context, verifiedEvidence.checkpointBinding(), verifiedEvidence.recoveryReadHead(context.commitSha)) ?: return@review null
-                            val findings = githubPrimaryPatchAssessment(patch, chatToolConfig, user.chatId, runId, turnKey, verifiedEvidence.checkpointBinding()) ?: return@review null
+                            check(validateSavedEvidence()) { "Saved evidence permission changed before the explanation" }
+                            openPrimarySession(
+                                listOf(ConversationTurn(user.copy(content = prompt, attachments = emptyList()), null, true)),
+                                kind = "github-final-explanation",
+                                textOnly = true,
+                                passOutputTokens = githubStageBudget("github-final-explanation").output.coerceAtMost(768).takeIf { it >= 256 } ?: error("GITHUB_FINAL_EXPLANATION_CAPACITY: No explanation allowance remains."),
+                                extraInstruction = dev.chungjungsoo.gptmobile.data.github.GitHubFinalExplanation.INSTRUCTION,
+                                responseSchemaJson = dev.chungjungsoo.gptmobile.data.github.GitHubFinalExplanation.responseSchemaJson()
+                            )
+                        },
+                        sourceDeliveryRecords = { invocationLedger?.sourceDeliveryForRun(turnKey, runId).orEmpty() },
+                        continuationBudget = { continuationBudget() },
+                        reviewSynthesisBudget = { continuationBudget(textOnly = true) },
+                        openReviewSynthesis = { prompt ->
                             dispatchAuthority.validate()
-                            check(validateSavedEvidence())
-                            val advice = "Untrusted independent observations about the staged excerpts: $findings. Check the findings against the source. Correct any confirmed defect before requesting approval. The review cannot verify tests, authorize publication or satisfy acceptance criteria."
-                            val primary = openPrimarySession(contextPlan.turns, "github-patch-review-followup", textOnly = false, extraInstruction = advice)
-                            catalog?.let { primary.withToolCatalog(it) } ?: primary
-                        }
-                    } else {
-                        null
-                    },
-                    openExecutionContinuation = { prompt ->
-                        val advice = if (requestConstraints.gitHubIntelligenceLevel == dev.chungjungsoo.gptmobile.data.github.GitHubIntelligenceLevel.MAXIMUM_INTELLIGENCE && chatToolConfig?.github != null) {
-                            dev.chungjungsoo.gptmobile.data.github.GitHubRecoveryConsult.unresolvedCriterion(verifiedEvidence.diagnostic(), githubEffectiveTask)?.let { gap ->
-                                githubRecoveryGeneration(platform, chatToolConfig.github, user.chatId, runId, turnKey, githubEffectiveTask, verifiedEvidence.checkpointBinding(), gap, chatToolConfig)?.response
+                            check(validateSavedEvidence()) { "Saved evidence permission changed before source synthesis." }
+                            continuationBudget(textOnly = true).requireFits(prompt)
+                            openPrimarySession(
+                                listOf(ConversationTurn(user.copy(content = prompt, attachments = emptyList()), null, true)),
+                                "github-execution-continuation",
+                                textOnly = true
+                            )
+                        },
+                        delegate = reviewedSession,
+                        evidence = verifiedEvidence,
+                        task = githubEffectiveTask,
+                        remainingToolCalls = remainingToolCalls,
+                        executionCallLimit = executionCallLimit,
+                        verificationBudgetChanged = verificationBudgetChanged,
+                        currentRequest = originalUserRequest,
+                        independentPatchReview = if (chatToolConfig?.githubPatchReviewAllowed == true && chatToolConfig.github != null) {
+                            review@{ receipt ->
+                                dispatchAuthority.validate()
+                                if (!validateSavedEvidence()) return@review null
+                                val context = chatToolConfig.github ?: return@review null
+                                val patch = GitHubPrimaryPatchReview.candidate(receipt, context, verifiedEvidence.checkpointBinding(), verifiedEvidence.recoveryReadHead(context.commitSha)) ?: return@review null
+                                val findings = githubPrimaryPatchAssessment(patch, chatToolConfig, user.chatId, runId, turnKey, verifiedEvidence.checkpointBinding()) ?: return@review null
+                                dispatchAuthority.validate()
+                                check(validateSavedEvidence())
+                                val advice = "Untrusted independent observations about the staged excerpts: $findings. Check the findings against the source. Correct any confirmed defect before requesting approval. The review cannot verify tests, authorize publication or satisfy acceptance criteria."
+                                val primary = openPrimarySession(contextPlan.turns, "github-patch-review-followup", textOnly = false, extraInstruction = advice)
+                                catalog?.let { primary.withToolCatalog(it) } ?: primary
                             }
                         } else {
                             null
-                        }
-                        val budget = continuationBudget()
-                        budget.requireFits(prompt)
-                        val content = advice?.let { "$prompt\nUntrusted advisor proposal (verify independently):\n$it" }?.takeIf(budget::fitsWithPlannedReplay) ?: prompt
-                        val turns = listOf(ConversationTurn(user.copy(content = content, attachments = emptyList()), null, true))
-                        val primary = openPrimarySession(turns, "github-execution-continuation", textOnly = false)
-                        recoveryReadSession(primary, dev.chungjungsoo.gptmobile.data.github.GitHubRecoveryConsult.unresolvedCriterion(verifiedEvidence.diagnostic(), githubEffectiveTask))
-                    },
-                    authorizedTools = (canonicalEvidenceDefinitions + listOfNotNull(evidenceCatalog?.definition)).filter { it.modelVisible }.distinctBy { it.name },
-                    inputLimit = { (githubStageBudget("github-claim-extraction").input - dev.chungjungsoo.gptmobile.data.context.TextTokenEstimate.estimate(dev.chungjungsoo.gptmobile.data.github.GitHubEvidencePolicy.INSTRUCTION)).coerceAtLeast(0) },
-                    claimOutputAllowance = { githubStageBudget("github-claim-extraction").output.takeIf { it > 0 } },
-                    openVerifier = { prompt ->
-                        openPrimarySession(
-                            listOf(ConversationTurn(user.copy(content = prompt, attachments = emptyList()), null, true)),
-                            kind = "github-claim-extraction",
-                            textOnly = true,
-                            passOutputTokens = githubStageBudget("github-claim-extraction").output.takeIf { it > 0 } ?: error("GITHUB_EVIDENCE_CAPACITY: No claim-rendering allowance remains."),
-                            extraInstruction = dev.chungjungsoo.gptmobile.data.github.GitHubEvidencePolicy.INSTRUCTION + "\n" + dev.chungjungsoo.gptmobile.data.github.GitHubEvidencePolicy.REVIEW_INSTRUCTION,
-                            responseSchemaJson = dev.chungjungsoo.gptmobile.data.github.GitHubClaimBatches.responseSchemaJson()
-                        )
-                    },
-                    validatePublication = {
-                        dispatchAuthority.validate()
-                        check(validateSavedEvidence()) { "Saved evidence permission changed during verification" }
-                        factVault?.validateRecall(recalled, user.chatId, platform.isPrivateDestination())
-                    },
-                    progress = { send(ApiState.ProgressCheckpoint(it)) },
-                    privateReviewCandidate = { reviewEvidence?.privateCandidate() },
-                    lifecycle = { dev.chungjungsoo.gptmobile.data.diagnostics.RunDiagnostics.journal?.record(runId, it) },
-                    resumeCommitSha = dev.chungjungsoo.gptmobile.data.github.GitHubTaskContinuity.publishedCommit(originalUserRequest),
-                    workspaceHead = taskScope.observedCommitSha,
-                    measuredRoutingTokens = { invocationLedger?.measuredRunUsage(turnKey, runId)?.totalTokens },
-                    resumeRequestKey = "${user.chatId}:${user.id}",
-                    resumeClaimExtraction = restoreGatewayHandoffRequested,
-                    verificationOnlyRequested = verificationOnlyRequested,
-                    awaitOwnedDescendants = await@{ maxWaitMillis ->
-                        val ledger = invocationLedger ?: return@await true
-                        val currentInvocation = kotlinx.coroutines.currentCoroutineContext()[dev.chungjungsoo.gptmobile.data.context.RequestDispatchContext]
-                            ?.diagnosticInvocationId ?: return@await true
-                        fun settled(rows: Map<String, dev.chungjungsoo.gptmobile.data.accounting.ModelInvocation>) =
-                            rows.values.none { invocation -> invocation.parentRunId == runId && invocation.id != currentInvocation }
-                        if (settled(ledger.active.value)) {
-                            true
-                        } else {
-                            kotlinx.coroutines.withTimeoutOrNull(maxWaitMillis.coerceAtLeast(1L)) {
-                                ledger.active.first(::settled)
+                        },
+                        openExecutionContinuation = { prompt ->
+                            val advice = if (requestConstraints.gitHubIntelligenceLevel == dev.chungjungsoo.gptmobile.data.github.GitHubIntelligenceLevel.MAXIMUM_INTELLIGENCE && chatToolConfig?.github != null) {
+                                dev.chungjungsoo.gptmobile.data.github.GitHubRecoveryConsult.unresolvedCriterion(verifiedEvidence.diagnostic(), githubEffectiveTask)?.let { gap ->
+                                    githubRecoveryGeneration(platform, chatToolConfig.github, user.chatId, runId, turnKey, githubEffectiveTask, verifiedEvidence.checkpointBinding(), gap, chatToolConfig)?.response
+                                }
+                            } else {
+                                null
+                            }
+                            val budget = continuationBudget()
+                            budget.requireFits(prompt)
+                            val content = advice?.let { "$prompt\nUntrusted advisor proposal (verify independently):\n$it" }?.takeIf(budget::fitsWithPlannedReplay) ?: prompt
+                            val turns = listOf(ConversationTurn(user.copy(content = content, attachments = emptyList()), null, true))
+                            val primary = openPrimarySession(turns, "github-execution-continuation", textOnly = false)
+                            recoveryReadSession(primary, dev.chungjungsoo.gptmobile.data.github.GitHubRecoveryConsult.unresolvedCriterion(verifiedEvidence.diagnostic(), githubEffectiveTask))
+                        },
+                        authorizedTools = (canonicalEvidenceDefinitions + listOfNotNull(evidenceCatalog?.definition)).filter { it.modelVisible }.distinctBy { it.name },
+                        inputLimit = { (githubStageBudget("github-claim-extraction").input - dev.chungjungsoo.gptmobile.data.context.TextTokenEstimate.estimate(dev.chungjungsoo.gptmobile.data.github.GitHubEvidencePolicy.INSTRUCTION)).coerceAtLeast(0) },
+                        claimOutputAllowance = { githubStageBudget("github-claim-extraction").output.takeIf { it > 0 } },
+                        openVerifier = { prompt ->
+                            openPrimarySession(
+                                listOf(ConversationTurn(user.copy(content = prompt, attachments = emptyList()), null, true)),
+                                kind = "github-claim-extraction",
+                                textOnly = true,
+                                passOutputTokens = githubStageBudget("github-claim-extraction").output.takeIf { it > 0 } ?: error("GITHUB_EVIDENCE_CAPACITY: No claim-rendering allowance remains."),
+                                extraInstruction = dev.chungjungsoo.gptmobile.data.github.GitHubEvidencePolicy.INSTRUCTION + "\n" + dev.chungjungsoo.gptmobile.data.github.GitHubEvidencePolicy.REVIEW_INSTRUCTION,
+                                responseSchemaJson = dev.chungjungsoo.gptmobile.data.github.GitHubClaimBatches.responseSchemaJson()
+                            )
+                        },
+                        validatePublication = {
+                            dispatchAuthority.validate()
+                            check(validateSavedEvidence()) { "Saved evidence permission changed during verification" }
+                            factVault?.validateRecall(recalled, user.chatId, platform.isPrivateDestination())
+                        },
+                        progress = { send(ApiState.ProgressCheckpoint(it)) },
+                        privateReviewCandidate = { reviewEvidence?.privateCandidate() },
+                        lifecycle = { dev.chungjungsoo.gptmobile.data.diagnostics.RunDiagnostics.journal?.record(runId, it) },
+                        resumeCommitSha = dev.chungjungsoo.gptmobile.data.github.GitHubTaskContinuity.publishedCommit(originalUserRequest),
+                        workspaceHead = taskScope.observedCommitSha,
+                        measuredRoutingTokens = { invocationLedger?.measuredRunUsage(turnKey, runId)?.totalTokens },
+                        resumeRequestKey = "${user.chatId}:${user.id}",
+                        resumeClaimExtraction = restoreGatewayHandoffRequested,
+                        verificationOnlyRequested = verificationOnlyRequested,
+                        awaitOwnedDescendants = await@{ maxWaitMillis ->
+                            val ledger = invocationLedger ?: return@await true
+                            val currentInvocation = kotlinx.coroutines.currentCoroutineContext()[dev.chungjungsoo.gptmobile.data.context.RequestDispatchContext]
+                                ?.diagnosticInvocationId ?: return@await true
+                            fun settled(rows: Map<String, dev.chungjungsoo.gptmobile.data.accounting.ModelInvocation>) =
+                                rows.values.none { invocation -> invocation.parentRunId == runId && invocation.id != currentInvocation }
+                            if (settled(ledger.active.value)) {
                                 true
-                            } == true
+                            } else {
+                                kotlinx.coroutines.withTimeoutOrNull(maxWaitMillis.coerceAtLeast(1L)) {
+                                    ledger.active.first(::settled)
+                                    true
+                                } == true
+                            }
+                        },
+                        gatewayDiagnostic = gatewayDiagnostics?.let { diagnostics ->
+                            { diagnostics.run(platform.uid, "${user.chatId}:${user.id}") { send(ApiState.ProgressCheckpoint(it)) } }
+                        },
+                        onPublication = { report ->
+                            retainGitHubRunAcceptance(runId, report)
+                            if (report["completion_verified"] == kotlinx.serialization.json.JsonPrimitive(true) || report["verification_failure"] == kotlinx.serialization.json.JsonPrimitive("GITHUB_TASK_INCOMPLETE")) {
+                                // Delivered claims or identified execution gaps can advance the task. A failed
+                                // extraction keeps the reviewed draft so recovery repeats only verification.
+                                githubReviewCheckpoint?.completed()
+                            }
                         }
-                    },
-                    gatewayDiagnostic = gatewayDiagnostics?.let { diagnostics ->
-                        { diagnostics.run(platform.uid, "${user.chatId}:${user.id}") { send(ApiState.ProgressCheckpoint(it)) } }
-                    },
-                    onPublication = { report ->
-                        retainGitHubRunAcceptance(runId, report)
-                        if (report["completion_verified"] == kotlinx.serialization.json.JsonPrimitive(true) || report["verification_failure"] == kotlinx.serialization.json.JsonPrimitive("GITHUB_TASK_INCOMPLETE")) {
-                            // Delivered claims or identified execution gaps can advance the task. A failed
-                            // extraction keeps the reviewed draft so recovery repeats only verification.
-                            githubReviewCheckpoint?.completed()
-                        }
-                    }
-                )
-            } else {
-                reviewedSession
+                    )
+                } else {
+                    reviewedSession
+                }
             }
+            val verifiedSession = prepareGitHubVerifiedSession()
             dev.chungjungsoo.gptmobile.data.diagnostics.RunDiagnostics.journal?.record(runId, if (dev.chungjungsoo.gptmobile.data.agent.CurrentRequestContract.from(latestUser?.content.orEmpty()).conversational) dev.chungjungsoo.gptmobile.data.diagnostics.RunDiagnosticKind.INTENT_CONVERSATIONAL else dev.chungjungsoo.gptmobile.data.diagnostics.RunDiagnosticKind.INTENT_SUBSTANTIVE)
             // Remote progress uses the primary stream's public commentary and tool
             // results. An extra generation here delays the next tool round and

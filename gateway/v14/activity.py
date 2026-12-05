@@ -215,6 +215,8 @@ def desktop_snapshot(runtime, service, tracker, principal=None, ownership=None, 
                             job = json.loads(row[2])
                             if principal is not None and job.get('principal') != principal:
                                 continue
+                            from v14.engineering_cold_history import job_payload
+                            job = job_payload(db, row[2])
                             request = job.get('request', {})
                             result['engineering'].append({'id': row[0], 'kind': 'github', 'title': text(request.get('repository') or 'GitHub job'),
                                 'status': text(row[1], 40), 'started': job.get('created_at'), 'updated': job.get('updated_at'),

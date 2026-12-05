@@ -188,6 +188,8 @@ class RetainedWorkControl:
                         item = generation_summary(saved, now)
                         item['title'] = str(saved.get('model') or 'Chat')[:160]
                     elif kind == 'engineering':
+                        from v14.engineering_cold_history import job_payload
+                        saved = job_payload(db, row[0])
                         saved.update(state=row[3], revision=row[4])
                         item = engineering_summary(saved, row[5], now)
                         item['title'] = saved['request']['repository']

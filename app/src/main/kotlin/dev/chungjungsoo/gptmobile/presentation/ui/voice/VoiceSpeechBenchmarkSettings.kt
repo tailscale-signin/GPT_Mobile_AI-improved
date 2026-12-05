@@ -73,6 +73,7 @@ internal fun VoiceSpeechBenchmarkSettings(
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val suite = state.suite
+    var historyExpanded by rememberSaveable { mutableStateOf(false) }
     VoiceSettingsSection("Voice benchmark")
     Text("The full benchmark briefly samples the microphone, plays test speech, and checks recognition, voices, captions and each installed processor route. A selected CUDA Gateway receives only fixed test phrases. Sustained tests run for 1, 5 and 10 minutes per route. Quick engine screening runs before the longer comparisons. A fully equipped phone can take hours. Successful CPU calibration updates Auto threads. You can stop, export, and continue a compatible local campaign.", style = MaterialTheme.typography.bodySmall)
     Button(
@@ -162,11 +163,10 @@ internal fun VoiceSpeechBenchmarkSettings(
             }
         }
     }
-    if (!state.running) state.report?.takeIf { it.configuration.playback }?.let { VoiceWorkloadRecommendationPanel(it) }
+    if (!state.running && (state.history.isEmpty() || !historyExpanded)) state.report?.takeIf { it.configuration.playback }?.let { VoiceWorkloadRecommendationPanel(it) }
     if (state.history.isNotEmpty() && !state.running) {
-        var expanded by rememberSaveable { mutableStateOf(false) }
-        TextButton(onClick = { expanded = !expanded }) { Text(if (expanded) "Hide earlier tests" else "Earlier individual tests") }
-        if (expanded) {
+        TextButton(onClick = { historyExpanded = !historyExpanded }) { Text(if (historyExpanded) "Hide earlier tests" else "Earlier individual tests") }
+        if (historyExpanded) {
             val selected = state.history.indexOfFirst { it.startedAtMillis == state.report?.startedAtMillis }.coerceAtLeast(0)
             VoiceChoice(
                 "Earlier test",

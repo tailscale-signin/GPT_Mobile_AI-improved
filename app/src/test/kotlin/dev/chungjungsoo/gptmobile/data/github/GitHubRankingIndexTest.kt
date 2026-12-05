@@ -111,6 +111,30 @@ class GitHubRankingIndexTest {
         }
     }
 
+    @Test fun removingEveryIndexedFileClearsScoringReceiptBeforeWarmReuse() = runTest {
+        val store = GitHubRepositoryStateStore()
+        val source = listOf(GitHubContextFile("Cursor.kt", sha, symbols = "pagination"))
+        suspend fun query(files: List<GitHubContextFile>) =
+            GitHubPersistedRanking.score(store, "removed-corpus", sha, "1", "pagination", files, emptySet(), emptySet(), emptySet())
+        try {
+            val populated = query(source)
+            assertTrue(populated.first.getValue(source.single().path) > 0)
+            assertEquals(JsonPrimitive(1), populated.second["scored_documents"])
+            repeat(2) {
+                val removed = query(emptyList())
+                assertTrue(removed.first.isEmpty())
+                assertEquals(JsonPrimitive(0), removed.second["corpus_documents"])
+                assertEquals(JsonPrimitive(0), removed.second["scored_documents"])
+                assertEquals(JsonPrimitive(it == 1), removed.second["memory_reused"])
+            }
+            val restored = query(source)
+            assertEquals(populated.first, restored.first)
+            assertEquals(JsonPrimitive(1), restored.second["scored_documents"])
+        } finally {
+            GitHubPersistedRanking.clear()
+        }
+    }
+
     @Test fun interruptedUpdateCannotReuseThePreviousCorpusIdentity() = runTest {
         val store = GitHubRepositoryStateStore()
         val original = listOf(GitHubContextFile("First.kt", sha, symbols = "alpha"), GitHubContextFile("Second.kt", sha, symbols = "gamma"))

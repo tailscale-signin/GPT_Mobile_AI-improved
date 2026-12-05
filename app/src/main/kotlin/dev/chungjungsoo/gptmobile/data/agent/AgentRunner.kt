@@ -2146,53 +2146,11 @@ class AgentRunner(
             authorizationStops.forEach { name -> AppLogRecorder.record("Agent", "TOOL_AUTHORIZATION_STOP · tool=$name · action=review_authorization · providerCircuitChanged=false") }
         }
 
-        val pausedGitHubNames = exposedDefinitions.filter { limits.githubMode && ProgressiveToolCatalog.isGitHubTool(it) && it.name !in executableToolByName }.mapTo(hashSetOf()) { it.name }
-        val admittedIds = executableCalls.mapTo(hashSetOf()) { it.callId }
-        val availableCatalog = roundDefinitions.filter { it.modelVisible && it.name in executableToolByName }.associateBy { it.name }
-        val catalogHash = if (plan.unavailableIds.isEmpty()) {
-            null
-        } else {
-            dev.chungjungsoo.gptmobile.data.github.GitHubRepositoryStateStore.digest(
-                availableCatalog.toSortedMap().values.joinToString("\n") { it.name + ":" + it.inputSchema.toString() }
-            )
-        }
-        val deferredResults = deferredToolResults(deferredCalls, hostSuppressedIds, perToolSuppressedIds, plan.unavailableIds, availableCatalog, exchanges, pausedGitHubNames, catalogHash, reusableReads.filterKeys { it in plan.reusedReadIds }, deliveredResultDigests).map { result ->
-            fun admissionReason(id: String) = when (id) {
-                in plan.dependencyDeferredIds -> ToolDependencyDiagnostics.Admission.PREREQUISITE_DEFERRED
-                in plan.unavailableIds -> if (id in decisionDeferredIds) ToolDependencyDiagnostics.Admission.DECISION_REQUIRED else ToolDependencyDiagnostics.Admission.TOOL_UNAVAILABLE
-                in hostSuppressedIds -> ToolDependencyDiagnostics.Admission.REPEATED_FAILURE
-                in perToolSuppressedIds -> ToolDependencyDiagnostics.Admission.REPEAT_LIMIT
-                else -> ToolDependencyDiagnostics.Admission.CALL_ALLOWANCE
-            }
-            if (result.callId in decisionDeferredIds && result.callId in plan.unavailableIds) {
-                ToolDependencyDiagnostics.decisionDeferred(result.callId, decisionCalls, executedResults)
-            } else if (result.callId in plan.dependencyDeferredIds) {
-                val dependencies = dependencyPlan.single { it.call.callId == result.callId }.failureDependencies
-                val blocked = dependencies - admittedIds
-                ToolDependencyDiagnostics.rejection(
-                    result.callId,
-                    ToolDependencyDiagnostics.State.DEFERRED,
-                    dependencies,
-                    blocked,
-                    "A prerequisite was not admitted. Resolve its recorded admission reason before continuing dependent calls.",
-                    blocked.mapTo(linkedSetOf(), ::admissionReason)
-                )
-            } else if (result.isError && !result.dispatched) {
-                ToolRepeatAdmissionEvidence.attachTo(
-                    result.copy(
-                        executionReceipt = JsonObject(
-                            result.executionReceipt.orEmpty() + buildJsonObject {
-                                put("failed_stage", "tool_precheck")
-                                put("dependency_admission_reasons", JsonArray(listOf(JsonPrimitive(admissionReason(result.callId).name))))
-                            }
-                        )
-                    ),
-                    plan.repeatLimitSnapshots[result.callId]
-                )
-            } else {
-                result
-            }
-        }
+        val deferredResults = deferredBatchResults(
+            plan, exposedDefinitions, executableToolByName, roundDefinitions, exchanges,
+            reusableReads, deliveredResultDigests, decisionDeferredIds, decisionCalls,
+            executedResults, dependencyPlan
+        )
         deferredCalls.zip(deferredResults).forEach { (call, result) -> checkpoint?.complete(call, result) }
         // Retain successful saved-page admission before replay compaction can evict it.
         savedResultRecovery?.record(calls, executedResults + deferredResults)
@@ -2229,6 +2187,70 @@ class AgentRunner(
             executableToolByName = emptyMap()
         }
         return ToolRoundCompletion(executableToolByName, exposedDefinitions, toolCallCount, executedResults.any { it.dispatched }, suppressedReadRounds, completedBatch)
+    }
+
+    // Keep deterministic admission receipts outside the large suspending dispatch
+    // coordinator. This method remains covered by the AgentRunner DEX size gate.
+    private fun deferredBatchResults(
+        plan: ToolBatchPlan,
+        exposedDefinitions: List<AgentToolDefinition>,
+        executableToolByName: Map<String, AgentTool>,
+        roundDefinitions: List<AgentToolDefinition>,
+        exchanges: List<AgentToolExchange>,
+        reusableReads: Map<String, AgentToolResult>,
+        deliveredResultDigests: Map<String, String>,
+        decisionDeferredIds: Set<String>,
+        decisionCalls: List<ProviderEvent.ToolCall>,
+        executedResults: List<AgentToolResult>,
+        dependencyPlan: List<ToolBatchNode>
+    ): List<AgentToolResult> {
+        val pausedGitHubNames = exposedDefinitions.filter { limits.githubMode && ProgressiveToolCatalog.isGitHubTool(it) && it.name !in executableToolByName }.mapTo(hashSetOf()) { it.name }
+        val admittedIds = plan.executable.mapTo(hashSetOf()) { it.callId }
+        val availableCatalog = roundDefinitions.filter { it.modelVisible && it.name in executableToolByName }.associateBy { it.name }
+        val catalogHash = if (plan.unavailableIds.isEmpty()) {
+            null
+        } else {
+            dev.chungjungsoo.gptmobile.data.github.GitHubRepositoryStateStore.digest(
+                availableCatalog.toSortedMap().values.joinToString("\n") { it.name + ":" + it.inputSchema.toString() }
+            )
+        }
+        return deferredToolResults(plan.deferred, plan.hostSuppressedIds, plan.perToolSuppressedIds, plan.unavailableIds, availableCatalog, exchanges, pausedGitHubNames, catalogHash, reusableReads.filterKeys { it in plan.reusedReadIds }, deliveredResultDigests).map { result ->
+            fun admissionReason(id: String) = when (id) {
+                in plan.dependencyDeferredIds -> ToolDependencyDiagnostics.Admission.PREREQUISITE_DEFERRED
+                in plan.unavailableIds -> if (id in decisionDeferredIds) ToolDependencyDiagnostics.Admission.DECISION_REQUIRED else ToolDependencyDiagnostics.Admission.TOOL_UNAVAILABLE
+                in plan.hostSuppressedIds -> ToolDependencyDiagnostics.Admission.REPEATED_FAILURE
+                in plan.perToolSuppressedIds -> ToolDependencyDiagnostics.Admission.REPEAT_LIMIT
+                else -> ToolDependencyDiagnostics.Admission.CALL_ALLOWANCE
+            }
+            if (result.callId in decisionDeferredIds && result.callId in plan.unavailableIds) {
+                ToolDependencyDiagnostics.decisionDeferred(result.callId, decisionCalls, executedResults)
+            } else if (result.callId in plan.dependencyDeferredIds) {
+                val dependencies = dependencyPlan.single { it.call.callId == result.callId }.failureDependencies
+                val blocked = dependencies - admittedIds
+                ToolDependencyDiagnostics.rejection(
+                    result.callId,
+                    ToolDependencyDiagnostics.State.DEFERRED,
+                    dependencies,
+                    blocked,
+                    "A prerequisite was not admitted. Resolve its recorded admission reason before continuing dependent calls.",
+                    blocked.mapTo(linkedSetOf(), ::admissionReason)
+                )
+            } else if (result.isError && !result.dispatched) {
+                ToolRepeatAdmissionEvidence.attachTo(
+                    result.copy(
+                        executionReceipt = JsonObject(
+                            result.executionReceipt.orEmpty() + buildJsonObject {
+                                put("failed_stage", "tool_precheck")
+                                put("dependency_admission_reasons", JsonArray(listOf(JsonPrimitive(admissionReason(result.callId).name))))
+                            }
+                        )
+                    ),
+                    plan.repeatLimitSnapshots[result.callId]
+                )
+            } else {
+                result
+            }
+        }
     }
 
     private suspend fun kotlinx.coroutines.flow.FlowCollector<AgentRunEvent>.completeTool(call: ProviderEvent.ToolCall, result: AgentToolResult, invalidatedAuthority: AtomicReference<AgentToolResult?>): AgentToolResult {

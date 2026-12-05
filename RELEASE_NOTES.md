@@ -30,6 +30,16 @@ This update implements the ten reviewed intelligence scalability improvements:
 - Shared event-driven Gateway observation resumes from bounded cursor pages, applies stream backpressure before headers and recovers through reconnect or polling.
 - Streaming authenticated archives support explicit verified offline compaction of terminal history while preserving evidence pins, operation tombstones and authenticated cold reads.
 
+## Integration and lifecycle stability
+
+- Ignore delayed history-load errors after leaving their original chat or page. Reset per-query ranking diagnostics when the indexed corpus becomes empty.
+- Restore the accepted-turn connection from historical transcript navigation to the live tail. Show the selected voice workload recommendation once when benchmark history is expanded.
+- Validate successful MCP structured output against the live declared contract before recording execution success. Preserve the original response on a contract failure and require reconciliation for an uncertain write.
+- Read compacted Gateway jobs through their authenticated history for supervisor lists, desktop details, diagnostics and recovery. Preserve legacy archive lookups, original ownership and portable backup integrity.
+- Keep benchmark foreground starts, Stop notifications and failure callbacks bound to their original session. Retain original ownership until bounded Stop/Skip writes settle, including worker cancellation, before the same saved batch can resume. Delayed callbacks cannot cancel or relabel its successor.
+- Split GitHub continuation, review and verified-answer preparation into smaller compiler stages while preserving session order, authority checks, saved checkpoint identity and publication callbacks. Separate deferred batch receipts from the agent dispatch coroutine. Keep the existing packaged bytecode size limits.
+- Require every unconditional first-party Gateway startup module in the validated package manifest. Reject incomplete updates before loading the composition root; optional platform integrations retain their existing requirements.
+
 ## Diagnostic intelligence continuation and recovery
 
 - Resume successful partial PR reviews across schema-window changes and process restarts. Use 100-file pages for new inventories while retaining exact legacy page boundaries and pinned base/head identities.

@@ -6,7 +6,7 @@
   "initial_pr_head": "7fa9fc40839dfa108fd672d1d5eed29aeb2efbcc",
   "pull_request": 2651,
   "intent": "Implement the accepted top-eight improvements on the existing PR: dependable recovery, release readiness, tool health, repository change impact, actionable benchmarks, live caption quality, device optimization and consistent progress. Project workspaces and response inspection are explicitly excluded.",
-  "state": "catalog_ci_fixture_correction_pending_android_ci",
+  "state": "saved_page_fitting_correction_pending_android_ci",
   "workstreams": {
     "recovery_and_tool_health": "execution_review",
     "release_and_change_impact": "root",
@@ -266,7 +266,15 @@
     "failed_test": "candidate reads branch again without fresh cache hiding a concurrent push",
     "diagnosis": "The concurrent candidate-read test mixed runTest virtual admission deadlines with MockEngine real IO dispatch. An unchanged host suite reproduced failures in both candidate cases; scratch diagnostic instrumentation identified GitHubRequestScheduler.AdmissionRejected from the queued request deadline.",
     "correction": "Bind both candidate HTTP engines to their test scheduler and supply an isolated production-default request scheduler. Exercise the queued third evidence read and assert five physical reads, absence of conditional ETags on fresh reads, original candidate identity and observed branch movement.",
-    "hosted_requalification": "required on the corrected head",
+    "hosted_requalification": {
+      "status": "passed",
+      "source_commit": "58c69383389d2959dc7bebec9b4a908e3b9d4a40",
+      "workflow_run": 47465511919,
+      "job": 145501185858,
+      "tests": 37,
+      "failed": 0,
+      "boundary": "Catalogue/APK contracts at this exact source; a later production correction requires its own complete hosted qualification."
+    },
     "observed_failure_commit": "1f2bfa6a8c12f257e01c73979e9da7e8597c86ae",
     "parent_commit": "7302c2d9a0dbd630250ee2a9b1bb0970cac9257e",
     "preserved_concurrent_commits": [
@@ -349,6 +357,79 @@
         "dynamic_regexes_skipped": 169,
         "xml_files": 38
       }
+    }
+  },
+  "saved_page_fitting_followup": {
+    "parent_commit": "58c69383389d2959dc7bebec9b4a908e3b9d4a40",
+    "intent": "Restore finite saved-page note fitting while preserving exact source receipts, replay capacity, fallback behavior and Unicode code-point boundaries.",
+    "observed_hosted_stall": {
+      "workflow_run": 47465511960,
+      "job": 145501286794,
+      "source_commit": "58c69383389d2959dc7bebec9b4a908e3b9d4a40",
+      "last_output_at": "2026-12-05T02:29:39Z",
+      "observed_at": "2026-12-05T02:59:04Z",
+      "last_completed_test": "RunToolAdmissionSnapshotTest.schemaAndConnectionChangesAlterTheCatalogDigestButOrderAndDocumentationDoNot",
+      "boundary": "Live output had not advanced; the hosted job remained in progress. Exact-source host reproduction, not a fabricated hosted failure, establishes the defect."
+    },
+    "diagnosis": "The shrink loop counts its appended ellipsis on every iteration. A one-code-point prefix plus ellipsis remains unchanged, so impossible capacity or an allowance below the preferred minimum can loop forever.",
+    "correction": "Track and halve the retained code-point count from the original note, and take each prefix from the original. The counter reaches zero without changing source identities, note admission limits, append validation or the existing first-usable/original fallback.",
+    "validation_status": "focused_and_canonical_fast_passed_hosted_pending",
+    "hosted_requalification": "required on the corrected combined head",
+    "focused_host": {
+      "suite": "SavedPageReadingCapacityTest",
+      "passed": 4,
+      "failed": 0,
+      "suite_seconds": 0.068,
+      "scope": "Unmodified complete production SavedPageReading.kt and ToolResultDeliveryProof.kt plus complete SavedPageReadingCapacityTest. Unused surrounding provider/replay/tool runtime boundaries use throwing ports; no capacity, prefix, append validation, receipt validation, hash pattern or limit logic is substituted. Full Android remains CI authority.",
+      "source_sha256": {
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/SavedPageReading.kt": "02e35d1dbe63f1427c2025344fb822cbcd8bbd0d2fbc315f7d9678c3a589fd32",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolResultDeliveryProof.kt": "747c31835f6bc64b2794b51be3abe62788a93d49da539b891f716dd468bdd0d8",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/SavedPageReadingCapacityTest.kt": "2dbd1b668aa8182fa465ef31254e2d63cdad25d59e98433f9ab75ff0839d4956"
+      },
+      "host_port_sha256": {
+        "AgentPorts.kt": "ebc5bd79286a72d1fe52241ce3432cb8754fc8effa2bbb77366e6a03e830ca37",
+        "EvidencePort.kt": "6c34f9b8ffed5059de07738e22dba2e73d837e7b5f4a3a1b68e3cba2271b666c",
+        "ProviderPort.kt": "cf21237b9b99665732fb6a3da8c560a55fb8249365021156932d3f9c2c9c4a43"
+      },
+      "negative_control": {
+        "source_commit": "58c69383389d2959dc7bebec9b4a908e3b9d4a40",
+        "production_sha256": "4e1950454dc2ff220b92fdb6b04375556f7e0d5f54a56a1288892ec5319c310d",
+        "normal_fixture": "returned with allowance 73",
+        "impossible_source_fixture": "failed to return before a bounded three-second child-process deadline",
+        "boundary": "Exact production constants, helpers, append, admission and fitting source slice; unrelated methods omitted."
+      },
+      "formatting": "ktlint 1.3.1 passed",
+      "independent_review": "Approved production termination, Unicode boundaries, receipt preservation, first-usable fallback, multi-row traversal and exact-source harness without source drift."
+    },
+    "canonical_fast": {
+      "command": "bash scripts/validate-local.sh fast",
+      "status": "passed",
+      "exit_code": 0,
+      "tests": 1206,
+      "passed": 1199,
+      "skipped": 7,
+      "failed": 0,
+      "suite_seconds": 44.984,
+      "literal_regexes": 2575,
+      "dynamic_regexes_skipped": 169,
+      "xml_files": 38,
+      "environment": "Primary Python runtime with existing tree-sitter dependency path",
+      "initial_environment_attempt": {
+        "status": "failed_before_complete_gate",
+        "test_import_errors": [
+          "PyYAML",
+          "NumPy"
+        ],
+        "cause": "The isolated tree-sitter environment did not include the primary runtime packages.",
+        "resolution": "Use the primary Python interpreter with the existing tree-sitter package path; no repository dependency or test gate changed."
+      }
+    },
+    "preserved_release_boundary": {
+      "limitations": 67,
+      "required_workflows": 10,
+      "allowed_paths": 2474,
+      "feature_map_bytes": 512036,
+      "publication_request_unchanged": true
     }
   }
 }

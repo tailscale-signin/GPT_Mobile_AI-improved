@@ -189,7 +189,28 @@ evidence read and pinned source identities. Ordinary catalogue caching remains
 unchanged. All 14 catalogue tests passed against the reconciled production source,
 and both changed Kotlin files passed formatting. Reconciled production/test hashes
 and host-port boundaries are recorded separately in the companion checkpoint.
-The combined head still requires hosted qualification.
+Hosted catalogue/APK workflow `47465511919` then passed all 37 tests at
+`58c69383`. This result does not qualify the remaining full Android checks.
+
+During qualification of `58c69383`, the release unit-test log stopped advancing
+after the final `RunToolAdmissionSnapshotTest` case. A bounded host reproduction
+identified a non-terminating loop exercised by the existing saved-page capacity fixture:
+the note fitter repeatedly counted its appended ellipsis, so a one-code-point
+prefix plus ellipsis could never shrink further when the source envelope could
+not fit. The hosted job was still in progress when this was diagnosed; no hosted
+failure or full-suite result is inferred from that observation.
+
+The correction halves a counter initialized from the original note and takes each
+prefix from that original text. It reaches the ellipsis-only form while retaining
+Unicode code-point boundaries, exact source receipts, replay admission limits,
+append validation and the existing first-usable/original fallback. The companion
+checkpoint records the bounded negative control and source-bound host evidence.
+All four capacity regressions passed against the complete production fitter and
+receipt validator; unused surrounding runtime boundaries use explicit throwing
+ports. The cases cover impossible source capacity, a small positive allowance,
+Unicode prefixes and fitting across multiple rows. Formatting and independent
+review passed. The corrected combined revision requires fresh hosted qualification
+before merge.
 
 The production Android memory preflight returned UNKNOWN on this host: 8,517,058,560
 bytes MemAvailable, unverified cgroup headroom, and a required 9,395,240,960 bytes

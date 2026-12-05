@@ -63,11 +63,12 @@ internal object SavedPageReading {
             val row = rows[index] as? JsonObject ?: return previous
             val original = (row["notes"] as? JsonPrimitive)?.takeIf { it.isString }?.contentOrNull ?: return previous
             var shortened = original
+            var retainedCodePoints = original.codePointCount(0, original.length)
             while (shortened != "…") {
-                val codePoints = shortened.codePointCount(0, shortened.length)
-                val retainedCodePoints = codePoints / 2
-                val end = shortened.offsetByCodePoints(0, retainedCodePoints)
-                shortened = if (retainedCodePoints == 0) "…" else shortened.substring(0, end).trimEnd() + "…"
+                // Count only the original prefix; an appended ellipsis must not prevent progress.
+                retainedCodePoints /= 2
+                val end = original.offsetByCodePoints(0, retainedCodePoints)
+                shortened = if (retainedCodePoints == 0) "…" else original.substring(0, end).trimEnd() + "…"
                 rows[index] = JsonObject(row + ("notes" to JsonPrimitive(shortened)))
                 candidate = JsonObject(previous + ("reads" to JsonArray(rows.toList())))
                 val allowance = noteAllowance(candidate, sources, replayTokens)

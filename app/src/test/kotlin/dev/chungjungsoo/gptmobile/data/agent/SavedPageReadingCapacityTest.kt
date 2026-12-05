@@ -52,7 +52,7 @@ class SavedPageReadingCapacityTest {
         assertTrue(!SavedPageReading.canRefresh(previous, rewritten, knownCalls))
     }
 
-    @Test
+    @Test(timeout = 5000)
     fun fittingDoesNotRewriteReceiptsWhenSourceIdentitiesCannotFit() {
         val previous = SavedPageReading.append(null, source("page-1"), "A retained finding.")
         val oversizedSources = JsonObject(
@@ -67,6 +67,64 @@ class SavedPageReadingCapacityTest {
 
         assertEquals(previous, fitted)
         assertEquals(source("page-1"), ((fitted!!.getValue("reads") as JsonArray).single() as JsonObject).getValue("sources"))
+    }
+
+    @Test(timeout = 5000)
+    fun fittingReturnsFirstUsableUnicodePrefixWhenOnlyASmallAllowanceCanFit() {
+        val originalNote = "😀🧠𝄞🙂…"
+        val oldSources = source("page-1")
+        val nextSources = source("page-2")
+        val previous = SavedPageReading.append(null, oldSources, originalNote)
+        assertEquals(0, SavedPageReading.noteAllowance(previous, nextSources, replayTokens = 313))
+
+        val fitted = requireNotNull(SavedPageReading.fitPreviousForAppend(previous, nextSources, replayTokens = 313))
+        val row = (fitted.getValue("reads") as JsonArray).single() as JsonObject
+        val shortened = (row.getValue("notes") as JsonPrimitive).content
+        assertEquals("😀🧠…", shortened)
+        assertTrue(originalNote.startsWith(shortened.dropLast(1)))
+        assertEquals(shortened, shortened.toByteArray(Charsets.UTF_8).toString(Charsets.UTF_8))
+        assertEquals(oldSources, row.getValue("sources"))
+        assertTrue(SavedPageReading.noteAllowance(fitted, nextSources, replayTokens = 313) in 1..63)
+
+        val appended = SavedPageReading.append(fitted, nextSources, "x")
+        SavedPageReading.requireAppend(previous, appended, setOf("page-2"))
+        SavedPageReading.validate(
+            appended,
+            mapOf("page-1" to "a".repeat(64), "page-2" to "a".repeat(64)),
+            mapOf("page-1" to "b".repeat(64), "page-2" to "b".repeat(64))
+        )
+    }
+
+    @Test(timeout = 5000)
+    fun fittingExhaustsAShortUnicodeNoteBeforeShorteningTheNextRow() {
+        val firstSources = source("page-1")
+        val secondSources = source("page-2")
+        val nextSources = source("page-3")
+        val laterNote = "Retained later page finding. ".repeat(36)
+        val previous = SavedPageReading.append(
+            SavedPageReading.append(null, firstSources, "😀A"),
+            secondSources,
+            laterNote
+        )
+        assertEquals(0, SavedPageReading.noteAllowance(previous, nextSources, replayTokens = 800))
+
+        val fitted = requireNotNull(SavedPageReading.fitPreviousForAppend(previous, nextSources, replayTokens = 800))
+        val rows = (fitted.getValue("reads") as JsonArray).map { it as JsonObject }
+        assertEquals(JsonPrimitive("…"), rows[0].getValue("notes"))
+        assertEquals(firstSources, rows[0].getValue("sources"))
+        assertEquals(secondSources, rows[1].getValue("sources"))
+        val shortened = (rows[1].getValue("notes") as JsonPrimitive).content
+        assertTrue(shortened != laterNote && shortened.endsWith("…"))
+        assertTrue(laterNote.startsWith(shortened.dropLast(1)))
+        assertTrue(SavedPageReading.noteAllowance(fitted, nextSources, replayTokens = 800) >= 64)
+
+        val appended = SavedPageReading.append(fitted, nextSources, "Next page finding.")
+        SavedPageReading.requireAppend(previous, appended, setOf("page-3"))
+        SavedPageReading.validate(
+            appended,
+            mapOf("page-1" to "a".repeat(64), "page-2" to "a".repeat(64), "page-3" to "a".repeat(64)),
+            mapOf("page-1" to "b".repeat(64), "page-2" to "b".repeat(64), "page-3" to "b".repeat(64))
+        )
     }
 
     private fun source(id: String) = JsonObject(

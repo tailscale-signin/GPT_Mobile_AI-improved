@@ -12,11 +12,19 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
 import org.junit.Assert.fail
 import org.junit.Test
 
 class ProviderGenerationAdmissionSessionTest {
+    @Test fun defaultSessionLeavesTheOptionalAuthorizedCatalogUnread() = runBlocking {
+        val provider = object : AgentProviderSession {
+            override fun streamRound(tools: List<AgentToolDefinition>, exchanges: List<AgentToolExchange>): Flow<ProviderEvent> = error("Catalog planning cannot invoke generation")
+        }.withProviderGenerationAdmission { error("Catalog planning cannot invoke provider admission") }
+        assertNull(provider.requiredToolAction { error("No evidence-owned prerequisite requests a catalog") })
+    }
+
     @Test fun retainedActionSkipsGenerationButEveryActualRoundRechecksTheOriginalGate() = runBlocking {
         val read = ProviderEvent.ToolCall("retained-read", "github_context", buildJsonObject { put("action", "status") })
         var generations = 0
@@ -33,7 +41,7 @@ class ProviderGenerationAdmissionSessionTest {
             }
         )
         val provider = object : AgentProviderSession {
-            override suspend fun requiredToolAction(authorized: List<AgentToolDefinition>) = read
+            override suspend fun requiredToolAction(authorized: () -> List<AgentToolDefinition>) = read
             override fun streamRound(tools: List<AgentToolDefinition>, exchanges: List<AgentToolExchange>): Flow<ProviderEvent> = flow {
                 generations++
                 emit(ProviderEvent.TextDelta("Observed answer"))
@@ -43,7 +51,7 @@ class ProviderGenerationAdmissionSessionTest {
             checks++
             if (allowed) null else denied
         }
-        assertEquals(read, provider.requiredToolAction(emptyList()))
+        assertEquals(read, provider.requiredToolAction { emptyList() })
         val prepared = provider.streamRound(emptyList(), emptyList())
         assertEquals(0, checks)
         assertEquals(0, generations)

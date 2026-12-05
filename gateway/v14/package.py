@@ -34,9 +34,9 @@ REQUIRED.update({'desktop/workspace_client.py', 'desktop/native/MainWindow.Agent
                  'v14/agent_config.py', 'v14/agent_runs.py', 'v14/agent_cloud.py', 'v14/agent_http_worker.py', 'v14/agent_local.py',
                  'v14/agent_process.py', 'v14/agent_candidates.py', 'v14/agent_sdk_driver.py', 'v14/agent_cline_driver.mjs'})
 
-# Unconditional first-party imports from gateway_v14.py must all be authenticated
-# before the composition root loads. Optional or lazy platform integrations keep
-# their existing feature-specific requirements.
+# Unconditional first-party imports from gateway_v14.py and its mandatory
+# installers must be authenticated before composition. Optional or lazy platform
+# integrations keep their existing feature-specific requirements.
 REQUIRED.update({
     'benchmark_selected_model.py',
     'benchmarks/verified_python.py',
@@ -44,6 +44,7 @@ REQUIRED.update({
     'desktop/benchmark.py',
     'desktop/configuration.py',
     'desktop/development_profiles.py',
+    'desktop/phone_policies.py',
     'desktop/validation_policy.py',
     'gateway_stream_observation.py',
     'v14/activity.py',
@@ -95,6 +96,7 @@ REQUIRED.update({
     'v14/private_inference.py',
     'v14/profile_metadata.py',
     'v14/readiness.py',
+    'v14/retained_work_control.py',
     'v14/scheduled_publications.py',
     'v14/scheduled_validation.py',
     'v14/state_lock.py',

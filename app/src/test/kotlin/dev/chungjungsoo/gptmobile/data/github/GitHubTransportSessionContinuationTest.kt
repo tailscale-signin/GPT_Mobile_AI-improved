@@ -84,11 +84,11 @@ class GitHubTransportSessionContinuationTest {
             assertNotNull(deferred)
             clock = requireNotNull(planned).retryAtMillis
             val resumed = session(requireNotNull(checkpoint))
-            assertEquals(call.arguments, requireNotNull(resumed.requiredToolAction(tools)).arguments)
+            assertEquals(call.arguments, requireNotNull(resumed.requiredToolAction { tools }).arguments)
             val emitted = resumed.streamRound(tools, emptyList()).toList().filterIsInstance<ProviderEvent.ToolCall>().single()
             assertEquals(call.arguments, emitted.arguments)
             val exhausted = session(requireNotNull(checkpoint), 0)
-            assertNull(exhausted.requiredToolAction(tools))
+            assertNull(exhausted.requiredToolAction { tools })
             assertEquals("GITHUB_TRANSPORT_RESUME_BLOCKED", exhausted.streamRound(tools, emptyList()).toList().filterIsInstance<ProviderEvent.Failed>().single().errorCode)
         }
     }
@@ -264,7 +264,7 @@ class GitHubTransportSessionContinuationTest {
         val resumedBook = book().also { it.restore() }
         val resumed = session(resumedBook, requireNotNull(wait))
         assertEquals(initial.roundsUsed, resumed.restoredLoopRounds())
-        assertEquals(initial.call, resumed.requiredToolAction(tools))
+        assertEquals(initial.call, resumed.requiredToolAction { tools })
         val success = object : AgentTool {
             override val definition = pull
             override suspend fun execute(callId: String, arguments: JsonObject): AgentToolResult {
@@ -286,7 +286,7 @@ class GitHubTransportSessionContinuationTest {
         val afterCrash = book().also { it.restore() }
         assertEquals(GitHubTransportWait.Resume.Consumed, GitHubTransportWait.resume(requireNotNull(wait), binding, tools, afterCrash.snapshot().first, clock))
         val afterConsumed = session(afterCrash, requireNotNull(wait))
-        val required = requireNotNull(afterConsumed.requiredToolAction(tools))
+        val required = requireNotNull(afterConsumed.requiredToolAction { tools })
         assertEquals(JsonPrimitive("context"), required.arguments["action"])
         assertEquals(JsonPrimitive(2651), required.arguments["pull_number"])
         val next = requireNotNull(afterConsumed.streamRound(tools, emptyList()).toList().filterIsInstance<ProviderEvent.ToolCall>().singleOrNull())

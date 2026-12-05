@@ -160,6 +160,26 @@ class GitHubReviewContinuationTest {
         assertNotEquals(JsonPrimitive("RUNNING_BUILD_DELTA"), GitHubReviewComparison.plan(request, tools, foreign, acquireSource = false)?.checkpoint?.get("comparison_scope"))
     }
 
+    @Test fun ordinaryVerifiedSessionDoesNotReadTheOptionalReviewCatalog() = runBlocking {
+        val request = "Find the declaration of CursorStore in the selected repository."
+        assertFalse(GitHubReviewComparison.matches(request))
+        val book = GitHubEvidenceBook("ordinary-catalog", "owner/repo", "main", tools.map { it.name }.toSet())
+        book.retainTaskContract(request, 1, tools, 64)
+        var budgetReads = 0
+        val session = GitHubVerifiedSession(
+            object : AgentProviderSession {
+                override fun streamRound(tools: List<AgentToolDefinition>, exchanges: List<AgentToolExchange>): Flow<ProviderEvent> = error("Catalog admission cannot invoke a model")
+            },
+            book, request, { 32_768 }, { error("Catalog admission cannot verify claims") }, {}, {},
+            authorizedTools = tools, remainingToolCalls = {
+                budgetReads++
+                44
+            }, executionCallLimit = 64
+        )
+        assertNull(session.requiredToolAction { error("An ordinary task has no retained review or transport obligation") })
+        assertEquals(1, budgetReads)
+    }
+
     @Test fun restoredSessionReAdmitsItsOmittedPrActionBeforeReadingTheNextNativePages() = runBlocking {
         val saved = mutableMapOf<String, JsonObject>()
         fun book() = GitHubEvidenceBook("review-continuation", "owner/repo", "main", tools.map { it.name }.toSet(), load = { saved[it] }, save = { id, row -> saved[id] = row }, retainedIds = { saved.keys.filter { it.startsWith("ev_") } })
@@ -186,13 +206,13 @@ class GitHubReviewContinuationTest {
             book, task, { 32_768 }, { error("An unfinished inventory cannot enter claim verification") }, {}, {},
             authorizedTools = tools, remainingToolCalls = { remaining }, executionCallLimit = 64
         )
-        val expected = requireNotNull(verified(firstBook).requiredToolAction(tools))
+        val expected = requireNotNull(verified(firstBook).requiredToolAction { tools })
         assertEquals(JsonPrimitive(16), expected.arguments["inventory_after_page"])
         val restoredBook = book().also { it.restore() }
         val session = verified(restoredBook)
-        assertEquals(expected, session.requiredToolAction(tools))
-        assertNull(verified(restoredBook, 0).requiredToolAction(tools))
-        assertNull(session.requiredToolAction(listOf(reader)))
+        assertEquals(expected, session.requiredToolAction { tools })
+        assertNull(verified(restoredBook, 0).requiredToolAction { error("Exhausted acquisition cannot enumerate the catalog") })
+        assertNull(session.requiredToolAction { listOf(reader) })
         val nativeSaved = mutableMapOf<String, JsonObject>()
         val requestedPages = mutableListOf<Int>()
         suspend fun collect() = GitHubReviewInventory.collect(
@@ -236,13 +256,13 @@ class GitHubReviewContinuationTest {
         assertEquals(expected.arguments, completed.call.arguments)
         assertEquals(listOf(17, 18, 19, 20), requestedPages)
         assertEquals(0, providerCalls)
-        val next = requireNotNull(session.requiredToolAction(tools))
+        val next = requireNotNull(session.requiredToolAction { tools })
         assertEquals(JsonPrimitive(20), next.arguments["inventory_after_page"])
         val thirdBook = book().also { it.restore() }
-        assertEquals(next, verified(thirdBook).requiredToolAction(tools))
+        assertEquals(next, verified(thirdBook).requiredToolAction { tools })
         val uncertain = ProviderEvent.ToolCall("unsettled", context.name, json("""{"action":"status"}"""))
         thirdBook.observe(uncertain, AgentToolResult(uncertain.callId, ToolResultContent.Text("Outcome unknown"), true, errorCode = "TOOL_OUTCOME_UNKNOWN", dispatched = true))
-        assertNull(verified(thirdBook).requiredToolAction(tools))
+        assertNull(verified(thirdBook).requiredToolAction { error("An unsettled operation blocks catalog planning") })
     }
 
     @Test fun retainedMutationUncertaintyBlocksAdmissionUntilItsExactRemoteProofIsObserved() = runBlocking {
@@ -261,15 +281,15 @@ class GitHubReviewContinuationTest {
             book, task, { 32_768 }, { error("Local admission cannot verify a final claim") }, {}, {},
             authorizedTools = authorized, remainingToolCalls = { 44 }, executionCallLimit = 64
         )
-        assertTrue(session.requiredToolAction(authorized) != null)
+        assertTrue(session.requiredToolAction { authorized } != null)
         val uncertain = ProviderEvent.ToolCall("lost-commit", writer.name, json("""{"action":"commit","stage_id":"reviewed-stage","branch":"main","expected_head_sha":"$head","message":"Apply reviewed change"}"""))
         book.observe(uncertain, AgentToolResult(uncertain.callId, ToolResultContent.Text("Response lost"), true, errorCode = "TIMEOUT_OUTCOME_UNKNOWN", dispatched = true))
-        assertNull(session.requiredToolAction(authorized))
+        assertNull(session.requiredToolAction { authorized })
         val committed = "d".repeat(40)
         val proof = json("""{"reconciled":true,"verification":"REMOTE_REF_PARENT_MESSAGE_AND_COMPLETE_TREE","sha":"$committed","tree_sha":"${"e".repeat(40)}","expected_head_sha":"$committed","parent_sha":"$head","branch":"main","stage_id":"reviewed-stage"}""")
         val readback = uncertain.copy(callId = "exact-remote-proof")
         book.observe(readback, AgentToolResult(readback.callId, ToolResultContent.Json(proof), false))
         assertEquals(1, GitHubExecutionLedger.reconciledReceiptIds(book.snapshot().first).size)
-        assertTrue(session.requiredToolAction(authorized) != null)
+        assertTrue(session.requiredToolAction { authorized } != null)
     }
 }

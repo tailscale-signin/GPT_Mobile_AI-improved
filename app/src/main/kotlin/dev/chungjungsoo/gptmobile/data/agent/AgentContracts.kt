@@ -274,8 +274,8 @@ interface AgentProviderSession {
     /** Persist a typed, known-read wait after useful replanning is exhausted; never dispatch here. */
     suspend fun deferTransportRecovery(exchanges: List<AgentToolExchange>): Flow<ProviderEvent>? = null
 
-    /** Select an exact evidence-owned prerequisite from the current authorized catalog. */
-    suspend fun requiredToolAction(authorized: List<AgentToolDefinition>): ProviderEvent.ToolCall? = null
+    /** Read the current authorized catalog only when retained evidence requires an exact prerequisite. */
+    suspend fun requiredToolAction(authorized: () -> List<AgentToolDefinition>): ProviderEvent.ToolCall? = null
 
     /** A transport wake continues the accepted loop allowance without a new tranche. */
     fun restoredLoopRounds(): Int = 0

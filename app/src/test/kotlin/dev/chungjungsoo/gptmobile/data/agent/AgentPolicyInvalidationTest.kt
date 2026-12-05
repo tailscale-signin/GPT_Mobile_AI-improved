@@ -3,6 +3,7 @@ package dev.chungjungsoo.gptmobile.data.agent
 import dev.chungjungsoo.gptmobile.data.context.DispatchPolicyChangedException
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.collect
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.test.runTest
@@ -18,6 +19,55 @@ import org.junit.Test
 
 class AgentPolicyInvalidationTest {
     private val args = JsonObject(emptyMap())
+
+    @Test fun requiredActionUsesOneCurrentCatalogSnapshotBeforeSchemaFitting() = runTest {
+        val call = ProviderEvent.ToolCall(
+            "required",
+            "github_pr__selected",
+            buildJsonObject {
+                put("action", "context")
+                put("pull_number", 17)
+            }
+        )
+        var catalogs = 0
+        var plans = 0
+        var executions = 0
+        val read = object : AgentTool {
+            override val definition = dev.chungjungsoo.gptmobile.data.agent.tool.GitHubOperationTool.definition("github_pr", call.name)
+            override suspend fun execute(callId: String, arguments: JsonObject): AgentToolResult {
+                executions++
+                assertEquals(call.arguments, arguments)
+                return AgentToolResult(callId, ToolResultContent.Text("required evidence"), false)
+            }
+        }
+        val provider = object : AgentProviderSession {
+            override suspend fun requiredToolAction(authorized: () -> List<AgentToolDefinition>): ProviderEvent.ToolCall {
+                plans++
+                val first = authorized()
+                assertSame(first, authorized())
+                assertEquals(listOf(read.definition), first)
+                return call
+            }
+
+            override fun streamRound(tools: List<AgentToolDefinition>, exchanges: List<AgentToolExchange>): Flow<ProviderEvent> = flow {
+                assertEquals(1, catalogs)
+                assertEquals(1, plans)
+                assertEquals(listOf(read.definition.name), tools.map { it.name })
+                emit(call)
+                emit(ProviderEvent.Completed)
+            }
+        }
+        val result = AgentRunner(AgentRunLimits(githubTask = true, maxRounds = 1))
+            .run(provider, emptyList(), dynamicTools = {
+                catalogs++
+                listOf(read)
+            })
+            .first { it is AgentRunEvent.ToolFinished } as AgentRunEvent.ToolFinished
+        assertFalse(result.result.isError)
+        assertEquals(1, catalogs)
+        assertEquals(1, plans)
+        assertEquals(1, executions)
+    }
 
     @Test fun privacyModeBlocksTheAnnouncedToolAndAnyFurtherRound() = runTest {
         val limits = AgentRunLimits(githubTask = true)
@@ -67,11 +117,11 @@ class AgentPolicyInvalidationTest {
         val session = session {
             when (rounds++) {
                 0 -> {
-                    assertEquals("GitHub continuation planning checks the authorized inventory before the first round", 1, discoveries)
+                    assertEquals("No speculative discovery before the first ordinary read", 0, discoveries)
                     listOf(ProviderEvent.ToolCall("confirmed", read.definition.name, args), ProviderEvent.Completed)
                 }
                 1 -> {
-                    assertEquals("The next round follows post-read discovery and another continuation inventory check", 3, discoveries)
+                    assertEquals("Only post-read discovery is needed before the next round", 1, discoveries)
                     stale = true
                     listOf(ProviderEvent.ToolCall("stale", read.definition.name, args), ProviderEvent.ToolCall("queued-write", write.definition.name, args), ProviderEvent.Completed)
                 }
@@ -89,7 +139,7 @@ class AgentPolicyInvalidationTest {
         assertEquals(JsonPrimitive("tool_precheck"), failure.failureDetails?.get("failed_stage"))
         assertEquals(JsonPrimitive(false), failure.failureDetails?.get("dispatched"))
         assertEquals(2, rounds)
-        assertEquals(3, discoveries)
+        assertEquals(1, discoveries)
         assertEquals(1, invocations)
         assertEquals(1, budget.usedCalls())
         val retained = checkpoint.recoverySnapshot()
@@ -114,7 +164,7 @@ class AgentPolicyInvalidationTest {
             val checkpoint = ToolBatchCheckpoint(null, "same-profile-$github")
             val session = session {
                 check(rounds++ == 0) { "No finalization using invalidated authority" }
-                assertEquals("Only GitHub continuation planning checks the inventory before the mutation batch", if (github) 1 else 0, discoveries)
+                assertEquals("No speculative discovery before the mutation batch", 0, discoveries)
                 // Distinct operations exercise the authority latch; identical writes
                 // are already blocked by the independent unknown-outcome replay fence.
                 (1..3).map { ProviderEvent.ToolCall("write-$it", write.definition.name, buildJsonObject { put("operation_id", it) }) } + ProviderEvent.Completed
@@ -133,7 +183,7 @@ class AgentPolicyInvalidationTest {
             assertEquals("DISPATCH_POLICY_CHANGED", ToolFailureMetadata.authorityCode(first))
             assertEquals(1, writes)
             assertEquals(1, rounds)
-            assertEquals(if (github) 1 else 0, discoveries)
+            assertEquals(0, discoveries)
             assertEquals("RECONCILIATION_REQUIRED", terminal(events).errorCode)
             assertEquals(1, checkpoint.recoverySnapshot().unknownCount)
             // The intelligent scheduler rejects dependent writes before invoking

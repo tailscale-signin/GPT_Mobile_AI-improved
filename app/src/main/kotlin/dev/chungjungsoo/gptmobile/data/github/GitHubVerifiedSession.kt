@@ -150,7 +150,7 @@ internal class GitHubVerifiedSession(
         }
     }
 
-    override suspend fun requiredToolAction(authorized: List<AgentToolDefinition>): ProviderEvent.ToolCall? {
+    override suspend fun requiredToolAction(authorized: () -> List<AgentToolDefinition>): ProviderEvent.ToolCall? {
         if (delegate.handlesToolsInternally ||
             verificationOnlyRequested ||
             resumeClaimExtraction ||
@@ -167,7 +167,7 @@ internal class GitHubVerifiedSession(
             return null
         }
         val reserve = GitHubChecklistBudget.ordinaryVerificationReserve(executionCallLimit, refreshVerificationCriteria(evidence.diagnostic()))
-        val current = authorized.filter { it.modelVisible && evidence.trustsTool(it.name) }
+        val current by lazy { authorized().filter { it.modelVisible && evidence.trustsTool(it.name) } }
         if (transportResume != null && !transportResumeHandled) {
             when (val resume = GitHubTransportWait.resume(transportResume, evidence.checkpointBinding(), current, receipts, now())) {
                 is GitHubTransportWait.Resume.Ready -> return resume.call.takeIf { transportReadAllowed(it, current, receipts, reserve) }
@@ -177,14 +177,15 @@ internal class GitHubVerifiedSession(
         }
         if (!GitHubChecklistBudget.acquisitionAllowed(receipts, remainingToolCalls(), reserve)) return null
         if (!GitHubReviewComparison.matches(task)) return null
+        val reviewTools = current
         // This chooses a local admission obligation, not an execution. The runner
         // still fits the exact action and applies current authority before dispatch.
         return withContext(computationDispatcher) {
             GitHubReviewComparison.plan(
                 task,
-                current,
+                reviewTools,
                 receipts,
-                current,
+                reviewTools,
                 resumeTurn = resumeRequestKey.takeIf { GitHubTaskContinuity.control(currentRequest) },
                 nowMillis = now()
             )?.nextCall

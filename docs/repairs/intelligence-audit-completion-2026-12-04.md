@@ -178,3 +178,105 @@ broker passed the reproduction, the concurrent cache implementation failed it,
 and the repaired broker passed all 16 committed cases plus the independent
 probe. The combined full credential-history rerun also passed: 7,720 commits,
 298 scanner controls, all three integrity scenarios and no findings.
+
+## Wiring follow-up and complete startup validation
+
+The integration preserves the expanded-transcript repair in `562b8c97` and the
+subsequent wiring/lifecycle audit through `d80fb1e3`. Independent review checked
+the extracted chat preparation and deferred-result code against its prior
+statements, retaining order, authority checks, replay and publication behavior.
+The 25 CI selector-policy tests pass with the full suite, timeouts and separate
+early-result files retained. Focused actual-source MCP dispatch (14) and output/
+availability (12) suites, real Robolectric benchmark ownership (10), transcript
+ownership (7) and Gateway consumers (8) pass within their recorded host boundaries.
+
+The expanded Gateway package check initially missed imports inside mandatory
+startup installers. An omission reproduction failed for `desktop/phone_policies.py`
+and `v14/retained_work_control.py`. Both are now required. The test derives
+imports from the actual composition root and all 18 directly invoked installers,
+checks omissions of all 124 mandatory startup modules, and validates the complete
+609-file package. Optional route handlers and lazy platform integrations keep
+their feature-specific checks.
+
+The cancelled historical `3d9c5017` unit run recorded an obsolete 48-byte success
+expectation for capability-selected source readers. The production 256-byte
+minimum is retained. Its updated fixture covers refusal at zero, 48 and 255 bytes
+without authorization, dispatch or budget spend, plus admitted 256-byte source
+projection, retained full content, exhaustion and no second dispatch. Eleven
+actual envelope/projection/identity checks pass; complete budget execution remains
+an Android CI gate. Historical partial test output is not current qualification.
+
+
+## Demand-based catalog admission and concurrent recovery repairs
+
+The same historical partial run exposed speculative catalog enumeration before
+ordinary GitHub provider rounds. The required-action hook now accepts a lazy
+supplier, and the runner shares one authorized snapshot only when needed.
+Protected review and transport continuations still re-admit the exact action
+before model schema fitting. Independent CI and capability preflight retain their
+original discovery predicate. The existing policy-change and unknown-write
+assertions stay intact. A bounded exact-method reproduction fails five of nine
+cases before the correction and passes all nine afterward; the complete provider
+interface and actual generation wrapper pass three cases. Full Runner and
+VerifiedSession integration remains an Android CI requirement.
+
+The integration preserves concurrent recovery repairs through `6b7bb757`,
+including retained original-read retry debt, nested-child scheduler capacity,
+canonical research-index reconstruction, durable benchmark setup revocation and
+current voice recommendation visibility. The deterministic cold-history test
+from `7947bd71` corrupts and restores every retained ciphertext. Review found no
+gate weakening in the additional early selectors. Both exact public estimator
+label provenance controls coexist, and all 308 actual scanner controls pass on
+the combined source. Current commit history, full Android and publication gates
+remain required.
+
+
+The combined source through `6b7bb757` passes the canonical host gate (1,228
+cases, seven expected skips), all nine exact admission-method regressions and
+three actual provider-wrapper tests with 11 consumed-source identities checked.
+The complete locked-environment Gateway run passes 2,542 Python cases across
+182 suites (44 expected environment skips), plus seven browser bridge checks.
+The incoming retry/scheduler/checkpoint slice also passes 34 cases with 128
+verified consumed-source records. These receipts retain their source scope;
+subsequent commits and full Android/release qualification require current checks.
+
+
+## Scoped search, authenticated history and execution ownership
+
+Concurrent integration through `b4df501b` is preserved. Focused current-source
+checks pass for authenticated cold history and complete startup packaging (23
+cases, including all 124 startup omission subcases), scoped search and favorite
+pagination (21 cases with real SQLite/FTS), and benchmark execution/service
+ownership (15 cases with real Robolectric API34). These checks keep their explicit
+platform/storage ports; they do not claim complete Android or device execution.
+
+The overlapping policy fixtures keep the new refusal to enumerate inventory
+after authority invalidation, while retaining the original zero-speculative-
+discovery expectations made possible by the production lazy-catalog correction.
+The restored-review fixture now carries its original runner checkpoint and
+completed exchanges alongside the evidence book. Source-reader fixtures combine
+exact 256-byte projection and retained full content with unchanged physical-call
+accounting and rejection below the minimum. Existing early selectors, complete
+suite execution, coverage, memory, DEX and publication gates remain intact.
+
+
+The final combined source through `b4df501b` passes the canonical host gate:
+1,229 cases with seven expected skips. All 318 pinned scanner controls and the
+three intact/missing/restored-history integrity scenarios pass. The journal and
+checkpoint suites pass 21 cases with 129 consumed-source identities verified.
+All 11 catalog-admission source records still match the earlier passing 9+3
+checks. Kotlin formatting, exact release-scope paths and generated identities
+pass. Full Android, current-head Gateway/Windows workflows, main qualification
+and actual public release assets remain completion requirements.
+
+
+The final reconciliation also preserves `8c7f4260`: an interrupted logical call
+keeps its historical charge when a later attempt is refused locally, while a
+fresh pre-dispatch refusal remains free. Twelve complete journal cases pass with
+128 consumed-source identities verified; full Runner assertions remain hosted.
+The merged registry/storage/discovery check passes 30 cases using real SQLite
+transactions with its recorded platform ports, and all 14 consumed-source
+records match the final source. The canonical 1,229-case host gate passes again
+with seven expected skips. The exact same scanner controls, Gateway payloads and
+catalog-admission methods retain their recorded results; new commit history and
+all Android/main/publication workflows still require current-head qualification.

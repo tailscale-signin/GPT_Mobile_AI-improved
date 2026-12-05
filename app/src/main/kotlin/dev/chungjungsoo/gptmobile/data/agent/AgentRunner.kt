@@ -729,8 +729,8 @@ class AgentRunner(
             limits.combined?.requested?.singlePass != true &&
             !finalResponseRequested
         ) {
-            val authorized = investigationTools(state, dynamicTools())
-            val definitions = authorized.map { it.definition }
+            val authorized by lazy { investigationTools(state, dynamicTools()) }
+            val definitions by lazy { authorized.map { it.definition } }
             fun admit(call: ProviderEvent.ToolCall): Boolean =
                 authorized.firstOrNull { it.definition.name == call.name }?.let { tool ->
                     admitInvestigationAction(state, tool, (call.arguments["action"] as? JsonPrimitive)?.content.orEmpty())
@@ -738,8 +738,9 @@ class AgentRunner(
             // A protected continuation can owe an action that fell out of the
             // model's schema window. Re-admit that exact authorized action before
             // fitting; discovery itself must not consume the continuation budget.
-            val required = session.requiredToolAction(definitions)
+            val required = session.requiredToolAction { definitions }
             if (required != null && admit(required)) return@with Unit
+            if (!ciInvestigation.needsCatalog && !sessionPreflightRequired(exchanges)) return@with Unit
             if (ciInvestigation.isActive) {
                 ciInvestigation.nextCall(definitions)?.let { admit(it) }
             } else if (!ciInvestigation.bootstrap(definitions, ::admit) && sessionPreflightRequired(exchanges)) {

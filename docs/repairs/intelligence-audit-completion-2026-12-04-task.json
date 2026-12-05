@@ -192,13 +192,13 @@
     ],
     "host_gate": {
       "status": "PASSED",
-      "script_tests": 1224,
+      "script_tests": 1229,
       "skipped": 7,
       "command": "bash scripts/validate-local.sh fast",
       "android_compile": "NOT_RUN_LOCAL_MEMORY_ADMISSION_UNKNOWN",
-      "integrated_concurrent_head": "e21b9c0d5b172c85e7ff47467379e73b6c22f631",
-      "scope": "Canonical combined host gate after scalability, conversation/performance, MCP epoch and credential-control integration, regenerated references and the conversation compile repair. Full exact-head Android CI remains required. Subsequent subscriber-expiry repair passed its focused production tests and regenerated-reference checks; current-head hosted validation remains required.",
-      "validated_local_commit": "2b543af788125e693d99ea1400179f838099a405"
+      "integrated_concurrent_head": "8c7f42604c73159bbd208aaefc98100fd2d59465",
+      "scope": "Canonical combined host gate on current source/tests and regenerated references after preserved integration through8c7, including interrupted logical-call accounting, lazy catalog admission, source-byte regressions and mandatory installer validation. Final evidence-only edits refresh generated identities; complete current-head Android/main/publication gates remain required.",
+      "validated_local_commit": "2c66a452a5a932b6cd6cd7949e0c108fe970fa5f"
     },
     "required_pr_checks": "PENDING",
     "required_main_checks": "PENDING",
@@ -239,6 +239,106 @@
         "integrity_cases": 3,
         "findings": 0
       }
+    },
+    "incoming_wiring_review": {
+      "source": "d80fb1e3910a198b7f742738f12db7f438a94583",
+      "status": "REVIEWED_WITH_STARTUP_CLOSURE_FOLLOWUP",
+      "chat_session_extraction": "Exact previous executable statements reconstructed after removing helper wrappers/indentation; no raw multiline string changes. Ordering and authority checks remain unchanged.",
+      "deferred_result_extraction": "Exact previous body reconstructed after original plan-alias substitution; checkpoint, delivery and unknown-outcome stages remain in order.",
+      "ci_policy_tests": 25,
+      "mcp_dispatch_tests": 14,
+      "mcp_output_availability_tests": 12,
+      "benchmark_owner_tests": 10,
+      "transcript_owner_tests": 7,
+      "gateway_focused_tests": 8,
+      "scope": "Declared complete production sources with real SDK/Ktor/Robolectric where stated and explicit peripheral ports; all full Android and packaged DEX gates remain hosted."
+    },
+    "gateway_startup_closure_followup": {
+      "status": "PASSED_FOCUSED",
+      "baseline_omission_failures": 2,
+      "mandatory_startup_modules_checked": 124,
+      "mandatory_installers_inspected": 18,
+      "packaged_files_validated": 609,
+      "scope": "Actual composition-root imports plus direct imports executed by mandatory installers. Added desktop/phone_policies.py and v14/retained_work_control.py; optional handlers and lazy platform code remain feature-specific. Complete staged package passes; generated manifest will bind the published source."
+    },
+    "source_byte_boundary_followup": {
+      "status": "FIXTURE_UPDATED_HOSTED_BUDGET_EXECUTION_PENDING",
+      "under_minimum_bytes": [
+        0,
+        48,
+        255
+      ],
+      "accepted_boundary_bytes": 256,
+      "projection_tests": 11,
+      "scope": "Preserve production RESULT_BYTE_PREFLIGHT before authorization or dispatch. New fixture asserts no dispatch/spend below256 and retained-source truncation/exhaustion at256. Actual projection/identity tests pass; complete ToolExecutionBudget remains hosted."
+    },
+    "catalog_discovery_followup": {
+      "status": "PASSED_COMBINED_FOCUSED",
+      "baseline_tests": 9,
+      "baseline_failures": 5,
+      "fixed_admission_tests": 9,
+      "provider_wrapper_tests": 3,
+      "source_checkpoint": "0a474b46aad1b1c8d1ded309cad8c122092b459f",
+      "scope": "Exact complete automatic-investigation and required-action admission methods, complete provider-session interface and actual provider-generation wrapper with explicit dependency ports. Original full policy-invalidation and unknown-write regressions remain unchanged. Full AgentRunner and VerifiedSession Android integration remains hosted.",
+      "behavior": "Evaluate one authorized catalog snapshot only for an actual protected review/transport prerequisite or independent CI/preflight obligation; preserve exact action-schema readmission before model fitting and current dispatch authority.",
+      "verified_consumed_source_records": 11,
+      "distinct_source_files": 10
+    },
+    "incoming_recovery_review": {
+      "source": "6b7bb757b8b3487d303e1f2bba70d07b9f3c317a",
+      "status": "SOURCE_REVIEWED",
+      "scope": "Preserve exact original-read retry debt and absent-ledger refusal; nested-child scheduler capacity and prerequisite barriers; canonical-record research-index rebuilding; durable matching benchmark setup revocation; current voice recommendation visibility. Added CI selectors retain full-suite, time, XML and coverage gates.",
+      "cold_history_test": "Preserve deterministic corruption and restoration of every retained ciphertext so either relevant cold shard cannot escape the integrity assertion.",
+      "scanner_controls": 308,
+      "scanner_controls_status": "PASSED_CURRENT_COMBINED_SOURCE",
+      "scanner_boundary": "Pinned scanner and both exact public-label provenance families; unchanged full-history and damaged-history gates remain required in current-head CI.",
+      "retry_scheduler_checkpoint_tests": 34,
+      "retry_scheduler_checkpoint_status": "PASSED_FOCUSED_AT_6b7",
+      "retry_scheduler_scope": "Actual scheduler/checkpoint/retry sources and 128 verified consumed source records; explicit fsync/rename persistence port. Complete AgentRunner integration remains hosted."
+    },
+    "gateway_combined_followup": {
+      "status": "PASSED",
+      "command": "gateway/check_gateway.py",
+      "scope": "Complete Gateway aggregate in the locked dependency environment, including startup installer closure and deterministic cold-history test integration. Later source deltas require their own affected checks and exact-head hosted qualification. Incoming b4 history/diagnostic changes subsequently pass the complete23-case affected history/package suites and all124 startup omission subcases; exact-head full Gateway/Windows CI remains required.",
+      "python_tests": 2542,
+      "python_suites": 182,
+      "python_skipped": 44,
+      "browser_tests": 7,
+      "source_checkpoint": "0a474b46aad1b1c8d1ded309cad8c122092b459f",
+      "integrated_concurrent_head": "6b7bb757b8b3487d303e1f2bba70d07b9f3c317a"
+    },
+    "incoming_search_recovery_review": {
+      "source": "b4df501b2fc9402c36fc4cd1218816ffbd828a50",
+      "status": "PASSED_RECORDED_FOCUSED_CHECKS_FULL_ANDROID_PENDING",
+      "gateway_focused_tests": 23,
+      "gateway_startup_omission_subcases": 124,
+      "gateway_packaged_files": 609,
+      "gateway_scope": "Complete streaming-history and runtime-package suites on incoming source plus the installer-closure correction. Includes authenticated legacy identity, recovery linkage and diagnostic capture consumers.",
+      "search_tests": 21,
+      "search_scope": "Complete controller and database test classes with actual controller/history/SQL/index schema, real SQLite JDBC/FTS4 and explicit Android/Room/DAO ports. Full HomeViewModel, Compose and SQLCipher remain hosted.",
+      "benchmark_lifecycle_tests": 15,
+      "benchmark_lifecycle_scope": "Whole coordinator/service, real Robolectric API34 and explicit storage/Hilt ports; preserves per-execution token and pending-control barriers.",
+      "catalog_storage_status": "PASSED_FOCUSED",
+      "journal_status": "PASSED_FOCUSED",
+      "fixture_reconciliation": "Preserve incoming post-invalidation inventory guards while restoring strict ordinary no-speculative-discovery counts consistent with the production lazy fix. Preserve restored review checkpoint/exchange identity; combine exact256-byte projection, retained full content, under-minimum refusal and unchanged physical-call accounting.",
+      "scanner_controls_status": "PASSED_CURRENT_COMBINED_SOURCE",
+      "history_integrity_status": "PASSED",
+      "journal_tests": 21,
+      "journal_consumed_source_records": 129,
+      "journal_scope": "Complete journal, checkpoint loop-budget and journal receipt test classes on actual production source with explicit AtomicFile fsync/rename port. Missing snapshot and orphan marker recovery remain fail-closed.",
+      "scanner_controls": 318,
+      "history_integrity_cases": 3,
+      "catalog_storage_scope": "Whole current registry, storage, models/diff, fingerprint/compiler, discovery coordinator and actual heap gate; complete registry/discovery tests with real SQLite JDBC transactions/FKs and explicit Android Context/Hilt/encryption/redaction/DTO/network ports. All source records match the merged files; full Android SQLCipher/keystore/device qualification remains separate.",
+      "catalog_admission_unchanged_source_records": 11,
+      "catalog_storage_tests": 30,
+      "catalog_storage_consumed_source_records": 14
+    },
+    "interrupted_call_followup": {
+      "source": "8c7f42604c73159bbd208aaefc98100fd2d59465",
+      "status": "PASSED_FOCUSED",
+      "scope": "Complete current ToolBatchCheckpoint and changed ToolBatchJournalTest; actual dependency identities verified. Original interrupted logical charge survives later local refusal, reopen and compaction; fresh pre-dispatch refusal remains zero cost. Full Runner assertions remain hosted.",
+      "journal_tests": 12,
+      "consumed_source_records": 128
     }
   },
   "invariants": [
@@ -265,6 +365,14 @@
     "2ad6f4dee08c88cb1dd093c23263b06f3153eba7",
     "5cee7f057f8f1069f1db74588d39131a6b257d92",
     "e21b9c0d5b172c85e7ff47467379e73b6c22f631",
-    "ac024e657050c23dc55b74b5637a2c788d19505c"
+    "ac024e657050c23dc55b74b5637a2c788d19505c",
+    "562b8c9726dd73d80b964c92babcecb68f39798c",
+    "48fa3bdd1d573d0861feb60c2a9b257742c398fe",
+    "d80fb1e3910a198b7f742738f12db7f438a94583",
+    "7947bd7122deaeb6ad32abb9f89b82f0f35cc21a",
+    "6b7bb757b8b3487d303e1f2bba70d07b9f3c317a",
+    "96238ab7b8345cc6e28b10411b4e1123d5ac0f4b",
+    "b4df501b2fc9402c36fc4cd1218816ffbd828a50",
+    "8c7f42604c73159bbd208aaefc98100fd2d59465"
   ]
 }

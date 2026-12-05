@@ -107,6 +107,42 @@ class ToolProgressAndBudgetTest {
         assertTrue((exhausted.content as ToolResultContent.Text).text.contains("Tool-result byte budget exhausted"))
     }
 
+    @Test fun capabilitySelectedReadersRefuseSubMinimumAllowanceWithoutDispatch() = runBlocking {
+        for (capability in listOf(AgentToolCapability.WEB_SEARCH, AgentToolCapability.PAGE_READER)) {
+            for (bytes in listOf(0, 48, 255)) {
+                var executions = 0
+                var authorizations = 0
+                val budget = ToolExecutionBudget(AgentRunLimits(maxToolCalls = 4, maxToolOutputBytes = bytes))
+                val reader = budget.bind(
+                    object : AgentTool {
+                        override val definition = AgentToolDefinition("current_reader", "Read source", buildJsonObject {}, capabilities = setOf(capability))
+                        override suspend fun execute(callId: String, arguments: JsonObject): AgentToolResult {
+                            executions++
+                            return AgentToolResult(callId, ToolResultContent.Text("Unread source"), false)
+                        }
+                    },
+                    authorize = { _, _ ->
+                        authorizations++
+                        true
+                    }
+                )
+
+                val result = reader.execute("source", buildJsonObject {})
+
+                assertTrue(result.isError)
+                assertEquals("RESULT_BYTE_PREFLIGHT", result.errorCode)
+                assertFalse(result.dispatched)
+                assertTrue(result.outputBudgetExhausted)
+                assertEquals(0, executions)
+                assertEquals(0, authorizations)
+                assertEquals(4, budget.remainingCalls())
+                assertEquals(bytes, budget.remainingOutputBytes())
+                assertEquals(0, result.toolResultBudgetUsedBytes)
+                assertTrue((result.content as ToolResultContent.Text).text.contains("at least 256"))
+            }
+        }
+    }
+
     @Test fun capabilitySelectedReadersKeepSmallExcerptsAndStopFurtherDispatch() = runBlocking {
         for (capability in listOf(AgentToolCapability.WEB_SEARCH, AgentToolCapability.PAGE_READER)) {
             var executions = 0
@@ -130,8 +166,9 @@ class ToolProgressAndBudgetTest {
             assertEquals(256, result.toolResultBudgetUsedBytes)
             assertEquals(256, result.toolResultBudgetLimitBytes)
             val excerpt = (result.content as ToolResultContent.Text).text
-            assertTrue(excerpt.toByteArray(Charsets.UTF_8).size <= 256)
+            assertEquals(256, excerpt.toByteArray(Charsets.UTF_8).size)
             assertTrue(excerpt.startsWith(text.take(128)))
+            assertTrue(excerpt.endsWith("[Compacted evidence; full result retained.]"))
             assertTrue(excerpt.contains("https://kotlinlang.org"))
             assertEquals(text, (result.retainedContent as ToolResultContent.Text).text)
             assertEquals(0, budget.remainingOutputBytes())
@@ -139,8 +176,9 @@ class ToolProgressAndBudgetTest {
             assertEquals(1, budget.usedCalls())
             val blocked = reader.execute("next-source", buildJsonObject {})
             assertTrue(blocked.isError)
-            assertTrue(blocked.outputBudgetExhausted)
+            assertEquals("RESULT_BYTE_PREFLIGHT", blocked.errorCode)
             assertFalse(blocked.dispatched)
+            assertTrue(blocked.outputBudgetExhausted)
             assertEquals(1, executions)
             assertEquals(1, budget.usedCalls())
             assertEquals(listOf(256), observedAllowances)

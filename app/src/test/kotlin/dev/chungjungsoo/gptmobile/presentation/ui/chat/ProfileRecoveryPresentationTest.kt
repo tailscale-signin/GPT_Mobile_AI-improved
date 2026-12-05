@@ -59,7 +59,8 @@ class ProfileRecoveryPresentationTest {
         }
         compose.onNodeWithText("Context too small for required tools").assertIsDisplayed()
         compose.onNodeWithText(failures.single().reason).assertIsDisplayed()
-        compose.onNodeWithText("The required task and protocol do not fit this model's admitted context. Review the selected model's context settings; retained work and exact pending operations remain saved.").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("The required task and protocol do not fit this model's admitted context. Review the selected model's context settings; retained work and exact pending operations remain saved.")
+            .performScrollTo().assertIsDisplayed()
         compose.onNodeWithContentDescription("Retry Small-context profile").assertDoesNotExist()
         compose.onNodeWithText("Retry checked configuration").assertDoesNotExist()
         compose.onNodeWithText("Retry with checked model").assertDoesNotExist()

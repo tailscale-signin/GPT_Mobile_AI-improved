@@ -194,6 +194,40 @@ class WorkspaceEvidenceTests(unittest.TestCase):
             'receipt_sha256': [original['receipt_sha256']]}, self.backend)
         self.assertEqual(1, result['completed'])
 
+    def test_imported_candidates_cannot_hide_the_last_allowed_passing_check(self):
+        workspace_task_plan.act(self.job, {'action': 'task_plan', 'items': [
+            {'id': 'first', 'requirement_ids': ['r1']},
+            {'id': 'second', 'requirement_ids': ['r2'], 'depends_on': ['first']}]})
+        data = self.job['data']
+        for number in range(23):
+            check_id = 'failed-' + str(number)
+            data['workspace_checks'][check_id] = {
+                'source_sha': 'a' * 40, 'status': 'FAILED', 'policy_sha256': 'policy',
+                'patch_identity': 'patch', 'case_results': []}
+            self.append(action='check', check_id=check_id, patch_identity='patch', status='FAILED')
+        # Agent imports retain candidates separately from the execution counter.
+        data['workspace_checks']['imported'] = {
+            'source_sha': 'a' * 40, 'status': 'UNVERIFIED', 'check_index': None,
+            'policy_sha256': 'policy', 'patch_identity': 'patch', 'agent_run_id': 'agent-run'}
+        proof = self.passing_check()
+        data['workspace_check_executions'] = 24
+        self.assertEqual(25, len(data['workspace_checks']))
+        for number in range(13):
+            self.append(action='progress', next_action='step ' + str(number))
+        self.assertNotIn(proof, data['workspace_receipts'])
+        queried = query(self.store, self.job, {'filters': {'check_id': 'check-one'}})
+        self.assertEqual([proof['receipt_sha256']], [row['receipt_sha256'] for row in queried['matches']])
+
+        decision = workspace_task_plan.next_work(self.job, self.backend)
+        self.assertEqual('task_plan_complete', decision.get('action'))
+        self.assertEqual('RETAINED_BEHAVIOR_EVIDENCE', decision['reason'])
+        self.assertEqual([proof['receipt_sha256']], decision['receipt_sha256'])
+        result = act(self.backend, self.job, decision)
+        self.assertEqual(1, result['completed'])
+        self.assertFalse(result['completion_authority'])
+        self.assertEqual(24, data['workspace_check_executions'])
+        self.assertEqual('second', workspace_task_plan.next_work(self.job, self.backend)['id'])
+
     def test_requirement_filter_finds_evidence_without_converting_match_to_proof(self):
         proof = self.passing_check()
         self.job['data']['workspace_checks']['check-one']['status'] = 'FAILED'

@@ -66,8 +66,10 @@ class ApiStateOutputPublicationTest {
         )
         assertEquals("First second third", published)
         assertEquals(OutputLineage(), aggregateOwner)
-        assertEquals(listOf("First ", "second third"), savedTimeline.map { it.content })
-        assertEquals(listOf(first, second), savedTimeline.map { it.outputLineage })
+        val text = savedTimeline.filter { it.type == AssistantTimelineItemType.TEXT }
+        assertEquals(listOf("First ", "second third"), text.map { it.content })
+        assertEquals(published, text.joinToString("") { it.content })
+        assertEquals(listOf(first, second), text.map { it.outputLineage })
         val restored = Json.decodeFromString<List<AssistantTimelineItem>>(Json.encodeToString(savedTimeline))
         assertEquals(savedTimeline, restored)
     }

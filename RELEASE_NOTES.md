@@ -40,13 +40,16 @@ This update implements the ten reviewed intelligence scalability improvements:
 - Admit compact cached-source loading and parsing through the shared preparation lease. A diagnostic export that wins admission keeps compact metadata hints available while deferring source hydration.
 - Enlarge progressing saved-page reads only through issued cursors that fit the admitted context. Reject source requests with unusable result-byte capacity before network dispatch, and continue CI verification through actual observed run/job prerequisites.
 - Preserve output authorship, version-bound repair verification, benchmark admission corrections and honest physical-device qualification boundaries.
+- Keep full tool-contract audit chains in retained diagnostics while fitting model-visible results to their existing context allowance. Preserve source hashes, execution ownership and reconciliation requirements in the compact result.
 
 ## Adaptive evidence execution
 
 - Check the repaired Android failure cases and new review-wave integration cases in the bounded early validation step, followed by the complete unit suite and coverage gates. Keep per-profile readiness exports and concrete baseline recovery under explicit assertions.
 - Alternate bounded, revision-pinned source waves with evidence synthesis. Admit every read against verification and cleanup reserves, scale source windows to context, and preserve a no-tools reasoning path when acquisition is exhausted.
+- Continue independent reads after a wholly failed source wave before requesting model synthesis. Preserve synthesis for successful observations and the original connection wait when remaining reads are exhausted.
 - Use retained search and symbol locations, paired before/after hunks and related tests to inspect relevant implementation bodies. Use smaller header probes when metadata is absent and retain failed exact cursors without automatic repeat loops.
 - Query encrypted retained Gateway evidence with scoped filters and authenticated snapshot cursors. Recover dependency proof beyond the recent workspace context while rechecking source, policy, patch and actual behavior-test outcomes.
+- Reuse current successful checks even when imported unverified candidates precede them in the evidence map. Keep the original lookup and execution limits.
 - Retain structured working hypotheses, exact supporting/refuting receipts and expected next observations. Surface repeated-immutable-read guidance without granting additional tools or completion authority.
 - Lead partial review answers with the pinned scope, observed source coverage, validation evidence and concrete recovery action. Keep full ledgers available, omit source code from the optional explanation input, and preserve interpretation and recommendation labels.
 - Add an offline 64-call large-PR fixture using production retrieval and cache paths. Report target coverage, logical calls, bytes and blob loads without assigning an unmeasured model-quality score.

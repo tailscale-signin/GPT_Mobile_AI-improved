@@ -242,8 +242,20 @@ internal class ModernMcpTransport(private val http: HttpClient, private val inte
     }
 
     suspend fun callTool(config: McpConnectionConfig, name: String, arguments: JsonObject, callId: String? = null, metadata: JsonObject? = null, beforeDispatch: (suspend () -> Unit)? = null): CallToolResult {
+        val revision = catalogueRevisions[config.connectionUid] ?: 0L
         if (name !in declarations(config.connectionUid, config.configurationRevision)) listTools(config)
-        val schema = requireNotNull(declarations(config.connectionUid, config.configurationRevision)[name]?.get("inputSchema") as? JsonObject) { "Tool was removed or has an invalid HTTP header schema. Refresh the connection." }
+        val declaration = declarations(config.connectionUid, config.configurationRevision)[name]
+        val schema = requireNotNull(declaration?.get("inputSchema") as? JsonObject) { "Tool was removed or has an invalid HTTP header schema. Refresh the connection." }
+        fun requireCurrentContract() = synchronized(catalogueMutation) {
+            if (revision != (catalogueRevisions[config.connectionUid] ?: 0L) || declarations(config.connectionUid, config.configurationRevision)[name] != declaration) {
+                throw McpLocalToolRejection("MCP_SCHEMA_CHANGED", "The tool catalogue changed before dispatch. Prepare a new call using its current schema.")
+            }
+        }
+        val admittedDispatch: suspend () -> Unit = {
+            requireCurrentContract()
+            beforeDispatch?.invoke()
+            requireCurrentContract()
+        }
         val result = request(
             config,
             "tools/call",
@@ -253,7 +265,7 @@ internal class ModernMcpTransport(private val http: HttpClient, private val inte
                 metadata?.let { put("_meta", it) }
             },
             mirroredHeaders(schema, arguments),
-            beforeDispatch
+            admittedDispatch
         )
         if ((result["resultType"] as? JsonPrimitive)?.content == "task") {
             check(tasks != null && supportsTasks(config.connectionUid)) { "Server returned an unadvertised task." }

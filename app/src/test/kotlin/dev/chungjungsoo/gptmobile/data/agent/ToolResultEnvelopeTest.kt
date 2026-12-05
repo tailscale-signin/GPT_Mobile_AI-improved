@@ -2,6 +2,7 @@ package dev.chungjungsoo.gptmobile.data.agent
 
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.jsonObject
@@ -12,6 +13,50 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class ToolResultEnvelopeTest {
+    @Test fun nativeContextReservationKeepsControlReceiptsWithoutEmbeddingTheAuditChain() {
+        val tool = AgentToolDefinition("lookup", "Read the selected source", buildJsonObject { put("type", "object") })
+        val arguments = buildJsonObject { put("path", "Source.kt") }
+        val source = ToolResultContent.Text("source ".repeat(8000))
+        val controls = buildJsonObject {
+            put("call_id", "owned-call")
+            put("execution_owner", "accepted-run")
+            put("saved_view_source_sha256", "a".repeat(64))
+            put("saved_view_body_sha256", "b".repeat(64))
+            put("saved_view_scope_hash", "c".repeat(64))
+            put("saved_view_cursor_hash", "d".repeat(64))
+            put("saved_view_cursor_issued", true)
+            put("source_call_id", "original-read")
+            put("request_replay_allowed", false)
+            put("replay_safe", false)
+            put("requires_reconciliation", true)
+        }
+        var original = AgentToolResult("owned-call", source, true, errorCode = "TOOL_OUTCOME_UNKNOWN", executionReceipt = controls)
+        repeat(8) { step ->
+            original = ToolContractIdentity("owned-call", tool, tool, tool, tool, arguments, arguments, "MODEL_ROUND_$step").attach(original)
+        }
+        val retainedReceipt = requireNotNull(original.executionReceipt)
+        assertEquals(8, (retainedReceipt.getValue("tool_contract_chain") as JsonArray).size)
+        assertTrue(retainedReceipt.toString().encodeToByteArray().size > 2048)
+        val projected = original.copy(
+            content = ToolResultEnvelope.compact(source, (2048 - 384) / 2),
+            retainedContent = source
+        )
+        val encoded = ToolResultEnvelope.encode(tool.name, projected)
+        assertTrue("The entire native reply must fit its admitted result reservation", encoded.encodeToByteArray().size <= 2048)
+        val wire = Json.parseToJsonElement(encoded).jsonObject
+        val execution = wire.getValue("execution").jsonObject
+        assertEquals(JsonPrimitive("UNKNOWN_OUTCOME"), execution["state"])
+        assertEquals(JsonPrimitive(true), execution["dispatched"])
+        assertEquals(controls, execution.getValue("receipt"))
+        assertEquals(JsonPrimitive(true), wire.getValue("error").jsonObject["reconciliationRequired"])
+        // The model projection cannot mutate or replace the receipt retained by
+        // the journal, diagnostics, recovery owner or delivery verifier.
+        assertEquals(retainedReceipt, original.executionReceipt)
+        assertEquals(retainedReceipt, projected.executionReceipt)
+        assertEquals(source, projected.retainedContent)
+        assertEquals(JsonObject(controls + ("tool_contract_chain" to retainedReceipt.getValue("tool_contract_chain"))), original.executionReceipt)
+    }
+
     @Test fun contractAuditChainStaysInTheRetainedReceiptWithoutSpendingModelEvidence() {
         val definition = AgentToolDefinition("lookup", "Read one result", buildJsonObject { put("type", "object") })
         val arguments = buildJsonObject {}

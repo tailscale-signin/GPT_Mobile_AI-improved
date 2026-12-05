@@ -879,7 +879,13 @@ internal class GitHubVerifiedSession(
                     sourceRangesPerCall = GitHubReviewWave.rangesPerCall(inputLimit())
                 )
                 val pinned = plan?.checkpoint?.get("state") in setOf(JsonPrimitive("COMPARISON_PAGES_PENDING"), JsonPrimitive("READ_CHANGED_SOURCE"))
-                Triple(plan, capacity > 0, pinned && GitHubReviewWave.needsSynthesis(exchanges, receipts, plan?.checkpoint))
+                val synthesize = pinned &&
+                    GitHubReviewWave.needsSynthesis(exchanges, receipts, plan?.checkpoint) &&
+                    (plan?.nextCalls?.isEmpty() == true || GitHubReviewWave.hasSuccessfulSource(exchanges, receipts, plan?.checkpoint))
+                // A failed wave cannot supply source for reasoning. Try its next
+                // independent reads before invoking a potentially unavailable model;
+                // after those reads are exhausted the typed transport wait still wins.
+                Triple(plan, capacity > 0, synthesize)
             }
             // Inventory completion is still a proof gate. It must not prevent
             // interpreting an already captured, pinned source sample before the

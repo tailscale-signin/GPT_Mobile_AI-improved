@@ -534,6 +534,7 @@ class ChatRepositoryImplTest {
         // Label-only successes stay in the counts; the focused failure owns the summary.
         assertFalse(summary.contains("branch comparison"))
         assertEquals("I couldn’t read src/MainActivity.kt.", summary)
+        assertFalse(summary.contains("ready to inspect"))
         assertFalse(summary.contains("identify the pull request associated"))
     }
 

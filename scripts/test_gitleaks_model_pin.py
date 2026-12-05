@@ -46,6 +46,8 @@ PUBLIC_WRAPPER_DECLARATIONS = (
 )
 WAVEFORM_EVIDENCE_PATH = "docs/repairs/evidence/voice-cpu-gpu-npu-enhancements/single-cpu-waveform-validation.json"
 ROUTING_FIXTURE_PATH = "scripts/tests/fixtures/github-routing-pr-2568.json"
+ADAPTIVE_CONTEXT_FIXTURE_PATH = "docs/repairs/adaptive-evidence-execution-fixture.json"
+ADAPTIVE_CONTEXT_SOURCE_PATH = "gateway/v14/task_context.py"
 MODEL_PACK_PATH = "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/KokoroModelPack.kt"
 HISTORY_OPTIONS = "--all --full-history --diff-merges=first-parent --root"
 POCKET_CATALOG_PATH = "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/PocketCompiledSpeechCatalog.kt"
@@ -330,6 +332,32 @@ def exact_declaration_cases(name, path, field, digest, alternate_digest):
         (name + "_secret_before", path, neighboring_key + "\n" + exact, 1),
         (name + "_secret_after", path, exact + "\n" + neighboring_key, 1, 3),
     ]
+
+
+def adaptive_context_label_cases(alternate_digest):
+    """Bind the non-secret fixture label to its literal production declaration."""
+    label = "UTF8_BYTES_DIVIDED_BY_FOUR"
+    tree = ast.parse((ROOT / ADAPTIVE_CONTEXT_SOURCE_PATH).read_text(encoding="utf-8"))
+    functions = [node for node in tree.body if isinstance(node, ast.FunctionDef)
+                 and node.name == "token_receipt"]
+    if len(functions) != 1:
+        raise ValueError("adaptive_context_source_function")
+    declarations = []
+    for node in ast.walk(functions[0]):
+        if isinstance(node, ast.Dict):
+            for key, value in zip(node.keys, node.values):
+                if isinstance(key, ast.Constant) and key.value == "token_estimate_method":
+                    declarations.append(ast.literal_eval(value))
+    fixture = json.loads((ROOT / ADAPTIVE_CONTEXT_FIXTURE_PATH).read_text(encoding="utf-8"))
+    if (declarations != [label]
+            or fixture.get("schema") != "gateway.large-pr-retrieval-fixture.v1"
+            or fixture.get("evidence_lane") != "SYNTHETIC_OFFLINE_FIXTURE"
+            or fixture.get("network_calls") != 0 or fixture.get("model_calls") != 0
+            or fixture["policies"]["pinned_symbol_context"]["token_estimate_method"] != label):
+        raise ValueError("adaptive_context_label_provenance")
+    return exact_declaration_cases(
+        "adaptive_context_label", ADAPTIVE_CONTEXT_FIXTURE_PATH,
+        "token_estimate_method", label, alternate_digest)
 
 
 def reviewed_historical_inputs():
@@ -917,6 +945,8 @@ def main():
                 name, path, "scripts/scan_secret_history.sh", digest, alternate_digest))
         cases.extend(exact_declaration_cases(
             "pronunciation_tokens", PRONUNCIATION_EVIDENCE_PATH, "tokens_txt", known_digest, alternate_digest))
+        cases.extend(adaptive_context_label_cases(alternate_digest))
+        summary["adaptiveContextLabelSourceVerified"] = True
         trace = json.loads((ROOT / ROUTING_FIXTURE_PATH).read_text(encoding="utf-8"))
         routing_digests = sorted({row["key"] for run in trace["runs"] for row in run["requirements"]})
         if len(routing_digests) != 2 or not all(re.fullmatch(r"[a-f0-9]{64}", digest) for digest in routing_digests):

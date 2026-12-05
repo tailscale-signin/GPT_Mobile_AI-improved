@@ -11,6 +11,8 @@ internal object GitHubReviewWave {
     const val MAX_CALLS = 2
     const val CALL_PREFIX = "review-source-"
     const val SYNTHESIS_INSTRUCTION = "Review the last bounded source wave before requesting more evidence. State what the pinned observations establish, what remains a hypothesis and which accepted criterion needs the next narrow read. A completed file inventory, requested range or saved-source pointer does not establish a completed correctness review. Preserve exact pending continuations and the accepted base/head, authority and call ceiling."
+    private val issuedWave = Regex("review-source-([0-9]+)-[a-fA-F0-9]{8}")
+    private data class SourceObservation(val callId: String, val successful: Boolean)
 
     /** This is an output-size heuristic; native paging and context admission remain authoritative. */
     fun rangesPerCall(inputTokens: Int): Int = when {
@@ -42,7 +44,14 @@ internal object GitHubReviewWave {
         return distinct.takeWhile(::pinned).take(maximumCalls.coerceAtMost(MAX_CALLS))
     }
 
-    fun needsSynthesis(exchanges: List<AgentToolExchange>, receipts: Map<String, JsonObject>, comparison: JsonObject? = null): Boolean {
+    fun needsSynthesis(exchanges: List<AgentToolExchange>, receipts: Map<String, JsonObject>, comparison: JsonObject? = null): Boolean =
+        sourceWave(exchanges, receipts, comparison, successfulSourceOnly = false)
+
+    /** A wholly failed wave has no source to interpret before other independent reads. */
+    fun hasSuccessfulSource(exchanges: List<AgentToolExchange>, receipts: Map<String, JsonObject>, comparison: JsonObject? = null): Boolean =
+        sourceWave(exchanges, receipts, comparison, successfulSourceOnly = true)
+
+    private fun sourceWave(exchanges: List<AgentToolExchange>, receipts: Map<String, JsonObject>, comparison: JsonObject?, successfulSourceOnly: Boolean): Boolean {
         fun eligible(row: JsonObject) = row["trusted"] == JsonPrimitive(true) && row["verification_eligible"] != JsonPrimitive(false) && row["repository_role"] != JsonPrimitive("READ_SOURCE")
         fun reservedProof(id: String?, tool: String?) = id?.startsWith("verification-reserve-") == true && tool?.githubOperationFamily() == "github_ci"
         fun scoped(row: JsonObject): Boolean {
@@ -76,39 +85,52 @@ internal object GitHubReviewWave {
                     id == prefix + attempt
             }?.key
         }
-        fun automaticSource(row: JsonObject): Boolean {
+        fun automaticSource(row: JsonObject): SourceObservation? {
             var current = row
+            var successful = false
             val visited = mutableSetOf<String>()
             repeat(32) {
-                if (!eligible(current) || current["binding"] != row["binding"] || current["repository"] != row["repository"]) return false
-                if ((current["call_id"] as? JsonPrimitive)?.content?.startsWith(CALL_PREFIX) == true &&
+                if (!eligible(current) || current["binding"] != row["binding"] || current["repository"] != row["repository"]) return null
+                successful = successful || current["success"] == JsonPrimitive(true)
+                val callId = (current["call_id"] as? JsonPrimitive)?.content.orEmpty()
+                if (callId.startsWith(CALL_PREFIX) &&
                     (current["tool"] as? JsonPrimitive)?.content?.githubOperationFamily() == "github_read" &&
                     scoped(current)
                 ) {
-                    return true
+                    return SourceObservation(callId, successful)
                 }
                 // An owned transport wake is another observation of its source
                 // read. It cannot stand in for the intervening model decision.
-                val source = (current["source_observation_receipt_id"] as? JsonPrimitive)?.content ?: transportSource(current) ?: return false
-                if (!visited.add(source)) return false
-                current = receipts[source] ?: return false
+                val source = (current["source_observation_receipt_id"] as? JsonPrimitive)?.content ?: transportSource(current) ?: return null
+                if (!visited.add(source)) return null
+                current = receipts[source] ?: return null
             }
-            return false
+            return null
         }
         // Model-generated calls break an automatic wave. Never count receipts,
         // cursor movement or tool success as proof that reasoning has happened.
         exchanges.lastOrNull { it.calls.isNotEmpty() && !it.calls.all { call -> reservedProof(call.callId, call.name) } }?.let { exchange ->
             return exchange.calls.any { call ->
                 val automatic = call.callId.startsWith(CALL_PREFIX) && call.name.githubOperationFamily() == "github_read"
-                automatic &&
+                !successfulSourceOnly &&
+                    automatic &&
                     comparison == null ||
                     (automatic || "view_cursor" in call.arguments || call.callId.startsWith("transport-wake-")) &&
-                    receipts.values.singleOrNull { it["call_id"] == JsonPrimitive(call.callId) }?.let(::automaticSource) == true
+                    receipts.values.singleOrNull { it["call_id"] == JsonPrimitive(call.callId) }?.let(::automaticSource)?.let { !successfulSourceOnly || it.successful } == true
             }
         }
         // A resumed run may have compacted exchanges. The application-issued call
         // ID and saved-page ancestry survive without granting any new execution.
         val latest = receipts.values.lastOrNull { eligible(it) && !reservedProof((it["call_id"] as? JsonPrimitive)?.content, (it["tool"] as? JsonPrimitive)?.content) } ?: return false
-        return automaticSource(latest)
+        val source = automaticSource(latest) ?: return false
+        if (!successfulSourceOnly || source.successful) return true
+        // Paired reads share the planner's retained receipt count. Restore the
+        // same wave's successful sibling, never success from an earlier wave.
+        val wave = issuedWave.matchEntire(source.callId)?.groupValues?.get(1) ?: return false
+        return receipts.values.any { row ->
+            row["binding"] == latest["binding"] &&
+                row["repository"] == latest["repository"] &&
+                automaticSource(row)?.let { it.successful && issuedWave.matchEntire(it.callId)?.groupValues?.get(1) == wave } == true
+        }
     }
 }

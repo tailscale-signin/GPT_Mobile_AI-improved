@@ -801,6 +801,8 @@ class LiteRtLmAdapterTest {
         }
         val events = adapter(runtime, catalog = FakeModelCatalogRepository(listOf(CatalogEntry(id = "gemma3-1b-it", maxContextTokens = 8192)))).openSession(turns("Use lookup for this result"), localPlatform(), listOf(failing)).streamRound(emptyList(), emptyList()).toList()
         assertEquals(2, dispatched)
+        assertEquals(2, runtime.toolExecutorResults.size)
+        assertTrue(runtime.toolExecutorResults.sumOf { it.toByteArray().size } <= 4096)
         assertTrue(runtime.createConversationCalls.last().tools.isEmpty())
         assertEquals(2, runtime.sendMessageCalls.size)
         assertTrue(events.any { it is ProviderEvent.Notice && it.message.contains("REPEATED_FAILURE") })

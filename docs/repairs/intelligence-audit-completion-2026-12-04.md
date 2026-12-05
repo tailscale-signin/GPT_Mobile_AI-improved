@@ -12,7 +12,14 @@ preserves the concurrent Gateway cgroup admission correction through
 `de919fc2dea21dd3db9f2a49b78edb560d904d66` and benchmark scheduler/recovery work in
 `bb275dc46789db63b4c61fe3337aa5a128704f9f`, the measured compiler handoff in
 `9b4027eea533d24266678b72e25eda546da5a6b9`, and its Gateway mirror/manifest
-updates through `5715d099fed9da482fc5557f203b43c91bf537c8`. The reported diagnostic capture is
+updates through `5715d099fed9da482fc5557f203b43c91bf537c8`. Subsequent integration
+preserves `94cf1da65e46d116276eb7d3384294c56306b54b` (owned transport recovery and
+cached-source heap admission) and `3d9c50172aa99f7a0824c1318623a6d8644397f0`
+(adaptive evidence waves, retained evidence queries and review recovery). The
+concurrent Android regression repair in `ec5f0081f4adb5a054d3f9df0bffd4baaa76abc3`
+is merged with compatible assertions from both workers; its compact feature-map
+references and unchanged runtime size bound are retained.
+The reported diagnostic capture is
 identified by `e885e366-7f60-4b60-ac09-44dfaaf1d620`; private diagnostic contents
 are not repository fixtures. Regression fixtures use synthetic repositories,
 receipts, source text and clocks.
@@ -38,6 +45,36 @@ receipts, source text and clocks.
 
 ## Verification and publication
 
+Integration review of the concurrent evidence features found and repaired two
+sequencing defects. A wholly failed automatic source wave now acquires its
+remaining independent source reads before checking model quota for synthesis;
+when those reads are exhausted, the original typed transport wait remains in
+charge. Successful or partly successful source waves still reach synthesis,
+including after restored exchanges, and a successful observation from an older
+wave cannot qualify a newer failed wave. The source, authority, deadline and
+call allowances remain unchanged.
+
+Gateway check reuse now selects current passing checks before applying its
+24-query limit. Imported unverified candidates no longer displace a valid
+executed check in the shared map. The regression retains 23 failed executions,
+an imported candidate and the final passing execution, rolls its proof out of
+the live context, then reuses the encrypted receipt without spending a new
+execution or promoting the query to completion authority.
+
+Historical full-suite failures are reconciled against current contracts, rather
+than copied into current qualification. Recovery UI fixtures use the real
+scrollable host, typed capacity guidance and visible controls. Output timeline
+fixtures verify each invocation's separate text attribution. Review baseline
+and progress expectations retain their exact source and evidence semantics.
+The full Android suite remains required to qualify these integrated fixtures.
+The native result-size regression also reproduced a production defect: retained
+tool-contract audit hashes were consuming the model-visible result reservation.
+Only that audit chain is now omitted from the model projection. The original
+result, trace and checkpoint retain it; source/body/scope/cursor hashes, replay
+restrictions, execution ownership and unknown-outcome reconciliation controls
+remain in the compact result. Focused real contract/envelope tests passed all
+ten merged cases without widening the existing result or context allowances.
+
 The task checkpoint records focused test results and the current release gate.
 Host checks validate source maps, agent metadata, diagnostic inventories, package
 bindings, dependency policy, secrets, scripts, regular expressions and resources.
@@ -60,8 +97,84 @@ with the dedicated transport-recovery route added inside the existing 512 KiB
 runtime bound. The full host gate completed 1,213 script tests with seven expected
 skips after the final provider-admission and native-page integration. The canonical Gateway gate
 completed 2,474 Python test cases with 44 environment-dependent skips and all seven
-browser checks; the task checkpoint records the final integrated qualification.
+browser checks. After the concurrent adaptive evidence integration, its full gate
+passed 2,487 Python cases with the same 44 environment-dependent skips and all
+seven browser checks. The subsequent check-reuse repair passed 30 focused
+Gateway regressions; current-head hosted validation remains required.
+
+The final merged host gate again passed all 1,213 script cases with seven expected
+skips after the concurrent Android fixes and both evidence-ordering repairs were
+integrated and source inventories regenerated. Exact-head hosted CI and signed
+publication remain the outstanding release gates.
+
+The concurrent early-validation change in
+`9185e8ba162ab96161c584a69bca55afca05e5f3` is also preserved. Its 14 added
+Android test selectors retain the complete suite, coverage enforcement and all
+existing time bounds. The canonical host gate passed again after that merge.
 
 ## Related intelligence scalability implementation
 
 This candidate also includes the ten requested performance and stability additions: incremental journals, isolated scheduling, weighted memory reservations, lazy graph queries, incremental replay preparation, compiled contracts, persistent warm catalogs, durable retry allowance, shared event observation, and streaming archives with verified cold history. The [scalability implementation record](intelligence-scalability-2026-12-04.md) documents their integration, regression scope, source identities and publication gates. The recovery and preparation changes above retain their original task, authority, source and deadline constraints when combined with that work.
+
+## Combined scalability and performance qualification
+
+The integration preserves the scalability source and manifest through
+`e1035bbd44d6d478704c9b35f7158ece75a83589`, its evidence-formatting corrections
+through `5cee7f057f8f1069f1db74588d39131a6b257d92`, and the conversation,
+performance and benchmark implementation in
+`e21b9c0d5b172c85e7ff47467379e73b6c22f631`. The latter adds encrypted history
+search, bounded transcript projections, native preparation ownership, bounded
+shared results, independent startup preparation, persisted ranking, exact-source
+Baseline/Startup Profile delivery, provisional Quick retests and measured
+workload recommendations. Its implementation record retains the separate
+physical-device and live-provider qualification requirements.
+
+The merged Gateway suite passed 2,534 Python cases with 44 environment-dependent
+skips and all seven browser checks. The integrated journal/retry/contract host
+harness passed 222 cases with 155 checked source identities. Fourteen merged
+review-wave/acquisition tests preserve both independent failed-wave progress and
+strict transport-source ancestry. These scoped host results do not replace the
+complete Android and exact-revision hosted gates.
+
+A reproduced MCP race allowed a stale contract to dispatch after authenticated
+catalog invalidation during an approval/admission callback. Dispatch now retains
+the original catalog epoch, configuration, tool and validated declaration, and
+rechecks that identity on both sides of the callback. A continuation also retains
+its original operation; rejection after a physical request remains an uncertain
+outcome for writes. Elapsed handshake freshness alone cannot invalidate an
+already-admitted exact contract, while observed invalidation or disconnection
+still refuses it. All 14 focused manager/transport tests passed with the actual
+MCP SDK and Ktor mock transport.
+
+The historical credential finding was the synthetic retrieval fixture's fixed
+`token_estimate_method` label. The sole new scanner exception matches that exact
+path and whole field/value line. Its test verifies the literal production
+`token_receipt` declaration and the fixture's zero network/model calls. Changed
+paths, values, fields, surrounding text and adjacent credentials remain scanned.
+The pinned scanner passed all 298 controls and all three history-integrity
+scenarios, then scanned 7,711 reachable commits with no findings. No rule, history
+range, missing-object check or redaction requirement was weakened.
+
+The conversation extraction removed `followAcceptedTurn` while three accepted-turn
+call sites still referenced it. The concurrent repair in
+`ac024e657050c23dc55b74b5637a2c788d19505c` is preserved: all three accepted-turn
+call sites now use `returnToLatest()` through the extracted controller. The
+intermediate local wrapper is removed because it is no longer called. Full Android compilation still owns
+ViewModel/Hilt qualification. Release-scope reconciliation also retains the newer
+aggregate-byte cache behavior and its current limitations, without resurrecting
+the superseded entry-count-only limitation from the predecessor.
+
+The combined canonical host gate passed all 1,224 cases with seven expected
+skips at local integration commit `2b543af788125e693d99ea1400179f838099a405`.
+The new ranking/graph harness passed 16 source-bound cases, and the merged
+benchmark harness passed 58 with all 88 source identities checked. These results
+retain the separate Android/Room, native/device and live-provider gates.
+
+A deterministic cache regression found that an expired completed read could serve
+a new caller while its first subscriber was delayed before delivery. Lookup now
+rejects that expired entry for new subscribers using the same observed timestamp;
+the original subscriber retains its result and is not cancelled. The pre-change
+broker passed the reproduction, the concurrent cache implementation failed it,
+and the repaired broker passed all 16 committed cases plus the independent
+probe. The combined full credential-history rerun also passed: 7,720 commits,
+298 scanner controls, all three integrity scenarios and no findings.

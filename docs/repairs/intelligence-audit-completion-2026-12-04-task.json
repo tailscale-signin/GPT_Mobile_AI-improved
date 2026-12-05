@@ -8,7 +8,7 @@
   "base_sha": "6435462ac6f306d63b720205a9f2aafc33de1e4d",
   "initial_head_sha": "c14507b4d44b5db5c7531a7ffe246ce0459df824",
   "working_branch": "audit-continuation-2026-12-04",
-  "authorization": "Implement every recommendation from the preceding diagnostic audit, preserve concurrent commits, keep the PR draft during verification, merge after required checks pass, verify main, then publish.",
+  "authorization": "Implement every recommendation from the preceding diagnostic audit, preserve concurrent commits, push the PR as a draft for verification, merge after required checks pass, verify main, then publish.",
   "diagnostic_capture": "e885e366-7f60-4b60-ac09-44dfaaf1d620",
   "diagnostic_app_commit": "f6b8c619e15fc0107e08d004fe587000b5090935",
   "state": "IMPLEMENTED_AWAITING_EXACT_HEAD_CI",
@@ -128,14 +128,77 @@
         "tests": 3,
         "status": "PASSED",
         "scope": "Whole native result/page/fragment implementations; 1536-byte start, issued4096/8192 growth, digest/restore and original-max rejection"
+      },
+      {
+        "suite": "Adaptive source-wave success, restore and acquisition capacity",
+        "tests": 14,
+        "status": "PASSED",
+        "scope": "Actual merged source-wave, acquisition and strict transport-ancestry helper tests; full verified-session DNS/quota integration remains hosted CI."
+      },
+      {
+        "suite": "Gateway retained evidence and workspace commands",
+        "tests": 30,
+        "status": "PASSED",
+        "scope": "Actual encrypted index and task-plan integration; final allowed execution remains reusable after imported candidates and rolling-context eviction"
+      },
+      {
+        "suite": "Tool contract identity and bounded model result envelope",
+        "tests": 10,
+        "status": "PASSED",
+        "scope": "Actual contract chain and merged model envelope tests; reproduced excessive result size on the baseline, retained both concurrent regressions, preserved all source/replay/unknown-outcome controls and the full audit chain"
+      },
+      {
+        "suite": "Voice policy, worker and caption observation",
+        "tests": 31,
+        "status": "PASSED",
+        "scope": "Actual voice policy/worker host logic and updated alignWindow observer; full Kokoro hardware fixtures remain hosted Robolectric scope"
+      },
+      {
+        "suite": "Saved-page native digest and journal delivery",
+        "tests": 2,
+        "status": "PASSED",
+        "scope": "Actual production recovery/page/journal logic with exact focused test excerpts and named peripheral ports; full Room suites remain hosted CI"
+      },
+      {
+        "suite": "Integrated journal, retry, contract and recovery source regressions",
+        "tests": 222,
+        "status": "PASSED",
+        "scope": "Merged scalability production source with155 verified source identities and declared AndroidAtomicFile/unused HTTP host boundaries. Full AgentRunner and Android lifecycle integration remain hosted CI."
+      },
+      {
+        "suite": "MCP dispatch and continuation catalog epoch",
+        "tests": 14,
+        "status": "PASSED",
+        "scope": "Whole manager and modern transport with real Ktor MockEngine and MCP SDK0.15.0; authenticated list_changed during admission, exact retained catalog after elapsed approval, and uncertain continuation outcomes."
+      },
+      {
+        "suite": "Merged benchmark quick-retest and frozen-schema integration",
+        "tests": 58,
+        "status": "PASSED",
+        "scope": "Whole production source with88 verified source identities; actual Room transactions and full Android BenchmarkBatchRunner remain hosted CI."
+      },
+      {
+        "suite": "Merged incremental ranking and graph regressions",
+        "tests": 16,
+        "status": "PASSED",
+        "scope": "Actual production/test source with16 verified identities, revision-bound persisted ranking and canonical graph behavior; full Android integration remains hosted CI."
+      },
+      {
+        "suite": "Shared read retention and subscriber expiry regression",
+        "tests": 17,
+        "status": "PASSED",
+        "scope": "Actual production broker/retention with16 committed tests and1 independent scratch probe. Expired completed results cannot serve new subscribers; delayed existing subscriber delivery and memory ownership remain intact. Baseline passed and concurrent e21 failed the reproduction before repair."
       }
     ],
     "host_gate": {
       "status": "PASSED",
-      "script_tests": 1213,
+      "script_tests": 1224,
       "skipped": 7,
       "command": "bash scripts/validate-local.sh fast",
-      "android_compile": "NOT_RUN_LOCAL_MEMORY_ADMISSION_UNKNOWN"
+      "android_compile": "NOT_RUN_LOCAL_MEMORY_ADMISSION_UNKNOWN",
+      "integrated_concurrent_head": "e21b9c0d5b172c85e7ff47467379e73b6c22f631",
+      "scope": "Canonical combined host gate after scalability, conversation/performance, MCP epoch and credential-control integration, regenerated references and the conversation compile repair. Full exact-head Android CI remains required. Subsequent subscriber-expiry repair passed its focused production tests and regenerated-reference checks; current-head hosted validation remains required.",
+      "validated_local_commit": "2b543af788125e693d99ea1400179f838099a405"
     },
     "required_pr_checks": "PENDING",
     "required_main_checks": "PENDING",
@@ -143,11 +206,39 @@
     "gateway_gate": {
       "status": "PASSED",
       "command": "python gateway/check_gateway.py",
-      "python_tests": 2474,
+      "python_tests": 2534,
       "python_skips": 44,
       "browser_tests": 7,
-      "runtime_source_commit": "562f08cc8284d0590e831e99f957e9bb32249f0e",
-      "scope": "All isolated suites and browser checks in the canonical Linux host environment; Windows execution remains hosted CI"
+      "runtime_source_commit": "e1035bbd44d6d478704c9b35f7158ece75a83589",
+      "scope": "Full canonical Linux host gate on merged scalability source plus retained-check ordering repair. Later conversation/performance changes contain no Gateway production delta. Exact-head hosted Linux/Windows qualification remains required."
+    },
+    "historical_ci_failure_reconciliation": {
+      "run_id": 47479487398,
+      "head_sha": "bb275dc46789db63b4c61fe3337aa5a128704f9f",
+      "unit_failure_count": 19,
+      "status": "FIXES_AWAITING_CURRENT_HEAD_HOSTED_VALIDATION",
+      "scope": "Historical failures inspected against current source. Preserve model context and native delivery safeguards; update outdated recovery, attribution, voice and benchmark fixtures. The old run is not current-source qualification."
+    },
+    "credential_history_gate": {
+      "status": "PASSED",
+      "source_commit": "dbde544ead64969672e0d2304fce1729046e014f",
+      "worktree_delta": "Exact fixture-label allowlist and production-provenance controls committed as922a8e5d9",
+      "scanner_version": "8.30.1",
+      "scanner_sha256": "88f91962aa2f93ac6ab281d553b9e125f5197bbbce38f9f2437f7299c32e5509",
+      "controls": 298,
+      "integrity_cases": 3,
+      "reachable_commits": 7711,
+      "findings": 0,
+      "scope": "Complete reachable history with missing-object refusal and restored-history recovery; current published head reruns this gate in CI.",
+      "combined_rescan": {
+        "status": "PASSED",
+        "observed_local_head": "2b543af788125e693d99ea1400179f838099a405",
+        "integrated_remote_head": "e21b9c0d5b172c85e7ff47467379e73b6c22f631",
+        "reachable_commits": 7720,
+        "controls": 298,
+        "integrity_cases": 3,
+        "findings": 0
+      }
     }
   },
   "invariants": [
@@ -164,6 +255,16 @@
     "9b4027eea533d24266678b72e25eda546da5a6b9",
     "562f08cc8284d0590e831e99f957e9bb32249f0e",
     "0327faced9a0280d57aa2582f92a8008655d8c16",
-    "5715d099fed9da482fc5557f203b43c91bf537c8"
+    "5715d099fed9da482fc5557f203b43c91bf537c8",
+    "94cf1da65e46d116276eb7d3384294c56306b54b",
+    "3d9c50172aa99f7a0824c1318623a6d8644397f0",
+    "ec5f0081f4adb5a054d3f9df0bffd4baaa76abc3",
+    "9185e8ba162ab96161c584a69bca55afca05e5f3",
+    "9b4650c2c13dd00e3504f505fe6c15594705aeb7",
+    "e1035bbd44d6d478704c9b35f7158ece75a83589",
+    "2ad6f4dee08c88cb1dd093c23263b06f3153eba7",
+    "5cee7f057f8f1069f1db74588d39131a6b257d92",
+    "e21b9c0d5b172c85e7ff47467379e73b6c22f631",
+    "ac024e657050c23dc55b74b5637a2c788d19505c"
   ]
 }

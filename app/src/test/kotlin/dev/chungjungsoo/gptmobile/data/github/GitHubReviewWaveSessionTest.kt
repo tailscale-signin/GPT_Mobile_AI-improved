@@ -6,6 +6,7 @@ import dev.chungjungsoo.gptmobile.data.agent.AgentToolExchange
 import dev.chungjungsoo.gptmobile.data.agent.AgentToolResult
 import dev.chungjungsoo.gptmobile.data.agent.ProviderEvent
 import dev.chungjungsoo.gptmobile.data.agent.ToolResultContent
+import dev.chungjungsoo.gptmobile.data.agent.provider.withProviderGenerationAdmission
 import dev.chungjungsoo.gptmobile.data.agent.tool.GitHubOperationTool
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.toList
@@ -88,6 +89,28 @@ class GitHubReviewWaveSessionTest {
                 ),
                 false,
                 dispatched = true
+            )
+        }
+    )
+
+    private fun failedWave(calls: List<ProviderEvent.ToolCall>) = AgentToolExchange(
+        calls,
+        calls.map { call ->
+            AgentToolResult(
+                call.callId,
+                ToolResultContent.Text("Name resolution failed"),
+                true,
+                errorCode = "DNS_RESOLUTION_FAILED",
+                dispatched = true,
+                executionReceipt = buildJsonObject {
+                    put("schema", "github.dispatch.v1")
+                    put("phase", "READ_FAILED")
+                    put("requires_reconciliation", false)
+                    put("mutation_requests", 0)
+                    put("accepted_mutations", 0)
+                    put("rejected_mutations", 0)
+                    put("unknown_mutations", 0)
+                }
             )
         }
     )
@@ -216,6 +239,94 @@ class GitHubReviewWaveSessionTest {
         assertTrue(next.callId.startsWith("verification-reserve-"))
     }
 
+    @Test fun failedSourceWaveUsesIndependentReadsBeforeProviderQuotaAndThenRetainsTheWait() = runTest {
+        for (restored in listOf(false, true)) {
+            val binding = "d".repeat(64)
+            val request = "Review this branch. Budget: 1 minute.\nBaseline: $base"
+            val book = book(request = request, binding = binding, fileCount = 2)
+            var providerChecks = 0
+            var syntheses = 0
+            val scheduled = mutableListOf<GitHubTransportWait.Plan>()
+            val model = object : AgentProviderSession {
+                override fun streamRound(tools: List<AgentToolDefinition>, exchanges: List<AgentToolExchange>) = error("An unadmitted provider cannot generate")
+            }.withProviderGenerationAdmission {
+                providerChecks++
+                ProviderEvent.Failed("Provider quota unavailable", errorCode = "BILLING_UNAVAILABLE")
+            }
+            fun session() = GitHubVerifiedSession(
+                model, book, request, { 8192 }, { error("Failed source reads cannot start extraction") }, {}, {},
+                now = { 1000L }, authorizedTools = tools, remainingToolCalls = { 12 }, executionCallLimit = 16,
+                openExecutionContinuation = {
+                    syntheses++
+                    model
+                },
+                openReviewSynthesis = {
+                    syntheses++
+                    model
+                },
+                deferTransportWait = { plan ->
+                    scheduled += plan
+                    ProviderEvent.Failed("Waiting for the saved source read", errorCode = plan.failureCode, taskOutcome = "WAITING_FOR_CONNECTION")
+                }
+            )
+            val gate = session()
+            val first = gate.streamRound(tools, emptyList()).toList().filterIsInstance<ProviderEvent.ToolCall>()
+            assertEquals(2, first.size)
+            val failures = failedWave(first)
+            if (restored) failures.results.forEach { result -> book.observe(first.single { it.callId == result.callId }, result) }
+            val active = if (restored) session() else gate
+            val second = active.streamRound(tools, if (restored) emptyList() else listOf(failures)).toList()
+            val next = second.filterIsInstance<ProviderEvent.ToolCall>()
+            assertEquals(2, next.size)
+            assertTrue(next.all { call -> (call.arguments["ranges"] as JsonArray).all { (it as JsonObject)["path"] == JsonPrimitive("src/File2.kt") } })
+            assertTrue(second.none { it is ProviderEvent.Failed })
+            assertEquals(0, providerChecks)
+            assertEquals(0, syntheses)
+            assertTrue(scheduled.isEmpty())
+
+            val exhausted = active.streamRound(tools, listOf(failures, failedWave(next))).toList()
+            assertEquals("WAITING_FOR_CONNECTION", exhausted.filterIsInstance<ProviderEvent.Failed>().single().taskOutcome)
+            assertTrue(exhausted.none { it is ProviderEvent.ToolCall || it is ProviderEvent.TextDelta })
+            assertEquals(first.first().arguments, scheduled.single().call.arguments)
+            assertEquals(61_000L, scheduled.single().taskDeadlineMillis)
+            assertEquals(0, providerChecks)
+            assertEquals(0, syntheses)
+        }
+    }
+
+    @Test fun aPartlySuccessfulWaveStillInvokesSynthesisBeforeMoreIndependentReads() = runTest {
+        for (restored in listOf(false, true)) {
+            val book = book(fileCount = 2)
+            var providerChecks = 0
+            var syntheses = 0
+            val model = object : AgentProviderSession {
+                override fun streamRound(tools: List<AgentToolDefinition>, exchanges: List<AgentToolExchange>) = error("The quota gate must retain its failure")
+            }.withProviderGenerationAdmission {
+                providerChecks++
+                ProviderEvent.Failed("Provider quota unavailable", errorCode = "BILLING_UNAVAILABLE")
+            }
+            fun session() = GitHubVerifiedSession(
+                model, book, task, { 8192 }, { error("A rejected generation cannot start extraction") }, {}, {},
+                now = { 1000L }, authorizedTools = tools, remainingToolCalls = { 12 }, executionCallLimit = 16,
+                openExecutionContinuation = {
+                    syntheses++
+                    model
+                },
+                deferTransportWait = { error("A captured source wave must still reach synthesis") }
+            )
+            val gate = session()
+            val first = gate.streamRound(tools, emptyList()).toList().filterIsInstance<ProviderEvent.ToolCall>()
+            val partial = AgentToolExchange(first, listOf(completedWave(first).results.first(), failedWave(first).results.last()))
+            if (restored) partial.results.forEach { result -> book.observe(first.single { it.callId == result.callId }, result) }
+            val active = if (restored) session() else gate
+            val next = active.streamRound(tools, if (restored) emptyList() else listOf(partial)).toList()
+            assertTrue(next.none { it is ProviderEvent.ToolCall })
+            assertEquals("BILLING_UNAVAILABLE", next.filterIsInstance<ProviderEvent.Failed>().single().errorCode)
+            assertEquals(1, providerChecks)
+            assertEquals(1, syntheses)
+        }
+    }
+
     @Test fun exhaustedFailedSourceWaveRetainsItsTransportWaitBeforeSynthesisAndOnRestore() = runTest {
         val binding = "d".repeat(64)
         val request = "Review this branch. Budget: 1 minute.\nBaseline: $base"
@@ -240,27 +351,7 @@ class GitHubReviewWaveSessionTest {
         val gate = session()
         val wave = gate.streamRound(tools, emptyList()).toList().filterIsInstance<ProviderEvent.ToolCall>()
         assertEquals(2, wave.size)
-        val failures = AgentToolExchange(
-            wave,
-            wave.map { call ->
-                AgentToolResult(
-                    call.callId,
-                    ToolResultContent.Text("Name resolution failed"),
-                    true,
-                    errorCode = "DNS_RESOLUTION_FAILED",
-                    dispatched = true,
-                    executionReceipt = buildJsonObject {
-                        put("schema", "github.dispatch.v1")
-                        put("phase", "READ_FAILED")
-                        put("requires_reconciliation", false)
-                        put("mutation_requests", 0)
-                        put("accepted_mutations", 0)
-                        put("rejected_mutations", 0)
-                        put("unknown_mutations", 0)
-                    }
-                )
-            }
-        )
+        val failures = failedWave(wave)
         val events = gate.streamRound(tools, listOf(failures)).toList()
         val planned = requireNotNull(GitHubReviewComparison.plan(request, tools, book.snapshot().first))
         assertTrue(planned.nextCalls.isEmpty())

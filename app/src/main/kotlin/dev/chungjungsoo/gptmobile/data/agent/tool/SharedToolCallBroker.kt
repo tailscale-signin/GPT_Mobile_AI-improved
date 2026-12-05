@@ -115,8 +115,11 @@ class SharedToolCallBroker(
         val context = currentCoroutineContext()
         var shared = false
         val entry = synchronized(entries) {
-            purgeExpired(nowMillis())
-            val existing = entries[key]
+            val now = nowMillis()
+            purgeExpired(now)
+            // A completed producer can still have a subscriber waiting to resume.
+            // Keep that subscriber's result, but do not reuse it past its freshness limit.
+            val existing = entries[key]?.takeUnless { it.isExpired(now) }
             val selected = if (existing != null) {
                 shared = true
                 removeIdle(key)

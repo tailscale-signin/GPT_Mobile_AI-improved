@@ -14,6 +14,8 @@ import subprocess
 import tempfile
 
 from test_gitleaks_model_pin import (
+    ADAPTIVE_CONTEXT_FIXTURE_PATH,
+    ADAPTIVE_CONTEXT_SOURCE_PATH,
     CALIBRATION_PATH,
     COMPOSE_EVIDENCE_PATH,
     EVIDENCE_PATH,
@@ -45,6 +47,8 @@ INPUTS = (
     "scripts/report_secret_history.py",
     "scripts/scan_secrets.py",
     "scripts/test_gitleaks_model_pin.py",
+    ADAPTIVE_CONTEXT_FIXTURE_PATH,
+    ADAPTIVE_CONTEXT_SOURCE_PATH,
     NATIVE_PATH,
     ROUTING_FIXTURE_PATH,
     EVIDENCE_PATH,

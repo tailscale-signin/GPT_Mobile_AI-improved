@@ -241,9 +241,11 @@ def check_receipts(backend, job):
                               (job['id'], binding, *selected)).fetchall()
             for row in rows:
                 found[row[0]] = _decode(db, job, binding, row)
-        for check_id, check in list(job['data'].get('workspace_checks', {}).items())[:24]:
-            if check.get('source_sha') != job['data']['head_sha']:
-                continue
+        # Imported, unverified candidates share this map without consuming the
+        # execution allowance. Bound eligible current proofs, not map positions.
+        current = [check_id for check_id, check in job['data'].get('workspace_checks', {}).items()
+                   if check.get('source_sha') == job['data']['head_sha'] and check.get('status') == 'PASSED']
+        for check_id in current[:24]:
             row = db.execute('SELECT e.receipt_sha256,e.metadata FROM engineering_workspace_evidence e '
                              'JOIN engineering_workspace_evidence_keys k ON k.job_id=e.job_id AND k.binding=e.binding '
                              'AND k.receipt_sha256=e.receipt_sha256 WHERE e.job_id=? AND e.binding=? AND e.is_check=1 '

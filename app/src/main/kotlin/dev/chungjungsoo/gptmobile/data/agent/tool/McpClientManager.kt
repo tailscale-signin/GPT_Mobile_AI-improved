@@ -681,6 +681,7 @@ class McpClientManager internal constructor(
             providerCooldowns.remove(config.connectionUid)
             resetHealth(config.connectionUid)
         }
+        val inventoryRevision = catalogueRevision(config.connectionUid)
         val executableTools = if (catalogueAvailability(config).executionAvailable) {
             peekTools(config).orEmpty()
         } else {
@@ -705,6 +706,28 @@ class McpClientManager internal constructor(
         if (dev.chungjungsoo.gptmobile.data.agent.ToolArgumentValidator.errors(arguments, schema).isNotEmpty()) {
             throw McpLocalToolRejection("INVALID_ARGUMENTS", "Arguments do not satisfy the current tool schema.", "arguments")
         }
+        val validatedCatalogue = validatedCatalogues[config.connectionUid]
+        fun requireCurrentContract() = synchronized(catalogueMutation) {
+            if (catalogueRevision(config.connectionUid) != inventoryRevision ||
+                transportConfigurationKeys[config.connectionUid] != key ||
+                healthSnapshot(config.connectionUid).state != McpConnectionHealthState.CONNECTED ||
+                validatedCatalogue == null ||
+                validatedCatalogues[config.connectionUid] != validatedCatalogue ||
+                peekTools(config)?.singleOrNull { it.name == toolName } != liveTool ||
+                declarations(config.connectionUid, config.configurationRevision)[toolName] != declaration
+            ) {
+                throw McpLocalToolRejection("MCP_SCHEMA_CHANGED", "The tool catalogue changed before dispatch. Prepare a new call using its current schema.")
+            }
+        }
+        // Admission may suspend for approval. Retain its exact declaration across
+        // that boundary; a refresh cannot silently substitute a new contract.
+        // An elapsed handshake freshness timer does not invalidate an admitted
+        // operation. Observed failures still clear its validated catalogue.
+        val admittedDispatch: suspend () -> Unit = {
+            requireCurrentContract()
+            beforeDispatch?.invoke()
+            requireCurrentContract()
+        }
         val observation = healthOrder.begin(config.connectionUid, key, config.configurationRevision)
         fun recordQuota(message: String) {
             if (isMcpQuotaFailure(message)) {
@@ -718,10 +741,10 @@ class McpClientManager internal constructor(
         return try {
             val result = withContext(dev.chungjungsoo.gptmobile.data.network.LocalMetadataReadAttempt(0, observation.operationId)) {
                 dev.chungjungsoo.gptmobile.data.privacy.PrivacyModeStore.requireUnprotectedTransport()
-                modernTransport(config)?.let { it.callTool(config, toolName, arguments, callId, metadata, beforeDispatch) }
+                modernTransport(config)?.let { it.callTool(config, toolName, arguments, callId, metadata, admittedDispatch) }
                     ?: withSession(config, retryStale = false, recordFailures = false, observation = observation) {
                         dev.chungjungsoo.gptmobile.data.privacy.PrivacyModeStore.requireUnprotectedTransport()
-                        beforeDispatch?.invoke()
+                        admittedDispatch()
                         it.client.callTool(
                             kotlinx.serialization.json.Json.decodeFromJsonElement(
                                 io.modelcontextprotocol.kotlin.sdk.types.CallToolRequest.serializer(),

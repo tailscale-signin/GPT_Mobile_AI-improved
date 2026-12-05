@@ -348,6 +348,8 @@ class KokoroSilentWarmupTest {
         val power = shadowOf(requireNotNull(context.getSystemService(PowerManager::class.java)))
         power.setCurrentThermalStatus(PowerManager.THERMAL_STATUS_NONE)
         power.setIsPowerSaveMode(false)
+        // Optional native work requires observed device telemetry. An absent
+        // Robolectric battery broadcast must not silently stand in for admission.
         context.sendStickyBroadcast(
             Intent(Intent.ACTION_BATTERY_CHANGED).apply {
                 if (hardwareAvailable) {
@@ -357,9 +359,10 @@ class KokoroSilentWarmupTest {
                 }
             }
         )
-        // Robolectric can reset its clock independently of application singletons.
-        // Force a real sensor read for this fixture without assuming a cache age.
+        // Each fixture needs its own observed values even when Robolectric has
+        // reset the clock without recreating the cached application singleton.
         DeviceHardwareGovernor::class.java.getDeclaredField("cachedHardwareState").apply { isAccessible = true }.set(DeviceHardwareGovernor, null)
+        assertEquals(hardwareAvailable, DeviceHardwareGovernor.inspectHardwareState(context).allowsOptionalWork)
         shadowOf(requireNotNull(context.getSystemService(AudioManager::class.java))).setNextFocusRequestResponse(AudioManager.AUDIOFOCUS_REQUEST_GRANTED)
         val directory = Files.createTempDirectory("silent-warmup-test").toFile()
         File(directory, KokoroVoice.HEART.lexicon).writeText(

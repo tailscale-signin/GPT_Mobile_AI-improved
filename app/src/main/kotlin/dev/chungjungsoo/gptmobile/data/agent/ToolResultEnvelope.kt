@@ -81,9 +81,9 @@ internal object ToolResultEnvelope {
                 put("dispatched", result.dispatched)
                 put("state", executionState(result))
                 put("retryable", ToolFailureMetadata.retryable(ToolFailureMetadata.normalize(result)))
-                // Continuation recipes and contract-chain digests stay in the full
-                // event/journal receipt. Sending that audit chain on every callback
-                // can consume a small local model's entire result reservation.
+                // Exact GitHub continuation recipes and the content-free audit chain
+                // stay on the original receipt. Repeating their diagnostic hashes
+                // inside a model reply must not consume its source-result allowance.
                 result.executionReceipt?.let { put("receipt", JsonObject(it - "retained_remote_continuations" - "tool_contract_chain" - ToolRepeatAdmissionEvidence.REPORT_FIELD_NAMES - ToolInventoryPaginationEvidence.REPORT_FIELD_NAMES - GitHubSearchValidationEvidence.REPORT_FIELD_NAMES)) }
                 put(
                     "outcome",

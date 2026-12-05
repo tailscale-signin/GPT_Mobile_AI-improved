@@ -73,6 +73,56 @@ class GitHubReviewWaveTest {
         assertFalse(GitHubReviewWave.needsSynthesis(listOf(wave, decision), emptyMap()))
     }
 
+    @Test fun successMustBelongToTheCurrentAutomaticWaveIncludingAfterRestore() {
+        val calls = listOf(read("${GitHubReviewWave.CALL_PREFIX}12-00000001", head), read("${GitHubReviewWave.CALL_PREFIX}12-00000002", base))
+        fun row(call: ProviderEvent.ToolCall, success: Boolean) = buildJsonObject {
+            put("tool", call.name)
+            put("call_id", call.callId)
+            put("arguments", call.arguments)
+            put("trusted", true)
+            put("verification_eligible", true)
+            put("binding", "selected")
+            put("repository", "owner/repo")
+            put("success", success)
+        }
+        val comparison = buildJsonObject {
+            put("binding", "selected")
+            put("repository", "owner/repo")
+            put("base_sha", base)
+            put("head_sha", head)
+        }
+        val failed = linkedMapOf("head" to row(calls.first(), false), "base" to row(calls.last(), false))
+        val earlier = row(read("${GitHubReviewWave.CALL_PREFIX}8-00000003", head), true)
+        val partial = LinkedHashMap(failed).apply { put("head", row(calls.first(), true)) }
+        for (exchanges in listOf(listOf(AgentToolExchange(calls, emptyList())), emptyList())) {
+            assertTrue(GitHubReviewWave.needsSynthesis(exchanges, failed, comparison))
+            assertFalse(GitHubReviewWave.hasSuccessfulSource(exchanges, failed, comparison))
+            assertFalse(GitHubReviewWave.hasSuccessfulSource(exchanges, linkedMapOf("earlier" to earlier).apply { putAll(failed) }, comparison))
+            assertTrue(GitHubReviewWave.hasSuccessfulSource(exchanges, partial, comparison))
+            val revoked = LinkedHashMap(partial).apply { put("head", JsonObject(getValue("head") + ("verification_eligible" to JsonPrimitive(false)))) }
+            assertFalse(GitHubReviewWave.hasSuccessfulSource(exchanges, revoked, comparison))
+            assertFalse(GitHubReviewWave.hasSuccessfulSource(exchanges, partial, JsonObject(comparison + ("head_sha" to JsonPrimitive("c".repeat(40))))))
+        }
+    }
+
+    @Test fun failedSavedPageRetainsSuccessfulSourceFromItsOwnWave() {
+        val source = buildJsonObject {
+            put("tool", "github_read__selected")
+            put("call_id", "${GitHubReviewWave.CALL_PREFIX}12-00000001")
+            put("trusted", true)
+            put("binding", "selected")
+            put("repository", "owner/repo")
+            put("success", true)
+        }
+        val page = JsonObject(source + mapOf("call_id" to JsonPrimitive("saved-result-consume-page"), "source_observation_receipt_id" to JsonPrimitive("source"), "success" to JsonPrimitive(false)))
+        val rows = linkedMapOf("source" to source, "page" to page)
+        val call = ProviderEvent.ToolCall("saved-result-consume-page", "github_read__selected", buildJsonObject { put("view_cursor", "retained:4:8192") })
+        for (exchanges in listOf(emptyList(), listOf(AgentToolExchange(listOf(call), emptyList())))) {
+            assertTrue(GitHubReviewWave.hasSuccessfulSource(exchanges, rows))
+            assertFalse(GitHubReviewWave.hasSuccessfulSource(exchanges, rows + ("source" to JsonObject(source + ("trusted" to JsonPrimitive(false))))))
+        }
+    }
+
     @Test fun trustedReceiptsRestoreTheSynthesisBoundaryWithoutGrantingFreshToolCalls() {
         val retained = buildJsonObject {
             put("tool", "github_read__selected")

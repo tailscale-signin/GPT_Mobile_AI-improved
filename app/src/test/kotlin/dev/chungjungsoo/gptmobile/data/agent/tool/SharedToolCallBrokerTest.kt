@@ -2,9 +2,15 @@ package dev.chungjungsoo.gptmobile.data.agent.tool
 
 import dev.chungjungsoo.gptmobile.data.agent.AgentToolResult
 import dev.chungjungsoo.gptmobile.data.agent.ToolResultContent
+import java.util.ArrayDeque
 import java.util.concurrent.atomic.AtomicInteger
+import kotlin.coroutines.CoroutineContext
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
@@ -15,11 +21,60 @@ import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
 class SharedToolCallBrokerTest {
+
+    private class HeldDispatcher : CoroutineDispatcher() {
+        private val pending = ArrayDeque<Runnable>()
+
+        override fun dispatch(context: CoroutineContext, block: Runnable) {
+            pending.addLast(block)
+        }
+
+        fun runNext() {
+            checkNotNull(pending.pollFirst()).run()
+        }
+
+        fun drain() {
+            while (pending.isNotEmpty()) runNext()
+        }
+    }
+
+    @Test
+    fun `completed result expires before delayed subscribers resume without losing their delivery`() = runBlocking {
+        var clock = 0L
+        var executions = 0
+        val broker = SharedToolCallBroker(ttlMillis = 10, nowMillis = { clock })
+        val dispatcher = HeldDispatcher()
+        val scope = CoroutineScope(SupervisorJob() + dispatcher)
+        val owner = scope.async {
+            broker.executeShared("turn", "read", "owner", buildJsonObject {}) {
+                executions++
+                AgentToolResult("owner", ToolResultContent.Text("original"), false)
+            }
+        }
+        try {
+            dispatcher.runNext() // Subscribe, then suspend while the physical producer is queued.
+            dispatcher.runNext() // Complete the producer while keeping its first subscriber's delivery queued.
+            assertFalse(owner.isCompleted)
+            clock = 11
+            val late = broker.executeShared("turn", "read", "late", buildJsonObject {}) {
+                executions++
+                AgentToolResult("late", ToolResultContent.Text("fresh"), false)
+            }
+            assertEquals(ToolResultContent.Text("fresh"), late.content)
+            assertFalse(late.sharedResult)
+            assertEquals(2, executions)
+        } finally {
+            dispatcher.drain()
+            scope.cancel()
+            assertEquals(ToolResultContent.Text("original"), owner.await().content)
+        }
+    }
 
     @Test
     fun `aggregate byte bound evicts least recently used idle result`() = runTest {

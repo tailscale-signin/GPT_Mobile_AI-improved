@@ -19,6 +19,23 @@ class LocalWorkloadAdmissionTest {
         assertNull(admission.evaluate(observedNormal, 1_000, 100, 100, true))
     }
 
+    @Test fun `unknown memory defers optional work without changing explicit inference`() {
+        var now = 0L
+        val admission = LocalWorkloadAdmission { now }
+        assertNull(admission.evaluate(observedNormal, 1_000, 100, 100, true))
+
+        val missing = requireNotNull(admission.evaluate(observedNormal, null, 100, 100, true))
+        org.junit.Assert.assertEquals(LocalAdmissionReason.TELEMETRY_UNAVAILABLE, missing.reason)
+        org.junit.Assert.assertTrue(missing.message.contains("available memory"))
+        assertNull(admission.evaluate(observedNormal, null, 100, 100, false))
+
+        val recovered = requireNotNull(admission.evaluate(observedNormal, 1_000, 100, 100, true))
+        org.junit.Assert.assertEquals(LocalAdmissionReason.RECOVERING, recovered.reason)
+        org.junit.Assert.assertEquals(LocalAdmissionReason.TELEMETRY_UNAVAILABLE, recovered.recoveryCause)
+        now = 30_000
+        assertNull(admission.evaluate(observedNormal, 1_000, 100, 100, true))
+    }
+
     @Test fun `helpers recover after stable headroom and yield immediately under pressure`() {
         var now = 0L
         val admission = LocalWorkloadAdmission { now }

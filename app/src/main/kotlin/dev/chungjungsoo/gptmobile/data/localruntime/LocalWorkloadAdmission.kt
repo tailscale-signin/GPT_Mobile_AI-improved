@@ -34,11 +34,11 @@ class LocalWorkloadAdmission(private val clock: () -> Long = SystemClock::elapse
             return LocalAdmissionRejection(LocalAdmissionReason.MEMORY, "Not enough available memory for this model and context. Release another model or choose a smaller profile.")
         }
         if (!optional) return null
-        if (!hardware.telemetryAvailable) {
+        if (!hardware.telemetryAvailable || availableBytes == null) {
             recoveredAt = null
             recoveringFromPressure = true
             recoveryCause = LocalAdmissionReason.TELEMETRY_UNAVAILABLE
-            recoveryDetail = hardware.unavailableReadings.joinToString(", ")
+            recoveryDetail = (hardware.unavailableReadings + listOfNotNull("available memory".takeIf { availableBytes == null })).joinToString(", ")
             return LocalAdmissionRejection(LocalAdmissionReason.TELEMETRY_UNAVAILABLE, "Optional local work is waiting for device readings: $recoveryDetail. Refresh hardware readings and retry.")
         }
         if (hardware.isModeratePressure || hardware.isThrottlingRequired) {

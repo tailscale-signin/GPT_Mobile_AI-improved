@@ -216,6 +216,39 @@
       "unchangedDexLimitCodeUnits": 16383,
       "sourceEquivalence": "Dialog body and named input mappings are preserved apart from forwarding the existing location permission launch through a callback. Parent saveable state and permission launcher remain unchanged.",
       "qualification": "No local Compose runtime or packaged DEX result is claimed. Actual Android compilation, instrumented settings behavior and the existing packaged-method size gate must pass on the final source."
+    },
+    {
+      "scope": "Managed retry refusal current-invocation dispatch accounting",
+      "result": "PASSED_SCOPED_CATCH_SLICE_FULL_RUNNER_PENDING",
+      "baseRevision": "f865d3222b3bc935f27eb2465733579bec3bd89b",
+      "cases": 4,
+      "negativeControl": "Two of four exact catch-slice tests fail against unchanged f865.",
+      "qualification": "Actual retry allowance, dispatch accounting and envelope classes with declared telemetry/classifier ports. Missing scope remains conservative; current send and observed receipt stay dispatched; historical ledger debt cannot invent current dispatch. Full managed/unmanaged Runner and budget execution remains hosted."
+    },
+    {
+      "scope": "Restored review generic preflight classification",
+      "result": "SOURCE_REVIEW_AND_FORMATTING_PASSED_HOSTED_RUNNER_PENDING",
+      "baseRevision": "f865d3222b3bc935f27eb2465733579bec3bd89b",
+      "observedFailure": "Hosted unchanged source acquires the catalog twice rather than once; exact authorized action and arguments, saved pages and zero provider calls already pass.",
+      "qualification": "The fresh-readiness guard consults retained completed remote history without restoring excluded replay bodies or granting a tool. Protected continuation retains live catalog acquisition, schema fitting and execution fences. Existing hosted behavior regression remains decisive."
+    },
+    {
+      "scope": "Compose Standard-dispatcher scrolling fixture migration",
+      "result": "PINNED_SOURCE_CAUSE_AND_FORMATTING_PASSED_HOSTED_COMPOSE_PENDING",
+      "baseRevision": "f865d3222b3bc935f27eb2465733579bec3bd89b",
+      "androidxRevision": "5e0747401bf56b243e3b5141ae080dc9bc61d29c",
+      "changedFixtures": [
+        "ProfileRecoveryPresentationTest",
+        "CombinedAnswerRevisionActionTest",
+        "FreeToolConsentDialogTest"
+      ],
+      "qualification": "Import-only migration to the pinned v2 rule enables draining queued Standard dispatcher work. Dispatcher, scroll assertions and540-second gate remain unchanged. The exact stalled line was not observed in the truncated artifact; actual hosted Compose execution is decisive."
+    },
+    {
+      "scope": "Early retry matrix workflow selector contract",
+      "result": "PASSED",
+      "cases": 1,
+      "qualification": "Executes the actual workflow shell with controlled Gradle exits and verifies exact selectors, timeout and separate failure evidence. Adds only the existing managed/unmanaged current-dispatch matrix; full Android execution remains hosted."
     }
   ],
   "release": {
@@ -254,6 +287,8 @@
     "cb02683af30e3fcd0e9111a040b403f462098774",
     "5c6e5bcd74316600011674f0b8a2288143e8a307",
     "639f013ef8179536a8f9689f63517c68320ab6db",
-    "e165371b1405b7e69a2bd40d45c37ae1bc19e68e"
+    "e165371b1405b7e69a2bd40d45c37ae1bc19e68e",
+    "4cf290f9b4f0823d5f3cafd6e9f3f051f10c489c",
+    "f865d3222b3bc935f27eb2465733579bec3bd89b"
   ]
 }

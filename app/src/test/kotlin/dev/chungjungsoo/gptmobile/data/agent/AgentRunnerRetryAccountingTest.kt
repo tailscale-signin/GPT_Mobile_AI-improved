@@ -114,7 +114,7 @@ class AgentRunnerRetryAccountingTest {
                 val result = events.filterIsInstance<AgentRunEvent.ToolFinished>().single { it.call.callId == original.callId }.result
                 val allowed = bound && keepLedger && priorAttempts == 2
                 assertEquals(priorAttempts + if (allowed) 1 else 0, physicalAttempts)
-                assertEquals(allowed, result.dispatched)
+                assertEquals("bound=$bound, keepLedger=$keepLedger, priorAttempts=$priorAttempts", allowed, result.dispatched)
                 assertEquals(!allowed, result.isError)
                 assertEquals(1, reopened.dispatchedCount())
                 assertEquals(1, ToolBatchCheckpoint(file, "original-task").recoverySnapshot().dispatchedCount)
@@ -215,7 +215,7 @@ class AgentRunnerRetryAccountingTest {
     }
 
     @Test fun retainedRetryRefusalPreservesWhetherThisInvocationAlreadyStartedAPhysicalRead() = runBlocking {
-        for (started in listOf(false, true)) {
+        for ((managed, started) in listOf(false to false, false to true, true to false, true to true)) {
             val reader = object : AgentTool, ApprovedReadOnlyAgentTool {
                 override val definition = AgentToolDefinition("read", "Approved read", JsonObject(emptyMap()))
                 override val approvedReadOnly = true
@@ -237,10 +237,12 @@ class AgentRunnerRetryAccountingTest {
                     emit(ProviderEvent.Completed)
                 }
             }
-            val events = AgentRunner(AgentRunLimits(maxRounds = 2, maxToolCalls = 1)).run(session, listOf(reader)).toList()
+            val limits = AgentRunLimits(maxRounds = 2, maxToolCalls = 1)
+            val bound = if (managed) ToolExecutionBudget(limits).bind(reader) else reader
+            val events = AgentRunner(limits).run(session, listOf(bound)).toList()
             val result = events.filterIsInstance<AgentRunEvent.ToolFinished>().single().result
-            assertEquals("RETRY_ALLOWANCE_EXHAUSTED", result.errorCode)
-            assertEquals(started, result.dispatched)
+            assertEquals("managed=$managed, started=$started", "RETRY_ALLOWANCE_EXHAUSTED", result.errorCode)
+            assertEquals("managed=$managed, started=$started", started, result.dispatched)
             val allowance = result.executionReceipt?.get("retry_allowance") as JsonObject
             assertEquals(JsonPrimitive(if (started) 1 else 0), allowance["physical_attempts"])
             assertTrue("retry_not_before_ms" in requireNotNull(result.executionReceipt))

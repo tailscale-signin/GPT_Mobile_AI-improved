@@ -339,12 +339,15 @@ class AgentRunner(
         // A fresh live repository objective must not enter a text-only model
         // round when the admitted inventory contains no executable repository
         // operation or discovery route. Preserve the accepted task and checkpoint.
+        // Completed remote history still owns its continuation when its executor
+        // falls outside the initial schema window.
         if (limits.githubTask &&
             limits.combined == null &&
             !verificationOnlyRequested &&
             ToolBudgetPolicy.remainingAllowance(executionToolCallLimit, initialToolCallCount) > 0 &&
             !session.handlesToolsInternally &&
             exchanges.isEmpty() &&
+            dev.chungjungsoo.gptmobile.data.github.GitHubCapabilityReadiness.onlyLocalCatalogHistory(recovery?.completedExchanges.orEmpty()) &&
             state.restoredCalls.isEmpty() &&
             !retainedUnknownOutcome &&
             !limits.githubTaskRequest.isNullOrBlank() &&

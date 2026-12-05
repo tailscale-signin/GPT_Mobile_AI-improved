@@ -607,12 +607,31 @@ class ToolExecutionBudget(
                         return@execution bounded(contractIdentity.attach(retained))
                     }
                     val readOnly = replayableRead
-                    reason = if (readOnly) "READ_FAILED" else "DISPATCH_OUTCOME_UNKNOWN"
+                    val retryRefused = readOnly && error is dev.chungjungsoo.gptmobile.data.github.GitHubRetryAllowanceExhausted
+                    val retryAllowance = currentCoroutineContext()[dev.chungjungsoo.gptmobile.data.github.GitHubRetryAllowance.OperationScope]
+                    // Entering the bound tool does not prove a physical read. Its
+                    // fresh invocation scope distinguishes a refused claim from an
+                    // earlier send in this invocation; retained ledger debt alone
+                    // must not fabricate current dispatch. Without that scope,
+                    // retain the conservative started-tool outcome.
+                    val readDispatched = !retryRefused || combinedResult?.dispatched == true || retryAllowance?.hasDispatchIntent != false
+                    reason = if (retryRefused) {
+                        "RETRY_ALLOWANCE_EXHAUSTED"
+                    } else if (readOnly) {
+                        "READ_FAILED"
+                    } else {
+                        "DISPATCH_OUTCOME_UNKNOWN"
+                    }
                     if (readOnly) executionOutcome = dev.chungjungsoo.gptmobile.data.telemetry.tool.ToolOutcome.FAILURE
                     deliveryOutcome = dev.chungjungsoo.gptmobile.data.telemetry.tool.ToolDelivery.DELIVERED
-                    failures.computeIfAbsent(signature) { AtomicInteger() }.incrementAndGet()
-                    val readGuidance = if (ToolFailureMetadata.authorityCode(error) == null) " Completed evidence remains available; a bounded read retry may continue." else " Completed evidence remains available."
-                    val failure = ToolResultEnvelope.error(callId, if (readOnly) ToolFailureMetadata.authorityCode(error) ?: "READ_FAILED" else "DISPATCH_OUTCOME_UNKNOWN", failureMessage(error) + if (readOnly) readGuidance else " Dispatch outcome is unknown; reconcile before repeating an action.", dispatched = true)
+                    if (readDispatched) {
+                        failures.computeIfAbsent(signature) { AtomicInteger() }.incrementAndGet()
+                    } else {
+                        statistics?.rejectedBeforeDispatch(statisticsId)
+                        statisticsId = null
+                    }
+                    val readGuidance = if (!retryRefused && ToolFailureMetadata.authorityCode(error) == null) " Completed evidence remains available; a bounded read retry may continue." else " Completed evidence remains available."
+                    val failure = ToolResultEnvelope.error(callId, if (readOnly) ToolFailureMetadata.authorityCode(error) ?: requireNotNull(reason) else "DISPATCH_OUTCOME_UNKNOWN", failureMessage(error) + if (readOnly) readGuidance else " Dispatch outcome is unknown; reconcile before repeating an action.", dispatched = readDispatched)
                     val observed = ToolFailureMetadata.withAuthorityFailure(failure, error, "tool_execution")?.let {
                         ToolFailureMetadata.receipt(it, definition.name, diagnosticCode = ToolFailureMetadata.authorityCode(error), replaySafe = readOnly)
                     } ?: failure

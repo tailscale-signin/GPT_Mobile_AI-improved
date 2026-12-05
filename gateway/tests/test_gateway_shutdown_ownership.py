@@ -1,6 +1,7 @@
 """Actual cross-process ownership through bounded shutdown and physical commits."""
 import asyncio
-from contextlib import asynccontextmanager
+import gc
+from contextlib import asynccontextmanager, closing
 from pathlib import Path
 import sqlite3
 import sys
@@ -22,8 +23,9 @@ class ShutdownOwnershipTests(unittest.TestCase):
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory()
         self.addCleanup(self.temp.cleanup)
+        self.addCleanup(gc.collect)
         self.database = Path(self.temp.name) / 'jobs.db'
-        with sqlite3.connect(self.database) as db:
+        with closing(sqlite3.connect(self.database)) as db, db:
             db.execute('CREATE TABLE evidence(value TEXT)')
         self.state = ServiceState(1)
         self.runtime = SimpleNamespace(GATEWAY_JOB_DB_PATH=str(self.database), GATEWAY_DURABLE_JOBS=False,
@@ -54,7 +56,7 @@ class ShutdownOwnershipTests(unittest.TestCase):
         self.assertEqual(0, result.returncode, result.stdout + result.stderr)
 
     def commit(self, value):
-        with sqlite3.connect(self.database) as db:
+        with closing(sqlite3.connect(self.database)) as db, db:
             db.execute('INSERT INTO evidence VALUES(?)', (value,))
 
     def test_shutdown_timeout_retains_real_lock_until_uncooperative_worker_returns(self):
@@ -87,7 +89,7 @@ class ShutdownOwnershipTests(unittest.TestCase):
                 if worker:
                     await asyncio.to_thread(worker.join, 2)
         asyncio.run(scenario())
-        with sqlite3.connect(self.database) as db:
+        with closing(sqlite3.connect(self.database)) as db, db:
             self.assertEqual([('worker finished',)], db.execute('SELECT value FROM evidence').fetchall())
 
     def test_cancelled_observer_retains_owner_through_final_commit_after_model_worker_returned(self):
@@ -119,7 +121,7 @@ class ShutdownOwnershipTests(unittest.TestCase):
                 release.set()
                 await asyncio.to_thread(finished.wait, 2)
         asyncio.run(scenario())
-        with sqlite3.connect(self.database) as db:
+        with closing(sqlite3.connect(self.database)) as db, db:
             self.assertEqual([('finalized once',)], db.execute('SELECT value FROM evidence').fetchall())
 
     def test_nested_engineering_shutdown_keeps_owner_for_supervisor_and_outer_finalizer(self):
@@ -168,7 +170,7 @@ class ShutdownOwnershipTests(unittest.TestCase):
                 if engineering.thread:
                     await asyncio.to_thread(threading.Thread.join, engineering.thread, 2)
         asyncio.run(scenario())
-        with sqlite3.connect(self.database) as db:
+        with closing(sqlite3.connect(self.database)) as db, db:
             self.assertEqual({'outer finalized', 'engineering finalized'}, {row[0] for row in db.execute('SELECT value FROM evidence')})
 
     def test_cancelled_control_call_keeps_owner_until_its_physical_write_returns(self):
@@ -261,7 +263,7 @@ class ShutdownOwnershipTests(unittest.TestCase):
                         await asyncio.to_thread(thread.join, 2)
 
         asyncio.run(scenario())
-        with sqlite3.connect(self.database) as db:
+        with closing(sqlite3.connect(self.database)) as db, db:
             self.assertEqual([('index heartbeat finished',)], db.execute('SELECT value FROM evidence').fetchall())
 
 

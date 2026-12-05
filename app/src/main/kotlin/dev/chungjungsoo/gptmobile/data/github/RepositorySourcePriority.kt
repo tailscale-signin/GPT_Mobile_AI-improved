@@ -11,17 +11,20 @@ import kotlinx.serialization.json.put
 
 /** Stable preparation order; inventory membership and immutable blob reuse are unchanged. */
 internal object RepositorySourcePriority {
-    const val VERSION = 5
+    const val VERSION = 6
     const val MAX_FOCUSED_PATHS = 256
     const val BOUNDED_SAMPLE = "BOUNDED_SOURCE_SAMPLE"
     const val SAMPLE_FILES = 4
 
     fun ordered(entries: List<JsonObject>, focusedPaths: Collection<String> = emptyList()): List<JsonObject> {
-        val focused = focusedPaths.toSet()
+        val paths = if (focusedPaths.isEmpty()) emptyList() else entries.map { it.path() }
+        val focused = resolve(paths, focusedPaths).toSet()
+        val related = companions(paths, focused).toSet()
         // Exact task/PR paths precede general architecture entries. The
         // priority version protects persisted frontiers when this order changes.
         return entries.sortedWith(
             compareByDescending<JsonObject> { it.path() in focused }
+                .thenByDescending { it.path() in related }
                 .thenBy { tier(it.path(), focused) }
                 .thenBy { it.path().lowercase(Locale.ROOT) }
                 .thenBy { it.path() }
@@ -37,7 +40,44 @@ internal object RepositorySourcePriority {
             path.split('/').none { it.isBlank() || it in setOf(".", "..", ".git") }
     }.distinct().take(MAX_FOCUSED_PATHS).sorted().toList()
 
-    fun requestPaths(request: String): List<String> = focused(Regex("""[\w.-]+(?:/[\w.-]+)+""").findAll(request.take(16_000)).map { it.value.removePrefix("./") }.toList())
+    fun requestPaths(request: String): List<String> {
+        val bounded = request.take(16_000)
+        val paths = Regex("""[\w.-]+(?:/[\w.-]+)+""").findAll(bounded).map { it.value.removePrefix("./") }
+        val files = Regex("""\b[\w$.-]+\.(?:kt|kts|java|py|js|jsx|ts|tsx|rs|go|cpp|h|swift)\b""").findAll(bounded).map { it.value }
+        val frames = Regex("""\b([\w$]+(?:\.[\w$]+)+)\.[\w$<>]+\(([\w$.-]+\.(?:kt|java))(?::\d+)?\)""").findAll(bounded).map {
+            it.groupValues[1].substringBeforeLast('.').replace('.', '/') + "/" + it.groupValues[2]
+        }
+        return focused((paths + frames + files).toList())
+    }
+
+    /** Stack filenames and package suffixes are candidates only when this tree resolves them uniquely. */
+    fun resolve(paths: Collection<String>, requested: Collection<String>, treeComplete: Boolean = true): List<String> {
+        if (requested.isEmpty()) return emptyList()
+        val inventory = paths.toSet()
+        val result = linkedSetOf<String>()
+        for (hint in focused(requested)) {
+            if (hint in inventory) {
+                result += hint
+            } else if (treeComplete) {
+                val suffix = "/$hint"
+                inventory.asSequence().filter { it.endsWith(suffix) }.take(2).toList().singleOrNull()?.let(result::add)
+            }
+        }
+        return focused(result)
+    }
+
+    /** Reuse the existing lexical companion matcher; these paths never imply executed tests. */
+    fun companions(paths: Collection<String>, focused: Collection<String>): List<String> {
+        if (focused.isEmpty()) return emptyList()
+        val candidates = paths.filter { tier(it) < 5 && PhoneRepositorySourceIndex.supports(it) }.sorted().groupBy(GitHubSearchContext::relatedStem)
+        return focused(
+            focused.flatMap { path ->
+                val module = path.substringBefore("/src/", "")
+                val sameModule = candidates[GitHubSearchContext.relatedStem(path)].orEmpty().filter { module.isEmpty() || it.substringBefore("/src/", "") == module }
+                GitHubSearchContext.related(path, sameModule).mapNotNull { (it as? JsonPrimitive)?.contentOrNull }
+            }.filter { it !in focused }
+        )
+    }
 
     fun pullRequestPaths(context: GitHubConversationContext, packet: JsonObject?): List<String> {
         if (packet?.get("expected_head") != JsonPrimitive(context.commitSha)) return emptyList()

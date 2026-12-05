@@ -1,5 +1,14 @@
 # Android 0.9.66.19 — GitHub intelligence, voice and Windows Gateway
 
+## Diagnostic intelligence continuation and recovery
+
+- Resume successful partial PR reviews across schema-window changes and process restarts. Use 100-file pages for new inventories while retaining exact legacy page boundaries and pinned base/head identities.
+- Produce incident-scoped source analysis without claiming complete PR coverage. Restore the exact next authorized action before tool-schema fitting and preserve separate call, context, result-byte and final-answer allowances.
+- Persist typed GitHub transport waits with exact read receipts, original deadlines, spent round/output allowances and a single durable wake owner. Revalidate authority and the complete result journal before resuming; display GitHub connection waits separately from provider quotas. Exact saved reads can proceed during a model quota pause, while subsequent generation still checks the original provider gate.
+- Coordinate diagnostic export, optional repository hydration and background warmup through shared heap admission. Retain interrupted index checkpoints and prioritize relevant incident sources.
+- Enlarge progressing saved-page reads only through issued cursors that fit the admitted context. Reject source requests with unusable result-byte capacity before network dispatch, and continue CI verification through actual observed run/job prerequisites.
+- Preserve output authorship, version-bound repair verification, benchmark admission corrections and honest physical-device qualification boundaries.
+
 ## Gateway responses, recovery and intelligence upgrades
 
 - Allow the native build up to 30 seconds after annotation processing to meet its existing measured-RAM requirement. Unknown or persistently insufficient memory still stops compilation before dispatch.

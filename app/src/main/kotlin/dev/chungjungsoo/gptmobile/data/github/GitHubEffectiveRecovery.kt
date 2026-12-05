@@ -130,6 +130,15 @@ internal object GitHubEffectiveRecovery {
                 anyFalse("evidence_retention_complete") ||
                 report["task_outcome"] in setOf(JsonPrimitive("BLOCKED"), JsonPrimitive("REJECTED")) ->
                 inspection(action)
+            original != null &&
+                code == "GITHUB_TASK_INCOMPLETE" &&
+                action == "RESUME_UNFINISHED_WORK" &&
+                original["pending_review_inventory"] == JsonPrimitive(true) &&
+                original["resume_allowed"] == JsonPrimitive(true) &&
+                !anyFalse("resume_allowed") &&
+                !anyFalse("retryable_without_new_input") &&
+                GitHubReviewComparison.resumableInventoryCheckpoint(original) ->
+                Decision(Kind.CONTINUE_WORK, "RESUME_UNFINISHED_WORK", "Continue the saved PR inventory")
             completedClaimExtractionRepair ->
                 Decision(Kind.CONTINUE_WORK, action, "Resume claim extraction with a smaller batch without replaying the completed provider request.")
             report["evidence_retention_complete"] == JsonPrimitive(true) &&

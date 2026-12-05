@@ -30,6 +30,7 @@ import dev.chungjungsoo.gptmobile.data.agent.provider.OpenAIResponsesAdapter
 import dev.chungjungsoo.gptmobile.data.agent.provider.ProviderAttachmentEncoder
 import dev.chungjungsoo.gptmobile.data.agent.provider.RequestConstraints
 import dev.chungjungsoo.gptmobile.data.agent.provider.withGatewayTaskMetadataBinding
+import dev.chungjungsoo.gptmobile.data.agent.provider.withProviderGenerationAdmission
 import dev.chungjungsoo.gptmobile.data.agent.provider.withRemoteInferenceAdmission
 import dev.chungjungsoo.gptmobile.data.agent.temperatureFor
 import dev.chungjungsoo.gptmobile.data.agent.tool.AgentToolResolver
@@ -3037,8 +3038,8 @@ class ChatRepositoryImpl(
                                 verificationBudgetChanged = toolBudget::updateVerificationBudget,
                                 executionCallLimit = toolBudget.snapshot().callsLimit,
                                 githubProgress = githubProgress,
-                                retryUndispatchedBudgetFailures = taskRecovery?.retryUndispatchedBudgetFailures == true && chatToolConfig?.combined == null,
-                                resumeToolBudget = taskRecovery?.renewsToolBudget == true && preparationInput.githubTask && chatToolConfig?.combined == null,
+                                retryUndispatchedBudgetFailures = taskRecovery?.retryUndispatchedBudgetFailures == true && chatToolConfig?.combined == null && kotlinx.coroutines.currentCoroutineContext()[dev.chungjungsoo.gptmobile.data.agent.GitHubTransportResumeContext] == null,
+                                resumeToolBudget = taskRecovery?.renewsToolBudget == true && preparationInput.githubTask && chatToolConfig?.combined == null && kotlinx.coroutines.currentCoroutineContext()[dev.chungjungsoo.gptmobile.data.agent.GitHubTransportResumeContext] == null,
                                 toolCallsAlreadyUsed = toolBudget.usedCalls().takeIf { preparationInput.githubTask },
                                 toolBudgetSourceMessageId = acceptedSourceMessageId,
                                 previousAnswerWords = if (taskRecovery != null) {
@@ -3971,6 +3972,9 @@ class ChatRepositoryImpl(
         val resumeWriterOnly = admission.resumeWriterOnly
         val synthesisRun = toolPreparation.synthesisRun
         val researchTask = recallPreparation.researchTask
+        val explicitBudgetRenewal = taskRecovery?.renewsToolBudget == true &&
+            kotlinx.coroutines.currentCoroutineContext()[dev.chungjungsoo.gptmobile.data.agent.GitHubTransportResumeContext] == null &&
+            kotlinx.coroutines.currentCoroutineContext()[dev.chungjungsoo.gptmobile.data.agent.GitHubProviderResumeContext] == null
         // Reserve one run-scoped tool slot for final synthesis before local delegation
         // starts. Local research must not consume the last tool allowance needed to
         // produce a grounded response.
@@ -4034,7 +4038,7 @@ class ChatRepositoryImpl(
                     )
                 } else {
                     check(!fence.exists()) { "The task's previous tool allowance is unavailable in this storage mode; it cannot be reset automatically." }
-                    check(!input.continuingAcceptedTask || volatileAllowance || taskRecovery?.renewsToolBudget == true) {
+                    check(!input.continuingAcceptedTask || volatileAllowance || explicitBudgetRenewal) {
                         "The temporary task's spent tool allowance is unavailable after interruption. Start a new task; no action was dispatched."
                     }
                     dev.chungjungsoo.gptmobile.data.agent.ToolCallBudgetCheckpoint.inMemory(user.chatId, binding)
@@ -4047,13 +4051,26 @@ class ChatRepositoryImpl(
         }
         // Migrate an existing turn without granting a second allowance when no
         // protected counter was written by the older application version.
-        val priorCalls = if (durableCalls != null && researchPersistent && workspace != null && taskRecovery?.renewsToolBudget != true) {
+        val priorCalls = if (durableCalls != null && researchPersistent && workspace != null && !explicitBudgetRenewal) {
             val user = input.effectiveUserMessages.last()
             val authority = checkNotNull(kotlinx.coroutines.currentCoroutineContext()[dev.chungjungsoo.gptmobile.data.context.RequestAuthorizationGuard])
+            val transport = kotlinx.coroutines.currentCoroutineContext()[dev.chungjungsoo.gptmobile.data.agent.GitHubTransportResumeContext]?.checkpoint
+            val scope = "${user.chatId}:${input.acceptedSourceMessageId ?: user.id}:${platform.uid}"
+            val restoredBinding = transport?.let {
+                authority.validate()
+                dev.chungjungsoo.gptmobile.data.agent.GitHubTransportToolCheckpoint.resolve(
+                    context.filesDir,
+                    user.chatId,
+                    scope,
+                    it,
+                    workspace.protectedSynthesisCheckpoint(it.key),
+                    persistent = true
+                ).binding
+            }
             dev.chungjungsoo.gptmobile.data.agent.ToolBatchCheckpoint.forTurn(
                 context.filesDir,
                 user.chatId,
-                "${user.chatId}:${input.acceptedSourceMessageId ?: user.id}:${platform.uid}:${authority.revision}",
+                restoredBinding ?: "$scope:${authority.revision}",
                 persistent = true
             ).dispatchedCount()
         } else {
@@ -4069,7 +4086,7 @@ class ChatRepositoryImpl(
         }
         val initialCalls = durableCalls?.initialize(
             ToolBudgetPolicy.executionLimit(toolBudgetLimits),
-            input.resumeDescriptor?.generationId?.takeIf { taskRecovery?.renewsToolBudget == true },
+            input.resumeDescriptor?.generationId?.takeIf { explicitBudgetRenewal },
             previouslyDispatched = priorCalls
         ) ?: 0
         val toolBudget = ToolExecutionBudget(toolBudgetLimits, statistics = toolStatistics.takeIf { researchPersistent }, statisticsProfile = platform.uid, statisticsRoot = chatToolConfig?.combined?.rootBudgetId ?: runId, combined = chatToolConfig?.combined, combinedBudgets = combinedBudgets, initialCalls = initialCalls, durableCalls = durableCalls)
@@ -4831,6 +4848,62 @@ class ChatRepositoryImpl(
         return ApiState.Error(denied.message + progress, errorCode = denied.errorCode, taskOutcome = denied.taskOutcome, failureDetails = JsonObject(denied.failureDetails.orEmpty() + timing.timing + mapOf("dispatched" to JsonPrimitive(false), "renewal_decision_id" to JsonPrimitive(slot))))
     }
 
+    /** The same provider gate runs before ordinary preparation and any deferred generation. */
+    private suspend fun primaryProviderAdmissionFailure(platform: PlatformV2, chatId: Int?, cachedWriterFailure: dev.chungjungsoo.gptmobile.data.network.error.ProviderFailure?): ApiState.Error? {
+        dev.chungjungsoo.gptmobile.data.network.FreeProviderPreflight.check(platform)?.let { outcome ->
+            val decision = dev.chungjungsoo.gptmobile.data.network.providerLimitDecision(platform, outcome)
+            if (decision != null) {
+                val authority = requireNotNull(kotlinx.coroutines.currentCoroutineContext()[dev.chungjungsoo.gptmobile.data.context.RequestAuthorizationGuard]) { "PROVIDER_WAIT_AUTHORITY_UNAVAILABLE" }
+                return ApiState.Error("${outcome.category.name}: ${outcome.message}", providerLimit = decision.bindAuthority(authority))
+            }
+            if (platform.compatibleType == ClientType.FREE) {
+                val startedAt = System.currentTimeMillis()
+                withContext(Dispatchers.IO) {
+                    dev.chungjungsoo.gptmobile.data.free.FreeProviderDiagnostics.recordPreflight(platform, outcome, chatId, chatId?.let { agentPersistenceDao.getChatRoom(it)?.isTemporary == false } == true, startedAt)
+                }
+                return ApiState.Error("${outcome.category.name}: ${outcome.message}")
+            }
+        }
+        val failure = cachedWriterFailure ?: return null
+        val quotaPause = failure.budget?.kind == dev.chungjungsoo.gptmobile.data.network.error.ProviderBudgetKind.PROVIDER_QUOTA
+        val message = if (quotaPause) {
+            "This profile recently reported insufficient API quota. Automatic requests are paused for up to five minutes. Check its quota or choose another profile."
+        } else if (platform.compatibleType == ClientType.FREE) {
+            "${FreeAiProvider.requireFor(platform).displayName} recently rejected access (HTTP ${failure.status}). A short cooldown prevents repeated rejected requests. Retry after one minute or choose another Free provider."
+        } else {
+            failure.blockedMessage()
+        }
+        val code = if (quotaPause) {
+            "BILLING_UNAVAILABLE"
+        } else {
+            when (failure.status) {
+                401 -> "AUTH_REQUIRED"
+                402 -> "BUDGET_RESTRICTED"
+                403 -> "ACCESS_FORBIDDEN"
+                else -> if (failure.code == "model_load_failed") "SELECTED_MODEL_NOT_AVAILABLE" else "PROVIDER_INVOCATION_FAILED"
+            }
+        }
+        val blocked = localAdmissionError(code, message, "provider_admission")
+        return if (quotaPause) {
+            blocked.copy(
+                failureDetails = JsonObject(
+                    blocked.failureDetails.orEmpty() + buildJsonObject {
+                        put("code", "BILLING_UNAVAILABLE")
+                        put("provider_failure_kind", "BUDGET")
+                        put("provider_budget_kind", "PROVIDER_QUOTA")
+                        put("provider_budget_retry", "AFTER_CONFIGURATION_CHANGE")
+                        put("original_http_status", failure.status)
+                        put("request_replay_allowed", false)
+                        put("remote_acceptance", "NO")
+                        put("next_action", "RETRY_AFTER_CONFIGURATION_CHANGE")
+                    }
+                )
+            )
+        } else {
+            blocked
+        }
+    }
+
     /** A non-inline suspension boundary keeps admission's registers out of later dispatch. */
     private suspend fun preparePrimaryAdmission(input: PrimaryPreparationInput, dispatchAuthority: dev.chungjungsoo.gptmobile.data.context.RequestAuthorizationGuard, emit: suspend (ApiState) -> Unit): PrimaryRunAdmission? {
         expiredGitHubContinuation(input, dispatchAuthority)?.let { blocked ->
@@ -4847,13 +4920,18 @@ class ChatRepositoryImpl(
         val stage = input.stage
         val chatToolConfig = input.chatToolConfig
         val translationOnly = chatToolConfig?.voiceResponsePolicy?.translationOnly == true
-        dev.chungjungsoo.gptmobile.data.network.FreeProviderPreflight.check(platform)?.let { outcome ->
-            val decision = dev.chungjungsoo.gptmobile.data.network.providerLimitDecision(platform, outcome)
-            if (decision != null) {
-                val authority = requireNotNull(kotlinx.coroutines.currentCoroutineContext()[dev.chungjungsoo.gptmobile.data.context.RequestAuthorizationGuard]) { "PROVIDER_WAIT_AUTHORITY_UNAVAILABLE" }
-                emit(ApiState.Error("${outcome.category.name}: ${outcome.message}", providerLimit = decision.bindAuthority(authority)))
+        val transportReadContinuation = kotlinx.coroutines.currentCoroutineContext()[dev.chungjungsoo.gptmobile.data.agent.GitHubTransportResumeContext] != null
+        val cachedWriterFailure = writerFailures.blocked(platform)
+        val quotaPause = cachedWriterFailure?.budget?.kind == dev.chungjungsoo.gptmobile.data.network.error.ProviderBudgetKind.PROVIDER_QUOTA
+        val explicitWriterRetry = taskRecovery?.action in setOf(dev.chungjungsoo.gptmobile.data.agent.TaskRecoveryAction.RETRY_FAILED_STAGE, dev.chungjungsoo.gptmobile.data.agent.TaskRecoveryAction.RETRY_WRITING)
+        val resumeWriterOnly = !input.githubTask && (resumeDescriptor?.continuationPrefixDigest != null || taskRecovery?.action == dev.chungjungsoo.gptmobile.data.agent.TaskRecoveryAction.RETRY_WRITING || taskRecovery?.action == dev.chungjungsoo.gptmobile.data.agent.TaskRecoveryAction.RETRY_FAILED_STAGE && cachedWriterFailure != null)
+        val recheck = if (quotaPause) explicitWriterRetry else resumeWriterOnly
+        if (!transportReadContinuation) {
+            primaryProviderAdmissionFailure(platform, effectiveUserMessages.lastOrNull()?.chatId, cachedWriterFailure?.takeUnless { recheck })?.let { blocked ->
+                emit(blocked)
                 return null
             }
+            if (recheck && cachedWriterFailure != null) writerFailures.recheck(platform)
         }
         if (chatToolConfig?.combined != null) {
             dev.chungjungsoo.gptmobile.data.agent.CombinedProviderEligibility.unavailableReason(platform, chatToolConfig.combined.requested.userPrompt, chatToolConfig.combined.role.finalization, chatToolConfig.combined.requested.appendContinuations)?.let { reason ->
@@ -4862,66 +4940,10 @@ class ChatRepositoryImpl(
             }
         }
         if (platform.compatibleType == ClientType.FREE) {
-            dev.chungjungsoo.gptmobile.data.network.FreeProviderPreflight.check(platform)?.let { outcome ->
-                val chatId = effectiveUserMessages.lastOrNull()?.chatId
-                val startedAt = System.currentTimeMillis()
-                withContext(Dispatchers.IO) {
-                    dev.chungjungsoo.gptmobile.data.free.FreeProviderDiagnostics.recordPreflight(platform, outcome, chatId, chatId?.let { agentPersistenceDao.getChatRoom(it)?.isTemporary == false } == true, startedAt)
-                }
-                emit(ApiState.Error("${outcome.category.name}: ${outcome.message}"))
-                return null
-            }
             validateFreeRequest(platform, effectiveUserMessages, assistantMessages)
             emit(ApiState.Notice("Free provider · Memory off. Use public prompts only.", persistent = true))
         }
         val exclusions = workspace?.exclusions(effectiveUserMessages.lastOrNull()?.chatId ?: 0) ?: dev.chungjungsoo.gptmobile.data.workspace.ContextExclusions()
-        val cachedWriterFailure = writerFailures.blocked(platform)
-        val quotaPause = cachedWriterFailure?.budget?.kind == dev.chungjungsoo.gptmobile.data.network.error.ProviderBudgetKind.PROVIDER_QUOTA
-        val explicitWriterRetry = taskRecovery?.action in setOf(dev.chungjungsoo.gptmobile.data.agent.TaskRecoveryAction.RETRY_FAILED_STAGE, dev.chungjungsoo.gptmobile.data.agent.TaskRecoveryAction.RETRY_WRITING)
-        val resumeWriterOnly = !input.githubTask && (resumeDescriptor?.continuationPrefixDigest != null || taskRecovery?.action == dev.chungjungsoo.gptmobile.data.agent.TaskRecoveryAction.RETRY_WRITING || taskRecovery?.action == dev.chungjungsoo.gptmobile.data.agent.TaskRecoveryAction.RETRY_FAILED_STAGE && cachedWriterFailure != null)
-        val recheck = if (quotaPause) explicitWriterRetry else resumeWriterOnly
-        if (recheck && cachedWriterFailure != null) writerFailures.recheck(platform)
-        cachedWriterFailure?.takeUnless { recheck }?.let { failure ->
-            val message = if (quotaPause) {
-                "This profile recently reported insufficient API quota. Automatic requests are paused for up to five minutes. Check its quota or choose another profile."
-            } else if (platform.compatibleType == ClientType.FREE) {
-                "${FreeAiProvider.requireFor(platform).displayName} recently rejected access (HTTP ${failure.status}). A short cooldown prevents repeated rejected requests. Retry after one minute or choose another Free provider."
-            } else {
-                failure.blockedMessage()
-            }
-            val code = if (quotaPause) {
-                "BILLING_UNAVAILABLE"
-            } else {
-                when (failure.status) {
-                    401 -> "AUTH_REQUIRED"
-                    402 -> "BUDGET_RESTRICTED"
-                    403 -> "ACCESS_FORBIDDEN"
-                    else -> if (failure.code == "model_load_failed") "SELECTED_MODEL_NOT_AVAILABLE" else "PROVIDER_INVOCATION_FAILED"
-                }
-            }
-            val blocked = localAdmissionError(code, message, "provider_admission")
-            emit(
-                if (quotaPause) {
-                    blocked.copy(
-                        failureDetails = kotlinx.serialization.json.JsonObject(
-                            blocked.failureDetails.orEmpty() + kotlinx.serialization.json.buildJsonObject {
-                                put("code", "BILLING_UNAVAILABLE")
-                                put("provider_failure_kind", "BUDGET")
-                                put("provider_budget_kind", "PROVIDER_QUOTA")
-                                put("provider_budget_retry", "AFTER_CONFIGURATION_CHANGE")
-                                put("original_http_status", failure.status)
-                                put("request_replay_allowed", false)
-                                put("remote_acceptance", "NO")
-                                put("next_action", "RETRY_AFTER_CONFIGURATION_CHANGE")
-                            }
-                        )
-                    )
-                } else {
-                    blocked
-                }
-            )
-            return null
-        }
         var contextTurns = measurePreparation(runId, PreparationPhase.NORMALIZATION) {
             val turns = if (translationOnly) {
                 val source = effectiveUserMessages.single()
@@ -5463,7 +5485,8 @@ class ChatRepositoryImpl(
         // A trusted provider wake continues this accepted generation. Registering
         // its original user action again can collide with the already advanced
         // research stage/settings snapshot; explicit user actions remain strict.
-        val automaticProviderResume = kotlinx.coroutines.currentCoroutineContext()[dev.chungjungsoo.gptmobile.data.agent.GitHubProviderResumeContext] != null
+        val automaticProviderResume = kotlinx.coroutines.currentCoroutineContext()[dev.chungjungsoo.gptmobile.data.agent.GitHubProviderResumeContext] != null ||
+            kotlinx.coroutines.currentCoroutineContext()[dev.chungjungsoo.gptmobile.data.agent.GitHubTransportResumeContext] != null
         val settingsRevision = dev.chungjungsoo.gptmobile.data.research.researchHash(kotlinx.serialization.json.Json.encodeToString(admittedFeatures) + kotlinx.serialization.json.Json.encodeToString(chatToolConfig ?: ChatMcpToolConfig()))
         if (acceptedTaskText.isNotBlank()) {
             val authorityRevision = dev.chungjungsoo.gptmobile.data.research.researchHash(admittedProfiles.joinToString { "${it.uid}:${it.compatibleType}:${it.apiUrl}:${it.model}:${it.token}:${it.secretRef}:${it.disableAllTools}:${it.disableRemoteTools}" })
@@ -5588,7 +5611,11 @@ class ChatRepositoryImpl(
                     )
             val providerResumeContext = kotlinx.coroutines.currentCoroutineContext()[dev.chungjungsoo.gptmobile.data.agent.GitHubProviderResumeContext]
             val providerResume = providerResumeContext?.checkpoint
+            val transportResumeContext = kotlinx.coroutines.currentCoroutineContext()[dev.chungjungsoo.gptmobile.data.agent.GitHubTransportResumeContext]
             val binding = if (reuse) requireNotNull(previous).binding else derivedBinding
+            check(transportResumeContext == null || reuse && transportResumeContext.checkpoint.binding == binding) {
+                "GITHUB_TRANSPORT_TASK_CHANGED: The saved read belongs to another accepted task. No new budget or operation was admitted."
+            }
             if (providerResume != null) {
                 dev.chungjungsoo.gptmobile.data.agent.ProviderRecoveryFailure.require(
                     providerResume.binding == binding,
@@ -5744,12 +5771,90 @@ class ChatRepositoryImpl(
                     gitHubDecisions.load()
                     it.retainDecisionWaits(gitHubDecisions.decisions.value, user.chatId, githubContext)
                 }
-                if (reuse) it.authorizeTimeWindow(originalUserRequest, user.id, user.createdAt, executionAllowed = !verificationOnlyRequested && providerResumeContext == null)
-                if (reuse && !verificationOnlyRequested && providerResumeContext == null && !dev.chungjungsoo.gptmobile.data.github.GitHubTaskContinuity.reportOnly(originalUserRequest)) it.admitGrantedExecution(user.id)
+                if (reuse) it.authorizeTimeWindow(originalUserRequest, user.id, user.createdAt, executionAllowed = !verificationOnlyRequested && providerResumeContext == null && transportResumeContext == null)
+                if (reuse && !verificationOnlyRequested && providerResumeContext == null && transportResumeContext == null && !dev.chungjungsoo.gptmobile.data.github.GitHubTaskContinuity.reportOnly(originalUserRequest)) it.admitGrantedExecution(user.id)
                 it.retainPolicy(dispatchAuthority.revision, definitions)
             }
         }
         return githubEffectiveTask to verifiedEvidence
+    }
+
+    private fun gitHubRoundLimit(task: String, configured: Int): Int =
+        if (!dev.chungjungsoo.gptmobile.data.github.GitHubTestChecklist.integration(task) && dev.chungjungsoo.gptmobile.data.github.GitHubTaskCoverage.boundedDiagnostic(task)) minOf(24, configured) else configured
+
+    /** Persist a verified read wait before publishing any resumable status to the UI. */
+    private suspend fun deferGitHubTransportWait(
+        plan: dev.chungjungsoo.gptmobile.data.github.GitHubTransportWait.Plan,
+        platform: PlatformV2,
+        user: MessageV2,
+        runId: String,
+        toolCheckpointBinding: String,
+        maxRounds: Int,
+        outputContinuationAttempts: Int,
+        dispatchAuthority: dev.chungjungsoo.gptmobile.data.context.RequestAuthorizationGuard,
+        validateSavedEvidence: suspend () -> Boolean
+    ): ProviderEvent.Failed? {
+        if (plan.roundsUsed >= maxRounds) return null
+        val store = workspace ?: return null
+        if (agentPersistenceDao.getChatRoom(user.chatId)?.isTemporary != false) return null
+        dispatchAuthority.validate()
+        check(validateSavedEvidence()) { "GITHUB_TRANSPORT_AUTHORITY_CHANGED" }
+        val owner = agentPersistenceDao.recoveryRun(runId) ?: return null
+        val journal = dev.chungjungsoo.gptmobile.data.agent.ToolBatchCheckpoint.forTurn(context.filesDir, user.chatId, toolCheckpointBinding, persistent = true)
+        val digest = checkNotNull(dev.chungjungsoo.gptmobile.data.agent.GitHubProviderReplayEvidence.journalDigest(journal.providerWaitReceipts())) {
+            "GITHUB_TRANSPORT_JOURNAL_UNAVAILABLE"
+        }
+        val value = dev.chungjungsoo.gptmobile.data.github.GitHubTransportWait.checkpoint(plan, toolCheckpointBinding, digest, runId, owner.ownershipFence, outputContinuationAttempts)
+        val reference = dev.chungjungsoo.gptmobile.data.github.GitHubTransportWait.reference(value)
+        val limit = dev.chungjungsoo.gptmobile.data.network.ProviderLimitDecision(
+            provider = platform.compatibleType.name,
+            profileUid = platform.uid,
+            model = platform.model,
+            retryAt = plan.retryAtMillis,
+            scope = reference.key,
+            category = plan.failureCode,
+            knownNotAccepted = false,
+            httpStatus = plan.httpStatus,
+            retrySource = dev.chungjungsoo.gptmobile.data.github.GitHubTransportWait.RETRY_SOURCE,
+            checkpointContinuationAllowed = true,
+            gitHubTransportCheckpoint = reference
+        ).bindAuthority(dispatchAuthority)
+        val prior = store.protectedSynthesisCheckpoint(reference.key)
+        dispatchAuthority.validate()
+        check(validateSavedEvidence())
+        store.saveProtectedSynthesisCheckpoint(
+            reference.key,
+            user.chatId,
+            runId,
+            value,
+            expectedDigest = prior?.let { dev.chungjungsoo.gptmobile.data.github.GitHubEvidenceBook.digest(it.toString()) },
+            expectedRunFence = owner.ownershipFence
+        )
+        check(store.protectedSynthesisCheckpoint(reference.key) == value) { "GITHUB_TRANSPORT_CHECKPOINT_CHANGED" }
+        return ProviderEvent.Failed(
+            "GitHub connection is temporarily unavailable. Completed work and the pending read are retained for a bounded transport wait.",
+            errorCode = plan.failureCode,
+            providerLimit = limit,
+            taskOutcome = "PARTIAL",
+            failureDetails = buildJsonObject {
+                put("schema", dev.chungjungsoo.gptmobile.data.network.GitHubTransportCheckpoint.SCHEMA)
+                put("recovery_state", "WAITING_FOR_CONNECTION")
+                put("resume_kind", "GITHUB_TOOL_TRANSPORT")
+                put("original_failure_code", plan.failureCode)
+                plan.reasonCode?.let { put("reason_code", it) }
+                plan.httpStatus?.let { put("http_status", it) }
+                put("resume_required", true)
+                put("resume_allowed", true)
+                put("retryable_without_user_input", true)
+                put("requires_user_input", false)
+                put("wake_source", "NETWORK_OR_TIMER")
+                put("retry_not_before_ms", plan.retryAtMillis)
+                plan.taskDeadlineMillis?.let { put("task_deadline_at_ms", it) }
+                put("request_replay_allowed", false)
+                put("requires_reconciliation", false)
+                put("checkpoint_binding", reference.binding)
+            }
+        )
     }
 
     private data class RestoredGatewayHandoff(val waiting: dev.chungjungsoo.gptmobile.data.network.gateway.GatewayContinuationBinding? = null, val verifiedTerminal: Boolean = false)
@@ -5978,7 +6083,7 @@ class ChatRepositoryImpl(
                 maxToolCalls = githubPreset?.let {
                     dev.chungjungsoo.gptmobile.data.github.GitHubExecutionLimits.toolCalls(githubEffectiveTask, customRunner.limits.maxToolCalls, it)
                 } ?: customRunner.limits.maxToolCalls,
-                maxRounds = if (githubTask && !dev.chungjungsoo.gptmobile.data.github.GitHubTestChecklist.integration(githubEffectiveTask) && dev.chungjungsoo.gptmobile.data.github.GitHubTaskCoverage.boundedDiagnostic(githubEffectiveTask)) minOf(24, customRunner.limits.maxRounds) else customRunner.limits.maxRounds,
+                maxRounds = if (githubTask) gitHubRoundLimit(githubEffectiveTask, customRunner.limits.maxRounds) else customRunner.limits.maxRounds,
                 maxObservedToolCalls = if (githubTask) maxOf(customRunner.limits.maxObservedToolCalls, 4096) else customRunner.limits.maxObservedToolCalls,
                 maxRetainedEvidenceTokens = if (githubTask) minOf(limits.contextTokens / 3, 16_384) else customRunner.limits.maxRetainedEvidenceTokens,
                 maxGeneratedCharacters = budgetSettings.responseCharacterLimit,
@@ -6024,6 +6129,7 @@ class ChatRepositoryImpl(
             remainingTaskMillis = verifiedEvidence?.let { it::remainingTaskMillis },
             taskAdmissionFailure = verifiedEvidence?.let { it::taskAdmissionFailure },
             diagnosticRunId = dev.chungjungsoo.gptmobile.data.agent.ToolRepeatAdmissionHistory.runIdWithoutPriorEvents(runId, agentPersistenceDao::rawMaxToolEventSequence),
+            loopAllowanceOwner = runId,
             prepareToolSelection = verifiedEvidence?.let { book ->
                 {
                     val report = book.diagnostic()
@@ -6397,7 +6503,16 @@ class ChatRepositoryImpl(
                     }
                 }.withNormalizedAssistantText(latestUser?.content.orEmpty())
             }
-            val raw = normalized.withGatewayTaskMetadataBinding(kind) { metadata ->
+            val generationReady = if (kotlinx.coroutines.currentCoroutineContext()[dev.chungjungsoo.gptmobile.data.agent.GitHubTransportResumeContext] == null) {
+                normalized
+            } else {
+                normalized.withProviderGenerationAdmission {
+                    primaryProviderAdmissionFailure(platform, latestUser?.chatId, writerFailures.blocked(platform))?.let { failure ->
+                        ProviderEvent.Failed(failure.message, progressDeadline = failure.progressDeadline, errorCode = failure.errorCode, providerLimit = failure.providerLimit, taskOutcome = failure.taskOutcome, failureDetails = failure.failureDetails, invocationId = failure.invocationId)
+                    }
+                }
+            }
+            val raw = generationReady.withGatewayTaskMetadataBinding(kind) { metadata ->
                 // This must precede the review flow's dispatcher buffer. A
                 // continuation can reopen before public metadata is consumed.
                 // Ephemeral non-persisted sessions retain their adapter binding;
@@ -7087,6 +7202,15 @@ class ChatRepositoryImpl(
             } else {
                 selectedSession
             }
+            val transportResumeContext = kotlinx.coroutines.currentCoroutineContext()[dev.chungjungsoo.gptmobile.data.agent.GitHubTransportResumeContext]
+            val savedTransportCheckpoint = transportResumeContext?.checkpoint?.let { expected ->
+                dispatchAuthority.validate()
+                check(validateSavedEvidence())
+                check(expected.binding == verifiedEvidence?.checkpointBinding()) { "GITHUB_TRANSPORT_TASK_CHANGED" }
+                workspace?.protectedSynthesisCheckpoint(expected.key).also {
+                    check(it != null && expected.matches(it)) { "GITHUB_TRANSPORT_CHECKPOINT_CHANGED" }
+                }
+            }
             val githubContinuedSession = if (verifiedEvidence != null && latestUser != null) {
                 val checkpointKey = "github-output:${verifiedEvidence.checkpointBinding()}"
                 val expectedCheckpoint = kotlinx.coroutines.currentCoroutineContext()[dev.chungjungsoo.gptmobile.data.agent.GitHubProviderResumeContext]?.checkpoint
@@ -7101,17 +7225,29 @@ class ChatRepositoryImpl(
                         savedContext["provider"] == kotlinx.serialization.json.JsonPrimitive(platform.compatibleType.name) &&
                         savedContext["model"] == kotlinx.serialization.json.JsonPrimitive(platform.model)
                 }
-                val resolvedToolCheckpoint = dev.chungjungsoo.gptmobile.data.agent.GitHubProviderToolCheckpoint.resolve(
-                    context.filesDir,
-                    latestUser.chatId,
-                    "${latestUser.chatId}:${toolBudgetSourceMessageId ?: latestUser.id}:${platform.uid}",
-                    dispatchAuthority.revision,
-                    expectedCheckpoint,
-                    savedProviderCheckpoint,
-                    persistent = agentPersistenceDao.getChatRoom(latestUser.chatId)?.isTemporary == false,
-                    handoffTaskBinding = handoffTask,
-                    verifiedGatewayHandoff = requestConstraints.restoredGatewayJob
-                )
+                check(transportResumeContext == null || expectedCheckpoint == null) { "GITHUB_TRANSPORT_WAIT_MODE_CHANGED" }
+                val resolvedToolCheckpoint = if (transportResumeContext != null) {
+                    dev.chungjungsoo.gptmobile.data.agent.GitHubTransportToolCheckpoint.resolve(
+                        context.filesDir,
+                        latestUser.chatId,
+                        "${latestUser.chatId}:${toolBudgetSourceMessageId ?: latestUser.id}:${platform.uid}",
+                        transportResumeContext.checkpoint,
+                        savedTransportCheckpoint,
+                        persistent = agentPersistenceDao.getChatRoom(latestUser.chatId)?.isTemporary == false
+                    )
+                } else {
+                    dev.chungjungsoo.gptmobile.data.agent.GitHubProviderToolCheckpoint.resolve(
+                        context.filesDir,
+                        latestUser.chatId,
+                        "${latestUser.chatId}:${toolBudgetSourceMessageId ?: latestUser.id}:${platform.uid}",
+                        dispatchAuthority.revision,
+                        expectedCheckpoint,
+                        savedProviderCheckpoint,
+                        persistent = agentPersistenceDao.getChatRoom(latestUser.chatId)?.isTemporary == false,
+                        handoffTaskBinding = handoffTask,
+                        verifiedGatewayHandoff = requestConstraints.restoredGatewayJob
+                    )
+                }
                 dispatchAuthority.validate()
                 check(validateSavedEvidence())
                 val toolCheckpointBinding = resolvedToolCheckpoint.binding
@@ -7199,6 +7335,7 @@ class ChatRepositoryImpl(
                     reopenForVisibleOutput = { draft, exchanges, tools -> reopenGitHubContinuation(draft, exchanges, tools, visibleOutputRepair = true) },
                     continuationRevision = dev.chungjungsoo.gptmobile.data.research.researchHash("${platform.uid}:${platform.model}:${platform.apiUrl}:${dispatchAuthority.revision}:${limits.contextTokens}:$resolvedOutputCap"),
                     recoveryRevision = runId,
+                    initialContinuationAttempts = savedTransportCheckpoint?.let(dev.chungjungsoo.gptmobile.data.github.GitHubTransportWait::continuationAttempts) ?: 0,
                     expectedProviderCheckpoint = expectedCheckpoint,
                     toolCheckpointBinding = toolCheckpointBinding,
                     toolCheckpointEvidenceDigest = resolvedToolCheckpoint.evidenceDigest,
@@ -7253,7 +7390,9 @@ class ChatRepositoryImpl(
                     readCheckpoint = {
                         dispatchAuthority.validate()
                         check(validateSavedEvidence())
-                        workspace?.protectedSynthesisCheckpoint(checkpointKey)
+                        // A tool wake restores its settled read journal. It cannot
+                        // independently replay an older provider-generation wait.
+                        if (transportResumeContext == null) workspace?.protectedSynthesisCheckpoint(checkpointKey) else null
                     },
                     saveCheckpoint = { value ->
                         dispatchAuthority.validate()
@@ -7407,6 +7546,21 @@ class ChatRepositoryImpl(
             val verifiedSession = if (verifiedEvidence != null) {
                 val user = requireNotNull(latestUser)
                 dev.chungjungsoo.gptmobile.data.github.GitHubVerifiedSession(
+                    transportResume = savedTransportCheckpoint,
+                    deferTransportWait = { plan ->
+                        deferGitHubTransportWait(
+                            plan,
+                            platform,
+                            user,
+                            runId,
+                            (githubContinuedSession as? dev.chungjungsoo.gptmobile.data.agent.GitHubOutputContinuationSession)?.toolCheckpointBinding
+                                ?: "${user.chatId}:${toolBudgetSourceMessageId ?: user.id}:${platform.uid}:${dispatchAuthority.revision}",
+                            gitHubRoundLimit(githubEffectiveTask, customRunner.limits.maxRounds),
+                            (githubContinuedSession as? dev.chungjungsoo.gptmobile.data.agent.GitHubOutputContinuationSession)?.continuationAttemptsUsed() ?: 0,
+                            dispatchAuthority,
+                            validateSavedEvidence
+                        )
+                    },
                     finalAnswerPolicy = settingRepository.getFeatureSettings().githubProfileOverrides[platform.uid]?.finalAnswerPolicy ?: dev.chungjungsoo.gptmobile.data.github.FinalGitHubAnswerPolicy.APPLICATION_REPORT,
                     finalExplanationInputLimit = {
                         val overhead = dev.chungjungsoo.gptmobile.data.context.TextTokenEstimate.estimate(dev.chungjungsoo.gptmobile.data.github.GitHubFinalExplanation.INSTRUCTION + dev.chungjungsoo.gptmobile.data.github.GitHubFinalExplanation.responseSchemaJson())

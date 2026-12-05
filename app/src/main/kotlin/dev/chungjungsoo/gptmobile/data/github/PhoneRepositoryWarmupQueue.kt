@@ -1,5 +1,6 @@
 package dev.chungjungsoo.gptmobile.data.github
 
+import dev.chungjungsoo.gptmobile.data.diagnostics.DiagnosticExportGate
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -129,6 +130,7 @@ internal class PhoneRepositoryWarmupQueue(
     suspend fun runBatch(key: String, id: String, cachedOnly: Boolean = false): Next {
         if (!validKey(key) || !validKey(id)) return Next.STOP
         if (!batches.tryLock()) return Next.RETRY
+        var preparation: AutoCloseable? = null
         try {
             val plan = store.read(SCOPE, "plan:$id") ?: return Next.STOP
             val context = decode(plan["context"] as? JsonObject) ?: return Next.STOP
@@ -136,10 +138,14 @@ internal class PhoneRepositoryWarmupQueue(
             if (workKey(context) != key || !admitted(key, id, plan, context)) return Next.STOP
             if (plan.text("status") in setOf("COMPLETE", "PARTIAL", "PAUSED")) return Next.STOP
             if (foregroundBusy()) return Next.RETRY
+            val sourceLease = DiagnosticExportGate.tryPreparation() ?: return Next.RETRY
+            preparation = sourceLease
             val response = try {
                 withTimeoutOrNull(25_000) {
-                    withContext(PhoneRepositoryWarmupBudget(cachedOnly) { !foregroundBusy() && admitted(key, id, plan, context) }) {
-                        if (cachedOnly) cachedIndex?.invoke(context) else index(context)
+                    sourceLease.run {
+                        withContext(PhoneRepositoryWarmupBudget(cachedOnly) { DiagnosticExportGate.preparationAllowed && !foregroundBusy() && admitted(key, id, plan, context) }) {
+                            if (cachedOnly) cachedIndex?.invoke(context) else index(context)
+                        }
                     }
                 }
             } catch (cancelled: CancellationException) {
@@ -156,7 +162,7 @@ internal class PhoneRepositoryWarmupQueue(
                 // deadline. Reconcile that durable frontier before counting a
                 // timeout as a failed batch; otherwise three productive but slow
                 // batches can pause a large repository at an arbitrary prefix.
-                if (foregroundBusy()) return Next.RETRY
+                if (!DiagnosticExportGate.preparationAllowed || foregroundBusy()) return Next.RETRY
                 val observed = try {
                     status?.let { reader -> withTimeoutOrNull(20_000) { reader(context) } }
                 } catch (cancelled: CancellationException) {
@@ -279,6 +285,7 @@ internal class PhoneRepositoryWarmupQueue(
                 Next.STOP
             }
         } finally {
+            preparation?.close()
             batches.unlock()
         }
     }

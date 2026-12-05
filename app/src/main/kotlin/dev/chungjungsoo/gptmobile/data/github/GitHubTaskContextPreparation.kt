@@ -2,6 +2,7 @@ package dev.chungjungsoo.gptmobile.data.github
 
 import dev.chungjungsoo.gptmobile.data.agent.tool.ResolvedAgentTool
 import dev.chungjungsoo.gptmobile.data.database.entity.ToolConnection
+import dev.chungjungsoo.gptmobile.data.diagnostics.DiagnosticExportGate
 import dev.chungjungsoo.gptmobile.data.repository.ToolConnectionRepository
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -63,8 +64,10 @@ class GitHubTaskContextPreparation @Inject constructor(
         if (availableTokens < 256 || contextTokens < 2048 || contextTokens < 8192 && variant == GitHubContextVariant.REFERENCE) return PreparedRepositoryContext(RepositoryContextAvailability.WINDOW_TOO_SMALL)
         if (!GitHubEngineeringMemoryPreparation.eligible(context, tools)) return PreparedRepositoryContext(RepositoryContextAvailability.ACCESS_UNAVAILABLE)
         val connection = connections.getConnection(context.connectionUid) ?: return PreparedRepositoryContext(RepositoryContextAvailability.ACCESS_UNAVAILABLE)
-        val compact = contextTokens < 8192 || availableTokens < 1024
         val ranker = rankers.create(context, connection, memoryMode) { connections.getConnection(context.connectionUid) == connection }
+        val smallWindow = contextTokens < 8192 || availableTokens < 1024
+        val preparation = if (smallWindow) null else DiagnosticExportGate.tryPreparation()
+        val compact = smallWindow || preparation == null
         suspend fun load(compactRead: Boolean, timeoutMillis: Long): JsonObject? = withTimeoutOrNull(timeoutMillis) {
             withContext(ranker) {
                 maps.executeForMap(
@@ -93,13 +96,15 @@ class GitHubTaskContextPreparation @Inject constructor(
             } else {
                 // Preserve the original 8 s foreground ceiling. A slow full packet
                 // leaves one bounded cached-only attempt for useful pinned source hints.
-                withTimeoutOrNull(8000L) {
-                    load(false, 6500L) ?: if (connections.getConnection(context.connectionUid) != connection) {
-                        accessChanged = true
-                        null
-                    } else {
-                        usedCompact = true
-                        load(true, 1500L)
+                requireNotNull(preparation).run {
+                    withTimeoutOrNull(8000L) {
+                        load(false, 6500L) ?: if (connections.getConnection(context.connectionUid) != connection) {
+                            accessChanged = true
+                            null
+                        } else {
+                            usedCompact = true
+                            load(true, 1500L)
+                        }
                     }
                 }
             }
@@ -112,6 +117,8 @@ class GitHubTaskContextPreparation @Inject constructor(
                 else -> RepositoryContextAvailability.FAILED
             }
             return PreparedRepositoryContext(availability)
+        } finally {
+            preparation?.close()
         }
         if (accessChanged) return PreparedRepositoryContext(RepositoryContextAvailability.ACCESS_CHANGED)
         if (receipt == null) return PreparedRepositoryContext(RepositoryContextAvailability.DEADLINE)

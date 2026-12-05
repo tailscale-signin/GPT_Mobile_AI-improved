@@ -16,7 +16,7 @@ import kotlinx.serialization.json.put
 /** Bounded, source-pinned retrieval. Documents and commands are data; this class never executes them. */
 object GitHubTaskContextBundle {
     const val SCHEMA = "repository.task_context.v1"
-    const val VERSION = 11
+    const val VERSION = 12
     const val FEATURE_MAP = "docs/architecture/feature-map.json"
     internal const val MAX_SYMBOL_CATALOG_BYTES = 1024 * 1024
     private const val MAX_MANIFEST_BYTES = 512 * 1024
@@ -35,12 +35,22 @@ object GitHubTaskContextBundle {
         }
         val queryTerms = terms(query.take(2048), 32)
         if (tree == null || queryTerms.isEmpty()) return packet()
-        val ranked = (tree["tree"] as? JsonArray).orEmpty().asSequence().filterIsInstance<JsonObject>()
+        val entries = (tree["tree"] as? JsonArray).orEmpty().asSequence().filterIsInstance<JsonObject>()
             .filter { it["type"] == JsonPrimitive("blob") && it["mode"] !in setOf(JsonPrimitive("120000"), JsonPrimitive("160000")) }
+            .toList()
+        val paths = entries.mapNotNull { (it["path"] as? JsonPrimitive)?.contentOrNull?.takeIf(::validPath) }
+        val incidents = RepositorySourcePriority.resolve(paths, RepositorySourcePriority.requestPaths(query.take(2048)), tree["truncated"] != JsonPrimitive(true)).toSet()
+        val related = RepositorySourcePriority.companions(paths, incidents).toSet()
+        val ranked = entries.asSequence()
             .mapNotNull { entry ->
                 val path = (entry["path"] as? JsonPrimitive)?.contentOrNull?.takeIf(::validPath) ?: return@mapNotNull null
                 val matches = pathTerms(path).intersect(queryTerms).size
-                val score = matches + if (query.contains(path, ignoreCase = true)) 100 else 0
+                val score = matches + when {
+                    path in incidents -> 200
+                    query.contains(path, ignoreCase = true) -> 100
+                    path in related -> 50
+                    else -> 0
+                }
                 (path to score).takeIf { score > 0 }
             }.sortedWith(compareByDescending<Pair<String, Int>> { it.second }.thenBy { it.first })
         for ((path) in ranked) {
@@ -134,6 +144,8 @@ object GitHubTaskContextBundle {
             .filter { validPath(it.path) && it.blobSha.matches(sha) && it.size in 0..MAX_FILE_BYTES.toLong() }
             .distinctBy { it.path }.take(20_000).associateBy { it.path }
         val queryTerms = terms(boundedQuery)
+        val incidentPaths = RepositorySourcePriority.resolve(accepted.keys, RepositorySourcePriority.requestPaths(boundedQuery), treeComplete && files.size <= 20_000).toSet()
+        val incidentCompanions = RepositorySourcePriority.companions(accepted.keys, incidentPaths).toSet()
         val loaded = linkedMapOf<String, GitHubContextSource>()
         val missing = linkedSetOf<String>()
         val readStates = linkedMapOf<String, GitHubContextReadState>()
@@ -179,7 +191,7 @@ object GitHubTaskContextBundle {
         val selectedFeatures = mutableListOf<JsonObject>()
         val featurePaths = linkedSetOf<String>()
         val featureEntries = linkedSetOf<String>()
-        val featureTests = linkedSetOf<String>()
+        val featureTests = linkedSetOf<String>().apply { addAll(incidentCompanions.filter { RepositorySourcePriority.tier(it) == 3 }) }
         val featureDocuments = linkedSetOf<String>()
         val featureDescriptions = linkedMapOf<String, String>()
         val staleManifestPaths = linkedSetOf<String>()
@@ -275,8 +287,8 @@ object GitHubTaskContextBundle {
             semanticApplied = !hybrid.isNullOrEmpty()
             val candidateScores = lexicalScores + hybrid.orEmpty()
             val rankedPaths = candidates.map { it.path to (candidateScores[it.path] ?: 0.0) }
-                .filter { it.second > 0 || it.first in boundedQuery }
-                .sortedWith(compareByDescending<Pair<String, Double>> { it.first in boundedQuery }.thenByDescending { it.second }.thenBy { it.first }).take(12)
+                .filter { it.second > 0 || it.first in boundedQuery || it.first in incidentPaths }
+                .sortedWith(compareByDescending<Pair<String, Double>> { it.first in incidentPaths }.thenByDescending { it.first in boundedQuery }.thenByDescending { it.second }.thenBy { it.first }).take(12)
             // Reserve related test slots even when implementation files dominate path ranking.
             // The loader shares one deadline. Hydrate an implementation and its test
             // before optional references or more implementation candidates consume it.
@@ -311,6 +323,8 @@ object GitHubTaskContextBundle {
             val candidateSources = loaded.filter { (path, source) -> path != FEATURE_MAP && !path.endsWith(".md", true) && source.text.isNotEmpty() }
             val candidateRanges = candidateSources.mapValues { (path, source) ->
                 val reason = when (path) {
+                    in incidentPaths -> "INCIDENT_PATH_CANDIDATE"
+                    in incidentCompanions -> "RELATED_SOURCE_CANDIDATE"
                     in featureTests -> "FEATURE_TEST"
                     in callerCandidates -> "RETAINED_LEXICAL_CALLER"
                     in configurationCandidates -> "BUILD_CONFIGURATION"

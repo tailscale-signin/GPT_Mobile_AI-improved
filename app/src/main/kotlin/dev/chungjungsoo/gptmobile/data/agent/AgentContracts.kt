@@ -269,6 +269,18 @@ interface AgentProviderSession {
      */
     suspend fun completeFromReceipts(exchanges: List<AgentToolExchange>): Flow<ProviderEvent>? = null
 
+    /** Persist a typed, known-read wait after useful replanning is exhausted; never dispatch here. */
+    suspend fun deferTransportRecovery(exchanges: List<AgentToolExchange>): Flow<ProviderEvent>? = null
+
+    /** Select an exact evidence-owned prerequisite from the current authorized catalog. */
+    suspend fun requiredToolAction(authorized: List<AgentToolDefinition>): ProviderEvent.ToolCall? = null
+
+    /** A transport wake continues the accepted loop allowance without a new tranche. */
+    fun restoredLoopRounds(): Int = 0
+
+    /** Observe only the runner's monotonic count after it admits a round. */
+    fun observeLoopRound(rounds: Int) = Unit
+
     /** A bounded logical continuation gate; never dispatches a model request or replays a tool. */
     suspend fun awaitRecoveryReady(maxWaitMillis: Long): Boolean = true
 

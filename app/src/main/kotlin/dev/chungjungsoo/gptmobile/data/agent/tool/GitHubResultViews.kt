@@ -610,6 +610,7 @@ internal class GitHubResultViews(
         val records = mutableListOf<JsonObject>()
         var next = offset
         var compact = false
+        var smallContinuationOptions = pageBytes < 2048
         fun envelope(): JsonObject = buildJsonObject {
             val complete = next == entry.fragmentCount
             put("schema", SCHEMA)
@@ -641,8 +642,8 @@ internal class GitHubResultViews(
             )
             entry.sourceSha256?.let { put("source_sha256", it) }
             put("recovery_call", savedCall(modelName, "$id:$offset:${recoveryPageBytes(pageBytes)}"))
-            // Small-context pages keep their historical envelope. Larger pages
-            // issue exact alternatives so the runner can honor a later budget.
+            // Recovery stays bounded by the current page; continuation options
+            // allow a later round to grow only through handles actually issued here.
             if (!compact && pageBytes >= 2048) put("recovery_options", savedOptions(modelName, id, offset, entry.pageBytes, MIN_RECOVERY_PAGE_BYTES))
             entry.sourceRecovery?.takeIf { !compact && it.toString().toByteArray().size <= pageBytes / 4 }?.let { put("source_recovery_call", it) }
             if (!complete) {
@@ -650,7 +651,9 @@ internal class GitHubResultViews(
                     "continuation_call",
                     savedCall(modelName, "$id:$next:$pageBytes")
                 )
-                if (!compact && pageBytes >= 2048) put("continuation_options", savedOptions(modelName, id, next, entry.pageBytes, pageBytes))
+                if ((!compact && pageBytes >= 2048) || smallContinuationOptions) {
+                    put("continuation_options", savedOptions(modelName, id, next, entry.pageBytes, pageBytes))
+                }
             } else if (entry.continuations.isNotEmpty()) {
                 put("remote_continuations", JsonArray(entry.continuations))
                 if (entry.continuations.size == 1) put("continuation_call", entry.continuations.single().getValue("call"))
@@ -663,10 +666,15 @@ internal class GitHubResultViews(
             if (combined == null) records += fragment else records[records.lastIndex] = combined
             next++
             if (envelope().toString().toByteArray().size > pageBytes) {
-                // Retry a blocked first record without optional metadata and alternate handles.
+                // Retry a blocked first record without optional metadata. Small-page
+                // continuation handles survive only when the measured envelope fits.
                 // The primary cursor and any final remote continuations stay exact.
                 if (next == offset + 1 && !compact) {
                     compact = true
+                    if (envelope().toString().toByteArray().size <= pageBytes) continue
+                }
+                if (next == offset + 1 && smallContinuationOptions) {
+                    smallContinuationOptions = false
                     if (envelope().toString().toByteArray().size <= pageBytes) continue
                 }
                 if (combined == null) records.removeAt(records.lastIndex) else records[records.lastIndex] = requireNotNull(previous)

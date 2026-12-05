@@ -128,7 +128,8 @@ class AgentRunner(
     private val recoveredInvestigationExchanges: List<AgentToolExchange> = emptyList(),
     private val gitHubAdmissionContracts: List<AgentToolDefinition>? = null,
     private val gitHubAdmissionBinding: String? = null,
-    private val recordGitHubCapabilities: (suspend (JsonObject) -> Unit)? = null
+    private val recordGitHubCapabilities: (suspend (JsonObject) -> Unit)? = null,
+    private val loopAllowanceOwner: String? = diagnosticRunId
 ) {
     private val replayRenderCache = ToolExchangeCompactor.RenderCache()
     private val replayCompactionLogGate = ReplayCompactionLogGate()
@@ -224,9 +225,13 @@ class AgentRunner(
         var executableToolByName = toolByName
         var exposedDefinitions = tools.map { it.definition }
         val exchanges = mutableListOf<AgentToolExchange>()
-        var rounds = 0
+        var rounds = session.restoredLoopRounds().also { require(it >= 0) { "Saved tool-round allowance is invalid." } }
         if (!verificationOnlyRequested && retryUndispatchedBudgetFailures) checkpoint?.prepareExplicitBudgetRetry()
         val recovery = checkpoint?.recoverySnapshot(limits.checkpointRestoreObjective)
+        if (limits.githubTask && !resumeToolBudget && loopAllowanceOwner != null) {
+            rounds = maxOf(rounds, checkpoint?.loopRounds(loopAllowanceOwner) ?: 0)
+            if (rounds > 0) session.observeLoopRound(rounds)
+        }
         kotlinx.coroutines.currentCoroutineContext()[ToolArgumentRepairScope]?.budget?.restore(
             recoveredArgumentRepairReceipts + (recovery?.completedExchanges.orEmpty() + listOfNotNull(recovery?.pendingCompletedExchange)).flatMap { it.results }.mapNotNull { it.executionReceipt }
         )
@@ -403,6 +408,10 @@ class AgentRunner(
                 if (!prepareNextRound(session, exchanges, state, executionToolCallLimit)) return
                 if (publishIntegrationFinalization(session, state, executionToolCallLimit)) return
                 rounds += 1
+                if (limits.githubTask && limits.maxRounds < Int.MAX_VALUE && loopAllowanceOwner != null) {
+                    checkpoint?.recordLoopRound(loopAllowanceOwner, rounds)
+                }
+                session.observeLoopRound(rounds)
                 prepareToolSelection?.invoke()
                 if (!executeLoopRound(session, toolByName, exchanges, state, ciInvestigation, executionToolCallLimit, dynamicTools, selectDefinitions, initialSchemaTokens, completedOperations)) return
             }
@@ -689,7 +698,7 @@ class AgentRunner(
     }
 
     /** Preserve native investigation admission before fitting model-visible schemas. */
-    private fun prepareAutomaticInvestigation(
+    private suspend fun prepareAutomaticInvestigation(
         session: AgentProviderSession,
         state: LoopState,
         exchanges: List<AgentToolExchange>,
@@ -709,8 +718,7 @@ class AgentRunner(
             !retainedUnknownOutcome &&
             unknownOutcomes.isEmpty() &&
             limits.combined?.requested?.singlePass != true &&
-            !finalResponseRequested &&
-            (ciInvestigation.needsCatalog || sessionPreflightRequired(exchanges))
+            !finalResponseRequested
         ) {
             val authorized = investigationTools(state, dynamicTools())
             val definitions = authorized.map { it.definition }
@@ -718,6 +726,11 @@ class AgentRunner(
                 authorized.firstOrNull { it.definition.name == call.name }?.let { tool ->
                     admitInvestigationAction(state, tool, (call.arguments["action"] as? JsonPrimitive)?.content.orEmpty())
                 } == true
+            // A protected continuation can owe an action that fell out of the
+            // model's schema window. Re-admit that exact authorized action before
+            // fitting; discovery itself must not consume the continuation budget.
+            val required = session.requiredToolAction(definitions)
+            if (required != null && admit(required)) return@with Unit
             if (ciInvestigation.isActive) {
                 ciInvestigation.nextCall(definitions)?.let { admit(it) }
             } else if (!ciInvestigation.bootstrap(definitions, ::admit) && sessionPreflightRequired(exchanges)) {
@@ -977,6 +990,13 @@ class AgentRunner(
             unproductiveDiscoveryRounds = completed.batch.discoveryRounds
             finalResponseRequested = completed.batch.finalResponseRequested
             finalResponseReason = finalResponseReason ?: completed.batch.finalResponseReason
+            val exhaustedReadPath = finalResponseRequested &&
+                finalResponseReason in setOf(
+                    GitHubIntegrationFinalization.Reason.UNAVAILABLE_CALLS,
+                    GitHubIntegrationFinalization.Reason.REPEATED_READS,
+                    GitHubIntegrationFinalization.Reason.DISCOVERY_STALLED
+                )
+            if (exhaustedReadPath && deferKnownTransport(session, state, exchanges, executionToolCallLimit)) return false
             unsuccessfulGitHubRounds = if (limits.githubTask && !completed.batch.hasSuccessfulResult && !investigation.partialPageAdvanced) unsuccessfulGitHubRounds + 1 else 0
             if (completed.executedAny && exchanges.lastOrNull()?.results?.any { !it.isError && !it.sharedResult } == true) {
                 // Transport recovery is consecutive-outage state. A new successful
@@ -997,6 +1017,10 @@ class AgentRunner(
                     unsuccessfulGitHubRounds = 0
                     emit(AgentRunEvent.Notice(replan, persistent = false))
                 } else {
+                    // Exhaust independent work before parking a transient outage.
+                    // The session owns the verified durable read checkpoint; a
+                    // wait does not finish it or authorize replay of a mutation.
+                    if (deferKnownTransport(session, state, exchanges, executionToolCallLimit)) return false
                     finalResponseRequested = true
                     finalResponseReason = if (unsuccessfulGitHubRounds >= 3) GitHubIntegrationFinalization.Reason.CONSECUTIVE_OPERATION_FAILURES else GitHubIntegrationFinalization.Reason.NO_PROGRESS
                     exposedDefinitions = emptyList()
@@ -1005,6 +1029,36 @@ class AgentRunner(
                     emit(AgentRunEvent.Notice(stalled ?: "GitHub operations failed for three consecutive rounds. Finishing with saved results and the remaining blockers.", persistent = false))
                 }
             }
+        }
+        return true
+    }
+
+    private suspend fun kotlinx.coroutines.flow.FlowCollector<AgentRunEvent>.deferKnownTransport(
+        session: AgentProviderSession,
+        state: LoopState,
+        exchanges: List<AgentToolExchange>,
+        executionToolCallLimit: Int
+    ): Boolean {
+        if (!limits.githubTask ||
+            limits.combined != null ||
+            session.handlesToolsInternally ||
+            state.retainedUnknownOutcome ||
+            state.unknownOutcomes.isNotEmpty() ||
+            state.rounds >= limits.maxRounds ||
+            ToolBudgetPolicy.remainingAllowance(executionToolCallLimit, state.toolCallCount) <= 0 ||
+            state.admittedReplayLimit < dev.chungjungsoo.gptmobile.data.context.ReplayAllowance.MINIMUM_TOOL_REPLAY ||
+            exchanges.lastOrNull()?.results.orEmpty().any {
+                it.toolCallBudgetExhausted || it.outputBudgetExhausted || it.combinedWorkBudgetExhausted || it.errorCode == "GITHUB_USER_STOP"
+            }
+        ) {
+            return false
+        }
+        val deferred = session.deferTransportRecovery(exchanges) ?: return false
+        deferred.collect { event ->
+            check(event !is ProviderEvent.ToolCall && event !is ProviderEvent.ToolResult && event !is ProviderEvent.Completed) {
+                "Transport deferral cannot dispatch or finish a task"
+            }
+            emit(AgentRunEvent.Provider(event))
         }
         return true
     }
@@ -1547,7 +1601,7 @@ class AgentRunner(
                 )
             }
             if (limits.maxRounds < Int.MAX_VALUE && rounds >= limits.maxRounds) {
-                if (!roundLimitFinalizationAttempted) {
+                if (!roundLimitFinalizationAttempted && rounds == limits.maxRounds) {
                     roundLimitFinalizationAttempted = true
                     finalResponseRequested = true
                     finalResponseReason = finalResponseReason ?: GitHubIntegrationFinalization.Reason.MODEL_TOOL_ROUND_LIMIT

@@ -76,7 +76,8 @@ data class AgentRunRequest(
     val providerGitHubCheckpoint: dev.chungjungsoo.gptmobile.data.network.GitHubProviderCheckpoint? = null,
     /** A live master-tool change can revoke an unsubmitted host command. */
     val gatewayAdmissionAllowed: (() -> Boolean)? = null,
-    val providerWaitClaimId: String? = null
+    val providerWaitClaimId: String? = null,
+    val providerGitHubTransportCheckpoint: dev.chungjungsoo.gptmobile.data.network.GitHubTransportCheckpoint? = null
 )
 
 data class ActiveAgentRun(
@@ -238,12 +239,12 @@ class AgentRunCoordinator @Inject constructor(
                 val decision = requireNotNull(action.saved.decision) { "PROVIDER_WAIT_DECISION_UNAVAILABLE" }
                 val authority = requireNotNull(decision.authority) { "PROVIDER_WAIT_AUTHORITY_UNAVAILABLE" }
                 authority.validate(settingRepository)
-                if (action.saved.mode == ProviderWaitMode.GITHUB_STEP) {
+                if (action.saved.mode in setOf(ProviderWaitMode.GITHUB_STEP, ProviderWaitMode.GITHUB_TRANSPORT)) {
                     // A worker can be replaced immediately after committing the
                     // claim. Install an independent owner before cancellation can
                     // return control; preparation stays outside this local handoff.
                     withContext(NonCancellable) {
-                        val claimed = providerWaits?.resumeGitHubStep(action)?.copy(providerWaitAuthority = authority)
+                        val claimed = (if (action.saved.mode == ProviderWaitMode.GITHUB_TRANSPORT) providerWaits?.resumeGitHubTransport(action) else providerWaits?.resumeGitHubStep(action))?.copy(providerWaitAuthority = authority)
                         if (claimed == null) providerWaits?.blockIfCurrent(action, "PROVIDER_WAIT_REVIEW_REQUIRED") else transferProviderWait(claimed)
                     }
                     return@mapNotNull null
@@ -251,6 +252,7 @@ class AgentRunCoordinator @Inject constructor(
                 when (action.saved.mode) {
                     ProviderWaitMode.INITIAL -> request
                     ProviderWaitMode.GITHUB_STEP -> providerWaits?.resumeGitHubStep(action)
+                    ProviderWaitMode.GITHUB_TRANSPORT -> providerWaits?.resumeGitHubTransport(action)
                     ProviderWaitMode.TEXT_CONTINUATION -> providerWaits?.resumeTextContinuation(action)
                     ProviderWaitMode.RESEARCH_STAGE -> providerWaits?.resumeResearch(action)
                     ProviderWaitMode.COMBINED_APPEND -> synthesisPlanner?.prepareAppendResume(request.chatId, request.runId, decision)
@@ -309,7 +311,7 @@ class AgentRunCoordinator @Inject constructor(
             "profile_id" to (decision?.profileUid ?: request.platform.uid),
             "model" to (decision?.model ?: request.platform.model),
             "stage" to "provider_wait",
-            "provider_wait_checkpoint_hash" to dev.chungjungsoo.gptmobile.data.diagnostics.IssueReportContext.identifierHash("provider-wait-checkpoint", decision?.gitHubCheckpoint?.digest),
+            "provider_wait_checkpoint_hash" to dev.chungjungsoo.gptmobile.data.diagnostics.IssueReportContext.identifierHash("provider-wait-checkpoint", decision?.gitHubCheckpoint?.digest ?: decision?.gitHubTransportCheckpoint?.digest),
             "recovery_observation" to when {
                 result.waiting && result.schedulerState == "ENQUEUED" -> "RETRY_SCHEDULED"
                 result.waiting -> "WAITING_RETRY"
@@ -346,7 +348,7 @@ class AgentRunCoordinator @Inject constructor(
         val included = incoming.filterNot { stopExcludedContributor(it) }
         val participantsBeforeWait = included.groupBy { rootWorkId(it.userMessages, it.runId) }.mapValues { (_, runs) -> runs.map { it.platform.uid }.distinct() }
         val requests = included.map { it.copy(researchParticipantUids = it.researchParticipantUids.ifEmpty { participantsBeforeWait[rootWorkId(it.userMessages, it.runId)].orEmpty() }) }.filter { request ->
-            val cooldown = dev.chungjungsoo.gptmobile.data.network.providerPreflightLimit(request.platform)
+            val cooldown = if (request.providerGitHubTransportCheckpoint != null) null else dev.chungjungsoo.gptmobile.data.network.providerPreflightLimit(request.platform)
             val deadline = cooldown?.retryAt
             val deferred = if (deadline != null && deadline > System.currentTimeMillis()) {
                 val result = providerWaits?.deferResult(request) ?: ProviderWaitSchedulingResult.refused(ProviderWaitSchedulingResult.NoWaitReason.WAIT_STORE_UNAVAILABLE)
@@ -387,7 +389,8 @@ class AgentRunCoordinator @Inject constructor(
                 val waitAuthority = request.providerWaitAuthority?.requestGuard(settingRepository)
                 val savedAuthority = gatewayQueue?.guard(request, waitAuthority) ?: waitAuthority ?: kotlin.coroutines.EmptyCoroutineContext
                 val checkpointContext = request.providerGitHubCheckpoint?.let { GitHubProviderResumeContext(it, request.providerWaitClaimId, request.assistantMessage.ownershipFence) } ?: kotlin.coroutines.EmptyCoroutineContext
-                val job = scope.launch(context = cancellation + savedAuthority + checkpointContext, start = CoroutineStart.LAZY) {
+                val transportContext = request.providerGitHubTransportCheckpoint?.let { GitHubTransportResumeContext(it, request.providerWaitClaimId, request.assistantMessage.ownershipFence) } ?: kotlin.coroutines.EmptyCoroutineContext
+                val job = scope.launch(context = cancellation + savedAuthority + checkpointContext + transportContext, start = CoroutineStart.LAZY) {
                     execute(request)
                 }
                 if (jobs.putIfAbsent(request.runId, job) == null) {
@@ -1151,7 +1154,7 @@ class AgentRunCoordinator @Inject constructor(
 
         private fun observeClaimedProviderWait(status: String? = null) {
             val claim = request.providerWaitClaimId ?: return
-            val checkpoint = request.providerGitHubCheckpoint
+            val checkpointDigest = request.providerGitHubCheckpoint?.digest ?: request.providerGitHubTransportCheckpoint?.digest
             val report = dev.chungjungsoo.gptmobile.data.diagnostics.IssueReportContext
             runCatching {
                 dev.chungjungsoo.gptmobile.data.diagnostics.IssueReportIncidents.providerRecoveryObservation(
@@ -1162,7 +1165,7 @@ class AgentRunCoordinator @Inject constructor(
                         "stage" to "provider_wait",
                         "provider_wait_state" to "RESUMED",
                         "provider_wait_persisted" to true,
-                        "provider_wait_checkpoint_hash" to report.identifierHash("provider-wait-checkpoint", checkpoint?.digest),
+                        "provider_wait_checkpoint_hash" to report.identifierHash("provider-wait-checkpoint", checkpointDigest),
                         "provider_wait_claim_hash" to report.identifierHash("provider-wait-claim", claim),
                         "provider_wait_terminal_status" to status,
                         "recovery_observation" to when (status) {
@@ -1188,7 +1191,9 @@ class AgentRunCoordinator @Inject constructor(
                     checkpoints.drain()
                     chatRepository.updateAgentMessage(assistantMessage)
                 } catch (failure: Exception) {
-                    retainWaitDecision(decision, ProviderWaitSchedulingResult.refused(ProviderWaitSchedulingResult.NoWaitReason.MESSAGE_CHECKPOINT_FAILED, failure))
+                    val refused = ProviderWaitSchedulingResult.refused(ProviderWaitSchedulingResult.NoWaitReason.MESSAGE_CHECKPOINT_FAILED, failure)
+                    retainWaitDecision(decision, refused)
+                    if (decision.gitHubTransportCheckpoint != null) providerWaits?.reconcileUnscheduledTransportWait(request, decision, refused)
                     throw failure
                 }
                 val result = try {
@@ -1199,14 +1204,22 @@ class AgentRunCoordinator @Inject constructor(
                     ProviderWaitSchedulingResult.uncertain(failure)
                 }
                 retainWaitDecision(decision, result)
+                if (decision.gitHubTransportCheckpoint != null) providerWaits?.reconcileUnscheduledTransportWait(request, decision, result)
                 val waiting = result.valueOrThrow()
                 AppLogRecorder.record(
                     "ProviderRetry",
                     "JOB_WAIT · runId=${request.runId} · provider=${decision.provider} · scope=${decision.scope} · retryAtMs=${decision.retryAt} · source=${decision.retrySource ?: "PROVIDER_POLICY"} · count=${decision.consecutiveRejections} · githubCheckpoint=${decision.gitHubCheckpoint != null} · persisted=$waiting"
                 )
                 if (waiting) {
-                    researchLifecycle?.terminal(dev.chungjungsoo.gptmobile.data.research.ResearchAttemptState.WAITING_PROVIDER_LIMIT, "PROVIDER_LIMIT:${decision.retryAt}")
-                    val notice = if (result.schedulerState == "ENQUEUED") "Work saved. The provider step will resume automatically when it is eligible." else "Work saved. The retry scheduler needs recovery; the saved step will be reconciled before resuming."
+                    val pauseReason = if (decision.gitHubTransportCheckpoint != null) "GITHUB_TOOL_TRANSPORT:${decision.category}:${decision.retryAt}" else "PROVIDER_LIMIT:${decision.retryAt}"
+                    researchLifecycle?.terminal(dev.chungjungsoo.gptmobile.data.research.ResearchAttemptState.WAITING_PROVIDER_LIMIT, pauseReason)
+                    val notice = if (result.schedulerState != "ENQUEUED") {
+                        "Work saved. The retry scheduler needs recovery; the saved step will be reconciled before resuming."
+                    } else if (decision.gitHubTransportCheckpoint != null) {
+                        "Work saved. The GitHub read will resume automatically after its transport wait."
+                    } else {
+                        "Work saved. The provider step will resume automatically when it is eligible."
+                    }
                     _notices.tryEmit(AgentRunNotice(request.chatId, request.runId, notice, true))
                 }
                 waiting

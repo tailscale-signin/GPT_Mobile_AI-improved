@@ -508,7 +508,7 @@ object AppLogRecorder {
     private data class LogCaptureBoundary(val epoch: Long, val enabled: Boolean, val dropped: Long, val droppedCritical: Long, val pending: List<AppLogEntry>)
 
     /** Only one app-log conversion runs at a time; histories remain on disk throughout. */
-    fun export(structured: Boolean = false): File? = DiagnosticExportGate.acquire().use {
+    suspend fun export(structured: Boolean = false): File? = DiagnosticExportGate.run {
         synchronized(exportLock) {
             val context = app ?: return@synchronized null
             if (privateSessions.isNotEmpty()) return@synchronized null

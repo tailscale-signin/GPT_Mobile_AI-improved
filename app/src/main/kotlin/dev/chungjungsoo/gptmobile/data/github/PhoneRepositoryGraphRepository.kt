@@ -2,6 +2,7 @@ package dev.chungjungsoo.gptmobile.data.github
 
 import dev.chungjungsoo.gptmobile.data.database.entity.PlatformV2
 import dev.chungjungsoo.gptmobile.data.database.entity.ToolConnection
+import dev.chungjungsoo.gptmobile.data.diagnostics.DiagnosticExportGate
 import dev.chungjungsoo.gptmobile.data.model.AppFeatureSettings
 import dev.chungjungsoo.gptmobile.data.model.ToolPluginId
 import dev.chungjungsoo.gptmobile.data.network.isLocalPrivacyPolicyRejection
@@ -199,9 +200,14 @@ class PhoneRepositoryGraphRepository internal constructor(
             arguments + buildJsonObject {
                 put("ref", context.ref)
                 put("commit_sha", context.commitSha)
-                if (arguments["action"] == JsonPrimitive("cached_path_hints")) put("allow_cached_source", admitted.features.githubBlobCache)
+                if (arguments["action"] == JsonPrimitive("cached_path_hints")) put("allow_cached_source", admitted.features.githubBlobCache && DiagnosticExportGate.preparationAllowed)
             }
         )
+        suspend fun readMap(request: JsonObject): JsonObject {
+            if (request["action"] !in setOf(JsonPrimitive("index"), JsonPrimitive("task_context_bundle"))) return client.repositoryMap(context.owner, context.repo, request)
+            return DiagnosticExportGate.prepareSource { client.repositoryMap(context.owner, context.repo, request) }
+                ?: throw GatewayGraphResultException("READ_DEADLINE", "Phone source preparation yielded to diagnostic capture or limited heap capacity. Retained source and checkpoints remain available through status.", "READ_PHONE_INDEX_STATUS")
+        }
         var result = if (timing == null) {
             if (arguments["action"] == JsonPrimitive("task_context_bundle") && (arguments["variant"] as? JsonPrimitive)?.contentOrNull.equals("SEMANTIC", true)) {
                 val admittedMode = GitHubChatPolicy.settings(admitted.features, admitted.profile.uid, context)?.engineeringMemory
@@ -218,9 +224,9 @@ class PhoneRepositoryGraphRepository internal constructor(
                     val current = admission(context)
                     GitHubChatPolicy.settings(current.features, current.profile.uid, context)?.engineeringMemory == admittedMode
                 } ?: GitHubTaskContextRanking("LOCAL_RANKER_UNAVAILABLE") { _, _, _ -> null }
-                withContext(ranker) { client.repositoryMap(context.owner, context.repo, pinned) }
+                withContext(ranker) { readMap(pinned) }
             } else {
-                client.repositoryMap(context.owner, context.repo, pinned)
+                readMap(pinned)
             }
         } else {
             val batch = IndexBatch(identity, context.connectionUid, context.repository.fullName.lowercase(), pinned, admitted.features.githubBlobCache)
@@ -229,7 +235,7 @@ class PhoneRepositoryGraphRepository internal constructor(
             if (existing == null) {
                 timing.enter("index")
                 try {
-                    client.repositoryMap(context.owner, context.repo, pinned)
+                    readMap(pinned)
                 } finally {
                     activeBatches.remove(batch, done)
                     done.complete(Unit)

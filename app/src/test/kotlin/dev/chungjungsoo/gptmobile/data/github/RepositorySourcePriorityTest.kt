@@ -82,4 +82,25 @@ class RepositorySourcePriorityTest {
         assertTrue(RepositorySourcePriority.pullRequestPaths(selected, packet("b".repeat(40), "owner/repo")).isEmpty())
         assertTrue(RepositorySourcePriority.pullRequestPaths(selected, packet(selected.commitSha, "fork/repo")).isEmpty())
     }
+
+    @Test fun stackFrameSelectsCurrentPackageAndRelatedTestsBeforeGeneralIndexing() {
+        val implementation = "app/src/main/kotlin/example/AgentRunner.kt"
+        val test = "app/src/test/kotlin/example/AgentRunnerTest.kt"
+        val paths = listOf("README.md", "src/A.kt", "other/src/main/kotlin/unrelated/AgentRunner.kt", implementation, test, "vendor/AgentRunnerTest.kt")
+        val hints = RepositorySourcePriority.requestPaths("Transport failure at example.AgentRunner.resume(AgentRunner.kt:43)")
+        val resolved = RepositorySourcePriority.resolve(paths, hints)
+        assertEquals(listOf(implementation), resolved)
+        val ordered = RepositorySourcePriority.ordered(paths.reversed().map(::entry), resolved).map { it.getValue("path").jsonPrimitive.content }
+        assertEquals(listOf(implementation, test), ordered.take(2))
+        assertEquals(paths.toSet(), ordered.toSet())
+        assertEquals("vendor/AgentRunnerTest.kt", ordered.last())
+    }
+
+    @Test fun ambiguousOrIncompleteTreeNeverInventsAnIncidentPath() {
+        val paths = listOf("app/src/Worker.kt", "tools/src/Worker.kt", "app/src/Unique.kt")
+        assertTrue(RepositorySourcePriority.resolve(paths, RepositorySourcePriority.requestPaths("Worker.kt:12")).isEmpty())
+        assertTrue(RepositorySourcePriority.resolve(paths, listOf("Unique.kt"), treeComplete = false).isEmpty())
+        assertEquals(listOf("app/src/Unique.kt"), RepositorySourcePriority.resolve(paths, listOf("app/src/Unique.kt"), treeComplete = false))
+        assertTrue(RepositorySourcePriority.resolve(paths, listOf("../Unique.kt", "missing.kt")).isEmpty())
+    }
 }

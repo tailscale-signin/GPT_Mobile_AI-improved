@@ -157,11 +157,13 @@ internal object GitHubReviewComparison {
         val checkpoint = plan.checkpoint
         val needsInput = checkpoint["user_input_required"] == JsonPrimitive(true)
         val original = checkpoint["baseline_resolution_failure"] as? JsonObject
+        val pendingInventory = original == null && resumableInventoryCheckpoint(checkpoint)
         val configurationBlocked = original == null &&
             checkpoint.text("github_prerequisite_observation") in setOf("STATUS_TOOL_NOT_EXPOSED", "STATUS_DISCOVERY_UNAVAILABLE", "STATUS_ACQUISITION_UNAVAILABLE")
         val code = original?.text("error_code")?.takeIf { it in resolutionFailureCodes } ?: when {
             needsInput -> "REVIEW_INPUT_REQUIRED"
             configurationBlocked -> "REQUIRED_TOOL_CAPABILITY_UNAVAILABLE"
+            pendingInventory -> "GITHUB_TASK_INCOMPLETE"
             else -> "GITHUB_REVIEW_COMPARISON_REQUIRED"
         }
         val resumableInventory = checkpoint.text("state") == "PR_INVENTORY_INTERRUPTED" && code in resumableInventoryCodes
@@ -169,7 +171,7 @@ internal object GitHubReviewComparison {
             checkpoint.text("detail"),
             errorCode = code,
             transportComplete = original == null || original["transport_complete"] == JsonPrimitive(true),
-            taskOutcome = "BLOCKED",
+            taskOutcome = if (pendingInventory) "PARTIAL" else "BLOCKED",
             failureDetails = JsonObject(
                 checkpoint + original.orEmpty() + buildJsonObject {
                     put("failed_stage", "review_comparison")
@@ -182,13 +184,19 @@ internal object GitHubReviewComparison {
                         put("remote_acceptance", "NO")
                     }
                     put("retryable", false)
-                    put("resume_allowed", resumableInventory)
-                    if (resumableInventory) put("resume_from_checkpoint", true)
+                    put("resume_allowed", resumableInventory || pendingInventory)
+                    if (resumableInventory || pendingInventory) put("resume_from_checkpoint", true)
+                    if (pendingInventory) {
+                        put("pending_review_inventory", true)
+                        put("retryable_without_new_input", true)
+                        put("logical_continuation_allowed", true)
+                    }
                     put("request_replay_allowed", false)
                     val recovery = original?.text("next_action")?.takeIf { it in resolutionRecoveryActions } ?: when {
                         needsInput && checkpoint.text("state") == "PR_SELECTION_REQUIRED" -> "SELECT_REVIEW_PULL_REQUEST"
                         needsInput -> "SELECT_REVIEW_BASELINE"
                         configurationBlocked -> "RESTORE_AUTHORIZED_CONFIGURATION"
+                        pendingInventory -> "RESUME_UNFINISHED_WORK"
                         else -> "RESTORE_REVIEW_COMPARISON_EVIDENCE"
                     }
                     put("next_action", recovery)
@@ -204,6 +212,27 @@ internal object GitHubReviewComparison {
                 }
             )
         )
+    }
+
+    /** A successful incomplete inventory owns only this exact read-only continuation. */
+    fun resumableInventoryCheckpoint(checkpoint: JsonObject): Boolean {
+        if (checkpoint.text("state") != "PR_INVENTORY_PENDING" ||
+            checkpoint["user_input_required"] == JsonPrimitive(true) ||
+            checkpoint["comparison_verified"] == JsonPrimitive(true)
+        ) {
+            return false
+        }
+        val next = checkpoint["required_read"] as? JsonObject ?: return false
+        val args = next["arguments"] as? JsonObject ?: return false
+        return next.text("tool").githubOperationFamily() == "github_pr" &&
+            args.text("action") == "context" &&
+            args["review_inventory"] == JsonPrimitive(true) &&
+            args["expected_base_sha"] == checkpoint["base_sha"] &&
+            args["expected_head_sha"] == checkpoint["head_sha"] &&
+            args["pull_number"] == checkpoint["pull_number"] &&
+            sha.matches(checkpoint.text("base_sha")) &&
+            sha.matches(checkpoint.text("head_sha")) &&
+            (args["inventory_after_page"] as? JsonPrimitive)?.takeUnless { it.isString }?.intOrNull?.let { it in 1..59 } == true
     }
 
     private fun resolutionFailure(receipt: JsonObject): JsonObject {
@@ -294,6 +323,8 @@ internal object GitHubReviewComparison {
         var head = ""
         var base = ""
         var policy = "UNRESOLVED"
+        var comparisonScope = "PR_OR_BRANCH_COMPARISON"
+        var pullBaseSha: String? = null
         // Native selection metadata is supplied by the resolved executor, not
         // by model text. Bind the first read to that target before any receipt.
         val nativeTargets = authorizedTools.filter {
@@ -313,6 +344,8 @@ internal object GitHubReviewComparison {
         var comparisonCoverage: GitHubComparisonCoverage.Coverage? = null
         var pullInventorySize: Int? = null
         var sourceWork: GitHubReviewSourceQueue.Work? = null
+        var requiredRead: JsonObject? = null
+        var schemaObservation: String? = null
         fun targetReceipt(row: JsonObject) = row["repository_role"] != JsonPrimitive("READ_SOURCE") &&
             (targetRepository.isBlank() || row.text("repository").equals(targetRepository, ignoreCase = true)) &&
             (targetBinding == null || row.text("binding") == targetBinding)
@@ -321,6 +354,33 @@ internal object GitHubReviewComparison {
             // when another family member accepts the same arguments.
             val candidates = if (issuedToolName == null) githubFamilyTools(tools, operation).filter { targetConnection == null || it.name.substringAfter("__", "") == targetConnection } else tools.filter { it.modelVisible && it.name == issuedToolName }
             val tool = candidates.firstOrNull { ToolArgumentValidator.errors(arguments, it.inputSchema).isEmpty() }
+            val required = tool ?: authorizedTools.firstOrNull {
+                it.modelVisible &&
+                    it.name.githubOperationFamily() == operation &&
+                    (issuedToolName == null || it.name == issuedToolName) &&
+                    (targetConnection == null || it.name.substringAfter("__", "") == targetConnection) &&
+                    ToolArgumentValidator.errors(arguments, it.inputSchema).isEmpty()
+            }
+            requiredRead = required?.let {
+                buildJsonObject {
+                    put("tool", it.name)
+                    put("arguments", arguments)
+                }
+            }
+            schemaObservation = if (tool == null) "SCHEMA_NOT_ADMITTED" else "SCHEMA_ADMITTED"
+            if (required != null &&
+                receipts.values.any {
+                    targetReceipt(it) &&
+                        it["trusted"] == JsonPrimitive(true) &&
+                        it["tool"] == JsonPrimitive(required.name) &&
+                        it["arguments"] == arguments &&
+                        it["verification_eligible"] != JsonPrimitive(false)
+                }
+            ) {
+                requiredRead = null
+                schemaObservation = "READ_ALREADY_OBSERVED"
+                return null
+            }
             if (tool == null) {
                 val discovery = tools.singleOrNull { it.modelVisible && it.name == GitHubAuthorizedCatalog.TOOL } ?: return null
                 val family = authorizedTools.filter { it.modelVisible && it.name.githubOperationFamily() == operation }
@@ -337,14 +397,26 @@ internal object GitHubReviewComparison {
                     val action = arguments.text("action")
                     if (dev.chungjungsoo.gptmobile.data.agent.GitHubActionSchema.project(exact, action) != null) put("action", action)
                 }
+                // Discovery selects a local schema window; a previous selection
+                // is not proof that this action still fits the current round.
+                // Allow one re-admission per exact read and observed schema window.
+                val window = tools.filter { it.modelVisible }.sortedBy { it.name }
+                    .joinToString("|") { it.name + ":" + GitHubEvidenceBook.digest(it.inputSchema.toString()) }
+                val callId = "review-discovery-" + GitHubEvidenceBook.digest("$window|${exact.name}|${exact.inputSchema}|$arguments").take(32)
                 if (ToolArgumentValidator.errors(acquire, discovery.inputSchema).isNotEmpty() ||
-                    receipts.values.any { it.text("tool") == discovery.name && it["arguments"] == acquire && it["verification_eligible"] != JsonPrimitive(false) }
+                    receipts.values.any {
+                        it.text("tool") == discovery.name &&
+                            it["arguments"] == acquire &&
+                            it["verification_eligible"] != JsonPrimitive(false) &&
+                            (it.text("call_id").isBlank() || it.text("call_id") == callId)
+                    }
                 ) {
+                    schemaObservation = "SCHEMA_READMISSION_UNAVAILABLE"
                     return null
                 }
-                return ProviderEvent.ToolCall("review-discovery-${receipts.size}", discovery.name, acquire)
+                schemaObservation = "SCHEMA_READMISSION_REQUIRED"
+                return ProviderEvent.ToolCall(callId, discovery.name, acquire)
             }
-            if (receipts.values.any { targetReceipt(it) && it["trusted"] == JsonPrimitive(true) && it["tool"] == JsonPrimitive(tool.name) && it["arguments"] == arguments && it["verification_eligible"] != JsonPrimitive(false) }) return null
             return ProviderEvent.ToolCall("review-base-${receipts.size}-${GitHubEvidenceBook.digest(arguments.toString()).take(8)}", tool.name, arguments)
         }
         val auditDeltas = mutableListOf<JsonObject>()
@@ -353,6 +425,15 @@ internal object GitHubReviewComparison {
                 put("state", code)
                 put("detail", detail)
                 put("comparison_policy", policy)
+                put("comparison_scope", comparisonScope)
+                pullBaseSha?.let { put("pr_base_sha", it) }
+                if (comparisonScope == "RUNNING_BUILD_DELTA") {
+                    put("whole_pr_inventory_verified", false)
+                    put("whole_pr_review_verified", false)
+                    put("scope_note", "Incident analysis compares the running build with the current PR head. It does not establish an exhaustive review of the whole PR.")
+                }
+                requiredRead?.let { put("required_read", it) }
+                schemaObservation?.let { put("schema_admission", it) }
                 if (auditDeltas.isNotEmpty()) put("interaction_revision_comparisons", JsonArray(auditDeltas))
                 selectedPull?.let { put("pull_number", it.number) }
                 if (latestPull) put("requested_pr_selector", "LATEST_OPEN_PR")
@@ -490,7 +571,7 @@ internal object GitHubReviewComparison {
             if (pull != null &&
                 policy in setOf("LATEST_OPEN_PR_BASE", "EXPLICIT_PR_BASE") &&
                 pullInventorySize in GitHubReviewInventory.MIN_FILES..GitHubPullFileInventory.REST_LIMIT &&
-                !Regex("(?i)\\b(?:all|every|exhaustive(?:ly)?)\\b").containsMatchIn(task)
+                !GitHubInteractionComparison.requiresWholePullInventory(task)
             ) {
                 val retainedProgress = eligible.asReversed().firstNotNullOfOrNull { row ->
                     val input = args(row)
@@ -757,6 +838,31 @@ internal object GitHubReviewComparison {
                 auditDeltas += revisionWork.observations
                 revisionWork.work?.let { sourceWork = it }
                 revisionWork.next?.let { return state(revisionWork.state, revisionWork.detail, it) }
+                // A request about this interaction compares deployed behavior with
+                // the candidate. The independent main-to-PR inventory cannot gate
+                // that scoped diagnosis unless the user requested exhaustive review.
+                if (latestPull && requestedPull.baseline == null && !GitHubInteractionComparison.requiresWholePullInventory(task)) {
+                    val incident = revisionWork.observations.firstOrNull {
+                        it.text("origin") == "RUNNING_BUILD" && it.text("state") == "PINNED_CHANGE_OBSERVATION"
+                    }
+                    val installed = incident?.text("base_sha")
+                    if (installed != null && installed != head && sha.matches(installed)) {
+                        val coverage = GitHubComparisonCoverage.observe(receipts) { row ->
+                            targetReceipt(row) &&
+                                operation(row) == "github_context" &&
+                                args(row).text("action") == "changes" &&
+                                data(row).text("base_sha") == installed &&
+                                data(row).text("head_sha") == head
+                        }
+                        if (coverage?.complete == true) {
+                            pullBaseSha = baseRef.text("sha")
+                            base = installed
+                            policy = "RUNNING_BUILD_TO_LATEST_PR_HEAD"
+                            comparisonScope = "RUNNING_BUILD_DELTA"
+                            return comparePinned()
+                        }
+                    }
+                }
             }
             val requestedBase = requestedPull.baseline
             if (requestedBase == null || requestedBase == baseRef.text("ref") || requestedBase.equals(baseRef.text("sha"), true)) {

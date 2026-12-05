@@ -213,6 +213,19 @@ class ToolExecutionBudget(
                 ToolContractIdentity.presentation(contractRound, contractWire),
                 contractWire
             )
+            fun sourceOutputPreflight(): AgentToolResult? {
+                if (tool.definition.capabilities.none { it == AgentToolCapability.WEB_SEARCH || it == AgentToolCapability.PAGE_READER }) return null
+                val available = remainingOutputBytes()
+                if (available >= MINIMUM_SOURCE_RESULT_BYTES) return null
+                val message = "Source read paused: $available tool-result bytes remain; at least $MINIMUM_SOURCE_RESULT_BYTES are needed for useful evidence. " +
+                    "Use the retained sources for the answer. More tool calls alone cannot increase the result-byte allowance."
+                return withBudgetState(
+                    contractIdentity.attach(
+                        ToolResultEnvelope.error(callId, "RESULT_BYTE_PREFLIGHT", message).copy(outputBudgetExhausted = true, traceContent = ToolResultContent.Text(message)),
+                        executed = false
+                    )
+                )
+            }
             if (invalid.isNotEmpty()) {
                 val repairs = currentCoroutineContext()[ToolArgumentRepairScope]?.budget ?: argumentRepairs
                 if (repairs !== argumentRepairs) repairs.restore(argumentRepairs.snapshot())
@@ -223,6 +236,7 @@ class ToolExecutionBudget(
             semanticArgumentRejections[signature]?.let { previous ->
                 return { withBudgetState(previous.copy(callId = callId, sharedResult = true, searchValidationEvidence = null)) }
             }
+            sourceOutputPreflight()?.let { rejected -> return { rejected } }
             if (!separateResultAllowance && remainingBytes.get() <= 0) {
                 val message = outputBudgetMessage()
                 AppLogRecorder.record(
@@ -439,6 +453,7 @@ class ToolExecutionBudget(
                     } else {
                         permits.withPermit {
                             if (!canExecute() && remainingBytes.get() <= 0) return@withPermit failure(outputBudgetMessage())
+                            sourceOutputPreflight()?.let { return@withPermit it }
                             val remainingToolBytes = remainingOutputBytes()
                             withContext(ToolOutputAllowance(sourceExcerptAllowance(remainingToolBytes), remainingToolBytes)) {
                                 withTimeoutOrNull(if (limits.researchAcquisition) dev.chungjungsoo.gptmobile.data.research.ResearchTimeouts.operationMillis(tool.definition.name, limits.toolTimeoutMillis) else limits.toolTimeoutMillis) { invokeObserved() }
@@ -858,7 +873,9 @@ class ToolExecutionBudget(
     }
 
     private companion object {
-        // Below a useful excerpt, spend the remaining bytes on one source and report exhaustion.
+        const val MINIMUM_SOURCE_RESULT_BYTES = 256
+
+        // Share an excerpt allowance without sending a source request for unusable scraps.
         fun sourceExcerptAllowance(totalBytes: Int) = minOf(totalBytes, 16 * 1024, (totalBytes / 4).coerceAtLeast(256))
 
         const val DELEGATION_TOOL_NAME = "delegate_to_model"

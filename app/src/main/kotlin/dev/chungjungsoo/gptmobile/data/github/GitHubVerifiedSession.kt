@@ -31,6 +31,7 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.intOrNull
+import kotlinx.serialization.json.longOrNull
 import kotlinx.serialization.json.put
 
 /** All providers keep drafts private. Only code-rendered receipt facts and labeled interpretations are published. */
@@ -68,7 +69,9 @@ internal class GitHubVerifiedSession(
     private val finalAnswerPolicy: FinalGitHubAnswerPolicy = FinalGitHubAnswerPolicy.APPLICATION_REPORT,
     private val openFinalExplanation: (suspend (String) -> AgentProviderSession)? = null,
     private val finalExplanationInputLimit: () -> Int = { inputLimit() },
-    private val finalExplanationOutputAllowance: () -> Int? = { null }
+    private val finalExplanationOutputAllowance: () -> Int? = { null },
+    private val deferTransportWait: (suspend (GitHubTransportWait.Plan) -> ProviderEvent.Failed?)? = null,
+    private val transportResume: JsonObject? = null
 ) : AgentProviderSession by delegate {
     override val handlesToolResultRecovery: Boolean = GitHubTestChecklist.integration(task) ||
         GitHubTaskContinuity.reportOnly(currentRequest) ||
@@ -92,6 +95,8 @@ internal class GitHubVerifiedSession(
     private var correctionProgress: Set<String> = emptySet()
     private var progressCorrections = 0
     private var transportWaited = false
+    private var transportResumeHandled = false
+    private var observedLoopRounds = (transportResume?.get("rounds_used") as? JsonPrimitive)?.takeUnless { it.isString }?.intOrNull?.takeIf { it >= 0 } ?: 0
     private var refreshDraft: String? = null
     private var providerStepResumed = false
     private var statusPlanTools: List<AgentToolDefinition> = emptyList()
@@ -101,6 +106,12 @@ internal class GitHubVerifiedSession(
     private val evidenceRoutes = GitHubEvidenceRoutePolicy(measuredRunTokens = measuredRoutingTokens)
     private var lastReusedProof: Pair<String, Long>? = null
     private class ProgressCheckpointFailure(cause: Exception, val originalFailure: ProviderEvent.Failed?) : Exception(cause)
+
+    override fun restoredLoopRounds(): Int = observedLoopRounds
+
+    override fun observeLoopRound(rounds: Int) {
+        if (rounds >= 0) observedLoopRounds = maxOf(observedLoopRounds, rounds)
+    }
 
     private fun failureCauses(error: Throwable): List<Throwable> = buildList {
         val seen = java.util.Collections.newSetFromMap(java.util.IdentityHashMap<Throwable, Boolean>())
@@ -134,6 +145,157 @@ internal class GitHubVerifiedSession(
                 throw accessFailure
             }
             throw ProgressCheckpointFailure(error, failure)
+        }
+    }
+
+    override suspend fun requiredToolAction(authorized: List<AgentToolDefinition>): ProviderEvent.ToolCall? {
+        if (delegate.handlesToolsInternally ||
+            verificationOnlyRequested ||
+            resumeClaimExtraction ||
+            GitHubTaskContinuity.diagnostic(currentRequest) ||
+            GitHubTaskContinuity.reportOnly(currentRequest) ||
+            !evidence.complete() ||
+            evidence.taskAdmissionFailure() != null ||
+            evidence.remainingTaskMillis() == 0L
+        ) {
+            return null
+        }
+        val receipts = evidence.snapshot().first
+        if (GitHubPendingApproval.snapshot(receipts).isNotEmpty() || unsettledOperations(receipts)) {
+            return null
+        }
+        val reserve = GitHubChecklistBudget.ordinaryVerificationReserve(executionCallLimit, refreshVerificationCriteria(evidence.diagnostic()))
+        val current = authorized.filter { it.modelVisible && evidence.trustsTool(it.name) }
+        if (transportResume != null && !transportResumeHandled) {
+            when (val resume = GitHubTransportWait.resume(transportResume, evidence.checkpointBinding(), current, receipts, now())) {
+                is GitHubTransportWait.Resume.Ready -> return resume.call.takeIf { transportReadAllowed(it, current, receipts, reserve) }
+                GitHubTransportWait.Resume.Consumed -> Unit
+                else -> return null
+            }
+        }
+        if (!GitHubChecklistBudget.acquisitionAllowed(receipts, remainingToolCalls(), reserve)) return null
+        if (!GitHubReviewComparison.matches(task)) return null
+        // This chooses a local admission obligation, not an execution. The runner
+        // still fits the exact action and applies current authority before dispatch.
+        return withContext(computationDispatcher) {
+            GitHubReviewComparison.plan(
+                task,
+                current,
+                receipts,
+                current,
+                resumeTurn = resumeRequestKey.takeIf { GitHubTaskContinuity.control(currentRequest) },
+                nowMillis = now()
+            )?.nextCall
+        }
+    }
+
+    override suspend fun deferTransportRecovery(exchanges: List<AgentToolExchange>): Flow<ProviderEvent>? {
+        val defer = deferTransportWait ?: return null
+        if (delegate.handlesToolsInternally ||
+            verificationOnlyRequested ||
+            resumeClaimExtraction ||
+            GitHubTaskContinuity.diagnostic(currentRequest) ||
+            GitHubTaskContinuity.reportOnly(currentRequest) ||
+            transportResume != null &&
+            !transportResumeHandled ||
+            !evidence.complete() ||
+            evidence.taskAdmissionFailure() != null ||
+            remainingToolCalls()?.let { it > 0 } != true
+        ) {
+            return null
+        }
+        exchanges.forEach { exchange -> exchange.results.forEach { result -> exchange.calls.firstOrNull { it.callId == result.callId }?.let { evidence.observe(it, result) } } }
+        if (!evidence.complete()) return null
+        val receipts = evidence.snapshot().first
+        if (GitHubPendingApproval.snapshot(receipts).isNotEmpty() || unsettledOperations(receipts)) {
+            return null
+        }
+        val observedAt = now()
+        val remaining = evidence.remainingTaskMillis()
+        val current = authorizedTools.filter { it.modelVisible && evidence.trustsTool(it.name) }
+        val plan = GitHubTransportWait.plan(
+            evidence.checkpointBinding(),
+            current,
+            receipts,
+            observedAt,
+            remaining,
+            absoluteTaskDeadlineMillis = (transportResume?.get("task_deadline_at_ms") as? JsonPrimitive)?.longOrNull
+        ) ?: return null
+        val reserve = GitHubChecklistBudget.ordinaryVerificationReserve(executionCallLimit, refreshVerificationCriteria(evidence.diagnostic()))
+        if (!transportReadAllowed(plan.call, current, receipts, reserve)) return null
+        validatePublication()
+        val failure = defer(plan.copy(roundsUsed = observedLoopRounds)) ?: return null
+        return flowOf(failure)
+    }
+
+    private fun unsettledOperations(receipts: Map<String, JsonObject>): Boolean {
+        val reconciled = GitHubExecutionLedger.reconciledReceiptIds(receipts)
+        return receipts.any { (id, receipt) ->
+            id !in reconciled &&
+                GitHubExecutionLedger.receiptState(receipt) in setOf(GitHubExecutionLedger.ReceiptState.UNKNOWN_OUTCOME, GitHubExecutionLedger.ReceiptState.DISPATCHED)
+        }
+    }
+
+    private fun transportReadAllowed(call: ProviderEvent.ToolCall, tools: List<AgentToolDefinition>, receipts: Map<String, JsonObject>, verificationReserve: Int): Boolean {
+        val definition = tools.singleOrNull { it.name == call.name } ?: return false
+        if (ToolArgumentValidator.errors(call.arguments, definition.inputSchema).isNotEmpty()) return false
+        // Match ToolExecutionBudget: schema-backed live proof may use its
+        // verification allocation, while fixture cleanup stays reserved.
+        val liveVerification = call.arguments["verify_live"] == JsonPrimitive(true) &&
+            (definition.inputSchema["properties"] as? JsonObject)?.containsKey("verify_live") == true
+        return GitHubChecklistBudget.acquisitionAllowed(receipts, remainingToolCalls(), if (liveVerification) 0 else verificationReserve)
+    }
+
+    private suspend fun resumeTransportRead(tools: List<AgentToolDefinition>): Flow<ProviderEvent>? {
+        val checkpoint = transportResume?.takeUnless { transportResumeHandled } ?: return null
+        fun blocked(reason: String) = flowOf<ProviderEvent>(
+            ProviderEvent.Failed(
+                "The saved GitHub read could not resume from its recorded transport checkpoint.",
+                errorCode = "GITHUB_TRANSPORT_RESUME_BLOCKED",
+                taskOutcome = "BLOCKED",
+                failureDetails = buildJsonObject {
+                    put("failed_stage", "github_tool_transport_resume")
+                    put("reason_code", reason)
+                    checkpoint["failure_code"]?.let { put("original_failure_code", it) }
+                    put("dispatched", false)
+                    put("resume_allowed", false)
+                    put("request_replay_allowed", false)
+                    put("requires_reconciliation", reason == "RECONCILE_REMOTE_OUTCOME")
+                    put("recovery_action", if (reason == "RECONCILE_REMOTE_OUTCOME") reason else "REVIEW_SAVED_RECOVERY")
+                }
+            )
+        )
+        if (delegate.handlesToolsInternally || verificationOnlyRequested || resumeClaimExtraction) return blocked("TRANSPORT_RESUME_MODE_CHANGED")
+        val receipts = evidence.snapshot().first
+        if (GitHubPendingApproval.snapshot(receipts).isNotEmpty()) return blocked("WAITING_FOR_APPROVAL")
+        val current = authorizedTools.ifEmpty { tools }.filter { it.modelVisible && evidence.trustsTool(it.name) }
+        return when (val resume = GitHubTransportWait.resume(checkpoint, evidence.checkpointBinding(), current, receipts, now())) {
+            is GitHubTransportWait.Resume.Ready -> {
+                val admitted = tools.singleOrNull { it.name == resume.call.name && it.modelVisible && evidence.trustsTool(it.name) }
+                val reserve = GitHubChecklistBudget.ordinaryVerificationReserve(executionCallLimit, refreshVerificationCriteria(evidence.diagnostic()))
+                if (!transportReadAllowed(resume.call, current, receipts, reserve)) {
+                    blocked("TRANSPORT_READ_ALLOWANCE_UNAVAILABLE")
+                } else if (admitted == null || ToolArgumentValidator.errors(resume.call.arguments, admitted.inputSchema).isNotEmpty()) {
+                    blocked("TRANSPORT_READ_SCHEMA_NOT_ADMITTED")
+                } else {
+                    validatePublication()
+                    transportResumeHandled = true
+                    flowOf(resume.call, ProviderEvent.Completed)
+                }
+            }
+            is GitHubTransportWait.Resume.Waiting -> {
+                val pending = GitHubTransportWait.restoredPlan(checkpoint, evidence.checkpointBinding(), current, receipts, now())
+                    ?: return blocked("TRANSPORT_WAIT_CHECKPOINT_CHANGED")
+                val reserve = GitHubChecklistBudget.ordinaryVerificationReserve(executionCallLimit, refreshVerificationCriteria(evidence.diagnostic()))
+                if (!transportReadAllowed(pending.call, current, receipts, reserve)) return blocked("TRANSPORT_READ_ALLOWANCE_UNAVAILABLE")
+                validatePublication()
+                deferTransportWait?.invoke(pending)?.let { flowOf(it) } ?: blocked("TRANSPORT_WAIT_OWNER_UNAVAILABLE")
+            }
+            is GitHubTransportWait.Resume.Blocked -> blocked(resume.reason)
+            GitHubTransportWait.Resume.Consumed -> {
+                transportResumeHandled = true
+                null
+            }
         }
     }
 
@@ -256,6 +418,10 @@ internal class GitHubVerifiedSession(
                     originalFailure = if (deadlineReached) observeExpiredDeadline(admissionFailure) else admissionFailure
                 )
             )
+            return@flow
+        }
+        resumeTransportRead(tools)?.let { resumed ->
+            emitAll(resumed)
             return@flow
         }
         refreshVerificationCriteria(evidence.diagnostic())
@@ -727,6 +893,12 @@ internal class GitHubVerifiedSession(
                 // to choose an arbitrary branch. Keep this gate outside the reviewed
                 // provider so neither its compatibility probe nor source work starts.
                 val blocked = GitHubReviewComparison.blockedFailure(comparison)
+                if (blocked.errorCode in GitHubTransportRecovery.codes || blocked.errorCode == "GITHUB_OPERATION_FAILED") {
+                    deferTransportRecovery(emptyList())?.let { deferred ->
+                        emitAll(deferred)
+                        return
+                    }
+                }
                 emitAll(
                     publish(
                         null,

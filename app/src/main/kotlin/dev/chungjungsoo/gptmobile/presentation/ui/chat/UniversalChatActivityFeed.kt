@@ -134,7 +134,7 @@ internal fun UniversalChatActivityFeed(
     val checkpoints = remember(timeline) { universalChatPublicCheckpoints(timeline) }
     val summary = remember(timeline) { universalChatLatestSummary(timeline) }
     val summaryText = summary?.let(::publicCheckpointLine)
-    val presentation = taskProgressPresentation(runStatus, active, hasError)
+    val presentation = taskProgressPresentation(runStatus, active, hasError, LocalTaskWaitKind.current)
     val currentActivity = remember(toolEvents, timeline) {
         generationActivityLabel(toolEvents, timeline).lineSequence()
             .firstOrNull().orEmpty().trim().take(200)

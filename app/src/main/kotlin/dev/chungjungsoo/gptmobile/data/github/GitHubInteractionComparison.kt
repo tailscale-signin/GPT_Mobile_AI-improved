@@ -10,9 +10,12 @@ import kotlinx.serialization.json.put
 
 internal object GitHubInteractionComparison {
     private val revision = Regex("[a-f0-9]{40}")
+    private val wholePullScope = Regex("(?i)\\b(?:exhaustive(?:ly)?|(?:whole|entire|full)\\s+(?:PR|pull\\s+request)|(?:all|every)\\s+(?:changed\\s+)?(?:files?|paths?|changes|diffs?))\\b")
     private fun JsonObject?.text(field: String) = (this?.get(field) as? JsonPrimitive)?.contentOrNull.orEmpty()
     private fun data(row: JsonObject) = GitHubSemanticSummary.data(row["result"] as? JsonObject ?: JsonObject(emptyMap()))
     data class Result(val observations: List<JsonObject>, val work: GitHubReviewSourceQueue.Work? = null, val next: ProviderEvent.ToolCall? = null, val state: String = "", val detail: String = "")
+
+    fun requiresWholePullInventory(task: String): Boolean = wholePullScope.containsMatchIn(GitHubTaskContinuity.request(task))
 
     fun plan(
         task: String,

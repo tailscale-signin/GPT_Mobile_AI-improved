@@ -7,6 +7,16 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class TaskProgressPresentationTest {
+    @Test fun transportWaitHasReadSpecificTextAndDoesNotClaimAProviderQuota() {
+        val transport = taskProgressPresentation(AgentRunStatus.WAITING_PROVIDER_LIMIT, active = true, waitKind = dev.chungjungsoo.gptmobile.data.agent.ProviderWaitKind.GITHUB_TRANSPORT)
+        assertEquals("Waiting for the GitHub connection", transport.headline)
+        assertTrue(transport.detail.orEmpty().contains("accepted task deadline"))
+        assertFalse(transport.working)
+        val provider = taskProgressPresentation(AgentRunStatus.WAITING_PROVIDER_LIMIT, active = false, waitKind = dev.chungjungsoo.gptmobile.data.agent.ProviderWaitKind.PROVIDER)
+        assertEquals("Waiting for the provider", provider.headline)
+        assertEquals("Waiting to resume", taskProgressPresentation(AgentRunStatus.WAITING_PROVIDER_LIMIT, active = false).headline)
+    }
+
     @Test fun savedRunningStateDoesNotAnimateWhenNoAttemptIsActive() {
         for (status in listOf(AgentRunStatus.RUNNING, AgentRunStatus.QUEUED)) {
             val presentation = taskProgressPresentation(status, active = false)

@@ -2,6 +2,7 @@ package dev.chungjungsoo.gptmobile.data.github
 
 import dev.chungjungsoo.gptmobile.data.agent.tool.ResolvedAgentTool
 import dev.chungjungsoo.gptmobile.data.database.entity.ToolConnection
+import dev.chungjungsoo.gptmobile.data.diagnostics.DiagnosticExportGate
 import dev.chungjungsoo.gptmobile.data.memory.LocalSemanticMemory
 import dev.chungjungsoo.gptmobile.data.repository.ToolConnectionRepository
 import io.mockk.coEvery
@@ -45,6 +46,23 @@ class GitHubTaskContextPreparationTest {
         assertEquals("", preparation.prepare(context, "parser task", GitHubContextVariant.TASK, 12_000, emptyList(), GitHubEngineeringMemoryMode.HYBRID).text)
         coVerify(exactly = 0) { connections.getConnection(any()) }
         coVerify(exactly = 0) { maps.executeForMap(any(), any(), any()) }
+    }
+
+    @Test fun activeExportUsesPathHintsWithoutStartingOptionalSourceHydration() = runTest {
+        coEvery { connections.getConnection("selected") } returns connection
+        coEvery { maps.executeForMap(context, any(), true) } returns response().copy(
+            result = buildJsonObject {
+                put("source_sha", context.commitSha)
+                put("tree_reused", true)
+                put("source_read_candidates", JsonArray(listOf(JsonPrimitive("src/Parser.kt"))))
+            }
+        )
+        DiagnosticExportGate.run {
+            val prepared = preparation.prepare(context, "Parser.kt:42", GitHubContextVariant.TASK, 16_000, listOf(source), GitHubEngineeringMemoryMode.HYBRID)
+            assertEquals(RepositoryContextAvailability.PATHS_ONLY, prepared.availability)
+        }
+        coVerify(exactly = 1) { maps.executeForMap(context, match { it["action"] == JsonPrimitive("cached_path_hints") }, true) }
+        coVerify(exactly = 0) { maps.executeForMap(context, match { it["action"] == JsonPrimitive("task_context_bundle") }, true) }
     }
 
     @Test fun noResidualPromptAllowanceSkipsSourceAccessAndCacheLookups() = runTest {

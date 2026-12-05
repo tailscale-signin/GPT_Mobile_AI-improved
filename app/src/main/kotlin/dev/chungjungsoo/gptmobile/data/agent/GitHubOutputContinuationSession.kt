@@ -47,11 +47,29 @@ internal class GitHubOutputContinuationSession(
         saveCheckpoint(updated)
         true
     },
+    private val initialContinuationAttempts: Int = 0,
     private val reopen: suspend (String, List<AgentToolExchange>, List<AgentToolDefinition>) -> AgentProviderSession
 ) : AgentProviderSession by delegate {
     private var currentCheckpoint: JsonObject? = null
+    private var observedContinuationAttempts = initialContinuationAttempts
     private var providerCheckpointValidated = false
     private val checkpointMutex = Mutex()
+
+    /** A tool-transport owner retains spent output requests without reopening their provider state. */
+    suspend fun continuationAttemptsUsed(): Int = checkpointMutex.withLock {
+        val saved = listOfNotNull(currentCheckpoint, readCheckpoint()).filter {
+            (it["continuation_revision"] ?: JsonPrimitive("")) == JsonPrimitive(continuationRevision)
+        }
+        val used = saved.map(::continuationCount)
+        maxOf(initialContinuationAttempts, observedContinuationAttempts, used.maxOrNull() ?: 0).also { observedContinuationAttempts = it }
+    }
+
+    private fun continuationCount(checkpoint: JsonObject?): Int {
+        val raw = checkpoint?.get("continuations") ?: return 0
+        val count = (raw as? JsonPrimitive)?.takeUnless { it.isString }?.intOrNull
+        require(count != null && count in 0..maxContinuations) { "Saved output continuation allowance is invalid." }
+        return count
+    }
 
     /** The runner calls this only after both its execution receipt and evidence observer are saved. */
     suspend fun observeToolResult(call: ProviderEvent.ToolCall, result: AgentToolResult) = checkpointMutex.withLock {
@@ -87,6 +105,7 @@ internal class GitHubOutputContinuationSession(
 
     init {
         require(maxContinuations in 0..4)
+        require(initialContinuationAttempts in 0..maxContinuations)
         require(maxCharacters in 1..1_048_576)
         require(toolCheckpointEvidenceDigest == null || toolCheckpointEvidenceDigest.matches(Regex("[a-f0-9]{64}")))
         require(toolCheckpointJournalDigest == null || toolCheckpointJournalDigest.matches(Regex("[a-f0-9]{64}")))
@@ -283,9 +302,10 @@ internal class GitHubOutputContinuationSession(
         var draft = (restored?.get("draft") as? JsonPrimitive)?.contentOrNull.orEmpty()
         val draftLineage = dev.chungjungsoo.gptmobile.data.diagnostics.OutputLineageAccumulator()
         if (draft.isNotEmpty()) draftLineage.append(dev.chungjungsoo.gptmobile.data.diagnostics.OutputLineage(dev.chungjungsoo.gptmobile.data.diagnostics.OutputOrigin.RETAINED_CONTENT))
-        var attempts = if (revised) 0 else (restored?.get("continuations") as? JsonPrimitive)?.intOrNull ?: 0
+        var attempts = maxOf(initialContinuationAttempts, observedContinuationAttempts, if (revised) 0 else continuationCount(restored))
         val noOutputProgress = GitHubNoOutputProgress(restored, revised, maxNoOutputRepairs)
         require(draft.length <= maxCharacters && attempts in 0..maxContinuations) { "Saved GitHub continuation is invalid; no generation was dispatched." }
+        observedContinuationAttempts = maxOf(observedContinuationAttempts, attempts)
         var active = delegate
         var needsContinuation = restored != null
         var claimContinuation = restored != null &&
@@ -366,7 +386,10 @@ internal class GitHubOutputContinuationSession(
                     emit(failure)
                     return@flow
                 }
-                if (claimContinuation) attempts++
+                if (claimContinuation) {
+                    attempts++
+                    observedContinuationAttempts = maxOf(observedContinuationAttempts, attempts)
+                }
                 if (interruptedContinuation) recovery.claimTransportRecovery()
                 // Claim before dispatch so process death cannot replenish the allowance.
                 val repairingNoOutput = noOutputProgress.visibleOutputRepairPending || currentCheckpoint?.get("state") == JsonPrimitive("NO_OUTPUT_REPAIR")
@@ -479,7 +502,12 @@ internal class GitHubOutputContinuationSession(
                     binding?.matches(Regex("[a-f0-9]{64}")) == true
                 ) {
                     recovery.providerWait(releaseTransportClaim = interruptedContinuation && limit.knownNotAccepted)
-                    if (claimContinuation && limit.knownNotAccepted) attempts--
+                    if (claimContinuation && limit.knownNotAccepted) {
+                        attempts--
+                        // A typed rejection releases only this unaccepted claim,
+                        // never the allowance spent before the transport wake.
+                        observedContinuationAttempts = maxOf(initialContinuationAttempts, attempts)
+                    }
                     if (limit.knownNotAccepted) noOutputProgress.releaseRejectedVisibleOutputRequest()
                     val saved = save("WAITING_PROVIDER_LIMIT", resumable = true, failure = failure)
                     val checkpoint = dev.chungjungsoo.gptmobile.data.network.GitHubProviderCheckpoint(binding, GitHubEvidenceBook.digest(saved.toString()))

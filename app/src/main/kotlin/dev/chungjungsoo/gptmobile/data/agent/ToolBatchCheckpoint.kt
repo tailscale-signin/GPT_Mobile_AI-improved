@@ -104,7 +104,7 @@ class ToolBatchCheckpoint(private val file: File?, private val binding: String, 
 
     @Serializable private data class Entry(val call: Call, val started: Boolean = false, val result: Result? = null, val priorBudgetRejection: Result? = null)
 
-    @Serializable private data class State(val binding: String, val schemaVersion: Int = 2, val pending: List<String> = emptyList(), val entries: Map<String, Entry> = emptyMap(), val jobContext: ToolBatchJobContext? = null, val consumedCallIds: Set<String> = emptySet(), val batches: List<List<String>> = emptyList(), val deliveredResultDigests: Map<String, String> = emptyMap(), val savedPageReading: JsonObject? = null)
+    @Serializable private data class State(val binding: String, val schemaVersion: Int = 2, val pending: List<String> = emptyList(), val entries: Map<String, Entry> = emptyMap(), val jobContext: ToolBatchJobContext? = null, val consumedCallIds: Set<String> = emptySet(), val batches: List<List<String>> = emptyList(), val deliveredResultDigests: Map<String, String> = emptyMap(), val savedPageReading: JsonObject? = null, val loopOwner: String? = null, val loopRoundsUsed: Int = 0)
     private val mutex = file?.let { locks.computeIfAbsent(it.absolutePath) { Mutex() } } ?: Mutex()
     private val json = Json {
         encodeDefaults = true
@@ -130,6 +130,7 @@ class ToolBatchCheckpoint(private val file: File?, private val binding: String, 
     private fun validated(saved: State): State {
         require(saved.schemaVersion in setOf(1, 2)) { "Unsupported tool recovery checkpoint version." }
         require(saved.binding == binding) { "Tool recovery authorization changed." }
+        require(saved.loopRoundsUsed >= 0 && (saved.loopOwner?.isNotBlank() ?: (saved.loopRoundsUsed == 0))) { "Tool recovery journal has an invalid loop allowance." }
         require(saved.entries.size <= 1024 && saved.pending.distinct().size == saved.pending.size && saved.pending.all(saved.entries::containsKey)) { "Tool recovery journal has invalid call identities." }
         require(saved.entries.all { (id, entry) -> id.isNotBlank() && id == entry.call.id }) { "Tool recovery journal has inconsistent receipts." }
         // A protected receipt binds persisted bytes only if its saved projection
@@ -258,6 +259,21 @@ class ToolBatchCheckpoint(private val file: File?, private val binding: String, 
         memory = state
     }
     private suspend fun <T> locked(action: () -> T): T = withContext(Dispatchers.IO) { mutex.withLock { action() } }
+
+    /** Charge before a round so a crash after its read cannot replenish the same accepted run. */
+    suspend fun recordLoopRound(owner: String, count: Int) = locked {
+        require(owner.isNotBlank() && count >= 0) { "A loop allowance needs its accepted run and a nonnegative count." }
+        val state = read()
+        val used = if (state.loopOwner == owner) maxOf(state.loopRoundsUsed, count) else count
+        if (state.loopOwner != owner || state.loopRoundsUsed != used) write(state.copy(loopOwner = owner, loopRoundsUsed = used))
+    }
+
+    /** A new explicit run shares settled tool receipts, but not another run's loop allowance. */
+    suspend fun loopRounds(owner: String): Int = locked {
+        require(owner.isNotBlank()) { "A loop allowance needs its accepted run." }
+        val state = read()
+        if (state.loopOwner == owner) state.loopRoundsUsed else 0
+    }
 
     /** Isolation must not restore arguments/results derived from the removed history. */
     suspend fun requireFreshPersonalContext() = locked {

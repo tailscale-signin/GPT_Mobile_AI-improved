@@ -9,6 +9,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.jsonObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -133,13 +134,15 @@ class RepositoryGraphFallbackTest {
         }
     }
 
-    @Test fun successfulNativeFallbackIsDegradedNotVerifiedGraphCoverage() = runTest {
+    @Test fun successfulNativeFallbackKeepsPartialEvidenceWhileOriginalReadWaits() = runTest {
         val tool = RepositoryGraphTool("repository_graph", nativeStatus = { call -> AgentToolResult(call, ToolResultContent.Text("native"), false) }) { throw IOException("transport") }
         val result = tool.execute("status", JsonObject(mapOf("map_source" to JsonPrimitive("gateway"), "action" to JsonPrimitive("status"))))
         val body = (result.content as ToolResultContent.Json).value as JsonObject
         assertTrue(result.isError)
-        assertEquals(JsonPrimitive("DEGRADED"), body["state"])
+        assertEquals(JsonPrimitive("WAITING"), body["state"])
         assertEquals(JsonPrimitive(false), body["graph_complete"])
-        assertTrue((body["next_action"] as JsonPrimitive).content.contains("host GitHub connection"))
+        assertTrue((body["next_action"] as JsonPrimitive).content.contains("same map source"))
+        assertEquals(JsonPrimitive(true), result.executionReceipt?.get("retryable"))
+        assertEquals(JsonPrimitive(true), body.getValue("native_fallback").jsonObject["success"])
     }
 }

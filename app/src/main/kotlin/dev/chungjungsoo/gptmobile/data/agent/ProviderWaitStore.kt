@@ -33,12 +33,14 @@ import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
 
 @Entity(tableName = "provider_waits", foreignKeys = [ForeignKey(entity = AgentRun::class, parentColumns = ["run_id"], childColumns = ["runId"], onDelete = ForeignKey.CASCADE)], indices = [Index("scope"), Index("retryAt")])
 data class ProviderWait(@PrimaryKey val runId: String, val fence: Long, val scope: String, val retryAt: Long, val checkpoint: String)
 
 @Serializable
-internal enum class ProviderWaitMode { INITIAL, RESEARCH_STAGE, COMBINED_APPEND, TEXT_CONTINUATION, GITHUB_STEP }
+internal enum class ProviderWaitMode { INITIAL, RESEARCH_STAGE, COMBINED_APPEND, TEXT_CONTINUATION, GITHUB_STEP, GITHUB_TRANSPORT }
 
 @Serializable
 internal data class ProviderContinuationCheckpoint(val rootWorkId: String, val sourceMessageId: Int, val prefixDigest: String)
@@ -100,6 +102,10 @@ internal class GitHubProviderResumeContext(val checkpoint: dev.chungjungsoo.gptm
     companion object Key : kotlin.coroutines.CoroutineContext.Key<GitHubProviderResumeContext>
 }
 
+internal class GitHubTransportResumeContext(val checkpoint: dev.chungjungsoo.gptmobile.data.network.GitHubTransportCheckpoint, val claimId: String? = null, val fence: Long? = null) : kotlin.coroutines.AbstractCoroutineContextElement(Key) {
+    companion object Key : kotlin.coroutines.CoroutineContext.Key<GitHubTransportResumeContext>
+}
+
 /** Durable scheduling only for a never-sent request or a typed, known rejection. */
 @Singleton
 class ProviderWaitStore @Inject constructor(
@@ -117,6 +123,8 @@ class ProviderWaitStore @Inject constructor(
     suspend fun defer(request: AgentRunRequest): Boolean = deferResult(request).valueOrThrow()
 
     internal suspend fun deferResult(request: AgentRunRequest): ProviderWaitSchedulingResult = prepareWait {
+        // This owner has a saved tool read, not an unsent provider generation.
+        if (request.providerGitHubTransportCheckpoint != null) return@prepareWait refused(NoWaitReason.REJECTION_NOT_REPLAY_SAFE)
         val rawDecision = providerPreflightLimit(request.platform) ?: return@prepareWait refused(NoWaitReason.DECISION_UNAVAILABLE)
         val guard = try {
             // A renewed quota wait retains the original grant across wake/launch.
@@ -143,7 +151,9 @@ class ProviderWaitStore @Inject constructor(
         if (!decision.mayWait) return@prepareWait refused(NoWaitReason.REJECTION_NOT_REPLAY_SAFE)
         if (decision.consecutiveRejections >= 9 && decision.retrySource == "APP_BACKOFF") return@prepareWait refused(NoWaitReason.RETRY_LIMIT_REACHED)
         val combined = request.chatToolConfig?.combined
+        if (decision.gitHubTransportCheckpoint != null && combined != null) return@prepareWait refused(NoWaitReason.REJECTION_NOT_REPLAY_SAFE)
         val mode = when {
+            decision.gitHubTransportCheckpoint != null -> ProviderWaitMode.GITHUB_TRANSPORT
             combined?.role?.finalization == true -> ProviderWaitMode.COMBINED_APPEND
             decision.gitHubCheckpoint != null && combined == null -> ProviderWaitMode.GITHUB_STEP
             decision.continuationPrefixDigest != null -> ProviderWaitMode.TEXT_CONTINUATION
@@ -162,6 +172,10 @@ class ProviderWaitStore @Inject constructor(
             val expected = requireNotNull(decision.gitHubCheckpoint)
             val checkpoint = workspace?.protectedSynthesisCheckpoint("github-output:${expected.binding}") ?: return@prepareWait refused(NoWaitReason.CHECKPOINT_UNAVAILABLE)
             if (!expected.matches(checkpoint)) return@prepareWait refused(NoWaitReason.CHECKPOINT_CHANGED)
+        }
+        if (mode == ProviderWaitMode.GITHUB_TRANSPORT) {
+            if (run.gatewayJobId != null) return@prepareWait refused(NoWaitReason.REMOTE_JOB_PRESENT)
+            if (!validTransportCheckpoint(decision, run.runId, run.ownershipFence)) return@prepareWait refused(NoWaitReason.CHECKPOINT_CHANGED)
         }
         if (mode == ProviderWaitMode.INITIAL && (message.content.isNotBlank() || message.thoughts.isNotBlank() || dao.rawGetToolEventsForRun(run.runId).isNotEmpty())) return@prepareWait refused(NoWaitReason.INITIAL_OUTPUT_PRESENT)
         if (mode == ProviderWaitMode.TEXT_CONTINUATION && (message.content.isBlank() || researchHash(message.content) != decision.continuationPrefixDigest || run.synthesisKey != null)) return@prepareWait refused(NoWaitReason.CONTINUATION_PREFIX_CHANGED)
@@ -221,6 +235,14 @@ class ProviderWaitStore @Inject constructor(
         val limited = limitProfile.copy(model = decision.model)
         val previousRow = database.agentPersistenceDao().rawProviderWait(run.runId)?.takeIf { it.fence == run.ownershipFence }
         val previous = previousRow?.let { runCatching { json.decodeFromString<ProviderWaitCheckpoint>(it.checkpoint) }.getOrNull() }
+        val originalTransport = previous?.decision?.gitHubTransportCheckpoint
+        val nextTransport = decision.gitHubTransportCheckpoint
+        if (originalTransport != null &&
+            nextTransport != null &&
+            (originalTransport.binding != nextTransport.binding || originalTransport.taskDeadlineMillis?.let { nextTransport.taskDeadlineMillis == null || nextTransport.taskDeadlineMillis > it } == true)
+        ) {
+            return refused(NoWaitReason.CHECKPOINT_CHANGED)
+        }
         val scheduledDecision = if (decision.retrySource == "CONNECTIVITY_BACKOFF") {
             val earlier = previous?.decision?.takeIf { it.retrySource == decision.retrySource && it.scope == decision.scope }
             val count = (earlier?.consecutiveRejections ?: 0) + 1
@@ -384,8 +406,15 @@ class ProviderWaitStore @Inject constructor(
             }
             val platform = saved.platform.copy(token = current?.token)
             val limitedPlatform = requireNotNull(saved.limitPlatform).copy(token = limited?.token)
-            val blocked = FreeProviderPreflight.check(limitedPlatform)
-            val deadline = effectiveProviderRetryAt(row.retryAt, dev.chungjungsoo.gptmobile.data.network.ProviderCooldown.blockedUntil(row.scope), blocked?.retryAt)
+            val transport = saved.mode == ProviderWaitMode.GITHUB_TRANSPORT
+            if (transport && !validTransportCheckpoint(requireNotNull(decision), run.runId, row.fence)) {
+                blockRow(row, "PROVIDER_WAIT_CHECKPOINT_CHANGED")
+                continue
+            }
+            // Resuming an already authorized GitHub read does not consume a provider
+            // quota. Any later model generation still crosses normal admission.
+            val blocked = if (transport) null else FreeProviderPreflight.check(limitedPlatform)
+            val deadline = if (transport) row.retryAt else effectiveProviderRetryAt(row.retryAt, dev.chungjungsoo.gptmobile.data.network.ProviderCooldown.blockedUntil(row.scope), blocked?.retryAt)
             if (deadline > System.currentTimeMillis()) {
                 nextDeadline = minOf(nextDeadline ?: deadline, deadline)
                 continue
@@ -418,7 +447,7 @@ class ProviderWaitStore @Inject constructor(
                 blockRow(row, "PROVIDER_WAIT_CHECKPOINT_CHANGED")
                 continue
             }
-            if (saved.mode !in setOf(ProviderWaitMode.INITIAL, ProviderWaitMode.GITHUB_STEP) && run.status != "WAITING_PROVIDER_LIMIT") continue
+            if (saved.mode !in setOf(ProviderWaitMode.INITIAL, ProviderWaitMode.GITHUB_STEP, ProviderWaitMode.GITHUB_TRANSPORT) && run.status != "WAITING_PROVIDER_LIMIT") continue
             val contextReplies = replies.mapIndexed { index, messages -> if (index == replies.lastIndex) messages + answer else messages }
                 .ifEmpty { listOf(listOf(answer)) }
             result += ProviderWaitResume(AgentRunRequest(row.runId, saved.chatId, answer, platform, users, contextReplies, saved.tools, saved.stage, saved.participants, requireNotNull(decision.authority)), resultSaved, row)
@@ -431,6 +460,53 @@ class ProviderWaitStore @Inject constructor(
         val expected = decision.gitHubCheckpoint ?: return false
         val checkpoint = workspace?.protectedSynthesisCheckpoint("github-output:${expected.binding}") ?: return false
         return expected.matches(checkpoint)
+    }
+
+    private suspend fun validTransportCheckpoint(decision: ProviderLimitDecision, runId: String, fence: Long): Boolean {
+        val expected = decision.gitHubTransportCheckpoint ?: return false
+        if (expected.expired(System.currentTimeMillis()) || expected.taskDeadlineMillis?.let { decision.retryAt >= it } == true) return false
+        val checkpoint = workspace?.protectedSynthesisCheckpoint(expected.key) ?: return false
+        return expected.matches(checkpoint) &&
+            checkpoint["owner_run_id"] == JsonPrimitive(runId) &&
+            checkpoint["owner_fence"] == JsonPrimitive(fence) &&
+            checkpoint["retry_not_before_ms"] == JsonPrimitive(decision.retryAt)
+    }
+
+    /** A prepared descriptor alone must not advertise a wake that scheduling declined. */
+    internal suspend fun reconcileUnscheduledTransportWait(request: AgentRunRequest, decision: ProviderLimitDecision, scheduling: ProviderWaitSchedulingResult): Boolean {
+        if (scheduling.waiting) return false
+        val expected = decision.gitHubTransportCheckpoint ?: return false
+        val store = workspace ?: return false
+        return try {
+            val dao = database.agentPersistenceDao()
+            val owned = database.withTransaction {
+                val row = dao.rawProviderWait(request.runId)
+                val run = dao.rawRecoveryRun(request.runId)
+                val owner = run?.let { dao.rawRecoveryMessage(it.assistantMessageId) }
+                if (run == null || run.ownershipFence != request.assistantMessage.ownershipFence || owner?.currentRunId != request.runId || owner.ownershipFence != run.ownershipFence) return@withTransaction null
+                val saved = row?.let { runCatching { json.decodeFromString<ProviderWaitCheckpoint>(it.checkpoint) }.getOrNull() }
+                row?.fence == run.ownershipFence && saved?.decision?.gitHubTransportCheckpoint == expected && run.status in setOf("WAITING_PROVIDER_LIMIT", "QUEUED")
+            }
+            // A lost save response can still leave a real owner. Do not revoke it,
+            // nor guess ownership when the current fence or storage cannot be read.
+            if (owned != false) return false
+            val previous = store.protectedSynthesisCheckpoint(expected.key)?.takeIf(expected::matches) ?: return false
+            val failure = ProviderRecoveryFailure("PROVIDER_WAIT_REVIEW_REQUIRED", ProviderRecoveryFailure.interruption(previous))
+            val blocked = JsonObject(
+                failure.block(previous) + buildJsonObject {
+                    put("automatic_wake", false)
+                    put("wake_owner_state", if (scheduling.persisted == null) "RECONCILIATION_REQUIRED" else "NOT_PERSISTED")
+                    put("wait_scheduling", scheduling.fields())
+                    if (scheduling.persisted == null) put("next_action", "RECONCILE_WAIT_OWNERSHIP")
+                }
+            )
+            store.saveProtectedSynthesisCheckpoint(expected.key, request.chatId, request.runId, blocked, expectedDigest = expected.digest, expectedRunFence = request.assistantMessage.ownershipFence)
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (failure: Exception) {
+            dev.chungjungsoo.gptmobile.data.diagnostics.AppLogRecorder.record("ProviderRetry", "TRANSPORT_WAIT_RECONCILIATION_PENDING · runId=${request.runId} · cause=${failure.javaClass.simpleName}", "W")
+            false
+        }
     }
 
     internal suspend fun blockIfCurrent(action: ProviderWaitResume, reason: String) {
@@ -463,6 +539,17 @@ class ProviderWaitStore @Inject constructor(
     }
 
     private suspend fun recoveryForWait(row: ProviderWait, saved: ProviderWaitCheckpoint, failure: ProviderRecoveryFailure): ProviderRecoveryFailure {
+        saved.decision?.gitHubTransportCheckpoint?.let { expected ->
+            val observed = try {
+                workspace?.protectedSynthesisCheckpoint(expected.key)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                null
+            }
+            val original = failure.original ?: (saved.recoveryFailure?.get("original_interruption") as? JsonObject) ?: observed?.takeIf(expected::matches)?.let(ProviderRecoveryFailure::interruption)
+            return ProviderRecoveryFailure(failure.code, original, JsonObject(failure.correlation + transportCorrelation(expected, saved, row)))
+        }
         val expected = saved.decision?.gitHubCheckpoint
         var observedCheckpoint: JsonObject? = null
         var checkpointRead = false
@@ -507,6 +594,14 @@ class ProviderWaitStore @Inject constructor(
         val previousWait = runCatching { json.decodeFromString<ProviderWaitCheckpoint>(row.checkpoint) }.getOrNull() ?: return
         val current = database.agentPersistenceDao().rawProviderWait(row.runId)?.takeIf { it.fence == row.fence } ?: return
         val saved = runCatching { json.decodeFromString<ProviderWaitCheckpoint>(current.checkpoint) }.getOrNull() ?: return
+        saved.decision?.gitHubTransportCheckpoint?.let { expected ->
+            if (saved.resumeClaimId != previousWait.resumeClaimId || expected != previousWait.decision?.gitHubTransportCheckpoint) return
+            val store = workspace ?: return
+            val previous = store.protectedSynthesisCheckpoint(expected.key)?.takeIf(expected::matches) ?: return
+            val failure = ProviderRecoveryFailure(code, ProviderRecoveryFailure.interruption(previous), transportCorrelation(expected, saved, row))
+            store.saveProtectedSynthesisCheckpoint(expected.key, saved.chatId, row.runId, failure.block(previous), expectedDigest = expected.digest, expectedRunFence = row.fence)
+            return
+        }
         if (saved.resumeClaimId != previousWait.resumeClaimId || saved.decision?.gitHubCheckpoint != previousWait.decision?.gitHubCheckpoint) return
         val expected = saved.decision?.gitHubCheckpoint ?: return
         val store = workspace ?: return
@@ -535,6 +630,12 @@ class ProviderWaitStore @Inject constructor(
         if (run.status !in GitHubProviderTerminalCheckpoint.terminalStatuses) return false
         val row = dao.rawProviderWait(runId)?.takeIf { it.fence == run.ownershipFence } ?: return false
         val saved = runCatching { json.decodeFromString<ProviderWaitCheckpoint>(row.checkpoint) }.getOrNull() ?: return false
+        saved.decision?.gitHubTransportCheckpoint?.let { expected ->
+            if (saved.mode != ProviderWaitMode.GITHUB_TRANSPORT || saved.chatId != run.chatId) return false
+            val checkpoint = repository.protectedSynthesisCheckpoint(expected.key) ?: return false
+            val terminal = GitHubProviderTerminalCheckpoint.reconcile(checkpoint, expected, run.status, run.terminalError, saved.recoveryFailure, transportCorrelation(expected, saved, row)) ?: return false
+            return repository.finishProviderCheckpoint(expected.key, run.chatId, runId, row.fence, expected.digest, run.status, terminal)
+        }
         val expected = saved.decision?.gitHubCheckpoint ?: return false
         if (saved.mode != ProviderWaitMode.GITHUB_STEP || saved.chatId != run.chatId) return false
         val id = "github-output:${expected.binding}"
@@ -546,6 +647,19 @@ class ProviderWaitStore @Inject constructor(
     internal suspend fun resumeGitHubStep(action: ProviderWaitResume): AgentRunRequest? {
         val decision = action.saved.decision ?: return null
         if (action.saved.mode != ProviderWaitMode.GITHUB_STEP || !validGitHubCheckpoint(decision)) return null
+        return claimGitHubWait(action, decision)
+    }
+
+    internal suspend fun resumeGitHubTransport(action: ProviderWaitResume): AgentRunRequest? {
+        val decision = action.saved.decision ?: return null
+        if (action.saved.mode != ProviderWaitMode.GITHUB_TRANSPORT || !validTransportCheckpoint(decision, action.row.runId, action.row.fence)) return null
+        // Revalidate at the claim boundary as well as while enumerating ready work.
+        val authority = decision.authority ?: return null
+        authority.validate(settings)
+        return claimGitHubWait(action, decision)
+    }
+
+    private suspend fun claimGitHubWait(action: ProviderWaitResume, decision: ProviderLimitDecision): AgentRunRequest? {
         val dao = database.agentPersistenceDao()
         val now = System.currentTimeMillis()
         if (dao.rawProviderWait(action.row.runId) != action.row || action.row.retryAt > now) return null
@@ -557,7 +671,15 @@ class ProviderWaitStore @Inject constructor(
         val timed = if (run.status == "WAITING_PROVIDER_LIMIT") action.saved.closeWait(now) else action.saved
         val claimed = action.row.copy(checkpoint = json.encodeToString(timed.copy(resumeClaimId = claim, resumeOwnerId = ownerId, resumeClaimedAtMillis = now, resumeCount = Math.addExact(action.saved.resumeCount, 1))))
         if (!dao.claimCurrentProviderWait(action.row, claimed)) return null
-        return action.request.copy(providerGitHubCheckpoint = decision.gitHubCheckpoint, providerWaitClaimId = claim)
+        return action.request.copy(providerGitHubCheckpoint = decision.gitHubCheckpoint, providerGitHubTransportCheckpoint = decision.gitHubTransportCheckpoint, providerWaitClaimId = claim)
+    }
+
+    private fun transportCorrelation(expected: dev.chungjungsoo.gptmobile.data.network.GitHubTransportCheckpoint, saved: ProviderWaitCheckpoint, row: ProviderWait): JsonObject = buildJsonObject {
+        put("checkpoint_binding", expected.binding)
+        put("checkpoint_digest", expected.digest)
+        saved.resumeClaimId?.let { put("resume_claim_id", it) }
+        put("ownership_fence", row.fence)
+        put("run_id", row.runId)
     }
 
     internal suspend fun startClaimed(request: AgentRunRequest): Boolean =

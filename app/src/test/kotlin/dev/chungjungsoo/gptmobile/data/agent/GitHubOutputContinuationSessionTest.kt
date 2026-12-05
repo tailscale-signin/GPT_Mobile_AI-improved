@@ -15,6 +15,64 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class GitHubOutputContinuationSessionTest {
+    @Test fun typedProviderRejectionReleasesOnlyTheNewUnacceptedContinuationClaim() = runBlocking {
+        for (spent in 0..1) {
+            var saved: JsonObject? = null
+            var requests = 0
+            val limit = dev.chungjungsoo.gptmobile.data.network.ProviderLimitDecision("TEST", "profile", "model", 30_000, "scope", "PROVIDER_RATE_LIMITED", true)
+            val output = GitHubOutputContinuationSession(
+                session(ProviderEvent.TextDelta("Retained synthesis segment."), ProviderEvent.Usage(finishReason = "length"), ProviderEvent.Completed),
+                maxContinuations = 2,
+                initialContinuationAttempts = spent,
+                checkpointContext = buildJsonObject { put("task_binding", "a".repeat(64)) },
+                readCheckpoint = { saved },
+                saveCheckpoint = { saved = it }
+            ) { _, _, _ ->
+                requests++
+                session(ProviderEvent.Failed("Provider rejected this request", errorCode = "429", providerLimit = limit))
+            }
+            val events = output.streamRound(emptyList(), emptyList()).toList()
+            assertEquals(1, requests)
+            assertTrue(events.filterIsInstance<ProviderEvent.Failed>().single().providerLimit?.gitHubCheckpoint != null)
+            assertEquals(JsonPrimitive("WAITING_PROVIDER_LIMIT"), saved?.get("state"))
+            assertEquals(JsonPrimitive(spent), saved?.get("continuations"))
+            assertEquals(spent, output.continuationAttemptsUsed())
+        }
+    }
+
+    @Test fun transportWakeCannotReplenishSpentOutputContinuationRequests() = runBlocking {
+        var requests = 0
+        var saved: JsonObject? = null
+        val output = GitHubOutputContinuationSession(
+            session(ProviderEvent.TextDelta("Retained synthesis segment."), ProviderEvent.Usage(finishReason = "length"), ProviderEvent.Completed),
+            maxContinuations = 2,
+            initialContinuationAttempts = 2,
+            saveCheckpoint = { saved = it }
+        ) { _, _, _ ->
+            requests++
+            error("Transport recovery cannot grant another output request")
+        }
+        assertEquals(2, output.continuationAttemptsUsed())
+        val events = output.streamRound(emptyList(), emptyList()).toList()
+        assertEquals("OUTPUT_CONTINUATION_BUDGET_EXHAUSTED", events.filterIsInstance<ProviderEvent.Failed>().last().errorCode)
+        assertEquals(0, requests)
+        assertEquals(JsonPrimitive(2), saved?.get("continuations"))
+        assertEquals(2, output.continuationAttemptsUsed())
+    }
+
+    @Test fun continuationCounterKeepsTheMaximumObservedValueAndRejectsMalformedSavedCounts() = runBlocking {
+        var saved = buildJsonObject { put("continuations", 2) }
+        val output = GitHubOutputContinuationSession(session(), maxContinuations = 3, initialContinuationAttempts = 1, readCheckpoint = { saved }) { _, _, _ -> error("Counter lookup cannot open a request") }
+        assertEquals(2, output.continuationAttemptsUsed())
+        saved = buildJsonObject { put("continuations", 0) }
+        assertEquals(2, output.continuationAttemptsUsed())
+        for (invalid in listOf(JsonPrimitive(-1), JsonPrimitive("2"), JsonPrimitive(4))) {
+            saved = buildJsonObject { put("continuations", invalid) }
+            assertTrue(runCatching { output.continuationAttemptsUsed() }.isFailure)
+        }
+        assertTrue(runCatching { GitHubOutputContinuationSession(session(), maxContinuations = 2, initialContinuationAttempts = 3) { _, _, _ -> session() } }.isFailure)
+    }
+
     @Test fun fallbackWaitCannotReplaceARetainedStoredProjectionOrSemanticWitness() = runBlocking {
         val call = ProviderEvent.ToolCall("retained-page", "github_read", JsonObject(emptyMap()))
         val result = AgentToolResult(call.callId, ToolResultContent.Text("Original result"), false, dispatched = false)

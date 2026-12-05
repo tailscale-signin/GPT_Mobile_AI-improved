@@ -1,6 +1,9 @@
 package dev.chungjungsoo.gptmobile.presentation.ui.chat
 
+import dev.chungjungsoo.gptmobile.data.agent.ProviderWaitKind
 import dev.chungjungsoo.gptmobile.data.database.entity.AgentRunStatus
+
+internal val LocalTaskWaitKind = androidx.compose.runtime.staticCompositionLocalOf<ProviderWaitKind?> { null }
 
 /** Presentation of retained execution state, never an inference from answer text or tool results. */
 internal data class TaskProgressPresentation(
@@ -11,9 +14,11 @@ internal data class TaskProgressPresentation(
     val showCollapsed: Boolean = false
 )
 
-internal fun taskProgressPresentation(status: String?, active: Boolean, hasError: Boolean = false): TaskProgressPresentation = when {
+internal fun taskProgressPresentation(status: String?, active: Boolean, hasError: Boolean = false, waitKind: ProviderWaitKind? = null): TaskProgressPresentation = when {
     status == AgentRunStatus.WAITING_FOR_APPROVAL -> TaskProgressPresentation("Waiting for your choice", "The accepted work is paused until you respond.", showCollapsed = true)
-    status == AgentRunStatus.WAITING_PROVIDER_LIMIT -> TaskProgressPresentation("Waiting for the provider", "The saved wait and retry controls show when this request can continue.", showCollapsed = true)
+    status == AgentRunStatus.WAITING_PROVIDER_LIMIT && waitKind == ProviderWaitKind.GITHUB_TRANSPORT -> TaskProgressPresentation("Waiting for the GitHub connection", "The saved read will resume after its transport wait within the accepted task deadline.", showCollapsed = true)
+    status == AgentRunStatus.WAITING_PROVIDER_LIMIT && waitKind == ProviderWaitKind.PROVIDER -> TaskProgressPresentation("Waiting for the provider", "The saved wait and retry controls show when this request can continue.", showCollapsed = true)
+    status == AgentRunStatus.WAITING_PROVIDER_LIMIT -> TaskProgressPresentation("Waiting to resume", "The saved wait and retry controls show when this work can continue.", showCollapsed = true)
     status == AgentRunStatus.WAITING_REMOTE_JOB -> TaskProgressPresentation("Waiting for the remote job", "Check the saved job before sending another request.", showCollapsed = true)
     active -> TaskProgressPresentation("Work in progress", working = true, showCollapsed = true)
     hasError || status == AgentRunStatus.FAILED -> TaskProgressPresentation("The response needs attention", "Review the failure and recovery action below. Earlier activity remains available.", needsAttention = true, showCollapsed = true)

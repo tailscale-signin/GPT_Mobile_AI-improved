@@ -13,6 +13,7 @@ internal object GitHubRequestCompletion {
     private val question = Regex("(?i)^(?:please\\s+)?(?:what|where|which|who|why|how|when|is|are|does|do|can|could|would|should|will|has|have|explain|describe|show|list|summarize|compare|review|assess|evaluate|diagnose|inspect|examine|analy[sz]e|find|read|look\\s+at|tell\\s+me)\\b")
     private const val ACTION = "(?:add|implement|fix|patch|refactor|repair|rebuild|redesign|rewrite|upgrade|build|create|make|merge|publish|push|commit|delete|remove|change|update|run|test|deploy|install|cancel|rerun|continue|resume|apply)"
     private const val POLITE = "(?:please\\s+)?(?:(?:can|could|would|will)\\s+you\\s+(?:please\\s+)?)?"
+    private val advisoryReview = Regex("(?i)^${POLITE}make\\s+(?:a|an)\\s+(?:(?:exhaustive|thorough|comprehensive|full|detailed)\\s+){0,2}review(?=$|[.!?,;:]|\\s+(?:of|on|about|for|based|compared|and|then|also)\\b)(?:\\s+of\\b)?")
     private val mutation = Regex("(?im)^(?:\\s*[-*\\d.)]+\\s*)?(?:(?:and|then|also|now|next|additionally)[, ]+)?$POLITE$ACTION\\b")
     private val inspection = Regex("(?i)^$POLITE(?:review|inspect|examine|analy[sz]e|find|read|check|look at|compare|investigate|explain|describe|summarize|list|show)\\b")
     private val knowledge = Regex("(?i)^$POLITE(?:explain|describe|show(?: me)?)\\s+(?:how|why|what|whether)\\b")
@@ -32,7 +33,12 @@ internal object GitHubRequestCompletion {
         return GitHubRequestMaterial.project(request).intent
             .lineSequence().filterNot(GitHubIntegrationTestMode::metadataLine).joinToString("\n")
             .replaceFirst(Regex("(?i)^(?:please[, ]+|i (?:want|need|would like) you to |can you |could you )+"), "").trim()
+            .let(::reviewIntent)
     }
+
+    // Normalize only a bounded review noun phrase. "Make changes", "make a
+    // review commit" and subsequent explicit actions retain execution intent.
+    private fun reviewIntent(clause: String): String = clause.replaceFirst(advisoryReview, "review")
 
     fun requestsExecution(task: String): Boolean = requestsAction(intentText(task))
 
@@ -44,7 +50,7 @@ internal object GitHubRequestCompletion {
     }
 
     private fun requestsAction(request: String): Boolean = request.split(Regex("(?<=[.!?;])\\s+|\\r?\\n")).any { clause ->
-        val text = clause.trim()
+        val text = reviewIntent(clause.trim())
         mutation.containsMatchIn(text) ||
             !knowledge.containsMatchIn(text) &&
             (inspection.containsMatchIn(text) && compoundMutation.containsMatchIn(text) || conditionalMutation.containsMatchIn(text))

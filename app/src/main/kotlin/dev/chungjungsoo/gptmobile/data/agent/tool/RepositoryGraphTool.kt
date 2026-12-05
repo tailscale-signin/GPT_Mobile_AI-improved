@@ -10,6 +10,7 @@ import dev.chungjungsoo.gptmobile.data.github.GatewayGraphAdmissionException
 import dev.chungjungsoo.gptmobile.data.github.GatewayGraphHttpFailure
 import dev.chungjungsoo.gptmobile.data.github.GatewayGraphOperationException
 import dev.chungjungsoo.gptmobile.data.github.GatewayGraphPrerequisite
+import dev.chungjungsoo.gptmobile.data.github.GatewayGraphReadRecovery
 import dev.chungjungsoo.gptmobile.data.github.GatewayGraphUnavailableException
 import dev.chungjungsoo.gptmobile.data.github.GitHubCooldownActive
 import dev.chungjungsoo.gptmobile.data.github.GitHubDispatchAccounting
@@ -42,6 +43,7 @@ internal class RepositoryGraphTool(
     private val repositoryScope: dev.chungjungsoo.gptmobile.data.github.GitHubConversationContext? = null,
     private val accountIdentity: String? = null,
     private val defaultSource: suspend () -> String = { "phone" },
+    private val nowMillis: () -> Long = System::currentTimeMillis,
     private val query: suspend (JsonObject) -> JsonObject
 ) : AgentTool {
     private val nativeContextName = "github_context" + name.removePrefix("repository_graph")
@@ -241,6 +243,17 @@ internal class RepositoryGraphTool(
             val locallyDeniedGateway = privacyDenied && gatewayObservation != null && gatewayObservation.observedAtEpochMs == null && !gatewayObservation.hasInterruptedRead
             val localRejection = admission != null || phoneCooldown != null || phoneRejection?.status == 0 || locallyDeniedGateway
             val readAction = arguments["action"] !in setOf(JsonPrimitive("index"), JsonPrimitive("note"))
+            val replayableRead = dev.chungjungsoo.gptmobile.data.permissions.GitHubAuthorizationBoundary.isReplayableRead(definition.name, arguments)
+            val readRecovery = if (!phone && replayableRead && !unresolved && !privacyDenied && admission == null) GatewayGraphReadRecovery.from(cause, nowMillis()) else null
+            val retryCall = readRecovery?.let {
+                buildJsonObject {
+                    put("tool", definition.name)
+                    put("source_call_id", callId)
+                    // Freeze the observed route; a changed default may not redirect
+                    // the saved read to another phone, account or Gateway.
+                    put("arguments", JsonObject(arguments + ("map_source" to mapSource)))
+                }
+            }
             // A transport/readiness failure of a status read may trigger one independent,
             // authorized native read. Typed readiness does not include graph policy,
             // identity or permission rejection. Indexing and notes are never replayed.
@@ -313,7 +326,7 @@ internal class RepositoryGraphTool(
                                 "POLICY_BLOCKED"
                             } else if (phoneDeadline) {
                                 "INTERRUPTED"
-                            } else if (phoneCooldown != null) {
+                            } else if (phoneCooldown != null || readRecovery != null) {
                                 "WAITING"
                             } else if (localRejection) {
                                 "PRECHECK_REJECTED"
@@ -329,6 +342,8 @@ internal class RepositoryGraphTool(
                                 "RECONCILE_SAVED_INDEX"
                             } else if (privacyDenied) {
                                 "REVIEW_PRIVACY_MODE"
+                            } else if (readRecovery != null) {
+                                readRecovery.kind
                             } else if (rateLimitObservation != null || phoneCooldown != null || phoneRateLimit != null) {
                                 "WAIT_FOR_REPORTED_RATE_LIMIT"
                             } else if (admission != null) {
@@ -345,13 +360,15 @@ internal class RepositoryGraphTool(
                                 "INSPECT_GRAPH_REJECTION"
                             }
                         )
-                        put("automatic_retry", false)
+                        put("automatic_retry", readRecovery != null)
                         put(
                             "next_action",
                             if (unresolved) {
                                 "The earlier index request remains unconfirmed. Wait for the reported retry delay if present, then read status on this same gateway and revision to reconcile its saved checkpoint; do not repeat indexing until the checkpoint is acknowledged."
                             } else if (privacyDenied) {
                                 "Review Privacy Mode for the selected connection, then resume this repository map under the current settings. Completed reads remain recorded."
+                            } else if (readRecovery != null) {
+                                "Wait until retry_not_before_ms, then retry the saved read on this same map source and immutable revision under current authorization. Retain source_call_id and completed evidence. This read-only recovery does not authorize indexing or notes."
                             } else if (phoneDeadline) {
                                 "The bounded phone read stopped. Completed source remains local. Read status on this same phone repository under normal authorization, then continue only the exact issued index_cursor; coverage is incomplete and no index replay was authorized."
                             } else if (localContextFailure != null) {
@@ -376,6 +393,13 @@ internal class RepositoryGraphTool(
                         rateLimitObservation?.let { put("rate_limit", it) }
                         httpStatus?.takeIf { it in 100..599 }?.let { put("http_status", it) }
                         retryAfterMillis?.takeIf { it in 0..86_400_000 }?.let { put("retry_after_ms", it) }
+                        readRecovery?.let {
+                            put("retry_after_ms", it.retryAfterMillis)
+                            put("retry_at_ms", it.retryAtMillis)
+                            put("retry_not_before_ms", it.retryAtMillis)
+                            put("retry_delay_source", if (retryAfterMillis == null) "LOCAL_BOUNDED_BACKOFF" else "REPORTED_RETRY_AFTER")
+                            put("recheck_after_recovery", requireNotNull(retryCall))
+                        }
                         if (unresolved) savedIndexRecovery(mapSource).forEach { (key, value) -> put(key, value) }
                         put("graph_complete", false)
                         if (phoneDeadline) {
@@ -429,6 +453,7 @@ internal class RepositoryGraphTool(
                                 }
                             )
                         }
+                        retryCall?.let { put("recovery_call", it) }
                     }
                 ),
                 true,
@@ -455,7 +480,21 @@ internal class RepositoryGraphTool(
                     )
                     put("failed_stage", if (localRejection) "tool_precheck" else "tool_execution")
                     put("dispatched", !localRejection)
-                    put("retryable", false)
+                    put("retryable", readRecovery != null)
+                    put("request_replay_allowed", readRecovery != null)
+                    readRecovery?.let {
+                        put("source_call_id", callId)
+                        put("replay_safe", true)
+                        put("mutation_state", "NOT_APPLICABLE_READ_ONLY")
+                        put("authorization_recheck_required", true)
+                        put("recovery_action", "WAIT_AND_RETRY")
+                        put("recovery_kind", it.kind)
+                        put("retry_after_ms", it.retryAfterMillis)
+                        put("retry_at_ms", it.retryAtMillis)
+                        put("retry_not_before_ms", it.retryAtMillis)
+                        put("retry_delay_source", if (retryAfterMillis == null) "LOCAL_BOUNDED_BACKOFF" else "REPORTED_RETRY_AFTER")
+                        put("recovery_call", requireNotNull(retryCall))
+                    }
                     if (phoneDeadline) {
                         put("local_work_stopped", true)
                         put("replay_safe", false)

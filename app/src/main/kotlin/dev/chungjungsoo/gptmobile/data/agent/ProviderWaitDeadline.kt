@@ -1,16 +1,19 @@
 package dev.chungjungsoo.gptmobile.data.agent
 
+enum class ProviderWaitKind { PROVIDER, GITHUB_TRANSPORT, UNKNOWN }
+
 /** Original rejection evidence and the current schedule for the same visible owner. */
 data class ProviderWaitDeadline(
     val runId: String,
     val fence: Long,
     val retryAt: Long,
-    val scheduledRetryAt: Long? = null
+    val scheduledRetryAt: Long? = null,
+    val kind: ProviderWaitKind = ProviderWaitKind.PROVIDER
 ) {
-    val effectiveRetryAt: Long get() = effectiveProviderRetryAt(retryAt, scheduledRetryAt)
+    val effectiveRetryAt: Long get() = if (kind == ProviderWaitKind.PROVIDER) effectiveProviderRetryAt(retryAt, scheduledRetryAt) else retryAt
 
     internal fun withSchedule(currentDeadline: Long?): ProviderWaitDeadline {
-        val scheduled = effectiveProviderRetryAt(retryAt, currentDeadline).takeIf { it > retryAt }
+        val scheduled = effectiveProviderRetryAt(retryAt, currentDeadline).takeIf { kind == ProviderWaitKind.PROVIDER && it > retryAt }
         return if (scheduledRetryAt == scheduled) this else copy(scheduledRetryAt = scheduled)
     }
 }

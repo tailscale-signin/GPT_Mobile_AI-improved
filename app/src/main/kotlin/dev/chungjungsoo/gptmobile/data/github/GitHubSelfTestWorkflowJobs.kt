@@ -29,18 +29,11 @@ internal object GitHubSelfTestWorkflowJobs {
         val observations = selected?.receipts.orEmpty()
         if (!needsJobDependency(tools, observations)) return null
         if (selected == null) return "UNOBSERVED"
-        if (observations.any {
-                it.text("tool").githubOperationFamily() == "github_ci" &&
-                    (it["arguments"] as? JsonObject)?.text("action") in setOf("jobs", "runs") &&
-                    it["success"] != JsonPrimitive(true)
-            }
-        ) {
-            return "READ_FAILED"
-        }
         val selection = select(observations, selected.head)
         return when {
             selection.job != null -> "OBSERVED_EXECUTED_JOB"
             selection.nextRun != null -> "RUN_READ_PENDING"
+            latestFailures(observations).any { (it["arguments"] as? JsonObject)?.text("action") in setOf("jobs", "runs") } -> "READ_FAILED"
             else -> "MISSING_EXECUTED_JOB"
         }
     }
@@ -108,7 +101,7 @@ internal object GitHubSelfTestWorkflowJobs {
                 logAttempts.none { (it["arguments"] as? JsonObject)?.get("job_id") == candidate["id"] }
         }
         val job = available.firstOrNull { it["steps"] is JsonArray } ?: available.firstOrNull()
-        val next = if (job != null || jobReads.any { it["success"] != JsonPrimitive(true) }) {
+        val next = if (job != null || latestFailures(jobReads).any { !GitHubTransportRecovery.retryable(it) }) {
             null
         } else {
             // The caller retains the accepted call budget and cleanup reserve.
@@ -151,10 +144,10 @@ internal object GitHubSelfTestWorkflowJobs {
                 }
         }
         if (!missing ||
-            observations.any {
+            latestFailures(observations).any {
                 it.text("tool") == name &&
-                    it["success"] != JsonPrimitive(true) &&
-                    (it["arguments"] as? JsonObject)?.text("action") in setOf("runs", "jobs", "job", "logs")
+                    (it["arguments"] as? JsonObject)?.text("action") in setOf("runs", "jobs", "job", "logs") &&
+                    !GitHubTransportRecovery.retryable(it)
             }
         ) {
             return false
@@ -172,5 +165,19 @@ internal object GitHubSelfTestWorkflowJobs {
     }
 
     private fun executed(row: JsonObject): Boolean = row.text("conclusion") in setOf("success", "failure", "timed_out", "action_required")
+
+    /** A retired failure cannot hide later exact observations or unrelated owned prerequisites. */
+    private fun latestFailures(receipts: List<JsonObject>): List<JsonObject> = receipts.filterIndexed { index, receipt ->
+        val args = receipt["arguments"] as? JsonObject ?: return@filterIndexed false
+        receipt.text("tool").githubOperationFamily() == "github_ci" &&
+            receipt["success"] != JsonPrimitive(true) &&
+            receipts.drop(index + 1).none { later ->
+                later["binding"] == receipt["binding"] &&
+                    later["repository"] == receipt["repository"] &&
+                    later["branch"] == receipt["branch"] &&
+                    (GitHubActionIdentity.matches(receipt.text("tool"), args, later) || later["tool"] == receipt["tool"] && later["arguments"] == args)
+            }
+    }
+
     private fun JsonObject.text(key: String) = (get(key) as? JsonPrimitive)?.contentOrNull.orEmpty()
 }

@@ -516,7 +516,7 @@ fun OpponentChatBubble(
                                 else -> null
                             },
                             beforeAnswer = {
-                                if (githubTask == null && (activityExpanded || taskProgressPresentation(agentRun?.status, isLoading, isError).showCollapsed)) {
+                                if (githubTask == null && (activityExpanded || taskProgressPresentation(agentRun?.status, isLoading, isError, LocalTaskWaitKind.current).showCollapsed)) {
                                     UniversalChatActivityFeed(
                                         task = conversationTask,
                                         timeline = timeline,

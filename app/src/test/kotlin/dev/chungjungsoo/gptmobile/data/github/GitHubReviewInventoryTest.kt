@@ -30,16 +30,19 @@ class GitHubReviewInventoryTest {
         val saved = mutableMapOf<String, JsonObject>()
         val reads = mutableListOf<Int>()
         var cachedPageReads = 0
+        var metadataReads = 0
         var stopAt: Int? = null
         var duplicate = false
         var moved = false
         var movingDuringRead = false
         var denied = false
         var onFetch: suspend (Int) -> Unit = {}
-        suspend fun collect(maxNewPages: Int = Int.MAX_VALUE) = GitHubReviewInventory.collect(
+        suspend fun collect(maxNewPages: Int = Int.MAX_VALUE, pageSize: Int = 50) = GitHubReviewInventory.collect(
             repository, 7, base, head,
             maxNewPages = maxNewPages,
+            preferredPageSize = pageSize,
             metadata = {
+                metadataReads++
                 fun ref(sha: String) = buildJsonObject {
                     put("sha", sha)
                     put("repo", buildJsonObject { put("full_name", repository) })
@@ -184,6 +187,33 @@ class GitHubReviewInventoryTest {
         val rebuilt = fixture.collect(4)
         assertEquals(complete.getValue("files"), rebuilt.getValue("files"))
         assertEquals((complete.getValue("review_inventory") as JsonObject)["inventory_sha256"], (rebuilt.getValue("review_inventory") as JsonObject)["inventory_sha256"])
+    }
+
+    @Test fun hundredFilePagesFinishTheDiagnosticInventoryWithFewerRemoteRequests() = runBlocking {
+        val fixture = Fixture(2479)
+        var result = fixture.collect(4, 100)
+        assertEquals(JsonPrimitive(400), result["verified_paths"])
+        assertEquals(4, GitHubReviewInventory.progressPage(result, 7, base, head, 2479))
+        while (result["file_inventory_complete"] == JsonPrimitive(false)) result = fixture.collect(4, 100)
+        assertEquals((1..25).toList(), fixture.reads)
+        assertEquals(2479, GitHubReviewInventory.verifiedTotal(args, result, repository))
+        assertEquals(JsonPrimitive(100), (result["review_inventory"] as JsonObject)["page_size"])
+        val legacy = Fixture(2479)
+        while (legacy.collect(4)["file_inventory_complete"] == JsonPrimitive(false)) Unit
+        assertTrue(fixture.reads.size + fixture.metadataReads < legacy.reads.size + legacy.metadataReads)
+    }
+
+    @Test fun upgradedCollectorResumesLegacyPageSixteenWithoutRereadingItsPrefix() = runBlocking {
+        val fixture = Fixture(2479)
+        repeat(4) { fixture.collect(4) }
+        assertEquals((1..16).toList(), fixture.reads)
+        fixture.reads.clear()
+        val resumed = fixture.collect(4, 100)
+        assertEquals((17..20).toList(), fixture.reads)
+        assertEquals(JsonPrimitive(50), resumed["inventory_page_size"])
+        assertEquals(20, GitHubReviewInventory.progressPage(resumed, 7, base, head, 2479))
+        assertNull(GitHubReviewInventory.progressPage(JsonObject(resumed + ("inventory_page_size" to JsonPrimitive(100))), 7, base, head, 2479))
+        assertNull(GitHubReviewInventory.progressPage(JsonObject(resumed + ("inventory_page_size" to JsonPrimitive("50"))), 7, base, head, 2479))
     }
 
     @Test fun duplicateAcrossRestoredCheckpointCannotQualify() = runBlocking {

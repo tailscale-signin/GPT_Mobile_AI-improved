@@ -2041,7 +2041,8 @@ internal fun ChatMessagePair(
     val agentRun = selectedRunId?.let(agentRunsById::get)
     val waitingForProvider = agentRun?.status == AgentRunStatus.WAITING_PROVIDER_LIMIT
     val waitingForApproval = agentRun?.status == AgentRunStatus.WAITING_FOR_APPROVAL
-    val providerRetryAt = selectedRunId?.let(providerWaitDeadlines::get)?.takeIf { it.runId == selectedRunId && it.fence == agentRun?.ownershipFence }?.effectiveRetryAt
+    val visibleWait = selectedRunId?.let(providerWaitDeadlines::get)?.takeIf { it.runId == selectedRunId && it.fence == agentRun?.ownershipFence }
+    val providerRetryAt = visibleWait?.effectiveRetryAt
     val effectiveAssistantContent = if (selectedSourceReader != null) "" else selectedAssistantMessage?.effectiveContent().orEmpty()
     val rawAssistantContent = remember(effectiveAssistantContent) {
         dev.chungjungsoo.gptmobile.data.conversation.ConversationSubject.withoutMetadata(effectiveAssistantContent)
@@ -2306,8 +2307,13 @@ internal fun ChatMessagePair(
                 }
                 if (waitingForProvider) {
                     val formatter = android.text.format.DateFormat.getTimeFormat(androidx.compose.ui.platform.LocalContext.current)
-                    val label = providerRetryAt?.let { stringResource(R.string.provider_wait_retry_at, formatter.format(java.util.Date(it))) }
-                        ?: stringResource(R.string.provider_wait_saved)
+                    val label = if (visibleWait?.kind == dev.chungjungsoo.gptmobile.data.agent.ProviderWaitKind.GITHUB_TRANSPORT) {
+                        providerRetryAt?.let { "GitHub read saved. Transport retry is scheduled for ${formatter.format(java.util.Date(it))}." } ?: "GitHub read saved while the connection recovers."
+                    } else if (visibleWait?.kind == dev.chungjungsoo.gptmobile.data.agent.ProviderWaitKind.PROVIDER) {
+                        providerRetryAt?.let { stringResource(R.string.provider_wait_retry_at, formatter.format(java.util.Date(it))) } ?: stringResource(R.string.provider_wait_saved)
+                    } else {
+                        "Work saved. Checking its retry schedule."
+                    }
                     Text(
                         label,
                         style = MaterialTheme.typography.labelMedium,
@@ -2315,7 +2321,7 @@ internal fun ChatMessagePair(
                         modifier = Modifier.padding(horizontal = 4.dp, vertical = 8.dp)
                     )
                 }
-                androidx.compose.runtime.CompositionLocalProvider(LocalGitHubAssistantReferences provides receiptScopedGitHubReferences) {
+                androidx.compose.runtime.CompositionLocalProvider(LocalGitHubAssistantReferences provides receiptScopedGitHubReferences, LocalTaskWaitKind provides visibleWait?.kind) {
                     selectedAssistantMessage?.let { response ->
                         dev.chungjungsoo.gptmobile.presentation.ui.voice.VoiceMessageSpeaker(response, assistantContent)
                     }

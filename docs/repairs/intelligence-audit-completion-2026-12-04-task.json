@@ -1,0 +1,169 @@
+{
+  "schema": "gptmobile.engineering-task.v1",
+  "task": "Complete the diagnostic intelligence audit and publish the qualified release",
+  "repository": "tailscale-signin/GPT_Mobile_AI-improved",
+  "pull_request": 2651,
+  "target_branch": "feature/windows-native-benchmark-kit",
+  "base_branch": "main",
+  "base_sha": "6435462ac6f306d63b720205a9f2aafc33de1e4d",
+  "initial_head_sha": "c14507b4d44b5db5c7531a7ffe246ce0459df824",
+  "working_branch": "audit-continuation-2026-12-04",
+  "authorization": "Implement every recommendation from the preceding diagnostic audit, preserve concurrent commits, keep the PR draft during verification, merge after required checks pass, verify main, then publish.",
+  "diagnostic_capture": "e885e366-7f60-4b60-ac09-44dfaaf1d620",
+  "diagnostic_app_commit": "f6b8c619e15fc0107e08d004fe587000b5090935",
+  "state": "IMPLEMENTED_AWAITING_EXACT_HEAD_CI",
+  "requirements": [
+    {
+      "id": "pending-review",
+      "description": "Successful partial inventory keeps an executable durable continuation and consistent recovery state",
+      "status": "IMPLEMENTED_PENDING_INTEGRATED_CI"
+    },
+    {
+      "id": "schema-readmission",
+      "description": "Preserve or re-admit the exact required authorized schema without rediscovery loops",
+      "status": "IMPLEMENTED_PENDING_INTEGRATED_CI"
+    },
+    {
+      "id": "scoped-analysis",
+      "description": "Deliver a supported scoped diagnostic analysis before unrelated exhaustive PR coverage",
+      "status": "IMPLEMENTED_PENDING_INTEGRATED_CI"
+    },
+    {
+      "id": "context-recovery",
+      "description": "Recover context capacity while retaining authenticated replay and separate completion allowances",
+      "status": "IMPLEMENTED_PENDING_INTEGRATED_CI"
+    },
+    {
+      "id": "memory-coordination",
+      "description": "Coordinate exporter, warmup and bounded evidence work with shared admission",
+      "status": "IMPLEMENTED_PENDING_INTEGRATED_CI"
+    },
+    {
+      "id": "transport-wakeup",
+      "description": "Persist typed transport waits and resume eligible exact reads through an owned wake",
+      "status": "IMPLEMENTED_PENDING_INTEGRATED_CI"
+    },
+    {
+      "id": "focused-index",
+      "description": "Prioritize incident-relevant source and dependencies under honest coverage",
+      "status": "IMPLEMENTED_PENDING_INTEGRATED_CI"
+    },
+    {
+      "id": "evidence-efficiency",
+      "description": "Reduce PR metadata and saved-page overhead within revision and context bounds",
+      "status": "IMPLEMENTED_PENDING_INTEGRATED_CI"
+    },
+    {
+      "id": "prerequisite-verification",
+      "description": "Acquire actual executed-job evidence and preserve read-only missing-prerequisite states",
+      "status": "IMPLEMENTED_PENDING_INTEGRATED_CI"
+    },
+    {
+      "id": "truthful-recovery-ui",
+      "description": "Project execution provenance and persistent recovery into UI; separate triage from verification",
+      "status": "IMPLEMENTED_PENDING_INTEGRATED_CI"
+    },
+    {
+      "id": "additional-families",
+      "description": "Address result-byte preflight, exact capability prerequisites and audio-focus recovery; retain unqualified QNN state",
+      "status": "IMPLEMENTED_PENDING_INTEGRATED_CI"
+    },
+    {
+      "id": "benchmark-qualification",
+      "description": "Qualify the existing remote-inference admission repair with current integrated source",
+      "status": "IMPLEMENTED_PENDING_INTEGRATED_CI"
+    },
+    {
+      "id": "publication",
+      "description": "Pass current-head checks, merge without dropping concurrent work, pass main checks and verify signed release assets",
+      "status": "PENDING"
+    }
+  ],
+  "verification": {
+    "source_and_tests": [
+      {
+        "suite": "InferenceAdmissionTest and ResourceAwareInferenceAdmissionTest",
+        "tests": 27,
+        "status": "PASSED",
+        "includes_concurrent_commit": "bb275dc46789db63b4c61fe3337aa5a128704f9f"
+      },
+      {
+        "suite": "Transport planning, workflow jobs, deadline and presentation host regressions",
+        "tests": 37,
+        "status": "PASSED",
+        "scope": "Production logic with named peripheral host boundaries; full Room/Android awaits hosted CI"
+      },
+      {
+        "suite": "Review inventory",
+        "tests": 11,
+        "status": "PASSED",
+        "scope": "Actual collector and validators; protected storage boundary ported"
+      },
+      {
+        "suite": "Capture, shared heap admission, warmup, source priorities and typed graph recovery",
+        "tests": 95,
+        "status": "PASSED",
+        "scope": "Production JVM logic with named Android/network/storage boundary ports; final wiring under integrated CI"
+      },
+      {
+        "suite": "Advisory review routing and durable planner state",
+        "tests": 6,
+        "status": "PASSED",
+        "scope": "Production planner and route logic with named portable boundaries; integrated Android CI remains required"
+      },
+      {
+        "suite": "Gateway workspace profiles and compiler guard mirror",
+        "tests": 11,
+        "status": "PASSED",
+        "scope": "Exact final source mirror, isolated compiler stages, resource refusals and launcher policy"
+      },
+      {
+        "suite": "Deferred provider generation admission",
+        "tests": 2,
+        "status": "PASSED",
+        "scope": "Whole production wrapper and tests; exact contract DTOs; full repository integration under hosted CI"
+      },
+      {
+        "suite": "Native saved-page continuation issuance",
+        "tests": 3,
+        "status": "PASSED",
+        "scope": "Whole native result/page/fragment implementations; 1536-byte start, issued4096/8192 growth, digest/restore and original-max rejection"
+      }
+    ],
+    "host_gate": {
+      "status": "PASSED",
+      "script_tests": 1213,
+      "skipped": 7,
+      "command": "bash scripts/validate-local.sh fast",
+      "android_compile": "NOT_RUN_LOCAL_MEMORY_ADMISSION_UNKNOWN"
+    },
+    "required_pr_checks": "PENDING",
+    "required_main_checks": "PENDING",
+    "published_release": null,
+    "gateway_gate": {
+      "status": "PASSED",
+      "command": "python gateway/check_gateway.py",
+      "python_tests": 2474,
+      "python_skips": 44,
+      "browser_tests": 7,
+      "runtime_source_commit": "562f08cc8284d0590e831e99f957e9bb32249f0e",
+      "scope": "All isolated suites and browser checks in the canonical Linux host environment; Windows execution remains hosted CI"
+    }
+  },
+  "invariants": [
+    "No lost concurrent commits or forced branch overwrite",
+    "No relaxed authentication, accepted deadline, unknown-mutation reconciliation or evidence identity checks",
+    "No fixture creation or workflow dispatch for read-only conformance work",
+    "No historical, skipped or partial tests counted as current full qualification",
+    "Publication requires observed release, tag, signatures and matching artifacts"
+  ],
+  "preserved_concurrent_commits": [
+    "12f032208",
+    "de919fc2dea21dd3db9f2a49b78edb560d904d66",
+    "bb275dc46789db63b4c61fe3337aa5a128704f9f",
+    "9b4027eea533d24266678b72e25eda546da5a6b9",
+    "562f08cc8284d0590e831e99f957e9bb32249f0e",
+    "0327faced9a0280d57aa2582f92a8008655d8c16",
+    "5715d099fed9da482fc5557f203b43c91bf537c8"
+  ]
+}

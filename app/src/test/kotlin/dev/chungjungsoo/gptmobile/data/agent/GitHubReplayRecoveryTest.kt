@@ -18,6 +18,48 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class GitHubReplayRecoveryTest {
+    @Test fun progressingSavedPagesGrowOnlyWithinIssuedRoundAndOutputCapacity() {
+        val views = GitHubResultViews()
+        val request = buildJsonObject {
+            put("action", "detail")
+            put("tag_name", "v1")
+        }
+        val source = views.present(
+            "scope",
+            "github_release",
+            "github_release",
+            AgentToolResult("original", ToolResultContent.Json(buildJsonObject { put("body", "retained ".repeat(4_000)) }), false),
+            request
+        )
+        val history = mutableListOf(
+            AgentToolExchange(
+                listOf(ProviderEvent.ToolCall("original", "github_release", request)),
+                listOf(source.copy(content = requireNotNull(GitHubReplayRecovery.compact(source.content, 1600))))
+            )
+        )
+        val definitions = listOf(GitHubOperationTool.definition("github_release"))
+        val first = requireNotNull(GitHubReplayRecovery.nextSavedRead(history, definitions, 512, admittedReplayTokens = 4096))
+        assertTrue(first.arguments.getValue("view_cursor").jsonPrimitive.content.endsWith(":1536"))
+        val page = views.read("scope", "github_release", "github_release", first.arguments.getValue("view_cursor").jsonPrimitive.content, first.callId)
+        assertFalse(page.isError)
+        history += AgentToolExchange(listOf(first), listOf(page))
+        val next = requireNotNull(GitHubReplayRecovery.nextSavedRead(history, definitions, 512, admittedReplayTokens = 4096))
+        val cursor = next.arguments.getValue("view_cursor").jsonPrimitive.content
+        assertTrue(cursor.endsWith(":8192"))
+        assertTrue(requireNotNull(GitHubSavedReadProgress.cursor(cursor)).offset > 0)
+        val bounded = requireNotNull(GitHubReplayRecovery.nextSavedRead(history, definitions, 512, admittedReplayTokens = 4096, maxOutputBytes = 4096))
+        assertTrue(bounded.arguments.getValue("view_cursor").jsonPrimitive.content.endsWith(":4096"))
+        val narrow = requireNotNull(GitHubReplayRecovery.nextSavedRead(history, definitions, 512, admittedReplayTokens = 1024))
+        assertTrue(narrow.arguments.getValue("view_cursor").jsonPrimitive.content.endsWith(":1536"))
+        val saved = requireNotNull(views.checkpoint("scope", source)).second
+        val restored = GitHubResultViews()
+        assertTrue(restored.restore("scope", "github_release", "github_release", cursor, saved))
+        val resumed = restored.read("scope", "github_release", "github_release", cursor, next.callId)
+        assertFalse(resumed.isError)
+        assertFalse(resumed.dispatched)
+        assertTrue(ToolHandoffReceipt.payload(resumed.content).toByteArray().size <= 8192)
+    }
+
     @Test fun controlAndJournalDecorationsCannotReplaceTheCanonicalNativePageDigest() = runTest {
         val views = GitHubResultViews()
         val source = views.present(

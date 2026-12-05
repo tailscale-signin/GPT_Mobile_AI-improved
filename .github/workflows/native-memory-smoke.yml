@@ -31,6 +31,8 @@ on:
       - 'scripts/check_objectbox_jni.py'
       - 'scripts/check_local_runtime_apk.py'
       - 'scripts/check_native_memory_smoke.py'
+      - 'scripts/check_android_compile_memory.py'
+      - 'scripts/tests/test_delivery_pipeline.py'
       - 'scripts/tests/test_mediapipe_jni.py'
       - 'scripts/tests/test_objectbox_jni.py'
       - 'scripts/tests/test_native_memory_smoke.py'

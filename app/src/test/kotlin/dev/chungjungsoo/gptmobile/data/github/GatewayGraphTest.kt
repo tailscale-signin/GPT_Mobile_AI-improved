@@ -247,7 +247,7 @@ class GatewayGraphTest {
                 assertEquals("REPOSITORY_GRAPH_UNAVAILABLE", result.errorCode)
                 assertEquals(JsonPrimitive(status.value), result.executionReceipt?.get("http_status"))
                 assertEquals(JsonPrimitive(7000L), result.executionReceipt?.get("retry_after_ms"))
-                assertEquals(JsonPrimitive(false), result.executionReceipt?.get("retryable"))
+                assertEquals(JsonPrimitive(status != HttpStatusCode.Forbidden), result.executionReceipt?.get("retryable"))
                 assertEquals(1, requests)
                 assertEquals(0, nativeReads)
                 for (secret in listOf("private-backend-error", "secret-token", "private.example")) {
@@ -290,7 +290,7 @@ class GatewayGraphTest {
                 val receipt = requireNotNull(result.executionReceipt)
                 assertTrue(result.dispatched)
                 assertEquals(JsonPrimitive(true), receipt["dispatched"])
-                assertEquals(JsonPrimitive(false), receipt["retryable"])
+                assertEquals(JsonPrimitive(true), receipt["retryable"])
                 assertEquals(JsonPrimitive(false), receipt["requires_reconciliation"])
                 assertEquals(JsonPrimitive(429), receipt["http_status"])
                 assertEquals(JsonPrimitive(7000L), receipt["retry_after_ms"])
@@ -304,7 +304,7 @@ class GatewayGraphTest {
                 val report = dev.chungjungsoo.gptmobile.data.diagnostics.IssueReportContext.fromFields("TOOL_RESULT", receipt + fields, 1_800_000_000_000)
                 assertEquals(429, report.httpStatus)
                 assertEquals(true, report.dispatched)
-                assertEquals(false, report.retryable)
+                assertEquals(true, report.retryable)
             }
         }
         for (invalid in listOf(

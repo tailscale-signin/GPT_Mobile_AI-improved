@@ -13,7 +13,8 @@ import kotlinx.serialization.json.put
 /** Collect a large PR once per pinned pair. Only file metadata and hunk positions survive each page. */
 internal object GitHubReviewInventory {
     const val MIN_FILES = 300
-    private const val PAGE_SIZE = 50
+    private const val LEGACY_PAGE_SIZE = 50
+    private const val PAGE_SIZE = 100
     private val collectionLocks = Array(64) { Mutex() }
 
     suspend fun <T> withCollectionLock(scope: String, collect: suspend () -> T): T =
@@ -43,13 +44,14 @@ internal object GitHubReviewInventory {
         base: String,
         head: String,
         maxNewPages: Int = Int.MAX_VALUE,
+        preferredPageSize: Int = PAGE_SIZE,
         metadata: suspend () -> JsonObject,
         page: suspend (Int, Int) -> JsonArray,
         load: suspend (String) -> JsonObject?,
         save: suspend (String, JsonObject) -> Unit,
         checkAuthority: suspend () -> Unit
     ): JsonObject {
-        require(pull > 0 && sha.matches(base) && sha.matches(head) && maxNewPages > 0)
+        require(pull > 0 && sha.matches(base) && sha.matches(head) && maxNewPages > 0 && preferredPageSize in setOf(LEGACY_PAGE_SIZE, PAGE_SIZE))
         suspend fun observePair(): Int {
             checkAuthority()
             val pr = metadata()
@@ -63,31 +65,45 @@ internal object GitHubReviewInventory {
             return pr.number("changed_files")?.takeIf { it in 0..GitHubPullFileInventory.REST_LIMIT } ?: reject("PR_FILE_COUNT_OUTSIDE_REST_COVERAGE")
         }
         val total = observePair()
-        val scope = "$SCHEMA|$repository|$pull|$base|$head|$total|$PAGE_SIZE"
-        val lastPage = maxOf(1, (total + PAGE_SIZE - 1) / PAGE_SIZE)
-        val checkpointKey = GitHubRepositoryStateStore.digest("$scope|checkpoint-v2")
-        val checkpoint = if (maxNewPages < Int.MAX_VALUE) load(checkpointKey) else null
-        val body = checkpoint?.get("body") as? JsonObject
-        val restored = body?.takeIf { state ->
-            val hashes = state["pages"] as? JsonArray ?: return@takeIf false
-            val index = state.text("path_index")
-            state.text("scope") == checkpointKey &&
-                checkpoint.text("digest") == GitHubRepositoryStateStore.digest(state.toString()) &&
-                hashes.size in 1..lastPage &&
-                hashes.all { it is JsonPrimitive && it.isString && digest.matches(it.content) } &&
-                index.length == minOf(total, hashes.size * PAGE_SIZE) * 64 &&
-                validIndex(index) &&
-                listOf("sample", "incident_sample").all { name ->
-                    val rows = state[name] as? JsonArray
-                    rows != null &&
-                        rows.size <= SAMPLE_SIZE &&
-                        rows.all { row ->
-                            row is JsonObject && validPath(row.text("filename")) && indexed(index, GitHubRepositoryStateStore.digest(row.text("filename")))
-                        }
-                }
+        fun scope(size: Int) = "$SCHEMA|$repository|$pull|$base|$head|$total|$size"
+        fun key(size: Int) = GitHubRepositoryStateStore.digest("${scope(size)}|checkpoint-v2")
+        fun restore(checkpoint: JsonObject?, size: Int): JsonObject? {
+            val body = checkpoint?.get("body") as? JsonObject ?: return null
+            return body.takeIf { state ->
+                val hashes = state["pages"] as? JsonArray ?: return@takeIf false
+                val index = state.text("path_index")
+                state.text("scope") == key(size) &&
+                    checkpoint.text("digest") == GitHubRepositoryStateStore.digest(state.toString()) &&
+                    hashes.size in 1..maxOf(1, (total + size - 1) / size) &&
+                    hashes.all { it is JsonPrimitive && it.isString && digest.matches(it.content) } &&
+                    index.length == minOf(total, hashes.size * size) * 64 &&
+                    validIndex(index) &&
+                    listOf("sample", "incident_sample").all { name ->
+                        val rows = state[name] as? JsonArray
+                        rows != null &&
+                            rows.size <= SAMPLE_SIZE &&
+                            rows.all { row ->
+                                row is JsonObject && validPath(row.text("filename")) && indexed(index, GitHubRepositoryStateStore.digest(row.text("filename")))
+                            }
+                    }
+            }
         }
+        // A running 50-file inventory keeps its original page identity after an
+        // app update. New inventories use GitHub's bounded 100-file page size.
+        val restoredPage = if (maxNewPages < Int.MAX_VALUE) {
+            listOf(preferredPageSize, LEGACY_PAGE_SIZE).distinct().firstNotNullOfOrNull { size ->
+                restore(load(key(size)), size)?.let { size to it }
+            }
+        } else {
+            null
+        }
+        val pageSize = restoredPage?.first ?: preferredPageSize
+        val restored = restoredPage?.second
+        val scope = scope(pageSize)
+        val lastPage = maxOf(1, (total + pageSize - 1) / pageSize)
+        val checkpointKey = key(pageSize)
         val pages = (restored?.get("pages") as? JsonArray).orEmpty().map { (it as JsonPrimitive).content }.toMutableList()
-        val prefixCount = minOf(total, pages.size * PAGE_SIZE)
+        val prefixCount = minOf(total, pages.size * pageSize)
         val pathIndex = restored?.text("path_index").orEmpty()
         val addedPaths = mutableSetOf<String>()
         val files = (restored?.get("sample") as? JsonArray).orEmpty().filterIsInstance<JsonObject>().toMutableList()
@@ -113,7 +129,7 @@ internal object GitHubReviewInventory {
         for (number in pages.size + 1..lastPage) {
             checkAuthority()
             val key = GitHubRepositoryStateStore.digest("$scope|$number")
-            val expected = (total - (number - 1) * PAGE_SIZE).coerceIn(0, PAGE_SIZE)
+            val expected = (total - (number - 1) * pageSize).coerceIn(0, pageSize)
             val cached = load(key)
             val cachedRows = cached?.get("files") as? JsonArray
             fun consistent(rows: JsonArray): Boolean {
@@ -139,11 +155,12 @@ internal object GitHubReviewInventory {
                         put("incident_sample", JsonArray(incidentSample(incidentFiles)))
                         put("verified_paths", prefixCount + addedPaths.size)
                         put("inventory_after_page", number - 1)
+                        put("inventory_page_size", pageSize)
                         put("file_inventory_complete", false)
                         put("source_review_verified", false)
                     }
                 }
-                val raw = page(number, PAGE_SIZE)
+                val raw = page(number, pageSize)
                 fetched++
                 if (raw.size != expected) reject("INCONSISTENT_PR_FILE_PAGE")
                 val projected = JsonArray(raw.map { project(it as? JsonObject ?: reject("INVALID_PR_FILE")) })
@@ -199,7 +216,7 @@ internal object GitHubReviewInventory {
                     put("head_sha", head)
                     put("expected_paths", total)
                     put("unique_paths", prefixCount + addedPaths.size)
-                    put("page_size", PAGE_SIZE)
+                    put("page_size", pageSize)
                     put("pages_verified", pages.size)
                     put("pages_fetched_this_attempt", fetched)
                     put("inventory_sha256", GitHubRepositoryStateStore.digest(scope + "|" + pages.joinToString("|")))
@@ -261,10 +278,12 @@ internal object GitHubReviewInventory {
     /** A cursor changes the next attempt identity. It never authorizes skipping a cached page. */
     fun progressPage(result: JsonObject, pull: Int, base: String, head: String, total: Int?): Int? {
         val after = result.number("inventory_after_page") ?: return null
+        val pageSize = (if ("inventory_page_size" in result) result.number("inventory_page_size") else LEGACY_PAGE_SIZE)
+            ?.takeIf { it in setOf(LEGACY_PAGE_SIZE, PAGE_SIZE) } ?: return null
         if (total == null ||
             total !in 1..GitHubPullFileInventory.REST_LIMIT ||
-            after !in 1..((total - 1) / PAGE_SIZE) ||
-            result.number("verified_paths") != after * PAGE_SIZE ||
+            after !in 1..((total - 1) / pageSize) ||
+            result.number("verified_paths") != after * pageSize ||
             result.number("files_total") != total ||
             result.number("pull_number") != pull ||
             result.text("base_sha") != base ||
@@ -301,6 +320,7 @@ internal object GitHubReviewInventory {
         val manifest = result["review_inventory"] as? JsonObject ?: return null
         val total = manifest.number("expected_paths")?.takeIf { it in 0..GitHubPullFileInventory.REST_LIMIT } ?: return null
         val files = result["files"] as? JsonArray ?: return null
+        val pageSize = manifest.number("page_size")?.takeIf { it in setOf(LEGACY_PAGE_SIZE, PAGE_SIZE) } ?: return null
         if (manifest.text("schema") != SCHEMA ||
             !manifest.text("repository").equals(repository, true) ||
             !"${result.text("owner")}/${result.text("repo")}".equals(repository, true) ||
@@ -315,8 +335,7 @@ internal object GitHubReviewInventory {
             result["base_sha"] != manifest["base_sha"] ||
             manifest.number("unique_paths") != total ||
             result.number("files_total") != total ||
-            manifest.number("page_size") != PAGE_SIZE ||
-            manifest.number("pages_verified") != maxOf(1, (total + PAGE_SIZE - 1) / PAGE_SIZE) ||
+            manifest.number("pages_verified") != maxOf(1, (total + pageSize - 1) / pageSize) ||
             !digest.matches(manifest.text("inventory_sha256")) ||
             manifest.number("sampled_paths") != files.size ||
             files.size != minOf(total, SAMPLE_SIZE) ||

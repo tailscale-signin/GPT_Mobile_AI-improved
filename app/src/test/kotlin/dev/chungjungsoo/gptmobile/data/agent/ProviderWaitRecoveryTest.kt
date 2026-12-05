@@ -57,6 +57,149 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(application = Application::class, sdk = [34])
 class ProviderWaitRecoveryTest {
+    @Test fun typedTransportWaitPersistsSameOwnerAndOnlyOneWakeClaimsItsSavedRead() = runBlocking {
+        val fixture = Fixture(partial = "Already verified source findings.")
+        mockkObject(ProviderLimitResumeWorker.Companion)
+        try {
+            every { ProviderLimitResumeWorker.enqueue(any(), any(), any(), any()) } just Runs
+            coEvery { ProviderLimitResumeWorker.enqueueConfirmed(any(), any(), any(), any()) } just Runs
+            fixture.initialize()
+            val deadline = System.currentTimeMillis() + 60_000
+            val decision = fixture.transportDecision(deadline)
+            assertTrue(fixture.store.deferRunning(fixture.request, decision))
+            val row = requireNotNull(fixture.dao.rawProviderWait("run"))
+            val saved = fixture.codec.decodeFromString<ProviderWaitCheckpoint>(row.checkpoint)
+            assertEquals(ProviderWaitMode.GITHUB_TRANSPORT, saved.mode)
+            assertEquals("GITHUB_TRANSIENT_NETWORK", saved.decision?.category)
+            assertEquals(deadline, saved.decision?.gitHubTransportCheckpoint?.taskDeadlineMillis)
+            assertEquals("WAITING_PROVIDER_LIMIT", fixture.dao.recoveryRun("run")?.status)
+            assertEquals(5L, fixture.dao.recoveryRun("run")?.startedAt)
+
+            // A newly created scheduler reads the persisted mode; no in-memory plan owns it.
+            val restarted = ProviderWaitStore(fixture.context, fixture.database, fixture.settings, fixture.workspace)
+            val action = restarted.readyActions(decision.scope).single()
+            val claimed = listOf(async { restarted.resumeGitHubTransport(action) }, async { restarted.resumeGitHubTransport(action) }).awaitAll().filterNotNull().single()
+            assertEquals("run", claimed.runId)
+            assertEquals(3L, claimed.assistantMessage.ownershipFence)
+            assertEquals(fixture.answer.content, claimed.assistantMessage.content)
+            assertEquals(decision.gitHubTransportCheckpoint, claimed.providerGitHubTransportCheckpoint)
+            assertNull(claimed.providerGitHubCheckpoint)
+            assertTrue(restarted.startClaimed(claimed))
+            assertFalse(restarted.startClaimed(claimed))
+            assertEquals(5L, fixture.dao.recoveryRun("run")?.startedAt)
+            coVerify(exactly = 1) { ProviderLimitResumeWorker.enqueueConfirmed(any(), decision.scope, decision.retryAt, any()) }
+        } finally {
+            unmockkObject(ProviderLimitResumeWorker.Companion)
+            fixture.database.close()
+        }
+    }
+
+    @Test fun revokedTransportWaitRetainsOriginalCauseAndCannotAcquireAWake() = runBlocking {
+        val fixture = Fixture()
+        mockkObject(ProviderLimitResumeWorker.Companion)
+        try {
+            every { ProviderLimitResumeWorker.enqueue(any(), any(), any(), any()) } just Runs
+            coEvery { ProviderLimitResumeWorker.enqueueConfirmed(any(), any(), any(), any()) } just Runs
+            fixture.initialize()
+            val decision = fixture.transportDecision(System.currentTimeMillis() + 60_000)
+            assertTrue(fixture.store.deferRunning(fixture.request, decision))
+            fixture.permission = "revoked-after-save"
+            assertTrue(fixture.store.readyActions(decision.scope).isEmpty())
+            assertEquals("INTERRUPTED", fixture.dao.recoveryRun("run")?.status)
+            val blocked = requireNotNull(fixture.gitHubCheckpoint)
+            assertEquals(JsonPrimitive("BLOCKED_RECOVERY"), blocked["state"])
+            assertEquals(JsonPrimitive(false), blocked["resume_allowed"])
+            assertEquals(JsonPrimitive("GITHUB_TRANSIENT_NETWORK"), (blocked["original_interruption"] as JsonObject)["code"])
+        } finally {
+            unmockkObject(ProviderLimitResumeWorker.Companion)
+            fixture.database.close()
+        }
+    }
+
+    @Test fun repeatedTransportWaitCannotRenewItsOriginalTaskDeadline() = runBlocking {
+        val fixture = Fixture()
+        mockkObject(ProviderLimitResumeWorker.Companion)
+        try {
+            every { ProviderLimitResumeWorker.enqueue(any(), any(), any(), any()) } just Runs
+            coEvery { ProviderLimitResumeWorker.enqueueConfirmed(any(), any(), any(), any()) } just Runs
+            fixture.initialize()
+            val deadline = System.currentTimeMillis() + 60_000
+            val decision = fixture.transportDecision(deadline)
+            assertTrue(fixture.store.deferRunning(fixture.request, decision))
+            val resumed = requireNotNull(fixture.store.resumeGitHubTransport(fixture.store.readyActions(decision.scope).single()))
+            assertTrue(fixture.store.startClaimed(resumed))
+            val refreshed = fixture.transportDecision(deadline + 60_000)
+            val result = fixture.store.deferRunningResult(resumed, refreshed)
+            assertEquals(ProviderWaitSchedulingResult.NoWaitReason.CHECKPOINT_CHANGED, result.noWaitReason)
+            assertEquals("RUNNING", fixture.dao.recoveryRun("run")?.status)
+            val retained = fixture.codec.decodeFromString<ProviderWaitCheckpoint>(requireNotNull(fixture.dao.rawProviderWait("run")).checkpoint)
+            assertEquals(deadline, retained.decision?.gitHubTransportCheckpoint?.taskDeadlineMillis)
+        } finally {
+            unmockkObject(ProviderLimitResumeWorker.Companion)
+            fixture.database.close()
+        }
+    }
+
+    @Test fun unownedPreparedTransportWaitIsRevokedWithoutErasingItsCause() = runBlocking {
+        for (uncertain in listOf(false, true)) {
+            val fixture = Fixture()
+            try {
+                fixture.initialize()
+                val decision = fixture.transportDecision(System.currentTimeMillis() + 60_000)
+                val result = if (uncertain) ProviderWaitSchedulingResult.uncertain(java.io.IOException("lost wait write")) else ProviderWaitSchedulingResult.refused(ProviderWaitSchedulingResult.NoWaitReason.AUTHORITY_CHANGED)
+                assertTrue(fixture.store.reconcileUnscheduledTransportWait(fixture.request, decision, result))
+                val blocked = requireNotNull(fixture.gitHubCheckpoint)
+                assertEquals(JsonPrimitive("BLOCKED_RECOVERY"), blocked["state"])
+                assertEquals(JsonPrimitive(false), blocked["resume_allowed"])
+                assertEquals(JsonPrimitive(false), blocked["automatic_wake"])
+                assertEquals(JsonPrimitive(if (uncertain) "RECONCILIATION_REQUIRED" else "NOT_PERSISTED"), blocked["wake_owner_state"])
+                assertEquals(JsonPrimitive("GITHUB_TRANSIENT_NETWORK"), (blocked["original_interruption"] as JsonObject)["code"])
+                assertNull(fixture.dao.rawProviderWait("run"))
+            } finally {
+                fixture.database.close()
+            }
+        }
+    }
+
+    @Test fun uncertainSchedulingCannotRevokeAnObservedDurableTransportOwner() = runBlocking {
+        val fixture = Fixture()
+        try {
+            fixture.initialize()
+            val decision = fixture.transportDecision(System.currentTimeMillis() + 60_000)
+            val original = fixture.gitHubCheckpoint
+            assertTrue(fixture.dao.deferRunningProvider(fixture.row(decision, ProviderWaitMode.GITHUB_TRANSPORT)))
+            assertFalse(fixture.store.reconcileUnscheduledTransportWait(fixture.request, decision, ProviderWaitSchedulingResult.uncertain(java.io.IOException("lost wait write"))))
+            assertEquals(original, fixture.gitHubCheckpoint)
+            assertEquals("WAITING_PROVIDER_LIMIT", fixture.dao.recoveryRun("run")?.status)
+        } finally {
+            fixture.database.close()
+        }
+    }
+
+    @Test fun expiredOrChangedTransportCheckpointIsDeclinedBeforeClaim() = runBlocking {
+        for (change in listOf("deadline", "owner", "fence", "read")) {
+            val fixture = Fixture()
+            try {
+                fixture.initialize()
+                val decision = fixture.transportDecision(if (change == "deadline") 5000 else System.currentTimeMillis() + 60_000)
+                val row = fixture.row(decision, ProviderWaitMode.GITHUB_TRANSPORT)
+                assertTrue(fixture.dao.deferRunningProvider(row))
+                val saved = requireNotNull(fixture.gitHubCheckpoint)
+                fixture.gitHubCheckpoint = when (change) {
+                    "owner" -> JsonObject(saved + ("owner_run_id" to JsonPrimitive("other")))
+                    "fence" -> JsonObject(saved + ("owner_fence" to JsonPrimitive(4)))
+                    "read" -> JsonObject(saved + ("source_receipt_digest" to JsonPrimitive("d".repeat(64))))
+                    else -> saved
+                }
+                assertTrue(change, fixture.store.readyActions(decision.scope).isEmpty())
+                assertEquals(change, "INTERRUPTED", fixture.dao.recoveryRun("run")?.status)
+                assertNull(fixture.codec.decodeFromString<ProviderWaitCheckpoint>(requireNotNull(fixture.dao.rawProviderWait("run")).checkpoint).resumeClaimId)
+            } finally {
+                fixture.database.close()
+            }
+        }
+    }
+
     @Test fun stopCancelsASuspendedProviderTransferWithoutReleasingOrDispatchingItsClaim() = runBlocking {
         val fixture = Fixture()
         mockkObject(ProviderLimitResumeWorker.Companion)
@@ -536,6 +679,27 @@ class ProviderWaitRecoveryTest {
 
         suspend fun decision(): ProviderLimitDecision = ProviderLimitDecision("TEST", "p", "model", 1000L, "quota-scope", "PROVIDER_RATE_LIMITED", true)
             .bindAuthority(ConfiguredDispatchAuthority.capture(settings, original, 1))
+
+        suspend fun transportDecision(deadline: Long): ProviderLimitDecision {
+            val value = buildJsonObject {
+                put("schema", dev.chungjungsoo.gptmobile.data.network.GitHubTransportCheckpoint.SCHEMA)
+                put("binding", "b".repeat(64))
+                put("state", "WAITING_TOOL_TRANSPORT")
+                put("owner_run_id", "run")
+                put("owner_fence", 3)
+                put("resume_allowed", true)
+                put("request_replay_allowed", false)
+                put("requires_reconciliation", false)
+                put("retry_not_before_ms", 1000)
+                put("task_deadline_at_ms", deadline)
+                put("failure_code", "GITHUB_TRANSIENT_NETWORK")
+                put("source_receipt_digest", "a".repeat(64))
+            }
+            gitHubCheckpoint = value
+            val checkpoint = dev.chungjungsoo.gptmobile.data.network.GitHubTransportCheckpoint("b".repeat(64), researchHash(value.toString()), deadline)
+            return ProviderLimitDecision("GITHUB", "p", "model", 1000, checkpoint.key, "GITHUB_TRANSIENT_NETWORK", false, checkpointContinuationAllowed = true, retrySource = "GITHUB_TOOL_TRANSPORT", gitHubTransportCheckpoint = checkpoint)
+                .bindAuthority(ConfiguredDispatchAuthority.capture(settings, original, 1))
+        }
 
         fun row(decision: ProviderLimitDecision, mode: ProviderWaitMode = ProviderWaitMode.INITIAL): ProviderWait {
             val authority = requireNotNull(decision.authority)

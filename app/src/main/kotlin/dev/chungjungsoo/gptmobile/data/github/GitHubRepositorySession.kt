@@ -608,7 +608,7 @@ internal class GitHubRepositorySession(
         if (action == "task_context_bundle") return@withContext taskContextBundle(context, tree, args)
         val entries = tree.getValue("tree").jsonArray.map { it.jsonObject }.filter { it.s("type") == "blob" }.sortedBy { it.s("path") }
         val focusSelection = RepositorySourcePriority.selection(store, accountId, owner, repo, context.commitSha)
-        val focusedPaths = focusSelection.paths.toSet()
+        val focusedPaths = RepositorySourcePriority.resolve(entries.map { it.s("path") }, focusSelection.paths, tree["truncated"] != JsonPrimitive(true)).toSet()
         val allEligible = RepositorySourcePriority.ordered(indexableSourceEntries(entries), focusedPaths)
         val requestedSample = args["qualification_scope"] == JsonPrimitive(RepositorySourcePriority.BOUNDED_SAMPLE)
         require(args["qualification_scope"] == null || requestedSample) { "Unknown phone graph qualification scope." }

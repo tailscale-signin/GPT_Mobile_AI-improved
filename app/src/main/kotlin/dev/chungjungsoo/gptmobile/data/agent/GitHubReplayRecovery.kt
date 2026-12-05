@@ -581,9 +581,9 @@ internal object GitHubReplayRecovery {
         val calls = exchanges.flatMap { it.calls }
         val roundBytes = if (admittedReplayTokens > 0) (admittedReplayTokens.toLong() - 512).coerceAtLeast(0) * 3 else Long.MAX_VALUE
         val advisoryBytes = (maxReplayResultTokens.toLong().coerceAtLeast(0) * 3).coerceAtMost(roundBytes).coerceAtMost(8192).coerceAtMost(maxOutputBytes.toLong().coerceAtLeast(0)).toInt()
-        // A proven native capacity refusal may use more of the existing round's
-        // allowance. Reserve room for its call, controls and other evidence; do
-        // not enlarge the accepted context or tool-output budget.
+        // A proven native capacity refusal or a progressing saved-page chain may
+        // use more of the existing round's allowance. Reserve room for its call,
+        // controls and other evidence; never enlarge the accepted budgets.
         val capacityBytes = ((admittedReplayTokens.toLong() - 512).coerceAtLeast(0) * 3)
             .coerceAtMost(8192).coerceAtMost(maxOutputBytes.toLong().coerceAtLeast(0)).toInt()
         if (state?.exhausted() == true || calls.count { it.callId.startsWith("saved-result-consume-") } >= 32) return null
@@ -665,7 +665,15 @@ internal object GitHubReplayRecovery {
                 } else {
                     advisoryBytes
                 }
-                val allowedBytes = if (capacityRefused) maxOf(maximumBytes, capacityBytes) else maximumBytes
+                val progressingSavedRead = maxReplayResultTokens > 0 &&
+                    admittedReplayTokens > 0 &&
+                    issuer.callId.startsWith("saved-result-consume-") &&
+                    GitHubSavedReadProgress.cursor(issuer.arguments)?.let { pageKey(issuer.name, it.value) in readPages } == true
+                // Once an exact local page advances, choose the largest issued
+                // continuation that fits the measured round. Keeping the initial
+                // excerpt estimate forever can spend a full call on a few hundred
+                // characters despite ample admitted replay space.
+                val allowedBytes = if (capacityRefused || progressingSavedRead) maxOf(maximumBytes, capacityBytes) else maximumBytes
                 val recipes = candidates.filter { it.second.bytes <= allowedBytes }.sortedByDescending { it.second.bytes }
                 for ((recipe, _) in recipes) {
                     val name = (recipe["tool"] as? JsonPrimitive)?.content ?: continue

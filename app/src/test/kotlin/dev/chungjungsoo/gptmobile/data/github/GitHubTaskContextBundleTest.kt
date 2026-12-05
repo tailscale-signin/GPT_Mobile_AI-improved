@@ -29,6 +29,44 @@ class GitHubTaskContextBundleTest {
     private val guide = "docs/architecture/repository-guide.md"
     private val code = "package sample\n\nclass RepairStore {\n    fun repairReceipt() = true\n}\n"
 
+    @Test fun incidentPackageAndItsTestAreHydratedBeforeGenericCandidates() = runBlocking {
+        val sourcePath = "app/src/main/kotlin/example/AgentRunner.kt"
+        val testPath = "app/src/test/kotlin/example/AgentRunnerTest.kt"
+        val files = listOf(sourcePath, testPath, "tools/src/main/kotlin/unrelated/AgentRunner.kt", "src/Transport.kt").map { GitHubContextFile(it, "b".repeat(40), 200) }
+        val reads = mutableListOf<String>()
+        val query = "Transport failure at example.AgentRunner.resume(AgentRunner.kt:43)"
+        val packet = GitHubTaskContextBundle.build(
+            "owner/repo",
+            commit,
+            "main",
+            files,
+            query,
+            load = { path ->
+                reads += path
+                GitHubContextSource(path, "b".repeat(40), "package example\nclass AgentRunner { fun resume() = true }\n")
+            }
+        )
+        assertEquals(listOf(sourcePath, testPath), reads.take(2))
+        assertEquals(JsonPrimitive(commit), packet["source_sha"])
+        val tree = buildJsonObject {
+            put("truncated", false)
+            put(
+                "tree",
+                JsonArray(
+                    files.map {
+                        buildJsonObject {
+                            put("path", it.path)
+                            put("type", "blob")
+                            put("sha", it.blobSha)
+                        }
+                    }
+                )
+            )
+        }
+        val hints = GitHubTaskContextBundle.cachedPathHints("owner/repo", "main", commit, tree, query)
+        assertEquals(listOf(sourcePath, testPath), hints.getValue("source_read_candidates").jsonArray.take(2).map { it.jsonPrimitive.content })
+    }
+
     @Test fun cancellationAfterSourceLoadStopsNeighborhoodPreparationWithoutPublishingAPacket() = runBlocking {
         val cancelled = CancellationException("Repository preparation was cancelled")
         var returnedPacket = false

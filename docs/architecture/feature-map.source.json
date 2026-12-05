@@ -131,9 +131,7 @@
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/privacy/PrivateTextMaskCorpusTest.kt"
       ],
       "commands": [],
-      "documents": [
-        "docs/architecture/feature-map-navigation-archive.json"
-      ],
+      "documents": [],
       "invariants": [
         "Saved private-chat authority follows its conversation and queued work independently of global availability.",
         "Profile selection is distinct from dispatch authorization.",
@@ -219,9 +217,7 @@
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoiceCueRevisionTest.kt"
       ],
       "commands": [],
-      "documents": [
-        "docs/architecture/feature-map-navigation-archive.json"
-      ],
+      "documents": [],
       "invariants": [
         "Presented audio/reply identity own captions; synthesis completion is not playback completion.",
         "Acceleration/latency need device measurements. Plan whole utterances within native bounds; distinguish execution, profiles and qualified comparisons.",
@@ -298,9 +294,7 @@
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/VoicePreferenceStoreTest.kt"
       ],
       "commands": [],
-      "documents": [
-        "docs/architecture/feature-map-navigation-archive.json"
-      ],
+      "documents": [],
       "invariants": [
         "Projection keeps readable content and append-stable replay; hides reasoning/encoded source addresses.",
         "Apply bounded literal whole-term corrections once before tokenization; keep original captions.",
@@ -392,8 +386,7 @@
       "documents": [
         "docs/architecture/voice-streaming.md",
         "docs/architecture/pocket-streaming-capabilities-2026-11-27.md",
-        "docs/architecture/intelligent-execution-2026-11-28.md",
-        "docs/architecture/feature-map-navigation-archive.json"
+        "docs/architecture/intelligent-execution-2026-11-28.md"
       ],
       "invariants": [
         "Bound PCM backpressure; retire native handles before model leases.",
@@ -467,8 +460,7 @@
       ],
       "commands": [],
       "documents": [
-        "docs/architecture/voice-options-and-readiness.md",
-        "docs/architecture/feature-map-navigation-archive.json"
+        "docs/architecture/voice-options-and-readiness.md"
       ],
       "invariants": [
         "Room opening sends no prompt; preparation uses selected profile/saved conversation policy.",
@@ -538,11 +530,7 @@
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/VoiceActivityMotionTest.kt"
       ],
       "commands": [],
-      "documents": [
-        "docs/architecture/intelligent-execution-2026-11-28.md",
-        "docs/architecture/voice-options-and-readiness.md",
-        "docs/architecture/feature-map-navigation-archive.json"
-      ],
+      "documents": [],
       "invariants": [
         "Idle mic is neutral; pulse only actual listening. Capture/preparation/reply show Stop; preparation/speech button stays static.",
         "One saved entry intent starts a fresh empty room after readiness/permission; loading/restore/recompose never rearm.",
@@ -617,9 +605,7 @@
       ],
       "commands": [],
       "documents": [
-        "docs/architecture/streaming-recognition-and-timing-2026-11-28.md",
-        "docs/architecture/voice-options-and-readiness.md",
-        "docs/architecture/feature-map-navigation-archive.json"
+        "docs/architecture/streaming-recognition-and-timing-2026-11-28.md"
       ],
       "invariants": [
         "Save recognition independently of output; install verified packs explicitly.",
@@ -709,8 +695,7 @@
       ],
       "documents": [
         ".github/instructions/ai-engineering.md",
-        "docs/ci-cd/modernization.md",
-        "docs/architecture/feature-map-navigation-archive.json"
+        "docs/ci-cd/modernization.md"
       ],
       "invariants": [
         "Reconcile uncertain writes before replaying a mutation.",
@@ -805,7 +790,6 @@
         "gateway/benchmarks/PHONE_ACTIONS.md",
         "docs/engineering/github-routing-replay.md",
         "gateway/benchmarks/NATIVE_CAMPAIGNS.md",
-        "docs/architecture/feature-map-navigation-archive.json",
         "docs/repairs/benchmark-followup-recheck-2026-12-04-task.json"
       ],
       "invariants": [
@@ -890,9 +874,7 @@
         "python3 gateway/check_gateway.py"
       ],
       "documents": [
-        "docs/engineering/github-agent-context-workers-2026-11-22.md",
-        "docs/architecture/intelligent-execution-2026-11-28.md",
-        "docs/architecture/feature-map-navigation-archive.json"
+        "docs/engineering/github-agent-context-workers-2026-11-22.md"
       ],
       "invariants": [
         "The existing job owns source, execution, authority and publication.",
@@ -1007,10 +989,7 @@
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/ResearchProgressPresentationTest.kt"
       ],
       "commands": [],
-      "documents": [
-        "docs/architecture/intelligent-execution-2026-11-28.md",
-        "docs/repairs/top-eight-product-upgrades-2026-12-04.md"
-      ],
+      "documents": [],
       "invariants": [
         "Keep privacy-sensitive content out of the shared parsed-document cache.",
         "Retain current layout, font and theme inputs while reusing bounded settled parse results.",
@@ -1083,9 +1062,7 @@
       ],
       "commands": [],
       "documents": [
-        "docs/contracts/repository-operation-report-v1.json",
-        "docs/architecture/intelligent-execution-2026-11-28.md",
-        "docs/architecture/feature-map-navigation-archive.json"
+        "docs/contracts/repository-operation-report-v1.json"
       ],
       "invariants": [
         "Keep diagnostic values within the shared closed vocabulary and exclude raw source/provider text.",
@@ -1252,11 +1229,9 @@
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubCiFixtureTest.kt"
       ],
       "commands": [
-        "bash scripts/validate-local.sh fast",
         "python3 -m unittest discover -s scripts/tests -p test_github_capability_acceptance.py"
       ],
       "documents": [
-        "docs/architecture/feature-map-navigation-archive.json",
         "docs/architecture/github-capability-conformance.md"
       ],
       "invariants": [
@@ -1342,9 +1317,7 @@
       "documents": [
         "docs/ci-cd/provider-http-remote-evidence-2026-11-24-task.md",
         "docs/ci-cd/provider-acceptance-2026-11-24-task.md",
-        "docs/ci-cd/provider-ordinary-ci-2026-11-24-task.md",
-        "docs/architecture/feature-map-navigation-archive.json",
-        "docs/repairs/top-eight-product-upgrades-2026-12-04.md"
+        "docs/ci-cd/provider-ordinary-ci-2026-11-24-task.md"
       ],
       "invariants": [
         "Only the actual dispatched remote command or job creates Gateway uncertainty; a saved local conversation key alone does not.",
@@ -1437,9 +1410,7 @@
         "bash scripts/check_speech_native_contracts.sh",
         "python3 -m unittest discover -s local-kokoro-runtime/src/testHost -p test_kokoro_reference_comparison.py"
       ],
-      "documents": [
-        "docs/architecture/feature-map-navigation-archive.json"
-      ],
+      "documents": [],
       "invariants": [
         "Unmeasured PCM is unknown; measured silence explicit. Signed durations cannot wrap or invent zeros.",
         "Keep native residency estimate ceiling/reserve; require cold graph preparation.",
@@ -1530,10 +1501,7 @@
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoiceLiveCaptionHealthTest.kt"
       ],
       "commands": [],
-      "documents": [
-        "docs/architecture/feature-map-navigation-archive.json",
-        "docs/repairs/top-eight-product-upgrades-2026-12-04.md"
-      ],
+      "documents": [],
       "invariants": [
         "Optional silent fixed-phrase CPU prep binds resident model/speaker/rate/cool thermals. Live speech cancels before queueing; late deadline cannot cancel later work.",
         "Reject clipped raw native PCM/contradictory success. CPU-reference v2 needs zero clipping both sides; retain failures.",
@@ -1676,9 +1644,7 @@
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/GitHubDecisionCardTest.kt"
       ],
       "commands": [],
-      "documents": [
-        "docs/architecture/feature-map-navigation-archive.json"
-      ],
+      "documents": [],
       "invariants": [
         "Keep primary preview instructions outside bounded repository context, allow tool-free finalization, and add no remote narration call.",
         "Publish completed public commentary with its output lineage; never expose private reasoning.",
@@ -1740,10 +1706,7 @@
         "local-kokoro-runtime/src/testHost/kokoro_native_profile_lifecycle.py"
       ],
       "commands": [],
-      "documents": [
-        "docs/audits/qnn-host-context-2.8-ort-1.28.json",
-        "docs/architecture/feature-map-navigation-archive.json"
-      ],
+      "documents": [],
       "invariants": [
         "Publish caches after PCM/timing/provider validation; contexts grant no execution/CPU-reference admission.",
         "Caches need canonical private paths, atomic writes, digests, nonblocking ownership and bounded eviction.",
@@ -1911,9 +1874,7 @@
         "scripts/tests/test_qualcomm_candidate_download.py"
       ],
       "commands": [],
-      "documents": [
-        "docs/audits/qnn-runtime-candidate.json"
-      ],
+      "documents": [],
       "invariants": [
         "Candidate artifact downloads retry only an opening HTTP429 within three attempts and two bounded waits; unusable server cooldowns retain the failure, and every publisher checksum and native qualification gate remains required.",
         "The isolated candidate retains publisher pins and structural native verification; it does not establish production promotion or physical-device performance."
@@ -2043,8 +2004,6 @@
         "docs/architecture/intelligence-system-7.0.md",
         "gateway/benchmarks/README.md",
         "docs/repairs/github-intelligence-issue-recovery-2026-11-28.md",
-        "docs/architecture/intelligent-execution-2026-11-28.md",
-        "docs/architecture/feature-map-navigation-archive.json",
         "docs/architecture/github-review-report-recovery.md",
         "docs/repairs/gateway-integration-upgrade-2026-12-04.md"
       ],
@@ -2738,9 +2697,7 @@
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/setting/ProfileToolHealthPresentationTest.kt"
       ],
       "commands": [],
-      "documents": [
-        "docs/repairs/top-eight-product-upgrades-2026-12-04.md"
-      ],
+      "documents": [],
       "invariants": [
         "Tool Health uses existing encrypted inventory generations and exact-contract execution history. Targeted source repair rechecks current authority and backoff; discovery/admission never claims successful execution."
       ],
@@ -2882,9 +2839,7 @@
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/database/entity/ResponseAuthorshipTest.kt",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/ExecutionRecoveryGuidanceTest.kt"
       ],
-      "documents": [
-        "docs/architecture/feature-map-navigation-archive.json"
-      ],
+      "documents": [],
       "commands": [],
       "invariants": [
         "Use the repository and branch selected for the chat. Retain saved profile overrides and tool exclusions.",
@@ -3006,10 +2961,7 @@
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/ProviderContractWireIdentityTest.kt"
       ],
       "commands": [],
-      "documents": [
-        "docs/architecture/intelligent-execution-2026-11-28.md",
-        "docs/architecture/feature-map-navigation-archive.json"
-      ],
+      "documents": [],
       "invariants": [
         "Planning, replay, continuation and final serialization retain one effective ceiling and its provenance; a smaller current route requires replanning.",
         "Fresh exact model metadata may establish capabilities. An adaptive target, stale cache or alias spelling guess cannot establish provider capacity.",
@@ -3304,7 +3256,6 @@
       ],
       "commands": [],
       "documents": [
-        "docs/repairs/gateway-integration-upgrade-2026-12-04.md",
         "gateway/INFERENCE_QUALIFICATION.md"
       ],
       "invariants": [
@@ -3419,9 +3370,7 @@
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/setting/BenchmarkOverviewPresentationTest.kt"
       ],
       "commands": [],
-      "documents": [
-        "docs/repairs/top-eight-product-upgrades-2026-12-04.md"
-      ],
+      "documents": [],
       "invariants": [
         "Only a complete canonical fixture manifest and matching executed observations can publish a comparable Standard overall score.",
         "Unknown outcomes stay unknown, correctness dominates speed, and offline fixtures do not establish production qualification.",
@@ -3474,9 +3423,7 @@
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GatewayGraphRepositoryTest.kt"
       ],
       "commands": [],
-      "documents": [
-        "docs/architecture/intelligent-execution-2026-11-28.md"
-      ],
+      "documents": [],
       "invariants": [
         "Keep the previous verified snapshot until all compressed pages and the complete target generation validate under current authority.",
         "Retain a bounded subtree frontier and immutable source identities across restart; partial coverage stays explicit.",
@@ -3670,8 +3617,7 @@
       "commands": [],
       "documents": [
         "docs/architecture/voice-streaming-quality-2026-11-27.md",
-        "docs/audits/voice-sonic-source.json",
-        "docs/architecture/voice-options-and-readiness.md"
+        "docs/audits/voice-sonic-source.json"
       ],
       "invariants": [
         "Nondefault speed: per-stream pitch-preserving tempo on normal SDK PCM. Map cues by frame anchors; no acoustic-alignment claim.",
@@ -3803,12 +3749,8 @@
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/context/LlamaMetadataDiagnosticsTest.kt",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/ProviderTransportCaptureOwnershipTest.kt"
       ],
-      "commands": [
-        "bash scripts/validate-local.sh fast"
-      ],
-      "documents": [
-        "docs/architecture/intelligent-execution-2026-11-28.md"
-      ],
+      "commands": [],
+      "documents": [],
       "invariants": [
         "Network header detail and compact exchange records retain their original capture epoch across privacy, tracking and setting transitions.",
         "Only parsed validated metadata coalesces; transitions, uncertainty and cancellation remain individual. Original capture epoch and bounded omission counts survive asynchronous parsing and export."
@@ -3840,13 +3782,8 @@
       "tests": [
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/voice/KokoroPreparationDiagnosticsTest.kt"
       ],
-      "commands": [
-        "bash scripts/validate-local.sh fast",
-        "python3 scripts/smoke_mediapipe_speech.py --engine phonon --output artifacts/mediapipe-phonon.json --timeout 300"
-      ],
-      "documents": [
-        "docs/architecture/intelligent-execution-2026-11-28.md"
-      ],
+      "commands": [],
+      "documents": [],
       "invariants": [
         "Shared prep cancellation emits one correlated selected-backend outcome; execution remains unmeasured."
       ],
@@ -3880,12 +3817,8 @@
         "gateway/tests/test_gateway_conversations.py",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubRepairVerificationLedgerTest.kt"
       ],
-      "commands": [
-        "python3 gateway/check_gateway.py"
-      ],
-      "documents": [
-        "docs/architecture/intelligent-execution-2026-11-28.md"
-      ],
+      "commands": [],
+      "documents": [],
       "invariants": [
         "Typed verification, remote, device and publication criteria require their own trusted evidence; merge readiness does not mark deferred post-merge evidence passed."
       ],
@@ -3919,14 +3852,8 @@
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/PreparedTurnTest.kt",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolSchemaProjectionCacheTest.kt"
       ],
-      "commands": [
-        "bash scripts/validate-local.sh fast",
-        "python3 -m unittest discover -s gateway/tests -p test_gateway_github_intelligence.py",
-        "python3 gateway/check_gateway.py"
-      ],
-      "documents": [
-        "docs/architecture/intelligent-execution-2026-11-28.md"
-      ],
+      "commands": [],
+      "documents": [],
       "invariants": [
         "Frozen schema/replay preparation and final serialized wire have distinct bound identities; cached schema projections do not grant execution authority."
       ],
@@ -3965,12 +3892,8 @@
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubAcceptanceDiagnosticsTest.kt",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/ProviderTransportCaptureOwnershipTest.kt"
       ],
-      "commands": [
-        "bash scripts/validate-local.sh fast"
-      ],
-      "documents": [
-        "docs/architecture/intelligent-execution-2026-11-28.md"
-      ],
+      "commands": [],
+      "documents": [],
       "invariants": [
         "Physical attempts require retained transport boundaries; preparation and invocation identities do not prove dispatch. Dependency counts use current retained task snapshots and explicit hashed identities, preserving unknown coverage."
       ],
@@ -4085,11 +4008,8 @@
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/network/gateway/GatewayJobPollCoordinatorTest.kt",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/GatewayRecoveryCaptureEpochTest.kt"
       ],
-      "commands": [
-        "bash scripts/validate-local.sh fast"
-      ],
+      "commands": [],
       "documents": [
-        "docs/architecture/intelligent-execution-2026-11-28.md",
         "docs/repairs/evidence/gateway-job-observer-2026-11-28/receipt.json",
         "docs/repairs/evidence/gateway-job-observer-2026-11-28/capture-epoch-receipt.json"
       ],
@@ -4158,8 +4078,7 @@
       "documents": [
         "docs/architecture/azorean-portuguese.md",
         "docs/android/azorean-dialect-bridge.md",
-        "docs/android/portuguese-android-speech.md",
-        "docs/architecture/feature-map-navigation-archive.json"
+        "docs/android/portuguese-android-speech.md"
       ],
       "invariants": [
         "Keep pt-PT/pt-BR distinct; PT-20/island are metadata. Missing packs and explicit text-only never borrow Brazilian or system speech.",
@@ -4247,12 +4166,8 @@
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubBuildCatalogTest.kt",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/setting/ReleaseReadinessPresentationTest.kt"
       ],
-      "commands": [
-        "bash scripts/validate-local.sh fast"
-      ],
-      "documents": [
-        "docs/repairs/top-eight-product-upgrades-2026-12-04.md"
-      ],
+      "commands": [],
+      "documents": [],
       "invariants": [
         "A visit-scoped immutable pin never moves automatically. Fresh branch observations bracket exact-SHA checks; incomplete inventory, unknown identity and unrelated PR branches cannot qualify a candidate.",
         "Source, tests, PR merge, loaded release metadata and installed build identity remain independent observations. Existing review/signing/provenance/release gates stay required."
@@ -4293,12 +4208,8 @@
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/localruntime/DeviceHardwareStateTest.kt",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/localruntime/LocalWorkloadAdmissionTest.kt"
       ],
-      "commands": [
-        "bash scripts/validate-local.sh fast"
-      ],
-      "documents": [
-        "docs/repairs/top-eight-product-upgrades-2026-12-04.md"
-      ],
+      "commands": [],
+      "documents": [],
       "invariants": [
         "Unknown thermal/battery/charging/saver readings defer optional work while explicit inference retains existing thermal and memory admission.",
         "Comparison scope preserves an explicit processor unless the user requests broader measurement. Starting rechecks profile/artifact/device/firmware/runtime configuration; GGUF offload layers belong to the evidence identity.",
@@ -4312,6 +4223,43 @@
         "decline": "Defer when telemetry or identity is unknown; do not broaden an explicit backend",
         "positive_fixture": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/localruntime/PhoneOptimizationTest.kt#explicitProcessorDoesNotBroadenWithoutComparisonConsent",
         "negative_fixture": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/localruntime/PhoneOptimizationTest.kt#anotherDeviceFirmwareArtifactOrOffloadConfigurationDoesNotQualifyThisPhone",
+        "plugins": [],
+        "tools": [],
+        "decline_terms": []
+      }
+    },
+    {
+      "id": "github-tool-transport-recovery",
+      "title": "GitHub read waits and accepted-task recovery",
+      "terms": [
+        "GitHub connection wait",
+        "tool transport recovery",
+        "accepted round allowance"
+      ],
+      "paths": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubTransportWait.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/GitHubTransportToolCheckpoint.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ProviderWaitStore.kt"
+      ],
+      "tests": [
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubTransportWaitTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubTransportSessionContinuationTest.kt"
+      ],
+      "commands": [],
+      "documents": [
+        "docs/repairs/intelligence-audit-completion-2026-12-04.md"
+      ],
+      "invariants": [
+        "Read recovery preserves task, source, authority, deadline, settled journal and spent round/output allowances; unknown writes and changed evidence require reconciliation."
+      ],
+      "routing": {
+        "role": "executor",
+        "entry": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubTransportWait.kt",
+        "proof": "Protected exact-read descriptor, immutable source receipt and settled journal identity",
+        "admission": "Current task authority, unchanged source and profile, owned wake and remaining accepted allowances",
+        "decline": "Retain partial evidence and refuse unresolved writes, expired deadlines or changed checkpoints",
+        "positive_fixture": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubTransportWaitTest.kt#savedWaitRetainsExactReadRevisionCauseAndOriginalDeadline",
+        "negative_fixture": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubTransportWaitTest.kt#noWaitCanOutliveTheAcceptedDeadlineOrReplayAnUncertainWrite",
         "plugins": [],
         "tools": [],
         "decline_terms": []

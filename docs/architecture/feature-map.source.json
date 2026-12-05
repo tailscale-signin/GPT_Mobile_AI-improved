@@ -490,7 +490,9 @@
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoiceSession.kt",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoiceRecognitionInput.kt",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/MoonshineVoiceRecognizer.kt",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoiceRecognitionConfiguration.kt"
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoiceRecognitionConfiguration.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoicePluginAudio.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoiceCommunicationRoute.kt"
       ],
       "tests": [
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoiceConversationListeningTest.kt",
@@ -500,10 +502,14 @@
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/VoiceMicrophoneAppearanceTest.kt",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/VoiceMicrophoneCueReadinessTest.kt",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/VoicePreferenceStoreTest.kt",
-        "app/src/androidTest/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/VoiceMicrophoneButtonInstrumentedTest.kt"
+        "app/src/androidTest/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/VoiceMicrophoneButtonInstrumentedTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoicePluginAudioTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoiceCommunicationRouteTest.kt"
       ],
       "commands": [],
-      "documents": [],
+      "documents": [
+        "docs/repairs/voice-and-legacy-backup-2026-12-05.md"
+      ],
       "invariants": [
         "Idle mic is neutral; pulse only actual listening. Capture/preparation/reply show Stop; preparation/speech button stays static.",
         "One saved entry intent starts a fresh empty room after readiness/permission; loading/restore/recompose never rearm.",
@@ -514,7 +520,8 @@
         "Capture precedes cold decoder load: retain at most 30 s startup PCM, then 4 s after draining; preserve admitted pre-roll on finish, discard cancelled turns. Loading is not silence.",
         "Cue preparation cannot gate mic admission or schedule later sound; permission/model/foreground/release ownership remains.",
         "Canvas/central text fade grayscale/theme over 2 s. Stronger motion uses observed levels; unmetered speech is labelled activity, zero/refill quiet. Reduced motion disables decoration.",
-        "Listening Stop alone pulses at 24% scale (threefold); reply-caption toggle preserves input/source text and never stops capture or playback."
+        "Listening Stop alone pulses at 24% scale (threefold); reply-caption toggle preserves input/source text and never stops capture or playback.",
+        "Changing the audio route pauses the session and waits for confirmed monitor and capture retirement under one original timeout; stale or failed acknowledgements never reconfigure Android."
       ],
       "routing": {
         "role": "user_control",
@@ -557,7 +564,8 @@
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/VoicePreferenceStore.kt",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/VoicePreferencesViewModel.kt",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/VoiceSetupPreset.kt",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/VoiceSetupPlan.kt"
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/VoiceSetupPlan.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoiceCommunicationRoute.kt"
       ],
       "tests": [
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoiceRecognitionControllerTest.kt",
@@ -569,7 +577,9 @@
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/VoiceRecognitionPreferenceDefaultsTest.kt",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/VoiceRecognitionProcessorChoiceTest.kt",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/VoiceSetupPlanTest.kt",
-        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/VoiceSetupPlanPreferencesTest.kt"
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/VoiceSetupPlanPreferencesTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/voice/AndroidVoiceRecorderPolicyTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/voice/AndroidVoiceCaptureRouteTest.kt"
       ],
       "commands": [],
       "documents": [
@@ -585,7 +595,8 @@
         "Fresh/unspecified recognition uses Nemotron; preserve explicit models/processors. Persist Automatic separately from effective CPU/NPU.",
         "Async processor results configure/install only for current selection/session/foreground owner; cancel/navigation invalidate.",
         "Before capture choose exact supported NPU device/runtime, CPU otherwise, never automatic GPU. Missing selected files require install, not processor change.",
-        "Install one selected pack; preserve accepted setup across restart. NPU initialization/execution failure cannot recover on CPU, replay elsewhere or download another pack."
+        "Install one selected pack; preserve accepted setup across restart. NPU initialization/execution failure cannot recover on CPU, replay elsewhere or download another pack.",
+        "Explicit voice capture requests Android privacy-sensitive input. Initial route settling retains its bounded wait only on normal audio or the app-selected communication route; system mute and unrelated calls remain authoritative."
       ],
       "routing": {
         "role": "executor",
@@ -1128,7 +1139,8 @@
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubEvidencePolicy.kt",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubChecklistBudget.kt",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubIntegrationRunContext.kt",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubDispatchAccounting.kt"
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubDispatchAccounting.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubTestChecklist.kt"
       ],
       "tests": [
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubSelfTestPullReadsTest.kt",
@@ -1138,13 +1150,16 @@
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubLegacySearchReadTest.kt",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubEvidencePolicyTest.kt",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubCapabilityConformanceTest.kt",
-        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubFixtureRepositoryPolicyTest.kt"
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubFixtureRepositoryPolicyTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubCommitPrecheckRecoveryTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubCommitPrecheckCompletionTest.kt"
       ],
       "commands": [
         "python3 -m unittest discover -s scripts/tests -p test_github_capability_acceptance.py"
       ],
       "documents": [
-        "docs/architecture/github-capability-conformance.md"
+        "docs/architecture/github-capability-conformance.md",
+        "docs/repairs/voice-and-legacy-backup-2026-12-05.md"
       ],
       "invariants": [
         "Refresh only the same authorized repo, PR and connection. Bound read retries; never replay mutations.",
@@ -1160,7 +1175,8 @@
         "New integration tasks default read-only. Persist dependencies and exact fixture consent; planning grants no authority.",
         "Restore query-bound page progress. Retry GraphQL reads within limits; dispatch mutations once.",
         "Separate executed failure, prerequisites and denial; use disjoint mode denominators and independent domain health.",
-        "Fixture approvals freeze child resources; exact ownership and independent closure/cleanup reads precede success. No unknown mutation replay."
+        "Fixture approvals freeze child resources; exact ownership and independent closure/cleanup reads precede success. No unknown mutation replay.",
+        "Undispatched page rejections do not spend remote-read samples. A rejected query remains incomplete until its exact authorized restart succeeds; unrelated results cannot clear its blocker."
       ],
       "routing": {
         "role": "evidence",
@@ -1197,7 +1213,8 @@
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/util/PlatformTimeout.kt",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/AgentRunCoordinator.kt",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/ProviderFailureReport.kt",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/provider/ProviderAdapters.kt"
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/provider/ProviderAdapters.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/provider/ChatCompletionsEventAssembler.kt"
       ],
       "tests": [
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/network/OpenAIRecoveryTransportTest.kt",
@@ -1208,13 +1225,15 @@
         "scripts/tests/test_chat_method_size.py",
         "authentication/test_incident_report_contract.py",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/network/ProviderToolRejectionTest.kt",
-        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/provider/ProviderAdaptersTest.kt"
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/provider/ProviderAdaptersTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/provider/ChatOutputLimitEvidenceTest.kt"
       ],
       "commands": [],
       "documents": [
         "docs/ci-cd/provider-http-remote-evidence-2026-11-24-task.md",
         "docs/ci-cd/provider-acceptance-2026-11-24-task.md",
-        "docs/ci-cd/provider-ordinary-ci-2026-11-24-task.md"
+        "docs/ci-cd/provider-ordinary-ci-2026-11-24-task.md",
+        "docs/repairs/voice-and-legacy-backup-2026-12-05.md"
       ],
       "invariants": [
         "Only the actual dispatched remote command or job creates Gateway uncertainty; a saved local conversation key alone does not.",
@@ -1228,7 +1247,8 @@
         "Durable-wait scheduling diagnostics are projected only for callers requesting durable waiting; ordinary transport retryability and the selected endpoint/model fence remain intact.",
         "Validated retained backend attempts and partial usage survive HTTP rejection without sampling repair, tool-free replay, transient retry or credential rotation; complete bounded failure details retain observed status and stage, while missing token usage remains unknown.",
         "Only nonblank answer text successfully emitted by the adapter establishes published visible output. Upstream nonnull failure details are preserved exactly.",
-        "Wait reattachment awaits scheduler persistence and rechecks message/run/fence ownership. Live unique-work observations distinguish scheduled, blocked, missing and unknown recovery; persisted run status alone does not prove a live owner."
+        "Wait reattachment awaits scheduler persistence and rechecks message/run/fence ownership. Live unique-work observations distinguish scheduled, blocked, missing and unknown recovery; persisted run status alone does not prove a live owner.",
+        "A verified terminal output-limit response retains its source stream stage and observed partial-text boundary; stronger typed errors and existing continuation/replay limits remain authoritative."
       ],
       "routing": {
         "role": "executor",
@@ -2603,14 +2623,22 @@
         "conversation folders"
       ],
       "paths": [
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/setting/BackupRestoreHost.kt"
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/setting/BackupRestoreHost.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/backup/CompleteBackupDatabase.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/backup/CompleteBackupManager.kt"
       ],
       "tests": [
-        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/backup/CompleteBackupSelectionTest.kt"
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/backup/CompleteBackupSelectionTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/backup/CompleteBackupManagerTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/backup/CompleteBackupSearchCompatibilityTest.kt"
       ],
       "commands": [],
-      "documents": [],
-      "invariants": [],
+      "documents": [
+        "docs/repairs/voice-and-legacy-backup-2026-12-05.md"
+      ],
+      "invariants": [
+        "Derived conversation search tables are not canonical backup data. Older archives remain restorable; canonical restore triggers remove stale tokens and queue reindexing without copying SQLite FTS shadow tables."
+      ],
       "routing": {
         "role": "user_control",
         "entry": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/setting/BackupRestoreHost.kt",

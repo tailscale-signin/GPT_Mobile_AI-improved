@@ -1249,7 +1249,7 @@ class ProviderAdaptersTest {
 
     @Test
     fun `compatible and Ollama output limits save partial output as a failed run`() = runBlocking {
-        for (type in listOf(ClientType.CUSTOM, ClientType.LLAMA, ClientType.OLLAMA)) {
+        for (type in listOf(ClientType.CUSTOM, ClientType.LLAMA, ClientType.OPENROUTER, ClientType.OLLAMA)) {
             val api = FakeOpenAIAPI(
                 chatRounds = ArrayDeque(
                     listOf(
@@ -1265,7 +1265,12 @@ class ProviderAdaptersTest {
             assertEquals("Saved research.", events.filterIsInstance<ProviderEvent.TextDelta>().single().text)
             val failure = events.filterIsInstance<ProviderEvent.Failed>().single()
             assertTrue(failure.transportComplete)
-            if (type != ClientType.OLLAMA) assertEquals("OUTPUT_LIMIT", failure.errorCode)
+            if (type != ClientType.OLLAMA) {
+                assertEquals("OUTPUT_LIMIT", failure.errorCode)
+                assertEquals(JsonPrimitive("response_stream"), failure.failureDetails?.get("failed_stage"))
+                assertEquals(JsonPrimitive("PARTIAL_TEXT_EMITTED"), failure.failureDetails?.get("stream_answer_state"))
+                assertEquals(JsonPrimitive("AFTER_VISIBLE_OUTPUT"), failure.failureDetails?.get("failure_boundary"))
+            }
             assertFalse(events.any { it is ProviderEvent.Completed })
         }
     }

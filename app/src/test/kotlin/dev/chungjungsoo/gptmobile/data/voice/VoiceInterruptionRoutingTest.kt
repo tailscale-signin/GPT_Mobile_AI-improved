@@ -145,6 +145,64 @@ class VoiceInterruptionRoutingTest {
         audio.close()
     }
 
+    @Test fun routeChangeWaitsForBothRecordersWithinTheOriginalHandoffBudget() {
+        val input = Input().apply {
+            deferConfirmedRelease = true
+            deferCaptureRelease = true
+        }
+        val system = SystemAudio()
+        var nanos = 0L
+        var selections = 0
+        val results = mutableListOf<Boolean>()
+        val audio = VoicePluginAudio(system, input, null, captureOfflineSpeech = { error("No playback in route test") }, releaseSystemRecognition = {}, nowNanos = { nanos })
+        audio.changeRoute({
+            selections++
+            true
+        }, results::add)
+        assertEquals(listOf(8000L), input.interruptionBudgets)
+        assertTrue(input.captureBudgets.isEmpty())
+        assertEquals(0, selections)
+        nanos = 7_250_000_000L
+        input.confirmedReleases.single()(true)
+        input.confirmedReleases.single()(true)
+        assertEquals(listOf(750L), input.captureBudgets)
+        assertEquals(0, selections)
+        input.captureReleases.single()(true)
+        input.captureReleases.single()(true)
+        assertEquals(1, selections)
+        assertEquals(listOf(true), results)
+        assertEquals(0, input.listening)
+        assertTrue(system.listeners.isEmpty())
+        audio.close()
+    }
+
+    @Test fun unconfirmedOrCancelledMonitorCannotChangeTheAudioRoute() {
+        val input = Input().apply { deferConfirmedRelease = true }
+        val audio = VoicePluginAudio(SystemAudio(), input) {}
+        var selections = 0
+        val results = mutableListOf<Boolean>()
+        audio.changeRoute({
+            selections++
+            true
+        }, results::add)
+        val failed = input.confirmedReleases.last()
+        failed(false)
+        failed(true)
+        assertEquals(listOf(false), results)
+        assertTrue(input.captureBudgets.isEmpty())
+        audio.changeRoute({
+            selections++
+            true
+        }, results::add)
+        val cancelled = input.confirmedReleases.last()
+        audio.stop()
+        cancelled(true)
+        assertEquals(0, selections)
+        assertEquals(listOf(false), results)
+        assertTrue(input.captureBudgets.isEmpty())
+        audio.close()
+    }
+
     private fun failureListener(failures: MutableList<Throwable?>) = object : VoiceAudio.Listener {
         override fun ready() = Unit
         override fun level(value: Float) = Unit

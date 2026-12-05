@@ -150,7 +150,20 @@ class ChatCompletionsEventAssembler(private val schemas: Map<String, JsonObject>
 
 /** Answer state comes from emitted text. A rejected tool frame cannot certify a final answer. */
 internal fun chatStreamFailureDetails(details: JsonObject?, observedStreamError: Boolean, errorCode: String?, publishedVisible: Boolean, finishReason: String?): JsonObject? {
-    if (details == null) return null
+    if (details == null) {
+        // The adapter assigns OUTPUT_LIMIT only after observing a complete length
+        // boundary. Retain that source stage without granting replay or replacing
+        // an earlier typed failure's evidence.
+        return if (!observedStreamError && errorCode == "OUTPUT_LIMIT" && finishReason == "length") {
+            buildJsonObject {
+                put("failed_stage", "response_stream")
+                put("failure_boundary", if (publishedVisible) "AFTER_VISIBLE_OUTPUT" else "BEFORE_VISIBLE_OUTPUT")
+                put("stream_answer_state", if (publishedVisible) "PARTIAL_TEXT_EMITTED" else "NO_TEXT_EMITTED")
+            }
+        } else {
+            null
+        }
+    }
     val rejectedFrame = errorCode == "TOOL_PROTOCOL_INVALID_FRAME" && "tool_protocol_frame_kind" in details
     val providerError = observedStreamError && details["provider_error_origin"] == JsonPrimitive("OPENAI_COMPAT_STREAM_ERROR_VALUE")
     if (!providerError && !rejectedFrame) return details

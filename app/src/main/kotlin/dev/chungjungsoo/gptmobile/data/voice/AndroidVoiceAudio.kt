@@ -101,7 +101,7 @@ class AndroidVoiceAudio internal constructor(
     private val audioManager = context.getSystemService(AudioManager::class.java)
     private var focus: AudioFocusRequest? = null
     private val sessionId = java.util.UUID.randomUUID().toString()
-    private var routeMode: Int? = null
+    private val communicationRoute = VoiceCommunicationRoute(audioManager)
     var routeChanged: (() -> Unit)? = null
     private var knownDevices: Set<Int>? = null
     private val routeCallback = object : AudioDeviceCallback() {
@@ -222,21 +222,13 @@ class AndroidVoiceAudio internal constructor(
     val processingLocation: String get() = if (translationLanguages.isEmpty() && allowOnlineSpeech && conversationPrivacy()?.enabled != true) "System speech service may use the network" else "On device speech only"
     fun routeName(): String = runCatching { audioManager?.communicationDevice?.productName?.toString() }.getOrNull() ?: "System audio route"
     fun routes(): List<Pair<Int, String>> = audioManager?.availableCommunicationDevices.orEmpty().map { it.id to it.productName.toString() }
+    fun ownsCommunicationRoute(): Boolean = communicationRoute.ownsCurrent()
     fun selectRoute(id: Int): Boolean = runCatching {
         if (closed) return@runCatching false
-        val manager = audioManager ?: return@runCatching false
-        val device = manager.availableCommunicationDevices.firstOrNull { it.id == id } ?: return@runCatching false
-        if (routeMode != null && manager.communicationDevice?.id == id) return@runCatching true
-        val previousMode = manager.mode
         stop()
-        var selected = false
         try {
-            manager.mode = AudioManager.MODE_IN_COMMUNICATION
-            selected = manager.setCommunicationDevice(device)
-            if (selected && routeMode == null) routeMode = previousMode
-            selected
+            communicationRoute.select(id)
         } finally {
-            if (!selected) runCatching { manager.mode = previousMode }
             // Changing the selected device can leave the device inventory unchanged.
             routeChanged?.invoke()
         }
@@ -688,7 +680,7 @@ class AndroidVoiceAudio internal constructor(
     }
 
     internal fun playbackAttributes() = AudioAttributes.Builder()
-        .setUsage(if (routeMode != null) AudioAttributes.USAGE_VOICE_COMMUNICATION else AudioAttributes.USAGE_ASSISTANT)
+        .setUsage(if (communicationRoute.isSelected) AudioAttributes.USAGE_VOICE_COMMUNICATION else AudioAttributes.USAGE_ASSISTANT)
         .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
         .build()
 
@@ -778,7 +770,7 @@ class AndroidVoiceAudio internal constructor(
                 }
             }
         }
-        val config = SpeechConfiguration(synthesisLanguageTag ?: languageTag, selectedVoice, online && privacy?.enabled != true, speechRate.coerceIn(.5f, 2f), routeMode != null)
+        val config = SpeechConfiguration(synthesisLanguageTag ?: languageTag, selectedVoice, online && privacy?.enabled != true, speechRate.coerceIn(.5f, 2f), communicationRoute.isSelected)
         val play: () -> Unit = play@{
             val engine = tts?.takeIf { speechReady } ?: return@play
             if (!closed && ticket == generation) observations?.engineReady(wasWarm)
@@ -1218,11 +1210,7 @@ class AndroidVoiceAudio internal constructor(
         releaseRecognition()
         closed = true
         runCatching { audioManager?.unregisterAudioDeviceCallback(routeCallback) }
-        routeMode?.let { previousMode ->
-            runCatching { audioManager?.clearCommunicationDevice() }
-            runCatching { audioManager?.mode = previousMode }
-            routeMode = null
-        }
+        communicationRoute.release()
         releaseSpeech()
         (speechWork as? java.util.concurrent.ExecutorService)?.shutdown()
         main.removeCallbacksAndMessages(null)

@@ -325,6 +325,85 @@ class VoicePluginAudioTest {
         assertEquals(1, system.starts)
     }
 
+    @Test fun routeSelectionWaitsForCaptureRetirementAndSelectsOnlyOnce() {
+        audio.listen(listener)
+        local.deferCaptureRelease = true
+        val starts = local.starts
+        val completions = mutableListOf<Boolean>()
+        var selections = 0
+        val previousRetirements = retired
+        audio.changeRoute({
+            selections++
+            true
+        }, completions::add)
+        assertEquals(previousRetirements + 1, retired)
+        assertEquals(0, selections)
+        assertTrue(completions.isEmpty())
+        val release = local.captureReleaseCallbacks.single()
+        release(true)
+        release(true)
+        assertEquals(1, selections)
+        assertEquals(listOf(true), completions)
+        assertEquals(starts, local.starts)
+        assertEquals(0, system.starts)
+    }
+
+    @Test fun unconfirmedCaptureDoesNotChangeTheRouteOrAcceptALaterSuccess() {
+        local.deferCaptureRelease = true
+        val completions = mutableListOf<Boolean>()
+        var selections = 0
+        audio.changeRoute({
+            selections++
+            true
+        }, completions::add)
+        val release = local.captureReleaseCallbacks.single()
+        release(false)
+        release(true)
+        assertEquals(0, selections)
+        assertEquals(listOf(false), completions)
+    }
+
+    @Test fun supersededStoppedAndClosedRouteSelectionsCannotChangeAndroidAfterRelease() {
+        local.deferCaptureRelease = true
+        val selected = mutableListOf<Int>()
+        val completions = mutableListOf<Boolean>()
+        audio.changeRoute({
+            selected += 1
+            true
+        }, completions::add)
+        val superseded = local.captureReleaseCallbacks.last()
+        audio.changeRoute({
+            selected += 2
+            false
+        }, completions::add)
+        superseded(true)
+        assertTrue(selected.isEmpty())
+        local.captureReleaseCallbacks.last()(true)
+        assertEquals(listOf(2), selected)
+        assertEquals(listOf(false), completions)
+
+        audio.changeRoute({
+            selected += 3
+            true
+        }, completions::add)
+        val stopped = local.captureReleaseCallbacks.last()
+        audio.stop()
+        stopped(true)
+        audio.changeRoute({
+            selected += 4
+            true
+        }, completions::add)
+        val closed = local.captureReleaseCallbacks.last()
+        audio.close()
+        closed(true)
+        audio.changeRoute({
+            selected += 5
+            true
+        }, completions::add)
+        assertEquals(listOf(2), selected)
+        assertEquals(listOf(false), completions)
+    }
+
     @Test fun stoppedOrReconfiguredCaptureCannotStartAfterALateRelease() {
         local.deferCaptureRelease = true
         audio.recognitionBackend = VoiceRecognitionBackend.ANDROID_SPEECH_SERVICE

@@ -55,7 +55,8 @@ internal class VoiceInterruptionDetector {
 internal class VoiceInterruptionMonitor(
     context: Context,
     private val leaseId: () -> String = { "voice-interruption:${UUID.randomUUID()}" },
-    private val captureFactory: () -> LocalVoiceCapture = { AndroidVoiceCapture(context.applicationContext, allowPlayback = true) }
+    ownsCommunicationRoute: () -> Boolean = { false },
+    private val captureFactory: () -> LocalVoiceCapture = { AndroidVoiceCapture(context.applicationContext, allowPlayback = true, ownsCommunicationRoute = ownsCommunicationRoute) }
 ) {
     private val main = Handler(Looper.getMainLooper())
     private val worker = Executors.newSingleThreadExecutor { task -> Thread(task, "VoiceInterruption").apply { isDaemon = true } }

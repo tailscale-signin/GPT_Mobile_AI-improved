@@ -57,7 +57,7 @@ internal class MoonshineVoiceRecognizer internal constructor(
     private val supportsAutomaticLanguages: (List<String>) -> Boolean = { false }
 ) : LocalVoiceRecognitionInput,
     VoiceInterruptionInput {
-    constructor(context: Context, modelStore: LocalVoiceModelStore) : this(
+    constructor(context: Context, modelStore: LocalVoiceModelStore, ownsCommunicationRoute: () -> Boolean = { false }) : this(
         modelsReady = modelStore::acquireUse,
         modelDirectory = modelStore::modelDirectory,
         releaseModel = modelStore::releaseUse,
@@ -70,15 +70,15 @@ internal class MoonshineVoiceRecognizer internal constructor(
             cancel
         },
         decoderFactory = ::MoonshineStreamDecoder,
-        captureFactory = { AndroidVoiceCapture(context.applicationContext) },
+        captureFactory = { AndroidVoiceCapture(context.applicationContext, ownsCommunicationRoute = ownsCommunicationRoute) },
         worker = Executors.newSingleThreadExecutor { task -> Thread(task, "LocalVoiceDecoder").apply { isDaemon = true } },
         retirement = VoiceRecognitionRetirement.process,
-        interruptionMonitor = VoiceInterruptionMonitor(context.applicationContext)
+        interruptionMonitor = VoiceInterruptionMonitor(context.applicationContext, ownsCommunicationRoute = ownsCommunicationRoute)
     ) {
         observeMemoryPressure(context.applicationContext)
     }
 
-    constructor(context: Context, modelStore: RecognitionModelStore, observeExecution: (Map<String, String>) -> Unit = {}, decoderFactory: () -> LocalSpeechDecoder) : this(
+    constructor(context: Context, modelStore: RecognitionModelStore, observeExecution: (Map<String, String>) -> Unit = {}, ownsCommunicationRoute: () -> Boolean = { false }, decoderFactory: () -> LocalSpeechDecoder) : this(
         modelsReady = modelStore::acquireUse,
         modelDirectory = modelStore::modelDirectory,
         releaseModel = modelStore::releaseUse,
@@ -91,14 +91,14 @@ internal class MoonshineVoiceRecognizer internal constructor(
             cancel
         },
         decoderFactory = decoderFactory,
-        captureFactory = { AndroidVoiceCapture(context.applicationContext) },
+        captureFactory = { AndroidVoiceCapture(context.applicationContext, ownsCommunicationRoute = ownsCommunicationRoute) },
         worker = Executors.newSingleThreadExecutor { task -> Thread(task, "LocalVoiceDecoder").apply { isDaemon = true } },
         supportsLanguage = modelStore.model::supportsLanguage,
         supportsAutomaticLanguages = modelStore.model::supportsAutomaticLanguages,
         modelName = modelStore.model.title,
         observeExecution = observeExecution,
         retirement = VoiceRecognitionRetirement.process,
-        interruptionMonitor = VoiceInterruptionMonitor(context.applicationContext)
+        interruptionMonitor = VoiceInterruptionMonitor(context.applicationContext, ownsCommunicationRoute = ownsCommunicationRoute)
     ) {
         observeMemoryPressure(context.applicationContext)
     }
@@ -1077,6 +1077,7 @@ internal class AndroidVoiceCapture(
     private val manager: AudioManager? = context.getSystemService(AudioManager::class.java),
     private val minimumBufferSize: () -> Int = { AudioRecord.getMinBufferSize(16_000, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT) },
     private val allowPlayback: Boolean = false,
+    private val ownsCommunicationRoute: () -> Boolean = { false },
     private val createRecorder: (Int) -> AudioRecord = { bufferSize -> createAudioRecorder(context, bufferSize, allowPlayback) }
 ) : LocalVoiceCapture {
     private val lock = Any()
@@ -1245,8 +1246,7 @@ internal class AndroidVoiceCapture(
         // recording route. Share the grace period across fluctuations before the first accepted PCM.
         if (beforeRead &&
             capturedSamples == 0L &&
-            manager?.mode == AudioManager.MODE_NORMAL &&
-            !manager.isMicrophoneMute
+            maySettleInputRoute()
         ) {
             while (remainingInputRoutePolls > 0) {
                 if (stopped) return false
@@ -1254,7 +1254,7 @@ internal class AndroidVoiceCapture(
                 Thread.sleep(25)
                 if (stopped) return false
                 // Do not wait through a newly activated call or system mute.
-                if (manager.mode != AudioManager.MODE_NORMAL || manager.isMicrophoneMute) break
+                if (!maySettleInputRoute()) break
                 if (record.activeRecordingConfiguration?.isClientSilenced == false) {
                     diagnosticProbe?.inputSilenced(false)
                     return false
@@ -1271,10 +1271,23 @@ internal class AndroidVoiceCapture(
             "MICROPHONE_CAPTURE_SILENCED",
             phase,
             "Android is silencing microphone input. Keep Voice open in the foreground, finish any active call or other recording, and try again.",
-            retryable = capturedSamples == 0L && manager?.mode == AudioManager.MODE_NORMAL && !manager.isMicrophoneMute
+            retryable = capturedSamples == 0L && maySettleInputRoute()
         )
         stop()
         throw failure
+    }
+
+    private fun maySettleInputRoute(): Boolean {
+        val audio = manager ?: return false
+        if (audio.isMicrophoneMute) return false
+        return when (audio.mode) {
+            AudioManager.MODE_NORMAL -> true
+            // Our selected headset/speaker route also uses communication mode.
+            // Only its explicit owner may allow the existing bounded startup wait;
+            // an unrelated call must retain the immediate policy-failure behavior.
+            AudioManager.MODE_IN_COMMUNICATION -> ownsCommunicationRoute()
+            else -> false
+        }
     }
 
     private fun focusLostFailure() = LocalVoiceCaptureException(
@@ -1329,12 +1342,18 @@ internal class AndroidVoiceCapture(
     }
 }
 
-private fun createAudioRecorder(context: Context, bufferSize: Int, echoCancellation: Boolean = false): AudioRecord {
+internal fun createAudioRecorder(context: Context, bufferSize: Int, echoCancellation: Boolean = false): AudioRecord {
     if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
         throw SecurityException("Microphone permission was revoked before recorder creation.")
     }
     return AudioRecord.Builder()
         .setAudioSource(if (echoCancellation) MediaRecorder.AudioSource.VOICE_COMMUNICATION else MediaRecorder.AudioSource.VOICE_RECOGNITION)
+        // Voice is an explicit private conversation. VOICE_RECOGNITION is not
+        // privacy-sensitive by default, so another private recorder can silence
+        // even our foreground capture despite permission and granted output focus.
+        // Request the platform's private-input policy for recognition as well as
+        // interruption monitoring; permission, mute and call arbitration still apply.
+        .setPrivacySensitive(true)
         .setAudioFormat(AudioFormat.Builder().setSampleRate(16_000).setChannelMask(AudioFormat.CHANNEL_IN_MONO).setEncoding(AudioFormat.ENCODING_PCM_16BIT).build())
         .setBufferSizeInBytes(bufferSize)
         .build()

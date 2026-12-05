@@ -100,7 +100,7 @@ internal class VoiceRuntimeViewModel @Inject constructor(
             ConversationPrivacyContext(room.id.takeIf { it > 0 }, room.id <= 0 || room.privacyModeLocked)
         }
         system.bindConversationPrivacy(privacy)
-        val recognition = StreamingVoiceRecognizer(context, stores.recognition)
+        val recognition = StreamingVoiceRecognizer(context, stores.recognition, ownsCommunicationRoute = system::ownsCommunicationRoute)
         val kokoro = createKokoroVoiceOutput(context, stores.kokoro, system::playbackAttributes, { system.speechRate }, privacy)
         val audio = VoicePluginAudio(system, recognition, kokoro, system::captureOfflineSpeech, { system.releaseRecognition() })
         var observed: VoiceRuntime? = null

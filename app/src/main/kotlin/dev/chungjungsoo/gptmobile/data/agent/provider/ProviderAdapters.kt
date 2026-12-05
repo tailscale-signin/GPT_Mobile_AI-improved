@@ -1083,7 +1083,7 @@ class OpenAICompatibleAdapter @Inject constructor(
                             }
                         }
 
-                        fun publishedFailureDetails() = chatStreamFailureDetails(failureDetails, adapterObservedFailure, protocolErrorCode, publishedVisible, lastFinishReason)
+                        fun publishedFailureDetails(code: String? = protocolErrorCode) = chatStreamFailureDetails(failureDetails, adapterObservedFailure, code, publishedVisible, lastFinishReason)
 
                         openAIAPI.streamChatCompletion(request, platform.timeout, requestConfig)
                             .transformWhile { chunk ->
@@ -1282,7 +1282,8 @@ class OpenAICompatibleAdapter @Inject constructor(
                                 emit(partial.copy(failureDetails = JsonObject(publishedFailureDetails().orEmpty() + partial.failureDetails.orEmpty())))
                                 return@flow
                             }
-                            emit(localCircuitRejection ?: ProviderEvent.Failed(lastFailedMessage ?: "Provider request failed", errorCode = protocolErrorCode ?: "OUTPUT_LIMIT".takeIf { completeOutputLimit }, transportComplete = completeOutputLimit, providerLimit = providerLimitDecision, failureDetails = publishedFailureDetails()))
+                            val failureCode = protocolErrorCode ?: "OUTPUT_LIMIT".takeIf { completeOutputLimit }
+                            emit(localCircuitRejection ?: ProviderEvent.Failed(lastFailedMessage ?: "Provider request failed", errorCode = failureCode, transportComplete = completeOutputLimit, providerLimit = providerLimitDecision, failureDetails = publishedFailureDetails(failureCode)))
                             return@flow
                         }
                     }

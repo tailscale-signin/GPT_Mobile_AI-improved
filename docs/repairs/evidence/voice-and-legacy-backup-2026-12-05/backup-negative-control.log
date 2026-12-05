@@ -1,0 +1,45 @@
+JUnit version 4.13.2
+.........E.E.E.E.
+Time: 0.352
+There were 4 failures:
+1) archiveWithoutSearchTablesRestoresAndQueuesFreshIndexing(dev.chungjungsoo.gptmobile.data.backup.CompleteBackupSearchCompatibilityTest)
+java.lang.IllegalArgumentException: The backup is missing required records (conversation_search_chunks, conversation_search_fts, conversation_search_fts_docsize, conversation_search_fts_segdir, conversation_search_fts_segments, conversation_search_fts_stat, conversation_search_schema, conversation_search_state, conversation_search_summary). Your current data has not been changed.
+	at dev.chungjungsoo.gptmobile.data.backup.CompleteBackupDatabase.validate(BaselineDatabase.kt:73)
+	at dev.chungjungsoo.gptmobile.data.backup.CompleteBackupDatabase.restore(BaselineDatabase.kt:97)
+	at dev.chungjungsoo.gptmobile.data.backup.CompleteBackupSearchCompatibilityTest.archiveWithoutSearchTablesRestoresAndQueuesFreshIndexing(CompleteBackupSearchCompatibilityTest.kt:33)
+2) callerRollbackRestoresCanonicalRowsAndTheirSearchStateTogether(dev.chungjungsoo.gptmobile.data.backup.CompleteBackupSearchCompatibilityTest)
+java.lang.IllegalArgumentException: The backup is missing required records (conversation_search_chunks, conversation_search_fts, conversation_search_fts_docsize, conversation_search_fts_segdir, conversation_search_fts_segments, conversation_search_fts_stat, conversation_search_schema, conversation_search_state, conversation_search_summary). Your current data has not been changed.
+	at dev.chungjungsoo.gptmobile.data.backup.CompleteBackupDatabase.validate(BaselineDatabase.kt:73)
+	at dev.chungjungsoo.gptmobile.data.backup.CompleteBackupDatabase.restore(BaselineDatabase.kt:97)
+	at dev.chungjungsoo.gptmobile.data.backup.CompleteBackupSearchCompatibilityTest.callerRollbackRestoresCanonicalRowsAndTheirSearchStateTogether(CompleteBackupSearchCompatibilityTest.kt:167)
+3) indexedSnapshotOmitsDerivedSchemaAndPreservesTheLiveIndex(dev.chungjungsoo.gptmobile.data.backup.CompleteBackupSearchCompatibilityTest)
+org.sqlite.SQLiteException: [SQLITE_ERROR] SQL error or missing database (table 'conversation_search_fts_segments' already exists)
+	at org.sqlite.core.DB.newSQLException(DB.java:1179)
+	at org.sqlite.core.DB.newSQLException(DB.java:1190)
+	at org.sqlite.core.DB.throwex(DB.java:1150)
+	at org.sqlite.core.NativeDB.prepare_utf8(Native Method)
+	at org.sqlite.core.NativeDB.prepare(NativeDB.java:135)
+	at org.sqlite.core.DB.prepare(DB.java:264)
+	at org.sqlite.core.CorePreparedStatement.<init>(CorePreparedStatement.java:46)
+	at org.sqlite.jdbc3.JDBC3PreparedStatement.<init>(JDBC3PreparedStatement.java:32)
+	at org.sqlite.jdbc4.JDBC4PreparedStatement.<init>(JDBC4PreparedStatement.java:25)
+	at org.sqlite.jdbc4.JDBC4Connection.prepareStatement(JDBC4Connection.java:34)
+	at org.sqlite.jdbc3.JDBC3Connection.prepareStatement(JDBC3Connection.java:225)
+	at org.sqlite.jdbc3.JDBC3Connection.prepareStatement(JDBC3Connection.java:205)
+	at host.Database.execSQL(Database.kt:24)
+	at android.database.sqlite.SQLiteDatabase.execSQL(AndroidSQLite.kt)
+	at androidx.sqlite.db.SupportSQLiteDatabase.execSQL$default(SQLite.kt:7)
+	at dev.chungjungsoo.gptmobile.data.backup.CompleteBackupDatabase.snapshot(BaselineDatabase.kt:19)
+	at dev.chungjungsoo.gptmobile.data.backup.CompleteBackupSearchCompatibilityTest.indexedSnapshotOmitsDerivedSchemaAndPreservesTheLiveIndex(CompleteBackupSearchCompatibilityTest.kt:58)
+4) settingsRestoreDoesNotInvalidateUnselectedIndexedConversations(dev.chungjungsoo.gptmobile.data.backup.CompleteBackupSearchCompatibilityTest)
+java.lang.IllegalArgumentException: The backup is missing required records (conversation_search_chunks, conversation_search_fts, conversation_search_fts_docsize, conversation_search_fts_segdir, conversation_search_fts_segments, conversation_search_fts_stat, conversation_search_schema, conversation_search_state, conversation_search_summary). Your current data has not been changed.
+	at dev.chungjungsoo.gptmobile.data.backup.CompleteBackupDatabase.validate(BaselineDatabase.kt:73)
+	at dev.chungjungsoo.gptmobile.data.backup.CompleteBackupDatabase.restoreSections(BaselineDatabase.kt:148)
+	at dev.chungjungsoo.gptmobile.data.backup.CompleteBackupSearchCompatibilityTest.settingsRestoreDoesNotInvalidateUnselectedIndexedConversations(CompleteBackupSearchCompatibilityTest.kt:120)
+
+FAILURES!!!
+Tests run: 13,  Failures: 4
+
+SLF4J(W): No SLF4J providers were found.
+SLF4J(W): Defaulting to no-operation (NOP) logger implementation
+SLF4J(W): See https://www.slf4j.org/codes.html#noProviders for further details.

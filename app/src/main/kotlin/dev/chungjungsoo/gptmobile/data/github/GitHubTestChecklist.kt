@@ -468,11 +468,19 @@ internal object GitHubTestChecklist {
         }
     }
 
+    /** A local rejection is still unresolved until its exact fresh read succeeds. */
+    private fun pendingPageRestarts(observations: List<JsonObject>): List<JsonObject> = observations.flatMapIndexed { index, issuer ->
+        val recipe = remotePageRestart(issuer) ?: return@flatMapIndexed emptyList()
+        val recovered = observations.drop(index + 1).any { it["success"] == JsonPrimitive(true) && sameCall(it, recipe, issuer) }
+        if (recovered) emptyList() else listOf(issuer to recipe)
+    }.distinctBy { (issuer, recipe) -> listOf(issuer["binding"], issuer["repository"], issuer["source_head_sha"], recipe) }.map { it.second }
+
     private fun remoteSamples(observations: List<JsonObject>): Int {
         val issued = observations.flatMap { issuer -> issuedPages(issuer).map { issuer to it } }
         return observations.count { receipt ->
             val args = receipt["arguments"] as? JsonObject ?: return@count false
             receipt.text("tool") != GitHubAuthorizedCatalog.TOOL &&
+                receipt["dispatched"] != JsonPrimitive(false) &&
                 "view_cursor" !in args &&
                 !(receipt.text("tool").githubOperationFamily() == "github_ci" && args.text("action") == "definitions" && "index_cursor" in args) &&
                 ((args["page"] as? JsonPrimitive)?.longOrNull?.let { it > 1 } == true || issued.any { (issuer, recipe) -> sameCall(receipt, recipe, issuer) })
@@ -1227,7 +1235,10 @@ internal object GitHubTestChecklist {
         if (mutations.any { !GitHubSelfTestFixtures.supports(it.tool, it.action) }) return false
         if (mutations.isNotEmpty() && !GitHubSelfTestFixtures.complete(receipts)) return false
         if (GitHubChecklistScope.exhaustive(task) && (pendingPages(receipts).isNotEmpty() || inventoryCoverage(receipts).any { (it as JsonObject).text("coverage") != "retrieval complete at observation" })) return false
-        if (GitHubChecklistScope.boundedConformance(task) && pendingPages(receipts).any { GitHubPaginationConformance.required(task, it, trusted(receipts)) }) return false
+        if (GitHubChecklistScope.boundedConformance(task)) {
+            val observations = trusted(receipts)
+            if (pendingPageRestarts(observations).isNotEmpty() || pendingPages(receipts).any { GitHubPaginationConformance.required(task, it, observations) }) return false
+        }
         if (workflowExecutions(receipts).any { (it as JsonObject)["execution_verified"] != JsonPrimitive(true) }) return false
         return true
     }
@@ -1490,8 +1501,9 @@ internal object GitHubTestChecklist {
             append("\n**${item.text("tool").githubOperationFamily()} / ${item.text("operation")} inventory:** ${inventorySummary(item)}." + scope.takeIf(String::isNotBlank)?.let { " Filters: $it." }.orEmpty() + "\n")
         }
         val pages = pendingPages(receipts)
-        if (pages.isNotEmpty()) {
-            append("\n**Pending pagination:** ${pages.size} issued continuation(s) remain unread; inventory completeness is not established. Complete retained sources satisfy display-fragment traversal; unread remote pages remain pending.\n")
+        val restarts = pendingPageRestarts(trusted(receipts))
+        if (pages.isNotEmpty() || restarts.isNotEmpty()) {
+            append("\n**Pending pagination:** ${pages.size} issued continuation(s) remain unread and ${restarts.size} rejected query restart(s) remain unresolved; inventory completeness is not established. Complete retained sources satisfy display-fragment traversal; unread remote pages remain pending.\n")
             val resume = paginationResume(task, receipts, tools)
             append("Pagination mode: ${resume.text("mode")}. ${resume.text("next_action")}\n")
         }
@@ -1502,6 +1514,8 @@ internal object GitHubTestChecklist {
     fun paginationResume(task: String, receipts: Map<String, JsonObject>, tools: List<AgentToolDefinition>, remainingToolCalls: Int? = null, verificationReserve: Int = 0): JsonObject {
         val pending = pendingPages(receipts)
         val observations = trusted(receipts)
+        val restarts = pendingPageRestarts(observations)
+        val pendingCount = pending.size + restarts.size
         val exhaustive = GitHubChecklistScope.exhaustive(task)
         val remaining = GitHubChecklistBudget.remaining(receipts, remainingToolCalls)
         val acquisitionAllowed = GitHubChecklistBudget.acquisitionAllowed(receipts, remaining, verificationReserve)
@@ -1531,18 +1545,19 @@ internal object GitHubTestChecklist {
             put(
                 "required_pending_count",
                 if (GitHubChecklistScope.boundedConformance(task)) {
-                    pending.count { GitHubPaginationConformance.required(task, it, observations) }
+                    pending.count { GitHubPaginationConformance.required(task, it, observations) } + restarts.size
                 } else if (exhaustive) {
-                    pending.size
+                    pendingCount
                 } else {
                     0
                 }
             )
             put("sample_budget_scope", if (GitHubChecklistScope.boundedConformance(task)) "ONE_ADVANCING_HOP_PER_OPERATION_QUERY" else "LEGACY_ACCEPTED_SCOPE")
-            put("pending_count", pending.size)
+            put("pending_count", pendingCount)
+            put("pending_restart_count", restarts.size)
             put("failed_page_count", rejected)
             put("remote_samples_spent", remoteSamples(observations))
-            put("complete", pending.isEmpty())
+            put("complete", pendingCount == 0)
             put("acquisition_allowed", acquisitionAllowed)
             put("cleanup_reserve", GitHubChecklistBudget.cleanupReserve(receipts))
             GitHubSelfTestWorkflowJobs.dependencyObservation(tools, observations)?.let { observed ->
@@ -1562,10 +1577,10 @@ internal object GitHubTestChecklist {
             put(
                 "next_action",
                 when {
-                    pending.isEmpty() -> "No issued continuation remains; inspect independent inventory coverage for gaps."
+                    pendingCount == 0 -> "No issued continuation or rejected query restart remains; inspect independent inventory coverage for gaps."
                     !acquisitionAllowed -> "Acquisition budget is reserved for verification and owned-fixture cleanup. Reconcile the fixture before further optional reads; a larger allowance requires explicit authorization."
                     next != null -> "Continue the exact next_call read under the existing authorization and budget. No writes, decisions, workflow dispatch or merges are implied."
-                    rejected > 0 -> "Resolve the failed page's exact permission, validation or availability blocker before resuming. Unchanged failures are not retried."
+                    rejected > 0 || restarts.isNotEmpty() -> "Resolve the failed page's exact permission, validation or availability blocker before resuming. Unchanged failures are not retried."
                     GitHubChecklistScope.boundedConformance(task) -> "Bounded conformance proves one issued advancing hop per operation. Remaining inventory is retained separately; use Complete read-only inventory in a new task to request full traversal within its accepted limits."
                     !exhaustive -> "This saved task retains its accepted sample limits. Remaining remote continuations stay available for a separately accepted inventory traversal."
                     else -> "No currently authorized read recipe is executable. Restore the exact tool/schema/connection, then resume the saved checkpoint; do not invent a cursor or infer completeness."
@@ -1680,7 +1695,7 @@ internal object GitHubTestChecklist {
                 val unresolvedFailure = trusted.withIndex().any { (index, failed) ->
                     if (failed["success"] == JsonPrimitive(true) || !belongs(failed)) return@any false
                     val later = trusted.drop(index + 1)
-                    val recovery = savedReadRecovery(failed)
+                    val recovery = savedReadRecovery(failed) ?: remotePageRestart(failed)
                     val reopened = recovery != null && later.any { it["success"] == JsonPrimitive(true) && sameCall(it, recovery, failed) }
                     !reopened && later.none { it["success"] == JsonPrimitive(true) && sameCall(it, failed, failed) }
                 }

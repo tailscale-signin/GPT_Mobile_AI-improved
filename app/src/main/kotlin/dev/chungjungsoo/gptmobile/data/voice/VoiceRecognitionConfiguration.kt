@@ -42,8 +42,9 @@ internal class RecognitionModelRegistry(directory: File, legacyTinyStore: LocalV
 internal class StreamingVoiceRecognizer(
     context: Context,
     private val models: RecognitionModelRegistry,
+    ownsCommunicationRoute: () -> Boolean = { false },
     private val create: (RecognitionModelStore, VoiceRecognitionConfiguration, (Map<String, String>) -> Unit) -> MoonshineVoiceRecognizer = { store, configuration, observe ->
-        MoonshineVoiceRecognizer(context, store, observe) {
+        MoonshineVoiceRecognizer(context, store, observe, ownsCommunicationRoute) {
             createRecognitionDecoder(context, store.pack, configuration)
         }
     },

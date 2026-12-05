@@ -1106,6 +1106,21 @@ private fun VoiceChatSessionScreen(
         cancelListeningIntent()
         if (state.phase in setOf(VoicePhase.STARTING, VoicePhase.LISTENING, VoicePhase.FINALIZING)) session.pause("transcript_opened")
     }
+    fun selectAudioRoute(id: Int) {
+        cancelListeningIntent()
+        session.pause("audio_route_changed")
+        audio.changeRoute({ systemAudio.selectRoute(id) }) { selected ->
+            if (selected) {
+                route = systemAudio.routeName()
+            } else {
+                session.fail(
+                    "The audio route is unavailable or microphone cleanup is still finishing. Try selecting it again.",
+                    "VOICE_AUDIO_ROUTE_FAILED",
+                    reportFailure = false
+                )
+            }
+        }
+    }
     fun openChat() {
         if (preferencesApplied) savePreferences()
         pauseCapture()
@@ -1814,7 +1829,7 @@ private fun VoiceChatSessionScreen(
                     val selectedRoute = routes.firstOrNull { it.second == route }?.first?.toString()
                     val routeChoices = routes.map { it.first.toString() to it.second }
                     VoiceChoice("Audio output", selectedRoute ?: "current", if (selectedRoute == null) listOf("current" to route) + routeChoices else routeChoices, { selected ->
-                        selected.toIntOrNull()?.let { id -> if (systemAudio.selectRoute(id)) route = systemAudio.routeName() }
+                        selected.toIntOrNull()?.let(::selectAudioRoute)
                     }, enabled = routes.isNotEmpty())
                     var previewError by remember(backend.backend, backend.streamingVoiceId) { mutableStateOf<String?>(null) }
                     TextButton(onClick = { previewSpeech(kokoroVoice ?: KokoroVoice.HEART) { previewError = it } }, enabled = backend.loaded && !session.state.awaitingReply) { Text("Preview voice") }
@@ -2212,7 +2227,7 @@ private fun VoiceChatSessionScreen(
                 speaker = spokenReplies,
                 dismiss = { routeOpen = false },
                 selectRoute = { id ->
-                    if (systemAudio.selectRoute(id)) route = systemAudio.routeName()
+                    selectAudioRoute(id)
                     routeOpen = false
                 },
                 toggleSpokenReplies = { setSpokenReplies(!spokenReplies) }

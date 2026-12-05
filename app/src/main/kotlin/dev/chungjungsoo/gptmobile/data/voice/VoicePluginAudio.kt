@@ -270,18 +270,15 @@ internal class VoicePluginAudio(
         stopMonitoring()
         val ticket = ++playbackGeneration
         kokoro?.stop("microphone_started")
-        val handoffStarted = nowNanos()
-        val completed = AtomicBoolean()
-        fun remainingWait() = (VoiceCaptureHandoff.TIMEOUT_MILLIS - TimeUnit.NANOSECONDS.toMillis((nowNanos() - handoffStarted).coerceAtLeast(0))).coerceIn(0, VoiceCaptureHandoff.TIMEOUT_MILLIS)
-        fun failedRelease() {
-            listener.failure(
-                "The previous microphone session has not finished releasing. Your words are kept; wait before retrying or reopen Voice.",
-                "VOICE_MICROPHONE_BUSY",
-                cause = LocalVoiceCaptureException("Microphone release was not confirmed", "MICROPHONE_RELEASE_TIMEOUT", "capture_release")
-            )
-        }
-        fun startRecognition() {
-            if (closed || playbackGeneration != ticket) return
+        awaitCaptureRelease(ticket) { released ->
+            if (!released) {
+                listener.failure(
+                    "The previous microphone session has not finished releasing. Your words are kept; wait before retrying or reopen Voice.",
+                    "VOICE_MICROPHONE_BUSY",
+                    cause = LocalVoiceCaptureException("Microphone release was not confirmed", "MICROPHONE_RELEASE_TIMEOUT", "capture_release")
+                )
+                return@awaitCaptureRelease
+            }
             when (recognitionBackend) {
                 VoiceRecognitionBackend.LOCAL_MOONSHINE -> {
                     system.stop()
@@ -293,15 +290,25 @@ internal class VoicePluginAudio(
                 }
             }
         }
+    }
+
+    /** A route change must not reconfigure Android while either local recorder still owns capture. */
+    fun changeRoute(select: () -> Boolean, complete: (Boolean) -> Unit) {
+        if (closed) return
+        stop("audio_route_changed")
+        releaseSystemRecognition()
+        awaitCaptureRelease(playbackGeneration) { released -> complete(released && select()) }
+    }
+
+    private fun awaitCaptureRelease(ticket: Long, complete: (Boolean) -> Unit) {
+        val handoffStarted = nowNanos()
+        val completed = AtomicBoolean()
+        fun remainingWait() = (VoiceCaptureHandoff.TIMEOUT_MILLIS - TimeUnit.NANOSECONDS.toMillis((nowNanos() - handoffStarted).coerceAtLeast(0))).coerceIn(0, VoiceCaptureHandoff.TIMEOUT_MILLIS)
         fun releaseCapture() {
             if (closed || playbackGeneration != ticket) return
             local.stopCapture(remainingWait()) { released ->
                 if (closed || playbackGeneration != ticket || !completed.compareAndSet(false, true)) return@stopCapture
-                if (released) {
-                    startRecognition()
-                } else {
-                    failedRelease()
-                }
+                complete(released)
             }
         }
         if (interruption == null) {
@@ -313,7 +320,7 @@ internal class VoicePluginAudio(
                 if (released) {
                     releaseCapture()
                 } else if (completed.compareAndSet(false, true)) {
-                    failedRelease()
+                    complete(false)
                 }
             }
         }

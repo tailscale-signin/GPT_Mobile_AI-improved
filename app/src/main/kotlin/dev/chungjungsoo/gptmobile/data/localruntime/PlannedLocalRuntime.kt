@@ -23,7 +23,8 @@ class PlannedLocalRuntime(
     private val settings: SettingRepository,
     private val evidence: BenchmarkStore,
     private val availableMemory: () -> Long? = { LocalWorkloadAdmission.availableMemory(context) },
-    stateScope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    stateScope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Default),
+    private val javaReservedBytes: () -> Long = { JavaHeapWorkGate.reservedBytes }
 ) : LocalRuntime by delegate {
     override val ownsEngineSwitching = true
     override val isNativeOperationBusy: Boolean get() = delegate.isNativeOperationBusy
@@ -83,7 +84,7 @@ class PlannedLocalRuntime(
         accelerator: String? = delegate.loadedEngineSpec()?.accelerator
     ) {
         // Capture once: admission, diagnostics, and the remembered failure share this exact budget.
-        val assessed = estimate.copy(javaReservedBytes = JavaHeapWorkGate.reservedBytes)
+        val assessed = estimate.copy(javaReservedBytes = javaReservedBytes().coerceAtLeast(0))
         val rejection =
             admission.evaluate(
                 getHardwareState(),

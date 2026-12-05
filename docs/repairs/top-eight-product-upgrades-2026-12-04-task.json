@@ -6,14 +6,14 @@
   "initial_pr_head": "7fa9fc40839dfa108fd672d1d5eed29aeb2efbcc",
   "pull_request": 2651,
   "intent": "Implement the accepted top-eight improvements on the existing PR: dependable recovery, release readiness, tool health, repository change impact, actionable benchmarks, live caption quality, device optimization and consistent progress. Project workspaces and response inspection are explicitly excluded.",
-  "state": "implemented_scoped_validation_complete",
+  "state": "integration_corrections_pending_android_ci",
   "workstreams": {
     "recovery_and_tool_health": "execution_review",
     "release_and_change_impact": "root",
     "voice_and_device_optimization": "voice_benchmark_review",
     "benchmarks_and_progress": "product_review"
   },
-  "qualification": "All eight requested improvements implemented. Canonical fast gate, scoped host behavior suites, formatting, source receipts and bounded release scope passed. Full Android and physical/live qualification remain distinct.",
+  "qualification": "All eight requested improvements are implemented with the scoped integration corrections recorded below. Original host evidence remains bound to f9304322; focused corrective suites and final hosted Android qualification are separate.",
   "concurrency_policy": "Read live branch before integration and publication; preserve all incoming commits and requalify reconciled source. Never force-push over another worker.",
   "validation": {
     "focused_host_suites": [
@@ -164,7 +164,8 @@
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/ChatBubble.kt": "3061f5fd7544e247a7680765ccbcdda177f54fc64ed205eb38c2734609b1e676",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/GitHubDecisionCard.kt": "e9bdbd221bc8c5a12402b1e3ff62d730f4dd64b1d878deccdbfa4d91629578f5"
       }
-    }
+    },
+    "source_commit": "f9304322b8f78bfb22c36312270dd25b937467f0"
   },
   "navigation": {
     "features": 71,
@@ -172,11 +173,91 @@
     "preservation": "Only supplementary uniquely referenced paths/tests beyond each first 12, unchanged from the task starting head; route entries, fixtures and this task sources remain active. All source, tests, rules and the 512 KiB reader limit remain intact."
   },
   "integration": {
-    "expected_parent": "7fa9fc40839dfa108fd672d1d5eed29aeb2efbcc",
+    "expected_parent": "fa87281270bf4d2ac7a5d354ada352714d13d193",
     "target_branch": "feature/windows-native-benchmark-kit",
     "force_push": false,
-    "pr_remains_draft": true,
+    "pr_remains_draft": false,
     "merge_performed": false,
-    "publication_performed": false
+    "publication_performed": false,
+    "initial_parent": "7fa9fc40839dfa108fd672d1d5eed29aeb2efbcc",
+    "preserved_commits": [
+      "f9304322b8f78bfb22c36312270dd25b937467f0",
+      "fa87281270bf4d2ac7a5d354ada352714d13d193"
+    ]
+  },
+  "integration_followup": {
+    "parent_commit": "fa87281270bf4d2ac7a5d354ada352714d13d193",
+    "corrections": [
+      "Use exact declared names from retained source metadata for bounded related-file expansion, separately from unchanged lexical search tokens.",
+      "Defer optional local work when available memory is unknown and retain the existing explicit-inference policy and stable recovery.",
+      "Keep the linked current-suite repair action after profile configuration changes while retaining the historical failure and original repeat constraints."
+    ],
+    "focused_host": [
+      {
+        "suite": "GitHubHybridRankingTest",
+        "passed": 9,
+        "failed": 0,
+        "scope": "Exact full production parser, retained-symbol catalog and context mapping, lexical/semantic ranking, with full GitHubHybridRankingTest; no platform ports",
+        "source_drift": [],
+        "old_algorithm_negative_control": {
+          "expected_regression_failures_observed": true
+        }
+      },
+      {
+        "suite": "LocalWorkloadAdmissionTest",
+        "passed": 6,
+        "failed": 0,
+        "scope": "Exact admission, memory-budget, hardware-state production and complete LocalWorkloadAdmissionTest",
+        "host_ports": [
+          "Android Context, ActivityManager, SystemClock; all service methods throw if called"
+        ],
+        "source_drift": []
+      }
+    ],
+    "benchmark_compose": {
+      "result": "not_run",
+      "reason": "No Android SDK on this host; new full-panel configuration-transition regression requires hosted Android CI."
+    },
+    "existing_summary_evidence": {
+      "original_tests_passed": 125,
+      "general_chat_tests_passed": 17,
+      "all_56_original_and_8_general_chat_source_inputs_unchanged": true
+    },
+    "independent_review": "All three corrections reviewed; no remaining concrete defect found.",
+    "canonical_fast": {
+      "command": "bash scripts/validate-local.sh fast",
+      "status": "passed",
+      "exit_code": 0,
+      "tests": 1206,
+      "passed": 1199,
+      "skipped": 7,
+      "failed": 0,
+      "literal_regexes": 2575,
+      "dynamic_regexes_skipped": 169,
+      "xml_files": 38
+    },
+    "source_sha256": {
+      "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubContextModels.kt": "1d481b986da44b8c022922205a35c704fd01ec7858ae9407828b55a60394616a",
+      "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubContextSymbols.kt": "c5329d39bb64fde6c72c618c79d5ba60b8beb79587b969d9945d7f7634b355cf",
+      "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubContextTerms.kt": "6b93a9881166aca44fcf788080b1ca944c46c777211b3b87c57e482e74dd58aa",
+      "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubLocalIndex.kt": "0a4fbda0d56a4d71edfddbf3a179640b8c554a5dd0fe8d4228c122dd6df32d2e",
+      "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubHybridRanking.kt": "cd68bbf8e01c444072feefec371e80b3115dcb85a0b66aada7c42b9b73e850fa",
+      "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubTaskContextRanking.kt": "89c5abce358be311f478f74a29f5ba97926e37ec2199c2deb8e2eedf485f0e23",
+      "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubHybridRankingTest.kt": "fc51308da1ca00e2212ea6c93d4284d73b8355b57462b4cd44740520502ba4e5",
+      "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubRepositorySession.kt": "6a5c4ab8872d68538b2a23cdc8ecc04e140ca8be45604cecc32a207da2e99092",
+      "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/localruntime/LocalWorkloadAdmission.kt": "4bba778e1d3050c348eb98d75a0df6981867b2c139c625e7aa4675929d4f5dc2",
+      "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/localruntime/DeviceHardwareState.kt": "14ec89810ff5886bbf3af22a024b3a1a9f9a68e9d2e459038733e83b46263719",
+      "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/localruntime/LocalMemoryBudget.kt": "8e2c7292bd687d4d4d690d90140d1a3a23f86f9298291dd32b9409519610cc16",
+      "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/localruntime/LocalWorkloadAdmissionTest.kt": "434202585922e7b3dfeedd1842b1454d66d1da7676ea8d62a54948638fa2aee0",
+      "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/localruntime/LocalAdmissionReceipt.kt": "13ce9a2af915cc80e0859a53d930fc963d9b1d3441603090f78dddc61749a329",
+      "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/setting/UnifiedProfileBenchmarkPanel.kt": "ab44126292f9bb85af0ced973c69d9383b3f12ff8fce78925606b9d924a779ec",
+      "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/setting/BenchmarkOverviewRenderTest.kt": "e2d7f512d3b08c40ff2d21bda36d2442ed6fb563b46143f0c808dd60bf475783"
+    },
+    "release_scope_paths": 2474,
+    "kotlin_formatting": {
+      "version": "1.3.1",
+      "files": 10,
+      "status": "passed"
+    }
   }
 }

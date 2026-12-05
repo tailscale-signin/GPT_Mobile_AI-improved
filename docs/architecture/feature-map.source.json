@@ -33,7 +33,8 @@
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubChangeImpact.kt",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/workspace/GitHubChangeImpactPreview.kt",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubContextModels.kt",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubContextTerms.kt"
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubContextTerms.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubContextSymbols.kt"
       ],
       "tests": [
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubCodeContextTest.kt",

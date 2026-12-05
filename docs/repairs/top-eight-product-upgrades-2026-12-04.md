@@ -76,7 +76,10 @@ qualified source identity matches. Suggested tests never mean executed tests.
 The preview explains retained paths and caps a request at the first 20 proposal
 paths and 60 displayed candidates, with an explicit notice when more paths need
 inspection. Local semantic ranking can now include up to 12 retained reference
-neighbors before diverse sampling, within the existing 48-summary bound. It does
+neighbors before diverse sampling, within the existing 48-summary bound. Exact
+declared names are retained separately from normalized lexical search terms so
+camel-case and multiple declarations connect to their actual references. Legacy
+catalogs without exact names cannot invent these relationships. It does
 not perform an eager repository read or establish compiler authority. Nonlexical
 summary matches retain their own reason in the prepared context.
 
@@ -89,7 +92,9 @@ The primary benchmark overview now offers metadata-only Check setup and shows
 planned cases, schema/setup probes and request expectations before starting.
 Time/request/cost observations come only from a compatible qualified prior run;
 unknown values remain unknown. The overview retains the primary setup failure
-and links to the existing current-suite retry.
+and links to the existing current-suite retry. Correcting the profile settings
+keeps this repair action available; the prior failure remains labeled as a saved
+result from an earlier configuration. Same-test repeat restrictions are unchanged.
 
 Repeat same test creates a new explicit request using the original frozen plan.
 Profile configuration, suite, adapted case manifest, rotation and execution
@@ -119,7 +124,8 @@ Main entry points: `VoiceLiveCaptionHealth`, `VoiceCaptionHealthPanel`,
 ## 7. Optimize for this phone
 
 Missing thermal or memory readings remain unknown/null. Optional preparation,
-delegation and comparison trials wait when telemetry cannot establish admission;
+delegation and comparison trials wait when telemetry cannot establish admission,
+including when available memory is unknown;
 ordinary explicit inference retains its existing severe-heat and memory checks.
 The reviewed optimization setup shows the model, candidate processors, context,
 trial count and bounded time before starting. Comparing additional processors
@@ -155,7 +161,15 @@ Focused host JVM regressions compile the changed production logic with explicit
 platform/domain dependency ports where Android is required. They cover source
 identity, stale results, interrupted ownership, schema changes, controlled
 benchmark repetition, unknown telemetry and real PCM-queue caption observation.
-The companion task checkpoint retains production source hashes and the declared test boundaries. All 207 focused test executions passed: release/impact/retrieval 24, catalogue transport 14, recovery/tool health 33, voice/phone 72, benchmarks 26, and chat/research progress 38. The canonical fast gate passed 1,206 tests with seven environment-dependent skips, and all 99 changed Kotlin files passed ktlint.
+The companion task checkpoint retains production source hashes and the declared test boundaries. At the original integration commit `f9304322`, all 207 focused test executions passed: release/impact/retrieval 24, catalogue transport 14, recovery/tool health 33, voice/phone 72, benchmarks 26, and chat/research progress 38. The canonical fast gate passed 1,206 tests with seven environment-dependent skips, and all 99 changed Kotlin files passed ktlint.
+
+A follow-up integration review after `fa872812` corrected exact-name reference
+expansion, unknown-memory admission for optional work, and benchmark repair
+after settings changes. The production parser/catalog/ranking suite passed nine
+tests, and the production admission suite passed six tests. Restoring the old
+reference-matching algorithm reproduced the new regression failures. The added
+full-panel Compose transition regression requires hosted Android execution.
+Source hashes and test boundaries are recorded in the companion checkpoint.
 
 The production Android memory preflight returned UNKNOWN on this host: 8,517,058,560
 bytes MemAvailable, unverified cgroup headroom, and a required 9,395,240,960 bytes

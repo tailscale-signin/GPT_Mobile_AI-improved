@@ -398,7 +398,8 @@
     "Repair benchmark startup with explicit validated suite 15 JSON fixtures, preserved historical manifests, native provider schema serialization and observed format receipts, narrowly proven schema-rejection continuation, causal setup reporting, current-suite retesting and schema-bound scoring cohorts.",
     "Replace repetitive GitHub summary previews with task-aware openings and evidence-bound conversational observations, show the latest finding and activity by default, and retain earlier history. Coalesce repeated read notices without merging case-sensitive targets or changing model-authored text, provenance, failure evidence or structured check tables.",
     "Implement the accepted top eight improvements: scheduler-confirmed saved recovery, pinned candidate delivery stages and release channels, exact-contract tool health and targeted repair, source-bound change impact and bounded dependency-aware context, benchmark setup and controlled repeats, live caption delivery health, reviewed phone optimization with unknown telemetry, and consistent public progress across chat and research.",
-    "Prevent promoted public summaries from repeating in general-chat activity history when equivalent wording differs only in spacing or terminal punctuation. Preserve case-sensitive targets, the selected summary item and its author provenance, and cover compact paused and expanded presentation with focused regressions."
+    "Prevent promoted public summaries from repeating in general-chat activity history when equivalent wording differs only in spacing or terminal punctuation. Preserve case-sensitive targets, the selected summary item and its author provenance, and cover compact paused and expanded presentation with focused regressions.",
+    "Correct top-eight integration paths: retain exact declared symbols separately from lexical search terms for bounded reference expansion, defer optional local work while available memory is unknown, and preserve the linked benchmark repair action after profile settings change. Retain historical evidence, explicit inference policy and controlled-repeat eligibility."
   ],
   "limitations": [
     "Fourth-attempt audio-focus diagnostics require the updated receiver advertising VOICE_FOCUS_RETRY_COUNT_V2. Older receivers retain the approved report without dispatch; no fourth-attempt count is truncated. Playback policy and physical handset qualification remain independent.",
@@ -800,6 +801,7 @@
     "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubConformanceSummary.kt",
     "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubContentFixture.kt",
     "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubContextModels.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubContextSymbols.kt",
     "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubContextTerms.kt",
     "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubContinuationBudget.kt",
     "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubCopilotDefaults.kt",

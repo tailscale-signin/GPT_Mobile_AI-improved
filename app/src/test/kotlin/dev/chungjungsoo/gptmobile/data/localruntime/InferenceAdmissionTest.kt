@@ -314,4 +314,199 @@ class ResourceAwareInferenceAdmissionTest {
         holder.join()
         assertFalse(InferenceAdmission.isExclusiveBusy)
     }
+
+    @Test
+    fun remoteTaskReleasesItsSlotBetweenProviderRoundsWhileTaskRemainsActive() = kotlinx.coroutines.test.runTest {
+        val firstStarted = CompletableDeferred<Unit>()
+        val finishFirst = CompletableDeferred<Unit>()
+        val waitingForTool = CompletableDeferred<Unit>()
+        val finishTool = CompletableDeferred<Unit>()
+        val observations = mutableListOf<AdmissionOutcome>()
+        var secondStarted = false
+        val task = launch {
+            InferenceAdmission.remoteTask("tool-task", 7, { observations += it }) {
+                InferenceAdmission.remoteFlow(
+                    kotlinx.coroutines.flow.flow<Unit> {
+                        firstStarted.complete(Unit)
+                        finishFirst.await()
+                    },
+                    "endpoint"
+                ).collect { }
+                waitingForTool.complete(Unit)
+                finishTool.await()
+                InferenceAdmission.remoteFlow(kotlinx.coroutines.flow.flow<Unit> { secondStarted = true }, "endpoint").collect { }
+            }
+        }
+        firstStarted.await()
+        val measured = CompletableDeferred<Unit>()
+        val finishMeasurement = CompletableDeferred<Unit>()
+        val benchmark = launch {
+            InferenceAdmission.benchmark("measurement", 10_000) {
+                measured.complete(Unit)
+                finishMeasurement.await()
+            }
+        }
+        runCurrent()
+        assertFalse(measured.isCompleted)
+        finishFirst.complete(Unit)
+        waitingForTool.await()
+        measured.await()
+        assertTrue(task.isActive)
+        finishTool.complete(Unit)
+        runCurrent()
+        assertFalse(secondStarted)
+        finishMeasurement.complete(Unit)
+        benchmark.join()
+        task.join()
+        assertTrue(secondStarted)
+        val leases = observations.filterIsInstance<AdmissionOutcome.Acquired>().map { it.lease }
+        org.junit.Assert.assertEquals(2, leases.size)
+        assertTrue(leases.all { it.ownerId == "tool-task" && it.generation == 7L })
+        assertTrue(leases.map { it.leaseId }.distinct().size == 2)
+        org.junit.Assert.assertEquals(2, observations.filterIsInstance<AdmissionOutcome.Released>().size)
+    }
+
+    @Test
+    fun queuedBenchmarkCannotBeOvertakenByLaterInteractiveRounds() = kotlinx.coroutines.test.runTest {
+        val active = CompletableDeferred<Unit>()
+        val release = CompletableDeferred<Unit>()
+        val order = mutableListOf<String>()
+        val first = launch {
+            InferenceAdmission.shared(ResourceRequest.remote("active", "endpoint")) {
+                active.complete(Unit)
+                release.await()
+            }
+        }
+        active.await()
+        val benchmark = launch { InferenceAdmission.benchmark("waiting-measurement", 10_000) { order += "benchmark" } }
+        runCurrent()
+        val later = launch { InferenceAdmission.shared(ResourceRequest.remote("later-round", "endpoint")) { order += "interactive" } }
+        runCurrent()
+        assertTrue(order.isEmpty())
+        release.complete(Unit)
+        first.join()
+        benchmark.join()
+        later.join()
+        org.junit.Assert.assertEquals(listOf("benchmark", "interactive"), order)
+    }
+
+    @Test
+    fun cancelingRemoteRoundReleasesOnlyItsOwnedLease() = kotlinx.coroutines.test.runTest {
+        val started = CompletableDeferred<Unit>()
+        val task = launch {
+            InferenceAdmission.remoteTask("cancelled-task") {
+                InferenceAdmission.remoteFlow(
+                    kotlinx.coroutines.flow.flow<Unit> {
+                        started.complete(Unit)
+                        kotlinx.coroutines.awaitCancellation()
+                    },
+                    "endpoint"
+                ).collect { }
+            }
+        }
+        started.await()
+        var benchmarkRan = false
+        val benchmark = launch { InferenceAdmission.benchmark("after-cancellation", 10_000) { benchmarkRan = true } }
+        runCurrent()
+        assertFalse(benchmarkRan)
+        task.cancel()
+        task.join()
+        benchmark.join()
+        assertTrue(benchmarkRan)
+        assertTrue(InferenceAdmission.blockers.value.isEmpty())
+    }
+
+    @Test
+    fun canceledRemoteRoundKeepsIsolationUntilTransportCleanupActuallyFinishes() = kotlinx.coroutines.test.runTest {
+        val started = CompletableDeferred<Unit>()
+        var closed = false
+        val task = launch {
+            InferenceAdmission.remoteTask("closing-task") {
+                InferenceAdmission.remoteFlow(
+                    kotlinx.coroutines.flow.flow<Unit> {
+                        try {
+                            started.complete(Unit)
+                            kotlinx.coroutines.awaitCancellation()
+                        } finally {
+                            kotlinx.coroutines.withContext(kotlinx.coroutines.NonCancellable) { kotlinx.coroutines.delay(2000) }
+                            closed = true
+                        }
+                    },
+                    "endpoint"
+                ).collect { }
+            }
+        }
+        started.await()
+        var measured = false
+        val benchmark = launch {
+            InferenceAdmission.benchmark("after-retirement", 10_000) {
+                assertTrue(closed)
+                measured = true
+            }
+        }
+        runCurrent()
+        task.cancel()
+        advanceTimeBy(1000)
+        runCurrent()
+        assertFalse(closed)
+        assertFalse(measured)
+        task.join()
+        benchmark.join()
+        assertTrue(measured)
+    }
+
+    @Test
+    fun remoteRoundNestedInMeasurementIgnoresExternalWaitersWithoutReleasingIsolation() = kotlinx.coroutines.test.runTest {
+        val measuring = CompletableDeferred<Unit>()
+        val continueRound = CompletableDeferred<Unit>()
+        var externalRan = false
+        val measurement = launch {
+            InferenceAdmission.benchmark("measured-round", 10_000) {
+                measuring.complete(Unit)
+                continueRound.await()
+                InferenceAdmission.remoteTask("benchmark-task") {
+                    InferenceAdmission.remoteFlow(
+                        kotlinx.coroutines.flow.flow<Unit> {
+                            assertFalse(externalRan)
+                        },
+                        "endpoint"
+                    ).collect { }
+                }
+                assertFalse(externalRan)
+            }
+        }
+        measuring.await()
+        val external = launch { InferenceAdmission.shared(ResourceRequest.remote("external", "endpoint")) { externalRan = true } }
+        runCurrent()
+        continueRound.complete(Unit)
+        measurement.join()
+        external.join()
+        assertTrue(externalRan)
+    }
+
+    @Test
+    fun admissionClockCountsOnlyActualQueueWaitAndClearsOnCancellation() = kotlinx.coroutines.test.runTest {
+        val active = CompletableDeferred<Unit>()
+        val release = CompletableDeferred<Unit>()
+        val holder = launch {
+            InferenceAdmission.benchmark {
+                active.complete(Unit)
+                release.await()
+            }
+        }
+        active.await()
+        val clock = InferenceAdmissionWaitClock { testScheduler.currentTime }
+        val pending = launch(clock) { InferenceAdmission.shared(ResourceRequest.remote("clocked", "endpoint")) { error("must stay queued") } }
+        runCurrent()
+        advanceTimeBy(2_000)
+        org.junit.Assert.assertEquals(2_000L, clock.elapsedMillis())
+        assertTrue(clock.isWaiting())
+        pending.cancel()
+        pending.join()
+        assertFalse(clock.isWaiting())
+        advanceTimeBy(2_000)
+        org.junit.Assert.assertEquals(2_000L, clock.elapsedMillis())
+        release.complete(Unit)
+        holder.join()
+    }
 }

@@ -48,5 +48,7 @@ internal class ProviderSessionDispatcher(
         ClientType.ANTHROPIC -> anthropic.open(turns, platform, constraints)
         ClientType.GOOGLE -> gemini.open(turns, platform, constraints)
         ClientType.LITERT_LM -> local.open(turns, platform, constraints, localOptions())
+    }.let { session ->
+        if (platform.compatibleType == ClientType.LITERT_LM) session else session.withRemoteInferenceAdmission(dev.chungjungsoo.gptmobile.data.research.researchHash(platform.apiUrl))
     }
 }

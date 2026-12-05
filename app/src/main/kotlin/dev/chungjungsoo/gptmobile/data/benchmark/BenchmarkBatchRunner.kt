@@ -376,12 +376,13 @@ class BenchmarkBatchRunner @Inject constructor(
             listOfNotNull(primary, target, reviewer).distinctBy { it.uid }.forEach { profile ->
                 benchmarkProfileConfigurationIssue(profile, checkCredentials = true)?.let { throw BenchmarkProviderFailureException(it, "PROFILE_CONFIGURATION_INVALID") }
             }
-            run = run.copy(preparation = requireNotNull(run.preparation).copy(stage = "admission", status = "WAITING", elapsedMs = preparationElapsedMs(), queueWaitMs = 0))
+            run = run.copy(preparation = requireNotNull(run.preparation).copy(stage = "admission", status = "WAITING", elapsedMs = preparationElapsedMs(), queueWaitMs = 0, queueDeadlineMs = BENCHMARK_ADMISSION_QUEUE_TIMEOUT_MS))
             checkpointAfterCleanup(batch.id, run, event = "PREPARATION_WAITING")
             progress(BenchmarkProgress(item.profile.name, "Waiting for resources", item.ordinal * plan.size, batch.items.size * plan.size))
             preparationQueueStarted = android.os.SystemClock.elapsedRealtime()
             val contextTokens = InferenceAdmission.benchmark(
                 ownerId = "benchmark:${run.id}:preparation",
+                queueTimeoutMillis = BENCHMARK_ADMISSION_QUEUE_TIMEOUT_MS,
                 onState = { observation ->
                     val receipt = requireNotNull(run.preparation)
                     val updated = when (observation) {
@@ -503,7 +504,7 @@ class BenchmarkBatchRunner @Inject constructor(
                 val queuedAt = System.currentTimeMillis()
                 var enteredAdmission = false
                 try {
-                    InferenceAdmission.benchmark(ownerId = requestId) {
+                    InferenceAdmission.benchmark(ownerId = requestId, queueTimeoutMillis = BENCHMARK_ADMISSION_QUEUE_TIMEOUT_MS) {
                         enteredAdmission = true
                         val admissionWaitMs = (android.os.SystemClock.elapsedRealtime() - admissionStarted).coerceAtLeast(0)
                         val measurementLease = InferenceAdmission.currentLease()
@@ -781,7 +782,7 @@ class BenchmarkBatchRunner @Inject constructor(
         val queued = android.os.SystemClock.elapsedRealtime()
         var admitted = false
         try {
-            return InferenceAdmission.benchmark(ownerId = "benchmark:$runId:${test.id}") {
+            return InferenceAdmission.benchmark(ownerId = "benchmark:$runId:${test.id}", queueTimeoutMillis = BENCHMARK_ADMISSION_QUEUE_TIMEOUT_MS) {
                 admitted = true
                 executeAdmittedReadinessProbe(batch, item, runId, profile, test, request, supportsTools, usesLocal, retained)
             }

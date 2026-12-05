@@ -1,0 +1,107 @@
+{
+  "repository": "tailscale-signin/GPT_Mobile_AI-improved",
+  "base_branch": "main",
+  "base_sha": "6435462ac6f306d63b720205a9f2aafc33de1e4d",
+  "working_branch": "feature/windows-native-benchmark-kit",
+  "initial_pr_head": "ba5163df48b0c56cdeb9f379b61071094596e6eb",
+  "pull_request": 2651,
+  "intent": "Fix benchmark admission hangs on the existing PR, preserve genuine inference ownership and measurement isolation, and bound resource waits with truthful pre-dispatch evidence.",
+  "evidence": {
+    "reporting_app_commit": "f6b8c619e15fc0107e08d004fe587000b5090935",
+    "runs": 3,
+    "planned_cases": 78,
+    "executed_cases": 0,
+    "observed_stage": "admission",
+    "observed_blockers": "The same two anonymized inference owners across all runs.",
+    "queue_deadlines": "Missing on all three preparation receipts.",
+    "interpretation": "The export proves admission starvation before provider dispatch; it does not prove abandoned owners or a provider timeout.",
+    "export_sha256": "2bce8860f41069ae43faca6b500b2c1bb972129f99e9cf65b0c294fbdf373693"
+  },
+  "status": "implemented_and_locally_validated",
+  "validation": {
+    "admission": {
+      "tests": 18,
+      "failures": 0,
+      "skips": 0,
+      "scope": "Whole production InferenceAdmission and complete test classes, actual Kotlin/JVM coroutines; no substitute scheduler."
+    },
+    "provider_and_watchdog": {
+      "tests": 22,
+      "failures": 0,
+      "skips": 0,
+      "scope": "Whole changed production dispatcher, remote-session wrapper and watchdog; complete test classes with explicit peripheral host interfaces and a runtime value-type slice. No live transport or Android execution."
+    },
+    "preparation_failure_and_presentation": {
+      "tests": 31,
+      "failures": 0,
+      "skips": 0,
+      "scope": "Complete current production failure policy, preparation evidence, and evidence presentation; current model declarations and supporting source; isolated JVM coroutines and JUnit. No Android Room runner, UI composition, real provider or physical device execution.",
+      "host_ports": [
+        "Android OS/context and Room/Parcelize annotation symbols",
+        "Agent contracts and benchmark immutable model declaration slices",
+        "Unused engineering execution, enrollment, audit and delegated-comparison types",
+        "Network exception/cooldown symbols with explicit unavailable behavior",
+        "Local runtime immutable receipt declarations and unused native runtime types"
+      ]
+    },
+    "canonical_host": {
+      "command": "bash scripts/validate-local.sh fast",
+      "exit_code": 0,
+      "tests": 1206,
+      "passed": 1199,
+      "skipped": 7,
+      "failures": 0,
+      "log_sha256": "eb67b27f2b703028339be28b8e4ba86a92cd7c443ec6cae770d5a8d3b662cffe"
+    },
+    "kotlin_formatting": {
+      "version": "1.3.1",
+      "changed_files": 13,
+      "result": "passed"
+    },
+    "independent_diff_review": "No blocking issue found in ownership, FIFO fairness, coroutine flow invariants, specialized session contracts, private route coverage, cancellation or evidence semantics.",
+    "room_regression": {
+      "method": "BenchmarkBatchRunnerTest.resourceWaitExpiresWithoutDispatchReleasingItsOwnerOrPreventingAFreshRetry",
+      "status": "Added; execution requires Android CI",
+      "timing_adapter": "Assert the runner supplies 30000ms, then exercise the real scheduler and callbacks with a 100ms test budget. Restore the wrapper before a fresh retry."
+    },
+    "full_android": {
+      "status": "not_run",
+      "reason": "The unchanged 8960 MiB compilation memory guard cannot verify complete cgroup headroom. No guard bypass. Full Android/Room/Compose, live provider and handset qualification remain outstanding."
+    },
+    "complete_source_sha256": {
+      "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/AdaptiveProgressPolicy.kt": "9d078d248dfc8e796b7cb70df794f6fbfac02d63e946d0c32744cb48f9b7b559",
+      "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/AgentContracts.kt": "855ef84cbefaaad6e7ca320e9d4b4222821bbf8c817deeb0e8c48eb3c82fb41a",
+      "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ProgressWatchdogSession.kt": "38d5569339327965757eed01628a17e3a741337822c3893755f4168e8e8dd44f",
+      "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/provider/ProviderSessionDispatcher.kt": "d3978f5da5402a5af880e4f67a5adf250295bb7dfdf2df9cb737c8e2c114ac63",
+      "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/provider/RemoteInferenceAdmissionSession.kt": "563fccc309a03354a1d2a2074ff272331532f9afb938d2d3893c9eef9dcc128b",
+      "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkFailurePolicy.kt": "dc4d9f70d1b30f27c5dd0ada0d14fa62e6cf9ee170f7195435d16a833df3e154",
+      "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkPreparationEvidence.kt": "dae78a58cddbc9c11c673a754096d693145468ac9431f250dda1f55c2a3ffec1",
+      "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/context/ConversationTurn.kt": "3d9c8a96334c458a0ebd37bf5b04f393e6575cb7b3cac2c04d3c93f16dd22784",
+      "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/localruntime/InferenceAdmission.kt": "53f7a3bfcdabcf5a027529a53fb5e20872019edb2ff5a18707ba57c3902192d0",
+      "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/localruntime/NativeProgressTracker.kt": "bc12d46526b768dd4a152c64bc8cc7f04924b0fa593dede3a2f2ec6b84afca1e",
+      "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/model/ClientType.kt": "fc83ec0094968843a954d7306a9b3992b2d0d81b0e353a37ee9769b7ee63a114",
+      "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/network/ProfileConnectionTimeout.kt": "b6c6a6c87943e154972a6b0d2f95ad6459d9240b798bb238451e0e25de94f673",
+      "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/setting/BenchmarkEvidencePresentation.kt": "e5175a0d38df864be96cf5cb9ac3c580eb6b9f7ab0598dff08febe85dd066220",
+      "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/ProgressWatchdogSessionTest.kt": "232118f01ec98eaeab15ca8bd9ad242efcace8162b0e1011db52ff7b2e65fc14",
+      "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/provider/ProviderSessionDispatcherTest.kt": "1587541ea6eb9e62c5614ece60a6386151d5ffde98dfc2aa121481a79c25eaf7",
+      "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkFailurePolicyTest.kt": "336521798885634e2a66c446afe8331f23c5bfbab9835de06ce094c5fa5ee630",
+      "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkPreparationEvidenceTest.kt": "46913f5cd7d4cd41f70380e91a7124c681bf64abf849437b290a9270fdfa9791",
+      "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkPreparationReportingTest.kt": "969ba47a7a03bf90b52c9e733d4766bab9d8104ce024f46eabfa66b93d425b3f",
+      "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/localruntime/InferenceAdmissionTest.kt": "c610d40e0fa5e5b4edec661718ff7ed9dec6d10e2ad888a7dc06e30a677e0b4f",
+      "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/setting/BenchmarkEvidencePresentationTest.kt": "e58f24fba8e2d244698a4329ca57eff5cb1550e783bbdd43d0fe2a22699d1cec"
+    },
+    "reviewed_wiring_pending_android_sha256": {
+      "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/repository/ChatRepositoryImpl.kt": "8a4d5834955cee7f45de023ebc95c347734280b8cb7b8c6cc90f9e0aae06b37b",
+      "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkBatchRunner.kt": "2e169ecc2a27aafd1fd7a783cbda6a40782dc1a331883b9bf95bf9279c5f1286",
+      "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkBatchRunnerTest.kt": "ff7b2ef1a4fc87395d37cf31d178792dd2afa796fc7fd7ac20d189f3345c9678"
+    }
+  },
+  "changes": [
+    "Retain remote task identity and admission observations without reserving inference capacity between provider rounds; preserve the existing native lifetime lease.",
+    "Acquire actual remote provider streams through the central dispatcher and the verified private-session path; retain the lease until stream cleanup exits.",
+    "Use FIFO for conflicting independent waiters, preserving nested ownership and measurement isolation.",
+    "Exclude actual scheduler waits from model first-progress and idle clocks while retaining accepted overall wall deadlines.",
+    "Restore explicit 30000ms preparation, readiness and case queue budgets; persist the visible preparation limit and a retryable scheduler-owned failure without inventing provider dispatch.",
+    "Add regressions for tool-wait release, FIFO, cancellation, noncancellable transport cleanup, inherited benchmark ownership, watchdog clocks and persisted timeout/retry behavior."
+  ]
+}

@@ -13,6 +13,23 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class BenchmarkPreparationEvidenceTest {
+    @Test fun resourceDeadlineBelongsToSchedulerAndPreservesUnstartedEvidence() {
+        val request = dev.chungjungsoo.gptmobile.data.localruntime.ResourceRequest(ownerId = "benchmark", benchmark = true, queueTimeoutMillis = BENCHMARK_ADMISSION_QUEUE_TIMEOUT_MS)
+        val failure = benchmarkTerminationFailure(dev.chungjungsoo.gptmobile.data.localruntime.AdmissionExpiredException(request), "admission", null, "preparation-root")
+        assertEquals("ADMISSION_DEADLINE_EXCEEDED", failure.code)
+        assertEquals("scheduler", failure.owner)
+        assertEquals("TIMED_OUT", benchmarkPreparationStatus(failure))
+        assertTrue(failure.retryable)
+        assertTrue(failure.message.contains("30s"))
+        assertTrue(failure.retryCondition().contains("active inference"))
+        val sample = benchmarkUnattemptedDisposition(BenchmarkCase("case", "Case", "task", "Reply READY", "READY"), failure)
+        assertTrue(sample.dispositionOnly)
+        assertEquals(false, sample.requestDispatched)
+        assertEquals(false, sample.requestAdmitted)
+        assertNull(sample.attemptId)
+        assertEquals("preparation-root", sample.causedByEventId)
+    }
+
     @Test fun recoveredProbeDoesNotMaskLaterFailedReadinessCheck() {
         val recovered = BenchmarkSample("readiness-json-schema-0", "Schema", "json", BenchmarkOutcome.ERROR, failure = BenchmarkFailure("STRUCTURED_OUTPUT_MODE_UNSUPPORTED", "generation", "Recovered schema failure", eventId = "old-probe"))
         val tool = BenchmarkSample("readiness-tools", "Tools", "tools", BenchmarkOutcome.FAILED, error = "Tool response was incorrect")

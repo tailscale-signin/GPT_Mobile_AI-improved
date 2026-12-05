@@ -28,6 +28,7 @@ private val modelLoadBlockers = setOf("SELECTED_MODEL_NOT_LOADED", "SELECTED_MOD
 private val reasoningChecks = setOf("REASONING_CAPABILITY_UNVERIFIED", "REASONING_CAPABILITY_UNAVAILABLE", "REASONING_CAPABILITY_TIMEOUT")
 
 internal fun BenchmarkFailure.retryCondition(): String = when {
+    code in setOf("ADMISSION_DEADLINE_EXCEEDED", "ADMISSION_CAPACITY") -> "Let the active inference finish, or stop it, then retry this benchmark"
     code == "BENCHMARK_RESPONSE_SCHEMA_REJECTED" || code == "FIXTURE_INVALID" -> "Run the current benchmark suite after its fixture configuration is corrected"
     code in modelLoadBlockers -> "After the selected model is available and loaded"
     code == "CLIENT_TOOL_RESULTS_REQUIRED" -> "Resume the exact saved gateway job with verified pending results; never rerun completed tools"
@@ -99,7 +100,19 @@ internal fun benchmarkFailure(error: Throwable, stage: String = "request"): Benc
         else -> "EXECUTION_FAILED"
     }
     val next = limit?.retryAt ?: causes.filterIsInstance<FreeAiRateLimitException>().firstOrNull()?.retryAt ?: retryTimestampFromLegacyMessage(message)
-    return BenchmarkFailure(code, effectiveStage, message, owner = if (schemaRejected || code == "FIXTURE_INVALID") "benchmark" else "profile", retryable = !schemaRejected && !code.startsWith("AUDIT_MODEL_") && !code.startsWith("UNSUPPORTED_") && code !in unsupportedReasoning && code !in modelLoadBlockers && code !in reasoningChecks && code !in setOf("FIXTURE_INVALID", "POLICY_BLOCKED", "CACHED_UNUSABLE_RESPONSE", "HOSTED_GENERATION_FAILED", "HTTP_400", "INVALID_REQUEST", "PROVIDER_PAYLOAD_ERROR", "BENCHMARK_ENDPOINT_REDACTED", "CLIENT_TOOL_RESULTS_REQUIRED", "PROFILE_CONFIGURATION_INVALID"), nextEligibleAt = next, providerFailureDetails = details)
+    val admissionFailure = causes.filterIsInstance<dev.chungjungsoo.gptmobile.data.localruntime.AdmissionExpiredException>().firstOrNull()
+    val detail = if (admissionFailure != null) {
+        val limit = admissionFailure.request.queueTimeoutMillis?.div(1000)?.let { " after ${it}s" }.orEmpty()
+        "Benchmark resources remained busy$limit. This operation did not dispatch a provider request. Let the active inference finish, or stop it, then retry the benchmark."
+    } else {
+        message
+    }
+    val owner = when {
+        code in setOf("ADMISSION_DEADLINE_EXCEEDED", "ADMISSION_CAPACITY") -> "scheduler"
+        schemaRejected || code == "FIXTURE_INVALID" -> "benchmark"
+        else -> "profile"
+    }
+    return BenchmarkFailure(code, effectiveStage, detail, owner = owner, retryable = !schemaRejected && !code.startsWith("AUDIT_MODEL_") && !code.startsWith("UNSUPPORTED_") && code !in unsupportedReasoning && code !in modelLoadBlockers && code !in reasoningChecks && code !in setOf("FIXTURE_INVALID", "POLICY_BLOCKED", "CACHED_UNUSABLE_RESPONSE", "HOSTED_GENERATION_FAILED", "HTTP_400", "INVALID_REQUEST", "PROVIDER_PAYLOAD_ERROR", "BENCHMARK_ENDPOINT_REDACTED", "CLIENT_TOOL_RESULTS_REQUIRED", "PROFILE_CONFIGURATION_INVALID"), nextEligibleAt = next, providerFailureDetails = details)
 }
 
 /** Preserve closed rejection facts across the exception boundary without exporting provider prose. */

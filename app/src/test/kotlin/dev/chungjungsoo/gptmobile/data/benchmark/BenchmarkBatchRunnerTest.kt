@@ -8,6 +8,7 @@ import dev.chungjungsoo.gptmobile.data.agent.AgentToolDefinition
 import dev.chungjungsoo.gptmobile.data.agent.AgentToolExchange
 import dev.chungjungsoo.gptmobile.data.agent.ProviderEvent
 import dev.chungjungsoo.gptmobile.data.database.entity.PlatformV2
+import dev.chungjungsoo.gptmobile.data.localruntime.AdmissionOutcome
 import dev.chungjungsoo.gptmobile.data.localruntime.InferenceAdmission
 import dev.chungjungsoo.gptmobile.data.localruntime.LocalRuntime
 import dev.chungjungsoo.gptmobile.data.localruntime.ResourceRequest
@@ -17,6 +18,8 @@ import dev.chungjungsoo.gptmobile.data.repository.SettingRepository
 import io.mockk.coEvery
 import io.mockk.every
 import io.mockk.mockk
+import io.mockk.mockkObject
+import io.mockk.unmockkObject
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.awaitCancellation
@@ -29,7 +32,6 @@ import kotlinx.coroutines.withTimeout
 import kotlinx.serialization.json.Json
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -382,8 +384,7 @@ class BenchmarkBatchRunnerTest {
                 store.history.first { records -> records.any { it.batchId == selected.id && it.preparation?.status == "WAITING" && it.preparation.blockerLabels.isNotEmpty() } }
             }.single { it.batchId == selected.id }
             assertEquals("admission", waiting.preparation?.stage)
-            // Durable admission waits until resources are available or the user cancels.
-            assertNull(waiting.preparation?.queueDeadlineMs)
+            assertEquals(BENCHMARK_ADMISSION_QUEUE_TIMEOUT_MS, waiting.preparation?.queueDeadlineMs)
             assertFalse(waiting.preparation!!.blockerLabels.any { it.contains(privateOwner) || it.contains("@") })
             assertEquals(0, validations)
             assertEquals(0, executions)
@@ -392,7 +393,7 @@ class BenchmarkBatchRunnerTest {
             val run = store.history.value.single { it.batchId == selected.id }
             val preparation = checkNotNull(run.preparation)
             assertEquals("CANCELED", preparation.status)
-            assertNull(preparation.queueDeadlineMs)
+            assertEquals(BENCHMARK_ADMISSION_QUEUE_TIMEOUT_MS, preparation.queueDeadlineMs)
             assertEquals("USER_STOP", preparation.failure?.code)
             assertEquals(BenchmarkStopOrigin.USER_STOP, run.cancellationOrigin)
             assertTrue(preparation.elapsedMs != null && preparation.queueWaitMs != null)
@@ -401,6 +402,95 @@ class BenchmarkBatchRunnerTest {
             val backup = Json { ignoreUnknownKeys = true }.decodeFromString<BenchmarkBackupPayload>(store.exportJson())
             assertTrue(backup.attempts.none { it.runId == run.id })
             assertTrue(holder.isActive)
+        } finally {
+            release.complete(Unit)
+            holder.join()
+            store.close()
+        }
+    }
+
+    @Test fun resourceWaitExpiresWithoutDispatchReleasingItsOwnerOrPreventingAFreshRetry() = runBlocking {
+        val store = BenchmarkStore(context)
+        val entered = CompletableDeferred<Unit>()
+        val release = CompletableDeferred<Unit>()
+        val holder = launch {
+            InferenceAdmission.shared(ResourceRequest.local("held-during-benchmark-timeout")) {
+                entered.complete(Unit)
+                release.await()
+            }
+        }
+        entered.await()
+        val profile = profiles.first()
+        val fixture = listOf(BenchmarkCase("deadline-case", "Deadline case", "task", "Reply READY", "READY"))
+        val selected = BenchmarkBatch(
+            "bounded-resource-wait",
+            BenchmarkMode.QUICK,
+            1,
+            listOf(BenchmarkQueueItem(0, profile.benchmarkSnapshot(), "bounded-resource-run", benchmarkConfigKey(profile))),
+            caseManifest = fixture
+        )
+        var validations = 0
+        var executions = 0
+        val batchRunner = runner(store, savedProfiles = listOf(profile), onExecution = { executions++ }) { validations++ }
+        try {
+            store.checkpoint(selected)
+            mockkObject(InferenceAdmission)
+            try {
+                var boundedAdmissions = 0
+                coEvery { InferenceAdmission.benchmark<Any?>(any(), any<Long>(), any(), any()) } coAnswers {
+                    assertEquals(30_000L, secondArg<Long>())
+                    boundedAdmissions++
+                    val observation = thirdArg<suspend (AdmissionOutcome) -> Unit>()
+                    val execute = arg<suspend () -> Any?>(3)
+                    // Keep the real scheduler, ownership and callbacks. Only its queue clock
+                    // budget is shortened; virtual time must not expire real Room IO work.
+                    InferenceAdmission.admit(
+                        ResourceRequest(ownerId = firstArg(), benchmark = true, queueTimeoutMillis = 100),
+                        observation
+                    ) { execute() }
+                }
+                withTimeout(10_000) { batchRunner.run(selected.id) {} }
+                assertEquals(1, boundedAdmissions)
+                assertEquals(0, validations)
+                assertEquals(0, executions)
+                val run = store.history.value.single { it.id == selected.items.single().runId }
+                val preparation = checkNotNull(run.preparation)
+                val failure = checkNotNull(preparation.failure)
+                assertEquals("TIMED_OUT", preparation.status)
+                assertEquals(BENCHMARK_ADMISSION_QUEUE_TIMEOUT_MS, preparation.queueDeadlineMs)
+                assertEquals("ADMISSION_DEADLINE_EXCEEDED", failure.code)
+                assertEquals("scheduler", failure.owner)
+                assertTrue(failure.retryable)
+                assertTrue(run.finished)
+                assertFalse(run.canceled)
+                assertEquals(BenchmarkQueueState.BLOCKED, store.batch(selected.id)?.items?.single()?.state)
+                assertEquals(fixture.map { it.id }, run.samples.map { it.testId })
+                assertTrue(run.samples.all { it.dispositionOnly && it.requestAdmitted == false && it.requestDispatched == false && it.attemptId == null && it.causedByEventId == preparation.eventId })
+                assertEquals(0, benchmarkCoverage(run).executed)
+                assertTrue(store.attemptsForBatch(selected.id).isEmpty())
+                assertTrue(holder.isActive)
+                assertTrue(InferenceAdmission.hasLocalRuntimeWork)
+                assertFalse(InferenceAdmission.blockers.value.any { it.ownerId == "benchmark:${run.id}:preparation" })
+                var successorEntered = false
+                val blocked = runCatching {
+                    InferenceAdmission.admit(ResourceRequest.local("successor-must-still-wait").copy(queueTimeoutMillis = 100)) { successorEntered = true }
+                }.exceptionOrNull()
+                assertTrue(blocked is dev.chungjungsoo.gptmobile.data.localruntime.AdmissionExpiredException)
+                assertFalse(successorEntered)
+            } finally {
+                unmockkObject(InferenceAdmission)
+            }
+            release.complete(Unit)
+            holder.join()
+            val retry = selected.copy(id = "after-resource-release", items = listOf(selected.items.single().copy(runId = "after-resource-release-run")))
+            store.checkpoint(retry)
+            withTimeout(10_000) { batchRunner.run(retry.id) {} }
+            assertEquals(1, validations)
+            assertEquals(1, executions)
+            val retried = store.history.value.single { it.id == retry.items.single().runId }
+            assertEquals("COMPLETED", retried.preparation?.status)
+            assertTrue(retried.samples.none { it.failureCategory == "ADMISSION_DEADLINE_EXCEEDED" })
+            assertTrue(store.attemptsForBatch(retry.id).isNotEmpty())
         } finally {
             release.complete(Unit)
             holder.join()

@@ -22,6 +22,8 @@
 
 ## Benchmark startup and saved-run recovery
 
+- Release remote inference reservations after each provider round so tool, approval and continuation waits cannot indefinitely block a benchmark. Preserve local runtime ownership and isolated benchmark measurements; conflicting requests enter in queue order.
+- Bound preparation, readiness and case admission waits to 30 seconds, show the recorded wait limit and retain a retryable scheduler blocker when resources stay occupied. Unstarted cases remain unscored, and cancellation never releases another task's active lease.
 - Validate explicit suite 15 JSON fixture contracts before dispatch. Preserve historical suite manifests and add **Run current suite** for a fresh retest with linked run identities.
 - Send the schema through OpenRouter, OpenAI Responses, Anthropic and Gemini request formats. Record the actual format, schema and serialized-format digests; separate verified prompt-only/JSON-mode behavior from native schema requests.
 - Retain the original setup failure and causal identifiers, mark unstarted checks honestly, exclude harness configuration faults from provider availability and leave unmeasured scores unknown. Independent capabilities may continue only after a proven rejected schema request with no possible ongoing work.

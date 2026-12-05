@@ -30,6 +30,7 @@ import dev.chungjungsoo.gptmobile.data.agent.provider.OpenAIResponsesAdapter
 import dev.chungjungsoo.gptmobile.data.agent.provider.ProviderAttachmentEncoder
 import dev.chungjungsoo.gptmobile.data.agent.provider.RequestConstraints
 import dev.chungjungsoo.gptmobile.data.agent.provider.withGatewayTaskMetadataBinding
+import dev.chungjungsoo.gptmobile.data.agent.provider.withRemoteInferenceAdmission
 import dev.chungjungsoo.gptmobile.data.agent.temperatureFor
 import dev.chungjungsoo.gptmobile.data.agent.tool.AgentToolResolver
 import dev.chungjungsoo.gptmobile.data.agent.tool.ConnectedMemoryRecall
@@ -3276,16 +3277,10 @@ class ChatRepositoryImpl(
     private suspend fun runPreparedDispatch(authority: dev.chungjungsoo.gptmobile.data.context.RequestAuthorizationGuard, block: suspend () -> Unit) = withContext(authority + AppSearchContext()) { block() }
 
     private fun measureBenchmarkAdmission(upstream: Flow<ApiState>, runId: String, platform: PlatformV2, combined: dev.chungjungsoo.gptmobile.data.agent.CombinedExecutionContext?): Flow<ApiState> = channelFlow {
-        val waitingAt = System.nanoTime()
         val research = kotlinx.coroutines.currentCoroutineContext()[dev.chungjungsoo.gptmobile.data.research.ResearchDispatchLifecycle]
         val combinedBudget = combined?.let { combinedBudgets.open(it) }
         val generation = research?.attempt?.generation ?: 0
-        val request = if (platform.compatibleType == ClientType.LITERT_LM) {
-            dev.chungjungsoo.gptmobile.data.localruntime.ResourceRequest.local(runId, generation)
-        } else {
-            dev.chungjungsoo.gptmobile.data.localruntime.ResourceRequest.remote(runId, dev.chungjungsoo.gptmobile.data.research.researchHash(platform.apiUrl), generation)
-        }
-        dev.chungjungsoo.gptmobile.data.localruntime.InferenceAdmission.shared(request, onState = { state ->
+        val observe: suspend (dev.chungjungsoo.gptmobile.data.localruntime.AdmissionOutcome) -> Unit = { state ->
             research?.admission(state)
             if (combined != null) {
                 combinedBudget?.waitingForResource(
@@ -3299,11 +3294,22 @@ class ChatRepositoryImpl(
             }
             if (state is dev.chungjungsoo.gptmobile.data.localruntime.AdmissionOutcome.Waiting) {
                 send(ApiState.Notice(if (state.benchmarkBlocker) "Waiting for the current benchmark trial to finish" else "Waiting for an inference resource", persistent = false))
+            } else if (state is dev.chungjungsoo.gptmobile.data.localruntime.AdmissionOutcome.Acquired) {
+                dev.chungjungsoo.gptmobile.data.diagnostics.RunDiagnostics.journal?.record(runId, dev.chungjungsoo.gptmobile.data.diagnostics.RunDiagnosticKind.PREPARATION_PHASE, phase = PreparationPhase.BENCHMARK_ADMISSION, elapsedMillis = state.lease.queueMillis, successful = true)
+                dev.chungjungsoo.gptmobile.data.diagnostics.RunDiagnostics.journal?.record(runId, dev.chungjungsoo.gptmobile.data.diagnostics.RunDiagnosticKind.DISPATCH_ELIGIBLE)
             }
-        }) {
-            dev.chungjungsoo.gptmobile.data.diagnostics.RunDiagnostics.journal?.record(runId, dev.chungjungsoo.gptmobile.data.diagnostics.RunDiagnosticKind.PREPARATION_PHASE, phase = PreparationPhase.BENCHMARK_ADMISSION, elapsedMillis = ((System.nanoTime() - waitingAt) / 1_000_000).coerceAtLeast(0), successful = true)
-            dev.chungjungsoo.gptmobile.data.diagnostics.RunDiagnostics.journal?.record(runId, dev.chungjungsoo.gptmobile.data.diagnostics.RunDiagnosticKind.DISPATCH_ELIGIBLE)
-            upstream.collect { send(it) }
+        }
+        if (platform.compatibleType == ClientType.LITERT_LM) {
+            // Native ownership spans preparation, inference and confirmed cleanup.
+            dev.chungjungsoo.gptmobile.data.localruntime.InferenceAdmission.shared(dev.chungjungsoo.gptmobile.data.localruntime.ResourceRequest.local(runId, generation), observe) {
+                upstream.collect { send(it) }
+            }
+        } else {
+            // Remote tools, approvals and continuation waits own no inference slot.
+            // The selected provider session acquires and releases one for each round.
+            dev.chungjungsoo.gptmobile.data.localruntime.InferenceAdmission.remoteTask(runId, generation, observe) {
+                upstream.collect { send(it) }
+            }
         }
     }
 
@@ -6372,6 +6378,7 @@ class ChatRepositoryImpl(
                 ) { privateTurns, privateProfile ->
                     if (store.effectiveSnapshot(true).requireVerifiedRetention || store.verifier.verify(privateProfile).route != null) {
                         dev.chungjungsoo.gptmobile.data.privacy.PrivateInferenceSession(store.verifier, store, privateProfile, privateTurns, constraints.withoutTools()) { privacyAlternatives(platform) }
+                            .withRemoteInferenceAdmission(dev.chungjungsoo.gptmobile.data.research.researchHash(privateProfile.apiUrl))
                     } else {
                         dev.chungjungsoo.gptmobile.data.privacy.maskedProviderSession(store, privateProfile, privateTurns, ::providerSession)
                     }

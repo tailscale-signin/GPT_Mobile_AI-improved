@@ -64,7 +64,7 @@ internal class AdmissionCapacityException : IllegalStateException("ADMISSION_CAP
 
 /**
  * One process-owned resource scheduler. Isolated measurements exclude interfering work only
- * while a trial holds its lease. Interactive waiters have priority at the next trial boundary.
+ * while a trial holds its lease. Conflicting work enters in queue order at each trial boundary.
  * Queueing has no implicit provider timeout; only an explicit task deadline may expire it.
  */
 internal object InferenceAdmission {
@@ -121,13 +121,14 @@ internal object InferenceAdmission {
         if (waiter.rootLeaseId != null) return false
         return waiting.values.any { other ->
             other.id != waiter.id &&
-                (if (waiter.request.benchmark != other.request.benchmark) !other.request.benchmark else other.sequence < waiter.sequence) &&
+                other.sequence < waiter.sequence &&
                 (conflicts(waiter.request, other.request) || waiter.request.resourceKeys.intersect(other.request.resourceKeys).isNotEmpty())
         }
     }
 
     suspend fun <T> admit(request: ResourceRequest, onState: suspend (AdmissionOutcome) -> Unit = {}, block: suspend (ResourceLease) -> T): T {
         val inherited = coroutineContext[Owner]
+        val waitClock = coroutineContext[InferenceAdmissionWaitClock]
         if (inherited != null && !request.benchmark && request.resourceKeys.all { it in inherited.lease.resourceKeys }) return block(inherited.lease)
         check(inherited == null || !request.benchmark) { "Cannot start a benchmark inside active inference." }
         val id = UUID.randomUUID().toString()
@@ -171,6 +172,7 @@ internal object InferenceAdmission {
                         changed
                     }
                 }
+                waitClock?.waiting(id, pause != null)
                 observation?.let { onState(it) }
                 if (pause == null) return checkNotNull(lease)
                 if (request.queueObservationIntervalMillis != null) {
@@ -188,6 +190,7 @@ internal object InferenceAdmission {
             onState(AdmissionOutcome.Acquired(acquired))
             return withContext(Owner(inherited?.rootLeaseId ?: acquired.leaseId, acquired)) { block(acquired) }
         } finally {
+            waitClock?.waiting(id, false)
             withContext(NonCancellable) {
                 mutex.withLock {
                     waiting.remove(id)
@@ -200,6 +203,21 @@ internal object InferenceAdmission {
                 lease?.let { onState(AdmissionOutcome.Released(it.leaseId, it.generation)) }
             }
         }
+    }
+
+    private class RemoteTask(val ownerId: String, val generation: Long, val onState: suspend (AdmissionOutcome) -> Unit) : AbstractCoroutineContextElement(RemoteTask) {
+        companion object Key : CoroutineContext.Key<RemoteTask>
+    }
+
+    /** A task keeps its observation identity between rounds without reserving inference capacity. */
+    suspend fun <T> remoteTask(ownerId: String, generation: Long = 0, onState: suspend (AdmissionOutcome) -> Unit = {}, block: suspend () -> T): T =
+        withContext(RemoteTask(ownerId, generation, onState)) { block() }
+
+    /** Only collection of an actual remote provider round holds the resource lease. */
+    fun <T> remoteFlow(upstream: Flow<T>, endpointKey: String): Flow<T> = channelFlow {
+        val task = coroutineContext[RemoteTask]
+        val request = ResourceRequest.remote(task?.ownerId ?: UUID.randomUUID().toString(), endpointKey, task?.generation ?: 0)
+        shared(request, onState = { task?.onState?.invoke(it) }) { upstream.collect { send(it) } }
     }
 
     suspend fun <T> shared(request: ResourceRequest = ResourceRequest(), onState: suspend (AdmissionOutcome) -> Unit = {}, block: suspend () -> T): T = admit(request, onState) { block() }
@@ -242,4 +260,25 @@ internal object InferenceAdmission {
     suspend fun <T> benchmark(ownerId: String, queueTimeoutMillis: Long, onState: suspend (AdmissionOutcome) -> Unit = {}, block: suspend () -> T): T =
         admit(ResourceRequest(ownerId = ownerId, benchmark = true, queueTimeoutMillis = queueTimeoutMillis, queueObservationIntervalMillis = 5_000), onState) { block() }
     fun <T> sharedFlow(upstream: Flow<T>, request: ResourceRequest = ResourceRequest(), onState: suspend (AdmissionOutcome) -> Unit = {}): Flow<T> = channelFlow { shared(request, onState) { upstream.collect { send(it) } } }
+}
+
+/** Scheduler-owned waits pause model-progress clocks, but never an accepted overall deadline. */
+internal class InferenceAdmissionWaitClock(private val now: () -> Long) : AbstractCoroutineContextElement(InferenceAdmissionWaitClock) {
+    companion object Key : CoroutineContext.Key<InferenceAdmissionWaitClock>
+    private val owners = mutableSetOf<String>()
+    private var started: Long? = null
+    private var completedMillis = 0L
+
+    @Synchronized fun waiting(owner: String, waiting: Boolean) {
+        if (waiting) {
+            if (owners.add(owner) && started == null) started = now()
+        } else if (owners.remove(owner) && owners.isEmpty()) {
+            completedMillis += (now() - (started ?: now())).coerceAtLeast(0)
+            started = null
+        }
+    }
+
+    @Synchronized fun elapsedMillis(): Long = completedMillis + (started?.let { (now() - it).coerceAtLeast(0) } ?: 0L)
+
+    @Synchronized fun isWaiting(): Boolean = owners.isNotEmpty()
 }

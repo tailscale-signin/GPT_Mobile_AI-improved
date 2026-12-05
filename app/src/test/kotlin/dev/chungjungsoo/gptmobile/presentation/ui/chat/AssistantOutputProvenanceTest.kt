@@ -4,6 +4,8 @@ import dev.chungjungsoo.gptmobile.data.database.entity.AssistantRevision
 import dev.chungjungsoo.gptmobile.data.database.entity.AssistantTimelineItem
 import dev.chungjungsoo.gptmobile.data.database.entity.AssistantTimelineItemType
 import dev.chungjungsoo.gptmobile.data.database.entity.MessageV2
+import dev.chungjungsoo.gptmobile.data.database.entity.ResponseSource
+import dev.chungjungsoo.gptmobile.data.database.entity.ResponseTransport
 import dev.chungjungsoo.gptmobile.data.diagnostics.OutputLineage
 import dev.chungjungsoo.gptmobile.data.diagnostics.OutputOrigin
 import dev.chungjungsoo.gptmobile.data.diagnostics.outputFingerprint
@@ -17,6 +19,73 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class AssistantOutputProvenanceTest {
+    @Test fun legacyAndUnknownTimelineExportsRetainOnlyTheSelectedAnswer() {
+        val source = "<think>Internal thinking</think>\n# Saved answer\n\n**Useful** result."
+        val legacy = MessageV2(content = source, platformType = "p")
+        val unlabelled = legacy.copy(timeline = listOf(AssistantTimelineItem(AssistantTimelineItemType.TEXT, source)))
+        val unknown = message(source, OutputOrigin.UNKNOWN)
+        for ((selected, contentVerified) in listOf(legacy to false, unlabelled to true, unknown to true)) {
+            assertEquals("Saved answer\n\nUseful result.", assistantExportDocument(selected, ChatExportFormat.PLAIN_TEXT))
+            assertEquals("# Saved answer\n\n**Useful** result.", assistantExportDocument(selected, ChatExportFormat.MARKDOWN))
+            val provenance = assistantOutputProvenance(selected, assistantExportText(selected, ChatExportFormat.PLAIN_TEXT))
+            assertFalse(provenance.hasSelectedAttribution)
+            assertEquals("Response · origin not recorded", provenance.label)
+            assertEquals(JsonPrimitive(contentVerified), provenance.metadata["selected_content_verified"])
+            assertEquals(JsonPrimitive(false), provenance.metadata["lineage_complete"])
+            assertTrue(provenance.clipboardMetadata().values.single().contains("origin not recorded"))
+        }
+    }
+
+    @Test fun mismatchedSelectedRevisionCannotDecorateAnExportWithLiveProvenance() {
+        val replacement = "<think>Unpublished reasoning</think>\n# Selected replacement\n\n**Visible** text."
+        val live = message("Live answer", OutputOrigin.MODEL_TEXT, "live-invocation")
+        val changed = live.copy(content = replacement)
+        val historical = live.copy(
+            activeRevisionIndex = 0,
+            revisions = listOf(AssistantRevision(replacement, createdAt = 1, runId = "old-run", timeline = live.timeline))
+        )
+        for (selected in listOf(changed, historical)) {
+            assertEquals("Selected replacement\n\nVisible text.", assistantExportDocument(selected, ChatExportFormat.PLAIN_TEXT))
+            assertEquals("# Selected replacement\n\n**Visible** text.", assistantExportDocument(selected, ChatExportFormat.MARKDOWN))
+            val provenance = assistantOutputProvenance(selected, assistantExportText(selected, ChatExportFormat.PLAIN_TEXT))
+            assertFalse(provenance.hasSelectedAttribution)
+            assertEquals(JsonPrimitive(false), provenance.metadata["selected_content_verified"])
+            assertNull(provenance.metadata["run_id"])
+            assertTrue(provenance.metadata.getValue("parts").jsonArray.isEmpty())
+            assertFalse(provenance.clipboardMetadata().values.single().contains("live-invocation"))
+        }
+    }
+
+    @Test fun verifiedOriginsRemainAttachedToPlainAndMarkdownExports() {
+        for (origin in listOf(OutputOrigin.MODEL_TEXT, OutputOrigin.APPLICATION_REPORT, OutputOrigin.RETAINED_CONTENT)) {
+            val selected = message("# Verified answer\n\n**Selected** text.", origin, "model-invocation".takeIf { origin == OutputOrigin.MODEL_TEXT })
+            for (format in listOf(ChatExportFormat.PLAIN_TEXT, ChatExportFormat.MARKDOWN)) {
+                val body = assistantExportText(selected, format)
+                val provenance = assistantOutputProvenance(selected, body)
+                val exported = assistantExportDocument(selected, format)
+                assertTrue(provenance.hasSelectedAttribution)
+                assertEquals(JsonPrimitive(true), provenance.metadata["selected_content_verified"])
+                assertTrue(exported.startsWith("${provenance.label}\n\n$body\n\n"))
+                assertTrue(exported.contains("\"origin\":\"${origin.name}\""))
+                assertTrue(provenance.clipboardMetadata().values.single().contains("\"origin\":\"${origin.name}\""))
+                assertEquals(origin == OutputOrigin.MODEL_TEXT, exported.contains("model-invocation"))
+            }
+        }
+    }
+
+    @Test fun verifiedGatewayTransportDoesNotNeedAnInventedAuthorToRemainInTheExport() {
+        val unknown = message("Selected gateway answer", OutputOrigin.UNKNOWN)
+        val selected = unknown.copy(timeline = listOf(unknown.timeline.single().copy(responseSource = ResponseSource(ResponseTransport.GATEWAY, gatewayVerified = true))))
+        val provenance = assistantOutputProvenance(selected, selected.content)
+        assertTrue(provenance.hasSelectedAttribution)
+        assertEquals("Response · Gateway used", provenance.label)
+        assertEquals(JsonPrimitive(false), provenance.metadata["lineage_complete"])
+        val exported = assistantExportDocument(selected, ChatExportFormat.PLAIN_TEXT)
+        assertTrue(exported.startsWith("Response · Gateway used\n\nSelected gateway answer\n\n"))
+        assertTrue(exported.contains("\"origin\":\"UNKNOWN\""))
+        assertFalse(exported.contains("MODEL_TEXT"))
+    }
+
     @Test fun applicationReportExportAndClipboardRetainOriginWithoutInventingProviderTiming() {
         val message = message("## Result\n\nSaved evidence.", OutputOrigin.APPLICATION_REPORT)
         val exported = assistantExportDocument(message, ChatExportFormat.MARKDOWN)

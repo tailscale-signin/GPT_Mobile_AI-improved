@@ -1,0 +1,69 @@
+{
+  "schema": "audit30-hosted-budget-fix.v1",
+  "failedRun": 47531589576,
+  "failedJob": 145710288454,
+  "runHeadSha": "f8210017ac9fb15bb5e4bad0658822aaa6173826",
+  "testedMergeSha": "7bbdc4a7a553b8921c6811ff138888d37a8a242e",
+  "fixtureCorrection": {
+    "test": "ProviderAdaptersTest.nextResultReservationSurvivesEveryRemoteAdapterAndPermittedToolRole",
+    "cause": "Closed allowTools=false branch passed nonempty tool definitions and correctly hit strict production guard.",
+    "fix": "Select empty tools for explicitly closed branch across all five remote adapters, preserving reserve and allowToolRequests assertions.",
+    "localValidation": "Source fixture/config assertions and changed-file Kotlin lint; full adapter integration remains hosted."
+  },
+  "productionCorrection": {
+    "test": "ToolResultReservationDispatchTest.preparedPromptToolsReserveHeadroomAndExplicitToolClosureReleasesIt",
+    "cause": "Config already defaulted to primary. Protected prompt tools produced a640-token reserve, but the useful-output minimum checked wireToolNames only, dropping512 floor to1 and admitting a shrunken answer.",
+    "fix": "Share modelToolResultReserve eligibility for hasTools, with protected scope read before bounded reasoning/output policy. Closed/config-disabled/advisory/private rounds do not inherit the floor.",
+    "explicitRole": "Made fixture primary role explicit as intent only; it was not the cause."
+  },
+  "modifiedFilesSha256": {
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/network/ModelRequestPreparation.kt": "40dfa654a8cbbfc0244a1caf2be4528297a33f3cc8bb6495a1c80f537eb46320",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/provider/ProviderAdaptersTest.kt": "9f390f5d6b7ba34f3ae8380d686f92369c9957134330d2d2ff199aeca2fdd587",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/network/ToolResultReservationDispatchTest.kt": "4f66323aa51117e87a4bcfeedf082faa17422ec9fa983462e4d3b7e795ce1e88",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/network/ToolResultReservationPreparationTest.kt": "35973ed3072d3ea7b7348474f14313707e194706f0e5e98eece8502eeb173e6f"
+  },
+  "validation": {
+    "fixed": {
+      "tests": 40,
+      "failures": 0,
+      "log": "/workspace/scratch/aee3c02edf62/tools-hosted-fix-validation/junit.log",
+      "manifest": "/workspace/scratch/aee3c02edf62/tools-hosted-fix-validation/manifest.json"
+    },
+    "negative": {
+      "tests": 40,
+      "failures": 1,
+      "failedMethods": [
+        "ToolResultReservationDispatchTest.preparedPromptToolsReserveHeadroomAndExplicitToolClosureReleasesIt"
+      ],
+      "control": "Only actual ModelRequestPreparation.hasTools reverted to wire-only classification, retaining fixture primary role and corrected tests.",
+      "log": "/workspace/scratch/aee3c02edf62/tools-hosted-fix-validation/negative-junit.log",
+      "manifest": "/workspace/scratch/aee3c02edf62/tools-hosted-fix-validation/negative-manifest.json"
+    },
+    "ktlint": {
+      "files": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/network/ModelRequestPreparation.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/provider/ProviderAdaptersTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/network/ToolResultReservationDispatchTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/network/ToolResultReservationPreparationTest.kt"
+      ],
+      "exit": 0
+    },
+    "compiledInputsMatchCurrentFiles": true
+  },
+  "limitations": [
+    "Full Android graph is not locally admitted; its memory gate was not bypassed.",
+    "Host suite compiles exact ModelRequestPreparation and core admission/budget/calibration sources for CUSTOM route; unrelated Android/network metadata/accounting/diagnostic owners are adapted, and recorder retains actual receipts.",
+    "Full ProviderAdaptersTest integration awaits hosted CI.",
+    "No live provider request, commit, push, or workflow mutation performed."
+  ],
+  "independentReviews": [
+    {
+      "agent": "runtime_diagnostics",
+      "result": "No blocker; shared eligibility, zero-plan128minimum, closed/config-disabled/advisory/private release, reasoning transform invariance and unchanged calibrated/physical admission verified read-only."
+    },
+    {
+      "agent": "execution_failures",
+      "result": "No blocker; role isolation, closures/private release, single reserve accounting and preserved rejection assertions verified read-only."
+    }
+  ]
+}

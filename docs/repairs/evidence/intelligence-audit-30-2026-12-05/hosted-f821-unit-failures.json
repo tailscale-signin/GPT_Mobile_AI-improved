@@ -1,0 +1,62 @@
+{
+  "repository": "tailscale-signin/GPT_Mobile_AI-improved",
+  "headSha": "f8210017ac9fb15bb5e4bad0658822aaa6173826",
+  "checkoutSha": "7bbdc4a7a553b8921c6811ff138888d37a8a242e",
+  "checkoutTree": "6dbb0f5b4ec63922dc7d1f912b8f09f1f922efd5",
+  "checkoutTreeMatchesCandidate": true,
+  "workflowRun": 47531589576,
+  "job": 145710288454,
+  "artifactId": 15939422255,
+  "artifactSha256": "50643d5e4ef65cba733f5bab91eb0de26f90c2a44a4edba9ef8ba49ec6029c04",
+  "testsRun": 18388,
+  "failed": 9,
+  "skipped": 6,
+  "result": "FAILED",
+  "failures": [
+    {
+      "class": "dev.chungjungsoo.gptmobile.data.agent.provider.ProviderAdaptersTest",
+      "test": "nextResultReservationSurvivesEveryRemoteAdapterAndPermittedToolRole",
+      "message": "java.lang.IllegalArgumentException: Tools are disabled for this request."
+    },
+    {
+      "class": "dev.chungjungsoo.gptmobile.data.github.GitHubApprovalRecoveryTest",
+      "test": "providerFailureRemainsPrimaryAndRetainsUnresolvedApprovalAsSecondaryEvidence",
+      "message": "java.lang.AssertionError: expected:<\"INSPECT_EXECUTION_FAILURE\"> but was:<\"WAITING_FOR_APPROVAL\">"
+    },
+    {
+      "class": "dev.chungjungsoo.gptmobile.data.github.GitHubExecutionLedgerTest",
+      "test": "deliveredPartialAnswerKeepsTaskAndReviewUnfinishedWithoutInventingAUserDecision",
+      "message": "java.lang.AssertionError: expected:<\"RESUME_VERIFICATION\"> but was:<\"INSPECT_VERIFICATION_FAILURE\">"
+    },
+    {
+      "class": "dev.chungjungsoo.gptmobile.data.github.GitHubExecutionLedgerTest",
+      "test": "exactDurableApprovalRejectionIsNotACompletedMutationOrGenericCancellation",
+      "message": "java.lang.AssertionError: expected:<\"INSPECT_EXECUTION_FAILURE\"> but was:<\"RECONCILE_FIXTURE_AFTER_APPROVAL_REJECTION\">"
+    },
+    {
+      "class": "dev.chungjungsoo.gptmobile.data.github.GitHubTaskTrustTest",
+      "test": "expiredTaskKeepsItsDeadlineCauseWhenAnOlderApprovalIsStillUnresolved",
+      "message": "java.lang.AssertionError: expected:<\"AUTHORIZE_NEW_TIME_WINDOW\"> but was:<\"WAITING_FOR_APPROVAL\">"
+    },
+    {
+      "class": "dev.chungjungsoo.gptmobile.data.github.GitHubVerifiedSessionTest",
+      "test": "laterBatchOutputFailurePublishesQualifiedFindingsOnceAcrossRestartWithoutPendingDraft",
+      "message": "org.junit.ComparisonFailure: expected:<GITHUB_EXTRACTION_[OUTPUT_LIMIT]> but was:<GITHUB_EXTRACTION_[FAILED]>"
+    },
+    {
+      "class": "dev.chungjungsoo.gptmobile.data.github.GitHubVerifiedSessionTest",
+      "test": "extractionDeadlineKeepsCompletedBatchesAndMarksOnlyTheUnfinishedAttempt",
+      "message": "java.lang.AssertionError: expected:<\"INSPECT_THE_RECORDED_PROVIDER_FAILURE\"> but was:<\"RESUME_VERIFICATION\">"
+    },
+    {
+      "class": "dev.chungjungsoo.gptmobile.data.network.ToolResultReservationDispatchTest",
+      "test": "preparedPromptToolsReserveHeadroomAndExplicitToolClosureReleasesIt",
+      "message": "java.lang.AssertionError"
+    },
+    {
+      "class": "dev.chungjungsoo.gptmobile.presentation.ui.chat.ChatViewModelStartupTest",
+      "test": "ordinaryTranscriptExportRunsOffTheUiCallerAndRetainsOnlyTheSelectedAnswer",
+      "message": "org.junit.ComparisonFailure: expected:<[Saved answer\n\nUseful result.]> but was:<[Response \u00b7 origin not recorded\n\nSaved answer\n\nUseful result.\n\nOutput provenance: {\"schema\":\"gptmobile.output-provenance.v1\",\"authorship\":\"Response \u00b7 origin not recorded\",\"selected_content_verified\":false,\"output_sha256\":\"a823a3ecbff1bca9562989ab67b1e878b7ed779c27e12385b63eaf554769ff3d\",\"output_utf8_bytes\":28,\"total_parts\":0,\"included_parts\":0,\"lineage_complete\":false,\"parts\":[],\"timing_scope\":\"No latency or new provider execution is inferred from copying or exporting retained text.\"}]>"
+    }
+  ]
+}

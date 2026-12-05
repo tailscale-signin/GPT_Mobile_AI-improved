@@ -2358,7 +2358,16 @@ class GitHubVerifiedSessionTest {
 
     @Test fun laterBatchOutputFailurePublishesQualifiedFindingsOnceAcrossRestartWithoutPendingDraft() = runBlocking {
         val stored = mutableMapOf<String, JsonObject>()
-        fun book() = GitHubEvidenceBook("sections", "o/r", "main", setOf("github_context"), now = { 1000 }, load = { stored[it] }, save = { key, value -> stored[key] = value })
+        fun book() = GitHubEvidenceBook(
+            "sections",
+            "o/r",
+            "main",
+            setOf("github_context"),
+            now = { 1000 },
+            load = { stored[it] },
+            save = { key, value -> stored[key] = value },
+            retainedIds = { stored.keys.filter { it.startsWith("ev_") } }
+        )
         val initialBook = book()
         initialBook.observe(
             ProviderEvent.ToolCall("branch", "github_context", buildJsonObject { put("action", "status") }),
@@ -2423,7 +2432,13 @@ class GitHubVerifiedSessionTest {
             override fun streamRound(tools: List<AgentToolDefinition>, exchanges: List<AgentToolExchange>) = error("The saved private draft must not regenerate")
         }
         var publication: JsonObject? = null
-        val resumed = GitHubVerifiedSession(noRegeneration, book(), task, { 8192 }, { error("The unchanged exhausted batch must not renew its allowance") }, {}, {}, now = { 1000 }, currentRequest = "Continue", onPublication = { publication = it })
+        val restored = book()
+        restored.restore()
+        val restoredReceipts = restored.snapshot().first
+        assertEquals(setOf(receiptId), restoredReceipts.keys)
+        assertEquals(GitHubEvidencePolicy.catalog(initialBook.snapshot().first), GitHubEvidencePolicy.catalog(restoredReceipts))
+        assertEquals(JsonPrimitive(true), restoredReceipts.getValue(receiptId)["verification_eligible"])
+        val resumed = GitHubVerifiedSession(noRegeneration, restored, task, { 8192 }, { error("The unchanged exhausted batch must not renew its allowance") }, {}, {}, now = { 1000 }, currentRequest = "Continue", onPublication = { publication = it })
         assertPartial(resumed.streamRound(emptyList(), emptyList()).toList())
         assertEquals(listOf(1, 2, 2), requests)
         assertEquals(completed, requireNotNull(book().retainedClaimExtraction()).getValue("batches").jsonArray.first())

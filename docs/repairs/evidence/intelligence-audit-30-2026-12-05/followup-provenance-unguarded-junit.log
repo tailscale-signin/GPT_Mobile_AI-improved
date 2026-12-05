@@ -1,0 +1,33 @@
+JUnit version 4.13.2
+...........E...E...
+Time: 0.139
+There were 2 failures:
+1) legacyAndUnknownTimelineExportsRetainOnlyTheSelectedAnswer(dev.chungjungsoo.gptmobile.presentation.ui.chat.AssistantOutputProvenanceTest)
+org.junit.ComparisonFailure: expected:<[Saved answer
+
+Useful result.]> but was:<[Response · origin not recorded
+
+Saved answer
+
+Useful result.
+
+Output provenance: {"schema":"gptmobile.output-provenance.v1","authorship":"Response · origin not recorded","selected_content_verified":false,"output_sha256":"a823a3ecbff1bca9562989ab67b1e878b7ed779c27e12385b63eaf554769ff3d","output_utf8_bytes":28,"total_parts":0,"included_parts":0,"lineage_complete":false,"parts":[],"timing_scope":"No latency or new provider execution is inferred from copying or exporting retained text."}]>
+	at org.junit.Assert.assertEquals(Assert.java:117)
+	at org.junit.Assert.assertEquals(Assert.java:146)
+	at dev.chungjungsoo.gptmobile.presentation.ui.chat.AssistantOutputProvenanceTest.legacyAndUnknownTimelineExportsRetainOnlyTheSelectedAnswer(AssistantOutputProvenanceTest.kt:28)
+2) mismatchedSelectedRevisionCannotDecorateAnExportWithLiveProvenance(dev.chungjungsoo.gptmobile.presentation.ui.chat.AssistantOutputProvenanceTest)
+org.junit.ComparisonFailure: expected:<[Selected replacement
+
+Visible text.]> but was:<[Response · origin not recorded
+
+Selected replacement
+
+Visible text.
+
+Output provenance: {"schema":"gptmobile.output-provenance.v1","authorship":"Response · origin not recorded","selected_content_verified":false,"output_sha256":"a6e51ae2ca7ae12367402048478aa22b43b88d23d802ed475775728499d78cdc","output_utf8_bytes":35,"total_parts":0,"included_parts":0,"lineage_complete":false,"parts":[],"timing_scope":"No latency or new provider execution is inferred from copying or exporting retained text."}]>
+	at org.junit.Assert.assertEquals(Assert.java:117)
+	at org.junit.Assert.assertEquals(Assert.java:146)
+	at dev.chungjungsoo.gptmobile.presentation.ui.chat.AssistantOutputProvenanceTest.mismatchedSelectedRevisionCannotDecorateAnExportWithLiveProvenance(AssistantOutputProvenanceTest.kt:48)
+
+FAILURES!!!
+Tests run: 17,  Failures: 2

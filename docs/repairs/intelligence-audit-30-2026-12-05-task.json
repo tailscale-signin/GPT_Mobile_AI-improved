@@ -85,7 +85,8 @@
             "finalSerializedEnvelopeReservesTheNextResultWithoutChargingCurrentReplayTwice",
             "aToolRequestThatWouldConsumeItsNextResultHeadroomIsRejectedBeforeDispatch",
             "synthesisDisabledToolsAndPrivateReadingReleaseOnlyTheFutureReservation",
-            "servingTokenizerAndFinalCapIdentityRemainAuthoritativeWithAResultReservation"
+            "servingTokenizerAndFinalCapIdentityRemainAuthoritativeWithAResultReservation",
+            "protectedPromptToolsAndUsefulOutputUseTheSameEffectiveOpportunity"
           ],
           "validation": "passed_portable_exact_production_algorithms"
         },
@@ -96,7 +97,7 @@
             "ordinaryAndQueuedBoundariesRejectMissingFutureHeadroomBeforeAnyPhysicalAttempt",
             "preparedPromptToolsReserveHeadroomAndExplicitToolClosureReleasesIt"
           ],
-          "validation": "pending_android_ci_actual_ModelRequestPreparation_boundary"
+          "validation": "passed_scoped_actual_ModelRequestPreparation_with_declared_unrelated_ports; complete Android hosted qualification still required"
         },
         {
           "path": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/provider/ProviderAdaptersTest.kt",
@@ -160,10 +161,17 @@
         "changedKotlinLint": "All14 changed Kotlin files passed final ktlint 1.3.1.",
         "gitDiffCheck": "Passed",
         "fullAndroidGate": "Not bypassed; UNKNOWN verified headroom. Full compilation and wrapper integration execution pending parent CI.",
-        "remoteActions": "None"
+        "remoteActions": "None",
+        "hostedFailureFollowup": {
+          "testsRun": 40,
+          "failures": 0,
+          "negativeControlExpectedFailures": 1,
+          "receipt": "evidence/intelligence-audit-30-2026-12-05/followup-budget-receipt.json",
+          "qualification": "Actual ModelRequestPreparation and budget/admission/serializer sources compiled with declared unrelated ports; complete adapter integration remains hosted."
+        }
       },
       "reviewedAgainst": "f9e3dd5e9a18f3ed8ac92cb489fa3ead49794ffc",
-      "acceptanceBehavior": "ChatRepositoryImpl carries the complete current ContextPlan result reserve through RequestConstraints and all four remote adapter configuration paths. Tool-capable review/research roles retain this budget independently of Gateway job ownership. The final serializer evaluates actual tool contracts, explicit tool closure, protected native prompt-tool provenance and private saved-page reading scope. The same future-result amount reaches output-cap selection, final serialized PromptBudgetReceipt and RequestAdmission; prior replay is already included once in prompt tokens. The final prompt + estimate uncertainty + future result + useful output must fit before an attempt or inclusion receipt is produced. Synthesis, closed tools and private saved-page reading release future headroom. Schema annotation compaction precedes cutting below the useful output minimum. Existing native LiteRT planning and dispatch already reserve its remaining bounded evidence pool and are unchanged. Existing replay/page shrinking and source-issued cursor recovery handle results larger than an available delivery page.",
+      "acceptanceBehavior": "ChatRepositoryImpl carries the complete current ContextPlan result reserve through RequestConstraints and all four remote adapter configuration paths. Tool-capable review/research roles retain this budget independently of Gateway job ownership. The final serializer evaluates actual tool contracts, explicit tool closure, protected native prompt-tool provenance and private saved-page reading scope. The same future-result amount reaches output-cap selection, final serialized PromptBudgetReceipt and RequestAdmission; prior replay is already included once in prompt tokens. The final prompt + estimate uncertainty + future result + useful output must fit before an attempt or inclusion receipt is produced. Synthesis, closed tools and private saved-page reading release future headroom. Schema annotation compaction precedes cutting below the useful output minimum. Existing native LiteRT planning and dispatch already reserve its remaining bounded evidence pool and are unchanged. Existing replay/page shrinking and source-issued cursor recovery handle results larger than an available delivery page. Protected prompt-tool availability also supplies the useful-answer floor through the same eligibility decision as future-result reservation; explicit tool closure, disabled tools, advisory scopes and private saved-page reading cannot inherit either capability.",
       "fixedGap": "Planning had reserved results, but ordinary/queued remote dispatch defaulted the result reserve to zero and output-cap selection ignored it. Final JSON growth could consume planned result headroom. The previous source/test map classified this as existing_verified based on a manually injected reserve test; this entry supersedes that classification.",
       "caveats": [
         "Full Android compilation and actual ModelRequestPreparation/ProviderAdapters wrapper tests require parent CI because the host full-build headroom gate is UNKNOWN; it was not bypassed.",
@@ -256,7 +264,7 @@
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubVerifiedSessionTest.kt#laterBatchOutputFailurePublishesQualifiedFindingsOnceAcrossRestartWithoutPendingDraft",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubEvidencePolicyTest.kt#completedClaimBatchesStayQualifiedAndDeduplicatedWithoutCompletingTheWholeTask"
       ],
-      "validation": "Production-wired completed batch publication fix in commit 00b1f38fc; changed-file ktlint and diff check pass. New full session/policy behavior regressions await Android CI; not represented as host-executed.",
+      "validation": "Production-wired completed batch publication fix in commit 00b1f38fc; changed-file ktlint and diff check pass. New full session/policy behavior regressions await Android CI; not represented as host-executed. The first complete hosted run compiled all sources and exposed a restart fixture that omitted the retained receipt restoration used by production. The fixture now restores the exact evidence catalog and asserts its eligibility before Continue; its original publication, output-limit and finite-budget assertions remain. Rerun of the complete session method remains an exact-head hosted gate.",
       "residualLimitations": "Finite output continuation and schema repair attempt limits remain enforced. Existing durable per-requirement extraction windows supply section identity/next-batch cursor; no raw unfinished draft is published. Whole-task acceptance stays incomplete after a later verification failure.",
       "reviewedAgainst": "f9e3dd5e9a18f3ed8ac92cb489fa3ead49794ffc",
       "acceptanceBehavior": "Persist extraction batches and output continuation checkpoints. Revalidate and publish completed evidence-qualified claim batches when a later batch fails, deduplicate findings and keep unchecked drafts private. The whole task stays incomplete until the remaining acceptance criteria pass."
@@ -273,12 +281,17 @@
       ],
       "tests": [
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubRecoveryProjectionTest.kt#capturedReplayBlockerPublishesOneActionWhilePreservingHistoricalFields",
-        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubRecoveryProjectionTest.kt#canonicalProjectionDoesNotInventResumeReplayOrSchedulerOwnership"
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubRecoveryProjectionTest.kt#canonicalProjectionDoesNotInventResumeReplayOrSchedulerOwnership",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubRecoveryProjectionTest.kt#currentFailureKeepsPendingAndRejectedApprovalActionsSecondary",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubRecoveryProjectionTest.kt#taskDeadlinePrecedesAnOlderApprovalButNeverUncertainRemoteWrites",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubRecoveryProjectionTest.kt#legacyPendingApprovalsCannotGrantAdmissionWhenPrimaryFailureFlagsAreMissing",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubRecoveryProjectionTest.kt#interruptedExtractionKeepsItsInspectionActionDespiteRetainedCompletedBatches",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubRecoveryProjectionTest.kt#aRetainedVerificationStageDoesNotGrantAdmissionUntilItsEvidenceIsVerified"
       ],
-      "validation": "Both new canonical recovery regressions passed using whole actual GitHubEffectiveRecovery class in97-test host suite.",
+      "validation": "Both new canonical recovery regressions passed using whole actual GitHubEffectiveRecovery class in97-test host suite. Hosted failure follow-up: all seven focused recovery-projection methods pass against the complete current recovery object; the compiling f821 control fails exactly the five added cases. Full original ledger/session methods remain hosted gates. Evidence: evidence/intelligence-audit-30-2026-12-05/followup-recovery-receipt.json.",
       "residualLimitations": "Historical actions retain recorded_recovery_action/recorded_recovery and original_failure. user_action_required distinguishes an explicit review click from user_input_required; neither grants replay or renews authorization.",
       "reviewedAgainst": "f9e3dd5e9a18f3ed8ac92cb489fa3ead49794ffc",
-      "acceptanceBehavior": "Use one typed recovery decision for current action, owner, precondition, fallback and visible controls. Historical failures/actions remain recorded separately and cannot override current execution, replay or resume permission."
+      "acceptanceBehavior": "Use one typed recovery decision for current action, owner, precondition, fallback and visible controls. Historical failures/actions remain recorded separately and cannot override current execution, replay or resume permission. Current ledger failures remain primary over older approval presentation; approvals still block continuation and verifier admission. An expired task requests a new time window without granting one. Typed cooldown, uncertain writes, changed authority and verified completion retain their precedence. Interrupted extraction retains its exact inspection action; a named verification stage alone grants no verifier or replay permission."
     },
     {
       "id": 8,
@@ -1379,10 +1392,15 @@
             "historicalExportUsesItsOwnRunAndDoesNotBorrowLiveInvocationOrFence",
             "retainedModelAuthorshipDoesNotBecomeANewModelInvocation",
             "mismatchedTimelineOrCopiedSourceRemainsUnattributed",
-            "mixedPartsRemainDistinctAndLargeLineageIsExplicitlyBounded"
+            "mixedPartsRemainDistinctAndLargeLineageIsExplicitlyBounded",
+            "legacyAndUnknownTimelineExportsRetainOnlyTheSelectedAnswer",
+            "mismatchedSelectedRevisionCannotDecorateAnExportWithLiveProvenance",
+            "verifiedOriginsRemainAttachedToPlainAndMarkdownExports",
+            "verifiedGatewayTransportDoesNotNeedAnInventedAuthorToRemainInTheExport"
           ],
           "validation": "portable_passed"
-        }
+        },
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/ChatViewModelStartupTest.kt#ordinaryTranscriptExportRunsOffTheUiCallerAndRetainsOnlyTheSelectedAnswer"
       ],
       "validation": {
         "portableDiagnostics": {
@@ -1416,10 +1434,16 @@
         "remoteActions": "None",
         "gitDiffCheck": "Passed",
         "canonicalFast": "Invoked bash scripts/validate-local.sh fast: CI policy passed, then stopped at stale architecture index. Parent owns shared generated inventory regeneration and integrated canonical validation.",
-        "totalScopedPassed": 107
+        "totalScopedPassed": 107,
+        "hostedFailureFollowup": {
+          "passed": 19,
+          "negativeControlExpectedFailures": 2,
+          "receipt": "evidence/intelligence-audit-30-2026-12-05/followup-provenance-receipt.json",
+          "qualification": "Actual formatter/selected-revision/route algorithms and exact paging regressions with declared ports; original ViewModel integration expectation retained and pending hosted execution."
+        }
       },
       "title": "Retain selected-revision output origin through copy and export",
-      "acceptanceBehavior": "Actual copy/export paths attach source-checked selected revision/run/fence/route and part origin/invocation metadata; retained model identity stays retained, application reports stay application output, mixed/unknown lineage stays explicit. Exact output bytes are fingerprinted. Clipboard body remains exact, metadata is in ClipDescription. Historical exports never borrow current ownership.",
+      "acceptanceBehavior": "Actual copy/export paths attach source-checked selected revision/run/fence/route and part origin/invocation metadata; retained model identity stays retained, application reports stay application output, mixed/unknown lineage stays explicit. Exact output bytes are fingerprinted. Clipboard body remains exact, metadata is in ClipDescription. Historical exports never borrow current ownership. Exports append attribution only when it matches the selected answer. Legacy or mismatched answers retain their exact selected text; clipboard diagnostics still record unknown state, and verified model/application/retained/Gateway provenance remains attached.",
       "caveats": [
         "No new provider invocation or latency is inferred by report rendering/copy/export; existing per-stage monotonic tracing remains separately scoped. Full Android clipboard/Compose/ViewModel compilation awaits CI."
       ],
@@ -1635,7 +1659,7 @@
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/localruntime/LocalMemoryReservationAdmissionTest.kt#rawSystemAndNestedPlanObservationsStayDistinctFromEffectiveAdmissionAndSurviveExport"
       ],
       "validation": {
-        "earlySelectors": "All 168 exact class/method/wildcard selectors resolve to JUnit tests; complete suite retained; original 540-second subset bound unchanged.",
+        "earlySelectors": "All 172 exact class/method/wildcard selectors resolve to JUnit tests; complete suite retained; original 540-second subset bound unchanged. Four additional original hosted-failure methods are selected explicitly; class selectors include the new recovery, provenance and budget controls.",
         "emulatorAcceptance": "All21 ProfileToolRegistryTest methods required on API34 and API36",
         "localReceiptContractTestsPassed": 2,
         "fullAndroidExecution": "pending_exact_head_hosted_qualification",
@@ -1847,6 +1871,69 @@
       "skipped": 7,
       "evidence": "evidence/intelligence-audit-30-2026-12-05/canonical-fast-receipt.json",
       "qualification": "Complete canonical host gate on integrated source and staged metadata after concurrent fixes; not full Android compilation, device execution or hosted qualification. The result record and exact release path declaration are added afterward and checked separately."
+    },
+    {
+      "scope": "first complete hosted Android unit suite",
+      "result": "FAILED_REQUIRES_CORRECTION",
+      "revision": "f8210017ac9fb15bb5e4bad0658822aaa6173826",
+      "checkoutSha": "7bbdc4a7a553b8921c6811ff138888d37a8a242e",
+      "checkoutTree": "6dbb0f5b4ec63922dc7d1f912b8f09f1f922efd5",
+      "testsRun": 18388,
+      "failures": 9,
+      "skipped": 6,
+      "workflowRun": 47531589576,
+      "job": 145710288454,
+      "evidence": "evidence/intelligence-audit-30-2026-12-05/hosted-f821-unit-failures.json",
+      "qualification": "Full production and test compilation passed. The complete hosted suite exposed recovery/export integration regressions, a prompt-tool useful-answer-floor defect, and invalid disabled-tool/restart fixtures that earlier scoped tests did not establish."
+    },
+    {
+      "scope": "hosted-failure recovery correction",
+      "result": "SCOPED_PASS",
+      "testsRun": 7,
+      "negativeControl": {
+        "revision": "f8210017ac9fb15bb5e4bad0658822aaa6173826",
+        "compiled": true,
+        "testsRun": 7,
+        "expectedFailures": 5
+      },
+      "evidence": "evidence/intelligence-audit-30-2026-12-05/followup-recovery-receipt.json",
+      "qualification": "Complete recovery object and exact classifier/vocabulary declarations; original full ledger/session methods remain hosted gates."
+    },
+    {
+      "scope": "hosted-failure legacy export compatibility correction",
+      "result": "SCOPED_PASS",
+      "testsRun": 19,
+      "negativeControl": {
+        "type": "remove selected-attribution export guard",
+        "compiled": true,
+        "testsRun": 19,
+        "expectedFailures": 2
+      },
+      "evidence": "evidence/intelligence-audit-30-2026-12-05/followup-provenance-receipt.json",
+      "qualification": "Actual formatter, selected-revision, route and paging sources; original full ViewModel method remains an exact-head hosted gate."
+    },
+    {
+      "scope": "hosted-failure prompt-tool useful-output correction",
+      "result": "SCOPED_PASS",
+      "testsRun": 40,
+      "negativeControl": {
+        "type": "wire-only tool classification in actual serializer",
+        "compiled": true,
+        "testsRun": 40,
+        "expectedFailures": 1
+      },
+      "evidence": "evidence/intelligence-audit-30-2026-12-05/followup-budget-receipt.json",
+      "qualification": "Actual serializer, budget, admission, calibration and physical boundary on CUSTOM route with declared unrelated ports; full remote adapter integration remains hosted."
+    },
+    {
+      "scope": "canonical fast gate after hosted-failure corrections and concurrent integration",
+      "result": "PASSED",
+      "command": "bash scripts/validate-local.sh fast",
+      "localIntegrationCommit": "fc621c3fb52600250f341012410635becdd38cdf",
+      "testsRun": 1238,
+      "skipped": 7,
+      "evidence": "evidence/intelligence-audit-30-2026-12-05/followup-canonical-fast-receipt.json",
+      "qualification": "Canonical host gate on all corrected integrated production sources, exact current generated references and staged metadata. Full Android and exact pushed-head CI remain required. This result record is added after the staged-tree checkpoint and validated separately to avoid self-reference."
     }
   ],
   "publication": {
@@ -1882,6 +1969,12 @@
       "sha": "b1582fb219432caf6385e6838f1e15bcbc681c04",
       "action": "Merged without replacing concurrent changes; retained every declared path and extended the exact path list for the audit implementation.",
       "change": "Declare twenty-five omitted earlier voice, backup, pagination and Gateway test paths."
+    },
+    {
+      "sha": "7975881ad00ed2b86b544f0d3745edc2b37590ab",
+      "action": "Preserve the concurrent commit as an ancestor and reconcile overlapping corrections using reviewed production behavior and regression evidence.",
+      "change": "Retain disabled-tool and explicit-primary fixture intent. Resolve recovery shortcuts with current-failure priority without premature continuation/verifier permission or loss of typed cooldown/completion. Retain the original exact legacy-export expectation and fix empty provenance decoration in production; verified attribution is separately required by new tests.",
+      "review": "Independent static review by execution and runtime; no claims of test execution on this concurrent commit."
     }
   ]
 }

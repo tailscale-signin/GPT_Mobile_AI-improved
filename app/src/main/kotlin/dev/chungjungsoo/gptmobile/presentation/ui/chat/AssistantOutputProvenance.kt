@@ -15,7 +15,7 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 
-internal data class AssistantOutputProvenance(val label: String, val metadata: JsonObject) {
+internal data class AssistantOutputProvenance(val label: String, val metadata: JsonObject, val hasSelectedAttribution: Boolean) {
     fun clipboardMetadata() = mapOf("dev.gptmobile.output_provenance" to metadata.toString())
 }
 
@@ -29,7 +29,9 @@ internal fun assistantOutputProvenance(message: MessageV2?, text: String): Assis
     val matches = timelineMatches && message != null && (text == selected || text == assistantExportText(message, ChatExportFormat.MARKDOWN) || text == assistantExportText(message, ChatExportFormat.PLAIN_TEXT))
     val runId = message?.effectiveRunId()?.takeIf(::provenanceIdentifier)
     val route = timeline.lastOrNull { it.gatewayRoute?.runId == runId }?.gatewayRoute
-    val label = if (matches) timeline.responseAuthorshipLabel() ?: "Response · origin not recorded" else "Response · origin not recorded"
+    val recordedLabel = timeline.responseAuthorshipLabel().takeIf { matches }
+    val label = recordedLabel ?: "Response · origin not recorded"
+    val hasSelectedAttribution = matches && (recordedLabel != null || parts.any { it.outputLineage?.origin?.let { origin -> origin != OutputOrigin.UNKNOWN } == true })
     val fingerprint = OutputFingerprintAccumulator().apply {
         var offset = 0
         while (offset < text.length) {
@@ -79,7 +81,8 @@ internal fun assistantOutputProvenance(message: MessageV2?, text: String): Assis
                 )
             )
             put("timing_scope", "No latency or new provider execution is inferred from copying or exporting retained text.")
-        }
+        },
+        hasSelectedAttribution
     )
 }
 
@@ -89,6 +92,9 @@ internal fun assistantExportDocument(message: MessageV2, format: ChatExportForma
     val body = assistantExportText(message, format, debugMode)
     if (body.isBlank()) return body
     val provenance = assistantOutputProvenance(message, body)
+    // Legacy or mismatched sources have no attribution to append. Keep their
+    // selected answer intact; clipboard diagnostics still retain the unknown state.
+    if (!provenance.hasSelectedAttribution) return body
     val metadata = provenance.metadata.toString()
     return if (format == ChatExportFormat.MARKDOWN) {
         "${provenance.label}\n\n$body\n\n<!-- Output provenance: $metadata -->"

@@ -27,6 +27,7 @@ class ToolResultReservationDispatchTest {
         "https://future-result-fixture.invalid/v1",
         null,
         providerType = "CUSTOM",
+        requestRole = "primary",
         contextCeiling = 4096,
         nextToolResultReserveTokens = 640,
         allowReasoning = false
@@ -98,20 +99,26 @@ class ToolResultReservationDispatchTest {
         withContext(recorder + PreparedTurnScope(plan) + PhysicalAttemptBoundary { attempts++ } + RequestAuthorizationGuard("policy") {}) {
             val preparation = ModelRequestPreparation(mockk())
             val promptTools = JsonObject(ToolResultReservationPreparationTest.payload(2600) - "tools" + ("max_tokens" to JsonPrimitive(512)))
-            val preparedConfig = config.copy(requestRole = "primary")
-            val failure = runCatching { preparation.prepare(promptTools.toString(), preparedConfig, "model", 512) }.exceptionOrNull()
+            val failure = runCatching { preparation.prepare(promptTools.toString(), config, "model", 512) }.exceptionOrNull()
             assertTrue(failure is RequestCapacityException)
             assertEquals(640L, (failure as RequestCapacityException).budget?.toolResultReserveTokens)
             assertEquals(0, attempts)
             assertTrue(recorder.receipts.isEmpty())
 
             val closed = JsonObject(promptTools + ("tool_choice" to JsonPrimitive("none")))
-            val wire = preparation.prepare(closed.toString(), preparedConfig, "model", 512)
+            val wire = preparation.prepare(closed.toString(), config, "model", 512)
             val receipt = recorder.receipts.single()
             assertEquals(closed["messages"], Json.parseToJsonElement(wire).jsonObject["messages"])
             assertEquals(0L, receipt.promptBudget?.toolResultReserveTokens)
             assertEquals(receipt.promptBudget?.safetyTokens, receipt.safetyTokens)
             assertEquals(1, attempts)
+
+            for (isolated in listOf(config.copy(allowToolRequests = false), config.copy(requestRole = "synthesis"), config.copy(requestRole = "github-review"))) {
+                val admitted = preparation.prepare(promptTools.toString(), isolated, "model", 512)
+                assertEquals(promptTools["messages"], Json.parseToJsonElement(admitted).jsonObject["messages"])
+                assertEquals(0L, recorder.receipts.last().promptBudget?.toolResultReserveTokens)
+            }
+            assertEquals(4, attempts)
         }
     }
 }

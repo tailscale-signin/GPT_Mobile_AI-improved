@@ -102,7 +102,11 @@ internal class ModelRequestPreparation(client: NetworkClient) {
         val generation = original["generationConfig"] as? JsonObject
         val transmitted = listOfNotNull(original["max_completion_tokens"], original["max_output_tokens"], original["max_tokens"], generation?.get("maxOutputTokens"))
             .mapNotNull { (it as? JsonPrimitive)?.longOrNull?.takeIf { count -> count > 0 } }.minOrNull() ?: outputTokens?.takeIf { it > 0 }?.toLong()
-        val hasTools = wireToolNames(original).isNotEmpty()
+        val requestContext = kotlinx.coroutines.currentCoroutineContext()
+        val preparedPlan = requestContext[dev.chungjungsoo.gptmobile.data.context.PreparedTurnScope]?.forRequest(config.requestRole)
+        // Prompt-tool contracts share the same live eligibility as the next-result
+        // reserve; closed, advisory and private reading rounds cannot inherit it.
+        val hasTools = modelToolResultReserve(original, config.nextToolResultReserveTokens, config.allowToolRequests, config.requestRole, preparedPlan?.advertisedTools ?: 0, requestContext[dev.chungjungsoo.gptmobile.data.agent.SavedPageDeliveryRound] != null) > 0
         val boundedTaskReasoning = dev.chungjungsoo.gptmobile.data.context.UsefulOutputBudget.preferBoundedReasoning(
             config.requestRole,
             hasTools,
@@ -159,8 +163,6 @@ internal class ModelRequestPreparation(client: NetworkClient) {
             original = JsonObject(original + ("response_format" to dev.chungjungsoo.gptmobile.data.github.GitHubReviewSchema.format))
         }
         val root = if (reasoning != null) dev.chungjungsoo.gptmobile.data.context.ReasoningPolicy.apply(original, reasoning) else original
-        val requestContext = kotlinx.coroutines.currentCoroutineContext()
-        val preparedPlan = requestContext[dev.chungjungsoo.gptmobile.data.context.PreparedTurnScope]?.forRequest(config.requestRole)
         val resultReserve = modelToolResultReserve(root, config.nextToolResultReserveTokens, config.allowToolRequests, config.requestRole, preparedPlan?.advertisedTools ?: 0, requestContext[dev.chungjungsoo.gptmobile.data.agent.SavedPageDeliveryRound] != null)
         val permissionRevision = kotlinx.coroutines.currentCoroutineContext()[dev.chungjungsoo.gptmobile.data.context.RequestAuthorizationGuard]?.revision ?: config.permissionRevision
         val minimumOutput = dev.chungjungsoo.gptmobile.data.context.UsefulOutputBudget.minimum(

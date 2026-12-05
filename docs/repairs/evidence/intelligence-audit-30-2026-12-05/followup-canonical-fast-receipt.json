@@ -1,0 +1,25 @@
+{
+  "command": "bash scripts/validate-local.sh fast",
+  "startedAt": "2026-12-05T15:47:13.161025+00:00",
+  "localIntegrationCommit": "fc621c3fb52600250f341012410635becdd38cdf",
+  "stagedTreeBeforeResultRecording": "f885e99a928935b30b87eef00a0d5aa49d0902ff",
+  "finishedAt": "2026-12-05T15:48:34.521909+00:00",
+  "result": "PASSED",
+  "exitCode": 0,
+  "testsRun": 1238,
+  "skipped": 7,
+  "regexLiteralPatterns": 2638,
+  "regexDynamicPatternsSkipped": 171,
+  "regexErrors": 0,
+  "xmlResourcesChecked": 38,
+  "log": "followup-canonical-fast.log",
+  "logSha256": "5b40bd6ba34b44bc392acd83c167223ff89cb294aa219c135ce0a820f332fc88",
+  "qualification": "Canonical host gate on all corrected integrated production sources, exact current generated references and staged metadata. Full Android and exact pushed-head CI remain required. This result record is added after the staged-tree checkpoint and validated separately to avoid self-reference.",
+  "testedWorkingTreeBeforeResultRecording": "0078abdb58ca93bb293b9f0b202699cad592ef70",
+  "workingTreeReconstruction": {
+    "base": "f885e99a928935b30b87eef00a0d5aa49d0902ff",
+    "additionalUnstagedGeneratedFile": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/audit/AppAuditSourceInventory.kt",
+    "gitBlobSha": "968aed0ea1efb4ffd6e6e232ee8243df4fe009a0",
+    "reason": "The checked generated Kotlin inventory was present in the working tree during the gate but not in the initial staged-tree snapshot; this tree records it exactly."
+  }
+}

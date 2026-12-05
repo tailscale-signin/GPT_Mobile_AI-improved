@@ -58,13 +58,18 @@ internal object GitHubEffectiveRecovery {
         val blockedExtractionAction = (listOf(report.text("current_failure_code"), report.text("failure_code"), report.text("reason_code"), failure.text("code")) + codeCandidates)
             .firstNotNullOfOrNull(blockedExtractionActions::get)
         val stop = report["stop_reason"] as? JsonObject
+        val primaryFailure = GitHubExecutionLedger.hasPrimaryFailure(report)
         val action = sequenceOf(
             original.text("recovery_action"),
             original.text("next_action"),
+            // The execution ledger has already reconciled the current failure
+            // with pending/rejected approvals. Older presentation actions cannot
+            // replace that failure's next stage.
+            if (primaryFailure) ledger.text("recovery") else "",
+            if (original == null) failure.text("recovery_action") else "",
             report.text("recovery_action"),
             report.text("recorded_recovery_action"),
             original.text("recorded_recovery_action"),
-            if (original == null) failure.text("recovery_action") else "",
             stop.text("recovery_action"),
             ledger.text("recovery")
         )
@@ -75,12 +80,6 @@ internal object GitHubEffectiveRecovery {
         val pendingApproval = layers.any { (it["pending_approvals"] as? JsonArray)?.isNotEmpty() == true } ||
             code == "WAITING_FOR_APPROVAL" ||
             action == "WAITING_FOR_APPROVAL"
-        val deadlineReached = layers.any { it.text("stop_reason") == "ACCEPTED_TASK_DEADLINE_REACHED" }
-        val primaryExecutionFailure = original != null && GitHubExecutionLedger.hasPrimaryFailure(report)
-        val retainedVerificationRetry = code in verificationCodes &&
-            action == "RESUME_VERIFICATION" &&
-            anyTrue("evidence_retention_complete") &&
-            !anyFalse("resume_allowed")
         val completedClaimExtractionRepair =
             codeCandidates.any { it in setOf("GITHUB_EXTRACTION_OUTPUT_LIMIT", "OUTPUT_LIMIT") } &&
                 action in setOf("RESUME_THIS_BATCH_WITH_A_SMALLER_CLAIM_LIMIT", "RESUME_SAVED_BATCH_WITH_SMALLER_CLAIM_LIMIT") &&
@@ -91,6 +90,7 @@ internal object GitHubEffectiveRecovery {
                 !anyFalse("automatic_retry_allowed")
         val verifiedCompletion = report["completion_verified"] == JsonPrimitive(true) &&
             report["response_delivered"] == JsonPrimitive(true) &&
+            !pendingApproval &&
             !anyFalse("evidence_retention_complete") &&
             !anyTrue("user_input_required") &&
             report.text("task_outcome") !in setOf("PARTIAL", "BLOCKED", "REJECTED", "WAITING_PROVIDER_LIMIT", "WAITING_FOR_CONNECTION") &&
@@ -118,13 +118,8 @@ internal object GitHubEffectiveRecovery {
                 code in setOf("DISPATCH_POLICY_CHANGED", "PERMISSION_REVOKED", "PERMISSION_DENIED", "AUTH_REQUIRED", "AUTH_FAILED", "AUTH_FAILURE") ||
                 action in setOf("RESTORE_AUTHORIZED_CONFIGURATION", "REFRESH_CHANGED_AUTHORITY") ->
                 Decision(Kind.REFRESH_AUTHORITY, "RESTORE_AUTHORIZED_CONFIGURATION", "Review changed authority")
-            deadlineReached ->
-                Decision(Kind.CONTINUE_WORK, "AUTHORIZE_NEW_TIME_WINDOW", "Authorize a new time window")
-            primaryExecutionFailure ->
-                inspection(action.ifBlank { "INSPECT_EXECUTION_FAILURE" })
-            pendingApproval -> Decision(Kind.REVIEW_APPROVAL, "WAITING_FOR_APPROVAL", "Review approval")
-            retainedVerificationRetry ->
-                Decision(Kind.VERIFY_SAVED_RESULTS, "RESUME_VERIFICATION", "Resume verification")
+            original.text("stop_reason") == "ACCEPTED_TASK_DEADLINE_REACHED" -> inspection("AUTHORIZE_NEW_TIME_WINDOW")
+            pendingApproval && !primaryFailure -> Decision(Kind.REVIEW_APPROVAL, "WAITING_FOR_APPROVAL", "Review approval")
             currentRecoveryCode != null && !completedClaimExtractionRepair ->
                 if (currentRecoveryCode == "PROVIDER_WAIT_OUTCOME_UNKNOWN") Decision(Kind.RECONCILE_REMOTE_OUTCOME, "RECONCILE_REMOTE_OUTCOME", "Review uncertain write") else inspection(recoveryAttempt.text("next_action").ifBlank { "REVIEW_SAVED_RECOVERY" })
             capacityBlocked -> inspection("CHANGE_CONTEXT_PLAN")
@@ -134,11 +129,13 @@ internal object GitHubEffectiveRecovery {
             // A retained earlier extraction failure cannot renew a current blocked
             // repair or replace its concrete next action with generic verification.
             blockedExtractionAction != null -> inspection(blockedExtractionAction)
+            action == "INSPECT_THE_RECORDED_PROVIDER_FAILURE" -> inspection(action)
             transportCode != null && (retryAt != null || transportCode == "GITHUB_CIRCUIT_OPEN") ->
                 Decision(Kind.WAIT_FOR_PROVIDER, "WAIT_PROVIDER_DEADLINE", "Review GitHub transport cooldown", retryAt)
             retryAt != null || action == "WAIT_PROVIDER_DEADLINE" || code in setOf("PROVIDER_RATE_LIMITED", "GITHUB_RATE_LIMITED") ->
                 Decision(Kind.WAIT_FOR_PROVIDER, "WAIT_PROVIDER_DEADLINE", "Review provider deadline", retryAt)
-            anyTrue("user_input_required") ||
+            pendingApproval ||
+                anyTrue("user_input_required") ||
                 anyFalse("evidence_retention_complete") ||
                 report["task_outcome"] in setOf(JsonPrimitive("BLOCKED"), JsonPrimitive("REJECTED")) ->
                 inspection(action)
@@ -305,7 +302,9 @@ internal object GitHubEffectiveRecovery {
     private fun inspection(action: String): Decision = Decision(
         Kind.INSPECT_FAILURE,
         when (action) {
-            "RESUME_VERIFICATION" -> "INSPECT_VERIFICATION_FAILURE"
+            // Retain the required verification stage even when its evidence
+            // prerequisites are not yet established. INSPECT_FAILURE still
+            // grants neither a verifier pass nor execution/request replay.
             "", "NONE", "RESUME_UNFINISHED_WORK", "CONTINUE_FROM_THE_FIRST_UNVERIFIED_CRITERION" -> "INSPECT_EXECUTION_FAILURE"
             else -> action
         },

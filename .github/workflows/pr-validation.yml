@@ -220,6 +220,10 @@ jobs:
             --tests 'dev.chungjungsoo.gptmobile.data.voice.AndroidRecognitionRecoveryTest.routeAdmissionRollsBackRejectedChangesAndReleasesOnlyOwnedRoutes' \
             --tests 'dev.chungjungsoo.gptmobile.data.voice.AndroidRecognitionRecoveryTest.routeAdmissionUsesDeviceIdentityWhenDisplayNameIsMissingOrUnreadable' \
             --tests 'dev.chungjungsoo.gptmobile.data.localruntime.LocalMemoryReservationAdmissionTest.rawSystemAndNestedPlanObservationsStayDistinctFromEffectiveAdmissionAndSurviveExport' \
+            --tests 'dev.chungjungsoo.gptmobile.data.github.GitHubApprovalRecoveryTest.providerFailureRemainsPrimaryAndRetainsUnresolvedApprovalAsSecondaryEvidence' \
+            --tests 'dev.chungjungsoo.gptmobile.data.github.GitHubExecutionLedgerTest.deliveredPartialAnswerKeepsTaskAndReviewUnfinishedWithoutInventingAUserDecision' \
+            --tests 'dev.chungjungsoo.gptmobile.data.github.GitHubExecutionLedgerTest.exactDurableApprovalRejectionIsNotACompletedMutationOrGenericCancellation' \
+            --tests 'dev.chungjungsoo.gptmobile.presentation.ui.chat.ChatViewModelStartupTest.ordinaryTranscriptExportRunsOffTheUiCallerAndRetainsOnlyTheSelectedAnswer' \
             --tests 'dev.chungjungsoo.gptmobile.data.backup.CompleteBackupManagerTest' \
             --tests 'dev.chungjungsoo.gptmobile.data.backup.CompleteBackupSearchCompatibilityTest' \
             --tests 'dev.chungjungsoo.gptmobile.data.diagnostics.IssueReportIncidentsTest' \

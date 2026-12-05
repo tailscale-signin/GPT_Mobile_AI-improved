@@ -2,11 +2,14 @@ package dev.chungjungsoo.gptmobile.data.network
 
 import dev.chungjungsoo.gptmobile.data.context.CapacityAdmissionObservation
 import dev.chungjungsoo.gptmobile.data.context.CapacitySnapshot
+import dev.chungjungsoo.gptmobile.data.context.PreparedTurnPlan
+import dev.chungjungsoo.gptmobile.data.context.PreparedTurnScope
 import dev.chungjungsoo.gptmobile.data.context.PromptBudgets
 import dev.chungjungsoo.gptmobile.data.context.RequestAdmission
 import dev.chungjungsoo.gptmobile.data.context.RequestCapacityException
 import dev.chungjungsoo.gptmobile.data.context.RuntimeFingerprint
 import dev.chungjungsoo.gptmobile.data.context.ServingTokenMeasurement
+import dev.chungjungsoo.gptmobile.data.context.UsefulOutputBudget
 import dev.chungjungsoo.gptmobile.data.research.researchHash
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
@@ -68,6 +71,33 @@ class ToolResultReservationPreparationTest {
         val google = Json.parseToJsonElement("""{"tools":[{"functionDeclarations":[{"name":"read_source"}]}],"toolConfig":{"functionCallingConfig":{"mode":"NONE"}}}""") as JsonObject
         assertEquals(0L, modelToolResultReserve(google, 640, true, "primary"))
         assertTrue(RequestAdmission.estimate(noTools.toString()).promptTokens > 2000) // Existing replay remains measured.
+    }
+
+    @Test fun protectedPromptToolsAndUsefulOutputUseTheSameEffectiveOpportunity() {
+        val scope = PreparedTurnScope(PreparedTurnPlan("a".repeat(64), "b".repeat(64), 1, 1))
+        val root = JsonObject(payload(2600) - "tools")
+        val preparedTools = scope.forRequest("primary")?.advertisedTools ?: 0
+        val reserve = modelToolResultReserve(root, 640, true, "primary", preparedTools)
+        val minimum = UsefulOutputBudget.minimum("primary", 512, null, reserve > 0, false)
+        assertEquals(512L, minimum)
+        val failure = assertThrows(RequestCapacityException::class.java) {
+            prepareModelOutput(root, "CUSTOM", 512, capacity, CapacityAdmissionObservation(capacity), minimum, toolResultReserveTokens = reserve)
+        }
+        assertEquals(640L, failure.budget?.toolResultReserveTokens)
+
+        val closed = JsonObject(root + ("tool_choice" to JsonPrimitive("none")))
+        val inactive = listOf(
+            modelToolResultReserve(closed, 640, true, "primary", preparedTools),
+            modelToolResultReserve(root, 640, false, "primary", preparedTools),
+            modelToolResultReserve(root, 640, true, "primary", preparedTools, privateSavedPageRead = true),
+            modelToolResultReserve(root, 640, true, "synthesis", scope.forRequest("synthesis")?.advertisedTools ?: 0),
+            modelToolResultReserve(root, 640, true, "github-review", scope.forRequest("github-review")?.advertisedTools ?: 0)
+        )
+        inactive.forEach { released ->
+            assertEquals(0L, released)
+            assertEquals(1L, UsefulOutputBudget.minimum("primary", 512, null, released > 0, false))
+            assertEquals(512L, prepareModelOutput(closed, "CUSTOM", 512, capacity, CapacityAdmissionObservation(capacity), 1, toolResultReserveTokens = released).allowance.tokens)
+        }
     }
 
     @Test fun servingTokenizerAndFinalCapIdentityRemainAuthoritativeWithAResultReservation() = runBlocking {

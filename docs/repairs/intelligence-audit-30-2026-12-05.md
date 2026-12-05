@@ -4,7 +4,7 @@ Implementation checkpoint for PR #2651, `feature/windows-native-benchmark-kit`, 
 
 All thirty accepted recommendations are mapped to production behavior and named regression coverage. The branch already contained several requested mechanisms; those are retained and exercised alongside the new fixes. The complete machine-readable source/test mapping is [the task ledger](intelligence-audit-30-2026-12-05-task.json).
 
-This checkpoint records source changes and local execution evidence before the draft PR is pushed. Hosted checks qualify the exact pushed revision; merge and signed publication must then qualify the exact merged main revision. Their final status belongs to the PR, workflow runs and release provenance, rather than a self-referential claim in this source commit.
+This checkpoint records the implementation and the corrections following the first complete hosted unit run. The initial candidate was pushed and verified as a draft PR before being made ready for current-head qualification. Hosted checks qualify the exact pushed revision; merge and signed publication must then qualify the exact merged main revision. Their final status belongs to the PR, workflow runs and release provenance, rather than a self-referential claim in this source commit.
 
 ## Implementation map
 
@@ -68,7 +68,7 @@ Qualification boundary: Accepted request and irreducible protocol remain verbati
 <a id="item-3"></a>
 ### 3. Reserve capacity for both tool results and the requested answer
 
-ChatRepositoryImpl carries the complete current ContextPlan result reserve through RequestConstraints and all four remote adapter configuration paths. Tool-capable review/research roles retain this budget independently of Gateway job ownership. The final serializer evaluates actual tool contracts, explicit tool closure, protected native prompt-tool provenance and private saved-page reading scope. The same future-result amount reaches output-cap selection, final serialized PromptBudgetReceipt and RequestAdmission; prior replay is already included once in prompt tokens. The final prompt + estimate uncertainty + future result + useful output must fit before an attempt or inclusion receipt is produced. Synthesis, closed tools and private saved-page reading release future headroom. Schema annotation compaction precedes cutting below the useful output minimum. Existing native LiteRT planning and dispatch already reserve its remaining bounded evidence pool and are unchanged. Existing replay/page shrinking and source-issued cursor recovery handle results larger than an available delivery page.
+ChatRepositoryImpl carries the complete current ContextPlan result reserve through RequestConstraints and all four remote adapter configuration paths. Tool-capable review/research roles retain this budget independently of Gateway job ownership. The final serializer evaluates actual tool contracts, explicit tool closure, protected native prompt-tool provenance and private saved-page reading scope. The same future-result amount reaches output-cap selection, final serialized PromptBudgetReceipt and RequestAdmission; prior replay is already included once in prompt tokens. The final prompt + estimate uncertainty + future result + useful output must fit before an attempt or inclusion receipt is produced. Synthesis, closed tools and private saved-page reading release future headroom. Schema annotation compaction precedes cutting below the useful output minimum. Existing native LiteRT planning and dispatch already reserve its remaining bounded evidence pool and are unchanged. Existing replay/page shrinking and source-issued cursor recovery handle results larger than an available delivery page. Protected prompt-tool availability also supplies the useful-answer floor through the same eligibility decision as future-result reservation; explicit tool closure, disabled tools, advisory scopes and private saved-page reading cannot inherit either capability.
 
 Primary production paths: [ToolResultReservation.kt](../../app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/context/ToolResultReservation.kt), [ContextBudgetService.kt](../../app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/context/ContextBudgetService.kt), [PreparedContextBudget.kt](../../app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/context/PreparedContextBudget.kt).
 
@@ -112,7 +112,7 @@ Qualification boundary: Finite output continuation and schema repair attempt lim
 <a id="item-7"></a>
 ### 7. Make recovery one executable decision shared by planner and UI
 
-Use one typed recovery decision for current action, owner, precondition, fallback and visible controls. Historical failures/actions remain recorded separately and cannot override current execution, replay or resume permission.
+Use one typed recovery decision for current action, owner, precondition, fallback and visible controls. Historical failures/actions remain recorded separately and cannot override current execution, replay or resume permission. Current ledger failures remain primary over older approval presentation; approvals still block continuation and verifier admission. An expired task requests a new time window without granting one. Typed cooldown, uncertain writes, changed authority and verified completion retain their precedence. Interrupted extraction retains its exact inspection action; a named verification stage alone grants no verifier or replay permission.
 
 Primary production paths: [GitHubEffectiveRecovery.kt](../../app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubEffectiveRecovery.kt), [GitHubExecutionLedger.kt](../../app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubExecutionLedger.kt).
 
@@ -332,11 +332,11 @@ Qualification boundary: Measured host tests prove avoided repeated decryption an
 <a id="item-27"></a>
 ### 27. Carry causal identity and output origin through every stage
 
-Actual copy/export paths attach source-checked selected revision/run/fence/route and part origin/invocation metadata; retained model identity stays retained, application reports stay application output, mixed/unknown lineage stays explicit. Exact output bytes are fingerprinted. Clipboard body remains exact, metadata is in ClipDescription. Historical exports never borrow current ownership.
+Actual copy/export paths attach source-checked selected revision/run/fence/route and part origin/invocation metadata; retained model identity stays retained, application reports stay application output, mixed/unknown lineage stays explicit. Exact output bytes are fingerprinted. Clipboard body remains exact, metadata is in ClipDescription. Historical exports never borrow current ownership. Exports append attribution only when it matches the selected answer. Legacy or mismatched answers retain their exact selected text; clipboard diagnostics still record unknown state, and verified model/application/retained/Gateway provenance remains attached.
 
 Primary production paths: [AssistantOutputProvenance.kt](../../app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/AssistantOutputProvenance.kt), [ChatScreen.kt](../../app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/ChatScreen.kt), [ChatViewModel.kt](../../app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/ChatViewModel.kt).
 
-Behavior coverage: [AssistantOutputProvenanceTest.kt](../../app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/AssistantOutputProvenanceTest.kt).
+Behavior coverage: [AssistantOutputProvenanceTest.kt](../../app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/AssistantOutputProvenanceTest.kt), [ChatViewModelStartupTest.kt](../../app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/ChatViewModelStartupTest.kt).
 
 Qualification boundary: No new provider invocation or latency is inferred by report rendering/copy/export; existing per-stage monotonic tracing remains separately scoped. Full Android clipboard/Compose/ViewModel compilation awaits CI.
 
@@ -374,6 +374,8 @@ Behavior coverage: [GitHubSavedPageResizeTest.kt](../../app/src/test/kotlin/dev/
 ## Validation and release sequence
 
 Scoped host receipts and exact source manifests are retained in [the evidence directory](evidence/intelligence-audit-30-2026-12-05/). They distinguish production algorithms, Android boundary adapters, Robolectric execution and tests that require the complete app or a device. The saved-page regressions were also run against an earlier compiling implementation; the future-result budget regressions were checked with a deliberate reserve-omission mutation. Expected failures are retained with their precise control type.
+
+The first complete hosted suite compiled production and test sources and ran 18,388 tests, exposing nine failures. The retained failure receipt identifies the exact candidate, checkout tree, job and artifact digest. Follow-up corrections preserve the original failure assertions, restore the real restart fixture, align prompt-tool answer and result budgets, and omit empty legacy-export attribution; each source change has a focused passing receipt and a compiling negative control. Full hosted requalification remains required.
 
 The early Android regression selection includes the new failure-chain tests. Full unit, coverage, lint, static analysis, native smoke, Android API 34 and API 36 acceptance, Windows Gateway, package integrity and release checks remain required. The persistent profile tool-registry acceptance now verifies all twenty-one named instrumentation results on both acceptance emulators.
 

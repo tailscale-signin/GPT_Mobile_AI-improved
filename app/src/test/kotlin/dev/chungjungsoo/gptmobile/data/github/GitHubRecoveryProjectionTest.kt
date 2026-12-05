@@ -1,5 +1,6 @@
 package dev.chungjungsoo.gptmobile.data.github
 
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
@@ -7,9 +8,142 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.put
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class GitHubRecoveryProjectionTest {
+    @Test fun currentFailureKeepsPendingAndRejectedApprovalActionsSecondary() {
+        for (olderAction in listOf("WAITING_FOR_APPROVAL", "RECONCILE_FIXTURE_AFTER_APPROVAL_REJECTION")) {
+            val pending = if (olderAction == "WAITING_FOR_APPROVAL") JsonArray(listOf(buildJsonObject { put("task_id", "approval-42") })) else JsonArray(emptyList())
+            val report = buildJsonObject {
+                put("task_outcome", "PARTIAL")
+                put("failure_code", "429")
+                put("original_failure", buildJsonObject { put("code", "429") })
+                put("recovery_action", olderAction)
+                put("pending_approvals", pending)
+                put("retryable_without_new_input", false)
+                put(
+                    "execution_ledger",
+                    buildJsonObject {
+                        put("recovery", "INSPECT_EXECUTION_FAILURE")
+                        put("pending_approvals", pending)
+                    }
+                )
+            }
+            val projected = GitHubEffectiveRecovery.attach(report)
+            assertEquals(JsonPrimitive("INSPECT_EXECUTION_FAILURE"), projected["recovery_action"])
+            assertEquals(projected["recovery_action"], projected.getValue("execution_ledger").jsonObject["recovery"])
+            assertEquals(report["pending_approvals"], projected["pending_approvals"])
+            assertEquals(report["original_failure"], projected["original_failure"])
+            assertEquals(JsonPrimitive(olderAction), projected["recorded_recovery_action"])
+            assertEquals(projected, GitHubEffectiveRecovery.attach(projected))
+            assertFalse(GitHubEffectiveRecovery.resolve(projected).continueWork)
+            assertFalse(GitHubEffectiveRecovery.resolve(projected).verificationOnly)
+        }
+    }
+
+    @Test fun taskDeadlinePrecedesAnOlderApprovalButNeverUncertainRemoteWrites() {
+        val report = buildJsonObject {
+            put("task_outcome", "BLOCKED")
+            put(
+                "original_failure",
+                buildJsonObject {
+                    put("code", "GITHUB_TASK_INCOMPLETE")
+                    put("stop_reason", "ACCEPTED_TASK_DEADLINE_REACHED")
+                    put("recovery_action", "AUTHORIZE_NEW_TIME_WINDOW")
+                }
+            )
+            put("pending_approvals", JsonArray(listOf(buildJsonObject { put("task_id", "approval-42") })))
+            put("execution_ledger", buildJsonObject { put("recovery", "AUTHORIZE_NEW_TIME_WINDOW") })
+        }
+        val projected = GitHubEffectiveRecovery.attach(report)
+        assertEquals(JsonPrimitive("AUTHORIZE_NEW_TIME_WINDOW"), projected["recovery_action"])
+        assertEquals(projected["recovery_action"], projected.getValue("execution_ledger").jsonObject["recovery"])
+        assertEquals(JsonPrimitive(false), projected["resume_allowed"])
+        assertEquals(JsonPrimitive(false), projected["request_replay_allowed"])
+        assertEquals(projected, GitHubEffectiveRecovery.attach(projected))
+        assertEquals("RECONCILE_REMOTE_OUTCOME", GitHubEffectiveRecovery.resolve(JsonObject(report + ("requires_reconciliation" to JsonPrimitive(true)))).action)
+    }
+
+    @Test fun legacyPendingApprovalsCannotGrantAdmissionWhenPrimaryFailureFlagsAreMissing() {
+        for ((code, action) in listOf("GITHUB_EXTRACTION_TIMEOUT" to "RESUME_VERIFICATION", "GITHUB_TASK_INCOMPLETE" to "RESUME_UNFINISHED_WORK")) {
+            val report = buildJsonObject {
+                put("task_outcome", "PARTIAL")
+                put("original_failure", buildJsonObject { put("code", code) })
+                put("pending_approvals", JsonArray(listOf(buildJsonObject { put("task_id", "approval-42") })))
+                put("evidence_retention_complete", true)
+                put("execution_ledger", buildJsonObject { put("recovery", action) })
+            }
+            val projected = GitHubEffectiveRecovery.attach(report)
+            assertEquals(JsonPrimitive(if (action == "RESUME_VERIFICATION") action else "INSPECT_EXECUTION_FAILURE"), projected["recovery_action"])
+            assertEquals(GitHubEffectiveRecovery.Kind.INSPECT_FAILURE, GitHubEffectiveRecovery.resolve(projected).kind)
+            assertFalse(GitHubEffectiveRecovery.resolve(projected).verificationOnly)
+            assertFalse(GitHubEffectiveRecovery.resolve(projected).continueWork)
+            assertEquals(JsonPrimitive(false), projected["request_replay_allowed"])
+            assertEquals(projected, GitHubEffectiveRecovery.attach(projected))
+            val staleCompletion = JsonObject(
+                report + buildJsonObject {
+                    put("task_outcome", "SUCCESS")
+                    put("completion_verified", true)
+                    put("response_delivered", true)
+                    put(
+                        "execution_ledger",
+                        buildJsonObject {
+                            put("recovery", action)
+                            put("requested_task", "VERIFIED_COMPLETE")
+                        }
+                    )
+                }
+            )
+            assertEquals(GitHubEffectiveRecovery.Kind.INSPECT_FAILURE, GitHubEffectiveRecovery.resolve(staleCompletion).kind)
+        }
+    }
+
+    @Test fun interruptedExtractionKeepsItsInspectionActionDespiteRetainedCompletedBatches() {
+        val report = buildJsonObject {
+            put("task_outcome", "PARTIAL")
+            put("failure_code", "GITHUB_EXTRACTION_TIMEOUT")
+            put("evidence_retention_complete", true)
+            put("recovery_action", "RESUME_VERIFICATION")
+            put(
+                "verification_failure",
+                buildJsonObject {
+                    put("code", "GITHUB_EXTRACTION_TIMEOUT")
+                    put("failed_stage", "claim_extraction")
+                    put("transport_complete", false)
+                    put("remote_acceptance", "UNKNOWN")
+                    put("logical_continuation_allowed", false)
+                    put("recovery_action", "INSPECT_THE_RECORDED_PROVIDER_FAILURE")
+                }
+            )
+            put("execution_ledger", buildJsonObject { put("recovery", "RESUME_VERIFICATION") })
+        }
+        val projected = GitHubEffectiveRecovery.attach(report)
+        assertEquals(JsonPrimitive("INSPECT_THE_RECORDED_PROVIDER_FAILURE"), projected["recovery_action"])
+        assertEquals(projected["recovery_action"], projected.getValue("execution_ledger").jsonObject["recovery"])
+        assertEquals(projected, GitHubEffectiveRecovery.attach(projected))
+        assertFalse(GitHubEffectiveRecovery.resolve(projected).verificationOnly)
+        assertFalse(GitHubEffectiveRecovery.resolve(projected).continueWork)
+        assertEquals(JsonPrimitive(false), projected["request_replay_allowed"])
+    }
+
+    @Test fun aRetainedVerificationStageDoesNotGrantAdmissionUntilItsEvidenceIsVerified() {
+        val report = buildJsonObject {
+            put("task_outcome", "PARTIAL")
+            put("failure_code", "GITHUB_EXTRACTION_TIMEOUT")
+            put("response_delivered", true)
+            put("execution_ledger", buildJsonObject { put("recovery", "RESUME_VERIFICATION") })
+        }
+        val projected = GitHubEffectiveRecovery.attach(report)
+        assertEquals(JsonPrimitive("RESUME_VERIFICATION"), projected["recovery_action"])
+        assertEquals(projected["recovery_action"], projected.getValue("execution_ledger").jsonObject["recovery"])
+        assertFalse(GitHubEffectiveRecovery.resolve(projected).verificationOnly)
+        assertEquals(JsonPrimitive(false), projected["user_verification_retry_allowed"])
+        assertEquals(JsonPrimitive(false), projected["request_replay_allowed"])
+        assertEquals(projected, GitHubEffectiveRecovery.attach(projected))
+        assertTrue(GitHubEffectiveRecovery.resolve(JsonObject(projected + ("evidence_retention_complete" to JsonPrimitive(true)))).verificationOnly)
+    }
+
     @Test fun capturedReplayBlockerPublishesOneActionWhilePreservingHistoricalFields() {
         val original = buildJsonObject {
             put("code", "REPLAY_EVIDENCE_REQUIRED")

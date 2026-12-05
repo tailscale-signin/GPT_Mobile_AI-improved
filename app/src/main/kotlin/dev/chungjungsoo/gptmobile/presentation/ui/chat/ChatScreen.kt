@@ -410,31 +410,8 @@ private fun ChatScreenContent(
             onExportHandled()
         }
     }
-    val searchTargetNotice by chatViewModel.searchTargetNotice.collectAsStateWithLifecycle()
-    searchTargetNotice?.let { notice ->
-        AlertDialog(
-            onDismissRequest = chatViewModel::clearSearchTargetNotice,
-            title = { Text("Search result changed") },
-            text = { Text(notice, Modifier.testTag("conversation-search-target-unavailable")) },
-            confirmButton = { TextButton(onClick = chatViewModel::clearSearchTargetNotice) { Text("OK") } }
-        )
-    }
     var showProfileManagement by rememberSaveable { mutableStateOf(false) }
-    val freeProviderNotice by chatViewModel.freeProviderNotice.collectAsStateWithLifecycle()
-    freeProviderNotice?.let { notice ->
-        AlertDialog(
-            onDismissRequest = chatViewModel::dismissFreeProviderNotice,
-            title = { Text("Provider unavailable") },
-            text = { Text(notice) },
-            confirmButton = {
-                androidx.compose.material3.Button(onClick = {
-                    chatViewModel.dismissFreeProviderNotice()
-                    showProfileManagement = true
-                }) { Text("Choose another provider") }
-            },
-            dismissButton = { TextButton(onClick = chatViewModel::dismissFreeProviderNotice) { Text("Keep draft") } }
-        )
-    }
+    ChatAvailabilityNotices(chatViewModel) { showProfileManagement = true }
     var showStatistics by rememberSaveable(chatRoom.id) { mutableStateOf(false) }
     var showOutline by rememberSaveable { mutableStateOf(false) }
     var pendingJumpKey by rememberSaveable { mutableStateOf<String?>(null) }
@@ -1726,6 +1703,35 @@ private fun ChatScreenContent(
         }
 
         ChatEditingOverlays(chatViewModel, messageEditSession, isSelectTextSheetOpen)
+    }
+}
+
+/** Notice state belongs to its dialog group rather than the transcript composition. */
+@Composable
+internal fun ChatAvailabilityNotices(chatViewModel: ChatViewModel, onChooseProvider: () -> Unit) {
+    val searchTargetNotice by chatViewModel.searchTargetNotice.collectAsStateWithLifecycle()
+    searchTargetNotice?.let { notice ->
+        AlertDialog(
+            onDismissRequest = chatViewModel::clearSearchTargetNotice,
+            title = { Text("Search result changed") },
+            text = { Text(notice, Modifier.testTag("conversation-search-target-unavailable")) },
+            confirmButton = { TextButton(onClick = chatViewModel::clearSearchTargetNotice) { Text("OK") } }
+        )
+    }
+    val freeProviderNotice by chatViewModel.freeProviderNotice.collectAsStateWithLifecycle()
+    freeProviderNotice?.let { notice ->
+        AlertDialog(
+            onDismissRequest = chatViewModel::dismissFreeProviderNotice,
+            title = { Text("Provider unavailable") },
+            text = { Text(notice) },
+            confirmButton = {
+                androidx.compose.material3.Button(onClick = {
+                    chatViewModel.dismissFreeProviderNotice()
+                    onChooseProvider()
+                }) { Text("Choose another provider") }
+            },
+            dismissButton = { TextButton(onClick = chatViewModel::dismissFreeProviderNotice) { Text("Keep draft") } }
+        )
     }
 }
 

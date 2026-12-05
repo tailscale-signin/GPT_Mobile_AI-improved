@@ -144,7 +144,7 @@ class PreparedProfileTests(TestCase):
                 validate_policy_entry(entry)
 
 
-    def launch(self, *, mode='offline', repository=True, memory_exit=0, memory_fail_at=1, fail_phase=''):
+    def launch(self, *, mode='offline', repository=True, memory_exit=0, memory_fail_at=1, fail_phase='', original=None):
         if not shutil.which('sh'):
             self.skipTest('requires a POSIX shell')
         with tempfile.TemporaryDirectory() as folder:
@@ -166,8 +166,8 @@ class PreparedProfileTests(TestCase):
                              str(memory_exit) + '; fi\nexit 0\n', newline='\n')
             probe.chmod(0o755)
             (root/'launcher').write_text(profiles.GRADLE_BUILD, newline='\n')
-            target = ':app:testDebugUnitTest'
-            original = [target, '--tests', 'example.Test.case', '-Pmessage=value with spaces']
+            if original is None:
+                original = [':app:testDebugUnitTest', '--tests', 'example.Test.case', '-Pmessage=value with spaces']
             result = subprocess.run([shutil.which('sh'), 'launcher', mode, *original], cwd=root, check=False,
                                     env=dict(os.environ, PATH=str(binary) + os.pathsep + os.environ.get('PATH', '')),
                                     capture_output=True, text=True, timeout=30)
@@ -180,30 +180,59 @@ class PreparedProfileTests(TestCase):
     def test_android_gradle_releases_each_compiler_before_the_next_offline_phase(self):
         result, calls, original, observed, probe_arguments = self.launch()
         self.assertEqual(0, result.returncode, result.stderr)
-        self.assertEqual(4, len(calls))
+        self.assertEqual(5, len(calls))
         self.assertTrue(all('--offline' in row and '--max-workers=1' in row and '--no-daemon' in row for row in calls))
         self.assertIn(':app:kspDebugKotlin', calls[0])
         self.assertIn(':app:kaptDebugKotlin', calls[1])
         self.assertIn(':app:compileDebugKotlin', calls[2])
-        self.assertEqual(original, calls[3][3:7])
+        self.assertEqual([':app:compileDebugUnitTestKotlin', ':app:compileDebugUnitTestJavaWithJavac'], calls[3][3:-1])
+        self.assertEqual(original, calls[4][3:-1])
         self.assertFalse(any('org.gradle.jvmargs' in arg for arg in calls[0]))
         self.assertTrue(any('-Xmx6144m' in arg and 'MaxMetaspaceSize=768m' in arg for arg in calls[1]))
         self.assertTrue(any('-Xmx6144m' in arg and 'MaxMetaspaceSize=768m' in arg for arg in calls[2]))
-        self.assertTrue(any('-Xmx4096m' in arg for arg in calls[3]))
+        self.assertTrue(any('-Xmx4096m' in arg and 'MaxMetaspaceSize=1024m' in arg for arg in calls[3]))
+        self.assertTrue(any('-Xmx4096m' in arg and 'MaxMetaspaceSize=768m' in arg for arg in calls[4]))
         self.assertEqual(profiles.PRODUCTION_MEMORY_CHECK.encode(), observed)
-        self.assertEqual(['-I -', '-I -'], probe_arguments.splitlines())
+        self.assertEqual(['-I -', '-I -', '-I -'], probe_arguments.splitlines())
 
     def test_preparation_retains_its_mode_and_generic_repositories_do_not_run_the_probe(self):
-        prepared, calls, original, observed, _ = self.launch(mode='prepare')
+        seed_arguments = [':app:assembleDebug', ':app:gatewayPrepareAndroidDependencies', ':app:testDebugUnitTest',
+                          '--init-script', '/opt/gateway-prepare-android.gradle', '--no-configuration-cache']
+        self.assertIn('gateway-gradle-build prepare ' + ' '.join(seed_arguments), profiles.ANDROID_WARM)
+        prepared, calls, original, observed, _ = self.launch(mode='prepare', original=seed_arguments)
         self.assertEqual(0, prepared.returncode, prepared.stderr)
-        self.assertEqual(4, len(calls))
+        self.assertEqual(5, len(calls))
         self.assertTrue(all('--offline' not in row for row in calls))
-        self.assertEqual(original, calls[-1][2:6])
+        self.assertEqual([':app:compileDebugUnitTestKotlin', ':app:compileDebugUnitTestJavaWithJavac'], calls[3][2:-1])
+        self.assertEqual(original, calls[-1][2:-1])
+        self.assertTrue(all(':app:assembleDebug' not in row and ':app:gatewayPrepareAndroidDependencies' not in row and
+                            ':app:testDebugUnitTest' not in row for row in calls[:-1]))
         self.assertIsNotNone(observed)
         generic, calls, original, observed, _ = self.launch(repository=False)
         self.assertEqual(0, generic.returncode, generic.stderr)
         self.assertEqual([['--no-daemon', '--max-workers=1', '--offline', *original]], calls)
         self.assertIsNone(observed)
+
+    def test_direct_unit_compiler_requests_use_the_same_isolated_phase(self):
+        for task in (':app:compileDebugUnitTestKotlin', ':app:compileDebugUnitTestJavaWithJavac'):
+            with self.subTest(task=task):
+                result, calls, original, _, probe_arguments = self.launch(original=[task, '--no-configuration-cache'])
+                self.assertEqual(0, result.returncode, result.stderr)
+                self.assertEqual(5, len(calls))
+                self.assertEqual([':app:compileDebugUnitTestKotlin', ':app:compileDebugUnitTestJavaWithJavac'], calls[3][3:-1])
+                self.assertEqual(original, calls[-1][3:-1])
+                self.assertTrue(all(':app:testDebugUnitTest' not in row for row in calls))
+                self.assertEqual(['-I -'] * 3, probe_arguments.splitlines())
+
+    def test_assemble_and_lint_do_not_compile_unrequested_unit_tests(self):
+        for task in (':app:assembleDebug', ':app:lintDebug'):
+            with self.subTest(task=task):
+                result, calls, original, _, probe_arguments = self.launch(original=[task, '-Pmessage=value with spaces'])
+                self.assertEqual(0, result.returncode, result.stderr)
+                self.assertEqual(4, len(calls))
+                self.assertEqual(original, calls[-1][3:-1])
+                self.assertFalse(any('UnitTest' in arg for row in calls for arg in row))
+                self.assertEqual(['-I -'] * 2, probe_arguments.splitlines())
 
     def test_resource_or_prior_stage_failure_never_starts_production_or_final_phase(self):
         cases = [({'memory_exit': 1}, 1, 1),
@@ -217,6 +246,20 @@ class PreparedProfileTests(TestCase):
                 self.assertTrue(all(':app:compileDebugKotlin' not in row and ':app:testDebugUnitTest' not in row for row in calls))
                 self.assertEqual(profiles.PRODUCTION_MEMORY_CHECK.encode(), observed)
                 self.assertEqual(['-I -'] * expected_probes, probe_arguments.splitlines())
+
+    def test_unit_compiler_admission_or_failure_never_starts_packaging_or_tests(self):
+        cases = [({'memory_exit': 1, 'memory_fail_at': 3}, 3),
+                 ({'fail_phase': ':app:compileDebugUnitTestKotlin'}, 4)]
+        original = [':app:assembleDebug', ':app:gatewayPrepareAndroidDependencies', ':app:testDebugUnitTest']
+        for options, expected_calls in cases:
+            with self.subTest(options=options):
+                result, calls, _, observed, probe_arguments = self.launch(mode='prepare', original=original, **options)
+                self.assertNotEqual(0, result.returncode)
+                self.assertEqual(expected_calls, len(calls))
+                self.assertIn(':app:compileDebugKotlin', calls[2])
+                self.assertTrue(all(not set(original).intersection(row) for row in calls))
+                self.assertEqual(profiles.PRODUCTION_MEMORY_CHECK.encode(), observed)
+                self.assertEqual(['-I -'] * 3, probe_arguments.splitlines())
 
     def test_embedded_memory_probe_matches_reviewed_source_and_keeps_resource_policy(self):
         source = Path(__file__).resolve().parents[2]/'scripts/check_android_compile_memory.py'

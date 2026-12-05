@@ -310,7 +310,7 @@ check_production_memory() {
 }
 if [ -f scripts/android_pipeline.py ] && [ -d app/src/main/kotlin/dev/chungjungsoo/gptmobile ]; then
     case " $* " in
-        *:app:assembleDebug*|*:app:testDebugUnitTest*|*:app:compileDebugUnitTestKotlin*|*:app:lintDebug*)
+        *:app:assembleDebug*|*:app:testDebugUnitTest*|*:app:compileDebugUnitTestKotlin*|*:app:compileDebugUnitTestJavaWithJavac*|*:app:lintDebug*)
             heap='-Dorg.gradle.jvmargs=-Xmx4096m -XX:MaxMetaspaceSize=768m -XX:+UseG1GC -XX:+ParallelRefProcEnabled -Dfile.encoding=UTF-8'
             compile_heap='-Dorg.gradle.jvmargs=-Xmx6144m -XX:MaxMetaspaceSize=768m -XX:+UseG1GC -XX:+ParallelRefProcEnabled -Dfile.encoding=UTF-8'
             run_gradle :app:kspDebugKotlin
@@ -318,6 +318,14 @@ if [ -f scripts/android_pipeline.py ] && [ -d app/src/main/kotlin/dev/chungjungs
             run_gradle :app:kaptDebugKotlin "$compile_heap"
             check_production_memory
             run_gradle :app:compileDebugKotlin :app:compileDebugJavaWithJavac "$compile_heap"
+            case " $* " in
+                *:app:testDebugUnitTest*|*:app:compileDebugUnitTestKotlin*|*:app:compileDebugUnitTestJavaWithJavac*)
+                    # Match the isolated unit compiler used by PR validation. Do not
+                    # retain packaging/dependency preparation state in that process.
+                    unit_compile_heap='-Dorg.gradle.jvmargs=-Xmx4096m -XX:MaxMetaspaceSize=1024m -XX:+UseG1GC -XX:+ParallelRefProcEnabled -Dfile.encoding=UTF-8'
+                    check_production_memory
+                    run_gradle :app:compileDebugUnitTestKotlin :app:compileDebugUnitTestJavaWithJavac "$unit_compile_heap" ;;
+            esac
             run_gradle "$@" "$heap"
             exit 0 ;;
     esac

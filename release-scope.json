@@ -2118,6 +2118,7 @@
     "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/FeaturePreparationTest.kt",
     "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/service/BenchmarkForegroundServiceTest.kt",
     "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/AssistantResponsePresentationTest.kt",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/ChatAvailabilityNoticesTest.kt",
     "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/ChatMarkdownWordingTest.kt",
     "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/ChatViewModelStartupTest.kt",
     "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/CombinedAnswerRevisionActionTest.kt",

@@ -87,9 +87,9 @@
     "pushed_commit": "e21b9c0d5b172c85e7ff47467379e73b6c22f631",
     "merged_commit": null,
     "release_url": null,
-    "latest_completed_followup_push": "5c6e5bcd74316600011674f0b8a2288143e8a307",
+    "latest_completed_followup_push": "54a14a3073c3eb466b32b9adadf06f8841d8376e",
     "initial_delivery_was_draft": true,
-    "last_observed_remote_head": "3fbda30c742524bfda990e972cad7ebefb50f683",
+    "last_observed_remote_head": "209964795b42dce688ba802413cc8748a0c348a9",
     "draft_observation": "Another worker marked the shared PR ready; qualification remains blocked until all exact-head checks pass."
   },
   "integrated_concurrent_commits": [
@@ -121,7 +121,10 @@
     "e165371b1405b7e69a2bd40d45c37ae1bc19e68e",
     "4cf290f9b4f0823d5f3cafd6e9f3f051f10c489c",
     "f865d3222b3bc935f27eb2465733579bec3bd89b",
-    "3fbda30c742524bfda990e972cad7ebefb50f683"
+    "3fbda30c742524bfda990e972cad7ebefb50f683",
+    "ff7f477a0056451fd43cee23ba29175a53cbdd47",
+    "7140aac3431943f3b5f31c4b1c303fc4be66286c",
+    "209964795b42dce688ba802413cc8748a0c348a9"
   ],
   "local_validation": {
     "root_jvm_tests": 29,
@@ -426,6 +429,47 @@
       "conditional_skips": 7,
       "result": "passed",
       "scope_followup": "Exact scope check identified the changed AgentCapacityReplanTest path missing from the release manifest; add that single test path, then recheck the complete candidate."
+    },
+    "post_delivery_followups": {
+      "state": "integrated_pending_combined_validation",
+      "service_race": {
+        "tests": 21,
+        "failures": 0,
+        "old_source_failures": 1,
+        "commit": "2c123dc888cec0e1d5b0db9059ccee8a0962532d",
+        "reconciled_production": "209964795b42dce688ba802413cc8748a0c348a9",
+        "reconciled_test_commit": "f2e8abe64922088dc289a8988e12242c179a3fc0"
+      },
+      "development_wrapper": {
+        "tests": 14,
+        "failures": 0,
+        "old_recipe_failures": 6,
+        "removed_guard_failures": 5,
+        "commit": "f86ed3e8627752a4889495115178f6a7cc7b18da"
+      },
+      "chat_components": {
+        "tests": 3,
+        "failures": 0,
+        "export_modes": 6,
+        "commit": "cf4c2dbec3e00f8df115fc68f629bec5a475527d",
+        "reconciled_commit": "7104955b355640f7a69c8f1a2e3c5e454e3bb227"
+      },
+      "apk_memory_pipeline": {
+        "sufficient_exit": 0,
+        "insufficient_exit": 1,
+        "unknown_exit": 1,
+        "old_refusals_exit": 0
+      },
+      "scope": "Bounded host shell and source/component tests with declared ports. Full current-head workflows and actual packaged DEX remain required.",
+      "reconciliation": {
+        "remote_head": "209964795b42dce688ba802413cc8748a0c348a9",
+        "apk_compilation": "Preserve the incoming isolated 6144 MiB unit compiler and original 4096 MiB selected-test process, both original selectors and all admission/logging tests. The stronger actual-parser/CLI behavioral test replaces our intermediate standalone-step test.",
+        "chat": "Preserve the incoming inline model-settings restoration and byte-identical ChatExportOptionsDialog. Add only always-present notice extraction and its two regressions; all three real Compose probes pass on the combined body.",
+        "chat_commit": "7104955b355640f7a69c8f1a2e3c5e454e3bb227",
+        "service": "Preserve the byte-identical incoming synchronized service helper and coordinator. The added regression forces retirement only outside the held coordinator monitor. All twenty-one real Robolectric cases pass; the same tests with 7140 production fail only the race case.",
+        "development": "The separate development-image unit compiler repair is retained unchanged.",
+        "service_test_commit": "f2e8abe64922088dc289a8988e12242c179a3fc0"
+      }
     }
   },
   "integrated_feature_commits": [
@@ -507,6 +551,57 @@
       "status": "scroll_scheduler_repair_integrated_pending_hosted_execution",
       "constraint": "Preserve deadline, selectors, full unfiltered rerun and coverage gates.",
       "repair": "Real Compose/Robolectric reproduction isolates performScrollTo with legacy StandardTestDispatcher rule. Sixteen matching fixtures now import scheduler-aware v2 rule; all assertions unchanged."
+    },
+    {
+      "head": "ff7f477a0056451fd43cee23ba29175a53cbdd47",
+      "observed": "Concurrent APK catalog test-compiler memory admission piped through tee under the implicit Bash shell; an unsuccessful memory check incorrectly exited zero.",
+      "repair": "Select the explicit Bash shell so pipefail preserves memory refusal through logging. Keep the 8960 MiB observation threshold and fixed 6144 MiB heap unchanged.",
+      "validation": {
+        "negative_control": "The actual incoming workflow step exits zero for both INSUFFICIENT and UNKNOWN observations.",
+        "positive_control": "The same workflow step preserves refusal exit one and retains its receipt for both states; SUFFICIENT exits zero.",
+        "scope": "Host shell behavior with substituted resource observations; current-head hosted qualification remains required."
+      },
+      "status": "repaired_pending_hosted_execution"
+    },
+    {
+      "head": "ff7f477a0056451fd43cee23ba29175a53cbdd47",
+      "job": 145618856936,
+      "observed": "Ktlint required one blank line before the combined retry fixture declaration.",
+      "repair": "Preserve concurrent 7140aac3431943f3b5f31c4b1c303fc4be66286c and regenerate its reference hash.",
+      "status": "7140_changed_source_preflight_and_Kotlin_lint_passed"
+    },
+    {
+      "head": "f865d3222b3bc935f27eb2465733579bec3bd89b",
+      "run": 47497924165,
+      "job": 145609217738,
+      "observed": "924 early Android tests completed with three failures and one skip. Two failures are the previously repaired retry/continuation cases. BenchmarkForegroundServiceTest.theCurrentPromotionFailureStillStopsItsOwnService exposed a separate ownership retirement race. Legacy recovery scrolling then exhausted its test worker before the unchanged deadline; that scheduler repair was already integrated.",
+      "repair": "Keep the owner-or-idle decision and stopSelf(startId) request within one coordinator monitor. Preserve all original current/successor execution assertions.",
+      "validation": "21 actual coordinator/service Robolectric cases pass; exact old production with the deterministic interleaving regression fails only that case. Real API34/AndroidX/MockK, explicit storage/Hilt ports; full application qualification remains pending.",
+      "status": "service_repair_integrated_pending_hosted_execution"
+    },
+    {
+      "head": "f865d3222b3bc935f27eb2465733579bec3bd89b",
+      "run": 47497924246,
+      "job": 145605359824,
+      "observed": "Android Docker preparation assembled the APK then exhausted its 4096 MiB heap while compiling unit Kotlin in the final mixed task invocation.",
+      "control": {
+        "run": 47497924165,
+        "job": 145609217738,
+        "result": "The same source compiled unit Kotlin/Java successfully in a separate process with 4096 MiB heap and 1024 MiB metaspace."
+      },
+      "repair": "Insert an isolated unit compiler phase only for requested unit tasks. Preserve the original complete final command, offline mode, existing strict 8960 MiB admission probe, task set and deadlines.",
+      "validation": "14 actual wrapper tests pass. Old recipe has six assertion/subtest failures; removing the new admission check has five, including dispatch after capacity refusal. Gradle/resource probes are controlled ports; a fresh hosted Docker build remains required.",
+      "status": "compiler_isolation_integrated_pending_hosted_execution"
+    },
+    {
+      "head": "f865d3222b3bc935f27eb2465733579bec3bd89b",
+      "run": 47497924259,
+      "job": 145608427730,
+      "artifact": 15925071113,
+      "observed": "Packaged ChatScreenContent remains 16767 DEX code units after the earlier model-settings extraction; unchanged warning limit is 16383. The earlier extraction did not resolve the measured gate.",
+      "repair": "Move always-present notice state/dialogs and conditional export state/effects into bounded composables. Preserve the original caller CoroutineScope for accepted export work, callback order/flags, effect keys and model-settings body.",
+      "validation": "Three real Compose/Robolectric probes pass: two committed notice regressions and a six-mode export completion check after dialog removal. Exact extracted bodies compile with explicit ViewModel/export/resource ports. Revised packaged DEX size remains unmeasured locally.",
+      "status": "notice_export_extraction_integrated_pending_packaged_measurement"
     }
   ]
 }

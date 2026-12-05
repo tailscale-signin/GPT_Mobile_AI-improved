@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
   "generated_by": "python3 scripts/generate_app_audit_inventory.py",
-  "source_digest": "ef7b12aa8eb6e3d75ffa483e0e0b55ccdd5a04d4440fd4f25f4ffc128ad16f64",
+  "source_digest": "d66c478352f6cca36f4ad7f2ba3d1664af03c042a9e468050b0fd11816ffd8d1",
   "file_count": 3583,
-  "indexed_line_count": 623673,
+  "indexed_line_count": 623687,
   "line_coverage_available": false,
   "coverage_meaning": "Source association only. No file, line, branch or UI interaction is marked executed by this inventory.",
   "scope": {
@@ -41,7 +41,7 @@
       "id": "chat_ui",
       "label": "Chat, rendering and interaction",
       "file_count": 685,
-      "indexed_line_count": 118425
+      "indexed_line_count": 118431
     },
     {
       "id": "accessibility_and_localization",
@@ -167,7 +167,7 @@
       "id": "gateway_software",
       "label": "Companion gateway software",
       "file_count": 313,
-      "indexed_line_count": 114312
+      "indexed_line_count": 114320
     },
     {
       "id": "authentication_service",
@@ -17182,8 +17182,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/ChatScreen.kt",
       "area_id": "chat_ui",
       "kind": "source",
-      "sha256": "54f69f14fa2def78e0057ce53ac4f330827998b136ef43601e9c72f2f6035c56",
-      "indexed_lines": 3512
+      "sha256": "6b1c49bf60bea994becaf647e512b47aa35b440e9da121ccb3d4b7902cb93b1b",
+      "indexed_lines": 3518
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/ChatScrollInput.kt",
@@ -23006,8 +23006,8 @@
       "path": "gateway/desktop/development_profiles.py",
       "area_id": "gateway_software",
       "kind": "source",
-      "sha256": "aa4c27803036e4af5c1e76156ed2da7f5dfdf4048712f76c66626bbe42986131",
-      "indexed_lines": 416
+      "sha256": "6f7edcf093e5e0395a2d71bab8e47807f78e9232ab885a8a2f02e950322188a7",
+      "indexed_lines": 424
     },
     {
       "path": "gateway/desktop/engineering_composer.py",

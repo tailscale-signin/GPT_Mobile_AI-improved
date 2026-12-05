@@ -23,6 +23,7 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
@@ -48,6 +49,7 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], application = Application::class)
 class BenchmarkForegroundServiceTest {
+    private lateinit var store: BenchmarkStore
     private lateinit var coordinator: BenchmarkExecutionCoordinator
     private lateinit var service: BenchmarkForegroundService
     private lateinit var job: Job
@@ -57,7 +59,7 @@ class BenchmarkForegroundServiceTest {
         Dispatchers.setMain(UnconfinedTestDispatcher())
         val context = RuntimeEnvironment.getApplication()
         context.getSharedPreferences("benchmark_execution_v1", Context.MODE_PRIVATE).edit().clear().commit()
-        val store = mockk<BenchmarkStore>(relaxed = true) {
+        store = mockk<BenchmarkStore>(relaxed = true) {
             every { batches } returns MutableStateFlow(emptyList())
             coEvery { batch(any()) } returns null
         }
@@ -117,6 +119,43 @@ class BenchmarkForegroundServiceTest {
 
         verify(exactly = 1) { coordinator.serviceUnavailable(any(), "current", any()) }
         assertTrue(shadowOf(service).isStoppedBySelf)
+    }
+
+    @Test fun aPromotionFailureStillStopsWhenItsOwnerRetiresDuringTheStopDecision() {
+        val releaseCancellation = CompletableDeferred<Unit>()
+        coEvery { store.batch("current") } coAnswers {
+            releaseCancellation.await()
+            null
+        }
+        val observedSession = coordinator.sessionId
+        every { coordinator.sessionId } returns object : StateFlow<String?> by observedSession {
+            override val value: String?
+                get() {
+                    val beforeRetirement = observedSession.value
+                    // Retirement can interleave only outside the coordinator monitor.
+                    if (!Thread.holdsLock(coordinator)) {
+                        releaseCancellation.complete(Unit)
+                        runBlocking {
+                            withTimeout(5000) {
+                                job.join()
+                                observedSession.first { it == null }
+                            }
+                        }
+                    }
+                    return beforeRetirement
+                }
+        }
+        mockkStatic(ServiceCompat::class)
+        every { ServiceCompat.startForeground(any(), any(), any(), any()) } throws IllegalStateException("Notification rejected")
+
+        try {
+            service.onStartCommand(start("current"), 0, 1)
+
+            verify(exactly = 1) { coordinator.serviceUnavailable(any(), "current", any()) }
+            assertTrue("Retirement between separate ownership observations must not strand the service", shadowOf(service).isStoppedBySelf)
+        } finally {
+            releaseCancellation.complete(Unit)
+        }
     }
 
     @Test fun aLateStartWithNoCurrentBenchmarkIsPromotedThenStopped() = runBlocking {

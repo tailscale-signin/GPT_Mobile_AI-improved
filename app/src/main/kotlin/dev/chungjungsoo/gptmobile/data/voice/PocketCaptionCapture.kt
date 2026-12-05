@@ -347,9 +347,9 @@ internal class PocketCaptionCapture(
                 return start to candidate
             }
             when {
-                after.size > before.size -> after.removeLast()
-                before.isNotEmpty() -> before.removeFirst()
-                after.isNotEmpty() -> after.removeLast()
+                after.size > before.size -> after.removeAt(after.lastIndex)
+                before.isNotEmpty() -> before.removeAt(0)
+                after.isNotEmpty() -> after.removeAt(after.lastIndex)
                 else -> return null
             }
         }

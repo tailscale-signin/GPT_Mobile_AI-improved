@@ -118,6 +118,27 @@ class GitHubSubordinateAcceptanceTest {
         assertEquals(JsonPrimitive(false), GitHubRequestCompletion.evaluate(request, listOf(claim), answer, rows, 1000)["completion_verified"])
     }
 
+    @Test fun parentAcceptancePreservesFailedAndBlockedSubordinateValidation() {
+        val task = "Implement the feature"
+        val parent = criterion(task)
+        val answer = buildJsonObject { put("acceptance", buildJsonObject { put(parent.id, acceptance()) }) }
+        val claims = listOf(json("""{"status":"VERIFIED"}"""))
+        val rows = linkedMapOf("change" to publication(), "tests" to tests(conclusion = "failure"))
+        fun evaluated() = GitHubRequestCompletion.evaluate(task, claims, answer, rows, 1000).getValue("requirements").jsonArray.single().jsonObject
+        val failed = evaluated()
+        assertEquals(JsonPrimitive("FAIL"), failed["acceptance_state"])
+        assertEquals(JsonPrimitive("FAIL"), failed.getValue("proof_obligations").jsonArray.last().jsonObject["acceptance_state"])
+        rows["tests"] = tests()
+        rows["newer-attempt"] = tests(attempt = 2, conclusion = "failure")
+        val blocked = evaluated()
+        assertEquals(JsonPrimitive("BLOCKED"), blocked["acceptance_state"])
+        assertEquals(JsonPrimitive("BLOCKED"), blocked.getValue("proof_obligations").jsonArray.last().jsonObject["acceptance_state"])
+        rows.remove("newer-attempt")
+        assertEquals(JsonPrimitive("PASS"), evaluated()["acceptance_state"])
+        rows["change"] = JsonObject(publication() + ("result" to JsonObject(emptyMap())))
+        assertEquals(JsonPrimitive("NOT_TESTED"), evaluated()["acceptance_state"])
+    }
+
     @Test fun generatedSubordinateProofSurvivesLedgerRestorationAndKeepsTheNextValidationStep() {
         val claim = json("""{"kind":"fact","status":"VERIFIED","receipt_id":"source"}""")
         val answer = buildJsonObject { put("acceptance", buildJsonObject { put(criterion().id, acceptance()) }) }

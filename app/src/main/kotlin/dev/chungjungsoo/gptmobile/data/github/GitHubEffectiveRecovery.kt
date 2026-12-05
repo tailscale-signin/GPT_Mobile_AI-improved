@@ -143,6 +143,15 @@ internal object GitHubEffectiveRecovery {
             action == "INSPECT_THE_RECORDED_PROVIDER_FAILURE" -> inspection(action)
             transportCode != null && (retryAt != null || transportCode == "GITHUB_CIRCUIT_OPEN") ->
                 Decision(Kind.WAIT_FOR_PROVIDER, "WAIT_PROVIDER_DEADLINE", "Review GitHub transport cooldown", retryAt)
+            retryAt != null &&
+                original == null &&
+                failure?.get("failed_stage") == JsonPrimitive("claim_extraction") &&
+                action == "RESUME_UNFINISHED_EXTRACTION_BATCHES_AFTER_RETRY_AT" &&
+                failure["provider_wait_no_wait_reason"] == JsonPrimitive("CLAIM_EXTRACTION_CHECKPOINT_REQUIRED") &&
+                failure["provider_wait_decision_state"] == JsonPrimitive("NOT_SCHEDULED") &&
+                failure["provider_wait_scheduler_state"] == JsonPrimitive("NOT_SCHEDULED") &&
+                failure["provider_wait_persisted"] == JsonPrimitive(false) ->
+                Decision(Kind.WAIT_FOR_PROVIDER, action, "Resume unfinished claim verification after the provider deadline", retryAt)
             retryAt != null || action == "WAIT_PROVIDER_DEADLINE" || code in setOf("PROVIDER_RATE_LIMITED", "GITHUB_RATE_LIMITED") ->
                 Decision(Kind.WAIT_FOR_PROVIDER, "WAIT_PROVIDER_DEADLINE", "Review provider deadline", retryAt)
             pendingApproval ||

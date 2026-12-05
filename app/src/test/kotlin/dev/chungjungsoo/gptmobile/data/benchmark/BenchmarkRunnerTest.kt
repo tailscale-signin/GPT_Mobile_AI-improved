@@ -5,6 +5,9 @@ import dev.chungjungsoo.gptmobile.data.agent.AgentToolDefinition
 import dev.chungjungsoo.gptmobile.data.agent.AgentToolExchange
 import dev.chungjungsoo.gptmobile.data.agent.ProviderEvent
 import dev.chungjungsoo.gptmobile.data.agent.ToolResultContent
+import dev.chungjungsoo.gptmobile.data.localruntime.GgufNativeProgress
+import dev.chungjungsoo.gptmobile.data.localruntime.LocalInferencePhase
+import dev.chungjungsoo.gptmobile.data.localruntime.RuntimeExecutionReceipt
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.TimeoutCancellationException
@@ -27,6 +30,42 @@ import org.junit.Test
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class BenchmarkRunnerTest {
+    @Test fun aCurrentNativeOutputLimitRetainsPartialTextWithoutMaskingOtherFailures() = runTest {
+        for ((matchingTerminal, failureCode, expected) in listOf(
+            Triple(true, null, BENCHMARK_OUTPUT_BUDGET_EXHAUSTED),
+            Triple(false, null, "EXECUTION_FAILED"),
+            Triple(true, "AUTHENTICATION_FAILED", "AUTHENTICATION_FAILED"),
+            Triple(true, "TRANSPORT_ERROR", "TRANSPORT_ERROR")
+        )) {
+            var receipt: RuntimeExecutionReceipt? = null
+            val runner = BenchmarkRunner(
+                openSession = { _, _ ->
+                    session(
+                        flow {
+                            emit(ProviderEvent.PhaseChanged(LocalInferencePhase.PREFILL, GgufNativeProgress(17, "NATIVE_ENTRY")))
+                            emit(ProviderEvent.TextDelta("Retained partial answer"))
+                            receipt = RuntimeExecutionReceipt(
+                                runtimeRequestId = "request", physicalAttemptId = "physical", workerGenerationId = "worker", engineInstanceId = "engine",
+                                nativeOperationId = if (matchingTerminal) 17 else 18, nativeEntered = true, nativeReturned = true,
+                                terminalKind = "output_limit", observedAtElapsedMs = testScheduler.currentTime
+                            )
+                            emit(ProviderEvent.Usage(finishReason = "length"))
+                            emit(ProviderEvent.Failed("Output cap reached", errorCode = failureCode))
+                        }
+                    )
+                },
+                now = { testScheduler.currentTime },
+                observeRuntime = { receipt }
+            )
+            val result = runner.run(BenchmarkCase("native-limit", "Native limit", "task", "Reply READY", "READY"), false)
+            assertEquals(expected, result.failureCategory)
+            assertEquals(if (expected == BENCHMARK_OUTPUT_BUDGET_EXHAUSTED) BenchmarkOutcome.PARTIAL else BenchmarkOutcome.ERROR, result.outcome)
+            assertEquals("Retained partial answer", result.canonicalAnswer)
+            assertFalse(result.completed)
+            assertEquals(matchingTerminal, result.runtimeExecutions.isNotEmpty())
+        }
+    }
+
     @Test fun policyDenialAfterAToolRoundRetainsEarlierDispatchAndStopsFurtherCases() = runTest {
         var rounds = 0
         val runner = BenchmarkRunner({ _, _ ->

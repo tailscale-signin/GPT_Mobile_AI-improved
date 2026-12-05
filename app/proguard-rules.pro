@@ -175,6 +175,8 @@
     *** buildRetainedPublicationReport(...);
     *** runIntegrationChecklist(...);
     *** completeReservedEvidenceRound(...);
+    *** selectEvidenceRoute(...);
+    *** resumeBeforePublication(...);
 }
 
 # Boundaries extracted from minified coroutine methods that exceeded the ART limit.
@@ -186,6 +188,7 @@
     *** publishFinalCandidate(...);
 }
 -keepclassmembers,allowobfuscation class dev.chungjungsoo.gptmobile.data.agent.GitHubOutputContinuationSession {
+    *** prepareContinuationRound(...);
     *** deliverPrivateSavedPage(...);
     *** outputContinuationBudgetFailure(...);
     *** classifyReopenFailure(...);

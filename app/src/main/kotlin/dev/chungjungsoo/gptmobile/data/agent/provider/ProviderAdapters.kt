@@ -1137,8 +1137,10 @@ class OpenAICompatibleAdapter @Inject constructor(
                                 observedBackend = chunk.provider?.takeIf(String::isNotBlank) ?: observedBackend
                                 chunk.reasoningControlReceipt?.let { receipt ->
                                     if (reportedControlReceipt != receipt) {
-                                        emit(ProviderEvent.Usage(phase = ProviderUsagePhase.INITIAL, reasoningControlReceipt = receipt, providerResponseTiming = chunk.providerResponseTiming))
+                                        val responseTiming = chunk.providerResponseTiming?.takeIf { it != reportedResponseTiming }
+                                        emit(ProviderEvent.Usage(phase = ProviderUsagePhase.INITIAL, reasoningControlReceipt = receipt, providerResponseTiming = responseTiming))
                                         reportedControlReceipt = receipt
+                                        responseTiming?.let { reportedResponseTiming = it }
                                     }
                                     reasoningControl = receipt.transmittedControl
                                     reasoningControlSupport = receipt.providerSupport

@@ -141,7 +141,7 @@ class GitHubReviewContinuationTest {
         val diff = json("""{"base_sha":"$installed","head_sha":"$head","files":[{"filename":"src/AgentRunner.kt","status":"modified"}],"files_total":1,"has_more":false}""")
         rows["delta"] = receipt(delta, diff)
         val scoped = requireNotNull(GitHubReviewComparison.plan(request, tools, rows, acquireSource = false))
-        assertEquals(JsonPrimitive("RUNNING_BUILD_DELTA"), scoped.checkpoint["comparison_scope"])
+        assertEquals(scoped.checkpoint.toString(), JsonPrimitive("RUNNING_BUILD_DELTA"), scoped.checkpoint["comparison_scope"])
         assertEquals(JsonPrimitive(installed), scoped.checkpoint["base_sha"])
         assertEquals(JsonPrimitive(base), scoped.checkpoint["pr_base_sha"])
         assertEquals(JsonPrimitive(true), scoped.checkpoint["comparison_verified"])

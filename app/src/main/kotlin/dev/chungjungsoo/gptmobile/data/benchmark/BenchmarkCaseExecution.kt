@@ -406,7 +406,14 @@ internal class BenchmarkCaseExecution(
             val detail = error.message.orEmpty()
             val reportedQnnStage = Regex("QNN ([A-Z_]+) failed \\[").find(detail)?.groupValues?.getOrNull(1)
             val classified = benchmarkFailure(error, qnn?.stage?.name?.lowercase() ?: reportedQnnStage?.lowercase() ?: providerFailureStage ?: phases.phase)
+            // Older native adapters may omit the error code. A matching current-round
+            // native return is stronger evidence than their generic failure text,
+            // but must not replace an explicit provider or transport failure.
+            val confirmedNativeOutputLimit = classified.code == "EXECUTION_FAILED" &&
+                providerFailure?.errorCode == null &&
+                executionReceipts.values.any { it.nativeOperationId in roundNativeOperations && it.hasNativeTerminal && it.terminalKind == "output_limit" }
             val closedOutputFailure = classified.code in setOf("OUTPUT_LIMIT", "LOCAL_OUTPUT_LIMIT", "NO_VISIBLE_ANSWER", "REASONING_BUDGET_EXHAUSTED") ||
+                confirmedNativeOutputLimit ||
                 providerFailure == null &&
                 detail == "Provider ended without a completion event"
             val outputLimitFailure = closedOutputFailure && finishReason?.lowercase() in setOf("length", "max_tokens", "output_limit")

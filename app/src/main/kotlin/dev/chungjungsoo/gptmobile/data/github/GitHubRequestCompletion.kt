@@ -308,8 +308,17 @@ internal object GitHubRequestCompletion {
             val proof = if (informational || issueAssessment != null) JsonArray(emptyList()) else GitHubCriterionAcceptance.subordinateProof(criterion, acceptance, linkedReceiptIds, receipts, now, taskSource)
             val criterionAssessment = if (informational && !reviewEvidenceRequired) null else GitHubCriterionAcceptance.evaluate(criterion, acceptance, linkedReceiptIds, receipts, now, taskSource)
             val proofAssessment = proof.takeIf { it.isNotEmpty() }?.let { rows ->
-                val missing = rows.filterIsInstance<JsonObject>().firstOrNull { it["acceptance_state"] != JsonPrimitive("PASS") }
-                if (missing == null) Assessment(GitHubAcceptanceLedger.State.PASS, "Every subordinate proof is verified under the complete original criterion") else Assessment(GitHubAcceptanceLedger.State.NOT_TESTED, missing.text("acceptance"))
+                val obligations = rows.filterIsInstance<JsonObject>()
+                // A failed validation remains a failure at its parent criterion.
+                // Unfinished sibling proof must not erase that observed outcome.
+                val missing = obligations.firstOrNull { it["acceptance_state"] == JsonPrimitive("FAIL") }
+                    ?: obligations.firstOrNull { it["acceptance_state"] != JsonPrimitive("PASS") }
+                if (missing == null) {
+                    Assessment(GitHubAcceptanceLedger.State.PASS, "Every subordinate proof is verified under the complete original criterion")
+                } else {
+                    val state = GitHubAcceptanceLedger.State.entries.firstOrNull { it.name == missing.text("acceptance_state") } ?: GitHubAcceptanceLedger.State.NOT_TESTED
+                    Assessment(state, missing.text("acceptance"))
+                }
             }
             val assessment = criterionAssessment?.takeIf { it.state != GitHubAcceptanceLedger.State.PASS }?.also { acceptanceBranch = "CRITERION_SPECIFIC_ACCEPTANCE" }
                 ?: proofAssessment?.also { acceptanceBranch = "SUBORDINATE_PROOF_ACCEPTANCE" } ?: criterionAssessment?.also { acceptanceBranch = "CRITERION_SPECIFIC_ACCEPTANCE" } ?: issueAssessment?.also { acceptanceBranch = "OPERATION_ACCEPTANCE" } ?: acceptance?.let {

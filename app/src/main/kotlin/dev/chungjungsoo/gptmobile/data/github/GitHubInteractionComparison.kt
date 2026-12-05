@@ -17,6 +17,7 @@ internal object GitHubInteractionComparison {
 
     fun requiresWholePullInventory(task: String): Boolean = wholePullScope.containsMatchIn(GitHubTaskContinuity.request(task)) ||
         GitHubReviewComparison.latestPullRequested(task) &&
+        !GitHubRequestCompletion.interactionReview(task) &&
         Regex("(?i)^(?:examine|inspect|review|analy[sz]e|audit|investigate)\\b[^\\r\\n]{0,240}?\\b(?:all|every)\\s+(?:known\\s+)?(?:issues?|bugs?|defects?)\\b").containsMatchIn(GitHubRequestCompletion.intentText(task))
 
     fun plan(

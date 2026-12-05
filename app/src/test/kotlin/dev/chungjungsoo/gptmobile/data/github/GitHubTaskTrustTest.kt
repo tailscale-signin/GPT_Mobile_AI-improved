@@ -351,8 +351,15 @@ class GitHubTaskTrustTest {
         assertEquals(JsonPrimitive("task_budget"), failure.failureDetails?.get("failed_stage"))
         assertEquals(JsonPrimitive("ACCEPTED_TASK_DEADLINE_REACHED"), failure.failureDetails?.get("stop_reason"))
         assertEquals(JsonPrimitive("AUTHORIZE_NEW_TIME_WINDOW"), failure.failureDetails?.get("recovery_action"))
-        assertEquals(JsonPrimitive(true), failure.failureDetails?.get("resume_allowed"))
+        // The saved checkpoint survives, but its expired window cannot authorize
+        // immediate continuation or replay through an older pending approval.
+        assertEquals(JsonPrimitive(false), failure.failureDetails?.get("resume_allowed"))
+        assertEquals(JsonPrimitive(false), failure.failureDetails?.get("logical_continuation_allowed"))
+        assertEquals(JsonPrimitive(false), failure.failureDetails?.get("request_replay_allowed"))
         assertEquals(JsonPrimitive(true), failure.failureDetails?.get("resume_from_checkpoint"))
+        val recovery = failure.failureDetails?.get("effective_recovery") as JsonObject
+        assertEquals(JsonPrimitive("INSPECT_FAILURE"), recovery["kind"])
+        assertEquals(JsonPrimitive("AUTHORIZE_NEW_TIME_WINDOW"), recovery["action"])
         val text = events.filterIsInstance<ProviderEvent.TextDelta>().joinToString("") { it.text }
         assertTrue(text.contains("Time limit reached"))
         assertTrue(text.contains("saved approval"))

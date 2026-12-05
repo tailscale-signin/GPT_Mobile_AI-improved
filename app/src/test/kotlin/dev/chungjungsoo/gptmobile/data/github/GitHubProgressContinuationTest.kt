@@ -597,7 +597,7 @@ class GitHubProgressContinuationTest {
                 corrections++
                 assertTrue(prompt.contains("Read-only refresh"))
                 assertFalse(prompt.contains(privateDraft))
-                proseSession("I will inspect the selected repository.")
+                error("The initial native context read needs no model correction")
             }
         )
         val events = verified.streamRound(tools, emptyList()).toList()
@@ -605,11 +605,11 @@ class GitHubProgressContinuationTest {
         assertEquals(context.name, read.name)
         assertEquals(JsonPrimitive("status"), read.arguments["action"])
         assertEquals(privateDraft, reviewEvidence.privateCandidate())
-        assertEquals(1, corrections)
+        assertEquals(0, corrections)
         assertTrue(events.none { it is ProviderEvent.TextDelta || it is ProviderEvent.Failed })
         assertEquals(ProviderEvent.Completed, events.last())
         val unchanged = verified.streamRound(tools, emptyList()).toList()
-        assertEquals(1, corrections)
+        assertEquals(0, corrections)
         assertTrue(unchanged.none { it is ProviderEvent.ToolCall || it is ProviderEvent.ToolResult || it is ProviderEvent.TextDelta })
         assertEquals("GITHUB_REVIEW_BLOCKED", unchanged.filterIsInstance<ProviderEvent.Failed>().single().errorCode)
     }
@@ -691,6 +691,10 @@ class GitHubProgressContinuationTest {
         for (case in listOf("read", "rerun", "branch-selection", "backend-owned", "provider-result")) {
             val book = GitHubEvidenceBook("reviewed-$case", "owner/repo", "main", tools.map { it.name }.toSet())
             book.retainTaskContract(task, 1, tools, 24)
+            // The deterministic initial context read has already completed.
+            // Exercise the next model recovery round and its read-only guard.
+            val observed = ProviderEvent.ToolCall("observed-context", context.name, buildJsonObject { put("action", "status") })
+            book.observe(observed, AgentToolResult(observed.callId, ToolResultContent.Json(buildJsonObject { put("branch", "main") }), false))
             val reviewed = GitHubReviewedSession(
                 proseSession("PRIVATE_REPOSITORY_DRAFT"),
                 GitHubReviewEvidence(),

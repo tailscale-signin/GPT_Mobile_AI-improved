@@ -792,7 +792,7 @@ class GitHubVerifiedSessionTest {
             assertEquals(requirementIds, requestedRequirementIds)
             val requirementRows = requireNotNull(book.diagnostic()).getValue("requirements").jsonArray.map { it.jsonObject }
             assertEquals(requirementIds, requirementRows.map { (it.getValue("id") as JsonPrimitive).content }.toSet())
-            val branch = if (mapped) "CRITERION_SPECIFIC_ACCEPTANCE" else "ACCEPTANCE_MAPPING_REQUIRED"
+            val branch = if (mapped) "CRITERION_SPECIFIC_ACCEPTANCE" else "SUBORDINATE_PROOF_ACCEPTANCE"
             assertEquals(JsonPrimitive(branch), requirementRows.single { it["id"] == JsonPrimitive(id) }["acceptance_evaluator_branch"])
             var corrections = 0
             fun resume(remaining: Int) = GitHubVerifiedSession(
@@ -2184,6 +2184,7 @@ class GitHubVerifiedSessionTest {
 
     @Test fun unfinishedToolCallCannotBecomePartialCompletionOrDispatch() = runTest {
         var dispatches = 0
+        var authorityChecks = 0
         val write = object : AgentTool {
             override val definition = AgentToolDefinition("github_write", "Write", JsonObject(emptyMap()))
             override suspend fun execute(callId: String, arguments: JsonObject): AgentToolResult {
@@ -2191,19 +2192,21 @@ class GitHubVerifiedSessionTest {
                 return AgentToolResult(callId, ToolResultContent.Text("unexpected"), false)
             }
         }
+        val failure = ProviderEvent.Failed("403 forbidden")
         val source = object : AgentProviderSession {
             override fun streamRound(tools: List<AgentToolDefinition>, exchanges: List<AgentToolExchange>) = flowOf(
                 ProviderEvent.ToolCall("pending", "github_write", JsonObject(emptyMap())),
-                ProviderEvent.Failed("403 forbidden")
+                failure
             )
         }
-        val gate = GitHubVerifiedSession(source, GitHubEvidenceBook("b", "o/r", "main", emptySet()), "fix", { 8192 }, { error("must not extract") }, { error("must not finalize pending calls") }, {})
+        val book = GitHubEvidenceBook("b", "o/r", "main", emptySet())
+        val gate = GitHubVerifiedSession(source, book, "fix", { 8192 }, { error("must not extract") }, { authorityChecks++ }, {})
         val events = AgentRunner(AgentRunLimits(githubTask = true)).run(gate, listOf(write)).toList().filterIsInstance<AgentRunEvent.Provider>().map { it.event }
         assertEquals(0, dispatches)
-        assertTrue(events.last() is ProviderEvent.Failed)
-        val status = events.filterIsInstance<ProviderEvent.TextDelta>().single().text
-        assertTrue(status.contains("Status: BLOCKED"))
-        assertTrue(status.contains("No tool result was delivered"))
+        assertTrue("Retaining a preparation failure must still check authority", authorityChecks > 0)
+        assertEquals(failure, events.last())
+        assertTrue(book.snapshot().first.isEmpty())
+        assertTrue(events.none { it is ProviderEvent.TextDelta || it is ProviderEvent.ToolCall || it is ProviderEvent.ToolResult })
         assertFalse(events.any { it is ProviderEvent.Completed })
     }
 

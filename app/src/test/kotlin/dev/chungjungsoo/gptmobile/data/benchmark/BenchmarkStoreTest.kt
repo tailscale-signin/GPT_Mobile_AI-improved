@@ -321,9 +321,12 @@ class BenchmarkStoreTest {
         val attempt = BenchmarkAttempt("owned-attempt", batch.id, 0, pending.id, fixture.cases.first().id, 0, 1, 90_001, requestDispatched = true, logicalRequestId = "original-pending-backup")
         val canonical = androidx.room.Room.databaseBuilder(context, BenchmarkDatabase::class.java, "benchmark_v2.db").build()
         val store = BenchmarkStore(context)
+        var canonicalPending: BenchmarkRun? = null
         try {
             store.checkpoint(batch, pending, listOf(attempt))
             val before = ownershipJournal(canonical)
+            canonicalPending = kotlinx.serialization.json.Json.decodeFromString<BenchmarkRun>(canonical.dao().runs().single().payload)
+            assertEquals(pending, checkNotNull(canonicalPending).copy(bookkeeping = pending.bookkeeping))
             val stale = pending.copy(samples = emptyList(), finished = true, state = "COMPLETED")
             val payloads = listOf("[]", "{\"schemaVersion\":3,\"runs\":[]}", kotlinx.serialization.json.Json.encodeToString(BenchmarkBackupPayload.serializer(), BenchmarkBackupPayload(runs = listOf(stale))))
             for (payload in payloads) {
@@ -332,7 +335,7 @@ class BenchmarkStoreTest {
                 assertEquals("Remote benchmark work must be reconciled before saved results can be replaced.", failure?.message)
                 store.importBackupJson(payload)
                 assertEquals(before, ownershipJournal(canonical))
-                assertEquals(pending, store.history.value.single())
+                assertEquals(canonicalPending, store.history.value.single())
                 assertEquals(batch, store.batch(batch.id))
             }
         } finally {
@@ -342,7 +345,7 @@ class BenchmarkStoreTest {
         val reopened = BenchmarkStore(context)
         try {
             reopened.load()
-            assertEquals(pending, reopened.history.value.single())
+            assertEquals(checkNotNull(canonicalPending), reopened.history.value.single())
             assertEquals(batch, reopened.batch(batch.id))
         } finally {
             reopened.close()
@@ -479,12 +482,14 @@ class BenchmarkStoreTest {
             canonical.dao().insertSnapshot(BenchmarkSnapshotRecord(99, 3, "{unreadable score display"))
             canonical.dao().pointTo(BenchmarkCurrentRecord(generation = 99))
             val before = canonicalBenchmarkSection(canonical)
+            val canonicalRuns = canonical.dao().runs().map { kotlinx.serialization.json.Json.decodeFromString<BenchmarkRun>(it.payload) }.toSet()
+            assertEquals(setOf(pending, ordinary), canonicalRuns.map { it.copy(bookkeeping = null) }.toSet())
             val stale = pending.copy(samples = emptyList(), finished = true, state = "COMPLETED")
             val payloads = listOf("[]", kotlinx.serialization.json.Json.encodeToString(BenchmarkBackupPayload.serializer(), BenchmarkBackupPayload(runs = listOf(stale))))
             for (payload in payloads) {
                 assertEquals(BenchmarkBackupImportOutcome.RETAINED_PENDING_OWNERSHIP, restored.importCommittedBackupJson(payload))
                 assertEquals(before, canonicalBenchmarkSection(canonical))
-                assertEquals(setOf(pending, ordinary), restored.history.value.toSet())
+                assertEquals(canonicalRuns, restored.history.value.toSet())
                 assertEquals(batch, restored.batch(batch.id))
                 assertTrue(restored.warning.value.orEmpty().startsWith(BENCHMARK_BACKUP_RETAINED_NOTICE))
                 assertTrue(restored.warning.value.orEmpty().contains("display data is unavailable"))
@@ -959,7 +964,13 @@ class BenchmarkStoreTest {
         val store = BenchmarkStore(context)
         try {
             store.checkpoint(batch, run)
-            val malformed = listOf("{\"private-diagnostic-marker\":", "{\"runs\":[{\"id\":null,\"profileUid\":\"private-diagnostic-marker\"}]}", "[{\"id\":null,\"profileUid\":\"private-diagnostic-marker\"}]")
+            val malformed = listOf(
+                "{\"private-diagnostic-marker\":",
+                "{\"runs\":[{\"id\":null,\"profileUid\":\"private-diagnostic-marker\"}]}",
+                "[{\"id\":null,\"profileUid\":\"private-diagnostic-marker\"}]",
+                "{\"format\":\"gptmobile.benchmarks.v3\",\"attempts\":[{\"id\":\"attempt\",\"sample\":null,\"benchmarkSampleRef\":\"private-diagnostic-marker\"}]}",
+                "{\"runs\":[{\"id\":\"same\",\"profileUid\":\"private-diagnostic-marker\"},{\"id\":\"same\",\"profileUid\":\"conflicting-private-marker\"}]}"
+            )
             for (payload in malformed) {
                 val failures = listOf(runCatching { store.validateBackupJson(payload) }.exceptionOrNull(), runCatching { store.importBackupJson(payload) }.exceptionOrNull())
                 for (failure in failures) {

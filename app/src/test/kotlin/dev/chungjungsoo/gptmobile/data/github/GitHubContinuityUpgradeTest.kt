@@ -128,7 +128,17 @@ class GitHubContinuityUpgradeTest {
         }
         val answer = buildJsonObject { put("acceptance", buildJsonObject { put(GitHubRequestCompletion.id(task), acceptance) }) }
         val claims = listOf(buildJsonObject { put("status", "VERIFIED") })
-        val records = linkedMapOf("commit" to receipt("github_commit", "commit", JsonObject(emptyMap())), "last" to receipt("github_ci", "jobs", page(2, "success")))
+        val records = linkedMapOf(
+            "commit" to receipt(
+                "github_write",
+                "commit",
+                buildJsonObject {
+                    put("sha", sha)
+                    put("committed", true)
+                }
+            ),
+            "last" to receipt("github_ci", "jobs", page(2, "success"))
+        )
         assertEquals(JsonPrimitive(false), GitHubRequestCompletion.evaluate(task, claims, answer, records)["completion_verified"])
         records["first"] = receipt("github_ci", "jobs", page(1, "failure"))
         assertEquals(JsonPrimitive(false), GitHubRequestCompletion.evaluate(task, claims, answer, records)["completion_verified"])

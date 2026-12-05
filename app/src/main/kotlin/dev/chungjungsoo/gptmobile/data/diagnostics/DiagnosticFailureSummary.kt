@@ -220,6 +220,7 @@ internal fun diagnosticFailureSummary(
         .firstNotNullOfOrNull { key -> read(key)?.takeIf { it.value.matches(Regex("(?i)[a-f0-9]{40}")) } }
     val verdict = when {
         memoryWait != null -> "WAITING_MEMORY"
+        memoryRecovery != null -> failure?.value ?: "LOCAL_MEMORY_RESUME_BLOCKED"
         terminalRecoveryCode != null -> terminalRecoveryCode
         taskState?.value == "WAITING_FOR_APPROVAL" || approvalState?.value == "WAITING_FOR_APPROVAL" -> "WAITING_FOR_APPROVAL"
         verification?.payload?.get("completion_verified") == JsonPrimitive(true) || retained.firstOrNull()?.payload?.get("completion_verified") == JsonPrimitive(true) -> "VERIFIED"

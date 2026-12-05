@@ -250,7 +250,8 @@ class PreparedProfileTests(TestCase):
         self.assertFalse(any('org.gradle.jvmargs' in arg for arg in calls[0]))
         self.assertTrue(any('-Xmx6144m' in arg and 'MaxMetaspaceSize=768m' in arg for arg in calls[1]))
         self.assertTrue(any('-Xmx6144m' in arg and 'MaxMetaspaceSize=768m' in arg for arg in calls[2]))
-        self.assertTrue(any('-Xmx4096m' in arg and 'MaxMetaspaceSize=1024m' in arg for arg in calls[3]))
+        self.assertEqual(calls[2][-1], calls[3][-1],
+                         'The isolated unit compiler needs the admitted 6144/768 MiB compiler budget')
         self.assertTrue(any('-Xmx4096m' in arg and 'MaxMetaspaceSize=768m' in arg for arg in calls[4]))
         self.assertEqual(profiles.PRODUCTION_MEMORY_CHECK.encode(), observed)
         self.assertEqual(['-I -', '-I -', '-I -'], probe_arguments.splitlines())

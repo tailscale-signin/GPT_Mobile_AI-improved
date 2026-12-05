@@ -11,6 +11,34 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class GitHubEffectiveRecoveryTest {
+    @Test fun claimExtractionDeadlinePreservesItsOwnedCheckpointAndNeverReplaysPrimaryWork() {
+        val action = "RESUME_UNFINISHED_EXTRACTION_BATCHES_AFTER_RETRY_AT"
+        val failure = json("""{"code":"429","failed_stage":"claim_extraction","review_stage":"claim_extraction","recovery_action":"$action","retry_not_before_ms":5000,"provider_wait_no_wait_reason":"CLAIM_EXTRACTION_CHECKPOINT_REQUIRED","provider_wait_decision_state":"NOT_SCHEDULED","provider_wait_scheduler_state":"NOT_SCHEDULED","provider_wait_persisted":false,"automatic_retry_allowed":false}""")
+        val report = buildJsonObject {
+            put("task_outcome", "PARTIAL")
+            put("verification_failure", failure)
+            put("evidence_retention_complete", true)
+        }
+        val decision = GitHubEffectiveRecovery.resolve(report)
+        assertEquals(GitHubEffectiveRecovery.Kind.WAIT_FOR_PROVIDER, decision.kind)
+        assertEquals(action, decision.action)
+        assertEquals(5000L, decision.retryAtMillis)
+        assertFalse(decision.continueWork)
+        val current = dev.chungjungsoo.gptmobile.data.agent.ProviderEvent.Failed("Rate limited", errorCode = "429", failureDetails = failure)
+        val details = GitHubTaskLifecycle.publicationFailureDetails(report, current)
+        assertTrue(dev.chungjungsoo.gptmobile.data.agent.ProviderWaitSchedulingResult.claimExtractionCheckpoint(details))
+        assertEquals(JsonPrimitive(false), details["request_replay_allowed"])
+        assertEquals(JsonPrimitive(false), details["logical_continuation_allowed"])
+        assertEquals(JsonPrimitive(false), details["automatic_retry_allowed"])
+        for (blocker in listOf(json("""{"requires_reconciliation":true}"""), json("""{"task_outcome":"CONFIGURATION_INVALIDATED"}"""))) {
+            val blocked = GitHubEffectiveRecovery.resolve(JsonObject(report + blocker))
+            assertFalse(blocked.action == action)
+            assertFalse(blocked.continueWork)
+        }
+        val unowned = JsonObject(report + ("verification_failure" to JsonObject(failure - "provider_wait_no_wait_reason")))
+        assertEquals("WAIT_PROVIDER_DEADLINE", GitHubEffectiveRecovery.resolve(unowned).action)
+    }
+
     @Test fun incompleteAcceptanceRetainsTypedCircuitRecoveryWithoutReplayingRequests() {
         val report = json("""{"failure_code":"GITHUB_TASK_INCOMPLETE","task_outcome":"PARTIAL","original_failure":{"code":"GITHUB_CIRCUIT_OPEN","retry_not_before_ms":5000},"evidence_retention_complete":true}""")
         val decision = GitHubEffectiveRecovery.resolve(report)

@@ -7,7 +7,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class BenchmarkPreparationReportingTest {
-    private val plan = UnifiedProfileBenchmarkSuite.cases(0)
+    private val plan = benchmarkSuiteForVersion(14, BenchmarkMode.STANDARD, 0)
     private val startedAt = 1_000L
 
     private fun run(samples: List<BenchmarkSample> = emptyList()) = BenchmarkRun(

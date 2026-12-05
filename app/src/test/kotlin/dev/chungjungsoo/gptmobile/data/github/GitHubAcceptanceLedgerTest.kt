@@ -251,13 +251,13 @@ class GitHubAcceptanceLedgerTest {
         fun receipt(action: String, result: JsonObject) = buildJsonObject {
             put("trusted", true)
             put("success", true)
-            put("tool", if (action == "commit") "github_commit" else "github_ci")
+            put("tool", if (action == "commit") "github_write" else "github_ci")
             put("source_head_sha", sha)
             put("arguments", buildJsonObject { put("action", action) })
             put("result", result)
         }
         fun jobs(outcome: String) = json("""{"run_id":7,"run_attempt":1,"head_sha":"$sha","page":1,"has_more":false,"total_count":${if (otherConclusion == null) 1 else 2},"jobs":[{"id":9,"name":"Unit tests","status":"completed","conclusion":"$outcome"}${if (otherConclusion == null) "" else ",{\"id\":10,\"name\":\"Build\",\"status\":\"completed\",\"conclusion\":\"$otherConclusion\"}"}]}""")
-        val records = linkedMapOf("implementation" to receipt("commit", JsonObject(emptyMap())), "tests" to receipt("jobs", jobs(conclusion)))
+        val records = linkedMapOf("implementation" to receipt("commit", json("""{"sha":"$sha","committed":true}""")), "tests" to receipt("jobs", jobs(conclusion)))
         latestConclusion?.let { records["latest"] = receipt("jobs", jobs(it)) }
         val answer = json("""{"acceptance":{"${GitHubRequestCompletion.id(task)}":{"implementation_receipts":["implementation"],"test_receipts":["tests"]}}}""")
         return GitHubRequestCompletion.evaluate(task, listOf(json("""{"status":"VERIFIED"}""")), answer, records)

@@ -117,8 +117,8 @@ class GitHubRequestCompletionTest {
         val result = GitHubRequestCompletion.evaluate(task, claims, JsonObject(emptyMap()), mapOf("read" to receipt("status", JsonObject(emptyMap()))))
         val row = result.getValue("requirements").jsonArray.single().jsonObject
         assertEquals(JsonPrimitive(false), result["completion_verified"])
-        assertEquals(JsonPrimitive("ACCEPTANCE_MAPPING_REQUIRED"), row["acceptance_evaluator_branch"])
-        assertEquals(JsonPrimitive("ACCEPTANCE_MAPPING_REQUIRED"), row["acceptance_mismatch"])
+        assertEquals(JsonPrimitive("SUBORDINATE_PROOF_ACCEPTANCE"), row["acceptance_evaluator_branch"])
+        assertEquals(JsonPrimitive("SUBORDINATE_PROOF_REQUIRED"), row["acceptance_mismatch"])
         assertEquals(JsonPrimitive(0), row["eligible_receipt_count"])
         assertEquals(JsonPrimitive(0), row["excluded_receipt_count"])
         assertEquals(JsonPrimitive("LINKED_CRITERION_EVIDENCE"), row["receipt_count_scope"])
@@ -242,7 +242,7 @@ class GitHubRequestCompletionTest {
     private fun receipt(action: String, data: JsonObject, trusted: Boolean = true) = buildJsonObject {
         put("trusted", trusted)
         put("success", true)
-        put("tool", "github_ci")
+        put("tool", if (action == "commit") "github_write" else "github_ci")
         put("source_head_sha", sha)
         put("arguments", buildJsonObject { put("action", action) })
         put("result", data)
@@ -272,7 +272,13 @@ class GitHubRequestCompletionTest {
 
     private fun completed(extra: JsonObject? = null, selectedAttempt: Int = 1, requirement: String = task): Boolean {
         val records = linkedMapOf(
-            "commit" to receipt("commit", JsonObject(emptyMap())),
+            "commit" to receipt(
+                "commit",
+                buildJsonObject {
+                    put("sha", sha)
+                    put("committed", true)
+                }
+            ),
             "tests" to receipt("jobs", jobs(selectedAttempt))
         )
         extra?.let { records["newer"] = it }

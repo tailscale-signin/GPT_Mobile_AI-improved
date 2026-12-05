@@ -256,11 +256,25 @@ internal class GitHubOutputContinuationSession(
         return false
     }
 
-    override fun streamRound(tools: List<AgentToolDefinition>, exchanges: List<AgentToolExchange>): Flow<ProviderEvent> = flow {
-        if (delegate.handlesToolsInternally) {
-            emitAll(delegate.streamRound(tools, exchanges))
-            return@flow
-        }
+    private class PreparedContinuationRound(
+        val evidenceDigest: String,
+        val providerEvidenceDigest: String,
+        val draft: String,
+        val attempts: Int,
+        val noOutputProgress: GitHubNoOutputProgress,
+        val needsContinuation: Boolean,
+        val claimContinuation: Boolean,
+        val interruptedContinuation: Boolean,
+        val recovery: GitHubRecoveryProgress,
+        val pendingApproval: Boolean,
+        val unresolvedOutcome: Boolean,
+        val receipts: ContinuationReceiptBoundary
+    )
+
+    /** Restore and validate retained evidence before entering the provider loop. */
+    private suspend fun FlowCollector<ProviderEvent>.prepareContinuationRound(
+        exchanges: List<AgentToolExchange>
+    ): PreparedContinuationRound? {
         val evidence = continuationEvidenceDigests(exchanges)
         val evidenceDigest = evidence.full
         val providerEvidenceDigest = evidence.provider
@@ -276,7 +290,7 @@ internal class GitHubOutputContinuationSession(
         val handoff = previous?.takeIf {
             it["state"] in GitHubToolHandoff.states
         }
-        if (stopAtSavedCheckpoint(previous, sameEvidence, revised, handoff, loaded.handoffEvidence)) return@flow
+        if (stopAtSavedCheckpoint(previous, sameEvidence, revised, handoff, loaded.handoffEvidence)) return null
 
         // A normal first tool round has no answer draft to continue. Its next
         // round must still use the original session with the now-confirmed results.
@@ -300,25 +314,49 @@ internal class GitHubOutputContinuationSession(
                     (it["resume_allowed"] != JsonPrimitive(false) && (it["state"] == JsonPrimitive("OUTPUT_LIMIT") || it["resume_allowed"] == JsonPrimitive(true)) || revised && it["state"] == JsonPrimitive("BLOCKED_NO_PROGRESS"))
             }
         }
-        var draft = (restored?.get("draft") as? JsonPrimitive)?.contentOrNull.orEmpty()
-        val draftLineage = dev.chungjungsoo.gptmobile.data.diagnostics.OutputLineageAccumulator()
-        if (draft.isNotEmpty()) draftLineage.append(dev.chungjungsoo.gptmobile.data.diagnostics.OutputLineage(dev.chungjungsoo.gptmobile.data.diagnostics.OutputOrigin.RETAINED_CONTENT))
-        var attempts = maxOf(initialContinuationAttempts, observedContinuationAttempts, if (revised) 0 else continuationCount(restored))
+        val draft = (restored?.get("draft") as? JsonPrimitive)?.contentOrNull.orEmpty()
+        val attempts = maxOf(initialContinuationAttempts, observedContinuationAttempts, if (revised) 0 else continuationCount(restored))
         val noOutputProgress = GitHubNoOutputProgress(restored, revised, maxNoOutputRepairs)
         require(draft.length <= maxCharacters && attempts in 0..maxContinuations) { "Saved GitHub continuation is invalid; no generation was dispatched." }
         observedContinuationAttempts = maxOf(observedContinuationAttempts, attempts)
-        var active = delegate
-        var needsContinuation = restored != null
-        var claimContinuation = restored != null &&
+        val needsContinuation = restored != null
+        val claimContinuation = restored != null &&
             handoff == null &&
             (restored["resume_kind"] == JsonPrimitive("OUTPUT_CONTINUATION") || restored["resume_kind"] == null && restored["state"] == JsonPrimitive("OUTPUT_LIMIT"))
-        var interruptedContinuation = restored != null && GitHubRecoveryProgress.resumeCause(restored) == GitHubRecoveryProgress.Cause.TRANSPORT_INTERRUPTION
+        val interruptedContinuation = restored != null && GitHubRecoveryProgress.resumeCause(restored) == GitHubRecoveryProgress.Cause.TRANSPORT_INTERRUPTION
         val recovery = GitHubRecoveryProgress(previous, recoveryRevision)
         val pendingApproval = dev.chungjungsoo.gptmobile.data.github.GitHubPendingApproval.waiting(exchanges)
         val unresolvedOutcome = exchanges.any { exchange -> exchange.results.any { result -> result.callId !in reconciled && (result.errorCode in ToolResultEnvelope.unknownOutcomeCodes || result.executionReceipt?.get("requires_reconciliation") == JsonPrimitive(true) || GatewayOutcomeRecovery.requiresReconciliation("", result.errorCode)) } }
         val receipts = continuationReceiptBoundary(previous, evidence.receipts, reconciled)
-        val receiptBoundary = receipts.completed
-        val settledCallIds = receipts.settledCallIds
+        return PreparedContinuationRound(
+            evidenceDigest, providerEvidenceDigest, draft, attempts, noOutputProgress,
+            needsContinuation, claimContinuation, interruptedContinuation, recovery,
+            pendingApproval, unresolvedOutcome, receipts
+        )
+    }
+
+    override fun streamRound(tools: List<AgentToolDefinition>, exchanges: List<AgentToolExchange>): Flow<ProviderEvent> = flow {
+        if (delegate.handlesToolsInternally) {
+            emitAll(delegate.streamRound(tools, exchanges))
+            return@flow
+        }
+        val prepared = prepareContinuationRound(exchanges) ?: return@flow
+        val evidenceDigest = prepared.evidenceDigest
+        val providerEvidenceDigest = prepared.providerEvidenceDigest
+        var draft = prepared.draft
+        val draftLineage = dev.chungjungsoo.gptmobile.data.diagnostics.OutputLineageAccumulator()
+        if (draft.isNotEmpty()) draftLineage.append(dev.chungjungsoo.gptmobile.data.diagnostics.OutputLineage(dev.chungjungsoo.gptmobile.data.diagnostics.OutputOrigin.RETAINED_CONTENT))
+        var attempts = prepared.attempts
+        val noOutputProgress = prepared.noOutputProgress
+        var active = delegate
+        var needsContinuation = prepared.needsContinuation
+        var claimContinuation = prepared.claimContinuation
+        var interruptedContinuation = prepared.interruptedContinuation
+        val recovery = prepared.recovery
+        val pendingApproval = prepared.pendingApproval
+        val unresolvedOutcome = prepared.unresolvedOutcome
+        val receiptBoundary = prepared.receipts.completed
+        val settledCallIds = prepared.receipts.settledCallIds
 
         suspend fun save(state: String, text: String = draft, resumable: Boolean = state == "OUTPUT_LIMIT", pendingCalls: List<ProviderEvent.ToolCall> = emptyList(), failure: ProviderEvent.Failed? = null): JsonObject = persistCheckpoint(
             state,

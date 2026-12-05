@@ -322,9 +322,10 @@ if [ -f scripts/android_pipeline.py ] && [ -d app/src/main/kotlin/dev/chungjungs
                 *:app:testDebugUnitTest*|*:app:compileDebugUnitTestKotlin*|*:app:compileDebugUnitTestJavaWithJavac*)
                     # Match the isolated unit compiler used by PR validation. Do not
                     # retain packaging/dependency preparation state in that process.
-                    unit_compile_heap='-Dorg.gradle.jvmargs=-Xmx4096m -XX:MaxMetaspaceSize=1024m -XX:+UseG1GC -XX:+ParallelRefProcEnabled -Dfile.encoding=UTF-8'
+                    # Fresh candidate test sources exhaust the old 4096 MiB heap;
+                    # the existing 8960 MiB admission covers this compiler budget.
                     check_production_memory
-                    run_gradle :app:compileDebugUnitTestKotlin :app:compileDebugUnitTestJavaWithJavac "$unit_compile_heap" ;;
+                    run_gradle :app:compileDebugUnitTestKotlin :app:compileDebugUnitTestJavaWithJavac "$compile_heap" ;;
             esac
             run_gradle "$@" "$heap"
             exit 0 ;;

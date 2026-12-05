@@ -473,20 +473,18 @@ class ToolCatalogAdmissionTest {
         val github = GitHubTool().operations().filter { it.definition.name in setOf("github_context", "github_pr") }
         val tools = github.map { ResolvedAgentTool(it, null, "GitHub", it.definition.name, it.definition.name) }
         val turn = ConversationTurn(MessageV2(content = "check repo status", platformType = null), null, true)
-        val settings = TokenBudgetSettings(contextTokens = 8192, outputTokens = 4096)
-        val input = ContextBudgetService.breakdown(listOf(turn), "Read GitHub status.", emptyList()).total
-        val schema = github.sumOf { providerSchemaTokens(it.definition, true) }
-        val discovery = ProgressiveToolCatalog(github.map { it.definition }, turn.userMessage.content, githubMode = true).definition
-        val promptWithResults = input + schema + providerSchemaTokens(discovery, true) + 512
-        val wireSafety = dev.chungjungsoo.gptmobile.data.context.RequestAdmission.estimateSafety(promptWithResults)
-        val nearLimit = settings.copy(contextTokens = (promptWithResults + wireSafety + 1024).toInt())
+        // Even the concise first status phase must retain input and result space.
+        // An explicit reply allowance occupying the whole window cannot borrow it.
+        val nearLimit = TokenBudgetSettings(contextTokens = 4096, outputTokens = 4096)
         val failure = assertThrows(GitHubToolContextBudgetException::class.java) {
             planAuthorizedToolContext(listOf(turn), "Read GitHub status.", tools, nearLimit, true, githubMode = true)
         }
         assertEquals(JsonPrimitive(4096), failure.providerFailure().failureDetails?.get("admission_output_tokens"))
         val recovered = planAuthorizedToolContext(listOf(turn), "Read GitHub status.", tools, nearLimit, true, githubMode = true, allowOutputReduction = true)
-        assertTrue(requireNotNull(recovered.outputTokens) in 512 until settings.outputTokens)
-        assertTrue(recovered.tools.containsAll(github.map { it.definition }))
+        assertTrue(requireNotNull(recovered.outputTokens) in 512 until nearLimit.outputTokens)
+        assertTrue(recovered.tools.any { it.name == "github_context" })
+        assertTrue(recovered.tools.any { it.name == ProgressiveToolCatalog.NAME })
+        assertTrue(recovered.authorizedTools.map { it.name }.containsAll(github.map { it.definition.name }))
     }
 
     @Test fun officialOnlyLookupSurvivesInitialPlanningAndARestrictedProviderWindow() {

@@ -560,31 +560,11 @@ class AgentToolResolver @Inject constructor(
         } else {
             emptyList()
         }
-        val nativeInventory = profileSources[null]?.let { source ->
-            inventoryMetadata { reconcileSource(source, requestedModel, false) }?.tools.orEmpty().associateBy { it.alias }
-        }.orEmpty()
+        val metadata = loadCatalogMetadata(profileSources, requestedModel, finalized)
+        val nativeInventory = metadata.nativeInventory
         val nativeSource = profileSources[null]
-        val nativeHistory = if (nativeSource?.settings?.toolReliabilityRanking == true) inventoryMetadata { profileIntelligence?.registry?.health(nativeSource.key) }.orEmpty() else emptyMap()
-        val reliability = finalized.associate { tool ->
-            val native = nativeInventory[tool.modelToolName]?.takeIf { it.input == tool.tool.definition.contractSchema }
-            tool.modelToolName to (native?.let { nativeHistory[it.fingerprint]?.reliability } ?: tool.historicalReliability)
-        }
-        val nativeLessons = if (nativeSource?.settings?.automaticToolRecovery == true) {
-            inventoryMetadata { profileIntelligence?.registry?.failureLessons(nativeSource.key, nativeInventory.values.toList()) }.orEmpty()
-        } else {
-            emptyList()
-        }
-        val failureGuidance = nativeInventory.mapValues { (_, item) -> nativeLessons.filter { it.fingerprint == item.fingerprint }.map { it.receipt(System.currentTimeMillis()) } }.toMutableMap()
-        for (source in profileSources.values.filter { it.connection != null && it.settings.automaticToolRecovery }) {
-            inventoryMetadata {
-                val intelligence = profileIntelligence ?: return@inventoryMetadata
-                val inventory = intelligence.registry.read(source.key) ?: return@inventoryMetadata
-                val lessons = intelligence.registry.failureLessons(source.key, inventory.tools)
-                if (intelligence.current(source, requestedModel)) {
-                    for (entry in inventory.tools) failureGuidance[entry.alias] = lessons.filter { it.fingerprint == entry.fingerprint }.map { it.receipt(System.currentTimeMillis()) }
-                }
-            }
-        }
+        val reliability = metadata.reliability
+        val failureGuidance = metadata.failureGuidance
         val recordNative: suspend (String, JsonObject, AgentToolResult) -> Unit = { name, arguments, result ->
             val item = nativeInventory[name]
             if (item != null &&
@@ -696,6 +676,46 @@ class AgentToolResolver @Inject constructor(
             aggregateWebSearch(finalized + discovered.values).map { it.tool.definition }
         }, acquisitionState = acquisitionState, githubMode = githubTaskScope.usesRepositoryIntelligence, reliability = reliability, onInvocation = recordNative, historicalFailureGuidance = failureGuidance, proactiveSelection = nativeSource?.settings?.proactiveToolSelection != false, adaptiveContext = nativeSource?.settings?.adaptiveToolContext != false)
         return attachCrawlers(finalized, profileUid, platform, featureSettings, userMessage, chatToolConfig, consentPlatform) + ResolvedAgentTool(directory, null, "Authorized tool directory", directory.definition.name, directory.definition.name, dynamicTools = { finalized + discovered.values }, progressiveCatalog = directory)
+    }
+
+    private class CatalogMetadata(
+        val nativeInventory: Map<String, ProfileToolEntry>,
+        val reliability: Map<String, Int>,
+        val failureGuidance: Map<String, List<JsonObject>>
+    )
+
+    /** Keep persisted ranking and lesson hydration outside the resolver's coroutine. */
+    private suspend fun loadCatalogMetadata(
+        profileSources: Map<String?, ProfileInventorySource>,
+        requestedModel: String?,
+        finalized: List<ResolvedAgentTool>
+    ): CatalogMetadata {
+        val nativeInventory = profileSources[null]?.let { source ->
+            inventoryMetadata { reconcileSource(source, requestedModel, false) }?.tools.orEmpty().associateBy { it.alias }
+        }.orEmpty()
+        val nativeSource = profileSources[null]
+        val nativeHistory = if (nativeSource?.settings?.toolReliabilityRanking == true) inventoryMetadata { profileIntelligence?.registry?.health(nativeSource.key) }.orEmpty() else emptyMap()
+        val reliability = finalized.associate { tool ->
+            val native = nativeInventory[tool.modelToolName]?.takeIf { it.input == tool.tool.definition.contractSchema }
+            tool.modelToolName to (native?.let { nativeHistory[it.fingerprint]?.reliability } ?: tool.historicalReliability)
+        }
+        val nativeLessons = if (nativeSource?.settings?.automaticToolRecovery == true) {
+            inventoryMetadata { profileIntelligence?.registry?.failureLessons(nativeSource.key, nativeInventory.values.toList()) }.orEmpty()
+        } else {
+            emptyList()
+        }
+        val failureGuidance = nativeInventory.mapValues { (_, item) -> nativeLessons.filter { it.fingerprint == item.fingerprint }.map { it.receipt(System.currentTimeMillis()) } }.toMutableMap()
+        for (source in profileSources.values.filter { it.connection != null && it.settings.automaticToolRecovery }) {
+            inventoryMetadata {
+                val intelligence = profileIntelligence ?: return@inventoryMetadata
+                val inventory = intelligence.registry.read(source.key) ?: return@inventoryMetadata
+                val lessons = intelligence.registry.failureLessons(source.key, inventory.tools)
+                if (intelligence.current(source, requestedModel)) {
+                    for (entry in inventory.tools) failureGuidance[entry.alias] = lessons.filter { it.fingerprint == entry.fingerprint }.map { it.receipt(System.currentTimeMillis()) }
+                }
+            }
+        }
+        return CatalogMetadata(nativeInventory, reliability, failureGuidance)
     }
 
     private suspend fun appendGitHubDecisionTool(

@@ -1060,7 +1060,13 @@ class BenchmarkStore @Inject constructor(@param:ApplicationContext context: Cont
 
     private fun decodeBackup(payload: String): BenchmarkBackupPayload = try {
         val parsed = json.parseToJsonElement(payload)
-        val decoded = if (parsed is JsonObject) benchmarkDeduplicateBackupRecords(restoreBenchmarkNormalizedExport(parsed)) else parsed
+        val decoded = try {
+            if (parsed is JsonObject) benchmarkDeduplicateBackupRecords(restoreBenchmarkNormalizedExport(parsed)) else parsed
+        } catch (_: IllegalArgumentException) {
+            // Reference/identity validation is part of decoding. Give malformed
+            // normalized exports the same sanitized boundary as serializer errors.
+            throw SerializationException("Invalid benchmark backup structure.")
+        }
         val bundle = if (decoded is JsonObject) {
             // Shareable exports represent a redacted endpoint as null. The frozen
             // profile has a non-null URL and its default represents an absent URL.

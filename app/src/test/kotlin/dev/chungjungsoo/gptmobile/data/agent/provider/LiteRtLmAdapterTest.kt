@@ -3428,7 +3428,8 @@ class LiteRtLmAdapterTest {
         inputModalities = if (images > 0) setOf("text", "image") else setOf("text"),
         languageBackend = LocalAccelerators.GPU,
         visionBackend = LocalAccelerators.GPU.takeIf { images > 0 },
-        finalResponseFormat = "unconstrained"
+        finalResponseFormat = "unconstrained",
+        toolExecutionMode = "NONE"
     )
 
     private fun visionPlatform() = localPlatform(model = "gemma-3n-e2b-it")

@@ -25,6 +25,8 @@ import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.decodeFromJsonElement
+import kotlinx.serialization.json.jsonObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -78,7 +80,8 @@ class BenchmarkAuditBatchIntegrationTest {
                 val prompt = secondArg<List<ConversationTurn>>().last().userMessage.content
                 val fixture = plan.firstOrNull { it.prompt == prompt }
                 val answer = when {
-                    request.readinessProbe -> prompt.substringAfter("prefix: ")
+                    request.readinessProbe && request.responseSchemaJson != null -> prompt.substringAfter("prefix: ")
+                    request.readinessProbe -> (listOf("cooling", "air", "water", "droplets", "visibility") + List(185) { "fog" }).joinToString(" ")
                     fixture?.category == "speed" -> (listOf("evaporation", "condensation", "cloud", "precipitation") + List(186) { "water" }).joinToString(" ")
                     fixture != null -> fixture.expected ?: "complete"
                     else -> error("Unexpected benchmark prompt")
@@ -117,7 +120,7 @@ class BenchmarkAuditBatchIntegrationTest {
             val readiness = checkNotNull(completed.readiness)
             assertTrue(readiness.ready)
             assertEquals(schemaDigests, readiness.schemaModes.keys)
-            val probesBySchema = readiness.probes.groupBy { it.schemaDigest }
+            val probesBySchema = readiness.probes.filter { it.schemaDigest != null }.groupBy { it.schemaDigest }
             assertEquals(schemaDigests, probesBySchema.keys)
             probesBySchema.values.forEach { probes ->
                 assertEquals(3, probes.size)
@@ -125,10 +128,16 @@ class BenchmarkAuditBatchIntegrationTest {
                 assertTrue(probes.all { it.passed && it.state == "TERMINAL" && it.sample?.outcome == BenchmarkOutcome.PASSED })
                 assertTrue(probes.all { it.sample?.terminalReceived == true })
             }
-            val expectedSuccessfulProbes = 3 * schemaDigests.size
+            val visibleProbe = readiness.probes.single { it.id == "readiness-visible-answer-0" }
+            assertTrue(visibleProbe.passed && visibleProbe.sample?.outcome == BenchmarkOutcome.PASSED)
+            assertTrue(visibleProbe.sample?.terminalReceived == true)
+            assertTrue(readiness.checks.single { it.id == BENCHMARK_VISIBLE_READINESS }.status == BenchmarkReadinessStatus.PASSED)
+            val expectedSuccessfulProbes = 3 * schemaDigests.size + 1
             assertEquals(expectedSuccessfulProbes, readiness.probes.size)
             assertEquals(BenchmarkExecutionPolicy.PROFILE_SETTINGS_V1, completed.executionPolicy)
-            val backup = Json { ignoreUnknownKeys = true }.decodeFromString<BenchmarkBackupPayload>(store.exportJson())
+            val backup = Json { ignoreUnknownKeys = true }.decodeFromJsonElement<BenchmarkBackupPayload>(
+                restoreBenchmarkNormalizedExport(Json.parseToJsonElement(store.exportJson()).jsonObject)
+            )
             val attempts = backup.attempts.filter { it.runId == completed.id }
             assertEquals(50, attempts.size)
             attempts.forEach { attempt ->
@@ -204,7 +213,9 @@ class BenchmarkAuditBatchIntegrationTest {
             assertEquals("user", probe.failure?.owner)
             assertEquals(BenchmarkStopOrigin.USER_STOP, run.cancellationOrigin)
             assertTrue(run.samples.all { it.dispositionOnly && it.causedByEventId == probe.failure?.eventId })
-            val backup = Json { ignoreUnknownKeys = true }.decodeFromString<BenchmarkBackupPayload>(store.exportJson())
+            val backup = Json { ignoreUnknownKeys = true }.decodeFromJsonElement<BenchmarkBackupPayload>(
+                restoreBenchmarkNormalizedExport(Json.parseToJsonElement(store.exportJson()).jsonObject)
+            )
             assertTrue(backup.attempts.none { it.runId == run.id })
         } finally {
             store.close()

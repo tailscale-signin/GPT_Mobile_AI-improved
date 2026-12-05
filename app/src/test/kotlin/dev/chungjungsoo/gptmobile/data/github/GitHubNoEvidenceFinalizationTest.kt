@@ -117,7 +117,7 @@ class GitHubNoEvidenceFinalizationTest {
                     dispatched = true
                 )
             )
-            if (unknownWrite) book.retainClaimBatches("saved-context", "saved-plan", "Unverified saved draft", listOf(null), listOf(emptySet()), pending = true)
+            if (unknownWrite) book.retainClaimBatches("saved-context", "saved-plan", "Unverified saved draft", listOf(null), listOf(setOf(GitHubRequestCompletion.id(GitHubRequestCompletion.requirements(task).first()))), pending = true)
             val before = book.snapshot().first
             val forbidden = object : AgentProviderSession {
                 override fun streamRound(tools: List<AgentToolDefinition>, exchanges: List<AgentToolExchange>) = error("Saved partial input cannot enable a new primary request")
@@ -165,7 +165,7 @@ class GitHubNoEvidenceFinalizationTest {
     @Test fun aSavedClaimDraftWithoutUsefulNativeInputCannotBypassDisabledTools() = runTest {
         val book = Store().book(binding)
         book.retainTaskContract(task, 1, emptyList(), 10)
-        book.retainClaimBatches("saved-context", "saved-plan", "Unverified saved draft", listOf(null), listOf(emptySet()), pending = true)
+        book.retainClaimBatches("saved-context", "saved-plan", "Unverified saved draft", listOf(null), listOf(setOf(GitHubRequestCompletion.id(GitHubRequestCompletion.requirements(task).first()))), pending = true)
         val session = GitHubVerifiedSession(
             object : AgentProviderSession {
                 override fun streamRound(tools: List<AgentToolDefinition>, exchanges: List<AgentToolExchange>) = error("A saved draft is not repository evidence")

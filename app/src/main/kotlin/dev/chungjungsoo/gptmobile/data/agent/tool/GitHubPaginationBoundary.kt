@@ -641,7 +641,7 @@ internal class GitHubPaginationBoundary(
                 put("traversal_state", "COLLECTING")
             }
         } else {
-            deduplicated
+            deduplicated + ("complete" to JsonPrimitive(false))
         }
         val output = JsonObject(settled + ("pagination_progress" to progress) + if (visibleCount != null && "returned" in result) mapOf("returned" to JsonPrimitive(visibleCount)) else emptyMap()).let {
             if (comparisonLimited) requireNotNull(GitHubComparisonPage.limitResult(args, it)) else it

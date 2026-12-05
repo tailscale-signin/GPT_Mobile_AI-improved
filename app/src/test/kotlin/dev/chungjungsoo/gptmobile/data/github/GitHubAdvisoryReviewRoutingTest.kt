@@ -35,6 +35,8 @@ class GitHubAdvisoryReviewRoutingTest {
             "Examine some bugs based on the latest PR branch",
             "Review the latest PR for issue #12",
             "Examine all bugs in the local logs",
+            "Analyze all issues in this current GitHub interaction compared to the latest PR branch.",
+            "Examine every bug in the attached logs compared to the latest PR branch.",
             "Explain this example: `Examine all bugs based on the latest PR branch`",
             "Do not examine all bugs based on the latest PR branch"
         )) {

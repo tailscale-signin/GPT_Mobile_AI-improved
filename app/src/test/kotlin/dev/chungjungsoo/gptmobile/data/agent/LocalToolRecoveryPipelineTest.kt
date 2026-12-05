@@ -105,7 +105,11 @@ class LocalToolRecoveryPipelineTest {
             JsonArray(listOf(JsonPrimitive(read.name), JsonPrimitive(7)))
         )
         for (shape in invalid) {
-            val catalog = ProgressiveToolCatalog(listOf(read), "continue")
+            var coldAcquisitions = 0
+            val catalog = ProgressiveToolCatalog(listOf(read), "continue", acquireCold = { _, _ ->
+                coldAcquisitions++
+                error("A local selector correction cannot acquire a connection")
+            })
             val arguments = buildJsonObject { put("names", shape) }
             val operation = object : AgentTool {
                 override val definition = read
@@ -123,10 +127,28 @@ class LocalToolRecoveryPipelineTest {
                     emit(ProviderEvent.Completed)
                 }
             }
-            val initial = AgentRunner(AgentRunLimits(githubTask = true, maxRounds = 6))
+            val initialEvents = AgentRunner(AgentRunLimits(githubTask = true, maxRounds = 6))
                 .run(provider(2).withToolCatalog(catalog), listOf(operation, catalog)).toList()
-                .filterIsInstance<AgentRunEvent.ToolFinished>().map { it.result }
+                .filterIsInstance<AgentRunEvent.ToolFinished>()
+            val initial = initialEvents.filter { it.call.callId.startsWith("invalid-") }.map { it.result }
+            val corrections = initialEvents.filter { CatalogMissRecovery.isRecovery(it.call.callId) }
             assertEquals(2, initial.size)
+            // A scalar name has one host-issued local lookup recipe. It is a
+            // separate catalog observation, not a third rejected model proposal.
+            assertEquals(if (shape is JsonPrimitive) 1 else 0, corrections.size)
+            assertEquals(initial.size + corrections.size, initialEvents.size)
+            corrections.forEach { correction ->
+                assertEquals(catalog.definition.name, correction.call.name)
+                assertEquals(
+                    buildJsonObject {
+                        put("names", JsonArray(listOf(JsonPrimitive("unregistered_read"))))
+                        put("catalog_only", true)
+                    },
+                    correction.call.arguments
+                )
+                assertFalse(correction.result.isError)
+                assertFalse(correction.result.dispatched)
+            }
             assertTrue(initial.all { it.isError && !it.dispatched })
             assertEquals(JsonPrimitive(true), initial.last().executionReceipt?.get("argument_repair_exhausted"))
             val receipt = requireNotNull(initial.last().executionReceipt)
@@ -139,6 +161,7 @@ class LocalToolRecoveryPipelineTest {
             val payload = (restored.content as ToolResultContent.Json).value.jsonObject
             assertEquals(JsonPrimitive(0), payload["corrected_proposal_limit"])
             assertFalse("correction_call" in payload)
+            assertEquals(0, coldAcquisitions)
         }
     }
 

@@ -23,4 +23,3 @@ java.lang.AssertionError: expected:<16384> but was:<null>
 
 FAILURES!!!
 Tests run: 5,  Failures: 1
-

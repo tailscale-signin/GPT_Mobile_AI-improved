@@ -22,4 +22,3 @@ java.lang.IllegalArgumentException: Element class kotlinx.serialization.json.Jso
 
 FAILURES!!!
 Tests run: 12,  Failures: 3
-

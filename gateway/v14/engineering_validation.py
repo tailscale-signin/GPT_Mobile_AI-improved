@@ -332,7 +332,9 @@ def materialize_checkout(job, mirror, changes, root, cancel):
     head = job['data']['head_sha']
     archive = root / 'source.tar'
     with archive.open('wb') as output, cancellation_scope(cancel, job.get('deadline')):
-        archive_result = run_bounded(['git', '--git-dir=' + str(mirror), 'archive', '--format=tar', head], root, 60, 128 * 1024 * 1024, output)
+        # The PR mirror includes large but bounded source/evidence trees. Stream the
+        # archive to disk; keep a 1 GiB hard cap and enough time for the full snapshot.
+        archive_result = run_bounded(['git', '--git-dir=' + str(mirror), 'archive', '--format=tar', head], root, 120, 1024 * 1024 * 1024, output)
     if archive_result['exit_code'] != 0:
         raise ValueError('Pinned revision is not available in the approved repository mirror')
     checkout = root / 'checkout'

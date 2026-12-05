@@ -364,7 +364,7 @@
     "tests/test_gateway_memory_dispatch_fences.py": "0213c30ad7d90bb364c26d2fc924bc938742fc243b6976535cb9b9bb00869791",
     "tests/test_gateway_message_contract.py": "6d3a24a5dd9724ec297b13b6c60ff19a5b5b9b64dcaf85eabcc181654c6bda16",
     "tests/test_gateway_model_preparation.py": "f3aebb54af2a21937fef7b362c4a87a63a8b58731daf90c142182bfebc3d4273",
-    "tests/test_gateway_model_preparation_http.py": "8416d37b61bae9d7beab1821987e414c467f36c1f5f0f1b3ae9ed6743b7e5a23",
+    "tests/test_gateway_model_preparation_http.py": "66b350d6ed96923974d9b4058c42e96875c05a457b805911d86625b9835055fa",
     "tests/test_gateway_multisearch.py": "94674cf1e6636b22f3afa96931dbdf0f8dd71811b72e9f64248abb9292440def",
     "tests/test_gateway_native_campaigns.py": "c34b5524e6a8073a5c4c328ef0068099ebf4c78c3aca3ec21d88976a806a635b",
     "tests/test_gateway_native_product_trials.py": "6ec775c3bb3da833d72f0410c1c87f0fa6e7c98781ace3eab7e4986ba5d0738f",

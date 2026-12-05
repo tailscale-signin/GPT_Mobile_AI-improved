@@ -1,5 +1,6 @@
 """Actual journal/read/notification boundaries; no model or remote services."""
 import asyncio
+from contextlib import closing
 from concurrent.futures import ThreadPoolExecutor
 import gc
 import json
@@ -36,7 +37,7 @@ class JournalScalabilityTests(unittest.TestCase):
                 self.runtime.update_gateway_job('scalability', {'sequence': sequence, 'event': 'tool_started', 'phase': 'work', 'message': str(sequence)})
         self.assertEqual(3, self.runtime.durable_job_metrics['incremental_writes'])
         self.assertFalse(any('result_json=' in value or 'gateway_messages' in value or 'CREATE TABLE' in value for value in statements))
-        with sqlite3.connect(self.db) as db:
+        with closing(sqlite3.connect(self.db)) as db, db:
             public = json.loads(db.execute("SELECT public_json FROM gateway_jobs WHERE job_id='scalability'").fetchone()[0])
             self.assertEqual(3, public['last_sequence'])
             self.assertEqual('3', public['message'])
@@ -55,7 +56,7 @@ class JournalScalabilityTests(unittest.TestCase):
         journal.tx(lambda db: db.execute("INSERT INTO gateway_installation VALUES('scalability','before')"))
         held, release = threading.Event(), threading.Event()
         def writer():
-            with self.runtime.durable_job_lock, self.runtime._durable_connect() as db:
+            with self.runtime.durable_job_lock, closing(self.runtime._durable_connect()) as db, db:
                 db.execute('BEGIN IMMEDIATE')
                 db.execute("UPDATE gateway_installation SET value='after' WHERE key='scalability'")
                 held.set()

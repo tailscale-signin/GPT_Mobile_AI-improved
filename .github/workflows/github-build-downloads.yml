@@ -97,13 +97,18 @@ jobs:
             --no-daemon --stacktrace --console=plain --max-workers=1 \
             "-Dorg.gradle.jvmargs=-Xmx6144m -XX:MaxMetaspaceSize=768m -XX:+UseG1GC -XX:+ParallelRefProcEnabled -Dfile.encoding=UTF-8 -Xlog:gc:file=${RUNNER_TEMP}/github-build-downloads-production-gc.log:time,level,tags:filecount=2,filesize=8M"
 
+      - name: Verify memory before APK catalog test compilation
+        run: python3 scripts/check_android_compile_memory.py | tee github-build-downloads-test-memory.log
+
       - name: Run APK catalog and download tests
         timeout-minutes: 30
-        run: >-
-          python3 scripts/gradle_retry.py -- :app:testDebugUnitTest --no-daemon --stacktrace --console=plain --max-workers=1
-          --tests 'dev.chungjungsoo.gptmobile.data.github.GitHubBuildCatalogTest'
-          --tests 'dev.chungjungsoo.gptmobile.data.github.GitHubApkFilesTest'
-          '-Dorg.gradle.jvmargs=-Xmx4096m -XX:MaxMetaspaceSize=768m -XX:+UseG1GC -XX:+ParallelRefProcEnabled -Dfile.encoding=UTF-8'
+        shell: bash
+        run: |
+          set -o pipefail
+          python3 scripts/gradle_retry.py -- :app:testDebugUnitTest --no-daemon --stacktrace --console=plain --max-workers=1 \
+            --tests 'dev.chungjungsoo.gptmobile.data.github.GitHubBuildCatalogTest' \
+            --tests 'dev.chungjungsoo.gptmobile.data.github.GitHubApkFilesTest' \
+            "-Dorg.gradle.jvmargs=-Xmx6144m -XX:MaxMetaspaceSize=768m -XX:+UseG1GC -XX:+ParallelRefProcEnabled -Dfile.encoding=UTF-8 -Xlog:gc:file=${RUNNER_TEMP}/github-build-downloads-tests-gc.log:time,level,tags:filecount=2,filesize=8M"
 
       - name: Upload test reports
         if: always()
@@ -119,5 +124,7 @@ jobs:
             ${{ runner.temp }}/github-build-downloads-annotations-gc.log*
             github-build-downloads-production-memory.log
             ${{ runner.temp }}/github-build-downloads-production-gc.log*
+            github-build-downloads-test-memory.log
+            ${{ runner.temp }}/github-build-downloads-tests-gc.log*
           if-no-files-found: warn
           retention-days: 14

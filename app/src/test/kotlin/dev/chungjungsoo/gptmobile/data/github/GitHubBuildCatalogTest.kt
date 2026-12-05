@@ -34,6 +34,7 @@ class GitHubBuildCatalogTest {
                 assertEquals("api.github.com", request.url.host)
                 when (request.url.encodedPath) {
                     "/repos/owner/repo/branches/feature%2Frelease" -> {
+                        assertEquals(null, request.headers[HttpHeaders.IfNoneMatch])
                         branchReads++
                         respond("""{"commit":{"sha":"${if (branchReads == 1) commit else next}"}}""", headers = headersOf(HttpHeaders.ETag, "\"$branchReads\""))
                     }

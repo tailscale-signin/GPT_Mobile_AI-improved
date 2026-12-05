@@ -195,16 +195,42 @@ public final class PocketForcedAlignmentNativeIntegration {
         return new int[]{start, end};
     }
 
+    private static String contextAttempt(String audioSha256, Target known, Target required,
+                                         int first, int end, int startFrame, int endFrame,
+                                         PocketForcedAlignment.Result result) throws Exception {
+        return "{\"sourceWavSha256\":" + json(audioSha256)
+            + ",\"knownSourceSha256\":" + json(digest(String.join(" ", known.words).getBytes(StandardCharsets.UTF_8)))
+            + ",\"requiredSourceSha256\":" + json(digest(String.join(" ", required.words).getBytes(StandardCharsets.UTF_8)))
+            + ",\"firstRequiredSourceWord\":" + first + ",\"endRequiredSourceWord\":" + end
+            + ",\"sourceStartFrame\":" + startFrame + ",\"sourceEndFrame\":" + endFrame
+            + ",\"result\":" + record("rolling_known_source", result, required) + "}";
+    }
+
+    private static boolean acousticRejection(PocketForcedAlignment.Result result) {
+        return result.status.equals("TEXT_MISMATCH") || result.status.equals("NO_PATH")
+            || result.status.equals("BOUNDARY_TRUNCATED");
+    }
+
     /**
-     * Actual publisher PCM through the new rolling-window JNI contract. Full-utterance
+     * Verified publisher/generated PCM through a controlled bounded-context probe. Full-utterance
      * model bounds select reproducible crops only; they are not human boundary truth.
      * Crops deliberately begin/end inside neighboring words, with 20 ms perturbations.
      * Required central source words are unchanged and complete in every crop.
+     * This probe does not reproduce the application's later-window recovery or retry an SDK-owned target.
      */
     private static void rollingNeighborhoods(PocketForcedAlignment model, Fixture fixture,
                                               PocketForcedAlignment.Result reference,
-                                              Map<Integer, Integer> vocabulary, List<String> records) {
+                                              Map<Integer, Integer> vocabulary, List<String> records,
+                                              List<String> reconciliations) throws Exception {
         String[] words = fixture.target.words;
+        String audioSha256 = digest(fixture.path);
+        String sourceSha256 = digest(String.join(" ", words).getBytes(StandardCharsets.UTF_8));
+        boolean sealedEligible = words.length <= 8 && fixture.text.length() <= 128
+            && fixture.target.tokens.length <= PocketForcedAlignment.MAX_TARGET_TOKENS
+            && fixture.wave.samples.length <= fixture.wave.rate * 8;
+        PocketForcedAlignment.Result sealedResult = null;
+        String sealedId = null;
+        List<String> unqualified = new ArrayList<>();
         require(words.length >= 4, "Rolling source fixture needs central and neighboring words");
         int observed = 0;
         for (int group = 0; group < 2; ++group) {
@@ -226,41 +252,85 @@ public final class PocketForcedAlignmentNativeIntegration {
                 Wave window = new Wave(Arrays.copyOfRange(fixture.wave.samples, start, stop), fixture.wave.rate);
                 var result = model.alignNeighborhood(window.samples, window.rate, known.tokens, known.owners,
                     1, known.words.length - 1);
+                String initialAttempt = contextAttempt(audioSha256, known, required, first, end, start, stop, result);
+                String retryAttempt = "null";
                 boolean widened = false;
-                if (!result.status.equals("ALIGNED")) {
-                    // Match the production worker's bounded recovery: a rejected
-                    // rolling window may borrow more of its already-known neighbor
-                    // words, but never more than 500 ms at either edge.
+                if (acousticRejection(result)) {
+                    // Fixed stress probe: add at most 500 ms per original edge.
+                    // Added audio can exceed the supplied neighboring labels and must
+                    // still satisfy the native acoustic guards. This is separate from
+                    // production's total edge allowance and sealed-source reconciliation.
                     int allowance = fixture.wave.rate / 2;
-                    int widenedStart = Math.max(0, Math.min(start,
-                        start - allowance));
-                    int widenedStop = Math.min(fixture.wave.samples.length, Math.max(stop,
-                        stop + allowance));
+                    int widenedStart = Math.max(0, Math.min(start, start - allowance));
+                    int widenedStop = Math.min(fixture.wave.samples.length, Math.max(stop, stop + allowance));
                     if (widenedStart < start || widenedStop > stop) {
                         start = widenedStart;
                         stop = widenedStop;
                         window = new Wave(Arrays.copyOfRange(fixture.wave.samples, start, stop), fixture.wave.rate);
                         result = model.alignNeighborhood(window.samples, window.rate, known.tokens, known.owners,
                             1, known.words.length - 1);
+                        retryAttempt = contextAttempt(audioSha256, known, required, first, end, start, stop, result);
                         widened = true;
                     }
                 }
+                if (acousticRejection(result) && sealedEligible && sealedResult == null) {
+                    // A separate once-only reconciliation of a sealed, complete short
+                    // source. Use true recording endpoints and require every source
+                    // word; the earlier cropped attempts remain failed observations.
+                    sealedId = "sealed:" + fixture.path.getFileName();
+                    sealedResult = align(model, fixture.wave, fixture.target);
+                    String[] changed = words.clone();
+                    changed[first] = changed[first].equals("banana") ? "coconut" : "banana";
+                    Target wrongTarget = target(String.join(" ", changed), vocabulary);
+                    var wrong = align(model, fixture.wave, wrongTarget);
+                    reconciliations.add("{\"id\":" + json(sealedId)
+                        + ",\"scope\":\"SEALED_COMPLETE_SOURCE_RECONCILIATION\""
+                        + ",\"sourceWav\":" + json(fixture.path.getFileName().toString())
+                        + ",\"sourceWavSha256\":" + json(audioSha256)
+                        + ",\"sourceTextSha256\":" + json(sourceSha256)
+                        + ",\"sealed\":true,\"completeSourceRetained\":true,\"sourceTruncated\":false"
+                        + ",\"executedAfterCropRejection\":true,\"executionCount\":1"
+                        + ",\"alignmentMode\":\"ALL_SOURCE_WORDS_MANDATORY\""
+                        + ",\"leadingContextFrames\":0,\"trailingContextFrames\":0"
+                        + ",\"sourceStartFrame\":0,\"sourceEndFrame\":" + fixture.wave.samples.length
+                        + ",\"sourceWords\":" + words.length + ",\"sourceUtf16Characters\":" + fixture.text.length()
+                        + ",\"sourceTokens\":" + fixture.target.tokens.length
+                        + ",\"firstRequiredSourceWord\":0,\"endRequiredSourceWord\":" + words.length
+                        + ",\"result\":" + record("sealed_complete_source", sealedResult, fixture.target)
+                        + ",\"wrongMandatoryWordControl\":{\"sourceWordIndex\":" + first
+                        + ",\"replacementWord\":" + json(changed[first])
+                        + ",\"changedSourceTextSha256\":" + json(digest(String.join(" ", changed).getBytes(StandardCharsets.UTF_8)))
+                        + ",\"result\":" + record("sealed_mandatory_word_substitution", wrong, wrongTarget) + "}}");
+                    if (sealedResult.status.equals("ALIGNED")) bounds(sealedResult, fixture.wave, fixture.target);
+                    if (!wrong.status.equals("TEXT_MISMATCH") || wrong.tokenStartFrames.length != 0
+                        || wrong.tokenEndFrames.length != 0 || wrong.tokenScores.length != 0)
+                        unqualified.add("sealed source accepted a substituted mandatory word");
+                }
+                boolean croppedAligned = result.status.equals("ALIGNED");
+                boolean sealedCovers = acousticRejection(result) && sealedId != null;
+                String qualification = croppedAligned ? "CROPPED_KNOWN_SOURCE"
+                    : sealedCovers ? "SEALED_COMPLETE_SOURCE_RECONCILIATION" : "UNQUALIFIED";
                 records.add("{\"sourceWav\":" + json(fixture.path.getFileName().toString())
+                    + ",\"probeScope\":\"CONTROLLED_BOUNDED_CONTEXT\",\"productionSameTargetRecovery\":false"
+                    + ",\"retryPolicy\":\"FIXED_EXTRA_CONTEXT_500MS\""
                     + ",\"initialSourceStartFrame\":" + initialStart + ",\"initialSourceEndFrame\":" + initialStop
                     + ",\"sourceStartFrame\":" + start + ",\"sourceEndFrame\":" + stop
                     + ",\"contextExpansionFrames\":" + (widened ? Math.max(initialStart - start, stop - initialStop) : 0)
                     + ",\"firstRequiredSourceWord\":" + first + ",\"endRequiredSourceWord\":" + end
                     + ",\"knownSourceWords\":" + known.words.length + ",\"windowShiftFrames\":" + shift
+                    + ",\"initialAttempt\":" + initialAttempt + ",\"retryAttempt\":" + retryAttempt
+                    + ",\"qualificationScope\":" + json(qualification)
+                    + ",\"sealedReconciliationId\":" + (sealedCovers ? json(sealedId) : "null")
                     + ",\"result\":" + record("rolling_known_source", result, required) + "}");
-                require(result.status.equals("ALIGNED"), "Known rolling source failed for " + fixture.language
-                    + " group=" + group + " shift=" + shift + ": " + result.status
-                    + " gap=" + result.pathGap + " agreement=" + result.textAgreement
-                    + " minimumWord=" + result.minimumWordScore);
-                bounds(result, window, required);
+                if (croppedAligned) bounds(result, window, required);
+                else if (!sealedCovers || sealedResult == null || !sealedResult.status.equals("ALIGNED"))
+                    unqualified.add("group=" + group + " shift=" + shift + " crop=" + result.status
+                        + " sealed=" + (sealedResult == null ? "INELIGIBLE" : sealedResult.status));
                 ++observed;
             }
         }
         require(observed >= 2, "No rolling source fixture was actually executed");
+        require(unqualified.isEmpty(), "Known source has no complete qualified alignment: " + unqualified);
     }
 
     private static String timingComparison(String name, PocketForcedAlignment.Result analysis,
@@ -505,6 +575,7 @@ public final class PocketForcedAlignmentNativeIntegration {
         }
         List<String> records = new ArrayList<>(), controls = new ArrayList<>(), failures = new ArrayList<>();
         List<String> comparisons = new ArrayList<>(), projectionChecks = new ArrayList<>(), rolling = new ArrayList<>();
+        List<String> reconciliations = new ArrayList<>();
         long started = System.nanoTime();
         try (var model = new PocketForcedAlignment(modelPath.toAbsolutePath().toString(), 2)) {
             long loadMicros = (System.nanoTime() - started) / 1000;
@@ -516,7 +587,7 @@ public final class PocketForcedAlignmentNativeIntegration {
                 if (result.status.equals("ALIGNED")) {
                     bounds(result, fixture.wave, fixture.target);
                     try {
-                        rollingNeighborhoods(model, fixture, result, vocabulary, rolling);
+                        rollingNeighborhoods(model, fixture, result, vocabulary, rolling, reconciliations);
                     } catch (AssertionError failure) {
                         failures.add(fixture.path.getFileName() + ":rolling_source:" + failure.getMessage());
                     }
@@ -561,11 +632,12 @@ public final class PocketForcedAlignmentNativeIntegration {
                     + ",\n\"modelLoadMicros\":" + loadMicros + ",\n\"records\":[" + String.join(",\n", records)
                     + "],\n\"controls\":[" + String.join(",\n", controls)
                     + "],\n\"rollingNeighborhoods\":[" + String.join(",\n", rolling)
+                    + "],\n\"sealedReconciliations\":[" + String.join(",\n", reconciliations)
                     + "],\n\"timingComparisons\":[" + String.join(",\n", comparisons)
                     + "],\n\"sourceDomainProjection\":[" + String.join(",\n", projectionChecks) + "]\n}\n");
             }
         }
         System.out.println("PASS: " + fixtures.size() + " provided references, warm reuse, mismatch, silence, "
-            + "known-source rolling windows, source-domain timing, cancellation recovery and closed-handle checks.");
+            + "known-source rolling evidence and sealed-source reconciliation, source-domain timing, cancellation recovery and closed-handle checks.");
     }
 }

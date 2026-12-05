@@ -1,0 +1,18 @@
+{
+  "command": "bash scripts/validate-local.sh fast",
+  "implementationCommit": "14afcde1cd1f6ed86d97a8d8308300518b78d275",
+  "testedStagedTree": "78ca45362e02db1a8aad7ede7b4898bb9ae6c260",
+  "startedAtUtc": "2026-12-05T17:40:14Z",
+  "status": "PASSED",
+  "qualification": "Canonical host gate on combined30-item audit,16-item diagnostic-memory work,35-item benchmark-intelligence work and current native/caption corrections. Full Android and exact-head hosted checks remain independent. Historical checkpoint before the subsequent benchmark comparison-score correction; not a passing execution of Android benchmark tests.",
+  "exitCode": 0,
+  "finishedAtUtc": "2026-12-05T17:41:21Z",
+  "testsRun": 1253,
+  "skipped": 7,
+  "regexLiteralPatterns": 2646,
+  "regexDynamicPatternsSkipped": 171,
+  "regexErrors": 0,
+  "xmlResourcesChecked": 38,
+  "logSha256": "90ee47d4ee5693164b299934434c180c8b21b9634058d8ed385f2ba6c1eda717",
+  "postRunSourceStable": true
+}

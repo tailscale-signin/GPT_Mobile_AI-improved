@@ -112,3 +112,19 @@ here establishes physical QNN/GPU execution, live-provider generation success,
 universal offline repository coverage or the absence of unobserved bugs. Required
 checks are inspected at the actual shared-branch head, and again at the merged
 main revision before signed release publication is accepted.
+
+## Shared-branch integration follow-up
+
+The thirty-item audit integration preserves all sixteen changes above. Review
+found that Kotlin interface delegation in `GitHubReceiptSnapshot` did not supply
+the value equality of the delegated `Map`. Restoring identical receipts could
+therefore compare unequal. The snapshot now explicitly compares entries and
+uses their matching hash code, independent of insertion order and revision
+metadata. Existing deep freezing, digest identity and authorization checks
+retain their separate roles.
+
+The complete six-test receipt-ledger class passes with the production fix. The
+compiling original implementation fails exactly the added restoration/value
+semantics regression. The [source-bound receipt](evidence/intelligence-audit-30-2026-12-05/receipt-value-semantics.json)
+records the toolchain, commands, source hashes and both outcomes. Complete
+evidence-book restoration remains part of the exact-head hosted suite.

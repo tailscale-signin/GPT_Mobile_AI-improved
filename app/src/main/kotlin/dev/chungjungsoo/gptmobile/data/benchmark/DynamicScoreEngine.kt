@@ -35,7 +35,8 @@ internal data class BenchmarkScoreRow(
     val metrics: List<BenchmarkMetricResult> = emptyList(),
     val executionPolicy: BenchmarkExecutionPolicy? = null,
     val plannedTaskSuccess: BenchmarkMetricResult? = null,
-    val outcomes: BenchmarkOutcomeSummary? = null
+    val outcomes: BenchmarkOutcomeSummary? = null,
+    val comparisonCohort: String? = null
 )
 
 @Serializable
@@ -71,7 +72,12 @@ internal object DynamicScoreEngine {
         return if (sorted.size % 2 == 0) (sorted[middle - 1] + sorted[middle]) / 2 else sorted[middle]
     }
 
-    fun cohort(run: BenchmarkRun): String = listOf(
+    fun cohort(run: BenchmarkRun): String = executionCohort(run, if (run.suiteVersion >= 16) benchmarkComparisonBinding(run).identity else null)
+
+    /** Repeat pooling uses [cohort]; cross-profile leaders retain workload and evidence compatibility. */
+    internal fun comparisonCohort(run: BenchmarkRun): String = executionCohort(run, if (run.suiteVersion >= 16) benchmarkComparisonBinding(run).workloadIdentity else null)
+
+    private fun executionCohort(run: BenchmarkRun, observedBinding: String?): String = listOf(
         run.mode.name,
         run.suiteVersion,
         run.measurementVersion,
@@ -90,7 +96,7 @@ internal object DynamicScoreEngine {
         "deadline-policy:${run.deadlinePolicy ?: "legacy_unknown"}",
         "structured-policy:${run.structuredOutputMode}|schemas:${run.structuredSchemaModes.toSortedMap()}",
         "instrumentation:${if (run.suiteVersion >= 10) "native-metrics-requested-v1" else "historical"}"
-    ).let { fields -> if (run.suiteVersion >= 15) fields + "structured-wire:${benchmarkStructuredFormatCohort(run)}" else fields }.let { fields -> run.fixtureExecutionPolicy?.let { fields + "fixture-execution:$it" } ?: fields }.let { fields -> if (run.resumedFromCheckpoint) fields + "resumed-checkpoint:unqualified" else fields }.let { fields -> run.engineeringPlan?.let { fields + "engineering:${it.cohortId}" } ?: fields }.let { fields -> if (run.local && run.measurementVersion >= 4) fields + "observed-execution:${benchmarkTimingRuntimeContexts(run).joinToString(",")}" else fields }.let { fields -> if (run.suiteVersion >= 16) fields + "observed-binding:${benchmarkComparisonBinding(run).identity}" else fields }.joinToString("|")
+    ).let { fields -> if (run.suiteVersion >= 15) fields + "structured-wire:${benchmarkStructuredFormatCohort(run)}" else fields }.let { fields -> run.fixtureExecutionPolicy?.let { fields + "fixture-execution:$it" } ?: fields }.let { fields -> if (run.resumedFromCheckpoint) fields + "resumed-checkpoint:unqualified" else fields }.let { fields -> run.engineeringPlan?.let { fields + "engineering:${it.cohortId}" } ?: fields }.let { fields -> if (run.local && run.measurementVersion >= 4) fields + "observed-execution:${benchmarkTimingRuntimeContexts(run).joinToString(",")}" else fields }.let { fields -> observedBinding?.let { fields + "observed-binding:$it" } ?: fields }.joinToString("|")
 
     fun snapshot(history: List<BenchmarkRun>, generation: Long, now: Long, activeRevisions: Map<String, String>? = null): BenchmarkScoreSnapshot {
         val fresh = benchmarkUniqueRuns(history).filter { it.engineeringPlan?.contextExperiment == null && it.suiteVersion in 3..BenchmarkSuiteRegistry.VERSION && it.measurementVersion in setOf(2, 3, 4) && it.mode !in setOf(BenchmarkMode.DELEGATION, BenchmarkMode.CPU_EXPERIMENT, BenchmarkMode.PERFORMANCE, BenchmarkMode.APP_AUDIT) && now - it.startedAt in 0..FRESHNESS_MS }
@@ -101,16 +107,16 @@ internal object DynamicScoreEngine {
         fun operationalKey(run: BenchmarkRun): List<Any?> = listOf(run.profileUid, run.configKey, run.mode, run.suiteVersion, run.measurementVersion, run.executionPolicy, run.fixtureExecutionPolicy, run.resumedFromCheckpoint, cohorts[run.id].takeIf { run.suiteVersion >= 16 })
         val operationalGroups = compatible.groupBy(::operationalKey)
         val aggregated = compatible.groupBy { listOf(it.profileUid, it.configKey, cohorts[it.id], it.backend.orEmpty(), it.accelerator.orEmpty()) }.values.map { group -> aggregateGroup(group, operationalGroups.getValue(operationalKey(group.first()))) }
-        val anchors = aggregated.filter { it.verified }.groupBy { it.cohort }.mapValues { (_, rows) ->
+        val anchors = aggregated.filter { it.verified }.groupBy { it.comparisonCohort ?: it.cohort }.mapValues { (_, rows) ->
             CohortAnchors(
                 rows.mapNotNull { it.speed }.filter(::valid).maxOrNull(),
                 listOf("short", "medium", "long").associateWith { band -> rows.mapNotNull { it.speedByBand[band] }.filter(::valid).maxOrNull() },
                 listOf("short", "medium", "long").associateWith { band -> rows.mapNotNull { it.latencyByBand[band] }.filter(::valid).minOrNull() },
-                rows.size
+                rows.map { it.profileUid to it.revision }.distinct().size
             )
         }
         val runsById = compatible.associateBy { it.id }
-        val rows = aggregated.map { normalizeRow(it, anchors[it.cohort], runsById) }
+        val rows = aggregated.map { normalizeRow(it, anchors[it.comparisonCohort ?: it.cohort], runsById) }
         return BenchmarkScoreSnapshot(generation, now, policy = "benchmark-score-v6", rows = rows, enrollment = revisions)
     }
 
@@ -202,7 +208,8 @@ internal object DynamicScoreEngine {
             availability = operationalMetrics.first { it.id == "profile_availability" }.value,
             executionPolicy = run.executionPolicy, capabilityManifest = run.capabilityManifest,
             metrics = (capabilityMetrics.filter { it.id !in benchmarkOperationalMetricIds } + operationalMetrics.filter { it.id in benchmarkOperationalMetricIds }).sortedBy { if (it.id == "planned_task_success") 0 else 1 },
-            plannedTaskSuccess = operationalMetrics.first { it.id == "planned_task_success" }, outcomes = benchmarkOutcomeSummary(run)
+            plannedTaskSuccess = operationalMetrics.first { it.id == "planned_task_success" }, outcomes = benchmarkOutcomeSummary(run),
+            comparisonCohort = if (run.suiteVersion >= 16) comparisonCohort(run) else null
         )
     }
 
@@ -227,7 +234,7 @@ internal object DynamicScoreEngine {
             explanation = row.explanation + if (row.cohort.startsWith("GITHUB_INTEGRATION|") || row.cohort.startsWith("STANDARD|")) {
                 ""
             } else if (anchor != null) {
-                "; speed = equal mean of 100 × band rate / verified band leader; ${anchors?.count ?: 0} eligible profiles"
+                "; speed = equal mean of 100 × band rate / verified band leader${if (row.comparisonCohort != null) " for compatible workloads" else ""}; ${anchors?.count ?: 0} eligible profile${if (anchors?.count == 1) "" else "s"}"
             } else {
                 "; no verified cohort anchor"
             }

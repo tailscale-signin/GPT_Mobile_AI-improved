@@ -15,6 +15,27 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class GitHubReceiptLedgerTest {
+    @Test fun snapshotsRetainMapValueEqualityAcrossRestoreAndReceiptOrder() {
+        val original = GitHubReceiptLedger()
+        original["first"] = receipt("first")
+        original["second"] = receipt("second")
+        val before = original.snapshot()
+        val ordinary = before.toMap()
+        val restored = GitHubReceiptLedger()
+        ordinary.entries.reversed().forEach { (id, value) -> restored[id] = value }
+        val after = restored.snapshot()
+
+        assertEquals(before, after)
+        assertEquals(before, ordinary)
+        assertEquals(ordinary, before)
+        assertEquals(before.hashCode(), after.hashCode())
+        assertEquals(ordinary.hashCode(), before.hashCode())
+        assertTrue(hashSetOf<Map<String, JsonObject>>(before).contains(after))
+        restored["first"] = receipt("first", "changed")
+        assertNotEquals(before, restored.snapshot())
+        assertEquals(ordinary, before)
+    }
+
     private fun receipt(id: String, result: String = "observed") = JsonObject(mapOf("receipt_id" to JsonPrimitive(id), "trusted" to JsonPrimitive(true), "result" to JsonPrimitive(result)))
 
     @Test fun appendAndReplacementInvalidateTheSnapshotWithoutRehashingEarlierBodies() {

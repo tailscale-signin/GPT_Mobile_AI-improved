@@ -112,6 +112,11 @@ internal class GitHubReceiptSnapshot internal constructor(
     fingerprints: Map<String, String>,
     val revision: Long
 ) : Map<String, JsonObject> by Collections.unmodifiableMap(LinkedHashMap(records)) {
+    // Interface delegation does not delegate Any equality. Restored snapshots must
+    // keep the value semantics of the Map returned by the evidence book.
+    override fun equals(other: Any?): Boolean = this === other || other is Map<*, *> && entries == other.entries
+    override fun hashCode(): Int = entries.hashCode()
+
     private val leaves = Collections.unmodifiableMap(LinkedHashMap(fingerprints))
     val digest: String = GitHubReceiptLedger.root(leaves)
     val trusted: List<JsonObject> by lazy { Collections.unmodifiableList(values.filter { it["trusted"] == JsonPrimitive(true) && it["verification_eligible"] != JsonPrimitive(false) }) }

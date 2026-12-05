@@ -13,13 +13,19 @@ internal class PocketCaptionCapture(
     private val unavailable: (PocketCaptionStatus) -> Unit,
     private val acousticContextFrames: Int = 0,
     private val sealedPhrase: Boolean = false,
-    private val submitNeighborhood: ((PocketCaptionWindow) -> Unit)? = null
+    private val submitNeighborhood: ((PocketCaptionWindow) -> Unit)? = null,
+    private val submitCompleteSource: ((PocketCaptionWindow) -> Unit)? = null
 ) : AutoCloseable {
     private val source = CaptionSource()
     private var samples = FloatArray(0)
     private val words = TreeMap<Int, VoiceWordCue>()
     private var frames = 0L
     private var sourceTruncated = false
+
+    @Volatile private var finished = false
+
+    @Volatile private var closed = false
+    private var completeMandatoryWindow: Pair<Int, Long>? = null
 
     @Volatile private var submittedByte = 0
 
@@ -60,7 +66,7 @@ internal class PocketCaptionCapture(
     }
 
     @Synchronized fun appendText(text: String) {
-        if (sourceTruncated) return
+        if (sourceTruncated || finished || closed) return
         val remaining = VoiceIncrementalStreamLimits.MAX_INPUT_BYTES - source.size()
         val encoded = if (text.length <= remaining) text.toByteArray(Charsets.UTF_8) else null
         if (encoded == null || encoded.size > remaining) {
@@ -73,6 +79,7 @@ internal class PocketCaptionCapture(
 
     /** Called only after the corresponding PCM has been accepted by the playback timeline. */
     fun accept(chunk: VoicePcmChunk) {
+        if (finished || closed) return
         if (chunk.samples.isNotEmpty()) {
             val window = PocketCaptionPolicy.MAX_PHRASE_FRAMES
             val limit = if (sealedPhrase) 4 * window else window
@@ -183,7 +190,16 @@ internal class PocketCaptionCapture(
         return anchor.estimatedFrame?.let { (anchor.frame - it).coerceIn(-VOICE_PCM_SAMPLE_RATE.toLong(), VOICE_PCM_SAMPLE_RATE.toLong()) } ?: 0
     }
 
-    fun finish() {
+    fun finish(sourceComplete: Boolean = false) {
+        synchronized(this) {
+            if (finished || closed) return
+            finished = true
+        }
+        finishPending()
+        if (sourceComplete) reconcileCompleteSource()
+    }
+
+    private fun finishPending() {
         val size = synchronized(this) { if (sourceTruncated && words.isEmpty()) return else source.size() }
         if (size <= submittedByte || frames <= submittedFrame) return
         if (sealedPhrase) {
@@ -206,6 +222,25 @@ internal class PocketCaptionCapture(
                 flush(submittedByte, size, start, frames, leadingContextFrames = (coreStart - start).toInt())
             }
         }
+    }
+
+    /** Only a sealed, fully retained source can own one final mandatory alignment. */
+    private fun reconcileCompleteSource() {
+        if (submitCompleteSource == null || acousticContextFrames == 0) return
+        val size = synchronized(this) { if (sourceTruncated) return else source.size() }
+        if (size > PocketCaptionPolicy.MAX_PHRASE_CHARACTERS * 4) return
+        val text = text(0, size) ?: return
+        if (text.length > PocketCaptionPolicy.MAX_PHRASE_CHARACTERS ||
+            SOURCE_WORD.findAll(text).take(PocketCaptionPolicy.MAX_PHRASE_WORDS + 1).count() !in 1..PocketCaptionPolicy.MAX_PHRASE_WORDS ||
+            frames !in 1..PocketCaptionPolicy.MAX_PHRASE_FRAMES.toLong() ||
+            frames > samples.size ||
+            completeMandatoryWindow == (size to frames)
+        ) {
+            return
+        }
+        // This is the stream's true beginning/end, not an SDK/model estimate. The
+        // native source preparer retains its independent 512-target-token guard.
+        flush(0, size, 0, frames, completeSource = true)
     }
 
     // Estimate only where to search the remaining PCM. The aligner supplies every word bound.
@@ -237,7 +272,8 @@ internal class PocketCaptionCapture(
         endFrame: Long,
         leadingContextFrames: Int = 0,
         trailingContextFrames: Int = 0,
-        estimatedTargetEndFrame: Long = endFrame - trailingContextFrames
+        estimatedTargetEndFrame: Long = endFrame - trailingContextFrames,
+        completeSource: Boolean = false
     ) {
         val text = text(startByte, endByte)
         if (text == null || text.length !in 1..PocketCaptionPolicy.MAX_PHRASE_CHARACTERS) {
@@ -254,9 +290,13 @@ internal class PocketCaptionCapture(
         val first = minOf(owned.size, samples.size - offset)
         samples.copyInto(owned, 0, offset, offset + first)
         if (first < owned.size) samples.copyInto(owned, first, 0, owned.size - first)
-        val neighborhood = if (submitNeighborhood != null && acousticContextFrames > 0) neighborhood(startByte, endByte) else null
-        if (submitNeighborhood != null) {
-            submitNeighborhood.invoke(
+        val neighborhood = if (!completeSource && submitNeighborhood != null && acousticContextFrames > 0) neighborhood(startByte, endByte) else null
+        if (startByte == 0 && startFrame == 0L && leadingContextFrames == 0 && trailingContextFrames == 0 && neighborhood == null) {
+            completeMandatoryWindow = endByte to endFrame
+        }
+        val submitWindow = if (completeSource) submitCompleteSource else submitNeighborhood
+        if (submitWindow != null) {
+            submitWindow.invoke(
                 PocketCaptionWindow(
                     neighborhood?.second ?: text,
                     neighborhood?.first ?: startByte,
@@ -329,8 +369,11 @@ internal class PocketCaptionCapture(
     }
 
     override fun close() {
+        synchronized(this) {
+            closed = true
+            source.clear()
+        }
         samples.fill(0f)
-        synchronized(this) { source.clear() }
         words.clear()
     }
 

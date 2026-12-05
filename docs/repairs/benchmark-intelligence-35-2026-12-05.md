@@ -14,7 +14,7 @@ Qualification is layered: deterministic fixtures exercise the actual benchmark o
 
 ### 1. Replace fixed speed budget with capability-aware policy
 
-Suite 16 derives the visible-answer envelope from 220 words at four tokens per word, adds an advertised mandatory reasoning reserve, and clamps to the existing app, saved-profile and catalog ceilings. This is conservative planning rather than a tokenizer measurement. One additional readiness attempt may use measured reasoning usage only after a confirmed terminal reasoning-only cutoff; the original failed probe remains retained. Suite 15 preserves its historical fixed policy.
+Suite 16 derives the visible-answer envelope from 220 words at four tokens per word, adds an advertised mandatory reasoning reserve, and clamps to the existing app, saved-profile and catalog ceilings. This is conservative planning rather than a tokenizer measurement. One additional readiness attempt may use measured reasoning usage only after a confirmed terminal output exhaustion with measured reasoning usage; the original failed probe remains retained. Suite 15 preserves its historical fixed policy.
 
 Production owners: `BenchmarkOutputBudget.kt`, `BenchmarkProfile.kt`, `BenchmarkReadinessRunner.kt`.
 
@@ -246,7 +246,7 @@ Verification: `BenchmarkMetricsReplayTest.kt`, `BenchmarkOutcomePresentationTest
 
 ### 30. Implementation/model/route/cache comparison binding
 
-Suite 16 comparison identity binds relevant app-source/configuration, requested and observed model, route, cache evidence and fixture/output policy. Mixed caching is retained per sample rather than flattened into a false common cohort. Historical suites and their cohort meanings remain frozen; the general configuration fingerprint is explicitly benchmark-config-v5 rather than claiming one fixed output policy.
+Suite 16 repeat-pooling identity binds relevant app-source/configuration, requested and observed model, route, cache evidence and fixture/output policy. Relative speed and latency use a separate compatible-workload anchor key so distinct model subjects can share a qualified reference population without combining their repeated samples. Existing timing eligibility, source/task/runtime/schema/policy/cache and evidence-coverage boundaries remain in force. Cross-profile comparison uses that same anchor scale, and old serialized rows retain their historical fallback. Mixed caching is retained per sample rather than flattened into a false common cohort. Historical suites and their cohort meanings remain frozen; the general configuration fingerprint is explicitly benchmark-config-v5 rather than claiming one fixed output policy.
 
 Production owners: `BenchmarkComparisonBinding.kt`, `BenchmarkModels.kt`, `BenchmarkMetrics.kt`, `BenchmarkRunSelection.kt`.
 
@@ -294,7 +294,13 @@ Verification: `BenchmarkOutcomePresentationTest.kt`, `BenchmarkEvidencePresentat
 
 ## Observed integrated host qualification
 
-The canonical `bash scripts/validate-local.sh fast` gate passed: 1,239 Python tests with no failures and seven declared skips, plus generated-reference, dependency, secret, Android-regex and resource checks. The current fixture runner passed 98 tests with three predeclared Android/facade boundary exclusions. The integrated budget receipt records 135 tests; the final metrics follow-up records 69 domain/presentation and seven normalized-export tests. The policy/prompt harness records ten tests. These populations overlap and must not be summed. New MCP, durable cursor and encrypted-registry integration regressions remain subject to the actual hosted Android gate.
+The original benchmark checkpoint passed the canonical `bash scripts/validate-local.sh fast` gate with 1,239 Python tests and seven declared skips. The combined audit checkpoint before the comparison-score correction passed 1,253 tests with seven skips, plus generated-reference, dependency, secret, Android-regex and resource checks. Each result belongs to its recorded staged tree; the source-specific receipts are retained with the thirty-item integration evidence.
+
+The fixture runner records 98 passing tests with three predeclared Android/facade boundary exclusions. At incoming commit `8be2fb0298c038efd6ac506fda2bc6568310f4fe`, all 69 whole production/test source files in that receipt match. The seven-test normalized-export receipt also matches its five whole repository files; explicit slices and boundary ports retain their narrower scope.
+
+The older integrated-budget and metrics receipts record 135 and 69 tests respectively. Eight whole source/test files in each manifest differ from incoming `8be2fb0`, so these are historical bounded results and cannot qualify the complete current budget or metrics implementation. The ten-test policy/prompt receipt has one stale whole-file `GitHubEvidenceBook.kt` identity, while its actual compiled digest-declaration slice and nine other source hashes match. It remains helper-slice evidence, not a full current evidence-book execution. These overlapping populations must not be summed. New MCP, durable cursor and encrypted-registry integration regressions, plus all later changed budget/metrics owners, remain subject to the actual exact-head hosted Android gate.
+
+The comparison-anchor follow-up passes 28 exact-source tests across the new seven-behavior class, the complete existing dynamic-score class and metrics replay class. Restoring only the original subject-cohort anchor lookup compiles and fails exactly the tenfold speed comparison: expected 10.0, observed 100.0. Four changed Kotlin files pass the pinned formatter, and all 99 recorded production/test parent hashes match. The [receipt](evidence/intelligence-audit-30-2026-12-05/benchmark-anchor-receipt.json) identifies actual scoring owners, dependency slices and ports; these controlled measurements do not establish live performance.
 
 ## Delivery and release policy
 

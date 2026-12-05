@@ -116,7 +116,13 @@ internal class PocketCaptionVoicePhraseEngine internal constructor(
         check(!closed && cleanupFailure == null)
         checkActive()
         val ticket = generation.get()
-        val current = CaptionAttempt(if (enabled) captionAttempts.incrementAndGet() else 0, delegate.synthesisLanguageTag, enabled)
+        val current = CaptionAttempt(
+            if (enabled) captionAttempts.incrementAndGet() else 0,
+            delegate.synthesisLanguageTag,
+            enabled,
+            captionImplementationId,
+            captionModelSha256
+        )
         attempt = current
         val replayPhrase = if (enabled && wordAlignmentSupported && onCaptionUpdate != null) {
             replay.begin(text, current.languageTag, speaker, speed)
@@ -125,16 +131,16 @@ internal class PocketCaptionVoicePhraseEngine internal constructor(
         }
         lateinit var capture: PocketCaptionCapture
         val analysis = if (enabled && wordAlignmentSupported && onCaptionUpdate != null) {
-            fun submit(window: PocketCaptionWindow) {
+            fun submit(window: PocketCaptionWindow, completeSource: Boolean = false) {
                 worker.submit(
                     PocketCaptionWorker.Request(
                         window.text,
                         current.languageTag,
                         window.samples,
                         checkActive = { checkAttempt(ticket) },
-                        completed = { result, elapsed ->
+                        completed = completed@{ result, elapsed ->
                             checkAttempt(ticket)
-                            current.completed(result, elapsed)
+                            if (!current.completed(result, elapsed, completeSource)) return@completed
                             val cues = result.cues.map { cue ->
                                 cue.copy(
                                     startByte = cue.startByte + window.startByte,
@@ -144,6 +150,7 @@ internal class PocketCaptionVoicePhraseEngine internal constructor(
                                 )
                             }
                             if (result.status == PocketCaptionStatus.ALIGNED) capture.aligned(window, cues) else capture.rejected(result.status)
+                            checkAttempt(ticket)
                             replayPhrase?.remember(cues, window.startFrame, window.samples)
                             onCaptionUpdate(VoiceCaptionUpdate(window.targetStartByte, window.targetEndByte, window.startFrame, window.endFrame, cues, current.evidence()))
                         },
@@ -167,13 +174,17 @@ internal class PocketCaptionVoicePhraseEngine internal constructor(
                 current::unavailable,
                 acousticContextFrames,
                 sealedPhrase = phraseClock && text != null,
-                submitNeighborhood = ::submit
+                submitNeighborhood = { submit(it) },
+                // Completion authority comes only from the capture's retained-source
+                // checks; it is never accepted from a native or presentation update.
+                submitCompleteSource = { submit(it, completeSource = true) }
             )
             capture
         } else {
             if (enabled) current.unavailable(PocketCaptionStatus.PHRASE_TIMING)
             null
         }
+        val sourceComplete = AtomicBoolean(text != null)
         val healthy = AtomicBoolean(true)
         fun observe(block: (PocketCaptionCapture) -> Unit) {
             if (!healthy.get()) return
@@ -244,6 +255,7 @@ internal class PocketCaptionVoicePhraseEngine internal constructor(
                     checkActive()
                     nextText().also { delta ->
                         checkActive()
+                        if (delta == null) sourceComplete.set(true)
                         if (delta != null && enabled) {
                             replayPhrase?.append(delta)
                             observe { it.appendText(delta) }
@@ -261,7 +273,7 @@ internal class PocketCaptionVoicePhraseEngine internal constructor(
                     }
                 }
             }
-            if (enabled) observe { it.finish() }
+            if (enabled) observe { it.finish(sourceComplete.get()) }
         } catch (failure: Throwable) {
             cancel()
             throw failure
@@ -312,7 +324,13 @@ internal class PocketCaptionVoicePhraseEngine internal constructor(
         onNativeCleanupFailed(this)
     }
 
-    private inner class CaptionAttempt(val id: Long, val languageTag: String?, enabled: Boolean) {
+    internal class CaptionAttempt(
+        val id: Long,
+        val languageTag: String?,
+        enabled: Boolean,
+        private val captionImplementationId: String?,
+        private val captionModelSha256: String?
+    ) {
         @Volatile var status = if (enabled) PocketCaptionStatus.BUFFERING else PocketCaptionStatus.DISABLED
             private set
 
@@ -325,13 +343,26 @@ internal class PocketCaptionVoicePhraseEngine internal constructor(
         @Volatile var alignmentMs = 0L
             private set
 
-        @Synchronized fun completed(result: PocketCaptionAlignment, elapsedMs: Long) {
-            alignedWords += result.cues.size
+        private var completeSourceAccepted = false
+
+        @Synchronized fun completed(result: PocketCaptionAlignment, elapsedMs: Long, completeSource: Boolean): Boolean {
             alignmentMs += elapsedMs
+            if (completeSourceAccepted || status == PocketCaptionStatus.DISABLED) return false
             status = result.status
+            val accepted = result.status == PocketCaptionStatus.ALIGNED && result.cues.isNotEmpty()
+            if (completeSource && accepted) {
+                completeSourceAccepted = true
+                alignedWords = result.cues.size
+            } else {
+                alignedWords += result.cues.size
+            }
+            // An optional final rejection is diagnostic evidence, not permission
+            // to clear earlier verified partial captions with an empty full range.
+            return !completeSource || accepted
         }
 
         @Synchronized fun unavailable(reason: PocketCaptionStatus) {
+            if (completeSourceAccepted && reason != PocketCaptionStatus.DISABLED) return
             status = reason
         }
 

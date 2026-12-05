@@ -2,12 +2,18 @@
 """Exercise the production CTC JNI library against pinned, independently transcribed audio."""
 
 import argparse
+import hashlib
 import json
+import math
 import os
 from pathlib import Path
+import re
 import subprocess
+import unicodedata
 
 from prepare_pocket_alignment_inputs import MANIFEST, ROOT, digest, verified
+
+ACOUSTIC_REJECTIONS = frozenset(("TEXT_MISMATCH", "NO_PATH", "BOUNDARY_TRUNCATED"))
 
 
 def generated_fixtures(directory):
@@ -20,15 +26,226 @@ def generated_fixtures(directory):
     return capture.validate_manifest(directory, json.loads(manifest.read_text()))
 
 
-def validate_acoustic_receipt(acoustic, expected_audio, model_sha256, vocabulary_sha256):
+def normalized_source_words(text):
+    """Mirror fixture target normalization while keeping the external transcript authoritative."""
+    if not isinstance(text, str) or not text:
+        raise RuntimeError("Missing externally pinned source text")
+    normalized = unicodedata.normalize("NFC", text.lower()).replace("\u2019", "'")
+    normalized = normalized.strip("".join(chr(value) for value in range(33)))
+    words = re.split(r"\s+", normalized, flags=re.ASCII)
+    if not words or any(not word for word in words):
+        raise RuntimeError("Empty externally pinned source text")
+    return words
+
+
+def validate_native_result(result, required, frames, rate):
+    """Validate both rejected observations and complete accepted mandatory-token ownership."""
+    if type(frames) is not int or type(rate) is not int or rate not in (16000, 24000) or not 0 < frames <= rate * 8:
+        raise RuntimeError("Native result lost its bounded PCM domain")
+    integers = ("inputRate", "inputFrames", "analysisFrames", "emissionFrames", "inferenceMicros", "alignmentMicros")
+    scores = ("pathScore", "pathGap", "textAgreement", "minimumWordScore")
+    analysis = (frames * 16000 + rate - 1) // rate
+    if (any(type(result.get(key)) is not int or result[key] < 0 for key in integers) or
+            result["inputRate"] != rate or result["inputFrames"] != frames or
+            result["analysisFrames"] != analysis or result["emissionFrames"] != (analysis - 400) // 320 + 1 or
+            any(type(result.get(key)) not in (int, float) or not math.isfinite(result[key]) for key in scores) or
+            result["pathGap"] < 0 or not 0 <= result["textAgreement"] <= 1 or
+            not 0 <= result["minimumWordScore"] <= 1 or
+            not isinstance(result.get("status"), str) or not result["status"]):
+        raise RuntimeError("Native context attempt omitted or changed its observed domain or scores")
+    arrays = [result[key] for key in ("tokenStarts", "tokenEnds", "tokenScores", "words")]
+    if any(not isinstance(value, list) for value in arrays):
+        raise RuntimeError("Native context attempt omitted its accepted or rejected span evidence")
+    starts, ends, token_scores, words = arrays
+    if result["status"] != "ALIGNED":
+        if any(arrays):
+            raise RuntimeError("Rejected native context attempt exposed candidate intervals")
+        return result
+    if result["textAgreement"] < .55 or result["pathGap"] > .50 or result["minimumWordScore"] < .005:
+        raise RuntimeError("Aligned native result contradicts its acoustic admission scores")
+    count = len(" ".join(required))
+    if (any(len(value) != count for value in (starts, ends, token_scores)) or
+            [word["word"] for word in words] != required):
+        raise RuntimeError("Aligned native context attempt changed or omitted target evidence")
+    previous = 0
+    for begin, finish, score in zip(starts, ends, token_scores):
+        if (type(begin) is not int or type(finish) is not int or begin < previous or
+                finish <= begin or finish > frames or type(score) not in (int, float) or
+                not math.isfinite(score) or not 0 <= score <= 1):
+            raise RuntimeError("Native context attempt has invalid accepted intervals")
+        previous = finish
+    previous, token = 0, 0
+    for word in words:
+        begin, finish = word["startFrame"], word["endFrame"]
+        if (type(begin) is not int or type(finish) is not int or begin < previous or
+                finish <= begin or finish > frames or begin != starts[token] or
+                finish != ends[token + len(word["word"]) - 1]):
+            raise RuntimeError("Native context attempt has invalid target word intervals")
+        previous = finish
+        token += len(word["word"]) + 1
+    return result
+
+
+def validate_context_attempt(attempt, audio_sha256, source_words, first, last, start, end, rate):
+    """Keep each observed native result bound to the same immutable source and target."""
+    known = " ".join(source_words[first - 1:last + 1])
+    required = source_words[first:last]
+    expected = {
+        "sourceWavSha256": audio_sha256,
+        "knownSourceSha256": hashlib.sha256(known.encode()).hexdigest(),
+        "requiredSourceSha256": hashlib.sha256(" ".join(required).encode()).hexdigest(),
+        "firstRequiredSourceWord": first, "endRequiredSourceWord": last,
+        "sourceStartFrame": start, "sourceEndFrame": end,
+    }
+    if (not isinstance(attempt, dict) or any(attempt.get(key) != value for key, value in expected.items()) or
+            any(type(attempt.get(key)) is not int for key in
+                ("firstRequiredSourceWord", "endRequiredSourceWord", "sourceStartFrame", "sourceEndFrame"))):
+        raise RuntimeError("Native context attempt changed its source, target or PCM ownership")
+    if attempt["result"].get("name") != "rolling_known_source":
+        raise RuntimeError("Native crop outcome was relabelled as a different alignment scope")
+    if attempt["result"].get("status") not in ACOUSTIC_REJECTIONS | {"ALIGNED"}:
+        raise RuntimeError("Non-acoustic crop rejection cannot qualify through context or sealed reconciliation")
+    return validate_native_result(attempt["result"], required, end - start, rate)
+
+
+def validate_context_probe(window, observation, audio_sha256):
+    """A fixed extra-context stress probe is separate from sealed-source reconciliation."""
+    source = observation["result"]
+    source_frames, rate = source["inputFrames"], source["inputRate"]
+    first, last = window["firstRequiredSourceWord"], window["endRequiredSourceWord"]
+    shift = window["windowShiftFrames"]
+    words = source["words"]
+    if (window.get("probeScope") != "CONTROLLED_BOUNDED_CONTEXT" or
+            window.get("retryPolicy") != "FIXED_EXTRA_CONTEXT_500MS" or
+            window.get("productionSameTargetRecovery") is not False or
+            type(source_frames) is not int or source_frames <= 0 or type(rate) is not int or
+            rate not in (16000, 24000) or last >= len(words)):
+        raise RuntimeError("Native context probe lost its source bounds or qualification scope")
+    for word in words:
+        begin, end = word["startFrame"], word["endFrame"]
+        if (type(begin) is not int or type(end) is not int or not 0 <= begin < end <= source_frames or
+                not isinstance(word["word"], str) or not word["word"]):
+            raise RuntimeError("Native context probe has invalid full-source word ownership")
+    before, after = words[first - 1], words[last]
+    initial_start = max(0, min((before["startFrame"] + before["endFrame"]) // 2 + shift,
+                               words[first]["startFrame"] - rate // 100))
+    initial_end = min(source_frames, max((after["startFrame"] + after["endFrame"]) // 2 + shift,
+                                        words[last - 1]["endFrame"] + rate // 100))
+    if (type(window.get("initialSourceStartFrame")) is not int or
+            type(window.get("initialSourceEndFrame")) is not int or
+            window["initialSourceStartFrame"] != initial_start or window["initialSourceEndFrame"] != initial_end or
+            not 0 <= initial_start < initial_end <= source_frames or initial_end - initial_start > rate * 8):
+        raise RuntimeError("Native context probe changed or omitted its original crop")
+    source_words = [word["word"] for word in words]
+    initial = validate_context_attempt(window["initialAttempt"], audio_sha256, source_words,
+                                       first, last, initial_start, initial_end, rate)
+    start, end = window["sourceStartFrame"], window["sourceEndFrame"]
+    if "retryAttempt" not in window:
+        raise RuntimeError("Native context probe omitted its retry disposition")
+    retry = window["retryAttempt"]
+    expansion = max(initial_start - start, end - initial_end)
+    if (type(window.get("contextExpansionFrames")) is not int or window["contextExpansionFrames"] != expansion or
+            not 0 <= start <= initial_start < initial_end <= end <= source_frames or
+            initial_start - start > rate // 2 or end - initial_end > rate // 2):
+        raise RuntimeError("Native context probe exceeded or misreported its extra context budget")
+    if retry is None:
+        if expansion != 0 or initial["status"] != "ALIGNED" or window["result"] != initial:
+            raise RuntimeError("Native context probe discarded its original outcome without an observed retry")
+    else:
+        expected_start = max(0, min(initial_start, initial_start - rate // 2))
+        expected_end = min(source_frames, max(initial_end, initial_end + rate // 2))
+        if (initial["status"] == "ALIGNED" or expansion <= 0 or start != expected_start or end != expected_end):
+            raise RuntimeError("Native context retry changed its fixed extra-context policy")
+        final = validate_context_attempt(retry, audio_sha256, source_words, first, last, start, end, rate)
+        if window["result"] != final:
+            raise RuntimeError("Native context probe final result does not match its retained retry")
+
+
+def validate_sealed_reconciliations(acoustic, observations, expected_audio, expected_sources):
+    """A separate once-only execution qualifies the complete sealed source, never a relabelled crop."""
+    entries = acoustic.get("sealedReconciliations")
+    if not isinstance(entries, list):
+        raise RuntimeError("Native output omitted its sealed-source reconciliation disposition")
+    reconciliations, sources = {}, set()
+    for entry in entries:
+        source = entry["sourceWav"]
+        if source not in observations or source in sources:
+            raise RuntimeError("Sealed source reconciliation is unbound or repeated")
+        if expected_sources[source]["origin"] != "pocket_generated":
+            raise RuntimeError("Publisher-reference cropped positives cannot use sealed reconciliation")
+        observation = observations[source]["result"]
+        source_text = expected_sources[source]["text"]
+        words = normalized_source_words(source_text)
+        text = " ".join(words)
+        utf16 = len(source_text.encode("utf-16-le")) // 2
+        frames, rate = observation["inputFrames"], observation["inputRate"]
+        if len(words) > 8 or utf16 > 128 or len(text) > 512 or frames > rate * 8:
+            raise RuntimeError("Sealed source is outside the complete-phrase admission limits")
+        expected = {
+            "id": "sealed:" + source, "scope": "SEALED_COMPLETE_SOURCE_RECONCILIATION",
+            "sourceWavSha256": expected_audio[source],
+            "sourceTextSha256": hashlib.sha256(text.encode()).hexdigest(),
+            "sealed": True, "completeSourceRetained": True, "sourceTruncated": False,
+            "executedAfterCropRejection": True, "executionCount": 1,
+            "alignmentMode": "ALL_SOURCE_WORDS_MANDATORY",
+            "leadingContextFrames": 0, "trailingContextFrames": 0,
+            "sourceStartFrame": 0, "sourceEndFrame": frames,
+            "sourceWords": len(words), "sourceUtf16Characters": utf16, "sourceTokens": len(text),
+            "firstRequiredSourceWord": 0, "endRequiredSourceWord": len(words),
+        }
+        if any(type(entry.get(key)) is not type(value) or entry[key] != value for key, value in expected.items()):
+            raise RuntimeError("Sealed reconciliation changed its complete source, mandatory target or execution contract")
+        result = validate_native_result(entry["result"], words, frames, rate)
+        if result["status"] != "ALIGNED" or result["name"] != "sealed_complete_source":
+            raise RuntimeError("Sealed reconciliation did not execute a complete aligned mandatory source")
+        control = entry["wrongMandatoryWordControl"]
+        changed_index = control["sourceWordIndex"]
+        if type(changed_index) is not int or not 0 <= changed_index < len(words):
+            raise RuntimeError("Sealed reconciliation omitted its mandatory-word negative control")
+        changed = list(words)
+        changed[changed_index] = "coconut" if words[changed_index] == "banana" else "banana"
+        if (control["replacementWord"] != changed[changed_index] or
+                control["changedSourceTextSha256"] != hashlib.sha256(" ".join(changed).encode()).hexdigest()):
+            raise RuntimeError("Sealed reconciliation changed its mandatory-word negative-control source")
+        wrong = validate_native_result(control["result"], changed, frames, rate)
+        if wrong["status"] != "TEXT_MISMATCH" or wrong["name"] != "sealed_mandatory_word_substitution":
+            raise RuntimeError("Sealed reconciliation accepted or omitted its wrong mandatory-word control")
+        sources.add(source)
+        reconciliations[entry["id"]] = entry
+    return reconciliations
+
+
+def validate_acoustic_receipt(acoustic, expected_audio, model_sha256, vocabulary_sha256, expected_sources):
+    try:
+        _validate_acoustic_receipt(acoustic, expected_audio, model_sha256, vocabulary_sha256, expected_sources)
+    except (KeyError, TypeError, AttributeError, IndexError, ValueError) as failure:
+        raise RuntimeError("Native output has malformed source-bound acoustic evidence") from failure
+
+
+def _validate_acoustic_receipt(acoustic, expected_audio, model_sha256, vocabulary_sha256, expected_sources):
     observations = acoustic.get("records", [])
-    if (len(observations) != len(expected_audio) or
+    if (not isinstance(expected_sources, dict) or set(expected_sources) != set(expected_audio) or
+            len(observations) != len(expected_audio) or
             {record["wav"]: record["wavSha256"] for record in observations} != expected_audio or
             any(record["result"]["status"] != "ALIGNED" for record in observations) or
             acoustic.get("modelSha256") != model_sha256 or
             acoustic.get("vocabularySha256") != vocabulary_sha256):
         raise RuntimeError("Native output did not retain every verified input identity and alignment")
     rolling = acoustic.get("rollingNeighborhoods", [])
+    source_records = {record["wav"]: record for record in observations}
+    for name, observation in source_records.items():
+        pinned = expected_sources[name]
+        if pinned.get("origin") not in ("publisher", "pocket_generated"):
+            raise RuntimeError("Native qualification has no trusted fixture origin")
+        words = normalized_source_words(pinned["text"])
+        if observation.get("reference") != pinned["text"]:
+            raise RuntimeError("Native output changed the externally pinned source transcript")
+        result = observation["result"]
+        if result.get("name") != "provided_reference":
+            raise RuntimeError("Native output relabelled its independent full-source observation")
+        validate_native_result(result, words, pinned["sample_frames"], pinned["sample_rate"])
+    reconciliations = validate_sealed_reconciliations(acoustic, source_records, expected_audio, expected_sources)
+    used_reconciliations = set()
     shifts_by_source = {name: set() for name in expected_audio}
     identities = set()
     if not isinstance(rolling, list) or not rolling:
@@ -47,15 +264,46 @@ def validate_acoustic_receipt(acoustic, expected_audio, model_sha256, vocabulary
                     start < 0 or end <= start or first < 1 or last - first < 2 or
                     words != last - first + 2 or words > 8 or rate not in (16000, 24000) or
                     abs(shift) != rate // 50 or result["inputFrames"] != end - start or
-                    result["inputFrames"] > rate * 8 or result.get("status") != "ALIGNED" or
+                    result["inputFrames"] > rate * 8 or
                     identity in identities):
                 raise RuntimeError("Native output has invalid or duplicated known-source rolling evidence")
             identities.add(identity)
             shifts_by_source[source].add(-1 if shift < 0 else 1)
-        except (KeyError, TypeError, AttributeError) as failure:
+            validate_context_probe(window, source_records[source], expected_audio[source])
+            if (expected_sources[source]["origin"] == "publisher" and
+                    (window["initialAttempt"]["result"]["status"] != "ALIGNED" or result["status"] != "ALIGNED")):
+                raise RuntimeError("Publisher-reference original cropped positives must remain aligned")
+            if result["status"] == "ALIGNED":
+                if (window.get("qualificationScope") != "CROPPED_KNOWN_SOURCE" or
+                        "sealedReconciliationId" not in window or window["sealedReconciliationId"] is not None):
+                    raise RuntimeError("Aligned crop was relabelled as sealed reconciliation")
+            else:
+                sealed_id = window.get("sealedReconciliationId")
+                sealed = reconciliations.get(sealed_id)
+                if (window.get("qualificationScope") != "SEALED_COMPLETE_SOURCE_RECONCILIATION" or
+                        sealed is None or sealed["sourceWav"] != source):
+                    raise RuntimeError("Rejected crop has no complete aligned source reconciliation")
+                required = normalized_source_words(expected_sources[source]["text"])[first:last]
+                covered = sealed["result"]["words"][first:last]
+                if [word["word"] for word in covered] != required or len(covered) != last - first:
+                    raise RuntimeError("Sealed reconciliation omitted the original mandatory source target")
+                used_reconciliations.add(sealed_id)
+        except (KeyError, TypeError, AttributeError, IndexError, ValueError) as failure:
             raise RuntimeError("Native output has malformed known-source rolling evidence") from failure
     if any(shifts != {-1, 1} for shifts in shifts_by_source.values()):
         raise RuntimeError("Native output did not qualify both edge perturbations for every source")
+    planned = set()
+    for name, observation in source_records.items():
+        rate, words = observation["result"]["inputRate"], observation["result"]["words"]
+        for group in range(2):
+            first = 1 + group * 3
+            last = min(len(words) - 1, first + 4)
+            if last - first >= 2:
+                planned.update((name, first, last, shift) for shift in (-rate // 50, rate // 50))
+    if identities != planned:
+        raise RuntimeError("Native output omitted or added planned known-source context cases")
+    if used_reconciliations != set(reconciliations):
+        raise RuntimeError("Sealed reconciliation has no rejected source case or was not actually referenced")
     projection = acoustic.get("sourceDomainProjection", [])
     if len(projection) != 1 or projection[0].get("basis") != "PAIRED_ANALYSIS_PCM" or projection[0].get("modelEmissionsCompared") is not False:
         raise RuntimeError("Native output did not retain the paired analysis PCM projection evidence")
@@ -89,6 +337,7 @@ def main():
             raise ValueError("Native test model does not match the production manifest")
     fixture_args = []
     expected_audio = {}
+    expected_sources = {}
     reference_origins = {}
     for language in spec["dataset"]["languages"]:
         for record in language["recordings"]:
@@ -97,6 +346,8 @@ def main():
                 raise ValueError("Native test audio does not match the publisher fixture")
             fixture_args.extend([language["language"], str(wav), record["text"]])
             expected_audio[wav.name] = record["sha256"]
+            expected_sources[wav.name] = {key: record[key] for key in ("text", "sample_rate", "sample_frames")}
+            expected_sources[wav.name]["origin"] = "publisher"
             reference_origins[wav.name] = "FLEURS publisher transcript"
     generated = generated_fixtures(args.generated_audio) if args.generated_audio else []
     for record in generated:
@@ -105,6 +356,8 @@ def main():
             raise ValueError("Generated and publisher fixture identities overlap")
         fixture_args.extend([record["language"], str(wav), record["text"]])
         expected_audio[wav.name] = record["sha256"]
+        expected_sources[wav.name] = {key: record[key] for key in ("text", "sample_rate", "sample_frames")}
+        expected_sources[wav.name]["origin"] = "pocket_generated"
         reference_origins[wav.name] = "Fixed source phrase supplied to the real Pocket SDK"
     java = ROOT / "local-kokoro-runtime/src/main/java/dev/melo/kokoro/PocketForcedAlignment.java"
     test = ROOT / "local-kokoro-runtime/src/test/java/dev/melo/kokoro/PocketForcedAlignmentNativeIntegration.java"
@@ -138,6 +391,11 @@ def main():
         "generated_manifest_sha256": digest(args.generated_audio / "manifest.json") if generated else None,
         "reference_origins": reference_origins,
         "audio_sha256": expected_audio,
+        "source_text_sha256": {name: hashlib.sha256(" ".join(normalized_source_words(source["text"])).encode()).hexdigest()
+                               for name, source in expected_sources.items()},
+        "source_domains": {name: {key: source[key] for key in ("sample_rate", "sample_frames")}
+                           for name, source in expected_sources.items()},
+        "fixture_origins": {name: source["origin"] for name, source in expected_sources.items()},
         "languages": [language["language"] for language in spec["dataset"]["languages"]],
         "compile_exit": None,
         "native_exit": None
@@ -161,7 +419,8 @@ def main():
         if result.returncode:
             raise RuntimeError("Acoustic JNI regression failed; inspect native.log and acoustic-receipt.json")
         acoustic = json.loads((args.output / "acoustic-receipt.json").read_text())
-        validate_acoustic_receipt(acoustic, expected_audio, spec["models"]["files"][0]["sha256"], spec["models"]["files"][1]["sha256"])
+        validate_acoustic_receipt(acoustic, expected_audio, spec["models"]["files"][0]["sha256"],
+                                  spec["models"]["files"][1]["sha256"], expected_sources)
         projection = acoustic["sourceDomainProjection"][0]
         for key, name in [("inputPcmSha256", "comparison-24k.f32"), ("analysisPcmSha256", "comparison-analysis16k.f32")]:
             if projection.get(key) != digest(args.output / name):

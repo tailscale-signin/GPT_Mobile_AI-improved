@@ -79,6 +79,7 @@ internal object GitHubEffectiveRecovery {
         val retryAt = layers.mapNotNull { (it["retry_not_before_ms"] as? JsonPrimitive)?.longOrNull }.filter { it > 0 }.maxOrNull()
         val pendingApproval = layers.any { (it["pending_approvals"] as? JsonArray)?.isNotEmpty() == true } ||
             code == "WAITING_FOR_APPROVAL" ||
+            report.text("recovery_action") == "WAITING_FOR_APPROVAL" ||
             action == "WAITING_FOR_APPROVAL"
         val completedClaimExtractionRepair =
             codeCandidates.any { it in setOf("GITHUB_EXTRACTION_OUTPUT_LIMIT", "OUTPUT_LIMIT") } &&
@@ -138,7 +139,7 @@ internal object GitHubEffectiveRecovery {
                 anyTrue("user_input_required") ||
                 anyFalse("evidence_retention_complete") ||
                 report["task_outcome"] in setOf(JsonPrimitive("BLOCKED"), JsonPrimitive("REJECTED")) ->
-                inspection(action)
+                inspection(action, code)
             original != null &&
                 code == "GITHUB_TASK_INCOMPLETE" &&
                 action == "RESUME_UNFINISHED_WORK" &&
@@ -159,10 +160,10 @@ internal object GitHubEffectiveRecovery {
             transportCode != null && (action != "RESUME_UNFINISHED_WORK" || anyFalse("resume_allowed") || anyFalse("retryable_without_new_input") || anyFalse("logical_continuation_allowed")) ->
                 Decision(Kind.INSPECT_FAILURE, "INSPECT_EXECUTION_FAILURE", "Restore GitHub connectivity and review saved work")
             anyFalse("resume_allowed") || anyFalse("retryable_without_new_input") || anyFalse("logical_continuation_allowed") ->
-                inspection(action)
+                inspection(action, code)
             action == "RESUME_UNFINISHED_WORK" ->
                 Decision(Kind.CONTINUE_WORK, action, "Resume unfinished work")
-            else -> inspection(action)
+            else -> inspection(action, code)
         }
     }
 
@@ -236,6 +237,9 @@ internal object GitHubEffectiveRecovery {
         // output checkpoint cannot retire acceptance or invent a registered wake.
         val canonical = buildJsonObject {
             report["recovery_action"]?.takeIf { it != JsonPrimitive(decision.action) && "recorded_recovery_action" !in report }?.let { put("recorded_recovery_action", it) }
+            // Some saved reports carry the approval gate only as their current
+            // action. Keep that gate when a primary failure becomes the headline.
+            if (report.text("recovery_action") == "WAITING_FOR_APPROVAL") put("user_input_required", true)
             put("recovery_action", decision.action)
             put("resume_allowed", decision.continueWork)
             put("user_verification_retry_allowed", decision.verificationOnly)
@@ -299,12 +303,13 @@ internal object GitHubEffectiveRecovery {
         }
     }
 
-    private fun inspection(action: String): Decision = Decision(
+    private fun inspection(action: String, code: String = ""): Decision = Decision(
         Kind.INSPECT_FAILURE,
         when (action) {
-            // Retain the required verification stage even when its evidence
-            // prerequisites are not yet established. INSPECT_FAILURE still
-            // grants neither a verifier pass nor execution/request replay.
+            // A recognized resumable verification stage remains visible while
+            // its evidence prerequisites are missing. A generic ledger hint
+            // cannot give an unrelated retained failure that recovery action.
+            "RESUME_VERIFICATION" -> if (code in verificationCodes) action else "INSPECT_VERIFICATION_FAILURE"
             "", "NONE", "RESUME_UNFINISHED_WORK", "CONTINUE_FROM_THE_FIRST_UNVERIFIED_CRITERION" -> "INSPECT_EXECUTION_FAILURE"
             else -> action
         },

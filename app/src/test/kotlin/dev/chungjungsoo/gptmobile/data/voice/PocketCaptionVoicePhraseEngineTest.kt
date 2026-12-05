@@ -72,7 +72,10 @@ class PocketCaptionVoicePhraseEngineTest {
                 chunk.onTimelineAccepted?.invoke()
                 true
             }
-            assertEquals(1, calls.get())
+            // EOS also checks the complete source against its true PCM endpoints;
+            // the earlier acknowledgement still starts the first rolling request.
+            assertEquals(listOf(measured), updates.poll(3, TimeUnit.SECONDS)?.wordCues)
+            assertEquals(2, calls.get())
             assertEquals(1, acknowledgements.get())
             assertEquals(.25f, pcm.first())
             assertNull(updates.poll())
@@ -113,11 +116,15 @@ class PocketCaptionVoicePhraseEngineTest {
                         return PocketCaptionAlignment(PocketCaptionStatus.ALIGNED, listOf(cue))
                     }
 
+                    override fun alignWindow(text: String, samples: FloatArray, languageTag: String?, leadingContextFrames: Int, trailingContextFrames: Int, checkActive: () -> Unit): PocketCaptionAlignment =
+                        PocketCaptionAlignment(PocketCaptionStatus.ACOUSTIC_REJECTION)
+
                     override fun close() = Unit
                 }
             },
             sourceWordTiming = true,
-            acousticContextFrames = 6_000
+            acousticContextFrames = 6_000,
+            maxPendingCaptionWindows = 3
         )
         engine.use {
             it.setCaptionAlignmentEnabled(true)

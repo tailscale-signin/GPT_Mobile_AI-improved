@@ -44,7 +44,7 @@
         "docs/repairs/evidence/benchmark-intelligence-35/budget-readiness-host-receipt.json",
         "docs/repairs/evidence/benchmark-intelligence-35/budget-integrated-host-receipt.json"
       ],
-      "implementation": "Suite 16 derives the visible-answer envelope from 220 words at four tokens per word, adds an advertised mandatory reasoning reserve, and clamps to the existing app, saved-profile and catalog ceilings. This is conservative planning rather than a tokenizer measurement. One additional readiness attempt may use measured reasoning usage only after a confirmed terminal reasoning-only cutoff; the original failed probe remains retained. Suite 15 preserves its historical fixed policy.",
+      "implementation": "Suite 16 derives the visible-answer envelope from 220 words at four tokens per word, adds an advertised mandatory reasoning reserve, and clamps to the existing app, saved-profile and catalog ceilings. This is conservative planning rather than a tokenizer measurement. One additional readiness attempt may use measured reasoning usage only after a confirmed terminal output exhaustion with measured reasoning usage; the original failed probe remains retained. Suite 15 preserves its historical fixed policy.",
       "evidence_class": "offline production-owner regression",
       "validation_limit": "Source-bound host receipts have declared boundary exclusions. The complete integrated remote head still requires Android/unit/lint/security gates; live-provider quality and physical-device performance are not established by these fixtures."
     },
@@ -592,7 +592,7 @@
         "docs/repairs/evidence/benchmark-intelligence-35-2026-12-05/intelligence-helpers-receipt.json"
       ],
       "validation_limit": "Source-bound host receipts have declared boundary exclusions. The complete integrated remote head still requires Android/unit/lint/security gates; live-provider quality and physical-device performance are not established by these fixtures.",
-      "implementation": "The next action exposes the accepted criterion\u2019s expected subject, predicate, allowed evidence producer and first missing prerequisite. The obligation derives from trusted native plan metadata rather than model-invented claims. Existing approval, unknown-write and current-CI gates still decide execution.",
+      "implementation": "The next action exposes the accepted criterion’s expected subject, predicate, allowed evidence producer and first missing prerequisite. The obligation derives from trusted native plan metadata rather than model-invented claims. Existing approval, unknown-write and current-CI gates still decide execution.",
       "evidence_class": "offline production-owner regression"
     },
     {
@@ -704,17 +704,21 @@
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkComparisonBinding.kt",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkModels.kt",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkMetrics.kt",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkRunSelection.kt"
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkRunSelection.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/DynamicScoreEngine.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkComparisonMetric.kt"
       ],
       "test_paths": [
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkMetricsReplayTest.kt",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkRetryTest.kt",
-        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkFixtureSchemasTest.kt"
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkFixtureSchemasTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkComparisonAnchorTest.kt"
       ],
       "evidence": [
-        "docs/repairs/evidence/benchmark-intelligence-35/metrics/receipt.json"
+        "docs/repairs/evidence/benchmark-intelligence-35/metrics/receipt.json",
+        "docs/repairs/evidence/intelligence-audit-30-2026-12-05/benchmark-anchor-receipt.json"
       ],
-      "implementation": "Suite 16 comparison identity binds relevant app-source/configuration, requested and observed model, route, cache evidence and fixture/output policy. Mixed caching is retained per sample rather than flattened into a false common cohort. Historical suites and their cohort meanings remain frozen; the general configuration fingerprint is explicitly benchmark-config-v5 rather than claiming one fixed output policy.",
+      "implementation": "Suite 16 comparison identity binds relevant app-source/configuration, requested and observed model, route, cache evidence and fixture/output policy. Mixed caching is retained per sample rather than flattened into a false common cohort. Historical suites and their cohort meanings remain frozen; the general configuration fingerprint is explicitly benchmark-config-v5 rather than claiming one fixed output policy. Follow-up correction keeps strict subject identity for repeated-run pooling and separately groups compatible verified workloads for cross-model speed/latency anchors and pairwise comparison. Unknown source, incompatible runtime/policy/cache and unqualified timings cannot establish a shared leader.",
       "evidence_class": "offline production-owner regression",
       "validation_limit": "Source-bound host receipts have declared boundary exclusions. The complete integrated remote head still requires Android/unit/lint/security gates; live-provider quality and physical-device performance are not established by these fixtures."
     },
@@ -868,6 +872,51 @@
       "scope": "Integrated source with generated references; Android compilation, device and live-provider gates are separate."
     },
     "hosted_android_gate": "pending complete remote candidate",
-    "physical_or_live_claims": "No new live-provider capability, handset performance, battery or native processor claims."
+    "physical_or_live_claims": "No new live-provider capability, handset performance, battery or native processor claims.",
+    "incoming_receipt_review": {
+      "revision": "8be2fb0298c038efd6ac506fda2bc6568310f4fe",
+      "fixture98": {
+        "wholeRepositoryFiles": 69,
+        "mismatches": 0,
+        "scope": "Actual fixture-owner host tests with declared facade/Android ports and exclusions"
+      },
+      "normalizedExport7": {
+        "wholeRepositoryFiles": 5,
+        "mismatches": 0,
+        "scope": "Whole-file hash comparison only; explicit slices and ports retain original limits"
+      },
+      "budget135": {
+        "wholeRepositoryFileMismatches": 8,
+        "qualification": "Historical bounded receipt; not complete exact-current-source budget qualification"
+      },
+      "metrics69": {
+        "wholeRepositoryFileMismatches": 8,
+        "qualification": "Historical bounded receipt; not complete exact-current-source metrics qualification"
+      },
+      "helpers10": {
+        "wholeFileMismatch": "GitHubEvidenceBook.kt",
+        "compiledDigestSliceSha256": "361e6fe119b033b9f5f938d11556b43dfc524c5e0c3212dbac8a8bf0c5ec2e64",
+        "compiledSliceMatches": true,
+        "otherWholeFilesMatch": 9,
+        "qualification": "Helper-slice evidence, not full evidence-book integration"
+      },
+      "fullAndroid": "Exact-head hosted gates remain required"
+    },
+    "comparison_anchor_correction": {
+      "tests": 28,
+      "failures": 0,
+      "newBehaviors": 7,
+      "negativeControl": {
+        "compiled": true,
+        "tests": 28,
+        "failures": 1,
+        "expected": "10.0",
+        "originalActual": "100.0"
+      },
+      "sourceMismatches": 0,
+      "lintFiles": 4,
+      "receipt": "docs/repairs/evidence/intelligence-audit-30-2026-12-05/benchmark-anchor-receipt.json",
+      "qualification": "Actual scoring/comparison owners with documented dependency slices and boundary ports. Controlled stored measurements, not live performance or full Android."
+    }
   }
 }

@@ -1362,6 +1362,7 @@ private class FakeAgentPersistenceDao :
     }
     override suspend fun markProviderWaiting(runId: String, fence: Long): Int = 0
     override suspend fun markRunningProviderWaiting(runId: String, fence: Long): Int = 0
+    override suspend fun markRunningMemoryWaiting(runId: String, fence: Long): Int = 0
     override suspend fun claimProviderWait(runId: String, fence: Long): Int = 0
     override suspend fun blockProviderWait(runId: String, reason: String, completedAt: Long): Int = 0
 

@@ -3307,7 +3307,8 @@
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkFixtureRunnerV3Test.kt",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkMetricsReplayTest.kt",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkNormalizedExportTest.kt",
-        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkBookkeepingStoreTest.kt"
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkBookkeepingStoreTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkComparisonAnchorTest.kt"
       ],
       "commands": [],
       "documents": [
@@ -3321,7 +3322,7 @@
         "Metadata-only setup cannot authorize or qualify inference. Frozen-plan repeats create new request identities and require matching configuration, policy and manifest; pooled comparison also requires compatible observed implementation and local runtime evidence.",
         "Quick retest retains only recent exact-bound full setup, repeats fresh canaries and every scored case, cannot renew the original proof or become comparable qualification, and transactionally revokes failed or imported authority.",
         "Stale service starts and control failures cannot cancel or relabel another execution. Admitted bounded Stop/Skip writes settle before the same batch identity can resume.",
-        "Foreground callbacks carry a fresh execution identity distinct from the durable batch id; a resumed batch cannot accept its previous execution\u2019s starts, failures or notification controls.",
+        "Foreground callbacks carry a fresh execution identity distinct from the durable batch id; a resumed batch cannot accept its previous execution’s starts, failures or notification controls.",
         "Interruption recovery writes and revokes only changed run owners in one transaction; unchanged invalidation history is not replayed, and any revocation failure rolls back the new interruption before retry.",
         "Suite 16 binds fixture v3 and visible-output policy; historical schemas and scores remain versioned. Physical serialized reasoning controls retain attempt identity but never imply provider compliance.",
         "Strict planned success, workflow completion, recovery and qualified timing retain separate denominators. Unknown cost/settings stay unknown; normalized export preserves arbitrary provider JSON and overlapping evidence identity."
@@ -3561,7 +3562,7 @@
         "Hold endpoints until input/EOS resolves source frontier including drained frames; never rewrite heard words/final intervals.",
         "Discard cancelled processors; slow tempo keeps duration ceilings. Residency ignores rate; factory identity rebinds rate callbacks.",
         "Per-device edits need explicit calibration. Hydrate saved values; idle edits await route, route loss clears comparison.",
-        "Volume defaults unity: 0\u2013200% ramp at AudioTrack writes, unchanged frame count/raw caption PCM/synthesis/clocks. Android TTS: queued 0\u2013100%.",
+        "Volume defaults unity: 0–200% ramp at AudioTrack writes, unchanged frame count/raw caption PCM/synthesis/clocks. Android TTS: queued 0–100%.",
         "Fresh/invalid/reset rate: 1.00x; retain finite saved rates. Independent benchmark playback stays unity gain."
       ],
       "routing": {
@@ -3878,7 +3879,8 @@
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/voice/PocketCaptionNativeGateTest.kt",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/voice/PocketCaptionVoicePhraseEngineTest.kt",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/voice/PocketCaptionRecoveryTest.kt",
-        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/voice/PocketCaptionConfigurationTest.kt"
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/voice/PocketCaptionConfigurationTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/voice/PocketCaptionCompletionTest.kt"
       ],
       "commands": [],
       "documents": [
@@ -3897,8 +3899,9 @@
         "Immediate PCM; one running/one pending analysis window cannot pause/re-segment/backpressure synthesis.",
         "Per-job privacy/attempt identity; late cues refine current/future highlights, never rewind heard words/revive cancelled replies.",
         "Separate source-domain conversion from cross-waveform acoustics; retain paired float32 PCM/exact token-word projection/negative controls.",
-        "No idle ORT spin; live reserves preempt warm alignment, cold load requires measured speech reserve, callbacks leave the PCM monitor. Protocol 10/capture v10 invalidate older qualification.",
-        "Shared English CPU/compiled and multilingual CTC retain bounded known neighbors; complete central words alone produce cues. Accepted anchors correct only search windows; wrong/ambiguous/clipped targets stay rejected."
+        "No idle ORT spin; live reserves preempt warm alignment, cold load requires measured speech reserve, callbacks leave the PCM monitor. Protocol 10/capture v11-complete-source invalidate older qualification.",
+        "Shared English CPU/compiled and multilingual CTC retain bounded known neighbors; complete central words alone produce cues. Accepted anchors correct only search windows; wrong/ambiguous/clipped targets stay rejected.",
+        "Final complete-source refinement requires confirmed untruncated input and retained true PCM endpoints within eight words, 128 UTF-16 characters and eight seconds. One bounded request; a rejected final keeps verified partial cues, and an accepted final cannot be downgraded by older results."
       ],
       "routing": {
         "role": "presentation",
@@ -3960,11 +3963,11 @@
     },
     {
       "id": "voice-azorean-portuguese",
-      "title": "Portuguese Android voices, experimental S\u00e3o Miguel pronunciation and translation",
+      "title": "Portuguese Android voices, experimental São Miguel pronunciation and translation",
       "terms": [
         "Azorean Portuguese",
         "Micaelense",
-        "S\u00e3o Miguel",
+        "São Miguel",
         "pt-PT",
         "PT-20",
         "Portuguese voice candidate",
@@ -4008,7 +4011,7 @@
       "invariants": [
         "Keep pt-PT/pt-BR distinct; PT-20/island are metadata. Missing packs and explicit text-only never borrow Brazilian or system speech.",
         "Portuguese uses pinned verified assets and real CPU JNI, two voices, full local phonemes, bounded phrases, duration captions and one Sonic tempo owner.",
-        "Azores/S\u00e3o Miguel alone enables discrete experimental final-R coverage. Unsupported front-rounded vowels and other island accents are not invented.",
+        "Azores/São Miguel alone enables discrete experimental final-R coverage. Unsupported front-rounded vowels and other island accents are not invented.",
         "Capture accepted voice/output/region/island/strength before dispatch and preserve through durable queue/replay. Legacy unknown settings remain unknown.",
         "Model leases outlive inference, cancellation and native retirement. No implicit download or cleanup after failed retirement. No processor fallback after admission.",
         "Host synthesis and source parity prove only their tested scope. Native-listener/device/full Android qualification remain separate. Desktop reference/ASR workflows remain linked."

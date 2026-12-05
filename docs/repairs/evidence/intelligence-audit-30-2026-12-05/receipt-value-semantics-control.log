@@ -1,0 +1,15 @@
+JUnit version 4.13.2
+...E...
+Time: 0.146
+There was 1 failure:
+1) snapshotsRetainMapValueEqualityAcrossRestoreAndReceiptOrder(dev.chungjungsoo.gptmobile.data.github.GitHubReceiptLedgerTest)
+java.lang.AssertionError: expected:<dev.chungjungsoo.gptmobile.data.github.GitHubReceiptSnapshot@192b07fd> but was:<dev.chungjungsoo.gptmobile.data.github.GitHubReceiptSnapshot@64bfbc86>
+	at org.junit.Assert.fail(Assert.java:89)
+	at org.junit.Assert.failNotEquals(Assert.java:835)
+	at org.junit.Assert.assertEquals(Assert.java:120)
+	at org.junit.Assert.assertEquals(Assert.java:146)
+	at dev.chungjungsoo.gptmobile.data.github.GitHubReceiptLedgerTest.snapshotsRetainMapValueEqualityAcrossRestoreAndReceiptOrder(GitHubReceiptLedgerTest.kt:28)
+
+FAILURES!!!
+Tests run: 6,  Failures: 1
+

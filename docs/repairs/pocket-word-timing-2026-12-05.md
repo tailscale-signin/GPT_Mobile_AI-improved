@@ -90,3 +90,68 @@ full Android build and Robolectric application integration remain hosted checks.
 No physical phone playback, GPU/NPU placement, battery, thermal or flawless timing
 claim is made. No pack redownload is required by this code change because the
 verified model and vocabulary files are unchanged.
+
+## Generated-PCM and complete-source follow-up
+
+The historical e49 hosted native run also exercised fourteen actual Pocket-generated
+recordings. Every complete recording aligned, but six short cropped contexts rejected.
+The bounded known-neighbor retry exposed two further original rejections as the fixture
+proceeded and left three cropped cases rejected. Those observed results are retained;
+none is relabeled as an aligned crop. A fixed whole-source probe using true recording
+endpoints aligned the three remaining targets, while a substituted mandatory word in
+each source still rejected with empty timing arrays. Native path, word-score and
+text-agreement thresholds are unchanged.
+
+This exposed a separate production completion gap: submitting the last SDK word can
+advance the source cursor before the optional acoustic worker accepts its timing.
+The application now permits one final complete-source refinement at confirmed end of
+input when the untruncated source has at most eight words and 128 UTF-16 code units,
+fits the existing token budget, and all of its actual audio remains retained within
+eight seconds. Fixed text is complete at successful synthesis completion; incremental
+input requires an observed terminal null. The request uses the existing queue,
+privacy context, generation guard, cancellation and sample-zeroization ownership.
+It does not wait for inference in the PCM callback. An identical complete mandatory
+window is not submitted twice, and failed refinement cannot erase prior verified cues.
+
+The native receipt keeps both crop attempts and their exact scores and source bounds.
+Any complete-source reconciliation is a separate, genuinely executed whole-text
+mandatory alignment, at most one per eligible source. A rejected crop qualifies only
+through a strict aligned complete-source result that covers its original target;
+missing coverage, changed text or audio, excessive budgets and failed recovery remain
+failures. This is final optional reconciliation, not proof that a cropped window or an
+SDK-owned target was immediately recovered. Longer, incomplete or no-longer-retained
+sources keep their existing bounded behavior.
+
+Optional ONNX Runtime telemetry is disabled before constructing the CTC model session.
+Local model replays use verified pinned inputs and a network-isolated process. The
+source-bound follow-up evidence is retained with the thirty-item integration checkpoint.
+Full current-head Android checks and the merged-main publication gates remain required.
+
+### Final combined-source host replay
+
+The final replay incorporates concurrent commits `3f1566f13` and `5bd61b526`.
+Original crops retain their deliberate shifts. The latest retry probe adds a
+fixed maximum 500 ms of PCM per original edge, clipped to the true source
+endpoints. Added audio can contain words outside the supplied neighboring
+labels, so receipts identify `CONTROLLED_BOUNDED_CONTEXT` with the exact
+`FIXED_EXTRA_CONTEXT_500MS` policy. This is a stress probe, separate from
+production recovery and complete-source reconciliation. Original source/target
+text, mandatory spans and native score thresholds remain unchanged.
+
+All 28 whole recordings aligned. All 54 independently transcribed public-recording
+crops aligned directly without complete-source fallback. Of 50 actual Pocket
+crop cases, 38 aligned initially and 47 after the bounded context probe.
+The remaining 3 still report their actual rejected status. They reference
+exactly 1 separate complete-source alignments, each executed once with every
+source word mandatory; all 1 aligned and all 1 substituted-word controls
+rejected. The result does not assert that every crop aligned.
+
+The [qualification summary](evidence/intelligence-audit-30-2026-12-05/native-complete-source-qualification.json)
+and complete observations bind the JNI, model, vocabulary, fixture identities and
+source files. All 104 original attempts, including the six original CI failure
+bounds and scores, remain retained. The network-isolated run reports no source
+mismatch. Nineteen receipt-validator tests cover 91 subcases and deliberate
+admission/source-binding disconnections. Separately, 107 focused Kotlin tests
+cover the production completion path; disconnecting its final handoff compiles
+and fails five new completion behaviors. These scoped host observations retain
+the qualification boundaries above.

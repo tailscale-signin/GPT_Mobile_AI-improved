@@ -286,9 +286,11 @@
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubRecoveryProjectionTest.kt#taskDeadlinePrecedesAnOlderApprovalButNeverUncertainRemoteWrites",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubRecoveryProjectionTest.kt#legacyPendingApprovalsCannotGrantAdmissionWhenPrimaryFailureFlagsAreMissing",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubRecoveryProjectionTest.kt#interruptedExtractionKeepsItsInspectionActionDespiteRetainedCompletedBatches",
-        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubRecoveryProjectionTest.kt#aRetainedVerificationStageDoesNotGrantAdmissionUntilItsEvidenceIsVerified"
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubRecoveryProjectionTest.kt#aRetainedVerificationStageDoesNotGrantAdmissionUntilItsEvidenceIsVerified",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubRecoveryProjectionTest.kt#explicitApprovalActionSurvivesExtractionProjectionWithoutReopeningWork",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubRecoveryProjectionTest.kt#unrelatedRetainedReviewFailureCannotAcquireAResumableExtractionAction"
       ],
-      "validation": "Both new canonical recovery regressions passed using whole actual GitHubEffectiveRecovery class in97-test host suite. Hosted failure follow-up: all seven focused recovery-projection methods pass against the complete current recovery object; the compiling f821 control fails exactly the five added cases. Full original ledger/session methods remain hosted gates. Evidence: evidence/intelligence-audit-30-2026-12-05/followup-recovery-receipt.json.",
+      "validation": "Both new canonical recovery regressions passed using whole actual GitHubEffectiveRecovery class in97-test host suite. Hosted failure follow-up: all seven focused recovery-projection methods pass against the complete current recovery object; the compiling f821 control fails exactly the five added cases. Full original ledger/session methods remain hosted gates. Evidence: evidence/intelligence-audit-30-2026-12-05/followup-recovery-receipt.json. Second hosted follow-up: 32 current scoped tests pass; the compiling befe recovery object fails both unchanged hosted originals and both added projection regressions. Evidence: evidence/intelligence-audit-30-2026-12-05/second-recovery-receipt.json.",
       "residualLimitations": "Historical actions retain recorded_recovery_action/recorded_recovery and original_failure. user_action_required distinguishes an explicit review click from user_input_required; neither grants replay or renews authorization.",
       "reviewedAgainst": "f9e3dd5e9a18f3ed8ac92cb489fa3ead49794ffc",
       "acceptanceBehavior": "Use one typed recovery decision for current action, owner, precondition, fallback and visible controls. Historical failures/actions remain recorded separately and cannot override current execution, replay or resume permission. Current ledger failures remain primary over older approval presentation; approvals still block continuation and verifier admission. An expired task requests a new time window without granting one. Typed cooldown, uncertain writes, changed authority and verified completion retain their precedence. Interrupted extraction retains its exact inspection action; a named verification stage alone grants no verifier or replay permission."
@@ -1656,11 +1658,13 @@
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubEngineeringMemoryTest.kt",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/voice/AndroidRecognitionRecoveryTest.kt#routeAdmissionRollsBackRejectedChangesAndReleasesOnlyOwnedRoutes",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/voice/AndroidRecognitionRecoveryTest.kt#routeAdmissionUsesDeviceIdentityWhenDisplayNameIsMissingOrUnreadable",
-        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/localruntime/LocalMemoryReservationAdmissionTest.kt#rawSystemAndNestedPlanObservationsStayDistinctFromEffectiveAdmissionAndSurviveExport"
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/localruntime/LocalMemoryReservationAdmissionTest.kt#rawSystemAndNestedPlanObservationsStayDistinctFromEffectiveAdmissionAndSurviveExport",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubReceiptLedgerTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/voice/PocketCaptionCompletionTest.kt"
       ],
       "validation": {
-        "earlySelectors": "All 172 exact class/method/wildcard selectors resolve to JUnit tests; complete suite retained; original 540-second subset bound unchanged. Four additional original hosted-failure methods are selected explicitly; class selectors include the new recovery, provenance and budget controls.",
-        "emulatorAcceptance": "All21 ProfileToolRegistryTest methods required on API34 and API36",
+        "earlySelectors": "All 193 exact class/method/wildcard selectors resolve to JUnit tests; full suite and original 540-second bound remain. Both remaining original hosted failure methods, receipt snapshot value semantics, complete-source caption regressions and the concurrent benchmark-intelligence regressions are explicitly selected. The suite16 cross-model anchor regression is explicitly selected. The concurrent discovery, issue-inventory progress and stored diagnostic value regressions are also explicitly selected.",
+        "emulatorAcceptance": "All24 ProfileToolRegistryTest methods required on API34 and API36 after the concurrent benchmark audit added three registry behavior cases.",
         "localReceiptContractTestsPassed": 2,
         "fullAndroidExecution": "pending_exact_head_hosted_qualification",
         "earlyWorkflowContractTestsPassed": 7
@@ -1934,6 +1938,247 @@
       "skipped": 7,
       "evidence": "evidence/intelligence-audit-30-2026-12-05/followup-canonical-fast-receipt.json",
       "qualification": "Canonical host gate on all corrected integrated production sources, exact current generated references and staged metadata. Full Android and exact pushed-head CI remain required. This result record is added after the staged-tree checkpoint and validated separately to avoid self-reference."
+    },
+    {
+      "scope": "concurrent word-timing canonical host checkpoint",
+      "revision": "e49a10dde828bc3e1d52522df3dc716c364abb4e",
+      "result": "PASSED",
+      "testsRun": 1239,
+      "skipped": 7,
+      "regexErrors": 0,
+      "qualification": "Canonical host gate before the later native evidence and complete-source reconciliation corrections; not exact-final-source or full Android qualification."
+    },
+    {
+      "scope": "second complete hosted Android unit suite",
+      "revision": "befe00e97fe8fd1916960322b7148a2ae8ec113c",
+      "result": "FAILED_REQUIRES_CORRECTION",
+      "testsRun": 18398,
+      "passed": 18390,
+      "skipped": 6,
+      "failures": 2,
+      "workflowRun": 47538704498,
+      "job": 145736353629,
+      "failedMethods": [
+        "GitHubBlockedExtractionRecoveryTest.unknownOutcomesChangedAuthorityAndApprovalsKeepHigherPriority",
+        "GitHubTaskFailureMetadataTest.retainedPrimaryFailureKeepsItsStageAndCannotAcquireMissingDispatchFacts"
+      ],
+      "qualification": "Early regressions and production/test compilation passed. Complete suite exposed two remaining action projections. Original assertions are retained; current combined-source qualification remains required.",
+      "evidence": "evidence/intelligence-audit-30-2026-12-05/second-hosted-unit-failures.json"
+    },
+    {
+      "scope": "second hosted-failure recovery correction",
+      "result": "SCOPED_PASS",
+      "testsRun": 32,
+      "negativeControl": {
+        "revision": "befe00e97fe8fd1916960322b7148a2ae8ec113c",
+        "compiled": true,
+        "testsRun": 32,
+        "expectedFailures": 4
+      },
+      "evidence": "evidence/intelligence-audit-30-2026-12-05/second-recovery-receipt.json",
+      "qualification": "Whole current recovery object, exact lifecycle/classifier functions and unchanged original failing methods with explicit unrelated throwing ports; full Android remains hosted."
+    },
+    {
+      "scope": "concurrent immutable receipt snapshot value semantics",
+      "result": "SCOPED_PASS",
+      "testsRun": 6,
+      "negativeControl": {
+        "revision": "d28f6556c3ec97253d04547e3f6bc732a1524a2d",
+        "compiled": true,
+        "testsRun": 6,
+        "expectedFailures": 1
+      },
+      "evidence": "evidence/intelligence-audit-30-2026-12-05/receipt-value-semantics.json",
+      "qualification": "Complete actual production ledger/snapshot and complete test class, with no boundary ports or slices. Restored snapshot integration in the full evidence book remains hosted."
+    },
+    {
+      "scope": "bounded complete-source caption reconciliation",
+      "result": "SCOPED_PASS",
+      "testsRun": 107,
+      "negativeControl": {
+        "kind": "disconnect final capture-to-engine completion handoff",
+        "compiled": true,
+        "testsRun": 8,
+        "expectedFailures": 5
+      },
+      "evidence": "evidence/intelligence-audit-30-2026-12-05/pocket-completion-receipt.json",
+      "qualification": "Actual capture, worker, gate, source, engine and aligner with explicitly recorded Android/model-store/native boundary ports. Real JNI acoustic replay is separate; no physical latency or boundary-accuracy claim."
+    },
+    {
+      "scope": "combined-source real native replay before fixed-extra-context probe",
+      "result": "PASSED",
+      "wholeRecordings": 28,
+      "plannedCropCases": 104,
+      "publicRecordingCropsDirectlyAligned": 54,
+      "generatedCropsInitiallyAligned": 38,
+      "generatedCropsAfterBoundedRetryAligned": 44,
+      "generatedCropsStillRejected": 6,
+      "separateCompleteSourceReconciliations": 3,
+      "reconciliationSubstitutionControlsRejected": 3,
+      "receiptValidatorTests": 19,
+      "receiptValidatorSubcases": 90,
+      "sourceMismatches": [],
+      "evidence": "evidence/intelligence-audit-30-2026-12-05/historical-native-before-fixed-extra-context.json",
+      "qualification": "Actual CPU JNI with telemetry disabled and network isolated, verified existing model/vocabulary/runtime bytes, strict public-positive crops and externally pinned source/PCM identities. Failed crops remain failures; final complete-source qualification is separate. No physical-device, annotated boundary accuracy or latency claim."
+    },
+    {
+      "scope": "final canonical host gate after combined recovery caption and concurrent integration",
+      "result": "PASSED",
+      "command": "bash scripts/validate-local.sh fast",
+      "testedStagedTree": "7c2c31b1eaabfc903a87b45ccbd0e1320a1c7e40",
+      "testsRun": 1253,
+      "skipped": 7,
+      "regexErrors": 0,
+      "evidence": "evidence/intelligence-audit-30-2026-12-05/combined-canonical-fast-receipt.json",
+      "qualification": "Complete canonical host gate on combined sources and staged metadata; full Android and exact-head hosted checks are independent. This result record, task-ledger entry and exact evidence path declaration are added after the tested staged-tree checkpoint and validated separately to avoid a self-referential tree claim."
+    },
+    {
+      "scope": "final combined-source real native acoustic replay",
+      "result": "PASSED",
+      "wholeRecordings": 28,
+      "plannedCropCases": 104,
+      "publicRecordingCropsDirectlyAligned": 54,
+      "generatedCropsInitiallyAligned": 38,
+      "generatedCropsAfterBoundedRetryAligned": 47,
+      "generatedCropsStillRejected": 3,
+      "separateCompleteSourceReconciliations": 1,
+      "reconciliationSubstitutionControlsRejected": 1,
+      "receiptValidatorTests": 19,
+      "receiptValidatorSubcases": 91,
+      "sourceMismatches": [],
+      "evidence": "evidence/intelligence-audit-30-2026-12-05/native-complete-source-qualification.json",
+      "qualification": "Actual CPU JNI with telemetry disabled and network isolated, verified existing model/vocabulary/runtime bytes, strict public-positive crops and externally pinned source/PCM identities. Failed crops remain failures; final complete-source qualification is separate. No physical-device, annotated boundary accuracy or latency claim. Concurrent fixed-extra-context probe is explicitly controlled stress evidence, not a claim of production same-target recovery or only-known-neighbor audio."
+    },
+    {
+      "scope": "canonical host gate after fixed-context retry before benchmark integration",
+      "result": "PASSED",
+      "testedStagedTree": "2d4a5efa4591b3e7e8e52e8abb49869e1b51d7a6",
+      "testsRun": 1253,
+      "skipped": 7,
+      "evidence": "evidence/intelligence-audit-30-2026-12-05/native-retry-canonical-fast-receipt.json",
+      "qualification": "Complete canonical host gate on the latest combined sources and staged metadata after concurrent fixed-context retry integration; full Android and exact-head hosted checks remain independent. Historical checkpoint before the subsequent benchmark-intelligence commit8be2fb02; no claim about that later combined source."
+    },
+    {
+      "scope": "concurrent benchmark integration source identity",
+      "result": "PASSED_HASH_COMPARISON",
+      "integrationCommit": "14afcde1cd1f6ed86d97a8d8308300518b78d275",
+      "retainedScopes": {
+        "pocket-completion-receipt.json": {
+          "sourceFiles": 44,
+          "mismatches": []
+        },
+        "receipt-value-semantics.json": {
+          "sourceFiles": 2,
+          "mismatches": []
+        },
+        "native-complete-source-qualification.json": {
+          "sourceFiles": 12,
+          "mismatches": []
+        }
+      },
+      "qualification": "All executed caption, receipt-value and native source bytes remain identical after benchmark integration. This is source identity reuse, not additional executions or complete Android qualification."
+    },
+    {
+      "scope": "canonical host gate after concurrent benchmark integration before score correction",
+      "result": "PASSED",
+      "testedStagedTree": "78ca45362e02db1a8aad7ede7b4898bb9ae6c260",
+      "testsRun": 1253,
+      "skipped": 7,
+      "evidence": "evidence/intelligence-audit-30-2026-12-05/benchmark-integration-canonical-fast-receipt.json",
+      "qualification": "Canonical host gate on combined30-item audit,16-item diagnostic-memory work,35-item benchmark-intelligence work and current native/caption corrections. Full Android and exact-head hosted checks remain independent. Historical checkpoint before the subsequent benchmark comparison-score correction; not a passing execution of Android benchmark tests."
+    },
+    {
+      "scope": "benchmark host-port Kotlin lint repair",
+      "result": "PASSED_LINT",
+      "files": 15,
+      "renamedPortFiles": 14,
+      "recipePortSelectionUnchanged": true,
+      "evidence": "evidence/intelligence-audit-30-2026-12-05/benchmark-fixture-port-transformation.json",
+      "qualification": "Formatting, type-matching filenames and explicit imports; original98-test host result retains its original bytes and is not promoted to a new execution."
+    },
+    {
+      "scope": "concurrent suite16 cross-model score correction",
+      "result": "SCOPED_PASS",
+      "testsRun": 28,
+      "newBehaviors": 7,
+      "negativeControl": {
+        "compiled": true,
+        "testsRun": 28,
+        "expectedFailures": 1
+      },
+      "sourceParentsMatched": 99,
+      "evidence": "evidence/intelligence-audit-30-2026-12-05/benchmark-anchor-receipt.json",
+      "qualification": "Strict repeat populations retained; compatible verified workloads share ranking anchors. Historical suites and unqualified measurements retain their original exclusions. Not physical or full Android qualification."
+    },
+    {
+      "scope": "independent concurrent integration review",
+      "result": "NO_REMAINING_SOURCE_BLOCKER_FOUND",
+      "areas": [
+        "Task/recovery authority and physical budgets",
+        "Action-bound tool failure lessons and operational qualification",
+        "Benchmark comparison source/runtime/cache eligibility",
+        "Native crop and complete-source receipt admission"
+      ],
+      "qualification": "Read-only source review; the concrete score defect and host-port formatting failures were corrected and separately validated. Complete exact-head hosted gates remain required."
+    },
+    {
+      "scope": "current-head benchmark registry production compile failure",
+      "result": "FAILED_REQUIRES_CORRECTION",
+      "revision": "4cd29b85255df2c95af5b4cfe0fc218ed7562fcd",
+      "workflowRun": 47549526873,
+      "job": 145765793640,
+      "evidence": "evidence/intelligence-audit-30-2026-12-05/benchmark-hosted-kotlin-compile-failure.json",
+      "diagnosis": "Missing JsonPrimitive import in AgentToolResolver and ambiguous Array.plus constructions in two ProfileToolRegistry query argument lists. No authority or predicate change is needed."
+    },
+    {
+      "scope": "benchmark registry import and argument compiler repair",
+      "result": "SCOPED_COMPILE_AND_LINT_PASS",
+      "argumentVariants": 3,
+      "jsonNullabilityCases": 4,
+      "originalControl": "Exact4cd source reproduces all10hostedcompiler diagnostics",
+      "evidence": "evidence/intelligence-audit-30-2026-12-05/benchmark-registry-compile-repair.json",
+      "qualification": "Exact affected declarations/expressions and full-file pinned lint; complete Android, SQLite and resolver integration remain hosted."
+    },
+    {
+      "scope": "concurrent durable-memory test fixture interface compile repair",
+      "result": "SCOPED_COMPILE_AND_LINT_PASS",
+      "evidence": "evidence/intelligence-audit-30-2026-12-05/concurrent-memory-fixture-compile-repair.json",
+      "failureEvidence": "evidence/intelligence-audit-30-2026-12-05/concurrent-memory-hosted-unit-compile-failure.json",
+      "qualification": "The stateless event-only fake implements the new wait transition with zero affected rows, matching its adjacent transitions. Exact required interface signature and override compile; no production or assertion changes. Complete test compilation remains hosted."
+    },
+    {
+      "scope": "final combined changed Kotlin lint",
+      "result": "PASSED_LINT",
+      "files": 41,
+      "appFiles": 25,
+      "evidenceFiles": 16,
+      "evidence": "evidence/intelligence-audit-30-2026-12-05/final-combined-kotlin-lint.json",
+      "qualification": "Pinned ktlint1.3.1 checks all existing changed Kotlin paths from4cd through71ccc and current worktree. No formatting or rule changes; source hashes unchanged. Original full-repository lint coverage is retained."
+    },
+    {
+      "scope": "final concurrent source identity reuse",
+      "result": "PASSED_HASH_COMPARISON",
+      "integrationCommit": "71ccc5350a0a7abf72c901d43a5ff0aed90404ef",
+      "matchedSourceParentEntries": {
+        "benchmarkAnchor": 99,
+        "captionCompletion": 44,
+        "recoveryCorrection": 15,
+        "nativeReplay": 12,
+        "receiptValueSemantics": 2
+      },
+      "mismatches": [],
+      "qualification": "Current archived source manifests match the combined commit and worktree bytes. Benchmark99 entries cover89unique parents with34declaration-slice entries. Recovery excludes2unexercised throwing ports. Original scope limits remain; no additional execution or full Android claim."
+    },
+    {
+      "scope": "final combined canonical host gate",
+      "result": "PASSED",
+      "command": "bash scripts/validate-local.sh fast",
+      "testedStagedTree": "7e656f141badc1e121184eb638b9177682efadf7",
+      "testsRun": 1253,
+      "skipped": 7,
+      "regexErrors": 0,
+      "evidence": "evidence/intelligence-audit-30-2026-12-05/final-combined-canonical-fast-receipt.json",
+      "qualification": "Complete canonical host gate on final combined sources and staged metadata, including concurrent8e diagnostics. Full Android and exact pushed-head hosted gates remain independent. This result receipt and ledger entry are added afterward and checked separately to avoid self-reference."
     }
   ],
   "publication": {
@@ -1975,6 +2220,62 @@
       "action": "Preserve the concurrent commit as an ancestor and reconcile overlapping corrections using reviewed production behavior and regression evidence.",
       "change": "Retain disabled-tool and explicit-primary fixture intent. Resolve recovery shortcuts with current-failure priority without premature continuation/verifier permission or loss of typed cooldown/completion. Retain the original exact legacy-export expectation and fix empty provenance decoration in production; verified attribution is separately required by new tests.",
       "review": "Independent static review by execution and runtime; no claims of test execution on this concurrent commit."
+    },
+    {
+      "sha": "e49a10dde828bc3e1d52522df3dc716c364abb4e",
+      "change": "Shared Pocket word-timing, known-source rolling alignment and factory identity repair.",
+      "action": "Preserved as an ancestor. All 128 audit production files and 72 audit test files are blob-identical to the corrected befe candidate; independent source review and canonical host checks passed. Real generated-PCM CI exposed tight-context acoustic rejections, retained as a separate follow-up."
+    },
+    {
+      "sha": "8bc25770a3519d72f3a5e3bfec44611e2faefc8a",
+      "change": "Bounded additional known-neighbor PCM retry in the native integration fixture.",
+      "action": "Preserved as an ancestor. The exact observed initial/retry outcomes are retained; the controlled probe does not claim the production application retried those targets."
+    },
+    {
+      "sha": "78b7e31fa9432dc619fbebbf15c5c585f931ae02",
+      "change": "Restore the truncated Java integration fixture tail.",
+      "action": "Merged without replacing concurrent work. Strict substitution, close, final receipt and source-domain checks remain present."
+    },
+    {
+      "sha": "d28f6556c3ec97253d04547e3f6bc732a1524a2d",
+      "change": "Sixteen diagnostic-intelligence and durable-memory recovery improvements, including receipt snapshots, bounded incident capture, independent readiness and constrained heap coverage.",
+      "action": "Merged without replacing concurrent commits or release declarations. Independent review preserved durable memory authority and expiry. Restored receipt snapshots now explicitly retain Map value equality and hash codes; the complete six-test ledger suite passes and the compiling original implementation fails the added regression.",
+      "qualification": "Read-only integration review plus a six-test exact ledger pass and compiling original-source negative control; full combined Android qualification remains required."
+    },
+    {
+      "sha": "3f1566f13edc560b1de7670f09b0b93e494729b7",
+      "change": "Keep expanded native retry endpoints at the actual known neighbor bounds while retaining perturbations in the original crop.",
+      "action": "Concurrent intent incorporated into the final native replay and receipt expectations. Same maximum 500 ms expansion and unchanged acoustic thresholds; each actual initial/retry result remains explicit. Commit ancestry is preserved during integration."
+    },
+    {
+      "sha": "5bd61b52627c5bee03ec41769d804ed88c9774a1",
+      "change": "Fixed bounded 500 ms extra context at each edge of the native retry probe.",
+      "action": "Preserved as an ancestor and implemented with exact policy validation. The evidence labels this a controlled stress probe; added PCM can exceed supplied neighboring labels. Original attempts, acoustic guards, strict public positives and separate complete-source qualification remain intact."
+    },
+    {
+      "sha": "8be2fb0298c038efd6ac506fda2bc6568310f4fe",
+      "change": "Thirty-five benchmark suite16 and tool-intelligence improvements, including bounded visible output, physical reasoning receipts, action-specific fixtures, failure lessons, proof-directed recovery, comparison/timing axes and normalized exports.",
+      "action": "Merged without rewriting concurrent history. All release paths, changes and limitations retained; early-test and instrumentation selectors are combined. Generated references are refreshed from the combined source. Independent overlap review and exact-head hosted qualification apply."
+    },
+    {
+      "sha": "7faafff7d8c899179c49c299c1c8acd337f1a1ad",
+      "change": "Remove trailing blank lines from five benchmark evidence logs.",
+      "action": "Merged without source/test changes. Historical receipt identities and complete hosted qualification remain distinct."
+    },
+    {
+      "sha": "4cd29b85255df2c95af5b4cfe0fc218ed7562fcd",
+      "change": "Narrow Kotlin lint to app/src.",
+      "action": "Commit ancestry preserved. Existing whole-repository Kotlin coverage retained so portable/domain and other Kotlin remain checked; the actual fixture port violations are corrected with before/after source records and pinned formatting."
+    },
+    {
+      "sha": "5817428af44d6ca735fa5b73a715bf776f292423",
+      "change": "Repair the missing JsonPrimitive import and registry argument-array overload ambiguity.",
+      "action": "Preserved as an ancestor. The identical import and independently compiled explicit arrayOf<Any> argument construction retain all query values, ordering and predicates."
+    },
+    {
+      "sha": "8e49f5cf9e09f39162f2dfc7b9d1917a053a686d",
+      "change": "Recover bounded visible discovery requests, preserve stable issue-inventory progress and retain unchanged nested diagnostic text after redaction.",
+      "action": "Merged without replacing concurrent history; exact early selectors, release declarations and generated references are combined. Independent source review found no new authority, progress-completion or export-budget grant. Recorded source-bound host receipts remain scoped; current full Android qualification remains required."
     }
   ]
 }

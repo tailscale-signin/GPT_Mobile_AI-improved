@@ -10,6 +10,12 @@ import tempfile
 sys.dont_write_bytecode = True
 
 SOURCE = Path(__file__).resolve().parent
+PORTS = [SOURCE / name for name in [
+    "AgentDependencyPorts.kt", "Parcelable.kt", "AuditPorts.kt", "CalculatorTool.kt",
+    "OpenRouterCatalogLimits.kt", "CommonPorts.kt", "GatewayOtherPorts.kt", "MessageV2.kt",
+    "ModelPorts.kt", "EffectiveOutputAllowance.kt", "Parcelize.kt", "PersonalDataProvenance.kt",
+    "ResearchDeliveryReceipt.kt", "RoomPorts.kt"
+]]
 parser = argparse.ArgumentParser(description="Qualify actual fixture contracts and BenchmarkCaseExecution with explicit Android/network boundary ports.")
 parser.add_argument("--repo", type=Path, default=None)
 parser.add_argument("--tools", type=Path, required=True, help="Directory of Kotlin compiler/stdlib/coroutines/serialization/JUnit jars; no binaries are bundled.")
@@ -87,7 +93,7 @@ files += [source('../presentation/ui/setting/'+name) for name in ['BenchmarkOver
 tests=[TEST/'benchmark'/n for n in ['BenchmarkWorkflowV3Test.kt','BenchmarkFixtureRunnerV3Test.kt','GitHubProfileAuditSuiteTest.kt','BenchmarkGuardVerifierTest.kt','BenchmarkRunnerTest.kt','BenchmarkToolAssessmentTest.kt','BenchmarkFixtureSchemasTest.kt']]
 for p in tests: MANIFEST.append({'path':str(p.relative_to(ROOT)),'sha256':hashlib.sha256(p.read_bytes()).hexdigest(),'scope':'whole test source; method selection in HostJUnit.kt'})
 files += tests
-files += sorted(SOURCE.glob('*ports*.kt')) + sorted(HERE.glob('runtime_*ports*.kt'))
+files += sorted(PORTS) + sorted(HERE.glob('runtime_*ports*.kt'))
 files += [SOURCE/'HostJUnit.kt']
 for p in runtime_sources.SOURCES: MANIFEST.append({'path':str(p.relative_to(ROOT)),'sha256':hashlib.sha256(p.read_bytes()).hexdigest(),'scope':'whole production file'})
 (HERE/'source-manifest.json').write_text(json.dumps(MANIFEST,indent=2))
@@ -115,7 +121,7 @@ receipt = {
     "actualProductionOwners": ["BenchmarkRunner", "BenchmarkCaseExecution", "BenchmarkToolScenario", "GitHubEngineeringScenario", "BenchmarkWorkflowContract", "BenchmarkGuardVerifier", "BenchmarkFinalRepair", "BenchmarkReasoningEvidenceCollector", "ToolArgumentValidator", "CompiledToolContracts"],
     "boundaryExclusions": ["Android lifecycle/database/native engine", "HTTP/GitHub/Copilot execution", "catalog lookup", "calculator executor", "GitHubOperationArguments.errors facade", "serialization plugin and APK packaging"],
     "excludedTests": ["GitHubProfileAuditSuiteTest.fullSuiteCoversEveryAdvertisedActionWithUniqueAndValidArguments", "GitHubProfileAuditSuiteTest.copilotUpdateFixtureKeepsExplicitMinimalRepairPermission", "BenchmarkRunnerTest.assistedArithmeticExecutesTheDeterministicCalculatorAndRecordsSeparateRounds"],
-    "boundaryPortHashes": [{"path": p.name, "sha256": hashlib.sha256(p.read_bytes()).hexdigest()} for p in sorted(SOURCE.glob("*ports*.kt"))],
+    "boundaryPortHashes": [{"path": p.name, "sha256": hashlib.sha256(p.read_bytes()).hexdigest()} for p in sorted(PORTS)],
     "noLiveRequests": True
 }
 (HERE / "receipt.json").write_text(json.dumps(receipt, indent=2) + "\n")

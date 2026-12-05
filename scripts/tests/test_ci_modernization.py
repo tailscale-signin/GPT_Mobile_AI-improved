@@ -148,6 +148,8 @@ class WorkflowPolicyTest(unittest.TestCase):
             'dev.chungjungsoo.gptmobile.data.github.GitHubRecoveryProjectionTest',
             'dev.chungjungsoo.gptmobile.data.github.GitHubEvidencePolicyTest',
             'dev.chungjungsoo.gptmobile.data.github.GitHubEffectiveRecoveryTest',
+            'dev.chungjungsoo.gptmobile.data.github.GitHubReceiptLedgerTest',
+            'dev.chungjungsoo.gptmobile.data.voice.PocketCaptionCompletionTest',
             'dev.chungjungsoo.gptmobile.data.network.CalibratedModelOutputPreparationTest',
             'dev.chungjungsoo.gptmobile.data.network.ToolResultReservationPreparationTest',
             'dev.chungjungsoo.gptmobile.data.network.ToolResultReservationDispatchTest',
@@ -255,6 +257,7 @@ class WorkflowPolicyTest(unittest.TestCase):
             'dev.chungjungsoo.gptmobile.data.benchmark.BenchmarkFixtureRunnerV3Test',
             'dev.chungjungsoo.gptmobile.data.benchmark.BenchmarkWorkflowV3Test',
             'dev.chungjungsoo.gptmobile.data.benchmark.BenchmarkMetricsReplayTest',
+            'dev.chungjungsoo.gptmobile.data.benchmark.BenchmarkComparisonAnchorTest',
             'dev.chungjungsoo.gptmobile.data.benchmark.BenchmarkNormalizedExportTest',
             'dev.chungjungsoo.gptmobile.data.benchmark.BenchmarkBookkeepingStoreTest',
             'dev.chungjungsoo.gptmobile.data.accounting.SerializedReasoningObservationsTest',
@@ -270,6 +273,8 @@ class WorkflowPolicyTest(unittest.TestCase):
         for name in expected:
             self.assertTrue((SCRIPTS.parent / 'app/src/test/kotlin' / (name.replace('.', '/') + '.kt')).is_file(), name)
         method_selectors = {
+            'dev.chungjungsoo.gptmobile.data.github.GitHubBlockedExtractionRecoveryTest.unknownOutcomesChangedAuthorityAndApprovalsKeepHigherPriority',
+            'dev.chungjungsoo.gptmobile.data.github.GitHubTaskFailureMetadataTest.retainedPrimaryFailureKeepsItsStageAndCannotAcquireMissingDispatchFacts',
             'dev.chungjungsoo.gptmobile.data.agent.ProgressiveToolCatalogTest.productionRunnerReportsRejectedProposalsWithoutInventingPhysicalExecution',
             'dev.chungjungsoo.gptmobile.data.agent.ProgressiveToolCatalogTest.historicalFailureGuidanceExpiresAndCannotFollowAChangedContractOrGrantAccess',
             'dev.chungjungsoo.gptmobile.data.agent.GitHubRequirementToolFocusTest.selectedActionCarriesItsAcceptedProofObligationWhilePrerequisitesStillGateWrites',

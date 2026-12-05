@@ -19,7 +19,7 @@ python docs/repairs/evidence/benchmark-intelligence-35-2026-12-05/fixture-runner
 
 `source-manifest.json` and `runtime-source-manifest.json` bind whole files and exact declaration slices to SHA-256. `receipt.json` records the base HEAD, test result, boundary ports and exclusions. Exact tested content is the source hash manifest, including any pending worktree changes; a base HEAD alone is not a tested-source claim. Generated source and classes are written to the output directory.
 
-The small `*_ports.kt` files supply unrelated Android and provider boundaries. Calculator execution and the GitHub operation facade validator throw if called. Three existing tests that require those owners are explicitly excluded here and remain ordinary repository unit tests:
+The fourteen boundary-port files explicitly enumerated in `build.py` supply unrelated Android and provider boundaries. Calculator execution and the GitHub operation facade validator throw if called. Three existing tests that require those owners are explicitly excluded here and remain ordinary repository unit tests:
 
 - `GitHubProfileAuditSuiteTest.fullSuiteCoversEveryAdvertisedActionWithUniqueAndValidArguments`
 - `GitHubProfileAuditSuiteTest.copilotUpdateFixtureKeepsExplicitMinimalRepairPermission`
@@ -61,3 +61,7 @@ Production owners below are in `app/src/main/kotlin/dev/chungjungsoo/gptmobile/d
 The runner also collects the budget owner's physical reasoning controls from `RequestConfigured` and `Usage`. `BenchmarkReasoningEvidenceCollector` enriches matching admission observations with response identities without creating token counts or claiming backend compliance. Receipt-only configuration events cannot erase earlier request settings. A pre-response rejection retains the control observation even when dispatch is explicitly false and usage remains unknown.
 
 The source slice verifies these observations and output-budget classification. Capability planning, all-in repair pricing, production orchestration, persisted GitHub recovery, Android execution and publication have separate owners and receipts in the encompassing 35-item repair.
+
+## Formatting and source history
+
+The ports were renamed and formatted after the historical 98-test run to satisfy the unchanged repository Kotlin lint policy. The [transformation receipt](../../intelligence-audit-30-2026-12-05/benchmark-fixture-port-transformation.json) binds every old/new path and hash, the recipe update and the verified formatter. The original 98-test receipt is unchanged and describes the original port bytes; the formatting-only check does not claim another test execution.

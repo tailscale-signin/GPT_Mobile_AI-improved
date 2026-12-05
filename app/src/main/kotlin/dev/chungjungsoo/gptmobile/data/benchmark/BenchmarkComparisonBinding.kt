@@ -25,6 +25,19 @@ data class BenchmarkComparisonBinding(
             sampleCacheDigest, outputBudgetPolicy
         ).joinToString("\u0000")
     )
+
+    /** Subject identities remain in [identity]; leaders compare the same measured workload. */
+    internal val workloadIdentity: String get() = benchmarkHash(
+        listOf(
+            "benchmark-anchor-workload-v1", policy,
+            // An unknown implementation cannot establish compatibility with another subject.
+            sourceFingerprint ?: "source_unknown:$identity",
+            // Preserve observed/missing/mixed identity coverage without equating serving identities.
+            observedModels.size, samplesWithoutObservedModel > 0,
+            observedRoutes.size, samplesWithoutObservedRoute > 0,
+            observedCacheRegime, sampleCacheDigest, outputBudgetPolicy
+        ).joinToString("\u0000")
+    )
 }
 
 internal fun benchmarkSampleObservedCache(sample: BenchmarkSample): String {

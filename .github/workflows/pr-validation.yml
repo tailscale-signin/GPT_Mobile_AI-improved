@@ -183,6 +183,10 @@ jobs:
             --tests 'dev.chungjungsoo.gptmobile.data.github.GitHubRecoveryProjectionTest' \
             --tests 'dev.chungjungsoo.gptmobile.data.github.GitHubEvidencePolicyTest' \
             --tests 'dev.chungjungsoo.gptmobile.data.github.GitHubEffectiveRecoveryTest' \
+            --tests 'dev.chungjungsoo.gptmobile.data.github.GitHubBlockedExtractionRecoveryTest.unknownOutcomesChangedAuthorityAndApprovalsKeepHigherPriority' \
+            --tests 'dev.chungjungsoo.gptmobile.data.github.GitHubTaskFailureMetadataTest.retainedPrimaryFailureKeepsItsStageAndCannotAcquireMissingDispatchFacts' \
+            --tests 'dev.chungjungsoo.gptmobile.data.github.GitHubReceiptLedgerTest' \
+            --tests 'dev.chungjungsoo.gptmobile.data.voice.PocketCaptionCompletionTest' \
             --tests 'dev.chungjungsoo.gptmobile.data.network.CalibratedModelOutputPreparationTest' \
             --tests 'dev.chungjungsoo.gptmobile.data.network.ToolResultReservationPreparationTest' \
             --tests 'dev.chungjungsoo.gptmobile.data.network.ToolResultReservationDispatchTest' \
@@ -283,6 +287,7 @@ jobs:
             --tests 'dev.chungjungsoo.gptmobile.data.benchmark.BenchmarkFixtureRunnerV3Test' \
             --tests 'dev.chungjungsoo.gptmobile.data.benchmark.BenchmarkWorkflowV3Test' \
             --tests 'dev.chungjungsoo.gptmobile.data.benchmark.BenchmarkMetricsReplayTest' \
+            --tests 'dev.chungjungsoo.gptmobile.data.benchmark.BenchmarkComparisonAnchorTest' \
             --tests 'dev.chungjungsoo.gptmobile.data.benchmark.BenchmarkNormalizedExportTest' \
             --tests 'dev.chungjungsoo.gptmobile.data.benchmark.BenchmarkBookkeepingStoreTest' \
             --tests 'dev.chungjungsoo.gptmobile.data.accounting.SerializedReasoningObservationsTest' \

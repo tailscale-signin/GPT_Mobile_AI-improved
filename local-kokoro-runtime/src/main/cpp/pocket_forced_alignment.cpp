@@ -104,6 +104,7 @@ struct ActiveRun {
 class Session {
  public:
   Session(const std::string &path, int threads) : environment_(ORT_LOGGING_LEVEL_ERROR, "PocketAlignment") {
+    environment_.DisableTelemetryEvents();
     Require(threads >= 1 && threads <= 8, "CAPTION_ALIGNMENT_INVALID_THREADS");
     Require(!path.empty() && path.front() == '/' && std::filesystem::is_regular_file(path) &&
             std::filesystem::file_size(path) > 0, "CAPTION_ALIGNMENT_MODEL_UNAVAILABLE");

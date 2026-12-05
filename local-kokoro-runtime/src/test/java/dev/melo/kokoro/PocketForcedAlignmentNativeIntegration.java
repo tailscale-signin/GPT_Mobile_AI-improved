@@ -540,3 +540,32 @@ public final class PocketForcedAlignmentNativeIntegration {
                     String[] changed = fixture.text.split("\\s+");
                     changed[changed.length / 2] = "banana";
                     Target wrongWord = target(String.join(" ", changed), vocabulary);
+                    var result = align(model, fixture.wave, wrongWord);
+                    rejected(result, "TEXT_MISMATCH");
+                    controls.add(record("single_word_substitution_" + fixture.language + "_" + fixture.path.getFileName(), result, wrongWord));
+                }
+                model.close();
+                model.close();
+                try { align(model, firstFixture.wave, firstFixture.target); throw new AssertionError("Closed model accepted work"); }
+                catch (PocketForcedAlignment.Failure failure) {
+                    require(failure.code.equals("CAPTION_ALIGNMENT_CLOSED"), "Closed model returned an unexpected failure");
+                }
+            } finally {
+                Files.createDirectories(receipt.toAbsolutePath().getParent());
+                Files.writeString(receipt, "{\n\"scope\":\"CPU_HOST_PRODUCTION_JNI_KNOWN_TEXT_CTC\",\n"
+                    + "\"physicalDeviceQualified\":false,\n\"manuallyAnnotatedBoundaryAccuracyMeasured\":false,\n"
+                    + "\"boundaryMeaning\":\"Known-text CTC target-state occupancy on a learned 20ms grid; not sample-accurate ground truth\",\n"
+                    + "\"runtime\":" + json(PocketForcedAlignment.RUNTIME_ID) + ",\n\"singleResidentModel\":true,\n"
+                    + "\"modelSha256\":" + json(digest(modelPath))
+                    + ",\n\"vocabularySha256\":" + json(digest(vocabularyPath))
+                    + ",\n\"modelLoadMicros\":" + loadMicros + ",\n\"records\":[" + String.join(",\n", records)
+                    + "],\n\"controls\":[" + String.join(",\n", controls)
+                    + "],\n\"rollingNeighborhoods\":[" + String.join(",\n", rolling)
+                    + "],\n\"timingComparisons\":[" + String.join(",\n", comparisons)
+                    + "],\n\"sourceDomainProjection\":[" + String.join(",\n", projectionChecks) + "]\n}\n");
+            }
+        }
+        System.out.println("PASS: " + fixtures.size() + " provided references, warm reuse, mismatch, silence, "
+            + "known-source rolling windows, source-domain timing, cancellation recovery and closed-handle checks.");
+    }
+}

@@ -75,6 +75,12 @@ internal object GitHubEffectiveRecovery {
         val pendingApproval = layers.any { (it["pending_approvals"] as? JsonArray)?.isNotEmpty() == true } ||
             code == "WAITING_FOR_APPROVAL" ||
             action == "WAITING_FOR_APPROVAL"
+        val deadlineReached = layers.any { it.text("stop_reason") == "ACCEPTED_TASK_DEADLINE_REACHED" }
+        val primaryExecutionFailure = original != null && GitHubExecutionLedger.hasPrimaryFailure(report)
+        val retainedVerificationRetry = code in verificationCodes &&
+            action == "RESUME_VERIFICATION" &&
+            anyTrue("evidence_retention_complete") &&
+            !anyFalse("resume_allowed")
         val completedClaimExtractionRepair =
             codeCandidates.any { it in setOf("GITHUB_EXTRACTION_OUTPUT_LIMIT", "OUTPUT_LIMIT") } &&
                 action in setOf("RESUME_THIS_BATCH_WITH_A_SMALLER_CLAIM_LIMIT", "RESUME_SAVED_BATCH_WITH_SMALLER_CLAIM_LIMIT") &&
@@ -112,7 +118,13 @@ internal object GitHubEffectiveRecovery {
                 code in setOf("DISPATCH_POLICY_CHANGED", "PERMISSION_REVOKED", "PERMISSION_DENIED", "AUTH_REQUIRED", "AUTH_FAILED", "AUTH_FAILURE") ||
                 action in setOf("RESTORE_AUTHORIZED_CONFIGURATION", "REFRESH_CHANGED_AUTHORITY") ->
                 Decision(Kind.REFRESH_AUTHORITY, "RESTORE_AUTHORIZED_CONFIGURATION", "Review changed authority")
+            deadlineReached ->
+                Decision(Kind.CONTINUE_WORK, "AUTHORIZE_NEW_TIME_WINDOW", "Authorize a new time window")
+            primaryExecutionFailure ->
+                inspection(action.ifBlank { "INSPECT_EXECUTION_FAILURE" })
             pendingApproval -> Decision(Kind.REVIEW_APPROVAL, "WAITING_FOR_APPROVAL", "Review approval")
+            retainedVerificationRetry ->
+                Decision(Kind.VERIFY_SAVED_RESULTS, "RESUME_VERIFICATION", "Resume verification")
             currentRecoveryCode != null && !completedClaimExtractionRepair ->
                 if (currentRecoveryCode == "PROVIDER_WAIT_OUTCOME_UNKNOWN") Decision(Kind.RECONCILE_REMOTE_OUTCOME, "RECONCILE_REMOTE_OUTCOME", "Review uncertain write") else inspection(recoveryAttempt.text("next_action").ifBlank { "REVIEW_SAVED_RECOVERY" })
             capacityBlocked -> inspection("CHANGE_CONTEXT_PLAN")

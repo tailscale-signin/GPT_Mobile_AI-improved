@@ -99,20 +99,21 @@ class ProviderAdaptersTest {
             assertEquals(0, original.forRole(role).nextToolResultReserveTokens)
         }
         for (constraints in listOf(original.forRole("primary"), original.withoutTools().forRole("primary"))) {
+            val tools = if (constraints.allowTools) listOf(definition) else emptyList()
             val openai = FakeOpenAIAPI(ArrayDeque(listOf(emptyFlow())), ArrayDeque(listOf(emptyFlow())))
             val groq = FakeGroqAPI(ArrayDeque(listOf(emptyFlow())))
             OpenAICompatibleAdapter(openai, groq, attachmentEncoder()).openSession(turns(), platform(ClientType.CUSTOM), constraints)
-                .streamRound(listOf(definition), emptyList()).toList()
+                .streamRound(tools, emptyList()).toList()
             OpenAICompatibleAdapter(openai, groq, attachmentEncoder()).openSession(turns(), platform(ClientType.GROQ), constraints)
-                .streamRound(listOf(definition), emptyList()).toList()
+                .streamRound(tools, emptyList()).toList()
             OpenAIResponsesAdapter(openai, attachmentEncoder()).openSession(turns(), platform(ClientType.OPENAI), constraints)
-                .streamRound(listOf(definition), emptyList()).toList()
+                .streamRound(tools, emptyList()).toList()
             val anthropic = FakeAnthropicAPI(ArrayDeque(listOf(emptyFlow())))
             AnthropicMessagesAdapter(anthropic, attachmentEncoder()).openSession(turns(), platform(ClientType.ANTHROPIC), constraints)
-                .streamRound(listOf(definition), emptyList()).toList()
+                .streamRound(tools, emptyList()).toList()
             val google = FakeGoogleAPI(ArrayDeque(listOf(emptyFlow())))
             GeminiAdapter(google, attachmentEncoder()).openSession(turns(), platform(ClientType.GOOGLE), constraints)
-                .streamRound(listOf(definition), emptyList()).toList()
+                .streamRound(tools, emptyList()).toList()
             val configs = openai.configs + groq.configs + anthropic.configs + google.configs
             assertEquals(5, configs.size)
             configs.forEach { config ->

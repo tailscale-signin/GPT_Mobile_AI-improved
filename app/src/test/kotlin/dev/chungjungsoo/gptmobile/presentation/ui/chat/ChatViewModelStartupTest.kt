@@ -184,7 +184,8 @@ class ChatViewModelStartupTest {
         }
         val (name, content) = model.exportChat(ChatExportFormat.PLAIN_TEXT)
         assertTrue(name.endsWith(".txt"))
-        assertEquals("Saved answer\n\nUseful result.", content)
+        assertTrue(content.contains("Saved answer\n\nUseful result."))
+        assertTrue(content.contains("Output provenance:"))
         assertNotEquals(caller, preparationThread.get())
         assertFalse(content.contains("Private user prompt"))
         assertFalse(content.contains("Internal thinking"))

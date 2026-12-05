@@ -98,14 +98,15 @@ class ToolResultReservationDispatchTest {
         withContext(recorder + PreparedTurnScope(plan) + PhysicalAttemptBoundary { attempts++ } + RequestAuthorizationGuard("policy") {}) {
             val preparation = ModelRequestPreparation(mockk())
             val promptTools = JsonObject(ToolResultReservationPreparationTest.payload(2600) - "tools" + ("max_tokens" to JsonPrimitive(512)))
-            val failure = runCatching { preparation.prepare(promptTools.toString(), config, "model", 512) }.exceptionOrNull()
+            val preparedConfig = config.copy(requestRole = "primary")
+            val failure = runCatching { preparation.prepare(promptTools.toString(), preparedConfig, "model", 512) }.exceptionOrNull()
             assertTrue(failure is RequestCapacityException)
             assertEquals(640L, (failure as RequestCapacityException).budget?.toolResultReserveTokens)
             assertEquals(0, attempts)
             assertTrue(recorder.receipts.isEmpty())
 
             val closed = JsonObject(promptTools + ("tool_choice" to JsonPrimitive("none")))
-            val wire = preparation.prepare(closed.toString(), config, "model", 512)
+            val wire = preparation.prepare(closed.toString(), preparedConfig, "model", 512)
             val receipt = recorder.receipts.single()
             assertEquals(closed["messages"], Json.parseToJsonElement(wire).jsonObject["messages"])
             assertEquals(0L, receipt.promptBudget?.toolResultReserveTokens)

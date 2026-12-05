@@ -192,11 +192,21 @@ class WorkflowPolicyTest(unittest.TestCase):
             'dev.chungjungsoo.gptmobile.presentation.ui.voice.VoicePlaybackSelectionTest',
             'dev.chungjungsoo.gptmobile.presentation.ui.setting.GitHubProgrammerViewModelTest',
             'dev.chungjungsoo.gptmobile.data.agent.tool.McpOutputContractTest',
+            'dev.chungjungsoo.gptmobile.data.agent.ToolResultPreflightTest',
+            'dev.chungjungsoo.gptmobile.data.benchmark.BenchmarkExecutionCoordinatorTest',
+            'dev.chungjungsoo.gptmobile.presentation.service.BenchmarkForegroundServiceTest',
             'dev.chungjungsoo.gptmobile.data.agent.tool.McpAgentToolRecoveryTest',
         }
         for name in expected:
             self.assertTrue((SCRIPTS.parent / 'app/src/test/kotlin' / (name.replace('.', '/') + '.kt')).is_file(), name)
         method_selectors = {
+            'dev.chungjungsoo.gptmobile.data.agent.AgentPolicyInvalidationTest.precheckStopsQueuedWritesAndDiscoveryWhileKeepingCompletedReceipts',
+            'dev.chungjungsoo.gptmobile.data.agent.AgentPolicyInvalidationTest.invokedUnmanagedMutationIsUnknownAndBothSchedulersStopQueuedSiblings',
+            'dev.chungjungsoo.gptmobile.data.agent.GitHubSavedPageCapacityTest.aCapacityReceiptCannotAuthorizeAnotherViewOffsetRouteOrInventedIntermediateSize',
+            'dev.chungjungsoo.gptmobile.data.agent.GitHubSavedPageCapacityTest.compactedRefusalsKeepTheirNativeCorrectionAcrossReplayEvictionAndRestart',
+            'dev.chungjungsoo.gptmobile.data.agent.ToolBatchDeliveryProofTest.insufficientPrivateReadingAllowanceRetainsExactPagesWithoutAcknowledgementOrReexecution',
+            'dev.chungjungsoo.gptmobile.data.agent.ToolProgressAndBudgetTest.capabilitySelectedReadersKeepSmallExcerptsAndStopFurtherDispatch',
+            'dev.chungjungsoo.gptmobile.data.github.GitHubReviewContinuationTest.restoredSessionReAdmitsItsOmittedPrActionBeforeReadingTheNextNativePages',
             'dev.chungjungsoo.gptmobile.data.agent.AgentRunnerRetryAccountingTest.interruptedOriginalReadRestoresItsBoundRetryDebtBeforeAnyPhysicalRequest',
             'dev.chungjungsoo.gptmobile.data.agent.AgentRunnerChildIsolationTest.nestedChildSchedulingKeepsUnknownOperationsBehindFailedPrerequisites',
             'dev.chungjungsoo.gptmobile.data.benchmark.BenchmarkStoreTest.preReceiptInterruptionRevokesSetupBeforeDeletingAndRestarting',

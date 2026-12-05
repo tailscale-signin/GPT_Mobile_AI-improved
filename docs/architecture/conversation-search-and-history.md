@@ -16,6 +16,13 @@ Starred replies have forty-item pages with short previews; the full reply is loa
 only when opened. The attachment library traverses thirty owner messages per page and
 removes extracted document text from the retained list model.
 
+An empty All request keeps the ordinary Home list. Empty filtered requests use bounded
+pages and canonical archived/favorite/attachment ownership metadata before body backfill.
+Historical outcome searches apply the selected conversation scope while retaining their
+recorded outcome message anchor. Favorite cursors belong to the query, selected group and
+group members; changing any of those resets the page and rejects delayed navigation from
+the previous selection.
+
 Existing installations build the index in the background while Home is alive. Search
 shows remaining/failed items and offers Retry. Titles are immediately searchable;
 body results appear as their messages finish indexing. Leaving Home can cancel work;

@@ -289,7 +289,17 @@ class GitHubSavedPageCapacityTest {
         val withoutIssuance = omitted.copy(executionReceipt = JsonObject(requireNotNull(omitted.executionReceipt) - "saved_view_recovery_call" - "saved_view_recovery_options"))
         val unissuedHistory = earlier + AgentToolExchange(listOf(fixture.blocked), listOf(withoutIssuance))
         val unissued = GitHubReplayRecovery.State(unissuedHistory.flatMap { it.calls }, unissuedHistory.flatMap { it.results })
-        assertNull(fixture.next(tokens = 3000, state = unissued, exchanges = unissuedHistory))
+        val isolated = unissuedHistory.takeLast(1)
+        val isolatedState = GitHubReplayRecovery.State(isolated.flatMap { it.calls }, isolated.flatMap { it.results })
+        assertNull(fixture.next(tokens = 3000, state = isolatedState, exchanges = isolated))
+        // Losing this refusal's recipe does not revoke an independently issued
+        // continuation from an earlier successfully read native page.
+        val earlierState = GitHubReplayRecovery.State(earlier.flatMap { it.calls }, earlier.flatMap { it.results })
+        val previouslyIssued = requireNotNull(fixture.next(tokens = 3000, state = earlierState, exchanges = earlier))
+        val recovered = requireNotNull(fixture.next(tokens = 3000, state = unissued, exchanges = unissuedHistory))
+        assertEquals(previouslyIssued.name, recovered.name)
+        assertEquals(previouslyIssued.arguments, recovered.arguments)
+        assertFalse(fixture.read(recovered).isError)
     }
 
     @Test fun aCapacityReceiptCannotAuthorizeAnotherViewOffsetRouteOrInventedIntermediateSize() {
@@ -307,7 +317,16 @@ class GitHubSavedPageCapacityTest {
             val refused = fixture.refused.copy(content = ToolResultContent.Json(JsonObject(fixture.body + ("recovery_call" to correction))))
             val history = fixture.history.dropLast(1) + AgentToolExchange(listOf(fixture.blocked), listOf(refused))
             val state = GitHubReplayRecovery.State(history.flatMap { it.calls }, history.flatMap { it.results })
-            assertNull(fixture.next(tokens = 3000, state = state, exchanges = history))
+            val isolated = history.takeLast(1)
+            val isolatedState = GitHubReplayRecovery.State(isolated.flatMap { it.calls }, isolated.flatMap { it.results })
+            assertNull(fixture.next(tokens = 3000, state = isolatedState, exchanges = isolated))
+            val earlier = history.dropLast(1)
+            val earlierState = GitHubReplayRecovery.State(earlier.flatMap { it.calls }, earlier.flatMap { it.results })
+            val previouslyIssued = requireNotNull(fixture.next(tokens = 3000, state = earlierState, exchanges = earlier))
+            val recovered = requireNotNull(fixture.next(tokens = 3000, state = state, exchanges = history))
+            assertEquals(previouslyIssued.name, recovered.name)
+            assertEquals(previouslyIssued.arguments, recovered.arguments)
+            assertFalse(fixture.read(recovered).isError)
             assertFalse(state.hasRead(fixture.route, fixture.cursor))
         }
         val issued = requireNotNull(fixture.next(tokens = 1400))

@@ -178,6 +178,69 @@
       "sourceSha": "3d9c50172aa99f7a0824c1318623a6d8644397f0",
       "details": "Preserved concurrent adaptive evidence waves, durable review recovery and encrypted Gateway evidence queries. Historical bb275 hosted JUnit identified 19 failures across 12 classes. Corrected the real model-wire regression by retaining full tool-contract audit chains in event/journal receipts while omitting that audit-only field from bounded model envelopes. Updated 17 stale or incomplete fixtures without weakening execution, delivery, recovery, thermal or byte-budget gates. Frozen benchmark readiness now checks three distinct passed probes for every exact schema. Bound the Gateway manifest to published 3d9 after independently verifying all 598 unchanged payload hashes.",
       "verificationBoundary": "Focused production-source host regressions with explicit Android/native/data boundary fixtures. Full Android/Compose, exact-head coverage and release workflows remain required."
+    },
+    {
+      "state": "SCALABILITY_INTEGRATION_REGRESSIONS_REPAIRED",
+      "sourceSha": "e1035bbd44d6d478704c9b35f7158ece75a83589",
+      "preservedConcurrentHead": "e21b9c0d5b172c85e7ff47467379e73b6c22f631",
+      "details": "Preserve the ten scalability upgrades and later product/performance changes. Reproduce and correct global coordinator deadlock, missing-snapshot fresh-task admission, mutable warm catalogue ownership, and cold-history recovery/control/diagnostic read regressions. The fixed benchmark estimate label has an exact path/full-line classification backed by production provenance and strict real-scanner controls. All current-head hosted, main and signed publication gates remain required.",
+      "verificationBoundary": "Actual changed production boundaries under focused host tests; named Android/SQLite/native boundaries remain outside these host claims.",
+      "sourceSha256": {
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/IntelligentToolBatch.kt": "99088e4d2ddcbafedf192f003c822f598f02300acf81d80b95394d9bdca06155",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/DurableTransitionJournal.kt": "e5c05e3e02e6f49351b8c0aefe7b3053ee8ea98dd7cad205af3d477051560fb0",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolBatchCheckpoint.kt": "5d1e71bd42b2d213ea7022db617ea3273811e84d097bf1ab239a005ee61f77f1",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/ProfileToolRegistry.kt": "c40e64a987ec7cdaa30553ec66c3ca1267794b54c6aeef78b4bffa56c17221cb",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/ProfileToolInventoryStorage.kt": "d924d927d6ebc850f9918eb7c6ecbdd3b578f2894a8904d8ba50b7695ee65ec5",
+        "gateway/v14/engineering_cold_history.py": "441f87236fe17c9c553e3c1bfa63a5b37ad1c1d42522a33fa401778212f9055b",
+        "gateway/v14/engineering.py": "07a1194d2224216356396e6743594a711ef4718035472d45fd120f54695b4f86",
+        "gateway/v14/retained_work_control.py": "fffe095f436321160300da4ca287b4632fce66715877e00511b86c016e3a435e",
+        "gateway/v14/diagnostic_support.py": "7ffd9f1034ee792f9a2bebdf5a42ae4e4cc46244fa1d1cd53a7e58193294bd03",
+        "gateway/v14/activity.py": "ffd9603b1ac0e8e06b85abd1a3e93065f9da2db132c3a8e5ecd1fc5808a63040"
+      }
+    },
+    {
+      "state": "CONCURRENT_TRANSCRIPT_CALL_SITE_RESTORED",
+      "sourceSha": "e21b9c0d5b172c85e7ff47467379e73b6c22f631",
+      "details": "Preserve the concurrent conversation/performance feature batch. Restore followAcceptedTurn, removed by transcript-owner extraction while three callers remained. Delegate through the existing controller-backed returnToLatest only when viewing a historical window.",
+      "verificationBoundary": "Four complete transcript-controller tests and two exact ViewModel-method-excerpt controls pass. Full ViewModel/Android/Room/Compose compilation remains the hosted gate."
+    },
+    {
+      "state": "CONCURRENT_TRANSCRIPT_REPAIR_PRESERVED",
+      "sourceSha": "ac024e657050c23dc55b74b5637a2c788d19505c",
+      "details": "Preserve the independent call-site fix confirmed by the e21 CodeQL failure: all three accepted-turn paths now call the existing controller-backed returnToLatest. Remove our superseded unused helper. Accepted turns explicitly restore the bounded latest window; current-head hosted compilation and the existing historical-window acceptance test remain required."
+    },
+    {
+      "state": "CONCURRENT_DISPATCH_EVIDENCE_AND_TRANSCRIPT_FIXES_PRESERVED",
+      "sourceSha": "562b8c9726dd73d80b964c92babcecb68f39798c",
+      "details": "Preserve current MCP declaration/epoch fences, modern continuation admission, shared-reader TTL ownership, review-wave failure/exhaustion logic, current successful-check evidence lookup, strict wire-envelope assertions and expanded-latest transcript preservation. Resolve duplicate estimate-label classification to one exact rule while retaining both independent provenance/control suites and sanitized syntax failure handling."
+    },
+    {
+      "state": "SCOPED_SEARCH_AND_FAVORITE_OWNERSHIP_REPAIRED",
+      "sourceSha": "e21b9c0d5b172c85e7ff47467379e73b6c22f631",
+      "details": "Apply selected scopes to bounded blank/outcome searches, preserve outcome message anchors, enumerate archived outcome candidates, reset scope on leaving search, and bind favorite cursor pages to query/group/member selection. Ordinary blank All retains the normal Home list; temporary conversations remain excluded.",
+      "verificationBoundary": "Twenty-one actual controller/history/SQL tests pass with real SQLite JDBC FTS4 and transactions behind platform ports. Three original ownership assertions and the archived-candidate assertion fail against prior source. Complete HomeViewModel, Room, SQLCipher and Compose remain hosted/device qualification."
+    },
+    {
+      "state": "CONCURRENT_WIRING_AND_PACKAGE_REPAIRS_PRESERVED",
+      "sourceSha": "7947bd7122deaeb6ad32abb9f89b82f0f35cc21a",
+      "details": "Preserve current MCP live-output contract validation, smaller GitHub/agent compiler stages, benchmark ownership barriers, transcript stale-result guards, empty ranking diagnostics, single voice recommendation and complete mandatory Gateway startup import authentication. Combine legacy cold marker lookup with authenticated query metadata and bounded metadata-only hot scans. Preserve the deterministic archived-ciphertext integrity regression."
+    },
+    {
+      "state": "BENCHMARK_RESUMED_EXECUTION_OWNERSHIP_REPAIRED",
+      "sourceSha": "48fa3bdd1d",
+      "details": "Separate each foreground execution token from its durable resumable batch id. Bind start, notification controls, promotion failure and timeout callbacks to the captured execution; retained Stop/Skip persistence and saved batch identity remain unchanged.",
+      "verificationBoundary": "Complete actual coordinator and service compiled with real Robolectric API34 and named storage/Hilt ports. Four same-batch controls fail against prior source; twenty focused fixed-source lifecycle cases pass. Full Android and device lifecycle qualification remain separate."
+    },
+    {
+      "state": "OBSERVED_ANDROID_FIXTURES_RECONCILED",
+      "sourceSha": "3d9c50172aa99f7a0824c1318623a6d8644397f0",
+      "details": "Preserve invalid-refusal isolation while accepting an independently retained native continuation; use exact native pages without assuming a source label is contiguous inside one fragment. Restore the same task exchanges into both the evidence book and runner checkpoint. Account for authorized pre-round GitHub inventory checks while asserting none occurs after policy invalidation. Run all seven newly observed failed methods and related lifecycle/admission classes in the existing bounded early Android step.",
+      "verificationBoundary": "Native saved-page source and exact test preparation controls pass; initial assertions reproduce historical failures. Five exact admission/checkpoint fixture checks pass. Whole runner/verified-session and full private-read behavior require the hosted Android selectors."
+    },
+    {
+      "state": "CONCURRENT_RETRY_AND_NESTED_SCHEDULER_REFINEMENTS_PRESERVED",
+      "sourceSha": "6b7bb757b8b3487d303e1f2bba70d07b9f3c317a",
+      "details": "Preserve original read retry bindings before physical work, strict restored-operation debt, authenticated research-index repair, interrupted Quick retest revocation, scoped voice recommendation visibility and additional scanner provenance controls. Adopt the stricter trusted coordinator-plus-child-batch declaration for scheduler exemption, with inherited child scheduling for writes and unknown tools. Retain orphan checkpoint guards and all independent scanner controls under one exact classification."
     }
   ],
   "validation": [
@@ -391,6 +454,175 @@
       "failed": 0,
       "status": "PASS",
       "boundary": "Host scripts, metadata, policy, source identities, Android regex and resources. Full exact-head Android/Compose, coverage, Gateway matrix, Windows and release workflows remain mandatory."
+    },
+    {
+      "name": "coordinator_capacity",
+      "state": "PASSED",
+      "tests": 19,
+      "scope": "Actual full scheduler source. Original e103 saturation case fails; twenty parents and sixty children complete exactly once with the physical child ceiling intact."
+    },
+    {
+      "name": "orphan_checkpoint_recovery",
+      "state": "PASSED",
+      "tests": 14,
+      "scope": "Actual journal/checkpoint source and existing round/saved-page regressions. Successful AtomicFile host adapter and explicit heap boundary; Android crash durability not claimed."
+    },
+    {
+      "name": "owned_catalogue_publication",
+      "state": "PASSED",
+      "tests": 30,
+      "scope": "Actual registry/storage/discovery sources with real SQLite JDBC transaction/FK behavior and named Android/vault boundaries. Parent has one expected aliasing failure. Warm repeated reads add no decode work."
+    },
+    {
+      "name": "cold_history_consumers",
+      "state": "PASSED",
+      "tests": 104,
+      "scope": "Actual Gateway streaming-history, post-merge recovery, queue control, dashboard, diagnostics, session-contract and memory suites. Four new original-source cases fail."
+    },
+    {
+      "name": "credential_public_declaration_controls",
+      "state": "PASSED",
+      "tests": 300,
+      "scope": "Pinned Gitleaks 8.30.1. Ten new exact fixture-label controls detect changed value/path/field, prefixed/trailing content and adjacent/same-line credentials. This control receipt alone does not qualify real history."
+    },
+    {
+      "name": "credential_reporting",
+      "state": "PASSED",
+      "tests": 14,
+      "scope": "Actual reporting tests include sanitized malformed provenance without private exception text."
+    },
+    {
+      "name": "accepted_turn_transcript_follow",
+      "state": "HISTORICAL_SOURCE_PASSED",
+      "tests": 6,
+      "scope": "Actual controller/selection owners and exact ViewModel method excerpts; historical acceptance resets to the latest forty turns, while already-latest acceptance preserves the expanded window. Ktlint and whitespace checks passed. The later concurrent ac024e6570 explicitly calls returnToLatest at all three accepted-turn sites; that current behavior supersedes the guarded helper excerpt."
+    },
+    {
+      "name": "full_gateway_scalability_repairs",
+      "state": "PASSED_BEFORE_CONCURRENT_EVIDENCE_UPDATE",
+      "command": "python gateway/check_gateway.py",
+      "pythonCases": 2537,
+      "pythonSkipped": 44,
+      "javascriptPassed": 7,
+      "scope": "Complete local Gateway gate before bf976957a48e69608afdf1f7c530160bc18b1e91. All cold-history changes included. Incoming workspace-evidence changes require fresh affected-slice and exact-head hosted qualification."
+    },
+    {
+      "name": "full_local_credential_history",
+      "state": "PASSED_BEFORE_CONCURRENT_SCANNER_CONTROL_UPDATE",
+      "command": "bash scripts/scan_secret_history.sh --verify-integrity",
+      "integrityControls": 3,
+      "declarationControls": 300,
+      "findingCount": 0,
+      "scope": "Unshallowed retained local graph with pinned scanner 8.30.1; intact/missing-object/restored gates pass. Hosted exact-head reachable refs remain authoritative; incoming additional controls require renewed qualification."
+    },
+    {
+      "name": "incoming_evidence_helpers",
+      "state": "PASSED",
+      "tests": 14,
+      "scope": "Actual GitHubReviewWave, acquisition-capacity and strict transport-ancestry helpers. All source inputs are unchanged through 562b8; complete VerifiedSession still requires hosted qualification."
+    },
+    {
+      "name": "incoming_gateway_evidence",
+      "state": "PASSED",
+      "tests": 31,
+      "scope": "Actual current workspace_evidence and workspace_commands suites, including the final allowed successful-check selection. Source bytes unchanged through 562b8."
+    },
+    {
+      "name": "scoped_search_and_favorites",
+      "state": "PASSED",
+      "tests": 21,
+      "scope": "Complete changed controller/history/SQL owners with real SQLite JDBC FTS4 and transactions; named Android/DAO/platform boundaries. Ktlint and whitespace checks passed."
+    },
+    {
+      "name": "combined_fast_checks_before_concurrent_wiring",
+      "state": "PASSED",
+      "command": "bash scripts/validate-local.sh fast",
+      "tests": 1225,
+      "skipped": 7,
+      "scope": "Combined repairs through local dc244ad497 and shared 562b8c97, with regenerated metadata; full Android and later concurrent wiring require their own qualification."
+    },
+    {
+      "name": "combined_full_local_credential_history",
+      "state": "PASSED",
+      "command": "bash scripts/scan_secret_history.sh --verify-integrity",
+      "integrityControls": 3,
+      "declarationControls": 308,
+      "findingCount": 0,
+      "scannerVersion": "8.30.1",
+      "scope": "Both independent estimate-label provenance/control suites; intact, missing-object and restored history controls; actual retained local graph scan completed with a complete zero-finding identity report. Later commits and final hosted reachable refs remain independent."
+    },
+    {
+      "name": "merged_cold_history_package_and_related_checks",
+      "state": "PASSED",
+      "gatewayTests": 76,
+      "workflowTests": 25,
+      "scope": "Combined authenticated/legacy cold marker behavior, recovery and capture isolation, required startup package import closure and unchanged early workflow policy. Historical local source before final metadata binding."
+    },
+    {
+      "name": "saved_page_fixture_reconciliation",
+      "state": "PASSED",
+      "tests": 3,
+      "scope": "Two exact JUnit methods plus exact native-page fixture preparation; source-bound actual recovery/views/native schemas and complete semantic summary, with explicit unexercised summary branch ports. Two old assertions and old label-dependent preparation reproduce failures. No full AgentRunner claim."
+    },
+    {
+      "name": "policy_and_review_fixture_reconciliation",
+      "state": "PASSED",
+      "tests": 5,
+      "scope": "Exact current pre-round planning/validation admission prefix plus actual checkpoint restoration and retained-history classifier; full Android runner and verified session remain hosted."
+    },
+    {
+      "name": "benchmark_same_batch_service_ownership",
+      "state": "PASSED",
+      "tests": 20,
+      "originalFailures": 4,
+      "scope": "Whole actual coordinator/service with real Robolectric API34, original ten lifecycle controls and same-batch stale start, failure, notification and timeout controls; named storage and Hilt ports."
+    },
+    {
+      "name": "combined_nested_scheduler_and_retry_checkpoint",
+      "state": "PASSED",
+      "tests": 32,
+      "scope": "Fresh current DTOs and complete scheduler, checkpoint, retry allowance and journal dependencies; twenty scheduler cases, two saturation/spoof controls and ten journal cases. Exact root source hashes verified; full AgentRunner remains hosted."
+    },
+    {
+      "name": "useful_source_result_admission_fixtures",
+      "state": "PASSED",
+      "tests": 4,
+      "originalFailures": 1,
+      "scope": "Actual preflight, charging, snapshot and bounding method excerpts plus whole retention/envelope/projection/policy; explicit serial adapter. Valid 256-byte readers preserve useful excerpts and full retained text; both capabilities reject 48/255 bytes without calls or byte spend. Whole bind and Android remain hosted."
+    },
+    {
+      "name": "combined_scanner_reporting_and_workflow_policy",
+      "state": "PASSED",
+      "tests": 43,
+      "scope": "All three independent fixed-label provenance suites, sanitized reporting and complete early CI selector policy; full history scan running against the final combined policy."
+    },
+    {
+      "name": "combined_research_index_and_quick_retest_review",
+      "state": "PASSED",
+      "researchTests": 8,
+      "quickRetestTests": 17,
+      "sourceIdentitiesVerified": 14,
+      "scope": "Source identities verified against shared 6b7 before independent rerun of the preserved actual filesystem/index and quick-retest artifacts. Full Android lifecycle and the two new Room-backed recovery/delete regressions remain hosted."
+    },
+    {
+      "name": "final_combined_fast_checks",
+      "state": "PASSED",
+      "command": "bash scripts/validate-local.sh fast",
+      "tests": 1229,
+      "skipped": 7,
+      "scope": "All accepted source and fixture repairs with regenerated architecture, app inventory and Gateway package identities. Complete Android, exact-head remote history, main checks and published release artifacts remain independent."
+    },
+    {
+      "name": "final_combined_local_history_gate",
+      "state": "PASSED",
+      "command": "bash scripts/scan_secret_history.sh --verify-integrity",
+      "integrityControls": 3,
+      "declarationControls": 318,
+      "findingCount": 0,
+      "scannerExitCode": 0,
+      "identityReportComplete": true,
+      "scannerVersion": "8.30.1",
+      "scope": "Unshallowed retained local graph, all three independent label-provenance/control suites and intact/missing-object/restored integrity. Hosted exact-head reachable refs remain authoritative."
     }
   ],
   "publication": {

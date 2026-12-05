@@ -30,7 +30,7 @@ internal class ConversationHistoryRepository(
     suspend fun matches(query: String): List<ChatSearchMatch> = withContext(Dispatchers.IO) {
         if (query.isBlank()) return@withContext rooms.getChatRooms().map { ChatSearchMatch(it) }
         val (outcome, terms) = dev.chungjungsoo.gptmobile.data.github.GitHubSavedOutcome.query(query) ?: return@withContext literal(query)
-        val candidates = if (terms.isBlank()) rooms.getChatRooms() else literal(terms, allPages = true).map { it.room }
+        val candidates = if (terms.isBlank()) rooms.getChatRooms() + rooms.getArchivedChatRooms() else literal(terms, allPages = true).map { it.room }
         val byId = candidates.filterNot { it.isTemporary }.associateBy { it.id }
         val anchors = if (outcome in setOf("completed", "interrupted", "blocked")) {
             runs.chatsWithRecordedOutcome(outcome.uppercase(java.util.Locale.ROOT)).associate { it.chatId to it.messageId }

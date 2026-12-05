@@ -31,15 +31,14 @@ class ConversationSearchRepository @Inject constructor(private val database: Cha
         retry.value++
     }
 
-    override fun observe(request: ConversationSearchRequest, cursor: ConversationSearchCursor?): Flow<ConversationSearchPage> =
-        changes().combine(kotlinx.coroutines.flow.flowOf(request)) { _, selected -> page(selected, cursor) }.distinctUntilChanged().flowOn(Dispatchers.IO)
+    override fun observe(request: ConversationSearchRequest, cursor: ConversationSearchCursor?, chatIds: Set<Int>?): Flow<ConversationSearchPage> =
+        changes().combine(kotlinx.coroutines.flow.flowOf(request)) { _, selected -> page(selected, cursor, chatIds) }.distinctUntilChanged().flowOn(Dispatchers.IO)
 
     fun favorites(query: String, ids: Set<Int>?, cursor: ConversationCollectionCursor?): Flow<FavoriteConversationPage> =
         changes().combine(kotlinx.coroutines.flow.flowOf(query)) { _, text -> index.favorites(text, ids, cursor) }.distinctUntilChanged().flowOn(Dispatchers.IO)
 
-    suspend fun page(request: ConversationSearchRequest, cursor: ConversationSearchCursor? = null): ConversationSearchPage = withContext(Dispatchers.IO) {
-        if (request.text.isBlank()) return@withContext ConversationSearchPage(progress = index.pending())
-        val rows = index.query(request, cursor, ConversationSearchText.PAGE_SIZE + 1)
+    suspend fun page(request: ConversationSearchRequest, cursor: ConversationSearchCursor? = null, chatIds: Set<Int>? = null): ConversationSearchPage = withContext(Dispatchers.IO) {
+        val rows = index.query(request, cursor, ConversationSearchText.PAGE_SIZE + 1, chatIds)
         val selected = rows.take(ConversationSearchText.PAGE_SIZE)
         val rooms = database.chatRoomDao().getChatRoomsByIds(selected.map { it.chatId }).associateBy { it.id }
         val matches = selected.mapNotNull { row ->

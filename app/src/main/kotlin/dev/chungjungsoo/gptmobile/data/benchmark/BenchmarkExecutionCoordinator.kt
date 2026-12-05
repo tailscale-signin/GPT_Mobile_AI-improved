@@ -68,6 +68,8 @@ class BenchmarkExecutionCoordinator @Inject constructor(
     @Volatile private var recoveryFailure: Throwable? = null
     private var foregroundReady: CompletableDeferred<Unit>? = null
 
+    @Volatile private var foregroundExecutionId: String? = null
+
     init {
         recovery = scope.launch(Dispatchers.IO) {
             try {
@@ -99,6 +101,10 @@ class BenchmarkExecutionCoordinator @Inject constructor(
         stopReason = null
         val id = session
         sessionMutable.value = id
+        // A resumed batch keeps its durable id, but Android deliveries must belong
+        // to this execution rather than an earlier run of that same batch.
+        val executionId = java.util.UUID.randomUUID().toString()
+        foregroundExecutionId = executionId
         val ready = CompletableDeferred<Unit>()
         foregroundReady = ready
         val job = scope.launch(start = CoroutineStart.LAZY) {
@@ -143,6 +149,7 @@ class BenchmarkExecutionCoordinator @Inject constructor(
                         if (failure != null && failure !is kotlinx.coroutines.CancellationException) publishFailure(failure)
                         if (ready.isCompleted) appContext.stopService(Intent(appContext, BenchmarkForegroundService::class.java))
                         foregroundReady = null
+                        foregroundExecutionId = null
                         active = null
                         progressMutable.value = null
                         // Publish idle last so observers can read the final outcome.
@@ -152,13 +159,19 @@ class BenchmarkExecutionCoordinator @Inject constructor(
             }
         }
         try {
-            ContextCompat.startForegroundService(appContext, Intent(appContext, BenchmarkForegroundService::class.java).putExtra(BenchmarkForegroundService.EXTRA_SESSION_ID, id))
+            ContextCompat.startForegroundService(
+                appContext,
+                Intent(appContext, BenchmarkForegroundService::class.java)
+                    .putExtra(BenchmarkForegroundService.EXTRA_SESSION_ID, id)
+                    .putExtra(BenchmarkForegroundService.EXTRA_EXECUTION_ID, executionId)
+            )
         } catch (error: Exception) {
             // No service accepted this reservation and the lazy body has not run.
             // Clear the owned reservation synchronously; its later completion cannot clear a successor.
             if (active === job) {
                 active = null
                 foregroundReady = null
+                foregroundExecutionId = null
                 progressMutable.value = null
             }
             job.cancel()
@@ -223,10 +236,15 @@ class BenchmarkExecutionCoordinator @Inject constructor(
         }
     }
 
-    /** Called only after ServiceCompat.startForeground succeeds for this session. */
+    /** Includes a retiring owner so its final service delivery can stop itself. */
     @Synchronized
-    fun serviceReady(id: String?): Boolean {
-        if (id == null || id != sessionMutable.value || active?.isCancelled != false) return false
+    internal fun ownsServiceExecution(id: String?, executionId: String?): Boolean =
+        id != null && executionId != null && id == sessionMutable.value && executionId == foregroundExecutionId && active != null
+
+    /** Service callbacks always pass the captured execution id, including null. */
+    @Synchronized
+    fun serviceReady(id: String?, executionId: String? = foregroundExecutionId): Boolean {
+        if (!ownsServiceExecution(id, executionId) || active?.isCancelled != false) return false
         return foregroundReady?.let {
             it.complete(Unit)
             true
@@ -285,10 +303,20 @@ class BenchmarkExecutionCoordinator @Inject constructor(
     }
 
     @Synchronized
-    fun serviceUnavailable(reason: String, id: String? = sessionMutable.value) {
-        if (id == null || id != sessionMutable.value || active?.isCompleted != false) return
+    fun serviceUnavailable(reason: String, id: String? = sessionMutable.value, executionId: String? = foregroundExecutionId) {
+        if (!ownsServiceExecution(id, executionId) || active?.isCompleted != false) return
         errorMutable.value = reason
         cancel(reason, id, BenchmarkStopOrigin.SERVICE_INTERRUPTION)
+    }
+
+    @Synchronized
+    internal fun skipFromService(id: String?, executionId: String?) {
+        if (ownsServiceExecution(id, executionId)) skipProfile(id)
+    }
+
+    @Synchronized
+    internal fun cancelFromService(id: String?, executionId: String?, reason: String = "Stopped by user.", origin: BenchmarkStopOrigin = BenchmarkStopOrigin.USER_STOP) {
+        if (ownsServiceExecution(id, executionId)) cancel(reason, id, origin)
     }
 
     @Synchronized

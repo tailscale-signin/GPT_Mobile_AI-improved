@@ -1,19 +1,25 @@
 package dev.chungjungsoo.gptmobile.presentation.ui.home
 
+import dev.chungjungsoo.gptmobile.data.chat.search.ConversationCollectionCursor
 import dev.chungjungsoo.gptmobile.data.chat.search.ConversationSearchCursor
 import dev.chungjungsoo.gptmobile.data.chat.search.ConversationSearchPage
 import dev.chungjungsoo.gptmobile.data.chat.search.ConversationSearchRequest
 import dev.chungjungsoo.gptmobile.data.chat.search.ConversationSearchScope
 import dev.chungjungsoo.gptmobile.data.chat.search.ConversationSearchSource
+import dev.chungjungsoo.gptmobile.data.chat.search.FavoriteConversationPage
+import dev.chungjungsoo.gptmobile.data.chat.search.FavoriteConversationSelection
 import dev.chungjungsoo.gptmobile.data.repository.ChatSearchMatch
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.FlowPreview
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.debounce
+import kotlinx.coroutines.flow.emitAll
+import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.launchIn
@@ -45,17 +51,18 @@ internal class ConversationSearchController(
     init {
         selection.debounce(180).flatMapLatest { selected ->
             val original = selected.request
-            val pages = if (original.text.isBlank() || dev.chungjungsoo.gptmobile.data.github.GitHubSavedOutcome.query(original.text) != null) {
+            val pages = if (original.text.isBlank() && original.scope == ConversationSearchScope.ALL) {
                 flow {
-                    val matches = fallback(original.text)
-                    if (original.text.isBlank()) {
-                        emit(ConversationSearchPage(matches = matches))
-                    } else {
-                        val cursor = selected.cursors.last()
-                        val page = matches.sortedWith(compareByDescending<ChatSearchMatch> { it.room.updatedAt }.thenByDescending { it.room.id }).filter { cursor == null || it.room.updatedAt < cursor.updatedAt || it.room.updatedAt == cursor.updatedAt && it.room.id < cursor.chatId }.take(41)
-                        val shown = page.take(40)
-                        emit(ConversationSearchPage(shown, shown.lastOrNull()?.takeIf { page.size > 40 }?.let { ConversationSearchCursor(it.room.updatedAt, it.room.id) }))
-                    }
+                    emit(ConversationSearchPage(matches = fallback(original.text)))
+                }
+            } else if (dev.chungjungsoo.gptmobile.data.github.GitHubSavedOutcome.query(original.text) != null) {
+                flow {
+                    val anchors = fallback(original.text).associateBy { it.room.id }
+                    emitAll(
+                        source.observe(original.copy(text = ""), selected.cursors.last(), anchors.keys).map { page ->
+                            page.copy(matches = page.matches.mapNotNull { match -> anchors[match.room.id]?.copy(room = match.room) })
+                        }
+                    )
                 }
             } else {
                 source.observe(original, selected.cursors.last())
@@ -77,6 +84,10 @@ internal class ConversationSearchController(
     fun filter(filter: ConversationSearchScope) {
         val old = selection.value
         if (old.request.scope != filter) selection.value = Selection(old.request.copy(scope = filter))
+    }
+
+    fun reset() {
+        selection.value = Selection()
     }
 
     fun next() {
@@ -101,5 +112,58 @@ internal class ConversationSearchController(
         } catch (_: Exception) {
             mutable.value = mutable.value.copy(loading = false, error = "Search could not be refreshed. Saved conversations are kept.")
         }
+    }
+}
+
+internal data class FavoriteConversationState(
+    val selection: FavoriteConversationSelection? = null,
+    val page: FavoriteConversationPage = FavoriteConversationPage(),
+    val pageNumber: Int = 1,
+    val loading: Boolean = false,
+    val error: String? = null
+)
+
+/** A cursor belongs to the exact query, group and member selection that produced it. */
+@OptIn(ExperimentalCoroutinesApi::class)
+internal class FavoriteConversationController(
+    scope: CoroutineScope,
+    load: (FavoriteConversationSelection, ConversationCollectionCursor?) -> Flow<FavoriteConversationPage>
+) {
+    private data class Selection(val request: FavoriteConversationSelection, val cursors: List<ConversationCollectionCursor?> = listOf(null))
+    private val selection = MutableStateFlow<Selection?>(null)
+    private val mutable = MutableStateFlow(FavoriteConversationState())
+    val state = mutable.asStateFlow()
+
+    init {
+        selection.filterNotNull().flatMapLatest { selected ->
+            load(selected.request, selected.cursors.last())
+                .map { FavoriteConversationState(selected.request, it, selected.cursors.size) }
+                .onStart { emit(FavoriteConversationState(selected.request, pageNumber = selected.cursors.size, loading = true)) }
+                .catch { failure ->
+                    if (failure is CancellationException) throw failure
+                    emit(FavoriteConversationState(selected.request, pageNumber = selected.cursors.size, error = "Saved replies could not be refreshed."))
+                }
+                .map { selected to it }
+        }.onEach { (selected, page) ->
+            if (selection.value == selected) mutable.value = page
+        }.launchIn(scope)
+    }
+
+    fun select(request: FavoriteConversationSelection) {
+        if (selection.value?.request != request) selection.value = Selection(request.copy(messageIds = request.messageIds?.toSet()))
+    }
+
+    fun next(current: FavoriteConversationSelection) {
+        val old = selection.value ?: return
+        val shown = state.value
+        val next = shown.page.next ?: return
+        if (old.request == current && shown.selection == current && !shown.loading && shown.pageNumber == old.cursors.size && shown.page.cursor == old.cursors.last() && next != old.cursors.last()) {
+            selection.compareAndSet(old, old.copy(cursors = old.cursors + next))
+        }
+    }
+
+    fun previous(current: FavoriteConversationSelection) {
+        val old = selection.value ?: return
+        if (old.request == current && old.cursors.size > 1) selection.compareAndSet(old, old.copy(cursors = old.cursors.dropLast(1)))
     }
 }

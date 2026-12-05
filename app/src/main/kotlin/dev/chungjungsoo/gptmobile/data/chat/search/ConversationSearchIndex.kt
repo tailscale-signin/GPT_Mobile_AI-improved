@@ -101,8 +101,8 @@ class ConversationSearchIndex @Inject constructor(private val database: ChatData
         }
     }
 
-    internal suspend fun query(request: ConversationSearchRequest, cursor: ConversationSearchCursor?, limit: Int): List<ConversationSearchRow> = withContext(Dispatchers.IO) {
-        val statement = ConversationSearchSql.page(request, cursor, limit)
+    internal suspend fun query(request: ConversationSearchRequest, cursor: ConversationSearchCursor?, limit: Int, chatIds: Set<Int>? = null): List<ConversationSearchRow> = withContext(Dispatchers.IO) {
+        val statement = ConversationSearchSql.page(request, cursor, limit, chatIds)
         storage().query(statement.sql, statement.arguments).use { rows ->
             val terms = ConversationSearchText.terms(request.text)
             buildList {

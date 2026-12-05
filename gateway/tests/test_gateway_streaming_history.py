@@ -8,10 +8,13 @@ import sqlite3
 import subprocess
 import sys
 import tracemalloc
+from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
 
 import test_gateway_v14_engineering_memory as memory_fixtures
+import test_gateway_v14_engineering as engineering_fixtures
+import test_gateway_post_merge_recovery as recovery_fixtures
 from cryptography.exceptions import InvalidTag
 from v14.engineering_artifacts import EngineeringArtifacts
 from v14.engineering_backup import backup, restore, verify, history_capacity
@@ -195,6 +198,127 @@ history.compact(sys.argv[1], sys.argv[2], 'long private password')
             self.assertFalse((self.root / 'unpublished').exists())
 
 
+class ColdHistoryConsumerTests(unittest.TestCase):
+    def setUp(self):
+        self.fixture = engineering_fixtures.DurableEngineeringTests()
+        self.fixture.setUp()
+        self.addCleanup(self.fixture.tearDown)
+        self.store, self.service = self.fixture.store, self.fixture.service
+        self.root = Path(self.fixture.temp.name)
+        self.database = self.root / 'jobs.db'
+
+    def test_control_dashboard_and_capture_inventory_keep_the_same_retained_evidence(self):
+        from v14.activity import ActivityTracker, desktop_snapshot
+        from v14.diagnostic_support import engineering_inventory
+        from v14.retained_work_control import RetainedWorkControl
+
+        job = self.store.create('owner', self.fixture.request)
+        job, lease, _ = self.store.claim(job['id'])
+        job['diagnostic_capture'] = {'session_id': 'saved-capture'}
+        job['message'] = 'Retained completion evidence'
+        job['data']['head_sha'] = 'a' * 40
+        job['data']['final_report'] = {'terminal_receipt': {
+            'status': 'COMPLETED', 'acceptance_verified': True, 'required_criteria': 1,
+            'verified_criteria': 1, 'remaining_criteria': 0, 'task_scope': 'implement'}}
+        self.store.complete(job, lease, 'COMPLETED', {})
+        self.service.authorized = lambda saved: saved['principal'] == 'owner'
+        controls = RetainedWorkControl(self.fixture.runtime, self.service)
+        before_controls = controls.listing()
+        before_capture = engineering_inventory(self.service, 'owner', 'saved-capture')
+        self.assertEqual(1, len(before_capture['jobs']))
+        # The dashboard also has an empty generation inventory in this fixture.
+        self.store.tx(lambda db: db.execute('CREATE TABLE gateway_jobs('
+            'job_id TEXT PRIMARY KEY,public_json TEXT,status TEXT,created_at REAL,updated_at REAL)'))
+        tracker = ActivityTracker()
+        state = SimpleNamespace(snapshot=lambda: {})
+        def dashboard():
+            return desktop_snapshot(self.fixture.runtime, state, tracker, include_inventory=False)
+        before_dashboard = dashboard()
+        self.assertIsNone(before_dashboard['historyError'])
+        archive = self.root / 'consumers.enc'
+        backup(self.database, archive, 'long private password')
+        self.assertEqual(1, compact(archive, self.database, 'long private password')['compacted_terminal_jobs'])
+        with self.subTest(view='retained_controls'):
+            self.assertEqual(before_controls, controls.listing())
+        with self.subTest(view='diagnostic_capture'):
+            self.assertEqual(before_capture, engineering_inventory(self.service, 'owner', 'saved-capture'))
+        with self.subTest(view='dashboard'):
+            self.assertEqual(before_dashboard['engineering'], dashboard()['engineering'])
+        self.assertEqual([], engineering_inventory(self.service, 'other', 'saved-capture')['jobs'])
+        self.assertEqual([], engineering_inventory(self.service, 'owner', 'other-capture')['jobs'])
+        self.service.authorized = lambda saved: False
+        denied = engineering_inventory(self.service, 'owner', 'saved-capture')
+        self.assertEqual('access_denied', denied['availability'])
+        self.assertFalse(denied['complete'])
+
+
+class ColdHistoryRecoveryTests(unittest.TestCase):
+    def setUp(self):
+        self.fixture = recovery_fixtures.PostMergeRecoveryTests()
+        self.fixture.setUp()
+        self.addCleanup(self.fixture.doCleanups)
+        self.store = self.fixture.store
+        self.root = Path(self.fixture.fixture.temp.name)
+        self.database = self.root / 'jobs.db'
+
+    def retained_child(self, parent_state='VERIFY', missing_parent_link=False):
+        from v14.engineering_post_merge_recovery import enqueue
+        with patch('v14.engineering_source.prepare_source'):
+            child = enqueue(self.fixture.service, self.fixture.job, self.fixture.failed)
+        EngineeringArtifacts(self.store).put_json(child, {'evidence': 'retained'}, 'recovery-evidence')
+        claimed, lease, _ = self.store.claim(child['id'])
+        self.store.complete(claimed, lease, 'COMPLETED', {})
+        self.store.complete(self.fixture.job, self.fixture.lease, parent_state, {})
+        parent = self.store.get(self.fixture.job['id'])
+        self.assertEqual(child['id'], self.store.recovery_for(parent)['id'])
+        if missing_parent_link:
+            parent['data'].pop('post_merge_recovery_job_id')
+            parent['data'].pop('recovery_budget_reservation')
+            self.store.tx(lambda db: db.execute('UPDATE engineering_jobs SET data=? WHERE id=?', (json.dumps(parent), parent['id'])))
+        archive = self.root / 'recovery.enc'
+        backup(self.database, archive, 'long private password')
+        report = compact(archive, self.database, 'long private password')
+        self.assertEqual(2 if parent_state == 'COMPLETED' else 1, report['compacted_terminal_jobs'])
+        return self.store.get(parent['id']), self.store.get(child['id'])
+
+    def test_active_parent_reconciles_its_cold_terminal_child_without_new_admission(self):
+        from v14.engineering_post_merge_recovery import enqueue
+        parent, child = self.retained_child()
+        self.assertEqual(child, self.store.recovery_for(parent))
+        parent, _, _ = self.store.claim(parent['id'])
+        self.fixture.backend.api.side_effect = AssertionError('Retained recovery cannot prepare new source')
+        self.fixture.service.validate_execution.side_effect = AssertionError('Retained recovery cannot select a new model')
+        self.fixture.service.preflight_submission.side_effect = AssertionError('Retained recovery cannot repeat admission')
+        self.assertEqual(child, enqueue(self.fixture.service, parent, dict(self.fixture.failed, branch_head='e' * 40)))
+        self.assertEqual(2, len(self.store.list('owner')))
+
+    def test_cold_parent_metadata_update_preserves_its_entire_authenticated_payload(self):
+        parent, child = self.retained_child(parent_state='COMPLETED', missing_parent_link=True)
+        self.assertEqual(child, self.store.recovery_for(parent))
+        self.assertEqual(parent, self.store.get(parent['id']))
+        # The update rehydrates only the parent; the child remains compacted.
+        self.assertEqual([child['id']], self.store.read(lambda db: [row[0] for row in db.execute(
+            'SELECT job_id FROM engineering_cold_jobs')]))
+        portable = self.root / 'reconciled.enc'
+        backup(self.database, portable, 'long private password')
+        restored = restore(portable, self.root / 'restored', 'long private password')
+        self.fixture.fixture.runtime._durable_connect = lambda: sqlite3.connect(restored)
+        self.assertEqual(parent, self.store.get(parent['id']))
+        self.assertEqual(child, self.store.recovery_for(parent))
+
+    def test_cold_query_metadata_cannot_rebind_an_authenticated_recovery(self):
+        parent, child = self.retained_child()
+        def corrupt(db):
+            marker = json.loads(db.execute('SELECT data FROM engineering_jobs WHERE id=?', (child['id'],)).fetchone()[0])
+            marker['recovery_of'] = 'another-parent'
+            encoded = json.dumps(marker)
+            db.execute('UPDATE engineering_cold_jobs SET marker_json=? WHERE job_id=?', (encoded, child['id']))
+            db.execute('UPDATE engineering_jobs SET data=? WHERE id=?', (encoded, child['id']))
+        self.store.tx(corrupt)
+        with self.assertRaisesRegex(ValueError, 'query metadata'):
+            self.store.get(child['id'])
+
+
 class ColdHistoryWiringTests(unittest.TestCase):
     def setUp(self):
         import test_gateway_v14_engineering as fixtures
@@ -298,6 +422,28 @@ class ColdHistoryWiringTests(unittest.TestCase):
         for path in (self.root / 'cold-history').glob('*.bin'):
             path.unlink()
         self.assertIsNotNone(snapshot()['historyError'])
+
+    def test_projected_capture_identity_is_authenticated_without_copying_unneeded_metadata(self):
+        from v14.diagnostic_support import engineering_inventory
+        job = self.finished_job()
+        job['diagnostic_capture']['source_detail'] = 'retained private capture metadata'
+        self.store.tx(lambda db: db.execute('UPDATE engineering_jobs SET data=? WHERE id=?', (json.dumps(job), job['id'])))
+        before = engineering_inventory(self.service, 'owner', 'cold-session')
+        self.assertEqual(1, self.compact_jobs()['compacted_terminal_jobs'])
+        marker = self.store.read(lambda db: json.loads(db.execute('SELECT marker_json FROM engineering_cold_jobs').fetchone()[0]))
+        self.assertEqual({'session_id': 'cold-session'}, marker['diagnostic_capture'])
+        self.assertEqual(job, self.store.get(job['id']))
+        self.assertEqual(before, engineering_inventory(self.service, 'owner', 'cold-session'))
+        marker['diagnostic_capture']['session_id'] = 'forged-session'
+        encoded = json.dumps(marker)
+        def corrupt(db):
+            db.execute('UPDATE engineering_cold_jobs SET marker_json=? WHERE job_id=?', (encoded, job['id']))
+            db.execute('UPDATE engineering_jobs SET data=? WHERE id=?', (encoded, job['id']))
+        self.store.tx(corrupt)
+        with self.assertRaisesRegex(ValueError, 'query metadata'):
+            self.store.get(job['id'])
+        with self.assertRaisesRegex(ValueError, 'query metadata'):
+            engineering_inventory(self.service, 'owner', 'forged-session')
 
     def test_nullable_query_identities_are_distinct_from_missing_legacy_fields(self):
         from v14.diagnostic_support import engineering_inventory

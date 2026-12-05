@@ -39,6 +39,16 @@ This update implements the ten reviewed intelligence scalability improvements:
 - Durable physical read retry accounting retains aggregate allowance, deadlines and server cooldown across HTTP retry, continuation and restart.
 - Shared event-driven Gateway observation resumes from bounded cursor pages, applies stream backpressure before headers and recovers through reconnect or polling.
 - Streaming authenticated archives support explicit verified offline compaction of terminal history while preserving evidence pins, operation tombstones and authenticated cold reads.
+- Keep coordinating parent tools from occupying every physical child-call slot. Preserve the global child-call ceiling and original operation identities.
+- Reject a missing checkpoint snapshot when committed journal or atomic-file markers remain; recover the original snapshot before resuming unsettled operations or spent round allowances.
+- Publish owned copies of the exact stored tool declarations so later provider-side mutations cannot change warm catalogues or their fingerprints.
+- Preserve recovery links, capture-scoped diagnostics, retained queue controls and dashboard summaries after cold-history compaction. Authenticate records before read-through or metadata updates.
+
+## Conversation search and saved-page ownership
+
+- Apply Archived, Starred replies and Attachments filters to blank and historical-outcome searches. Keep ordinary blank All unchanged, retain original outcome message anchors, and include archived outcome candidates without exposing temporary conversations.
+- Bind favorites pagination to its exact group, query and membership. Reject stale Next/Previous actions while replacement pages load, reset pagination on selection changes, and prevent canceled reads from publishing obsolete results.
+- Preserve the shared accepted-turn transcript correction: return from historical windows to the newest reply while retaining an expanded current window.
 
 ## Integration and lifecycle stability
 
@@ -46,7 +56,7 @@ This update implements the ten reviewed intelligence scalability improvements:
 - Restore the accepted-turn connection from historical transcript navigation to the live tail. Show the selected voice workload recommendation once when benchmark history is expanded.
 - Validate successful MCP structured output against the live declared contract before recording execution success. Preserve the original response on a contract failure and require reconciliation for an uncertain write.
 - Read compacted Gateway jobs through their authenticated history for supervisor lists, desktop details, diagnostics and recovery. Preserve legacy archive lookups, original ownership and portable backup integrity.
-- Keep benchmark foreground starts, Stop notifications and failure callbacks bound to their original session. Retain original ownership until bounded Stop/Skip writes settle, including worker cancellation, before the same saved batch can resume. Delayed callbacks cannot cancel or relabel its successor.
+- Keep benchmark foreground starts, Stop notifications and failure callbacks bound to a fresh execution token, including when resuming the same saved batch. Retain original ownership until bounded Stop/Skip writes settle, including worker cancellation, before the same saved batch can resume. Delayed callbacks cannot cancel or relabel its successor.
 - Split GitHub continuation, review and verified-answer preparation into smaller compiler stages while preserving session order, authority checks, saved checkpoint identity and publication callbacks. Separate deferred batch receipts from the agent dispatch coroutine. Keep the existing packaged bytecode size limits.
 - Require every unconditional first-party Gateway startup module in the validated package manifest. Reject incomplete updates before loading the composition root; optional platform integrations retain their existing requirements.
 

@@ -23,9 +23,16 @@ internal class DurableTransitionJournal(private val file: File) {
 
     /** Establish both files before publishing a schema-three snapshot. */
     fun initialize(position: Position) {
-        require(bytes() == 0L) { "Retained transitions cannot be reinitialized." }
+        require(!hasRetainedState()) { "Retained transition files cannot be reinitialized; reconcile the original checkpoint." }
         reset()
         writeHead(position)
+    }
+
+    /** An empty rotated journal still belongs to its committed snapshot and head. */
+    fun hasRetainedState(): Boolean = listOf(file, head).any { retained ->
+        listOf(retained, File(retained.path + ".bak"), File(retained.path + ".new")).any {
+            Files.exists(it.toPath(), LinkOption.NOFOLLOW_LINKS)
+        }
     }
 
     fun replay(after: Position, accept: (String) -> Unit): Replay {

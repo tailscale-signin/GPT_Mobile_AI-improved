@@ -49,8 +49,8 @@ class ConversationSearchDatabaseTest {
         db.execSQL("INSERT INTO conversation_search_chunks(message_id,revision,kind,revision_index,block,text,revision_key,document_id,source_uid) VALUES(?,?,?,-1,0,?,'','','')", arrayOf<Any>(id, revision, kind, text))
         if (publish) db.execSQL("UPDATE conversation_search_state SET indexed_revision=revision WHERE message_id=?", arrayOf<Any>(id))
     }
-    private fun matches(text: String, scope: ConversationSearchScope = ConversationSearchScope.ALL, cursor: ConversationSearchCursor? = null, limit: Int = 41): List<Int> {
-        val query = ConversationSearchSql.page(ConversationSearchRequest(text, scope), cursor, limit)
+    private fun matches(text: String, scope: ConversationSearchScope = ConversationSearchScope.ALL, cursor: ConversationSearchCursor? = null, limit: Int = 41, chatIds: Set<Int>? = null): List<Int> {
+        val query = ConversationSearchSql.page(ConversationSearchRequest(text, scope), cursor, limit, chatIds)
         return db.query(query.sql, query.arguments).use { rows -> buildList { while (rows.moveToNext()) add(rows.getInt(0)) } }
     }
     private fun count(table: String) = db.query("SELECT COUNT(*) FROM $table").use {
@@ -249,6 +249,48 @@ class ConversationSearchDatabaseTest {
         assertEquals(40, second.size)
         assertEquals(3, third.size)
         assertEquals((83 downTo 1).toList(), first + second + third)
+    }
+
+    @Test fun blankScopesUseCanonicalMetadataWithoutBackfillAndRespectPrivacyAndOutcomeCandidates() {
+        chat(1)
+        chat(2, archived = true)
+        chat(3)
+        chat(4)
+        chat(5, temporary = true, archived = true)
+        message(1)
+        message(2)
+        message(3, favorite = true)
+        message(4)
+        message(5, favorite = true)
+        db.execSQL("UPDATE messages_v2 SET attachments='[{\"displayName\":\"report.pdf\"}]' WHERE message_id IN (4,5)")
+        assertEquals(listOf(2), matches("", ConversationSearchScope.ARCHIVED))
+        assertEquals(listOf(3), matches("", ConversationSearchScope.FAVORITES))
+        assertEquals(listOf(4), matches("", ConversationSearchScope.ATTACHMENTS))
+        for ((scope, expected) in listOf(ConversationSearchScope.ALL to listOf(4, 3, 2, 1), ConversationSearchScope.ARCHIVED to listOf(2), ConversationSearchScope.FAVORITES to listOf(3), ConversationSearchScope.ATTACHMENTS to listOf(4))) {
+            assertEquals(expected, matches("", scope, chatIds = (1..2000).toSet()))
+            assertTrue(matches("", scope, chatIds = emptySet()).isEmpty())
+            assertTrue(matches("", scope, chatIds = setOf(5)).isEmpty())
+        }
+        assertTrue(matches("", ConversationSearchScope.FAVORITES, chatIds = setOf(1, 2, 4)).isEmpty())
+        assertEquals(listOf(3), matches("", chatIds = setOf(3)))
+        db.execSQL("UPDATE chats_v2 SET is_temporary=1 WHERE chat_id=3")
+        assertTrue(matches("", ConversationSearchScope.FAVORITES).isEmpty())
+    }
+
+    @Test fun scopedOutcomeCandidatesKeepKeysetOrderAndCannotWidenALiteralQuery() {
+        for (id in 1..83) {
+            chat(id, "Needle", updated = 100, archived = true)
+            message(id, favorite = true)
+            index(id, "needle")
+        }
+        val candidates = (1..83).filter { it % 2 == 1 }.toSet()
+        val first = matches("", ConversationSearchScope.ARCHIVED, chatIds = candidates).take(40)
+        val second = matches("", ConversationSearchScope.ARCHIVED, ConversationSearchCursor(100, first.last()), chatIds = candidates)
+        assertEquals((83 downTo 1 step 2).toList(), first + second)
+        assertEquals(40, first.size)
+        assertEquals(2, second.size)
+        assertEquals(listOf(5, 3), matches("needle", ConversationSearchScope.FAVORITES, ConversationSearchCursor(100, 7), chatIds = setOf(3, 5, 7)))
+        assertTrue(matches("absent", ConversationSearchScope.FAVORITES, chatIds = candidates).isEmpty())
     }
 
     @Test fun starredPagesReturnBoundedPreviewsAndRespectGroupAndCursor() {

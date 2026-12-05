@@ -14,6 +14,10 @@ import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import org.junit.After
@@ -106,6 +110,45 @@ class ProfileToolRegistryTest {
         val unchanged = registry.work.writtenDeclarations.get()
         save(*changed.toTypedArray())
         assertEquals(unchanged, registry.work.writtenDeclarations.get())
+    }
+
+    @Test fun publishedAndWarmInventoriesOwnTheExactPersistedDeclaration() = runBlocking {
+        val properties = linkedMapOf<String, JsonElement>("version" to buildJsonObject { put("const", 1) })
+        val required = mutableListOf<JsonElement>(JsonPrimitive("version"))
+        val input = linkedMapOf<String, JsonElement>(
+            "type" to JsonPrimitive("object"),
+            "properties" to JsonObject(properties),
+            "required" to JsonArray(required)
+        )
+        val dependencies = mutableListOf("original")
+        val remote = linkedMapOf<String, JsonElement>("endpoint" to JsonPrimitive("original"))
+        val declaration = linkedMapOf<String, JsonElement>("description" to JsonPrimitive("original"))
+        val supplied = tool("owned").copy(input = JsonObject(input), dependencies = dependencies, remote = JsonObject(remote), declaration = JsonObject(declaration))
+        val published = save(supplied).tools.single()
+        val expected = Json.decodeFromString<ProfileToolEntry>(Json.encodeToString(ProfileToolEntry.serializer(), published))
+        val fingerprint = published.fingerprint
+        val recordDigest = published.recordDigest
+
+        properties["version"] = buildJsonObject { put("const", 2) }
+        required += JsonPrimitive("unpublished")
+        input["additionalProperties"] = JsonPrimitive(false)
+        dependencies += "unpublished"
+        remote["endpoint"] = JsonPrimitive("unpublished")
+        declaration["description"] = JsonPrimitive("unpublished")
+
+        assertEquals(expected, published)
+        val decoded = registry.work.decodedEntries.get()
+        repeat(8) {
+            val warm = requireNotNull(registry.read(key)).tools.single()
+            assertEquals(expected, warm)
+            assertEquals(fingerprint, warm.fingerprint)
+            assertEquals(recordDigest, warm.recordDigest)
+        }
+        assertEquals(decoded, registry.work.decodedEntries.get())
+        primary.close()
+        backup.close()
+        start()
+        assertEquals(expected, registry.read(key)?.tools?.single())
     }
 
     @Test fun connectionInvalidationIsDurableScopedAndFencesPendingDiscovery() = runBlocking {

@@ -1,5 +1,6 @@
 """Bounded support receipts from committed jobs; no prompts, paths or result bodies."""
 import hashlib
+import json
 import re
 
 from v14.diagnostic_schema import SCHEMA_DIGEST, ENUM_ATTRIBUTES
@@ -44,44 +45,47 @@ def terminal_receipt(job, state, verification):
 def engineering_inventory(service, principal, session):
     """One transactional snapshot, scoped to the admitted owner AND original capture."""
     def read(db):
-        from v14.engineering_cold_history import job_payload
-        # Legacy markers lack the capture key. Filter their authenticated
-        # payloads before applying the match limit; JSON null in newer markers
-        # explicitly records that there is no capture to recover.
-        candidates = db.execute("SELECT id,state,revision,data FROM engineering_jobs WHERE principal=? "
+        # Keep hot rows metadata-only. Legacy cold markers lack the capture
+        # key, so authenticate one payload at a time before counting matches.
+        # Explicit JSON null in new markers means there is no capture to find.
+        candidates = db.execute("SELECT id,state,revision,json_extract(data,'$.data.final_report.terminal_receipt'),"
+                          "json_extract(data,'$.request.model'),json_extract(data,'$.request.profile_id'),"
+                          "json_extract(data,'$.data.head_sha'),json_extract(data,'$.cold_history_ref'),"
+                          "CASE WHEN json_extract(data,'$.cold_history_ref') IS NOT NULL THEN data ELSE NULL END "
+                          "FROM engineering_jobs WHERE principal=? "
                           "AND (json_extract(data,'$.diagnostic_capture.session_id')=? "
                           "OR (json_extract(data,'$.cold_history_ref') IS NOT NULL "
                           "AND json_type(data,'$.diagnostic_capture') IS NULL)) ORDER BY next_at DESC",
                           (principal, session))
-        rows = []
-        for job_id, state, revision, raw in candidates:
-            job = job_payload(db, raw)
-            capture = job.get('diagnostic_capture')
-            if not isinstance(capture, dict) or capture.get('session_id') != session:
-                continue
-            if job.get('principal', principal) != principal or job.get('id', job_id) != job_id:
-                raise ValueError('Diagnostic job identity does not match its retained owner')
-            data, request = job.get('data') or {}, job.get('request') or {}
-            report = data.get('final_report')
-            receipt = report.get('terminal_receipt') if isinstance(report, dict) else None
-            rows.append((job_id, state, revision, receipt, request.get('model'), request.get('profile_id'), data.get('head_sha')))
-            if len(rows) == 65:
-                break
-        items = []
-        for row in rows[:64]:
-            job_id, state, revision, receipt, model, profile, head = row
+        items, matches = [], 0
+        for job_id, state, revision, receipt, model, profile, head, cold, raw in candidates:
             # Current authorization can be revoked while an old capture remains readable.
             if not service.authorized({'principal': principal}):
                 return {'availability': 'access_denied', 'complete': False, 'jobs': []}
             if not isinstance(job_id, str) or not re.fullmatch(r'[a-z0-9_-]{1,128}', job_id):
                 continue
+            parsed = json.loads(receipt) if receipt else None
+            if cold:
+                from v14.engineering_cold_history import job_payload
+                job = job_payload(db, raw)
+                if job.get('principal', principal) != principal or job.get('id', job_id) != job_id:
+                    raise ValueError('Diagnostic job identity does not match its retained owner')
+                capture = job.get('diagnostic_capture')
+                if not isinstance(capture, dict) or capture.get('session_id') != session:
+                    continue
+                data, request = job.get('data') or {}, job.get('request') or {}
+                report = data.get('final_report')
+                parsed = report.get('terminal_receipt') if isinstance(report, dict) else None
+                model, profile, head = request.get('model'), request.get('profile_id'), data.get('head_sha')
+            matches += 1
+            if matches > 64:
+                break
             item = {'job_id': job_id, 'checkpoint_revision': revision,
                     'state': state if state in {'COMPLETED', 'CANCELLED', 'FAILED', 'NEEDS_INPUT', 'MERGE_READY', 'PLAN', 'READ', 'IMPLEMENT', 'REVIEW', 'COMMIT', 'OPEN_PR', 'PROMOTE', 'CI', 'MERGE', 'VERIFY', 'REPAIR', 'CANCELLING'} else 'ACTIVE',
                     'terminal': state in {'COMPLETED', 'CANCELLED', 'FAILED'},
                     'checkpoint_reference': f'/gateway/engineering/jobs/{job_id}',
                     'evidence_reference': f'/gateway/engineering/jobs/{job_id}/evidence'}
-            if receipt:
-                parsed = receipt
+            if parsed:
                 # Receipts are persisted by build_report; use only bounded fields on export.
                 item['terminal_receipt'] = {key: value for key, value in parsed.items()
                     if key in {'required_criteria', 'verified_criteria', 'remaining_criteria', 'checkpoint_revision'} and type(value) is int and 0 <= value <= 2 ** 53
@@ -97,7 +101,7 @@ def engineering_inventory(service, principal, session):
             if isinstance(head, str) and re.fullmatch('[a-f0-9]{40}', head):
                 item['repository_revision'] = head
             items.append(item)
-        return {'availability': 'observed', 'complete': len(rows) <= 64, 'limit': 64, 'jobs': items,
+        return {'availability': 'observed', 'complete': matches <= 64, 'limit': 64, 'jobs': items,
                 'scope': 'Committed engineering jobs bound to this owner and capture; generation jobs have separate receipts.',
                 'schema_digest': SCHEMA_DIGEST}
     return service.store.tx(read)

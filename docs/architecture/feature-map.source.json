@@ -637,14 +637,23 @@
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolExchangeCompactor.kt",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/GitHubInvestigationProgress.kt",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubTaskContinuity.kt",
-        ".github/workflows/pr-validation.yml"
+        ".github/workflows/pr-validation.yml",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolBatchCheckpoint.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/DurableTransitionJournal.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/ProfileToolRegistry.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/ProfileToolInventoryStorage.kt"
       ],
       "tests": [
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/GitHubToolTest.kt",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/GitHubEngineeringPublicationTest.kt",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/ProgressiveToolCatalogTest.kt",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/GitHubSavedPageCapacityTest.kt",
-        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/IssueReportFrameworkFramesTest.kt"
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/IssueReportFrameworkFramesTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/IntelligentToolBatchCapacityTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/DurableTransitionJournalTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolBatchCheckpointRoundBudgetTest.kt",
+        "app/src/androidTest/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/ProfileToolRegistryTest.kt",
+        "scripts/tests/test_secret_history_reporting.py"
       ],
       "commands": [
         "bash scripts/validate-local.sh full",
@@ -672,7 +681,10 @@
         "Private page completion requires a fresh response for the exact projection and atomic bounded source-bound notes with delivery acknowledgements. Restored notes stay untrusted, never raw source or verified claims. Legacy receipts replay bodies within original budgets. Gate private transport; notes cannot emit public progress.",
         "Cooldowns and successful handoffs do not spend transport-recovery allowance. Resumed retries preserve original causes, deadlines and uncertain-write reconciliation.",
         "Complete-frame and streamed-slot count rejection permits only existing bounded correction. Charge every observed call; never dispatch a rejected prefix.",
-        "Preserve structural source and issued continuations within remaining bytes. Charge admitted bytes only; partial data cannot prove complete source."
+        "Preserve structural source and issued continuations within remaining bytes. Charge admitted bytes only; partial data cannot prove complete source.",
+        "Only host-declared coordinators whose children re-enter the batch scheduler leave physical capacity to those children; nested writes and unknown tools retain the global limit, and caller arguments cannot grant exemption.",
+        "An orphan journal or committed head requires snapshot recovery; it cannot reset dispatch or round debt.",
+        "Published and warm tool declarations own the exact persisted bytes independently of mutable discovery inputs."
       ],
       "routing": {
         "role": "executor",
@@ -3046,6 +3058,7 @@
         "Cancellation is original-owner/revision/generation bound; a local stop does not establish remote mutation or tool cancellation.",
         "Queue replacement, admission and active-capacity accounting are transactional; failed callbacks release only their own scheduler resources.",
         "A saved client-tool handoff resumes only its original account, conversation, job and root task; new instructions wait for terminal remote proof, and duplicate Continue actions reuse the original recovery queue row.",
+        "Cold records retain recovery and capture query metadata; authenticate before read-through or complete-payload updates.",
         "Cold-history listings, diagnostics and recovery read authenticated original payloads. Legacy markers retain lookup compatibility; missing or damaged archives cannot admit duplicate recovery."
       ],
       "routing": {
@@ -3172,7 +3185,8 @@
         "Validate owned schemas before dispatch; current-suite retests use new identities. Preserve historical manifests, causal setup failures and observed adapter formats; unstarted cases remain unscored.",
         "Metadata-only setup cannot authorize or qualify inference. Frozen-plan repeats create new request identities and require matching configuration, policy and manifest; pooled comparison also requires compatible observed implementation and local runtime evidence.",
         "Quick retest retains only recent exact-bound full setup, repeats fresh canaries and every scored case, cannot renew the original proof or become comparable qualification, and transactionally revokes failed or imported authority.",
-        "Stale service starts and control failures cannot cancel or relabel another execution. Admitted bounded Stop/Skip writes settle before the same batch identity can resume."
+        "Stale service starts and control failures cannot cancel or relabel another execution. Admitted bounded Stop/Skip writes settle before the same batch identity can resume.",
+        "Foreground callbacks carry a fresh execution identity distinct from the durable batch id; a resumed batch cannot accept its previous execution\u2019s starts, failures or notification controls."
       ],
       "routing": {
         "role": "user_control",

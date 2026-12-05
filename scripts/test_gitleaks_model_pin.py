@@ -48,6 +48,9 @@ WAVEFORM_EVIDENCE_PATH = "docs/repairs/evidence/voice-cpu-gpu-npu-enhancements/s
 ROUTING_FIXTURE_PATH = "scripts/tests/fixtures/github-routing-pr-2568.json"
 ADAPTIVE_CONTEXT_FIXTURE_PATH = "docs/repairs/adaptive-evidence-execution-fixture.json"
 ADAPTIVE_CONTEXT_SOURCE_PATH = "gateway/v14/task_context.py"
+ESTIMATE_SOURCE_PATH = ADAPTIVE_CONTEXT_SOURCE_PATH
+ESTIMATE_GENERATOR_PATH = "gateway/benchmarks/large_pr_retrieval.py"
+ESTIMATE_FIXTURE_PATH = ADAPTIVE_CONTEXT_FIXTURE_PATH
 CONTEXT_ESTIMATE_SOURCE_PATH = "gateway/v14/task_context.py"
 CONTEXT_ESTIMATE_BENCHMARK_PATH = "gateway/benchmarks/large_pr_retrieval.py"
 CONTEXT_ESTIMATE_EVIDENCE_PATH = "docs/repairs/adaptive-evidence-execution-fixture.json"
@@ -729,6 +732,38 @@ def strict_public_declaration_cases(name, path, field, value, exact, alternate_d
     ]
 
 
+def estimate_declaration_cases(alternate_digest):
+    """Bind the fixture label to the actual byte-count formula and direct copy."""
+    field = "token_estimate_method"
+    label = "UTF8_BYTES_DIVIDED_BY_FOUR"
+    source = ast.parse((ROOT / ESTIMATE_SOURCE_PATH).read_text(encoding="utf-8"))
+    functions = [node for node in source.body if isinstance(node, ast.FunctionDef) and node.name == "token_receipt"]
+    if len(functions) != 1:
+        raise ValueError("estimate_source_function")
+    receipts = [{key.value: value for key, value in zip(node.keys, node.values) if isinstance(key, ast.Constant)}
+                for node in ast.walk(functions[0]) if isinstance(node, ast.Dict)]
+    receipts = [receipt for receipt in receipts if field in receipt]
+    formula = ast.parse("math.ceil(len(text.encode()) / 4)", mode="eval").body
+    if (len(receipts) != 1 or ast.literal_eval(receipts[0][field]) != label
+            or ast.dump(receipts[0].get("token_estimate")) != ast.dump(formula)
+            or ast.literal_eval(receipts[0].get("token_count_status")) != "NOT_MEASURED"):
+        raise ValueError("estimate_source_provenance")
+    generator = ast.parse((ROOT / ESTIMATE_GENERATOR_PATH).read_text(encoding="utf-8"))
+    copies = [value for node in ast.walk(generator) if isinstance(node, ast.Dict)
+              for key, value in zip(node.keys, node.values) if isinstance(key, ast.Constant) and key.value == field]
+    expected_copy = ast.parse("selected['token_estimate_method']", mode="eval").body
+    if len(copies) != 1 or ast.dump(copies[0]) != ast.dump(expected_copy):
+        raise ValueError("estimate_generator_provenance")
+    text = (ROOT / ESTIMATE_FIXTURE_PATH).read_text(encoding="utf-8")
+    fixture = json.loads(text)["policies"]["pinned_symbol_context"]
+    exact = '      "' + field + '": "' + label + '",'
+    if (fixture[field] != label or fixture["token_count_status"] != "NOT_MEASURED"
+            or fixture["token_count"] is not None
+            or sum(line.strip() == exact.strip() for line in text.splitlines()) != 1):
+        raise ValueError("estimate_fixture_provenance")
+    return strict_public_declaration_cases("retrieval_estimate", ESTIMATE_FIXTURE_PATH, field, label, exact, alternate_digest)
+
+
 def context_estimate_declaration_cases(alternate_digest):
     """Bind the exact fixture label to its public producer and direct projection."""
     field = "token_estimate_method"
@@ -995,6 +1030,7 @@ def main():
             cases.extend(exact_declaration_cases(
                 f"routing_requirement_{index}", ROUTING_FIXTURE_PATH, "key", digest, alternate_digest))
         cases.extend(outer_evidence_cases(alternate_digest))
+        cases.extend(estimate_declaration_cases(alternate_digest))
         cases.extend(context_estimate_declaration_cases(alternate_digest))
         cases.extend(pocket_declaration_cases(alternate_digest, args.litert_api_aar))
         summary["pocketDependencyArchiveBytesVerified"] = args.litert_api_aar is not None
@@ -1018,7 +1054,7 @@ def main():
                 summary["cases"] = list(pool.map(
                     lambda case: scan_case(scanner, config, parent, environment, *case), cases))
         summary["passed"] = all(case["passed"] for case in summary["cases"])
-    except (OSError, ValueError, KeyError, TypeError, RuntimeError, SyntaxError, subprocess.TimeoutExpired,
+    except (OSError, ValueError, KeyError, TypeError, SyntaxError, RuntimeError, subprocess.TimeoutExpired,
             ElementTree.ParseError, zipfile.BadZipFile):
         # Child output and exception text can contain the fixture values.
         summary["error"] = "scanner_fixture_validation_failed"

@@ -67,11 +67,11 @@ class AgentPolicyInvalidationTest {
         val session = session {
             when (rounds++) {
                 0 -> {
-                    assertEquals("No speculative discovery before the first ordinary read", 0, discoveries)
+                    assertEquals("GitHub continuation planning checks the authorized inventory before the first round", 1, discoveries)
                     listOf(ProviderEvent.ToolCall("confirmed", read.definition.name, args), ProviderEvent.Completed)
                 }
                 1 -> {
-                    assertEquals("Only post-read discovery is needed before the next round", 1, discoveries)
+                    assertEquals("The next round follows post-read discovery and another continuation inventory check", 3, discoveries)
                     stale = true
                     listOf(ProviderEvent.ToolCall("stale", read.definition.name, args), ProviderEvent.ToolCall("queued-write", write.definition.name, args), ProviderEvent.Completed)
                 }
@@ -79,6 +79,7 @@ class AgentPolicyInvalidationTest {
             }
         }
         val events = AgentRunner(limits, checkpoint).run(session, listOf(read, write), dynamicTools = {
+            assertFalse("Invalidated authority cannot trigger another inventory lookup", stale)
             discoveries++
             emptyList()
         }).toList()
@@ -88,7 +89,7 @@ class AgentPolicyInvalidationTest {
         assertEquals(JsonPrimitive("tool_precheck"), failure.failureDetails?.get("failed_stage"))
         assertEquals(JsonPrimitive(false), failure.failureDetails?.get("dispatched"))
         assertEquals(2, rounds)
-        assertEquals(1, discoveries)
+        assertEquals(3, discoveries)
         assertEquals(1, invocations)
         assertEquals(1, budget.usedCalls())
         val retained = checkpoint.recoverySnapshot()
@@ -104,20 +105,23 @@ class AgentPolicyInvalidationTest {
             var rounds = 0
             var writes = 0
             var discoveries = 0
+            var stale = false
             val write = tool("write_fixture") {
                 writes++
+                stale = true
                 throw DispatchPolicyChangedException(listOf("engineering"))
             }
             val checkpoint = ToolBatchCheckpoint(null, "same-profile-$github")
             val session = session {
                 check(rounds++ == 0) { "No finalization using invalidated authority" }
-                assertEquals("No speculative discovery before the mutation batch", 0, discoveries)
+                assertEquals("Only GitHub continuation planning checks the inventory before the mutation batch", if (github) 1 else 0, discoveries)
                 // Distinct operations exercise the authority latch; identical writes
                 // are already blocked by the independent unknown-outcome replay fence.
                 (1..3).map { ProviderEvent.ToolCall("write-$it", write.definition.name, buildJsonObject { put("operation_id", it) }) } + ProviderEvent.Completed
             }
             val events = AgentRunner(AgentRunLimits(githubTask = github, maxConcurrentTools = 1), checkpoint)
                 .run(session, listOf(write), dynamicTools = {
+                    assertFalse("Invalidated authority cannot trigger another inventory lookup", stale)
                     discoveries++
                     emptyList()
                 }).toList()
@@ -129,7 +133,7 @@ class AgentPolicyInvalidationTest {
             assertEquals("DISPATCH_POLICY_CHANGED", ToolFailureMetadata.authorityCode(first))
             assertEquals(1, writes)
             assertEquals(1, rounds)
-            assertEquals(0, discoveries)
+            assertEquals(if (github) 1 else 0, discoveries)
             assertEquals("RECONCILIATION_REQUIRED", terminal(events).errorCode)
             assertEquals(1, checkpoint.recoverySnapshot().unknownCount)
             // The intelligent scheduler rejects dependent writes before invoking

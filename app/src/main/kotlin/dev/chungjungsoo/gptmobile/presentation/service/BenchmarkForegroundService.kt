@@ -37,6 +37,7 @@ class BenchmarkForegroundService : Service() {
     private var published = false
     private var observing = false
     private var activeSessionId: String? = null
+    private var activeExecutionId: String? = null
 
     override fun onCreate() {
         super.onCreate()
@@ -64,25 +65,25 @@ class BenchmarkForegroundService : Service() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         val requestedSession = intent?.getStringExtra(EXTRA_SESSION_ID)
+        val requestedExecution = intent?.getStringExtra(EXTRA_EXECUTION_ID)
         if (intent?.action == ACTION_STOP || intent?.action == ACTION_SKIP) {
-            if (requestedSession != null && requestedSession == coordinator.sessionId.value) {
-                if (intent.action == ACTION_SKIP) coordinator.skipProfile(requestedSession) else coordinator.cancel(id = requestedSession)
-            }
+            if (intent.action == ACTION_SKIP) coordinator.skipFromService(requestedSession, requestedExecution) else coordinator.cancelFromService(requestedSession, requestedExecution)
             return START_NOT_STICKY
         }
         // A cancelled run's start can arrive after its successor has acquired the
         // coordinator. Promote every request, but retain the live notification's
         // owner and never let that stale delivery stop the successor's service.
-        if (requestedSession != null && requestedSession == coordinator.sessionId.value) {
+        if (coordinator.ownsServiceExecution(requestedSession, requestedExecution)) {
             activeSessionId = requestedSession
+            activeExecutionId = requestedExecution
         }
         if (!publishForeground()) {
-            coordinator.serviceUnavailable("Android could not publish the benchmark foreground notification. The run was stopped; completed samples remain saved.", requestedSession)
-            stopCurrentOrIdleStart(requestedSession, startId)
+            coordinator.serviceUnavailable("Android could not publish the benchmark foreground notification. The run was stopped; completed samples remain saved.", requestedSession, requestedExecution)
+            stopCurrentOrIdleStart(requestedSession, requestedExecution, startId)
             return START_NOT_STICKY
         }
-        if (!coordinator.serviceReady(requestedSession)) {
-            stopCurrentOrIdleStart(requestedSession, startId)
+        if (!coordinator.serviceReady(requestedSession, requestedExecution)) {
+            stopCurrentOrIdleStart(requestedSession, requestedExecution, startId)
             return START_NOT_STICKY
         }
         if (!observing) {
@@ -101,9 +102,9 @@ class BenchmarkForegroundService : Service() {
         return START_NOT_STICKY
     }
 
-    private fun stopCurrentOrIdleStart(requestedSession: String?, startId: Int) {
+    private fun stopCurrentOrIdleStart(requestedSession: String?, requestedExecution: String?, startId: Int) {
         val currentSession = coordinator.sessionId.value
-        if (currentSession == null || currentSession == requestedSession) stopSelf(startId)
+        if (currentSession == null || coordinator.ownsServiceExecution(requestedSession, requestedExecution)) stopSelf(startId)
     }
 
     private fun buildNotification(progress: BenchmarkProgress? = null): Notification {
@@ -116,7 +117,11 @@ class BenchmarkForegroundService : Service() {
         val stop = PendingIntent.getService(
             this,
             1,
-            Intent(this, BenchmarkForegroundService::class.java).setAction(ACTION_STOP).setData(android.net.Uri.parse("gptmobile://benchmark/${activeSessionId.orEmpty()}/stop")).putExtra(EXTRA_SESSION_ID, activeSessionId),
+            Intent(this, BenchmarkForegroundService::class.java)
+                .setAction(ACTION_STOP)
+                .setData(android.net.Uri.parse("gptmobile://benchmark/${activeSessionId.orEmpty()}/${activeExecutionId.orEmpty()}/stop"))
+                .putExtra(EXTRA_SESSION_ID, activeSessionId)
+                .putExtra(EXTRA_EXECUTION_ID, activeExecutionId),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
         return NotificationCompat.Builder(this, CHANNEL_ID)
@@ -139,7 +144,7 @@ class BenchmarkForegroundService : Service() {
     }
 
     override fun onTimeout(startId: Int, fgsType: Int) {
-        coordinator.cancel("Android ended the benchmark foreground service time limit.", activeSessionId, dev.chungjungsoo.gptmobile.data.benchmark.BenchmarkStopOrigin.SERVICE_INTERRUPTION)
+        coordinator.cancelFromService(activeSessionId, activeExecutionId, "Android ended the benchmark foreground service time limit.", dev.chungjungsoo.gptmobile.data.benchmark.BenchmarkStopOrigin.SERVICE_INTERRUPTION)
         stopSelf(startId)
     }
 
@@ -148,6 +153,7 @@ class BenchmarkForegroundService : Service() {
     companion object {
         const val EXTRA_OPEN_BENCHMARKS = "open_benchmarks"
         const val EXTRA_SESSION_ID = "benchmark_session_id"
+        const val EXTRA_EXECUTION_ID = "benchmark_execution_id"
         const val ACTION_SKIP = "dev.chungjungsoo.gptmobile.action.SKIP_BENCHMARK_PROFILE"
         const val ACTION_STOP = "dev.chungjungsoo.gptmobile.action.STOP_BENCHMARK"
         const val CHANNEL_ID = "benchmark_execution"

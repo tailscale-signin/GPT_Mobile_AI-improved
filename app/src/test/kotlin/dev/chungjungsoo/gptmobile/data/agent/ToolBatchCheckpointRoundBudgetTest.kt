@@ -9,6 +9,7 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.jsonObject
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -18,6 +19,71 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(manifest = Config.NONE, sdk = [34])
 class ToolBatchCheckpointRoundBudgetTest {
+    @Test fun missingSnapshotAfterRotationCannotResetUnsettledDispatchOrRoundDebt() = runBlocking {
+        val directory = java.nio.file.Files.createTempDirectory("github-missing-snapshot").toFile()
+        val file = File(directory, "checkpoint.json")
+        try {
+            val checkpoint = ToolBatchCheckpoint(file, "task")
+            val call = ProviderEvent.ToolCall("original-write", "github_commit", JsonObject(emptyMap()))
+            checkpoint.enqueue(listOf(call))
+            assertTrue(runCatching { checkpoint.execute(call) { error("Process stopped after dispatch") } }.isFailure)
+            checkpoint.recordLoopRound("accepted-run", 7)
+            checkpoint.compact()
+            val journal = File(file.path + ".journal")
+            val head = File(journal.path + ".head")
+            val retainedHead = head.readBytes()
+            val retainedSnapshot = file.readBytes()
+            assertEquals(0L, journal.length())
+            val intact = ToolBatchCheckpoint(file, "task")
+            assertEquals(listOf(call), intact.recoverySnapshot().unsettledCalls)
+            assertEquals(7, intact.loopRounds("accepted-run"))
+            assertTrue(file.delete())
+            val restarted = ToolBatchCheckpoint(file, "task")
+            assertTrue(runCatching { restarted.recoverySnapshot() }.isFailure)
+            assertTrue(runCatching { restarted.loopRounds("accepted-run") }.isFailure)
+            assertTrue(runCatching { restarted.enqueue(listOf(call)) }.isFailure)
+            assertTrue(runCatching { restarted.recordLoopRound("accepted-run", 1) }.isFailure)
+            var dispatches = 0
+            assertTrue(
+                runCatching {
+                    restarted.execute(call) {
+                        dispatches++
+                        AgentToolResult(call.callId, ToolResultContent.Text("Must not execute"), false)
+                    }
+                }.isFailure
+            )
+            assertEquals(0, dispatches)
+            assertFalse(file.exists())
+            assertEquals(0L, journal.length())
+            assertTrue(retainedHead.contentEquals(head.readBytes()))
+            file.writeBytes(retainedSnapshot)
+            val restored = ToolBatchCheckpoint(file, "task")
+            assertEquals(listOf(call), restored.recoverySnapshot().unsettledCalls)
+            assertEquals(7, restored.loopRounds("accepted-run"))
+        } finally {
+            directory.deleteRecursively()
+        }
+    }
+
+    @Test fun orphanedAtomicJournalMarkersCannotInitializeAnEmptyCheckpoint() = runBlocking {
+        val directory = java.nio.file.Files.createTempDirectory("github-orphaned-journal").toFile()
+        try {
+            for (suffix in listOf(".journal", ".journal.bak", ".journal.new", ".journal.head", ".journal.head.bak", ".journal.head.new")) {
+                val file = File(directory, "checkpoint${suffix.replace('.', '-')}.json")
+                val marker = File(file.path + suffix)
+                val retained = if (suffix == ".journal") byteArrayOf() else "retained checkpoint marker".toByteArray()
+                marker.writeBytes(retained)
+                val checkpoint = ToolBatchCheckpoint(file, "task")
+                assertTrue(suffix, runCatching { checkpoint.recoverySnapshot() }.isFailure)
+                assertTrue(suffix, runCatching { checkpoint.recordLoopRound("accepted-run", 1) }.isFailure)
+                assertFalse(suffix, file.exists())
+                assertTrue(suffix, retained.contentEquals(marker.readBytes()))
+            }
+        } finally {
+            directory.deleteRecursively()
+        }
+    }
+
     @Test fun loopDeltaSurvivesAutomaticSnapshotRotationWithoutLosingUnknownDispatch() = runBlocking {
         val directory = java.nio.file.Files.createTempDirectory("github-loop-rotation").toFile()
         val file = File(directory, "checkpoint.json")

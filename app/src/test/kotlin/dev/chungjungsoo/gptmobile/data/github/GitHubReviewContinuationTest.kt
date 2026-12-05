@@ -9,6 +9,7 @@ import dev.chungjungsoo.gptmobile.data.agent.AgentToolDefinition
 import dev.chungjungsoo.gptmobile.data.agent.AgentToolExchange
 import dev.chungjungsoo.gptmobile.data.agent.AgentToolResult
 import dev.chungjungsoo.gptmobile.data.agent.ProviderEvent
+import dev.chungjungsoo.gptmobile.data.agent.ToolBatchCheckpoint
 import dev.chungjungsoo.gptmobile.data.agent.ToolResultContent
 import dev.chungjungsoo.gptmobile.data.agent.tool.GitHubOperationTool
 import kotlinx.coroutines.flow.Flow
@@ -164,11 +165,19 @@ class GitHubReviewContinuationTest {
         fun book() = GitHubEvidenceBook("review-continuation", "owner/repo", "main", tools.map { it.name }.toSet(), load = { saved[it] }, save = { id, row -> saved[id] = row }, retainedIds = { saved.keys.filter { it.startsWith("ev_") } })
         val firstBook = book()
         firstBook.retainTaskContract(task, 1, tools, 64)
+        val checkpoint = ToolBatchCheckpoint(null, "review-continuation")
         val rows = pendingRows()
         for (row in rows.values) {
             val call = ProviderEvent.ToolCall((row.getValue("call_id") as JsonPrimitive).content, (row.getValue("tool") as JsonPrimitive).content, row.getValue("arguments").jsonObject)
-            firstBook.observe(call, AgentToolResult(call.callId, ToolResultContent.Json(row.getValue("result").jsonObject), false))
+            val result = AgentToolResult(call.callId, ToolResultContent.Json(row.getValue("result").jsonObject), false)
+            firstBook.observe(call, result)
+            checkpoint.enqueue(listOf(call))
+            checkpoint.execute(call, replayableRead = true) { result }
+            checkpoint.finish()
         }
+        val retained = checkpoint.recoverySnapshot()
+        assertEquals(rows.size, retained.dispatchedCount)
+        assertFalse(GitHubCapabilityReadiness.onlyLocalCatalogHistory(retained.completedExchanges))
         var providerCalls = 0
         fun verified(book: GitHubEvidenceBook, remaining: Int = 44) = GitHubVerifiedSession(
             object : AgentProviderSession {
@@ -212,14 +221,19 @@ class GitHubReviewContinuationTest {
         }
         val runner = AgentRunner(
             AgentRunLimits(maxToolCalls = 64, maxRounds = 4, githubTask = true, githubMode = true, githubTaskRequest = task),
+            checkpoint = checkpoint,
             onToolResult = { call, result -> restoredBook.observe(call, result) }
         )
         // Reproduce a catalog window that has evicted github_pr. The evidence
         // hook must restore its exact context action before the schema is fitted.
+        // Restore the runner's original exchanges as well as the evidence book;
+        // a fresh runner correctly performs a live repository status preflight.
         val completed = runner.run(session, executors, selectDefinitions = { available -> available.filter { it.name != pull.name } })
             .first { it is AgentRunEvent.ToolFinished } as AgentRunEvent.ToolFinished
         assertFalse(completed.result.isError)
         assertEquals(1, executions.size)
+        assertEquals(expected.name, completed.call.name)
+        assertEquals(expected.arguments, completed.call.arguments)
         assertEquals(listOf(17, 18, 19, 20), requestedPages)
         assertEquals(0, providerCalls)
         val next = requireNotNull(session.requiredToolAction(tools))

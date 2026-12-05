@@ -82,4 +82,16 @@ class DurableTransitionJournalTest {
         assertEquals(second, DurableTransitionJournal(file).replay(origin, accepted::add).position)
         assertEquals(listOf("dispatch started", "result saved"), accepted)
     }
+
+    @Test fun initializationCannotOverwriteACommittedHeadAfterRotation() = journal { file, journal ->
+        val claimed = journal.append(origin, "dispatch started")
+        val head = File(file.path + ".head")
+        val retainedHead = head.readBytes()
+        journal.reset()
+        assertEquals(0L, file.length())
+        assertTrue(DurableTransitionJournal(file).hasRetainedState())
+        assertTrue(runCatching { DurableTransitionJournal(file).initialize(origin) }.isFailure)
+        assertTrue(retainedHead.contentEquals(head.readBytes()))
+        assertEquals(claimed, DurableTransitionJournal(file).replay(claimed) { error("Rotation has no new transition") }.position)
+    }
 }

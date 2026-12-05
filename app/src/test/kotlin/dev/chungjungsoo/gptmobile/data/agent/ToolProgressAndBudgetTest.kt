@@ -112,7 +112,7 @@ class ToolProgressAndBudgetTest {
             var executions = 0
             val observedAllowances = mutableListOf<Int?>()
             val text = "Kotlin documentation https://kotlinlang.org " + "snippet ".repeat(30)
-            val budget = ToolExecutionBudget(AgentRunLimits(maxToolCalls = 4, maxToolOutputBytes = 48))
+            val budget = ToolExecutionBudget(AgentRunLimits(maxToolCalls = 4, maxToolOutputBytes = 256))
             val reader = budget.bind(object : AgentTool {
                 override val definition = AgentToolDefinition("current_reader", "Read source", buildJsonObject {}, capabilities = setOf(capability))
                 override suspend fun execute(callId: String, arguments: JsonObject): AgentToolResult {
@@ -125,20 +125,25 @@ class ToolProgressAndBudgetTest {
             val result = reader.execute("source", buildJsonObject {})
 
             assertFalse(result.isError)
-            assertEquals(listOf(48), observedAllowances)
+            assertEquals(listOf(256), observedAllowances)
             assertTrue(result.outputBudgetExhausted)
-            assertEquals(48, result.toolResultBudgetUsedBytes)
-            assertEquals(48, result.toolResultBudgetLimitBytes)
-            assertEquals(text.take(48), (result.content as ToolResultContent.Text).text)
-            assertTrue((result.content as ToolResultContent.Text).text.contains("https://kotlinlang.org"))
+            assertEquals(256, result.toolResultBudgetUsedBytes)
+            assertEquals(256, result.toolResultBudgetLimitBytes)
+            val excerpt = (result.content as ToolResultContent.Text).text
+            assertTrue(excerpt.toByteArray(Charsets.UTF_8).size <= 256)
+            assertTrue(excerpt.startsWith(text.take(128)))
+            assertTrue(excerpt.contains("https://kotlinlang.org"))
             assertEquals(text, (result.retainedContent as ToolResultContent.Text).text)
             assertEquals(0, budget.remainingOutputBytes())
             assertFalse(budget.canExecute())
+            assertEquals(1, budget.usedCalls())
             val blocked = reader.execute("next-source", buildJsonObject {})
             assertTrue(blocked.isError)
             assertTrue(blocked.outputBudgetExhausted)
+            assertFalse(blocked.dispatched)
             assertEquals(1, executions)
-            assertEquals(listOf(48), observedAllowances)
+            assertEquals(1, budget.usedCalls())
+            assertEquals(listOf(256), observedAllowances)
         }
     }
 

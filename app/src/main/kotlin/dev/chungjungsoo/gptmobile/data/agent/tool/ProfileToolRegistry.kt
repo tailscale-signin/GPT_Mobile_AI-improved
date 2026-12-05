@@ -125,7 +125,7 @@ class ProfileToolRegistry internal constructor(
                 inventoryMetadata { publish(key, prepared, observed, version) } != null
             }
             requireCurrent()
-            ProfileInventory(tools, observed, providerVersion = version, persisted = saved)
+            ProfileInventory(prepared.entries, observed, providerVersion = version, persisted = saved)
         }
     }
 

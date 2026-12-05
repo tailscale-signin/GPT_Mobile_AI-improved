@@ -239,15 +239,18 @@ class ToolBatchDeliveryProofTest {
         val facts = (0..2).map { "CAPACITY_PAGE_FACT_$it" }
         val fixtures = facts.map { GitHubSavedPageCapacityTest.Fixture(it) }
         val history = fixtures.mapIndexed { i, fixture ->
+            // This test denies every page body. Select an exact native page;
+            // a source label may span fragments and need not fit one page.
             val source = fixture.history.first { exchange ->
                 val result = exchange.results.single()
-                "view_cursor" in exchange.calls.single().arguments && !result.isError && facts[i] in ToolHandoffReceipt.payload(result.content)
+                "view_cursor" in exchange.calls.single().arguments && !result.isError
             }
             val call = source.calls.single().copy(callId = "page-$i")
             AgentToolExchange(listOf(call), listOf(fixture.read(call)))
         }
         val group = AgentToolExchange(history.flatMap { it.calls }, history.flatMap { it.results })
         val proofs = ToolResultDeliveryProof.capture(group.results)
+        assertEquals(group.calls.map { it.callId }.toSet(), proofs.keys)
         val journal = ToolBatchCheckpoint(null, "same-profile")
         val toolExecutions = AtomicInteger()
         val reader = object : AgentTool {

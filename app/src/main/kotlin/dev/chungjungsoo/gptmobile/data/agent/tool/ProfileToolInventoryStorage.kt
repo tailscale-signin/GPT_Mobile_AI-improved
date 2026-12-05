@@ -254,7 +254,11 @@ internal class ProfileToolInventoryStorage(
                 }
                 val bytes = records.sumOf { it.bytes }
                 require(bytes <= MAX_CATALOGUE_BYTES) { "Tool inventory exceeds metadata bounds" }
-                Prepared(entries.toList(), records, GitHubRepositoryStateStore.digest(records.joinToString { it.digest }), bytes)
+                // A shallow list copy retains caller-owned JSON maps and dependency
+                // lists. Own the exact persisted declarations once, so later caller
+                // mutation cannot diverge warm reads from their verified digests.
+                val owned = records.map { Json.decodeFromString<ProfileToolEntry>(it.body) }
+                Prepared(owned, records, GitHubRepositoryStateStore.digest(records.joinToString { it.digest }), bytes)
             }
         }
 

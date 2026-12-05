@@ -189,7 +189,9 @@ class ToolBatchCheckpoint(private val file: File?, private val binding: String, 
         val stamp = storageStamp()
         if (readGeneration != coordination.generation || readStamp != stamp) {
             if (file != null && !file.isFile && !File(file.path + ".bak").isFile) {
-                require(memory.schemaVersion != 3 && journal?.bytes() == 0L) { "Tool checkpoint snapshot is missing; reconcile retained operations." }
+                // Rotation empties the journal after the snapshot is durable. Its
+                // files and committed head still prohibit a fresh execution grant.
+                require(memory.schemaVersion != 3 && journal?.hasRetainedState() != true) { "Tool checkpoint snapshot is missing; reconcile retained operations." }
             }
             var saved = file?.takeIf { it.isFile || File(it.path + ".bak").isFile }?.let {
                 require(maxOf(it.length(), File(it.path + ".bak").length()) <= MAX_STATE_BYTES) { "Tool recovery journal exceeds capacity." }
@@ -381,7 +383,7 @@ class ToolBatchCheckpoint(private val file: File?, private val binding: String, 
         require(logicalBytes(upgraded.copy(journalSequence = nextSequence)) <= MAX_STATE_BYTES) { "Tool recovery capacity reached before dispatch." }
         try {
             if (!existingSnapshot) {
-                require(journal?.bytes() == 0L) { "Tool checkpoint snapshot is missing; retained transitions require reconciliation." }
+                require(previous.schemaVersion != 3 && journal?.hasRetainedState() != true) { "Tool checkpoint snapshot is missing; retained transitions require reconciliation." }
                 check(file.parentFile?.let { it.isDirectory || it.mkdirs() } == true)
                 requireNotNull(journal).initialize(DurableTransitionJournal.Position(upgraded.journalSequence, upgraded.journalDigest))
                 writeSnapshot(upgraded)

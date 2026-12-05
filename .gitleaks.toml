@@ -28,8 +28,8 @@ paths = ['''^gateway/v14/task_context\.py$''']
 regexTarget = "line"
 regexes = ['''^\s*'token_estimate_method': 'UTF8_BYTES_DIVIDED_BY_FOUR',\s*$''']
 
-# The offline retrieval fixture copies the exact public approximation label above.
-# Pin the complete JSON field/value at this one path; other content still scans.
+# The offline retrieval fixture copies the exact public approximation label.
+# Pin its complete line and path; controls verify the source formula and generator.
 [[rules.allowlists]]
 condition = "AND"
 paths = ['''^docs/repairs/adaptive-evidence-execution-fixture\.json$''']

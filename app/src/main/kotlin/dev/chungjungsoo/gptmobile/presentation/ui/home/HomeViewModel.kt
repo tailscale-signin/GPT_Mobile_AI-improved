@@ -117,7 +117,8 @@ class HomeViewModel @Inject constructor(
     val folderError = _folderError.asStateFlow()
 
     private fun publishFolderChats() {
-        val visible = allChats.filter { _searchQuery.value.isNotBlank() || _selectedFolderId.value == null || folderMembers[it.id] == _selectedFolderId.value }
+        val searching = _searchQuery.value.isNotBlank() || _chatListState.value.isSearchMode && searchState.value.request.scope != dev.chungjungsoo.gptmobile.data.chat.search.ConversationSearchScope.ALL
+        val visible = allChats.filter { searching || _selectedFolderId.value == null || folderMembers[it.id] == _selectedFolderId.value }
         _chatListState.update { it.copy(chats = sortChats(visible), selectedChatIds = it.selectedChatIds.intersect(visible.mapTo(mutableSetOf()) { room -> room.id })) }
     }
 
@@ -216,16 +217,17 @@ class HomeViewModel @Inject constructor(
     val favoriteSearchQuery = _favoriteSearchQuery.asStateFlow()
 
     private val rawFavoriteMessagesState = MutableStateFlow<List<MessageV2>>(emptyList())
-    private val favoriteCursors = MutableStateFlow<List<dev.chungjungsoo.gptmobile.data.chat.search.ConversationCollectionCursor?>>(listOf(null))
+    private val favoriteController = conversationSearch?.let { source ->
+        FavoriteConversationController(viewModelScope) { selected, cursor -> source.favorites(selected.query, selected.messageIds, cursor) }
+    }
     private val _favoritePage = MutableStateFlow(dev.chungjungsoo.gptmobile.data.chat.search.FavoriteConversationPage())
     val favoritePage = _favoritePage.asStateFlow()
-    val favoritePageNumber = favoriteCursors.map { it.size }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), 1)
-    fun nextFavoritePage() {
-        if (_favoritePage.value.cursor != favoriteCursors.value.last() || _favoritePage.value.query != _favoriteSearchQuery.value) return
-        _favoritePage.value.next?.takeIf { it != favoriteCursors.value.last() }?.let { favoriteCursors.value = favoriteCursors.value + it }
-    }
-    fun previousFavoritePage() {
-        if (favoriteCursors.value.size > 1) favoriteCursors.value = favoriteCursors.value.dropLast(1)
+    val favoritePageNumber = (favoriteController?.state?.map { it.pageNumber } ?: flowOf(1)).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), 1)
+    fun nextFavoritePage() = favoriteController?.next(currentFavoriteSelection())
+    fun previousFavoritePage() = favoriteController?.previous(currentFavoriteSelection())
+    private fun currentFavoriteSelection(): dev.chungjungsoo.gptmobile.data.chat.search.FavoriteConversationSelection {
+        val group = _selectedFavoriteGroup.value
+        return dev.chungjungsoo.gptmobile.data.chat.search.FavoriteConversationSelection(_favoriteSearchQuery.value, group, if (group == GROUP_ALL) null else _messageGroups.value.filterValues { it == group }.keys)
     }
     fun openFavorite(message: MessageV2, open: (MessageV2) -> Unit) = viewModelScope.launch {
         try {
@@ -364,7 +366,7 @@ class HomeViewModel @Inject constructor(
         if (searchController != null && conversationSearch != null) {
             startSearchMaintenance()
             searchController.state.onEach { state ->
-                if (state.request.text == _searchQuery.value) {
+                if (state.request.text == _searchQuery.value && (_chatListState.value.isSearchMode || state.request.scope == dev.chungjungsoo.gptmobile.data.chat.search.ConversationSearchScope.ALL)) {
                     val hidden = hiddenWorkspaceChildIds()
                     val matches = if (state.request.text.isBlank()) state.page.matches.filterNot { it.room.id in hidden } else state.page.matches
                     outcomeAnchors = matches.filter { it.messageId != null }.associate { it.room.id to it.messageId }
@@ -394,13 +396,17 @@ class HomeViewModel @Inject constructor(
         }
 
         if (conversationSearch != null) {
-            combine(_favoriteSearchQuery.debounce(SEARCH_DEBOUNCE_MS), _selectedFavoriteGroup, _messageGroups, favoriteCursors) { query, group, groups, cursors ->
-                Triple(query, if (group == GROUP_ALL) null else groups.filterValues { it == group }.keys, cursors.last())
-            }.flatMapLatest { (query, ids, cursor) -> conversationSearch.favorites(query, ids, cursor) }
-                .onEach { page ->
-                    _favoritePage.value = page
-                    rawFavoriteMessagesState.value = page.messages
-                }.launchIn(viewModelScope)
+            val controller = requireNotNull(favoriteController)
+            combine(_favoriteSearchQuery.debounce(SEARCH_DEBOUNCE_MS), _selectedFavoriteGroup, _messageGroups) { query, group, groups ->
+                dev.chungjungsoo.gptmobile.data.chat.search.FavoriteConversationSelection(query, group, if (group == GROUP_ALL) null else groups.filterValues { it == group }.keys)
+            }.onEach(controller::select).launchIn(viewModelScope)
+            controller.state.onEach { state ->
+                if (state.selection == currentFavoriteSelection()) {
+                    _favoritePage.value = state.page
+                    rawFavoriteMessagesState.value = state.page.messages
+                    state.error?.let { _folderError.value = it }
+                }
+            }.launchIn(viewModelScope)
         } else {
             // Set up debounced search / observation for favorite messages
             _favoriteSearchQuery
@@ -468,12 +474,10 @@ class HomeViewModel @Inject constructor(
     }
 
     fun updateFavoriteSearchQuery(query: String) {
-        favoriteCursors.value = listOf(null)
         _favoriteSearchQuery.update { query }
     }
 
     fun selectFavoriteGroup(group: String) {
-        favoriteCursors.value = listOf(null)
         if (group !in _favoriteGroups.value) return
         _selectedFavoriteGroup.update { group }
         persistFavoriteGroups(_favoriteGroups.value)
@@ -814,7 +818,7 @@ class HomeViewModel @Inject constructor(
     fun disableSearchMode() {
         _chatListState.update { it.copy(isSearchMode = false) }
         _searchQuery.update { "" }
-        searchController?.query("")
+        searchController?.reset()
     }
 
     fun enableSelectionMode() {

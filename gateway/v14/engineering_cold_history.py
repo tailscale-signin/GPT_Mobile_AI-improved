@@ -148,6 +148,14 @@ def job_payload(db, marker_json, root=None, key=None):
     value = json.loads(decrypt(key, identity, raw.decode()))
     if value.get('id') != marker['id'] or value.get('principal') != marker['principal']:
         raise ValueError('Cold job payload belongs to another owner')
+    for name in ('request', 'recovery_of', 'diagnostic_capture'):
+        expected = value.get(name)
+        if name == 'diagnostic_capture' and isinstance(marker.get(name), dict) and set(marker[name]) == {'session_id'}:
+            # New markers retain only the lookup identity; older full capture
+            # markers still compare against the complete authenticated value.
+            expected = {'session_id': expected.get('session_id')} if isinstance(expected, dict) else None
+        if name in marker and marker[name] != expected:
+            raise ValueError('Cold job query metadata differs from its authenticated payload')
     return value
 
 

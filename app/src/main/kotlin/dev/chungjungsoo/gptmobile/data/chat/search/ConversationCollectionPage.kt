@@ -4,6 +4,8 @@ import dev.chungjungsoo.gptmobile.data.database.entity.MessageV2
 
 data class ConversationCollectionCursor(val createdAt: Long, val messageId: Int)
 
+internal data class FavoriteConversationSelection(val query: String = "", val group: String = "", val messageIds: Set<Int>? = null)
+
 data class FavoriteConversationPage(val messages: List<MessageV2> = emptyList(), val next: ConversationCollectionCursor? = null, val cursor: ConversationCollectionCursor? = null, val query: String = "")
 
 internal fun favoritePageStatement(query: String, ids: Set<Int>?, cursor: ConversationCollectionCursor?): ConversationSearchStatement {

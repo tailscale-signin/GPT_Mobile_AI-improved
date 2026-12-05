@@ -42,7 +42,7 @@ internal fun ConversationSearchControls(
                 TextButton(onClick = retry) { Text("Retry") }
             }
         }
-        if (state.request.text.isNotBlank()) {
+        if (state.request.text.isNotBlank() || state.request.scope != ConversationSearchScope.ALL) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
                 TextButton(onClick = previous, enabled = state.pageNumber > 1 && !state.loading) { Text("Previous") }
                 Text("Page ${state.pageNumber}", style = MaterialTheme.typography.labelMedium)

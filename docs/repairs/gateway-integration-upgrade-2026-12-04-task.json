@@ -160,6 +160,12 @@
       "sourceSha": "bb275dc46789db63b4c61fe3337aa5a128704f9f",
       "details": "Preserved concurrent ancestor-cgroup and benchmark ownership/recovery changes. Hosted native job 145543943006 on de919fc2 refused production compilation because observed RAM was below 8960 MiB immediately after successful KAPT. Added an explicit 30-second observation-only handoff wait to that phase; threshold, swap exclusion and unknown-memory rejection remain unchanged. Process ownership/release latency is unproven.",
       "verificationBoundary": "Seven deterministic admission regressions include the real workflow shell dispatch boundary. Full current-head hosted qualification remains required."
+    },
+    {
+      "state": "EMBEDDED_MEMORY_PROBE_SYNCHRONIZED",
+      "sourceSha": "562f08cc8284d0590e831e99f957e9bb32249f0e",
+      "details": "Preserved the concurrent byte-for-byte embedded compiler-probe correction. Independently reproduced the old parity failure, then verified the incoming source blob 6d5c969492f1ff36c40c3c2c2eda9f8720eae249 with 63 focused workspace-profile, delivery and memory tests. Refreshed source inventories and the Gateway package manifest bound to 562f08cc.",
+      "verificationBoundary": "Focused host regressions and package identities. Full current-head hosted qualification remains required."
     }
   ],
   "validation": [
@@ -236,6 +242,23 @@
     {
       "kind": "NATIVE_COMPILER_ADMISSION_WAIT_CANONICAL_HOST",
       "scope": "validate-local.sh fast after the bounded KAPT-to-production resource admission change",
+      "tests": 1213,
+      "passed": 1206,
+      "skipped": 7,
+      "failed": 0,
+      "status": "PASS"
+    },
+    {
+      "kind": "EMBEDDED_PROBE_PARITY_FOCUSED",
+      "scope": "Workspace profiles (11), delivery pipeline (38), and Android lint/unit memory (14); incoming source is identical to the tested correction",
+      "tests": 63,
+      "passed": 63,
+      "skipped": 0,
+      "status": "PASS"
+    },
+    {
+      "kind": "EMBEDDED_PROBE_PACKAGE_CANONICAL_HOST",
+      "scope": "validate-local.sh fast after synchronizing the embedded probe and regenerating all source/package identities",
       "tests": 1213,
       "passed": 1206,
       "skipped": 7,

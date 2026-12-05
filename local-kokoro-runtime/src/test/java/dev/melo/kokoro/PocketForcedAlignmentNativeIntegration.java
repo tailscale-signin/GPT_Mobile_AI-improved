@@ -233,9 +233,9 @@ public final class PocketForcedAlignmentNativeIntegration {
                     // words, but never more than 500 ms at either edge.
                     int allowance = fixture.wave.rate / 2;
                     int widenedStart = Math.max(0, Math.min(start,
-                        Math.max(start - allowance, before[0])));
+                        start - allowance));
                     int widenedStop = Math.min(fixture.wave.samples.length, Math.max(stop,
-                        Math.min(stop + allowance, after[1])));
+                        stop + allowance));
                     if (widenedStart < start || widenedStop > stop) {
                         start = widenedStart;
                         stop = widenedStop;

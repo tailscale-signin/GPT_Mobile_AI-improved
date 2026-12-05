@@ -134,6 +134,8 @@ class EvidenceLedger:
             receipt_id = 'ev_' + digest[:24]
             db.execute('INSERT INTO engineering_evidence VALUES(?,?,?,?,?,?,?,?)',
                        (job['id'], count, receipt_id, observed, kind, encrypted, previous_hash, digest))
+            from v14.workspace_evidence import index as index_workspace
+            index_workspace(db, job, payload, count, receipt_id)
             return {'receipt_id': receipt_id, 'sequence': count, 'observed_at_ms': observed, 'sha256': digest}
         return self.store.tx(save)
 

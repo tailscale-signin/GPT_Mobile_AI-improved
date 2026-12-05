@@ -1,5 +1,33 @@
 # Executable benchmark evidence v2
 
+## Offline large-PR retrieval fixture
+
+Run `PYTHONPATH=gateway python -m benchmarks.large_pr_retrieval` for the
+incident-shaped, entirely local 64-operation fixture. The accompanying
+`test_gateway_large_pr_retrieval.py` runs the same production workspace path
+paging, exact-range reads, task-context selection, blob verification and
+no-progress hint functions used by the engineering loop. No model or network
+request is made, and this fixture is not included in the production intelligence
+quality score.
+
+The fixture declares 1,100 source paths, three large files with target ranges
+beyond their prefixes, and current synthetic symbol anchors. Both policies
+spend 14 logical calls enumerating the same complete tree. The round-robin
+160-line prefix control exhausts 64 calls after observing one of the three
+declared targets. Pinned symbol context observes all three targets and one
+related test in 15 logical calls including inventory. A second context selection
+reuses all four verified blobs. The report also records payload bytes, blob
+loads, measured local preparation time, and explicitly labelled token estimates.
+The targeted selection loads one additional test blob: smaller model-visible
+context must not be described as reduced source-download traffic.
+
+These are measurements of a synthetic control scenario, not a replay of the
+original interaction: its complete 64-call transcript is unavailable. The cost
+of obtaining the supplied symbol anchors is outside this fixture. The three
+target ranges are retrieval ground truth only; they do not establish correctness
+review of all changed files, executed tests, deployment success, or model quality.
+`full_review_completed` remains false and `quality_score` remains null.
+
 The benchmark separates measured model outcomes, evaluator availability, and the
 authority of model identity receipts. A configured model name, a proposed patch,
 or green CI alone does not establish a successful coding/GitHub trial.

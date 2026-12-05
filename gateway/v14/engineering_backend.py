@@ -1122,7 +1122,7 @@ class GitHubEngineeringBackend:
             from v14.engineering_workspace import act, view
             from v14.workspace_task_plan import coordination_decision, next_work
             mode = job['request'].get('next_action_policy', 'LEGACY')
-            decision = next_work(job) if mode != 'LEGACY' else None
+            decision = next_work(job, self) if mode != 'LEGACY' else None
             evidence = view(data)
             if decision:
                 # Retain the candidate before model dispatch so interruption cannot erase
@@ -1179,7 +1179,7 @@ class GitHubEngineeringBackend:
                         'active_instructions': data.get('active_instructions', []), 'workflow': data.get('workflow'), 'workflow_batch': data.get('workflow_batch'),
                         'progress_notes': data.get('progress_notes'), 'terminal_session': data.get('terminal_session'),
                         'terminal_branches': data.get('terminal_branches', {}), 'closed_terminal_sessions': data.get('closed_terminal_sessions', []), 'workspace_workers': data.get('workspace_workers', {}),
-                        **{key: data[key] for key in ('workspace_task_plan', 'workspace_tool_profile', 'workspace_summaries',
+                        **{key: data[key] for key in ('workspace_task_plan', 'workspace_tool_profile', 'workspace_summaries', 'workspace_hypotheses',
                            'workspace_context_pack', 'workspace_integrations', 'workspace_next_edits') if key in data}}
             if 'revert_commit' in proposal:
                 from v14.workspace_timeline import corrective_candidate

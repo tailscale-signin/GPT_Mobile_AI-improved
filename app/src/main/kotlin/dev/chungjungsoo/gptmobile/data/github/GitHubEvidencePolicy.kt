@@ -469,8 +469,12 @@ internal object GitHubEvidencePolicy {
             result?.get("keep_fixture") == JsonPrimitive(true)
         }
         val action = if (inspectExtractorFailure) "INSPECT_THE_RECORDED_PROVIDER_FAILURE" else recoveryAction(failureCode, receipts)
+        val extractionInterrupted = failureCode?.startsWith("GITHUB_EXTRACTION_") == true
         val reviewProgress = (report["review_state"] as? JsonObject)?.takeIf {
-            failureCode == "REPLAY_EVIDENCE_REQUIRED" && it["comparison_verified"] == JsonPrimitive(true) && !GitHubWorkflowPreset.implementation(task)
+            !GitHubWorkflowPreset.implementation(task) &&
+                !waitingForApproval &&
+                rejectedApprovals.isEmpty() &&
+                (failureCode == "REPLAY_EVIDENCE_REQUIRED" || extractionInterrupted || action == "PUBLISH_RETAINED_EVIDENCE_AND_SAVE_REMAINING_CHECKS")
         }?.let { GitHubPartialReport.reviewProgress(it, receipts, now, epoch) }
         val ending = when {
             waitingForApproval ->
@@ -479,12 +483,14 @@ internal object GitHubEvidencePolicy {
             rejectedApprovals.isNotEmpty() ->
                 "**Change rejected.** The durable approval event confirms no mutation was published. " +
                     if (keepRejectedFixture) "Fixture intentionally retained by the user's Keep fixture choice." else "The fixture is queued for cleanup reconciliation and branch absence verification."
-            reviewProgress != null -> "**Next action:** ${recoveryText(action)}"
+            reviewProgress != null -> "**Answer incomplete.** The saved observations are available; the requested assessment remains unverified.\n\n**Next action:** ${recoveryText(action)}"
             GitHubRequestCompletion.informational(task) -> "**Answer incomplete.** The retained observations do not yet establish the requested assessment.\n\n**Next action:** ${recoveryText(action)}"
             else -> "**Task incomplete.** These observations and retained evidence do not establish unverified changes, tests or merges.\n\n**Next action:** ${recoveryText(action)}"
         }
         val fallbackScope = if (fallback.omitted > 0) "\n\nThis bounded summary inspected ${fallback.inspected} of ${fallback.candidates} successful trusted receipts. Omitted observations remain retained; their absence from this summary does not establish absence from the repository." else ""
-        val body = reviewProgress ?: run {
+        val body = reviewProgress?.let {
+            it + if (extractionInterrupted) "\n\n**Report limit:** ${safe(claims.last().string("subject"))}" else ""
+        } ?: run {
             val coverage = GitHubTaskCoverage.rows(receipts)
             val operations = if (coverage.isEmpty()) {
                 ""

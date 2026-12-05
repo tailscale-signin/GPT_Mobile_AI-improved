@@ -7121,11 +7121,11 @@ class ChatRepositoryImpl(
             val outputContinuation: dev.chungjungsoo.gptmobile.data.agent.GitHubOutputContinuationSession?
         )
         suspend fun prepareGitHubAnswerSessions(): GitHubAnswerSessions {
-            fun continuationBudget(kind: String = "github-execution-continuation") = dev.chungjungsoo.gptmobile.data.github.GitHubContinuationBudget(
+            fun continuationBudget(kind: String = "github-execution-continuation", textOnly: Boolean = false) = dev.chungjungsoo.gptmobile.data.github.GitHubContinuationBudget(
                 minOf(admission.toolContext?.ceiling ?: limits.contextTokens, observedRequestContext.get() ?: Int.MAX_VALUE),
                 resolvedOutputCap,
-                invocationProfile(kind, textOnly = false, extraInstruction = "").systemPrompt.orEmpty(),
-                contextPlan.tools,
+                invocationProfile(kind, textOnly = textOnly, extraInstruction = "").systemPrompt.orEmpty(),
+                if (textOnly) emptyList() else contextPlan.tools,
                 admission.toolContext?.replay ?: 0,
                 gatewayModel = requestPlatform.model.takeIf { requestPlatform.compatibleType == ClientType.LLAMA }
             )
@@ -7581,6 +7581,17 @@ class ChatRepositoryImpl(
                     },
                     sourceDeliveryRecords = { invocationLedger?.sourceDeliveryForRun(turnKey, runId).orEmpty() },
                     continuationBudget = { continuationBudget() },
+                    reviewSynthesisBudget = { continuationBudget(textOnly = true) },
+                    openReviewSynthesis = { prompt ->
+                        dispatchAuthority.validate()
+                        check(validateSavedEvidence()) { "Saved evidence permission changed before source synthesis." }
+                        continuationBudget(textOnly = true).requireFits(prompt)
+                        openPrimarySession(
+                            listOf(ConversationTurn(user.copy(content = prompt, attachments = emptyList()), null, true)),
+                            "github-execution-continuation",
+                            textOnly = true
+                        )
+                    },
                     delegate = reviewedSession,
                     evidence = verifiedEvidence,
                     task = githubEffectiveTask,

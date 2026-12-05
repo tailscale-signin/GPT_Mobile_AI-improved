@@ -1,0 +1,126 @@
+package dev.chungjungsoo.gptmobile.data.github
+
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.intOrNull
+
+/** Source locations guide a new authorized read; neither search previews nor map nodes prove review. */
+internal object GitHubReviewSourceHints {
+    private const val MAX_RECEIPTS = 128
+    private const val MAX_LOCATIONS = 2048
+    private const val MAX_LOCATIONS_PER_FILE = 8
+    private val sha = Regex("[a-fA-F0-9]{40}")
+    private val identifier = Regex("[A-Za-z_][A-Za-z_0-9]{2,159}")
+
+    data class File(val revision: String, val path: String)
+    data class Location(val line: Int, val score: Int)
+    data class Index(val files: Map<File, List<Location>>, val receipts: Int, val bounded: Boolean) {
+        fun locations(revision: String, path: String): List<Location> = files[File(revision.lowercase(), path)].orEmpty()
+        fun score(revision: String, path: String): Int = locations(revision, path).maxOfOrNull { it.score } ?: 0
+    }
+
+    fun collect(
+        task: String,
+        receipts: Map<String, JsonObject>,
+        candidates: Map<File, String?>,
+        repository: String,
+        binding: String?
+    ): Index {
+        val targets = candidates.mapKeys { (file, _) -> file.copy(revision = file.revision.lowercase()) }
+        val revisions = targets.keys.mapTo(hashSetOf()) { it.revision }
+        val symbols = identifier.findAll(task.take(64 * 1024)).mapTo(hashSetOf()) { it.value.lowercase() }
+        val terms = GitHubContextTerms.terms(task.take(64 * 1024))
+        val rows = receipts.values.filter { row ->
+            row["trusted"] == JsonPrimitive(true) &&
+                row["success"] == JsonPrimitive(true) &&
+                row["verification_eligible"] == JsonPrimitive(true) &&
+                row.text("repository").equals(repository, true) &&
+                (binding == null || row.text("binding") == binding) &&
+                row["repository_role"] != JsonPrimitive("READ_SOURCE") &&
+                row.text("tool").githubOperationFamily() in setOf("github_search", "repository_graph")
+        }
+        val locations = linkedMapOf<File, MutableList<Location>>()
+        val blobs = mutableMapOf<File, String>()
+        val conflicts = mutableSetOf<File>()
+        var count = 0
+        var bounded = rows.size > MAX_RECEIPTS
+        var inspected = 0
+        fun add(revision: String, path: String, blob: String, line: Int?, name: String) {
+            val file = File(revision.lowercase(), path)
+            if (file !in targets ||
+                !sha.matches(blob) ||
+                line == null ||
+                line !in 1..Int.MAX_VALUE - 2000 ||
+                targets[file]?.takeIf(sha::matches)?.let { !it.equals(blob, true) } == true
+            ) {
+                return
+            }
+            val previous = blobs.putIfAbsent(file, blob.lowercase())
+            if (previous != null && !previous.equals(blob, true)) {
+                conflicts += file
+                return
+            }
+            if (count >= MAX_LOCATIONS) {
+                bounded = true
+                return
+            }
+            val score = (if (name.length >= 3 && name.lowercase() in symbols) 24 else 0) +
+                GitHubContextTerms.terms(name, 32).count { it in terms }.coerceAtMost(4) * 2
+            locations.getOrPut(file) { mutableListOf() } += Location(line, score)
+            count++
+        }
+        for (receipt in rows.takeLast(MAX_RECEIPTS)) {
+            val args = receipt["arguments"] as? JsonObject ?: continue
+            val source = GitHubSemanticSummary.data(receipt["result"] as? JsonObject ?: continue)
+            val search = receipt.text("tool").githubOperationFamily() == "github_search"
+            val identity = if (search) source else source["graph"] as? JsonObject ?: continue
+            val revision = identity.text("commit_sha").takeIf(sha::matches) ?: continue
+            if (revision.lowercase() !in revisions ||
+                listOf(args.text("commit_sha"), receipt.text("source_head_sha")).any { it.isNotEmpty() && !it.equals(revision, true) } ||
+                identity.text("repository").let { it.isNotEmpty() && !it.equals(repository, true) } ||
+                (("owner" in args || "repo" in args) && !"${args.text("owner")}/${args.text("repo")}".equals(repository, true))
+            ) {
+                continue
+            }
+            // Live issue searches and mutable map assertions cannot supply source locations.
+            if (search &&
+                (
+                    args.text("commit_sha").let { !sha.matches(it) || !it.equals(revision, true) } ||
+                        args.text("query").isBlank() ||
+                        args.text("action") !in setOf("", "search", "search_repository", "search_code") ||
+                        GitHubInspection.issueSearchQualifier.containsMatchIn(args.text("query"))
+                    )
+            ) {
+                continue
+            }
+            inspected++
+            if (search) {
+                for (item in source.objects("items").take(256)) {
+                    for (match in item.objects("matches").take(10)) {
+                        val line = match.number("line") ?: continue
+                        val context = match["context"] as? JsonObject
+                        val declaration = context?.number("declaration_line")?.takeIf { it > 0 && it <= line && line.toLong() - it <= 80 }
+                        add(revision, item.text("path"), item.text("sha"), declaration ?: line, context?.text("nearby_declaration").orEmpty())
+                    }
+                }
+            } else {
+                for (node in source.objects("nodes").take(256)) {
+                    if (node.text("kind") in setOf("file", "directory") || node["indexed"] == JsonPrimitive(false)) continue
+                    add(revision, node.text("path"), node.text("blob_sha"), node.number("line"), node.text("name"))
+                }
+            }
+        }
+        val selected = locations.filterKeys { it !in conflicts }.mapValues { (_, values) ->
+            val unique = values.groupBy { it.line }.map { (_, at) -> at.maxBy { it.score } }
+                .sortedWith(compareByDescending<Location> { it.score }.thenBy { it.line })
+            if (unique.size > MAX_LOCATIONS_PER_FILE) bounded = true
+            unique.take(MAX_LOCATIONS_PER_FILE)
+        }
+        return Index(selected, inspected, bounded)
+    }
+
+    private fun JsonObject.objects(key: String) = (get(key) as? JsonArray).orEmpty().filterIsInstance<JsonObject>()
+    private fun JsonObject.number(key: String) = (get(key) as? JsonPrimitive)?.takeUnless { it.isString }?.intOrNull
+    private fun JsonObject.text(key: String) = (get(key) as? JsonPrimitive)?.takeIf { it.isString }?.content.orEmpty()
+}

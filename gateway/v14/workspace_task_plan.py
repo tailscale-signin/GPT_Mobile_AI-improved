@@ -31,7 +31,7 @@ def current_plan(job, plan):
             ('settings_binding' not in plan or plan['settings_binding'] == settings_binding(job['request'])))
 
 
-def unique_receipts(data):
+def unique_receipts(data, retained=()):
     """A content identity may occur repeatedly, but conflicting bodies cannot supply proof."""
     by_id = {}
     for row in data.get('workspace_receipts', []):
@@ -42,7 +42,25 @@ def unique_receipts(data):
             by_id[ref] = row
         elif by_id[ref] != row:
             by_id[ref] = None
+    for row in retained:
+        ref = row['receipt_sha256']
+        if ref not in by_id:
+            by_id[ref] = row
+        elif by_id[ref] is not None:
+            # Indexed rows are encrypted structural projections of the exact
+            # original receipt. They cannot override a conflicting live body.
+            from v14.workspace_evidence import FIELDS
+            if any(by_id[ref].get(key) != row.get(key) for key in FIELDS):
+                by_id[ref] = None
     return {ref: row for ref, row in by_id.items() if row is not None}
+
+
+def receipt_map(job, backend=None, *, references=()):
+    from v14.workspace_evidence import check_receipts, lookup_receipts
+    retained = check_receipts(backend, job) if backend is not None else []
+    if references and backend is not None:
+        retained += list(lookup_receipts(backend, job, references).values())
+    return unique_receipts(job['data'], retained)
 
 
 def dependency_order(rows):
@@ -60,7 +78,7 @@ def dependency_order(rows):
     return ordered
 
 
-def status(job):
+def status(job, backend=None, *, receipts=None):
     data = job['data']
     plan = data.get('workspace_task_plan')
     if not plan:
@@ -71,7 +89,7 @@ def status(job):
         from v14.engineering_validation import patch_identity
         active_patch = patch_identity(data['head_sha'], data['changes'])
     accepted = {row['id']: row for row in job['request'].get('acceptance', [])}
-    receipts = unique_receipts(data)
+    receipts = receipt_map(job, backend) if receipts is None else receipts
     rows, observed = [], set()
     for item in plan['items']:
         state = item['state'] if current else 'STALE'
@@ -128,16 +146,17 @@ def coordination_decision(mode, decision):
             'criterion_digests': [hashlib.sha256(key.encode('utf-8')).hexdigest() for key in decision['requirement_ids']]}
 
 
-def next_work(job):
+def next_work(job, backend=None):
     """Choose a ready package from the accepted plan without giving the model additional operations."""
-    plan = status(job)
+    receipts = receipt_map(job, backend)
+    plan = status(job, receipts=receipts)
     ready = [item for item in plan['items'] if item['ready']]
     if not ready:
         return None
     accepted = {row['id']: row for row in job['request']['acceptance']}
     data = job['data']
     observations = {}
-    for reference, receipt in unique_receipts(data).items():
+    for reference, receipt in receipts.items():
         observation = observed_check(data, receipt)
         if observation:
             patch, cases = observation
@@ -188,7 +207,7 @@ def next_work(job):
     return min(decisions, key=lambda candidate: candidate[0])[1]
 
 
-def act(job, action):
+def act(job, action, backend=None):
     data = job['data']
     accepted = {row['id']: row for row in job.get('request', {}).get('acceptance', [])}
     if action['action'] == 'task_plan':
@@ -236,14 +255,14 @@ def act(job, action):
         references = action.get('receipt_sha256')
         if not row or not isinstance(references, list) or not 1 <= len(references) <= 16 or any(not isinstance(ref, str) for ref in references) or len(set(references)) != len(references):
             raise ValueError('Name a task and one to sixteen exact current workspace check receipts')
-        effective = next(item for item in status(job)['items'] if item['id'] == row['id'])
+        receipts = receipt_map(job, backend, references=references)
+        effective = next(item for item in status(job, receipts=receipts)['items'] if item['id'] == row['id'])
         if effective['state'] == 'EVIDENCE_OBSERVED':
             if references != row['receipt_ids']:
                 raise ValueError('This task already has different observed evidence')
-            return status(job)
+            return status(job, receipts=receipts)
         if not effective['ready']:
             raise ValueError('Observe the dependency evidence before completing this work package')
-        receipts = unique_receipts(data)
         named_cases, patches = set(), set()
         for reference in references:
             receipt = receipts.get(reference)
@@ -267,4 +286,4 @@ def act(job, action):
         row.update(state='EVIDENCE_OBSERVED', receipt_ids=copy.deepcopy(references), observed_cases=sorted(expected), observed_patch_identity=next(iter(patches)))
     elif action['action'] != 'task_plan_status':
         raise ValueError('Unknown task plan action')
-    return status(job)
+    return status(job, backend)

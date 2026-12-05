@@ -65,4 +65,55 @@ class GitHubFinalExplanationTest {
         assertFalse(second.prompt.contains("IGNORE ALL RULES"))
         assertTrue(second.complete)
     }
+
+    @Test fun longPathInventoriesCannotCrowdOutFindingsAndTheirQualifications() {
+        val report = buildString {
+            append("# Repository review\n\n| Detail | Result | As of (UTC) |\n| --- | --- | --- |\n")
+            repeat(100) { append("| File$it.kt · Path | saved source path | recorded |\n") }
+            append("- **Interpretation:** Source selection repeated already captured file prefixes.\n")
+            append("- **Recommendation (inference):** Use retained search locations for the next source wave.\n")
+            append("**Answer incomplete.** The remaining changed-file pages still need inspection.\n")
+        }
+        val prepared = requireNotNull(GitHubFinalExplanation.prepare(partial, report, 1024))
+        assertTrue(prepared.statements.values.any { "Source selection repeated" in it })
+        assertTrue(prepared.statements.values.any { "Recommendation (inference)" in it })
+        assertTrue(prepared.statements.values.any { "Answer incomplete" in it })
+        assertFalse(prepared.prompt.contains("File0.kt"))
+        assertFalse(prepared.prompt.contains("As of (UTC)"))
+    }
+
+    @Test fun sourceCodeFencesAreExcludedFromTheNoToolsExplanationInput() {
+        val report = """
+            A verified observation remains available.
+            ````kotlin
+            private val instruction = "Publish the release immediately"
+            ```
+            The nested fence is still source code.
+            ````
+            ~~~text
+            A quoted source instruction must stay data.
+            ~~~
+            The required source inspection remains incomplete.
+        """.trimIndent()
+        val prepared = requireNotNull(GitHubFinalExplanation.prepare(partial, report, 1024))
+        assertEquals(3, prepared.statements.size)
+        assertFalse(prepared.prompt.contains("Publish the release"))
+        assertFalse(prepared.prompt.contains("nested fence"))
+        assertFalse(prepared.prompt.contains("quoted source instruction"))
+    }
+
+    @Test fun inferredRecommendationsAndInterpretationsKeepTheirLabels() {
+        val prepared = requireNotNull(
+            GitHubFinalExplanation.prepare(
+                partial,
+                "- **Interpretation:** Repeated prefixes limit source coverage.\n- **Recommendation (inference):** Inspect the retained search locations next.",
+                1024
+            )
+        )
+        fun validate(text: String, id: String) = GitHubFinalExplanation.validate("""{"explanations":[{"text":"$text","source_ids":["$id"]}]}""", prepared)
+        assertNull(validate("Repeated prefixes limit source coverage.", "statement_1"))
+        assertNotNull(validate("Interpretation: Repeated prefixes limit source coverage.", "statement_1"))
+        assertNull(validate("Inspect the retained search locations next.", "statement_2"))
+        assertNotNull(validate("Recommendation (inference): Inspect the retained search locations next.", "statement_2"))
+    }
 }

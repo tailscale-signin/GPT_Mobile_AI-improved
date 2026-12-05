@@ -1,0 +1,89 @@
+package dev.chungjungsoo.gptmobile.data.github
+
+import dev.chungjungsoo.gptmobile.data.agent.AgentToolExchange
+import dev.chungjungsoo.gptmobile.data.agent.ProviderEvent
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+
+/** Bounded acquisition leaves the next decision to the evidence reader, including after restore. */
+internal object GitHubReviewWave {
+    const val MAX_CALLS = 2
+    const val CALL_PREFIX = "review-source-"
+    const val SYNTHESIS_INSTRUCTION = "Review the last bounded source wave before requesting more evidence. State what the pinned observations establish, what remains a hypothesis and which accepted criterion needs the next narrow read. A completed file inventory, requested range or saved-source pointer does not establish a completed correctness review. Preserve exact pending continuations and the accepted base/head, authority and call ceiling."
+
+    /** This is an output-size heuristic; native paging and context admission remain authoritative. */
+    fun rangesPerCall(inputTokens: Int): Int = when {
+        inputTokens <= 8192 -> 1
+        inputTokens <= 16384 -> 2
+        else -> 4
+    }
+
+    fun boundedArguments(arguments: JsonObject, rangesPerCall: Int): JsonObject {
+        val ranges = arguments["ranges"] as? JsonArray ?: return arguments
+        return JsonObject(arguments + ("ranges" to JsonArray(ranges.take(rangesPerCall.coerceIn(1, 4)))))
+    }
+
+    /** All inputs have passed the current tool schema. Discovery and saved cursors are barriers. */
+    fun independentReads(candidates: List<ProviderEvent.ToolCall>, base: String, head: String, maximumCalls: Int): List<ProviderEvent.ToolCall> {
+        if (maximumCalls <= 0) return emptyList()
+        val distinct = candidates.distinctBy { it.name to it.arguments }
+        val first = distinct.firstOrNull() ?: return emptyList()
+        fun pinned(call: ProviderEvent.ToolCall): Boolean =
+            call.name.githubOperationFamily() == "github_read" &&
+                call.name.githubReadFacadeMatches(first.name) &&
+                call.arguments["commit_sha"] in setOf(JsonPrimitive(base), JsonPrimitive(head)) &&
+                (call.arguments["ranges"] as? JsonArray)?.isNotEmpty() == true &&
+                "view_cursor" !in call.arguments &&
+                "evidence_id" !in call.arguments
+        // The runner still derives the dependency graph and applies live authority,
+        // concurrency, deadline and unknown-outcome guards to each admitted member.
+        if (!base.matches(Regex("[a-fA-F0-9]{40}")) || !head.matches(Regex("[a-fA-F0-9]{40}")) || !pinned(first)) return listOf(first)
+        return distinct.takeWhile(::pinned).take(maximumCalls.coerceAtMost(MAX_CALLS))
+    }
+
+    fun needsSynthesis(exchanges: List<AgentToolExchange>, receipts: Map<String, JsonObject>, comparison: JsonObject? = null): Boolean {
+        fun eligible(row: JsonObject) = row["trusted"] == JsonPrimitive(true) && row["verification_eligible"] != JsonPrimitive(false) && row["repository_role"] != JsonPrimitive("READ_SOURCE")
+        fun reservedProof(id: String?, tool: String?) = id?.startsWith("verification-reserve-") == true && tool?.githubOperationFamily() == "github_ci"
+        fun scoped(row: JsonObject): Boolean {
+            if (comparison == null) return true
+            if (comparison["binding"] != null && comparison["binding"] != row["binding"]) return false
+            val repository = (comparison["repository"] as? JsonPrimitive)?.content ?: return false
+            if (!(row["repository"] as? JsonPrimitive)?.content.equals(repository, true)) return false
+            val args = row["arguments"] as? JsonObject ?: return false
+            return args["commit_sha"] != null && args["commit_sha"] in setOf(comparison["base_sha"], comparison["head_sha"])
+        }
+        fun automaticSource(row: JsonObject): Boolean {
+            var current = row
+            val visited = mutableSetOf<String>()
+            repeat(32) {
+                if (!eligible(current) || current["binding"] != row["binding"] || current["repository"] != row["repository"]) return false
+                if ((current["call_id"] as? JsonPrimitive)?.content?.startsWith(CALL_PREFIX) == true &&
+                    (current["tool"] as? JsonPrimitive)?.content?.githubOperationFamily() == "github_read" &&
+                    scoped(current)
+                ) {
+                    return true
+                }
+                val source = (current["source_observation_receipt_id"] as? JsonPrimitive)?.content ?: return false
+                if (!visited.add(source)) return false
+                current = receipts[source] ?: return false
+            }
+            return false
+        }
+        // Model-generated calls break an automatic wave. Never count receipts,
+        // cursor movement or tool success as proof that reasoning has happened.
+        exchanges.lastOrNull { it.calls.isNotEmpty() && !it.calls.all { call -> reservedProof(call.callId, call.name) } }?.let { exchange ->
+            return exchange.calls.any { call ->
+                val automatic = call.callId.startsWith(CALL_PREFIX) && call.name.githubOperationFamily() == "github_read"
+                automatic &&
+                    comparison == null ||
+                    (automatic || "view_cursor" in call.arguments) &&
+                    receipts.values.singleOrNull { it["call_id"] == JsonPrimitive(call.callId) }?.let(::automaticSource) == true
+            }
+        }
+        // A resumed run may have compacted exchanges. The application-issued call
+        // ID and saved-page ancestry survive without granting any new execution.
+        val latest = receipts.values.lastOrNull { eligible(it) && !reservedProof((it["call_id"] as? JsonPrimitive)?.content, (it["tool"] as? JsonPrimitive)?.content) } ?: return false
+        return automaticSource(latest)
+    }
+}

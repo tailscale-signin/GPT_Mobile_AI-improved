@@ -616,6 +616,7 @@ class GitHubReviewProgressTest {
         val (text, report) = GitHubEvidencePolicy.partial(receipts, 1000, 1, task, "REPLAY_EVIDENCE_REQUIRED")
         assertTrue(text, text.contains("0 of 119 changed files"))
         assertTrue(text.contains(base) && text.contains(head) && text.contains("src/File1.kt"))
+        assertTrue(text.contains("Comparison receipts: `first`, `second`"))
         assertFalse(text.contains("src/File4.kt") || text.contains("## Repository details"))
         assertTrue(text.contains("results for this head remain unverified") && text.length < 1000)
         assertEquals(JsonPrimitive(false), report["completion_verified"])
@@ -624,7 +625,36 @@ class GitHubReviewProgressTest {
         // Partial input must never become a complete comparison by being summarized.
         val incomplete = GitHubEvidencePolicy.partial(receipts - "second", 1000, 1, task, "REPLAY_EVIDENCE_REQUIRED")
         assertFalse(incomplete.first.contains("0 of 119 changed files"))
-        assertEquals(JsonPrimitive(false), incomplete.second["compact_review_checkpoint"])
+        assertTrue(incomplete.first.contains("0 of 100 observed changed files"))
+        assertTrue(incomplete.first.contains("changed-file inventory is incomplete"))
+        assertTrue(incomplete.first.contains("**Remaining comparison**"))
+        assertTrue(incomplete.first.contains("**Answer incomplete.**"))
+        assertEquals(JsonPrimitive(true), incomplete.second["compact_review_checkpoint"])
+        assertEquals(JsonPrimitive(false), incomplete.second["completion_verified"])
+    }
+
+    @Test fun exhaustedIncompleteReviewPublishesUsefulScopeWithoutRepeatingTheOperationLedger() {
+        val files = (1..100).map { json("""{"filename":"src/File$it.kt","status":"modified"}""") }
+        val receipts = linkedMapOf("status" to status(), "first" to comparison(files, total = 1100, more = true))
+        val (text, report) = GitHubEvidencePolicy.partial(receipts, 1000, 1, task, "GITHUB_TOOL_BUDGET_EXHAUSTED", remainingToolCalls = 0)
+        assertTrue(text, text.contains("0 of 100 observed changed files"))
+        assertTrue(text.contains("not the full review scope"))
+        assertTrue(text.contains("Publish the evidence already gathered"))
+        assertFalse(text.contains("## Recorded operations") || text.contains("## Repository details"))
+        assertTrue(text.length < 1500)
+        assertTrue(report.getValue("operation_coverage").let { it is JsonArray && it.isNotEmpty() })
+        assertEquals(JsonPrimitive(false), report["completion_verified"])
+        assertEquals(JsonPrimitive("PUBLISH_RETAINED_EVIDENCE_AND_SAVE_REMAINING_CHECKS"), report["recovery_action"])
+    }
+
+    @Test fun formatterFailureKeepsItsRecoveryReasonAlongsideTheCompactComparison() {
+        val receipts = linkedMapOf("status" to status(), "first" to comparison(listOf(json("""{"filename":"src/File.kt","status":"modified"}""")), total = 2, more = true))
+        val (text, report) = GitHubEvidencePolicy.partial(receipts, 1000, 1, task, "GITHUB_EXTRACTION_SCHEMA_REPAIR_EXHAUSTED")
+        assertTrue(text, text.contains("0 of 1 observed changed files"))
+        assertTrue(text.contains("bounded format-repair allowance"))
+        assertTrue(text.contains("**Report limit:**"))
+        assertEquals(JsonPrimitive(false), report["retryable_without_new_input"])
+        assertEquals(JsonPrimitive(false), report["completion_verified"])
     }
 
     @Test fun missingBaselineUsesRetainedDecisionRatherThanExtractorQuestions() {

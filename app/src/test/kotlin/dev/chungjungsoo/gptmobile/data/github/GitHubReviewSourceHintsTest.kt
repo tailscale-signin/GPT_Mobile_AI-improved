@@ -1,0 +1,258 @@
+package dev.chungjungsoo.gptmobile.data.github
+
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.put
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class GitHubReviewSourceHintsTest {
+    private val base = "a".repeat(40)
+    private val head = "b".repeat(40)
+    private val blob = "c".repeat(40)
+    private val path = "src/GitHubVerifiedSession.kt"
+    private val task = "Review runRepositoryWorkflow in GitHubVerifiedSession.kt"
+
+    private fun json(text: String) = Json.parseToJsonElement(text).jsonObject
+    private fun receipt(tool: String, arguments: JsonObject, result: JsonObject, success: Boolean = true) = buildJsonObject {
+        put("tool", tool)
+        put("binding", "selected")
+        put("repository", "owner/repo")
+        put("trusted", true)
+        put("verification_eligible", true)
+        put("success", success)
+        put("arguments", arguments)
+        put("result", result)
+    }
+    private fun file(name: String = path, status: String = "modified", patch: String? = null) = buildJsonObject {
+        put("filename", name)
+        put("status", status)
+        patch?.let { put("patch", it) }
+    }
+    private fun search(line: Int = 1800, declaration: Int? = 1770, revision: String = head, name: String = path, symbol: String = "runRepositoryWorkflow", sha: String = blob) = receipt(
+        "github_search",
+        json("""{"mode":"definitions","commit_sha":"$revision","query":"$symbol"}"""),
+        buildJsonObject {
+            put("commit_sha", revision)
+            put(
+                "items",
+                JsonArray(
+                    listOf(
+                        buildJsonObject {
+                            put("path", name)
+                            put("sha", sha)
+                            put(
+                                "matches",
+                                JsonArray(
+                                    listOf(
+                                        buildJsonObject {
+                                            put("line", line)
+                                            put(
+                                                "context",
+                                                buildJsonObject {
+                                                    put("nearby_declaration", symbol)
+                                                    declaration?.let { put("declaration_line", it) }
+                                                }
+                                            )
+                                        }
+                                    )
+                                )
+                            )
+                        }
+                    )
+                )
+            )
+        }
+    )
+    private fun plan(
+        rows: Map<String, JsonObject> = emptyMap(),
+        files: List<JsonObject> = listOf(file()),
+        request: String = task,
+        preview: Boolean = false
+    ): GitHubReviewSourceQueue.Work {
+        val comparison = receipt(
+            "github_context",
+            json("""{"action":"changes","base_sha":"$base","commit_sha":"$head"}"""),
+            buildJsonObject {
+                put("base_sha", base)
+                put("head_sha", head)
+                put("files", JsonArray(files))
+            }
+        )
+        return GitHubReviewSourceQueue.plan(request, mapOf("compare" to comparison), rows, base, head, "owner/repo", "selected", preview)
+    }
+    private fun ranges(work: GitHubReviewSourceQueue.Work, revision: String = head): List<JsonObject> = work.recipes.flatMap { recipe ->
+        val args = recipe.getValue("arguments").jsonObject
+        if (args["commit_sha"] == JsonPrimitive(revision)) (args["ranges"] as JsonArray).map { it.jsonObject } else emptyList()
+    }
+
+    @Test fun missingPatchesUseRetainedDeclarationLinesAndKeepBaseIndependent() {
+        val work = plan(mapOf("search" to search()))
+        assertEquals(json("""{"path":"$path","start_line":1750,"max_lines":160}"""), ranges(work).single())
+        assertEquals(json("""{"path":"$path","start_line":1,"max_lines":48}"""), ranges(work, base).single())
+        assertEquals(JsonPrimitive(1), work.checkpoint["hinted_windows"])
+        assertEquals(JsonPrimitive(1), work.checkpoint["header_fallback_windows"])
+        assertEquals(JsonPrimitive(0), work.checkpoint["attempted_windows"])
+        assertFalse(work.checkpoint.containsKey("source_review_verified"))
+    }
+
+    @Test fun metadataFreeHeadersHaveASmallExplicitAllowance() {
+        val work = plan()
+        assertEquals(JsonPrimitive(2), work.checkpoint["header_fallback_windows"])
+        assertEquals(JsonPrimitive(0), work.checkpoint["hinted_windows"])
+        assertTrue(
+            work.recipes.flatMap { (it.getValue("arguments").jsonObject["ranges"] as JsonArray) }.all {
+                it.jsonObject["start_line"] == JsonPrimitive(1) && it.jsonObject["max_lines"] == JsonPrimitive(48)
+            }
+        )
+    }
+
+    @Test fun unrelatedOrUntrustedReceiptCannotSteerTheSourceWindow() {
+        val original = search()
+        val bad = listOf(
+            JsonObject(original + ("binding" to JsonPrimitive("other"))),
+            JsonObject(original + ("repository" to JsonPrimitive("owner/foreign"))),
+            JsonObject(original + ("trusted" to JsonPrimitive(false))),
+            JsonObject(original + ("success" to JsonPrimitive(false))),
+            JsonObject(original + ("verification_eligible" to JsonPrimitive(false))),
+            JsonObject(original + ("repository_role" to JsonPrimitive("READ_SOURCE"))),
+            JsonObject(original + ("source_head_sha" to JsonPrimitive(base))),
+            JsonObject(original + ("arguments" to json("""{"mode":"definitions","commit_sha":"$base"}"""))),
+            JsonObject(original + ("arguments" to json("""{"mode":"definitions","commit_sha":"$head","owner":"owner","repo":"foreign"}"""))),
+            JsonObject(original + ("arguments" to json("""{"query":"is:issue runRepositoryWorkflow","commit_sha":"$head"}"""))),
+            search(revision = "d".repeat(40)),
+            search(sha = "main"),
+            search(name = "src/Unchanged.kt")
+        )
+        for (row in bad) {
+            val work = plan(mapOf("bad" to row))
+            assertEquals(row.toString(), JsonPrimitive(1), ranges(work).single()["start_line"])
+            assertEquals(JsonPrimitive(0), work.checkpoint["hinted_windows"])
+        }
+    }
+
+    @Test fun knownChangedBlobAndConflictingRetainedBlobsAreChecked() {
+        val known = JsonObject(file() + ("sha" to JsonPrimitive(blob)))
+        assertEquals(JsonPrimitive(1), ranges(plan(mapOf("bad" to search(sha = "d".repeat(40))), listOf(known))).single()["start_line"])
+        val conflict = plan(mapOf("first" to search(), "second" to search(sha = "d".repeat(40))))
+        assertEquals(JsonPrimitive(1), ranges(conflict).single()["start_line"])
+        val caseOnly = plan(mapOf("first" to search(), "second" to search(sha = blob.uppercase())))
+        assertEquals(JsonPrimitive(1750), ranges(caseOnly).single()["start_line"])
+    }
+
+    @Test fun taskNamedSymbolAndItsPatchHunkLeadTheWaveWithoutDroppingOtherHunks() {
+        val rows = mapOf(
+            "early" to search(line = 510, declaration = 500, symbol = "unrelatedHelper"),
+            "incident" to search(line = 1810, declaration = 1800)
+        )
+        val work = plan(rows, listOf(file(patch = "@@ -300,4 +500,4 @@\n@@ -1500,4 +1800,4 @@\n@@ -2500,4 +2800,4 @@")))
+        assertEquals(listOf(1780, 480, 2780).map(::JsonPrimitive), ranges(work).map { it["start_line"] })
+        assertEquals(listOf(1480, 280, 2480).map(::JsonPrimitive), ranges(work, base).map { it["start_line"] })
+        assertEquals(JsonPrimitive(6), work.checkpoint["total_windows"])
+        val preview = plan(rows, listOf(file(patch = "@@ -300,4 +500,4 @@\n@@ -1500,4 +1800,4 @@")), preview = true)
+        assertEquals(JsonPrimitive(1780), ranges(preview).single()["start_line"])
+        assertEquals(JsonPrimitive(1480), ranges(preview, base).single()["start_line"])
+        assertEquals(JsonPrimitive(48), ranges(preview).single()["max_lines"])
+    }
+
+    @Test fun overlappingRetainedLocationsShareOneWindow() {
+        val work = plan(mapOf("a" to search(), "b" to search(line = 1820, declaration = 1800)))
+        assertEquals(1, ranges(work).size)
+        assertEquals(JsonPrimitive(1750), ranges(work).single()["start_line"])
+    }
+
+    @Test fun unrelatedLexicalDeclarationCannotMoveAHitOutOfItsObservedRegion() {
+        for (declaration in listOf(-1, 100, 1900)) {
+            val work = plan(mapOf("search" to search(declaration = declaration)))
+            assertEquals(JsonPrimitive(1780), ranges(work).single()["start_line"])
+        }
+        assertEquals(JsonPrimitive(1), ranges(plan(mapOf("invalid" to search(line = Int.MAX_VALUE, declaration = null)))).single()["start_line"])
+    }
+
+    @Test fun graphSymbolLocationsRequireTheSameRepositoryRevisionAndBlob() {
+        val graph = receipt(
+            "repository_graph",
+            json("""{"action":"query","options":{"query":"runRepositoryWorkflow"}}"""),
+            json(
+                """{
+            "graph":{"repository":"owner/repo","commit_sha":"$head","compiler_resolution":false},
+            "nodes":[{"name":"runRepositoryWorkflow","path":"$path","kind":"function","line":2100,"end_line":2140,"blob_sha":"$blob","indexed":true}]
+        }"""
+            )
+        )
+        assertEquals(JsonPrimitive(2080), ranges(plan(mapOf("graph" to graph))).single()["start_line"])
+        for (identity in listOf(
+            json("""{"repository":"owner/repo","commit_sha":"$base"}"""),
+            json("""{"repository":"owner/foreign","commit_sha":"$head"}"""),
+            json("""{"repository":"owner/repo","commit_sha":"main"}""")
+        )) {
+            val changed = JsonObject(graph + ("result" to JsonObject(graph.getValue("result").jsonObject + ("graph" to identity))))
+            assertEquals(JsonPrimitive(1), ranges(plan(mapOf("graph" to changed))).single()["start_line"])
+        }
+    }
+
+    @Test fun renamedSourceUsesEachRevisionsObservedPath() {
+        val renamed = JsonObject(file() + ("status" to JsonPrimitive("renamed")) + ("previous_filename" to JsonPrimitive("src/OldSession.kt")))
+        val work = plan(mapOf("old" to search(line = 1200, declaration = 1180, revision = base, name = "src/OldSession.kt"), "new" to search()), listOf(renamed))
+        assertEquals(json("""{"path":"src/OldSession.kt","start_line":1160,"max_lines":160}"""), ranges(work, base).single())
+        assertEquals(JsonPrimitive(1750), ranges(work).single()["start_line"])
+    }
+
+    @Test fun incidentSourceGetsItsMatchingTestBeforeAnAlphabeticalUnrelatedTest() {
+        val files = listOf(file(), file("src/A.kt"), file("src/B.kt"), file("tests/AardvarkTest.kt"), file("tests/GitHubVerifiedSessionTest.kt"))
+        val work = plan(files = files)
+        val selected = ranges(work).map { it["path"] }
+        assertTrue(JsonPrimitive("tests/GitHubVerifiedSessionTest.kt") in selected.take(3))
+        assertFalse(JsonPrimitive("tests/AardvarkTest.kt") in selected.take(3))
+    }
+
+    @Test fun attemptedWindowDoesNotClaimCaptureOrDeliveryAndDoesNotReplay() {
+        val first = plan(mapOf("search" to search()))
+        val call = first.recipes.first { it.getValue("arguments").jsonObject["commit_sha"] == JsonPrimitive(head) }
+        val failed = receipt("github_read", call.getValue("arguments").jsonObject, json("{}"), success = false)
+        val next = plan(mapOf("search" to search(), "failed" to failed))
+        assertTrue(ranges(next).isEmpty())
+        assertEquals(JsonPrimitive(1), next.checkpoint["attempted_windows"])
+        assertEquals(JsonPrimitive(1), next.checkpoint["remaining_windows"])
+        assertFalse(next.checkpoint.containsKey("captured_windows"))
+        assertFalse(next.checkpoint.containsKey("delivered_windows"))
+    }
+
+    @Test fun anEarlierHeaderReadCannotRetireANewlyLocatedIncidentFunction() {
+        val original = plan().recipes.first { it.getValue("arguments").jsonObject["commit_sha"] == JsonPrimitive(head) }
+        val header = receipt("github_read", original.getValue("arguments").jsonObject, json("{}"))
+        val work = plan(mapOf("header" to header, "search" to search()))
+        assertEquals(JsonPrimitive(1750), ranges(work).single()["start_line"])
+        assertEquals(JsonPrimitive(0), work.checkpoint["attempted_windows"])
+    }
+
+    @Test fun boundedHintIndexRetainsItsLimitWithoutClaimingExhaustiveSourceCoverage() {
+        val rows = (0..8).associate { index -> "hint-$index" to search(line = 1000 + index * 400, declaration = null, symbol = "function$index") }
+        val work = plan(rows)
+        assertEquals(JsonPrimitive(true), work.checkpoint["source_hint_index_bounded"])
+        assertEquals(JsonPrimitive(8), work.checkpoint["hinted_windows"])
+        assertEquals(JsonPrimitive(9), work.checkpoint["total_windows"])
+        assertEquals(JsonPrimitive(0), work.checkpoint["attempted_windows"])
+        assertTrue(work.checkpoint.getValue("window_coverage_scope").toString().contains("not full changed-line"))
+    }
+
+    @Test fun failedExactSavedCursorStaysUnverifiedWithoutRepeatedAutomaticCalls() {
+        val files = listOf(file(status = "added"))
+        val first = plan(files = files)
+        val cursor = json("""{"tool":"github_read","arguments":{"view_cursor":"saved:20:8192"}}""")
+        val root = JsonObject(receipt("github_read", first.recipes.single().getValue("arguments").jsonObject, json("{}")) + ("view" to buildJsonObject { put("continuation_call", cursor) }))
+        val failed = receipt("github_read", cursor.getValue("arguments").jsonObject, json("{}"), success = false)
+        assertEquals(cursor, plan(mapOf("root" to root), files).recipes.single())
+        val stopped = plan(mapOf("root" to root, "failed" to failed), files)
+        assertTrue(stopped.recipes.isEmpty())
+        assertEquals(JsonPrimitive(1), stopped.checkpoint["issued_local_pages_pending"])
+        assertEquals(JsonPrimitive(1), stopped.checkpoint["local_page_calls_already_attempted"])
+        assertEquals(JsonPrimitive(0), stopped.checkpoint["local_page_views_ready"])
+    }
+}

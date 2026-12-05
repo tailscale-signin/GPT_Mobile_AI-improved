@@ -71,7 +71,9 @@ internal class GitHubVerifiedSession(
     private val finalExplanationInputLimit: () -> Int = { inputLimit() },
     private val finalExplanationOutputAllowance: () -> Int? = { null },
     private val deferTransportWait: (suspend (GitHubTransportWait.Plan) -> ProviderEvent.Failed?)? = null,
-    private val transportResume: JsonObject? = null
+    private val transportResume: JsonObject? = null,
+    private val openReviewSynthesis: (suspend (String) -> AgentProviderSession)? = null,
+    private val reviewSynthesisBudget: (() -> GitHubContinuationBudget)? = null
 ) : AgentProviderSession by delegate {
     override val handlesToolResultRecovery: Boolean = GitHubTestChecklist.integration(task) ||
         GitHubTaskContinuity.reportOnly(currentRequest) ||
@@ -862,11 +864,37 @@ internal class GitHubVerifiedSession(
             return
         }
         if (GitHubReviewComparison.matches(task)) {
-            val (comparison, sourceAllowed) = withContext(computationDispatcher) {
+            val (comparison, sourceAllowed, synthesizeWave) = withContext(computationDispatcher) {
                 val receipts = evidence.snapshot().first
                 val reserve = GitHubChecklistBudget.ordinaryVerificationReserve(executionCallLimit, refreshVerificationCriteria(evidence.diagnostic()))
-                val allowed = GitHubChecklistBudget.acquisitionAllowed(receipts, remainingToolCalls(), reserve)
-                GitHubReviewComparison.plan(task, tools, receipts, authorizedTools, resumeTurn = resumeRequestKey.takeIf { GitHubTaskContinuity.control(currentRequest) }, nowMillis = now()) to allowed
+                val capacity = GitHubChecklistBudget.acquisitionCapacity(receipts, remainingToolCalls(), reserve, requested = GitHubReviewWave.MAX_CALLS)
+                val plan = GitHubReviewComparison.plan(
+                    task,
+                    tools,
+                    receipts,
+                    authorizedTools,
+                    resumeTurn = resumeRequestKey.takeIf { GitHubTaskContinuity.control(currentRequest) },
+                    nowMillis = now(),
+                    sourceCallLimit = capacity,
+                    sourceRangesPerCall = GitHubReviewWave.rangesPerCall(inputLimit())
+                )
+                val pinned = plan?.checkpoint?.get("state") in setOf(JsonPrimitive("COMPARISON_PAGES_PENDING"), JsonPrimitive("READ_CHANGED_SOURCE"))
+                Triple(plan, capacity > 0, pinned && GitHubReviewWave.needsSynthesis(exchanges, receipts, plan?.checkpoint))
+            }
+            // Inventory completion is still a proof gate. It must not prevent
+            // interpreting an already captured, pinned source sample before the
+            // next acquisition wave or a bounded partial publication.
+            if (synthesizeWave) {
+                // Once independent reads are exhausted, retain a recoverable
+                // transport wait before prose can terminalize this source wave.
+                if (comparison?.nextCalls?.isEmpty() == true) {
+                    deferTransportRecovery(emptyList())?.let { deferred ->
+                        emitAll(deferred)
+                        return
+                    }
+                }
+                runEvidenceRound(tools, exchanges, synthesizeReview = true)
+                return
             }
             // The comparison planner can emit status, PR, baseline and pagination
             // reads as well as source reads. They must all respect the reserve.
@@ -876,7 +904,8 @@ internal class GitHubVerifiedSession(
                 runEvidenceRound(tools, exchanges)
                 return
             }
-            comparison?.nextCall?.takeIf { sourceAllowed }?.let { next ->
+            comparison?.nextCalls?.takeIf { sourceAllowed && it.isNotEmpty() }?.let { nextCalls ->
+                val next = nextCalls.first()
                 progress(
                     when {
                         next.name == "github_decide" -> "Waiting for your review baseline"
@@ -884,7 +913,7 @@ internal class GitHubVerifiedSession(
                         else -> "Resolving exact review comparison revisions"
                     }
                 )
-                emit(next)
+                nextCalls.forEach { emit(it) }
                 emit(ProviderEvent.Completed)
                 return
             }
@@ -1093,7 +1122,7 @@ internal class GitHubVerifiedSession(
         }
     }
 
-    private suspend fun FlowCollector<ProviderEvent>.runEvidenceRound(tools: List<AgentToolDefinition>, exchanges: List<AgentToolExchange>) {
+    private suspend fun FlowCollector<ProviderEvent>.runEvidenceRound(tools: List<AgentToolDefinition>, exchanges: List<AgentToolExchange>, synthesizeReview: Boolean = false) {
         val checkpoint = evidence.diagnostic()
         val remainingCriteria = refreshVerificationCriteria(checkpoint)
         val reserve = GitHubChecklistBudget.ordinaryVerificationReserve(executionCallLimit, remainingCriteria)
@@ -1102,24 +1131,32 @@ internal class GitHubVerifiedSession(
         reservedVerificationReads = verificationRead
         if (verificationRead) readOnlyEvidenceRecovery = true
         val reservedReceipts = evidence.snapshot().first
-        if (!verificationRead && !GitHubChecklistBudget.acquisitionAllowed(reservedReceipts, remainingToolCalls(), reserve)) {
-            val remaining = remainingToolCalls()
-            if (!delegate.handlesToolsInternally && remaining != null && evidence.remainingTaskMillis() != 0L) {
-                val verification = GitHubVerificationReserve.next(
-                    tools.filter { evidence.trustsTool(it.name) },
-                    reservedReceipts,
-                    remaining,
-                    GitHubChecklistBudget.cleanupReserve(reservedReceipts)
-                )
-                if (verification != null) {
-                    validatePublication()
-                    lifecycle(dev.chungjungsoo.gptmobile.data.diagnostics.RunDiagnosticKind.CONTINUATION_SELECTED)
-                    progress("Using the remaining verification allowance to check test jobs at the published commit")
-                    emit(verification)
-                    emit(ProviderEvent.Completed)
-                    return
-                }
+        val acquisitionAllowed = GitHubChecklistBudget.acquisitionAllowed(reservedReceipts, remainingToolCalls(), reserve)
+        val remaining = remainingToolCalls()
+        // A wave boundary cannot turn available, reserved proof work into a
+        // tool-less partial report. Complete that exact-commit read first; its
+        // application-issued receipt does not clear the pending synthesis wave.
+        if (!acquisitionAllowed && !delegate.handlesToolsInternally && remaining != null && evidence.remainingTaskMillis() != 0L) {
+            val verification = GitHubVerificationReserve.next(
+                tools.filter { evidence.trustsTool(it.name) },
+                reservedReceipts,
+                remaining,
+                GitHubChecklistBudget.cleanupReserve(reservedReceipts)
+            )
+            if (verification != null) {
+                validatePublication()
+                lifecycle(dev.chungjungsoo.gptmobile.data.diagnostics.RunDiagnosticKind.CONTINUATION_SELECTED)
+                progress("Using the remaining verification allowance to check test jobs at the published commit")
+                emit(verification)
+                emit(ProviderEvent.Completed)
+                return
             }
+        }
+        if (synthesizeReview && evidence.remainingTaskMillis() != 0L && (acquisitionAllowed || !delegate.handlesToolsInternally)) {
+            synthesizeReviewWave(tools, exchanges, acquisitionAllowed)
+            return
+        }
+        if (!verificationRead && !acquisitionAllowed) {
             val savedDraft = (evidence.retainedClaimExtraction()?.get("draft") as? JsonPrimitive)?.content?.takeIf(String::isNotBlank)
             if (savedDraft != null) {
                 emitAll(publish(savedDraft, GitHubAcceptancePublicationEvidence.Entry.SAVED_CLAIM_EXTRACTION, continuationTools = tools, continuationExchanges = exchanges))
@@ -1311,6 +1348,40 @@ internal class GitHubVerifiedSession(
             }
         }
         deliverDraftRound(round, tools, exchanges)
+    }
+
+    private suspend fun FlowCollector<ProviderEvent>.synthesizeReviewWave(tools: List<AgentToolDefinition>, exchanges: List<AgentToolExchange>, acquisitionAllowed: Boolean) {
+        validatePublication()
+        progress("Assessing the captured source before choosing the next evidence")
+        val previousReadOnly = readOnlyEvidenceRecovery
+        // Reporting capacity is separate from tool capacity. With no acquisition
+        // allowance, a no-tool model round can still interpret the saved evidence;
+        // the normal read-only event gate rejects attempted calls or internal tools.
+        if (!acquisitionAllowed) readOnlyEvidenceRecovery = true
+        try {
+            val receipts = evidence.snapshot().first
+            val offered = if (acquisitionAllowed) tools else emptyList()
+            val plannedBudget = (if (acquisitionAllowed) continuationBudget else reviewSynthesisBudget)?.invoke()?.withPendingExchanges(exchanges)
+            val opener = if (acquisitionAllowed) openExecutionContinuation else openReviewSynthesis
+            val reader = opener?.invoke(
+                GitHubExecutionContinuation.prompt(
+                    task,
+                    currentRequest,
+                    receipts,
+                    evidence.diagnostic(),
+                    readOnlyRefresh = readOnlyEvidenceRecovery,
+                    budget = plannedBudget,
+                    additionalInstruction = "\n" + GitHubReviewWave.SYNTHESIS_INSTRUCTION +
+                        if (acquisitionAllowed) "" else " No further tool calls are available for acquisition; report the supported partial assessment and retain unresolved checks."
+                )
+            ) ?: replannedReader ?: delegate
+            val started = System.nanoTime()
+            val round = collectDraft(reader, offered, exchanges)
+            completedDecisionMillis = if (round.completed && !round.failed && round.calls) (System.nanoTime() - started) / 1_000_000 else 0
+            deliverDraftRound(round, offered, exchanges)
+        } finally {
+            readOnlyEvidenceRecovery = previousReadOnly
+        }
     }
 
     private suspend fun firstRepositoryObservation(tools: List<AgentToolDefinition>, exchanges: List<AgentToolExchange>): ProviderEvent.ToolCall? {

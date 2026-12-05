@@ -3242,6 +3242,22 @@
       "blob_sha": "85491cfc7ff1aac40ad9763e3672e47a6e6a662f",
       "bytes": 8231,
       "sha256": "5f7ab0764f2cc96824feb24bf1e4e1e254b4f860b86bec861773d1c67abd9100"
+    },
+    {
+      "feature": "github-engineering-intelligence",
+      "field": "documents",
+      "path": "docs/repairs/github-intelligence-issue-recovery-2026-11-28.md",
+      "blob_sha": "123d0143522f8c264b86588947a36ec56648126d",
+      "bytes": 14257,
+      "sha256": "4ffb1d9d04d1651eca3cce70460ca4329a108e12a9912af56adf8eaafe82de4e"
+    },
+    {
+      "feature": "github-engineering-intelligence",
+      "field": "documents",
+      "path": "docs/architecture/github-review-report-recovery.md",
+      "blob_sha": "321ce7c09496740b753fdef1791c6944dde907c4",
+      "bytes": 7135,
+      "sha256": "9cae943d51ed41f5b149d43abe002bcebaacf7c326ac65f04c379e8e9cc12b52"
     }
   ],
   "extensions": [
@@ -3283,6 +3299,12 @@
       "reviewed_at_head": "9b6a92b4fc5b7767089ccfa5c77ff95fe6c40def",
       "purpose": "Make room for current priority indexing, context projection and graph resolution navigation without raising the 512 KiB runtime limit. Retain each feature's first 12 test candidates, routing fixtures and all files changed in this follow-up. Archived tests and validation gates remain unchanged.",
       "reference_count": 48
+    },
+    {
+      "task": "adaptive-evidence-execution-2026-12-04",
+      "reviewed_at_head": "562f08cc8284d0590e831e99f957e9bb32249f0e",
+      "purpose": "Keep prior repair guidance at exact source identities while the bounded runtime map adds current evidence-query, source-wave and incident-fixture navigation. No source, tests, validation gates or routing authority removed.",
+      "reference_count": 2
     }
   ],
   "additional_batches": [

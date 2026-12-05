@@ -40,7 +40,7 @@ internal object GitHubReviewComparison {
     const val CORE_INSTRUCTION = "Branch review: pin exact base_sha/head_sha. Resolve a supplied baseline to SHA. Else use an observed matching PR base or default-branch SHA for a non-default selection. On default without baseline, ask; never infer a self-diff. Run github_context action=changes; read short changed code/matching test ranges at both SHAs. Resume source coverage's first unread exact range; retain requested lines and completed evidence. Bound guidance separately outside code/test allowance. Checks/inventories are not source review."
     const val DETAIL_INSTRUCTION = "Resolve every commit, tag or branch to an exact SHA. Never infer an empty diff by comparing a branch to itself. Start with short changed implementation and matching test ranges around affected symbols. Consult source coverage before subsequent reads. Keep guidance in a separate bounded request. Checks and branch inventories do not constitute a source review."
     const val INSTRUCTION = CORE_INSTRUCTION + " " + DETAIL_INSTRUCTION
-    data class Plan(val checkpoint: JsonObject, val nextCall: ProviderEvent.ToolCall?)
+    data class Plan(val checkpoint: JsonObject, val nextCall: ProviderEvent.ToolCall?, val nextCalls: List<ProviderEvent.ToolCall> = listOfNotNull(nextCall))
     private data class BaselineSelection(val ref: String? = null, val invalid: Boolean = false)
     private data class PullReview(val number: Int, val baseline: String?)
 
@@ -304,7 +304,7 @@ internal object GitHubReviewComparison {
         return if (sourceRead) null else "The exact comparison is retained, but no relevant changed-source read at the pinned base/head is recorded. Checks and inventories cannot verify a source review."
     }
 
-    fun plan(task: String, tools: List<AgentToolDefinition>, receipts: Map<String, JsonObject>, authorizedTools: List<AgentToolDefinition> = tools, acquireSource: Boolean = true, resumeTurn: String? = null, nowMillis: Long = System.currentTimeMillis()): Plan? {
+    fun plan(task: String, tools: List<AgentToolDefinition>, receipts: Map<String, JsonObject>, authorizedTools: List<AgentToolDefinition> = tools, acquireSource: Boolean = true, resumeTurn: String? = null, nowMillis: Long = System.currentTimeMillis(), sourceCallLimit: Int = GitHubReviewWave.MAX_CALLS, sourceRangesPerCall: Int = 4): Plan? {
         if (!matches(task)) return null
         val explicitPull = pullReview(task)
         val latestPull = explicitPull == null && latestPullRequested(task)
@@ -417,10 +417,32 @@ internal object GitHubReviewComparison {
                 schemaObservation = "SCHEMA_READMISSION_REQUIRED"
                 return ProviderEvent.ToolCall(callId, discovery.name, acquire)
             }
-            return ProviderEvent.ToolCall("review-base-${receipts.size}-${GitHubEvidenceBook.digest(arguments.toString()).take(8)}", tool.name, arguments)
+            val prefix = if (operation == "github_read") GitHubReviewWave.CALL_PREFIX else "review-base-"
+            return ProviderEvent.ToolCall("$prefix${receipts.size}-${GitHubEvidenceBook.digest(arguments.toString()).take(8)}", tool.name, arguments)
+        }
+        fun sourceCalls(work: GitHubReviewSourceQueue.Work): List<ProviderEvent.ToolCall> {
+            if (!acquireSource || sourceCallLimit <= 0) return emptyList()
+            var firstAdmission: Pair<JsonObject?, String?>? = null
+            var blockedAdmission: Pair<JsonObject?, String?>? = null
+            val candidates = work.recipes.mapNotNull { recipe ->
+                val raw = recipe["arguments"] as? JsonObject ?: return@mapNotNull null
+                val arguments = GitHubReviewWave.boundedArguments(raw, sourceRangesPerCall)
+                val candidate = call("github_read", arguments, issuedToolName = recipe.text("tool").takeIf { "view_cursor" in arguments })
+                if (candidate != null && firstAdmission == null) firstAdmission = requiredRead to schemaObservation
+                if (candidate == null && requiredRead != null && blockedAdmission == null) blockedAdmission = requiredRead to schemaObservation
+                candidate
+            }
+            // Multiple source recipes may need the same schema. Keep the first
+            // admitted read's obligation, or the first blocked exact read when
+            // none is available; a later observed sibling must not erase it.
+            (firstAdmission ?: blockedAdmission)?.let { (read, admission) ->
+                requiredRead = read
+                schemaObservation = admission
+            }
+            return GitHubReviewWave.independentReads(candidates, base, head, sourceCallLimit)
         }
         val auditDeltas = mutableListOf<JsonObject>()
-        fun state(code: String, detail: String, next: ProviderEvent.ToolCall? = null, failure: JsonObject? = null, observation: String? = null) = Plan(
+        fun state(code: String, detail: String, next: ProviderEvent.ToolCall? = null, failure: JsonObject? = null, observation: String? = null, batch: List<ProviderEvent.ToolCall> = listOfNotNull(next)) = Plan(
             buildJsonObject {
                 put("state", code)
                 put("detail", detail)
@@ -493,7 +515,7 @@ internal object GitHubReviewComparison {
                     )
                 }
                 failure?.let { put("baseline_resolution_failure", it) }
-                next?.let {
+                batch.firstOrNull()?.let {
                     put(
                         "next_call",
                         buildJsonObject {
@@ -502,8 +524,24 @@ internal object GitHubReviewComparison {
                         }
                     )
                 }
+                if (batch.size > 1) {
+                    put(
+                        "next_calls",
+                        JsonArray(
+                            batch.map { call ->
+                                buildJsonObject {
+                                    put("tool", call.name)
+                                    put("arguments", call.arguments)
+                                }
+                            }
+                        )
+                    )
+                    put("dispatch_policy", "DEPENDENCY_VALIDATED_PINNED_READS")
+                }
+                if (batch.any { it.callId.startsWith(GitHubReviewWave.CALL_PREFIX) }) put("next_phase", "SYNTHESIZE_SOURCE_WAVE")
             },
-            next
+            batch.firstOrNull(),
+            batch
         )
         fun blockedResolution(arguments: JsonObject): Plan? {
             // A read-only lookup must not replay a failed legacy selection call.
@@ -547,11 +585,8 @@ internal object GitHubReviewComparison {
                 if (!coverage.complete && large && acquireSource) {
                     val work = GitHubReviewSourceQueue.plan(task, coverage.receipts, receipts, base, head, targetRepository, targetBinding, preview = true)
                     sourceWork = work
-                    val previewCall = work.recipes.firstNotNullOfOrNull { recipe ->
-                        val arguments = recipe["arguments"] as? JsonObject ?: return@firstNotNullOfOrNull null
-                        call("github_read", arguments, issuedToolName = recipe.text("tool").takeIf { "view_cursor" in arguments })
-                    }
-                    if (previewCall != null) return state("COMPARISON_PAGES_PENDING", "Read a bounded changed-source sample at the pinned revisions before continuing the incomplete file inventory.", previewCall)
+                    val previewCalls = sourceCalls(work)
+                    if (previewCalls.isNotEmpty()) return state("COMPARISON_PAGES_PENDING", "Read a bounded changed-source sample at the pinned revisions before continuing the incomplete file inventory.", batch = previewCalls)
                 }
                 val pendingCall = coverage.pending.firstNotNullOfOrNull { pending ->
                     val arguments = pending["arguments"] as? JsonObject ?: return@firstNotNullOfOrNull null
@@ -561,11 +596,7 @@ internal object GitHubReviewComparison {
                 if (!coverage.complete) return state("COMPARISON_PAGES_PENDING", "The comparison has unread or unverified changed-file pages; restore its exact continuation before asserting coverage.")
                 val work = GitHubReviewSourceQueue.plan(task, coverage.receipts, receipts, base, head, targetRepository, targetBinding)
                 sourceWork = work
-                val sourceCall = work.recipes.takeIf { acquireSource }?.firstNotNullOfOrNull { recipe ->
-                    val arguments = recipe["arguments"] as? JsonObject ?: return@firstNotNullOfOrNull null
-                    call("github_read", arguments, issuedToolName = recipe.text("tool").takeIf { "view_cursor" in arguments })
-                }
-                return state("READ_CHANGED_SOURCE", "The exact comparison is retained. Inspect its changed files and relevant source at the pinned base/head before reporting correctness findings.", sourceCall)
+                return state("READ_CHANGED_SOURCE", "The exact comparison is retained. Inspect its changed files and relevant source at the pinned base/head before reporting correctness findings.", batch = sourceCalls(work))
             }
             val pull = selectedPull
             if (pull != null &&
@@ -604,12 +635,10 @@ internal object GitHubReviewComparison {
                     }
                     if (!candidates.isNullOrEmpty() && attempted < 2) {
                         val preview = GitHubReviewSourceQueue.plan(task, mapOf(row.text("receipt_id") to row), receipts, base, head, targetRepository, targetBinding, preview = true)
-                        val next = preview.recipes.firstNotNullOfOrNull { recipe ->
-                            (recipe["arguments"] as? JsonObject)?.let { call("github_read", it, recipe.text("tool").takeIf { _ -> "view_cursor" in it }) }
-                        }
-                        if (next != null) {
+                        val next = sourceCalls(preview)
+                        if (next.isNotEmpty()) {
                             sourceWork = preview
-                            return state("COMPARISON_PAGES_PENDING", "Inspect a changed source range linked to this incident while the remaining file pages are pending.", next)
+                            return state("COMPARISON_PAGES_PENDING", "Inspect a changed source range linked to this incident while the remaining file pages are pending.", batch = next)
                         }
                     }
                 }

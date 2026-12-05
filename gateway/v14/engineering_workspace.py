@@ -75,11 +75,8 @@ def act(backend, job, action):
         from v14.workspace_guidance import workflow
         receipt.update(workflow(backend, job, action))
     elif kind == 'progress':
-        fields = {key: action.get(key, '') for key in ('hypothesis', 'next_action', 'tried')}
-        if any(not isinstance(value, str) or len(value) > 1000 for value in fields.values()) or not fields['next_action'].strip():
-            raise ValueError('Record a next action and up to 1000 characters per working note')
-        job['data']['progress_notes'] = dict(fields, head_sha=job['data']['head_sha'])
-        receipt.update(job['data']['progress_notes'])
+        from v14.workspace_progress import act as progress
+        receipt.update(progress(backend, job, action))
     elif kind == 'instructions':
         from v14.workspace_guidance import activate
         paths = action.get('paths')
@@ -169,7 +166,9 @@ def view(data):
         content = value['content'][:min(max(limit, 0), 2400)] if current else ''
         files[path] = {'sha': value['sha'], 'content': content,
                        'partial': len(content) < len(value['content']), 'total_lines': len(value['content'].splitlines())}
+    from v14.workspace_progress import projection, strategy
     return {'head_sha': data['head_sha'], 'progress_notes': data.get('progress_notes'), 'workflow': data.get('workflow'),
+            'working_hypotheses': projection(data), 'strategy_adjustment': strategy(data),
             'active_instructions': data.get('active_instructions', []), 'workspace_receipts': windows, 'plan': data['plan'],
             'repair_feedback': repair_feedback(data), 'files': files, 'iteration': data.get('workspace_iterations', 0),
             'task_plan': data.get('workspace_task_plan'), 'tool_profile': data.get('workspace_tool_profile'),

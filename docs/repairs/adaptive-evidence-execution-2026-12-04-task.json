@@ -1,0 +1,265 @@
+{
+  "schema": "github.engineering-task.v1",
+  "repository": "tailscale-signin/GPT_Mobile_AI-improved",
+  "base_branch": "main",
+  "base_sha": "6435462ac6f306d63b720205a9f2aafc33de1e4d",
+  "working_branch": "feature/windows-native-benchmark-kit",
+  "working_head_at_intake": "bb275dc46789db63b4c61fe3337aa5a128704f9f",
+  "pull_request": 2651,
+  "intent": "Implement and integrate all requested adaptive evidence execution improvements; validate draft PR; merge only after current required checks; verify main and signed paired publication. Preserve concurrent work.",
+  "status": "IMPLEMENTED_HOST_VALIDATED_PENDING_CI",
+  "requirements": [
+    {
+      "id": 1,
+      "feature": "Intelligent task compiler",
+      "status": "IMPLEMENTED_PENDING_COMBINED_VALIDATION",
+      "traceability": "docs/architecture/adaptive-evidence-execution.md#requested-feature-coverage"
+    },
+    {
+      "id": 2,
+      "feature": "Adaptive evidence scheduler",
+      "status": "IMPLEMENTED_PENDING_COMBINED_VALIDATION",
+      "traceability": "docs/architecture/adaptive-evidence-execution.md#requested-feature-coverage"
+    },
+    {
+      "id": 3,
+      "feature": "Parallel tool execution",
+      "status": "IMPLEMENTED_PENDING_COMBINED_VALIDATION",
+      "traceability": "docs/architecture/adaptive-evidence-execution.md#requested-feature-coverage"
+    },
+    {
+      "id": 4,
+      "feature": "Intelligent diff retrieval",
+      "status": "IMPLEMENTED_PENDING_COMBINED_VALIDATION",
+      "traceability": "docs/architecture/adaptive-evidence-execution.md#requested-feature-coverage"
+    },
+    {
+      "id": 5,
+      "feature": "Symbol-aware source retrieval",
+      "status": "IMPLEMENTED_PENDING_COMBINED_VALIDATION",
+      "traceability": "docs/architecture/adaptive-evidence-execution.md#requested-feature-coverage"
+    },
+    {
+      "id": 6,
+      "feature": "Multidimensional budget controller",
+      "status": "IMPLEMENTED_PENDING_COMBINED_VALIDATION",
+      "traceability": "docs/architecture/adaptive-evidence-execution.md#requested-feature-coverage"
+    },
+    {
+      "id": 7,
+      "feature": "No-progress strategy detection",
+      "status": "IMPLEMENTED_PENDING_COMBINED_VALIDATION",
+      "traceability": "docs/architecture/adaptive-evidence-execution.md#requested-feature-coverage"
+    },
+    {
+      "id": 8,
+      "feature": "Persistent evidence queries",
+      "status": "IMPLEMENTED_PENDING_COMBINED_VALIDATION",
+      "traceability": "docs/architecture/adaptive-evidence-execution.md#requested-feature-coverage"
+    },
+    {
+      "id": 9,
+      "feature": "Durable continuation",
+      "status": "IMPLEMENTED_PENDING_COMBINED_VALIDATION",
+      "traceability": "docs/architecture/adaptive-evidence-execution.md#requested-feature-coverage"
+    },
+    {
+      "id": 10,
+      "feature": "Concurrent revision handling",
+      "status": "IMPLEMENTED_PENDING_COMBINED_VALIDATION",
+      "traceability": "docs/architecture/adaptive-evidence-execution.md#requested-feature-coverage"
+    },
+    {
+      "id": 11,
+      "feature": "Hypothesis-driven investigation",
+      "status": "IMPLEMENTED_PENDING_COMBINED_VALIDATION",
+      "traceability": "docs/architecture/adaptive-evidence-execution.md#requested-feature-coverage"
+    },
+    {
+      "id": 12,
+      "feature": "Independent correctness reviewer",
+      "status": "IMPLEMENTED_PENDING_COMBINED_VALIDATION",
+      "traceability": "docs/architecture/adaptive-evidence-execution.md#requested-feature-coverage"
+    },
+    {
+      "id": 13,
+      "feature": "Persistent profile tool registry",
+      "status": "IMPLEMENTED_PENDING_COMBINED_VALIDATION",
+      "traceability": "docs/architecture/adaptive-evidence-execution.md#requested-feature-coverage"
+    },
+    {
+      "id": 14,
+      "feature": "Evidence-backed response composition",
+      "status": "IMPLEMENTED_PENDING_COMBINED_VALIDATION",
+      "traceability": "docs/architecture/adaptive-evidence-execution.md#requested-feature-coverage"
+    },
+    {
+      "id": 15,
+      "feature": "Intelligence performance benchmark",
+      "status": "IMPLEMENTED_PENDING_COMBINED_VALIDATION",
+      "traceability": "docs/architecture/adaptive-evidence-execution.md#requested-feature-coverage"
+    }
+  ],
+  "validation": [
+    {
+      "scope": "Whole FinalExplanation and TextTokenEstimate production source; exact EvidenceBook digest declaration only",
+      "suite": "GitHubFinalExplanationTest",
+      "tests": 9,
+      "status": "PASS",
+      "source_checkpoint": "38004a7c3d73746c5e7176960783a4519020f185"
+    },
+    {
+      "scope": "Whole ReviewSourceQueue, ReviewSourceHints, context terms and source-hash-verified dependency declarations; Android/ART excluded",
+      "suite": "GitHubReviewSourceHintsTest plus three existing queue regressions",
+      "tests": 17,
+      "status": "PASS",
+      "source_checkpoint": "38004a7c3d73746c5e7176960783a4519020f185"
+    },
+    {
+      "scope": "Whole ReviewWave/OperationFamily/TaskCallAllowance plus exact budget methods and explicit dependency ports",
+      "suite": "ReviewWave/acquisition capacity and current review-planner regressions",
+      "tests": 14,
+      "status": "PASS",
+      "source_checkpoint": "38004a7c3d73746c5e7176960783a4519020f185"
+    },
+    {
+      "scope": "Gateway production evidence, workspace, retention, context, profile and offline fixture regressions",
+      "tests": 225,
+      "status": "PASS",
+      "suite": "134 integration/source/retention tests and 91 evidence/workspace/profile/fixture tests",
+      "source_checkpoint": "38004a7c3d73746c5e7176960783a4519020f185"
+    },
+    {
+      "scope": "Gateway post-action retention failure, command idempotency and current evidence/HTTP routes",
+      "suite": "workspace_commands, workspace_evidence and workspace_http",
+      "tests": 31,
+      "status": "PASS",
+      "overlap": "Includes tests in the225-case focused run; counts are not additive",
+      "source_checkpoint": "38004a7c3d73746c5e7176960783a4519020f185"
+    },
+    {
+      "scope": "Canonical repository host checks and generated contracts",
+      "command": "bash scripts/validate-local.sh fast",
+      "status": "PASS",
+      "tests_run": 1213,
+      "skipped": 7,
+      "environment": "Host Python with installed scientific/YAML dependencies; Gateway full suite uses its separate locked environment",
+      "source_checkpoint": "38004a7c3d73746c5e7176960783a4519020f185"
+    },
+    {
+      "scope": "All18changed Kotlin source/test/generated files",
+      "command": "ktlint1.3.1",
+      "status": "PASS",
+      "source_checkpoint": "38004a7c3d73746c5e7176960783a4519020f185"
+    },
+    {
+      "scope": "Five full GitHubReviewWaveSession integration cases and full Android compile/lint/build",
+      "status": "PENDING_HOSTED_CI"
+    },
+    {
+      "scope": "Full Android production compilation",
+      "status": "NOT_RUN_LOCALLY",
+      "reason": "Existing 8960 MiB RAM/cgroup headroom gate returned UNKNOWN; threshold unchanged; hosted checks required",
+      "source_checkpoint": "38004a7c3d73746c5e7176960783a4519020f185"
+    },
+    {
+      "scope": "Full Gateway aggregate",
+      "status": "PASS",
+      "environment": "Existing isolated Python3.12 environment; every installed package version matches gateway/requirements.txt",
+      "prior_attempt": "Default runtime lacked locked tree-sitter parsers; partial run was not qualification. Re-running after all source and package identities stabilized.",
+      "python_tests": 2485,
+      "python_suites": 174,
+      "python_skipped": 44,
+      "browser_bridge_tests": 7,
+      "source_checkpoint": "38004a7c3d73746c5e7176960783a4519020f185",
+      "integration_limit": "This full run preceded cd37 and the mandatory-package companion regression; current combined focused tests are recorded separately. Hosted checks qualify the final commit."
+    }
+  ],
+  "publication": {
+    "status": "PENDING",
+    "android": "0.9.66.19 (153)",
+    "gateway": "18.1.6",
+    "pr_state_at_last_observation": "draft",
+    "latest_observed_pr_head": "94cf1da65e46d116276eb7d3384294c56306b54b"
+  },
+  "limits": [
+    "Benchmark targets are goals requiring measured outcomes, not implementation claims.",
+    "Historical test receipts do not qualify changed source.",
+    "This committed checkpoint records pre-push observations. Hosted checks, merge and release publication must be verified on their resulting commits; this file is not live release state."
+  ],
+  "concurrent_commits_preserved": [
+    "9b4027eea533d24266678b72e25eda546da5a6b9",
+    "562f08cc8284d0590e831e99f957e9bb32249f0e",
+    "0327faced9a0280d57aa2582f92a8008655d8c16",
+    "5715d099fed9da482fc5557f203b43c91bf537c8",
+    "cd37a9a44d1da161d4e7a12b6ba73f4dc24d579a",
+    "94cf1da65e46d116276eb7d3384294c56306b54b"
+  ],
+  "design": "docs/architecture/adaptive-evidence-execution.md",
+  "fixture_report": "docs/repairs/adaptive-evidence-execution-fixture.json",
+  "completion_conditions": [
+    "Current combined PR revision passes required verification and CodeQL, and all applicable user-requested checks",
+    "Merge succeeds with expected current head and live branch rules",
+    "Exact resulting main revision passes applicable checks",
+    "Signed Android and validated Windows Gateway releases are published with verified assets"
+  ],
+  "host_validation_complete": true,
+  "reconciliation_validation": [
+    {
+      "scope": "Current source hints/queue with incoming SearchContext.relatedStem and RequestCompletion.reviewIntent declarations",
+      "tests": 17,
+      "status": "PASS"
+    },
+    {
+      "scope": "Current whole FinalExplanation production composer and recorded digest dependency port",
+      "tests": 9,
+      "status": "PASS"
+    },
+    {
+      "scope": "Current locked-environment workspace/evidence/task-context/score/default/client regressions",
+      "tests": 167,
+      "skipped": 0,
+      "status": "PASS"
+    },
+    {
+      "scope": "Current locked-environment graph/index/budget/profile regressions",
+      "tests": 120,
+      "skipped": 0,
+      "status": "PASS"
+    },
+    {
+      "scope": "Merged exact-read schema admission, transport recovery and source-wave planning",
+      "status": "PASS",
+      "tests": 19,
+      "suites": "11 wave/budget tests and 8 planner/schema tests; includes 3 exact incoming continuation cases",
+      "limits": "Production declarations with recorded dependency ports; full VerifiedSession Android integration remains pending hosted CI"
+    },
+    {
+      "scope": "Combined canonical host validation, generated identities and formatting",
+      "status": "PASS",
+      "tests_run": 1213,
+      "skipped": 7,
+      "tested_parent": "94cf1da65e46d116276eb7d3384294c56306b54b",
+      "feature_map_bytes": 523954
+    },
+    {
+      "scope": "All 18 changed Kotlin source, test and generated files",
+      "command": "ktlint 1.3.1",
+      "status": "PASS"
+    },
+    {
+      "scope": "Canonical host validation after integration with cd37",
+      "status": "PASS",
+      "tests_run": 1213,
+      "skipped": 7,
+      "source_checkpoint": "dbbc4b2d910e76d308d03642a239c7c0f342140c"
+    }
+  ],
+  "integration_changes": [
+    "Preserve incoming durable transport wake, provider admission, exact schema re-admission and accepted task allowances.",
+    "Retain the first admitted source read (or first blocked read) while preparing a bounded batch; later candidates cannot replace its exact recovery obligation.",
+    "Require both new Gateway runtime companion modules in package verification, with a missing-companion regression.",
+    "When a failed source wave has no independent source reads left, retain its eligible durable transport wait before model synthesis. Existing authority, deadlines, verification reserves and consumed allowances still govern restoration.",
+    "Preserve 94cf owned transport routing and compact-source/export memory admission. Remove ten duplicate navigation references while retaining their source/test identities under the focused feature owners and preserving all routing fixtures."
+  ]
+}

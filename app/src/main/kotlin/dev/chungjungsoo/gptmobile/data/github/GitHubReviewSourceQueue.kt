@@ -20,7 +20,7 @@ internal object GitHubReviewSourceQueue {
     private val test = Regex("(?i)(?:^|/)(?:tests?|androidTest|testFixtures)(?:/|$)|(?:Test|Tests|Spec)\\.[a-z]+$|(?:^|/)test_[^/]+\\.[a-z]+$")
     private val hunk = Regex("(?m)^@@ -(\\d+)(?:,\\d+)? \\+(\\d+)(?:,\\d+)? @@")
     data class Work(val recipes: List<JsonObject>, val checkpoint: JsonObject)
-    private data class Window(val revision: String, val path: String, val start: Int)
+    private data class Window(val revision: String, val path: String, val start: Int, val lines: Int, val selection: String)
 
     fun plan(task: String, comparison: Map<String, JsonObject>, receipts: Map<String, JsonObject>, base: String, head: String, repository: String, binding: String?, preview: Boolean = false): Work {
         val windowLines = if (preview) PREVIEW_LINES else WINDOW_LINES
@@ -32,15 +32,24 @@ internal object GitHubReviewSourceQueue {
             (if (audit) (value["incident_sample"] as? JsonArray).orEmpty() else emptyList()) + (value["files"] as? JsonArray).orEmpty()
         }.filterIsInstance<JsonObject>()
             .filter { validPath(it.text("filename")) }.distinctBy { it.text("filename") }
-        val ranked = files.sortedWith(
-            compareByDescending<JsonObject> { row ->
-                val path = row.text("filename")
-                (if (task.contains(path) || task.contains(path.substringAfterLast('/'))) 32 else 0) +
-                    (if (audit && (path.contains("/github/", true) || path.contains("/diagnostics/", true))) 16 else 0) +
-                    (if (integrationReview && (path.contains("github", true) || path.contains("gateway", true))) 8 else 0) +
-                    (if (source.containsMatchIn(path)) 4 else 0) + (if (test.containsMatchIn(path)) 0 else 2)
-            }.thenBy { it.text("filename") }
-        )
+        val candidates = buildMap {
+            for (row in files) {
+                if (row.text("status") != "removed") put(GitHubReviewSourceHints.File(head, row.text("filename")), row.text("sha").ifBlank { null })
+                if (row.text("status") != "added") put(GitHubReviewSourceHints.File(base, row.text("previous_filename").takeIf(::validPath) ?: row.text("filename")), null)
+            }
+        }
+        val hints = GitHubReviewSourceHints.collect(task, receipts, candidates, repository, binding)
+        val taskTerms = GitHubContextTerms.terms(task.take(64 * 1024))
+        val ranks = files.associateWith { row ->
+            val path = row.text("filename")
+            (if (task.contains(path) || task.contains(path.substringAfterLast('/'))) 32 else 0) +
+                (if (audit && (path.contains("/github/", true) || path.contains("/diagnostics/", true))) 16 else 0) +
+                (if (integrationReview && (path.contains("github", true) || path.contains("gateway", true))) 8 else 0) +
+                (if (source.containsMatchIn(path)) 4 else 0) + (if (test.containsMatchIn(path)) 0 else 2) +
+                GitHubContextTerms.terms(path.substringAfterLast('/'), 32).count { it in taskTerms }.coerceAtMost(4) * 3 +
+                maxOf(hints.score(head, path), hints.score(base, row.text("previous_filename").takeIf(::validPath) ?: path))
+        }
+        val ranked = files.sortedWith(compareByDescending<JsonObject> { ranks.getValue(it) }.thenBy { it.text("filename") })
         // Keep one relevant test in the seed without discarding task-named source.
         val ordered = if (preview) {
             // A small paired sample is preferable to exhausting a large inventory
@@ -48,31 +57,60 @@ internal object GitHubReviewSourceQueue {
             val candidates = ranked.filter { source.containsMatchIn(it.text("filename")) }
             listOfNotNull(candidates.firstOrNull { it.text("status") == "modified" } ?: candidates.firstOrNull())
         } else {
-            (ranked.take(2) + listOfNotNull(ranked.firstOrNull { test.containsMatchIn(it.text("filename")) }) + ranked).distinctBy { it.text("filename") }
+            val targets = ranked.filter { source.containsMatchIn(it.text("filename")) && !test.containsMatchIn(it.text("filename")) }.take(2)
+            val related = targets.flatMap { row -> GitHubSearchContext.related(row.text("filename"), ranked.map { it.text("filename") }).map { (it as JsonPrimitive).content } }.toSet()
+            val tests = ranked.filter { test.containsMatchIn(it.text("filename")) }
+            val candidateTest = tests.firstOrNull { it.text("filename") in related } ?: tests.firstOrNull()
+            (ranked.take(2) + listOfNotNull(candidateTest) + ranked).distinctBy { it.text("filename") }
         }
-        // Read the first changed region of each ranked file before later
-        // separated hunks. Nearby hunks share a window; the early preview
-        // remains one small paired sample and never exhausts the inventory.
+        // Task-ranked retained locations lead a file's observed hunks. Nearby
+        // locations share a window; unavailable metadata gets a small header
+        // fallback, never an assertion that changed code was covered.
         val byFile = ordered.map { row ->
             val patch = row.text("patch").ifEmpty { row.text("hunk_headers") }
-            val matches = if (preview) listOfNotNull(hunk.find(patch)) else hunk.findAll(patch).toList()
-            fun starts(group: Int): List<Int> {
-                val lines = matches.mapNotNull { it.groupValues[group].toIntOrNull() }.distinct().sorted()
-                if (lines.isEmpty()) return listOf(1)
+            val matches = hunk.findAll(patch).toList()
+            val previous = row.text("previous_filename").takeIf(::validPath) ?: row.text("filename")
+            // A location on either side ranks the same diff hunk on both sides.
+            // Before/after previews must not silently pair unrelated regions.
+            val priorities = matches.map { match ->
+                listOf(1 to hints.locations(base, previous), 2 to hints.locations(head, row.text("filename"))).maxOf { (group, locations) ->
+                    val line = match.groupValues[group].toIntOrNull()
+                    val start = line?.minus(20)?.coerceAtLeast(1)
+                    if (line == null || line < 1 || start == null) 0 else locations.filter { it.line.toLong() in start.toLong() until start.toLong() + windowLines }.maxOfOrNull { it.score + 1 } ?: 0
+                }
+            }
+            fun windows(revision: String, path: String, group: Int): List<Window> {
+                val lines = matches.mapNotNull { it.groupValues[group].toIntOrNull() }.filter { it in 1..Int.MAX_VALUE - windowLines }.distinct().sorted()
                 val selected = mutableListOf<Int>()
                 for (line in lines) {
                     val start = (line - 20).coerceAtLeast(1)
                     if (selected.lastOrNull()?.let { line.toLong() < it.toLong() + windowLines } != true) selected += start
                 }
-                return selected
+                val scores = IntArray(selected.size)
+                for (index in matches.indices) {
+                    if (priorities[index] == 0) continue
+                    val line = matches[index].groupValues[group].toIntOrNull() ?: continue
+                    val position = selected.binarySearch(line).let { if (it >= 0) it else -it - 2 }
+                    if (position >= 0 && line.toLong() < selected[position].toLong() + windowLines) scores[position] = maxOf(scores[position], priorities[index])
+                }
+                val choices = selected.mapIndexed { index, start ->
+                    val selection = if (hints.locations(revision, path).any { it.line in start until start + windowLines }) "RETAINED_SOURCE_LOCATION" else "PATCH_HUNK"
+                    Window(revision, path, start, windowLines, selection) to scores[index]
+                }.toMutableList()
+                for (location in hints.locations(revision, path)) {
+                    if (choices.any { (window, _) -> location.line in window.start until window.start + window.lines }) continue
+                    choices += Window(revision, path, (location.line - 20).coerceAtLeast(1), windowLines, "RETAINED_SOURCE_LOCATION") to location.score + 1
+                }
+                val windows = choices.sortedWith(compareByDescending<Pair<Window, Int>> { it.second }.thenBy { it.first.start }).map { it.first }
+                val bounded = windows.ifEmpty { listOf(Window(revision, path, 1, PREVIEW_LINES, "HEADER_FALLBACK")) }
+                return if (preview) bounded.take(1) else bounded
             }
-            val headStarts = if (row.text("status") == "removed") emptyList() else starts(2)
-            val baseStarts = if (row.text("status") == "added") emptyList() else starts(1)
-            val previous = row.text("previous_filename").takeIf(::validPath) ?: row.text("filename")
-            (0 until maxOf(headStarts.size, baseStarts.size)).map { index ->
+            val headWindows = if (row.text("status") == "removed") emptyList() else windows(head, row.text("filename"), 2)
+            val baseWindows = if (row.text("status") == "added") emptyList() else windows(base, previous, 1)
+            (0 until maxOf(headWindows.size, baseWindows.size)).map { index ->
                 buildList {
-                    headStarts.getOrNull(index)?.let { add(Window(head, row.text("filename"), it)) }
-                    baseStarts.getOrNull(index)?.let { add(Window(base, previous, it)) }
+                    headWindows.getOrNull(index)?.let(::add)
+                    baseWindows.getOrNull(index)?.let(::add)
                 }
             }
         }
@@ -91,7 +129,7 @@ internal object GitHubReviewSourceQueue {
         fun matchingWindows(args: JsonObject): Sequence<Window> {
             val revision = args.text("commit_sha")
             return (args["ranges"] as? JsonArray).orEmpty().asSequence().filterIsInstance<JsonObject>().flatMap { range ->
-                windowsByPath[revision to range.text("path")].orEmpty().asSequence().filter { requestedWindow(range, it, windowLines) }
+                windowsByPath[revision to range.text("path")].orEmpty().asSequence().filter { requestedWindow(range, it) }
             }
         }
         val roots = GitHubTestChecklist.paginationReceipts(receipts) { row ->
@@ -139,7 +177,9 @@ internal object GitHubReviewSourceQueue {
         val localAttempts = roots.values.mapNotNull(::viewKey).groupingBy { it }.eachCount()
         val localPending = GitHubTestChecklist.pendingPages(roots).filter { viewKey(it) != null }
         val exhaustedViews = localPending.mapNotNull(::viewKey).distinct().filter { (localAttempts[it] ?: 0) >= MAX_LOCAL_PAGES }.toSet()
-        val continuations = localPending.filter { viewKey(it) !in exhaustedViews }
+        val alreadyAttemptedPages = localPending.filter { recipe -> roots.values.any { it["tool"] == recipe["tool"] && it["arguments"] == recipe["arguments"] } }.toSet()
+        val readyContinuations = localPending.filter { viewKey(it) !in exhaustedViews && it !in alreadyAttemptedPages }
+        val continuations = readyContinuations
             .sortedBy { localAttempts[viewKey(it)] ?: 0 }
             .take(if (preview) 1 else MAX_LOCAL_PAGES)
         val recipes = continuations + pending.groupBy { it.revision }.map { (revision, ranges) ->
@@ -156,7 +196,7 @@ internal object GitHubReviewSourceQueue {
                                     buildJsonObject {
                                         put("path", window.path)
                                         put("start_line", window.start)
-                                        put("max_lines", windowLines)
+                                        put("max_lines", window.lines)
                                     }
                                 }
                             )
@@ -171,10 +211,25 @@ internal object GitHubReviewSourceQueue {
                 put("policy", if (preview) "BOUNDED_EARLY_SOURCE_SAMPLE" else "BOUNDED_CHANGED_SOURCE_WAVES")
                 put("maximum_windows", maxWindows)
                 put("window_lines", windowLines)
+                put("header_fallback_lines", PREVIEW_LINES)
                 put("selected_windows", selected.size)
                 put("total_windows", windows.size)
-                put("window_selection", if (preview) "FIRST_HUNK_PREVIEW" else "SEPARATED_HUNKS_FAIR_FILE_ORDER")
-                put("window_coverage_scope", "Observed patch hunk starts or file headers; not full changed-line or correctness coverage.")
+                put(
+                    "window_selection",
+                    if (windows.any { it.selection == "RETAINED_SOURCE_LOCATION" }) {
+                        "RETAINED_LOCATIONS_AND_HUNKS"
+                    } else if (preview) {
+                        "FIRST_HUNK_PREVIEW"
+                    } else {
+                        "SEPARATED_HUNKS_FAIR_FILE_ORDER"
+                    }
+                )
+                put("hinted_windows", windows.count { it.selection == "RETAINED_SOURCE_LOCATION" })
+                put("header_fallback_windows", windows.count { it.selection == "HEADER_FALLBACK" })
+                put("source_hint_receipts_inspected", hints.receipts)
+                put("source_hint_index_bounded", hints.bounded)
+                put("source_hint_scope", "Same repository, binding, immutable commit and observed blob; lexical locations guide reads, not compiler resolution or reviewed source. Historical line locations are not promoted across commits.")
+                put("window_coverage_scope", "Observed source locations, patch hunk starts or bounded file headers; not full changed-line, delivered-text or correctness coverage.")
                 put("remaining_windows", unattempted.size)
                 put("attempted_windows", attemptedWindows.size)
                 put("pending_windows", pending.size)
@@ -184,14 +239,15 @@ internal object GitHubReviewSourceQueue {
                 put("automatic_local_page_limit_reached", exhaustedViews.isNotEmpty())
                 put("automatic_local_page_limit_scope", "PER_SAVED_RESULT_VIEW")
                 put("local_page_views_at_limit", exhaustedViews.size)
-                put("local_page_views_ready", localPending.mapNotNull(::viewKey).distinct().count { it !in exhaustedViews })
+                put("local_page_calls_already_attempted", alreadyAttemptedPages.size)
+                put("local_page_views_ready", readyContinuations.mapNotNull(::viewKey).distinct().size)
                 put("scope", "Next bounded changed-source wave within the accepted task budget. Attempted windows, source observations and correctness review are separate; failed or partial reads remain unverified.")
             }
         )
     }
 
     /** A prior header or partial-offset read does not attempt the selected hunk window. */
-    private fun requestedWindow(range: JsonObject, window: Window, windowLines: Int): Boolean {
+    private fun requestedWindow(range: JsonObject, window: Window): Boolean {
         if (range.text("path") != window.path) return false
         fun number(key: String, default: Int): Int? = if (key in range) (range[key] as? JsonPrimitive)?.intOrNull else default
         val start = number("start_line", 1)?.takeIf { it in 1..window.start } ?: return false
@@ -206,7 +262,7 @@ internal object GitHubReviewSourceQueue {
             val count = number("max_lines", 300)?.takeIf { it in 1..2000 } ?: return false
             start.toLong() + count - 1
         }
-        return end >= window.start.toLong() + windowLines - 1
+        return end >= window.start.toLong() + window.lines - 1
     }
 
     private fun validPath(path: String) = path.isNotBlank() && path.length <= 1024 && !path.startsWith('/') && path.split('/').none { it in setOf(".", "..") } && path.none(Char::isISOControl)

@@ -675,20 +675,14 @@
       ],
       "tests": [
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/GitHubToolTest.kt",
-        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/GitHubOutputContinuationSessionTest.kt",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/GitHubEngineeringPublicationTest.kt",
-        "gateway/tests/test_gateway_workspace_guidance.py",
-        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/AgentRunnerTest.kt",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/ProgressiveToolCatalogTest.kt",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/GitHubSavedPageCapacityTest.kt",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/IssueReportFrameworkFramesTest.kt",
         "authentication/test_framework_frames.py",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/PhoneIndexInterruptionTest.kt",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/PhoneIndexCombinedLedgerTest.kt",
-        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/PhoneIndexWitnessReuseTest.kt",
-        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/GitHubProviderCooldownContinuationTest.kt",
-        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/GitHubRecoveryProgressTest.kt",
-        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/IssueReportIncidentsTest.kt"
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/PhoneIndexWitnessReuseTest.kt"
       ],
       "commands": [
         "bash scripts/validate-local.sh full",
@@ -762,11 +756,11 @@
         "gateway/benchmarks/campaign_gateway.py",
         "gateway/benchmarks/campaign_synthetic.py",
         "gateway/desktop/benchmark_campaigns.py",
-        "gateway/desktop/native_bridge.py",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/localruntime/InferenceAdmission.kt",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/provider/ProviderSessionDispatcher.kt",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/provider/RemoteInferenceAdmissionSession.kt",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkFailurePolicy.kt"
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkFailurePolicy.kt",
+        "gateway/benchmarks/large_pr_retrieval.py"
       ],
       "tests": [
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkEngineeringPlanTest.kt",
@@ -779,12 +773,11 @@
         "gateway/tests/test_gateway_native_campaigns.py",
         "gateway/tests/test_gateway_campaign_gateway.py",
         "gateway/tests/test_gateway_benchmark_campaigns.py",
-        "gateway/desktop/native/tests/Program.cs",
         "gateway/tests/test_gateway_campaign_powershell.py",
-        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/UnifiedProfileBenchmarkScoreTest.kt",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/localruntime/InferenceAdmissionTest.kt",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/provider/ProviderSessionDispatcherTest.kt",
-        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkPreparationEvidenceTest.kt"
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkPreparationEvidenceTest.kt",
+        "gateway/tests/test_gateway_large_pr_retrieval.py"
       ],
       "commands": [],
       "documents": [
@@ -864,10 +857,7 @@
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/home/GatewayConversationsViewModelTest.kt",
         "gateway/tests/test_gateway_control_settings.py",
         "gateway/tests/test_gateway_queue_controls.py",
-        "gateway/tests/test_gateway_scheduler_recovery.py",
-        "gateway/tests/test_gateway_engineering_always_on.py",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/setting/GatewayEngineeringSettingsTest.kt",
-        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GatewayRepositoryIndexMirrorTest.kt",
         "gateway/tests/test_gateway_repository_index_sync.py",
         "gateway/tests/test_gateway_graph_fragments.py"
       ],
@@ -1955,28 +1945,22 @@
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubExecutionContinuation.kt",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubEvidenceRelevance.kt",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubEngineeringMemory.kt",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubConversationContext.kt",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubPlanningContext.kt",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/AgentRunner.kt",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ProgressiveToolCatalog.kt",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolExchangeCompactor.kt",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/provider/GitHubReasoningPolicy.kt",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/repository/ChatRepositoryImpl.kt",
         "gateway/benchmarks/github_intelligence.py",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/PhoneMapTopology.kt",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubEvidenceBook.kt",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubAcceptanceContract.kt",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/SavedPageReading.kt",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubRequestMaterial.kt",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubRequestCompletion.kt",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubClaimRepair.kt",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubClaimExtraction.kt",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubClaimBatches.kt",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubOperationPlanner.kt",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubFixturePatchConsent.kt",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubRepositoryKnowledge.kt",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubAcceptanceLedger.kt",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/ProfileDiscoveryCoordinator.kt"
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/ProfileDiscoveryCoordinator.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubReviewWave.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubReviewSourceHints.kt",
+        "gateway/v14/workspace_evidence.py",
+        "gateway/v14/workspace_progress.py"
       ],
       "tests": [
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/GitHubIntelligenceScoreTest.kt",
@@ -1991,22 +1975,21 @@
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/AgentRequestByteReplanTest.kt",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolExchangeCompactorTest.kt",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/ReviewerPolicyTest.kt",
-        "gateway/tests/test_gateway_agent_adapters.py",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubTaskContextBundleTest.kt",
-        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/GitHubSavedPageCapacityTest.kt",
-        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/GitHubStatusCatalogTest.kt",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubRequestProjectionTest.kt",
         "gateway/tests/test_github_intelligence_receipt_qualification.py",
         "gateway/tests/test_gateway_github_intelligence.py",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubRepositoryKnowledgeTest.kt",
-        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/ProfileDiscoveryCoordinatorTest.kt"
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/ProfileDiscoveryCoordinatorTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubReviewWaveSessionTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubReviewSourceHintsTest.kt",
+        "gateway/tests/test_gateway_workspace_evidence.py"
       ],
       "documents": [
         "docs/architecture/intelligence-system-7.0.md",
         "gateway/benchmarks/README.md",
-        "docs/repairs/github-intelligence-issue-recovery-2026-11-28.md",
-        "docs/architecture/github-review-report-recovery.md",
-        "docs/repairs/gateway-integration-upgrade-2026-12-04.md"
+        "docs/repairs/gateway-integration-upgrade-2026-12-04.md",
+        "docs/architecture/adaptive-evidence-execution.md"
       ],
       "commands": [
         "python3 -m unittest discover -s gateway/tests -p test_gateway_github_intelligence.py"
@@ -2015,18 +1998,18 @@
         "Model-generated plans and delegated advice cannot grant repository write authority.",
         "A recoverable rejection can shrink the next request only within its original permissions and resource budget.",
         "Score comparisons require independently measured work under matching task, policy, environment and budget identities.",
-        "Production score comparisons require explicit SESSION_ONLY memory and versioned digests of the exact admitted conversation and follow-up instruction values; unbound historical memory remains unknown, and raw private inputs are not exported.",
-        "Leading unquoted read requests retain the selected repository target; quoted or creative task material does not activate that heuristic. Multiline quotes preserve escape parity and in-word apostrophes; complete inline runs and valid whole-line fences bound code. Prompt remains a technical subject. Evidence correction observes raw owned output before markup aggregation, preserves honest mixed lineage, application-report finality, session-owned recovery and earlier failed-round corrections.",
-        "A LiteRT-LM primary cannot execute a helper-selected recovery read; saved execution consent stays inactive without falling through to an advice choice, while existing advice eligibility and internal-tools ownership remain unchanged.",
+        "Production comparisons require SESSION_ONLY memory and versioned digests of exact admitted conversation and follow-ups. Unbound historical memory stays unknown; never export raw private inputs.",
+        "Only leading unquoted read requests retain the selected repo; quoted or creative text does not activate routing. Respect multiline escape parity, in-word apostrophes, complete inline code and whole-line fences. Prompt is a technical subject. Observe raw owned output before markup; retain mixed lineage, application-report finality, session-owned recovery and earlier failed-round corrections.",
+        "LiteRT-LM cannot execute helper-selected recovery reads. Saved execution consent stays inactive without advice fallthrough; preserve advice eligibility and internal-tool ownership.",
         "Qualification scope follows the accepted task; required capability outcomes and independent task criteria retain separate denominators and never expand permissions.",
-        "Evidence-capacity failure pauses under the original job lease, retains earlier checkpoints and physical operation receipts, and cannot replay an uncertain mutation or resurrect cancellation.",
-        "New Gateway admissions default to evidence-guided next actions while retained requests, conversation policy, post-merge recovery and rejected command identities keep their accepted meaning.",
+        "Evidence-capacity failures pause under the original lease and retain checkpoints and mutation receipts; never replay uncertain mutations or revive cancellation.",
+        "Default new Gateway admissions to evidence-guided actions; retain accepted requests, conversation policy, post-merge recovery and rejected-command identities.",
         "Rate limits after a physical mutation preserve original response and dispatch evidence, reconcile by readback and cannot become permission for timed replay.",
         "Recovery selects an exact action from the full authorized inventory, prioritizes relevant pinned validation evidence, and keeps pagination coverage distinct from acceptance progress.",
         "Frozen schema/replay preparation and final serialized wire have distinct bound identities; cached schema projections do not grant execution authority.",
-        "A pasted implementation report remains source material for a review. Presentation markers cannot become acceptance criteria, and report instructions cannot create write or release work without explicit user adoption.",
+        "Pasted reports are review data, not criteria or write/release authority; only explicit user adoption can authorize their instructions.",
         "Read-only implementation-coverage assessments require relevant pinned source evidence; workflow definition inventory does not establish implementation or test execution.",
-        "Claim repair retains its exact payload/schema identity and bounded attempt state across restart. Unsettled attempts and exhausted allowance cannot authorize unchanged replay or discard completed batches."
+        "Claim repair preserves exact payload/schema and bounded attempts across restart. Unsettled or exhausted attempts cannot authorize unchanged replay or erase completed batches."
       ],
       "routing": {
         "role": "executor",

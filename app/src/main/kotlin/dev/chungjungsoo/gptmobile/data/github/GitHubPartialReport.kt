@@ -139,6 +139,10 @@ internal object GitHubPartialReport {
     fun reviewProgress(review: JsonObject, receipts: Map<String, JsonObject>, now: Long, epoch: Long): String? {
         val coverage = review["comparison_coverage"] as? JsonObject ?: return null
         val head = review.text("head_sha")
+        val base = review.text("base_sha")
+        val revision = Regex("[a-fA-F0-9]{40}")
+        if (!revision.matches(head) || !revision.matches(base) || review.text("repository").isBlank() || review.text("binding").isBlank()) return null
+        val complete = review["comparison_verified"] == JsonPrimitive(true)
         val checks = GitHubStatusEvidence.checks(
             receipts.filterValues { it["repository"] == review["repository"] && it["binding"] == review["binding"] },
             head,
@@ -146,9 +150,20 @@ internal object GitHubPartialReport {
             epoch
         )
         return buildString {
-            append("**Branch comparison** · Compared `").append(review.text("base_sha")).append("` with `").append(head).append("`. ")
+            append("**Branch comparison** · ").append(if (complete) "Compared" else "Reviewing")
+            append(" `").append(base).append("` with `").append(head).append("`. ")
             append("The review captured source for ").append(coverage.text("changed_files_with_source_observation"))
-            append(" of ").append(coverage.text("changed_files_observed")).append(" changed files. Correctness findings still need verification.")
+            append(" of ").append(coverage.text("changed_files_observed"))
+            append(if (complete) " changed files." else " observed changed files; the changed-file inventory is incomplete, so this is not the full review scope.")
+            append(" Correctness findings still need verification.")
+            val comparisonReceipts = (review["comparison_receipt_ids"] as? JsonArray).orEmpty().filterIsInstance<JsonPrimitive>()
+                .map { it.content }.filter(receipts::containsKey).take(2)
+            if (comparisonReceipts.isNotEmpty()) append(" Comparison receipts: ").append(comparisonReceipts.joinToString(", ") { "`${safe(it)}`" }).append('.')
+            if (!complete) {
+                review.text("detail").takeIf { it.length in 16..600 }?.let {
+                    append("\n\n**Remaining comparison** · ").append(safe(it))
+                }
+            }
             val pending = (coverage["pending_source_paths"] as? JsonArray).orEmpty().filterIsInstance<JsonPrimitive>().take(3)
             if (pending.isNotEmpty()) {
                 append("\n\n**Files still to inspect** · ").append(pending.joinToString(", ") { "`${safe(it.content)}`" })
@@ -162,6 +177,8 @@ internal object GitHubPartialReport {
                 append("The ").append(if (checks.complete) "complete" else "partial").append(" check snapshot recorded ")
                 append(checks.observedChecks).append(" checks and ").append(checks.observedStatuses).append(" commit statuses")
                 if (checks.outcomes.isNotEmpty()) append(" (").append(checks.outcomes.entries.joinToString(", ") { "${it.value} ${it.key}" }).append(')')
+                append("; receipts ").append(checks.receiptIds.take(2).joinToString(", ") { "`${safe(it)}`" })
+                if (checks.receiptIds.size > 2) append(" and others in the saved ledger")
                 append('.')
             }
             compareCiFailures(review, receipts, now, epoch)?.let { append("\n\n").append(it) }

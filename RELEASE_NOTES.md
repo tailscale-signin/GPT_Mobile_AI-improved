@@ -11,6 +11,16 @@
 - Enlarge progressing saved-page reads only through issued cursors that fit the admitted context. Reject source requests with unusable result-byte capacity before network dispatch, and continue CI verification through actual observed run/job prerequisites.
 - Preserve output authorship, version-bound repair verification, benchmark admission corrections and honest physical-device qualification boundaries.
 
+## Adaptive evidence execution
+
+- Alternate bounded, revision-pinned source waves with evidence synthesis. Admit every read against verification and cleanup reserves, scale source windows to context, and preserve a no-tools reasoning path when acquisition is exhausted.
+- Use retained search and symbol locations, paired before/after hunks and related tests to inspect relevant implementation bodies. Use smaller header probes when metadata is absent and retain failed exact cursors without automatic repeat loops.
+- Query encrypted retained Gateway evidence with scoped filters and authenticated snapshot cursors. Recover dependency proof beyond the recent workspace context while rechecking source, policy, patch and actual behavior-test outcomes.
+- Retain structured working hypotheses, exact supporting/refuting receipts and expected next observations. Surface repeated-immutable-read guidance without granting additional tools or completion authority.
+- Lead partial review answers with the pinned scope, observed source coverage, validation evidence and concrete recovery action. Keep full ledgers available, omit source code from the optional explanation input, and preserve interpretation and recommendation labels.
+- Add an offline 64-call large-PR fixture using production retrieval and cache paths. Report target coverage, logical calls, bytes and blob loads without assigning an unmeasured model-quality score.
+- Adaptive evidence execution has scoped host regression and deterministic fixture coverage; live-provider precision, latency, restart reliability, physical handset behavior and end-to-end quality improvements remain unmeasured by those fixtures.
+
 ## Gateway responses, recovery and intelligence upgrades
 
 - Allow the native build up to 30 seconds after annotation processing to meet its existing measured-RAM requirement. Unknown or persistently insufficient memory still stops compilation before dispatch.

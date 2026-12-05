@@ -68,7 +68,15 @@ internal object GitHubChecklistBudget {
             .sumOf { maxOf(FIXTURE_CALLS, it.number("cleanup_call_reserve")?.coerceIn(0, 128) ?: FIXTURE_CALLS) }
 
     fun acquisitionAllowed(receipts: Map<String, JsonObject>, current: Int? = null, verificationReserve: Int = 0): Boolean =
-        remaining(receipts, current)?.let { it > verificationReserve + cleanupReserve(receipts) } != false
+        acquisitionCapacity(receipts, current, verificationReserve, requested = 1) > 0
+
+    /** Charge every independent read in a batch, not just the first proposed call. */
+    fun acquisitionCapacity(receipts: Map<String, JsonObject>, current: Int? = null, verificationReserve: Int = 0, requested: Int = 1): Int {
+        val wanted = requested.coerceAtLeast(0)
+        val remaining = remaining(receipts, current) ?: return wanted
+        val reserved = verificationReserve.coerceAtLeast(0).toLong() + cleanupReserve(receipts).toLong()
+        return minOf(wanted.toLong(), (remaining.toLong() - reserved).coerceAtLeast(0)).toInt()
+    }
 
     fun remaining(receipts: Map<String, JsonObject>, current: Int? = null): Int? {
         if (current != null) return current.coerceAtLeast(0)

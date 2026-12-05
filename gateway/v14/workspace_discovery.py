@@ -14,7 +14,7 @@ def tools(job):
                 'scope': 'DISCOVERY_ONLY', 'grants_authority': False}
     from v14.workspace_workers import ROLES
     actions = set().union(*ROLES.values()) | {'candidates', 'tool_profile', 'worker', 'worker_wave', 'worker_status',
-        'task_plan', 'task_plan_status', 'task_plan_complete', 'context_pack', 'context_summary', 'task_context_bundle', 'integration_status',
+        'task_plan', 'task_plan_status', 'task_plan_complete', 'context_pack', 'context_summary', 'task_context_bundle', 'evidence_query', 'integration_status',
         'integration_call', 'next_edit', 'next_edit_validate', 'terminal_open', 'terminal_start', 'terminal_poll',
         'terminal_cancel', 'terminal_close', 'terminal_fork', 'terminal_switch', 'terminal_timeline', 'code_intelligence',
         'agent_status', 'agent_events', 'agent_artifacts', 'agent_import', 'requirements', 'skills', 'skill', 'workflow_step',
@@ -74,6 +74,8 @@ def instruction(job):
         'operation definition/references/diagnostics/callers/supertypes/rename_preview and optional new_name. Poll for results. Missing servers need lexical fallback. ')
     if default:
         chunks.append('task_context_bundle retrieves current exact source ranges, related tests and reference sections using variant CURRENT/REFERENCE/TASK/SEMANTIC and budget_bytes. '
+                      'evidence_query finds retained receipt references using exact filters action/path/check_id/requirement_id/receipt_sha256 and the returned cursor. '
+                      'It returns source ranges and check identities without repeating remote reads; an incomplete index or a receipt match never completes a review. '
                       'context_summary retains a bounded extractive summary and immutable evidence references. context_pack takes selected paths or ranges and engine builtin/repomix; '
                       'only an installed host-approved Repomix is used. integration_status discovers configured versioned-docs/browser tools; '
                       'integration_call must use an observed integration, exact tool and its input schema. '
@@ -84,5 +86,8 @@ def instruction(job):
     chunks.append('requirements with offset reads acceptance requirements in groups of four. skills lists procedure/skill identities; skill with name loads one procedure. '
                   'workflow_step takes zero-based step and receipt_sha256. workflow_batch takes dependency-ordered items [{id,depends_on}]; '
                   'page workflow_batch_status and record workflow_batch_step with id, step and receipt_sha256. '
-                  'progress with hypothesis, next_action and tried retains working notes. Each action continues this same bounded task. ')
+                  'progress with hypothesis, next_action and tried retains working notes. Add hypothesis_id and expected_observation to retain a named claim, '
+                  'with supports/refutes containing exact current receipt hashes. These are working inferences, not completion proof. '
+                  'When strategy_adjustment reports repeated immutable ranges, use its exact next range or task-context suggestion to acquire new evidence. '
+                  'Each action continues this same bounded task. ')
     return ''.join(chunks)

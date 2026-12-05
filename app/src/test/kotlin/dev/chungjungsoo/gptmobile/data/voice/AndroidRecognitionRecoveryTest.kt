@@ -420,13 +420,18 @@ class AndroidRecognitionRecoveryTest {
         try {
             assertFalse(rejected.selectRoute(17))
             assertEquals(0, resets)
+            verify(manager, never()).setCommunicationDevice(device)
+            verify(manager, never()).clearCommunicationDevice()
             assertFalse(rejected.selectRoute(71))
             assertEquals(1, resets)
+            // A rejected first request withdraws its own route and mode immediately.
+            verify(manager).clearCommunicationDevice()
             verify(manager).mode = AudioManager.MODE_NORMAL
         } finally {
             rejected.close()
         }
-        verify(manager, never()).clearCommunicationDevice()
+        // Closing a rejected owner must not repeat the rollback.
+        verify(manager).clearCommunicationDevice()
         val accepted = owner()
         accepted.routeChanged = { resets++ }
         try {
@@ -439,7 +444,7 @@ class AndroidRecognitionRecoveryTest {
         } finally {
             accepted.close()
         }
-        verify(manager).clearCommunicationDevice()
+        verify(manager, times(2)).clearCommunicationDevice()
         verify(manager, times(2)).mode = AudioManager.MODE_NORMAL
     }
 

@@ -1,4 +1,4 @@
-"""Exact-source archive transport with unchanged expansion and sandbox bounds."""
+"""Pinned Git archive bytes, attributes, and unchanged expansion/sandbox bounds."""
 from contextlib import contextmanager
 import io
 import os
@@ -40,6 +40,16 @@ class SourceMaterializationTests(unittest.TestCase):
             destination.mkdir()
             yield repository, destination, {'data': {'head_sha': head}}, git
 
+    def assert_checkout_bytes(self, checkout, expected):
+        observed = {str(path.relative_to(checkout)).replace(os.sep, '/'): path.read_bytes()
+                    for path in checkout.rglob('*') if path.is_file()}
+        self.assertEqual(set(expected), set(observed))
+        for relative, content in expected.items():
+            actual = observed[relative]
+            # A mismatch must not spend the suite deadline diffing a large byte payload.
+            self.assertTrue(content == actual,
+                            f'{relative}: pinned bytes differ (expected {len(content)}, observed {len(actual)})')
+
     def test_compressed_transport_preserves_all_pinned_files_beyond_raw_tar_allowance(self):
         files = {'source.py': b'print("pinned source")\n' * 2000,
                  'nested/data.txt': b'bounded fixture\n' * 1000, 'empty.txt': b''}
@@ -51,10 +61,34 @@ class SourceMaterializationTests(unittest.TestCase):
             with patch.object(validation, 'MAX_SOURCE_ARCHIVE_BYTES', 8192):
                 checkout = validation.materialize_checkout(job, repository / '.git', [], destination, None)
             self.assertLessEqual((destination / 'source.tar.gz').stat().st_size, 8192)
-            observed = {str(path.relative_to(checkout)).replace(os.sep, '/'): path.read_bytes()
-                        for path in checkout.rglob('*') if path.is_file()}
-            self.assertEqual(files, observed)
+            self.assert_checkout_bytes(checkout, files)
             self.assertEqual(b'unapproved-compressor-must-not-run\n', git('config', 'tar.tar.gz.command'))
+
+    def test_mirror_eol_defaults_cannot_change_pinned_lf_binary_or_explicit_raw_bytes(self):
+        files = {'script.sh': b'#!/bin/sh\nprintf pinned\n',
+                 'binary.bin': b'\x00binary\r\nbytes\n', 'literal.txt': b'explicit raw\r\n',
+                 '.gitattributes': b'*.sh text\nliteral.txt -text\n'}
+        for autocrlf in ('true', 'false'):
+            with self.subTest(autocrlf=autocrlf), self.repository(files) as (repository, destination, job, git):
+                git('config', 'core.autocrlf', autocrlf)
+                git('config', 'core.eol', 'crlf')
+                checkout = validation.materialize_checkout(job, repository / '.git', [], destination, None)
+                self.assert_checkout_bytes(checkout, files)
+                self.assertEqual((autocrlf + '\n').encode(), git('config', 'core.autocrlf'))
+                self.assertEqual(b'crlf\n', git('config', 'core.eol'))
+
+    def test_explicit_pinned_archive_eol_and_export_attributes_remain_honored(self):
+        files = {'explicit.txt': b'pinned EOL\n', 'omitted.txt': b'not exported\n',
+                 'expanded.txt': b'$Format:%H$\n',
+                 '.gitattributes': b'explicit.txt text eol=crlf\nomitted.txt export-ignore\nexpanded.txt export-subst\n'}
+        with self.repository(files) as (repository, destination, job, git):
+            git('config', 'core.autocrlf', 'true')
+            git('config', 'core.eol', 'crlf')
+            checkout = validation.materialize_checkout(job, repository / '.git', [], destination, None)
+            expected = {name: content for name, content in files.items() if name != 'omitted.txt'}
+            expected['explicit.txt'] = b'pinned EOL\r\n'
+            expected['expanded.txt'] = (job['data']['head_sha'] + '\n').encode()
+            self.assert_checkout_bytes(checkout, expected)
 
     def test_candidate_patch_applies_only_after_pinned_archive_admission(self):
         with self.repository({'source.py': b'pinned', 'remove.txt': b'obsolete'}) as (repository, destination, job, _):

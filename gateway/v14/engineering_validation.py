@@ -331,6 +331,11 @@ def checkout_container_user():
 
 
 def materialize_checkout(job, mirror, changes, root, cancel):
+    """Materialize a pinned Git archive with deterministic Linux EOL defaults.
+
+    Explicit versioned .gitattributes export/EOL rules remain honored. Host or
+    mirror defaults must not rewrite ordinary source or explicit raw/binary bytes.
+    """
     # Compression reduces tar header/padding overhead within the transport allowance without
     # excluding tracked source or increasing any transport/expanded-content bound.
     # Pin Git's internal compressor: a mirror's tar filter must not select a shell command.
@@ -338,6 +343,7 @@ def materialize_checkout(job, mirror, changes, root, cancel):
     archive = root / 'source.tar.gz'
     with archive.open('wb') as output, cancellation_scope(cancel, job.get('deadline')):
         archive_result = run_bounded(['git', '-c', 'tar.tar.gz.command=git archive gzip',
+                                     '-c', 'core.autocrlf=false', '-c', 'core.eol=lf',
                                      '--git-dir=' + str(mirror), 'archive', '--format=tar.gz', head],
                                     root, 60, MAX_SOURCE_ARCHIVE_BYTES, output)
     if archive_result['exit_code'] != 0:

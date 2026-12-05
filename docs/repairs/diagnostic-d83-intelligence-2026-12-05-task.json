@@ -219,6 +219,20 @@
       "skips": 0,
       "dependency_policy": "Pinned gateway/requirements.txt installed with --require-hashes.",
       "scope": "Actual Git/materialization to Python, Node and Android build contexts, archive bounds, and existing validation command/report boundary tests. Docker execution remains hosted."
+    },
+    {
+      "kind": "gateway_host_line_endings",
+      "result": "PASS",
+      "tests": 24,
+      "skips": 0,
+      "source": "gateway/tests/test_gateway_source_materialization.py and gateway/tests/test_gateway_workspace_profiles.py",
+      "contract": "Per-command host-neutral LF defaults preserve ordinary committed and explicit raw/binary bytes; explicit versioned Git archive export/EOL attributes remain honored.",
+      "negative_controls": {
+        "without_autocrlf_pin_failures": 5,
+        "without_eol_pin_failures": 2
+      },
+      "concurrent_test_oracle": "The committed Git-blob comparison from eecb160f6cb932b1eccee873fa506c34df9419bf is preserved.",
+      "hosted_scope": "Fresh current-head Windows, Docker, profile, and Android gates remain required."
     }
   ],
   "publication": {
@@ -237,7 +251,8 @@
     "df1b4c4683ad6c792d60267726501c66dd213bc1",
     "7765113518b349522f48967890c667a32edfea2f",
     "c1bcff26716aa43f8bf8baa2e0a9b360f42de2cc",
-    "fc482af9a98a31993c9ea84b33437b8b01c21a09"
+    "fc482af9a98a31993c9ea84b33437b8b01c21a09",
+    "eecb160f6cb932b1eccee873fa506c34df9419bf"
   ],
   "checkpoint_scope": "This tracked checkpoint records source preparation. Later immutable current-head workflow and published release receipts establish delivery; implementation does not claim captured-device reproduction.",
   "remote_implementation_commit": "8599c5efd52ee4e9f2364f693557eae7b5b2e447",

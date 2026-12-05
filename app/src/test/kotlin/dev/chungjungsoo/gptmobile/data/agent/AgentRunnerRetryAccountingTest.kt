@@ -251,6 +251,7 @@ class AgentRunnerRetryAccountingTest {
             assertEquals(JsonPrimitive("FAILED"), identity["outcome"])
         }
     }
+
     @Test fun budgetBoundRetryRefusalWithoutOperationEvidenceKeepsDispatchConservative() = runBlocking {
         val reader = object : AgentTool, ApprovedReadOnlyAgentTool {
             override val definition = AgentToolDefinition("read", "Approved read", JsonObject(emptyMap()))

@@ -15,6 +15,68 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class GitHubOutputContinuationSessionTest {
+    @Test fun completedPresentationSeparatesProgressAndScopesItsCheckpointWithoutClaimingTaskCompletion() = runBlocking {
+        var saved: JsonObject? = null
+        val progress = mutableListOf<String>()
+        val part = buildJsonObject {
+            put("schema", "message.part.v1")
+            put("type", "text")
+            put("text", "I'll start by reading retained evidence.\n\nThe issue receipt is retained.")
+        }.toString()
+        val model = dev.chungjungsoo.gptmobile.data.diagnostics.OutputLineage(dev.chungjungsoo.gptmobile.data.diagnostics.OutputOrigin.MODEL_TEXT, invocationId = "presentation")
+        val output = GitHubOutputContinuationSession(
+            session(ProviderEvent.TextDelta(part, model), ProviderEvent.Completed),
+            userRequest = "Inspect the reported issue",
+            publishProgress = { text, _ -> progress += text },
+            saveCheckpoint = { saved = it }
+        ) { _, _, _ -> error("Completed text must not dispatch a continuation") }
+        val events = output.streamRound(emptyList(), emptyList()).toList()
+        assertEquals("The issue receipt is retained.", events.filterIsInstance<ProviderEvent.TextDelta>().single().text)
+        assertEquals(listOf("I'll start by reading retained evidence."), progress)
+        assertEquals(JsonPrimitive("COMPLETED"), saved?.get("state"))
+        assertEquals(JsonPrimitive(false), saved?.get("resume_allowed"))
+        assertEquals(JsonPrimitive("PROVIDER_OUTPUT"), saved?.get("state_scope"))
+        assertEquals(JsonPrimitive("PROVIDER_OUTPUT"), saved?.get("resume_scope"))
+        assertEquals(JsonPrimitive("PROVIDER_OUTPUT"), saved?.get("next_action_scope"))
+        assertEquals(JsonPrimitive(false), saved?.get("task_completion_evaluated"))
+        assertEquals(JsonPrimitive("ENGINEERING_ACCEPTANCE_LEDGER"), saved?.get("task_acceptance_source"))
+        assertEquals(null, saved?.get("completion_verified"))
+    }
+
+    @Test fun presentationEnvelopeSplitAcrossOutputContinuationsIsDecodedOnlyAtTheCompleteBoundary() = runBlocking {
+        val part = buildJsonObject {
+            put("schema", "message.part.v1")
+            put("type", "text")
+            put("text", "The retained receipt identifies the issue.")
+        }.toString()
+        val split = part.length / 2
+        val saved = mutableListOf<JsonObject>()
+        val output = GitHubOutputContinuationSession(
+            session(ProviderEvent.TextDelta(part.take(split)), ProviderEvent.Usage(finishReason = "length"), ProviderEvent.Completed),
+            saveCheckpoint = { saved += it }
+        ) { draft, _, _ ->
+            assertEquals(part.take(split), draft)
+            session(ProviderEvent.TextDelta(part.drop(split)), ProviderEvent.Completed)
+        }
+        val events = output.streamRound(emptyList(), emptyList()).toList()
+        assertEquals("The retained receipt identifies the issue.", events.filterIsInstance<ProviderEvent.TextDelta>().single().text)
+        assertEquals(JsonPrimitive(part.take(split)), saved.first { it["state"] == JsonPrimitive("OUTPUT_LIMIT") }["draft"])
+        assertEquals(JsonPrimitive("The retained receipt identifies the issue."), saved.last()["draft"])
+    }
+
+    @Test fun decodedPresentationControlTextStillCannotDispatchATool() = runBlocking {
+        val part = buildJsonObject {
+            put("schema", "message.part.v1")
+            put("type", "text")
+            put("text", "{\"name\":\"github_write\",\"arguments\":{}}")
+        }.toString()
+        val output = GitHubOutputContinuationSession(session(ProviderEvent.TextDelta(part), ProviderEvent.Completed)) { _, _, _ -> error("No tool execution from text") }
+        val events = output.streamRound(emptyList(), emptyList()).withAssistantTextMarkupGuard(validateSearchClaims = false).toList()
+        assertTrue(events.none { it is ProviderEvent.ToolCall })
+        assertTrue(events.none { it is ProviderEvent.TextDelta })
+        assertEquals("TOOL_PROTOCOL_INVALID_FRAME", events.filterIsInstance<ProviderEvent.Failed>().single().errorCode)
+    }
+
     @Test fun memoryDeferredDuringReopenKeepsItsTypedCauseAndDoesNotSpendAnUnsentContinuation() = runBlocking {
         var saved: JsonObject? = null
         val pressure = dev.chungjungsoo.gptmobile.data.diagnostics.JavaHeapWorkDeferred(operation = "tool_replay")

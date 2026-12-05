@@ -1,5 +1,6 @@
 package dev.chungjungsoo.gptmobile.data.agent
 
+import dev.chungjungsoo.gptmobile.data.diagnostics.GitHubRunActivity
 import dev.chungjungsoo.gptmobile.data.diagnostics.IssueReportIncidentCapsule
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlinx.coroutines.CancellationException
@@ -8,6 +9,7 @@ import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.flow
+import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
@@ -34,11 +36,16 @@ internal fun Flow<AgentRunEvent>.withGitHubTerminalDelivery(enabled: Boolean, re
         var visible = false
         var terminal = false
         var restoredResults = 0
+        val activity = GitHubRunActivity()
         val receipts = linkedSetOf<String>()
         val observations = linkedMapOf<String, kotlinx.serialization.json.JsonObject>()
         suspend fun finish(originalFailure: ProviderEvent.Failed) {
             if (terminal) return
-            var failure = originalFailure
+            var failure = if (originalFailure.errorCode == "GITHUB_RUN_INTERRUPTED") {
+                originalFailure.copy(failureDetails = JsonObject(activity.snapshot(GitHubRunActivity.Stop.FAILED_EVENT) + originalFailure.failureDetails.orEmpty()))
+            } else {
+                originalFailure
+            }
             if (!visible && retainedResponse != null && failure.mayRequestRetainedReport()) {
                 // Raw runner exits (including failed connectivity waits) still have
                 // the accepted session's authorized saved report available. Ask that
@@ -120,7 +127,10 @@ internal fun Flow<AgentRunEvent>.withGitHubTerminalDelivery(enabled: Boolean, re
                             ProviderEvent.Failed(
                                 "The GitHub workflow was interrupted. Saved receipts remain available for inspection.",
                                 errorCode = "GITHUB_RUN_INTERRUPTED",
-                                failureDetails = IssueReportIncidentCapsule.exceptionFields(error, IssueReportIncidentCapsule.ExceptionCaptureSite.AGENT_FAILED_EVENT)
+                                failureDetails = JsonObject(
+                                    IssueReportIncidentCapsule.exceptionFields(error, IssueReportIncidentCapsule.ExceptionCaptureSite.AGENT_FAILED_EVENT) +
+                                        activity.snapshot(GitHubRunActivity.Stop.UPSTREAM_EXCEPTION)
+                                )
                             )
                         }
                     )
@@ -133,10 +143,16 @@ internal fun Flow<AgentRunEvent>.withGitHubTerminalDelivery(enabled: Boolean, re
             }
             when (event) {
                 is AgentRunEvent.ToolResultsRestored -> {
+                    activity.resultsRestored(event.count)
                     restoredResults = event.count
                     emit(event)
                 }
+                is AgentRunEvent.ToolStarted -> {
+                    activity.toolStarted()
+                    emit(event)
+                }
                 is AgentRunEvent.ToolFinished -> {
+                    activity.toolFinished()
                     receipts += event.call.callId
                     dev.chungjungsoo.gptmobile.data.github.GitHubPartialReport.observe(event.call, event.result)?.let { summary ->
                         observations[event.call.callId] = summary
@@ -153,14 +169,19 @@ internal fun Flow<AgentRunEvent>.withGitHubTerminalDelivery(enabled: Boolean, re
                         finish(ProviderEvent.Failed("The workflow ended without a visible verified answer.", errorCode = "FINAL_RESPONSE_REQUIRED", transportComplete = true))
                     }
                     is ProviderEvent.TextDelta -> {
+                        activity.providerEvent()
                         visible = visible || value.text.isNotBlank()
                         emit(event)
                     }
                     is ProviderEvent.CombinedAnswer -> {
+                        activity.providerEvent()
                         visible = visible || value.text.isNotBlank()
                         emit(event)
                     }
-                    else -> emit(event)
+                    else -> {
+                        activity.providerEvent()
+                        emit(event)
+                    }
                 }
                 else -> emit(event)
             }
@@ -170,7 +191,7 @@ internal fun Flow<AgentRunEvent>.withGitHubTerminalDelivery(enabled: Boolean, re
                 ProviderEvent.Failed(
                     "The workflow ended before a terminal result was delivered.",
                     errorCode = "GITHUB_RUN_INTERRUPTED",
-                    failureDetails = buildJsonObject { put("failed_stage", "delivery") }
+                    failureDetails = JsonObject(buildJsonObject { put("failed_stage", "delivery") } + activity.snapshot(GitHubRunActivity.Stop.MISSING_TERMINAL))
                 )
             )
         }

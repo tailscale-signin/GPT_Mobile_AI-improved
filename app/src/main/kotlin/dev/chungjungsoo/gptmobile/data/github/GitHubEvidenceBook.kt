@@ -1071,11 +1071,21 @@ internal class GitHubEvidenceBook(
     suspend fun effectiveIntegrationTask(task: String): String = GitHubIntegrationTestMode.effectiveTask(task, taskContract ?: taskJournal.read())
 
     suspend fun acceptedPromptContract(): JsonObject? = (taskContract ?: taskJournal.read())?.let { contract ->
-        JsonObject(contract.filterKeys { it in setOf("source_message_id", "repository", "accepted_branch", "accepted_head_sha", "request_digest", "acceptance_criteria", "acceptance_contract", "semantic_criteria", "tool_call_limit", "effective_tool_call_limit", "tool_call_limit_source") })
+        val accepted = contract.filterKeys { it in setOf("source_message_id", "repository", "accepted_branch", "accepted_head_sha", "request_digest", "acceptance_criteria", "acceptance_contract", "semantic_criteria", "tool_call_limit", "effective_tool_call_limit", "tool_call_limit_source") }
+        val request = (contract["requested_actions"] as? JsonPrimitive)?.contentOrNull.orEmpty()
+        val source = if (GitHubReviewComparison.latestPullRequested(request)) GitHubReviewComparison.taskSourceBinding(request, snapshot().first, repository = repository, binding = binding) else null
+        JsonObject(accepted + source?.let { mapOf("task_source_binding" to it) }.orEmpty())
     }
 
     /** Historical run receipts cannot move a diagnosis away from its accepted revision. */
     suspend fun acceptedHeadSha(fallback: String? = null): String? {
+        val request = acceptedTaskRequest().orEmpty()
+        if (GitHubReviewComparison.latestPullRequested(request)) {
+            // The accepted selector precedes source resolution. Main's earlier
+            // status and caller fallbacks cannot become this PR task's head.
+            val source = GitHubReviewComparison.taskSourceBinding(request, snapshot().first, repository = repository, binding = binding)
+            return (source?.get("head_sha") as? JsonPrimitive)?.contentOrNull
+        }
         val accepted = (acceptedPromptContract()?.get("accepted_head_sha") as? JsonPrimitive)?.contentOrNull
         if (accepted != null) return accepted
         val observed = snapshot().first.values.firstOrNull {

@@ -111,7 +111,7 @@ class GitHubProofAllocationTest {
         val contract = json("""{"effective_tool_call_limit":12,"acceptance_criteria":["Implement the next fix"]}""")
         val pending = validationReceipt()
         val completed = JsonObject(pending + ("result" to json("""{"workflow_runs":[{"id":7,"head_sha":"${"a".repeat(40)}","status":"completed","conclusion":"success"}]}""")))
-        val nextRevision = json("""{"tool":"github_context","trusted":true,"success":true,"source_head_sha":"${"b".repeat(40)}","arguments":{"action":"resolve"},"result":{}}""")
+        val nextRevision = json("""{"tool":"github_context","trusted":true,"success":true,"head_observation":true,"source_head_sha":"${"b".repeat(40)}","arguments":{"action":"resolve"},"result":{}}""")
         for (receipts in listOf(mapOf("complete" to completed), linkedMapOf("pending" to pending, "complete" to completed), linkedMapOf("pending" to pending, "selection" to nextRevision))) {
             val restored = receipts.mapValues { json(it.value.toString()) }
             assertEquals(JsonPrimitive(0), GitHubChecklistBudget.checkpoint(restored, current = 2, acceptedContract = contract)["verification_reserve"])
@@ -119,6 +119,118 @@ class GitHubProofAllocationTest {
         // A different pending target remains actionable when one target finishes.
         val another = JsonObject(pending + ("result" to json("""{"workflow_runs":[{"id":8,"head_sha":"${"a".repeat(40)}","status":"queued"}]}""")))
         assertEquals(JsonPrimitive(2), GitHubChecklistBudget.checkpoint(linkedMapOf("pending" to pending, "another" to another, "complete" to completed), current = 2, acceptedContract = contract)["verification_reserve"])
+    }
+
+    private fun compoundContract(task: String): JsonObject = buildJsonObject {
+        val requirements = GitHubRequestCompletion.requirements(task)
+        put("requested_actions", task)
+        put("request_digest", GitHubEvidenceBook.digest(task))
+        put("repository", "owner/repo")
+        put("binding", "accepted-task")
+        put("effective_tool_call_limit", 12)
+        put("acceptance_criteria", JsonArray(requirements.map(::JsonPrimitive)))
+        put("acceptance_contract", GitHubAcceptanceContract.json(task, requirements))
+    }
+
+    @Test fun compoundProofProducersCountTheirParentOnceAfterWorkIsObserved() {
+        val task = "Examine correctness bugs, offer solutions and update the intelligence system"
+        val contract = compoundContract(task)
+        assertEquals(1, GitHubChecklistBudget.requestedProofCriteria(task))
+        assertEquals(1, GitHubChecklistBudget.pendingProofCriteria(contract, null))
+        assertEquals(1, GitHubChecklistBudget.pendingProofCriteria(JsonObject(contract - "acceptance_contract"), null))
+        assertEquals(JsonPrimitive(0), GitHubChecklistBudget.checkpoint(emptyMap(), 2, acceptedContract = contract)["verification_reserve"])
+        val observed = mapOf("run" to validationReceipt())
+        val budget = GitHubChecklistBudget.checkpoint(observed, 2, acceptedContract = contract)
+        assertEquals(JsonPrimitive(1), budget["proof_pending_criteria"])
+        assertEquals(JsonPrimitive(1), budget["proof_actionable_criteria"])
+        assertEquals(JsonPrimitive(2), budget["verification_reserve"])
+        assertEquals(JsonPrimitive(12), budget["effective_call_limit"])
+        assertEquals(JsonPrimitive(2), budget["remaining_calls"])
+        assertEquals(JsonPrimitive(false), budget["acquisition_allowed"])
+    }
+
+    @Test fun completedDeferredOrUnacceptedSubordinateProofCannotHoldTheReserve() {
+        val task = "Examine correctness bugs, offer solutions and update the intelligence system"
+        val contract = compoundContract(task)
+        val criterion = GitHubAcceptanceContract.criteria(task, listOf(task)).single()
+        fun report(state: String, deferred: Boolean = false, id: String = criterion.id) = buildJsonObject {
+            put(
+                "requirements",
+                JsonArray(
+                    listOf(
+                        buildJsonObject {
+                            put("id", id)
+                            put("acceptance_state", "NOT_TESTED")
+                            put("criterion_contract", json("""{"evidence_producer":"VALIDATION_JOBS"}"""))
+                            put(
+                                "proof_obligations",
+                                JsonArray(
+                                    criterion.proofObligations.map { proof ->
+                                        JsonObject(
+                                            proof.json() + buildJsonObject {
+                                                put("acceptance_state", if (proof.phase == "VALIDATION") state else "PASS")
+                                                if (deferred && proof.phase == "VALIDATION") put("pending_dependencies", JsonArray(listOf(JsonPrimitive("original-condition"))))
+                                            }
+                                        )
+                                    }
+                                )
+                            )
+                        }
+                    )
+                )
+            )
+        }
+        val observed = mapOf("run" to validationReceipt())
+        assertEquals(1, GitHubChecklistBudget.pendingProofCriteria(contract, report("NOT_TESTED")))
+        for (cleared in listOf(report("PASS"), report("NOT_TESTED", deferred = true), report("NOT_TESTED", id = "unaccepted"))) {
+            val budget = GitHubChecklistBudget.checkpoint(observed, 2, acceptedContract = contract, verificationReport = cleared)
+            assertEquals(JsonPrimitive(0), budget["proof_pending_criteria"])
+            assertEquals(JsonPrimitive(0), budget["verification_reserve"])
+            assertEquals(JsonPrimitive(true), budget["acquisition_allowed"])
+        }
+        val conditional = "Examine correctness bugs and implement the fix only if the diagnosis confirms it is needed"
+        val conditionalCriterion = GitHubAcceptanceContract.criteria(conditional, listOf(conditional)).single()
+        val deferredProof = GitHubCriterionAcceptance.subordinateProof(conditionalCriterion, null, emptySet(), emptyMap(), 1000)
+        val conditionalReport = buildJsonObject {
+            put(
+                "requirements",
+                JsonArray(
+                    listOf(
+                        buildJsonObject {
+                            put("id", conditionalCriterion.id)
+                            put("acceptance_state", "NOT_TESTED")
+                            put("proof_obligations", deferredProof)
+                        }
+                    )
+                )
+            )
+        }
+        assertEquals(0, GitHubChecklistBudget.pendingProofCriteria(compoundContract(conditional), conditionalReport))
+    }
+
+    @Test fun taskBoundPrChecksRetainTheirReserveAfterAnExplicitComparisonBaseRead() {
+        val task = "Examine bugs based on the latest PR branch and update the intelligence system"
+        val contract = compoundContract(task)
+        val base = "b".repeat(40)
+        val head = "a".repeat(40)
+        fun scoped(row: JsonObject) = JsonObject(row + json("""{"binding":"accepted-task","repository":"owner/repo","branch":"main","trusted":true,"success":true,"verification_eligible":true}"""))
+        val receipts = linkedMapOf(
+            "main-head" to scoped(json("""{"tool":"github_context","head_observation":true,"source_head_sha":"$base","arguments":{"action":"status"},"result":{"branch":"main","commit_sha":"$base"}}""")),
+            "selected-pr" to scoped(json("""{"tool":"github_pr","arguments":{"action":"list","state":"open","per_page":100,"page":1,"verify_live":true},"result":{"items":[{"number":12,"state":"open"}],"has_more":false,"complete":true,"total_count":1}}""")),
+            "pr-head" to scoped(json("""{"tool":"github_pr","arguments":{"action":"context","pull_number":12,"include_files":false,"include_checks":false,"verify_live":true},"result":{"pull_request":{"number":12,"head":{"ref":"feature/repair","sha":"$head","repo":{"full_name":"owner/repo"}},"base":{"ref":"main","sha":"$base","repo":{"full_name":"owner/repo"}}}}}""")),
+            "pending-ci" to scoped(validationReceipt()),
+            "read-base" to scoped(json("""{"tool":"github_read","source_head_sha":"$base","arguments":{"commit_sha":"$base"},"result":{"commit_sha":"$base"}}"""))
+        )
+        val binding = requireNotNull(GitHubReviewComparison.taskSourceBinding(task, receipts, repository = "owner/repo", binding = "accepted-task"))
+        assertEquals(JsonPrimitive(head), binding["head_sha"])
+        assertEquals(JsonPrimitive(2), GitHubChecklistBudget.checkpoint(receipts, 2, acceptedContract = contract)["verification_reserve"])
+        val promptContract = JsonObject(contract - "requested_actions" - "binding")
+        assertEquals(JsonPrimitive(2), GitHubChecklistBudget.checkpoint(receipts, 2, acceptedContract = promptContract)["verification_reserve"])
+        val forged = JsonObject(contract + mapOf("request_digest" to JsonPrimitive("different-task"), "task_source_binding" to binding))
+        assertEquals(JsonPrimitive(0), GitHubChecklistBudget.checkpoint(receipts, 2, acceptedContract = forged)["verification_reserve"])
+        val later = scoped(json("""{"tool":"github_context","head_observation":true,"source_head_sha":"${"c".repeat(40)}","arguments":{"action":"resolve","branch":"feature/repair"},"result":{}}"""))
+        receipts["pr-moved"] = JsonObject(later + ("branch" to JsonPrimitive("feature/repair")))
+        assertEquals(JsonPrimitive(0), GitHubChecklistBudget.checkpoint(receipts, 2, acceptedContract = contract)["verification_reserve"])
     }
 
     @Test fun aDurablyCancelledProposalDoesNotRecreateItsReserveAfterRestoration() {

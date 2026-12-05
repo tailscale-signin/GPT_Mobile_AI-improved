@@ -324,9 +324,13 @@ internal object GitHubExecutionContinuation {
             (data["items"] as? JsonArray).orEmpty().filterIsInstance<JsonObject>().filter { it["range_complete"] == JsonPrimitive(true) }.mapNotNull { row ->
                 val path = (row["path"] as? JsonPrimitive)?.content ?: return@mapNotNull null
                 val blob = (row["sha"] as? JsonPrimitive)?.content ?: return@mapNotNull null
-                identity(receipt, revision, path, blob)
+                val start = (row["start_line"] as? JsonPrimitive)?.takeUnless { it.isString }?.intOrNull ?: return@mapNotNull null
+                val end = (row["end_line"] as? JsonPrimitive)?.takeUnless { it.isString }?.intOrNull ?: return@mapNotNull null
+                if (start <= 0 || end < start) return@mapNotNull null
+                val total = (row["total_lines"] as? JsonPrimitive)?.takeUnless { it.isString }?.intOrNull
+                identity(receipt, revision, path, blob) to (start..if (total == end) Int.MAX_VALUE else end)
             }
-        }.toSet()
+        }.groupBy({ it.first }, { it.second })
         val candidates = linkedMapOf<String, JsonObject>()
         for ((id, receipt) in receipts.entries.toList().asReversed()) {
             if (!eligible(receipt)) continue
@@ -338,10 +342,13 @@ internal object GitHubExecutionContinuation {
             if (receipt["repository"] != repository) continue
             for (row in (data["source_read_candidates"] as? JsonArray).orEmpty().filterIsInstance<JsonObject>()) {
                 if (row["source_loaded"] != JsonPrimitive(false)) continue
-                val path = (row["path"] as? JsonPrimitive)?.content?.takeIf { it.isNotBlank() && it.length <= 1024 && !it.startsWith('/') && it.split('/').none { part -> part in setOf(".", "..") } && it.none(Char::isISOControl) } ?: continue
+                val path = (row["path"] as? JsonPrimitive)?.content?.takeIf { it.isNotBlank() && it.length <= 1024 && !it.startsWith('/') && '\\' !in it && it.split('/').none { part -> part in setOf("", ".", "..") } && it.none(Char::isISOControl) } ?: continue
                 val blob = (row["blob_sha"] as? JsonPrimitive)?.content?.takeIf { it.matches(Regex("[a-fA-F0-9]{40}")) } ?: continue
+                val start = (row["start_line"] as? JsonPrimitive)?.takeUnless { it.isString }?.intOrNull ?: if ("start_line" !in row) 1 else continue
+                val end = (row["end_line"] as? JsonPrimitive)?.takeUnless { it.isString }?.intOrNull ?: if ("end_line" !in row && start <= Int.MAX_VALUE - 63) start + 63 else continue
+                if (start < 1 || end < start || end.toLong() - start >= 160) continue
                 val key = identity(receipt, revision, path, blob)
-                if (key in captured) continue
+                if (captured[key].orEmpty().any { it.first <= start && it.last >= end }) continue
                 candidates.putIfAbsent(
                     key,
                     buildJsonObject {
@@ -351,6 +358,8 @@ internal object GitHubExecutionContinuation {
                         put("commit_sha", revision)
                         put("path", path)
                         put("blob_sha", blob)
+                        put("start_line", start)
+                        put("end_line", end)
                         put("source_loaded", false)
                         put("scope", "CANDIDATE_ONLY_REVALIDATE_CURRENT_READ_AUTHORITY")
                     }
@@ -409,17 +418,24 @@ internal object GitHubExecutionContinuation {
         GitHubEvidenceBook.digest(JsonObject(receipt.filterKeys { it in setOf("tool", "arguments", "source_head_sha", "remote_mutation") }).toString())
     }
 
-    fun staleReceiptIds(report: JsonObject?): List<String> = buildSet<String> {
-        fun include(observation: JsonObject) {
-            if (observation["status"] == JsonPrimitive("STALE")) {
-                (observation["receipt_id"] as? JsonPrimitive)?.takeIf { it.isString }?.content?.let(::add)
+    fun staleReceiptIds(report: JsonObject?): List<String> {
+        val all = buildSet<String> {
+            fun include(observation: JsonObject) {
+                if (observation["status"] == JsonPrimitive("STALE")) {
+                    (observation["receipt_id"] as? JsonPrimitive)?.takeIf { it.isString }?.content?.let(::add)
+                }
+            }
+            (report?.get("unresolved_claims") as? JsonArray).orEmpty().filterIsInstance<JsonObject>().forEach { claim ->
+                include(claim)
+                (claim["sources"] as? JsonArray).orEmpty().filterIsInstance<JsonObject>().forEach(::include)
             }
         }
-        (report?.get("unresolved_claims") as? JsonArray).orEmpty().filterIsInstance<JsonObject>().forEach { claim ->
-            include(claim)
-            (claim["sources"] as? JsonArray).orEmpty().filterIsInstance<JsonObject>().forEach(::include)
-        }
-    }.toList()
+        if (report?.get("refresh_scope") != JsonPrimitive("COMPLETE_REQUIRED_CLAIM_MAPPING")) return all.toList()
+        val selected = report["refresh_required_receipt_ids"] as? JsonArray ?: return all.toList()
+        val ids = selected.mapNotNull { (it as? JsonPrimitive)?.takeIf { value -> value.isString && value.content.isNotBlank() }?.content }
+        if (ids.size != selected.size || ids.distinct().size != ids.size || ids.any { it !in all }) return all.toList()
+        return all.filter { it in ids }
+    }
 
     fun staleRead(ids: List<String>, tools: List<AgentToolDefinition>, receipts: Map<String, JsonObject>, requestKey: String, authorizedTools: List<AgentToolDefinition> = tools): ProviderEvent.ToolCall? {
         for (id in ids) {
@@ -505,6 +521,82 @@ internal object GitHubExecutionContinuation {
         allowVerificationResume: Boolean = false,
         initialRead: Boolean = false
     ): Boolean = canResumeInternal(report, receipts, remainingCalls, remainingMillis, allowVerificationResume, initialRead)
+
+    /** Turn retained source work into one currently admitted read, without renewing its task allowance. */
+    fun nextFocusedSourceRead(
+        report: JsonObject,
+        receipts: Map<String, JsonObject>,
+        tools: List<AgentToolDefinition>,
+        currentHeadSha: String,
+        remainingCalls: Int?,
+        remainingMillis: Long?
+    ): ProviderEvent.ToolCall? {
+        fun text(value: JsonObject, key: String) = (value[key] as? JsonPrimitive)?.takeIf { it.isString }?.content
+        if (!currentHeadSha.matches(Regex("[a-fA-F0-9]{40}")) ||
+            report["observation_state"] == JsonPrimitive("WAITING_FOR_CI") ||
+            (report["stage_budget"] as? JsonObject)?.get("acquisition_allowed") != JsonPrimitive(true) ||
+            !canResume(report, receipts, remainingCalls, remainingMillis) ||
+            GitHubPendingApproval.snapshot(receipts).isNotEmpty() ||
+            receipts.values.any { GitHubExecutionLedger.receiptState(it) == GitHubExecutionLedger.ReceiptState.UNKNOWN_OUTCOME }
+        ) {
+            return null
+        }
+        val decision = GitHubNextActionPolicy.activeDecision(report) ?: return null
+        if (decision["action"] != JsonPrimitive("ACQUIRE")) return null
+        val families = (decision["tool_families"] as? JsonArray).orEmpty().mapNotNull { (it as? JsonPrimitive)?.takeIf { value -> value.isString }?.content }.toSet()
+        val actions = decision["selected_actions"] as? JsonObject
+        val binding = text(report, "binding")?.takeIf(String::isNotBlank) ?: return null
+        val repository = text(report, "repository")?.takeIf(String::isNotBlank) ?: return null
+        val target = repository.split('/')
+        if (target.size != 2 || target.any(String::isBlank)) return null
+        val selected = receipts.values.filter { it["binding"] == JsonPrimitive(binding) && text(it, "repository").equals(repository, true) }
+        // This durable limit includes failed attempts and survives Continue/restart.
+        if (selected.count { text(it, "call_id")?.startsWith("focused-source-") == true } >= 8) return null
+        fun admit(recipe: JsonObject): ProviderEvent.ToolCall? {
+            val name = text(recipe, "tool") ?: return null
+            val arguments = recipe["arguments"] as? JsonObject ?: return null
+            val family = name.githubOperationFamily()
+            if (family !in families ||
+                arguments["commit_sha"] != JsonPrimitive(currentHeadSha) ||
+                !target[0].equals(text(arguments, "owner"), true) ||
+                !target[1].equals(text(arguments, "repo"), true) ||
+                "view_cursor" in arguments ||
+                !dev.chungjungsoo.gptmobile.data.agent.tool.GitHubOperationTool.immutableRead(name, arguments) ||
+                !GitHubAuthorizationBoundary.isReplayableRead(name, arguments) ||
+                GitHubAuthorizationBoundary.isBranchSelection(name, arguments)
+            ) {
+                return null
+            }
+            val tool = tools.singleOrNull { it.modelVisible && it.name == name } ?: return null
+            if (ToolArgumentValidator.errors(arguments, tool.inputSchema).isNotEmpty()) return null
+            val key = "focused-source-" + GitHubEvidenceBook.digest("$binding|$repository|$name|${JsonObject(arguments.toSortedMap())}").take(24)
+            if (selected.any { it["call_id"] == JsonPrimitive(key) || it["tool"] == JsonPrimitive(name) && it["arguments"] == arguments }) return null
+            return ProviderEvent.ToolCall(key, name, arguments)
+        }
+        // Ranked source is useful progress. Prefer it to another zero-hit traversal
+        // whenever this criterion admits both routes; no cursor movement proves absence.
+        if ("github_read" in families && actions?.get("github_read") in setOf(null, JsonPrimitive("ranges"), JsonPrimitive("files"))) {
+            for (candidate in sourceHydrationCandidates(receipts).filterIsInstance<JsonObject>()) {
+                if (candidate["binding"] != JsonPrimitive(binding) || candidate["repository"] != JsonPrimitive(repository) || candidate["commit_sha"] != JsonPrimitive(currentHeadSha)) continue
+                val issuer = receipts[text(candidate, "receipt_id")] ?: continue
+                val result = issuer["result"] as? JsonObject ?: continue
+                if (issuer["repository_role"] == JsonPrimitive("READ_SOURCE") ||
+                    issuer["source_observation_receipt_id"] != null ||
+                    issuer["source_result_sha256"] != JsonPrimitive(GitHubRepositoryStateStore.digest(result.toString()))
+                ) {
+                    continue
+                }
+                val issuerName = text(issuer, "tool") ?: continue
+                val name = "github_read" + issuerName.removePrefix("repository_graph")
+                val recipe = GitHubReviewSourceQueue.hydrationRecipe(name, target[0], target[1], candidate) ?: continue
+                admit(recipe)?.let { return it }
+            }
+        }
+        if ("github_search" in families && actions?.get("github_search") in setOf(null, JsonPrimitive("search"), JsonPrimitive("search_code"), JsonPrimitive("search_repository"))) {
+            for (recipe in GitHubSearchFrontier.pending(receipts, binding, repository, currentHeadSha)) admit(recipe)?.let { return it }
+        }
+        return null
+    }
 
     /**
      * A failed comparison is not progress or success, but its validated native

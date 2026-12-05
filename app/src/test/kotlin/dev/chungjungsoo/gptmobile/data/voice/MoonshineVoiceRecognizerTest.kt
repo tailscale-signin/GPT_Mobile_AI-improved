@@ -666,6 +666,11 @@ class MoonshineVoiceRecognizerTest {
             assertEquals(1, calls.get())
             assertEquals(listOf("VOICE_MICROPHONE_DEAD_OBJECT"), fixture.codes)
             assertSame(failure, fixture.causes.single())
+            val owner = requireNotNull(failure.microphoneObservation)
+            assertEquals(VoiceMicrophoneLease.ObservationKind.OWNED_CAPTURE, owner.observationKind)
+            assertEquals(VoiceMicrophoneLease.OwnerKind.LOCAL_RECOGNITION, owner.ownerKind)
+            assertEquals(VoiceMicrophoneLease.ReleaseState.HELD, owner.releaseState)
+            assertFalse("voice_microphone_prerequisite" in failure.reportFields())
             assertTrue(fixture.retryableErrors.isEmpty())
             assertEquals(1, first.closeCount.get())
         } finally {

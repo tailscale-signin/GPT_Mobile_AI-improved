@@ -10,8 +10,8 @@ REQUIRED_BYTES = (HEAP_MIB + METASPACE_MIB + RESERVE_MIB) * production_memory.MI
 
 
 def observe(reader=production_memory.read_text):
-    # Reuse the bounded RAM and complete visible cgroup observations. A known
-    # production shortfall may fit this smaller fixed budget; unknown data cannot.
+    # Reuse the bounded RAM and complete visible cgroup observations.
+    # Check the unit budget independently; unknown observations cannot admit it.
     receipt = production_memory.observe(reader)
     known = receipt['status'] in ('SUFFICIENT', 'INSUFFICIENT')
     receipt.update(heapMiB=HEAP_MIB, metaspaceMiB=METASPACE_MIB,

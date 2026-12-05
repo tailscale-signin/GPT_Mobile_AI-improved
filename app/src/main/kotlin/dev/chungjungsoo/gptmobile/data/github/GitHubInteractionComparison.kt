@@ -15,7 +15,9 @@ internal object GitHubInteractionComparison {
     private fun data(row: JsonObject) = GitHubSemanticSummary.data(row["result"] as? JsonObject ?: JsonObject(emptyMap()))
     data class Result(val observations: List<JsonObject>, val work: GitHubReviewSourceQueue.Work? = null, val next: ProviderEvent.ToolCall? = null, val state: String = "", val detail: String = "")
 
-    fun requiresWholePullInventory(task: String): Boolean = wholePullScope.containsMatchIn(GitHubTaskContinuity.request(task))
+    fun requiresWholePullInventory(task: String): Boolean = wholePullScope.containsMatchIn(GitHubTaskContinuity.request(task)) ||
+        GitHubReviewComparison.latestPullRequested(task) &&
+        Regex("(?i)^(?:examine|inspect|review|analy[sz]e|audit|investigate)\\b[^\\r\\n]{0,240}?\\b(?:all|every)\\s+(?:known\\s+)?(?:issues?|bugs?|defects?)\\b").containsMatchIn(GitHubRequestCompletion.intentText(task))
 
     fun plan(
         task: String,

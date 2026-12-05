@@ -13,6 +13,7 @@ from starlette.concurrency import run_in_threadpool
 
 from .github_broker import https_origin
 from .issue_reports import GitHubIssuePublisher, IssueReporter, ReportError
+from .repository_operation_report_contract import TASK_SOURCE_FEATURE
 
 
 MAX_REPORT_BYTES = 8192
@@ -50,12 +51,14 @@ def create_app(public_url, reporter, rate_key):
         if capabilities == "extended":
             response["reportDiagnosticFeatures"].extend([
                 "FRAMEWORK_EXCEPTION_FRAMES_V1",
+                "GITHUB_RUN_ACTIVITY_V1",
                 "CONVERSATION_RECOVERY_DIAGNOSTICS_V1",
                 "ARGUMENT_VALIDATOR_TYPE_EVIDENCE_V1",
                 "ARGUMENT_VALIDATOR_TYPE_EVIDENCE_V2",
                 "TOOL_ARGUMENT_PROVENANCE_V1",
                 "VOICE_EXECUTION_EVIDENCE_V1",
                 "VOICE_RECOGNITION_LIFECYCLE_EVIDENCE_V1",
+                "VOICE_MICROPHONE_OBSERVATION_V1",
                 "VOICE_STREAMING_BACKEND_EVIDENCE_V1",
                 "VOICE_STREAMING_NPU_EVIDENCE_V1",
                 "VOICE_STREAMING_PACK_EVIDENCE_V1",
@@ -88,6 +91,7 @@ def create_app(public_url, reporter, rate_key):
                 "RUNTIME_INCIDENT_DETAILS_V1", "SELECTED_MODEL_ADMISSION_V1", "REVIEW_CATALOG_OBSERVATION_V1", "ACTION_ONLY_TOOL_PRECHECK_V1", "TOOL_REPEAT_PRIOR_CAUSE_V1", "PROFILE_BEHAVIOR_CHANGE_V1", "APP_SEARCH_READINESS_V1", "VOICE_SILENCED_INPUT_V1", "TASK_AND_TOOL_FAILURE_DETAILS_V1", "READER_AND_RUN_FAILURE_DETAILS_V1", "REPLAY_BUDGET_EVIDENCE_V1", "REPLAY_SOURCE_EVIDENCE_V1", "GRAPH_TRANSPORT_EVIDENCE_V1", "EXECUTION_COMPLETION_EVIDENCE_V1",
                 "VISIBLE_OUTPUT_RECOVERY_EVIDENCE_V1", "COMBINED_SINGLE_PASS_EVIDENCE_V1",
                 "REPOSITORY_READ_PROGRESS_V1",
+                TASK_SOURCE_FEATURE,
                 "SAVED_PAGE_REPLAY_EVIDENCE_V1", "SAVED_PAGE_CAPACITY_EVIDENCE_V1", "GRAPH_LOCAL_CONTEXT_FAILURE_V1", "PROVIDER_LIMIT_CAUSE_EVIDENCE_V1",
                 "RECOVERY_REPORT_EVIDENCE_V1",
                 "CATALOG_MISSING_TOOL_IDENTITY_V1",

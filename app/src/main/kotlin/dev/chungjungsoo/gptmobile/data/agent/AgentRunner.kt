@@ -2915,6 +2915,7 @@ class AgentRunner(
         var unacknowledgedSavedPages = emptySet<String>()
         var savedPageSourceAllowance: Int? = null
         var completedReading: JsonObject? = null
+        var readingRecovery: JsonObject? = null
         var invocationStage = "planning"
         var invocationStarted = false
         val replayDelivery = ToolReplayDeliveryScope()
@@ -3263,8 +3264,14 @@ class AgentRunner(
                 emitAll(
                     (
                         if (deliveryOnly) {
-                            SavedPageDeliveryRound.read(session, preparedExchanges, requireNotNull(noteBytes)) { notes ->
-                                completedReading = SavedPageReading.append(readingContext, requireNotNull(readingSources), notes)
+                            SavedPageDeliveryRound.read(
+                                session,
+                                preparedExchanges,
+                                requireNotNull(noteBytes),
+                                sourceCallIds = requireNotNull(readingSources).keys,
+                                retainRecovery = { readingRecovery = it }
+                            ) { notes ->
+                                completedReading = SavedPageReading.append(readingContext, requireNotNull(readingSources), notes, recovery = readingRecovery)
                             }
                         } else {
                             PreparedTurn.freeze(exposedDefinitions, preparedExchanges).stream(session)

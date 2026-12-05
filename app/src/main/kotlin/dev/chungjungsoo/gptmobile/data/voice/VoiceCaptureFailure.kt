@@ -15,8 +15,17 @@ internal class LocalVoiceCaptureException(
     /** Includes partial microphone buffers that have not yet become a decoder chunk. */
     val capturedSamples: Long = 0,
     val audioFocusResult: Int? = null,
-    val microphoneObservation: VoiceMicrophoneLease.Observation? = null
+    microphoneObservation: VoiceMicrophoneLease.Observation? = null
 ) : IOException(message, cause) {
+    @Volatile private var retainedMicrophoneObservation = microphoneObservation
+    val microphoneObservation: VoiceMicrophoneLease.Observation? get() = retainedMicrophoneObservation
+
+    /** Keep the original throwable and the first observation, including across cleanup races. */
+    @Synchronized fun withMicrophoneObservation(observed: VoiceMicrophoneLease.Observation?): LocalVoiceCaptureException {
+        if (retainedMicrophoneObservation == null && observed != null) retainedMicrophoneObservation = observed
+        return this
+    }
+
     fun diagnosticFields(): Map<String, Any?> = mapOf(
         "captureErrorCode" to code,
         "failedStage" to phase,

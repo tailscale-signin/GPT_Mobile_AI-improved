@@ -19,6 +19,17 @@ class GitHubTaskAcceptanceScopeTest {
     private val target = GitHubPlanningContext("connection", "", repository, "a".repeat(40))
     private val workspace = GitHubConversationContext("connection", "owner", "project", "main", "a".repeat(40), "profile")
 
+    @Test fun implementationOnTheLatestPrNeverFreezesTheSavedMainHeadAsItsSource() {
+        val request = "Examine the bugs based on the latest PR branch and update the intelligence system"
+        val scope = GitHubTaskScope.select(request, workspace, listOf(target), true)
+        assertTrue(scope.requiresAcceptance)
+        assertEquals(repository, scope.repository)
+        assertEquals("connection", scope.connectionUid)
+        assertNull(scope.observedCommitSha)
+        assertEquals("main", workspace.ref)
+        assertEquals(target.observedCommitSha, workspace.commitSha)
+    }
+
     @Test fun conversationalLatestPrAnalysisStillRequiresRepositoryAcceptance() {
         val request = "Do a very deep analysis Of this current interaction with GitHub and see what can be improved, especially compared to the repo's latest PR branch."
         assertTrue(GitHubTaskScope.select(request, workspace, listOf(target), true).requiresAcceptance)

@@ -8,6 +8,22 @@ from scripts.check_issue_reporting_configuration import MAX_READINESS_BYTES, REQ
 
 
 class IssueReportingConfigurationTest(unittest.TestCase):
+    def test_runtime_observations_and_task_source_binding_require_distinct_receiver_capabilities(self):
+        for feature in ('GITHUB_RUN_ACTIVITY_V1', 'VOICE_MICROPHONE_OBSERVATION_V1', 'GITHUB_TASK_SOURCE_BINDING_V1'):
+            with self.subTest(feature=feature):
+                self.assertIn(feature, REQUIRED_DIAGNOSTIC_FEATURES)
+                readiness = {"service": "gpt-mobile-issue-reporter", "version": 2,
+                             "reportContextVersions": [1, 2, 3, 4, 5, 6, 7],
+                             "reportDiagnosticFeatures": sorted(REQUIRED_DIAGNOSTIC_FEATURES - {feature})}
+                self.assertIn('REPOSITORY_READ_PROGRESS_V1', readiness['reportDiagnosticFeatures'])
+                self.assertIn('VOICE_RECOGNITION_LIFECYCLE_EVIDENCE_V1', readiness['reportDiagnosticFeatures'])
+                with self.assertRaisesRegex(ValueError, 'reportDiagnosticFeatures'):
+                    check_readiness('https://reports.project.org', lambda _: json.dumps(readiness, separators=(',', ':')).encode())
+                readiness['reportDiagnosticFeatures'].append(feature)
+                body = json.dumps(readiness, separators=(',', ':')).encode()
+                self.assertLessEqual(len(body), MAX_READINESS_BYTES)
+                check_readiness('https://reports.project.org', lambda _: body)
+
     def test_portuguese_voice_requires_distinct_receiver_capability(self):
         feature = "VOICE_PORTUGUESE_EVIDENCE_V1"
         self.assertIn(feature, REQUIRED_DIAGNOSTIC_FEATURES)

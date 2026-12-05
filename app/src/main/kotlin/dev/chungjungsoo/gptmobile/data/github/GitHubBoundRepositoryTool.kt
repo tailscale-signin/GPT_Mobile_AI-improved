@@ -1,8 +1,10 @@
 package dev.chungjungsoo.gptmobile.data.github
 
 import dev.chungjungsoo.gptmobile.data.agent.AgentTool
+import dev.chungjungsoo.gptmobile.data.agent.AgentToolDefinition
 import dev.chungjungsoo.gptmobile.data.agent.AgentToolExecutionOwner
 import dev.chungjungsoo.gptmobile.data.agent.AgentToolResult
+import dev.chungjungsoo.gptmobile.data.agent.GitHubTaskSourceRejected
 import dev.chungjungsoo.gptmobile.data.agent.OwnedAgentTool
 import dev.chungjungsoo.gptmobile.data.agent.PreparableAgentTool
 import dev.chungjungsoo.gptmobile.data.agent.ToolReceiptObserver
@@ -23,7 +25,8 @@ internal class GitHubBoundRepositoryTool(
     private val connectionMatches: Boolean = true,
     private val readSources: Set<String> = emptySet(),
     private val readOnly: Boolean = false,
-    private val readReference: GitHubReadReference? = null
+    private val readReference: GitHubReadReference? = null,
+    private val sourceArguments: (suspend (AgentToolDefinition, JsonObject) -> JsonObject)? = null
 ) : PreparableAgentTool,
     OwnedAgentTool {
     private val repository = normalizeGitHubRepository(repository.owner, repository.repo).let { (owner, repo) ->
@@ -37,30 +40,56 @@ internal class GitHubBoundRepositoryTool(
 
     override fun withChildBudget(bind: (AgentTool) -> AgentTool): AgentTool =
         GitHubBoundRepositoryTool(
-            delegate.withChildBudget { child -> bind(GitHubBoundRepositoryTool(child, repository, connectionMatches, readSources, readOnly, readReference)) },
+            delegate.withChildBudget { child -> bind(GitHubBoundRepositoryTool(child, repository, connectionMatches, readSources, readOnly, readReference, sourceArguments)) },
             repository,
             connectionMatches,
             readSources,
             readOnly,
-            readReference
+            readReference,
+            sourceArguments
         )
 
     override suspend fun execute(callId: String, arguments: JsonObject): AgentToolResult = try {
-        val bounded = boundArguments(arguments)
+        val bounded = boundSourceArguments(arguments)
         observeBoundCall(callId, arguments, bounded) { retainBinding(delegate.execute(callId, bounded), arguments, bounded) }
     } catch (rejected: Rejected) {
         rejected.result(callId)
+    } catch (rejected: GitHubTaskSourceRejected) {
+        Rejected(rejected.errorCode, rejected.message.orEmpty(), null).result(callId)
     }
 
     override suspend fun prepareExecution(callId: String, arguments: JsonObject): suspend () -> AgentToolResult {
         val bounded = try {
-            boundArguments(arguments)
+            boundSourceArguments(arguments)
         } catch (rejected: Rejected) {
             return { rejected.result(callId) }
+        } catch (rejected: GitHubTaskSourceRejected) {
+            return { Rejected(rejected.errorCode, rejected.message.orEmpty(), null).result(callId) }
         }
         val prepared = (delegate as? PreparableAgentTool)?.prepareExecution(callId, bounded)
             ?: { delegate.execute(callId, bounded) }
-        return { observeBoundCall(callId, arguments, bounded) { retainBinding(prepared(), arguments, bounded) } }
+        return {
+            try {
+                if (sourceArguments != null && boundSourceArguments(arguments) != bounded) {
+                    throw Rejected("GITHUB_TASK_SOURCE_MISMATCH", "The accepted PR source changed after preparation. Reconcile its current head before preparing the operation again. No operation was dispatched.", null)
+                }
+                observeBoundCall(callId, arguments, bounded) { retainBinding(prepared(), arguments, bounded) }
+            } catch (rejected: Rejected) {
+                rejected.result(callId)
+            } catch (rejected: GitHubTaskSourceRejected) {
+                Rejected(rejected.errorCode, rejected.message.orEmpty(), null).result(callId)
+            }
+        }
+    }
+
+    private suspend fun boundSourceArguments(arguments: JsonObject): JsonObject {
+        val bounded = boundArguments(arguments)
+        // Explicit upstream reads retain their own source revision. The task's PR
+        // selector applies only to its already-authorized destination repository.
+        val owner = (bounded["owner"] as? JsonPrimitive)?.content
+        val repo = (bounded["repo"] as? JsonPrimitive)?.content
+        if (!owner.equals(repository.owner, true) || !repo.equals(repository.repo, true)) return bounded
+        return sourceArguments?.invoke(definition, bounded) ?: bounded
     }
 
     /** Bind the raw receipt back to the authorized call before replay retention bounds it. */

@@ -704,6 +704,77 @@ class IssueReportSubmissionTest {
         }
     }
 
+    @Test fun taskSourceBindingCodesRequireTheirOwnCapabilityBeforePostingAnyApprovedFailureLocation() {
+        val feature = RepositoryOperationReportContract.TASK_SOURCE_FEATURE
+        for (code in RepositoryOperationReportContract.taskSourceErrorCodes) {
+            val original = IssueReportContext.fromFields(
+                "CHAT_FAILURE",
+                mapOf("failure_origin" to "local_recovery", "recovery_code" to "PROVIDER_WAIT_EVIDENCE_UNAVAILABLE", "original_interruption" to mapOf("code" to code)),
+                1_000L
+            )
+            assertEquals(code, original.originalFailureCode)
+            val contexts = listOf(
+                Triple("TOOL_RESULT", "TOOL", "tool_error_code"),
+                Triple("CHAT_FAILURE", "INCIDENT", "causal_failure_code"),
+                Triple("VOICE_STATE", "VOICE", "voice_chat_failure_code")
+            ).map { (source, area, field) ->
+                IssueReportContext.fromFields(source, mapOf("diagnostic_area" to area, field to code), 1_000L).also { context ->
+                    val diagnostics = requireNotNull(context.diagnostics)
+                    assertEquals(JsonPrimitive(code), diagnostics.values[field])
+                    assertTrue(feature in diagnostics.requiredServiceFeatures())
+                }
+            }
+            val cases = listOf(
+                report.copy(source = "debug", title = null, description = null, feature = "tools", errorCode = code),
+                report.copy(events = listOf("-1ms E tools $code")),
+                report.copy(context = original)
+            ) + contexts.map { report.copy(context = it) }
+            for (approved in cases) {
+                val payload = approved.approvedPayload()
+                val needed = legacyReadyFeatures + approved.context?.diagnostics?.requiredServiceFeatures().orEmpty() +
+                    setOf(RepositoryOperationReportContract.FEATURE, feature, IssueReportIncidentCapsule.CONVERSATION_RECOVERY_FEATURE, ExecutionCompletionDiagnostics.FEATURE)
+                var supported = false
+                var dispatched = 0
+                val posted = mutableListOf<String>()
+                val methods = mutableListOf<String>()
+                val client = OkHttpClient.Builder().addInterceptor { chain ->
+                    val request = chain.request()
+                    methods += request.method
+                    if (request.method == "GET") {
+                        assertEquals("extended", request.url.queryParameter("capabilities"))
+                        val features = JsonArray(needed.filter { supported || it != feature }.distinct().map(::JsonPrimitive))
+                        response(request, 200, """{"service":"gpt-mobile-issue-reporter","version":2,"reportContextVersions":[1,2,3,4,5,6,7],"reportDiagnosticFeatures":$features}""")
+                    } else {
+                        posted += body(request)
+                        response(request, 200, """{"reportId":"${approved.reportId}","number":941}""")
+                    }
+                }.build()
+                val submission = IssueReportSubmission(origin, client)
+                val blocked = submission.send(approved.reportId, payload) { dispatched++ } as IssueReportSubmission.Failure
+                assertEquals("REPORT_SERVICE_UPDATE_REQUIRED", blocked.code)
+                assertFalse(blocked.automaticRetry)
+                assertEquals(listOf("GET"), methods)
+                assertEquals(0, dispatched)
+                assertTrue(posted.isEmpty())
+                supported = true
+                assertEquals(IssueReportSubmission.Confirmed(941), submission.send(approved.reportId, payload) { dispatched++ })
+                assertEquals(1, dispatched)
+                assertEquals(listOf(payload), posted)
+                assertEquals(payload, approved.approvedPayload())
+            }
+        }
+    }
+
+    @Test fun taskSourceCodeInUserDescriptionDoesNotInventARequiredCapability() {
+        val approved = report.copy(description = "GITHUB_TASK_SOURCE_MISMATCH was seen previously")
+        val payload = approved.approvedPayload()
+        val client = OkHttpClient.Builder().addInterceptor { chain ->
+            assertEquals("POST", chain.request().method)
+            response(chain.request(), 200, """{"reportId":"${approved.reportId}","number":941}""")
+        }.build()
+        assertEquals(IssueReportSubmission.Confirmed(941), IssueReportSubmission(origin, client).send(approved.reportId, payload))
+    }
+
     @Test fun legacyReadDeadlineReportsKeepTheirExistingServiceContractAndApprovedBytes() {
         for (location in listOf("errorCode", "originalFailureCode", "events")) {
             val approved = when (location) {

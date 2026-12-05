@@ -97,6 +97,12 @@ internal data class IssueReportDiagnostics(
         ) {
             add(RepositoryOperationReportContract.FEATURE)
         }
+        if (listOf("tool_error_code", "provider_failure_code", "causal_failure_code", "voice_chat_failure_code").any {
+                (values[it] as? JsonPrimitive)?.contentOrNull in RepositoryOperationReportContract.taskSourceErrorCodes
+            }
+        ) {
+            add(RepositoryOperationReportContract.TASK_SOURCE_FEATURE)
+        }
         if ((values.keys + omittedFields + unavailableFields).any { it in ExecutionCompletionDiagnostics.newFields || it in ExecutionCompletionDiagnostics.deadlineFields } ||
             (values["provider_wait_decision_state"] as? JsonPrimitive)?.contentOrNull in ExecutionCompletionDiagnostics.newWaitStates ||
             area == "INCIDENT" &&
@@ -171,6 +177,7 @@ internal data class IssueReportDiagnostics(
         }
         if ((values.keys + omittedFields).any { it in IssueReportIncidentCapsule.handoffReconciliationFields }) add("HANDOFF_RECONCILIATION_EVIDENCE_V1")
         if ((values.keys + omittedFields).any { it in IssueReportIncidentCapsule.chatDeliveryFields } || values["incident_capture_site"] == JsonPrimitive("CHAT_FLOW_EMPTY_ANSWER")) add("CHAT_DELIVERY_EVIDENCE_V1")
+        if ((values.keys + omittedFields + unavailableFields).any { it in GitHubRunActivity.fields }) add(GitHubRunActivity.FEATURE)
         if ((values.keys + omittedFields).any { it in IssueReportIncidentCapsule.claimFreshnessFields }) add("CLAIM_FRESHNESS_EVIDENCE_V1")
         if ((values["incident_capture_site"] as? JsonPrimitive)?.contentOrNull in setOf("PROVIDER_ADAPTER_STREAM_CATCH", "CHAT_REPOSITORY_ERROR_VALUE")) {
             add("CAPTURE_BOUNDARY_EVIDENCE_V1")
@@ -217,6 +224,7 @@ internal data class IssueReportDiagnostics(
         if (values["voice_install_pack"] == JsonPrimitive("POCKET_FORCED_ALIGNMENT")) add(VOICE_ALIGNMENT_INSTALL_FEATURE)
         if ((values.keys + omittedFields).any { it in VoiceExecutionDiagnostics.fields }) add(VoiceExecutionDiagnostics.FEATURE)
         if ((values.keys + omittedFields).any { it in VoiceExecutionDiagnostics.recognitionLifecycleFields }) add(VoiceExecutionDiagnostics.RECOGNITION_LIFECYCLE_FEATURE)
+        if ("voice_microphone_observation" in values || "voice_microphone_observation" in omittedFields) add(VoiceExecutionDiagnostics.MICROPHONE_OBSERVATION_FEATURE)
         if ((values.keys + omittedFields).any { it in DispatchStageDiagnostics.fields }) add(DispatchStageDiagnostics.FEATURE)
         if (VoiceExecutionDiagnostics.requiresFallbackCauseSupport(values, omittedFields)) add(VoiceExecutionDiagnostics.FALLBACK_CAUSES_FEATURE)
         if (VoiceExecutionDiagnostics.requiresStreamingBackendSupport(values)) add(VoiceExecutionDiagnostics.STREAMING_BACKEND_FEATURE)

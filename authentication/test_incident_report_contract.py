@@ -12,6 +12,37 @@ from authentication.issue_reports import CONTEXT_ENUMS_V6, CONTEXT_ENUMS_V7, CON
 
 
 class IncidentReportContractTest(unittest.TestCase):
+    def test_interruption_activity_roundtrips_without_dispatch_or_completion_claims(self):
+        values = {
+            'github_run_last_observed_stage': 'TOOL_STARTED',
+            'github_run_stop_observation': 'UPSTREAM_EXCEPTION',
+            'github_run_tool_started_events': 2,
+            'github_run_tool_finished_events': 1,
+            'github_run_restored_result_count': 3,
+            'github_run_activity_counts_capped': False,
+        }
+        self.assertEqual(set(values), capsule.GITHUB_RUN_ACTIVITY_FIELDS)
+        for area in ('INCIDENT', 'PROVIDER'):
+            validated = validate_diagnostics(self.capture(area, values))
+            self.assertEqual(values, {key: validated['values'][key] for key in values})
+            self.assertNotIn('dispatched', validated['values'])
+        for area in ('VOICE', 'TOOL', 'ACCEPTANCE'):
+            with self.subTest(area=area), self.assertRaises(ValueError):
+                validate_diagnostics(self.capture(area, values))
+
+    def test_interruption_activity_rejects_free_text_and_unbounded_or_untyped_counts(self):
+        for field in capsule.GITHUB_RUN_ACTIVITY_COUNTS:
+            for value in (-1, 1_000_001, True, '1', 1.5):
+                with self.subTest(field=field, value=value), self.assertRaises(ValueError):
+                    validate_diagnostics(self.capture('INCIDENT', {field: value}))
+        for field, value in (
+            ('github_run_last_observed_stage', 'private source or provider text'),
+            ('github_run_stop_observation', 'SUCCESS'),
+            ('github_run_activity_counts_capped', 'false'),
+        ):
+            with self.subTest(field=field), self.assertRaises(ValueError):
+                validate_diagnostics(self.capture('PROVIDER', {field: value}))
+
     def test_portuguese_native_voice_roundtrips_without_sdk_or_accelerator_claims(self):
         values = {"voice_engine": "PORTUGUESE", "voice_selected_backend": "PORTUGUESE_CPU",
                   "voice_effective_provider": "PORTUGUESE_CPU"}
@@ -374,6 +405,7 @@ class IncidentReportContractTest(unittest.TestCase):
             "voice_recognition_confidence": "CAUSE_UNCONFIRMED",
             "voice_recognition_reset_origin": "NOT_SUPPLIED",
             "voice_microphone_owner_kind": "INTERRUPTION_MONITOR",
+            "voice_microphone_observation": "BLOCKED_ADMISSION",
             "voice_microphone_owner_hash": "a" * 64,
             "voice_microphone_waiter_hash": "b" * 64,
             "voice_microphone_lease_generation": 9,

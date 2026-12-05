@@ -227,6 +227,7 @@ internal object GitHubEvidencePolicy {
         val claimBound = maxOf(128, batches * GitHubClaimBatches.MAX_CLAIMS)
         require(claims.size in 1..claimBound) { "Claim count exceeds the accepted verification plan" }
         val checked = mutableListOf<JsonObject>()
+        val historicalFindings = mutableListOf<JsonObject>()
         val excerpts = mutableListOf<String>()
         val observations = mutableMapOf<String, Map<String, JsonElement>>()
         fun verifySelected(claim: JsonObject): JsonObject {
@@ -264,11 +265,22 @@ internal object GitHubEvidencePolicy {
                 "fact" -> {
                     val result = JsonObject(verifySelected(claim) + ("kind" to JsonPrimitive("fact"))).also { checked += it }
                     val source = label(result.string("pointer"), receipts[result.string("receipt_id")])
+                    val historical = if (result["status"] == JsonPrimitive("STALE")) {
+                        val observed = observations[result.string("receipt_id")]
+                        GitHubReportFreshness.retainedHistorical(result, verify(claim, receipts, now, epoch, observed, allowHistorical = true), now)
+                    } else {
+                        null
+                    }
+                    historical?.let(historicalFindings::add)
                     when (result.string("status")) {
                         "VERIFIED" -> if (GitHubStatusRequest.matches(task) && (receipts[result.string("receipt_id")]?.get("arguments") as? JsonObject)?.get("action") == JsonPrimitive("commits") && Regex("(?:/data)?/(?:items|recent_commits)/[0-9]+/.*").matches(result.string("pointer"))) "" else "| $source | ${linkedValue(result, receipts)} | ${asOf(result["observed_at_ms"])} |"
                         "HISTORICAL" -> "| Historical observation · $source | ${linkedValue(result, receipts)} | ${asOf(result["observed_at_ms"])} |"
                         "CONTRADICTED" -> "- **Updated finding — $source:** the source reports ${display(result.getValue("observed"))}."
-                        "STALE" -> "- **$source:** Not available / Not measured — refresh required."
+                        "STALE" -> if (historical != null) {
+                            "- **Historical observation · $source:** ${linkedValue(historical, receipts)} (${asOf(historical["observed_at_ms"])}). Current state remains unverified; refresh this observation only if the requested outcome requires it."
+                        } else {
+                            "- **$source:** The observation time or current state is unavailable; refresh is required for a current-state claim."
+                        }
                         else -> "- **$source:** Not available / Not measured — no valid receipt."
                     }
                 }
@@ -370,8 +382,14 @@ internal object GitHubEvidencePolicy {
         }
         val report = buildJsonObject {
             put("schema", "github.verification.v1")
+            put("state_scope", "TASK_ACCEPTANCE")
+            put("resume_scope", "TASK_ACCEPTANCE")
+            put("next_action_scope", "TASK_ACCEPTANCE")
+            put("provider_output_evaluated", false)
             put("verified_at_ms", now)
             put("claims", JsonArray(retainedClaims))
+            if (historicalFindings.isNotEmpty()) put("historical_findings", JsonArray(historicalFindings))
+            GitHubReportFreshness.requiredRefresh(checked, required, mapping)?.forEach { (key, value) -> put(key, value) }
             if (omitted.isNotEmpty()) put("omitted_optional_claim_count", omitted.size)
             put("verified_claim_count", checked.count { it.string("status") in setOf("VERIFIED", "HISTORICAL") })
             put("historical_claim_count", checked.count { it.string("status") == "HISTORICAL" })
@@ -475,7 +493,9 @@ internal object GitHubEvidencePolicy {
             val result = (resolution["result"] as? JsonObject)?.let { (it["data"] as? JsonObject) ?: it }
             result?.get("keep_fixture") == JsonPrimitive(true)
         }
-        val action = if (inspectExtractorFailure) "INSPECT_THE_RECORDED_PROVIDER_FAILURE" else recoveryAction(failureCode, receipts)
+        val guidance = if (inspectExtractorFailure || waitingForApproval || rejectedApprovals.isNotEmpty()) null else GitHubReportRecovery.guidance(failureCode, report)
+        val action = if (inspectExtractorFailure) "INSPECT_THE_RECORDED_PROVIDER_FAILURE" else guidance?.action ?: recoveryAction(failureCode, receipts)
+        val nextActionText = guidance?.description ?: recoveryText(action)
         val extractionInterrupted = failureCode?.startsWith("GITHUB_EXTRACTION_") == true
         val reviewProgress = (report["review_state"] as? JsonObject)?.takeIf {
             !GitHubWorkflowPreset.implementation(task) &&
@@ -491,9 +511,9 @@ internal object GitHubEvidencePolicy {
             rejectedApprovals.isNotEmpty() ->
                 "**Change rejected.** The durable approval event confirms no mutation was published. " +
                     if (keepRejectedFixture) "Fixture intentionally retained by the user's Keep fixture choice." else "The fixture is queued for cleanup reconciliation and branch absence verification."
-            reviewProgress != null -> "**Answer incomplete.** The saved observations are available; the requested assessment remains unverified.\n\n**Next action:** ${recoveryText(action)}"
-            GitHubRequestCompletion.informational(task) -> "**Answer incomplete.** The retained observations do not yet establish the requested assessment.\n\n**Next action:** ${recoveryText(action)}"
-            else -> "**Task incomplete.** These observations and retained evidence do not establish unverified changes, tests or merges.\n\n**Next action:** ${recoveryText(action)}"
+            reviewProgress != null -> "**Answer incomplete.** The saved observations are available; the requested assessment remains unverified.\n\n**Next action:** $nextActionText"
+            GitHubRequestCompletion.informational(task) -> "**Answer incomplete.** The retained observations do not yet establish the requested assessment.\n\n**Next action:** $nextActionText"
+            else -> "**Task incomplete.** These observations and retained evidence do not establish unverified changes, tests or merges.\n\n**Next action:** $nextActionText"
         }
         val fallbackScope = if (fallback.omitted > 0) "\n\nThis bounded summary inspected ${fallback.inspected} of ${fallback.candidates} successful trusted receipts. Omitted observations remain retained; their absence from this summary does not establish absence from the repository." else ""
         val body = reviewProgress?.let {
@@ -513,7 +533,7 @@ internal object GitHubEvidencePolicy {
         }
         val text = body + "\n\n" + ending
         return text to JsonObject(
-            report + mapOf(
+            report + GitHubReportRecovery.diagnostics(guidance, report) + mapOf(
                 "partial" to JsonPrimitive(true),
                 "completion_verified" to JsonPrimitive(false),
                 "answer_available" to JsonPrimitive(true),

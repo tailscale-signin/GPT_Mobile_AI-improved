@@ -38,6 +38,9 @@ internal object GitHubAcceptanceWork {
             val id = row.text("id")
             if (id.isBlank() || !visited.add(id) || row["required"] == JsonPrimitive(false) || gated(row)) continue
             (row["receipt_ids"] as? JsonArray).orEmpty().filterIsInstance<JsonPrimitive>().forEach { receipts += it.content }
+            (row["proof_obligations"] as? JsonArray).orEmpty().filterIsInstance<JsonObject>().forEach { proof ->
+                (proof["receipt_ids"] as? JsonArray).orEmpty().filterIsInstance<JsonPrimitive>().forEach { receipts += it.content }
+            }
             val contract = row["criterion_contract"] as? JsonObject
             for (dependencies in listOf(row["pending_dependencies"], contract?.get("depends_on"))) {
                 (dependencies as? JsonArray).orEmpty().filterIsInstance<JsonPrimitive>().forEach { rows[it.content]?.let(pending::addLast) }
@@ -72,12 +75,23 @@ internal object GitHubAcceptanceWork {
                 "PINNED_SOURCE_ASSESSMENT_REQUIRED",
                 "ACCEPTANCE_EVIDENCE_MISSING",
                 "MATCHING_OBSERVATION_INCOMPLETE",
+                "SUBORDINATE_PROOF_REQUIRED",
                 "COMPARISON_REQUIRED"
             )
 
     fun step(row: JsonObject): Step? {
         if (gated(row)) return Step("Wait for the recorded decision or permission.")
         if (deferred(row)) return Step("Verify the listed prerequisite criteria first.")
+        nextProof(row)?.let { proof ->
+            if ((proof["pending_dependencies"] as? JsonArray).orEmpty().isNotEmpty()) return Step("Verify the listed subordinate proof prerequisites under the original criterion.")
+            if (proof.text("phase") in setOf("CONDITIONAL_RESOLUTION", "ACCEPTED_CONDITIONS")) {
+                return Step("Verify the complete original condition and requested resolution from retained observations. Keep any required decision or permission pending until it is established.", listOf("github_read", "github_issue", "github_ci"))
+            }
+            val projected = buildJsonObject {
+                put("criterion_contract", buildJsonObject { put("evidence_producer", proof.text("evidence_producer")) })
+            }
+            return step(projected)
+        }
         if (reuseLinkedEvidence(row)) {
             return Step("Check retained observations against this criterion and link eligible claims and receipts. Acquire only the missing proof.")
         }
@@ -98,6 +112,9 @@ internal object GitHubAcceptanceWork {
         }
     }
 
+    private fun nextProof(row: JsonObject): JsonObject? = (row["proof_obligations"] as? JsonArray).orEmpty().filterIsInstance<JsonObject>()
+        .firstOrNull { it.text("acceptance_state") != "PASS" }
+
     fun projection(rows: List<JsonObject>, acceptedRequest: String = "", limit: Int = 8): JsonObject {
         val selected = mutableListOf<JsonObject>()
         var chars = 0
@@ -109,6 +126,10 @@ internal object GitHubAcceptanceWork {
                 if (criterion.isNotBlank() && criterion in acceptedRequest) put("criterion", criterion.take(180))
                 put("deferred", deferred(row))
                 put("next_step", step?.action ?: "Inspect the matching evidence for this criterion.")
+                nextProof(row)?.let { proof ->
+                    put("proof_obligation_id", proof.text("id").take(64))
+                    put("proof_phase", proof.text("phase").take(64))
+                }
                 val deps = (row["pending_dependencies"] as? JsonArray).orEmpty().filterIsInstance<JsonPrimitive>().take(3)
                 if (deps.isNotEmpty()) put("depends_on", JsonArray(deps.map { JsonPrimitive(it.content.take(64)) }))
                 GitHubCriterionBlocker.from(row.text("blocker_code"))?.let { put("blocker", it.name) }

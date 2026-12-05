@@ -6,6 +6,7 @@ import java.security.MessageDigest
 internal object VoiceMicrophoneLease {
     enum class OwnerKind { SYSTEM_RECOGNITION, LOCAL_RECOGNITION, INTERRUPTION_MONITOR, UNKNOWN }
     enum class ReleaseState { HELD, RELEASE_REQUESTED, RELEASE_UNCONFIRMED }
+    enum class ObservationKind { BLOCKED_ADMISSION, OWNED_CAPTURE }
 
     data class Observation(
         val ownerHash: String,
@@ -15,7 +16,8 @@ internal object VoiceMicrophoneLease {
         val ownerGeneration: Long,
         val waiterGeneration: Long,
         val heldMillis: Long,
-        val releaseState: ReleaseState
+        val releaseState: ReleaseState,
+        val observationKind: ObservationKind = ObservationKind.BLOCKED_ADMISSION
     ) {
         fun reportFields(): Map<String, Any?> = mapOf(
             "voice_microphone_owner_hash" to ownerHash,
@@ -26,8 +28,8 @@ internal object VoiceMicrophoneLease {
             "voice_microphone_waiter_generation" to waiterGeneration,
             "voice_microphone_held_ms" to heldMillis,
             "voice_microphone_release_state" to releaseState.name,
-            "voice_microphone_prerequisite" to "OWNER_RELEASE_CONFIRMED"
-        )
+            "voice_microphone_observation" to observationKind.name
+        ) + if (observationKind == ObservationKind.BLOCKED_ADMISSION) mapOf("voice_microphone_prerequisite" to "OWNER_RELEASE_CONFIRMED") else emptyMap()
     }
 
     data class Admission(val acquired: Boolean, val blocker: Observation? = null)
@@ -36,6 +38,15 @@ internal object VoiceMicrophoneLease {
     private var generation = 0L
 
     @Synchronized fun isHeld(): Boolean = lease != null
+
+    /** Sample the exact owner before capture cleanup; never attribute another session's lease. */
+    @Synchronized fun observeOwned(candidate: String): Observation? {
+        val held = lease?.takeIf { it.owner == candidate } ?: return null
+        return Observation(
+            hash(held.owner), hash(candidate), held.kind, held.generation, held.attemptGeneration, held.attemptGeneration,
+            ((System.nanoTime() - held.acquiredNanos) / 1_000_000).coerceIn(0, 600_000), held.releaseState, ObservationKind.OWNED_CAPTURE
+        )
+    }
 
     @Synchronized fun acquire(candidate: String, kind: OwnerKind = OwnerKind.UNKNOWN, attemptGeneration: Long = 0): Boolean =
         acquireObserved(candidate, kind, attemptGeneration).acquired

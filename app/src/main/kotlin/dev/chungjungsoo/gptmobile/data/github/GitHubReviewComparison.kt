@@ -122,15 +122,17 @@ internal object GitHubReviewComparison {
         return newest.first.takeIf { dated.count { candidate -> candidate.second == newest.second } == 1 }
     }
 
-    /** Resolve an explicit read-only latest-PR comparison, never an incidental mention or mutation target. */
+    /** Select source for an explicit latest-PR task; selection never grants mutation authority. */
     fun latestPullRequested(task: String): Boolean {
-        if (GitHubTaskContinuity.offlineEvidence(task) || GitHubRequestCompletion.requestsExecution(task)) return false
+        if (GitHubTaskContinuity.offlineEvidence(task)) return false
         val text = request(GitHubRequestCompletion.intentText(task))
         val selector = "(?:(?:the|my|our|this|selected)\\s+)?(?:repo(?:sitory)?['’]s\\s+)?(?:latest|newest|most recent)\\s+(?:open\\s+)?(?:pr|pull request)(?:\\s+branch)?\\b"
         val review = "(?:review|inspect|compare|analy[sz]e|audit|investigate|examine|assess)"
-        return Regex("(?i)^$review\\s+$selector").containsMatchIn(text) ||
+        val implementation = "(?:implement|fix|repair|update|upgrade|apply|make changes)"
+        return Regex("(?i)^(?:$review|$implementation)\\s+$selector").containsMatchIn(text) ||
             Regex("(?i)\\b(?:$review|analysis|improvements?|upgrades?|recommendations?)\\b").containsMatchIn(text) &&
-            Regex("(?i)\\b(?:based\\s*(?:off|on)|compared?\\s+(?:to|with|against)|compare.{1,180}?\\s+(?:to|with|against)|against|versus|vs\\.?)\\s+$selector").containsMatchIn(text)
+            Regex("(?i)\\b(?:based\\s*(?:off|on)|compared?\\s+(?:to|with|against)|compare.{1,180}?\\s+(?:to|with|against)|against|versus|vs\\.?)\\s+$selector").containsMatchIn(text) ||
+            Regex("(?i)^$implementation\\b[^\\r\\n]{0,240}\\b(?:on|in|to|based\\s+(?:on|off))\\s+$selector").containsMatchIn(text)
     }
 
     fun matches(task: String): Boolean {
@@ -151,6 +153,17 @@ internal object GitHubReviewComparison {
 
     fun comparisonIncompleteReason(task: String, receipts: Map<String, JsonObject>): String? =
         plan(task, emptyList(), receipts)?.checkpoint?.takeIf { it["comparison_verified"] != JsonPrimitive(true) }?.text("detail")
+
+    /** The immutable accepted selector is rehydrated from its existing durable receipt chain. */
+    fun taskSourceBinding(task: String, receipts: Map<String, JsonObject>, tools: List<AgentToolDefinition> = emptyList(), repository: String? = null, binding: String? = null): JsonObject? {
+        if (!latestPullRequested(task)) return null
+        val source = plan(task, tools, receipts, acquireSource = false)?.checkpoint?.get("task_source_binding") as? JsonObject ?: return null
+        return source.takeIf {
+            it["request_digest"] == JsonPrimitive(GitHubEvidenceBook.digest(GitHubTaskContinuity.request(task))) &&
+                (repository == null || it.text("repository").equals(repository, true)) &&
+                (binding == null || it.text("binding") == binding)
+        }
+    }
 
     /** Report the retained prerequisite failure without authorizing its replay. */
     fun blockedFailure(plan: Plan): ProviderEvent.Failed {
@@ -340,6 +353,8 @@ internal object GitHubReviewComparison {
         var targetBinding: String? = null
         var targetConnection: String? = nativeTarget?.third
         var headReceiptId: String? = null
+        var pullSelectionReceiptId: String? = null
+        var headBranch: String? = null
         var baselineDecisionReceiptId: String? = null
         var comparisonCoverage: GitHubComparisonCoverage.Coverage? = null
         var pullInventorySize: Int? = null
@@ -465,6 +480,32 @@ internal object GitHubReviewComparison {
                 if (head.isNotBlank()) put("head_sha", head)
                 if (base.isNotBlank()) put("base_sha", base)
                 headReceiptId?.let { put("head_observation_receipt_id", it) }
+                if (latestPull &&
+                    headReceiptId != null &&
+                    sha.matches(head) &&
+                    sha.matches(base) &&
+                    code in setOf("COMPARE_REQUIRED", "COMPARISON_PAGES_PENDING", "READ_CHANGED_SOURCE", "PR_INVENTORY_PENDING", "PR_INVENTORY_INTERRUPTED")
+                ) {
+                    put(
+                        "task_source_binding",
+                        buildJsonObject {
+                            put("schema", "github.task-source-binding.v1")
+                            put("request_digest", GitHubEvidenceBook.digest(GitHubTaskContinuity.request(task)))
+                            put("selector", "LATEST_OPEN_PR")
+                            put("repository", targetRepository)
+                            targetBinding?.let { put("binding", it) }
+                            targetConnection?.let { put("tool_connection", it) }
+                            selectedPull?.let { put("pull_number", it.number) }
+                            headBranch?.let { put("branch", it) }
+                            put("head_sha", head)
+                            put("base_sha", base)
+                            put("head_observation_receipt_id", requireNotNull(headReceiptId))
+                            pullSelectionReceiptId?.let { put("selection_receipt_id", it) }
+                            put("authorization_source", "CURRENT_ACCEPTED_TASK_AND_DISPATCH_POLICY")
+                            put("changes_saved_workspace", false)
+                        }
+                    )
+                }
                 baselineDecisionReceiptId?.let { put("baseline_decision_receipt_id", it) }
                 comparisonCoverage?.let {
                     val ids = it.receipts.keys.toList()
@@ -733,7 +774,12 @@ internal object GitHubReviewComparison {
             }
             val scopes = inventories.map { it.text("repository") to it.text("binding") }.distinct()
             if (scopes.size > 1) return state("PR_SELECTION_REQUIRED", "More than one repository binding supplied open pull requests. Select the repository and explicit PR number.")
-            val prior = inventories.lastOrNull()
+            // The first complete selection belongs to the accepted task. A new
+            // PR appearing during continuation cannot silently replace it.
+            val prior = inventories.firstOrNull { row ->
+                row["success"] == JsonPrimitive(true) &&
+                    latestOpenPullNumber(data(row), (data(row)["items"] ?: data(row)["pull_requests"]) as? JsonArray) != null
+            } ?: inventories.lastOrNull()
             if (prior == null) {
                 val selected = nativeTarget ?: return state("HEAD_REQUIRED", "Select an authorized repository before resolving its latest open PR.")
                 val arguments = buildJsonObject {
@@ -758,6 +804,7 @@ internal object GitHubReviewComparison {
                 return state("PR_SELECTION_REQUIRED", "The latest-PR selector could not establish the newest open PR from a complete inventory. Specify the intended PR number; no branch or baseline was guessed.")
             }
             selectedPull = PullReview(number, null)
+            pullSelectionReceiptId = receipts.entries.firstOrNull { it.value == prior }?.key
             targetRepository = prior.text("repository")
             targetBinding = prior.text("binding")
             targetConnection = prior.text("tool").substringAfter("__", "")
@@ -838,6 +885,25 @@ internal object GitHubReviewComparison {
             targetConnection = prior.text("tool").substringAfter("__", "")
             headReceiptId = receipts.entries.lastOrNull { it.value == prior }?.key
             head = headRef.text("sha").lowercase(java.util.Locale.ROOT)
+            headBranch = headRef.text("ref").takeIf { literalRef.matches(it) && !sha.matches(it) }
+            // A verified publication to this exact branch extends its retained
+            // head. It cannot redirect the task to another branch or silently
+            // reuse source and test proof from before that publication.
+            for ((id, row) in receipts.entries.dropWhile { it.value !== prior }.drop(1)) {
+                if (!targetReceipt(row) ||
+                    row["trusted"] != JsonPrimitive(true) ||
+                    row["verification_eligible"] == JsonPrimitive(false) ||
+                    row["success"] != JsonPrimitive(true) ||
+                    row.text("tool").substringAfter("__", "") != targetConnection ||
+                    args(row).text("branch") != headBranch ||
+                    args(row).text("expected_head_sha") != head
+                ) {
+                    continue
+                }
+                val published = GitHubIssueRemediation.publishedRevision(row) ?: continue
+                head = published.lowercase(java.util.Locale.ROOT)
+                headReceiptId = id
+            }
             pullInventorySize = (pull["changed_files"] as? JsonPrimitive)?.takeUnless { it.isString }?.intOrNull
             val staleInventory = receipts.values.toList().dropWhile { it !== prior }.drop(1).lastOrNull { row ->
                 targetReceipt(row) &&

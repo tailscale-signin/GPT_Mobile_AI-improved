@@ -11,7 +11,7 @@ import kotlinx.serialization.json.put
 /** Answer truth, request coverage and engineering acceptance are independent dimensions. */
 internal object GitHubRequestCompletion {
     private val question = Regex("(?i)^(?:please\\s+)?(?:what|where|which|who|why|how|when|is|are|does|do|can|could|would|should|will|has|have|explain|describe|show|list|summarize|compare|review|assess|evaluate|diagnose|inspect|examine|analy[sz]e|find|read|look\\s+at|tell\\s+me)\\b")
-    private const val ACTION = "(?:add|implement|fix|patch|refactor|repair|rebuild|redesign|rewrite|upgrade|build|create|make|merge|publish|push|commit|delete|remove|change|update|run|test|deploy|install|cancel|rerun|continue|resume|apply)"
+    private const val ACTION = "(?:add|implement|fix|patch|refactor|repair|rebuild|redesign|rewrite|upgrade|build|create|make|merge|publish|push|commit|delete|remove|change|update|run|test|deploy|install|cancel|rerun|continue|resume|apply|close|reopen)"
     private const val POLITE = "(?:please\\s+)?(?:(?:can|could|would|will)\\s+you\\s+(?:please\\s+)?)?"
     private val advisoryReview = Regex("(?i)^${POLITE}make\\s+(?:a|an)\\s+(?:(?:exhaustive|thorough|comprehensive|full|detailed)\\s+){0,2}review(?=$|[.!?,;:]|\\s+(?:of|on|about|for|based|compared|and|then|also)\\b)(?:\\s+of\\b)?")
     private val mutation = Regex("(?im)^(?:\\s*[-*\\d.)]+\\s*)?(?:(?:and|then|also|now|next|additionally)[, ]+)?$POLITE$ACTION\\b")
@@ -159,7 +159,7 @@ internal object GitHubRequestCompletion {
 
     private fun JsonObject.text(key: String) = (get(key) as? JsonPrimitive)?.contentOrNull.orEmpty()
 
-    internal fun engineeringAcceptance(acceptance: JsonObject, receipts: Map<String, JsonObject>, expectedRepository: String? = null, requireLatestHead: Boolean = true): Assessment {
+    internal fun engineeringAcceptance(acceptance: JsonObject, receipts: Map<String, JsonObject>, expectedRepository: String? = null, requireLatestHead: Boolean = true, expectedHeadSha: String? = null): Assessment {
         fun selected(key: String) = (acceptance[key] as? JsonArray).orEmpty().mapNotNull { (it as? JsonPrimitive)?.contentOrNull?.let(receipts::get) }
         fun root(receipt: JsonObject): JsonObject? = (receipt["result"] as? JsonObject)?.let { (it["data"] as? JsonObject) ?: it }
         fun eligible(receipt: JsonObject) = receipt["trusted"] == JsonPrimitive(true) &&
@@ -177,7 +177,8 @@ internal object GitHubRequestCompletion {
         val latestHead = receipts.values.lastOrNull { eligible(it) && it["head_observation"] == JsonPrimitive(true) && it.text("source_head_sha").matches(Regex("[a-fA-F0-9]{40}")) }?.get("source_head_sha")
         // Completed issue work records the tested fix revision independently. The
         // overall task and release retain this current-head check by default.
-        if (requireLatestHead && implementations.any { latestHead != null && latestHead != it["source_head_sha"] }) {
+        val requiredHead = expectedHeadSha?.let(::JsonPrimitive) ?: latestHead
+        if (requireLatestHead && implementations.any { requiredHead != null && requiredHead != it["source_head_sha"] }) {
             return Assessment(GitHubAcceptanceLedger.State.BLOCKED, "Implementation or test evidence belongs to a superseded repository revision")
         }
         val assessments = implementations.map implementation@{ implementation ->
@@ -240,6 +241,8 @@ internal object GitHubRequestCompletion {
         val unanswered = pendingApprovals || pendingDecision
         val comparisonMissing = GitHubReviewComparison.incompleteReason(task, receipts)
         val comparisonPrerequisiteMissing = GitHubReviewComparison.comparisonIncompleteReason(task, receipts)
+        val taskSourceRequired = GitHubReviewComparison.latestPullRequested(task)
+        val taskSource = GitHubReviewComparison.taskSourceBinding(task, receipts)
         fun claimReceiptIds(claim: JsonObject): Set<String> = buildSet {
             (claim["receipt_id"] as? JsonPrimitive)?.contentOrNull?.takeIf(String::isNotBlank)?.let(::add)
             (claim["sources"] as? JsonArray).orEmpty().filterIsInstance<JsonObject>().forEach { source ->
@@ -302,8 +305,14 @@ internal object GitHubRequestCompletion {
                     GitHubAcceptanceContract.Producer.DEFECT_ANALYSIS,
                     GitHubAcceptanceContract.Producer.DIFF_REVIEW
                 )
-            val criterionAssessment = if (informational && !reviewEvidenceRequired) null else GitHubCriterionAcceptance.evaluate(criterion, acceptance, linkedReceiptIds, receipts, now)
-            val assessment = criterionAssessment?.also { acceptanceBranch = "CRITERION_SPECIFIC_ACCEPTANCE" } ?: issueAssessment?.also { acceptanceBranch = "OPERATION_ACCEPTANCE" } ?: acceptance?.let {
+            val proof = if (informational || issueAssessment != null) JsonArray(emptyList()) else GitHubCriterionAcceptance.subordinateProof(criterion, acceptance, linkedReceiptIds, receipts, now, taskSource)
+            val criterionAssessment = if (informational && !reviewEvidenceRequired) null else GitHubCriterionAcceptance.evaluate(criterion, acceptance, linkedReceiptIds, receipts, now, taskSource)
+            val proofAssessment = proof.takeIf { it.isNotEmpty() }?.let { rows ->
+                val missing = rows.filterIsInstance<JsonObject>().firstOrNull { it["acceptance_state"] != JsonPrimitive("PASS") }
+                if (missing == null) Assessment(GitHubAcceptanceLedger.State.PASS, "Every subordinate proof is verified under the complete original criterion") else Assessment(GitHubAcceptanceLedger.State.NOT_TESTED, missing.text("acceptance"))
+            }
+            val assessment = criterionAssessment?.takeIf { it.state != GitHubAcceptanceLedger.State.PASS }?.also { acceptanceBranch = "CRITERION_SPECIFIC_ACCEPTANCE" }
+                ?: proofAssessment?.also { acceptanceBranch = "SUBORDINATE_PROOF_ACCEPTANCE" } ?: criterionAssessment?.also { acceptanceBranch = "CRITERION_SPECIFIC_ACCEPTANCE" } ?: issueAssessment?.also { acceptanceBranch = "OPERATION_ACCEPTANCE" } ?: acceptance?.let {
                 GitHubOperationAcceptance.evaluate(requirement, it, receipts, now)?.let { operation ->
                     if (operation.state == GitHubAcceptanceLedger.State.PASS && GitHubRepositoryLifecycle.intent(requirement) != null && GitHubRepositoryAcceptance.requiresAdditionalEvidence(requirement)) {
                         acceptanceBranch = "REVISION_TEST_ACCEPTANCE"
@@ -315,14 +324,18 @@ internal object GitHubRequestCompletion {
                 }
                     ?: if (criterion.producer.predicate != null) {
                         acceptanceBranch = "REVISION_TEST_ACCEPTANCE"
-                        engineeringAcceptance(it, receipts)
+                        engineeringAcceptance(it, receipts, expectedRepository = taskSource?.text("repository"), expectedHeadSha = taskSource?.text("head_sha"))
                     } else {
                         null
                     }
             }
             val implementedAndTested = assessment?.state == GitHubAcceptanceLedger.State.PASS
-            val reviewBlocker = (if (GitHubReviewComparison.comparisonOnly(requirement)) comparisonPrerequisiteMissing else comparisonMissing)
-                ?.takeIf { GitHubReviewComparison.requiresComparison(requirement) }
+            val reviewBlocker = if (taskSourceRequired && taskSource == null) {
+                "The accepted latest-PR source is unresolved or invalidated; source and implementation evidence cannot fall back to the saved workspace revision"
+            } else {
+                (if (GitHubReviewComparison.comparisonOnly(requirement)) comparisonPrerequisiteMissing else comparisonMissing)
+                    ?.takeIf { GitHubReviewComparison.requiresComparison(requirement) }
+            }
             val pendingDependencies = if (informational) emptyList() else criterion.dependencies.filter { it !in completedCriteria }
             val passed = covered && !unanswered && reviewBlocker == null && pendingDependencies.isEmpty() && (informational && !reviewEvidenceRequired || implementedAndTested)
             if (passed) completedCriteria += criterion.id
@@ -337,6 +350,8 @@ internal object GitHubRequestCompletion {
                 put("id", id(requirement))
                 put("requirement", requirement)
                 put("criterion_contract", criterion.json())
+                if (proof.isNotEmpty()) put("proof_obligations", proof)
+                taskSource?.let { put("task_source_binding", it) }
                 put("pending_dependencies", JsonArray(pendingDependencies.map(::JsonPrimitive)))
                 put("receipt_ids", JsonArray(linkedReceiptIds.sorted().map(::JsonPrimitive)))
                 put("missing_evidence_ids", JsonArray(missingReceiptIds.sorted().map(::JsonPrimitive)))
@@ -374,6 +389,7 @@ internal object GitHubRequestCompletion {
                         when {
                             unanswered -> "UNRESOLVED_USER_DECISION"
                             reviewBlocker != null -> "COMPARISON_REQUIRED"
+                            proofAssessment?.state != null && proofAssessment.state != GitHubAcceptanceLedger.State.PASS -> "SUBORDINATE_PROOF_REQUIRED"
                             pendingDependencies.isNotEmpty() -> "DEPENDENCIES_INCOMPLETE"
                             selectedClaims.isEmpty() -> "NO_MATCHING_CLAIMS"
                             missingReceiptIds.isNotEmpty() -> "LINKED_RECEIPT_INELIGIBLE"

@@ -41,6 +41,7 @@ internal class GitHubOutputContinuationSession(
     private val durableToolReceipts: suspend (Set<String>) -> List<ToolHandoffReceipt> = { emptyList() },
     private val durableProviderJournal: suspend () -> List<ToolHandoffReceipt>? = { null },
     private val publishProgress: suspend (String, dev.chungjungsoo.gptmobile.data.diagnostics.OutputLineage) -> Unit = { _, _ -> },
+    private val userRequest: String = "",
     private val readCheckpoint: suspend () -> JsonObject? = { null },
     private val saveCheckpoint: suspend (JsonObject) -> Unit = {},
     private val saveRecoveryCheckpoint: suspend (JsonObject, JsonObject) -> Boolean = { _, updated ->
@@ -545,6 +546,11 @@ internal class GitHubOutputContinuationSession(
                 emit(noProgress)
                 return@flow
             }
+            // Normalize only after the complete logical response boundary. An envelope
+            // may span output-length continuations; incomplete drafts keep their bytes.
+            if (kotlinx.coroutines.currentCoroutineContext()[SavedPageDeliveryRound] == null) {
+                draft = GitHubPublicProgress(publishProgress).completedAnswer(draft, draftLineage.lineage, userRequest, active.allowsControlJsonText)
+            }
             recovery.completedBoundary(toolHandoff = calls.isNotEmpty())
             save(if (calls.isEmpty()) "COMPLETED" else "TOOL_HANDOFF", pendingCalls = calls)
             if (calls.isEmpty() && draft.isNotEmpty()) emit(ProviderEvent.TextDelta(draft, draftLineage.lineage))
@@ -643,7 +649,13 @@ internal class GitHubOutputContinuationSession(
         val segment = StringBuilder()
         // A private saved-page read must not publish ActivitySummary callbacks or
         // discard tagged source notes before the outer reading boundary retains them.
-        val publicProgress = if (kotlinx.coroutines.currentCoroutineContext()[SavedPageDeliveryRound] == null) GitHubPublicProgress(publishProgress) else null
+        val publicProgress = if (kotlinx.coroutines.currentCoroutineContext()[SavedPageDeliveryRound] == null) {
+            GitHubPublicProgress(publishProgress).also {
+                if (active.allowsControlJsonText || ToolControlOutput.requestedJson(userRequest)) it.preserveStructuredText()
+            }
+        } else {
+            null
+        }
         val segmentLineage = dev.chungjungsoo.gptmobile.data.diagnostics.OutputLineageAccumulator()
         val calls = mutableListOf<ProviderEvent.ToolCall>()
         val admission = ToolRoundAdmission()
@@ -854,6 +866,11 @@ internal class GitHubOutputContinuationSession(
         val latestInterruption = interruption ?: currentCheckpoint?.let(ProviderRecoveryFailure::latestInterruption)
         val checkpoint = buildJsonObject {
             put("schema", "github.output-checkpoint.v1")
+            put("state_scope", "PROVIDER_OUTPUT")
+            put("resume_scope", "PROVIDER_OUTPUT")
+            put("next_action_scope", "PROVIDER_OUTPUT")
+            put("task_acceptance_source", "ENGINEERING_ACCEPTANCE_LEDGER")
+            put("task_completion_evaluated", false)
             put("evidence_digest", evidenceDigest)
             if (state == "WAITING_PROVIDER_LIMIT") put("provider_evidence_digest", providerEvidenceDigest)
             put("state", state)

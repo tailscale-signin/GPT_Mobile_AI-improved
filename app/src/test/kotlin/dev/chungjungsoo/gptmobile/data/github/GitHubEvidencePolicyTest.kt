@@ -28,6 +28,40 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class GitHubEvidencePolicyTest {
+    @Test fun staleCurrentClaimsRetainHistoricalValueAndTimeWithoutPassingAcceptance() {
+        val receipt = json("""{"tool":"github_issue","arguments":{"action":"list"},"trusted":true,"success":true,"verification_eligible":true,"observed_at_ms":1000,"epoch":0,"result":{"total_count":3}}""")
+        val answer = json("""{"claims":[{"kind":"fact","receipt_id":"r","pointer":"/total_count","value":3}]}""")
+        val (text, report) = GitHubEvidencePolicy.render(answer, mapOf("r" to receipt), 200_000, 0, "Show current issue count")
+        assertTrue(text, text.contains("Historical observation"))
+        assertTrue(text, text.contains("1970-01-01T00:00:01Z"))
+        assertTrue(text, text.contains("Current state remains unverified"))
+        assertEquals(JsonPrimitive("STALE"), report.getValue("claims").jsonArray.single().jsonObject["status"])
+        assertEquals(JsonPrimitive(3), report.getValue("historical_findings").jsonArray.single().jsonObject["observed"])
+        assertEquals(JsonPrimitive(false), report["claims_verified"])
+        assertEquals(JsonPrimitive(false), report["completion_verified"])
+        for (invalid in listOf(
+            JsonObject(receipt + ("trusted" to JsonPrimitive(false))),
+            JsonObject(receipt + ("verification_eligible" to JsonPrimitive(false))),
+            JsonObject(receipt + ("observed_at_ms" to JsonPrimitive(300_000))),
+            JsonObject(receipt + ("observed_at_ms" to JsonPrimitive(0)))
+        )) {
+            val (invalidText, invalidReport) = GitHubEvidencePolicy.render(answer, mapOf("r" to invalid), 200_000, 0, "Show current issue count")
+            assertFalse(invalidText, invalidText.contains("Historical observation"))
+            assertFalse("historical_findings" in invalidReport)
+            assertEquals(JsonPrimitive(false), invalidReport["completion_verified"])
+        }
+    }
+
+    @Test fun savedPageFailureNamesTheMissingReaderResourceInsteadOfClaimingCallExhaustion() {
+        val (text, report) = GitHubEvidencePolicy.partial(emptyMap(), 200_000, 0, "Inspect the reported issue", "REPLAY_EVIDENCE_REQUIRED", remainingToolCalls = 202)
+        assertEquals(JsonPrimitive("SAVED_PAGE_NOTES"), report["blocking_resource"])
+        assertEquals(JsonPrimitive("INSPECT_CHECKPOINTED_READING_NOTES"), report["recovery_action"])
+        assertEquals(JsonPrimitive("TASK_ACCEPTANCE"), report["state_scope"])
+        assertTrue(text, text.contains("note allowance"))
+        assertFalse(text, text.contains("tool allowance is available"))
+        assertEquals(JsonPrimitive(false), report["completion_verified"])
+    }
+
     @Test fun exactOperationEnvelopePointerAliasCanBeVerifiedWithoutGuessingFields() {
         val receipt = buildJsonObject {
             put("tool", "github_ci")

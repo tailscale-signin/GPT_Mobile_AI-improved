@@ -41,6 +41,7 @@ class VoiceExecutionDiagnosticsTest {
             "voice_microphone_waiter_generation" to JsonPrimitive(4),
             "voice_microphone_held_ms" to JsonPrimitive(600_000),
             "voice_microphone_release_state" to JsonPrimitive("RELEASE_UNCONFIRMED"),
+            "voice_microphone_observation" to JsonPrimitive("BLOCKED_ADMISSION"),
             "voice_microphone_prerequisite" to JsonPrimitive("OWNER_RELEASE_CONFIRMED")
         )
         assertEquals(VoiceExecutionDiagnostics.recognitionLifecycleFields, accepted.keys)

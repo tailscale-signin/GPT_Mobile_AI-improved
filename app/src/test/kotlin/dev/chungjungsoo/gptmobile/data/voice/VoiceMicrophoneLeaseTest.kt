@@ -2,10 +2,57 @@ package dev.chungjungsoo.gptmobile.data.voice
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class VoiceMicrophoneLeaseTest {
+    @Test fun ownedCaptureSnapshotCannotBorrowANewOwnerAfterCleanup() {
+        try {
+            assertTrue(VoiceMicrophoneLease.acquire("capturing", VoiceMicrophoneLease.OwnerKind.LOCAL_RECOGNITION, 7))
+            val observed = requireNotNull(VoiceMicrophoneLease.observeOwned("capturing"))
+            assertEquals(VoiceMicrophoneLease.ObservationKind.OWNED_CAPTURE, observed.observationKind)
+            assertEquals(observed.ownerHash, observed.waiterHash)
+            assertFalse("voice_microphone_prerequisite" in observed.reportFields())
+            assertNull(VoiceMicrophoneLease.observeOwned("another"))
+            VoiceMicrophoneLease.requestRelease("capturing")
+            VoiceMicrophoneLease.release("capturing")
+            assertTrue(VoiceMicrophoneLease.acquire("another", VoiceMicrophoneLease.OwnerKind.SYSTEM_RECOGNITION, 9))
+            assertNull(VoiceMicrophoneLease.observeOwned("capturing"))
+            assertEquals(VoiceMicrophoneLease.ReleaseState.HELD, observed.releaseState)
+            assertEquals(7L, observed.ownerGeneration)
+            assertFalse(observed.reportFields().values.any { it == "capturing" || it == "another" })
+        } finally {
+            VoiceMicrophoneLease.release("capturing")
+            VoiceMicrophoneLease.release("another")
+        }
+    }
+
+    @Test fun captureFailureEnrichmentKeepsItsCauseSamplesAndRetryRestrictions() {
+        try {
+            assertTrue(VoiceMicrophoneLease.acquire("capture-failure", VoiceMicrophoneLease.OwnerKind.LOCAL_RECOGNITION, 4))
+            val owner = requireNotNull(VoiceMicrophoneLease.observeOwned("capture-failure"))
+            val cause = IllegalStateException("platform cause")
+            val original = LocalVoiceCaptureException("Capture stopped", "MICROPHONE_CAPTURE_SILENCED", "capture_read", -6, 1, 3, true, cause, 1)
+            assertNull(original.microphoneObservation)
+            val enriched = original.withMicrophoneObservation(owner)
+            assertSame(original, enriched)
+            assertSame(cause, enriched.cause)
+            assertEquals(original.stackTrace.toList(), enriched.stackTrace.toList())
+            assertEquals(original.code, enriched.code)
+            assertEquals(original.phase, enriched.phase)
+            assertEquals(original.platformCode, enriched.platformCode)
+            assertEquals(original.capturedSamples, enriched.capturedSamples)
+            assertSame(owner, enriched.microphoneObservation)
+            assertFalse(mayRecreateVoiceCapture(enriched, 1, 0))
+            assertSame(enriched, enriched.withMicrophoneObservation(owner))
+            assertSame(original, original.withMicrophoneObservation(null))
+        } finally {
+            VoiceMicrophoneLease.release("capture-failure")
+        }
+    }
+
     @Test fun staleReleaseCannotClearANewOwnerAndBlockedEvidenceRemainsAnImmutableObservation() {
         try {
             assertTrue(VoiceMicrophoneLease.acquire("first", VoiceMicrophoneLease.OwnerKind.LOCAL_RECOGNITION, 3))

@@ -135,8 +135,10 @@ internal class IssueReportSubmission(
             IssueReportIncidentCapsule.CLAIM_REPAIR_FEATURE,
             IssueReportCodes.APPLICATION_FAILURE_CAUSES_FEATURE,
             RepositoryOperationReportContract.FEATURE,
+            RepositoryOperationReportContract.TASK_SOURCE_FEATURE,
             IssueReport.FRAMEWORK_EXCEPTION_FRAMES_FEATURE,
             ExecutionCompletionDiagnostics.FEATURE,
+            GitHubRunActivity.FEATURE,
             ExecutionCompletionDiagnostics.PROVIDER_LIMIT_CAUSE_FEATURE,
             IssueReportDiagnostics.SAVED_PAGE_REPLAY_FEATURE,
             "REPLAY_BUDGET_EVIDENCE_V1",
@@ -147,6 +149,8 @@ internal class IssueReportSubmission(
             ExecutionCompletionDiagnostics.VISIBLE_OUTPUT_RECOVERY_FEATURE,
             IssueReportDiagnostics.COMBINED_SINGLE_PASS_FEATURE,
             VoiceExecutionDiagnostics.FEATURE,
+            VoiceExecutionDiagnostics.RECOGNITION_LIFECYCLE_FEATURE,
+            VoiceExecutionDiagnostics.MICROPHONE_OBSERVATION_FEATURE,
             VoiceExecutionDiagnostics.FALLBACK_CAUSES_FEATURE,
             DispatchStageDiagnostics.FEATURE,
             VoiceExecutionDiagnostics.STREAMING_BACKEND_FEATURE,
@@ -236,6 +240,7 @@ internal class IssueReportSubmission(
                 // READ_DEADLINE already belongs to the top-level, context and event contract.
                 // Its new tool diagnostic projection still negotiates through requiredServiceFeatures().
                 if (codes.any { it != "READ_DEADLINE" && it in RepositoryOperationReportContract.errorCodes }) add(RepositoryOperationReportContract.FEATURE)
+                if (codes.any { it in RepositoryOperationReportContract.taskSourceErrorCodes }) add(RepositoryOperationReportContract.TASK_SOURCE_FEATURE)
                 if (codes.any { it in ExecutionCompletionDiagnostics.codes } ||
                     code(context?.get("recoveryAction")) in ExecutionCompletionDiagnostics.actions ||
                     code(context?.get("reasonCode")) == "GITHUB_SEARCH_FUZZY_QUERY_INVALID" ||

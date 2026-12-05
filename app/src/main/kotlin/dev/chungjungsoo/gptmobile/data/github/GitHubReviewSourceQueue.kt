@@ -11,6 +11,51 @@ import kotlinx.serialization.json.put
 
 /** Bounded, restart-safe source waves, never a claim that every changed file was reviewed. */
 internal object GitHubReviewSourceQueue {
+    /** Prepared task candidates identify a bounded window, never a branch or tool authority. */
+    fun hydrationRecipe(name: String, owner: String, repository: String, candidate: JsonObject): JsonObject? {
+        val path = (candidate["path"] as? JsonPrimitive)?.takeIf { it.isString }?.content ?: return null
+        val commit = (candidate["commit_sha"] as? JsonPrimitive)?.takeIf { it.isString }?.content ?: return null
+        val start = (candidate["start_line"] as? JsonPrimitive)?.takeUnless { it.isString }?.intOrNull ?: return null
+        val end = (candidate["end_line"] as? JsonPrimitive)?.takeUnless { it.isString }?.intOrNull ?: return null
+        if (name.githubOperationFamily() != "github_read" ||
+            !commit.matches(Regex("[a-fA-F0-9]{40}")) ||
+            path.isBlank() ||
+            path.length > 1024 ||
+            path.startsWith('/') ||
+            '\\' in path ||
+            path.any(Char::isISOControl) ||
+            path.split('/').any { it in setOf("", ".", "..") } ||
+            start <= 0 ||
+            end < start ||
+            end.toLong() - start >= WINDOW_LINES
+        ) {
+            return null
+        }
+        return buildJsonObject {
+            put("tool", name)
+            put(
+                "arguments",
+                buildJsonObject {
+                    put("owner", owner)
+                    put("repo", repository)
+                    put("commit_sha", commit)
+                    put(
+                        "ranges",
+                        JsonArray(
+                            listOf(
+                                buildJsonObject {
+                                    put("path", path)
+                                    put("start_line", start)
+                                    put("end_line", end)
+                                }
+                            )
+                        )
+                    )
+                }
+            )
+        }
+    }
+
     const val MAX_WINDOWS = 8
     private const val MAX_LOCAL_PAGES = 4
     private const val WINDOW_LINES = 160

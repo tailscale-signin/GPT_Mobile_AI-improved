@@ -6550,6 +6550,7 @@ class ChatRepositoryImpl(
         val capKey = admission.capKey
         val resolvedOutputCap = admission.resolvedOutputCap
         val requestConstraints = admission.requestConstraints
+        var bindTaskSource: (suspend (dev.chungjungsoo.gptmobile.data.agent.AgentToolDefinition, JsonObject) -> JsonObject)? = null
         fun bindGitHubTarget(resolved: ResolvedAgentTool): dev.chungjungsoo.gptmobile.data.agent.AgentTool {
             val mcpRepository = boundGitHubRepository ?: taskScope.officialReadTarget(resolved)
             return if (resolved.nativeGitHub && boundGitHubRepository != null) {
@@ -6559,7 +6560,15 @@ class ChatRepositoryImpl(
                     resolved.connectionUid == boundGitHubConnection,
                     dev.chungjungsoo.gptmobile.data.github.GitHubTargetPolicy.readSources(acceptanceRequest),
                     readOnly = readReference != null || dev.chungjungsoo.gptmobile.data.github.GitHubTaskContinuity.diagnostic(originalUserRequest),
-                    readReference = readReference
+                    readReference = readReference,
+                    sourceArguments = if (dev.chungjungsoo.gptmobile.data.github.GitHubReviewComparison.latestPullRequested(acceptanceRequest)) {
+                        { definition, arguments ->
+                            val bind = bindTaskSource ?: throw dev.chungjungsoo.gptmobile.data.agent.GitHubTaskSourceRejected("GITHUB_TASK_SOURCE_REQUIRED", "The accepted PR source has not been initialized. Retain this request and resolve its target before dispatch.")
+                            bind(definition, arguments)
+                        }
+                    } else {
+                        null
+                    }
                 )
             } else if (mcpRepository != null && dev.chungjungsoo.gptmobile.data.agent.AgentToolCapability.GITHUB in resolved.tool.definition.capabilities) {
                 dev.chungjungsoo.gptmobile.data.github.GitHubMcpRepositoryTool(
@@ -7267,6 +7276,11 @@ class ChatRepositoryImpl(
             authorizedEvidenceTools, evidenceCatalog, dispatchAuthority, originalUserRequest, acceptanceRequest, taskScope, admission.intelligencePlan?.preferences?.nextActionPolicy ?: dev.chungjungsoo.gptmobile.data.github.GitHubNextActionMode.LEGACY,
             toolBudgetSourceMessageId, customRunner.limits.maxToolCalls, dev.chungjungsoo.gptmobile.data.agent.ToolBudgetPolicy.executionLimit(customRunner.limits), verificationOnlyRequested, validateSavedEvidence
         )
+        bindTaskSource = { definition, arguments ->
+            dispatchAuthority.validate()
+            if (!validateSavedEvidence()) throw dev.chungjungsoo.gptmobile.data.agent.SavedEvidenceAccessDenied()
+            taskScope.sourceArguments(acceptanceRequest, definition, arguments, verifiedEvidence?.snapshot()?.first.orEmpty(), canonicalEvidenceDefinitions)
+        }
         suspend fun recoveryReadSession(primary: AgentProviderSession, gap: String?): AgentProviderSession {
             val scope = chatToolConfig?.github ?: return primary
             if (gap == null || !chatToolConfig.githubRecoveryExecutionAllowed || latestUser == null || verifiedEvidence == null || verificationOnlyRequested) return primary
@@ -7546,6 +7560,7 @@ class ChatRepositoryImpl(
                     }
                     dev.chungjungsoo.gptmobile.data.agent.GitHubOutputContinuationSession(
                         adaptiveSession,
+                        userRequest = verifiedEvidence.acceptedTaskRequest() ?: githubEffectiveTask,
                         maxCharacters = budgetSettings.responseCharacterLimit.takeIf { it > 0 }?.coerceAtMost(1_048_576) ?: 1_048_576,
                         reopenForVisibleOutput = { draft, exchanges, tools -> reopenGitHubContinuation(draft, exchanges, tools, visibleOutputRepair = true) },
                         continuationRevision = continuationRevision,

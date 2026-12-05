@@ -352,6 +352,12 @@ HANDOFF_RECONCILIATION_HASHES = {'handoff_tool_binding_hash', 'handoff_saved_too
 HANDOFF_RECONCILIATION_FIELDS = HANDOFF_RECONCILIATION_COUNTS | HANDOFF_RECONCILIATION_HASHES | {'handoff_checkpoint_state', 'handoff_durable_lookup'}
 CHAT_DELIVERY_COUNTS = {'chat_delivery_content_bytes', 'chat_delivery_thinking_bytes', 'chat_delivery_success_events', 'chat_delivery_tool_events', 'chat_delivery_progress_events', 'chat_delivery_github_rounds'}
 CHAT_DELIVERY_FIELDS = CHAT_DELIVERY_COUNTS | {'chat_delivery_terminal', 'chat_delivery_answer_state', 'chat_delivery_counts_capped'}
+GITHUB_RUN_ACTIVITY_COUNTS = {'github_run_tool_started_events', 'github_run_tool_finished_events', 'github_run_restored_result_count'}
+GITHUB_RUN_ACTIVITY_ENUMS = {
+    'github_run_last_observed_stage': {'NOT_OBSERVED', 'RESTORED_RESULTS', 'PROVIDER_EVENT', 'TOOL_STARTED', 'TOOL_FINISHED'},
+    'github_run_stop_observation': {'FAILED_EVENT', 'UPSTREAM_EXCEPTION', 'MISSING_TERMINAL'},
+}
+GITHUB_RUN_ACTIVITY_FIELDS = GITHUB_RUN_ACTIVITY_COUNTS | set(GITHUB_RUN_ACTIVITY_ENUMS) | {'github_run_activity_counts_capped'}
 CLAIM_FRESHNESS_FIELDS = {'acceptance_claim_freshness_predicates'}
 ACCEPTANCE_PUBLICATION_COUNTS = {'acceptance_extraction_planned_batches', 'acceptance_receipt_snapshot_count', 'acceptance_claim_count', 'acceptance_advertised_tool_count'}
 ACCEPTANCE_PUBLICATION_TOKENS = {'acceptance_extraction_required_tokens', 'acceptance_extraction_input_limit_tokens'}
@@ -390,6 +396,7 @@ VOICE_EXECUTION_ENUMS.update({
     'voice_recognition_reset_origin': {'NOT_SUPPLIED'},
     'voice_microphone_owner_kind': {'SYSTEM_RECOGNITION', 'LOCAL_RECOGNITION', 'INTERRUPTION_MONITOR', 'UNKNOWN'},
     'voice_microphone_release_state': {'HELD', 'RELEASE_REQUESTED', 'RELEASE_UNCONFIRMED'},
+    'voice_microphone_observation': {'BLOCKED_ADMISSION', 'OWNED_CAPTURE'},
     'voice_microphone_prerequisite': {'OWNER_RELEASE_CONFIRMED'},
 })
 VOICE_CAUSE_HASHES = {'voice_primary_cause_fingerprint', 'voice_fallback_cause_fingerprint', 'voice_microphone_owner_hash', 'voice_microphone_waiter_hash'}
@@ -845,10 +852,16 @@ ENUMS.update({key: TYPES for key in ARGUMENT_VALIDATOR_TYPE_FIELDS if key not in
 
 
 def fields_for(area):
-    return COMMON | (EXECUTION_COMPLETION_FIELDS if area in {'INCIDENT', 'PROVIDER'} else set()) | {'TOOL': TOOL_FIELDS | REPEAT_HISTORY_FIELDS | {LAST_UNSENT_CODE} | INVENTORY_PAGINATION_FIELDS | PR_CONTEXT_RACE_FIELDS | RECONCILIATION_IDENTITY_FIELDS, 'INCIDENT': CAPABILITY_READINESS_FIELDS | {'github_prerequisite_observation', 'app_search_readiness', 'app_search_settings_scope', 'app_search_user_action', 'app_search_permission_bypass_allowed'} | COMBINED_FIELDS | HANDOFF_RECONCILIATION_FIELDS | CHAT_DELIVERY_FIELDS | TOOL_EVENT_PERSISTENCE_FIELDS | REVIEW_COMPARISON_OBSERVATION_FIELDS, 'APP': {'crash_surface', 'crash_boundary'}, 'ACCEPTANCE': CAPABILITY_READINESS_FIELDS | {'github_prerequisite_observation'} | ACCEPTANCE_FIELDS | ACCEPTANCE_BLOCKER_FIELDS | CLAIM_FRESHNESS_FIELDS | ACCEPTANCE_PUBLICATION_FIELDS | ACCEPTANCE_OBSERVATION_FIELDS | ACCEPTANCE_EXPLANATION_FIELDS | POLICY_RESPONSE_FIELDS, 'GATEWAY': GATEWAY_FIELDS, 'PROVIDER': PROVIDER_FIELDS, 'VOICE': VOICE_FIELDS}.get(area, set())
+    return COMMON | (EXECUTION_COMPLETION_FIELDS | GITHUB_RUN_ACTIVITY_FIELDS if area in {'INCIDENT', 'PROVIDER'} else set()) | {'TOOL': TOOL_FIELDS | REPEAT_HISTORY_FIELDS | {LAST_UNSENT_CODE} | INVENTORY_PAGINATION_FIELDS | PR_CONTEXT_RACE_FIELDS | RECONCILIATION_IDENTITY_FIELDS, 'INCIDENT': CAPABILITY_READINESS_FIELDS | {'github_prerequisite_observation', 'app_search_readiness', 'app_search_settings_scope', 'app_search_user_action', 'app_search_permission_bypass_allowed'} | COMBINED_FIELDS | HANDOFF_RECONCILIATION_FIELDS | CHAT_DELIVERY_FIELDS | TOOL_EVENT_PERSISTENCE_FIELDS | REVIEW_COMPARISON_OBSERVATION_FIELDS, 'APP': {'crash_surface', 'crash_boundary'}, 'ACCEPTANCE': CAPABILITY_READINESS_FIELDS | {'github_prerequisite_observation'} | ACCEPTANCE_FIELDS | ACCEPTANCE_BLOCKER_FIELDS | CLAIM_FRESHNESS_FIELDS | ACCEPTANCE_PUBLICATION_FIELDS | ACCEPTANCE_OBSERVATION_FIELDS | ACCEPTANCE_EXPLANATION_FIELDS | POLICY_RESPONSE_FIELDS, 'GATEWAY': GATEWAY_FIELDS, 'PROVIDER': PROVIDER_FIELDS, 'VOICE': VOICE_FIELDS}.get(area, set())
 
 
 def valid_value(key, value):
+    if key in GITHUB_RUN_ACTIVITY_ENUMS:
+        return isinstance(value, str) and value in GITHUB_RUN_ACTIVITY_ENUMS[key]
+    if key in GITHUB_RUN_ACTIVITY_COUNTS:
+        return type(value) is int and 0 <= value <= 1_000_000
+    if key == 'github_run_activity_counts_capped':
+        return type(value) is bool
     if key == 'research_recovery_changed_fields':
         return isinstance(value, list) and 1 <= len(value) <= 8 and all(
             isinstance(item, str) and item in ENUM_LISTS[key] for item in value

@@ -35,7 +35,7 @@ internal object GitHubPartialReport {
                     val refreshed = if (previous == null || log && "ci_log_observation" !in previous) GitHubSemanticSummary.from(receipt.text("tool"), args, source) else null
                     if (previous == null || refreshed != null && ("ci_log_observation" in refreshed || "apk_size_failure" in refreshed || "diagnostic_excerpts" in refreshed)) refreshed ?: return@mapNotNull null else previous
                 }
-                observation(summary, receipt["receipt_id"] ?: JsonPrimitive("unknown"), GitHubEvidenceOrigin.of(receipt) == "CACHED" || source?.get("schema") == JsonPrimitive("github.repeat.v1"))
+                observation(summary, receipt["receipt_id"] ?: JsonPrimitive("unknown"), GitHubEvidenceOrigin.of(receipt) == "CACHED" || source?.get("schema") == JsonPrimitive("github.repeat.v1"), receipt["observed_at_ms"])
             }
     )
 
@@ -47,7 +47,11 @@ internal object GitHubPartialReport {
             val firstObservation = seen.add(Triple(row.text("operation"), row.text("action"), digest))
             firstObservation || row["reused_observation"] != JsonPrimitive(true)
         }
-        fun cite(row: JsonObject) = " (receipt `${safe(row.text("receipt_id"))}`)."
+        fun cite(row: JsonObject): String {
+            val timestamp = row.text("observed_at_ms").toLongOrNull()?.takeIf { it > 0 }
+            val captured = timestamp?.let { runCatching { java.time.Instant.ofEpochMilli(it).toString() }.getOrNull() }
+            return " (receipt `${safe(row.text("receipt_id"))}`" + captured?.let { "; observed $it" }.orEmpty() + ")."
+        }
         val lines = mutableListOf<String>()
         val exactLogs = facts.filter { it["ci_log_observation"] is JsonObject }
             .groupBy { fact ->
@@ -359,8 +363,10 @@ internal object GitHubPartialReport {
             }
     }
 
-    private fun observation(summary: JsonObject, receiptId: kotlinx.serialization.json.JsonElement, reused: Boolean) =
-        JsonObject(summary + mapOf("receipt_id" to receiptId, "reused_observation" to JsonPrimitive(reused)))
+    private fun observation(summary: JsonObject, receiptId: kotlinx.serialization.json.JsonElement, reused: Boolean, observedAt: kotlinx.serialization.json.JsonElement? = null): JsonObject {
+        val time = (observedAt as? JsonPrimitive)?.takeUnless { it.isString }?.content?.toLongOrNull()?.takeIf { it > 0 }
+        return JsonObject(summary + mapOf("receipt_id" to receiptId, "reused_observation" to JsonPrimitive(reused)) + if (time != null) mapOf("observed_at_ms" to JsonPrimitive(time)) else emptyMap())
+    }
 
     private fun safe(value: String) = value.replace(Regex("[\\p{Cntrl}`<>\\[\\]|]"), " ").take(180)
     private fun JsonObject.text(key: String) = (get(key) as? JsonPrimitive)?.contentOrNull.orEmpty()

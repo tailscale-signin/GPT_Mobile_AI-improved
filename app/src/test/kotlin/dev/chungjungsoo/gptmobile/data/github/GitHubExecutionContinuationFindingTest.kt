@@ -137,7 +137,7 @@ class GitHubExecutionContinuationFindingTest {
         val revision = "a".repeat(40)
         val blob = "b".repeat(40)
         val context = json("""{"trusted":true,"success":true,"binding":"task","repository":"owner/repo","tool":"repository_graph__selected","result":{"schema":"repository.task_context.v1","repository":"owner/repo","source_sha":"$revision","source_identity_kind":"GIT_COMMIT","selected_ranges":[],"source_read_candidates":[{"path":"src/Parser.kt","blob_sha":"$blob","source_loaded":false}]}}""")
-        val read = json("""{"trusted":true,"success":true,"binding":"task","repository":"owner/repo","tool":"github_read__selected","result":{"commit_sha":"$revision","items":[{"path":"src/Parser.kt","sha":"$blob","range_complete":true}]}}""")
+        val read = json("""{"trusted":true,"success":true,"binding":"task","repository":"owner/repo","tool":"github_read__selected","result":{"commit_sha":"$revision","items":[{"path":"src/Parser.kt","sha":"$blob","range_complete":true,"start_line":1,"end_line":64}]}}""")
         val records = linkedMapOf("context" to context)
         val candidate = GitHubExecutionContinuation.sourceHydrationCandidates(records).single() as JsonObject
         assertEquals(JsonPrimitive(revision), candidate["commit_sha"])

@@ -694,7 +694,10 @@
       "unknown_diagnostic_job",
       "unknown_job",
       "unknown_receipt",
-      "PRIVACY_SERVICE_UNVERIFIED"
+      "PRIVACY_SERVICE_UNVERIFIED",
+      "GITHUB_TASK_SOURCE_REQUIRED",
+      "GITHUB_TASK_SOURCE_MISMATCH",
+      "GITHUB_TASK_SOURCE_SCHEMA_REQUIRED"
     ],
     "failure_transition": [
       "unchanged",
@@ -1133,7 +1136,10 @@
       "unknown_diagnostic_job",
       "unknown_job",
       "unknown_receipt",
-      "PRIVACY_SERVICE_UNVERIFIED"
+      "PRIVACY_SERVICE_UNVERIFIED",
+      "GITHUB_TASK_SOURCE_REQUIRED",
+      "GITHUB_TASK_SOURCE_MISMATCH",
+      "GITHUB_TASK_SOURCE_SCHEMA_REQUIRED"
     ],
     "recovery_action": [
       "none",

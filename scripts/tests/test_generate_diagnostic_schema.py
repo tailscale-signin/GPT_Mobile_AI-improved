@@ -22,11 +22,23 @@ class DiagnosticSchemaGenerationTest(unittest.TestCase):
         kotlin = outputs[ROOT / 'app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/RepositoryOperationReportContract.kt']
         schema = json.loads(GENERATOR.REPOSITORY_SOURCE.read_text())
         self.assertEqual(set(schema['error_codes']), namespace['ERROR_CODES'])
-        for field in ('error_codes', 'tool_actions', 'tool_reason_codes', 'tool_dispatch_phases'):
+        self.assertEqual('GITHUB_TASK_SOURCE_BINDING_V1', namespace['TASK_SOURCE_FEATURE'])
+        self.assertEqual(set(schema['task_source_error_codes']), namespace['TASK_SOURCE_ERROR_CODES'])
+        self.assertTrue(namespace['TASK_SOURCE_ERROR_CODES'] <= namespace['ERROR_CODES'])
+        self.assertNotEqual(namespace['FEATURE'], namespace['TASK_SOURCE_FEATURE'])
+        self.assertIn(json.dumps(namespace['TASK_SOURCE_FEATURE']), kotlin)
+        for field in ('error_codes', 'task_source_error_codes', 'tool_actions', 'tool_reason_codes', 'tool_dispatch_phases'):
             for value in schema[field]:
                 self.assertIn(json.dumps(value), kotlin)
         self.assertIn('PHONE_INDEX_INTERRUPTED', namespace['ERROR_CODES'])
         self.assertNotIn('private/path', namespace['ERROR_CODES'])
+
+    def test_task_source_capability_cannot_advertise_codes_outside_the_public_contract(self):
+        schema = json.loads(GENERATOR.REPOSITORY_SOURCE.read_text())
+        schema['task_source_error_codes'].append('PRIVATE_SOURCE_CODE')
+        self.source.write_text(json.dumps(schema))
+        with patch.object(GENERATOR, 'REPOSITORY_SOURCE', self.source), self.assertRaisesRegex(ValueError, 'public error vocabulary'):
+            GENERATOR.repository_operation_generated()
 
     def setUp(self):
         temporary = tempfile.TemporaryDirectory()

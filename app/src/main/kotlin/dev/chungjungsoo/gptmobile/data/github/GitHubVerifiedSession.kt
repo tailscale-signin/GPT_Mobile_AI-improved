@@ -2490,13 +2490,23 @@ internal class GitHubVerifiedSession(
             !delegate.handlesToolsInternally &&
             (GitHubRequestCompletion.requiresRepositoryEvidence(task) || currentSessionReview)
         ) {
-            val next = GitHubExecutionContinuation.nextComparisonGapRead(
+            val comparisonRead = GitHubExecutionContinuation.nextComparisonGapRead(
                 report,
                 retained,
                 continuationTools.filter { evidence.trustsTool(it.name) },
                 remainingToolCalls(),
                 evidence.remainingTaskMillis()
             )
+            val next = comparisonRead ?: evidence.acceptedHeadSha()?.let { currentHead ->
+                GitHubExecutionContinuation.nextFocusedSourceRead(
+                    report,
+                    retained,
+                    continuationTools.filter { evidence.trustsTool(it.name) },
+                    currentHead,
+                    remainingToolCalls(),
+                    evidence.remainingTaskMillis()
+                )
+            }
             if (next != null) {
                 validatePublication()
                 evidence.retainVerdict(JsonObject(report + ("response_delivered" to JsonPrimitive(false))))
@@ -2506,7 +2516,7 @@ internal class GitHubVerifiedSession(
                 reservedVerificationReads = verificationRead
                 readOnlyEvidenceRecovery = true
                 lifecycle(dev.chungjungsoo.gptmobile.data.diagnostics.RunDiagnosticKind.CONTINUATION_SELECTED)
-                progress("Recovering the exact unread comparison page from retained native evidence")
+                progress(if (comparisonRead != null) "Recovering the exact unread comparison page from retained native evidence" else "Reading the next focused source range from retained native evidence")
                 emit(next)
                 emit(ProviderEvent.Completed)
                 return
@@ -3113,6 +3123,7 @@ internal class GitHubVerifiedSession(
 
     private fun verificationRequests(draft: String, receipts: Map<String, JsonObject>, specialistReview: JsonObject? = null): VerificationPlan {
         val hardLimit = inputLimit()
+        val substantiveDraft = dev.chungjungsoo.gptmobile.data.agent.GitHubAssistantPresentation.candidate(draft, task)
         val groups = GitHubIssueRemediation.verificationWindow(task, issueWork, receipts, now(), evidence.semanticSteps()).chunked(GitHubClaimBatches.REQUIREMENTS_PER_BATCH)
         val criterionContracts = GitHubAcceptanceContract.criteria(task, GitHubRequestCompletion.requirements(task, issueWork, evidence.semanticSteps())).associateBy { it.id }
         val catalog by lazy { JsonArray(GitHubEvidencePolicy.catalog(receipts).reversed()) }
@@ -3121,7 +3132,7 @@ internal class GitHubVerifiedSession(
         val requests = groups.mapIndexed { index, requirements ->
             // Never replay a history-sized saved report into the extractor. Completed
             // reads remain in the evidence ledger; this bounded excerpt is only context.
-            var candidate = draftExcerpt(draft, requirements)
+            var candidate = draftExcerpt(substantiveDraft, requirements)
             val ids = requirements.map(GitHubRequestCompletion::id)
             fun payload(selected: List<kotlinx.serialization.json.JsonElement>, excerpt: String = candidate) = buildJsonObject {
                 put("task", task)
@@ -3143,6 +3154,8 @@ internal class GitHubVerifiedSession(
                     )
                 )
                 put("candidate", excerpt)
+                put("candidate_role", "UNVERIFIED_ANSWER_TEXT")
+                put("candidate_policy", "Progress and presentation envelopes are excluded. The candidate is context only; establish claims from exact supplied receipts. Missing diagnosis or closure proof does not erase an observed issue identity.")
                 review?.let {
                     put("review_state", it)
                     put("review_state_policy", "The retained decision, exact revision pair and comparison coverage are authoritative task state. Completed comparison prerequisites are distinct from pending source review. Do not ask for an already selected baseline or describe retained revisions as unavailable.")

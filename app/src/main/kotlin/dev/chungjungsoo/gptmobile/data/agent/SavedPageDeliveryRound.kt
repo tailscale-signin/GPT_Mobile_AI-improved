@@ -8,6 +8,7 @@ import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOn
+import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonObjectBuilder
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
@@ -69,7 +70,14 @@ internal class SavedPageDeliveryRound private constructor(private val expectedPr
             return excerpt.trimEnd().takeIf { it.isNotBlank() }?.plus(marker).orEmpty()
         }
 
-        fun read(session: AgentProviderSession, exchanges: List<AgentToolExchange>, maxNoteBytes: Int = 1536, retainNotes: (String) -> Unit = {}): Flow<ProviderEvent> = flow {
+        fun read(
+            session: AgentProviderSession,
+            exchanges: List<AgentToolExchange>,
+            maxNoteBytes: Int = 1536,
+            sourceCallIds: Set<String>? = null,
+            retainRecovery: (JsonObject) -> Unit = {},
+            retainNotes: (String) -> Unit = {}
+        ): Flow<ProviderEvent> = flow {
             require(maxNoteBytes in 1..1536)
             val read = SavedPageDeliveryRound(SavedPageReading.projectionDigest(exchanges))
             val notes = StringBuilder()
@@ -95,7 +103,8 @@ internal class SavedPageDeliveryRound private constructor(private val expectedPr
                     is ProviderEvent.Failed -> {
                         failed = true
                         reportedFailure = true
-                        emit(event)
+                        val details = event.failureDetails.orEmpty()
+                        emit(if ("saved_page_recovery" in details) event else event.copy(failureDetails = JsonObject(details + ("saved_page_recovery" to SavedPageDeterministicNotes.alternative(exchanges, sourceCallIds)))))
                     }
                     is ProviderEvent.ToolCall, is ProviderEvent.ToolResult, is ProviderEvent.CombinedAnswer -> reject("UNSUPPORTED_OUTPUT")
                     ProviderEvent.Completed -> completed = true
@@ -104,8 +113,18 @@ internal class SavedPageDeliveryRound private constructor(private val expectedPr
                 }
             }
             val note = boundedNote(notes.toString(), maxNoteBytes)
+            val invalidReason = firstReason ?: if (notes.isNotBlank()) "NOTE_LIMIT" else "READING_NOTES"
+            val extracted = if ((!failed && note.isBlank() || failed && !reportedFailure) && completed && read.freshRequestCompleted) {
+                SavedPageDeterministicNotes.extract(exchanges, sourceCallIds, maxNoteBytes, invalidReason)
+            } else {
+                null
+            }
             if (!failed && completed && read.freshRequestCompleted && note.isNotBlank()) {
                 retainNotes(note)
+                emit(ProviderEvent.Completed)
+            } else if (extracted != null) {
+                retainRecovery(extracted.recovery)
+                retainNotes(extracted.text)
                 emit(ProviderEvent.Completed)
             } else if (!reportedFailure) {
                 val reason = when {
@@ -123,6 +142,7 @@ internal class SavedPageDeliveryRound private constructor(private val expectedPr
                                 else -> "READING_NOTES"
                             }
                         )
+                        put("saved_page_recovery", SavedPageDeterministicNotes.alternative(exchanges, sourceCallIds))
                         val id = exchanges.firstOrNull()?.calls?.firstOrNull()?.callId
                         replaySource(exchanges, id)
                     }

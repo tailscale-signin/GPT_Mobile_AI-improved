@@ -711,7 +711,8 @@ internal class MoonshineVoiceRecognizer internal constructor(
                 run.capture = capture
                 captureAudio(run, capture)
                 return
-            } catch (failure: LocalVoiceCaptureException) {
+            } catch (caught: LocalVoiceCaptureException) {
+                val failure = caught.withMicrophoneObservation(VoiceMicrophoneLease.observeOwned(run.lease))
                 if (!run.cancelled.get() &&
                     !run.ending.get() &&
                     mayRecreateVoiceCapture(failure, run.captureAttempts.get(), run.capturedChunks.get())

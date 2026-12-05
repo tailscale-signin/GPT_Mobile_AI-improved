@@ -1,0 +1,85 @@
+{
+  "scope": "Whole production presentation/progress/freshness/recovery helpers and whole behavior tests. Exact source TextDelta and OutputLineage declarations only. No full Android output-continuation session, verification-policy integration, Room, network, or provider execution qualification.",
+  "source_sha256": {
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/GitHubAssistantPresentation.kt": "4804d523f4361a93f85e20836776f9825dc1f8dabc9bbc1c220c27e9185a0721",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolControlOutput.kt": "eea2f29573e3afacb974faeea1ac0f22702b33b426e2d3b20bf635b022de3983",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubReportFreshness.kt": "614b4682e254faab33b475f32fee2c3822d02557d21b4612439e6396f9e7f93b",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubReportRecovery.kt": "03f4ae6133dae2710d0f7e9b8434658be0a243527d9ed215afd39a3a4a912258",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/GitHubPublicProgress.kt": "7a275d2a07deae778947864d917d686b203335c31499c7fcadb74751072c3a30",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolProgressTracker.kt": "c1d9ad263438ea8701324b55ca4f987e74c3996519a86575d1e09bf19242afef",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/OutputPublication.kt": "58553feb0ccf17d2cbdadec80d83ad79b9d92cbe81fc3aadb526a294abf544ff",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/GitHubAssistantPresentationTest.kt": "dda82b63bbedd1818c72a48af3e364b4f2f79f937549e6dadfa8df44f47fcb80",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubReportFreshnessTest.kt": "0aed7c945c59865b8c72a9d822c209de5a71fa27b8c1c8654058f969e86624b9",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubReportRecoveryTest.kt": "a3936573ab861001e9198dc3534992ac13dfd38798d0055ba8a698613a7ee4ea",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/GitHubPublicProgressTest.kt": "df5f8cecfb34bf56501dda0f9ff6702f12d1d148180a4eb383d527d0e4824e6a",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/OutputFingerprint.kt": "d1ec150f8786c4d96e393927bb7bac3ad08fba997b6095bf9c582a1db6bd2ccc",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/AgentContracts.kt": "3420cdecfb2b011d42196dfd37511081b7fc4535e77697b2f924d8915c35a89e"
+  },
+  "whole_files": [
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/GitHubAssistantPresentation.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolControlOutput.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubReportFreshness.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubReportRecovery.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/GitHubPublicProgress.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolProgressTracker.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/OutputPublication.kt",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/GitHubAssistantPresentationTest.kt",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubReportFreshnessTest.kt",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubReportRecoveryTest.kt",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/GitHubPublicProgressTest.kt"
+  ],
+  "declaration_slices": [
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/OutputFingerprint.kt",
+      "sha256": "ffcb8f36638d935a796fbbce0da8fa066f870fae7433fefddbbea3b0f7255392",
+      "scope": "Exact output enums and lineage declaration; no fingerprint helpers"
+    },
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/AgentContracts.kt",
+      "sha256": "f89aec923ae218fb00ecc99307d7495a27268e92598365547f50d06c80545e2f",
+      "scope": "Exact TextDelta declaration in a reduced event interface; unrelated events excluded"
+    }
+  ],
+  "compile_command": [
+    "java",
+    "-Xmx768m",
+    "-cp",
+    "/tmp/gptmobile-d7a45-tools/annotations-26.0.2.jar:/tmp/gptmobile-d7a45-tools/hamcrest-core-1.3.jar:/tmp/gptmobile-d7a45-tools/junit-4.13.2.jar:/tmp/gptmobile-d7a45-tools/kotlin-build-tools-api-2.4.20.jar:/tmp/gptmobile-d7a45-tools/kotlin-compiler-embeddable-2.4.20.jar:/tmp/gptmobile-d7a45-tools/kotlin-daemon-embeddable-2.4.20.jar:/tmp/gptmobile-d7a45-tools/kotlin-reflect-2.4.20.jar:/tmp/gptmobile-d7a45-tools/kotlin-script-runtime-2.4.20.jar:/tmp/gptmobile-d7a45-tools/kotlin-serialization-compiler-plugin-embeddable-2.4.20.jar:/tmp/gptmobile-d7a45-tools/kotlin-stdlib-2.4.20.jar:/tmp/gptmobile-d7a45-tools/kotlinx-coroutines-core-jvm-1.11.0.jar:/tmp/gptmobile-d7a45-tools/kotlinx-coroutines-test-jvm-1.11.0.jar:/tmp/gptmobile-d7a45-tools/kotlinx-serialization-core-jvm-1.11.0.jar:/tmp/gptmobile-d7a45-tools/kotlinx-serialization-json-jvm-1.11.0.jar",
+    "org.jetbrains.kotlin.cli.jvm.K2JVMCompiler",
+    "-no-stdlib",
+    "-no-reflect",
+    "-jvm-target",
+    "17",
+    "-classpath",
+    "/tmp/gptmobile-d7a45-tools/annotations-26.0.2.jar:/tmp/gptmobile-d7a45-tools/hamcrest-core-1.3.jar:/tmp/gptmobile-d7a45-tools/junit-4.13.2.jar:/tmp/gptmobile-d7a45-tools/kotlin-build-tools-api-2.4.20.jar:/tmp/gptmobile-d7a45-tools/kotlin-compiler-embeddable-2.4.20.jar:/tmp/gptmobile-d7a45-tools/kotlin-daemon-embeddable-2.4.20.jar:/tmp/gptmobile-d7a45-tools/kotlin-reflect-2.4.20.jar:/tmp/gptmobile-d7a45-tools/kotlin-script-runtime-2.4.20.jar:/tmp/gptmobile-d7a45-tools/kotlin-serialization-compiler-plugin-embeddable-2.4.20.jar:/tmp/gptmobile-d7a45-tools/kotlin-stdlib-2.4.20.jar:/tmp/gptmobile-d7a45-tools/kotlinx-coroutines-core-jvm-1.11.0.jar:/tmp/gptmobile-d7a45-tools/kotlinx-coroutines-test-jvm-1.11.0.jar:/tmp/gptmobile-d7a45-tools/kotlinx-serialization-core-jvm-1.11.0.jar:/tmp/gptmobile-d7a45-tools/kotlinx-serialization-json-jvm-1.11.0.jar",
+    "-d",
+    "/tmp/gptmobile-audit-3414/presentation-recovery-delivery/tests.jar",
+    "/tmp/gptmobile-audit-3414/presentation-recovery-delivery/sources/GitHubAssistantPresentation.kt",
+    "/tmp/gptmobile-audit-3414/presentation-recovery-delivery/sources/GitHubAssistantPresentationTest.kt",
+    "/tmp/gptmobile-audit-3414/presentation-recovery-delivery/sources/GitHubPublicProgress.kt",
+    "/tmp/gptmobile-audit-3414/presentation-recovery-delivery/sources/GitHubPublicProgressTest.kt",
+    "/tmp/gptmobile-audit-3414/presentation-recovery-delivery/sources/GitHubReportFreshness.kt",
+    "/tmp/gptmobile-audit-3414/presentation-recovery-delivery/sources/GitHubReportFreshnessTest.kt",
+    "/tmp/gptmobile-audit-3414/presentation-recovery-delivery/sources/GitHubReportRecovery.kt",
+    "/tmp/gptmobile-audit-3414/presentation-recovery-delivery/sources/GitHubReportRecoveryTest.kt",
+    "/tmp/gptmobile-audit-3414/presentation-recovery-delivery/sources/OutputLineage.kt",
+    "/tmp/gptmobile-audit-3414/presentation-recovery-delivery/sources/OutputPublication.kt",
+    "/tmp/gptmobile-audit-3414/presentation-recovery-delivery/sources/ProviderEvent.kt",
+    "/tmp/gptmobile-audit-3414/presentation-recovery-delivery/sources/ToolControlOutput.kt",
+    "/tmp/gptmobile-audit-3414/presentation-recovery-delivery/sources/ToolProgressTracker.kt"
+  ],
+  "compile_exit": 0,
+  "test_command": [
+    "java",
+    "-Xmx256m",
+    "-cp",
+    "/tmp/gptmobile-audit-3414/presentation-recovery-delivery/tests.jar:/tmp/gptmobile-d7a45-tools/annotations-26.0.2.jar:/tmp/gptmobile-d7a45-tools/hamcrest-core-1.3.jar:/tmp/gptmobile-d7a45-tools/junit-4.13.2.jar:/tmp/gptmobile-d7a45-tools/kotlin-build-tools-api-2.4.20.jar:/tmp/gptmobile-d7a45-tools/kotlin-compiler-embeddable-2.4.20.jar:/tmp/gptmobile-d7a45-tools/kotlin-daemon-embeddable-2.4.20.jar:/tmp/gptmobile-d7a45-tools/kotlin-reflect-2.4.20.jar:/tmp/gptmobile-d7a45-tools/kotlin-script-runtime-2.4.20.jar:/tmp/gptmobile-d7a45-tools/kotlin-serialization-compiler-plugin-embeddable-2.4.20.jar:/tmp/gptmobile-d7a45-tools/kotlin-stdlib-2.4.20.jar:/tmp/gptmobile-d7a45-tools/kotlinx-coroutines-core-jvm-1.11.0.jar:/tmp/gptmobile-d7a45-tools/kotlinx-coroutines-test-jvm-1.11.0.jar:/tmp/gptmobile-d7a45-tools/kotlinx-serialization-core-jvm-1.11.0.jar:/tmp/gptmobile-d7a45-tools/kotlinx-serialization-json-jvm-1.11.0.jar",
+    "org.junit.runner.JUnitCore",
+    "dev.chungjungsoo.gptmobile.data.agent.GitHubAssistantPresentationTest",
+    "dev.chungjungsoo.gptmobile.data.github.GitHubReportFreshnessTest",
+    "dev.chungjungsoo.gptmobile.data.github.GitHubReportRecoveryTest",
+    "dev.chungjungsoo.gptmobile.data.agent.GitHubPublicProgressTest"
+  ],
+  "test_exit": 0,
+  "junit": "JUnit version 4.13.2\n..........................\nTime: 0.172\n\nOK (26 tests)\n\n"
+}

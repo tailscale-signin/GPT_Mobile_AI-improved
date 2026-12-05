@@ -194,7 +194,7 @@ class GitHubReviewProgressTest {
             assertEquals(JsonPrimitive("PR_SELECTION_REQUIRED"), unresolved.checkpoint["state"])
         }
         assertTrue(GitHubReviewComparison.latestPullRequested("Review the latest open PR"))
-        assertFalse(GitHubReviewComparison.latestPullRequested("Implement changes on the latest PR branch"))
+        assertTrue(GitHubReviewComparison.latestPullRequested("Implement changes on the latest PR branch"))
         assertFalse(GitHubReviewComparison.latestPullRequested("The previous logs say: \"Review the latest PR\""))
     }
 
@@ -739,7 +739,7 @@ class GitHubReviewProgressTest {
         for (task in listOf("Examine gateway and list improvements based off the latest PR", "List Intelligence System Upgrades based on the latest PR branch", "List improvements basedoff the latest open PR")) {
             assertTrue(task, GitHubReviewComparison.latestPullRequested(task))
         }
-        assertFalse(GitHubReviewComparison.latestPullRequested("Implement all improvements based off the latest PR"))
+        assertTrue(GitHubReviewComparison.latestPullRequested("Implement all improvements based off the latest PR"))
         assertFalse(GitHubReviewComparison.latestPullRequested("The report said: \"List improvements based off the latest PR\""))
     }
 }

@@ -1,5 +1,17 @@
 # Android 0.9.66.19 — GitHub intelligence, voice and Windows Gateway
 
+## Task-scoped intelligence and diagnostic follow-through
+
+- Bind mixed latest-PR review and implementation requests to one durable task selection and exact observed head. Preserve explicit compatible base reads and authorized upstream reads; reject conflicting or changed prepared-operation selectors before dispatch.
+- Retain original acceptance text, IDs and conditions while adding subordinate diagnosis, report, change, validation and conditional proof obligations. Plans and reports cannot substitute for verified implementation and tests.
+- Continue exact pending search frontiers and ranked unread source windows under current authority and original budgets, with a durable focused-read limit. Partial source traversal cannot prove repository-wide absence.
+- Recover bounded untrusted notes from recognized exact delivered saved pages after a completed private read; retain deterministic provenance and the original reader outcome. Failed transport retains its failure and an existing scoped recovery option.
+- Separate progress from substantive candidates and decode exact text-only presentation envelopes only after complete logical response. Preserve requested JSON, code, plans and split output continuations.
+- Keep stale current claims unqualified while rendering independently verified historical findings. Refresh only required stale receipts when their complete mapping validates; explain the concrete recovery resource and provider/task state scope.
+- Retain bounded interruption activity and capture-time microphone ownership without changing exception identity, captured samples, retry rules or device-success claims. Negotiate new report fields and task-source errors with receiving-service capabilities.
+
+Implementation and exact regression boundaries: `docs/repairs/intelligence-completion-3414-2026-12-05.md`. Scoped host evidence does not replace current-head Android checks, independent merged-main checks or signed publication verification. Existing physical-device and Unified Reliability limitations remain in force.
+
 ## Diagnostic-driven intelligence recovery
 
 - Recover the exact local discovery selector when a provider encodes an authorized tool-name array as text and adds `action: "names"`; retain current inventory, schema and execution authority.

@@ -430,6 +430,27 @@ class GitHubTerminalDeliveryTest {
         }
     }
 
+    @Test fun upstreamExceptionKeepsObservedToolActivityWithoutInventingDispatch() = runTest {
+        val call = ProviderEvent.ToolCall("private-call", "github_read__account", buildJsonObject { put("path", "private/path.kt") })
+        val events = flow<AgentRunEvent> {
+            emit(AgentRunEvent.ToolResultsRestored(3))
+            emit(AgentRunEvent.ToolStarted(call))
+            throw IllegalStateException("private exception detail")
+        }.withGitHubTerminalDelivery(true).toList()
+        val failed = events.filterIsInstance<AgentRunEvent.Provider>().map { it.event }.filterIsInstance<ProviderEvent.Failed>().single()
+        val details = requireNotNull(failed.failureDetails)
+        assertEquals(kotlinx.serialization.json.JsonPrimitive("UPSTREAM_EXCEPTION"), details["github_run_stop_observation"])
+        assertEquals(kotlinx.serialization.json.JsonPrimitive("TOOL_STARTED"), details["github_run_last_observed_stage"])
+        assertEquals(kotlinx.serialization.json.JsonPrimitive(1), details["github_run_tool_started_events"])
+        assertEquals(kotlinx.serialization.json.JsonPrimitive(0), details["github_run_tool_finished_events"])
+        assertEquals(kotlinx.serialization.json.JsonPrimitive(3), details["github_run_restored_result_count"])
+        assertFalse("dispatched" in details)
+        assertFalse("retryable" in details)
+        assertFalse(details.toString().contains("private-call"))
+        assertFalse(details.toString().contains("private/path.kt"))
+        assertFalse(details.toString().contains("private exception detail"))
+    }
+
     @Test fun emptyCompletionAndUnexpectedExceptionsCannotLeaveAnEmptyAnswer() = runTest {
         val sources = listOf(flowOf(provider(ProviderEvent.Completed)), flow<AgentRunEvent> { throw IllegalStateException("storage failed") })
         for (source in sources) {

@@ -612,8 +612,10 @@ class IssueReportHttpTest(unittest.TestCase):
         additions.insert(additions.index("VOICE_LARGE_MODEL_INSTALL_EVIDENCE_V1") + 1, "VOICE_ALIGNMENT_INSTALL_V1")
         additions.insert(additions.index("VOICE_ALIGNMENT_INSTALL_V1") + 1, "VOICE_INSTALL_WORKER_STAGE_V1")
         additions.insert(additions.index("VOICE_EXECUTION_EVIDENCE_V1") + 1, "VOICE_RECOGNITION_LIFECYCLE_EVIDENCE_V1")
+        additions.insert(additions.index("VOICE_RECOGNITION_LIFECYCLE_EVIDENCE_V1") + 1, "VOICE_MICROPHONE_OBSERVATION_V1")
         additions[additions.index("CLAIM_EXTRACTION_SCHEMA_HASH_V1") + 1:additions.index("CLAIM_EXTRACTION_SCHEMA_HASH_V1") + 1] = ["TLS_TRANSPORT_PHASE_EVIDENCE_V1", "GITHUB_READ_REVISION_EVIDENCE_V1"]
         additions.extend(["VISIBLE_OUTPUT_RECOVERY_EVIDENCE_V1", "COMBINED_SINGLE_PASS_EVIDENCE_V1", "REPOSITORY_READ_PROGRESS_V1"])
+        additions.append("GITHUB_TASK_SOURCE_BINDING_V1")
         additions.extend(["SAVED_PAGE_REPLAY_EVIDENCE_V1", "SAVED_PAGE_CAPACITY_EVIDENCE_V1", "GRAPH_LOCAL_CONTEXT_FAILURE_V1", "PROVIDER_LIMIT_CAUSE_EVIDENCE_V1"])
         additions.append("RECOVERY_REPORT_EVIDENCE_V1")
         additions.append("CATALOG_MISSING_TOOL_IDENTITY_V1")
@@ -630,6 +632,7 @@ class IssueReportHttpTest(unittest.TestCase):
         additions.insert(additions.index("CLAIM_EXTRACTION_REPAIR_EVIDENCE_V1") + 1, "CAPABILITY_READINESS_EVIDENCE_V1")
         additions.insert(additions.index("CAPABILITY_READINESS_EVIDENCE_V1") + 1, "RESEARCH_RECOVERY_EVIDENCE_V1")
         additions.insert(0, "FRAMEWORK_EXCEPTION_FRAMES_V1")
+        additions.insert(1, "GITHUB_RUN_ACTIVITY_V1")
         additions.insert(additions.index("CONVERSATION_RECOVERY_DIAGNOSTICS_V1") + 1, "ARGUMENT_VALIDATOR_TYPE_EVIDENCE_V1")
         additions.insert(additions.index("ARGUMENT_VALIDATOR_TYPE_EVIDENCE_V1") + 1, "ARGUMENT_VALIDATOR_TYPE_EVIDENCE_V2")
         additions.insert(additions.index("ARGUMENT_VALIDATOR_TYPE_EVIDENCE_V2") + 1, "TOOL_ARGUMENT_PROVENANCE_V1")
@@ -667,6 +670,41 @@ class IssueReportHttpTest(unittest.TestCase):
         older["reportDiagnosticFeatures"].remove(feature)
         with self.assertRaisesRegex(ValueError, "reportDiagnosticFeatures"):
             check_readiness(self.origin, lambda _: json.dumps(older, separators=(",", ":")).encode())
+
+    def test_task_source_binding_capability_accepts_only_the_declared_failure_vocabulary(self):
+        from authentication.issue_reports import ADMISSION_WINDOW
+        from authentication.repository_operation_report_contract import TASK_SOURCE_ERROR_CODES, TASK_SOURCE_FEATURE
+        from scripts.check_issue_reporting_configuration import check_readiness
+
+        self.assertEqual('GITHUB_TASK_SOURCE_BINDING_V1', TASK_SOURCE_FEATURE)
+        self.assertEqual({'GITHUB_TASK_SOURCE_REQUIRED', 'GITHUB_TASK_SOURCE_MISMATCH', 'GITHUB_TASK_SOURCE_SCHEMA_REQUIRED'}, TASK_SOURCE_ERROR_CODES)
+        legacy = self.client.get('/health/ready')
+        extended = self.client.get('/health/ready?capabilities=extended')
+        self.assertNotIn(TASK_SOURCE_FEATURE, legacy.json()['reportDiagnosticFeatures'])
+        self.assertIn(TASK_SOURCE_FEATURE, extended.json()['reportDiagnosticFeatures'])
+        self.assertEqual(1022, len(legacy.content))
+        self.assertLessEqual(len(extended.content), 4096)
+        older = extended.json()
+        older['reportDiagnosticFeatures'].remove(TASK_SOURCE_FEATURE)
+        self.assertIn('REPOSITORY_READ_PROGRESS_V1', older['reportDiagnosticFeatures'])
+        with self.assertRaisesRegex(ValueError, 'reportDiagnosticFeatures'):
+            check_readiness(self.origin, lambda _: json.dumps(older, separators=(',', ':')).encode())
+        check_readiness(self.origin, lambda _: extended.content)
+
+        for code in sorted(TASK_SOURCE_ERROR_CODES):
+            for context in (
+                self.context(schemaVersion=4, originalFailureCode=code),
+                self.context(schemaVersion=5, diagnostics=self.diagnostics('TOOL', {'tool_error_code': code})),
+            ):
+                with self.subTest(code=code, context=context):
+                    self.now += ADMISSION_WINDOW + 1
+                    report = {**self.metadata(), 'source': 'debug', 'feature': 'tools', 'errorCode': code,
+                              'events': [f'-001ms E tools {code}'], 'context': context}
+                    self.assertEqual(200, self.submit(report).status_code)
+                    self.assertIn(code, self.issued[-1]['body'])
+        for code in ('GITHUB_TASK_SOURCE_PRIVATE_PATH', 'GITHUB_TASK_SOURCE_REQUIRED private text'):
+            report = {**self.metadata(), 'source': 'debug', 'feature': 'tools', 'errorCode': code}
+            self.assertEqual(422, self.submit(report).status_code)
 
     def test_alignment_install_requires_new_negotiation_and_accepts_only_the_closed_pack_value(self):
         from scripts.check_issue_reporting_configuration import check_readiness

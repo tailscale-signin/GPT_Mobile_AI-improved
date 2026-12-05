@@ -15,6 +15,7 @@ internal object VoiceExecutionDiagnostics {
     const val PORTUGUESE_FEATURE = "VOICE_PORTUGUESE_EVIDENCE_V1"
     const val FALLBACK_CAUSES_FEATURE = "VOICE_FALLBACK_CAUSES_V1"
     const val RECOGNITION_LIFECYCLE_FEATURE = "VOICE_RECOGNITION_LIFECYCLE_EVIDENCE_V1"
+    const val MICROPHONE_OBSERVATION_FEATURE = "VOICE_MICROPHONE_OBSERVATION_V1"
     private val microphoneHashes = setOf("voice_microphone_owner_hash", "voice_microphone_waiter_hash")
     private val microphoneGenerations = setOf("voice_microphone_lease_generation", "voice_microphone_owner_generation", "voice_microphone_waiter_generation")
     private val recognitionEnums = mapOf(
@@ -24,6 +25,7 @@ internal object VoiceExecutionDiagnostics {
         "voice_recognition_reset_origin" to setOf("NOT_SUPPLIED"),
         "voice_microphone_owner_kind" to setOf("SYSTEM_RECOGNITION", "LOCAL_RECOGNITION", "INTERRUPTION_MONITOR", "UNKNOWN"),
         "voice_microphone_release_state" to setOf("HELD", "RELEASE_REQUESTED", "RELEASE_UNCONFIRMED"),
+        "voice_microphone_observation" to setOf("BLOCKED_ADMISSION", "OWNED_CAPTURE"),
         "voice_microphone_prerequisite" to setOf("OWNER_RELEASE_CONFIRMED")
     )
     val recognitionLifecycleFields = recognitionEnums.keys + microphoneHashes + microphoneGenerations + setOf("voice_recognition_platform_code", "voice_microphone_held_ms")

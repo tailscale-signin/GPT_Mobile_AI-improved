@@ -1,6 +1,7 @@
 package dev.chungjungsoo.gptmobile.data.github
 
 import dev.chungjungsoo.gptmobile.core.TaskCallAllowance
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
@@ -29,29 +30,45 @@ internal object GitHubChecklistBudget {
 
     private val proofProducers = setOf("REVISION_AND_TESTS", "REGRESSION_AND_TESTS", "VALIDATION_JOBS", "DRAFT_PULL_REQUEST")
 
+    /** Count a compound criterion once, using only its accepted proof routes. */
+    private fun requiresProof(criterion: JsonObject, reported: JsonObject? = null): Boolean {
+        if (criterion["required"] == JsonPrimitive(false)) return false
+        if ((criterion["evidence_producer"] as? JsonPrimitive)?.content in proofProducers) return true
+        val observed = (reported?.get("proof_obligations") as? JsonArray).orEmpty().filterIsInstance<JsonObject>()
+        return (criterion["proof_obligations"] as? JsonArray).orEmpty().filterIsInstance<JsonObject>().any { proof ->
+            if (proof["required"] == JsonPrimitive(false) || (proof["evidence_producer"] as? JsonPrimitive)?.content !in proofProducers) return@any false
+            val state = observed.singleOrNull { it["id"] == proof["id"] } ?: return@any true
+            !GitHubAcceptanceWork.deferred(state) &&
+                GitHubAcceptanceWork.outstanding(buildJsonObject { put("requirements", JsonArray(listOf(state))) }).isNotEmpty()
+        }
+    }
+
     /** Source discovery and writing an answer are not future tool-call obligations. */
     fun requestedProofCriteria(task: String): Int =
-        GitHubAcceptanceContract.criteria(task, GitHubRequestCompletion.requirements(task)).count { it.producer.name in proofProducers }
+        GitHubAcceptanceContract.criteria(task, GitHubRequestCompletion.requirements(task)).count { requiresProof(it.json()) }
 
     fun pendingProofCriteria(acceptedContract: JsonObject?, verificationReport: JsonObject?): Int {
-        val compiled = (acceptedContract?.get("acceptance_contract") as? JsonObject)?.get("criteria") as? kotlinx.serialization.json.JsonArray
+        val compiled = (acceptedContract?.get("acceptance_contract") as? JsonObject)?.get("criteria") as? JsonArray
         if (verificationReport != null) {
-            // Older integration checkpoints omit criterion_contract. Recover the
-            // producer only from the same accepted criterion, never from report prose.
-            val acceptedProducers = compiled.orEmpty().filterIsInstance<JsonObject>()
-                .associate { it["id"] to (it["evidence_producer"] as? JsonPrimitive)?.content }
+            // Older integration checkpoints omit criterion_contract. Recover all
+            // proof routes from the same accepted criterion, never from report prose.
+            val acceptedCriteria = compiled.orEmpty().filterIsInstance<JsonObject>().associateBy { it["id"] }
             return GitHubAcceptanceWork.outstanding(verificationReport).count { row ->
-                val producer = if (compiled != null) {
-                    acceptedProducers[row["id"]]
+                val criterion = if (compiled != null) {
+                    acceptedCriteria[row["id"]]
                 } else {
-                    ((row["criterion_contract"] as? JsonObject)?.get("evidence_producer") as? JsonPrimitive)?.content
+                    row["criterion_contract"] as? JsonObject
                 }
-                !GitHubAcceptanceWork.deferred(row) && producer in proofProducers
+                !GitHubAcceptanceWork.deferred(row) && criterion != null && requiresProof(criterion, row)
             }
         }
-        if (compiled != null) return compiled.filterIsInstance<JsonObject>().count { (it["evidence_producer"] as? JsonPrimitive)?.content in proofProducers }
-        val accepted = acceptedContract?.get("acceptance_criteria") as? kotlinx.serialization.json.JsonArray
-        if (accepted != null) return accepted.filterIsInstance<JsonPrimitive>().filter { it.isString }.count { GitHubAcceptanceContract.producer(it.content).name in proofProducers }
+        if (compiled != null) return compiled.filterIsInstance<JsonObject>().count { requiresProof(it) }
+        val accepted = acceptedContract?.get("acceptance_criteria") as? JsonArray
+        if (accepted != null) {
+            val requirements = accepted.filterIsInstance<JsonPrimitive>().filter { it.isString }.map { it.content }
+            val request = (acceptedContract?.get("requested_actions") as? JsonPrimitive)?.takeIf { it.isString }?.content ?: requirements.joinToString("\n")
+            return GitHubAcceptanceContract.criteria(request, requirements).count { requiresProof(it.json()) }
+        }
         return (acceptedContract?.get("requested_actions") as? JsonPrimitive)?.takeIf { it.isString }?.content?.let(::requestedProofCriteria) ?: 0
     }
 
@@ -59,7 +76,15 @@ internal object GitHubChecklistBudget {
     fun actionableProofCriteria(receipts: Map<String, JsonObject>, acceptedContract: JsonObject?, verificationReport: JsonObject?): Int {
         val pending = pendingProofCriteria(acceptedContract, verificationReport)
         if (pending == 0) return 0
-        return if (cleanupReserve(receipts) > 0 || GitHubProofObligations.observed(receipts)) pending else 0
+        val compiled = acceptedContract?.get("acceptance_contract") as? JsonObject
+        val rawRequest = (acceptedContract?.get("requested_actions") as? JsonPrimitive)?.takeIf { it.isString }?.content
+        val request = rawRequest ?: (compiled?.get("original_request") as? JsonPrimitive)?.takeIf { it.isString }?.content
+        val digest = if (rawRequest != null) acceptedContract?.get("request_digest") else compiled?.get("request_digest")
+        val repository = (acceptedContract?.get("repository") as? JsonPrimitive)?.content?.takeIf(String::isNotBlank)
+        val binding = (acceptedContract?.get("binding") as? JsonPrimitive)?.content?.takeIf(String::isNotBlank)
+        val taskSource = request?.takeIf { repository != null && digest == JsonPrimitive(GitHubEvidenceBook.digest(it)) }
+            ?.let { GitHubReviewComparison.taskSourceBinding(it, receipts, repository = repository, binding = binding) }
+        return if (cleanupReserve(receipts) > 0 || GitHubProofObligations.observed(receipts, taskSource)) pending else 0
     }
 
     /** Once a fixture exists, optional reads cannot spend its reconciliation/cleanup allowance. */

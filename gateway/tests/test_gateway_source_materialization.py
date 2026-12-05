@@ -126,7 +126,7 @@ class SourceMaterializationTests(unittest.TestCase):
 
     def test_unsafe_paths_links_and_devices_remain_rejected_before_extraction(self):
         members = []
-        for name in ('../escaped', '/absolute', 'C:/absolute', 'C:relative', r'..\\escaped', '.git/config', '.GIT/config'):
+        for name in ('../escaped', '/absolute', 'C:/absolute', 'C:relative', r'..\escaped', '.git/config', '.GIT/config'):
             members.append(tarfile.TarInfo(name))
         for kind in (tarfile.SYMTYPE, tarfile.LNKTYPE, tarfile.CHRTYPE):
             member = tarfile.TarInfo('linked')

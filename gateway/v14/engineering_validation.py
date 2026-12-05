@@ -38,8 +38,9 @@ def cancellation_scope(cancel, deadline=None):
 
 def _checkout_relative_parts(relative, *, allow_trailing_separator=False):
     """Parse a portable repository-relative path before joining it to a checkout."""
-    if (not isinstance(relative, str) or not relative or '\\0' in relative
-            or relative.startswith(('/', '\\\\')) or '\\\\' in relative or ':' in relative):
+    separator = chr(92)
+    if (not isinstance(relative, str) or not relative or chr(0) in relative
+            or relative.startswith(('/', separator)) or separator in relative or ':' in relative):
         return None
     candidate = relative[:-1] if allow_trailing_separator and relative.endswith('/') else relative
     parts = candidate.split('/')
@@ -47,7 +48,8 @@ def _checkout_relative_parts(relative, *, allow_trailing_separator=False):
         return None
     for part in parts:
         normalized = part.rstrip(' .')
-        if not normalized or normalized in {'.', '..'} or normalized.casefold() == '.git':
+        if (not normalized or normalized != part or normalized in {'.', '..'}
+                or normalized.casefold() == '.git'):
             return None
     return parts
 

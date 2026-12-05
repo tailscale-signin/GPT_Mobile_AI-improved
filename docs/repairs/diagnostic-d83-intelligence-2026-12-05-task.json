@@ -206,7 +206,7 @@
     }
   ],
   "publication": {
-    "status": "DRAFT_PREPARATION",
+    "status": "DRAFT_PUSH_PENDING_CURRENT_HEAD_CI",
     "qualified_sha": null,
     "published_sha": null,
     "planned_android_version": "0.9.66.19",
@@ -217,7 +217,9 @@
     "9b023902d3caedc874ddd4235f80bb31acf740fb",
     "cefd285e79890eb9a969f341b05cc946e3e32e83",
     "c2d4fa4a76f97fdf117baa4bd525f66509d7f7f2",
-    "ababafa786865cb0a466e3b4959ff4dafa6db87a"
+    "ababafa786865cb0a466e3b4959ff4dafa6db87a",
+    "df1b4c4683ad6c792d60267726501c66dd213bc1"
   ],
-  "checkpoint_scope": "This tracked checkpoint records source preparation. Later immutable current-head workflow and published release receipts establish delivery; implementation does not claim captured-device reproduction."
+  "checkpoint_scope": "This tracked checkpoint records source preparation. Later immutable current-head workflow and published release receipts establish delivery; implementation does not claim captured-device reproduction.",
+  "remote_implementation_commit": "f654afc1b6445da6eac602bfad9017685c082e8c"
 }

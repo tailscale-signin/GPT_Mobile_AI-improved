@@ -146,6 +146,8 @@ class WorkflowPolicyTest(unittest.TestCase):
             'dev.chungjungsoo.gptmobile.data.agent.ProfileFailureRecordTest',
             'dev.chungjungsoo.gptmobile.data.github.GitHubClaimRepairTest',
             'dev.chungjungsoo.gptmobile.data.github.GitHubReviewWaveSessionTest',
+            'dev.chungjungsoo.gptmobile.data.research.ResearchTaskIndexTest',
+            'dev.chungjungsoo.gptmobile.data.agent.IntelligentToolBatchTest',
             'dev.chungjungsoo.gptmobile.data.agent.provider.LiteRtLmAdapterTest',
             'dev.chungjungsoo.gptmobile.data.agent.ToolResultEnvelopeTest',
             'dev.chungjungsoo.gptmobile.data.voice.KokoroSilentWarmupTest',
@@ -195,6 +197,10 @@ class WorkflowPolicyTest(unittest.TestCase):
         for name in expected:
             self.assertTrue((SCRIPTS.parent / 'app/src/test/kotlin' / (name.replace('.', '/') + '.kt')).is_file(), name)
         method_selectors = {
+            'dev.chungjungsoo.gptmobile.data.agent.AgentRunnerRetryAccountingTest.interruptedOriginalReadRestoresItsBoundRetryDebtBeforeAnyPhysicalRequest',
+            'dev.chungjungsoo.gptmobile.data.agent.AgentRunnerChildIsolationTest.nestedChildSchedulingKeepsUnknownOperationsBehindFailedPrerequisites',
+            'dev.chungjungsoo.gptmobile.data.benchmark.BenchmarkStoreTest.preReceiptInterruptionRevokesSetupBeforeDeletingAndRestarting',
+            'dev.chungjungsoo.gptmobile.data.benchmark.BenchmarkStoreTest.deletingUnfinishedPreReceiptRetestRevokesOnlyMatchingOlderSetup',
             'dev.chungjungsoo.gptmobile.data.agent.GitHubSavedPageCapacityTest.restoredAdmissionOnlyProjectionCannotEstablishFullPageDelivery',
             'dev.chungjungsoo.gptmobile.data.agent.ToolBatchDeliveryProofTest.stagedNotesChooseJournalBytesAndRejectChangedProjectionsWithoutPartialConsumption',
             'dev.chungjungsoo.gptmobile.data.github.GitHubAuditEvidenceTest.missingBaselineStopsTheProviderAndReviewProbeAfterIdentityReads',
@@ -210,9 +216,9 @@ class WorkflowPolicyTest(unittest.TestCase):
             'dev.chungjungsoo.gptmobile.data.github.GatewayConversationRepositoryTest.dependentInstructionNeedsExactTerminalJobProofAndCannotTrustIdleConversationAlone',
             'dev.chungjungsoo.gptmobile.presentation.ui.chat.ChatViewModelStartupTest.normalGatewayTurnIsPersistedBeforeItsCoordinatorHandoff',
             'dev.chungjungsoo.gptmobile.presentation.ui.chat.ChatViewModelStartupTest.normalNavigationLoadsFortyTurnsAndADispatchKeepsOlderEvidence',
+            'dev.chungjungsoo.gptmobile.presentation.ui.chat.ChatViewModelStartupTest.sendingFromAnOldDeepLinkRetainsAllAcceptedEvidenceAndFollowsTheNewReply',
             'dev.chungjungsoo.gptmobile.presentation.ui.chat.ChatViewModelStartupTest.chatMasterToolDisableIsCapturedBeforeGatewayRouting',
             'dev.chungjungsoo.gptmobile.presentation.ui.chat.ChatViewModelStartupTest.loadingAnOlderPageKeepsTheSameAcceptedGitHubEvidence',
-            'dev.chungjungsoo.gptmobile.presentation.ui.chat.ChatViewModelStartupTest.sendingFromAnOldDeepLinkRetainsAllAcceptedEvidenceAndFollowsTheNewReply',
         }
         for selector in method_selectors:
             class_name, method = selector.rsplit('.', 1)

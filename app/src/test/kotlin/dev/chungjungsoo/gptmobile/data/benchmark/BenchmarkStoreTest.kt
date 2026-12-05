@@ -767,6 +767,68 @@ class BenchmarkStoreTest {
         }
     }
 
+    @Test fun preReceiptInterruptionRevokesSetupBeforeDeletingAndRestarting() = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        context.getSharedPreferences("profile_benchmarks_v1", Context.MODE_PRIVATE).edit().clear().commit()
+        val source = BenchmarkRun("source", "profile", "Profile", "OPENAI", "model", "config", false, BenchmarkMode.STANDARD, 1, readinessBinding = "bound")
+        val quick = source.copy(id = "pre-receipt-retest", startedAt = 3, finished = false, setupMode = BenchmarkSetupMode.QUICK_RETEST)
+        val initial = BenchmarkStore(context)
+        try {
+            initial.save(source)
+            initial.save(quick)
+            assertEquals("bound", initial.history.value.single { it.id == source.id }.readinessBinding)
+        } finally {
+            initial.close()
+        }
+        val recovered = BenchmarkStore(context)
+        try {
+            recovered.markInterruptedRuns()
+            val interrupted = recovered.history.value.single { it.id == quick.id }
+            assertEquals("INTERRUPTED", interrupted.state)
+            assertEquals(null, interrupted.readiness)
+            assertTrue(interrupted.finished)
+            assertEquals(null, recovered.history.value.single { it.id == source.id }.readinessBinding)
+            recovered.delete(quick.id)
+        } finally {
+            recovered.close()
+        }
+        val reopened = BenchmarkStore(context)
+        try {
+            reopened.load()
+            assertEquals(null, reopened.history.value.single { it.id == source.id }.readinessBinding)
+            assertTrue(reopened.history.value.none { it.id == quick.id })
+        } finally {
+            reopened.close()
+        }
+    }
+
+    @Test fun deletingUnfinishedPreReceiptRetestRevokesOnlyMatchingOlderSetup() = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        context.getSharedPreferences("profile_benchmarks_v1", Context.MODE_PRIVATE).edit().clear().commit()
+        val source = BenchmarkRun("source", "profile", "Profile", "OPENAI", "model", "config", false, BenchmarkMode.STANDARD, 1, readinessBinding = "bound")
+        val controls = listOf(source.copy(id = "different-binding", readinessBinding = "other"), source.copy(id = "different-profile", profileUid = "other-profile"), source.copy(id = "later-qualified", startedAt = 5))
+        val quick = source.copy(id = "pre-receipt-retest", startedAt = 3, finished = false, setupMode = BenchmarkSetupMode.QUICK_RETEST)
+        val store = BenchmarkStore(context)
+        try {
+            (listOf(source) + controls + quick).forEach { store.save(it) }
+            assertEquals(null, store.history.value.single { it.id == quick.id }.readiness)
+            store.delete(quick.id)
+            assertEquals(null, store.history.value.single { it.id == source.id }.readinessBinding)
+            controls.forEach { expected -> assertEquals(expected.readinessBinding, store.history.value.single { it.id == expected.id }.readinessBinding) }
+        } finally {
+            store.close()
+        }
+        val reopened = BenchmarkStore(context)
+        try {
+            reopened.load()
+            assertEquals(null, reopened.history.value.single { it.id == source.id }.readinessBinding)
+            assertTrue(reopened.history.value.none { it.id == quick.id })
+            controls.forEach { expected -> assertEquals(expected.readinessBinding, reopened.history.value.single { it.id == expected.id }.readinessBinding) }
+        } finally {
+            reopened.close()
+        }
+    }
+
     @Test fun canonicalBackupRetainsEndpointsAndInterruptsDispatchedAttempts() = runBlocking {
         val context = ApplicationProvider.getApplicationContext<Context>()
         context.getSharedPreferences("profile_benchmarks_v1", Context.MODE_PRIVATE).edit().clear().commit()

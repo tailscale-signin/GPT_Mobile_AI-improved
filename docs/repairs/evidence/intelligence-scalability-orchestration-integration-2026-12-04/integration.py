@@ -5,7 +5,7 @@ for package, names in [
     ('agent', ['CompiledToolContract', 'IntelligentToolBatch', 'ToolBatchPlan', 'ToolDependencyDiagnostics', 'ToolRepeatAdmissionEvidence', 'ToolRepeatAdmissionHistory', 'ToolExceptionEvidence']),
     ('github', ['GitHubRetryAllowance', 'GitHubReadRetry', 'GitHubDispatchAccounting', 'GitHubRequestCircuit', 'GitHubReadFreshness', 'GitHubResponseCache', 'GitHubApiContract', 'GitHubCooldownActive']),
     ('network', ['NetworkFailureKind', 'LocalPrivacyPolicyRejection']),
-    ('diagnostics', ['JavaHeapWorkGate']),
+    ('diagnostics', ['JavaHeapWorkGate', 'IntelligencePreparationMemory', 'DiagnosticExportMemory']),
     ('research', ['ResearchTimeouts']),
     ('agent/tool', ['GitHubToolErrorDiagnostics']),
 ]:

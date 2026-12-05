@@ -1107,7 +1107,12 @@ class BenchmarkStore @Inject constructor(@param:ApplicationContext context: Cont
     }
 
     private suspend fun persist(runs: List<BenchmarkRun>) {
-        dao.insertRuns(runs.map { BenchmarkRunRecord(it.id, it.startedAt, json.encodeToString(it)) })
+        database.withTransaction {
+            dao.insertRuns(runs.map { BenchmarkRunRecord(it.id, it.startedAt, json.encodeToString(it)) })
+            // Recovery may precede the first readiness receipt. Revoke after writing
+            // every recovered record so an older in-memory copy cannot restore proof.
+            runs.forEach { revokeRetainedSetupLocked(it) }
+        }
         mutableHistory.value = dao.runs().map { json.decodeFromString<BenchmarkRun>(it.payload) }
         publishBestEffort(mutableHistory.value)
         scheduleMirror()

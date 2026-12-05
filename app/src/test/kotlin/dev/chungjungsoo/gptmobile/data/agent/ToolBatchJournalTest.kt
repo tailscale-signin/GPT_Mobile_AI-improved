@@ -1,14 +1,19 @@
 package dev.chungjungsoo.gptmobile.data.agent
 
+import dev.chungjungsoo.gptmobile.data.github.GitHubRetryAllowance
+import dev.chungjungsoo.gptmobile.data.github.GitHubRetryAllowanceExhausted
 import java.io.File
 import java.nio.file.Files
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.put
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -21,6 +26,106 @@ import org.robolectric.annotation.Config
 @Config(manifest = Config.NONE, sdk = [34])
 class ToolBatchJournalTest {
     private fun call(id: String) = ProviderEvent.ToolCall(id, "workspace_read", JsonObject(emptyMap())).captureProviderInvocation()
+
+    @Test fun interruptedOriginalReadKeepsItsRetryBindingThroughCompactionAndLedgerLoss() = runBlocking {
+        for ((keepLedger, priorAttempts) in listOf(true to 2, true to 3, false to 2)) {
+            val directory = Files.createTempDirectory("original-read-retry-binding").toFile()
+            try {
+                val file = directory.resolve("batch.json")
+                val checkpoint = ToolBatchCheckpoint(file, "accepted-task")
+                val original = ProviderEvent.ToolCall("original-read", "github_ci", buildJsonObject { put("run_id", "7") }).captureProviderInvocation()
+                val canonical = buildJsonObject { put("run_id", 7) }
+                val ledger = GitHubRetryAllowance(checkpoint.retryStorageFile, checkpoint.taskBinding) { 1_000L }
+                val operation = ledger.operation("original-operation", 60_000)
+                checkpoint.enqueue(listOf(original))
+                val interrupted = runCatching {
+                    checkpoint.execute(original, replayableRead = true) {
+                        checkpoint.retainRetryOperation(original, canonical, operation.rootOperationKey)
+                        repeat(priorAttempts) { operation.claim("/jobs") }
+                        throw CancellationException("Interrupted before the result was retained")
+                    }
+                }
+                assertTrue(interrupted.exceptionOrNull() is CancellationException)
+                checkpoint.compact()
+                if (!keepLedger) assertTrue(requireNotNull(checkpoint.retryStorageFile).delete())
+                val reopened = ToolBatchCheckpoint(file, "accepted-task")
+                val retainedKey = requireNotNull(reopened.retainedRetryOperation(original.copy(arguments = canonical)))
+                assertEquals(operation.rootOperationKey, retainedKey)
+                assertEquals(setOf(original.callId), reopened.pendingDispatchedIds())
+                var physicalRequests = 0
+                val attempt = runCatching {
+                    reopened.execute(original, replayableRead = true) {
+                        val restored = GitHubRetryAllowance(reopened.retryStorageFile, reopened.taskBinding) { 2_000L }.resumeOperation(retainedKey, 60_000)
+                        reopened.retainRetryOperation(original, canonical, restored.rootOperationKey)
+                        assertEquals(JsonPrimitive(61_000L), restored.receipt()["deadline_ms"])
+                        assertEquals(3, restored.claim("/jobs"))
+                        physicalRequests++
+                        AgentToolResult(original.callId, ToolResultContent.Text("Observed jobs"), false)
+                    }
+                }
+                val allowed = keepLedger && priorAttempts == 2
+                assertEquals(if (allowed) 1 else 0, physicalRequests)
+                assertEquals(allowed, attempt.isSuccess)
+                if (!allowed) assertTrue(attempt.exceptionOrNull() is GitHubRetryAllowanceExhausted)
+                if (!keepLedger) assertFalse(requireNotNull(reopened.retryStorageFile).exists())
+            } finally {
+                directory.deleteRecursively()
+            }
+        }
+    }
+
+    @Test fun originalReadRetryBindingRejectsChangedArgumentsAndReplacementOperations() = runBlocking {
+        val checkpoint = ToolBatchCheckpoint(null, "accepted-task")
+        val original = call("original-read")
+        checkpoint.enqueue(listOf(original))
+        checkpoint.execute(original, replayableRead = true) {
+            checkpoint.retainRetryOperation(original, original.arguments, "a".repeat(64))
+            assertTrue(runCatching { checkpoint.retainRetryOperation(original, original.arguments, "b".repeat(64)) }.isFailure)
+            assertTrue(
+                runCatching { checkpoint.retainedRetryOperation(original.copy(arguments = buildJsonObject { put("path", "different.kt") })) }.exceptionOrNull() is GitHubRetryAllowanceExhausted
+            )
+            assertEquals("a".repeat(64), checkpoint.retainedRetryOperation(original))
+            AgentToolResult(original.callId, ToolResultContent.Text("Observed original read"), false)
+        }
+        Unit
+    }
+
+    @Test fun legacyInterruptedReadWithoutRetryBindingCannotCreateANewAllowance() = runBlocking {
+        val directory = Files.createTempDirectory("legacy-unbound-read").toFile()
+        try {
+            val file = directory.resolve("batch.json")
+            val checkpoint = ToolBatchCheckpoint(file, "accepted-task")
+            val original = call("unbound-original-read")
+            val ledger = GitHubRetryAllowance(checkpoint.retryStorageFile, checkpoint.taskBinding) { 1_000L }
+            checkpoint.enqueue(listOf(original))
+            val interrupted = runCatching {
+                checkpoint.execute(original, replayableRead = true) {
+                    val scope = ledger.operation("legacy-operation", 60_000)
+                    repeat(3) { scope.claim("/contents") }
+                    throw CancellationException("Interrupted before older code retained a retry binding")
+                }
+            }
+            assertTrue(interrupted.exceptionOrNull() is CancellationException)
+            assertTrue(requireNotNull(checkpoint.retryStorageFile).delete())
+            val reopened = ToolBatchCheckpoint(file, "accepted-task")
+            var physicalRequests = 0
+            val refused = runCatching {
+                reopened.execute(original, replayableRead = true) {
+                    val root = reopened.retainedRetryOperation(original)
+                    val restoredLedger = GitHubRetryAllowance(reopened.retryStorageFile, reopened.taskBinding) { 2_000L }
+                    val scope = if (root != null) restoredLedger.resumeOperation(root, 60_000) else restoredLedger.operation("legacy-operation", 60_000)
+                    scope.claim("/contents")
+                    physicalRequests++
+                    AgentToolResult(original.callId, ToolResultContent.Text("Unexpectedly reopened read"), false)
+                }
+            }
+            assertTrue(refused.exceptionOrNull() is GitHubRetryAllowanceExhausted)
+            assertEquals(0, physicalRequests)
+            assertFalse(requireNotNull(reopened.retryStorageFile).exists())
+        } finally {
+            directory.deleteRecursively()
+        }
+    }
 
     @Test fun memoryOnlyCheckpointRetainsCompletedReceiptsWithoutAFileIdentity() = runBlocking {
         val checkpoint = ToolBatchCheckpoint(null, "memory-task")

@@ -134,7 +134,9 @@ data class AgentToolDefinition(
     /** Native executor selection, not a live access or revision receipt. Never supplied by model output. */
     val githubSelectedRepository: String? = null,
     val githubSelectedRef: String? = null,
-    val normalizeMcpScalars: Boolean = false
+    val normalizeMcpScalars: Boolean = false,
+    /** App-owned scheduling policy for nested AgentRunner batches. Never parsed from provider schemas. */
+    val schedulesChildBatches: Boolean = false
 ) {
     /** A later schema replacement invalidates the projection instead of hiding a real contract change. */
     val contractSchema: JsonObject get() = schemaProjection?.takeIf { it.wire == inputSchema }?.contract ?: inputSchema

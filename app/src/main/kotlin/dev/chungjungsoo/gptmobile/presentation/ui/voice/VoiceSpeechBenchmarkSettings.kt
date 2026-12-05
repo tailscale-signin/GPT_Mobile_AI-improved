@@ -163,22 +163,22 @@ internal fun VoiceSpeechBenchmarkSettings(
             }
         }
     }
-    if (!state.running && (state.history.isEmpty() || !historyExpanded)) state.report?.takeIf { it.configuration.playback }?.let { VoiceWorkloadRecommendationPanel(it) }
+    val selectedHistory = if (historyExpanded && !state.running) state.history.indexOfFirst { it.startedAtMillis == state.report?.startedAtMillis }.coerceAtLeast(0) else -1
+    val expandedHistoryReport = state.history.getOrNull(selectedHistory)
+    if (!state.running) state.report?.takeIf { it.configuration.playback && it != expandedHistoryReport }?.let { VoiceWorkloadRecommendationPanel(it) }
     if (state.history.isNotEmpty() && !state.running) {
         TextButton(onClick = { historyExpanded = !historyExpanded }) { Text(if (historyExpanded) "Hide earlier tests" else "Earlier individual tests") }
-        if (historyExpanded) {
-            val selected = state.history.indexOfFirst { it.startedAtMillis == state.report?.startedAtMillis }.coerceAtLeast(0)
+        if (expandedHistoryReport != null) {
             VoiceChoice(
                 "Earlier test",
-                selected.toString(),
+                selectedHistory.toString(),
                 state.history.mapIndexed { i, report ->
                     i.toString() to "${DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT).format(Date(report.startedAtMillis))} · ${report.configuration.engine.label}"
                 },
                 { it.toIntOrNull()?.let(viewModel::selectHistory) }
             )
-            val report = state.history[selected]
-            VoiceSpeechBenchmarkResults(report)
-            VoiceSpeechBenchmarkExportControl(report)
+            VoiceSpeechBenchmarkResults(expandedHistoryReport)
+            VoiceSpeechBenchmarkExportControl(expandedHistoryReport)
         }
     }
     if (state.nativeCleanupPending) Text("Waiting for the voice runtime to release the audio device.", style = MaterialTheme.typography.bodySmall)

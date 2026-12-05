@@ -12,7 +12,7 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 
-internal class GitHubRetryAllowanceExhausted(message: String) : IllegalStateException(message)
+internal class GitHubRetryAllowanceExhausted(message: String, cause: Throwable? = null) : IllegalStateException(message, cause)
 
 /** Durable physical read accounting, shared by HTTP retries and resumed tool calls. */
 internal class GitHubRetryAllowance(
@@ -160,6 +160,7 @@ internal class GitHubRetryAllowance(
         companion object Key : CoroutineContext.Key<OperationScope>
         private val dispatchIntents = AtomicInteger()
         private val latestClaims = ConcurrentHashMap<String, Int>()
+        val rootOperationKey: String get() = operationKey
         val hasDispatchIntent: Boolean get() = dispatchIntents.get() > 0
         fun claim(target: String): Int {
             val attempt = store.claim(operationKey, target)

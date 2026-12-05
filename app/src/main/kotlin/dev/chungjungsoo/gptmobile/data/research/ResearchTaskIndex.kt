@@ -14,7 +14,22 @@ internal class ResearchTaskIndex(private val directory: File) {
     private val json = Json { ignoreUnknownKeys = true }
 
     fun ready(): Boolean = ResearchAtomicFiles.locked(marker) {
-        runCatching { (marker.isFile || File(marker.path + ".bak").isFile) && maxOf(marker.length(), File(marker.path + ".bak").length()) <= 16 && AtomicFile(marker).openRead().bufferedReader().use { it.readText() } == "1" }.getOrDefault(false)
+        readyUnlocked()
+    }
+
+    private fun readyUnlocked(): Boolean = runCatching {
+        (marker.isFile || File(marker.path + ".bak").isFile) &&
+            maxOf(marker.length(), File(marker.path + ".bak").length()) <= 80 &&
+            AtomicFile(marker).openRead().bufferedReader().use { it.readText() } == inventoryIdentity()
+    }.getOrDefault(false)
+
+    /** Check pointer presence without decoding unrelated chats or trusting it as execution authority. */
+    private fun inventoryIdentity(): String {
+        val names = folder.listFiles().orEmpty().filter { it.isDirectory && it.name.toIntOrNull() != null }.flatMap { chat ->
+            chat.listFiles().orEmpty().filter { it.name.endsWith(".json") || it.name.endsWith(".json.bak") }
+                .map { "${chat.name}/${it.name.removeSuffix(".bak")}" }
+        }.distinct().sorted()
+        return "2:" + researchHash(names.joinToString("\n"))
     }
 
     fun record(task: AcceptedResearchTask): File {
@@ -23,14 +38,24 @@ internal class ResearchTaskIndex(private val directory: File) {
         val file = File(File(folder, task.chatId.toString()), researchHash(task.rootWorkId) + ".json")
         val body = json.encodeToString(entry)
         require(body.toByteArray().size <= 16 * 1024)
-        ResearchAtomicFiles.locked(file) {
-            if (file.isFile && file.length() <= 16 * 1024 && runCatching { AtomicFile(file).openRead().bufferedReader().use { it.readText() } == body }.getOrDefault(false)) return@locked
-            write(file, body)
+        fun recordBody() = ResearchAtomicFiles.locked(file) {
+            if (!file.isFile || file.length() > 16 * 1024 || runCatching { AtomicFile(file).openRead().bufferedReader().use { it.readText() } != body }.getOrDefault(true)) write(file, body)
+        }
+        if (file.isFile || File(file.path + ".bak").isFile) {
+            recordBody()
+        } else {
+            ResearchAtomicFiles.locked(marker) {
+                val complete = readyUnlocked()
+                recordBody()
+                // Never bless an earlier missing pointer while adding another task.
+                // A crash before this marker write leaves a detectable mismatch.
+                if (complete) write(marker, inventoryIdentity())
+            }
         }
         return file
     }
 
-    fun complete() = ResearchAtomicFiles.locked(marker) { write(marker, "1") }
+    fun complete() = ResearchAtomicFiles.locked(marker) { write(marker, inventoryIdentity()) }
 
     fun entries(chatIds: Set<Int>?, invalid: (File, Exception) -> Unit): List<Entry> {
         val chats = chatIds?.map { File(folder, it.toString()) } ?: folder.listFiles().orEmpty().filter { it.isDirectory && it.name.toIntOrNull() != null }
@@ -55,9 +80,11 @@ internal class ResearchTaskIndex(private val directory: File) {
         }.distinctBy { it.rootWorkId }
     }
 
-    fun removeChat(chatId: Int) {
+    fun removeChat(chatId: Int) = ResearchAtomicFiles.locked(marker) {
+        val complete = readyUnlocked()
         File(folder, chatId.toString()).listFiles().orEmpty().forEach { file -> ResearchAtomicFiles.locked(file) { AtomicFile(file).delete() } }
         File(folder, chatId.toString()).delete()
+        if (complete) write(marker, inventoryIdentity())
     }
 
     private fun validate(entry: Entry) {

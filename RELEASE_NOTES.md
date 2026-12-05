@@ -1,5 +1,15 @@
 # Android 0.9.66.19 — GitHub intelligence, voice and Windows Gateway
 
+## Integration and recovery repairs
+
+- Preserve the original physical-request allowance and deadline when an interrupted read resumes. A missing retry ledger or unbound legacy dispatch requires recovery before another request can be sent.
+- Let delegated agents schedule their children without holding the global leaf-work capacity. Direct tool aggregators retain admission, and nested unknown or write operations keep their prerequisite barriers.
+- Recover intact research executions when navigation files or a chat index directory disappear. New tasks cannot hide an older missing pointer, and normal warm lookups retain their bounded record reads.
+- Restore navigation to the latest transcript after accepting a turn from an older message window.
+- Require fresh full benchmark setup after an interrupted Quick retest, including interruption before its first readiness receipt; retain invalidation across restart and deletion.
+- Keep the current voice benchmark recommendation visible when expanded history shows a different or older report; suppress duplicate presentation only for equivalent report content.
+- Add the integration regressions to the bounded early Android gate. Keep complete unit, coverage, lint, credential-history and publication checks; narrowly recognize the fixed public token-estimator label in its exact offline fixture while preserving adversarial credential detection.
+
 ## Conversation, performance and benchmark improvements
 
 - Search titles and retained conversation content together, including historical answers, archives, Combined responses and contributor sources. Use bounded pages, source snippets and stable answer identities; stale or ambiguous hits show a changed-result notice. Indexing stays inside the encrypted database and removes deleted or temporary-chat content transactionally.

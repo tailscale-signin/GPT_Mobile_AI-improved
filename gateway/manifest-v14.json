@@ -2,7 +2,7 @@
   "baseCommit": "a66155dfdc0cf647dd368019f605d91689d48583",
   "version": "18.1.6",
   "schemaVersion": 1,
-  "sourceCommit": "48fa3bdd1d573d0861feb60c2a9b257742c398fe",
+  "sourceCommit": "7947bd7122deaeb6ad32abb9f89b82f0f35cc21a",
   "files": {
     "COMPLETION_RECOVERY.md": "69f942eab0a85b9c1a2f1f0684a4cf653a3417401814673ffc426605ac3be429",
     "DIAGNOSTICS.md": "2899dadea84f2a973e8b541f95c2f32f96a87a71206c0d82ee45510500c4e687",
@@ -402,7 +402,7 @@
     "tests/test_gateway_singleflight.py": "466dd946426c871a5a5ae25a7c308fe97ee35564de564f25c989957cf776b086",
     "tests/test_gateway_source_qa_quality.py": "e04b6bd4dbc5f2a208922ace8e627f6941e1a31e1fad7d1f4f88795f85634b9a",
     "tests/test_gateway_stream_observation.py": "b3b91ed60529e3b02ee3d26fa83cb8475fadf78e68a7649dc9daca74a654140b",
-    "tests/test_gateway_streaming_history.py": "4e902ec98fc3ccd505ebeee267b855b3e57817145cc97da80d85ea67fe1b9eb1",
+    "tests/test_gateway_streaming_history.py": "33a3d3e0488ced1ec9152d467000292aefcf02d3394826392fc0a3a44ac5042d",
     "tests/test_gateway_task_context.py": "2133dc7b6233982597cfee6cf7dd2e3ed36fcf4f73cf9700072b843a7d9785bb",
     "tests/test_gateway_task_readiness.py": "b94df5b96e56faaa929e83e0fb8a6c2d4d2c6575de1ab1795bce284a133cf09c",
     "tests/test_gateway_typed_acceptance.py": "7ecefdfc915f1799fdf4f74c455e0097678236e873c7348925eb04d6ca1a52c4",

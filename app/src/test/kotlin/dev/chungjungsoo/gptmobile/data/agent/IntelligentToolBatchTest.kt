@@ -1,10 +1,17 @@
 package dev.chungjungsoo.gptmobile.data.agent
 
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.TimeoutCancellationException
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
@@ -20,6 +27,110 @@ class IntelligentToolBatchTest {
     private fun tool(name: String, repo: String? = null) = object : AgentTool {
         override val definition = AgentToolDefinition(name, "test", JsonObject(emptyMap()), githubSelectedRepository = repo)
         override suspend fun execute(callId: String, arguments: JsonObject) = AgentToolResult(callId, ToolResultContent.Text(callId), false)
+    }
+
+    @Test fun globalLeafCapacityLetsCoordinatorsRunTheirChildBatches() = runTest {
+        var parentsEntered = 0
+        var childrenExecuted = 0
+        val allParentsEntered = CompletableDeferred<Unit>()
+        val finished = withTimeoutOrNull(1_000L) {
+            coroutineScope {
+                repeat(20) { index ->
+                    launch {
+                        val owner = object : AgentTool {
+                            override val definition = AgentToolDefinition("delegate_to_model", "Coordinate child work", JsonObject(emptyMap()), schedulesChildBatches = true)
+                            override val managesExecutionBudget = true
+                            override val coordinatesChildWork = true
+                            override suspend fun execute(callId: String, arguments: JsonObject): AgentToolResult {
+                                assertTrue(currentCoroutineContext()[ChildBatchSchedulingScope] != null)
+                                parentsEntered++
+                                if (parentsEntered == 20) allParentsEntered.complete(Unit)
+                                allParentsEntered.await()
+                                val child = call("child-$index")
+                                IntelligentToolBatch(AdaptiveBatchWindow(1)).execute(
+                                    listOf(ToolBatchNode(child, emptySet(), true)),
+                                    dispatch = {
+                                        childrenExecuted++
+                                        AgentToolResult(it.callId, ToolResultContent.Text("Observed source"), false)
+                                    },
+                                    completed = { _, _ -> },
+                                    progress = {}
+                                )
+                                return AgentToolResult(callId, ToolResultContent.Text("Child work complete"), false)
+                            }
+                        }
+                        val parent = call("owner-$index", owner.definition.name)
+                        IntelligentToolBatch(AdaptiveBatchWindow(1)).execute(
+                            planIntelligentBatch(listOf(parent), mapOf(owner.definition.name to owner)),
+                            dispatch = { owner.execute(it.callId, it.arguments) },
+                            completed = { _, _ -> },
+                            progress = {}
+                        )
+                    }
+                }
+            }
+            true
+        }
+        assertEquals(20, parentsEntered)
+        assertEquals("Every coordinator must let its child obtain execution capacity", true, finished)
+        assertEquals(20, childrenExecuted)
+    }
+
+    @Test fun globalLeafCapacityStillBoundsSeparateLiveBatches() = runTest {
+        assertGlobalCapacity(directCoordinator = false)
+    }
+
+    @Test fun globalCapacityStillBoundsCoordinatorsWhoseChildrenDispatchDirectly() = runTest {
+        assertGlobalCapacity(directCoordinator = true)
+    }
+
+    private suspend fun assertGlobalCapacity(directCoordinator: Boolean) {
+        var active = 0
+        var peak = 0
+        var entered = 0
+        val atCapacity = CompletableDeferred<Unit>()
+        val release = CompletableDeferred<Unit>()
+        withTimeout(1_000L) {
+            coroutineScope {
+                val batches = (1..24).map { index ->
+                    async {
+                        val leaf = call("leaf-$index", if (directCoordinator) "multi_search" else "github_read")
+                        val executor = object : AgentTool {
+                            override val definition = AgentToolDefinition(leaf.name, "Execute owned work", JsonObject(emptyMap()))
+                            override val coordinatesChildWork = directCoordinator
+                            override suspend fun execute(callId: String, arguments: JsonObject): AgentToolResult {
+                                assertTrue(currentCoroutineContext()[ChildBatchSchedulingScope] == null)
+                                active++
+                                entered++
+                                peak = maxOf(peak, active)
+                                if (active == 20) atCapacity.complete(Unit)
+                                try {
+                                    release.await()
+                                    return AgentToolResult(callId, ToolResultContent.Text("Observed source"), false)
+                                } finally {
+                                    active--
+                                }
+                            }
+                        }
+                        IntelligentToolBatch(AdaptiveBatchWindow(1)).execute(
+                            planIntelligentBatch(listOf(leaf), mapOf(leaf.name to executor)),
+                            dispatch = { executor.execute(it.callId, it.arguments) },
+                            completed = { _, _ -> },
+                            progress = {}
+                        )
+                    }
+                }
+                atCapacity.await()
+                delay(1)
+                assertEquals(20, entered)
+                assertEquals(20, active)
+                release.complete(Unit)
+                batches.awaitAll()
+            }
+        }
+        assertEquals(20, peak)
+        assertEquals(24, entered)
+        assertEquals(0, active)
     }
 
     @Test fun failedCatalogSelectionDoesNotBlockAlreadyAdmittedSearchAndGraphReads() = runTest {

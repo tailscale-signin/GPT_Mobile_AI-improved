@@ -70,6 +70,34 @@ class BenchmarkQuickRetestTest {
         invalidators.forEach { assertNull(benchmarkQuickRetestSource(listOf(source(), it), current().copy(startedAt = 400), plan, 400)) }
     }
 
+    @Test fun interruptedBeforeFirstReadinessReceiptRevokesOlderSetupProof() {
+        val stopped = current().copy(id = "prior-interrupted", finished = true)
+        val invalidators = listOf(
+            stopped.copy(state = "INTERRUPTED"),
+            stopped.copy(stoppedReason = "Android stopped before the first readiness receipt"),
+            stopped.copy(canceled = true),
+            stopped.copy(resumedFromCheckpoint = true)
+        )
+        invalidators.forEach {
+            assertNull(it.readiness)
+            assertTrue(it.invalidatesRetainedSetup())
+            assertNull(benchmarkQuickRetestSource(listOf(source(), it), current().copy(startedAt = 400), plan, 400))
+        }
+    }
+
+    @Test fun unfinishedBindingCheckpointRetainsProofUntilInterruptionOrDeletion() {
+        assertFalse(current().invalidatesRetainedSetup())
+        assertTrue(current().copy(stoppedReason = "An unfinished setup-reuse owner was deleted.").invalidatesRetainedSetup())
+    }
+
+    @Test fun freshFullQualificationAfterInterruptionCanSupplyNewSetupProof() {
+        val interrupted = current().copy(id = "interrupted", finished = true, state = "INTERRUPTED")
+        val refreshed = source().copy(id = "refreshed", startedAt = 400, readiness = source().readiness!!.copy(finishedAt = 450))
+        val proof = benchmarkQuickRetestSource(listOf(source(), interrupted, refreshed), current().copy(startedAt = 500), plan, 500)
+        assertEquals(refreshed.id, proof?.reuse?.sourceRunId)
+        assertEquals(450L, proof?.reuse?.observedAt)
+    }
+
     @Test fun unknownExecutionDuplicateProbesAndWireFormatChangesCannotSupplyProof() {
         val old = source()
         val receipt = requireNotNull(old.readiness)

@@ -71,6 +71,65 @@ class ResearchTaskIndexTest {
         }
     }
 
+    @Test fun missingNavigationOrChatDirectoryRestoresTheOriginalDispatchedAttempt() = runBlocking {
+        for (removeDirectory in listOf(false, true)) {
+            val directory = Files.createTempDirectory("missing-research-index").toFile()
+            try {
+                val store = ResearchTaskStore(directory)
+                store.accept(task(1), true)
+                store.accept(task(2), true)
+                val accepted = requireNotNull(store.execution(task(1).rootWorkId, true))
+                store.transition(task(1).rootWorkId, accepted.attempt.attemptId, accepted.attempt.generation, ResearchAttemptState.SEARCHING, true, runId = "original-dispatch", dispatched = true)
+                val original = store.reconcile(setOf(1)).single()
+                val authorityBytes = execution(directory, task(1)).readBytes()
+                val folder = File(directory, "task-index/1")
+                if (removeDirectory) assertTrue(folder.deleteRecursively()) else assertTrue(folder.listFiles()!!.single { it.extension == "json" }.delete())
+                val reopened = ResearchTaskStore(directory)
+                assertEquals(original, reopened.reconcile(setOf(1)).single())
+                assertEquals(listOf(task(1)), reopened.exportTasks(setOf(1)))
+                assertTrue(authorityBytes.contentEquals(execution(directory, task(1)).readBytes()))
+                assertTrue(reopened.recoveryProblems.value.isEmpty())
+                val warm = ResearchTaskStore(directory)
+                assertEquals(listOf(task(2)), warm.exportTasks(setOf(2)))
+                assertEquals(1L, warm.storageWork()["decoded_task_records"])
+            } finally {
+                directory.deleteRecursively()
+            }
+        }
+    }
+
+    @Test fun anotherTaskCannotHideAnEarlierMissingNavigationEntry() = runBlocking {
+        val directory = Files.createTempDirectory("missing-before-research-create").toFile()
+        try {
+            val store = ResearchTaskStore(directory)
+            store.accept(task(1), true)
+            store.accept(task(2), true)
+            store.reconcile()
+            assertTrue(File(directory, "task-index/1").listFiles()!!.single { it.extension == "json" }.delete())
+            store.accept(task(3), true)
+            assertEquals(listOf(task(1)), ResearchTaskStore(directory).exportTasks(setOf(1)))
+            assertEquals(listOf(task(3)), ResearchTaskStore(directory).exportTasks(setOf(3)))
+        } finally {
+            directory.deleteRecursively()
+        }
+    }
+
+    @Test fun normalCreationAndDeletionRetainPerChatAuthorityDecoding() = runBlocking {
+        val directory = Files.createTempDirectory("incremental-research-index").toFile()
+        try {
+            val store = ResearchTaskStore(directory)
+            (1..12).forEach { store.accept(task(it), true) }
+            store.reconcile()
+            store.accept(task(13), true)
+            store.clearChat(1)
+            val reopened = ResearchTaskStore(directory)
+            assertEquals(listOf(task(13)), reopened.exportTasks(setOf(13)))
+            assertEquals(1L, reopened.storageWork()["decoded_task_records"])
+        } finally {
+            directory.deleteRecursively()
+        }
+    }
+
     @Test fun damagedNavigationIsRebuiltFromAuthorityAndDeletionKeepsOtherTasks() = runBlocking {
         val directory = Files.createTempDirectory("repair-research-index").toFile()
         try {

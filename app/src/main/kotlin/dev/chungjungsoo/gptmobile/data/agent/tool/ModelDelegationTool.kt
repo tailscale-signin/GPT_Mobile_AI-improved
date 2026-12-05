@@ -69,7 +69,8 @@ class ModelDelegationTool(
             )
             put("required", JsonArray(listOf(JsonPrimitive("task"))))
             put("additionalProperties", false)
-        }
+        },
+        schedulesChildBatches = true
     )
 
     override suspend fun execute(callId: String, arguments: JsonObject): AgentToolResult {

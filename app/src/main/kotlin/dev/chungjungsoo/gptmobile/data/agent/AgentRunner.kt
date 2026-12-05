@@ -3526,7 +3526,8 @@ class AgentRunner(
         restoredCompleted: Map<String, AgentToolResult>,
         contractRound: ToolContractRound
     ): List<AgentToolResult> {
-        val intelligent = limits.githubTask ||
+        val intelligent = kotlinx.coroutines.currentCoroutineContext()[ChildBatchSchedulingScope] != null ||
+            limits.githubTask ||
             limits.researchAcquisition ||
             calls.any {
                 dev.chungjungsoo.gptmobile.data.agent.tool.GitHubOperationTool.operationName(it.name) != null || replayableRead(it, tools[it.name])
@@ -3770,14 +3771,23 @@ class AgentRunner(
                 if (checkpoint == null && (call.callId.startsWith("transport-wake-") || call.callId.startsWith("transport-read-"))) {
                     throw dev.chungjungsoo.gptmobile.data.github.GitHubRetryAllowanceExhausted("The retained read checkpoint is unavailable; no request was sent.")
                 }
-                val retainedOperation = checkpoint?.retainedRetryOperation(
-                    call.copy(arguments = arguments),
-                    kotlinx.coroutines.currentCoroutineContext()[GitHubTransportResumeContext]?.checkpoint?.binding
-                )
-                retryContext = if (retainedOperation != null) {
-                    retryAllowance.resumeOperation(retainedOperation, remaining)
-                } else {
-                    retryAllowance.operation(call.name + ":" + dev.chungjungsoo.gptmobile.data.permissions.ScopedToolGrant.canonicalHash(arguments), remaining)
+                try {
+                    val retainedOperation = checkpoint?.retainedRetryOperation(
+                        call.copy(arguments = arguments),
+                        kotlinx.coroutines.currentCoroutineContext()[GitHubTransportResumeContext]?.checkpoint?.binding
+                    )
+                    retryContext = if (retainedOperation != null) {
+                        retryAllowance.resumeOperation(retainedOperation, remaining)
+                    } else {
+                        retryAllowance.operation(call.name + ":" + dev.chungjungsoo.gptmobile.data.permissions.ScopedToolGrant.canonicalHash(arguments), remaining)
+                    }
+                    checkpoint?.retainRetryOperation(call, arguments, requireNotNull(retryContext).rootOperationKey)
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (failure: dev.chungjungsoo.gptmobile.data.github.GitHubRetryAllowanceExhausted) {
+                    throw failure
+                } catch (failure: Exception) {
+                    throw dev.chungjungsoo.gptmobile.data.github.GitHubRetryAllowanceExhausted("The original read retry binding could not be retained; no request was sent.", failure)
                 }
             }
             // A delegated child can have different data permissions. Capture only

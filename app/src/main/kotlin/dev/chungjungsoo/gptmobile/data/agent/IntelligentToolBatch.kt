@@ -5,6 +5,8 @@ import dev.chungjungsoo.gptmobile.data.github.GitHubInventoryQuery
 import dev.chungjungsoo.gptmobile.data.github.GitHubSemanticSummary
 import dev.chungjungsoo.gptmobile.data.permissions.GitHubAuthorizationBoundary
 import dev.chungjungsoo.gptmobile.data.research.ResearchTimeouts
+import kotlin.coroutines.AbstractCoroutineContextElement
+import kotlin.coroutines.CoroutineContext
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.channels.Channel
@@ -12,6 +14,7 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.intOrNull
@@ -22,7 +25,8 @@ internal data class ToolBatchNode(
     val dependencies: Set<String>,
     val parallelRead: Boolean,
     val failureDependencies: Set<String> = dependencies,
-    val schedulingLane: String = "default"
+    val schedulingLane: String = "default",
+    val schedulesChildBatches: Boolean = false
 )
 
 data class ToolBatchProgress(val completed: Int, val total: Int, val active: Int, val failed: Int, val concurrency: Int, val elapsedMillis: Long) {
@@ -91,7 +95,7 @@ internal fun planIntelligentBatch(calls: List<ProviderEvent.ToolCall>, tools: Ma
             }
         }
         // Preserve ordering even for reads that carry their own target.
-        nodes += ToolBatchNode(call, dependencies, read, required, toolExecutionLane(call, tool))
+        nodes += ToolBatchNode(call, dependencies, read, required, toolExecutionLane(call, tool), schedulesChildBatches = tool?.coordinatesChildWork == true && tool.definition.schedulesChildBatches)
         if (initialContext) firstContext = call
         if (!read) {
             barrier = call.callId
@@ -319,10 +323,16 @@ internal fun toolExecutionLane(call: ProviderEvent.ToolCall, tool: AgentTool?): 
     return admitted
 }
 
-/** Bound all live agent runs as well as each profile's own window. */
+/** An exempt coordinator's local children must use the same scheduler, including writes and unknown tools. */
+internal class ChildBatchSchedulingScope : AbstractCoroutineContextElement(Key) {
+    companion object Key : CoroutineContext.Key<ChildBatchSchedulingScope>
+}
+
+/** Bound live work; only coordinators whose children re-enter this scheduler leave its permits to those children. */
 private object ToolExecutionCapacity {
     private val permits = Semaphore(20)
-    suspend fun <T> run(block: suspend () -> T): T = permits.withPermit { block() }
+    suspend fun <T> run(schedulesChildBatches: Boolean, block: suspend () -> T): T =
+        if (schedulesChildBatches) withContext(ChildBatchSchedulingScope()) { block() } else permits.withPermit { block() }
 }
 
 /** Completion callbacks run on the collecting coroutine, never concurrently in child workers. */
@@ -371,7 +381,7 @@ internal class IntelligentToolBatch(private val window: AdaptiveBatchWindow, pri
                     active[node.call.callId] = node.schedulingLane
                     launch {
                         try {
-                            val completion = ToolExecutionCapacity.run {
+                            val completion = ToolExecutionCapacity.run(node.schedulesChildBatches) {
                                 val start = now()
                                 Completion(node, dispatch(node.call), (now() - start).coerceAtLeast(0))
                             }

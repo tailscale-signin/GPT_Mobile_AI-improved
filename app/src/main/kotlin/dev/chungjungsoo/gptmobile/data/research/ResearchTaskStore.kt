@@ -204,7 +204,8 @@ internal class ResearchTaskStore(private val directory: File) {
             }
             shared.problemsLoaded = true
         }
-        if (!taskIndex.ready() && !File(directory, "task-index").exists() && files("execution").isEmpty() && files("task").isEmpty()) return@withLock emptyList()
+        val indexReady = taskIndex.ready()
+        if (!indexReady && !File(directory, "task-index").exists() && files("execution").isEmpty() && files("task").isEmpty()) return@withLock emptyList()
         fun rebuild() {
             val authoritativeRoots = mutableSetOf<String>()
             for (kind in listOf("execution", "task")) {
@@ -224,7 +225,7 @@ internal class ResearchTaskStore(private val directory: File) {
             }
             taskIndex.complete()
         }
-        if (!taskIndex.ready()) rebuild()
+        if (!indexReady) rebuild()
         var damagedIndex = false
         var result = taskIndex.entries(chatIds) { path, _ ->
             damagedIndex = true

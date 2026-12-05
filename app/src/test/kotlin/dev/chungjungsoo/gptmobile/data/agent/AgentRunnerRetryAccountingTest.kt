@@ -3,6 +3,7 @@ package dev.chungjungsoo.gptmobile.data.agent
 import dev.chungjungsoo.gptmobile.data.github.GitHubDispatchAccounting
 import dev.chungjungsoo.gptmobile.data.github.GitHubRetryAllowance
 import java.nio.file.Files
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
@@ -16,6 +17,7 @@ import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.put
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -25,6 +27,111 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(manifest = Config.NONE, sdk = [34])
 class AgentRunnerRetryAccountingTest {
+    @Test fun interruptedOriginalReadRestoresItsBoundRetryDebtBeforeAnyPhysicalRequest() = runBlocking {
+        for ((bound, keepLedger, priorAttempts) in listOf(Triple(true, true, 2), Triple(true, true, 3), Triple(true, false, 2), Triple(false, true, 3), Triple(false, false, 3))) {
+            val directory = Files.createTempDirectory("runner-original-retry").toFile()
+            try {
+                val file = directory.resolve("checkpoint.json")
+                val checkpoint = ToolBatchCheckpoint(file, "original-task")
+                val original = ProviderEvent.ToolCall(
+                    "original-read",
+                    "github_ci",
+                    buildJsonObject {
+                        put("action", "jobs")
+                        put("run_id", 7)
+                    }
+                )
+                var interrupted = false
+                var physicalAttempts = 0
+                var originalReceipt: JsonObject? = null
+                val reader = object : AgentTool, ApprovedReadOnlyAgentTool {
+                    override val definition = AgentToolDefinition("github_ci", "Approved read", JsonObject(emptyMap()))
+                    override val approvedReadOnly = true
+                    override suspend fun execute(callId: String, arguments: JsonObject): AgentToolResult {
+                        val scope = requireNotNull(currentCoroutineContext()[GitHubRetryAllowance.OperationScope])
+                        if (!interrupted) {
+                            repeat(priorAttempts) {
+                                scope.claim("/jobs")
+                                physicalAttempts++
+                            }
+                            originalReceipt = scope.receipt()
+                            interrupted = true
+                            throw CancellationException("Process interrupted before the tool result was retained")
+                        }
+                        assertEquals(originalReceipt?.get("root_operation"), scope.receipt()["root_operation"])
+                        assertEquals(originalReceipt?.get("deadline_ms"), scope.receipt()["deadline_ms"])
+                        assertEquals(3, scope.claim("/jobs"))
+                        physicalAttempts++
+                        return AgentToolResult(callId, ToolResultContent.Text("Observed jobs"), false)
+                    }
+                }
+                val firstSession = object : AgentProviderSession {
+                    override fun streamRound(tools: List<AgentToolDefinition>, exchanges: List<AgentToolExchange>): Flow<ProviderEvent> = flow {
+                        emit(original)
+                        emit(ProviderEvent.Completed)
+                    }
+                }
+                val limits = AgentRunLimits(maxRounds = 2, maxToolCalls = 3)
+                val interruption = runCatching {
+                    if (bound) {
+                        AgentRunner(limits, checkpoint = checkpoint).run(firstSession, listOf(ToolExecutionBudget(limits).bind(reader))).toList()
+                    } else {
+                        // Older code could persist a dispatch claim without its retry root.
+                        // Restoring that journal must not invent missing attempt/deadline provenance.
+                        checkpoint.enqueue(listOf(original))
+                        checkpoint.execute(original, replayableRead = true) {
+                            val scope = GitHubRetryAllowance(checkpoint.retryStorageFile, checkpoint.taskBinding).operation(
+                                original.name + ":" + dev.chungjungsoo.gptmobile.data.permissions.ScopedToolGrant.canonicalHash(original.arguments),
+                                60_000
+                            )
+                            repeat(priorAttempts) {
+                                scope.claim("/jobs")
+                                physicalAttempts++
+                            }
+                            originalReceipt = scope.receipt()
+                            interrupted = true
+                            throw CancellationException("Interrupted before older code retained a retry binding")
+                        }
+                    }
+                }
+                assertTrue(interruption.exceptionOrNull() is CancellationException)
+                val retainedCall = checkpoint.pending().single()
+                assertEquals(original.callId, retainedCall.callId)
+                if (bound) {
+                    assertEquals((originalReceipt?.get("root_operation") as JsonPrimitive).content, checkpoint.retainedRetryOperation(retainedCall))
+                } else {
+                    assertTrue(runCatching { checkpoint.retainedRetryOperation(retainedCall) }.exceptionOrNull() is dev.chungjungsoo.gptmobile.data.github.GitHubRetryAllowanceExhausted)
+                }
+                if (!keepLedger) assertTrue(requireNotNull(checkpoint.retryStorageFile).delete())
+                val reopened = ToolBatchCheckpoint(file, "original-task")
+                val resumedSession = object : AgentProviderSession {
+                    override fun streamRound(tools: List<AgentToolDefinition>, exchanges: List<AgentToolExchange>): Flow<ProviderEvent> = flow {
+                        emit(ProviderEvent.TextDelta("The retained read has been checked."))
+                        emit(ProviderEvent.Completed)
+                    }
+                }
+                val events = AgentRunner(limits, checkpoint = reopened).run(resumedSession, listOf(ToolExecutionBudget(limits).bind(reader))).toList()
+                val result = events.filterIsInstance<AgentRunEvent.ToolFinished>().single { it.call.callId == original.callId }.result
+                val allowed = bound && keepLedger && priorAttempts == 2
+                assertEquals(priorAttempts + if (allowed) 1 else 0, physicalAttempts)
+                assertEquals(allowed, result.dispatched)
+                assertEquals(!allowed, result.isError)
+                if (allowed) {
+                    val receipt = result.executionReceipt?.get("retry_allowance") as JsonObject
+                    assertEquals(originalReceipt?.get("root_operation"), receipt["root_operation"])
+                    assertEquals(JsonPrimitive(2), receipt["retries_used"])
+                } else {
+                    assertEquals("RETRY_ALLOWANCE_EXHAUSTED", result.errorCode)
+                    val identity = (result.executionReceipt?.get("tool_contract_chain") as JsonArray).last().jsonObject
+                    assertEquals(JsonPrimitive(false), identity["dispatched"])
+                }
+                if (!keepLedger) assertFalse(requireNotNull(reopened.retryStorageFile).exists())
+            } finally {
+                directory.deleteRecursively()
+            }
+        }
+    }
+
     @Test fun canonicalTransportWakeUsesTheRetainedDebtAndFailsClosedWhenItsLedgerDisappears() = runBlocking {
         for (keepLedger in listOf(true, false)) {
             val directory = Files.createTempDirectory("runner-transport-retry").toFile()

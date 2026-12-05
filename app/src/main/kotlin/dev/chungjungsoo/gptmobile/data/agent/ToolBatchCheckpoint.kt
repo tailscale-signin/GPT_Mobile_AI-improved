@@ -4,8 +4,11 @@ import android.util.AtomicFile
 import dev.chungjungsoo.gptmobile.data.github.githubOperationFamily
 import java.io.File
 import java.util.concurrent.ConcurrentHashMap
+import kotlin.coroutines.AbstractCoroutineContextElement
+import kotlin.coroutines.CoroutineContext
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -107,7 +110,9 @@ class ToolBatchCheckpoint(private val file: File?, private val binding: String, 
         }
     }
 
-    @Serializable private data class Entry(val call: Call, val started: Boolean = false, val result: Result? = null, val priorBudgetRejection: Result? = null)
+    @Serializable private data class RetryOperation(val key: String, val argumentsSha256: String)
+
+    @Serializable private data class Entry(val call: Call, val started: Boolean = false, val result: Result? = null, val priorBudgetRejection: Result? = null, val retryOperation: RetryOperation? = null)
 
     @Serializable private data class State(val binding: String, val schemaVersion: Int = 2, val pending: List<String> = emptyList(), val entries: Map<String, Entry> = emptyMap(), val jobContext: ToolBatchJobContext? = null, val consumedCallIds: Set<String> = emptySet(), val batches: List<List<String>> = emptyList(), val deliveredResultDigests: Map<String, String> = emptyMap(), val savedPageReading: JsonObject? = null, val journalSequence: Long = 0, val journalDigest: String = "", val loopOwner: String? = null, val loopRoundsUsed: Int = 0)
 
@@ -145,6 +150,9 @@ class ToolBatchCheckpoint(private val file: File?, private val binding: String, 
     private class Coordination {
         val mutex = Mutex()
         var generation = 0L
+    }
+    private class DispatchClaim(val owner: ToolBatchCheckpoint, val call: ProviderEvent.ToolCall, val fresh: Boolean) : AbstractCoroutineContextElement(Key) {
+        companion object Key : CoroutineContext.Key<DispatchClaim>
     }
     private val coordination = file?.let { coordinations.computeIfAbsent(it.absolutePath) { Coordination() } } ?: Coordination()
     private val mutex = coordination.mutex
@@ -215,6 +223,7 @@ class ToolBatchCheckpoint(private val file: File?, private val binding: String, 
     private fun validated(saved: State): State {
         require(saved.schemaVersion in setOf(1, 2, 3)) { "Unsupported tool recovery checkpoint version." }
         require(saved.binding == binding) { "Tool recovery authorization changed." }
+        require(saved.entries.values.all { entry -> entry.retryOperation?.let { ToolResultDeliveryProof.valid(it.key) && ToolResultDeliveryProof.valid(it.argumentsSha256) } != false }) { "Tool recovery journal has an invalid retry operation binding." }
         require(saved.loopRoundsUsed >= 0 && (saved.loopOwner?.isNotBlank() ?: (saved.loopRoundsUsed == 0))) { "Tool recovery journal has an invalid loop allowance." }
         require(saved.entries.size <= 1024 && saved.pending.distinct().size == saved.pending.size && saved.pending.all(saved.entries::containsKey)) { "Tool recovery journal has invalid call identities." }
         require(saved.entries.all { (id, entry) -> id.isNotBlank() && id == entry.call.id }) { "Tool recovery journal has inconsistent receipts." }
@@ -458,51 +467,83 @@ class ToolBatchCheckpoint(private val file: File?, private val binding: String, 
     }
 
     /** A transport wake may use canonical arguments; it still owns the source read's retry debt. */
-    internal suspend fun retainedRetryOperation(call: ProviderEvent.ToolCall, transportBinding: String? = null): String? = locked {
-        if (!call.callId.startsWith("transport-wake-") && !call.callId.startsWith("transport-read-")) return@locked null
-        if (call.callId.startsWith("transport-wake-") && transportBinding?.matches(Regex("[a-f0-9]{64}")) != true) {
-            throw dev.chungjungsoo.gptmobile.data.github.GitHubRetryAllowanceExhausted("The retained read transport binding is unavailable; no request was sent.")
+    internal suspend fun retainedRetryOperation(call: ProviderEvent.ToolCall, transportBinding: String? = null): String? {
+        val claim = currentCoroutineContext()[DispatchClaim]
+        return locked {
+            if (!call.callId.startsWith("transport-wake-") && !call.callId.startsWith("transport-read-")) {
+                val entry = read().entries[call.callId] ?: return@locked null
+                val retained = entry.retryOperation ?: run {
+                    if (entry.started && (claim?.owner !== this || !claim.fresh || claim.call != entry.call.event())) {
+                        throw dev.chungjungsoo.gptmobile.data.github.GitHubRetryAllowanceExhausted("The interrupted read has no retained retry identity; no request was sent.")
+                    }
+                    return@locked null
+                }
+                if (entry.call.event().copy(arguments = call.arguments) != call || retained.argumentsSha256 != dev.chungjungsoo.gptmobile.data.permissions.ScopedToolGrant.canonicalHash(call.arguments)) {
+                    throw dev.chungjungsoo.gptmobile.data.github.GitHubRetryAllowanceExhausted("The retained read retry operation changed; no request was sent.")
+                }
+                return@locked retained.key
+            }
+            if (call.callId.startsWith("transport-wake-") && transportBinding?.matches(Regex("[a-f0-9]{64}")) != true) {
+                throw dev.chungjungsoo.gptmobile.data.github.GitHubRetryAllowanceExhausted("The retained read transport binding is unavailable; no request was sent.")
+            }
+            val roots = read().entries.values.mapNotNull { entry ->
+                if (call.callId.startsWith("transport-wake-")) {
+                    val receiptId = "ev_" + dev.chungjungsoo.gptmobile.data.github.GitHubEvidenceBook.digest(transportBinding + "|" + entry.call.id).take(24)
+                    val prefix = "transport-wake-" + dev.chungjungsoo.gptmobile.data.github.GitHubEvidenceBook.digest(transportBinding + "|" + receiptId).take(24) + "-"
+                    val attempt = call.callId.removePrefix(prefix).toIntOrNull()
+                    if (attempt == null || attempt <= 0 || call.callId != prefix + attempt) return@mapNotNull null
+                }
+                val result = entry.result?.takeIf { it.error } ?: return@mapNotNull null
+                val execution = result.execution ?: return@mapNotNull null
+                val arguments = ((execution["corrected_arguments"] ?: execution["canonical_arguments"]) as? JsonObject) ?: entry.call.arguments
+                val recovery = execution["recovery_call"] as? JsonObject
+                val pinnedArguments = recovery?.get("arguments") as? JsonObject
+                // A graph read freezes its observed route when the submitted call
+                // omitted map_source. Only its exact protected recovery recipe may
+                // reuse that source operation; no new selector or route is inferred.
+                val pinnedGraphRead = entry.call.name.substringBefore("__") == "repository_graph" &&
+                    execution["schema"] == JsonPrimitive("gptmobile.repository-graph.v1") &&
+                    execution["call_id"] == JsonPrimitive(entry.call.id) &&
+                    execution["source_call_id"] == JsonPrimitive(entry.call.id) &&
+                    execution["replay_safe"] == JsonPrimitive(true) &&
+                    execution["request_replay_allowed"] == JsonPrimitive(true) &&
+                    execution["mutation_state"] == JsonPrimitive("NOT_APPLICABLE_READ_ONLY") &&
+                    listOf("requires_reconciliation", "index_outcome_unknown", "current_index_outcome_unknown").all { execution[it] == JsonPrimitive(false) } &&
+                    recovery?.get("source_call_id") == JsonPrimitive(entry.call.id) &&
+                    recovery["tool"] == JsonPrimitive(entry.call.name) &&
+                    pinnedArguments != null &&
+                    pinnedArguments["map_source"] in setOf(JsonPrimitive("phone"), JsonPrimitive("gateway")) &&
+                    pinnedArguments["map_source"] == execution["map_source"] &&
+                    JsonObject(pinnedArguments - "map_source") == JsonObject(arguments - "map_source") &&
+                    pinnedArguments == call.arguments
+                if (entry.call.name != call.name || arguments != call.arguments && !pinnedGraphRead) return@mapNotNull null
+                val allowance = execution["retry_allowance"] as? JsonObject ?: return@mapNotNull null
+                val root = (allowance["root_operation"] as? JsonPrimitive)?.takeIf { it.isString }?.content
+                if (allowance["schema"] != JsonPrimitive("github.retry-allowance.v1") || root?.matches(Regex("[a-f0-9]{64}")) != true) {
+                    throw dev.chungjungsoo.gptmobile.data.github.GitHubRetryAllowanceExhausted("The retained read retry identity is invalid; no request was sent.")
+                }
+                root
+            }.distinct()
+            if (roots.size > 1) throw dev.chungjungsoo.gptmobile.data.github.GitHubRetryAllowanceExhausted("The retained read has conflicting retry identities; no request was sent.")
+            roots.singleOrNull() ?: throw dev.chungjungsoo.gptmobile.data.github.GitHubRetryAllowanceExhausted("The retained read retry identity is unavailable; no request was sent.")
         }
-        val roots = read().entries.values.mapNotNull { entry ->
-            if (call.callId.startsWith("transport-wake-")) {
-                val receiptId = "ev_" + dev.chungjungsoo.gptmobile.data.github.GitHubEvidenceBook.digest(transportBinding + "|" + entry.call.id).take(24)
-                val prefix = "transport-wake-" + dev.chungjungsoo.gptmobile.data.github.GitHubEvidenceBook.digest(transportBinding + "|" + receiptId).take(24) + "-"
-                val attempt = call.callId.removePrefix(prefix).toIntOrNull()
-                if (attempt == null || attempt <= 0 || call.callId != prefix + attempt) return@mapNotNull null
+    }
+
+    /** Persist before physical work so a lost retry sidecar cannot renew an interrupted original call. */
+    internal suspend fun retainRetryOperation(call: ProviderEvent.ToolCall, canonicalArguments: JsonObject, operationKey: String) {
+        val claim = currentCoroutineContext()[DispatchClaim]
+        locked {
+            require(ToolResultDeliveryProof.valid(operationKey)) { "The retry operation identity is invalid." }
+            val state = read()
+            val entry = requireNotNull(state.entries[call.callId]) { "The retry operation has no owned tool call." }
+            require(entry.call.event() == call && entry.started && entry.result == null) { "The retry operation does not own an unfinished dispatch claim." }
+            if (entry.retryOperation == null && (claim?.owner !== this || !claim.fresh || claim.call != call)) {
+                throw dev.chungjungsoo.gptmobile.data.github.GitHubRetryAllowanceExhausted("The interrupted read cannot create a new retry binding; no request was sent.")
             }
-            val result = entry.result?.takeIf { it.error } ?: return@mapNotNull null
-            val execution = result.execution ?: return@mapNotNull null
-            val arguments = ((execution["corrected_arguments"] ?: execution["canonical_arguments"]) as? JsonObject) ?: entry.call.arguments
-            val recovery = execution["recovery_call"] as? JsonObject
-            val pinnedArguments = recovery?.get("arguments") as? JsonObject
-            // A graph read freezes its observed route when the submitted call
-            // omitted map_source. Only its exact protected recovery recipe may
-            // reuse that source operation; no new selector or route is inferred.
-            val pinnedGraphRead = entry.call.name.substringBefore("__") == "repository_graph" &&
-                execution["schema"] == JsonPrimitive("gptmobile.repository-graph.v1") &&
-                execution["call_id"] == JsonPrimitive(entry.call.id) &&
-                execution["source_call_id"] == JsonPrimitive(entry.call.id) &&
-                execution["replay_safe"] == JsonPrimitive(true) &&
-                execution["request_replay_allowed"] == JsonPrimitive(true) &&
-                execution["mutation_state"] == JsonPrimitive("NOT_APPLICABLE_READ_ONLY") &&
-                listOf("requires_reconciliation", "index_outcome_unknown", "current_index_outcome_unknown").all { execution[it] == JsonPrimitive(false) } &&
-                recovery?.get("source_call_id") == JsonPrimitive(entry.call.id) &&
-                recovery["tool"] == JsonPrimitive(entry.call.name) &&
-                pinnedArguments != null &&
-                pinnedArguments["map_source"] in setOf(JsonPrimitive("phone"), JsonPrimitive("gateway")) &&
-                pinnedArguments["map_source"] == execution["map_source"] &&
-                JsonObject(pinnedArguments - "map_source") == JsonObject(arguments - "map_source") &&
-                pinnedArguments == call.arguments
-            if (entry.call.name != call.name || arguments != call.arguments && !pinnedGraphRead) return@mapNotNull null
-            val allowance = execution["retry_allowance"] as? JsonObject ?: return@mapNotNull null
-            val root = (allowance["root_operation"] as? JsonPrimitive)?.takeIf { it.isString }?.content
-            if (allowance["schema"] != JsonPrimitive("github.retry-allowance.v1") || root?.matches(Regex("[a-f0-9]{64}")) != true) {
-                throw dev.chungjungsoo.gptmobile.data.github.GitHubRetryAllowanceExhausted("The retained read retry identity is invalid; no request was sent.")
-            }
-            root
-        }.distinct()
-        if (roots.size > 1) throw dev.chungjungsoo.gptmobile.data.github.GitHubRetryAllowanceExhausted("The retained read has conflicting retry identities; no request was sent.")
-        roots.singleOrNull() ?: throw dev.chungjungsoo.gptmobile.data.github.GitHubRetryAllowanceExhausted("The retained read retry identity is unavailable; no request was sent.")
+            val retained = RetryOperation(operationKey, dev.chungjungsoo.gptmobile.data.permissions.ScopedToolGrant.canonicalHash(canonicalArguments))
+            require(entry.retryOperation == null || entry.retryOperation == retained) { "The tool call cannot replace its retained retry operation." }
+            if (entry.retryOperation == null) write(state.copy(entries = state.entries + (call.callId to entry.copy(retryOperation = retained))))
+        }
     }
 
     /** Isolation must not restore arguments/results derived from the removed history. */
@@ -768,6 +809,7 @@ class ToolBatchCheckpoint(private val file: File?, private val binding: String, 
         write(state.copy(pending = if (restoring) state.pending else incoming, entries = entries, batches = batches))
     }
     suspend fun execute(call: ProviderEvent.ToolCall, replayableRead: Boolean = false, dispatch: suspend () -> AgentToolResult): AgentToolResult {
+        var freshClaim = false
         val restored = locked {
             val state = read()
             val entry = requireNotNull(state.entries[call.callId])
@@ -776,13 +818,14 @@ class ToolBatchCheckpoint(private val file: File?, private val binding: String, 
                 entry.result != null -> entry.result.restore(call.callId)
                 entry.started && !replayableRead -> AgentToolResult(call.callId, ToolResultContent.Text("Execution was interrupted after dispatch. Its outcome is unknown; inspect the external state before requesting a new operation. This call was not dispatched again."), true, sharedResult = true, errorCode = "TOOL_OUTCOME_UNKNOWN", dispatched = false)
                 else -> {
+                    freshClaim = !entry.started
                     write(state.copy(entries = state.entries + (call.callId to entry.copy(started = true))))
                     null
                 }
             }
         }
         if (restored != null) return restored
-        val result = dispatch()
+        val result = withContext(DispatchClaim(this, call, freshClaim)) { dispatch() }
         withContext(NonCancellable) { saveResult(call, result, claimed = true) }
         return result
     }

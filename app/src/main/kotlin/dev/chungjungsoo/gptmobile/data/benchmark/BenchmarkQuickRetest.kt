@@ -108,13 +108,7 @@ internal fun benchmarkQuickRetestSource(
                 run.id != source.id &&
                 run.profileUid == source.profileUid &&
                 run.startedAt >= source.startedAt &&
-                (
-                    !run.finished ||
-                        run.canceled ||
-                        run.readiness?.rootFailure != null ||
-                        run.readiness?.reuse?.status == "INVALIDATED" ||
-                        run.samples.any { it.responseSchemaFailure() }
-                    )
+                (!run.finished || run.invalidatesRetainedSetup())
         }
     ) {
         return null
@@ -144,7 +138,12 @@ private fun BenchmarkSample.responseSchemaFailure(): Boolean =
         failureCategory in setOf("CONSTRAINED_DECODING_FAILURE", "STRUCTURED_OUTPUT_MALFORMED", "STRUCTURED_OUTPUT_SCHEMA_MISMATCH", "STRUCTURED_OUTPUT_MODE_UNSUPPORTED", "BENCHMARK_SETUP_IDENTITY_CHANGED")
 
 /** Revocation lives on the original observation so deleting a failed retest cannot resurrect it. */
-internal fun BenchmarkRun.invalidatesRetainedSetup(): Boolean = samples.any { it.responseSchemaFailure() } ||
-    readiness?.nativePrimaryFailureRetained == true ||
-    readiness?.rootFailure != null ||
-    (readiness?.reuse != null && (readiness.reuse.status == "INVALIDATED" || canceled || stoppedReason != null))
+internal fun BenchmarkRun.invalidatesRetainedSetup(): Boolean =
+    canceled ||
+        stoppedReason != null ||
+        resumedFromCheckpoint ||
+        state == "INTERRUPTED" ||
+        samples.any { it.responseSchemaFailure() } ||
+        readiness?.nativePrimaryFailureRetained == true ||
+        readiness?.rootFailure != null ||
+        readiness?.reuse?.status == "INVALIDATED"

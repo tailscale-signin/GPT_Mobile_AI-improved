@@ -4,6 +4,7 @@
   "qualification": "scoped",
   "baseCommit": "6435462ac6f306d63b720205a9f2aafc33de1e4d",
   "changes": [
+    "Repair combined-feature recovery and retain the current voice workload recommendation when expanded history shows distinct or older evidence: preserve original physical-read retry debt before dispatch and through ledger loss; avoid nested-agent global-capacity deadlock while retaining direct-tool admission and child prerequisite barriers; rebuild missing research navigation from intact canonical records; restore accepted-turn latest navigation; revoke interrupted pre-receipt Quick retest setup durably; add bounded early regressions and an exact public estimator-label scanner control without weakening history, Android or publication gates.",
     "Repair conversation accepted-turn navigation after transcript-controller extraction and refuse expired shared tool results for new subscribers while preserving delayed original delivery and native/resource ownership. Retain the current aggregate-byte cache scope and exact-source release gates.",
     "Fence MCP dispatch and continuation against catalog changes during admission while retaining the original validated contract across elapsed approval time. Classify the synthetic token-estimation label with exact-path/whole-line production-provenance controls; preserve complete credential-history scanning and all default rules.",
     "Repair adaptive evidence integration after observed validation: continue independent reads after wholly failed source waves, retain current successful-check reuse beyond imported candidates, and omit retained audit-chain metadata only from the bounded model result projection. Reconcile recovery UI, output attribution, saved-page, voice and benchmark fixtures against current contracts without weakening admission, evidence or release gates.",
@@ -520,6 +521,8 @@
     "Minified native memory smoke"
   ],
   "allowedPaths": [
+    "scripts/tests/test_gitleaks_method_label.py",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/AgentRunnerChildIsolationTest.kt",
     ".gitattributes",
     ".github/workflows/apply-ui-pipeline.yml",
     ".github/workflows/audit-workspace.yml",

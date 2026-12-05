@@ -48,6 +48,9 @@ WAVEFORM_EVIDENCE_PATH = "docs/repairs/evidence/voice-cpu-gpu-npu-enhancements/s
 ROUTING_FIXTURE_PATH = "scripts/tests/fixtures/github-routing-pr-2568.json"
 ADAPTIVE_CONTEXT_FIXTURE_PATH = "docs/repairs/adaptive-evidence-execution-fixture.json"
 ADAPTIVE_CONTEXT_SOURCE_PATH = "gateway/v14/task_context.py"
+CONTEXT_ESTIMATE_SOURCE_PATH = "gateway/v14/task_context.py"
+CONTEXT_ESTIMATE_BENCHMARK_PATH = "gateway/benchmarks/large_pr_retrieval.py"
+CONTEXT_ESTIMATE_EVIDENCE_PATH = "docs/repairs/adaptive-evidence-execution-fixture.json"
 MODEL_PACK_PATH = "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/KokoroModelPack.kt"
 HISTORY_OPTIONS = "--all --full-history --diff-merges=first-parent --root"
 POCKET_CATALOG_PATH = "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/PocketCompiledSpeechCatalog.kt"
@@ -726,6 +729,43 @@ def strict_public_declaration_cases(name, path, field, value, exact, alternate_d
     ]
 
 
+def context_estimate_declaration_cases(alternate_digest):
+    """Bind the exact fixture label to its public producer and direct projection."""
+    field = "token_estimate_method"
+    public_method = "UTF8_BYTES_DIVIDED_BY_FOUR"
+    producer = ast.parse((ROOT / CONTEXT_ESTIMATE_SOURCE_PATH).read_text(encoding="utf-8"))
+    benchmark = ast.parse((ROOT / CONTEXT_ESTIMATE_BENCHMARK_PATH).read_text(encoding="utf-8"))
+
+    def declarations(module, function):
+        return [value for definition in module.body
+                if isinstance(definition, ast.FunctionDef) and definition.name == function
+                for node in ast.walk(definition) if isinstance(node, ast.Dict)
+                for key, value in zip(node.keys, node.values)
+                if isinstance(key, ast.Constant) and key.value == field]
+
+    produced = declarations(producer, "token_receipt")
+    projected = declarations(benchmark, "run")
+    expected_projection = ast.parse("selected[" + repr(field) + "]", mode="eval").body
+    if (len(produced) != 1 or not isinstance(produced[0], ast.Constant)
+            or produced[0].value != public_method or len(projected) != 1
+            or ast.dump(projected[0]) != ast.dump(expected_projection)):
+        raise ValueError("context_estimate_public_source_contract")
+    raw = (ROOT / CONTEXT_ESTIMATE_EVIDENCE_PATH).read_text(encoding="utf-8")
+    receipt = json.loads(raw)
+    selected = receipt["policies"]["pinned_symbol_context"]
+    if (receipt["schema"] != "gateway.large-pr-retrieval-fixture.v1"
+            or receipt["evidence_lane"] != "SYNTHETIC_OFFLINE_FIXTURE"
+            or selected[field] != public_method):
+        raise ValueError("context_estimate_fixture_contract")
+    pattern = r'\s*"' + re.escape(field) + r'": "' + re.escape(public_method) + r'",\s*'
+    lines = [line for line in raw.splitlines() if re.fullmatch(pattern, line)]
+    if len(lines) != 1:
+        raise ValueError("context_estimate_declaration_contract")
+    return strict_public_declaration_cases(
+        "context_estimate_fixture", CONTEXT_ESTIMATE_EVIDENCE_PATH,
+        field, public_method, lines[0], alternate_digest)
+
+
 def portuguese_history_fixture_inputs():
     """Provide the exact reviewed blobs to the isolated whole-gate regression."""
     identities = dict(PORTUGUESE_FRONTEND_BLOBS)
@@ -955,6 +995,7 @@ def main():
             cases.extend(exact_declaration_cases(
                 f"routing_requirement_{index}", ROUTING_FIXTURE_PATH, "key", digest, alternate_digest))
         cases.extend(outer_evidence_cases(alternate_digest))
+        cases.extend(context_estimate_declaration_cases(alternate_digest))
         cases.extend(pocket_declaration_cases(alternate_digest, args.litert_api_aar))
         summary["pocketDependencyArchiveBytesVerified"] = args.litert_api_aar is not None
         cases.extend(recognition_declaration_cases(alternate_digest, args.recognition_model_root))
@@ -977,7 +1018,7 @@ def main():
                 summary["cases"] = list(pool.map(
                     lambda case: scan_case(scanner, config, parent, environment, *case), cases))
         summary["passed"] = all(case["passed"] for case in summary["cases"])
-    except (OSError, ValueError, KeyError, TypeError, RuntimeError, subprocess.TimeoutExpired,
+    except (OSError, ValueError, KeyError, TypeError, RuntimeError, SyntaxError, subprocess.TimeoutExpired,
             ElementTree.ParseError, zipfile.BadZipFile):
         # Child output and exception text can contain the fixture values.
         summary["error"] = "scanner_fixture_validation_failed"

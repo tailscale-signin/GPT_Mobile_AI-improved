@@ -336,6 +336,10 @@ internal object CombinedDocuments {
         }
     }
 
+    /** Materialize existing archived revisions without replacing any current-message fields. */
+    suspend fun resolveArchivedRevisions(dao: CombinedDocumentDao, message: MessageV2): List<AssistantRevision> =
+        message.revisions.map { resolveRevision(dao, message, it) }
+
     private suspend fun resolveRevision(dao: CombinedDocumentDao, message: MessageV2, revision: AssistantRevision): AssistantRevision {
         if (revision.combinedManifest == null) return revision
         val resolved = resolve(dao, message.copy(content = revision.content, thoughts = revision.thoughts, timeline = revision.timeline, combinedSources = revision.combinedSources, revisions = emptyList(), combinedManifest = revision.combinedManifest))

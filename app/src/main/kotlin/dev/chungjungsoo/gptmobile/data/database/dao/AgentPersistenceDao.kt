@@ -2073,7 +2073,7 @@ interface AgentPersistenceDao :
             val proof = if (unchangedDocument) {
                 dev.chungjungsoo.gptmobile.data.agent.CombinedDocuments.resolve(this, message)
             } else {
-                message.copy(revisions = message.revisions.map { dev.chungjungsoo.gptmobile.data.agent.CombinedDocuments.resolveRevision(this, message, it) })
+                message.copy(revisions = dev.chungjungsoo.gptmobile.data.agent.CombinedDocuments.resolveArchivedRevisions(this, message))
             }
             dev.chungjungsoo.gptmobile.data.voice.VoicePlaybackReceipts.ontoStored(
                 dev.chungjungsoo.gptmobile.data.voice.VoicePlaybackReceipts.preserve(observed ?: proof, proof, playbackRevisionInsertion),

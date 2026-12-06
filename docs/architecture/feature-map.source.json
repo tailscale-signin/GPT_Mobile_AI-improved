@@ -205,7 +205,8 @@
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/VoiceChatScreen.kt",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/VoiceRuntimeViewModel.kt",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/repository/ChatRepository.kt",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/repository/ChatRepositoryImpl.kt"
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/repository/ChatRepositoryImpl.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/CombinedDocuments.kt"
       ],
       "tests": [
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoiceCaptionTimingTest.kt",
@@ -3990,7 +3991,8 @@
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/context/ConversationContextCoverage.kt",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/context/ExecutionRequestDetails.kt",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/context/RequestDispatchContext.kt",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/provider/ProviderSessionDispatcher.kt"
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/provider/ProviderSessionDispatcher.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/CombinedRecoverySnapshot.kt"
       ],
       "tests": [
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/PreparedTurnTest.kt",
@@ -4000,7 +4002,8 @@
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/PolicyShadowObservationTest.kt",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/TaskObjectiveLineageTest.kt",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/context/ConversationContextCoverageTest.kt",
-        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/provider/ProviderSessionDispatcherTest.kt"
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/provider/ProviderSessionDispatcherTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/CombinedRecoverySnapshotTest.kt"
       ],
       "commands": [],
       "documents": [],

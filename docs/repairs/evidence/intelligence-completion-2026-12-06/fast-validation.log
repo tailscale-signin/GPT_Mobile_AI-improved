@@ -1,5 +1,5 @@
 CI policy passed
-Authority boundaries: 6 canonical owners; 23 explicit legacy edges; 28 mandatory early Android test classes.
+Authority boundaries: 6 canonical owners; 23 explicit legacy edges; 29 mandatory early Android test classes.
 Intelligence inventory: 300 unique requirements; paths, dependencies, evidence stages and generated views valid. Full acceptance remains unqualified.
 App audit inventory: 3676 files, 26 areas; executed-line coverage unavailable.
 Dependency declarations use the shared version catalog.
@@ -61,8 +61,8 @@ Dependency declarations use the shared version catalog.
 {"status": "SUFFICIENT"}
 {"admission": {"elapsedMs": 0, "observation": 1, "state": "READY", "waitLimitMs": 30000}, "status": "SUFFICIENT"}
 .{"status": "INSUFFICIENT"}
-.....................................................................................................................................................................................................................................................{"output": "/tmp/tmp0h_ppafy/qualification.json", "source_areas": 2, "reports": 2, "report_errors": 0}
-{"output": "/tmp/tmp0h_ppafy/qualification.json", "source_areas": 2, "reports": 2, "report_errors": 0}
+.....................................................................................................................................................................................................................................................{"output": "/tmp/tmp8vs0dhrq/qualification.json", "source_areas": 2, "reports": 2, "report_errors": 0}
+{"output": "/tmp/tmp8vs0dhrq/qualification.json", "source_areas": 2, "reports": 2, "report_errors": 0}
 Instrumentation: dev.chungjungsoo.gptmobile.benchmark.BaselineProfileGenerator.startup executed and passed
 Instrumentation: dev.chungjungsoo.gptmobile.benchmark.BaselineProfileGenerator.startup executed and passed
 Instrumentation: dev.chungjungsoo.gptmobile.benchmark.BaselineProfileGenerator.criticalJourneys executed and passed
@@ -115,7 +115,7 @@ Retry 2/4 after 0s. Gradle cache is retained.
 ..Could not resolve dependency. HTTP 503
 Build process deadline expired; terminating its process group. No automatic retry.
 .Could not GET resource. HTTP 429
-Retry 2/4 after 0.09846200499669067s. Gradle cache is retained.
+Retry 2/4 after 0.09845999199751532s. Gradle cache is retained.
 ..Downloading https://services.gradle.org/distributions/gradle-9.8.0-bin.zip
 Server returned HTTP response code: 500 for URL: https://github.com/gradle/gradle-distributions/releases/download/v9.8.0/gradle-9.8.0-bin.zip
 Retry 2/4 after 0s. Gradle cache is retained.
@@ -247,7 +247,7 @@ Robolectric source cooldowns exceed the remaining provisioning deadline
 universal.apk: v2 and v3 signatures verified
 ................................................................................................................................................................
 ----------------------------------------------------------------------
-Ran 1307 tests in 56.891s
+Ran 1307 tests in 70.127s
 
 OK (skipped=7)
 Prepared pinned Kokoro and streaming ASR JNI inputs; the required model execution gates have not run.

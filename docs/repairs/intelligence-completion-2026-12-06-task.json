@@ -8,7 +8,7 @@
   "parent_pr": 2651,
   "intake_sha": "4ed495a612b2511e0219d045fc58867d4c6d6c00",
   "intent": "Implement remaining IE-001 through IE-300 code requirements using existing production owners; preserve concurrent work and push an accurate draft PR. Retain independent host, Android, device, provider, quality and release qualification.",
-  "state": "VALIDATED_FOR_DRAFT_PUSH",
+  "state": "FOLLOWUP_VALIDATED_FOR_DRAFT_PUSH",
   "completed": [
     "Objective lineage and explicit exclusion inheritance through existing task and invocation owners",
     "Current response detail and multilingual explicit context references",
@@ -40,11 +40,13 @@
     "gateway_passed": 2579,
     "gateway_skipped": 44,
     "browser_bridge_passed": 7,
-    "portable_kotlin_passed": 183,
+    "portable_kotlin_passed": 193,
     "exact_sql_cases": 12,
     "scanner_controls_passed": 563,
     "scanner_history_fixture_cases_passed": 3,
-    "changed_kotlin_ktlint_files": 110,
-    "critical_android_classes": 28
-  }
+    "changed_kotlin_ktlint_files": 113,
+    "critical_android_classes": 29
+  },
+  "first_pushed_sha": "3d898725c214f9ab6c0e33634434d4fffbd2a31d",
+  "hosted_followup": "Source generation/annotations passed on first head; one private-reader call blocked production compile and archived fixture source files failed added-line formatting. Both are corrected for independent follow-up CI."
 }

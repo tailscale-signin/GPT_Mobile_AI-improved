@@ -271,6 +271,10 @@
     {
       "class": "dev.chungjungsoo.gptmobile.presentation.ui.chat.CombinedSynthesisPromptTest",
       "path": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/CombinedSynthesisPromptTest.kt"
+    },
+    {
+      "class": "dev.chungjungsoo.gptmobile.data.agent.CombinedRecoverySnapshotTest",
+      "path": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/CombinedRecoverySnapshotTest.kt"
     }
   ],
   "observer_boundaries": [

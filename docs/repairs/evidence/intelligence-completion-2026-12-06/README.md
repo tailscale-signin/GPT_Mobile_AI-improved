@@ -15,7 +15,7 @@ This evidence belongs to the continuation of PR #2651 on `feature/windows-native
 
 ## How to read the evidence
 
-The JSON receipts identify the exact production and test source hashes they exercised. The host harnesses compile actual Kotlin policies and selected owners, with environment/schema ports disclosed in each receipt. Harness commands preserve the original execution paths; dependencies are not vendored. `sources` directories containing regenerated copies and compiled JAR/class outputs are intentionally omitted.
+The JSON receipts identify the exact production and test source hashes they exercised. The host harnesses compile actual Kotlin policies and selected owners, with environment/schema ports disclosed in each receipt. Harness commands preserve the original execution paths; dependencies are not vendored. Exact boundary inputs are stored as content plus original filename and SHA256 in `host-boundary-sources.json`; these fixture payloads are not repository Kotlin sources. `materialize_host_sources.py OUTPUT_DIRECTORY` restores the exact bytes in a separate harness directory. `sources` directories containing regenerated copies and compiled JAR/class outputs are intentionally omitted.
 
 The Kotlin host runs do not substitute for Android compilation, Room/KSP/Hilt/Compose integration, a physical device, native audio output, Windows desktop packaging, provider execution, or held-out quality experiments. The Gateway matrix uses real local storage, scheduler, API and export paths with each suite isolated in its own process. Platform-dependent skips remain visible in its full log.
 

@@ -191,6 +191,7 @@ jobs:
             --tests 'dev.chungjungsoo.gptmobile.data.agent.ResponseDetailTest' \
             --tests 'dev.chungjungsoo.gptmobile.data.agent.tool.LocalDelegationCoordinatorTest' \
             --tests 'dev.chungjungsoo.gptmobile.data.delegation.DelegationStepContractTest' \
+            --tests 'dev.chungjungsoo.gptmobile.data.agent.CombinedRecoverySnapshotTest' \
             --tests 'dev.chungjungsoo.gptmobile.presentation.ui.chat.CombinedSynthesisPromptTest' \
             --tests 'dev.chungjungsoo.gptmobile.data.agent.provider.ProviderSessionDispatcherTest' \
             --tests 'dev.chungjungsoo.gptmobile.data.delegation.DelegationPlanTest' \

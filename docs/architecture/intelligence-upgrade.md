@@ -4626,11 +4626,11 @@ Adapt depth to the user request and medium while preserving essential qualificat
 
 Acceptance: A request for maximum design detail produces a complete plan; voice remains concise by default.
 
-Production: `app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubFinalExplanation.kt`, `app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoiceResponsePolicy.kt`, `app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoiceResponsePresentation.kt`, `app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ResponseDetail.kt`, `app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/CombinedAnswerPolicy.kt`, `app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/CurrentRequestContract.kt`, `app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/CombinedContributorInstruction.kt`
+Production: `app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubFinalExplanation.kt`, `app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoiceResponsePolicy.kt`, `app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoiceResponsePresentation.kt`, `app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ResponseDetail.kt`, `app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/CombinedAnswerPolicy.kt`, `app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/CurrentRequestContract.kt`, `app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/CombinedContributorInstruction.kt`, `app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/CombinedRecoverySnapshot.kt`
 
-Behavior tests: `app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubFinalExplanationTest.kt`, `app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoiceResponsePresentationTest.kt`, `app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/ResponseDetailTest.kt`
+Behavior tests: `app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubFinalExplanationTest.kt`, `app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoiceResponsePresentationTest.kt`, `app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/ResponseDetailTest.kt`, `app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/CombinedRecoverySnapshotTest.kt`
 
-Remaining gap: This continuation: Explicit current concise/normal/detailed requests are parsed outside quoted/negated source text and carried into primary and Combined contributor policy without changing numeric or format limits. Remaining: Production: Implicit preferences and all languages/format combinations are not covered by the explicit parser. No deterministic guarantee of model adherence is supplied by prompting. Qualification: Detailed/brief/maximum-detail output quality and completeness across task families, voices and models.
+Remaining gap: Compatibility follow-up: valid historical version4 Combined policies resume without changing saved policy, snapshot bytes or digest; modified constraints, version5 detail mismatches and unknown newer contracts remain rejected. This continuation: Explicit current concise/normal/detailed requests are parsed outside quoted/negated source text and carried into primary and Combined contributor policy without changing numeric or format limits. Remaining: Production: Implicit preferences and all languages/format combinations are not covered by the explicit parser. No deterministic guarantee of model adherence is supplied by prompting. Qualification: Detailed/brief/maximum-detail output quality and completeness across task families, voices and models.
 
 Next action: Add accepted detail preference to typed response planning without relaxing evidence limits.
 
@@ -4780,17 +4780,17 @@ Persist the final response and artifact references, then track render acknowledg
 
 Acceptance: Process death recovers the answer; a saved response alone does not prove visible delivery.
 
-Production: `app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/chat/GenerationCompletionStore.kt`, `app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/chat/ReplyPublicationDao.kt`, `app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/ChatViewModel.kt`
+Production: `app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/chat/GenerationCompletionStore.kt`, `app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/chat/ReplyPublicationDao.kt`, `app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/ChatViewModel.kt`, `app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/CombinedRecoverySnapshot.kt`
 
-Behavior tests: `app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/chat/ReplyPublicationAndFolderTest.kt`
+Behavior tests: `app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/chat/ReplyPublicationAndFolderTest.kt`, `app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/CombinedRecoverySnapshotTest.kt`
 
-Remaining gap: Production: No additional missing persistence primitive found in these inspected owners. Qualification: Process death between commit/draw/acknowledgement, revision changes and delayed visible publication on real UI.
+Remaining gap: Compatibility follow-up: valid historical version4 Combined policies resume without changing saved policy, snapshot bytes or digest; modified constraints, version5 detail mismatches and unknown newer contracts remain rejected. Production: No additional missing persistence primitive found in these inspected owners. Qualification: Process death between commit/draw/acknowledgement, revision changes and delayed visible publication on real UI.
 
 Next action: Run persistence-before-crash and wrong-revision acknowledgement instrumentation.
 
 Prerequisites: IE-003, IE-121, IE-122, IE-133
 
-Qualification: host: NOT_RUN, android: NOT_RUN, device: NOT_RUN, live_provider: NOT_RUN, quality: NOT_RUN, release: NOT_RUN.
+Qualification: host: SCOPED_PASS, android: NOT_RUN, device: NOT_RUN, live_provider: NOT_RUN, quality: NOT_RUN, release: NOT_RUN.
 
 Limit: Source and existing test contracts were reviewed; this row does not claim those tests were rerun or that Android, device, service, human-review or release qualification has occurred in this feature pass.
 
@@ -4958,17 +4958,17 @@ Preserve prior useful revisions and clearly identify resumed or superseded answe
 
 Acceptance: An unsuccessful retry cannot make the prior answer inaccessible.
 
-Production: `app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/chat/ReplyPublication.kt`, `app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubReportRecovery.kt`, `app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubVerifiedSession.kt`
+Production: `app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/chat/ReplyPublication.kt`, `app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubReportRecovery.kt`, `app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubVerifiedSession.kt`, `app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/CombinedRecoverySnapshot.kt`
 
-Behavior tests: `app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/GitHubTerminalDeliveryTest.kt`, `app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubDiagnosticRecoveryTest.kt`
+Behavior tests: `app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/GitHubTerminalDeliveryTest.kt`, `app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubDiagnosticRecoveryTest.kt`, `app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/CombinedRecoverySnapshotTest.kt`
 
-Remaining gap: Production: No additional missing answer-history primitive identified in reviewed owners. Qualification: Failed retry, replay, prepend/append revision and restart journeys must keep previous visible answers stable.
+Remaining gap: Compatibility follow-up: valid historical version4 Combined policies resume without changing saved policy, snapshot bytes or digest; modified constraints, version5 detail mismatches and unknown newer contracts remain rejected. Production: No additional missing answer-history primitive identified in reviewed owners. Qualification: Failed retry, replay, prepend/append revision and restart journeys must keep previous visible answers stable.
 
 Next action: Run successful report followed by failed resume and verify history remains accessible.
 
 Prerequisites: IE-025, IE-033, IE-215
 
-Qualification: host: NOT_RUN, android: NOT_RUN, device: NOT_RUN, live_provider: NOT_RUN, quality: NOT_RUN, release: NOT_RUN.
+Qualification: host: SCOPED_PASS, android: NOT_RUN, device: NOT_RUN, live_provider: NOT_RUN, quality: NOT_RUN, release: NOT_RUN.
 
 Limit: Source and existing test contracts were reviewed; this row does not claim those tests were rerun or that Android, device, service, human-review or release qualification has occurred in this feature pass.
 
@@ -5202,7 +5202,7 @@ Stop buffered speech and update the transcript/model history to reflect what was
 
 Acceptance: An interrupted response does not remain represented as fully spoken.
 
-Production: `app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoiceResponsePresentation.kt`, `app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoiceSession.kt`, `app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoicePlaybackReceipt.kt`, `app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoicePlaybackReceipts.kt`, `app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoicePlaybackProgress.kt`, `app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/database/dao/AgentPersistenceDao.kt`, `app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/context/ContextBuilder.kt`, `app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/VoiceBackgroundPlayback.kt`
+Production: `app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoiceResponsePresentation.kt`, `app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoiceSession.kt`, `app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoicePlaybackReceipt.kt`, `app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoicePlaybackReceipts.kt`, `app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoicePlaybackProgress.kt`, `app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/database/dao/AgentPersistenceDao.kt`, `app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/context/ContextBuilder.kt`, `app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/VoiceBackgroundPlayback.kt`, `app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/CombinedDocuments.kt`
 
 Behavior tests: `app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoicePlaybackStartTest.kt`, `app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoiceResponsePresentationTest.kt`, `app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoiceSessionTest.kt`, `app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoicePlaybackReceiptTest.kt`, `app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoicePlaybackReceiptsTest.kt`, `app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoicePlaybackProgressTest.kt`, `app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoiceSessionPlaybackReceiptTest.kt`, `app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/context/VoicePlaybackContextTest.kt`, `app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/database/dao/VoicePlaybackReceiptPersistenceTest.kt`
 
@@ -6532,17 +6532,17 @@ Test pending-task, message, backup, profile, and evidence migrations across supp
 
 Acceptance: An upgrade preserves existing backups and resumable work or explains supported recovery.
 
-Production: `app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/backup/CompleteBackupManager.kt`, `app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/database/ChatDatabaseV2Migrations.kt`, `app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/research/feature/ResearchRetentionMigration.kt`, `app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/research/ResearchSchemaCompatibility.kt`, `app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/research/ResearchTaskStore.kt`
+Production: `app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/backup/CompleteBackupManager.kt`, `app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/database/ChatDatabaseV2Migrations.kt`, `app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/research/feature/ResearchRetentionMigration.kt`, `app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/research/ResearchSchemaCompatibility.kt`, `app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/research/ResearchTaskStore.kt`, `app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/CombinedRecoverySnapshot.kt`
 
-Behavior tests: `app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/backup/CompleteBackupManagerTest.kt`, `app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/backup/CompleteBackupSearchCompatibilityTest.kt`
+Behavior tests: `app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/backup/CompleteBackupManagerTest.kt`, `app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/backup/CompleteBackupSearchCompatibilityTest.kt`, `app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/CombinedRecoverySnapshotTest.kt`
 
-Remaining gap: Production: Complete the supported-version fixture matrix and implement any uncovered migration in its canonical database/backup/research owner. Research newer-schema parking is scoped and does not establish backward compatibility for every profile, message, task and evidence format. Qualification: Run actual old backups, active/resumable tasks, profile/message revisions and evidence upgrades through Android migration/restore, including partial/interrupted restore. No supported-version matrix was completed locally.
+Remaining gap: Compatibility follow-up: valid historical version4 Combined policies resume without changing saved policy, snapshot bytes or digest; modified constraints, version5 detail mismatches and unknown newer contracts remain rejected. Production: Complete the supported-version fixture matrix and implement any uncovered migration in its canonical database/backup/research owner. Research newer-schema parking is scoped and does not establish backward compatibility for every profile, message, task and evidence format. Qualification: Run actual old backups, active/resumable tasks, profile/message revisions and evidence upgrades through Android migration/restore, including partial/interrupted restore. No supported-version matrix was completed locally.
 
 Next action: Run old backup and active-task migration fixtures before release.
 
 Prerequisites: IE-025, IE-036, IE-289
 
-Qualification: host: NOT_RUN, android: NOT_RUN, device: NOT_RUN, live_provider: NOT_RUN, quality: NOT_RUN, release: NOT_RUN.
+Qualification: host: SCOPED_PASS, android: NOT_RUN, device: NOT_RUN, live_provider: NOT_RUN, quality: NOT_RUN, release: NOT_RUN.
 
 Limit: Source and existing test contracts were reviewed; this row does not claim those tests were rerun or that Android, device, service, human-review or release qualification has occurred in this feature pass.
 
@@ -6554,11 +6554,11 @@ Design rollback to preserve or safely park tasks created under the newer schema.
 
 Acceptance: Rollback cannot silently discard tasks or replay uncertain operations.
 
-Production: `app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubEffectiveRecovery.kt`, `app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/research/feature/ResearchRetentionMigration.kt`, `app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/research/ResearchSchemaCompatibility.kt`, `app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/research/ResearchTaskStore.kt`, `app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/research/ResearchTaskIndex.kt`, `app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/ResearchStorageRecoveryCard.kt`
+Production: `app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubEffectiveRecovery.kt`, `app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/research/feature/ResearchRetentionMigration.kt`, `app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/research/ResearchSchemaCompatibility.kt`, `app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/research/ResearchTaskStore.kt`, `app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/research/ResearchTaskIndex.kt`, `app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/ResearchStorageRecoveryCard.kt`, `app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/CombinedRecoverySnapshot.kt`
 
-Behavior tests: `app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubRecoveryCheckpointProjectionTest.kt`, `app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/research/ResearchTaskStoreTest.kt`, `app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/research/ResearchSchemaCompatibilityTest.kt`
+Behavior tests: `app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubRecoveryCheckpointProjectionTest.kt`, `app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/research/ResearchTaskStoreTest.kt`, `app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/research/ResearchSchemaCompatibilityTest.kt`, `app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/CombinedRecoverySnapshotTest.kt`
 
-Remaining gap: This continuation: Accepted task and execution schema preflight now rejects newer versions before decoding future fields/states. Incompatible records are parked under RESEARCH_SCHEMA_UPGRADE_REQUIRED with observed/supported versions; original authority/evidence stays in place and no fallback attempt/resume is created. Remaining: Production: This guard covers accepted/legacy/execution records. Other persisted-domain schemas are separate owners; no universal downgrade migration is claimed. Qualification: Persistent AtomicFile restart/quarantine-vs-upgrade Robolectric tests added but not executed locally.
+Remaining gap: Compatibility follow-up: valid historical version4 Combined policies resume without changing saved policy, snapshot bytes or digest; modified constraints, version5 detail mismatches and unknown newer contracts remain rejected. This continuation: Accepted task and execution schema preflight now rejects newer versions before decoding future fields/states. Incompatible records are parked under RESEARCH_SCHEMA_UPGRADE_REQUIRED with observed/supported versions; original authority/evidence stays in place and no fallback attempt/resume is created. Remaining: Production: This guard covers accepted/legacy/execution records. Other persisted-domain schemas are separate owners; no universal downgrade migration is claimed. Qualification: Persistent AtomicFile restart/quarantine-vs-upgrade Robolectric tests added but not executed locally.
 
 Next action: Reject destructive downgrade and retain newer tasks with explicit compatible recovery.
 

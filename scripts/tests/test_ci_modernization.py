@@ -439,6 +439,7 @@ class WorkflowPolicyTest(unittest.TestCase):
         expected.add('dev.chungjungsoo.gptmobile.data.delegation.DelegationPlanTest')
         expected.add('dev.chungjungsoo.gptmobile.data.agent.provider.ProviderSessionDispatcherTest')
         expected.add('dev.chungjungsoo.gptmobile.presentation.ui.chat.CombinedSynthesisPromptTest')
+        expected.add('dev.chungjungsoo.gptmobile.data.agent.CombinedRecoverySnapshotTest')
         for exit_code in (0, 1):
             with self.subTest(exit_code=exit_code), tempfile.TemporaryDirectory() as directory:
                 root = Path(directory)

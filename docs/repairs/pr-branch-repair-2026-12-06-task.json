@@ -22,6 +22,13 @@
     "auditRun": 47608091092,
     "auditUnitOutcome": "The 30-minute step expired while tests continued to pass; no failed test verdict was observed.",
     "auditLintOutcome": "The 135-minute job deadline cancelled lint before it finished.",
+    "scopeFollowup": {
+      "head": "7df87635b76b509b953025f999b1ab426feb856e",
+      "job": 146081903797,
+      "run": 47649448980,
+      "failure": "The release manifest omitted 12 exact paths from the published repair.",
+      "repair": "Add only the 12 repair paths and a corresponding change description; retain base, version, qualification, limitations, required workflows and checker behavior."
+    },
     "runtimeIssueScope": [
       3293,
       3294,
@@ -40,6 +47,12 @@
     "scopedJvmTests": {
       "localSelection": 7,
       "repeatAdmissionHistory": 11,
+      "diagnosticsAndSubmission": {
+        "head": "7df87635b76b509b953025f999b1ab426feb856e",
+        "testsPassed": 11,
+        "scope": "Whole ToolRepeatHistoryDiagnosticsTest plus the two changed IssueReportSubmissionTest methods; actual serializers, validators and submission class with exact vocabulary declarations.",
+        "ports": "Android build metadata, SQLite exception type and unused manual-redaction entry point; separate durable outbox worker excluded."
+      },
       "fullAndroidIntegration": false
     },
     "formatting": "All changed Kotlin sources passed ktlint 1.3.1; generated inventory formatting checked separately.",
@@ -65,7 +78,8 @@
     "underlyingDnsCause": "UNDETERMINED_FROM_REDACTED_REPORTS"
   },
   "publication": {
-    "checkpoint": "PRE_PUBLICATION",
+    "checkpoint": "INITIAL_REPAIRS_PUBLISHED_SCOPE_FOLLOWUP",
+    "publishedHead": "7df87635b76b509b953025f999b1ab426feb856e",
     "target": "existing PR #2651 branch",
     "hostedQualification": "PENDING",
     "merged": false,

@@ -1,5 +1,14 @@
 # Android 0.9.66.19 — GitHub intelligence, voice and Windows Gateway
 
+## PR branch validation and runtime diagnostics
+
+- Reuse the existing bounded memory-admission wait after successful source generation before starting the next compiler. Preserve heap limits, physical-memory requirements and refusal of unknown observations.
+- Give the complete diagnostic audit suite and its lint and evidence stages compatible process and job deadlines while retaining test selection and failure propagation.
+- Preserve actionable guidance when a local model download is missing or its accelerator package is incompatible. Keep cancellation and higher-priority memory failures unchanged.
+- Retain the closed DNS failure cause in owned repeat history and negotiate support for the new diagnostic values before report submission. Existing reports retain their capability requirements, and network security, repeat limits and retry authority remain unchanged.
+
+This scoped repair includes its runtime sources, focused regressions and source-bound repair evidence. Full Android and exact-revision hosted and release checks remain required. Redacted reports do not establish the underlying DNS cause, and reporting-service source changes do not establish deployment. Unified Reliability v2 is not complete. See `docs/repairs/pr-branch-repair-2026-12-06.md` for the implementation and validation boundaries.
+
 ## Task-scoped intelligence and diagnostic follow-through
 
 - Bind mixed latest-PR review and implementation requests to one durable task selection and exact observed head. Preserve explicit compatible base reads and authorized upstream reads; reject conflicting or changed prepared-operation selectors before dispatch.

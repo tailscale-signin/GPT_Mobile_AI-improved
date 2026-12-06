@@ -4,6 +4,7 @@
   "qualification": "scoped",
   "baseCommit": "6435462ac6f306d63b720205a9f2aafc33de1e4d",
   "changes": [
+    "Apply bounded compiler handoffs and complete audit-stage deadlines without lowering memory admission or reducing test selection. Preserve typed local-model selection guidance and owned DNS repeat causes, negotiating only the new diagnostic values with reporting services; retain source-bound regression receipts and existing hosted and release gates.",
     "Classify the verified public a20 APK log label in the PR 2651 repair evidence with an exact path and complete-line scanner allowance. Preserve default credential rules and full-history integrity checks; add real scanner boundary controls and isolated input/provenance regressions.",
     "Correct the cold Room benchmark heap regression's obsolete duplicate-body expectation after hosted PR job 145918676600 exercised schema v3 normalization. Preserve all 64 unique 768 KiB canonical bodies, the 256 MiB heap and cold-storage, redaction and lifecycle assertions; require one complete body digest and exact ordered attempt references. Include only the directly repaired cold test path in this scoped release. Hosted cold Room requalification remains required.",
     "Implement all eighteen D83 intelligence repairs: complete native-round admission and useful first reads; durable accepted criteria, causal failures, meaningful verifier recovery and zero-receipt finalization; rejected-round receipts and shared catalog budgets; authority-bound failure learning; repairable FTS; complete tool-decoder recovery regressions; measured execution details; typed warmup deferrals and sync stages; and separate incident, repair, tested, installed and device source identities. Preserve concurrent compiler changes and qualify the integrated source through existing CI and release gates.",
@@ -559,6 +560,18 @@
     "Minified native memory smoke"
   ],
   "allowedPaths": [
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolRepeatAdmissionHistory.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/localmodel/LocalModelSelection.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/localmodel/LocalModelSelectionException.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/localruntime/LocalReadinessFailure.kt",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolRepeatAdmissionHistoryTest.kt",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/ToolRepeatHistoryDiagnosticsTest.kt",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/localmodel/LocalModelSelectionTest.kt",
+    "docs/repairs/evidence/pr-branch-repair-2026-12-06/local-selection-host.json",
+    "docs/repairs/evidence/pr-branch-repair-2026-12-06/repeat-history-host.json",
+    "docs/repairs/pr-branch-repair-2026-12-06-task.json",
+    "docs/repairs/pr-branch-repair-2026-12-06.md",
+    "scripts/tests/test_audit_workflow_budget.py",
     ".gitattributes",
     ".github/workflows/apply-ui-pipeline.yml",
     ".github/workflows/audit-workspace.yml",

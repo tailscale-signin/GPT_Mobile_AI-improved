@@ -32,6 +32,14 @@ that retires its descendants before artifact collection. The overall 245-minute
 budget covers all 233 minutes of individually bounded stages plus setup and
 evidence uploads. Test selection, lint scope and failure propagation are retained.
 
+The first published repair, `7df87635b76b509b953025f999b1ab426feb856e`,
+passed hosted production compilation in the diagnostic and review APK jobs.
+The [scope gate](https://github.com/tailscale-signin/GPT_Mobile_AI-improved/actions/runs/47649448980/job/146081903797)
+then identified 12 repair files missing from the release manifest. The follow-up
+adds those exact paths and the repair description to the scoped release metadata.
+The base revision, version, qualification, required workflows, limitations and
+scope checker remain unchanged. Full hosted qualification remains pending.
+
 ## Runtime report repairs
 
 Issue #3293 identified a generic local-selection exception whose specific
@@ -60,6 +68,15 @@ Kotlin tests. The Kotlin host suites compile the changed selection/readiness and
 repeat-history source with explicitly limited storage/DTO/Android boundary ports.
 They do not establish full Android, Room, network transport or native lifecycle
 qualification.
+
+A continuation run at `7df87635b76b509b953025f999b1ab426feb856e` also passed
+11 focused JVM tests: all nine `ToolRepeatHistoryDiagnosticsTest` cases and the
+two changed `IssueReportSubmissionTest` methods. This compiled the actual report
+serializers, validators and submission class with exact vocabulary declarations.
+Android build metadata, SQLite exception types and an unused manual-redaction
+entry point were explicit host ports; the separate durable outbox worker was
+excluded. These results verify selective capability negotiation and submission
+ordering within that scope, without claiming Android or outbox integration.
 
 Full Android compilation is not run in this workspace because the unchanged
 memory gate cannot establish complete cgroup headroom. New hosted checks must

@@ -630,6 +630,7 @@ class IssueReportHttpTest(unittest.TestCase):
         additions.append("APPLICATION_FAILURE_CAUSES_V1")
         additions.append("GATEWAY_TYPED_ACCEPTANCE_V1")
         additions.append("ACCEPTANCE_SCOPE_EVIDENCE_V2")
+        additions.extend(["TOOL_REPEAT_PRIOR_CAUSE_V2", "LOCAL_MODEL_SELECTION_V1"])
         additions.insert(additions.index("GITHUB_VALIDATION_CONTEXT_V1") + 1, "CLAIM_EXTRACTION_REPAIR_EVIDENCE_V1")
         additions.insert(additions.index("CLAIM_EXTRACTION_REPAIR_EVIDENCE_V1") + 1, "CAPABILITY_READINESS_EVIDENCE_V1")
         additions.insert(additions.index("CAPABILITY_READINESS_EVIDENCE_V1") + 1, "RESEARCH_RECOVERY_EVIDENCE_V1")

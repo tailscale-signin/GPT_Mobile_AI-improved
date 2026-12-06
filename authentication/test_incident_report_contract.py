@@ -1791,6 +1791,27 @@ class IncidentReportContractTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             validate_diagnostics(self.capture("PROVIDER", {capsule.LAST_UNSENT_CODE: "OTHER"}))
 
+    def test_dns_prior_causes_remain_observations_without_changing_retry_authority(self):
+        for code in ("DNS_FAILED", "DNS_RECOVERY"):
+            with self.subTest(code=code):
+                values = {**self.repeat_history(outcomes=["NOT_DISPATCHED"]), capsule.LAST_UNSENT_CODE: code}
+                observed = self.capture("TOOL", values)
+                self.assertEqual(observed, validate_diagnostics(copy.deepcopy(observed)))
+                report = self.report(observed)
+                approved = json.dumps(report, separators=(",", ":"))
+                _, issue = issue_from_report(report)
+                self.assertEqual(approved, json.dumps(report, separators=(",", ":")))
+                self.assertIn(code, issue["body"])
+                self.assertFalse({"retryable", "request_replay_allowed", "requires_reconciliation"} & observed["values"].keys())
+                with self.assertRaises(ValueError):
+                    validate_diagnostics(self.capture("TOOL", {**values, "dependency_repeat_prior_outcomes": ["DISPATCHED_SUCCESS"]}))
+
+    def test_missing_model_readiness_remains_a_closed_content_free_reason(self):
+        observed = self.capture("INCIDENT", {"local_readiness_failure": "MISSING_MODEL"})
+        self.assertEqual(observed, validate_diagnostics(copy.deepcopy(observed)))
+        with self.assertRaises(ValueError):
+            validate_diagnostics(self.capture("INCIDENT", {"local_readiness_failure": "/private/model.litertlm"}))
+
     def test_repeat_history_rejects_partial_malformed_incoherent_and_self_linked_values(self):
         good = self.repeat_history()
         invalid = [{key: value for key, value in good.items() if key != missing} for missing in capsule.REPEAT_HISTORY_FIELDS | capsule.TOOL_REPEAT_FIELDS]

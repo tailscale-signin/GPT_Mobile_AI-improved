@@ -167,6 +167,7 @@ internal class IssueReportSubmission(
             RequestByteBudget.FEATURE,
             IssueReportDiagnostics.SELECTED_MODEL_ADMISSION_FEATURE, IssueReportDiagnostics.REVIEW_CATALOG_FEATURE, IssueReportDiagnostics.ACTION_ONLY_FEATURE,
             IssueReportDiagnostics.REPEAT_PRIOR_CAUSE_FEATURE, IssueReportDiagnostics.PROFILE_BEHAVIOR_FEATURE,
+            IssueReportDiagnostics.REPEAT_DNS_CAUSE_FEATURE, IssueReportDiagnostics.LOCAL_MODEL_SELECTION_FEATURE,
             IssueReportDiagnostics.SEARCH_READINESS_FEATURE, IssueReportDiagnostics.SILENCED_INPUT_FEATURE,
             IssueReportDiagnostics.INCIDENT_DETAIL_FEATURE,
             IssueReportDiagnostics.RECOVERY_REPORT_FEATURE,

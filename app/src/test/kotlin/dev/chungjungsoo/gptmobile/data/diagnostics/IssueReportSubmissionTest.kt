@@ -34,7 +34,8 @@ class IssueReportSubmissionTest {
             Triple("ACCEPTANCE", "acceptance_mismatch" to "PINNED_SOURCE_ASSESSMENT_REQUIRED", IssueReportIncidentCapsule.ACCEPTANCE_PROOF_FEATURE),
             Triple("ACCEPTANCE", "acceptance_mismatch" to "DEPENDENCIES_INCOMPLETE", IssueReportIncidentCapsule.ACCEPTANCE_PROOF_FEATURE),
             Triple("ACCEPTANCE", "acceptance_mismatch" to "SUBORDINATE_PROOF_REQUIRED", IssueReportIncidentCapsule.ACCEPTANCE_PROOF_FEATURE),
-            Triple("TOOL", "validator_names_type" to "STRING", IssueReportIncidentCapsule.ARGUMENT_VALIDATOR_TYPE_FEATURE)
+            Triple("TOOL", "validator_names_type" to "STRING", IssueReportIncidentCapsule.ARGUMENT_VALIDATOR_TYPE_FEATURE),
+            Triple("INCIDENT", "local_readiness_failure" to "MISSING_MODEL", IssueReportDiagnostics.LOCAL_MODEL_SELECTION_FEATURE)
         )
         for ((area, evidence, feature) in cases) {
             val context = IssueReportContext.fromFields(
@@ -1558,7 +1559,6 @@ class IssueReportSubmissionTest {
     }
 
     @Test fun repeatHistoryAndAbsenceMarkersWaitForCompatibleHostAndRejectPartialValueGroups() {
-        val feature = IssueReportIncidentCapsule.REPEAT_HISTORY_FEATURE
         val operands = mapOf(
             "dependency_repeat_scope" to JsonPrimitive("TOOL_NAME_AND_ARGUMENTS"),
             "dependency_repeat_prior_admissions" to JsonPrimitive(1),
@@ -1577,10 +1577,18 @@ class IssueReportSubmissionTest {
             IssueReportContext.fromFields("TOOL_RESULT", IssueReportIncidentCapsule.fields(ReportFeature.TOOLS, "TOOL_RESULT", "TOOL_FAILURE", mapOf("diagnostic_area" to "TOOL") + operands), 1000L)
         )
         val base = requireNotNull(context.diagnostics)
-        val forms = listOf(base.copy(values = base.values + history)) + IssueReportIncidentCapsule.repeatHistoryFields.flatMap { key ->
+        val historyForms = listOf(base.copy(values = base.values + history)) + IssueReportIncidentCapsule.repeatHistoryFields.flatMap { key ->
             listOf(base.copy(omittedFields = listOf(key)), base.copy(unavailableFields = base.unavailableFields + key))
         }
-        for (diagnostic in forms) {
+        val forms = historyForms.map { IssueReportIncidentCapsule.REPEAT_HISTORY_FEATURE to it } + listOf("DNS_FAILED", "DNS_RECOVERY").map { code ->
+            IssueReportDiagnostics.REPEAT_DNS_CAUSE_FEATURE to base.copy(
+                values = base.values + history + mapOf(
+                    "dependency_repeat_prior_outcomes" to JsonArray(listOf(JsonPrimitive("NOT_DISPATCHED"))),
+                    IssueReportIncidentCapsule.LAST_UNSENT_CODE to JsonPrimitive(code)
+                )
+            )
+        }
+        for ((feature, diagnostic) in forms) {
             assertTrue(diagnostic.isValid())
             assertTrue(feature in diagnostic.requiredServiceFeatures())
             val approved = report.copy(context = context.withDiagnostics(diagnostic))
@@ -1601,7 +1609,7 @@ class IssueReportSubmissionTest {
                         GitHubAcceptancePublicationEvidence.OBSERVATION_FEATURE,
                         IssueReportIncidentCapsule.SQLITE_CONSTRAINT_FEATURE,
                         IssueReportIncidentCapsule.GITHUB_POLICY_RESPONSE_FEATURE
-                    ) + if (compatible) listOf(feature) else emptyList()
+                    ) + diagnostic.requiredServiceFeatures().filter { it != feature } + if (compatible) listOf(feature) else emptyList()
                     val readiness = buildJsonObject {
                         put("service", "gpt-mobile-issue-reporter")
                         put("version", 2)

@@ -1,0 +1,67 @@
+# GPT Mobile PR branch repair — 2026-12-06
+
+The live open-PR inventory contained only PR #2651, on
+`feature/windows-native-benchmark-kit`. Work starts at
+`3379c65128c4cc7e25c0cc37f7d85c722f01f0e1`, with main at
+`6435462ac6f306d63b720205a9f2aafc33de1e4d`.
+
+## Verified CI failures and repairs
+
+Three failed jobs completed annotation generation but refused the next compiler
+because their immediate memory observations were below the existing 8,960 MiB
+requirement:
+
+| Job | Observed available bytes | Evidence |
+| --- | ---: | --- |
+| PR unit production compilation | 8,760,926,208 | [job 145954481564](https://github.com/tailscale-signin/GPT_Mobile_AI-improved/actions/runs/47608091115/job/145954481564) |
+| Review APK compilation | 8,039,464,960 | [job 145962310020](https://github.com/tailscale-signin/GPT_Mobile_AI-improved/actions/runs/47608091264/job/145962310020) |
+| Baseline profile compilation | 9,063,571,456 | [job 145952529064](https://github.com/tailscale-signin/GPT_Mobile_AI-improved/actions/runs/47608091347/job/145952529064) |
+
+The same source completed another profile build with adequate memory. The repair
+reuses the existing bounded admission wait after successful generation. Each
+measurement remains recorded. The required 9,395,240,960 bytes, heap limits,
+swap exclusion and immediate refusal of unknown observations remain unchanged.
+A persistent shortage still fails; compilation itself is not retried by this
+handoff mechanism.
+
+The [diagnostic audit job](https://github.com/tailscale-signin/GPT_Mobile_AI-improved/actions/runs/47608091092/job/145951302530)
+hit its 30-minute test limit while test events were still passing. Its APK stage
+then succeeded, and lint was cancelled at the overall 135-minute job limit.
+The complete test suite now has a 55-minute step and a 53-minute process deadline
+that retires its descendants before artifact collection. The overall 245-minute
+budget covers all 233 minutes of individually bounded stages plus setup and
+evidence uploads. Test selection, lint scope and failure propagation are retained.
+
+## Runtime report repairs
+
+Issue #3293 identified a generic local-selection exception whose specific
+guidance was replaced by `UNKNOWN`. A typed selection failure now distinguishes
+a missing download from an incompatible accelerator package, retaining fixed,
+actionable user guidance. Cancellation and higher-priority memory failures keep
+their existing behavior; no download is started automatically.
+
+The repeat-limit reports in #3294–#3312 lost an earlier DNS cause as `OTHER`.
+The two existing closed DNS codes now survive the owned repeat history and both
+client/server diagnostic sanitizers. Repeat limits, dispatch accounting, network
+access and URL validation are unchanged. The redacted reports do not establish
+the failed hostname or the underlying DNS cause.
+
+The new diagnostic values negotiate explicit service support. Older reports
+retain their existing requirements; an older reporter cannot receive an
+unsupported new enum silently. The server contract changes are source changes,
+not a deployment receipt.
+
+## Validation boundaries
+
+The task checkpoint records final commands and counts. Local validation includes
+the canonical host gate, actual shell execution of memory-admission branches,
+compiler handoff/termination controls, mirrored server contract tests and focused
+Kotlin tests. The Kotlin host suites compile the changed selection/readiness and
+repeat-history source with explicitly limited storage/DTO/Android boundary ports.
+They do not establish full Android, Room, network transport or native lifecycle
+qualification.
+
+Full Android compilation is not run in this workspace because the unchanged
+memory gate cannot establish complete cgroup headroom. New hosted checks must
+qualify the actual published PR revision. This repair does not claim a merge,
+release, deployed reporting service or physical-device validation.

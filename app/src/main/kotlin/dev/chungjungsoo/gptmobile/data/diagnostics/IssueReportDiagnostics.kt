@@ -310,6 +310,8 @@ internal data class IssueReportDiagnostics(
         if ((values.keys + omittedFields).any { it in searchFailureFields || it in taskTimingFields }) add("TASK_AND_TOOL_FAILURE_DETAILS_V1")
         if (area == "TOOL" && ((values.keys + omittedFields).any { it in actionOnlyFields } || values["tool_action"] == JsonPrimitive("stage"))) add(ACTION_ONLY_FEATURE)
         if (IssueReportIncidentCapsule.LAST_UNSENT_CODE in values.keys + omittedFields + unavailableFields) add(REPEAT_PRIOR_CAUSE_FEATURE)
+        if (values[IssueReportIncidentCapsule.LAST_UNSENT_CODE] in setOf(JsonPrimitive("DNS_FAILED"), JsonPrimitive("DNS_RECOVERY"))) add(REPEAT_DNS_CAUSE_FEATURE)
+        if (values["local_readiness_failure"] == JsonPrimitive("MISSING_MODEL")) add(LOCAL_MODEL_SELECTION_FEATURE)
         if ((values["changed_policy_fields"] as? JsonArray).orEmpty().any { (it as? JsonPrimitive)?.contentOrNull?.startsWith("profileBehavior.") == true }) add(PROFILE_BEHAVIOR_FEATURE)
         if ((values.keys + omittedFields).any { it in failureDetailFields }) add("INCIDENT_FAILURE_DETAILS_V1")
         if ((values.keys + omittedFields).any { it in IssueReportIncidentCapsule.dispatchPolicyFields }) add("DISPATCH_POLICY_DIAGNOSTICS_V1")
@@ -397,6 +399,8 @@ internal data class IssueReportDiagnostics(
         private val silencedInputFields = setOf("voice_silenced_system_mic_muted", "voice_silenced_audio_mode")
         const val ACTION_ONLY_FEATURE = "ACTION_ONLY_TOOL_PRECHECK_V1"
         const val REPEAT_PRIOR_CAUSE_FEATURE = "TOOL_REPEAT_PRIOR_CAUSE_V1"
+        const val REPEAT_DNS_CAUSE_FEATURE = "TOOL_REPEAT_PRIOR_CAUSE_V2"
+        const val LOCAL_MODEL_SELECTION_FEATURE = "LOCAL_MODEL_SELECTION_V1"
         const val PROFILE_BEHAVIOR_FEATURE = "PROFILE_BEHAVIOR_CHANGE_V1"
         const val SAVED_PAGE_REPLAY_FEATURE = "SAVED_PAGE_REPLAY_EVIDENCE_V1"
         private val replayBudgetCounts = setOf(

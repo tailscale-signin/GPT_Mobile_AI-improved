@@ -2277,7 +2277,7 @@ class ChatRepositoryImpl(
             } catch (failure: Exception) {
                 val readiness = dev.chungjungsoo.gptmobile.data.localruntime.LocalReadinessFailure.from(failure)
                 AppLogRecorder.record("LocalModel", "LOCAL_PREFLIGHT_TERMINAL · stage=parent_readiness · status=REJECTED · reason=$readiness · backend=${platform.accelerator} · exception=${failure.javaClass.simpleName} · profileUid=${platform.uid} · nativeDispatched=false", "W")
-                emit(preflightError("LOCAL_INITIALIZATION_FAILED", "Local model readiness failed ($readiness). Review the selected model and backend in Local AI before retrying.", "backend_admission", failure, "LOCAL_MODEL", readiness.name))
+                emit(preflightError("LOCAL_INITIALIZATION_FAILED", readiness.userMessage(failure), "backend_admission", failure, "LOCAL_MODEL", readiness.name))
                 emit(ApiState.Done)
                 return@privateChat
             }

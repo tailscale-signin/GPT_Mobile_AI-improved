@@ -109,6 +109,7 @@ def create_app(public_url, reporter, rate_key):
                 "APPLICATION_FAILURE_CAUSES_V1",
                 "GATEWAY_TYPED_ACCEPTANCE_V1",
                 "ACCEPTANCE_SCOPE_EVIDENCE_V2",
+                "TOOL_REPEAT_PRIOR_CAUSE_V2", "LOCAL_MODEL_SELECTION_V1",
             ])
         return response
 

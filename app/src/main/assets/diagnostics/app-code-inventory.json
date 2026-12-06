@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
   "generated_by": "python3 scripts/generate_app_audit_inventory.py",
-  "source_digest": "12335060e32717da4bdedc1883f217b3c96444eaf5fb08dd3d269f0dc1d6a271",
+  "source_digest": "a7d8c33e600496cff01d6228dde9a40a9a44f5461a56e849c804431334b4a5b6",
   "file_count": 3641,
-  "indexed_line_count": 634178,
+  "indexed_line_count": 634307,
   "line_coverage_available": false,
   "coverage_meaning": "Source association only. No file, line, branch or UI interaction is marked executed by this inventory.",
   "scope": {
@@ -107,7 +107,7 @@
       "id": "github",
       "label": "GitHub and engineering workspace",
       "file_count": 422,
-      "indexed_line_count": 81550
+      "indexed_line_count": 81600
     },
     {
       "id": "research",
@@ -149,7 +149,7 @@
       "id": "voice_and_media",
       "label": "Voice and media",
       "file_count": 275,
-      "indexed_line_count": 47263
+      "indexed_line_count": 47342
     },
     {
       "id": "portable_domain",
@@ -9860,8 +9860,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubStatusEvidence.kt",
       "area_id": "github",
       "kind": "source",
-      "sha256": "2de6ef3ebf54df0bb375faa24ea4831f1e26d7c33d0834502290f19d0e39b311",
-      "indexed_lines": 399
+      "sha256": "c79cd707f9ae766e036799843db9b4a14e65cf83b833eaaa55871794bc5b4cb3",
+      "indexed_lines": 429
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubStatusPolicyEvidence.kt",
@@ -9874,8 +9874,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubStatusRequest.kt",
       "area_id": "github",
       "kind": "source",
-      "sha256": "d05ccd062a9a582dc23f143412aa60d6083b9a8e687ede8c6eddb795560f2ce3",
-      "indexed_lines": 472
+      "sha256": "fee7f8ea7064536c1d4e2fbc8e162cf8e9a60380c8b9f41bde659a64f7a43bdd",
+      "indexed_lines": 492
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubSummaryWorkbook.kt",
@@ -15159,15 +15159,15 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/PocketCaptionTiming.kt",
       "area_id": "voice_and_media",
       "kind": "source",
-      "sha256": "2bbcae04fc6f02f5f4a6a48955b4241661f9948b128315fbcbfe16f7adf99f46",
+      "sha256": "bbbabb6831f50329e8154e7b38a1e5d43325c0ad0655e9bd8d5d8b151e40dba5",
       "indexed_lines": 118
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/PocketCaptionVoicePhraseEngine.kt",
       "area_id": "voice_and_media",
       "kind": "source",
-      "sha256": "aa9814bcd157e4d2339c37e9d38734c7a2aed2077ddd535b4ead4903ccfe0637",
-      "indexed_lines": 392
+      "sha256": "b758f2bff20134b0577c2fb7d9cba3bdd10fa270df8bb5d430cce858441d4ea7",
+      "indexed_lines": 394
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/PocketCaptionWindow.kt",
@@ -15187,8 +15187,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/PocketCaptionWorker.kt",
       "area_id": "voice_and_media",
       "kind": "source",
-      "sha256": "aeb0cb84c1308578b81c1ecc2d8f7bd73d0cdc05f14a1e2153437957b78def19",
-      "indexed_lines": 439
+      "sha256": "5505570e25959a1ba4e74356fd7cd8ff8ef6eeef8cf8b0876b9c1edd38ca9f32",
+      "indexed_lines": 457
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/PocketCompiledDecoder.kt",
@@ -15915,8 +15915,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoicePluginAudio.kt",
       "area_id": "voice_and_media",
       "kind": "source",
-      "sha256": "cde845f070247b8aec6604837a9cd4f0d5a019e8fec497c97a2621ab9831fdf9",
-      "indexed_lines": 427
+      "sha256": "c33b3741e9a98acc12d20c82540faea2b7e4aaad2e0971c0d7bf127968b5e810",
+      "indexed_lines": 462
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoicePluginInstall.kt",
@@ -16118,8 +16118,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoiceSession.kt",
       "area_id": "voice_and_media",
       "kind": "source",
-      "sha256": "eac69dbfa7eb2c0d24c9f218857b96e526b1a2e54a18478b640c0f221ae506b1",
-      "indexed_lines": 1319
+      "sha256": "50247adbd350495a1a0e95a7facc6dfbea4a65d665fb8cb5a9990c48e96a86a6",
+      "indexed_lines": 1343
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoiceSilentWarmup.kt",

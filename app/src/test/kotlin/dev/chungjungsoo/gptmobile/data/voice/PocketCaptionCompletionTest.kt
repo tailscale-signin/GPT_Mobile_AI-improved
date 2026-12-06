@@ -1,5 +1,6 @@
 package dev.chungjungsoo.gptmobile.data.voice
 
+import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.TimeUnit
@@ -14,6 +15,104 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class PocketCaptionCompletionTest {
+    @Test fun acceptedFinalSourceSupersedesQueuedPartialsWithoutRepeatingTheirNativeWork() {
+        assertFinalSourcePriority(accepted = true)
+    }
+
+    @Test fun rejectedFinalSourceKeepsQueuedPartialsAvailableForAcousticFallback() {
+        assertFinalSourcePriority(accepted = false)
+    }
+
+    @Test fun failedFinalSourceKeepsQueuedPartialsAfterNativeRetirement() {
+        assertFinalSourcePriority(accepted = false, fails = true)
+    }
+
+    @Test fun emptyFinalResultCannotSupersedeQueuedPartialCaptions() {
+        assertFinalSourcePriority(accepted = false, rejection = PocketCaptionStatus.ALIGNED)
+    }
+
+    private fun assertFinalSourcePriority(accepted: Boolean, fails: Boolean = false, rejection: PocketCaptionStatus = PocketCaptionStatus.ACOUSTIC_REJECTION) {
+        val entered = CountDownLatch(1)
+        val release = CountDownLatch(1)
+        val calls = CopyOnWriteArrayList<String>()
+        val updates = LinkedBlockingQueue<VoiceCaptionUpdate>()
+        val completed = CountDownLatch(if (accepted) 2 else 3)
+        val copies = CopyOnWriteArrayList<FloatArray>()
+        val retirements = AtomicInteger()
+        val sourcePcm = listOf(FloatArray(30_000) { .25f }, FloatArray(24_000) { .5f }, FloatArray(24_000) { .75f })
+        val played = ArrayList<Float>()
+        val expected = listOf(cue(0, 3, 480, 23_000), cue(5, 8, 25_000, 47_000), cue(10, 15, 49_000, 71_000))
+        val aligner = object : PocketCaptionAlignmentEngine {
+            override fun align(text: String, samples: FloatArray, checkActive: () -> Unit): PocketCaptionAlignment = error("Typed source required")
+
+            override fun alignNeighborhood(text: String, samples: FloatArray, languageTag: String?, neighborhood: PocketCaptionNeighborhood, checkActive: () -> Unit): PocketCaptionAlignment {
+                val word = text.toByteArray().copyOfRange(neighborhood.targetStartByte, neighborhood.targetEndByte).decodeToString()
+                calls.add(word)
+                copies.add(samples)
+                if (word == "One.") {
+                    entered.countDown()
+                    assertTrue(release.await(3, TimeUnit.SECONDS))
+                }
+                checkActive()
+                return PocketCaptionAlignment(PocketCaptionStatus.ALIGNED, listOf(cue(neighborhood.targetStartByte, neighborhood.targetEndByte - 1, 480, 20_000)))
+            }
+
+            override fun alignWindow(text: String, samples: FloatArray, languageTag: String?, leadingContextFrames: Int, trailingContextFrames: Int, checkActive: () -> Unit): PocketCaptionAlignment {
+                calls.add("complete")
+                copies.add(samples)
+                assertEquals("One. Two. Three.", text)
+                assertEquals(0, leadingContextFrames)
+                assertEquals(0, trailingContextFrames)
+                assertArrayEquals(sourcePcm.flatMap { it.asList() }.toFloatArray(), samples, 0f)
+                checkActive()
+                if (fails) error("Controlled final native failure")
+                return if (accepted) PocketCaptionAlignment(PocketCaptionStatus.ALIGNED, expected) else PocketCaptionAlignment(rejection)
+            }
+
+            override fun close() {
+                retirements.incrementAndGet()
+            }
+        }
+        val source = source { emit ->
+            emit(VoicePcmChunk(sourcePcm[0], wordCues = listOf(VoiceWordCue(0, 4, 0, 24_000))))
+            assertTrue(entered.await(3, TimeUnit.SECONDS))
+            emit(VoicePcmChunk(sourcePcm[1], wordCues = listOf(VoiceWordCue(5, 9, 24_000, 48_000))))
+            emit(VoicePcmChunk(sourcePcm[2], wordCues = listOf(VoiceWordCue(10, 16, 48_000, 72_000))))
+        }
+        engine(source, aligner).use { engine ->
+            try {
+                engine.setCaptionAlignmentEnabled(true)
+                engine.streamCaptioned("One. Two. Three.", 0, 1f, {
+                    updates.add(it)
+                    completed.countDown()
+                }) { chunk ->
+                    played.addAll(chunk.samples.asList())
+                    true
+                }
+                assertEquals("Synthesis must finish while the running native request remains blocked", 1L, release.count)
+                assertEquals(3, engine.captionWorkState.pendingWindows)
+                release.countDown()
+                assertTrue(completed.await(3, TimeUnit.SECONDS))
+                await { engine.captionWorkState.pendingWindows == 0 && copies.all { pcm -> pcm.all { it == 0f } } }
+                assertEquals(if (accepted) listOf("One.", "complete") else listOf("One.", "complete", "Two.", "Three."), calls.toList())
+                if (accepted) {
+                    assertEquals(expected, updates.last().wordCues)
+                    assertEquals(PocketCaptionStatus.ALIGNED, engine.captionStatus)
+                    assertEquals(3, engine.captionAlignmentEvidence?.alignedWords)
+                } else {
+                    assertEquals(listOf(0, 5, 10), updates.map { it.startByte })
+                    assertTrue(updates.all { it.wordCues.isNotEmpty() })
+                }
+                assertTrue(copies.all { pcm -> pcm.all { it == 0f } })
+                assertEquals(if (accepted) 108_000 else 180_000, copies.sumOf { it.size })
+                assertEquals(if (fails) 1 else 0, retirements.get())
+            } finally {
+                release.countDown()
+            }
+        }
+        assertArrayEquals(sourcePcm.flatMap { it.asList() }.toFloatArray(), played.toFloatArray(), 0f)
+    }
+
     @Test fun sealedSourceRefinesAlreadySubmittedWordsOnceWithTheExactRetainedAudio() {
         val rolling = ArrayList<PocketCaptionWindow>()
         val complete = ArrayList<PocketCaptionWindow>()

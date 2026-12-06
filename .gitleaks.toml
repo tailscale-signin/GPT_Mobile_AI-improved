@@ -77,6 +77,15 @@ paths = ['''^docs/repairs/evidence/intelligence-completion-3414-2026-12-05/(tool
 regexTarget = "line"
 regexes = ['''^\s*"kotlin-build-tools-api-2\.4\.20\.jar": "47a622dce7231b1916334b69a00bc1094adf6577e6492f9f06b3d9c2450fe459",\s*$''']
 
+# The same approved compiler artifact in the exact Pocket repair/enhancement
+# receipts. Each path is checked against Gradle's pin and receives changed-path,
+# changed-field, changed-value and neighboring-credential scanner controls.
+[[rules.allowlists]]
+condition = "AND"
+paths = ['''^docs/repairs/evidence/pocket-full-repair-2026-12-06/(github-projection-(baseline|current)|recognition-(baseline|current)|tool-budget-current)-receipt\.json$''', '''^docs/repairs/evidence/pocket-enhancement-2026-12-06/(github-json-(baseline|current)|session-caption-(baseline|current|plugin-baseline))-receipt\.json$''']
+regexTarget = "line"
+regexes = ['''^\s*"kotlin-build-tools-api-2\.4\.20\.jar": "47a622dce7231b1916334b69a00bc1094adf6577e6492f9f06b3d9c2450fe459",\s*$''']
+
 # Exact public Compose UI test AAR checksum in the lifecycle API review.
 # Scanner controls bind it to the approved dependency pin. Only this complete
 # field/value line at this path is exempt; nearby API credentials still scan.

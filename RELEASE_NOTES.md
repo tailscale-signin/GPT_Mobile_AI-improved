@@ -1,5 +1,15 @@
 # Android 0.9.66.19 — GitHub intelligence, voice and Windows Gateway
 
+## Pocket caption continuity and bounded repository-health planning
+
+- Validate caption source and ranges before changing the visible word. Keep valid captions through malformed callbacks, preserve Unicode boundaries, and fence retired output callbacks across replay.
+- Reset caption mapping at an explicitly authorized native-to-Android fallback, preserving concatenated streaming text and preventing cancelled fallback startup.
+- Prioritize a complete Pocket phrase over its queued partials while retaining failure/yield fallback and original queue eviction. Erase covered PCM after accepted final alignment; the controlled fixture uses two aligner calls instead of four, without a device-performance claim.
+- Complete more accepted repository-health observations within the original 32 calls in both default and active modes. Share strict review inventory validation, invalidate refreshed PR suffixes, and preserve honest incomplete check coverage and continuation.
+- Fix the hosted JSON test compilation error and evidence whitespace, and classify only exact approved dependency checksum declarations with positive and negative history-scanner controls.
+
+Implementation, regressions and qualification limits: [Pocket enhancement](docs/repairs/pocket-enhancement-2026-12-06.md). Host evidence does not establish device synchronization, full Android qualification or elimination of all existing compiler warnings. Unified Reliability v2 is not complete; current-head CI and release gates remain required.
+
 ## Pocket streaming captions and recognition recovery
 
 - Keep available Pocket SDK word highlights visible while optional acoustic timing is cold, missing, late or failing. Preserve multilingual/replay word cues and exact phrase fallback for cue-less output, with explicit estimated-versus-acoustic status.

@@ -18,4 +18,3 @@ java.lang.AssertionError: expected:<"2026-12-01T10:00:00Z"> but was:<null>
 
 FAILURES!!!
 Tests run: 2,  Failures: 2
-

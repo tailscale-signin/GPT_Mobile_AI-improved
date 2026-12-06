@@ -1,0 +1,113 @@
+{
+  "scope": "Observed hosted failures on intake head; repair verification is recorded separately.",
+  "head": "a55cedeaccaecaee49dff6c6c5951d7543e5c845",
+  "jobs": [
+    {
+      "id": 146134778643,
+      "name": "APK catalog and download contracts",
+      "cause": "compile_test_json_boundary",
+      "url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/actions/runs/47666246080/job/146134778643"
+    },
+    {
+      "id": 146134778917,
+      "name": "contracts",
+      "cause": "compile_test_json_boundary",
+      "url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/actions/runs/47666246149/job/146134778917"
+    },
+    {
+      "id": 146134880890,
+      "name": "preview",
+      "cause": "compile_test_json_boundary",
+      "url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/actions/runs/47666246062/job/146134880890"
+    },
+    {
+      "id": 146134778638,
+      "name": "Unit tests, heap checks and review APK",
+      "cause": "compile_test_json_boundary",
+      "url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/actions/runs/47666246013/job/146134778638"
+    },
+    {
+      "id": 146134910246,
+      "name": "preflight",
+      "cause": "stored_log_trailing_blank_lines",
+      "url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/actions/runs/47666246070/job/146134910246"
+    },
+    {
+      "id": 146134778856,
+      "name": "Repository and gateway contracts",
+      "cause": "approved_dependency_digest_history_findings",
+      "url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/actions/runs/47666246013/job/146134778856"
+    }
+  ],
+  "compileErrors": [
+    "GitHubWorkspaceClientTest.kt:50:32 Unresolved reference getValue on JsonElement",
+    "GitHubWorkspaceClientTest.kt:53:54 No get operator method providing array access"
+  ],
+  "historyFindings": [
+    {
+      "commit": "5208cec457b7c9cb45b173598fed184b239f18fb",
+      "line": 24,
+      "path": "docs/repairs/evidence/pocket-full-repair-2026-12-06/github-projection-baseline-receipt.json",
+      "ruleId": "generic-api-key"
+    },
+    {
+      "commit": "5208cec457b7c9cb45b173598fed184b239f18fb",
+      "line": 24,
+      "path": "docs/repairs/evidence/pocket-full-repair-2026-12-06/github-projection-current-receipt.json",
+      "ruleId": "generic-api-key"
+    },
+    {
+      "commit": "5208cec457b7c9cb45b173598fed184b239f18fb",
+      "line": 7,
+      "path": "docs/repairs/evidence/pocket-full-repair-2026-12-06/recognition-baseline-receipt.json",
+      "ruleId": "generic-api-key"
+    },
+    {
+      "commit": "5208cec457b7c9cb45b173598fed184b239f18fb",
+      "line": 7,
+      "path": "docs/repairs/evidence/pocket-full-repair-2026-12-06/tool-budget-current-receipt.json",
+      "ruleId": "generic-api-key"
+    },
+    {
+      "commit": "5208cec457b7c9cb45b173598fed184b239f18fb",
+      "line": 7,
+      "path": "docs/repairs/evidence/pocket-full-repair-2026-12-06/recognition-current-receipt.json",
+      "ruleId": "generic-api-key"
+    },
+    {
+      "commit": "a55cedeaccaecaee49dff6c6c5951d7543e5c845",
+      "line": 24,
+      "path": "docs/repairs/evidence/pocket-full-repair-2026-12-06/github-projection-current-receipt.json",
+      "ruleId": "generic-api-key"
+    },
+    {
+      "commit": "a55cedeaccaecaee49dff6c6c5951d7543e5c845",
+      "line": 24,
+      "path": "docs/repairs/evidence/pocket-full-repair-2026-12-06/github-projection-baseline-receipt.json",
+      "ruleId": "generic-api-key"
+    },
+    {
+      "commit": "a55cedeaccaecaee49dff6c6c5951d7543e5c845",
+      "line": 7,
+      "path": "docs/repairs/evidence/pocket-full-repair-2026-12-06/recognition-baseline-receipt.json",
+      "ruleId": "generic-api-key"
+    },
+    {
+      "commit": "a55cedeaccaecaee49dff6c6c5951d7543e5c845",
+      "line": 7,
+      "path": "docs/repairs/evidence/pocket-full-repair-2026-12-06/recognition-current-receipt.json",
+      "ruleId": "generic-api-key"
+    },
+    {
+      "commit": "a55cedeaccaecaee49dff6c6c5951d7543e5c845",
+      "line": 7,
+      "path": "docs/repairs/evidence/pocket-full-repair-2026-12-06/tool-budget-current-receipt.json",
+      "ruleId": "generic-api-key"
+    }
+  ],
+  "limits": [
+    "Production Kotlin compilation succeeded in the observed APK catalog job; unit test compilation failed before those tests ran.",
+    "The JSON host fixture checks the exact failed access against the production return signature. It does not execute the complete Ktor client.",
+    "Existing nonfatal compiler warnings remain outside this focused enhancement; this report makes no zero-warning or device qualification claim."
+  ]
+}

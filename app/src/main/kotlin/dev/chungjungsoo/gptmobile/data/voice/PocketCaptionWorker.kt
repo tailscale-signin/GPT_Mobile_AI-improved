@@ -21,7 +21,9 @@ internal class PocketCaptionWorker(
         val leadingContextFrames: Int = 0,
         val trailingContextFrames: Int = 0,
         val neighborhood: PocketCaptionNeighborhood? = null,
-        val retryAfterSpeechYield: Boolean = false
+        val retryAfterSpeechYield: Boolean = false,
+        val sourceOwner: Any? = null,
+        val completeSource: Boolean = false
     ) {
         val privacy = ConversationPrivacyContext.capture()
         var retriedAfterSpeechYield = false
@@ -153,7 +155,13 @@ internal class PocketCaptionWorker(
                     if (stopping) {
                         null
                     } else {
-                        pending.removeFirst().also {
+                        // Capture alone owns complete-source authority. Prefer its
+                        // final request over its queued partials, keeping the partials
+                        // for rejection/yield. Submission order stays intact so a new
+                        // phrase still evicts the oldest copy, not the prioritized final.
+                        val sourceOwner = pending.first().sourceOwner
+                        val complete = if (sourceOwner != null) pending.indexOfFirst { it.completeSource && it.sourceOwner === sourceOwner } else -1
+                        (if (complete >= 0) pending.removeAt(complete) else pending.removeFirst()).also {
                             running = it
                             interrupted = false
                             yielded = false
@@ -239,6 +247,16 @@ internal class PocketCaptionWorker(
             checkRequest(request)
             if (result.status in setOf(PocketCaptionStatus.MEMORY_NOT_ADMITTED, PocketCaptionStatus.NATIVE_ERROR) && !retireAligner()) return false
             request.completed(result, openingMs + if (working) (nanoTime() - started).coerceAtLeast(0) / 1_000_000 else 0)
+            if (request.completeSource && request.sourceOwner != null && result.status == PocketCaptionStatus.ALIGNED && result.cues.isNotEmpty()) {
+                val superseded = synchronized(state) {
+                    val covered = pending.filter { it.sourceOwner === request.sourceOwner }
+                    pending.removeAll { it.sourceOwner === request.sourceOwner }
+                    covered
+                }
+                // These windows are now covered, not a backlog failure. Erase their
+                // owned PCM without downgrading the accepted final caption status.
+                superseded.forEach { it.samples.fill(0f) }
+            }
         } catch (_: CancellationException) {
             val currentYield = synchronized(state) {
                 yielded && !interrupted && !stopping && runCatching { request.checkActive() }.isSuccess

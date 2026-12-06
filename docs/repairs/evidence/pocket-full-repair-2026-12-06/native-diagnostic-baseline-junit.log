@@ -20,4 +20,3 @@ org.junit.ComparisonFailure: expected:<[native_voice_configuration]> but was:<[w
 
 FAILURES!!!
 Tests run: 5,  Failures: 3
-

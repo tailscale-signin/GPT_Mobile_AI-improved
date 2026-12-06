@@ -46,7 +46,7 @@ class GitHubWorkspaceClientTest {
                     put("per_page", 100)
                     put("page", 1)
                 }
-            )
+            ).jsonObject
             val items = result.getValue("items").jsonArray
             assertEquals(JsonPrimitive("2026-12-01T10:00:00Z"), items[0].jsonObject["created_at"])
             assertEquals(JsonPrimitive("2026-12-05T10:00:00Z"), items[1].jsonObject["created_at"])

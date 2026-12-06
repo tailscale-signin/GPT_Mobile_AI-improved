@@ -1,0 +1,15 @@
+app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/PocketCaptionWorker.kt:32:25: warning: this class is not recommended for use in Kotlin. Use 'kotlin.Any' instead.
+    private val state = Object()
+                        ^^^^^^
+app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/voice/PocketCaptionNativeGateTest.kt:129:31: warning: unnecessary safe call on a non-null receiver of type 'Thread'.
+            assertFalse(closer?.isAlive == true)
+                              ^^
+app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/voice/PocketCaptionNativeGateTest.kt:176:27: warning: unnecessary safe call on a non-null receiver of type 'Thread'.
+        assertFalse(second?.isAlive == true)
+                          ^^
+app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/voice/PocketCaptionVoicePhraseEngineTest.kt:72:41: warning: unnecessary safe call on a non-null receiver of type '() -> Unit'.
+                chunk.onTimelineAccepted?.invoke()
+                                        ^^
+app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/voice/PocketCaptionWorkerTest.kt:891:30: warning: unnecessary safe call on a non-null receiver of type 'Thread'.
+        assertFalse(canceller?.isAlive == true)
+                             ^^

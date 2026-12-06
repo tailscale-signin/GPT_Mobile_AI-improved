@@ -1,0 +1,11 @@
+{
+  "scope": "Complete fetched local history with pinned scanner and current reviewed policy; new working-tree content is checked separately.",
+  "head": "a55cedeaccaecaee49dff6c6c5951d7543e5c845",
+  "history_shallow": false,
+  "exit": 0,
+  "commitsScanned": 10393,
+  "findings": 0,
+  "policySha256": "eabf9bbfcf3908d297b02f26cc56648c220a5d2d14171be1a28a40a897a736bd",
+  "scannerSha256": "88f91962aa2f93ac6ab281d553b9e125f5197bbbce38f9f2437f7299c32e5509",
+  "note": "An earlier direct scan of the shallow checkout produced boundary-root fixture findings; full history was fetched before this valid run. Full-history admission and credential detection remain unchanged."
+}

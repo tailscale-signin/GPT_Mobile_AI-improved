@@ -1,0 +1,4 @@
+10:56AM INF 10393 commits scanned.
+10:56AM INF scanned ~454202282 bytes (454.20 MB) in 25s
+10:56AM INF no leaks found
+SECRET_HISTORY_REPORT {"findingCount": 0, "identityReportComplete": true, "retainedFields": ["ruleId", "commit", "path", "line"], "scannerExitCode": 0, "schemaVersion": 1}

@@ -193,83 +193,103 @@ internal object GitHubStatusRequest {
                 afterReceiptId = inventory.receiptIds.lastOrNull()
             )
         }
-        // Protect a finishable observation at the last affordable boundary. Independent reads
-        // can still progress if the inventory exceeds the remaining allowance or is in cooldown.
+        val currentCriteria = requirements(task)
+        val accepted = acceptedCriteria ?: currentCriteria
+        fun independentRead(): Pair<ProviderEvent.ToolCall, String>? {
+            call(
+                "github_pr",
+                buildJsonObject {
+                    put("action", "list")
+                    put("state", "open")
+                    put("per_page", if (health(task)) 100 else 5)
+                    put("page", 1)
+                }
+            )?.let { return it to currentCriteria[1] }
+            if (head != null) {
+                call(
+                    "github_context",
+                    buildJsonObject {
+                        put("action", "commits")
+                        put("commit_sha", head)
+                        put("per_page", 5)
+                    }
+                )?.let { return it to currentCriteria[1] }
+            }
+            if (health(task) && head != null && branch != null) {
+                call(
+                    "github_context",
+                    buildJsonObject {
+                        put("action", "branch")
+                        put("branch", branch)
+                    }
+                )?.let { return it to POLICY_REQUIREMENT }
+                call(
+                    "github_ci",
+                    buildJsonObject {
+                        put("action", "runs")
+                        put("branch", branch)
+                        put("status", "failure")
+                        put("per_page", 5)
+                    }
+                )?.let { return it to FAILURES_REQUIREMENT }
+            }
+            return null
+        }
+        val independent = independentRead()
+        val reviews = if (health(task) && head != null && branch != null) GitHubStatusEvidence.reviews(selectedReceipts, now, epoch) else null
+        fun reviewCall(pull: GitHubStatusEvidence.PendingReview) = call(
+            "github_pr",
+            buildJsonObject {
+                put("action", "context")
+                put("pull_number", pull.number)
+                put("expected_head_sha", pull.head)
+                put("expected_base_sha", pull.base)
+                put("include_health", true)
+                put("include_files", false)
+                put("include_checks", false)
+            }
+        )
+        fun affordableReviews(): ProviderEvent.ToolCall? {
+            if (REVIEWS_REQUIREMENT !in accepted || independent != null) return null
+            val allowance = remainingCalls ?: return null
+            val checkReads = inventory?.minimumRemainingPageReads ?: return null
+            val reviewReads = reviews?.minimumRemainingReads ?: return null
+            if (reviewReads !in 1..allowance || reviewReads >= checkReads || reviewReads.toLong() + checkReads <= allowance) return null
+            // A blocked/cooling-down member cannot make the cohort finishable. Schema
+            // discovery uses one additional call and never counts as an observed review.
+            val candidates = reviews.pending.map { reviewCall(it) ?: return null }
+            val candidate = candidates.first()
+            val minimumReads = reviewReads + if (candidates.any { it.name == GitHubAuthorizedCatalog.TOOL }) 1 else 0
+            if (minimumReads > allowance || minimumReads >= checkReads) return null
+            return candidate
+        }
+        val preferredReview = affordableReviews()
+        // Do not spend the entire health allowance on one inventory while accepted
+        // independent observations or a cheaper complete review scope are still ready.
+        // A checks-only scope keeps its last affordable page protection.
         if (remainingCalls != null &&
             remainingCalls > 0 &&
             remainingCalls == inventory?.minimumRemainingPageReads &&
-            (acceptedCriteria == null || requirements(task)[2] in acceptedCriteria)
+            currentCriteria[2] in accepted &&
+            (!health(task) || independent?.second !in accepted) &&
+            preferredReview == null
         ) {
             subsequentCheckPage()?.let { candidate ->
                 observeCandidate(candidate)
                 if (protectLastPages) return candidate
             }
         }
-        call(
-            "github_pr",
-            buildJsonObject {
-                put("action", "list")
-                put("state", "open")
-                put("per_page", if (health(task)) 100 else 5)
-                put("page", 1)
-            }
-        )?.let { return it }
-        if (head != null) {
-            call(
-                "github_context",
-                buildJsonObject {
-                    put("action", "commits")
-                    put("commit_sha", head)
-                    put("per_page", 5)
-                }
-            )?.let { return it }
-        }
-        // Independent, bounded health observations must not wait for an arbitrarily
-        // long check inventory. The first check page still precedes these reads;
-        // incomplete check coverage remains explicitly incomplete until every page arrives.
-        if (health(task) && head != null && branch != null) {
-            call(
-                "github_context",
-                buildJsonObject {
-                    put("action", "branch")
-                    put("branch", branch)
-                }
-            )?.let { return it }
-            call(
-                "github_ci",
-                buildJsonObject {
-                    put("action", "runs")
-                    put("branch", branch)
-                    put("status", "failure")
-                    put("per_page", 5)
-                }
-            )?.let { return it }
-        }
+        independent?.let { return it.first }
+        // Accepted health obligations are ordinary plan work, including when
+        // experimental check-page protection is in shadow mode or disabled.
+        preferredReview?.let { return it }
         subsequentCheckPage()?.let { return it }
         if (!health(task) || head == null || branch == null) return null
+        // Use only observed PR identities and revision leases, including bounded
+        // inventories whose full review coverage cannot yet be established.
+        reviews?.pending?.firstNotNullOfOrNull(::reviewCall)?.let { return it }
         val pullPages = GitHubStatusEvidence.openPullPages(selectedReceipts, now, epoch)
         val pulls = pullPages.values
-        // Use only observed PR identities and revision leases; never invent a PR or follow a tool-supplied write recipe.
-        pulls.forEach { receipt ->
-            val data = GitHubStatusEvidence.data(receipt) ?: return@forEach
-            ((data["items"] ?: data["pull_requests"]) as? JsonArray).orEmpty().filterIsInstance<JsonObject>().forEach pull@{ pull ->
-                val number = (pull["number"] as? JsonPrimitive)?.intOrNull?.takeIf { it > 0 } ?: return@pull
-                val pullHead = ((pull["head"] as? JsonObject)?.get("sha") as? JsonPrimitive)?.contentOrNull?.takeIf { it.matches(Regex("[a-fA-F0-9]{40}")) } ?: return@pull
-                val pullBase = ((pull["base"] as? JsonObject)?.get("sha") as? JsonPrimitive)?.contentOrNull?.takeIf { it.matches(Regex("[a-fA-F0-9]{40}")) } ?: return@pull
-                call(
-                    "github_pr",
-                    buildJsonObject {
-                        put("action", "context")
-                        put("pull_number", number)
-                        put("expected_head_sha", pullHead)
-                        put("expected_base_sha", pullBase)
-                        put("include_health", true)
-                        put("include_files", false)
-                        put("include_checks", false)
-                    }
-                )?.let { return it }
-            }
-        }
         val lastPullPage = pulls.mapNotNull { receipt -> GitHubStatusEvidence.data(receipt)?.let { receipt to it } }.maxByOrNull { (_, data) -> (data["page"] as? JsonPrimitive)?.intOrNull ?: 1 }
         if (lastPullPage?.second?.get("has_more") == JsonPrimitive(true)) {
             val page = (lastPullPage.second["page"] as? JsonPrimitive)?.intOrNull ?: 1

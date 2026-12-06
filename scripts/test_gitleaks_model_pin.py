@@ -35,6 +35,16 @@ KOTLIN_API_EVIDENCE = (
     ("docs/repairs/evidence/intelligence-completion-3414-2026-12-05/source-recovery/negative-focused/receipt.json", "tool_sha256"),
     ("docs/repairs/evidence/intelligence-completion-3414-2026-12-05/source-recovery/negative-reserve-binding/receipt.json", "tool_sha256"),
     ("docs/repairs/evidence/intelligence-completion-3414-2026-12-05/source-recovery/negative-reserve-head/receipt.json", "tool_sha256"),
+    ("docs/repairs/evidence/pocket-full-repair-2026-12-06/github-projection-baseline-receipt.json", "jars"),
+    ("docs/repairs/evidence/pocket-full-repair-2026-12-06/github-projection-current-receipt.json", "jars"),
+    ("docs/repairs/evidence/pocket-full-repair-2026-12-06/recognition-baseline-receipt.json", "dependency_sha256"),
+    ("docs/repairs/evidence/pocket-full-repair-2026-12-06/recognition-current-receipt.json", "dependency_sha256"),
+    ("docs/repairs/evidence/pocket-full-repair-2026-12-06/tool-budget-current-receipt.json", "dependency_sha256"),
+    ("docs/repairs/evidence/pocket-enhancement-2026-12-06/github-json-baseline-receipt.json", "dependencies"),
+    ("docs/repairs/evidence/pocket-enhancement-2026-12-06/github-json-current-receipt.json", "dependencies"),
+    ("docs/repairs/evidence/pocket-enhancement-2026-12-06/session-caption-baseline-receipt.json", "dependency_sha256"),
+    ("docs/repairs/evidence/pocket-enhancement-2026-12-06/session-caption-current-receipt.json", "dependency_sha256"),
+    ("docs/repairs/evidence/pocket-enhancement-2026-12-06/session-caption-plugin-baseline-receipt.json", "dependency_sha256"),
 )
 COMPOSE_EVIDENCE_PATH = "docs/repairs/privacy-lifecycle-disposal-idle-2026-11-24-task.json"
 PRONUNCIATION_EVIDENCE_PATH = "docs/repairs/evidence/voice-pronunciation-vocabulary/independent-review-reconstructed.json"

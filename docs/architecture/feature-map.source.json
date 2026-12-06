@@ -57,22 +57,22 @@
         "docs/repairs/diagnostic-d83-intelligence-2026-12-05.md"
       ],
       "invariants": [
-        "Bind source ranges to the selected repository commit and blob.",
-        "Keep repository references, historical observations and personal documents distinct.",
-        "Graph edges and tests are candidates until verified.",
-        "A local preparation failure retains only closed phase/reason evidence; it cannot grant independent source-read authority.",
-        "Repeated blob deadlines retain incomplete coverage and bounded progress across restart; identity mismatches remain hard failures.",
-        "Automatic missing-tool recovery can use only the bound local catalog; foreign catalog identity never creates dispatch authority.",
-        "Task selection expands only bounded retained caller and nearest configuration candidates; prepared source-byte/line counts do not prove provider delivery or exhaustive coverage.",
-        "Optional source projection fits the residual prompt allowance, preserves commit/blob/range identity and defers an unread matched line rather than labeling unrelated lines as its match.",
-        "Direct phone mapping retrieves revision-bound trees before priority source, reuses immutable blobs and limits parallel retrieval. Truncated tree discovery remains bounded and resumable with explicit partial coverage.",
-        "Exact immutable-blob candidate filters never prove absence from missing indexes. Phone warmup is bounded, cache-opted-in, revocable and yields to foreground work.",
-        "Priority preparation parses retained source without network only under a current local credential and prior live repository admission; observed 401/403, cache optout and stale selection revoke it.",
-        "Query defaults omit tree-only and hidden paths, rank matching indexed nodes and incident edges, and bind filters and projections to continuation identity.",
-        "Compact task context uses cached source first, queues authorized missing blobs, and preserves pinned candidate ranges when hydration is deferred. BM25F and bounded local embeddings rank candidates, never source authority.",
-        "JVM package/import/alias and extension resolution is lightweight candidate analysis; ambiguous, external and dynamic targets remain unresolved rather than compiler-proven.",
-        "Proposal impact requires matching repository and immutable revision, rejects observed branch movement and exposes unindexed/truncated coverage. Compiler call evidence does not establish test execution. Local semantic selection admits bounded retained reference neighbors within 48 summaries.",
-        "Persisted ranking binds actual metadata, account scope and immutable source; changed records update postings and corpus lengths. Capacity fallback preserves bounded recall and ranking never grants source authority."
+        "Bind source ranges to selected repo/commit/blob.",
+        "Separate repository references, historical observations and personal documents.",
+        "Graph edges/tests are unverified candidates.",
+        "Local preparation failure retains only closed phase/reason evidence, with no independent read authority.",
+        "Repeated blob deadlines retain incomplete coverage/bounded progress across restart; identity mismatch stays fatal.",
+        "Missing-tool recovery uses only bound local catalog; foreign identity grants no dispatch authority.",
+        "Expand only bounded retained caller/nearest-config candidates; prepared byte/line counts prove neither delivery nor exhaustive coverage.",
+        "Project source within residual prompt, preserving commit/blob/range. Defer unread matched lines; never label unrelated lines as matches.",
+        "Phone mapping retrieves revision-bound trees before priority source, reuses immutable blobs and bounds parallelism. Truncated discovery stays resumable/partial.",
+        "Exact blob filters cannot prove absence from missing indexes. Phone warmup is bounded, cache-opted-in, revocable and yields to foreground.",
+        "Offline retained-source preparation requires current credential/prior live repo admission; 401/403, cache opt-out or stale selection revoke it.",
+        "Default queries omit tree-only/hidden paths, rank indexed nodes/incident edges and bind filters/projections to continuation.",
+        "Compact context prefers cached source, queues authorized missing blobs and preserves deferred pinned ranges. BM25F/local embeddings rank bounded candidates, never authority.",
+        "Lightweight JVM package/import/alias/extension analysis leaves ambiguous/external/dynamic targets unresolved; it is not compiler proof.",
+        "Impact requires same repo/revision, rejects observed movement and exposes unindexed/truncated coverage. Compiler calls prove no test execution. Local selection bounds retained reference neighbors to 48 summaries.",
+        "Persist ranking against actual metadata/account/source. Changed records update postings/corpus lengths; fallback preserves bounded recall, never source authority."
       ],
       "routing": {
         "role": "evidence",
@@ -188,7 +188,8 @@
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoiceSpeechPlaybackProtocol.kt",
         "local-kokoro-runtime/src/main/java/dev/melo/kokoro/TimedKokoro.java",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoiceSpeechAudioReference.kt",
-        "local-kokoro-runtime/src/main/cpp/kokoro_shape_cache.h"
+        "local-kokoro-runtime/src/main/cpp/kokoro_shape_cache.h",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoicePluginAudio.kt"
       ],
       "tests": [
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoiceCaptionTimingTest.kt",
@@ -207,25 +208,29 @@
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoiceStreamDeliveryCadenceTest.kt",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/voice/PocketCaptionSynchronizationTest.kt",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoiceCueRevisionTest.kt",
-        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/voice/PocketCaptionAvailabilityTest.kt"
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/voice/PocketCaptionAvailabilityTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoiceSessionTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoiceSessionCaptionValidationTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoiceCaptionSourceFallbackTest.kt"
       ],
       "commands": [],
       "documents": [],
       "invariants": [
-        "Presented audio/reply identity own captions; synthesis completion is not playback completion.",
-        "Acceleration/latency need device measurements. Plan whole utterances within native bounds; distinguish execution, profiles and qualified comparisons.",
-        "Bind workload/voice/rate/source/thermals. Playback metrics prove no acoustic latency or battery benefit.",
-        "Polling is not synthesis evidence. Retain audio/model ownership until retirement.",
+        "Presented audio/reply identity owns captions; synthesis end is not playback end.",
+        "Acceleration/latency need device data; plan whole utterances within native bounds, separating execution/profiles/qualified comparisons.",
+        "Bind workload/voice/rate/source/thermals; playback metrics prove no acoustic latency/battery gain.",
+        "Polling proves no synthesis; retain audio/model ownership until retirement.",
         "Playback comparisons need current controlled protocol, independent fixtures and observed execution.",
-        "Benchmark/Auto ranking needs same-run CPU-reference duration, token timing and signal consistency, not perceptual equivalence.",
-        "Compact HTP: five exact shapes maximum, 4 GiB free, 2 GiB estimate ceiling, 512 MiB reserve. Unknown memory permits only active shape; other provider bounds remain.",
-        "One quiet limiter per playback spans callbacks/phrases. Validate raw PCM; count only retained frames/cues.",
-        "Cue prefixes may extend. Trimmed endings clear only presented words during refill; never advance clocks, later onsets or focus pause.",
-        "Learn reserves from retained-PCM gaps before completion, excluding callback/queue waits: one active/eight completed maxima; separate phrase/word costs. Keep queue/caption/pause/cancel bounds; no host acoustic proof.",
-        "Preserve source/heard onsets; order original/correction/dependent cues through tempo/pause. Expire intervals, freeze pauses; never reopen words or restart same-word emphasis.",
-        "Phrase cues follow accepted PCM; separate counts/provenance. Phrase coverage cannot qualify word timing.",
-        "Repository warmup yields through active playback, capture and native work, including cancelled workers awaiting retirement.",
-        "Acoustic refinement preserves SDK estimates during cold/missing/failed/late alignment; estimates cannot qualify acoustic accuracy."
+        "Benchmark/Auto rank needs same-run CPU-reference duration/token timing/signal consistency; no perceptual-equivalence claim.",
+        "Compact HTP: five exact shapes, 4 GiB free, 2 GiB estimate cap, 512 MiB reserve. Unknown memory permits active shape only; retain other provider bounds.",
+        "One quiet limiter spans playback callbacks/phrases; validate raw PCM, count retained frames/cues only.",
+        "Extend cue prefixes; trimmed endings clear presented words during refill, never clocks/later onsets/focus pause.",
+        "Learn reserves from pre-completion retained-PCM gaps, excluding callback/queue waits: one active/eight completed maxima, separate phrase/word costs. Retain queue/caption/pause/cancel bounds; no host acoustic proof.",
+        "Preserve source/heard onsets; order original/correction/dependent cues through tempo/pause. Expire intervals/freeze pauses; never reopen words/restart emphasis.",
+        "Phrase cues follow accepted PCM with distinct count/provenance; phrase coverage cannot qualify word timing.",
+        "Repo warmup yields to playback/capture/native work, including cancelled owners awaiting retirement.",
+        "Acoustic refinement retains SDK estimates when cold/missing/failed/late; estimates never qualify acoustic accuracy.",
+        "Validate source/range/Unicode before cursor changes. Only authorized fallback resets mapping; retired routes cannot publish."
       ],
       "routing": {
         "role": "presentation",
@@ -514,17 +519,17 @@
         "docs/repairs/voice-and-legacy-backup-2026-12-05.md"
       ],
       "invariants": [
-        "Idle mic is neutral; pulse only actual listening. Capture/preparation/reply show Stop; preparation/speech button stays static.",
-        "One saved entry intent starts a fresh empty room after readiness/permission; loading/restore/recompose never rearm.",
-        "Only completed speech continues armed conversation. Stop/interruption/error/background/lost ownership forbid auto capture, retries and rejected-message replay.",
-        "One cancellable cue per capture; retain local PCM suppression. Bounded prep cannot sound after cancel; honor opt-outs/silent mode.",
-        "Retirement includes interruption recorder; uncertain destruction retains lease. Cancel/duplicate/late acknowledgements cannot admit capture. Both cleanup paths share one async observation budget.",
-        "Confirm recorder closure before retirement; stale owners cannot release newer leases.",
-        "Capture precedes cold decoder load: retain at most 30 s startup PCM, then 4 s after draining; preserve admitted pre-roll on finish, discard cancelled turns. Loading is not silence.",
-        "Cue preparation cannot gate mic admission or schedule later sound; permission/model/foreground/release ownership remains.",
-        "Canvas/central text fade grayscale/theme over 2 s. Stronger motion uses observed levels; unmetered speech is labelled activity, zero/refill quiet. Reduced motion disables decoration.",
-        "Listening Stop alone pulses at 24% scale (threefold); reply-caption toggle preserves input/source text and never stops capture or playback.",
-        "Changing the audio route pauses the session and waits for confirmed monitor and capture retirement under one original timeout; stale or failed acknowledgements never reconfigure Android."
+        "Pulse only listening; idle is neutral. Capture/preparation/reply show Stop; preparation/speech stays static.",
+        "One saved intent opens a fresh empty room after readiness/permission; load/restore/recompose never rearm.",
+        "Only completed speech advances armed conversation; stop/interruption/error/background/lost ownership forbid auto capture/retry/rejected-message replay.",
+        "One cancellable cue per capture; retain local PCM suppression, opt-outs/silent mode. Bounded prep cannot sound after cancel.",
+        "Retire interruption recorder too; uncertain destruction retains lease. Cancel/duplicate/late acknowledgements cannot admit capture. Both cleanup paths share one async budget.",
+        "Confirm recorder closure; stale owners cannot release newer leases.",
+        "Capture before cold decode: retain 30 s startup PCM, then 4 s after drain. Preserve admitted pre-roll on finish, discard cancelled turns; loading is not silence.",
+        "Cue prep cannot gate mic or schedule later sound; retain permission/model/foreground/release ownership.",
+        "Fade canvas/text grayscale/theme over 2 s. Strong motion follows levels; label unmetered activity, quiet zero/refill, disable decoration for reduced motion.",
+        "Only listening Stop pulses at 24% (threefold); caption toggle preserves source/input and capture/playback.",
+        "Route changes pause and confirm monitor/capture retirement under original timeout; stale/failed acknowledgements cannot reconfigure Android."
       ],
       "routing": {
         "role": "user_control",
@@ -1621,19 +1626,19 @@
       "commands": [],
       "documents": [],
       "invariants": [
-        "Keep primary preview instructions outside bounded repository context, allow tool-free finalization, and add no remote narration call.",
-        "Publish completed public commentary with its output lineage; never expose private reasoning.",
-        "Each streamed preview must be closed, bounded and owned by one invocation; suppress incomplete or mixed-origin blocks.",
-        "New analysis may reuse read evidence; suppress repeated wording only in the same observed state, preserving blockers and recoveries.",
-        "Issue and PR titles describe subjects, not current failures or check counts.",
-        "Charts and exports keep structured counts, source identity and complete or incomplete captured coverage.",
-        "Keep routine summary cadence at 45 seconds initially and 135 seconds thereafter.",
-        "Only bounded, call-bound immutable source captures refresh repetition after commit/result changes. Saved, negative, malformed or mismatched receipts grant no current-source or completion authority.",
-        "Only admitted summaries get new opaque IDs. Reject replays before sequence allocation; preserve distinct same-text publications within one invocation through display. Replace supplied IDs without mutating input.",
-        "Copilot previews state bounded purpose and observed phase; intent and opaque MCP responses prove neither acceptance nor completion.",
-        "Drain source-owned Copilot phase transitions before final-answer onset while enforcing ownership, deduplication and privacy.",
-        "Map actual Copilot lifecycle states into the adapter schema without changing backend or consent.",
-        "Use task-aware prose without changing evidence scope. Show latest summary/activity with expandable history; coalesce only known notices and exact targets."
+        "Keep primary preview instructions outside bounded repo context; allow tool-free finalization, no remote narration call.",
+        "Publish completed public commentary with lineage; never private reasoning.",
+        "Stream previews closed/bounded under one invocation; suppress incomplete/mixed-origin blocks.",
+        "Reuse read evidence for new analysis; suppress same-state repetition, preserving blockers/recoveries.",
+        "Issue/PR titles identify subjects, not current failures/check counts.",
+        "Charts/exports retain counts/source identity/captured coverage completeness.",
+        "Routine summaries: 45 seconds initially, then 135 seconds.",
+        "Only bounded call-bound immutable captures refresh repetition on commit/result changes. Saved/negative/malformed/mismatched receipts grant no current-source/completion authority.",
+        "Allocate opaque IDs only to admitted summaries; reject replay before allocation. Display distinct same-text publications per invocation; replace supplied IDs without input mutation.",
+        "Copilot previews show bounded purpose/observed phase; intent/opaque MCP prove no acceptance/completion.",
+        "Drain owned Copilot phase transitions before final output; retain ownership/deduplication/privacy.",
+        "Map observed Copilot lifecycle to adapter schema; preserve backend/consent.",
+        "Task-aware prose preserves scope; show latest summary/activity with expandable history, coalescing only known notices/exact targets."
       ],
       "routing": {
         "role": "presentation",
@@ -1995,26 +2000,26 @@
         "python3 -m unittest discover -s gateway/tests -p test_gateway_github_intelligence.py"
       ],
       "invariants": [
-        "Model-generated plans and delegated advice cannot grant repository write authority.",
-        "A recoverable rejection can shrink the next request only within its original permissions and resource budget.",
-        "Score comparisons require independently measured work under matching task, policy, environment and budget identities.",
-        "Production comparisons require SESSION_ONLY memory and versioned digests of exact admitted conversation and follow-ups. Unbound historical memory stays unknown; never export raw private inputs.",
-        "Only leading unquoted read requests retain the repo; quoted/creative text cannot route. Respect multiline escapes, in-word apostrophes, complete inline code and line fences; prompt is technical. Observe raw owned output before markup; preserve mixed lineage, report finality, session recovery and earlier failed-round corrections.",
-        "LiteRT-LM cannot execute helper-selected recovery reads. Saved execution consent stays inactive without advice fallthrough; preserve advice eligibility and internal-tool ownership.",
-        "Qualification scope follows the accepted task; required capability outcomes and independent task criteria retain separate denominators and never expand permissions.",
-        "Evidence-capacity failures pause under the original lease and retain checkpoints and mutation receipts; never replay uncertain mutations or revive cancellation.",
-        "Default new Gateway admissions to evidence-guided actions; retain accepted requests, conversation policy, post-merge recovery and rejected-command identities.",
-        "Rate limits after a physical mutation preserve original response and dispatch evidence, reconcile by readback and cannot become permission for timed replay.",
-        "Recovery selects an exact action from the full authorized inventory, prioritizes relevant pinned validation evidence, and keeps pagination coverage distinct from acceptance progress.",
-        "Frozen schema/replay preparation and final serialized wire have distinct bound identities; cached schema projections do not grant execution authority.",
-        "Pasted reports are review data, not criteria or write/release authority; only explicit user adoption can authorize their instructions.",
-        "Read-only implementation-coverage assessments require relevant pinned source evidence; workflow definition inventory does not establish implementation or test execution.",
-        "Claim repair preserves exact payload/schema and bounded attempts across restart. Unsettled or exhausted attempts cannot authorize unchanged replay or erase completed batches.",
-        "Saved-page learning needs exact provider delivery. Bounded encrypted cases expire in seven days and match provider/credential, source, schema, API and authority. Reorder only issued valid choices; never replenish allowance.",
-        "Incident/source packages and independent proof retain exact receipt/revision, profile consent and live controls. Atomic reservations use the durable model/worker ledger and physical deadline; advice grants no evidence/completion authority.",
-        "Proof recovery derives accepted predicates, keeps compact durable references and full selected contracts, and uses one explicitly configured authorized helper within original budget.",
-        "Checklist snapshots retain evaluated subordinate proof/task-source evidence only after bounded shape/accepted-child validation; conditions and dispatch authority stay unchanged.",
-        "Bind latest PR before optional review; observed historical baselines permit immutable reads, while changes remain on current head/branch."
+        "Model plans and delegated advice grant no repository write authority.",
+        "Recoverable rejection may shrink requests only within original permissions/budget.",
+        "Compare independently measured work with matching task/policy/environment/budget identities.",
+        "Production comparisons require SESSION_ONLY memory and versioned exact conversation/follow-up digests. Unbound history stays unknown; never export private inputs.",
+        "Only leading unquoted read requests retain repo; quoted/creative text cannot route. Preserve multiline escapes, apostrophes, complete code/fences and technical prompts. Observe raw owned output before markup; retain mixed lineage, finality, recovery and failed-round corrections.",
+        "LiteRT-LM cannot execute helper-selected reads. Saved consent stays inactive without advice fallthrough; retain advice eligibility/internal ownership.",
+        "Qualify accepted task scope; capabilities and independent criteria keep separate denominators and never expand permissions.",
+        "Capacity pauses retain original lease/checkpoints/mutation receipts; never replay uncertain mutations or revive cancellation.",
+        "New Gateway admissions default to evidence-guided actions; retain requests, conversation policy, post-merge recovery and rejected-command identity.",
+        "Post-mutation rate limits retain response/dispatch proof; reconcile by readback, never timed replay.",
+        "Recover exact actions from authorized inventory; prioritize relevant pinned validation. Pagination coverage differs from acceptance progress.",
+        "Frozen schema/replay preparation and final wire have distinct bound identities; cached projections grant no execution authority.",
+        "Pasted reports are review data; only explicit user adoption grants criteria or write/release authority.",
+        "Read-only implementation coverage needs relevant pinned source; workflow inventory proves neither implementation nor test execution.",
+        "Claim repair preserves payload/schema/bounded attempts across restart. Unsettled/exhausted attempts cannot replay unchanged work or erase completed batches.",
+        "Saved-page learning requires exact provider delivery. Encrypted bounded cases expire in seven days, matching provider/credential/source/schema/API/authority. Reorder only issued choices; never refill budget.",
+        "Incident/source packages and independent proof retain exact receipt/revision, profile consent and live controls. Atomic reservations share durable model/worker ledger/deadline; advice grants no evidence/completion authority.",
+        "Proof recovery derives accepted predicates, retains compact durable references/full contracts, and uses one explicitly authorized configured helper within budget.",
+        "Checklist snapshots retain evaluated child proof/task-source evidence only after bounded shape/accepted-child validation; preserve conditions/dispatch authority.",
+        "Bind latest PR before optional review; observed historical baselines allow immutable reads, with changes on current head/branch."
       ],
       "routing": {
         "role": "executor",
@@ -2852,18 +2857,18 @@
       ],
       "commands": [],
       "invariants": [
-        "Use the repository and branch selected for the chat. Retain saved profile overrides and tool exclusions.",
-        "A direct read offers an authorized action for the requested collection or record. Composite requests retain the engineering workflow.",
-        "Ordinary native plugin chat and GitHub mode share one selected repository task scope. Ambiguous connections and explicit opt-outs do not gain repository authority.",
-        "A sole eligible connection opens directly; multiple accounts require explicit selection, and lost selected authority cannot fall through to another account.",
-        "Saved repository installation lookup preserves staged drafts and stays bounded to the selected account and repository owner. An unavailable explicit Gateway route stays explicit.",
-        "Copilot defaults migrate once for the new experience. Later explicit off preferences remain bound to the exact conversation and workspace; missing or foreign identity cannot enable delegation.",
-        "Enabling an integration does not establish GitHub entitlement, supported credentials, allowed tools, task acceptance or remote completion.",
-        "GitHub chat has no persistent engineering enable/disable card; settings expose readiness and exact prerequisite repair.",
-        "General and web-only requests in GitHub chat do not acquire repository scope merely because a workspace is selected. Explicit repository and mixed requests retain the existing engineering admission path.",
-        "Persisted tool definitions and schema costs accelerate local preparation but never grant execution authority. Resolve enabled tools under current connection, profile, model and privacy restrictions before dispatch.",
-        "Stable complete local catalogs are separate from the bounded model-facing schema selection; configuration changes cannot expose revoked executors.",
-        "An explicitly selected child operation keeps an absent parent neutral in allowlist mode; this never grants its siblings and explicit chat, workspace and plugin denials still win."
+        "Use chat-selected repo/branch; retain saved profile overrides/tool exclusions.",
+        "Direct reads offer authorized collection/record actions; composite requests retain engineering workflow.",
+        "Native plugin/GitHub chat share selected repo task scope; ambiguity/opt-out grant no authority.",
+        "Open sole eligible connection directly; multiple accounts require selection. Lost selected authority cannot switch accounts.",
+        "Saved installation lookup retains drafts within selected account/owner; unavailable explicit Gateway routes stay explicit.",
+        "Migrate Copilot defaults once. Later off preferences bind exact conversation/workspace; missing/foreign identity cannot enable delegation.",
+        "Integration enablement proves no entitlement, credential support, tool permission, task acceptance or completion.",
+        "No persistent engineering toggle in GitHub chat; settings show readiness/exact prerequisite repair.",
+        "General/web-only chat gains no repo scope from workspace selection; explicit/mixed repo requests retain engineering admission.",
+        "Persisted definitions/schema costs optimize preparation, never authority. Resolve current connection/profile/model/privacy before dispatch.",
+        "Separate complete local catalogs from bounded model schemas; config changes cannot expose revoked executors.",
+        "Explicit child selection leaves absent parent neutral in allowlists, grants no siblings, and cannot override chat/workspace/plugin denials."
       ],
       "routing": {
         "role": "user_control",
@@ -2975,18 +2980,18 @@
         "docs/repairs/diagnostic-d83-intelligence-2026-12-05.md"
       ],
       "invariants": [
-        "Planning, replay, continuation and final serialization retain one effective ceiling and its provenance; a smaller current route requires replanning.",
-        "Fresh exact model metadata may establish capabilities. An adaptive target, stale cache or alias spelling guess cannot establish provider capacity.",
-        "Supported AUTO visible-delivery reasoning effort is a preference, never proof of a numerical reasoning-token reserve. Explicit fixed settings retain their requested behavior.",
-        "Optional memory capture precedes source preparation, while its admitted rendering is bounded to at most one quarter of the residual allowance; unused space returns to pinned source.",
-        "Final wire admission reserves useful output. One schema-annotation compaction may remove prose only; preserve validation, required protocols, user content and authority.",
-        "Required round schemas receive the same single annotation-only compaction opportunity before capacity rejection; the exact validation contract, output reserve, safety allowance and authorized action remain unchanged.",
-        "Replay fitting measures serialized envelopes and binds mandatory context. Optional history may leave; pending calls, owed bodies and priority evidence stay exact. Acknowledge final projected bytes only.",
-        "Annotation compaction preserves exact wire/contract invocation identities. Measure replay overhead before admission; private source selection retains required controls.",
-        "Serving token counts qualify only the complete request at its verified private runtime. Changed template, model, permission or wire identity invalidates them.",
-        "Keep full contract audit chains in events/journals, outside model result envelopes. Preserve execution identity, outcome and unchanged byte limits.",
-        "Reserve the next bounded tool result through actual wire admission while counting existing replay once. No-tool synthesis and private saved-page reading release only future headroom.",
-        "Calibration remains an expiring estimate bound to current model, route, template, serializer and request shape. Only independent complete usage can train; a serving tokenizer takes precedence and capacity ceilings stay unchanged."
+        "Planning/replay/continuation/final serialization share one effective ceiling/provenance; smaller routes require replanning.",
+        "Only fresh exact model metadata establishes capabilities, never adaptive targets, stale caches or alias guesses.",
+        "Supported AUTO delivery reasoning is a preference, not a numerical token reserve; preserve explicit fixed settings.",
+        "Capture optional memory before source preparation; render within one quarter of residual allowance, returning unused space to pinned source.",
+        "Final wire reserves useful output. One annotation-only schema compaction may remove prose; preserve validation/protocols/user content/authority.",
+        "Required round schemas get the same single prose-only compaction before rejection; retain validation, output/safety reserves and authorized action.",
+        "Fit serialized replay envelopes with mandatory context. Optional history may leave; pending calls, owed bodies and priority evidence stay exact. Acknowledge final bytes.",
+        "Compaction preserves wire/contract invocation identity. Measure replay overhead before admission; preserve private-source controls.",
+        "Serving token counts qualify complete requests only at verified private runtimes; changed template/model/permission/wire invalidates them.",
+        "Keep complete contract audit chains in events/journals, outside model results; retain execution identity/outcome/byte limits.",
+        "Reserve next bounded tool result through wire admission, counting existing replay once. No-tool synthesis/private page reads release only future headroom.",
+        "Calibration is an expiring estimate bound to model/route/template/serializer/request shape. Train on independent complete usage; serving tokenizer wins, ceilings remain."
       ],
       "routing": {
         "role": "executor",
@@ -3047,17 +3052,17 @@
         "docs/repairs/diagnostic-d83-intelligence-2026-12-05.md"
       ],
       "invariants": [
-        "Provider cooldown, tool handoff, transport recovery, output length and no-progress retain separate durable state.",
-        "A claimed transport retry survives restart; only verified progress resets its consecutive allowance.",
-        "Original and latest interruption evidence survives terminal wrappers without granting replay of uncertain writes.",
-        "Persist a choice before exposing it and park its original invocation without retaining an active model worker. Rehydration restores the original source message, profile, workspace, operation and choice identity.",
-        "Duplicate answers are serialized, uncertain mutations are reconciled, and changed branch circumstances require the existing continuation authority checks.",
-        "Only explicit relative task allowances exclude durable user-choice waiting intervals. Absolute user deadlines remain wall-clock deadlines.",
-        "An interrupted persisted run exposes Resume even without a terminal error string. Resume retains original job and task identity; checkpoint continuation does not claim exact provider stream resumption.",
-        "An identity-bound undispatched choice receipt projects a quiet waiting state, never success or tool failure. Retain the original no-effect receipt for recovery; only a compare-and-set against its exact saved bytes can finish the original call, and late waiting observations cannot replace an answered result.",
-        "Session audits subtract legacy failed choice rows only after exact original receipt validation; candidate identities are paged under one transaction, archived receipts remain readable, and real failure groups stay visible.",
-        "Accepted task contracts remain immutable; derived criteria and decision wait timing use content-addressed versions whose current pointer verifies the original and version digests without changing source, deadlines or tool authority.",
-        "A durable answer immediately leaves the unanswered choice queue; continuation preserves its original profile and task and waits for the active runner to park."
+        "Persist cooldown/tool handoff/transport/output-length/no-progress as separate states.",
+        "Claimed transport retry survives restart; only verified progress resets consecutive allowance.",
+        "Original/latest interruptions survive terminal wrappers without uncertain-write replay authority.",
+        "Persist choice before display, park original invocation without model worker; restore source message/profile/workspace/operation/choice identity.",
+        "Serialize duplicate answers, reconcile uncertain mutations and recheck continuation authority after branch changes.",
+        "Only explicit relative allowances exclude choice waits; absolute deadlines stay wall-clock.",
+        "Interrupted persisted runs expose Resume without error text; retain job/task, with no exact provider-stream resumption claim.",
+        "Bound undispatched choice receipts show quiet waiting, never success/failure. Retain no-effect receipt; only exact-byte CAS finishes original call. Late waits cannot replace answers.",
+        "Audit legacy choice failures only after exact receipt validation. Page candidate identities in one transaction; retain archived reads/real failures.",
+        "Accepted contracts stay immutable. Content-address derived criteria/wait timing; current pointers verify original/version digests, retaining source/deadlines/authority.",
+        "Durable answers leave unanswered queue immediately; continuation retains profile/task and waits for runner parking."
       ],
       "routing": {
         "role": "executor",
@@ -3099,7 +3104,9 @@
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubReportRecovery.kt",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/GitHubAssistantPresentation.kt",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/SavedPageDeterministicNotes.kt",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/SavedPageReading.kt"
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/SavedPageReading.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubStatusRequest.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubStatusEvidence.kt"
       ],
       "tests": [
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubReceiptCompletionPipelineTest.kt",
@@ -3114,22 +3121,25 @@
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubReviewContinuationTest.kt",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/provider/ProviderGenerationAdmissionSessionTest.kt",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubReportFreshnessTest.kt",
-        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubReportRecoveryTest.kt"
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubReportRecoveryTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubStatusPlanningBudgetTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubStatusCorrectnessTest.kt"
       ],
       "commands": [],
       "documents": [
         "docs/repairs/intelligence-completion-3414-2026-12-05.md"
       ],
       "invariants": [
-        "Complete trusted bounded lookups from native receipts before provider replay admission, while retaining the normal publication proof and current authority checks.",
-        "CI diagnosis retains the accepted repository and head; a historical failure cannot silently replace the current target.",
-        "Reuse only completed attempt-pinned reads whose exact job inventory or log range is covered. Live refresh, new attempts and uncovered bytes remain new work.",
-        "Retained findings remain bound to the same accepted task and evidence epoch. An interruption remains partial and cannot manufacture completion or replay authority.",
-        "Attempt retained failure delivery at most once per run collection, and never after authority invalidation or an unknown operation outcome; a later explicit resume receives a fresh delivery boundary.",
-        "Capture the complete original provider invocation before applying accepted repository or revision scope; effective arguments may narrow the request without replacing its immutable identity proof.",
-        "Judge progress once from the authoritative current tool results before presentation compaction or instruction appends; keep only bounded progress state afterward.",
-        "An explicit all-tools checklist fairly interleaves exact schema acquisition, version-bound directory traversal and independent authorized reads; discovery cannot renew source staleness or expand permission and budget.",
-        "Ordinary tool rounds do not speculatively discover contracts. Eligible protected review or transport planning uses one lazy cached authorized catalog snapshot; exact action fitting, saved-page delivery priority and current dispatch authority remain required."
+        "Trusted bounded lookups may complete from native receipts before provider replay; retain publication proof/current authority.",
+        "CI diagnosis retains accepted repo/head; historical failure cannot replace the target.",
+        "Reuse completed attempt-pinned reads only for covered jobs/log ranges. Live refresh, new attempts and uncovered bytes are new work.",
+        "Retain findings under the accepted task/epoch; interruption stays partial, with no completion or replay authority.",
+        "Try retained failure delivery once per run collection, never after invalid authority/unknown outcome; explicit resume gets a fresh boundary.",
+        "Capture original provider invocation before narrowing repo/revision; preserve immutable invocation proof.",
+        "Judge progress once from current authoritative results before presentation compaction/instruction appends; then retain bounded state.",
+        "All-tools checklists interleave exact schemas, version-bound directory traversal and authorized reads; discovery cannot renew staleness, permissions or budgets.",
+        "Ordinary rounds avoid speculative discovery. Protected review/transport uses one lazy authorized catalog; retain exact action fitting, saved-page priority and dispatch checks.",
+        "Within the original status allowance, prefer accepted independent reads and a cheaper complete review cohort over unaffordable check pagination. Unknown/blocked cohorts cannot qualify; retain failures and incomplete continuation."
       ],
       "routing": {
         "role": "executor",
@@ -3385,7 +3395,7 @@
         "Metadata-only setup cannot authorize or qualify inference. Frozen-plan repeats create new request identities and require matching configuration, policy and manifest; pooled comparison also requires compatible observed implementation and local runtime evidence.",
         "Quick retest retains only recent exact-bound full setup, repeats fresh canaries and every scored case, cannot renew the original proof or become comparable qualification, and transactionally revokes failed or imported authority.",
         "Stale service starts and control failures cannot cancel or relabel another execution. Admitted bounded Stop/Skip writes settle before the same batch identity can resume.",
-        "Foreground callbacks carry a fresh execution identity distinct from the durable batch id; a resumed batch cannot accept its previous execution’s starts, failures or notification controls.",
+        "Foreground callbacks carry a fresh execution identity distinct from the durable batch id; a resumed batch cannot accept its previous execution\u2019s starts, failures or notification controls.",
         "Interruption recovery writes and revokes only changed run owners in one transaction; unchanged invalidation history is not replayed, and any revocation failure rolls back the new interruption before retry.",
         "Suite 16 binds fixture v3 and visible-output policy; historical schemas and scores remain versioned. Physical serialized reasoning controls retain attempt identity but never imply provider compliance.",
         "Strict planned success, workflow completion, recovery and qualified timing retain separate denominators. Unknown cost/settings stay unknown; normalized export preserves arbitrary provider JSON and overlapping evidence identity."
@@ -3625,7 +3635,7 @@
         "Hold endpoints until input/EOS resolves source frontier including drained frames; never rewrite heard words/final intervals.",
         "Discard cancelled processors; slow tempo keeps duration ceilings. Residency ignores rate; factory identity rebinds rate callbacks.",
         "Per-device edits need explicit calibration. Hydrate saved values; idle edits await route, route loss clears comparison.",
-        "Volume defaults unity: 0–200% ramp at AudioTrack writes, unchanged frame count/raw caption PCM/synthesis/clocks. Android TTS: queued 0–100%.",
+        "Volume defaults unity: 0\u2013200% ramp at AudioTrack writes, unchanged frame count/raw caption PCM/synthesis/clocks. Android TTS: queued 0\u2013100%.",
         "Fresh/invalid/reset rate: 1.00x; retain finite saved rates. Independent benchmark playback stays unity gain."
       ],
       "routing": {
@@ -3929,7 +3939,8 @@
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/PocketCaptionCapture.kt",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/PocketCaptionConfiguration.kt",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/PocketCaptionWindow.kt",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/PocketCaptionNeighborhood.kt"
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/PocketCaptionNeighborhood.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/PocketCaptionTiming.kt"
       ],
       "tests": [
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/voice/PocketForcedCaptionAlignerTest.kt",
@@ -3946,7 +3957,8 @@
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/voice/PocketCaptionRecoveryTest.kt",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/voice/PocketCaptionConfigurationTest.kt",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/voice/PocketCaptionCompletionTest.kt",
-        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/voice/PocketCaptionAvailabilityTest.kt"
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/voice/PocketCaptionAvailabilityTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/voice/PocketCaptionCoalescingTest.kt"
       ],
       "commands": [],
       "documents": [
@@ -3965,10 +3977,11 @@
         "Immediate PCM; one running/one pending analysis window cannot pause/re-segment/backpressure synthesis.",
         "Per-job privacy/attempt identity; late cues refine current/future highlights, never rewind heard words/revive cancelled replies.",
         "Separate source-domain conversion from cross-waveform acoustics; retain paired float32 PCM/exact token-word projection/negative controls.",
-        "No idle ORT spin; live reserves preempt warm alignment, cold load requires measured speech reserve, callbacks leave the PCM monitor. Protocol 10/capture v12-live-fallback invalidate older qualification.",
+        "No idle ORT spin; live reserves preempt warm alignment, cold load requires measured speech reserve, callbacks leave the PCM monitor. Protocol 10/capture v13-final-coalescing invalidate older qualification.",
         "Shared English CPU/compiled and multilingual CTC retain bounded known neighbors; complete central words alone produce cues. Accepted anchors correct only search windows; wrong/ambiguous/clipped targets stay rejected.",
         "Final refinement needs confirmed untruncated source and true PCM endpoints within eight words/128 UTF-16 characters/eight seconds. One bounded request; rejected final retains verified partial cues, accepted final cannot be downgraded by older results.",
-        "Terminal reserve-yield retry runs once on the original playback/privacy owner with no fresher window; cancel/supersession zero PCM."
+        "Terminal reserve-yield retry runs once on the original playback/privacy owner with no fresher window; cancel/supersession zero PCM.",
+        "Dequeue complete source before its own pending partials; erase covered PCM only after accepted nonempty alignment. Retain rejected/yielded partials, cross-phrase order and oldest-window eviction."
       ],
       "routing": {
         "role": "presentation",
@@ -4030,11 +4043,11 @@
     },
     {
       "id": "voice-azorean-portuguese",
-      "title": "Portuguese Android voices, experimental São Miguel pronunciation and translation",
+      "title": "Portuguese Android voices, experimental S\u00e3o Miguel pronunciation and translation",
       "terms": [
         "Azorean Portuguese",
         "Micaelense",
-        "São Miguel",
+        "S\u00e3o Miguel",
         "pt-PT",
         "PT-20",
         "Portuguese voice candidate",
@@ -4078,7 +4091,7 @@
       "invariants": [
         "Keep pt-PT/pt-BR distinct; PT-20/island are metadata. Missing packs and explicit text-only never borrow Brazilian or system speech.",
         "Portuguese uses pinned verified assets and real CPU JNI, two voices, full local phonemes, bounded phrases, duration captions and one Sonic tempo owner.",
-        "Azores/São Miguel alone enables discrete experimental final-R coverage. Unsupported front-rounded vowels and other island accents are not invented.",
+        "Azores/S\u00e3o Miguel alone enables discrete experimental final-R coverage. Unsupported front-rounded vowels and other island accents are not invented.",
         "Capture accepted voice/output/region/island/strength before dispatch and preserve through durable queue/replay. Legacy unknown settings remain unknown.",
         "Model leases outlive inference, cancellation and native retirement. No implicit download or cleanup after failed retirement. No processor fallback after admission.",
         "Host synthesis and source parity prove only their tested scope. Native-listener/device/full Android qualification remain separate. Desktop reference/ASR workflows remain linked."

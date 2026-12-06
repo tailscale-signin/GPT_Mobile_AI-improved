@@ -111,9 +111,11 @@
   ],
   "compile_exit": 0,
   "test_exit": 1,
-  "test_log_sha256": "b78fa3fb10f70e21727f6126d4e107c2b540a44633581b6ef18fd25283d4037b",
+  "test_log_sha256": "7195f2427219c6599038d44de4fb789409c1f0b76b9ed5a854e510420c65b86a",
   "scope": "Five complete JVM regressions against the whole production classifier and exact production parser declarations; no behavior stubs.",
   "limits": [
     "Does not execute native vendor drivers, Android logcat capture, full export serialization, or device recognition."
-  ]
+  ],
+  "original_test_log_sha256": "b78fa3fb10f70e21727f6126d4e107c2b540a44633581b6ef18fd25283d4037b",
+  "log_storage_note": "Trailing blank lines normalized for git diff --check; original test run, source identities and results are unchanged."
 }

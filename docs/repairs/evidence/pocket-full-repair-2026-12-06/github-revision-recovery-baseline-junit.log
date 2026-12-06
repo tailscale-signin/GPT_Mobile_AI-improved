@@ -26,4 +26,3 @@ java.lang.AssertionError: expected:<["AUTHORIZATION_IDENTITY_CHANGED"]> but was:
 
 FAILURES!!!
 Tests run: 5,  Failures: 3
-

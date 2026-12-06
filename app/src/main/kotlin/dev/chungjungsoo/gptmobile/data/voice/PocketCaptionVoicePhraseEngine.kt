@@ -163,7 +163,9 @@ internal class PocketCaptionVoicePhraseEngine internal constructor(
                         leadingContextFrames = window.leadingContextFrames,
                         trailingContextFrames = window.trailingContextFrames,
                         neighborhood = window.neighborhood,
-                        retryAfterSpeechYield = capture.sourceFinished
+                        retryAfterSpeechYield = capture.sourceFinished,
+                        sourceOwner = current,
+                        completeSource = completeSource
                     )
                 )
             }

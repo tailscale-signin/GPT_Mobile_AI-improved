@@ -71,6 +71,9 @@ internal class VoicePluginAudio(
     var requireLocalOutput: Boolean = false
     private var playbackGeneration = 0L
     private var playbackStarted: (() -> Unit)? = null
+    private var spokenRange: SpokenRangeObserver? = null
+    private var timedSpokenRange: TimedSpokenRangeObserver? = null
+    private var captionSourceReset: (() -> Unit)? = null
     private var diagnosticProbe: VoiceDiagnosticTrace.Probe? = null
     private val interruption = local as? VoiceInterruptionInput
     private val unavailableInterruption = MutableStateFlow(VoiceInterruptionStatus.UNAVAILABLE)
@@ -146,8 +149,11 @@ internal class VoicePluginAudio(
     }
 
     override fun bindSpokenRange(spoken: ((Int, String, IntRange) -> Unit)?) {
-        system.bindSpokenRange(spoken)
-        kokoro?.bindSpokenRange(spoken)
+        spokenRange = spoken
+        if (spoken == null) {
+            system.bindSpokenRange(null)
+            kokoro?.bindSpokenRange(null)
+        }
     }
 
     override fun configurePronunciation(overrides: Map<String, String>, language: String) {
@@ -167,7 +173,24 @@ internal class VoicePluginAudio(
     fun configureRecognitionVocabulary(words: List<String>) = local.configureVocabulary(words)
 
     override fun bindTimedSpokenRange(spoken: ((Int, String, IntRange, VoiceCaptionTiming) -> Unit)?) {
-        kokoro?.bindTimedSpokenRange(spoken)
+        timedSpokenRange = spoken
+        if (spoken == null) kokoro?.bindTimedSpokenRange(null)
+    }
+
+    override fun bindCaptionSourceReset(reset: (() -> Unit)?) {
+        captionSourceReset = reset
+    }
+
+    private fun bindSystemCaptions(current: () -> Boolean) {
+        val observer = spokenRange
+        system.bindSpokenRange(if (observer == null) null else { index, text, range -> if (current()) observer(index, text, range) })
+    }
+
+    private fun bindLocalCaptions(current: () -> Boolean) {
+        val observer = spokenRange
+        val timed = timedSpokenRange
+        kokoro?.bindSpokenRange(if (observer == null) null else { index, text, range -> if (current()) observer(index, text, range) })
+        kokoro?.bindTimedSpokenRange(if (timed == null) null else { index, text, range, timing -> if (current()) timed(index, text, range, timing) })
     }
 
     // offlineSpeech belongs to the same Android output and shares its start observer.
@@ -211,12 +234,15 @@ internal class VoicePluginAudio(
         val ticket = ++playbackGeneration
         val fallbackText = StringBuilder()
         val offlineSpeech = captureOfflineSpeech()
+        val resetCaptions = captionSourceReset
         var useFallback = false
         var fallbackStarted = false
         var fallbackFailure: VoicePlaybackFailure? = null
         val origin = diagnosticProbe
         var finished = false
         fun current() = !closed && playbackGeneration == ticket
+        bindLocalCaptions { current() && !useFallback }
+        bindSystemCaptions { current() && useFallback }
         output.bindPlaybackStarted { if (current() && !useFallback) playbackBegan(ticket, output.outputLevel) }
         system.bindPlaybackStarted { if (current() && useFallback) playbackBegan(ticket) }
         fun finishFallback() {
@@ -224,6 +250,8 @@ internal class VoicePluginAudio(
             val original = fallbackFailure ?: return
             fallbackStarted = true
             origin?.playbackFallback(original, "STARTED")
+            resetCaptions?.invoke()
+            if (!current()) return
             offlineSpeech(fallbackText.toString(), {
                 if (current()) origin?.playbackFallback(original, "SUCCEEDED")
                 playbackFinished(ticket, complete)
@@ -344,7 +372,9 @@ internal class VoicePluginAudio(
         val ticket = ++playbackGeneration
         val origin = diagnosticProbe
         val offlineSpeech = captureOfflineSpeech()
+        val resetCaptions = captionSourceReset
         fun current() = !closed && ticket == playbackGeneration
+        bindSystemCaptions(::current)
         system.bindPlaybackStarted { if (current()) playbackBegan(ticket) }
         val voice = kokoroVoice
         if (voice == null) {
@@ -364,6 +394,7 @@ internal class VoicePluginAudio(
             return
         }
         system.stop()
+        bindLocalCaptions(::current)
         kokoro.bindPlaybackStarted { if (current()) playbackBegan(ticket, kokoro.outputLevel) }
         kokoro.speakProjectedWithFailure(text, voice, complete = {
             if (!closed && ticket == playbackGeneration) {
@@ -378,15 +409,19 @@ internal class VoicePluginAudio(
                 fun fallbackCurrent() = !closed && fallbackTicket == playbackGeneration
                 if (canFallback && !requireLocalOutput) {
                     origin?.playbackFallback(failure, "STARTED")
+                    bindSystemCaptions(::fallbackCurrent)
                     system.bindPlaybackStarted { if (fallbackCurrent()) playbackBegan(fallbackTicket) }
-                    offlineSpeech(text, {
-                        if (fallbackCurrent()) origin?.playbackFallback(failure, "SUCCEEDED")
-                        playbackFinished(fallbackTicket, complete)
-                    }, {
-                        val chain = failure.afterFallback(it)
-                        if (fallbackCurrent()) origin?.playbackFallback(chain, "FAILED")
-                        playbackFinished(fallbackTicket) { error(chain) }
-                    })
+                    resetCaptions?.invoke()
+                    if (fallbackCurrent()) {
+                        offlineSpeech(text, {
+                            if (fallbackCurrent()) origin?.playbackFallback(failure, "SUCCEEDED")
+                            playbackFinished(fallbackTicket, complete)
+                        }, {
+                            val chain = failure.afterFallback(it)
+                            if (fallbackCurrent()) origin?.playbackFallback(chain, "FAILED")
+                            playbackFinished(fallbackTicket) { error(chain) }
+                        })
+                    }
                 } else {
                     error(failure)
                 }

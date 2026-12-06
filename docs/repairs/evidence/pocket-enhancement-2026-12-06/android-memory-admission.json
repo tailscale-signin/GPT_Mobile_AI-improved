@@ -1,0 +1,7 @@
+{
+  "command": "python scripts/check_android_compile_memory.py",
+  "exit_code": 1,
+  "stdout": "{\"availableBytes\": null, \"cgroups\": null, \"heapMiB\": 6144, \"metaspaceMiB\": 768, \"ram\": {\"MemAvailable\": 9785823232, \"MemTotal\": 10451402752, \"SwapFree\": 0, \"SwapTotal\": 0}, \"requiredBytes\": 9395240960, \"reserveMiB\": 2048, \"schemaVersion\": 1, \"status\": \"UNKNOWN\", \"swapCountsAsHeadroom\": false}\n",
+  "stderr": "Production compilation requires 8960 MiB of verified RAM/cgroup headroom; swap is excluded. No compilation or retry was started.\n",
+  "compilation_started": false
+}

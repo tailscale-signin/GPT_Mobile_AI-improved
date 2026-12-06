@@ -229,6 +229,13 @@ jobs:
             --tests 'dev.chungjungsoo.gptmobile.data.github.GitHubTaskFailureMetadataTest.retainedPrimaryFailureKeepsItsStageAndCannotAcquireMissingDispatchFacts' \
             --tests 'dev.chungjungsoo.gptmobile.data.github.GitHubReceiptLedgerTest' \
             --tests 'dev.chungjungsoo.gptmobile.data.voice.PocketCaptionCompletionTest' \
+            --tests 'dev.chungjungsoo.gptmobile.data.voice.PocketCaptionCoalescingTest' \
+            --tests 'dev.chungjungsoo.gptmobile.data.voice.VoiceSessionCaptionValidationTest' \
+            --tests 'dev.chungjungsoo.gptmobile.data.voice.VoiceCaptionSourceFallbackTest' \
+            --tests 'dev.chungjungsoo.gptmobile.data.voice.VoiceSessionTest' \
+            --tests 'dev.chungjungsoo.gptmobile.data.voice.VoicePlaybackStartTest' \
+            --tests 'dev.chungjungsoo.gptmobile.data.github.GitHubStatusPlanningBudgetTest' \
+            --tests 'dev.chungjungsoo.gptmobile.data.github.GitHubStatusCorrectnessTest' \
             --tests 'dev.chungjungsoo.gptmobile.data.agent.AgentRunnerFailureBoundaryTest' \
             --tests 'dev.chungjungsoo.gptmobile.data.agent.AgentRunProviderWaitTest' \
             --tests 'dev.chungjungsoo.gptmobile.data.agent.ProviderWaitRecoveryTest' \

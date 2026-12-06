@@ -53,6 +53,37 @@ class SecretHistoryIntegrityInputsTest(unittest.TestCase):
                     self.assertRaisesRegex(ValueError, 'kotlin_api_dependency_receipt_mismatch'):
                 controls.kotlin_api_dependency_cases('0' * 64)
 
+    def test_isolated_inputs_generate_every_pr_repair_log_label_control(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            self.copy_inputs(root)
+            with mock.patch.object(controls, 'ROOT', root):
+                cases = controls.pr_repair_log_label_cases('0' * 64)
+            self.assertEqual(10, len(cases))
+            self.assertEqual(1, sum(case[3] == 0 for case in cases))
+            self.assertEqual(controls.PR_REPAIR_EVIDENCE_PATH, cases[0][1])
+
+    def test_omitting_pr_repair_evidence_cannot_generate_passing_controls(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            self.copy_inputs(root, omitted=controls.PR_REPAIR_EVIDENCE_PATH)
+            with mock.patch.object(controls, 'ROOT', root), self.assertRaises(FileNotFoundError):
+                controls.pr_repair_log_label_cases('0' * 64)
+
+    def test_pr_repair_log_label_requires_the_recorded_successful_job(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            self.copy_inputs(root)
+            target = root / controls.PR_REPAIR_EVIDENCE_PATH
+            evidence = json.loads(target.read_text())
+            observations = evidence['hostedTimeoutFollowup']['uiAssemblyTimeout']['review']['observations']
+            selected = next(row for row in observations if row['label'] == 'a20-apk-success')
+            selected['job'] += 1
+            target.write_text(json.dumps(evidence, indent=2) + '\n')
+            with mock.patch.object(controls, 'ROOT', root), \
+                    self.assertRaisesRegex(ValueError, 'pr_repair_log_label_provenance'):
+                controls.pr_repair_log_label_cases('0' * 64)
+
 
 if __name__ == '__main__':
     unittest.main()

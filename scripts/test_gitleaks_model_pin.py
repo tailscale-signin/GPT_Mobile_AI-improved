@@ -57,6 +57,7 @@ PUBLIC_WRAPPER_DECLARATIONS = (
 )
 WAVEFORM_EVIDENCE_PATH = "docs/repairs/evidence/voice-cpu-gpu-npu-enhancements/single-cpu-waveform-validation.json"
 ROUTING_FIXTURE_PATH = "scripts/tests/fixtures/github-routing-pr-2568.json"
+PR_REPAIR_EVIDENCE_PATH = "docs/repairs/evidence/pr-2651-ci-followup-2026-12-05.json"
 ADAPTIVE_CONTEXT_FIXTURE_PATH = "docs/repairs/adaptive-evidence-execution-fixture.json"
 ADAPTIVE_CONTEXT_SOURCE_PATH = "gateway/v14/task_context.py"
 ESTIMATE_SOURCE_PATH = ADAPTIVE_CONTEXT_SOURCE_PATH
@@ -760,6 +761,30 @@ def strict_public_declaration_cases(name, path, field, value, exact, alternate_d
     ]
 
 
+def pr_repair_log_label_cases(alternate_digest):
+    """Bind the public log selector to its recorded successful GitHub Actions job."""
+    label = "a20_successful_apk_log"
+    raw = (ROOT / PR_REPAIR_EVIDENCE_PATH).read_text(encoding="utf-8")
+    evidence = json.loads(raw)
+    observations = evidence["hostedTimeoutFollowup"]["uiAssemblyTimeout"]["review"]["observations"]
+    selected = [row for row in observations if row.get("key") == label]
+    if (evidence.get("pr") != 2651 or len(selected) != 1
+            or selected[0].get("label") != "a20-apk-success"
+            or selected[0].get("run") != 47597698782
+            or selected[0].get("job") != 145918460695
+            or selected[0].get("outcome") != "success"
+            or selected[0].get("job_url") != (
+                "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/"
+                "actions/runs/47597698782/job/145918460695")):
+        raise ValueError("pr_repair_log_label_provenance")
+    pattern = r'\s*"key": "' + re.escape(label) + r'",\s*'
+    lines = [line for line in raw.splitlines() if re.fullmatch(pattern, line)]
+    if len(lines) != 1:
+        raise ValueError("pr_repair_log_label_declaration")
+    return strict_public_declaration_cases(
+        "pr_repair_log_label", PR_REPAIR_EVIDENCE_PATH, "key", label, lines[0], alternate_digest)
+
+
 def estimate_declaration_cases(alternate_digest):
     """Bind the fixture label to the actual byte-count formula and direct copy."""
     field = "token_estimate_method"
@@ -1058,6 +1083,8 @@ def main():
         for index, digest in enumerate(routing_digests, 1):
             cases.extend(exact_declaration_cases(
                 f"routing_requirement_{index}", ROUTING_FIXTURE_PATH, "key", digest, alternate_digest))
+        cases.extend(pr_repair_log_label_cases(alternate_digest))
+        summary["prRepairLogLabelSourceVerified"] = True
         cases.extend(outer_evidence_cases(alternate_digest))
         cases.extend(estimate_declaration_cases(alternate_digest))
         cases.extend(context_estimate_declaration_cases(alternate_digest))

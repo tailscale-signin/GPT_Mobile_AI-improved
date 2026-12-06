@@ -3859,5 +3859,352 @@
       "releaseScope": "Only the directly repaired cold-test path and explicit disclosure added",
       "qualification": "Host checks and actual normalization/writer proof; corrected full cold Room and64MiB diagnostic gates remain pending"
     }
+  },
+  "secretHistoryFollowup": {
+    "observedBranchHead": "1698f6cd69212cd5ebbed063300a962d9819b00e",
+    "localSourceCommit": "ef74b0dc09f9b7a0b06faa449a80629a6cb91f35",
+    "localSourceTree": "fa150fdbb7dc24390b83a4b64587947f8914598a",
+    "finding": {
+      "run": 47603897568,
+      "job": 145939828278,
+      "jobUrl": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/actions/runs/47603897568/job/145939828278",
+      "ruleId": "generic-api-key",
+      "path": "docs/repairs/evidence/pr-2651-ci-followup-2026-12-05.json",
+      "line": 3285,
+      "reportedCommits": [
+        "3c2bddcf468a6b198651791ea9ddafd35696205e",
+        "a2492c5abf94981ecdf341060f6f73c2497d4ac4"
+      ],
+      "classification": "PUBLIC_CI_LOG_SELECTOR",
+      "publicLabel": "a20_successful_apk_log",
+      "provenance": "Unique observation of successful Build Android APK run 47597698782 / job 145918460695. The literal historical line was checked against that existing source-bound observation; it is not authentication material."
+    },
+    "repair": {
+      "scope": "One exact evidence path AND one complete public selector declaration; generic-api-key rule only.",
+      "defaultRulesRetained": true,
+      "historyIntegrityRetained": true,
+      "scannerVersionUnchanged": "8.30.1",
+      "historyRewritten": false,
+      "wholeFileOrCommitExemption": false,
+      "policySha256": "357f6217eff5b16127eea894048cbdc9294c3d935dd79b58f858ef9d6fffce52",
+      "controlSourceSha256": "832bb4a6765d80b5efc74912a74254431c686b41d600812c81b822f2682dd517",
+      "isolatedEvidenceInputRetained": true
+    },
+    "actualScannerControls": {
+      "total": 392,
+      "passed": 392,
+      "failed": 0,
+      "publicLabelProvenanceVerified": true,
+      "newBoundaryCases": [
+        {
+          "case": "pr_repair_log_label_exact",
+          "exactFindingIdentity": true,
+          "exitCode": 0,
+          "expectedFindings": 0,
+          "observedFindings": 0,
+          "passed": true,
+          "redacted": true
+        },
+        {
+          "case": "pr_repair_log_label_different_value",
+          "exactFindingIdentity": true,
+          "exitCode": 1,
+          "expectedFindings": 1,
+          "observedFindings": 1,
+          "passed": true,
+          "redacted": true
+        },
+        {
+          "case": "pr_repair_log_label_different_path",
+          "exactFindingIdentity": true,
+          "exitCode": 1,
+          "expectedFindings": 1,
+          "observedFindings": 1,
+          "passed": true,
+          "redacted": true
+        },
+        {
+          "case": "pr_repair_log_label_different_field",
+          "exactFindingIdentity": true,
+          "exitCode": 1,
+          "expectedFindings": 1,
+          "observedFindings": 1,
+          "passed": true,
+          "redacted": true
+        },
+        {
+          "case": "pr_repair_log_label_prefix_content",
+          "exactFindingIdentity": true,
+          "exitCode": 1,
+          "expectedFindings": 1,
+          "observedFindings": 1,
+          "passed": true,
+          "redacted": true
+        },
+        {
+          "case": "pr_repair_log_label_trailing_content",
+          "exactFindingIdentity": true,
+          "exitCode": 1,
+          "expectedFindings": 1,
+          "observedFindings": 1,
+          "passed": true,
+          "redacted": true
+        },
+        {
+          "case": "pr_repair_log_label_secret_before",
+          "exactFindingIdentity": true,
+          "exitCode": 1,
+          "expectedFindings": 1,
+          "observedFindings": 1,
+          "passed": true,
+          "redacted": true
+        },
+        {
+          "case": "pr_repair_log_label_secret_after",
+          "exactFindingIdentity": true,
+          "exitCode": 1,
+          "expectedFindings": 1,
+          "observedFindings": 1,
+          "passed": true,
+          "redacted": true
+        },
+        {
+          "case": "pr_repair_log_label_trailing_credential",
+          "exactFindingIdentity": true,
+          "exitCode": 1,
+          "expectedFindings": 2,
+          "observedFindings": 2,
+          "passed": true,
+          "redacted": true
+        },
+        {
+          "case": "pr_repair_log_label_preceding_credential",
+          "exactFindingIdentity": true,
+          "exitCode": 1,
+          "expectedFindings": 2,
+          "observedFindings": 2,
+          "passed": true,
+          "redacted": true
+        }
+      ],
+      "baselineConfigurationStillDetectsLabel": {
+        "case": "baseline_exact_public_label",
+        "expectedFindings": 1,
+        "observedFindings": 1,
+        "exitCode": 1,
+        "redacted": true,
+        "exactFindingIdentity": true,
+        "passed": true
+      },
+      "scannerSha256": "88f91962aa2f93ac6ab281d553b9e125f5197bbbce38f9f2437f7299c32e5509"
+    },
+    "historyIntegrityCases": [
+      {
+        "case": "intact_history",
+        "exitCode": 0,
+        "gitFatalObserved": false,
+        "passed": true,
+        "pinControls": 392,
+        "pinControlsPassed": true,
+        "scannerCompleted": true
+      },
+      {
+        "case": "missing_historical_blob",
+        "exitCode": 128,
+        "filenamePreflightExitCode": 0,
+        "gitFatalObserved": true,
+        "passed": true,
+        "pinControls": 0,
+        "pinControlsPassed": false,
+        "scannerCompleted": false
+      },
+      {
+        "case": "restored_historical_blob",
+        "exitCode": 0,
+        "gitFatalObserved": false,
+        "passed": true,
+        "pinControls": 392,
+        "pinControlsPassed": true,
+        "scannerCompleted": true
+      }
+    ],
+    "fullHistoryGate": {
+      "command": "bash scripts/scan_secret_history.sh --verify-integrity",
+      "exitCode": 0,
+      "scannerCommits": 10382,
+      "sourceCommit": "ef74b0dc09f9b7a0b06faa449a80629a6cb91f35",
+      "sourceTree": "fa150fdbb7dc24390b83a4b64587947f8914598a",
+      "result": {
+        "findingCount": 0,
+        "identityReportComplete": true,
+        "retainedFields": [
+          "ruleId",
+          "commit",
+          "path",
+          "line"
+        ],
+        "scannerExitCode": 0,
+        "schemaVersion": 1
+      },
+      "logSha256": "b026ac5e14e5b328ea646d1ade35acb6eddc08252bc4dceea38475bb9f4bd17e"
+    },
+    "localFastGate": {
+      "command": "bash scripts/validate-local.sh fast",
+      "total": 1269,
+      "passed": 1262,
+      "skipped": 7,
+      "failed": 0,
+      "logSha256": "2db6012af956cda50c51ca96d3a5a8f2ea663a6269a57e0f73dd05e05182ad86"
+    },
+    "inputRegressions": {
+      "newCases": 3,
+      "allInputModuleCases": 6,
+      "coverage": [
+        "The isolated integrity fixture supplies the provenance evidence.",
+        "Omitting the evidence prevents passing controls.",
+        "Changing the recorded job identity prevents passing controls."
+      ],
+      "executedBy": "Canonical fast gate"
+    },
+    "independentReview": {
+      "verdict": "No blocker. The ten canonical boundary controls passed independently, the original policy reproduced the false positive, and both full-length alternate-value controls remained detected.",
+      "reviewReceiptSha256": "34426a00fc0419aff07077280ecb1f0c95b0b7f2b9a37ce2fa9899b5005fc58c",
+      "policyAndControlSourceMatchReviewedBytes": true,
+      "exploratoryLimit": "A separate low-entropy 22-character alternate was undetected under both original and candidate policies. That invalid expected-detection assumption was rejected; the existing scanner entropy threshold is unchanged."
+    },
+    "sourceScope": {
+      "productionAppChanged": false,
+      "gatewayChanged": false,
+      "versionsChanged": false,
+      "compilerMemoryGuardsChanged": false,
+      "ciDeadlinesChanged": false,
+      "requiredChecksRemoved": false
+    },
+    "uiReviewRetryCompleted": {
+      "sourceHead": "a20f263123c8e4bf0b5b5a342a32355ae9855553",
+      "sourceMerge": "dce79c135bdab4a2388f0f8f1e838891216eb79e",
+      "sourceTree": "9b8df1b51d9bbaf1f0ffa2cf0f59a45581b678bf",
+      "run": 47597698842,
+      "job": 145932297859,
+      "conclusion": "success",
+      "steps": [
+        {
+          "name": "Set up job",
+          "conclusion": "success"
+        },
+        {
+          "name": "Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1",
+          "conclusion": "success"
+        },
+        {
+          "name": "Run actions/setup-java@de7274f081f381c8f8158605e0321c36c376e2e6",
+          "conclusion": "success"
+        },
+        {
+          "name": "Run gradle/actions/setup-gradle@748248ddd2a24f49513d8f472f81c3a07d4d50e1",
+          "conclusion": "success"
+        },
+        {
+          "name": "Run android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd",
+          "conclusion": "success"
+        },
+        {
+          "name": "Provision verified memory model outside Gradle",
+          "conclusion": "success"
+        },
+        {
+          "name": "Install Vulkan shader headers for Android GGUF backend",
+          "conclusion": "success"
+        },
+        {
+          "name": "Generate review Room sources",
+          "conclusion": "success"
+        },
+        {
+          "name": "Generate review annotation sources",
+          "conclusion": "success"
+        },
+        {
+          "name": "Compile review application",
+          "conclusion": "success"
+        },
+        {
+          "name": "Build review APK",
+          "conclusion": "success"
+        },
+        {
+          "name": "Verify packaged chat and voice method sizes",
+          "conclusion": "success"
+        },
+        {
+          "name": "Retain packaged chat and voice method sizes",
+          "conclusion": "success"
+        },
+        {
+          "name": "Compile device regressions",
+          "conclusion": "success"
+        },
+        {
+          "name": "Generate benchmark Room sources",
+          "conclusion": "success"
+        },
+        {
+          "name": "Generate benchmark annotation sources",
+          "conclusion": "success"
+        },
+        {
+          "name": "Compile benchmark app",
+          "conclusion": "success"
+        },
+        {
+          "name": "Compile benchmark regressions",
+          "conclusion": "success"
+        },
+        {
+          "name": "Verify packaged local runtime and privacy",
+          "conclusion": "success"
+        },
+        {
+          "name": "Run actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a",
+          "conclusion": "success"
+        },
+        {
+          "name": "Review instructions",
+          "conclusion": "success"
+        },
+        {
+          "name": "Retain review compiler diagnostics",
+          "conclusion": "success"
+        },
+        {
+          "name": "Post Run gradle/actions/setup-gradle@748248ddd2a24f49513d8f472f81c3a07d4d50e1",
+          "conclusion": "success"
+        },
+        {
+          "name": "Post Run actions/setup-java@de7274f081f381c8f8158605e0321c36c376e2e6",
+          "conclusion": "success"
+        },
+        {
+          "name": "Post Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1",
+          "conclusion": "success"
+        },
+        {
+          "name": "Complete job",
+          "conclusion": "success"
+        }
+      ],
+      "packagedDexSourceLines": [
+        "2026-12-06T03:49:55.0781190Z   \"source_commit\": \"dce79c135bdab4a2388f0f8f1e838891216eb79e\",",
+        "2026-12-06T03:49:56.8294986Z   \"source_commit\": \"dce79c135bdab4a2388f0f8f1e838891216eb79e\",",
+        "2026-12-06T03:49:58.4665233Z   \"source_commit\": \"dce79c135bdab4a2388f0f8f1e838891216eb79e\","
+      ],
+      "successfulAssemblyLine": "2026-12-06T03:49:52.9442358Z BUILD SUCCESSFUL in 18m 39s",
+      "assemblyTimeoutSecondsUnchanged": 1740,
+      "sourceChangeForRetry": false,
+      "timeoutChangeForRetry": false,
+      "html_url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/actions/runs/47597698842/job/145932297859",
+      "observedAtUtc": "2026-12-06T04:09:45Z"
+    },
+    "latestRevisionQualification": "The actual full-history and host gates above qualify the local source repair. The publication requires its own exact-head hosted Required verification; earlier Android results retain their recorded source identities."
   }
 }

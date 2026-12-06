@@ -144,6 +144,15 @@ paths = ['''^scripts/tests/fixtures/github-routing-pr-2568\.json$''']
 regexTarget = "line"
 regexes = ['''^\s*"key": "(6a6bd68782278399629870a5ae6b2cf801330b549f28ea897502996308a9a18c|c9038b866084f5176635e2d8868d5025fc07659b06edc1dd76b81af4d3dd7e16)",\s*$''']
 
+# Exact public log label for the recorded successful a20 Android APK job.
+# Scanner controls verify its job provenance and every path/field/value boundary,
+# including credentials on the same line or neighboring lines.
+[[rules.allowlists]]
+condition = "AND"
+paths = ['''^docs/repairs/evidence/pr-2651-ci-followup-2026-12-05\.json$''']
+regexTarget = "line"
+regexes = ['''^\s*"key": "a20_successful_apk_log",\s*$''']
+
 # Exact public Hugging Face tokenizer revision, verified by publisher identity and pinned model bytes.
 # Other values, fields, paths, surrounding content and adjacent credentials still scan.
 [[rules.allowlists]]

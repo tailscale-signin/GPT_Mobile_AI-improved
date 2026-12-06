@@ -22,8 +22,8 @@
   "test_cases": 1307,
   "skipped": 7,
   "passed": 1300,
-  "elapsed_seconds": 103.537,
+  "elapsed_seconds": 128.734,
   "log": "merged-fast.log",
-  "integrated_parent": "fa4fbcab32c77da60d5ce806c8b6a0fa54512de1",
+  "integrated_parent": "93a8521c326a53add193df9f4d95d9ba7ba384d5",
   "binding_unchanged_during_run": true
 }

@@ -44,6 +44,8 @@ The 28 observed historical scanner findings were source-digest declarations repe
 
 The concurrent update exposed a whole-Android compiler error: database playback preservation called a private revision materializer. The latest concurrent follow-up supplies the canonical archived-revision reader; that implementation and the updated database call are preserved, including manifest validation and a regeneration's blank current body. Existing scope validation is retained; the scope manifest lists the individually reviewed implementation paths.
 
+After the first publication at `93a8521c326a53add193df9f4d95d9ba7ba384d5`, completed predecessor CI revealed two further fixture defects still present in the integrated tree. The tool-event recorder's database fixture now accepts the playback-revision insertion argument required by the current DAO interface; its existing fail-fast behavior is retained. The legacy-schedule migration fixture now explicitly closes its SQLite connection after committing, preventing Windows cleanup from failing with a locked database file. The 11 schedule-recovery tests pass locally. These fixes do not waive or skip either hosted check.
+
 ## Verification
 
 Focused suites execute actual production sources with documented external/platform boundary ports. They do not substitute for the complete Android dependency graph, Room transactions, Compose runtime, live providers or physical accelerators. Counts below overlap and must not be summed as distinct end-to-end tests.
@@ -64,7 +66,8 @@ Focused suites execute actual production sources with documented external/platfo
 | Complete Linux Gateway gate | 189 suites; 2,625 Python cases (44 skipped), plus 7 browser-bridge tests |
 | Merged scanner provenance/adversarial controls | 641 passed; 24 scanner unit tests and 15 repository-reference tests also passed |
 | Canonical repository fast checks | Passed on the final merged sources; 1,307 Python cases (7 skipped), metadata, resources and regex checks |
-| Kotlin formatting for the integrated changes | Passed; all 192 changed application, test and evidence-port files |
+| Kotlin formatting for the integrated changes | Passed; 192 integrated application, test and evidence-port files, plus the follow-up DAO fixture (193 current files in total) |
+| Hosted production Android compilation | Passed Kotlin/Java compilation, KSP and KAPT on feature commit `93a8521c326a`; [Build APK job](https://github.com/tailscale-signin/GPT_Mobile_AI-improved/actions/runs/47714678110/job/146288173321). Follow-up fixture changes still require updated-head CI |
 | Full Android/Room/Compose and nine original failing classes | Pending exact-head hosted CI |
 | CPU/GPU/NPU and audio device qualification | Not run on this host |
 

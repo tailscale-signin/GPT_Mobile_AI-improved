@@ -56,7 +56,7 @@ class ScheduleRecoveryTests(TestCase):
 
     def test_upgrade_existing_schedule_retains_identity_cadence_and_cancellation(self):
         self.store().directory.mkdir()
-        with sqlite3.connect(self.store().path) as db:
+        with closing(sqlite3.connect(self.store().path)) as db, db:
             db.execute('CREATE TABLE schedule (id TEXT PRIMARY KEY,title TEXT NOT NULL,kind TEXT NOT NULL,due INTEGER,period INTEGER NOT NULL,last_due INTEGER,result TEXT)')
             db.execute("INSERT INTO schedule VALUES('old','Old reminder','Reminder',160,3600,NULL,NULL)")
         self.assertEqual(('old', 160, 'INTERVAL', 'NO_OVERLAP'),

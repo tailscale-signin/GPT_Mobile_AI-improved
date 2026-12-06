@@ -27,6 +27,7 @@ import dev.chungjungsoo.gptmobile.data.diagnostics.IssueReportContext
 import dev.chungjungsoo.gptmobile.data.diagnostics.ToolReportDiagnostics
 import dev.chungjungsoo.gptmobile.data.dto.openai.response.GatewayProgress
 import dev.chungjungsoo.gptmobile.data.voice.SpeakingReplyRow
+import dev.chungjungsoo.gptmobile.data.voice.VoiceRevisionInsertion
 import dev.chungjungsoo.gptmobile.presentation.ui.chat.ToolCallState
 import dev.chungjungsoo.gptmobile.presentation.ui.chat.formatToolTraceMarkdown
 import dev.chungjungsoo.gptmobile.presentation.ui.chat.observedToolReceiptSummary
@@ -1458,7 +1459,7 @@ private class FakeAgentPersistenceDao :
     override suspend fun updateArchiveMessage(id: Int, content: String, thoughts: String, revisions: String, timeline: String, sources: String) = Unit
     override suspend fun updateArchiveTool(id: String, arguments: String, result: String?, error: String?) = Unit
     override suspend fun updateArchiveFlag(chatId: Int, archived: Boolean) = Unit
-    override suspend fun updateMessage(message: MessageV2) = unused<Unit>()
+    override suspend fun updateMessage(message: MessageV2, playbackRevisionInsertion: VoiceRevisionInsertion?) = unused<Unit>()
     override suspend fun rawUpdateMessage(message: MessageV2) = unused<Unit>()
     override suspend fun updateRunStatus(
         runId: String,

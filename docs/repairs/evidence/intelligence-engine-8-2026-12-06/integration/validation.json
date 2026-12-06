@@ -54,5 +54,39 @@
     "findings": 0,
     "base": "fa4fbcab32c77da60d5ce806c8b6a0fa54512de1",
     "scope": "Current changed files at repository-relative paths, scanned with unchanged repository configuration; full-history scanning remains a separate hosted gate."
+  },
+  "followup_parent": "93a8521c326a53add193df9f4d95d9ba7ba384d5",
+  "followup_kotlin_lint": {
+    "exit": 0,
+    "files": 1,
+    "path": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/repository/ToolEventRecorderTest.kt",
+    "sha256": "a91d85f716f64319b92fcd1b0567a51f9991ef1d52dfd9a277e3f6a10fb83af1",
+    "scope": "The single added Kotlin fixture edit, independently checked with the unchanged ktlint1.3.1 gate; all prior192 files remain unchanged."
+  },
+  "followup_schedule_tests": {
+    "exit": 0,
+    "tests": 11,
+    "platform": "Linux",
+    "command": "PYTHONPATH=gateway /workspace/scratch/9c85f625932e/intake/gateway-test-venv/bin/python -m unittest discover -s gateway/tests -p test_gateway_schedule_recovery.py -v",
+    "scope": "The schedule recovery suite passes after explicitly closing the legacy database fixture; actual Windows execution remains hosted."
+  },
+  "hosted_feature_android_compile": {
+    "state": "PASS",
+    "commit": "93a8521c326a53add193df9f4d95d9ba7ba384d5",
+    "workflowRun": 47714678110,
+    "job": 146288173321,
+    "steps": [
+      "Generate application sources",
+      "Generate application annotations",
+      "Compile application sources"
+    ],
+    "scope": "Hosted production KSP/KAPT and compileDebugKotlin/compileDebugJavaWithJavac succeeded. No unit execution, AndroidTest or benchmark compilation, Compose rendering, device, release or later-head qualification is implied."
+  },
+  "followup_combined_changed_files_gitleaks": {
+    "exit": 0,
+    "files": 229,
+    "findings": 0,
+    "base": "fa4fbcab32c77da60d5ce806c8b6a0fa54512de1",
+    "scope": "All current implementation and follow-up changed files copied at repository-relative paths and scanned with unchanged repository configuration. Full ancestry is a separate hosted gate."
   }
 }

@@ -116,6 +116,83 @@
           "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/CombinedTaskRegressionTest.kt": "88c6912c20dc2afb20dd57328c8c22f5ecf1b1e3d62d2887e9ed72564dc3280e"
         }
       }
+    },
+    {
+      "identifier": "continuation-fast-contracts",
+      "basis_revision": "93a8521c326a53add193df9f4d95d9ba7ba384d5",
+      "reason": "The hosted compiler on predecessor fa4fbcab32c77da60d5ce806c8b6a0fa54512de1 found a preserved test DAO signature mismatch; its corrected source requires current generated references and the canonical fast gate to be rechecked after metadata regeneration.",
+      "historical_receipt_sha256": "5f819d6ad196c16e1e872b68a2bfa16320f28953a8eaa63d7553419a497cefde",
+      "record": {
+        "stage": "host",
+        "result": "PASS",
+        "receipt": "docs/repairs/evidence/intelligence-engine-8-2026-12-06/integration/merged-fast-receipt.json",
+        "scope": "Complete canonical fast gate on the merged sources: inventory and ownership, CI, dependency, package, secret-pattern, Python, Android regex/resource and whitespace contracts.",
+        "limitations": "Source/host checks only. Expected failure and download-retry text comes from negative-control fixtures, not real Android compilation. No Android/Room/Compose/device/provider/release execution is implied.",
+        "source_binding": {
+          "scripts/validate-local.sh": "3ca38392c3a40e54f1e422d9f12eee997c07a65848beae2e3d6e893fccfdc57d",
+          "scripts/check_architecture_owners.py": "649ea95dee9c89d63e995990bfc2bf3beb4c870918259698acdb80997460c2c3",
+          "scripts/tests/test_architecture_owners.py": "1b10bd1e3c63d5fdc649486f1114c11c9d65c3724387d3aefef61f0141098600",
+          "scripts/tests/test_task_artifact_queries.py": "975d57c1bb9c9d3935cfd5752fa37fe8977f688ab2f5f715718aa8ea7d48e49a",
+          "scripts/tests/test_ci_modernization.py": "47d889826d5f736b1a44d5a09d6bf672a86ad7945cacacc380e92aaa2b35f11b",
+          "docs/architecture/authority-boundaries.json": "6589bca0d53ae036a8134b1383d116cf09a18358cdab4b621959548f6c463490",
+          ".github/workflows/pr-validation.yml": "2eecb68a50ff4a0f4fd84bb7e0dd1d0f6ba97dcb0a51df79a93db689238cae77",
+          "app/src/main/assets/diagnostics/app-code-inventory.json": "82053067aee1d208768b29b816203bafcf251b347f8fd5b9888f881988a5134f",
+          "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/workspace/WorkspaceRecords.kt": "740daf49c95ec6f885c7d0fe9ee637d3ba907c00bed73ca0e0e1a2767c8c78ef"
+        }
+      },
+      "requirement_refs": [
+        "IE-225",
+        "IE-288",
+        "IE-289",
+        "IE-290",
+        "IE-297",
+        "IE-298",
+        "IE-300"
+      ]
+    },
+    {
+      "identifier": "continuation-gateway-full",
+      "basis_revision": "93a8521c326a53add193df9f4d95d9ba7ba384d5",
+      "reason": "The Gateway schedule-recovery fixture was corrected against its current task objective. The bound package manifest and complete Linux Gateway gate must rerun after regeneration.",
+      "historical_receipt_sha256": "05df4be1eaa5b5e502aaca0ab12ce27c74b4942855f53dac08e40530868166ef",
+      "record": {
+        "stage": "host",
+        "result": "PASS",
+        "receipt": "docs/repairs/evidence/intelligence-engine-8-2026-12-06/integration/merged-gateway-receipt.json",
+        "scope": "Complete Linux Gateway gate: every isolated Python suite selected by check_gateway.py, fault/stress checks and Node browser bridge. Package validation verifies all source hashes in the bound manifest.",
+        "limitations": "Platform-dependent skips remain visible; this does not execute native Windows packaging/UI, Android clients, physical devices, live providers or held-out quality. Host timezone data was available; bundled Windows tzdata is not a Windows execution result.",
+        "source_binding": {
+          "gateway/manifest-v14.json": "6eeb9effdbb92aa6cf277cd7ee65962d31b657b4d48f29eaf40b6d97349cfac5",
+          "gateway/check_gateway.py": "9f7e3708c2ec3b2a4f2a966e197ff6693c455a6f59b78aa5676cc5b7253e72e8",
+          "gateway/requirements.txt": "c1208f10ee80b030bdf9926124e215da565d178246231b19a90f84f22406849a",
+          "gateway/desktop/build_windows.py": "7a12fc47b6ec101ad53e236158990a0c7827262ff614a23fa0e5251765a614fb"
+        }
+      },
+      "requirement_refs": [
+        "IE-170",
+        "IE-171",
+        "IE-172",
+        "IE-173",
+        "IE-174",
+        "IE-175",
+        "IE-176",
+        "IE-177",
+        "IE-178",
+        "IE-179",
+        "IE-180",
+        "IE-181",
+        "IE-182",
+        "IE-183",
+        "IE-184",
+        "IE-185",
+        "IE-186",
+        "IE-187",
+        "IE-188",
+        "IE-189",
+        "IE-190",
+        "IE-191",
+        "IE-192"
+      ]
     }
   ]
 }

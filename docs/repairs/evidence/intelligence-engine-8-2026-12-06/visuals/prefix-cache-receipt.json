@@ -15,5 +15,5 @@
     "gateway/tests/test_gateway_selected_execution.py": "4ddb8e744c49953abda9ef6d038eda463d99d0db80a67447303fa8633b3d83be"
   },
   "parent_receipt": "docs/repairs/evidence/intelligence-engine-8-2026-12-06/integration/merged-gateway-receipt.json",
-  "observed_suite_summary": "test_gateway_prefix_cache.py: Ran 12 tests in 7.088s; OK"
+  "observed_suite_summary": "test_gateway_prefix_cache.py: Ran 12 tests in 7.532s; OK"
 }

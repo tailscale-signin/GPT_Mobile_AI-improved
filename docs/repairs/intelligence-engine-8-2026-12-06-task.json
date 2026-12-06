@@ -37,6 +37,19 @@
       "skipped": 44,
       "browserBridgeTests": 7,
       "receipt": "docs/repairs/evidence/intelligence-engine-8-2026-12-06/integration/merged-gateway-receipt.json"
+    },
+    {
+      "name": "hosted_feature_android_compile",
+      "state": "PASS",
+      "commit": "93a8521c326a53add193df9f4d95d9ba7ba384d5",
+      "workflowRun": 47714678110,
+      "job": 146288173321,
+      "steps": [
+        "Generate application sources",
+        "Generate application annotations",
+        "Compile application sources"
+      ],
+      "scope": "Hosted production KSP/KAPT and compileDebugKotlin/compileDebugJavaWithJavac succeeded. No unit execution, AndroidTest or benchmark compilation, Compose rendering, device, release or later-head qualification is implied."
     }
   ],
   "publication": "Code update authorized on the existing PR branch; no release or merge requested in this turn.",
@@ -50,5 +63,24 @@
     "Generated diagnostic and architecture records triggered the credential scanner; classify with source provenance",
     "Combined writer election does not consult persistent provider availability",
     "Visual response components need richer native layouts and complete text projection"
-  ]
+  ],
+  "publishedImplementation": "93a8521c326a53add193df9f4d95d9ba7ba384d5",
+  "ciFollowup": {
+    "parent": "93a8521c326a53add193df9f4d95d9ba7ba384d5",
+    "observedFailingRevision": "fa4fbcab32c77da60d5ce806c8b6a0fa54512de1",
+    "repairs": [
+      {
+        "path": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/repository/ToolEventRecorderTest.kt",
+        "problem": "Test DAO override omitted newly required nullable playback-revision insertion argument.",
+        "evidenceJob": 146278710233,
+        "verification": "Scoped Kotlin formatting passed; whole Android unit compilation awaits updated-head CI."
+      },
+      {
+        "path": "gateway/tests/test_gateway_schedule_recovery.py",
+        "problem": "Legacy migration fixture committed but did not close its SQLite connection, locking Windows temporary-directory cleanup.",
+        "evidenceJob": 146278710726,
+        "verification": "All 11 schedule-recovery tests passed on Linux; Windows lane awaits updated-head CI."
+      }
+    ]
+  }
 }

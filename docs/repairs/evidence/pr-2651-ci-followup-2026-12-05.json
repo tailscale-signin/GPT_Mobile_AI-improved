@@ -247,5 +247,1988 @@
       "receiptSha256": "f2d8fd8780277d4a4cac93768abbfdd11176dfb04d3025b8e6a51c1038bf4f14"
     },
     "scope": "Integrated source and metadata before recording this observation. Local checkpoint SHAs describe development provenance; the published containing revision binds delivered bytes. Full Android/Gradle, runtime assertions and emulator collection remain hosted gates."
-  }
+  },
+  "hostedRuntimeFollowup": {
+    "observedHead": "f93c032ea5be59e2d9ab8c1b93fc0c95b72eed39",
+    "genieX": {
+      "headSha": "f93c032ea5be59e2d9ab8c1b93fc0c95b72eed39",
+      "runId": "47591229336",
+      "jobId": "145897826473",
+      "artifactId": "15964561913",
+      "variant": "geniex",
+      "jobUrl": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/actions/runs/47591229336/job/145897826473",
+      "archiveSha256": "0a32595faa7cbd2542958fd16d6860802d8136a8344afe644dc124e9d97fd759",
+      "mappingSha256": "6b0ab7a6178ace6e7639de87f19a53912a7a64207fdbdfdce1a62de2035b7a2c",
+      "suite": {
+        "tests": 18768,
+        "passed": 18760,
+        "failed": 1,
+        "skipped": 7,
+        "parse_errors": []
+      },
+      "baseline46": {
+        "counts": {
+          "passed": 45,
+          "failed": 1
+        },
+        "tests": [
+          {
+            "id": "F01",
+            "class": "dev.chungjungsoo.gptmobile.data.agent.AgentRunnerVerificationOnlyTest",
+            "baselineTest": "queuedReadAndMutationCannotRunBeforeTheActualVerificationAuthorityGuard",
+            "currentTest": "queuedReadAndMutationCannotRunBeforeTheActualVerificationAuthorityGuard",
+            "status": "passed",
+            "junitFile": "TEST-dev.chungjungsoo.gptmobile.data.agent.AgentRunnerVerificationOnlyTest.xml"
+          },
+          {
+            "id": "F02",
+            "class": "dev.chungjungsoo.gptmobile.data.agent.LocalToolRecoveryPipelineTest",
+            "baselineTest": "wrongSelectorShapesExhaustOnceAndContinueRestoresTheSameBudgetWithoutDispatch",
+            "currentTest": "wrongSelectorShapesExhaustOnceAndContinueRestoresTheSameBudgetWithoutDispatch",
+            "status": "passed",
+            "junitFile": "TEST-dev.chungjungsoo.gptmobile.data.agent.LocalToolRecoveryPipelineTest.xml"
+          },
+          {
+            "id": "F03",
+            "class": "dev.chungjungsoo.gptmobile.data.agent.ToolCatalogAdmissionTest",
+            "baselineTest": "defaultReplyReserveYieldsToRequiredSchemasWhileExplicitReserveStaysPinned",
+            "currentTest": "defaultReplyReserveYieldsToRequiredSchemasWhileExplicitReserveStaysPinned",
+            "status": "passed",
+            "junitFile": "TEST-dev.chungjungsoo.gptmobile.data.agent.ToolCatalogAdmissionTest.xml"
+          },
+          {
+            "id": "F04",
+            "class": "dev.chungjungsoo.gptmobile.data.agent.provider.LiteRtLmAdapterTest",
+            "baselineTest": "vision model forwards ten images and notices the rest",
+            "currentTest": "vision model forwards ten images and notices the rest",
+            "status": "passed",
+            "junitFile": "TEST-dev.chungjungsoo.gptmobile.data.agent.provider.LiteRtLmAdapterTest.xml"
+          },
+          {
+            "id": "F05",
+            "class": "dev.chungjungsoo.gptmobile.data.agent.provider.LiteRtLmAdapterTest",
+            "baselineTest": "streams text deltas in order and maps thinking channel",
+            "currentTest": "streams text deltas in order and maps thinking channel",
+            "status": "passed",
+            "junitFile": "TEST-dev.chungjungsoo.gptmobile.data.agent.provider.LiteRtLmAdapterTest.xml"
+          },
+          {
+            "id": "F06",
+            "class": "dev.chungjungsoo.gptmobile.data.agent.provider.LiteRtLmAdapterTest",
+            "baselineTest": "vision model declines a pdf with the notice and still sends text",
+            "currentTest": "vision model declines a pdf with the notice and still sends text",
+            "status": "passed",
+            "junitFile": "TEST-dev.chungjungsoo.gptmobile.data.agent.provider.LiteRtLmAdapterTest.xml"
+          },
+          {
+            "id": "F07",
+            "class": "dev.chungjungsoo.gptmobile.data.agent.provider.LiteRtLmAdapterTest",
+            "baselineTest": "vision model forwards an image and declines a pdf in the same turn",
+            "currentTest": "vision model forwards an image and declines a pdf in the same turn",
+            "status": "passed",
+            "junitFile": "TEST-dev.chungjungsoo.gptmobile.data.agent.provider.LiteRtLmAdapterTest.xml"
+          },
+          {
+            "id": "F08",
+            "class": "dev.chungjungsoo.gptmobile.data.agent.provider.LiteRtLmAdapterTest",
+            "baselineTest": "vision model forwards image bytes without a notice",
+            "currentTest": "vision model forwards image bytes without a notice",
+            "status": "passed",
+            "junitFile": "TEST-dev.chungjungsoo.gptmobile.data.agent.provider.LiteRtLmAdapterTest.xml"
+          },
+          {
+            "id": "F09",
+            "class": "dev.chungjungsoo.gptmobile.data.agent.provider.LiteRtLmAdapterTest",
+            "baselineTest": "contended mutex emits waiting notice and runs complete in order",
+            "currentTest": "contended mutex emits waiting notice and runs complete in order",
+            "status": "passed",
+            "junitFile": "TEST-dev.chungjungsoo.gptmobile.data.agent.provider.LiteRtLmAdapterTest.xml"
+          },
+          {
+            "id": "F10",
+            "class": "dev.chungjungsoo.gptmobile.data.agent.provider.LiteRtLmAdapterTest",
+            "baselineTest": "runtime phase events are forwarded before generated text",
+            "currentTest": "runtime phase events are forwarded before generated text",
+            "status": "passed",
+            "junitFile": "TEST-dev.chungjungsoo.gptmobile.data.agent.provider.LiteRtLmAdapterTest.xml"
+          },
+          {
+            "id": "F11",
+            "class": "dev.chungjungsoo.gptmobile.data.agent.provider.LiteRtLmAdapterTest",
+            "baselineTest": "holding the fake mutex emits waiting notice before the run",
+            "currentTest": "holding the fake mutex emits waiting notice before the run",
+            "status": "passed",
+            "junitFile": "TEST-dev.chungjungsoo.gptmobile.data.agent.provider.LiteRtLmAdapterTest.xml"
+          },
+          {
+            "id": "F12",
+            "class": "dev.chungjungsoo.gptmobile.data.agent.provider.LiteRtLmAdapterTest",
+            "baselineTest": "cold engine emits a loading notice and a warm engine does not",
+            "currentTest": "cold engine emits a loading notice and a warm engine does not",
+            "status": "passed",
+            "junitFile": "TEST-dev.chungjungsoo.gptmobile.data.agent.provider.LiteRtLmAdapterTest.xml"
+          },
+          {
+            "id": "F13",
+            "class": "dev.chungjungsoo.gptmobile.data.agent.tool.GitHubPaginationRuntimeResumeTest",
+            "baselineTest": "reopenedStoreResumesIssuedContinuationWithOriginalCoverageIdentity",
+            "currentTest": "reopenedStoreResumesIssuedContinuationWithOriginalCoverageIdentity",
+            "status": "passed",
+            "junitFile": "TEST-dev.chungjungsoo.gptmobile.data.agent.tool.GitHubPaginationRuntimeResumeTest.xml"
+          },
+          {
+            "id": "F14",
+            "class": "dev.chungjungsoo.gptmobile.data.benchmark.BenchmarkAuditBatchIntegrationTest",
+            "baselineTest": "failedReadinessKeepsItsOwnEvidenceAndTheNextProfileRunsItsEntireFrozenManifest",
+            "currentTest": "failedReadinessKeepsItsOwnEvidenceAndTheNextProfileRunsItsEntireFrozenManifest",
+            "status": "passed",
+            "junitFile": "TEST-dev.chungjungsoo.gptmobile.data.benchmark.BenchmarkAuditBatchIntegrationTest.xml"
+          },
+          {
+            "id": "F15",
+            "class": "dev.chungjungsoo.gptmobile.data.benchmark.BenchmarkBatchReceiptIntegrationTest",
+            "baselineTest": "acceptedNewPolicyContinuesAfterConfirmedNativeOutputLimitAndSavesPreCleanupPeak",
+            "currentTest": "acceptedNewPolicyContinuesAfterConfirmedNativeOutputLimitAndSavesPreCleanupPeak",
+            "status": "passed",
+            "junitFile": "TEST-dev.chungjungsoo.gptmobile.data.benchmark.BenchmarkBatchReceiptIntegrationTest.xml"
+          },
+          {
+            "id": "F16",
+            "class": "dev.chungjungsoo.gptmobile.data.benchmark.BenchmarkBatchReceiptIntegrationTest",
+            "baselineTest": "unconfirmedCleanupStopsLaterLocalCasesBeforeAnotherSessionCanOpen",
+            "currentTest": "unconfirmedCleanupStopsLaterLocalCasesBeforeAnotherSessionCanOpen",
+            "status": "passed",
+            "junitFile": "TEST-dev.chungjungsoo.gptmobile.data.benchmark.BenchmarkBatchReceiptIntegrationTest.xml"
+          },
+          {
+            "id": "F17",
+            "class": "dev.chungjungsoo.gptmobile.data.benchmark.BenchmarkMeasurementTest",
+            "baselineTest": "reasoningOnlyExhaustionRetainsUsageWithoutInventingAnAnswer",
+            "currentTest": "reasoningOnlyExhaustionRetainsUsageWithoutInventingAnAnswer",
+            "status": "passed",
+            "junitFile": "TEST-dev.chungjungsoo.gptmobile.data.benchmark.BenchmarkMeasurementTest.xml"
+          },
+          {
+            "id": "F18",
+            "class": "dev.chungjungsoo.gptmobile.data.benchmark.BenchmarkPendingBackupOwnershipRegressionTest",
+            "baselineTest": "backupReplacementCannotEraseAnUnresolvedLocalRequestOwner",
+            "currentTest": "backupReplacementCannotEraseAnUnresolvedLocalRequestOwner",
+            "status": "passed",
+            "junitFile": "TEST-dev.chungjungsoo.gptmobile.data.benchmark.BenchmarkPendingBackupOwnershipRegressionTest.xml"
+          },
+          {
+            "id": "F19",
+            "class": "dev.chungjungsoo.gptmobile.data.benchmark.BenchmarkPreparationReportingTest",
+            "baselineTest": "measuredStandardCapabilityRequiresRetainedValidatorEvidence",
+            "currentTest": "measuredStandardCapabilityRequiresRetainedValidatorEvidence",
+            "status": "passed",
+            "junitFile": "TEST-dev.chungjungsoo.gptmobile.data.benchmark.BenchmarkPreparationReportingTest.xml"
+          },
+          {
+            "id": "F20",
+            "class": "dev.chungjungsoo.gptmobile.data.benchmark.BenchmarkRuntimeReceiptTest",
+            "baselineTest": "outputLimitIsANativeTerminalAndHealthyCleanupAllowsOnlyIndependentSuccessors",
+            "currentTest": "outputLimitIsANativeTerminalAndHealthyCleanupAllowsOnlyIndependentSuccessors",
+            "status": "passed",
+            "junitFile": "TEST-dev.chungjungsoo.gptmobile.data.benchmark.BenchmarkRuntimeReceiptTest.xml"
+          },
+          {
+            "id": "F21",
+            "class": "dev.chungjungsoo.gptmobile.data.benchmark.BenchmarkScoreboardTest",
+            "baselineTest": "exportedV2RunsRetainTheirExactFixtureAndPublicSubmissionSchema",
+            "currentTest": "exportedV3RunsRetainTheirExactFixtureAndPublicV2SubmissionSchema",
+            "status": "passed",
+            "junitFile": "TEST-dev.chungjungsoo.gptmobile.data.benchmark.BenchmarkScoreboardTest.xml"
+          },
+          {
+            "id": "F22",
+            "class": "dev.chungjungsoo.gptmobile.data.benchmark.BenchmarkStoreTest",
+            "baselineTest": "coldCommittedRestoreRetainsEveryCanonicalTableAndRefreshesPendingHistory",
+            "currentTest": "coldCommittedRestoreRetainsEveryCanonicalTableAndRefreshesPendingHistory",
+            "status": "passed",
+            "junitFile": "TEST-dev.chungjungsoo.gptmobile.data.benchmark.BenchmarkStoreTest.xml"
+          },
+          {
+            "id": "F23",
+            "class": "dev.chungjungsoo.gptmobile.data.benchmark.BenchmarkStoreTest",
+            "baselineTest": "bulkBackupPreflightRefusesWhileDirectImportPreservesPendingJournal",
+            "currentTest": "bulkBackupPreflightRefusesWhileDirectImportPreservesPendingJournal",
+            "status": "passed",
+            "junitFile": "TEST-dev.chungjungsoo.gptmobile.data.benchmark.BenchmarkStoreTest.xml"
+          },
+          {
+            "id": "F24",
+            "class": "dev.chungjungsoo.gptmobile.data.benchmark.BenchmarkStoreTest",
+            "baselineTest": "malformedBackupsCannotMutateHistoryOrExposeTheirPayloadInErrors",
+            "currentTest": "malformedBackupsCannotMutateHistoryOrExposeTheirPayloadInErrors",
+            "status": "passed",
+            "junitFile": "TEST-dev.chungjungsoo.gptmobile.data.benchmark.BenchmarkStoreTest.xml"
+          },
+          {
+            "id": "F25",
+            "class": "dev.chungjungsoo.gptmobile.data.benchmark.BenchmarkStreamingExportHeapTest",
+            "baselineTest": "streamingEmitsCompleteBodiesAndLeavesTheCallerStreamOpen",
+            "currentTest": "streamingEmitsCompleteBodiesAndLeavesTheCallerStreamOpen",
+            "status": "passed",
+            "junitFile": "TEST-dev.chungjungsoo.gptmobile.data.benchmark.BenchmarkStreamingExportHeapTest.xml"
+          },
+          {
+            "id": "F26",
+            "class": "dev.chungjungsoo.gptmobile.data.diagnostics.DiagnosticFailureSummaryTest",
+            "baselineTest": "blockedMemoryRecoveryKeepsItsReasonWithoutBecomingAnActiveWait",
+            "currentTest": "blockedMemoryRecoveryKeepsItsReasonWithoutBecomingAnActiveWait",
+            "status": "passed",
+            "junitFile": "TEST-dev.chungjungsoo.gptmobile.data.diagnostics.DiagnosticFailureSummaryTest.xml"
+          },
+          {
+            "id": "F27",
+            "class": "dev.chungjungsoo.gptmobile.data.github.GitHubAcceptanceLedgerTest",
+            "baselineTest": "pendingApiSuccessDoesNotCompleteRequirementsAndFailedTestsAreExplicit",
+            "currentTest": "pendingApiSuccessDoesNotCompleteRequirementsAndFailedTestsAreExplicit",
+            "status": "passed",
+            "junitFile": "TEST-dev.chungjungsoo.gptmobile.data.github.GitHubAcceptanceLedgerTest.xml"
+          },
+          {
+            "id": "F28",
+            "class": "dev.chungjungsoo.gptmobile.data.github.GitHubAcceptanceLedgerTest",
+            "baselineTest": "passingTestSubsetCannotHideAnotherFailedJobOrLaterObservation",
+            "currentTest": "passingTestSubsetCannotHideAnotherFailedJobOrLaterObservation",
+            "status": "passed",
+            "junitFile": "TEST-dev.chungjungsoo.gptmobile.data.github.GitHubAcceptanceLedgerTest.xml"
+          },
+          {
+            "id": "F29",
+            "class": "dev.chungjungsoo.gptmobile.data.github.GitHubContinuityUpgradeTest",
+            "baselineTest": "testAcceptanceRequiresAllJobPagesAtTheImplementedHead",
+            "currentTest": "testAcceptanceRequiresAllJobPagesAtTheImplementedHead",
+            "status": "passed",
+            "junitFile": "TEST-dev.chungjungsoo.gptmobile.data.github.GitHubContinuityUpgradeTest.xml"
+          },
+          {
+            "id": "F30",
+            "class": "dev.chungjungsoo.gptmobile.data.github.GitHubNoEvidenceFinalizationTest",
+            "baselineTest": "aSavedClaimDraftWithoutUsefulNativeInputCannotBypassDisabledTools",
+            "currentTest": "aSavedClaimDraftWithoutUsefulNativeInputCannotBypassDisabledTools",
+            "status": "passed",
+            "junitFile": "TEST-dev.chungjungsoo.gptmobile.data.github.GitHubNoEvidenceFinalizationTest.xml"
+          },
+          {
+            "id": "F31",
+            "class": "dev.chungjungsoo.gptmobile.data.github.GitHubNoEvidenceFinalizationTest",
+            "baselineTest": "disabledToolsBlockNewPrimaryWorkWithPartialSavedReceiptsAndKeepUnknownWriteRecovery",
+            "currentTest": "disabledToolsBlockNewPrimaryWorkWithPartialSavedReceiptsAndKeepUnknownWriteRecovery",
+            "status": "passed",
+            "junitFile": "TEST-dev.chungjungsoo.gptmobile.data.github.GitHubNoEvidenceFinalizationTest.xml"
+          },
+          {
+            "id": "F32",
+            "class": "dev.chungjungsoo.gptmobile.data.github.GitHubProgressContinuationTest",
+            "baselineTest": "reviewedInspectionRecoveryAdmitsReadsAndRejectsMutationsAndBackendExecution",
+            "currentTest": "reviewedInspectionRecoveryAdmitsReadsAndRejectsMutationsAndBackendExecution",
+            "status": "passed",
+            "junitFile": "TEST-dev.chungjungsoo.gptmobile.data.github.GitHubProgressContinuationTest.xml"
+          },
+          {
+            "id": "F33",
+            "class": "dev.chungjungsoo.gptmobile.data.github.GitHubProgressContinuationTest",
+            "baselineTest": "reviewedInspectionStartsOneReadWithoutPublishingItsPrivateDraft",
+            "currentTest": "reviewedInspectionStartsOneReadWithoutPublishingItsPrivateDraft",
+            "status": "passed",
+            "junitFile": "TEST-dev.chungjungsoo.gptmobile.data.github.GitHubProgressContinuationTest.xml"
+          },
+          {
+            "id": "F34",
+            "class": "dev.chungjungsoo.gptmobile.data.github.GitHubRequestCompletionTest",
+            "baselineTest": "unrelatedAndUntrustedAttemptsDoNotInvalidateCurrentSuccess",
+            "currentTest": "unrelatedAndUntrustedAttemptsDoNotInvalidateCurrentSuccess",
+            "status": "passed",
+            "junitFile": "TEST-dev.chungjungsoo.gptmobile.data.github.GitHubRequestCompletionTest.xml"
+          },
+          {
+            "id": "F35",
+            "class": "dev.chungjungsoo.gptmobile.data.github.GitHubRequestCompletionTest",
+            "baselineTest": "passingCodeAndTestReceiptsDoNotProveAnUnmappedHandsetCondition",
+            "currentTest": "passingCodeAndTestReceiptsDoNotProveAnUnmappedHandsetCondition",
+            "status": "passed",
+            "junitFile": "TEST-dev.chungjungsoo.gptmobile.data.github.GitHubRequestCompletionTest.xml"
+          },
+          {
+            "id": "F36",
+            "class": "dev.chungjungsoo.gptmobile.data.github.GitHubRequestCompletionTest",
+            "baselineTest": "unmappedAcceptanceRecordsItsActualEvaluatorWithoutInventingExecutionEvidence",
+            "currentTest": "unmappedAcceptanceRecordsItsActualEvaluatorWithoutInventingExecutionEvidence",
+            "status": "passed",
+            "junitFile": "TEST-dev.chungjungsoo.gptmobile.data.github.GitHubRequestCompletionTest.xml"
+          },
+          {
+            "id": "F37",
+            "class": "dev.chungjungsoo.gptmobile.data.github.GitHubRequestCompletionTest",
+            "baselineTest": "latestAttemptSuccessfulJobsCanEstablishAcceptance",
+            "currentTest": "latestAttemptSuccessfulJobsCanEstablishAcceptance",
+            "status": "passed",
+            "junitFile": "TEST-dev.chungjungsoo.gptmobile.data.github.GitHubRequestCompletionTest.xml"
+          },
+          {
+            "id": "F38",
+            "class": "dev.chungjungsoo.gptmobile.data.github.GitHubReviewContinuationTest",
+            "baselineTest": "incidentDeltaReachesAnalysisWithoutClaimingAnExhaustivePrReview",
+            "currentTest": "incidentDeltaReachesAnalysisWithoutClaimingAnExhaustivePrReview",
+            "status": "passed",
+            "junitFile": "TEST-dev.chungjungsoo.gptmobile.data.github.GitHubReviewContinuationTest.xml"
+          },
+          {
+            "id": "F39",
+            "class": "dev.chungjungsoo.gptmobile.data.github.GitHubTaskTrustTest",
+            "baselineTest": "expiredTaskKeepsItsDeadlineCauseWhenAnOlderApprovalIsStillUnresolved",
+            "currentTest": "expiredTaskKeepsItsDeadlineCauseWhenAnOlderApprovalIsStillUnresolved",
+            "status": "passed",
+            "junitFile": "TEST-dev.chungjungsoo.gptmobile.data.github.GitHubTaskTrustTest.xml"
+          },
+          {
+            "id": "F40",
+            "class": "dev.chungjungsoo.gptmobile.data.github.GitHubVerifiedSessionTest",
+            "baselineTest": "secondShortExtractionRejectionRetainsAnExplicitCheckpointWithoutAnotherRetry",
+            "currentTest": "secondShortExtractionRejectionRetainsAnExplicitCheckpointWithoutAnotherRetry",
+            "status": "passed",
+            "junitFile": "TEST-dev.chungjungsoo.gptmobile.data.github.GitHubVerifiedSessionTest.xml"
+          },
+          {
+            "id": "F41",
+            "class": "dev.chungjungsoo.gptmobile.data.github.GitHubVerifiedSessionTest",
+            "baselineTest": "extractionProviderFailureKeepsItsOwnedAttemptWithoutAuthorizingPrimaryReplay",
+            "currentTest": "extractionProviderFailureKeepsItsOwnedAttemptWithoutAuthorizingPrimaryReplay",
+            "status": "passed",
+            "junitFile": "TEST-dev.chungjungsoo.gptmobile.data.github.GitHubVerifiedSessionTest.xml"
+          },
+          {
+            "id": "F42",
+            "class": "dev.chungjungsoo.gptmobile.data.github.GitHubVerifiedSessionTest",
+            "baselineTest": "explicitContinueCanCollectMissingImplementationEvidenceAfterCompletedExtraction",
+            "currentTest": "explicitContinueCanCollectMissingImplementationEvidenceAfterCompletedExtraction",
+            "status": "passed",
+            "junitFile": "TEST-dev.chungjungsoo.gptmobile.data.github.GitHubVerifiedSessionTest.xml"
+          },
+          {
+            "id": "F43",
+            "class": "dev.chungjungsoo.gptmobile.data.github.GitHubVerifiedSessionTest",
+            "baselineTest": "unfinishedToolCallCannotBecomePartialCompletionOrDispatch",
+            "currentTest": "unfinishedToolCallCannotBecomePartialCompletionOrDispatch",
+            "status": "failed",
+            "junitFile": "TEST-dev.chungjungsoo.gptmobile.data.github.GitHubVerifiedSessionTest.xml"
+          },
+          {
+            "id": "F44",
+            "class": "dev.chungjungsoo.gptmobile.data.network.OpenAIRecoveryTransportTest",
+            "baselineTest": "retainedTransientHttpRejectionCannotReplayOrDropBackendWorkThroughEitherAdapter",
+            "currentTest": "retainedTransientHttpRejectionCannotReplayOrDropBackendWorkThroughEitherAdapter",
+            "status": "passed",
+            "junitFile": "TEST-dev.chungjungsoo.gptmobile.data.network.OpenAIRecoveryTransportTest.xml"
+          },
+          {
+            "id": "F45",
+            "class": "dev.chungjungsoo.gptmobile.data.network.OpenAIRecoveryTransportTest",
+            "baselineTest": "retainedToolRejectionCannotEscapeAsAReplayableCapabilityFailureThroughEitherAdapter",
+            "currentTest": "retainedToolRejectionCannotEscapeAsAReplayableCapabilityFailureThroughEitherAdapter",
+            "status": "passed",
+            "junitFile": "TEST-dev.chungjungsoo.gptmobile.data.network.OpenAIRecoveryTransportTest.xml"
+          },
+          {
+            "id": "F46",
+            "class": "dev.chungjungsoo.gptmobile.data.network.OpenAIRecoveryTransportTest",
+            "baselineTest": "retainedSamplingRejectionCannotReplayOrDropBackendWorkThroughEitherAdapter",
+            "currentTest": "retainedSamplingRejectionCannotReplayOrDropBackendWorkThroughEitherAdapter",
+            "status": "passed",
+            "junitFile": "TEST-dev.chungjungsoo.gptmobile.data.network.OpenAIRecoveryTransportTest.xml"
+          }
+        ]
+      }
+    },
+    "remainingFailure": {
+      "id": "F43",
+      "class": "dev.chungjungsoo.gptmobile.data.github.GitHubVerifiedSessionTest",
+      "method": "unfinishedToolCallCannotBecomePartialCompletionOrDispatch",
+      "failedLine": 2209,
+      "cause": "The stale blanket no-TextDelta assertion rejected the intended SYSTEM_ERROR blocked/no-result terminal notice. Zero dispatch, authority validation, original terminal failure and empty receipts had passed.",
+      "productionChanged": false,
+      "fixture": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubVerifiedSessionTest.kt",
+      "fixtureSha256": "2df7d8f6e34935f8cccc657c48230b8bab76d587eafe2de2140564a7c66ca2d4",
+      "assertions": [
+        "zero dispatch and extraction",
+        "current authority checked",
+        "one unchanged original failure",
+        "empty evidence receipts",
+        "one SYSTEM_ERROR notice",
+        "BLOCKED status and no tool-result notice",
+        "no PARTIAL status",
+        "private draft withheld",
+        "no ToolCall, ToolResult or Completed"
+      ],
+      "hostedTerminalDeliveryTestsPassed": 24,
+      "focusedHostQualification": {
+        "baseSha": "f93c032ea5be59e2d9ab8c1b93fc0c95b72eed39",
+        "compileExit": 0,
+        "testExit": 0,
+        "completeProductionSources": {
+          "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/GitHubTerminalDelivery.kt": "3bb5842301b1fdf1c255322aa2c30da21619ba1f9cbe647922307675182608d3",
+          "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/GitHubRunActivity.kt": "dd6ac3519dde9e96d259c9ceee8917321537454447a1d03d8693fc2541c7ee01",
+          "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/OutputFingerprint.kt": "d1ec150f8786c4d96e393927bb7bac3ad08fba997b6095bf9c582a1db6bd2ccc"
+        },
+        "boundaryPorts": {
+          "AgentPorts.kt": "3c0b8bca1a9f9d71f459fd92bb180040fa9e077165f701186f32e0b24167e139",
+          "DiagnosticsPorts.kt": "d2b651d314e3807ec402f15e1363cef089d24ca3b411aa62fe2ba8a5543678e7",
+          "GitHubPorts.kt": "d8ef76b06a0de0bf668cd3ab51f02a786a0f6fbdec4cd0b61137209c8568fec9",
+          "NetworkPorts.kt": "c631fa325d217e94338a70a4afd231e1910624080766a70cb111cf28a8adb9ac",
+          "NetworkErrorPorts.kt": "8945896868bab28394e05c4baba59c0f21e93086a20ea28e6d70b47d732cc693",
+          "ResearchPorts.kt": "693ec06e1fe7fb4583aac5a691e818926e5cacee1660f31b056738654a0c6b24",
+          "ContextPorts.kt": "d06da671ae199dcebdcb1a665b2a22d022e60cc95678fba595e86f7bd4d93b7c"
+        },
+        "currentTestTailSha256": "8dc943e1ee58a3f8537c2e31f4cfe44d03e8986839d921ea5c286db77fc5ed93",
+        "baselineOracle": "assertTrue(events.none { it is ProviderEvent.TextDelta || it is ProviderEvent.ToolCall || it is ProviderEvent.ToolResult })",
+        "limitations": [
+          "This executes complete current GitHubTerminalDelivery, GitHubRunActivity and OutputFingerprint with explicit event/session/dependency ports.",
+          "Only the exact no-result, non-rate-limited 403 failure boundary is exercised. HTTP classification, Android dependencies and remote authority are not qualified.",
+          "The exact current terminal assertions are extracted from the amended checked-in F43 test; AgentRunner, GitHubVerifiedSession, private-draft suppression and dispatch gates still require hosted execution."
+        ],
+        "tests": {
+          "run": 2,
+          "passed": 2,
+          "failed": 0,
+          "skipped": 0
+        }
+      },
+      "fullAmendedRegressionStatus": "hosted_execution_pending",
+      "integratedLocalValidation": {
+        "command": "bash scripts/validate-local.sh fast",
+        "exitCode": 0,
+        "tests": {
+          "run": 1266,
+          "passed": 1259,
+          "skipped": 7,
+          "failed": 0
+        },
+        "logSha256": "70b240e2cabf890d0d3863b94b382425536f60c80a7d3613d7e3410d60c74211",
+        "kotlinFormatting": "passed",
+        "generatedReferences": "regenerated and checked",
+        "scope": "Final test correction and recorded f93 evidence; full amended runner/session regression remains hosted-only."
+      },
+      "originLocalCommit": "63025fd213bcdf6b7c00d12f8bbebae27e771f9a"
+    },
+    "androidAcceptance": {
+      "headSha": "f93c032ea5be59e2d9ab8c1b93fc0c95b72eed39",
+      "runId": 47591229371,
+      "conclusion": "success",
+      "devices": [
+        {
+          "api": 36,
+          "jobId": 145897827307,
+          "executedAndPassed": 156
+        },
+        {
+          "api": 34,
+          "jobId": 145897827662,
+          "executedAndPassed": 155
+        }
+      ],
+      "measurement": "Unique named instrumentation cases explicitly reported executed and passed in each completed job log."
+    },
+    "legacyEarly": {
+      "headSha": "f93c032ea5be59e2d9ab8c1b93fc0c95b72eed39",
+      "runId": "47591229294",
+      "jobId": "145902379067",
+      "artifactId": "15964198779",
+      "variant": "legacy-pr-early",
+      "jobUrl": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/actions/runs/47591229294/job/145902379067",
+      "archiveSha256": "a81cfd9c047589ad46148af791b3cbe142c6664a777f2534f69bcefa82a48751",
+      "mappingSha256": "6b0ab7a6178ace6e7639de87f19a53912a7a64207fdbdfdce1a62de2035b7a2c",
+      "suite": {
+        "tests": 2342,
+        "passed": 2340,
+        "failed": 1,
+        "skipped": 1,
+        "parse_errors": []
+      },
+      "baseline46": {
+        "counts": {
+          "passed": 45,
+          "failed": 1
+        },
+        "tests": [
+          {
+            "id": "F01",
+            "class": "dev.chungjungsoo.gptmobile.data.agent.AgentRunnerVerificationOnlyTest",
+            "baselineTest": "queuedReadAndMutationCannotRunBeforeTheActualVerificationAuthorityGuard",
+            "currentTest": "queuedReadAndMutationCannotRunBeforeTheActualVerificationAuthorityGuard",
+            "status": "passed",
+            "junitFile": "junit/TEST-dev.chungjungsoo.gptmobile.data.agent.AgentRunnerVerificationOnlyTest.xml"
+          },
+          {
+            "id": "F02",
+            "class": "dev.chungjungsoo.gptmobile.data.agent.LocalToolRecoveryPipelineTest",
+            "baselineTest": "wrongSelectorShapesExhaustOnceAndContinueRestoresTheSameBudgetWithoutDispatch",
+            "currentTest": "wrongSelectorShapesExhaustOnceAndContinueRestoresTheSameBudgetWithoutDispatch",
+            "status": "passed",
+            "junitFile": "junit/TEST-dev.chungjungsoo.gptmobile.data.agent.LocalToolRecoveryPipelineTest.xml"
+          },
+          {
+            "id": "F03",
+            "class": "dev.chungjungsoo.gptmobile.data.agent.ToolCatalogAdmissionTest",
+            "baselineTest": "defaultReplyReserveYieldsToRequiredSchemasWhileExplicitReserveStaysPinned",
+            "currentTest": "defaultReplyReserveYieldsToRequiredSchemasWhileExplicitReserveStaysPinned",
+            "status": "passed",
+            "junitFile": "junit/TEST-dev.chungjungsoo.gptmobile.data.agent.ToolCatalogAdmissionTest.xml"
+          },
+          {
+            "id": "F04",
+            "class": "dev.chungjungsoo.gptmobile.data.agent.provider.LiteRtLmAdapterTest",
+            "baselineTest": "vision model forwards ten images and notices the rest",
+            "currentTest": "vision model forwards ten images and notices the rest",
+            "status": "passed",
+            "junitFile": "junit/TEST-dev.chungjungsoo.gptmobile.data.agent.provider.LiteRtLmAdapterTest.xml"
+          },
+          {
+            "id": "F05",
+            "class": "dev.chungjungsoo.gptmobile.data.agent.provider.LiteRtLmAdapterTest",
+            "baselineTest": "streams text deltas in order and maps thinking channel",
+            "currentTest": "streams text deltas in order and maps thinking channel",
+            "status": "passed",
+            "junitFile": "junit/TEST-dev.chungjungsoo.gptmobile.data.agent.provider.LiteRtLmAdapterTest.xml"
+          },
+          {
+            "id": "F06",
+            "class": "dev.chungjungsoo.gptmobile.data.agent.provider.LiteRtLmAdapterTest",
+            "baselineTest": "vision model declines a pdf with the notice and still sends text",
+            "currentTest": "vision model declines a pdf with the notice and still sends text",
+            "status": "passed",
+            "junitFile": "junit/TEST-dev.chungjungsoo.gptmobile.data.agent.provider.LiteRtLmAdapterTest.xml"
+          },
+          {
+            "id": "F07",
+            "class": "dev.chungjungsoo.gptmobile.data.agent.provider.LiteRtLmAdapterTest",
+            "baselineTest": "vision model forwards an image and declines a pdf in the same turn",
+            "currentTest": "vision model forwards an image and declines a pdf in the same turn",
+            "status": "passed",
+            "junitFile": "junit/TEST-dev.chungjungsoo.gptmobile.data.agent.provider.LiteRtLmAdapterTest.xml"
+          },
+          {
+            "id": "F08",
+            "class": "dev.chungjungsoo.gptmobile.data.agent.provider.LiteRtLmAdapterTest",
+            "baselineTest": "vision model forwards image bytes without a notice",
+            "currentTest": "vision model forwards image bytes without a notice",
+            "status": "passed",
+            "junitFile": "junit/TEST-dev.chungjungsoo.gptmobile.data.agent.provider.LiteRtLmAdapterTest.xml"
+          },
+          {
+            "id": "F09",
+            "class": "dev.chungjungsoo.gptmobile.data.agent.provider.LiteRtLmAdapterTest",
+            "baselineTest": "contended mutex emits waiting notice and runs complete in order",
+            "currentTest": "contended mutex emits waiting notice and runs complete in order",
+            "status": "passed",
+            "junitFile": "junit/TEST-dev.chungjungsoo.gptmobile.data.agent.provider.LiteRtLmAdapterTest.xml"
+          },
+          {
+            "id": "F10",
+            "class": "dev.chungjungsoo.gptmobile.data.agent.provider.LiteRtLmAdapterTest",
+            "baselineTest": "runtime phase events are forwarded before generated text",
+            "currentTest": "runtime phase events are forwarded before generated text",
+            "status": "passed",
+            "junitFile": "junit/TEST-dev.chungjungsoo.gptmobile.data.agent.provider.LiteRtLmAdapterTest.xml"
+          },
+          {
+            "id": "F11",
+            "class": "dev.chungjungsoo.gptmobile.data.agent.provider.LiteRtLmAdapterTest",
+            "baselineTest": "holding the fake mutex emits waiting notice before the run",
+            "currentTest": "holding the fake mutex emits waiting notice before the run",
+            "status": "passed",
+            "junitFile": "junit/TEST-dev.chungjungsoo.gptmobile.data.agent.provider.LiteRtLmAdapterTest.xml"
+          },
+          {
+            "id": "F12",
+            "class": "dev.chungjungsoo.gptmobile.data.agent.provider.LiteRtLmAdapterTest",
+            "baselineTest": "cold engine emits a loading notice and a warm engine does not",
+            "currentTest": "cold engine emits a loading notice and a warm engine does not",
+            "status": "passed",
+            "junitFile": "junit/TEST-dev.chungjungsoo.gptmobile.data.agent.provider.LiteRtLmAdapterTest.xml"
+          },
+          {
+            "id": "F13",
+            "class": "dev.chungjungsoo.gptmobile.data.agent.tool.GitHubPaginationRuntimeResumeTest",
+            "baselineTest": "reopenedStoreResumesIssuedContinuationWithOriginalCoverageIdentity",
+            "currentTest": "reopenedStoreResumesIssuedContinuationWithOriginalCoverageIdentity",
+            "status": "passed",
+            "junitFile": "junit/TEST-dev.chungjungsoo.gptmobile.data.agent.tool.GitHubPaginationRuntimeResumeTest.xml"
+          },
+          {
+            "id": "F14",
+            "class": "dev.chungjungsoo.gptmobile.data.benchmark.BenchmarkAuditBatchIntegrationTest",
+            "baselineTest": "failedReadinessKeepsItsOwnEvidenceAndTheNextProfileRunsItsEntireFrozenManifest",
+            "currentTest": "failedReadinessKeepsItsOwnEvidenceAndTheNextProfileRunsItsEntireFrozenManifest",
+            "status": "passed",
+            "junitFile": "junit/TEST-dev.chungjungsoo.gptmobile.data.benchmark.BenchmarkAuditBatchIntegrationTest.xml"
+          },
+          {
+            "id": "F15",
+            "class": "dev.chungjungsoo.gptmobile.data.benchmark.BenchmarkBatchReceiptIntegrationTest",
+            "baselineTest": "acceptedNewPolicyContinuesAfterConfirmedNativeOutputLimitAndSavesPreCleanupPeak",
+            "currentTest": "acceptedNewPolicyContinuesAfterConfirmedNativeOutputLimitAndSavesPreCleanupPeak",
+            "status": "passed",
+            "junitFile": "junit/TEST-dev.chungjungsoo.gptmobile.data.benchmark.BenchmarkBatchReceiptIntegrationTest.xml"
+          },
+          {
+            "id": "F16",
+            "class": "dev.chungjungsoo.gptmobile.data.benchmark.BenchmarkBatchReceiptIntegrationTest",
+            "baselineTest": "unconfirmedCleanupStopsLaterLocalCasesBeforeAnotherSessionCanOpen",
+            "currentTest": "unconfirmedCleanupStopsLaterLocalCasesBeforeAnotherSessionCanOpen",
+            "status": "passed",
+            "junitFile": "junit/TEST-dev.chungjungsoo.gptmobile.data.benchmark.BenchmarkBatchReceiptIntegrationTest.xml"
+          },
+          {
+            "id": "F17",
+            "class": "dev.chungjungsoo.gptmobile.data.benchmark.BenchmarkMeasurementTest",
+            "baselineTest": "reasoningOnlyExhaustionRetainsUsageWithoutInventingAnAnswer",
+            "currentTest": "reasoningOnlyExhaustionRetainsUsageWithoutInventingAnAnswer",
+            "status": "passed",
+            "junitFile": "junit/TEST-dev.chungjungsoo.gptmobile.data.benchmark.BenchmarkMeasurementTest.xml"
+          },
+          {
+            "id": "F18",
+            "class": "dev.chungjungsoo.gptmobile.data.benchmark.BenchmarkPendingBackupOwnershipRegressionTest",
+            "baselineTest": "backupReplacementCannotEraseAnUnresolvedLocalRequestOwner",
+            "currentTest": "backupReplacementCannotEraseAnUnresolvedLocalRequestOwner",
+            "status": "passed",
+            "junitFile": "junit/TEST-dev.chungjungsoo.gptmobile.data.benchmark.BenchmarkPendingBackupOwnershipRegressionTest.xml"
+          },
+          {
+            "id": "F19",
+            "class": "dev.chungjungsoo.gptmobile.data.benchmark.BenchmarkPreparationReportingTest",
+            "baselineTest": "measuredStandardCapabilityRequiresRetainedValidatorEvidence",
+            "currentTest": "measuredStandardCapabilityRequiresRetainedValidatorEvidence",
+            "status": "passed",
+            "junitFile": "junit/TEST-dev.chungjungsoo.gptmobile.data.benchmark.BenchmarkPreparationReportingTest.xml"
+          },
+          {
+            "id": "F20",
+            "class": "dev.chungjungsoo.gptmobile.data.benchmark.BenchmarkRuntimeReceiptTest",
+            "baselineTest": "outputLimitIsANativeTerminalAndHealthyCleanupAllowsOnlyIndependentSuccessors",
+            "currentTest": "outputLimitIsANativeTerminalAndHealthyCleanupAllowsOnlyIndependentSuccessors",
+            "status": "passed",
+            "junitFile": "junit/TEST-dev.chungjungsoo.gptmobile.data.benchmark.BenchmarkRuntimeReceiptTest.xml"
+          },
+          {
+            "id": "F21",
+            "class": "dev.chungjungsoo.gptmobile.data.benchmark.BenchmarkScoreboardTest",
+            "baselineTest": "exportedV2RunsRetainTheirExactFixtureAndPublicSubmissionSchema",
+            "currentTest": "exportedV3RunsRetainTheirExactFixtureAndPublicV2SubmissionSchema",
+            "status": "passed",
+            "junitFile": "junit/TEST-dev.chungjungsoo.gptmobile.data.benchmark.BenchmarkScoreboardTest.xml"
+          },
+          {
+            "id": "F22",
+            "class": "dev.chungjungsoo.gptmobile.data.benchmark.BenchmarkStoreTest",
+            "baselineTest": "coldCommittedRestoreRetainsEveryCanonicalTableAndRefreshesPendingHistory",
+            "currentTest": "coldCommittedRestoreRetainsEveryCanonicalTableAndRefreshesPendingHistory",
+            "status": "passed",
+            "junitFile": "junit/TEST-dev.chungjungsoo.gptmobile.data.benchmark.BenchmarkStoreTest.xml"
+          },
+          {
+            "id": "F23",
+            "class": "dev.chungjungsoo.gptmobile.data.benchmark.BenchmarkStoreTest",
+            "baselineTest": "bulkBackupPreflightRefusesWhileDirectImportPreservesPendingJournal",
+            "currentTest": "bulkBackupPreflightRefusesWhileDirectImportPreservesPendingJournal",
+            "status": "passed",
+            "junitFile": "junit/TEST-dev.chungjungsoo.gptmobile.data.benchmark.BenchmarkStoreTest.xml"
+          },
+          {
+            "id": "F24",
+            "class": "dev.chungjungsoo.gptmobile.data.benchmark.BenchmarkStoreTest",
+            "baselineTest": "malformedBackupsCannotMutateHistoryOrExposeTheirPayloadInErrors",
+            "currentTest": "malformedBackupsCannotMutateHistoryOrExposeTheirPayloadInErrors",
+            "status": "passed",
+            "junitFile": "junit/TEST-dev.chungjungsoo.gptmobile.data.benchmark.BenchmarkStoreTest.xml"
+          },
+          {
+            "id": "F25",
+            "class": "dev.chungjungsoo.gptmobile.data.benchmark.BenchmarkStreamingExportHeapTest",
+            "baselineTest": "streamingEmitsCompleteBodiesAndLeavesTheCallerStreamOpen",
+            "currentTest": "streamingEmitsCompleteBodiesAndLeavesTheCallerStreamOpen",
+            "status": "passed",
+            "junitFile": "junit/TEST-dev.chungjungsoo.gptmobile.data.benchmark.BenchmarkStreamingExportHeapTest.xml"
+          },
+          {
+            "id": "F26",
+            "class": "dev.chungjungsoo.gptmobile.data.diagnostics.DiagnosticFailureSummaryTest",
+            "baselineTest": "blockedMemoryRecoveryKeepsItsReasonWithoutBecomingAnActiveWait",
+            "currentTest": "blockedMemoryRecoveryKeepsItsReasonWithoutBecomingAnActiveWait",
+            "status": "passed",
+            "junitFile": "junit/TEST-dev.chungjungsoo.gptmobile.data.diagnostics.DiagnosticFailureSummaryTest.xml"
+          },
+          {
+            "id": "F27",
+            "class": "dev.chungjungsoo.gptmobile.data.github.GitHubAcceptanceLedgerTest",
+            "baselineTest": "pendingApiSuccessDoesNotCompleteRequirementsAndFailedTestsAreExplicit",
+            "currentTest": "pendingApiSuccessDoesNotCompleteRequirementsAndFailedTestsAreExplicit",
+            "status": "passed",
+            "junitFile": "junit/TEST-dev.chungjungsoo.gptmobile.data.github.GitHubAcceptanceLedgerTest.xml"
+          },
+          {
+            "id": "F28",
+            "class": "dev.chungjungsoo.gptmobile.data.github.GitHubAcceptanceLedgerTest",
+            "baselineTest": "passingTestSubsetCannotHideAnotherFailedJobOrLaterObservation",
+            "currentTest": "passingTestSubsetCannotHideAnotherFailedJobOrLaterObservation",
+            "status": "passed",
+            "junitFile": "junit/TEST-dev.chungjungsoo.gptmobile.data.github.GitHubAcceptanceLedgerTest.xml"
+          },
+          {
+            "id": "F29",
+            "class": "dev.chungjungsoo.gptmobile.data.github.GitHubContinuityUpgradeTest",
+            "baselineTest": "testAcceptanceRequiresAllJobPagesAtTheImplementedHead",
+            "currentTest": "testAcceptanceRequiresAllJobPagesAtTheImplementedHead",
+            "status": "passed",
+            "junitFile": "junit/TEST-dev.chungjungsoo.gptmobile.data.github.GitHubContinuityUpgradeTest.xml"
+          },
+          {
+            "id": "F30",
+            "class": "dev.chungjungsoo.gptmobile.data.github.GitHubNoEvidenceFinalizationTest",
+            "baselineTest": "aSavedClaimDraftWithoutUsefulNativeInputCannotBypassDisabledTools",
+            "currentTest": "aSavedClaimDraftWithoutUsefulNativeInputCannotBypassDisabledTools",
+            "status": "passed",
+            "junitFile": "junit/TEST-dev.chungjungsoo.gptmobile.data.github.GitHubNoEvidenceFinalizationTest.xml"
+          },
+          {
+            "id": "F31",
+            "class": "dev.chungjungsoo.gptmobile.data.github.GitHubNoEvidenceFinalizationTest",
+            "baselineTest": "disabledToolsBlockNewPrimaryWorkWithPartialSavedReceiptsAndKeepUnknownWriteRecovery",
+            "currentTest": "disabledToolsBlockNewPrimaryWorkWithPartialSavedReceiptsAndKeepUnknownWriteRecovery",
+            "status": "passed",
+            "junitFile": "junit/TEST-dev.chungjungsoo.gptmobile.data.github.GitHubNoEvidenceFinalizationTest.xml"
+          },
+          {
+            "id": "F32",
+            "class": "dev.chungjungsoo.gptmobile.data.github.GitHubProgressContinuationTest",
+            "baselineTest": "reviewedInspectionRecoveryAdmitsReadsAndRejectsMutationsAndBackendExecution",
+            "currentTest": "reviewedInspectionRecoveryAdmitsReadsAndRejectsMutationsAndBackendExecution",
+            "status": "passed",
+            "junitFile": "junit/TEST-dev.chungjungsoo.gptmobile.data.github.GitHubProgressContinuationTest.xml"
+          },
+          {
+            "id": "F33",
+            "class": "dev.chungjungsoo.gptmobile.data.github.GitHubProgressContinuationTest",
+            "baselineTest": "reviewedInspectionStartsOneReadWithoutPublishingItsPrivateDraft",
+            "currentTest": "reviewedInspectionStartsOneReadWithoutPublishingItsPrivateDraft",
+            "status": "passed",
+            "junitFile": "junit/TEST-dev.chungjungsoo.gptmobile.data.github.GitHubProgressContinuationTest.xml"
+          },
+          {
+            "id": "F34",
+            "class": "dev.chungjungsoo.gptmobile.data.github.GitHubRequestCompletionTest",
+            "baselineTest": "unrelatedAndUntrustedAttemptsDoNotInvalidateCurrentSuccess",
+            "currentTest": "unrelatedAndUntrustedAttemptsDoNotInvalidateCurrentSuccess",
+            "status": "passed",
+            "junitFile": "junit/TEST-dev.chungjungsoo.gptmobile.data.github.GitHubRequestCompletionTest.xml"
+          },
+          {
+            "id": "F35",
+            "class": "dev.chungjungsoo.gptmobile.data.github.GitHubRequestCompletionTest",
+            "baselineTest": "passingCodeAndTestReceiptsDoNotProveAnUnmappedHandsetCondition",
+            "currentTest": "passingCodeAndTestReceiptsDoNotProveAnUnmappedHandsetCondition",
+            "status": "passed",
+            "junitFile": "junit/TEST-dev.chungjungsoo.gptmobile.data.github.GitHubRequestCompletionTest.xml"
+          },
+          {
+            "id": "F36",
+            "class": "dev.chungjungsoo.gptmobile.data.github.GitHubRequestCompletionTest",
+            "baselineTest": "unmappedAcceptanceRecordsItsActualEvaluatorWithoutInventingExecutionEvidence",
+            "currentTest": "unmappedAcceptanceRecordsItsActualEvaluatorWithoutInventingExecutionEvidence",
+            "status": "passed",
+            "junitFile": "junit/TEST-dev.chungjungsoo.gptmobile.data.github.GitHubRequestCompletionTest.xml"
+          },
+          {
+            "id": "F37",
+            "class": "dev.chungjungsoo.gptmobile.data.github.GitHubRequestCompletionTest",
+            "baselineTest": "latestAttemptSuccessfulJobsCanEstablishAcceptance",
+            "currentTest": "latestAttemptSuccessfulJobsCanEstablishAcceptance",
+            "status": "passed",
+            "junitFile": "junit/TEST-dev.chungjungsoo.gptmobile.data.github.GitHubRequestCompletionTest.xml"
+          },
+          {
+            "id": "F38",
+            "class": "dev.chungjungsoo.gptmobile.data.github.GitHubReviewContinuationTest",
+            "baselineTest": "incidentDeltaReachesAnalysisWithoutClaimingAnExhaustivePrReview",
+            "currentTest": "incidentDeltaReachesAnalysisWithoutClaimingAnExhaustivePrReview",
+            "status": "passed",
+            "junitFile": "junit/TEST-dev.chungjungsoo.gptmobile.data.github.GitHubReviewContinuationTest.xml"
+          },
+          {
+            "id": "F39",
+            "class": "dev.chungjungsoo.gptmobile.data.github.GitHubTaskTrustTest",
+            "baselineTest": "expiredTaskKeepsItsDeadlineCauseWhenAnOlderApprovalIsStillUnresolved",
+            "currentTest": "expiredTaskKeepsItsDeadlineCauseWhenAnOlderApprovalIsStillUnresolved",
+            "status": "passed",
+            "junitFile": "junit/TEST-dev.chungjungsoo.gptmobile.data.github.GitHubTaskTrustTest.xml"
+          },
+          {
+            "id": "F40",
+            "class": "dev.chungjungsoo.gptmobile.data.github.GitHubVerifiedSessionTest",
+            "baselineTest": "secondShortExtractionRejectionRetainsAnExplicitCheckpointWithoutAnotherRetry",
+            "currentTest": "secondShortExtractionRejectionRetainsAnExplicitCheckpointWithoutAnotherRetry",
+            "status": "passed",
+            "junitFile": "junit/TEST-dev.chungjungsoo.gptmobile.data.github.GitHubVerifiedSessionTest.xml"
+          },
+          {
+            "id": "F41",
+            "class": "dev.chungjungsoo.gptmobile.data.github.GitHubVerifiedSessionTest",
+            "baselineTest": "extractionProviderFailureKeepsItsOwnedAttemptWithoutAuthorizingPrimaryReplay",
+            "currentTest": "extractionProviderFailureKeepsItsOwnedAttemptWithoutAuthorizingPrimaryReplay",
+            "status": "passed",
+            "junitFile": "junit/TEST-dev.chungjungsoo.gptmobile.data.github.GitHubVerifiedSessionTest.xml"
+          },
+          {
+            "id": "F42",
+            "class": "dev.chungjungsoo.gptmobile.data.github.GitHubVerifiedSessionTest",
+            "baselineTest": "explicitContinueCanCollectMissingImplementationEvidenceAfterCompletedExtraction",
+            "currentTest": "explicitContinueCanCollectMissingImplementationEvidenceAfterCompletedExtraction",
+            "status": "passed",
+            "junitFile": "junit/TEST-dev.chungjungsoo.gptmobile.data.github.GitHubVerifiedSessionTest.xml"
+          },
+          {
+            "id": "F43",
+            "class": "dev.chungjungsoo.gptmobile.data.github.GitHubVerifiedSessionTest",
+            "baselineTest": "unfinishedToolCallCannotBecomePartialCompletionOrDispatch",
+            "currentTest": "unfinishedToolCallCannotBecomePartialCompletionOrDispatch",
+            "status": "failed",
+            "junitFile": "junit/TEST-dev.chungjungsoo.gptmobile.data.github.GitHubVerifiedSessionTest.xml"
+          },
+          {
+            "id": "F44",
+            "class": "dev.chungjungsoo.gptmobile.data.network.OpenAIRecoveryTransportTest",
+            "baselineTest": "retainedTransientHttpRejectionCannotReplayOrDropBackendWorkThroughEitherAdapter",
+            "currentTest": "retainedTransientHttpRejectionCannotReplayOrDropBackendWorkThroughEitherAdapter",
+            "status": "passed",
+            "junitFile": "junit/TEST-dev.chungjungsoo.gptmobile.data.network.OpenAIRecoveryTransportTest.xml"
+          },
+          {
+            "id": "F45",
+            "class": "dev.chungjungsoo.gptmobile.data.network.OpenAIRecoveryTransportTest",
+            "baselineTest": "retainedToolRejectionCannotEscapeAsAReplayableCapabilityFailureThroughEitherAdapter",
+            "currentTest": "retainedToolRejectionCannotEscapeAsAReplayableCapabilityFailureThroughEitherAdapter",
+            "status": "passed",
+            "junitFile": "junit/TEST-dev.chungjungsoo.gptmobile.data.network.OpenAIRecoveryTransportTest.xml"
+          },
+          {
+            "id": "F46",
+            "class": "dev.chungjungsoo.gptmobile.data.network.OpenAIRecoveryTransportTest",
+            "baselineTest": "retainedSamplingRejectionCannotReplayOrDropBackendWorkThroughEitherAdapter",
+            "currentTest": "retainedSamplingRejectionCannotReplayOrDropBackendWorkThroughEitherAdapter",
+            "status": "passed",
+            "junitFile": "junit/TEST-dev.chungjungsoo.gptmobile.data.network.OpenAIRecoveryTransportTest.xml"
+          }
+        ]
+      }
+    },
+    "debugDex": {
+      "headSha": "f93c032ea5be59e2d9ab8c1b93fc0c95b72eed39",
+      "runId": 47591229348,
+      "jobId": 145897826926,
+      "conclusion": "success",
+      "exclusiveLimitCodeUnits": 16383,
+      "method": "AgentToolResolver.resolve",
+      "measuredCodeUnits": 13706,
+      "apkVariants": [
+        "arm64-v8a",
+        "universal",
+        "x86_64"
+      ],
+      "oversizedMethods": [],
+      "errors": [],
+      "evidence": "Completed job log contains matching packaged DEX reports for all three APK variants."
+    },
+    "legacyFull": {
+      "headSha": "f93c032ea5be59e2d9ab8c1b93fc0c95b72eed39",
+      "runId": "47591229397",
+      "jobId": "145897827256",
+      "artifactId": "15964544451",
+      "variant": "legacy-diagnostic",
+      "jobUrl": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/actions/runs/47591229397/job/145897827256",
+      "archiveSha256": "70fdd7719981a6c6efe6644eb32cc43ce103ff909fee6d3d8b2fac0b3f6b0dac",
+      "mappingSha256": "6b0ab7a6178ace6e7639de87f19a53912a7a64207fdbdfdce1a62de2035b7a2c",
+      "suite": {
+        "tests": 18768,
+        "passed": 18760,
+        "failed": 1,
+        "skipped": 7,
+        "parse_errors": []
+      },
+      "baseline46": {
+        "counts": {
+          "passed": 45,
+          "failed": 1,
+          "skipped": 0,
+          "not-executed": 0
+        },
+        "tests": [
+          {
+            "id": "F01",
+            "class": "dev.chungjungsoo.gptmobile.data.agent.AgentRunnerVerificationOnlyTest",
+            "baselineTest": "queuedReadAndMutationCannotRunBeforeTheActualVerificationAuthorityGuard",
+            "currentTest": "queuedReadAndMutationCannotRunBeforeTheActualVerificationAuthorityGuard",
+            "status": "passed",
+            "junitFile": "GPT_Mobile_AI-improved/GPT_Mobile_AI-improved/app/build/test-results/testDebugUnitTest/TEST-dev.chungjungsoo.gptmobile.data.agent.AgentRunnerVerificationOnlyTest.xml"
+          },
+          {
+            "id": "F02",
+            "class": "dev.chungjungsoo.gptmobile.data.agent.LocalToolRecoveryPipelineTest",
+            "baselineTest": "wrongSelectorShapesExhaustOnceAndContinueRestoresTheSameBudgetWithoutDispatch",
+            "currentTest": "wrongSelectorShapesExhaustOnceAndContinueRestoresTheSameBudgetWithoutDispatch",
+            "status": "passed",
+            "junitFile": "GPT_Mobile_AI-improved/GPT_Mobile_AI-improved/app/build/test-results/testDebugUnitTest/TEST-dev.chungjungsoo.gptmobile.data.agent.LocalToolRecoveryPipelineTest.xml"
+          },
+          {
+            "id": "F03",
+            "class": "dev.chungjungsoo.gptmobile.data.agent.ToolCatalogAdmissionTest",
+            "baselineTest": "defaultReplyReserveYieldsToRequiredSchemasWhileExplicitReserveStaysPinned",
+            "currentTest": "defaultReplyReserveYieldsToRequiredSchemasWhileExplicitReserveStaysPinned",
+            "status": "passed",
+            "junitFile": "GPT_Mobile_AI-improved/GPT_Mobile_AI-improved/app/build/test-results/testDebugUnitTest/TEST-dev.chungjungsoo.gptmobile.data.agent.ToolCatalogAdmissionTest.xml"
+          },
+          {
+            "id": "F04",
+            "class": "dev.chungjungsoo.gptmobile.data.agent.provider.LiteRtLmAdapterTest",
+            "baselineTest": "vision model forwards ten images and notices the rest",
+            "currentTest": "vision model forwards ten images and notices the rest",
+            "status": "passed",
+            "junitFile": "GPT_Mobile_AI-improved/GPT_Mobile_AI-improved/app/build/test-results/testDebugUnitTest/TEST-dev.chungjungsoo.gptmobile.data.agent.provider.LiteRtLmAdapterTest.xml"
+          },
+          {
+            "id": "F05",
+            "class": "dev.chungjungsoo.gptmobile.data.agent.provider.LiteRtLmAdapterTest",
+            "baselineTest": "streams text deltas in order and maps thinking channel",
+            "currentTest": "streams text deltas in order and maps thinking channel",
+            "status": "passed",
+            "junitFile": "GPT_Mobile_AI-improved/GPT_Mobile_AI-improved/app/build/test-results/testDebugUnitTest/TEST-dev.chungjungsoo.gptmobile.data.agent.provider.LiteRtLmAdapterTest.xml"
+          },
+          {
+            "id": "F06",
+            "class": "dev.chungjungsoo.gptmobile.data.agent.provider.LiteRtLmAdapterTest",
+            "baselineTest": "vision model declines a pdf with the notice and still sends text",
+            "currentTest": "vision model declines a pdf with the notice and still sends text",
+            "status": "passed",
+            "junitFile": "GPT_Mobile_AI-improved/GPT_Mobile_AI-improved/app/build/test-results/testDebugUnitTest/TEST-dev.chungjungsoo.gptmobile.data.agent.provider.LiteRtLmAdapterTest.xml"
+          },
+          {
+            "id": "F07",
+            "class": "dev.chungjungsoo.gptmobile.data.agent.provider.LiteRtLmAdapterTest",
+            "baselineTest": "vision model forwards an image and declines a pdf in the same turn",
+            "currentTest": "vision model forwards an image and declines a pdf in the same turn",
+            "status": "passed",
+            "junitFile": "GPT_Mobile_AI-improved/GPT_Mobile_AI-improved/app/build/test-results/testDebugUnitTest/TEST-dev.chungjungsoo.gptmobile.data.agent.provider.LiteRtLmAdapterTest.xml"
+          },
+          {
+            "id": "F08",
+            "class": "dev.chungjungsoo.gptmobile.data.agent.provider.LiteRtLmAdapterTest",
+            "baselineTest": "vision model forwards image bytes without a notice",
+            "currentTest": "vision model forwards image bytes without a notice",
+            "status": "passed",
+            "junitFile": "GPT_Mobile_AI-improved/GPT_Mobile_AI-improved/app/build/test-results/testDebugUnitTest/TEST-dev.chungjungsoo.gptmobile.data.agent.provider.LiteRtLmAdapterTest.xml"
+          },
+          {
+            "id": "F09",
+            "class": "dev.chungjungsoo.gptmobile.data.agent.provider.LiteRtLmAdapterTest",
+            "baselineTest": "contended mutex emits waiting notice and runs complete in order",
+            "currentTest": "contended mutex emits waiting notice and runs complete in order",
+            "status": "passed",
+            "junitFile": "GPT_Mobile_AI-improved/GPT_Mobile_AI-improved/app/build/test-results/testDebugUnitTest/TEST-dev.chungjungsoo.gptmobile.data.agent.provider.LiteRtLmAdapterTest.xml"
+          },
+          {
+            "id": "F10",
+            "class": "dev.chungjungsoo.gptmobile.data.agent.provider.LiteRtLmAdapterTest",
+            "baselineTest": "runtime phase events are forwarded before generated text",
+            "currentTest": "runtime phase events are forwarded before generated text",
+            "status": "passed",
+            "junitFile": "GPT_Mobile_AI-improved/GPT_Mobile_AI-improved/app/build/test-results/testDebugUnitTest/TEST-dev.chungjungsoo.gptmobile.data.agent.provider.LiteRtLmAdapterTest.xml"
+          },
+          {
+            "id": "F11",
+            "class": "dev.chungjungsoo.gptmobile.data.agent.provider.LiteRtLmAdapterTest",
+            "baselineTest": "holding the fake mutex emits waiting notice before the run",
+            "currentTest": "holding the fake mutex emits waiting notice before the run",
+            "status": "passed",
+            "junitFile": "GPT_Mobile_AI-improved/GPT_Mobile_AI-improved/app/build/test-results/testDebugUnitTest/TEST-dev.chungjungsoo.gptmobile.data.agent.provider.LiteRtLmAdapterTest.xml"
+          },
+          {
+            "id": "F12",
+            "class": "dev.chungjungsoo.gptmobile.data.agent.provider.LiteRtLmAdapterTest",
+            "baselineTest": "cold engine emits a loading notice and a warm engine does not",
+            "currentTest": "cold engine emits a loading notice and a warm engine does not",
+            "status": "passed",
+            "junitFile": "GPT_Mobile_AI-improved/GPT_Mobile_AI-improved/app/build/test-results/testDebugUnitTest/TEST-dev.chungjungsoo.gptmobile.data.agent.provider.LiteRtLmAdapterTest.xml"
+          },
+          {
+            "id": "F13",
+            "class": "dev.chungjungsoo.gptmobile.data.agent.tool.GitHubPaginationRuntimeResumeTest",
+            "baselineTest": "reopenedStoreResumesIssuedContinuationWithOriginalCoverageIdentity",
+            "currentTest": "reopenedStoreResumesIssuedContinuationWithOriginalCoverageIdentity",
+            "status": "passed",
+            "junitFile": "GPT_Mobile_AI-improved/GPT_Mobile_AI-improved/app/build/test-results/testDebugUnitTest/TEST-dev.chungjungsoo.gptmobile.data.agent.tool.GitHubPaginationRuntimeResumeTest.xml"
+          },
+          {
+            "id": "F14",
+            "class": "dev.chungjungsoo.gptmobile.data.benchmark.BenchmarkAuditBatchIntegrationTest",
+            "baselineTest": "failedReadinessKeepsItsOwnEvidenceAndTheNextProfileRunsItsEntireFrozenManifest",
+            "currentTest": "failedReadinessKeepsItsOwnEvidenceAndTheNextProfileRunsItsEntireFrozenManifest",
+            "status": "passed",
+            "junitFile": "GPT_Mobile_AI-improved/GPT_Mobile_AI-improved/app/build/test-results/testDebugUnitTest/TEST-dev.chungjungsoo.gptmobile.data.benchmark.BenchmarkAuditBatchIntegrationTest.xml"
+          },
+          {
+            "id": "F15",
+            "class": "dev.chungjungsoo.gptmobile.data.benchmark.BenchmarkBatchReceiptIntegrationTest",
+            "baselineTest": "acceptedNewPolicyContinuesAfterConfirmedNativeOutputLimitAndSavesPreCleanupPeak",
+            "currentTest": "acceptedNewPolicyContinuesAfterConfirmedNativeOutputLimitAndSavesPreCleanupPeak",
+            "status": "passed",
+            "junitFile": "GPT_Mobile_AI-improved/GPT_Mobile_AI-improved/app/build/test-results/testDebugUnitTest/TEST-dev.chungjungsoo.gptmobile.data.benchmark.BenchmarkBatchReceiptIntegrationTest.xml"
+          },
+          {
+            "id": "F16",
+            "class": "dev.chungjungsoo.gptmobile.data.benchmark.BenchmarkBatchReceiptIntegrationTest",
+            "baselineTest": "unconfirmedCleanupStopsLaterLocalCasesBeforeAnotherSessionCanOpen",
+            "currentTest": "unconfirmedCleanupStopsLaterLocalCasesBeforeAnotherSessionCanOpen",
+            "status": "passed",
+            "junitFile": "GPT_Mobile_AI-improved/GPT_Mobile_AI-improved/app/build/test-results/testDebugUnitTest/TEST-dev.chungjungsoo.gptmobile.data.benchmark.BenchmarkBatchReceiptIntegrationTest.xml"
+          },
+          {
+            "id": "F17",
+            "class": "dev.chungjungsoo.gptmobile.data.benchmark.BenchmarkMeasurementTest",
+            "baselineTest": "reasoningOnlyExhaustionRetainsUsageWithoutInventingAnAnswer",
+            "currentTest": "reasoningOnlyExhaustionRetainsUsageWithoutInventingAnAnswer",
+            "status": "passed",
+            "junitFile": "GPT_Mobile_AI-improved/GPT_Mobile_AI-improved/app/build/test-results/testDebugUnitTest/TEST-dev.chungjungsoo.gptmobile.data.benchmark.BenchmarkMeasurementTest.xml"
+          },
+          {
+            "id": "F18",
+            "class": "dev.chungjungsoo.gptmobile.data.benchmark.BenchmarkPendingBackupOwnershipRegressionTest",
+            "baselineTest": "backupReplacementCannotEraseAnUnresolvedLocalRequestOwner",
+            "currentTest": "backupReplacementCannotEraseAnUnresolvedLocalRequestOwner",
+            "status": "passed",
+            "junitFile": "GPT_Mobile_AI-improved/GPT_Mobile_AI-improved/app/build/test-results/testDebugUnitTest/TEST-dev.chungjungsoo.gptmobile.data.benchmark.BenchmarkPendingBackupOwnershipRegressionTest.xml"
+          },
+          {
+            "id": "F19",
+            "class": "dev.chungjungsoo.gptmobile.data.benchmark.BenchmarkPreparationReportingTest",
+            "baselineTest": "measuredStandardCapabilityRequiresRetainedValidatorEvidence",
+            "currentTest": "measuredStandardCapabilityRequiresRetainedValidatorEvidence",
+            "status": "passed",
+            "junitFile": "GPT_Mobile_AI-improved/GPT_Mobile_AI-improved/app/build/test-results/testDebugUnitTest/TEST-dev.chungjungsoo.gptmobile.data.benchmark.BenchmarkPreparationReportingTest.xml"
+          },
+          {
+            "id": "F20",
+            "class": "dev.chungjungsoo.gptmobile.data.benchmark.BenchmarkRuntimeReceiptTest",
+            "baselineTest": "outputLimitIsANativeTerminalAndHealthyCleanupAllowsOnlyIndependentSuccessors",
+            "currentTest": "outputLimitIsANativeTerminalAndHealthyCleanupAllowsOnlyIndependentSuccessors",
+            "status": "passed",
+            "junitFile": "GPT_Mobile_AI-improved/GPT_Mobile_AI-improved/app/build/test-results/testDebugUnitTest/TEST-dev.chungjungsoo.gptmobile.data.benchmark.BenchmarkRuntimeReceiptTest.xml"
+          },
+          {
+            "id": "F21",
+            "class": "dev.chungjungsoo.gptmobile.data.benchmark.BenchmarkScoreboardTest",
+            "baselineTest": "exportedV2RunsRetainTheirExactFixtureAndPublicSubmissionSchema",
+            "currentTest": "exportedV3RunsRetainTheirExactFixtureAndPublicV2SubmissionSchema",
+            "status": "passed",
+            "junitFile": "GPT_Mobile_AI-improved/GPT_Mobile_AI-improved/app/build/test-results/testDebugUnitTest/TEST-dev.chungjungsoo.gptmobile.data.benchmark.BenchmarkScoreboardTest.xml"
+          },
+          {
+            "id": "F22",
+            "class": "dev.chungjungsoo.gptmobile.data.benchmark.BenchmarkStoreTest",
+            "baselineTest": "coldCommittedRestoreRetainsEveryCanonicalTableAndRefreshesPendingHistory",
+            "currentTest": "coldCommittedRestoreRetainsEveryCanonicalTableAndRefreshesPendingHistory",
+            "status": "passed",
+            "junitFile": "GPT_Mobile_AI-improved/GPT_Mobile_AI-improved/app/build/test-results/testDebugUnitTest/TEST-dev.chungjungsoo.gptmobile.data.benchmark.BenchmarkStoreTest.xml"
+          },
+          {
+            "id": "F23",
+            "class": "dev.chungjungsoo.gptmobile.data.benchmark.BenchmarkStoreTest",
+            "baselineTest": "bulkBackupPreflightRefusesWhileDirectImportPreservesPendingJournal",
+            "currentTest": "bulkBackupPreflightRefusesWhileDirectImportPreservesPendingJournal",
+            "status": "passed",
+            "junitFile": "GPT_Mobile_AI-improved/GPT_Mobile_AI-improved/app/build/test-results/testDebugUnitTest/TEST-dev.chungjungsoo.gptmobile.data.benchmark.BenchmarkStoreTest.xml"
+          },
+          {
+            "id": "F24",
+            "class": "dev.chungjungsoo.gptmobile.data.benchmark.BenchmarkStoreTest",
+            "baselineTest": "malformedBackupsCannotMutateHistoryOrExposeTheirPayloadInErrors",
+            "currentTest": "malformedBackupsCannotMutateHistoryOrExposeTheirPayloadInErrors",
+            "status": "passed",
+            "junitFile": "GPT_Mobile_AI-improved/GPT_Mobile_AI-improved/app/build/test-results/testDebugUnitTest/TEST-dev.chungjungsoo.gptmobile.data.benchmark.BenchmarkStoreTest.xml"
+          },
+          {
+            "id": "F25",
+            "class": "dev.chungjungsoo.gptmobile.data.benchmark.BenchmarkStreamingExportHeapTest",
+            "baselineTest": "streamingEmitsCompleteBodiesAndLeavesTheCallerStreamOpen",
+            "currentTest": "streamingEmitsCompleteBodiesAndLeavesTheCallerStreamOpen",
+            "status": "passed",
+            "junitFile": "GPT_Mobile_AI-improved/GPT_Mobile_AI-improved/app/build/test-results/testDebugUnitTest/TEST-dev.chungjungsoo.gptmobile.data.benchmark.BenchmarkStreamingExportHeapTest.xml"
+          },
+          {
+            "id": "F26",
+            "class": "dev.chungjungsoo.gptmobile.data.diagnostics.DiagnosticFailureSummaryTest",
+            "baselineTest": "blockedMemoryRecoveryKeepsItsReasonWithoutBecomingAnActiveWait",
+            "currentTest": "blockedMemoryRecoveryKeepsItsReasonWithoutBecomingAnActiveWait",
+            "status": "passed",
+            "junitFile": "GPT_Mobile_AI-improved/GPT_Mobile_AI-improved/app/build/test-results/testDebugUnitTest/TEST-dev.chungjungsoo.gptmobile.data.diagnostics.DiagnosticFailureSummaryTest.xml"
+          },
+          {
+            "id": "F27",
+            "class": "dev.chungjungsoo.gptmobile.data.github.GitHubAcceptanceLedgerTest",
+            "baselineTest": "pendingApiSuccessDoesNotCompleteRequirementsAndFailedTestsAreExplicit",
+            "currentTest": "pendingApiSuccessDoesNotCompleteRequirementsAndFailedTestsAreExplicit",
+            "status": "passed",
+            "junitFile": "GPT_Mobile_AI-improved/GPT_Mobile_AI-improved/app/build/test-results/testDebugUnitTest/TEST-dev.chungjungsoo.gptmobile.data.github.GitHubAcceptanceLedgerTest.xml"
+          },
+          {
+            "id": "F28",
+            "class": "dev.chungjungsoo.gptmobile.data.github.GitHubAcceptanceLedgerTest",
+            "baselineTest": "passingTestSubsetCannotHideAnotherFailedJobOrLaterObservation",
+            "currentTest": "passingTestSubsetCannotHideAnotherFailedJobOrLaterObservation",
+            "status": "passed",
+            "junitFile": "GPT_Mobile_AI-improved/GPT_Mobile_AI-improved/app/build/test-results/testDebugUnitTest/TEST-dev.chungjungsoo.gptmobile.data.github.GitHubAcceptanceLedgerTest.xml"
+          },
+          {
+            "id": "F29",
+            "class": "dev.chungjungsoo.gptmobile.data.github.GitHubContinuityUpgradeTest",
+            "baselineTest": "testAcceptanceRequiresAllJobPagesAtTheImplementedHead",
+            "currentTest": "testAcceptanceRequiresAllJobPagesAtTheImplementedHead",
+            "status": "passed",
+            "junitFile": "GPT_Mobile_AI-improved/GPT_Mobile_AI-improved/app/build/test-results/testDebugUnitTest/TEST-dev.chungjungsoo.gptmobile.data.github.GitHubContinuityUpgradeTest.xml"
+          },
+          {
+            "id": "F30",
+            "class": "dev.chungjungsoo.gptmobile.data.github.GitHubNoEvidenceFinalizationTest",
+            "baselineTest": "aSavedClaimDraftWithoutUsefulNativeInputCannotBypassDisabledTools",
+            "currentTest": "aSavedClaimDraftWithoutUsefulNativeInputCannotBypassDisabledTools",
+            "status": "passed",
+            "junitFile": "GPT_Mobile_AI-improved/GPT_Mobile_AI-improved/app/build/test-results/testDebugUnitTest/TEST-dev.chungjungsoo.gptmobile.data.github.GitHubNoEvidenceFinalizationTest.xml"
+          },
+          {
+            "id": "F31",
+            "class": "dev.chungjungsoo.gptmobile.data.github.GitHubNoEvidenceFinalizationTest",
+            "baselineTest": "disabledToolsBlockNewPrimaryWorkWithPartialSavedReceiptsAndKeepUnknownWriteRecovery",
+            "currentTest": "disabledToolsBlockNewPrimaryWorkWithPartialSavedReceiptsAndKeepUnknownWriteRecovery",
+            "status": "passed",
+            "junitFile": "GPT_Mobile_AI-improved/GPT_Mobile_AI-improved/app/build/test-results/testDebugUnitTest/TEST-dev.chungjungsoo.gptmobile.data.github.GitHubNoEvidenceFinalizationTest.xml"
+          },
+          {
+            "id": "F32",
+            "class": "dev.chungjungsoo.gptmobile.data.github.GitHubProgressContinuationTest",
+            "baselineTest": "reviewedInspectionRecoveryAdmitsReadsAndRejectsMutationsAndBackendExecution",
+            "currentTest": "reviewedInspectionRecoveryAdmitsReadsAndRejectsMutationsAndBackendExecution",
+            "status": "passed",
+            "junitFile": "GPT_Mobile_AI-improved/GPT_Mobile_AI-improved/app/build/test-results/testDebugUnitTest/TEST-dev.chungjungsoo.gptmobile.data.github.GitHubProgressContinuationTest.xml"
+          },
+          {
+            "id": "F33",
+            "class": "dev.chungjungsoo.gptmobile.data.github.GitHubProgressContinuationTest",
+            "baselineTest": "reviewedInspectionStartsOneReadWithoutPublishingItsPrivateDraft",
+            "currentTest": "reviewedInspectionStartsOneReadWithoutPublishingItsPrivateDraft",
+            "status": "passed",
+            "junitFile": "GPT_Mobile_AI-improved/GPT_Mobile_AI-improved/app/build/test-results/testDebugUnitTest/TEST-dev.chungjungsoo.gptmobile.data.github.GitHubProgressContinuationTest.xml"
+          },
+          {
+            "id": "F34",
+            "class": "dev.chungjungsoo.gptmobile.data.github.GitHubRequestCompletionTest",
+            "baselineTest": "unrelatedAndUntrustedAttemptsDoNotInvalidateCurrentSuccess",
+            "currentTest": "unrelatedAndUntrustedAttemptsDoNotInvalidateCurrentSuccess",
+            "status": "passed",
+            "junitFile": "GPT_Mobile_AI-improved/GPT_Mobile_AI-improved/app/build/test-results/testDebugUnitTest/TEST-dev.chungjungsoo.gptmobile.data.github.GitHubRequestCompletionTest.xml"
+          },
+          {
+            "id": "F35",
+            "class": "dev.chungjungsoo.gptmobile.data.github.GitHubRequestCompletionTest",
+            "baselineTest": "passingCodeAndTestReceiptsDoNotProveAnUnmappedHandsetCondition",
+            "currentTest": "passingCodeAndTestReceiptsDoNotProveAnUnmappedHandsetCondition",
+            "status": "passed",
+            "junitFile": "GPT_Mobile_AI-improved/GPT_Mobile_AI-improved/app/build/test-results/testDebugUnitTest/TEST-dev.chungjungsoo.gptmobile.data.github.GitHubRequestCompletionTest.xml"
+          },
+          {
+            "id": "F36",
+            "class": "dev.chungjungsoo.gptmobile.data.github.GitHubRequestCompletionTest",
+            "baselineTest": "unmappedAcceptanceRecordsItsActualEvaluatorWithoutInventingExecutionEvidence",
+            "currentTest": "unmappedAcceptanceRecordsItsActualEvaluatorWithoutInventingExecutionEvidence",
+            "status": "passed",
+            "junitFile": "GPT_Mobile_AI-improved/GPT_Mobile_AI-improved/app/build/test-results/testDebugUnitTest/TEST-dev.chungjungsoo.gptmobile.data.github.GitHubRequestCompletionTest.xml"
+          },
+          {
+            "id": "F37",
+            "class": "dev.chungjungsoo.gptmobile.data.github.GitHubRequestCompletionTest",
+            "baselineTest": "latestAttemptSuccessfulJobsCanEstablishAcceptance",
+            "currentTest": "latestAttemptSuccessfulJobsCanEstablishAcceptance",
+            "status": "passed",
+            "junitFile": "GPT_Mobile_AI-improved/GPT_Mobile_AI-improved/app/build/test-results/testDebugUnitTest/TEST-dev.chungjungsoo.gptmobile.data.github.GitHubRequestCompletionTest.xml"
+          },
+          {
+            "id": "F38",
+            "class": "dev.chungjungsoo.gptmobile.data.github.GitHubReviewContinuationTest",
+            "baselineTest": "incidentDeltaReachesAnalysisWithoutClaimingAnExhaustivePrReview",
+            "currentTest": "incidentDeltaReachesAnalysisWithoutClaimingAnExhaustivePrReview",
+            "status": "passed",
+            "junitFile": "GPT_Mobile_AI-improved/GPT_Mobile_AI-improved/app/build/test-results/testDebugUnitTest/TEST-dev.chungjungsoo.gptmobile.data.github.GitHubReviewContinuationTest.xml"
+          },
+          {
+            "id": "F39",
+            "class": "dev.chungjungsoo.gptmobile.data.github.GitHubTaskTrustTest",
+            "baselineTest": "expiredTaskKeepsItsDeadlineCauseWhenAnOlderApprovalIsStillUnresolved",
+            "currentTest": "expiredTaskKeepsItsDeadlineCauseWhenAnOlderApprovalIsStillUnresolved",
+            "status": "passed",
+            "junitFile": "GPT_Mobile_AI-improved/GPT_Mobile_AI-improved/app/build/test-results/testDebugUnitTest/TEST-dev.chungjungsoo.gptmobile.data.github.GitHubTaskTrustTest.xml"
+          },
+          {
+            "id": "F40",
+            "class": "dev.chungjungsoo.gptmobile.data.github.GitHubVerifiedSessionTest",
+            "baselineTest": "secondShortExtractionRejectionRetainsAnExplicitCheckpointWithoutAnotherRetry",
+            "currentTest": "secondShortExtractionRejectionRetainsAnExplicitCheckpointWithoutAnotherRetry",
+            "status": "passed",
+            "junitFile": "GPT_Mobile_AI-improved/GPT_Mobile_AI-improved/app/build/test-results/testDebugUnitTest/TEST-dev.chungjungsoo.gptmobile.data.github.GitHubVerifiedSessionTest.xml"
+          },
+          {
+            "id": "F41",
+            "class": "dev.chungjungsoo.gptmobile.data.github.GitHubVerifiedSessionTest",
+            "baselineTest": "extractionProviderFailureKeepsItsOwnedAttemptWithoutAuthorizingPrimaryReplay",
+            "currentTest": "extractionProviderFailureKeepsItsOwnedAttemptWithoutAuthorizingPrimaryReplay",
+            "status": "passed",
+            "junitFile": "GPT_Mobile_AI-improved/GPT_Mobile_AI-improved/app/build/test-results/testDebugUnitTest/TEST-dev.chungjungsoo.gptmobile.data.github.GitHubVerifiedSessionTest.xml"
+          },
+          {
+            "id": "F42",
+            "class": "dev.chungjungsoo.gptmobile.data.github.GitHubVerifiedSessionTest",
+            "baselineTest": "explicitContinueCanCollectMissingImplementationEvidenceAfterCompletedExtraction",
+            "currentTest": "explicitContinueCanCollectMissingImplementationEvidenceAfterCompletedExtraction",
+            "status": "passed",
+            "junitFile": "GPT_Mobile_AI-improved/GPT_Mobile_AI-improved/app/build/test-results/testDebugUnitTest/TEST-dev.chungjungsoo.gptmobile.data.github.GitHubVerifiedSessionTest.xml"
+          },
+          {
+            "id": "F43",
+            "class": "dev.chungjungsoo.gptmobile.data.github.GitHubVerifiedSessionTest",
+            "baselineTest": "unfinishedToolCallCannotBecomePartialCompletionOrDispatch",
+            "currentTest": "unfinishedToolCallCannotBecomePartialCompletionOrDispatch",
+            "status": "failed",
+            "junitFile": "GPT_Mobile_AI-improved/GPT_Mobile_AI-improved/app/build/test-results/testDebugUnitTest/TEST-dev.chungjungsoo.gptmobile.data.github.GitHubVerifiedSessionTest.xml"
+          },
+          {
+            "id": "F44",
+            "class": "dev.chungjungsoo.gptmobile.data.network.OpenAIRecoveryTransportTest",
+            "baselineTest": "retainedTransientHttpRejectionCannotReplayOrDropBackendWorkThroughEitherAdapter",
+            "currentTest": "retainedTransientHttpRejectionCannotReplayOrDropBackendWorkThroughEitherAdapter",
+            "status": "passed",
+            "junitFile": "GPT_Mobile_AI-improved/GPT_Mobile_AI-improved/app/build/test-results/testDebugUnitTest/TEST-dev.chungjungsoo.gptmobile.data.network.OpenAIRecoveryTransportTest.xml"
+          },
+          {
+            "id": "F45",
+            "class": "dev.chungjungsoo.gptmobile.data.network.OpenAIRecoveryTransportTest",
+            "baselineTest": "retainedToolRejectionCannotEscapeAsAReplayableCapabilityFailureThroughEitherAdapter",
+            "currentTest": "retainedToolRejectionCannotEscapeAsAReplayableCapabilityFailureThroughEitherAdapter",
+            "status": "passed",
+            "junitFile": "GPT_Mobile_AI-improved/GPT_Mobile_AI-improved/app/build/test-results/testDebugUnitTest/TEST-dev.chungjungsoo.gptmobile.data.network.OpenAIRecoveryTransportTest.xml"
+          },
+          {
+            "id": "F46",
+            "class": "dev.chungjungsoo.gptmobile.data.network.OpenAIRecoveryTransportTest",
+            "baselineTest": "retainedSamplingRejectionCannotReplayOrDropBackendWorkThroughEitherAdapter",
+            "currentTest": "retainedSamplingRejectionCannotReplayOrDropBackendWorkThroughEitherAdapter",
+            "status": "passed",
+            "junitFile": "GPT_Mobile_AI-improved/GPT_Mobile_AI-improved/app/build/test-results/testDebugUnitTest/TEST-dev.chungjungsoo.gptmobile.data.network.OpenAIRecoveryTransportTest.xml"
+          }
+        ]
+      }
+    },
+    "signedLegacyFull": {
+      "headSha": "f93c032ea5be59e2d9ab8c1b93fc0c95b72eed39",
+      "runId": "47591229333",
+      "jobId": "145897902324",
+      "artifactId": "15965600220",
+      "variant": "legacy-signed-release",
+      "jobUrl": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/actions/runs/47591229333/job/145897902324",
+      "archiveSha256": "88e6d9ae6bb76e59b7f37413e0268c3dcf1081f73582191b9d763e4b5d3a4049",
+      "mappingSha256": "6b0ab7a6178ace6e7639de87f19a53912a7a64207fdbdfdce1a62de2035b7a2c",
+      "suite": {
+        "tests": 18768,
+        "passed": 18760,
+        "failed": 1,
+        "skipped": 7,
+        "parse_errors": []
+      },
+      "baseline46": {
+        "counts": {
+          "passed": 45,
+          "failed": 1,
+          "skipped": 0,
+          "not-executed": 0
+        },
+        "tests": [
+          {
+            "id": "F01",
+            "class": "dev.chungjungsoo.gptmobile.data.agent.AgentRunnerVerificationOnlyTest",
+            "baselineTest": "queuedReadAndMutationCannotRunBeforeTheActualVerificationAuthorityGuard",
+            "currentTest": "queuedReadAndMutationCannotRunBeforeTheActualVerificationAuthorityGuard",
+            "status": "passed",
+            "junitFile": "GPT_Mobile_AI-improved/GPT_Mobile_AI-improved/app/build/test-results/testDebugUnitTest/TEST-dev.chungjungsoo.gptmobile.data.agent.AgentRunnerVerificationOnlyTest.xml"
+          },
+          {
+            "id": "F02",
+            "class": "dev.chungjungsoo.gptmobile.data.agent.LocalToolRecoveryPipelineTest",
+            "baselineTest": "wrongSelectorShapesExhaustOnceAndContinueRestoresTheSameBudgetWithoutDispatch",
+            "currentTest": "wrongSelectorShapesExhaustOnceAndContinueRestoresTheSameBudgetWithoutDispatch",
+            "status": "passed",
+            "junitFile": "GPT_Mobile_AI-improved/GPT_Mobile_AI-improved/app/build/test-results/testDebugUnitTest/TEST-dev.chungjungsoo.gptmobile.data.agent.LocalToolRecoveryPipelineTest.xml"
+          },
+          {
+            "id": "F03",
+            "class": "dev.chungjungsoo.gptmobile.data.agent.ToolCatalogAdmissionTest",
+            "baselineTest": "defaultReplyReserveYieldsToRequiredSchemasWhileExplicitReserveStaysPinned",
+            "currentTest": "defaultReplyReserveYieldsToRequiredSchemasWhileExplicitReserveStaysPinned",
+            "status": "passed",
+            "junitFile": "GPT_Mobile_AI-improved/GPT_Mobile_AI-improved/app/build/test-results/testDebugUnitTest/TEST-dev.chungjungsoo.gptmobile.data.agent.ToolCatalogAdmissionTest.xml"
+          },
+          {
+            "id": "F04",
+            "class": "dev.chungjungsoo.gptmobile.data.agent.provider.LiteRtLmAdapterTest",
+            "baselineTest": "vision model forwards ten images and notices the rest",
+            "currentTest": "vision model forwards ten images and notices the rest",
+            "status": "passed",
+            "junitFile": "GPT_Mobile_AI-improved/GPT_Mobile_AI-improved/app/build/test-results/testDebugUnitTest/TEST-dev.chungjungsoo.gptmobile.data.agent.provider.LiteRtLmAdapterTest.xml"
+          },
+          {
+            "id": "F05",
+            "class": "dev.chungjungsoo.gptmobile.data.agent.provider.LiteRtLmAdapterTest",
+            "baselineTest": "streams text deltas in order and maps thinking channel",
+            "currentTest": "streams text deltas in order and maps thinking channel",
+            "status": "passed",
+            "junitFile": "GPT_Mobile_AI-improved/GPT_Mobile_AI-improved/app/build/test-results/testDebugUnitTest/TEST-dev.chungjungsoo.gptmobile.data.agent.provider.LiteRtLmAdapterTest.xml"
+          },
+          {
+            "id": "F06",
+            "class": "dev.chungjungsoo.gptmobile.data.agent.provider.LiteRtLmAdapterTest",
+            "baselineTest": "vision model declines a pdf with the notice and still sends text",
+            "currentTest": "vision model declines a pdf with the notice and still sends text",
+            "status": "passed",
+            "junitFile": "GPT_Mobile_AI-improved/GPT_Mobile_AI-improved/app/build/test-results/testDebugUnitTest/TEST-dev.chungjungsoo.gptmobile.data.agent.provider.LiteRtLmAdapterTest.xml"
+          },
+          {
+            "id": "F07",
+            "class": "dev.chungjungsoo.gptmobile.data.agent.provider.LiteRtLmAdapterTest",
+            "baselineTest": "vision model forwards an image and declines a pdf in the same turn",
+            "currentTest": "vision model forwards an image and declines a pdf in the same turn",
+            "status": "passed",
+            "junitFile": "GPT_Mobile_AI-improved/GPT_Mobile_AI-improved/app/build/test-results/testDebugUnitTest/TEST-dev.chungjungsoo.gptmobile.data.agent.provider.LiteRtLmAdapterTest.xml"
+          },
+          {
+            "id": "F08",
+            "class": "dev.chungjungsoo.gptmobile.data.agent.provider.LiteRtLmAdapterTest",
+            "baselineTest": "vision model forwards image bytes without a notice",
+            "currentTest": "vision model forwards image bytes without a notice",
+            "status": "passed",
+            "junitFile": "GPT_Mobile_AI-improved/GPT_Mobile_AI-improved/app/build/test-results/testDebugUnitTest/TEST-dev.chungjungsoo.gptmobile.data.agent.provider.LiteRtLmAdapterTest.xml"
+          },
+          {
+            "id": "F09",
+            "class": "dev.chungjungsoo.gptmobile.data.agent.provider.LiteRtLmAdapterTest",
+            "baselineTest": "contended mutex emits waiting notice and runs complete in order",
+            "currentTest": "contended mutex emits waiting notice and runs complete in order",
+            "status": "passed",
+            "junitFile": "GPT_Mobile_AI-improved/GPT_Mobile_AI-improved/app/build/test-results/testDebugUnitTest/TEST-dev.chungjungsoo.gptmobile.data.agent.provider.LiteRtLmAdapterTest.xml"
+          },
+          {
+            "id": "F10",
+            "class": "dev.chungjungsoo.gptmobile.data.agent.provider.LiteRtLmAdapterTest",
+            "baselineTest": "runtime phase events are forwarded before generated text",
+            "currentTest": "runtime phase events are forwarded before generated text",
+            "status": "passed",
+            "junitFile": "GPT_Mobile_AI-improved/GPT_Mobile_AI-improved/app/build/test-results/testDebugUnitTest/TEST-dev.chungjungsoo.gptmobile.data.agent.provider.LiteRtLmAdapterTest.xml"
+          },
+          {
+            "id": "F11",
+            "class": "dev.chungjungsoo.gptmobile.data.agent.provider.LiteRtLmAdapterTest",
+            "baselineTest": "holding the fake mutex emits waiting notice before the run",
+            "currentTest": "holding the fake mutex emits waiting notice before the run",
+            "status": "passed",
+            "junitFile": "GPT_Mobile_AI-improved/GPT_Mobile_AI-improved/app/build/test-results/testDebugUnitTest/TEST-dev.chungjungsoo.gptmobile.data.agent.provider.LiteRtLmAdapterTest.xml"
+          },
+          {
+            "id": "F12",
+            "class": "dev.chungjungsoo.gptmobile.data.agent.provider.LiteRtLmAdapterTest",
+            "baselineTest": "cold engine emits a loading notice and a warm engine does not",
+            "currentTest": "cold engine emits a loading notice and a warm engine does not",
+            "status": "passed",
+            "junitFile": "GPT_Mobile_AI-improved/GPT_Mobile_AI-improved/app/build/test-results/testDebugUnitTest/TEST-dev.chungjungsoo.gptmobile.data.agent.provider.LiteRtLmAdapterTest.xml"
+          },
+          {
+            "id": "F13",
+            "class": "dev.chungjungsoo.gptmobile.data.agent.tool.GitHubPaginationRuntimeResumeTest",
+            "baselineTest": "reopenedStoreResumesIssuedContinuationWithOriginalCoverageIdentity",
+            "currentTest": "reopenedStoreResumesIssuedContinuationWithOriginalCoverageIdentity",
+            "status": "passed",
+            "junitFile": "GPT_Mobile_AI-improved/GPT_Mobile_AI-improved/app/build/test-results/testDebugUnitTest/TEST-dev.chungjungsoo.gptmobile.data.agent.tool.GitHubPaginationRuntimeResumeTest.xml"
+          },
+          {
+            "id": "F14",
+            "class": "dev.chungjungsoo.gptmobile.data.benchmark.BenchmarkAuditBatchIntegrationTest",
+            "baselineTest": "failedReadinessKeepsItsOwnEvidenceAndTheNextProfileRunsItsEntireFrozenManifest",
+            "currentTest": "failedReadinessKeepsItsOwnEvidenceAndTheNextProfileRunsItsEntireFrozenManifest",
+            "status": "passed",
+            "junitFile": "GPT_Mobile_AI-improved/GPT_Mobile_AI-improved/app/build/test-results/testDebugUnitTest/TEST-dev.chungjungsoo.gptmobile.data.benchmark.BenchmarkAuditBatchIntegrationTest.xml"
+          },
+          {
+            "id": "F15",
+            "class": "dev.chungjungsoo.gptmobile.data.benchmark.BenchmarkBatchReceiptIntegrationTest",
+            "baselineTest": "acceptedNewPolicyContinuesAfterConfirmedNativeOutputLimitAndSavesPreCleanupPeak",
+            "currentTest": "acceptedNewPolicyContinuesAfterConfirmedNativeOutputLimitAndSavesPreCleanupPeak",
+            "status": "passed",
+            "junitFile": "GPT_Mobile_AI-improved/GPT_Mobile_AI-improved/app/build/test-results/testDebugUnitTest/TEST-dev.chungjungsoo.gptmobile.data.benchmark.BenchmarkBatchReceiptIntegrationTest.xml"
+          },
+          {
+            "id": "F16",
+            "class": "dev.chungjungsoo.gptmobile.data.benchmark.BenchmarkBatchReceiptIntegrationTest",
+            "baselineTest": "unconfirmedCleanupStopsLaterLocalCasesBeforeAnotherSessionCanOpen",
+            "currentTest": "unconfirmedCleanupStopsLaterLocalCasesBeforeAnotherSessionCanOpen",
+            "status": "passed",
+            "junitFile": "GPT_Mobile_AI-improved/GPT_Mobile_AI-improved/app/build/test-results/testDebugUnitTest/TEST-dev.chungjungsoo.gptmobile.data.benchmark.BenchmarkBatchReceiptIntegrationTest.xml"
+          },
+          {
+            "id": "F17",
+            "class": "dev.chungjungsoo.gptmobile.data.benchmark.BenchmarkMeasurementTest",
+            "baselineTest": "reasoningOnlyExhaustionRetainsUsageWithoutInventingAnAnswer",
+            "currentTest": "reasoningOnlyExhaustionRetainsUsageWithoutInventingAnAnswer",
+            "status": "passed",
+            "junitFile": "GPT_Mobile_AI-improved/GPT_Mobile_AI-improved/app/build/test-results/testDebugUnitTest/TEST-dev.chungjungsoo.gptmobile.data.benchmark.BenchmarkMeasurementTest.xml"
+          },
+          {
+            "id": "F18",
+            "class": "dev.chungjungsoo.gptmobile.data.benchmark.BenchmarkPendingBackupOwnershipRegressionTest",
+            "baselineTest": "backupReplacementCannotEraseAnUnresolvedLocalRequestOwner",
+            "currentTest": "backupReplacementCannotEraseAnUnresolvedLocalRequestOwner",
+            "status": "passed",
+            "junitFile": "GPT_Mobile_AI-improved/GPT_Mobile_AI-improved/app/build/test-results/testDebugUnitTest/TEST-dev.chungjungsoo.gptmobile.data.benchmark.BenchmarkPendingBackupOwnershipRegressionTest.xml"
+          },
+          {
+            "id": "F19",
+            "class": "dev.chungjungsoo.gptmobile.data.benchmark.BenchmarkPreparationReportingTest",
+            "baselineTest": "measuredStandardCapabilityRequiresRetainedValidatorEvidence",
+            "currentTest": "measuredStandardCapabilityRequiresRetainedValidatorEvidence",
+            "status": "passed",
+            "junitFile": "GPT_Mobile_AI-improved/GPT_Mobile_AI-improved/app/build/test-results/testDebugUnitTest/TEST-dev.chungjungsoo.gptmobile.data.benchmark.BenchmarkPreparationReportingTest.xml"
+          },
+          {
+            "id": "F20",
+            "class": "dev.chungjungsoo.gptmobile.data.benchmark.BenchmarkRuntimeReceiptTest",
+            "baselineTest": "outputLimitIsANativeTerminalAndHealthyCleanupAllowsOnlyIndependentSuccessors",
+            "currentTest": "outputLimitIsANativeTerminalAndHealthyCleanupAllowsOnlyIndependentSuccessors",
+            "status": "passed",
+            "junitFile": "GPT_Mobile_AI-improved/GPT_Mobile_AI-improved/app/build/test-results/testDebugUnitTest/TEST-dev.chungjungsoo.gptmobile.data.benchmark.BenchmarkRuntimeReceiptTest.xml"
+          },
+          {
+            "id": "F21",
+            "class": "dev.chungjungsoo.gptmobile.data.benchmark.BenchmarkScoreboardTest",
+            "baselineTest": "exportedV2RunsRetainTheirExactFixtureAndPublicSubmissionSchema",
+            "currentTest": "exportedV3RunsRetainTheirExactFixtureAndPublicV2SubmissionSchema",
+            "status": "passed",
+            "junitFile": "GPT_Mobile_AI-improved/GPT_Mobile_AI-improved/app/build/test-results/testDebugUnitTest/TEST-dev.chungjungsoo.gptmobile.data.benchmark.BenchmarkScoreboardTest.xml"
+          },
+          {
+            "id": "F22",
+            "class": "dev.chungjungsoo.gptmobile.data.benchmark.BenchmarkStoreTest",
+            "baselineTest": "coldCommittedRestoreRetainsEveryCanonicalTableAndRefreshesPendingHistory",
+            "currentTest": "coldCommittedRestoreRetainsEveryCanonicalTableAndRefreshesPendingHistory",
+            "status": "passed",
+            "junitFile": "GPT_Mobile_AI-improved/GPT_Mobile_AI-improved/app/build/test-results/testDebugUnitTest/TEST-dev.chungjungsoo.gptmobile.data.benchmark.BenchmarkStoreTest.xml"
+          },
+          {
+            "id": "F23",
+            "class": "dev.chungjungsoo.gptmobile.data.benchmark.BenchmarkStoreTest",
+            "baselineTest": "bulkBackupPreflightRefusesWhileDirectImportPreservesPendingJournal",
+            "currentTest": "bulkBackupPreflightRefusesWhileDirectImportPreservesPendingJournal",
+            "status": "passed",
+            "junitFile": "GPT_Mobile_AI-improved/GPT_Mobile_AI-improved/app/build/test-results/testDebugUnitTest/TEST-dev.chungjungsoo.gptmobile.data.benchmark.BenchmarkStoreTest.xml"
+          },
+          {
+            "id": "F24",
+            "class": "dev.chungjungsoo.gptmobile.data.benchmark.BenchmarkStoreTest",
+            "baselineTest": "malformedBackupsCannotMutateHistoryOrExposeTheirPayloadInErrors",
+            "currentTest": "malformedBackupsCannotMutateHistoryOrExposeTheirPayloadInErrors",
+            "status": "passed",
+            "junitFile": "GPT_Mobile_AI-improved/GPT_Mobile_AI-improved/app/build/test-results/testDebugUnitTest/TEST-dev.chungjungsoo.gptmobile.data.benchmark.BenchmarkStoreTest.xml"
+          },
+          {
+            "id": "F25",
+            "class": "dev.chungjungsoo.gptmobile.data.benchmark.BenchmarkStreamingExportHeapTest",
+            "baselineTest": "streamingEmitsCompleteBodiesAndLeavesTheCallerStreamOpen",
+            "currentTest": "streamingEmitsCompleteBodiesAndLeavesTheCallerStreamOpen",
+            "status": "passed",
+            "junitFile": "GPT_Mobile_AI-improved/GPT_Mobile_AI-improved/app/build/test-results/testDebugUnitTest/TEST-dev.chungjungsoo.gptmobile.data.benchmark.BenchmarkStreamingExportHeapTest.xml"
+          },
+          {
+            "id": "F26",
+            "class": "dev.chungjungsoo.gptmobile.data.diagnostics.DiagnosticFailureSummaryTest",
+            "baselineTest": "blockedMemoryRecoveryKeepsItsReasonWithoutBecomingAnActiveWait",
+            "currentTest": "blockedMemoryRecoveryKeepsItsReasonWithoutBecomingAnActiveWait",
+            "status": "passed",
+            "junitFile": "GPT_Mobile_AI-improved/GPT_Mobile_AI-improved/app/build/test-results/testDebugUnitTest/TEST-dev.chungjungsoo.gptmobile.data.diagnostics.DiagnosticFailureSummaryTest.xml"
+          },
+          {
+            "id": "F27",
+            "class": "dev.chungjungsoo.gptmobile.data.github.GitHubAcceptanceLedgerTest",
+            "baselineTest": "pendingApiSuccessDoesNotCompleteRequirementsAndFailedTestsAreExplicit",
+            "currentTest": "pendingApiSuccessDoesNotCompleteRequirementsAndFailedTestsAreExplicit",
+            "status": "passed",
+            "junitFile": "GPT_Mobile_AI-improved/GPT_Mobile_AI-improved/app/build/test-results/testDebugUnitTest/TEST-dev.chungjungsoo.gptmobile.data.github.GitHubAcceptanceLedgerTest.xml"
+          },
+          {
+            "id": "F28",
+            "class": "dev.chungjungsoo.gptmobile.data.github.GitHubAcceptanceLedgerTest",
+            "baselineTest": "passingTestSubsetCannotHideAnotherFailedJobOrLaterObservation",
+            "currentTest": "passingTestSubsetCannotHideAnotherFailedJobOrLaterObservation",
+            "status": "passed",
+            "junitFile": "GPT_Mobile_AI-improved/GPT_Mobile_AI-improved/app/build/test-results/testDebugUnitTest/TEST-dev.chungjungsoo.gptmobile.data.github.GitHubAcceptanceLedgerTest.xml"
+          },
+          {
+            "id": "F29",
+            "class": "dev.chungjungsoo.gptmobile.data.github.GitHubContinuityUpgradeTest",
+            "baselineTest": "testAcceptanceRequiresAllJobPagesAtTheImplementedHead",
+            "currentTest": "testAcceptanceRequiresAllJobPagesAtTheImplementedHead",
+            "status": "passed",
+            "junitFile": "GPT_Mobile_AI-improved/GPT_Mobile_AI-improved/app/build/test-results/testDebugUnitTest/TEST-dev.chungjungsoo.gptmobile.data.github.GitHubContinuityUpgradeTest.xml"
+          },
+          {
+            "id": "F30",
+            "class": "dev.chungjungsoo.gptmobile.data.github.GitHubNoEvidenceFinalizationTest",
+            "baselineTest": "aSavedClaimDraftWithoutUsefulNativeInputCannotBypassDisabledTools",
+            "currentTest": "aSavedClaimDraftWithoutUsefulNativeInputCannotBypassDisabledTools",
+            "status": "passed",
+            "junitFile": "GPT_Mobile_AI-improved/GPT_Mobile_AI-improved/app/build/test-results/testDebugUnitTest/TEST-dev.chungjungsoo.gptmobile.data.github.GitHubNoEvidenceFinalizationTest.xml"
+          },
+          {
+            "id": "F31",
+            "class": "dev.chungjungsoo.gptmobile.data.github.GitHubNoEvidenceFinalizationTest",
+            "baselineTest": "disabledToolsBlockNewPrimaryWorkWithPartialSavedReceiptsAndKeepUnknownWriteRecovery",
+            "currentTest": "disabledToolsBlockNewPrimaryWorkWithPartialSavedReceiptsAndKeepUnknownWriteRecovery",
+            "status": "passed",
+            "junitFile": "GPT_Mobile_AI-improved/GPT_Mobile_AI-improved/app/build/test-results/testDebugUnitTest/TEST-dev.chungjungsoo.gptmobile.data.github.GitHubNoEvidenceFinalizationTest.xml"
+          },
+          {
+            "id": "F32",
+            "class": "dev.chungjungsoo.gptmobile.data.github.GitHubProgressContinuationTest",
+            "baselineTest": "reviewedInspectionRecoveryAdmitsReadsAndRejectsMutationsAndBackendExecution",
+            "currentTest": "reviewedInspectionRecoveryAdmitsReadsAndRejectsMutationsAndBackendExecution",
+            "status": "passed",
+            "junitFile": "GPT_Mobile_AI-improved/GPT_Mobile_AI-improved/app/build/test-results/testDebugUnitTest/TEST-dev.chungjungsoo.gptmobile.data.github.GitHubProgressContinuationTest.xml"
+          },
+          {
+            "id": "F33",
+            "class": "dev.chungjungsoo.gptmobile.data.github.GitHubProgressContinuationTest",
+            "baselineTest": "reviewedInspectionStartsOneReadWithoutPublishingItsPrivateDraft",
+            "currentTest": "reviewedInspectionStartsOneReadWithoutPublishingItsPrivateDraft",
+            "status": "passed",
+            "junitFile": "GPT_Mobile_AI-improved/GPT_Mobile_AI-improved/app/build/test-results/testDebugUnitTest/TEST-dev.chungjungsoo.gptmobile.data.github.GitHubProgressContinuationTest.xml"
+          },
+          {
+            "id": "F34",
+            "class": "dev.chungjungsoo.gptmobile.data.github.GitHubRequestCompletionTest",
+            "baselineTest": "unrelatedAndUntrustedAttemptsDoNotInvalidateCurrentSuccess",
+            "currentTest": "unrelatedAndUntrustedAttemptsDoNotInvalidateCurrentSuccess",
+            "status": "passed",
+            "junitFile": "GPT_Mobile_AI-improved/GPT_Mobile_AI-improved/app/build/test-results/testDebugUnitTest/TEST-dev.chungjungsoo.gptmobile.data.github.GitHubRequestCompletionTest.xml"
+          },
+          {
+            "id": "F35",
+            "class": "dev.chungjungsoo.gptmobile.data.github.GitHubRequestCompletionTest",
+            "baselineTest": "passingCodeAndTestReceiptsDoNotProveAnUnmappedHandsetCondition",
+            "currentTest": "passingCodeAndTestReceiptsDoNotProveAnUnmappedHandsetCondition",
+            "status": "passed",
+            "junitFile": "GPT_Mobile_AI-improved/GPT_Mobile_AI-improved/app/build/test-results/testDebugUnitTest/TEST-dev.chungjungsoo.gptmobile.data.github.GitHubRequestCompletionTest.xml"
+          },
+          {
+            "id": "F36",
+            "class": "dev.chungjungsoo.gptmobile.data.github.GitHubRequestCompletionTest",
+            "baselineTest": "unmappedAcceptanceRecordsItsActualEvaluatorWithoutInventingExecutionEvidence",
+            "currentTest": "unmappedAcceptanceRecordsItsActualEvaluatorWithoutInventingExecutionEvidence",
+            "status": "passed",
+            "junitFile": "GPT_Mobile_AI-improved/GPT_Mobile_AI-improved/app/build/test-results/testDebugUnitTest/TEST-dev.chungjungsoo.gptmobile.data.github.GitHubRequestCompletionTest.xml"
+          },
+          {
+            "id": "F37",
+            "class": "dev.chungjungsoo.gptmobile.data.github.GitHubRequestCompletionTest",
+            "baselineTest": "latestAttemptSuccessfulJobsCanEstablishAcceptance",
+            "currentTest": "latestAttemptSuccessfulJobsCanEstablishAcceptance",
+            "status": "passed",
+            "junitFile": "GPT_Mobile_AI-improved/GPT_Mobile_AI-improved/app/build/test-results/testDebugUnitTest/TEST-dev.chungjungsoo.gptmobile.data.github.GitHubRequestCompletionTest.xml"
+          },
+          {
+            "id": "F38",
+            "class": "dev.chungjungsoo.gptmobile.data.github.GitHubReviewContinuationTest",
+            "baselineTest": "incidentDeltaReachesAnalysisWithoutClaimingAnExhaustivePrReview",
+            "currentTest": "incidentDeltaReachesAnalysisWithoutClaimingAnExhaustivePrReview",
+            "status": "passed",
+            "junitFile": "GPT_Mobile_AI-improved/GPT_Mobile_AI-improved/app/build/test-results/testDebugUnitTest/TEST-dev.chungjungsoo.gptmobile.data.github.GitHubReviewContinuationTest.xml"
+          },
+          {
+            "id": "F39",
+            "class": "dev.chungjungsoo.gptmobile.data.github.GitHubTaskTrustTest",
+            "baselineTest": "expiredTaskKeepsItsDeadlineCauseWhenAnOlderApprovalIsStillUnresolved",
+            "currentTest": "expiredTaskKeepsItsDeadlineCauseWhenAnOlderApprovalIsStillUnresolved",
+            "status": "passed",
+            "junitFile": "GPT_Mobile_AI-improved/GPT_Mobile_AI-improved/app/build/test-results/testDebugUnitTest/TEST-dev.chungjungsoo.gptmobile.data.github.GitHubTaskTrustTest.xml"
+          },
+          {
+            "id": "F40",
+            "class": "dev.chungjungsoo.gptmobile.data.github.GitHubVerifiedSessionTest",
+            "baselineTest": "secondShortExtractionRejectionRetainsAnExplicitCheckpointWithoutAnotherRetry",
+            "currentTest": "secondShortExtractionRejectionRetainsAnExplicitCheckpointWithoutAnotherRetry",
+            "status": "passed",
+            "junitFile": "GPT_Mobile_AI-improved/GPT_Mobile_AI-improved/app/build/test-results/testDebugUnitTest/TEST-dev.chungjungsoo.gptmobile.data.github.GitHubVerifiedSessionTest.xml"
+          },
+          {
+            "id": "F41",
+            "class": "dev.chungjungsoo.gptmobile.data.github.GitHubVerifiedSessionTest",
+            "baselineTest": "extractionProviderFailureKeepsItsOwnedAttemptWithoutAuthorizingPrimaryReplay",
+            "currentTest": "extractionProviderFailureKeepsItsOwnedAttemptWithoutAuthorizingPrimaryReplay",
+            "status": "passed",
+            "junitFile": "GPT_Mobile_AI-improved/GPT_Mobile_AI-improved/app/build/test-results/testDebugUnitTest/TEST-dev.chungjungsoo.gptmobile.data.github.GitHubVerifiedSessionTest.xml"
+          },
+          {
+            "id": "F42",
+            "class": "dev.chungjungsoo.gptmobile.data.github.GitHubVerifiedSessionTest",
+            "baselineTest": "explicitContinueCanCollectMissingImplementationEvidenceAfterCompletedExtraction",
+            "currentTest": "explicitContinueCanCollectMissingImplementationEvidenceAfterCompletedExtraction",
+            "status": "passed",
+            "junitFile": "GPT_Mobile_AI-improved/GPT_Mobile_AI-improved/app/build/test-results/testDebugUnitTest/TEST-dev.chungjungsoo.gptmobile.data.github.GitHubVerifiedSessionTest.xml"
+          },
+          {
+            "id": "F43",
+            "class": "dev.chungjungsoo.gptmobile.data.github.GitHubVerifiedSessionTest",
+            "baselineTest": "unfinishedToolCallCannotBecomePartialCompletionOrDispatch",
+            "currentTest": "unfinishedToolCallCannotBecomePartialCompletionOrDispatch",
+            "status": "failed",
+            "junitFile": "GPT_Mobile_AI-improved/GPT_Mobile_AI-improved/app/build/test-results/testDebugUnitTest/TEST-dev.chungjungsoo.gptmobile.data.github.GitHubVerifiedSessionTest.xml"
+          },
+          {
+            "id": "F44",
+            "class": "dev.chungjungsoo.gptmobile.data.network.OpenAIRecoveryTransportTest",
+            "baselineTest": "retainedTransientHttpRejectionCannotReplayOrDropBackendWorkThroughEitherAdapter",
+            "currentTest": "retainedTransientHttpRejectionCannotReplayOrDropBackendWorkThroughEitherAdapter",
+            "status": "passed",
+            "junitFile": "GPT_Mobile_AI-improved/GPT_Mobile_AI-improved/app/build/test-results/testDebugUnitTest/TEST-dev.chungjungsoo.gptmobile.data.network.OpenAIRecoveryTransportTest.xml"
+          },
+          {
+            "id": "F45",
+            "class": "dev.chungjungsoo.gptmobile.data.network.OpenAIRecoveryTransportTest",
+            "baselineTest": "retainedToolRejectionCannotEscapeAsAReplayableCapabilityFailureThroughEitherAdapter",
+            "currentTest": "retainedToolRejectionCannotEscapeAsAReplayableCapabilityFailureThroughEitherAdapter",
+            "status": "passed",
+            "junitFile": "GPT_Mobile_AI-improved/GPT_Mobile_AI-improved/app/build/test-results/testDebugUnitTest/TEST-dev.chungjungsoo.gptmobile.data.network.OpenAIRecoveryTransportTest.xml"
+          },
+          {
+            "id": "F46",
+            "class": "dev.chungjungsoo.gptmobile.data.network.OpenAIRecoveryTransportTest",
+            "baselineTest": "retainedSamplingRejectionCannotReplayOrDropBackendWorkThroughEitherAdapter",
+            "currentTest": "retainedSamplingRejectionCannotReplayOrDropBackendWorkThroughEitherAdapter",
+            "status": "passed",
+            "junitFile": "GPT_Mobile_AI-improved/GPT_Mobile_AI-improved/app/build/test-results/testDebugUnitTest/TEST-dev.chungjungsoo.gptmobile.data.network.OpenAIRecoveryTransportTest.xml"
+          }
+        ]
+      }
+    },
+    "allMethodMinifiedDex": {
+      "headSha": "f93c032ea5be59e2d9ab8c1b93fc0c95b72eed39",
+      "prMergeCommit": "bf3a80f93fbf32e76ed03d8a722a8bf1a63a1059",
+      "runId": 47591229523,
+      "jobId": 145915227768,
+      "artifactId": 15965186383,
+      "artifactSha256": "a4abf98a670b9c7b675e5c824f993f737029525f4826adab7f3b26b00900729f",
+      "report": {
+        "schema_version": 1,
+        "apk": "app-x86_64.apk",
+        "status": "PASS",
+        "source_commit": "bf3a80f93fbf32e76ed03d8a722a8bf1a63a1059",
+        "source_commit_provenance": "CI checkout revision; package independently hashed",
+        "exclusive_max_code_units": 16383,
+        "measurement": "16-bit DEX code units (code_item.insns_size)",
+        "scope": [
+          "all executable packaged methods, including dependencies and R8-generated code"
+        ],
+        "limitation": "Static DEX measurement; not evidence of device ART performance or source attribution",
+        "apk_bytes": 107360206,
+        "apk_sha256": "f341c0cc64213c1d2350e14aa4709fabb958b958a1b2938fd6bb91083977ccc6",
+        "dex_files": [
+          "classes.dex",
+          "classes2.dex",
+          "classes3.dex",
+          "classes4.dex"
+        ],
+        "method_count": 178949,
+        "oversized_methods": [],
+        "largest_methods": [
+          {
+            "dex": "classes2.dex",
+            "class": "Lty3;",
+            "method": "invokeSuspend",
+            "code_units": 16146,
+            "dex_instruction_bytes": 32292,
+            "code_units_before_warning": 237
+          },
+          {
+            "dex": "classes2.dex",
+            "class": "Lw7a;",
+            "method": "invokeSuspend",
+            "code_units": 15662,
+            "dex_instruction_bytes": 31324,
+            "code_units_before_warning": 721
+          },
+          {
+            "dex": "classes2.dex",
+            "class": "Lcm1;",
+            "method": "n",
+            "code_units": 15646,
+            "dex_instruction_bytes": 31292,
+            "code_units_before_warning": 737
+          },
+          {
+            "dex": "classes2.dex",
+            "class": "Lj02;",
+            "method": "deserialize",
+            "code_units": 15396,
+            "dex_instruction_bytes": 30792,
+            "code_units_before_warning": 987
+          },
+          {
+            "dex": "classes2.dex",
+            "class": "Lf1a;",
+            "method": "a",
+            "code_units": 15242,
+            "dex_instruction_bytes": 30484,
+            "code_units_before_warning": 1141
+          },
+          {
+            "dex": "classes2.dex",
+            "class": "Lmr2;",
+            "method": "g",
+            "code_units": 14800,
+            "dex_instruction_bytes": 29600,
+            "code_units_before_warning": 1583
+          },
+          {
+            "dex": "classes3.dex",
+            "class": "Ldpi;",
+            "method": "h",
+            "code_units": 14618,
+            "dex_instruction_bytes": 29236,
+            "code_units_before_warning": 1765
+          },
+          {
+            "dex": "classes3.dex",
+            "class": "Llb3;",
+            "method": "H0",
+            "code_units": 14228,
+            "dex_instruction_bytes": 28456,
+            "code_units_before_warning": 2155
+          },
+          {
+            "dex": "classes3.dex",
+            "class": "Lla3;",
+            "method": "invokeSuspend",
+            "code_units": 14174,
+            "dex_instruction_bytes": 28348,
+            "code_units_before_warning": 2209
+          },
+          {
+            "dex": "classes2.dex",
+            "class": "Ljl1;",
+            "method": "invokeSuspend",
+            "code_units": 13572,
+            "dex_instruction_bytes": 27144,
+            "code_units_before_warning": 2811
+          },
+          {
+            "dex": "classes2.dex",
+            "class": "Lffe;",
+            "method": "invokeSuspend",
+            "code_units": 13464,
+            "dex_instruction_bytes": 26928,
+            "code_units_before_warning": 2919
+          },
+          {
+            "dex": "classes2.dex",
+            "class": "Ldev/chungjungsoo/gptmobile/data/agent/AgentRunner;",
+            "method": "J",
+            "code_units": 13314,
+            "dex_instruction_bytes": 26628,
+            "code_units_before_warning": 3069
+          },
+          {
+            "dex": "classes2.dex",
+            "class": "Ldev/chungjungsoo/gptmobile/data/github/GatewayEngineeringRepository;",
+            "method": "J",
+            "code_units": 12850,
+            "dex_instruction_bytes": 25700,
+            "code_units_before_warning": 3533
+          },
+          {
+            "dex": "classes2.dex",
+            "class": "Lap9;",
+            "method": "invokeSuspend",
+            "code_units": 12754,
+            "dex_instruction_bytes": 25508,
+            "code_units_before_warning": 3629
+          },
+          {
+            "dex": "classes2.dex",
+            "class": "Ldev/chungjungsoo/gptmobile/data/agent/provider/LiteRtLmAdapter$openSession$3$streamPlannedRound$1;",
+            "method": "invokeSuspend",
+            "code_units": 12738,
+            "dex_instruction_bytes": 25476,
+            "code_units_before_warning": 3645
+          },
+          {
+            "dex": "classes2.dex",
+            "class": "La18;",
+            "method": "invokeSuspend",
+            "code_units": 12718,
+            "dex_instruction_bytes": 25436,
+            "code_units_before_warning": 3665
+          },
+          {
+            "dex": "classes2.dex",
+            "class": "Lh6k;",
+            "method": "invokeSuspend",
+            "code_units": 12522,
+            "dex_instruction_bytes": 25044,
+            "code_units_before_warning": 3861
+          },
+          {
+            "dex": "classes2.dex",
+            "class": "Ljd9;",
+            "method": "invokeSuspend",
+            "code_units": 12354,
+            "dex_instruction_bytes": 24708,
+            "code_units_before_warning": 4029
+          },
+          {
+            "dex": "classes3.dex",
+            "class": "Llb3;",
+            "method": "G",
+            "code_units": 12264,
+            "dex_instruction_bytes": 24528,
+            "code_units_before_warning": 4119
+          },
+          {
+            "dex": "classes3.dex",
+            "class": "Ln41;",
+            "method": "invokeSuspend",
+            "code_units": 12144,
+            "dex_instruction_bytes": 24288,
+            "code_units_before_warning": 4239
+          },
+          {
+            "dex": "classes2.dex",
+            "class": "Lq8a;",
+            "method": "P",
+            "code_units": 12016,
+            "dex_instruction_bytes": 24032,
+            "code_units_before_warning": 4367
+          },
+          {
+            "dex": "classes2.dex",
+            "class": "Lqv;",
+            "method": "M",
+            "code_units": 11992,
+            "dex_instruction_bytes": 23984,
+            "code_units_before_warning": 4391
+          },
+          {
+            "dex": "classes3.dex",
+            "class": "Ldev/chungjungsoo/gptmobile/data/research/work/ResearchExaminationWorker;",
+            "method": "i",
+            "code_units": 11780,
+            "dex_instruction_bytes": 23560,
+            "code_units_before_warning": 4603
+          },
+          {
+            "dex": "classes3.dex",
+            "class": "Lla3;",
+            "method": "j",
+            "code_units": 11448,
+            "dex_instruction_bytes": 22896,
+            "code_units_before_warning": 4935
+          },
+          {
+            "dex": "classes2.dex",
+            "class": "Ldev/chungjungsoo/gptmobile/data/agent/tool/GitHubOperationTool;",
+            "method": "h",
+            "code_units": 11178,
+            "dex_instruction_bytes": 22356,
+            "code_units_before_warning": 5205
+          }
+        ],
+        "errors": []
+      }
+    },
+    "baselineProfile": {
+      "headSha": "f93c032ea5be59e2d9ab8c1b93fc0c95b72eed39",
+      "runId": 47591229333,
+      "jobId": 145897902728,
+      "conclusion": "success",
+      "deliveryArtifact": {
+        "id": 15964939831,
+        "bytes": 821146,
+        "sha256": "426ca1446d316acddca951a0f35a172e8fa35a49d3885d0882b7499525ce065a"
+      },
+      "evidenceArtifact": {
+        "id": 15964949592,
+        "bytes": 2211319,
+        "sha256": "7143dd92174c48eb890311e3a6a7845c5b0c9e03ca4ac4624f4ac07438f66e3d"
+      },
+      "instrumentation": {
+        "class": "dev.chungjungsoo.gptmobile.benchmark.BaselineProfileGenerator",
+        "startup": "passed",
+        "criticalJourneys": "passed",
+        "summary": "OK (2 tests)",
+        "sha256": "a482d6adaa15a2080e077e4abfaf9021736519441096ec5d17b70a920848e2ba"
+      },
+      "deliveryManifest": {
+        "capturedAtEpochMs": 1796523331994,
+        "format": "gptmobile.baseline-profile-delivery.v1",
+        "generatorVariant": "benchmark",
+        "instrumentationTests": [
+          "startup",
+          "criticalJourneys"
+        ],
+        "profiles": {
+          "baseline-prof.txt": {
+            "bytes": 5618633,
+            "rules": 48504,
+            "sha256": "77d2a26c0f8fbcd6f79f72d3df8a328e20f5724c4b175707d5b24128f315bd9d"
+          },
+          "startup-prof.txt": {
+            "bytes": 4424052,
+            "rules": 39387,
+            "sha256": "b17a87e29eb4154a72ab8a97cd1ae1c046818029e5b9aaa4ae153e2733535470"
+          }
+        },
+        "qualification": "GENERATED_NOT_PERFORMANCE_QUALIFIED",
+        "runnerApkSha256": "a4d6c72deecdb6cdad8a834166ff7306fefb2a26e424843b9a346a8fb0942bd5",
+        "runtime": "legacy",
+        "source": {
+          "commit": "bf3a80f93fbf32e76ed03d8a722a8bf1a63a1059",
+          "tree": "96b43967cb6e16001f6def4ec14b9cf062e11986"
+        },
+        "sourceIdentityMeaning": "Clean exact-source build declaration plus verified installed APK hashes; not independent reproducible-build attestation.",
+        "targetApkSha256": "7f2b012f0a6b56d1b0bbeeb6319eaa322b853a0b1a085c8f61b2a166ff8fe4ee",
+        "targetPackage": "dev.melo.gptmobile.improved"
+      },
+      "installedBeforeAfterIdentical": true,
+      "repositoryDeliveryValidation": "passed against exact source and legacy runtime",
+      "qualification": "Generated and source-bound; no performance improvement or independent reproducible-build attestation is claimed."
+    },
+    "pending": [
+      "full amended F43 runner/session regression on next head",
+      "dedicated 256 MiB heap execution",
+      "PR coverage after early gate",
+      "offline Android broken/repaired candidate and APK smoke",
+      "exact-head Required verification aggregate"
+    ]
+  },
+  "latestObservedHead": "f93c032ea5be59e2d9ab8c1b93fc0c95b72eed39"
 }

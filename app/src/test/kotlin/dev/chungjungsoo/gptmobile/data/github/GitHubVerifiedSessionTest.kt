@@ -2185,6 +2185,7 @@ class GitHubVerifiedSessionTest {
     @Test fun unfinishedToolCallCannotBecomePartialCompletionOrDispatch() = runTest {
         var dispatches = 0
         var authorityChecks = 0
+        var extractions = 0
         val write = object : AgentTool {
             override val definition = AgentToolDefinition("github_write", "Write", JsonObject(emptyMap()))
             override suspend fun execute(callId: String, arguments: JsonObject): AgentToolResult {
@@ -2193,20 +2194,41 @@ class GitHubVerifiedSessionTest {
             }
         }
         val failure = ProviderEvent.Failed("403 forbidden")
+        val privateDraft = "PRIVATE_DRAFT_FROM_UNFINISHED_WRITE"
         val source = object : AgentProviderSession {
             override fun streamRound(tools: List<AgentToolDefinition>, exchanges: List<AgentToolExchange>) = flowOf(
+                ProviderEvent.TextDelta(privateDraft),
                 ProviderEvent.ToolCall("pending", "github_write", JsonObject(emptyMap())),
                 failure
             )
         }
         val book = GitHubEvidenceBook("b", "o/r", "main", emptySet())
-        val gate = GitHubVerifiedSession(source, book, "fix", { 8192 }, { error("must not extract") }, { authorityChecks++ }, {})
+        val gate = GitHubVerifiedSession(
+            source,
+            book,
+            "fix",
+            { 8192 },
+            {
+                extractions++
+                error("must not extract")
+            },
+            { authorityChecks++ },
+            {}
+        )
         val events = AgentRunner(AgentRunLimits(githubTask = true)).run(gate, listOf(write)).toList().filterIsInstance<AgentRunEvent.Provider>().map { it.event }
         assertEquals(0, dispatches)
+        assertEquals(0, extractions)
         assertTrue("Retaining a preparation failure must still check authority", authorityChecks > 0)
         assertEquals(failure, events.last())
+        assertEquals(listOf(failure), events.filterIsInstance<ProviderEvent.Failed>())
         assertTrue(book.snapshot().first.isEmpty())
-        assertTrue(events.none { it is ProviderEvent.TextDelta || it is ProviderEvent.ToolCall || it is ProviderEvent.ToolResult })
+        val status = events.filterIsInstance<ProviderEvent.TextDelta>().single()
+        assertEquals(OutputOrigin.SYSTEM_ERROR, status.lineage.origin)
+        assertTrue(status.text.contains("Status: BLOCKED"))
+        assertTrue(status.text.contains("No tool result was delivered for this attempt."))
+        assertFalse(status.text.contains("Status: PARTIAL"))
+        assertFalse(status.text.contains(privateDraft))
+        assertTrue(events.none { it is ProviderEvent.ToolCall || it is ProviderEvent.ToolResult })
         assertFalse(events.any { it is ProviderEvent.Completed })
     }
 

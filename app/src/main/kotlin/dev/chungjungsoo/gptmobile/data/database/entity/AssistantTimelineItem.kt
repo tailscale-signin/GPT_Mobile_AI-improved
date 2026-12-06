@@ -71,7 +71,9 @@ data class AssistantTimelineItem(
     @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER)
     val voiceResponsePolicy: dev.chungjungsoo.gptmobile.data.voice.VoiceResponsePolicy? = null,
     @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER)
-    val voicePortuguesePlayback: dev.chungjungsoo.gptmobile.data.voice.VoicePortuguesePlayback? = null
+    val voicePortuguesePlayback: dev.chungjungsoo.gptmobile.data.voice.VoicePortuguesePlayback? = null,
+    @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER)
+    val voicePlayback: dev.chungjungsoo.gptmobile.data.voice.VoicePlaybackReceipt? = null
 )
 
 // Fallback for callers without a resource context; keep in sync with R.string.legacy_assistant_order_unavailable.
@@ -85,7 +87,7 @@ internal fun rebuildAssistantTimelineForEdit(
     hasToolTrace: Boolean = currentTimeline.any { it.type == AssistantTimelineItemType.TOOL }
 ): List<AssistantTimelineItem> {
     val toolMarkers = currentTimeline.filter { it.type == AssistantTimelineItemType.TOOL }
-    val noticeItems = currentTimeline.filter { it.type == AssistantTimelineItemType.NOTICE }
+    val noticeItems = currentTimeline.filter { it.type == AssistantTimelineItemType.NOTICE && it.voicePlayback?.matchesBody(updatedContent) != false }
     val chronologyUnavailable = hasToolTrace ||
         toolMarkers.isNotEmpty() ||
         currentTimeline.any { it.type == AssistantTimelineItemType.LEGACY_ORDER }

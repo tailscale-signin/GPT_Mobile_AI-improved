@@ -12,7 +12,8 @@ data class DelegationPlanStep(
     val instruction: String = "Gather supported findings and cite the supplied evidence.",
     val dependsOn: List<String> = emptyList(),
     val workerUid: String = "",
-    val outputTokens: Int = 512
+    val outputTokens: Int = 512,
+    val contract: DelegationStepContract = DelegationStepContract()
 )
 
 /** Plans grant no tools or destinations. The existing admission policy remains authoritative. */
@@ -22,6 +23,7 @@ data class DelegationTaskPlan(val version: Int = 1, val steps: List<DelegationPl
         require(version == 1 && steps.size <= 12) { "Unsupported plan version or more than 12 steps" }
         require(steps.map { it.id }.distinct().size == steps.size) { "Duplicate step IDs" }
         steps.forEach { step ->
+            step.contract.validate()
             require(step.id.matches(Regex("[A-Za-z0-9_-]{1,64}"))) { "Invalid step ID" }
             require(step.instruction.isNotBlank() && step.instruction.length <= 1000 && step.outputTokens in 128..4096) { "Invalid step instruction or output budget" }
             require(step.dependsOn.distinct().size == step.dependsOn.size && step.dependsOn.all { parent -> parent != step.id && steps.any { it.id == parent } }) { "Missing or self dependency" }

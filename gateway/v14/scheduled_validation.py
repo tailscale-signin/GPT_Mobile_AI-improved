@@ -60,7 +60,7 @@ class Cancellation:
         if now >= self.next_check:
             self.next_check = now + 1
             with closing(self.store.connect()) as db:
-                self.removed = not db.execute('SELECT 1 FROM repository_test WHERE id=? AND token=?', (self.key, self.token)).fetchone()
+                self.removed = not db.execute('SELECT 1 FROM repository_test t JOIN schedule s USING(id) WHERE t.id=? AND t.token=? AND s.cancel_requested=0', (self.key, self.token)).fetchone()
         return self.removed
 
 
@@ -73,23 +73,27 @@ def run_tests(store, stop):
         db.execute('BEGIN IMMEDIATE')
         # A crashed occurrence may have already executed. Preserve that outcome
         # as unverified and never dispatch the same scheduled occurrence again.
-        stale = db.execute('SELECT id,last_due FROM repository_test JOIN schedule USING(id) '
+        stale = db.execute('SELECT id,last_due,cancel_requested FROM repository_test JOIN schedule USING(id) '
                            'WHERE token IS NOT NULL AND expires<=?', (now,)).fetchall()
-        for key, due in stale:
+        for key, due, cancelled in stale:
+            status = 'CANCELLED' if cancelled else 'INTERRUPTED'
+            result = 'Cancelled · scheduled work stopped' if cancelled else 'Interrupted · test outcome unverified'
             db.execute('UPDATE repository_test SET token=NULL,expires=NULL WHERE id=?', (key,))
-            db.execute("UPDATE schedule SET result='Interrupted · test outcome unverified' WHERE id=?", (key,))
+            db.execute('UPDATE schedule SET result=? WHERE id=?', (result, key))
             if due is not None:
-                store.notify(db, key, due, 'Interrupted · test outcome unverified')
+                store.notify(db, key, due, result)
+                store.record_occurrence(db, key, due, status, result)
         if db.execute('SELECT 1 FROM repository_test WHERE token IS NOT NULL LIMIT 1').fetchone():
             return
-        row = db.execute('''SELECT s.id,s.due,s.period,t.repository,t.policy_hash FROM schedule s
-                            JOIN repository_test t ON t.id=s.id WHERE s.enabled=1 AND s.due<=? ORDER BY s.due,s.id LIMIT 1''', (now,)).fetchone()
-        if not row:
+        row = db.execute('''SELECT s.*,t.repository,t.policy_hash FROM schedule s
+                            JOIN repository_test t ON t.id=s.id WHERE s.enabled=1 AND s.cancel_requested=0 AND s.due<=? ORDER BY s.due,s.id LIMIT 1''', (now,)).fetchone()
+        if not row or store.skip_missed(db, row, now):
             return
-        due, period = row['due'], row['period']
-        next_due = due + ((now - due) // period + 1) * period if period else None
+        due = row['due']
+        next_due = store.next_due(row, now)
         db.execute('UPDATE repository_test SET token=?,expires=?,head=NULL WHERE id=?', (token, now + 2100, row['id']))
         db.execute("UPDATE schedule SET due=?,last_due=?,result='Running · checking approved mirror' WHERE id=?", (next_due, due, row['id']))
+        store.record_occurrence(db, row['id'], due, 'RUNNING', token=token)
     cancel = Cancellation(store, row['id'], token, stop)
     result, head, receipt = 'Blocked · approved validation unavailable', None, None
     try:
@@ -110,6 +114,11 @@ def run_tests(store, stop):
         pass
     with closing(store.connect()) as db, db:
         db.execute('BEGIN IMMEDIATE')
+        current = db.execute('SELECT cancel_requested FROM schedule s JOIN repository_test t USING(id) WHERE s.id=? AND t.token=?', (row['id'], token)).fetchone()
+        if current is None:
+            return
+        if current['cancel_requested']:
+            result, receipt = 'Cancelled · scheduled work stopped', None
         updated = db.execute('UPDATE repository_test SET token=NULL,expires=NULL,head=? WHERE id=? AND token=?',
                              (head, row['id'], token)).rowcount
         if updated:
@@ -117,5 +126,6 @@ def run_tests(store, stop):
                 db.execute('INSERT INTO test_receipt(id,due,receipt) VALUES (?,?,?)', (row['id'], row['due'], json.dumps(receipt)))
                 db.execute('DELETE FROM test_receipt WHERE id=? AND due NOT IN (SELECT due FROM test_receipt WHERE id=? ORDER BY due DESC LIMIT 10)', (row['id'], row['id']))
             db.execute('UPDATE schedule SET result=? WHERE id=?', (result, row['id']))
+            store.record_occurrence(db, row['id'], row['due'], 'CANCELLED' if current['cancel_requested'] else receipt['status'] if receipt else 'UNVERIFIED', result)
             if not receipt or receipt['status'] == 'FAILED':
                 store.notify(db, row['id'], row['due'], result)

@@ -16,7 +16,8 @@ internal fun Flow<ProviderEvent>.withExecutionRequestObservations(
     provider: String,
     role: String,
     admissions: () -> List<RequestAdmissionReceipt>,
-    rejections: () -> List<RequestRejectionReceipt>
+    rejections: () -> List<RequestRejectionReceipt>,
+    taskObjective: dev.chungjungsoo.gptmobile.data.agent.TaskObjectiveLineage? = null
 ): Flow<ProviderEvent> = flow {
     var configured: ProviderEvent.RequestConfigured? = null
     var latest: ExecutionRequestDetails? = null
@@ -44,7 +45,8 @@ internal fun Flow<ProviderEvent>.withExecutionRequestObservations(
             tokenMeasurement = budget?.measurement?.name ?: last?.measurement?.name,
             toolMode = settings?.toolExecutionMode ?: ToolExecutionMode.UNKNOWN,
             admitted = !rejectedLatest,
-            blocker = rejected?.reason.takeIf { rejectedLatest }
+            blocker = rejected?.reason.takeIf { rejectedLatest },
+            taskObjective = taskObjective?.receipt()
         )
     }
     suspend fun publish() {

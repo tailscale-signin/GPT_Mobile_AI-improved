@@ -743,6 +743,62 @@ def outer_evidence_cases(alternate_digest):
 
 
 
+ARCHITECTURE_PROVENANCE_PATH = "docs/repairs/architecture-digest-scanner-provenance-2026-12-06.json"
+
+
+def architecture_history_fixture_objects():
+    """Reproduce each exception from the original inventory and actual source blob."""
+    proof = json.loads((ROOT / ARCHITECTURE_PROVENANCE_PATH).read_text(encoding="utf-8"))
+    if proof.get("schemaVersion") != 1 or len(proof.get("declarations", [])) != 13:
+        raise ValueError("architecture_declaration_provenance")
+    objects = {}
+    seen = set()
+    for item in proof["declarations"]:
+        key = item["inventory"], item["source"]
+        if key in seen or item["inventory"] not in {"docs/architecture/feature-map.json", "docs/architecture/intelligence-upgrade.json"}:
+            raise ValueError("architecture_declaration_identity")
+        seen.add(key)
+        for name in ("inventoryObject", "sourceObject"):
+            identity = item[name]
+            if not re.fullmatch("[0-9a-f]{40}", identity):
+                raise ValueError("architecture_declaration_object")
+            objects[identity] = verified_public_object(identity, "blob")
+        inventory = json.loads(objects[item["inventoryObject"]])
+        source = objects[item["sourceObject"]]
+        if item["algorithm"] == "git-blob-sha1":
+            actual = item["sourceObject"]
+            retained = inventory["file_blobs"].get(item["source"])
+        elif item["algorithm"] == "sha256":
+            actual = hashlib.sha256(source).hexdigest()
+            retained = next((entry["source_binding"][item["source"]] for entry in inventory["evidence"].values()
+                             if item["source"] in entry["source_binding"]), None)
+        else:
+            raise ValueError("architecture_declaration_algorithm")
+        if item["value"] != actual or retained != actual:
+            raise ValueError("architecture_source_fingerprint_mismatch")
+    return objects
+
+
+def architecture_declaration_cases(alternate_digest):
+    architecture_history_fixture_objects()
+    proof = json.loads((ROOT / ARCHITECTURE_PROVENANCE_PATH).read_text(encoding="utf-8"))
+    cases = []
+    for index, item in enumerate(proof["declarations"]):
+        name, path = f"architecture_digest_{index}", item["inventory"]
+        line = json.dumps(item["source"]) + ":" + json.dumps(item["value"])
+        adjacent = '"apiKey":"' + alternate_digest + '"'
+        cases.extend([
+            (name + "_exact", path, line, 0),
+            (name + "_different_value", path, line.replace(item["value"], alternate_digest[:len(item["value"])]), 1),
+            (name + "_different_path", path + ".other", line, 1),
+            (name + "_different_field", path, line.replace(item["source"], "other_api_key"), 1),
+            (name + "_same_line_credential", path, line + "," + adjacent, 1),
+            (name + "_credential_after", path, line + "\n" + adjacent, 1, 3),
+            (name + "_credential_before", path, adjacent + "\n" + line, 1),
+        ])
+    return cases
+
+
 def verified_public_object(identity, kind):
     """Verify retained immutable Git bytes; never emit their contents on failure."""
     result = subprocess.run(["git", "cat-file", kind, identity], cwd=ROOT,
@@ -1109,6 +1165,8 @@ def main():
         summary["portugueseEvidenceRowsReproduced"] = 14
         cases.extend(portuguese_public_reference_cases(alternate_digest, args.portuguese_tokenizer))
         summary["portuguesePublisherBytesVerified"] = args.portuguese_tokenizer is not None
+        cases.extend(architecture_declaration_cases(alternate_digest))
+        summary["architectureSourceFingerprintsVerified"] = 13
         if len({case[0] for case in cases}) != len(cases):
             raise ValueError("duplicate_scanner_case")
         with tempfile.TemporaryDirectory(prefix="gitleaks-model-pin-") as temporary:

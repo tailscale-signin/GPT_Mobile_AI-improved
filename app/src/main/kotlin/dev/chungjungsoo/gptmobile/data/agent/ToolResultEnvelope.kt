@@ -15,7 +15,7 @@ internal object ToolResultEnvelope {
 
     fun isAuthorizationRejection(code: String?): Boolean = code?.startsWith("PERSONAL_DATA_") == true || code in setOf("AUTH_REQUIRED", "AUTH_FAILED", "UNAUTHORIZED", "FORBIDDEN", "PERMISSION_DENIED", "PERMISSION_REVOKED", "AUTHENTICATION_FAILED", "ACCESS_FORBIDDEN", "GITHUB_ENDPOINT_PERMISSION_REQUIRED", "GITHUB_SSO_REQUIRED", "GITHUB_FORBIDDEN_UNKNOWN")
 
-    fun isPrecheckRejection(code: String?): Boolean = isAuthorizationRejection(code) || code in setOf("INVALID_ARGUMENTS", "UNSUPPORTED_TOOL_CONTRACT", "UNSUPPORTED_TOOL_SCHEMA", "UNSUPPORTED_OPERATION", "UNKNOWN_TOOL", "DUPLICATE_ACTION", "NOT_DISPATCHED")
+    fun isPrecheckRejection(code: String?): Boolean = isAuthorizationRejection(code) || code in setOf("INVALID_ARGUMENTS", "UNSUPPORTED_TOOL_CONTRACT", "UNSUPPORTED_TOOL_SCHEMA", "UNSUPPORTED_OPERATION", "UNKNOWN_TOOL", "DUPLICATE_ACTION", "NOT_DISPATCHED", "TASK_EXCLUSION_BLOCKED")
 
     fun executionState(result: AgentToolResult): String = when {
         result.errorCode in unknownOutcomeCodes -> "UNKNOWN_OUTCOME"

@@ -175,6 +175,34 @@ jobs:
           # The full suite below still reruns every test and generates coverage.
           python3 scripts/gradle_retry.py --timeout-seconds 540 -- :app:testDebugUnitTest --rerun --no-daemon --console=plain --max-workers=1 \
             --tests 'dev.chungjungsoo.gptmobile.data.agent.AgentRunnerVerificationOnlyTest' \
+            --tests 'dev.chungjungsoo.gptmobile.data.diagnostics.DiagnosticIntervalCoverageTest' \
+            --tests 'dev.chungjungsoo.gptmobile.data.privacy.ConversationInvocationDeletionSqlTest' \
+            --tests 'dev.chungjungsoo.gptmobile.data.rag.MemoryRecallSafetyTest' \
+            --tests 'dev.chungjungsoo.gptmobile.data.research.ResearchReplayManifestTest' \
+            --tests 'dev.chungjungsoo.gptmobile.data.research.ResearchSchemaCompatibilityTest' \
+            --tests 'dev.chungjungsoo.gptmobile.data.research.ResearchSourcePlanningTest' \
+            --tests 'dev.chungjungsoo.gptmobile.data.workspace.TaskArtifactWorkspaceTest' \
+            --tests 'dev.chungjungsoo.gptmobile.data.agent.tool.AndroidResearchWorkflowTest' \
+            --tests 'dev.chungjungsoo.gptmobile.data.agent.PolicyShadowObservationTest' \
+            --tests 'dev.chungjungsoo.gptmobile.data.accounting.ExecutionRequestObservationsTest' \
+            --tests 'dev.chungjungsoo.gptmobile.data.agent.tool.ModelDelegationToolTest' \
+            --tests 'dev.chungjungsoo.gptmobile.data.agent.AgentRunnerTest' \
+            --tests 'dev.chungjungsoo.gptmobile.data.agent.TaskObjectiveLineageTest' \
+            --tests 'dev.chungjungsoo.gptmobile.data.agent.ResponseDetailTest' \
+            --tests 'dev.chungjungsoo.gptmobile.data.agent.tool.LocalDelegationCoordinatorTest' \
+            --tests 'dev.chungjungsoo.gptmobile.data.delegation.DelegationStepContractTest' \
+            --tests 'dev.chungjungsoo.gptmobile.presentation.ui.chat.CombinedSynthesisPromptTest' \
+            --tests 'dev.chungjungsoo.gptmobile.data.agent.provider.ProviderSessionDispatcherTest' \
+            --tests 'dev.chungjungsoo.gptmobile.data.delegation.DelegationPlanTest' \
+            --tests 'dev.chungjungsoo.gptmobile.data.research.ResearchPlanSteeringStoreTest' \
+            --tests 'dev.chungjungsoo.gptmobile.data.research.ResearchTaskStoreTest' \
+            --tests 'dev.chungjungsoo.gptmobile.data.voice.VoicePlaybackReceiptTest' \
+            --tests 'dev.chungjungsoo.gptmobile.data.voice.VoicePlaybackProgressTest' \
+            --tests 'dev.chungjungsoo.gptmobile.data.voice.VoicePlaybackReceiptsTest' \
+            --tests 'dev.chungjungsoo.gptmobile.data.voice.VoiceSessionPlaybackReceiptTest' \
+            --tests 'dev.chungjungsoo.gptmobile.data.context.VoicePlaybackContextTest' \
+            --tests 'dev.chungjungsoo.gptmobile.data.database.dao.VoicePlaybackReceiptPersistenceTest' \
+            --tests 'dev.chungjungsoo.gptmobile.data.privacy.ConversationDeletionReceiptTest' \
             --tests 'dev.chungjungsoo.gptmobile.data.agent.LocalToolRecoveryPipelineTest' \
             --tests 'dev.chungjungsoo.gptmobile.data.agent.ToolCatalogAdmissionTest' \
             --tests 'dev.chungjungsoo.gptmobile.data.benchmark.BenchmarkAuditBatchIntegrationTest' \

@@ -22,7 +22,6 @@ internal object GitHubOperationArguments {
         return JsonArray(
             listOf(
                 buildJsonObject {
-                    put("type", "object")
                     put(
                         "properties",
                         buildJsonObject {
@@ -34,9 +33,18 @@ internal object GitHubOperationArguments {
                     put("additionalProperties", false)
                 },
                 buildJsonObject {
-                    put("type", "object")
-                    put("properties", JsonObject((properties - setOf("view_cursor", "view_query")).mapValues { presence }))
-                    put("additionalProperties", false)
+                    // The root still validates every remote field and rejects unknown keys.
+                    // Express only the two exclusions here instead of duplicating its field map.
+                    put(
+                        "not",
+                        buildJsonObject {
+                            if ("view_query" in properties) {
+                                put("anyOf", JsonArray(listOf("view_cursor", "view_query").map { field -> buildJsonObject { put("required", JsonArray(listOf(JsonPrimitive(field)))) } }))
+                            } else {
+                                put("required", JsonArray(listOf(JsonPrimitive("view_cursor"))))
+                            }
+                        }
+                    )
                 }
             )
         )

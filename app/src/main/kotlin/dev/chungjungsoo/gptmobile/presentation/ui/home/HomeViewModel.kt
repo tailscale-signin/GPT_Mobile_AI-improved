@@ -115,6 +115,12 @@ class HomeViewModel @Inject constructor(
     private var allChats = emptyList<ChatRoomV2>()
     private val _folderError = MutableStateFlow<String?>(null)
     val folderError = _folderError.asStateFlow()
+    private val _deletionReceipt = MutableStateFlow<dev.chungjungsoo.gptmobile.data.privacy.ConversationDeletionReceipt?>(null)
+    val deletionReceipt = _deletionReceipt.asStateFlow()
+
+    fun dismissDeletionReceipt() {
+        _deletionReceipt.value = null
+    }
 
     private fun publishFolderChats() {
         val searching = _searchQuery.value.isNotBlank() || _chatListState.value.isSearchMode && searchState.value.request.scope != dev.chungjungsoo.gptmobile.data.chat.search.ConversationSearchScope.ALL
@@ -663,9 +669,18 @@ class HomeViewModel @Inject constructor(
 
     private suspend fun deleteConversations(roots: List<ChatRoomV2>) {
         val expanded = roots.flatMap { workspaceRooms(it) }.distinctBy { it.id }
-        agentRunCoordinator.withChatGate(expanded.map { it.id }) {
-            expanded.forEach { agentRunCoordinator.cancelChatAndJoin(it.id, dev.chungjungsoo.gptmobile.data.delegation.CancellationOrigin.CHAT_DELETED) }
-            chatRepository.deleteChatsV2(expanded)
+        if (expanded.isEmpty()) return
+        try {
+            agentRunCoordinator.withChatGate(expanded.map { it.id }) {
+                expanded.forEach { agentRunCoordinator.cancelChatAndJoin(it.id, dev.chungjungsoo.gptmobile.data.delegation.CancellationOrigin.CHAT_DELETED) }
+                _deletionReceipt.value = chatRepository.deleteChatsWithReceipt(expanded)
+            }
+        } catch (failure: Exception) {
+            if (failure is kotlinx.coroutines.CancellationException) throw failure
+            _folderError.value = "Conversation deletion stopped before all cleanup was confirmed. Some local data may already be removed. Exported files, backups and remote records are retained separately."
+            fetchChats()
+            fetchArchivedChats()
+            return
         }
         forgetWorkspaceMappings(expanded)
         disableSelectionMode()

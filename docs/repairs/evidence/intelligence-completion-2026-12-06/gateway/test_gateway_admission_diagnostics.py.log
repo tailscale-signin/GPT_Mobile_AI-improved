@@ -1,0 +1,11 @@
+test_changed_physical_payload_preserves_precise_denial_and_held_lease (test_gateway_admission_diagnostics.AdmissionDiagnosticsTests.test_changed_physical_payload_preserves_precise_denial_and_held_lease) ... ok
+test_device_identity_staleness_and_capacity_have_distinct_recovery (test_gateway_admission_diagnostics.AdmissionDiagnosticsTests.test_device_identity_staleness_and_capacity_have_distinct_recovery) ... ok
+test_full_model_slots_emit_retriable_capacity_reason (test_gateway_admission_diagnostics.AdmissionDiagnosticsTests.test_full_model_slots_emit_retriable_capacity_reason) ... ok
+test_missing_host_observation_is_distinct_from_exhausted_host_capacity (test_gateway_admission_diagnostics.AdmissionDiagnosticsTests.test_missing_host_observation_is_distinct_from_exhausted_host_capacity) ... ok
+test_queue_rejection_carries_dimension_and_non_retryable_oversize_condition (test_gateway_admission_diagnostics.AdmissionDiagnosticsTests.test_queue_rejection_carries_dimension_and_non_retryable_oversize_condition) ... ok
+test_unknown_backend_reports_serial_wait_without_inventing_device_headroom (test_gateway_admission_diagnostics.AdmissionDiagnosticsTests.test_unknown_backend_reports_serial_wait_without_inventing_device_headroom) ... ok
+
+----------------------------------------------------------------------
+Ran 6 tests in 0.360s
+
+OK

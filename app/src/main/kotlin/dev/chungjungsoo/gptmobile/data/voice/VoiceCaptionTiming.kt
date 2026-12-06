@@ -17,10 +17,13 @@ data class VoiceCaptionTiming(
     val bufferedEndFrame: Long = wordEndFrame,
     val cueProvenance: VoiceWordCueProvenance = VoiceWordCueProvenance.NATIVE_DURATION,
     val reconcilesEstimate: Boolean = false,
-    val acousticWordTimingSelected: Boolean = false
+    val acousticWordTimingSelected: Boolean = false,
+    /** Raw output-device observation, before caption calibration or display interpolation. */
+    val rawPresentedFrame: Long? = null
 ) {
     init {
         require(sampleRate > 0 && wordStartFrame >= 0 && wordEndFrame >= wordStartFrame && presentedFrame >= 0)
+        require(rawPresentedFrame == null || rawPresentedFrame >= 0)
     }
 
     /**

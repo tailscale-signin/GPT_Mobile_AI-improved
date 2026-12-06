@@ -13,7 +13,7 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 
 /** Bridges a physical serializer to its existing invocation owner without retaining prompt bytes. */
-internal class RequestDispatchContext(private val candidates: Set<JsonObject>, private val runId: String? = null, private val invocationId: String? = null, private val preparedEvidence: Set<JsonObject> = emptySet(), private val researchTrace: dev.chungjungsoo.gptmobile.data.research.ResearchStageTrace? = null, private val sourceTrace: dev.chungjungsoo.gptmobile.data.network.GitHubSourceDispatchTrace? = null) : AbstractCoroutineContextElement(Key) {
+internal class RequestDispatchContext(private val candidates: Set<JsonObject>, private val runId: String? = null, private val invocationId: String? = null, private val preparedEvidence: Set<JsonObject> = emptySet(), private val researchTrace: dev.chungjungsoo.gptmobile.data.research.ResearchStageTrace? = null, private val sourceTrace: dev.chungjungsoo.gptmobile.data.network.GitHubSourceDispatchTrace? = null, val taskObjective: dev.chungjungsoo.gptmobile.data.agent.TaskObjectiveLineage? = null) : AbstractCoroutineContextElement(Key) {
     companion object Key : CoroutineContext.Key<RequestDispatchContext> {
         const val MAX_RETAINED_REQUEST_SETTINGS = 64
     }

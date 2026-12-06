@@ -1,0 +1,8 @@
+test_admission_receipt_failure_releases_slot_and_preserves_original_failure (test_gateway_scheduler_recovery.SchedulerRecoveryTests.test_admission_receipt_failure_releases_slot_and_preserves_original_failure) ... ok
+test_admitted_progress_failure_releases_slot_before_caller_receives_lease (test_gateway_scheduler_recovery.SchedulerRecoveryTests.test_admitted_progress_failure_releases_slot_before_caller_receives_lease) ... ok
+test_queued_progress_failure_removes_only_its_own_waiter (test_gateway_scheduler_recovery.SchedulerRecoveryTests.test_queued_progress_failure_removes_only_its_own_waiter) ... ok
+
+----------------------------------------------------------------------
+Ran 3 tests in 0.002s
+
+OK

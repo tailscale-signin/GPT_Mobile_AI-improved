@@ -1,0 +1,15 @@
+test_cancelled_or_revised_parent_cannot_accept_a_late_child (test_gateway_worker_contracts.WorkerContractTests.test_cancelled_or_revised_parent_cannot_accept_a_late_child) ... ok
+test_disjoint_writer_does_not_wait_and_unscoped_writer_conflicts (test_gateway_worker_contracts.WorkerContractTests.test_disjoint_writer_does_not_wait_and_unscoped_writer_conflicts) ... ok
+test_evidence_input_projects_only_scoped_original_metadata (test_gateway_worker_contracts.WorkerContractTests.test_evidence_input_projects_only_scoped_original_metadata) ... ok
+test_invalid_wave_evidence_cannot_dispatch_other_workers (test_gateway_worker_contracts.WorkerContractTests.test_invalid_wave_evidence_cannot_dispatch_other_workers) ... ok
+test_made_up_claim_reference_and_unbounded_or_uncited_output_fail (test_gateway_worker_contracts.WorkerContractTests.test_made_up_claim_reference_and_unbounded_or_uncited_output_fail) ... ok
+test_overlapping_writer_waits_for_durable_resource_owner (test_gateway_worker_contracts.WorkerContractTests.test_overlapping_writer_waits_for_durable_resource_owner) ... ok
+test_structured_claims_require_observed_receipts_and_preserve_opposition (test_gateway_worker_contracts.WorkerContractTests.test_structured_claims_require_observed_receipts_and_preserve_opposition) ... ok
+test_unknown_outcome_never_releases_write_ownership_for_a_replacement (test_gateway_worker_contracts.WorkerContractTests.test_unknown_outcome_never_releases_write_ownership_for_a_replacement) ... ok
+test_worker_contract_is_fixed_and_missing_inputs_reject_before_model (test_gateway_worker_contracts.WorkerContractTests.test_worker_contract_is_fixed_and_missing_inputs_reject_before_model) ... ok
+test_worker_private_observation_can_support_its_own_claim (test_gateway_worker_contracts.WorkerContractTests.test_worker_private_observation_can_support_its_own_claim) ... ok
+
+----------------------------------------------------------------------
+Ran 10 tests in 0.016s
+
+OK

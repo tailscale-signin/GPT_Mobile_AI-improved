@@ -114,6 +114,17 @@ internal class AndroidResearchWorkflow(
     private fun supportedClaimIdentities(): Set<String> = state.claims.filter { it.verdict == "Supported" }
         .map { researchHash("${it.sourceId}\n${it.text}\n${it.quote}") }.toSet()
 
+    private fun refreshCaptureValidity(): Boolean {
+        if (state.deferredStage != null) return false
+        val current = state.copy(sources = sources.values.toList())
+        val refreshed = current.withFreshEvidence(now())
+        if (refreshed === current) return false
+        val replacements = refreshed.sources.associateBy { it.id }
+        sources.entries.forEach { (key, source) -> replacements[source.id]?.let { sources[key] = it } }
+        state = refreshed
+        return true
+    }
+
     private suspend fun checkpoint(phase: String = state.phase, complete: Boolean = false) {
         state = state.copy(phase = phase, complete = complete, attempts = readAttempts.get(), sources = sources.values.toList(), queries = queries.toList(), updatedAt = now(), targetSources = sourceTarget)
         modelCoordinator?.let { worker -> state = state.copy(modelEvents = (state.modelEvents + worker.events).associateBy { it.id }.values.toList().takeLast(200)) }
@@ -260,6 +271,7 @@ internal class AndroidResearchWorkflow(
         if (!plan.active) return LocalResearchResult("", 0, 0, 0, if (acceptedRequiresEvidence == true) LocalResearchOutcome.NO_USEFUL_OUTPUT else LocalResearchOutcome.NO_RESEARCH_NEEDED, completionReason = if (acceptedRequiresEvidence == true) "Required research is blocked by current acquisition settings" else "")
         val policy = researchHash(options.collectionPolicyKey() + tools.joinToString { it.selectionId() })
         val loaded = journal?.load(task)
+        val preservesAcceptedStableCapture = loaded?.deferredStage != null && dev.chungjungsoo.gptmobile.data.research.researchFreshnessWindowMillis(task) == 86_400_000L
         val retained = if (loaded?.deferredStage != null && normalizedTask(loaded.task).equals(normalizedTask(task), ignoreCase = true)) {
             loaded.deferredStage.validate()
             check(loaded.rootWorkId.isBlank() || loaded.deferredStage.checkpoint.rootWorkId == loaded.rootWorkId) { "Saved Research stage belongs to another task" }
@@ -303,7 +315,7 @@ internal class AndroidResearchWorkflow(
             checkpoint()
             // Acquisition has no inherited preparation deadline. Each operation stays bounded.
             acquisition {
-                val sharedPlan = if (state.deferredStage == null && state.questions.isEmpty() && saved?.complete != true) journal?.publicQuestionPlan(task) else null
+                val sharedPlan = if (state.deferredStage == null && (state.questions.isEmpty() || state.planningStatus == "User narrowed saved plan") && saved?.complete != true) journal?.publicQuestionPlan(task) else null
                 val proposedPlan = if (!requiresEvidence && dev.chungjungsoo.gptmobile.data.research.isResearchConversationOnly(task)) {
                     ResearchPlanContract(emptyList(), emptyList(), noResearchNeeded = true)
                 } else if (sharedPlan != null) {
@@ -343,7 +355,7 @@ internal class AndroidResearchWorkflow(
                         readPages(callId)
                     }
                 }
-                researchLinks(task).take(10).forEach { add(it, it) }
+                if (saved == null) researchLinks(task).take(10).forEach { add(it, it) }
                 var nextQueries = parsedPlan?.queries.orEmpty().map { it.text }.take(3)
                 if (saved == null && parsedPlan?.noResearchNeeded == true && sources.isEmpty()) {
                     noResearchNeeded = true
@@ -355,7 +367,8 @@ internal class AndroidResearchWorkflow(
                         // An interrupted plan may have no dispatched query/cursor yet.
                         // Restart only undispatched deterministic queries, preserving completed work.
                         if (queries.isEmpty() && collectionWorkCount() == 0) {
-                            ResearchPlanContract.fallback(task, requiresEvidence).queries.map { it.text }
+                            parsedPlan?.queries?.map { it.text }?.ifEmpty { questions().map { it.text.take(500) } }
+                                ?: questions().map { it.text.take(500) }.ifEmpty { ResearchPlanContract.fallback(task, requiresEvidence).queries.map { it.text } }
                         } else {
                             emptyList()
                         }
@@ -367,12 +380,28 @@ internal class AndroidResearchWorkflow(
                     review()
                     check(state.deferredStage == null) { "Saved Research analysis remains pending; no new acquisition was started" }
                     reviewedThisRun = true
+                    // Finishing the exact accepted packet does not refresh its source timestamp.
+                    // Expired captures now become explicit refresh work before any final answer.
+                    if (!preservesAcceptedStableCapture) refreshCaptureValidity()
+                }
+                // Consume retained discoveries and explicit source links before buying a new
+                // search round. Question coverage cannot waive the accepted source target.
+                if (state.deferredStage == null && !stopped() && !exhausted && saved?.complete != true) {
+                    if (sources.values.any { it.status in setOf("Discovered", "Metadata only") }) readPages(callId)
+                    if (options.reviewEvidence && boundedAnalysisPending() && sources.values.any { it.readable }) {
+                        review()
+                        reviewedThisRun = true
+                    }
+                    if (parsedPlan != null && saved == null) {
+                        nextQueries = dev.chungjungsoo.gptmobile.data.research.remainingResearchQueries(parsedPlan.copy(questions = questions()), state.claims, sources.values.toList(), sourceTarget).map { it.text }.take(3)
+                    }
                 }
                 var round = state.round.coerceAtLeast(0)
                 while (saved?.complete != true) {
                     if (exhausted || stopped() || !acquiring()) break
                     state = state.copy(round = round)
                     val resumingGaps = state.deferredStage?.checkpoint?.stage == "FIND_GAPS"
+                    if (!resumingGaps && collectionWorkCount() >= sourceTarget && coverage().complete && !boundedAnalysisPending()) break
                     if (!resumingGaps) {
                         checkpoint("Searching")
                         for (query in nextQueries.map(String::trim).filter { it.length in 3..500 }.distinct()) {
@@ -409,9 +438,17 @@ internal class AndroidResearchWorkflow(
                     check(state.deferredStage == null) { "Saved Research gap analysis remains pending" }
                     nextQueries = assessment?.strings("queries").orEmpty().take(2)
                     state = state.copy(notes = (state.notes + assessment?.strings("missing").orEmpty().map { "Unresolved: ${it.take(240)}" }).distinct().take(20))
+                    if (resumingGaps && !preservesAcceptedStableCapture && refreshCaptureValidity()) {
+                        round = Math.incrementExact(round)
+                        state = state.copy(round = round)
+                        checkpoint()
+                        continue
+                    }
                     if (nextQueries.isEmpty()) {
                         if (assessment != null && (coverage().complete || read > 0)) break
-                        nextQueries = listOf((task.take(400) + " " + listOf("overview", "research", "evidence", "analysis", "results", "limitations", "review")[round % 7] + " " + (round / 7 + 1)).take(500))
+                        val remaining = coverage().missingQuestionIds.toSet()
+                        val objective = questions().filter { it.id in remaining }.ifEmpty { questions() }.joinToString(" ") { it.text }.ifBlank { task }
+                        nextQueries = listOf((objective.take(400) + " " + listOf("overview", "research", "evidence", "analysis", "results", "limitations", "review")[round % 7] + " " + (round / 7 + 1)).take(500))
                     }
                     round = Math.incrementExact(round)
                     state = state.copy(round = round)
@@ -424,6 +461,7 @@ internal class AndroidResearchWorkflow(
             if (!collecting()) state = state.copy(notes = state.notes + "Collection stopped to preserve synthesis and review time; coverage may be incomplete.")
             if (stopped()) state = state.copy(cancellationOrigin = cancellationOrigin(), notes = state.notes + "Research stopped; origin=${cancellationOrigin()}; coverage may be incomplete.")
             if (exhausted) state = state.copy(notes = state.notes + "Shared research execution budget reached; completed evidence was retained and downstream reservations were preserved.")
+            if (!preservesAcceptedStableCapture) refreshCaptureValidity()
             checkpoint(
                 if (stopped()) {
                     if (state.cancellationOrigin == "PERMISSION_REVOKED") "Permission revoked" else "Stopped"
@@ -942,7 +980,7 @@ internal class AndroidResearchWorkflow(
             it.isResearchPageReader() && (it.connectionUid == null || options.allowRemoteReaders)
         }.sortedBy { it.connectionUid != null }
         if (readers.isEmpty()) return
-        val questionTerms = researchTerms(state.task + " " + state.questions.joinToString(" "))
+        val questionTerms = researchTerms(state.questions.joinToString(" ").ifBlank { state.task })
         while (!exhausted && !acquisitionExhausted && !stopped() && collecting() && collectionWorkCount() < sourceTarget) {
             val reachable = sources.values.filter { it.status == "Discovered" && dev.chungjungsoo.gptmobile.data.research.academic.ResearchConnectivityGate.shared.available(runCatching { URI(it.url).host }.getOrNull()) }
             if (reachable.isEmpty() && sources.values.any { it.status == "Discovered" } && !dev.chungjungsoo.gptmobile.data.research.academic.ResearchConnectivityGate.shared.available()) {
@@ -953,7 +991,9 @@ internal class AndroidResearchWorkflow(
             val relevant = reachable.sortedByDescending { source ->
                 researchTerms(source.title + " " + source.url).count { it in questionTerms }
             }
-            val batch = dev.chungjungsoo.gptmobile.data.research.ResearchSourceDiversity.prioritize(relevant, sources.values)
+            val requirements = questions().map(::researchEvidenceRequirement)
+            val preferPrimary = requirements.isNotEmpty() && requirements.none { requirement -> requirement.designs.any { it.uppercase() in setOf("SYSTEMATIC_REVIEW", "META_ANALYSIS") } }
+            val batch = dev.chungjungsoo.gptmobile.data.research.ResearchSourceDiversity.prioritize(relevant, sources.values, preferPrimary)
                 .distinctBy { runCatching { URI(it.url).host }.getOrNull() }.take(remaining)
             val claimed = batch.filter { journal?.claimWork(it.equivalenceGroup.ifBlank { it.url }, (options.pageTimeoutSeconds * 2L + 5) * 1000) != false }
             if (claimed.isEmpty()) break

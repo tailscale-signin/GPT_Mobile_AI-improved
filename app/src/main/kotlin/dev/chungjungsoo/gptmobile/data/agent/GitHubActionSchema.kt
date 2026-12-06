@@ -22,9 +22,9 @@ internal object GitHubActionSchema {
     /** Reduce documentation on a tight route while preserving every validation constraint. */
     fun compactRead(tool: AgentToolDefinition): AgentToolDefinition {
         val help = when (GitHubOperationTool.operationName(tool.name)) {
-            "github_context" -> "Inspect the selected repository, branch, immutable revision and checks."
-            "github_pr" -> "Use a listed pull request action and its returned pull_number."
-            "github_ci" -> "Inspect workflows, runs, jobs and logs. Use returned run_id, run_attempt, job_id and expected_head_sha. Runs filter by status. Log ranges span at most 2000 lines."
+            "github_context" -> "Inspect repository revisions, branches and checks."
+            "github_pr" -> "List PRs or read an observed pull_number."
+            "github_ci" -> "Inspect CI. Logs use observed run_id/run_attempt/job_id/expected_head_sha; max 2000 lines."
             else -> return tool
         }
         val fields = tool.inputSchema["properties"] as? JsonObject ?: return tool
@@ -34,7 +34,7 @@ internal object GitHubActionSchema {
             if (name == "view_cursor" || value !is JsonObject) value else JsonObject(value - "description")
         }
         return tool.copy(
-            description = "$help Use an issued view_cursor alone for a saved page, or with the declared view_query for captured-record queries.",
+            description = "$help Saved view_cursor only; view_query uses RFC6901 pointers, typed AND filters, captured counts and exact after.",
             inputSchema = JsonObject(tool.inputSchema + ("properties" to JsonObject(compact)))
         )
     }

@@ -1,0 +1,22 @@
+{
+  "stage": "local_full_git_history",
+  "result": "UNAVAILABLE",
+  "reason": "The partial local object store cannot traverse all ordinary historical blobs. Fixture scanner integrity does not establish full history completeness.",
+  "command": [
+    "git",
+    "log",
+    "--all",
+    "--full-history",
+    "--diff-merges=first-parent",
+    "--root",
+    "--format=",
+    "--patch",
+    "-U0",
+    "--no-ext-diff",
+    "--no-textconv",
+    "--no-color"
+  ],
+  "exit_code": 128,
+  "missing_blob": "a0ea49414c85396c98065faf045df2f8efa308d5",
+  "follow_up": "Run the unchanged history completeness gate and pinned scanner from the hosted full checkout."
+}

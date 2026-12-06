@@ -464,6 +464,10 @@ private fun VoiceChatSessionScreen(
         retainedRunId = identity.runId
         retainedRevision = identity.revision
     }
+    fun playbackReceiptOwner(identity: VoiceMessageIdentity): dev.chungjungsoo.gptmobile.data.voice.VoicePlaybackOwner? =
+        model.groupedMessages.value.assistantMessages.asSequence().flatten()
+            .firstOrNull { it.id == identity.messageId && it.chatId == room.id }
+            ?.let { dev.chungjungsoo.gptmobile.data.voice.VoicePlaybackReceipts.owner(it, identity) }
     var chatView by savedState.chatView
     val selectedProfile = activeProfiles.singleOrNull()?.let { uid -> profiles.singleOrNull { it.uid == uid && it.enabled } }
         ?.let { resolvePlatformModel(it, chatModels) }
@@ -1354,7 +1358,7 @@ private fun VoiceChatSessionScreen(
             } else {
                 null
             }
-            if (!session.beginMessage(next.identity.key, diagnosticRunId = next.identity.runId, readAloud = readAloud, translationSource = source, continueListeningAfterTextOnly = spokenReplies && next.readAloud && !readAloud)) {
+            if (!session.beginMessage(next.identity.key, diagnosticRunId = next.identity.runId, readAloud = readAloud, translationSource = source, continueListeningAfterTextOnly = spokenReplies && next.readAloud && !readAloud, playbackOwner = playbackReceiptOwner(next.identity))) {
                 playback.finish()
                 return@LaunchedEffect
             }
@@ -1475,7 +1479,7 @@ private fun VoiceChatSessionScreen(
         pauseCapture()
         session.access(currentEnabled, permission, lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED), readyForNewWork = currentReadyForNewWork)
         fun begin() {
-            if (session.beginMessage(identity.key, manual = true, diagnosticRunId = identity.runId.ifBlank { identity.key }, includeDetails = includeDetails)) {
+            if (session.beginMessage(identity.key, manual = true, diagnosticRunId = identity.runId.ifBlank { identity.key }, includeDetails = includeDetails, playbackOwner = playbackReceiptOwner(identity))) {
                 playback.manual(identity)
                 manualMessage = true
                 activeMessage = identity

@@ -94,7 +94,7 @@ fun WorkspaceScreen(onBack: () -> Unit, onChat: (Int) -> Unit, initialChat: Int 
         Column(Modifier.fillMaxSize().padding(padding)) {
             WorkspaceNavigation(selectedTab = tab, onSelect = { tab = it })
             notice?.let { TextButton(onClick = { model.notice.value = null }) { Text(it) } }
-            if (tab in setOf("Context", "Evidence", "Branches", "Recipes")) {
+            if (tab in setOf("Context", "Evidence", "Artifacts", "Branches", "Recipes")) {
                 LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     items(chats, key = { it.id }) { chat -> FilterChip(selectedChat == chat.id, { model.chatId.value = chat.id }, label = { Text(chat.title.take(35)) }) }
                 }
@@ -103,6 +103,7 @@ fun WorkspaceScreen(onBack: () -> Unit, onChat: (Int) -> Unit, initialChat: Int 
                 "GitHub" -> GitHubReviewPanel()
                 "Plugins" -> PluginConfigurationPanel()
                 "Budgets" -> BudgetPanel(model)
+                "Artifacts" -> TaskArtifactsPanel(selectedChat, model, onChat)
                 else -> LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     when (tab) {
                         "Tasks" -> {
@@ -355,7 +356,7 @@ fun WorkspaceScreen(onBack: () -> Unit, onChat: (Int) -> Unit, initialChat: Int 
     }
 }
 
-private val WorkspaceTabs = listOf("Tasks", "Context", "Evidence", "Branches", "Recipes", "Models", "Budgets", "GitHub", "Plugins")
+private val WorkspaceTabs = listOf("Tasks", "Artifacts", "Context", "Evidence", "Branches", "Recipes", "Models", "Budgets", "GitHub", "Plugins")
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable

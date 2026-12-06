@@ -407,6 +407,38 @@ class WorkflowPolicyTest(unittest.TestCase):
         expected.update(method_selectors)
         script = textwrap.dedent(early.split('        run: |\n', 1)[1])
         minutes = int(re.search(r'(?m)^        timeout-minutes: (\d+)$', early)[1])
+        expected.update({
+            'dev.chungjungsoo.gptmobile.data.agent.TaskObjectiveLineageTest',
+            'dev.chungjungsoo.gptmobile.data.agent.ResponseDetailTest',
+            'dev.chungjungsoo.gptmobile.data.agent.tool.LocalDelegationCoordinatorTest',
+            'dev.chungjungsoo.gptmobile.data.delegation.DelegationStepContractTest',
+            'dev.chungjungsoo.gptmobile.data.research.ResearchPlanSteeringStoreTest',
+            'dev.chungjungsoo.gptmobile.data.research.ResearchTaskStoreTest',
+            'dev.chungjungsoo.gptmobile.data.voice.VoicePlaybackReceiptTest',
+            'dev.chungjungsoo.gptmobile.data.voice.VoicePlaybackProgressTest',
+            'dev.chungjungsoo.gptmobile.data.voice.VoicePlaybackReceiptsTest',
+            'dev.chungjungsoo.gptmobile.data.voice.VoiceSessionPlaybackReceiptTest',
+            'dev.chungjungsoo.gptmobile.data.context.VoicePlaybackContextTest',
+            'dev.chungjungsoo.gptmobile.data.database.dao.VoicePlaybackReceiptPersistenceTest',
+            'dev.chungjungsoo.gptmobile.data.privacy.ConversationDeletionReceiptTest',
+            'dev.chungjungsoo.gptmobile.data.agent.AgentRunnerTest',
+            'dev.chungjungsoo.gptmobile.data.agent.tool.ModelDelegationToolTest',
+            'dev.chungjungsoo.gptmobile.data.accounting.ExecutionRequestObservationsTest',
+            'dev.chungjungsoo.gptmobile.data.agent.PolicyShadowObservationTest',
+            'dev.chungjungsoo.gptmobile.data.diagnostics.DiagnosticIntervalCoverageTest',
+        })
+        expected.update({
+            'dev.chungjungsoo.gptmobile.data.privacy.ConversationInvocationDeletionSqlTest',
+            'dev.chungjungsoo.gptmobile.data.rag.MemoryRecallSafetyTest',
+            'dev.chungjungsoo.gptmobile.data.research.ResearchReplayManifestTest',
+            'dev.chungjungsoo.gptmobile.data.research.ResearchSchemaCompatibilityTest',
+            'dev.chungjungsoo.gptmobile.data.research.ResearchSourcePlanningTest',
+            'dev.chungjungsoo.gptmobile.data.workspace.TaskArtifactWorkspaceTest',
+            'dev.chungjungsoo.gptmobile.data.agent.tool.AndroidResearchWorkflowTest',
+        })
+        expected.add('dev.chungjungsoo.gptmobile.data.delegation.DelegationPlanTest')
+        expected.add('dev.chungjungsoo.gptmobile.data.agent.provider.ProviderSessionDispatcherTest')
+        expected.add('dev.chungjungsoo.gptmobile.presentation.ui.chat.CombinedSynthesisPromptTest')
         for exit_code in (0, 1):
             with self.subTest(exit_code=exit_code), tempfile.TemporaryDirectory() as directory:
                 root = Path(directory)

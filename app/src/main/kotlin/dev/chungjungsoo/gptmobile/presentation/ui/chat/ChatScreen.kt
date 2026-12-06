@@ -494,7 +494,14 @@ private fun ChatScreenContent(
     val debugMemorySources by chatViewModel.debugMemorySources.collectAsStateWithLifecycle()
     val researchSessions by chatViewModel.researchSessions.collectAsStateWithLifecycle()
     val researchExecutions by chatViewModel.researchExecutionState.collectAsStateWithLifecycle()
+    val researchStorageRecovery by chatViewModel.researchStorageRecovery.collectAsStateWithLifecycle()
+    val researchStorageProblems = remember(researchStorageRecovery, chatRoom.id) { researchStorageRecovery.values.filter { it.chatId == chatRoom.id } }
     val interruptedResearchReview by chatViewModel.interruptedResearchReview.collectAsStateWithLifecycle()
+    val researchPlanReview by chatViewModel.researchPlanReview.collectAsStateWithLifecycle()
+    val researchPlanSaving by chatViewModel.researchPlanSaving.collectAsStateWithLifecycle()
+    researchPlanReview?.takeIf { it.chatId == chatRoom.id }?.let { review ->
+        ResearchPlanScopeDialog(review, researchPlanSaving, chatViewModel::dismissResearchPlanReview, chatViewModel::saveResearchQuestionScope)
+    }
     interruptedResearchReview?.let { review ->
         ResearchInterruptedRequestsDialog(review, chatViewModel::dismissInterruptedResearchReview, chatViewModel::authorizeReviewedResearchAttempt)
     }
@@ -1179,6 +1186,7 @@ private fun ChatScreenContent(
                             onStop = { chatViewModel.stopResearchAttempt(execution.accepted.rootWorkId) },
                             onRetry = { chatViewModel.retryResearch(execution.accepted.rootWorkId) },
                             onReviewInterruptedRequests = { chatViewModel.reviewInterruptedResearch(execution.accepted.rootWorkId) },
+                            onReviewScope = { chatViewModel.reviewResearchPlan(execution.accepted.rootWorkId) },
                             debugMode = debugMode,
                             profileStatistics = researchProfileStatistics[execution.accepted.rootWorkId].orEmpty(),
                             profileNames = appAllPlatforms.associate { it.uid to it.name }
@@ -1240,6 +1248,11 @@ private fun ChatScreenContent(
                                 }) { Text("Review setup") }
                             }
                         }
+                    }
+                }
+                if (researchStorageProblems.isNotEmpty()) {
+                    item(key = "research-storage-recovery") {
+                        ResearchStorageRecoveryCard(researchStorageProblems)
                     }
                 }
                 gatewayWriteBlocker?.let { reason ->

@@ -220,7 +220,6 @@ fun HomeScreen(
     val selectedChatCount = selectedRooms.size
     val selectedChat = selectedRooms.singleOrNull()
     val duplicatedChatMessage = stringResource(R.string.duplicated_chat)
-    val deletedChatsMessage = stringResource(R.string.deleted_chats, selectedChatCount)
     val archiveSnackbarState = remember { SnackbarHostState() }
     val homeScope = rememberCoroutineScope()
 
@@ -230,6 +229,15 @@ fun HomeScreen(
     val conversationFolders by homeViewModel.folders.collectAsStateWithLifecycle()
     val selectedFolderId by homeViewModel.selectedFolderId.collectAsStateWithLifecycle()
     val folderError by homeViewModel.folderError.collectAsStateWithLifecycle()
+    val deletionReceipt by homeViewModel.deletionReceipt.collectAsStateWithLifecycle()
+    deletionReceipt?.let { receipt ->
+        AlertDialog(
+            onDismissRequest = homeViewModel::dismissDeletionReceipt,
+            title = { Text("Conversation deletion") },
+            text = { Text(receipt.summary()) },
+            confirmButton = { TextButton(onClick = homeViewModel::dismissDeletionReceipt) { Text("Done") } }
+        )
+    }
     var movingChatIds by rememberSaveable { mutableStateOf<IntArray?>(null) }
     var folderQuery by rememberSaveable { mutableStateOf("") }
     var newFolderName by rememberSaveable { mutableStateOf("") }
@@ -812,7 +820,9 @@ fun HomeScreen(
             AlertDialog(
                 onDismissRequest = { chatPendingDelete = null },
                 title = { Text(stringResource(R.string.delete_chat_dialog_title)) },
-                text = { Text(stringResource(R.string.delete_chat_dialog_message, chatToDelete.title)) },
+                text = {
+                    Text(stringResource(R.string.delete_chat_dialog_message, chatToDelete.title) + "\n\n" + dev.chungjungsoo.gptmobile.data.privacy.CONVERSATION_DELETION_SCOPE)
+                },
                 confirmButton = {
                     TextButton(onClick = {
                         homeViewModel.deleteChat(chatToDelete)
@@ -891,7 +901,6 @@ fun HomeScreen(
                 onDismissRequest = homeViewModel::closeDeleteWarningDialog,
                 onConfirm = {
                     homeViewModel.deleteSelectedChats()
-                    Toast.makeText(context, deletedChatsMessage, Toast.LENGTH_SHORT).show()
                     homeViewModel.closeDeleteWarningDialog()
                 }
             )
@@ -1771,7 +1780,7 @@ fun DeleteWarningDialog(
     AlertDialog(
         onDismissRequest = onDismissRequest,
         title = { Text(stringResource(R.string.delete_selected_chats)) },
-        text = { Text(stringResource(R.string.this_operation_can_t_be_undone)) },
+        text = { Text(stringResource(R.string.this_operation_can_t_be_undone) + "\n\n" + dev.chungjungsoo.gptmobile.data.privacy.CONVERSATION_DELETION_SCOPE) },
         confirmButton = {
             TextButton(onClick = onConfirm) {
                 Text(stringResource(R.string.delete), color = MaterialTheme.colorScheme.error)

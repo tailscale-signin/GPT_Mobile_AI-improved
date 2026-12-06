@@ -1406,9 +1406,9 @@ class EngineeringService:
             raise PermissionError('Repository evidence authorization was revoked')
         return job
 
-    def artifact_page(self, principal, job_id, artifact_id, offset=0, length=65536):
+    def artifact_page(self, principal, job_id, artifact_id, offset=0, length=65536, expected_sha256=None):
         job = self.evidence_access(principal, job_id)
-        result = self.artifacts.page(job, artifact_id, offset, length)
+        result = self.artifacts.page(job, artifact_id, offset, length, expected_sha256=expected_sha256)
         self.evidence_access(principal, job_id)
         return result
 

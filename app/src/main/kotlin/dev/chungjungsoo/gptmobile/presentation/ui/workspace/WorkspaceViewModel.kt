@@ -25,10 +25,12 @@ import javax.inject.Inject
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.single
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
@@ -47,7 +49,8 @@ class WorkspaceViewModel @Inject constructor(
     private val mcp: McpClientManager,
     private val connections: ToolConnectionRepository,
     private val scheduler: RecipeScheduler,
-    private val semanticMemory: dev.chungjungsoo.gptmobile.data.memory.LocalSemanticMemory
+    private val semanticMemory: dev.chungjungsoo.gptmobile.data.memory.LocalSemanticMemory,
+    private val researchSessions: dev.chungjungsoo.gptmobile.data.research.ResearchSessionStore
 ) : ViewModel() {
     val inspectedRun = MutableStateFlow("")
 
@@ -68,6 +71,63 @@ class WorkspaceViewModel @Inject constructor(
         comparison.value = workspace.database.messageDao().comparisonHistory(selected).asReversed() to workspace.database.messageDao().comparisonHistory(other).asReversed()
     }
     val chatId = MutableStateFlow<Int?>(null)
+
+    @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
+    val artifacts = chatId.flatMapLatest { id ->
+        if (id == null) {
+            flowOf(dev.chungjungsoo.gptmobile.data.workspace.TaskArtifactCatalog())
+        } else {
+            combine(
+                workspace.dao.observeArtifactRecords(id),
+                workspace.dao.observeArtifactMessages(id),
+                researchSessions.sessions,
+                workspace.dao.observeArtifactAccess(id)
+            ) { records, messages, sessions, allowed ->
+                if (allowed) {
+                    dev.chungjungsoo.gptmobile.data.workspace.TaskArtifactWorkspace.project(
+                        id,
+                        records,
+                        messages,
+                        dev.chungjungsoo.gptmobile.data.workspace.researchArtifactReferences(sessions.values, id)
+                    )
+                } else {
+                    dev.chungjungsoo.gptmobile.data.workspace.TaskArtifactCatalog()
+                }
+            }.flowOn(kotlinx.coroutines.Dispatchers.Default)
+        }
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), dev.chungjungsoo.gptmobile.data.workspace.TaskArtifactCatalog())
+
+    fun loadArtifacts() = action {
+        val id = chatId.value ?: return@action
+        val room = workspace.database.chatRoomDao().getChatRoomsByIds(listOf(id)).singleOrNull() ?: return@action
+        if (!room.isTemporary && !room.privacyModeLocked) researchSessions.loadChat(id)
+    }
+
+    /** Re-resolve the original owner before navigating; listing cannot grant execution or export. */
+    fun openArtifact(reference: dev.chungjungsoo.gptmobile.data.workspace.TaskArtifactReference, onChat: (Int) -> Unit) = action {
+        val id = requireNotNull(chatId.value)
+        require(id == reference.chatId) { "Choose the original conversation before opening this artifact." }
+        val room = workspace.database.chatRoomDao().getChatRoomsByIds(listOf(id)).singleOrNull()
+        require(room != null && !room.isTemporary && !room.privacyModeLocked) { "The original artifact owner is unavailable." }
+        val current = when (reference.owner) {
+            dev.chungjungsoo.gptmobile.data.workspace.TaskArtifactOwner.WORKSPACE_RECORD -> workspace.dao.artifactRecord(id, reference.locator)?.let {
+                dev.chungjungsoo.gptmobile.data.workspace.TaskArtifactWorkspace.record(id, it)
+            }
+            dev.chungjungsoo.gptmobile.data.workspace.TaskArtifactOwner.MESSAGE -> reference.locator.toIntOrNull()?.let { workspace.dao.artifactMessage(id, it) }?.let {
+                dev.chungjungsoo.gptmobile.data.workspace.TaskArtifactWorkspace.message(id, it).firstOrNull { row -> row.id == reference.id }
+            }
+            dev.chungjungsoo.gptmobile.data.workspace.TaskArtifactOwner.RESEARCH -> {
+                val task = reference.taskMessageId?.let { workspace.dao.artifactMessage(id, it) }
+                val known = if (task?.messageId == reference.taskMessageId && task?.taskMessageId == reference.taskMessageId) setOfNotNull(reference.taskMessageId) else emptySet()
+                dev.chungjungsoo.gptmobile.data.workspace.researchArtifactReferences(researchSessions.sessions.value.values, id)
+                    .firstOrNull { it.locator == reference.locator }?.let { dev.chungjungsoo.gptmobile.data.workspace.TaskArtifactWorkspace.research(id, it, known) }
+            }
+        }
+        require(dev.chungjungsoo.gptmobile.data.workspace.TaskArtifactWorkspace.unchanged(reference, current, chatId.value ?: -1)) { "This artifact revision changed. Refresh its original task before opening it." }
+        val stillOwned = workspace.database.chatRoomDao().getChatRoomsByIds(listOf(id)).singleOrNull()
+        require(stillOwned != null && !stillOwned.isTemporary && !stillOwned.privacyModeLocked && chatId.value == id) { "The original artifact owner changed." }
+        onChat(id)
+    }
 
     @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
     val events = chatId.flatMapLatest { id -> if (id == null) flowOf(emptyList()) else workspace.database.agentPersistenceDao().observeToolEventsForChat(id) }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())

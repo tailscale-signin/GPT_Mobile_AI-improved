@@ -23,7 +23,8 @@ data class ExecutionRequestDetails(
     val tokenMeasurement: String? = null,
     val toolMode: ToolExecutionMode = ToolExecutionMode.UNKNOWN,
     val admitted: Boolean,
-    val blocker: String? = null
+    val blocker: String? = null,
+    val taskObjective: kotlinx.serialization.json.JsonObject? = null
 ) {
     /** Labels describe admission only. A successful admission is not execution or tool qualification. */
     fun presentation(): List<String> = buildList {

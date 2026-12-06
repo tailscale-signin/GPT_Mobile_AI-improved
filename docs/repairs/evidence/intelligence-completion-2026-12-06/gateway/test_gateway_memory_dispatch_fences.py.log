@@ -1,0 +1,11 @@
+test_fitting_physical_growth_updates_same_held_lease_and_receipt_before_real_http (test_gateway_memory_dispatch_fences.MemoryDispatchFenceTests.test_fitting_physical_growth_updates_same_held_lease_and_receipt_before_real_http) ... ok
+test_operator_profile_change_at_queue_rejects_old_allocation_and_releases_ticket (test_gateway_memory_dispatch_fences.MemoryDispatchFenceTests.test_operator_profile_change_at_queue_rejects_old_allocation_and_releases_ticket) ... ok
+test_profile_loss_after_admission_is_fenced_again_at_physical_dispatch (test_gateway_memory_dispatch_fences.MemoryDispatchFenceTests.test_profile_loss_after_admission_is_fenced_again_at_physical_dispatch) ... ok
+test_same_model_hardware_change_is_rejected_after_queue_without_dispatch_or_leak (test_gateway_memory_dispatch_fences.MemoryDispatchFenceTests.test_same_model_hardware_change_is_rejected_after_queue_without_dispatch_or_leak) ... ok
+test_unfitting_physical_growth_never_posts_and_releases_original_lease (test_gateway_memory_dispatch_fences.MemoryDispatchFenceTests.test_unfitting_physical_growth_never_posts_and_releases_original_lease) ... ok
+test_fitting_bypass_stops_at_bound_and_older_request_keeps_its_turn (test_gateway_memory_dispatch_fences.MemoryFairnessBoundTests.test_fitting_bypass_stops_at_bound_and_older_request_keeps_its_turn) ... ok
+
+----------------------------------------------------------------------
+Ran 6 tests in 2.942s
+
+OK

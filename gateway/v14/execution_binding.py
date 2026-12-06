@@ -32,6 +32,7 @@ class ExecutionBindingError(ValueError):
         observed = getattr(self, 'observation', None) or {}
         fields = {'reasonCode', 'failureCategory', 'dependency', 'upstreamStatus',
                   'queueDimension', 'queueOccupied', 'queueCapacity', 'queueRequested',
+                  'retryCondition', 'capacityDomain', 'requiredBytes', 'availableBytes', 'reserveBytes',
                   'modelAdvertised', 'modelLoaded', 'modelState', 'observedAtMillis',
                   'observationAgeMs', 'upstreamCode', 'upstreamErrorType',
                   'upstreamMessageCode', 'upstreamErrorBodyState'}

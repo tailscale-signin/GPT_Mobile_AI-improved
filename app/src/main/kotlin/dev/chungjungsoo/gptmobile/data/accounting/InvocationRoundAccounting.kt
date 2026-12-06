@@ -109,6 +109,7 @@ internal class InvocationRoundAccounting(
     fun retainedOutputSource(): String = if (outputSource == "not_dispatched" || output != null && retainedOutput() == output) outputSource else "estimated"
     fun estimatedUsage(): Boolean = input == null || output == null || !measuredUsageSource(inputSource) || !measuredUsageSource(outputSource) || recoveryUsage()?.let { !it.inputComplete || !it.outputComplete } == true
     fun usageEvidence(costConfirmed: Boolean, includeSourceDelivery: Boolean = true): String = kotlinx.serialization.json.buildJsonObject {
+        dispatch.taskObjective?.let { put("task_objective", it.receipt()) }
         put("invocation_id", kotlinx.serialization.json.JsonPrimitive(record.id))
         put("input_reservation", kotlinx.serialization.json.JsonPrimitive(record.inputTokens))
         put("output_reservation", kotlinx.serialization.json.JsonPrimitive(record.outputTokens))

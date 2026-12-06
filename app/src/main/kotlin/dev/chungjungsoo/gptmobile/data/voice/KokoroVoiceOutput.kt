@@ -2173,7 +2173,8 @@ internal class KokoroVoiceOutput(
                     playback.id, cue.frame, cue.endFrame, captionFrames, VOICE_PCM_SAMPLE_RATE,
                     observedAtNanos, canAdvance, playback.clock.routeEpoch,
                     maxOf(captionFrames, accepted), cue.provenance, cue.reconcilesEstimate,
-                    acousticWordTimingSelected = playback.captionAlignmentEnabled && playback.key.factory.hasAcousticWordTiming
+                    acousticWordTimingSelected = playback.captionAlignmentEnabled && playback.key.factory.hasAcousticWordTiming,
+                    rawPresentedFrame = presented
                 )
                 main.post {
                     if (active === playback && !closed) {

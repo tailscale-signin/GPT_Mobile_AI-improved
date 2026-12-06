@@ -24,6 +24,89 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class AgentRunnerTest {
+    @Test fun acceptedExclusionsRemoveNativeSchemasAndStillBlockUnadvertisedCalls() = runBlocking {
+        val request = "Do not search. Read the supplied page only."
+        val objective = TaskObjectiveLineage.accepted("41:23", request, "run-a")
+        var executions = 0
+        fun capabilityTool(name: String, capability: AgentToolCapability) = object : AgentTool {
+            override val definition = AgentToolDefinition(name, "fixture", buildJsonObject { put("type", "object") }, capabilities = setOf(capability))
+            override suspend fun execute(callId: String, arguments: JsonObject): AgentToolResult {
+                executions++
+                return AgentToolResult(callId, ToolResultContent.Text("Unexpected dispatch"), false)
+            }
+        }
+        val search = capabilityTool("search", AgentToolCapability.WEB_SEARCH)
+        val reader = capabilityTool("reader", AgentToolCapability.PAGE_READER)
+        val provider = session { definitions, exchanges ->
+            flow {
+                assertEquals(listOf("reader"), definitions.map { it.name })
+                if (exchanges.isEmpty()) emit(toolCall("excluded-search", "search")) else emit(ProviderEvent.TextDelta("Retained evidence only"))
+                emit(ProviderEvent.Completed)
+            }
+        }
+        val events = AgentRunner(AgentRunLimits(maxRounds = 3, taskObjective = objective, taskObjectiveRequest = request))
+            .run(provider, listOf(search, reader), dynamicTools = { listOf(search) }).toList()
+        assertEquals(0, executions)
+        val blocked = events.filterIsInstance<AgentRunEvent.ToolFinished>().single().result
+        assertEquals("TASK_EXCLUSION_BLOCKED", blocked.errorCode)
+        assertFalse(blocked.dispatched)
+    }
+
+    @Test fun ordinaryToolResultsReachEvidenceAndReplayWithTheAcceptedObjective() = runBlocking {
+        val objective = TaskObjectiveLineage.accepted("41:23", "Inspect the sources. Do not publish.", "run-a")
+        val observed = mutableListOf<AgentToolResult>()
+        var requests = 0
+        val provider = session { _, exchanges ->
+            flow {
+                requests++
+                if (exchanges.isEmpty()) {
+                    emit(toolCall("source-one"))
+                } else {
+                    assertEquals(objective.receipt(), exchanges.single().results.single().executionReceipt?.get("task_objective"))
+                    emit(ProviderEvent.TextDelta("Observed result"))
+                }
+                emit(ProviderEvent.Completed)
+            }
+        }
+        val runner = AgentRunner(
+            AgentRunLimits(maxRounds = 3, taskObjective = objective, taskObjectiveRequest = "Inspect the sources. Do not publish."),
+            onToolResult = { _, result -> observed += result }
+        )
+        val events = runner.run(provider, listOf(tool())).toList()
+        assertEquals(2, requests)
+        assertTrue(observed.isNotEmpty())
+        assertTrue(observed.all { it.executionReceipt?.get("task_objective") == objective.receipt() })
+        assertEquals(observed.last().executionReceipt, events.filterIsInstance<AgentRunEvent.ToolFinished>().single().result.executionReceipt)
+        assertTrue((events.last() as AgentRunEvent.Provider).event is ProviderEvent.Completed)
+    }
+
+    @Test fun aDisagreeingShadowPolicyCannotExecuteOrReplaceTheSelectedToolDecision() = runBlocking {
+        val request = "Do not search. Read the supplied page only."
+        val objective = TaskObjectiveLineage.accepted("41:23", request, "run-a")
+        var executed = 0
+        val reader = object : AgentTool {
+            override val definition = AgentToolDefinition("reader", "fixture", buildJsonObject { put("type", "object") }, capabilities = setOf(AgentToolCapability.PAGE_READER))
+            override suspend fun execute(callId: String, arguments: JsonObject): AgentToolResult {
+                executed++
+                return AgentToolResult(callId, ToolResultContent.Text("Captured page"), false)
+            }
+        }
+        val provider = session { _, exchanges ->
+            flow {
+                if (exchanges.isEmpty()) emit(toolCall("read-one", "reader"))
+                emit(ProviderEvent.Completed)
+            }
+        }
+        val events = AgentRunner(AgentRunLimits(maxRounds = 3, taskObjective = objective, taskObjectiveRequest = request)).run(provider, listOf(reader)).toList()
+        val result = events.filterIsInstance<AgentRunEvent.ToolFinished>().single().result
+        val shadow = result.executionReceipt?.get("policy_shadow") as JsonObject
+        assertEquals(1, executed)
+        assertFalse(result.isError)
+        assertEquals(JsonPrimitive("ALLOW"), shadow["selected_decision"])
+        assertEquals(JsonPrimitive("BLOCK"), shadow["candidate_decision"])
+        assertEquals(JsonPrimitive(false), shadow["execution_authority"])
+    }
+
     @Test fun contentFreeRequestDetailsSurviveTheOrdinaryRunnerNoticeBoundary() = runBlocking {
         val details = dev.chungjungsoo.gptmobile.data.context.ExecutionRequestDetails(
             invocationId = "observed-request",

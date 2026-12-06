@@ -1,0 +1,50 @@
+{
+  "schema_version": 1,
+  "repository": "tailscale-signin/GPT_Mobile_AI-improved",
+  "base_branch": "main",
+  "base_sha": "6435462ac6f306d63b720205a9f2aafc33de1e4d",
+  "working_branch": "feature/windows-native-benchmark-kit",
+  "local_branch": "work/intelligence-completion-2026-12-06",
+  "parent_pr": 2651,
+  "intake_sha": "4ed495a612b2511e0219d045fc58867d4c6d6c00",
+  "intent": "Implement remaining IE-001 through IE-300 code requirements using existing production owners; preserve concurrent work and push an accurate draft PR. Retain independent host, Android, device, provider, quality and release qualification.",
+  "state": "VALIDATED_FOR_DRAFT_PUSH",
+  "completed": [
+    "Objective lineage and explicit exclusion inheritance through existing task and invocation owners",
+    "Current response detail and multilingual explicit context references",
+    "Memory provenance/detail precedence/semantic fallback",
+    "Source-first research, freshness, safe narrowing, replay identity and newer-schema parking",
+    "Resumable Gateway artifact exports and durable timezone schedules",
+    "Worker contracts, independent dependency handling and task artifact workspace",
+    "Revision-bound voice playback receipts",
+    "Observed deletion outcomes and deidentified invocation retention",
+    "Diagnostic interval-union accounting",
+    "Narrow historical scanner exceptions with reproduced immutable source preimages",
+    "Critical journey selection and canonical-owner dependency checks"
+  ],
+  "qualification": {
+    "host": "SCOPED_PASS",
+    "android": "UNAVAILABLE_LOCAL_ADMISSION",
+    "device": "NOT_RUN",
+    "live_provider": "NOT_RUN",
+    "release": "NOT_REQUESTED",
+    "quality": "NOT_RUN"
+  },
+  "full_acceptance": false,
+  "remaining_work": "The 300-item ledger retains individual production and qualification gaps. This draft does not certify every requirement complete.",
+  "evidence": "docs/repairs/evidence/intelligence-completion-2026-12-06",
+  "android_admission": "Local guard returned UNKNOWN; required 9395240960 bytes cannot be established from visible cgroup ancestry. The guard and 8960 MiB production budget are unchanged. No Android compilation was started locally.",
+  "validation_summary": {
+    "fast_host_passed": 1300,
+    "fast_host_skipped": 7,
+    "gateway_passed": 2579,
+    "gateway_skipped": 44,
+    "browser_bridge_passed": 7,
+    "portable_kotlin_passed": 183,
+    "exact_sql_cases": 12,
+    "scanner_controls_passed": 563,
+    "scanner_history_fixture_cases_passed": 3,
+    "changed_kotlin_ktlint_files": 110,
+    "critical_android_classes": 28
+  }
+}

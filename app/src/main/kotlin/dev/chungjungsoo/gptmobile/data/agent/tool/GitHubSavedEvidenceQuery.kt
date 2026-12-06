@@ -23,7 +23,7 @@ internal object GitHubSavedEvidenceQuery {
 
     fun schema(): JsonObject = buildJsonObject {
         put("type", "object")
-        put("description", "Query only the retained JSON array at path. Filters compare typed scalar values; select contains relative JSON pointers. Counts concern captured records only. Copy returned after exactly for the same query.")
+        put("description", "RFC 6901 path selects a captured array; where applies typed AND equality (null differs from missing), select uses relative pointers. count_only returns captured counts; copy after exactly. Empty pointer=root, ~0=~, ~1=/.")
         put("additionalProperties", false)
         put("required", JsonArray(listOf(JsonPrimitive("path"))))
         put(
@@ -35,7 +35,6 @@ internal object GitHubSavedEvidenceQuery {
                     buildJsonObject {
                         put("type", "object")
                         put("maxProperties", 8)
-                        put("description", "Relative JSON pointer to exact scalar value; all filters must match. Missing is distinct from JSON null.")
                         put("additionalProperties", buildJsonObject { put("type", JsonArray(listOf("string", "number", "boolean", "null").map(::JsonPrimitive))) })
                     }
                 )
@@ -60,7 +59,6 @@ internal object GitHubSavedEvidenceQuery {
                     "count_only",
                     buildJsonObject {
                         put("type", "boolean")
-                        put("description", "Return the exact captured match count without returning records; no record or remote coverage is granted.")
                     }
                 )
                 put(
@@ -68,7 +66,6 @@ internal object GitHubSavedEvidenceQuery {
                     buildJsonObject {
                         put("type", "string")
                         put("maxLength", 80)
-                        put("description", "Exact sq1 cursor from this saved query; never a remote page or a view_cursor.")
                     }
                 )
             }
@@ -78,7 +75,6 @@ internal object GitHubSavedEvidenceQuery {
     private fun pointerSchema() = buildJsonObject {
         put("type", "string")
         put("maxLength", MAX_POINTER_CHARACTERS)
-        put("description", "RFC 6901 JSON pointer; empty selects the current value. Escape ~ as ~0 and / as ~1.")
     }
 
     fun execute(

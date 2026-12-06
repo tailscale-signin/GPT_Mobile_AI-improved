@@ -79,32 +79,47 @@ class FairInferenceScheduler:
                 and integer(value.get('available_bytes')) and integer(value.get('reserve_bytes', 0)))
 
     def _memory_available(self, ticket):
+        return self._memory_diagnostic(ticket) is None
+
+    def _memory_diagnostic(self, ticket):
+        """Explain the same admission decision without exposing request content."""
         if self.memory is None and ticket.memory_reservation is None:
-            return True  # Standalone scheduler callers, not the production adapter.
+            return None  # Standalone scheduler callers, not the production adapter.
         observed = self._observation()
         host, backend = observed.get('host', {}), observed.get('backend', {})
+        def denied(reason, retry, domain, required=None, measurement=None):
+            result = dict(reasonCode=reason, retryCondition=retry, capacityDomain=domain, failureCategory='CAPACITY')
+            if required is not None:
+                result['requiredBytes'] = required
+            if self._measured(measurement):
+                result.update(availableBytes=measurement['available_bytes'], reserveBytes=measurement.get('reserve_bytes', 0))
+            return result
         measured_host = self._measured(host)
         active = list(self.active.values())
+        required = ticket.memory_bytes + sum(value.memory_bytes for value in active)
         if measured_host:
-            required = ticket.memory_bytes + sum(value.memory_bytes for value in active)
             if required + host.get('reserve_bytes', 0) > host['available_bytes']:
-                return False
+                return denied('HOST_MEMORY_PRESSURE', 'HOST_CAPACITY_AVAILABLE', 'HOST', required, host)
         elif active or ticket.memory_bytes:
-            return False
+            return denied('HOST_MEMORY_UNMEASURED', 'FRESH_HOST_MEASUREMENT', 'HOST', required)
         reservations = [value.memory_reservation or {} for value in active] + [ticket.memory_reservation or {}]
         if any(value.get('backend_origin') != 'QUALIFIED_RUNTIME_MEASUREMENT' or not integer(value.get('backend_bytes')) for value in reservations):
-            return not active  # Unknown KV/device allocation never licenses overlap.
+            return denied('BACKEND_RESERVATION_UNQUALIFIED', 'ACTIVE_REQUEST_FINISHED', 'BACKEND') if active else None
         current = reservations[-1]
-        if current.get('memory_domain') == 'HOST' and measured_host:
+        if current.get('memory_domain') == 'HOST':
+            if not measured_host:
+                return denied('HOST_MEMORY_UNMEASURED', 'FRESH_HOST_MEASUREMENT', 'HOST', required)
             if any(value.get('memory_domain') != 'HOST' for value in reservations):
-                return False
-            required = sum(value['backend_bytes'] for value in reservations) + ticket.memory_bytes + sum(value.memory_bytes for value in active)
-            return required + host.get('reserve_bytes', 0) <= host['available_bytes']
+                return denied('MEMORY_DOMAIN_CONFLICT', 'CONFLICTING_ALLOCATION_RELEASED', 'HOST')
+            required += sum(value['backend_bytes'] for value in reservations)
+            return denied('HOST_MEMORY_PRESSURE', 'HOST_CAPACITY_AVAILABLE', 'HOST', required, host) if required + host.get('reserve_bytes', 0) > host['available_bytes'] else None
         if not self._device_observed(backend, reservations):
             # A known device requirement needs its own fresh, bound headroom,
             # including the first request with a zero-byte host allocation.
-            return False
-        return sum(value['backend_bytes'] for value in reservations) + backend.get('reserve_bytes', 0) <= backend['available_bytes']
+            return denied('DEVICE_MEMORY_UNMEASURED' if not self._measured(backend) else 'DEVICE_MEASUREMENT_MISMATCH',
+                          'FRESH_BOUND_DEVICE_MEASUREMENT', 'DEVICE')
+        required = sum(value['backend_bytes'] for value in reservations)
+        return denied('DEVICE_MEMORY_PRESSURE', 'DEVICE_CAPACITY_AVAILABLE', 'DEVICE', required, backend) if required + backend.get('reserve_bytes', 0) > backend['available_bytes'] else None
 
     def _device_observed(self, backend, reservations):
         matching = ('backend_endpoint_identity', 'requested_model_id', 'profile_digest')
@@ -152,7 +167,9 @@ class FairInferenceScheduler:
                                   'Retry after queued work starts, or cancel one of your queued jobs.'))
                     error = ExecutionBindingError('INFERENCE_QUEUE_FULL', message, 429,
                               observation={'queueDimension': dimension, 'queueOccupied': occupied,
-                                           'queueCapacity': capacity, 'queueRequested': requested})
+                                           'queueCapacity': capacity, 'queueRequested': requested,
+                                           'reasonCode': 'QUEUE_' + dimension.upper() + '_LIMIT', 'failureCategory': 'CAPACITY',
+                                           'retryCondition': 'REDUCE_REQUEST' if requested > capacity else 'QUEUE_CAPACITY_AVAILABLE'})
                     error.retryable = requested <= capacity
                     raise error
             self.queues[lane].append(ticket)
@@ -164,7 +181,9 @@ class FairInferenceScheduler:
                         ticket.state = 'CANCELLED'
                         raise InterruptedError('Inference cancelled while queued; no model request was sent')
                     if self.clock() >= deadline:
-                        raise TimeoutError('The selected backend inference queue deadline expired')
+                        error = TimeoutError('The selected backend inference queue deadline expired')
+                        error.observation = self._memory_diagnostic(ticket) or dict(reasonCode='MODEL_SLOTS_BUSY', retryCondition='ACTIVE_REQUEST_FINISHED')
+                        raise error
                     preferred, selected = self._fitting() if len(self.active) < self.slots else (None, None)
                     slot_ready, memory_ready = preferred is ticket, selected is ticket
                     if selected is ticket:
@@ -176,9 +195,13 @@ class FairInferenceScheduler:
                         self.burst = self.burst + 1 if lane == 'interactive' else 0
                         break
                     if self.clock() - last_progress >= 1:
+                        diagnostic = self._memory_diagnostic(ticket) if slot_ready else None
+                        diagnostic = diagnostic or dict(reasonCode='MODEL_SLOTS_BUSY' if len(self.active) >= self.slots else 'QUEUE_ORDER',
+                                                        retryCondition='ACTIVE_REQUEST_FINISHED' if len(self.active) >= self.slots else 'EARLIER_REQUEST_ADMITTED')
                         progress({'phase': 'model_queue', 'state': 'QUEUED', 'lane': lane,
                                   'queue_ms': int((self.clock() - ticket.created) * 1000), 'active_slots': len(self.active),
-                                  'queue_reason': 'memory_capacity' if slot_ready and not memory_ready else 'model_capacity'})
+                                  'queue_reason': 'memory_capacity' if slot_ready and not memory_ready else 'model_capacity',
+                                  'admission': diagnostic})
                         last_progress = self.clock()
                     self.condition.wait(.05)
             except BaseException:
@@ -214,9 +237,11 @@ class FairInferenceScheduler:
             self.active.pop(ticket.id)
             ticket.memory_bytes, ticket.memory_reservation = reservation['host_bytes'], copy.deepcopy(reservation)
             try:
-                if not self._memory_available(ticket):
+                diagnostic = self._memory_diagnostic(ticket)
+                if diagnostic is not None:
                     error = ExecutionBindingError('INFERENCE_MEMORY_PRESSURE',
-                        'The physical request no longer fits the observed memory reservation. Retry when capacity is available.', 429)
+                        'The physical request no longer fits the observed memory reservation. Retry when capacity is available.', 429,
+                        observation=diagnostic)
                     error.retryable = True
                     raise error
             except BaseException:
@@ -240,13 +265,17 @@ class FairInferenceScheduler:
             host = self._measured(observed.get('host'))
             backend = self._device_observed(observed.get('backend'), allocations)
             memory_status = 'HOST_' + ('MEASURED' if host else 'UNKNOWN') + '_BACKEND_' + ('MEASURED' if backend else 'UNKNOWN')
+            waiting_reasons = {}
+            for ticket in queued:
+                reason = (self._memory_diagnostic(ticket) or {}).get('reasonCode', 'MODEL_SLOTS_BUSY' if len(self.active) >= self.slots else 'QUEUE_ORDER')
+                waiting_reasons[reason] = waiting_reasons.get(reason, 0) + 1
             return {'schema_version': 1, 'qualified_slots': self.slots, 'active': len(self.active),
                     'queued': len(queued), 'queued_bytes': sum(value.byte_length for value in queued),
                     'queued_tokens': sum(value.tokens for value in queued),
                     'reserved_memory_bytes': sum(value.memory_bytes for value in self.active.values()),
                     'active_states': [value.state for value in self.active.values()],
                     'completed': self.completed, 'cancelled_before_dispatch': self.cancelled,
-                    'rejected': self.rejected, 'memory_observation': memory_status,
+                    'rejected': self.rejected, 'memory_observation': memory_status, 'waiting_reasons': waiting_reasons,
                     'memory': {'host_status': 'MEASURED' if host else 'UNKNOWN', 'backend_status': 'MEASURED' if backend else 'UNKNOWN',
                                'host_available_bytes': observed['host']['available_bytes'] if host else None,
                                'host_reserve_bytes': observed['host'].get('reserve_bytes', 0) if host else None,

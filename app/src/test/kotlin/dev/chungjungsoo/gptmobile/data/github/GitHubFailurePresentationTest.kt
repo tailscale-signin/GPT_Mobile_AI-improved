@@ -8,6 +8,13 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class GitHubFailurePresentationTest {
+    @Test fun pendingToolsPreserveTheUncertainWriteWarningAlongsideSavedOperations() {
+        val result = GitHubFailurePresentation.explain("OUTPUT_CONTINUATION_PENDING_TOOLS", null, false, false)
+        assertTrue(result.text().contains("uncertain writes must not be repeated"))
+        assertTrue(result.text().contains("Completed operations stay recorded"))
+        assertTrue(result.nextStep.contains("saved receipts and remote outcomes"))
+    }
+
     @Test fun incompleteRequestedConversationNamesTheMissingSubjectWithoutInferringDispatch() {
         val result = GitHubFailurePresentation.explain("CONTEXT_SUBJECT_INCOMPLETE", null, false, false)
         assertTrue(result.cause.contains("requested saved conversation"))

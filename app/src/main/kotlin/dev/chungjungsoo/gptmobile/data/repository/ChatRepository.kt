@@ -206,6 +206,9 @@ interface ChatRepository {
     suspend fun commitAgentRun(message: MessageV2, runId: String, status: String, completedAt: Long, terminalError: String?): Boolean
     suspend fun updateAgentMessage(message: MessageV2)
 
+    /** A playback observation annotates the saved reply without replacing generated text. */
+    suspend fun recordVoicePlayback(receipt: dev.chungjungsoo.gptmobile.data.voice.VoicePlaybackReceipt): Boolean = false
+
     /** A final Combined body and report must be durable before the reducer publishes them. */
     suspend fun checkpointCombinedAnswer(message: MessageV2): Boolean {
         updateAgentMessage(message)
@@ -237,4 +240,8 @@ interface ChatRepository {
     suspend fun updateTemporary(chatRoom: ChatRoomV2, enabled: Boolean): ChatRoomV2 = chatRoom
     suspend fun forgetChatMemories(chatId: Int) = Unit
     suspend fun deleteChatsV2(chatRooms: List<ChatRoomV2>)
+    suspend fun deleteChatsWithReceipt(chatRooms: List<ChatRoomV2>): dev.chungjungsoo.gptmobile.data.privacy.ConversationDeletionReceipt {
+        deleteChatsV2(chatRooms)
+        return dev.chungjungsoo.gptmobile.data.privacy.ConversationDeletionReceipt(chatRooms.distinctBy { it.id }.size)
+    }
 }

@@ -237,7 +237,7 @@ class CombinedSynthesisPlanner @Inject constructor(
 
         val normalizedResearchTask = dev.chungjungsoo.gptmobile.data.research.researchHash(userMessage.content.trim())
         val researchTurnId = "${evidenceAnchor.chatId}:${userMessage.id}"
-        val turnSessions = researchSessionStore.exportTurn(evidenceAnchor.chatId, setOf(researchTurnId)).filter { session ->
+        val turnSessions = researchSessionStore.recoveryTurn(evidenceAnchor.chatId, setOf(researchTurnId)).filter { session ->
             session.turnId == researchTurnId &&
                 dev.chungjungsoo.gptmobile.data.research.researchHash(session.snapshot.task.trim()) == normalizedResearchTask
         }
@@ -248,7 +248,7 @@ class CombinedSynthesisPlanner @Inject constructor(
         }
         val sharedEvidence = withContext(Dispatchers.Default) {
             dev.chungjungsoo.gptmobile.data.research.ResearchCorpus.freezeAll(
-                dev.chungjungsoo.gptmobile.data.research.authorizedResearchTransfer(turnSessions, leadAuthority)
+                dev.chungjungsoo.gptmobile.data.research.authorizedResearchTransfer(turnSessions, leadAuthority).map { researchSessionStore.deliveryProjection(chatId, researchTurnId, it) }
             )
         }
         val evidenceLedger = withContext(Dispatchers.Default) {

@@ -14,6 +14,59 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35])
 class ResearchTaskStoreTest {
+    @Test fun newerExecutionOrLegacyTaskIsParkedWithoutRewritingSourceOrResuming() = kotlinx.coroutines.runBlocking {
+        for (kind in listOf("execution", "task")) {
+            val dir = Files.createTempDirectory("research-future-schema-$kind").toFile()
+            try {
+                val original = ResearchTaskStore(dir)
+                val accepted = original.accept(task(), true)
+                val evidence = ResearchSnapshot(accepted.taskText, sources = listOf(ResearchSource("S1", "https://example.org/study", "Study", "Read", "Retained evidence before app upgrade.")))
+                original.checkpoint(accepted, "run", "public", 0, evidence, true)
+                val path = java.io.File(dir, researchHash("$kind:${accepted.rootWorkId}") + ".$kind")
+                path.writeText(path.readText().replaceFirst("\"schemaVersion\":1", "\"schemaVersion\":2"))
+                if (kind == "task") java.io.File(dir, researchHash("execution:${accepted.rootWorkId}") + ".execution").delete()
+                val kept = dir.listFiles().orEmpty().filter { it.extension in setOf("execution", "task", "evidence", "manifest", "checkpoint") }.associate { it.name to researchHash(it.readText()) }
+                val store = ResearchTaskStore(dir)
+                assertTrue(runCatching { store.execution(accepted.rootWorkId, true) }.exceptionOrNull() is ResearchSchemaIncompatible)
+                assertTrue(runCatching { store.resumeAttempt(accepted.rootWorkId, "retry", true) }.exceptionOrNull() is ResearchSchemaIncompatible)
+                assertTrue(store.executions.value.isEmpty())
+                val problem = store.recoveryProblems.value.values.first { it.kind == kind }
+                assertEquals("RESEARCH_SCHEMA_UPGRADE_REQUIRED", problem.code)
+                assertEquals(2, problem.observedSchemaVersion)
+                assertEquals(1, problem.supportedSchemaVersion)
+                assertEquals(kept, kept.keys.associateWith { researchHash(java.io.File(dir, it).readText()) })
+                if (kind == "task") assertFalse(java.io.File(dir, researchHash("execution:${accepted.rootWorkId}") + ".execution").exists())
+            } finally {
+                dir.deleteRecursively()
+            }
+        }
+    }
+
+    @Test fun narrowedPlanSurvivesRestartWithoutRewritingOriginalEvidence() = kotlinx.coroutines.runBlocking {
+        val dir = Files.createTempDirectory("research-narrowed-plan").toFile()
+        try {
+            val store = ResearchTaskStore(dir)
+            val accepted = store.accept(task(), true)
+            val plan = ResearchPlanContract(listOf(ResearchQuestion("Q1", "First objective"), ResearchQuestion("Q2", "Second objective")), emptyList())
+            store.plan(accepted.rootWorkId, plan.json().toString(), true)
+            val snapshot = ResearchSnapshot(accepted.taskText, questionPlan = plan.questions, questions = plan.questions.map { it.text }, sources = listOf(ResearchSource("S1", "https://example.org/study", "Study", "Read", "Retained source evidence.")))
+            store.checkpoint(accepted, "run", "public", 0, snapshot, true)
+            val active = requireNotNull(store.execution(accepted.rootWorkId, true)).attempt
+            store.transition(accepted.rootWorkId, active.attemptId, active.generation, ResearchAttemptState.CANCELLED, true)
+            val retainedFiles = dir.listFiles().orEmpty().filter { it.extension in setOf("evidence", "plan", "manifest", "execution") }.associate { it.name to researchHash(it.readText()) }
+            val review = requireNotNull(store.questionPlanReview(accepted.rootWorkId, true))
+            store.narrowQuestionPlan(review, setOf("Q2"), true)
+            val restarted = ResearchTaskStore(dir)
+            assertEquals(listOf("Q2"), restarted.questionPlanReview(accepted.rootWorkId, true)?.plan?.questions?.map { it.id })
+            assertEquals(1, restarted.questionPlanReview(accepted.rootWorkId, true)?.revision)
+            assertEquals(retainedFiles, retainedFiles.keys.associateWith { researchHash(java.io.File(dir, it).readText()) })
+            restarted.clearChat(accepted.chatId)
+            assertTrue(dir.listFiles().orEmpty().none { it.extension == "plan-selection" })
+        } finally {
+            dir.deleteRecursively()
+        }
+    }
+
     @Test fun progressTimestampDoesNotDuplicateEvidenceButWorkCountersSurviveRestart() = kotlinx.coroutines.runBlocking {
         val dir = Files.createTempDirectory("research-timestamp").toFile()
         try {
@@ -28,6 +81,38 @@ class ResearchTaskStoreTest {
             assertEquals(2, restored.attempts)
             assertEquals(snapshot.sources, restored.sources)
             assertEquals(50L, restored.updatedAt)
+        } finally {
+            dir.deleteRecursively()
+        }
+    }
+
+    @Test fun recoveryProjectionAfterRestartKeepsArchiveScopeAndSourceVersionsIntact() = kotlinx.coroutines.runBlocking {
+        val dir = Files.createTempDirectory("research-recovery-scope").toFile()
+        try {
+            val app = androidx.test.core.app.ApplicationProvider.getApplicationContext<android.content.Context>()
+            val context = object : android.content.ContextWrapper(app) {
+                override fun getFilesDir() = dir
+            }
+            val sessions = ResearchSessionStore(context)
+            val accepted = sessions.acceptTask(1, "1:10", 10, "Compare first and second objectives", listOf("a"), "a", "settings", "authority", true)
+            val plan = ResearchPlanContract(listOf(ResearchQuestion("Q1", "First objective"), ResearchQuestion("Q2", "Second objective")), emptyList())
+            val journal = sessions.journal("run", 1, true, accepted.rootWorkId, authority = "public", ownerScope = "a")
+            journal.publicQuestionPlan(accepted.taskText, plan)
+            val source = ResearchSource("S1", "https://example.org/study", "Second objective", "Read", "Retained second objective source evidence.", versionId = "original-version")
+            journal.save(journal.bindTask(ResearchSnapshot(accepted.taskText, questionPlan = plan.questions, questions = plan.questions.map { it.text }, sources = listOf(source))))
+            val active = requireNotNull(sessions.execution(accepted.rootWorkId)).attempt
+            sessions.updateExecution(accepted.rootWorkId, active, ResearchAttemptState.FAILED_DELIVERY, runId = "run")
+            sessions.narrowQuestionPlan(requireNotNull(sessions.questionPlanReview(accepted.rootWorkId)), setOf("Q2"))
+            val restarted = ResearchSessionStore(context)
+            val original = restarted.exportTurn(accepted.chatId, setOf(accepted.rootWorkId), setOf("public")).single().snapshot
+            val recovered = restarted.recoveryTurn(accepted.chatId, setOf(accepted.rootWorkId), setOf("public")).single().snapshot
+            assertEquals(plan.questions, original.questionPlan)
+            assertEquals(0, original.questionScopeRevision)
+            assertEquals(listOf("Q2"), recovered.questionPlan.map { it.id })
+            assertEquals(1, recovered.questionScopeRevision)
+            assertEquals(original.sources, recovered.sources)
+            assertEquals("original-version", recovered.sources.single().versionId)
+            assertEquals(original, restarted.exportChat(accepted.chatId).single().snapshot)
         } finally {
             dir.deleteRecursively()
         }

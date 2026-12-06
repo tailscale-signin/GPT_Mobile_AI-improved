@@ -17,10 +17,11 @@ data class ResearchCorpus(
     val rootWorkId: String = "",
     val originatingUserMessageId: Int = 0,
     val taskChatId: Int = 0,
-    val numericalFactBindingRequired: Boolean = false
+    val numericalFactBindingRequired: Boolean = false,
+    val questionScopeRevision: Int = 0
 ) {
     fun json() = dev.chungjungsoo.gptmobile.data.research.delivery.ResearchDeliveryPacket.build(
-        ResearchSnapshot(task = task, sources = sources, claims = claims, toolEvents = toolEvents, complete = complete, updatedAt = updatedAt, phase = phase, cancellationOrigin = cancellationOrigin, notes = notes, questionPlan = questions, taskId = taskId, rootWorkId = rootWorkId, originatingUserMessageId = originatingUserMessageId, taskChatId = taskChatId, numericalFactBindingRequired = numericalFactBindingRequired)
+        ResearchSnapshot(task = task, sources = sources, claims = claims, toolEvents = toolEvents, complete = complete, updatedAt = updatedAt, phase = phase, cancellationOrigin = cancellationOrigin, notes = notes, questionPlan = questions, taskId = taskId, rootWorkId = rootWorkId, originatingUserMessageId = originatingUserMessageId, taskChatId = taskChatId, numericalFactBindingRequired = numericalFactBindingRequired, questionScopeRevision = questionScopeRevision)
     ).json()
 
     /** Resolve only URLs explicitly present in a contribution; never guess from local S1 labels. */
@@ -53,7 +54,7 @@ data class ResearchCorpus(
                 val valid = validatedResearchClaims(listOf(claim.json()), sources, bindNewCapture = false).singleOrNull() ?: return@mapNotNull null
                 claim.takeIf { it.verdict in setOf("Supported", "Contradicted", "Insufficient", "Unreviewed") } ?: valid
             }
-            return ResearchCorpus(2, sources.toList(), validClaims.toList(), snapshot.toolEvents.takeLast(MAX_EVENTS).toList(), snapshot.task, snapshot.complete, snapshot.updatedAt, snapshot.phase, snapshot.cancellationOrigin, snapshot.notes.toList(), snapshot.questionPlan.toList(), snapshot.taskId, snapshot.rootWorkId, snapshot.originatingUserMessageId, snapshot.taskChatId, snapshot.numericalFactBindingRequired)
+            return ResearchCorpus(2, sources.toList(), validClaims.toList(), snapshot.toolEvents.takeLast(MAX_EVENTS).toList(), snapshot.task, snapshot.complete, snapshot.updatedAt, snapshot.phase, snapshot.cancellationOrigin, snapshot.notes.toList(), snapshot.questionPlan.toList(), snapshot.taskId, snapshot.rootWorkId, snapshot.originatingUserMessageId, snapshot.taskChatId, snapshot.numericalFactBindingRequired, snapshot.questionScopeRevision)
         }
     }
 }

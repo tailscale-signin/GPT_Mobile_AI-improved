@@ -81,7 +81,8 @@ def snapshot(service, principal, job_id):
     workers = []
     for name, value in list((data.get('workspace_workers') or {}).items())[:8]:
         row = {key: deepcopy(value[key]) for key in ('role', 'objective', 'state', 'head_sha', 'calls', 'budget',
-               'candidate_check_id', 'test_status', 'last_action', 'last_receipt', 'findings', 'depends_on') if key in value}
+               'candidate_check_id', 'test_status', 'last_action', 'last_receipt', 'findings', 'depends_on',
+               'output_schema', 'stopping_condition', 'evidence_inputs', 'claims', 'write_lease') if key in value}
         row.update(worker_id=name, id=name, source_current=value.get('head_sha') == head)
         from v14.workspace_workers import ROLES
         row['permitted_tools'] = sorted(ROLES.get(value.get('role'), ()))

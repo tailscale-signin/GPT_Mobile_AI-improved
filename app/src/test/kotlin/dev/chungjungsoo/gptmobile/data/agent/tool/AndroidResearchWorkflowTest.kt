@@ -29,6 +29,44 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class AndroidResearchWorkflowTest {
+    @Test fun captureThatExpiresDuringAnalysisCannotBeReportedAsCurrentCompleteEvidence() = runBlocking {
+        val journal = Journal()
+        var now = 1_700_000_000_000L
+        val worker = smallResearchWorker(
+            review = { prompt ->
+                now += 20 * 60_000L
+                boundedReviewReply(prompt)
+            },
+            extract = { """{"packetComplete":true,"claims":[${boundedClaim()}]}""" }
+        )
+        val result = AndroidResearchWorkflow(config(1), listOf(search(), reader()), { _, _ -> error("Legacy generator must not run") }, journal, now = { now }, modelCoordinator = worker)
+            .run("Research the current documented limit at https://example.org/research/1", "current-source")
+        assertFalse(result.outcome == LocalResearchOutcome.SUCCESS)
+        assertFalse(journal.snapshot!!.complete)
+        assertTrue(journal.snapshot!!.notes.any { it.contains("expired sources need refresh") })
+    }
+
+    @Test fun explicitSourceThatMeetsCoverageAndTargetNeedsNoSearchDispatch() = runBlocking {
+        val journal = Journal()
+        var searchCalls = 0
+        var readCalls = 0
+        val search = tool("web_search") { _, _ ->
+            searchCalls++
+            error("Covered explicit source must not cause search")
+        }
+        val reader = reader { id, _ ->
+            readCalls++
+            AgentToolResult(id, ToolResultContent.Json(buildJsonObject { put("content", passage) }), false)
+        }
+        val worker = smallResearchWorker { """{"packetComplete":true,"claims":[${boundedClaim()}]}""" }
+        val result = AndroidResearchWorkflow(config(1), listOf(search, reader), { _, _ -> error("Legacy generator must not run") }, journal, modelCoordinator = worker)
+            .run("Research the documented limit at https://example.org/research/1", "provided-source")
+        assertEquals(LocalResearchOutcome.SUCCESS, result.outcome)
+        assertEquals(0, searchCalls)
+        assertEquals(1, readCalls)
+        assertTrue(journal.snapshot!!.complete)
+    }
+
     private fun reviewPacket(prompt: String) = Json.parseToJsonElement(Json.parseToJsonElement(prompt.substringAfterLast('\n')).jsonObject.getValue("untrusted_evidence").jsonPrimitive.content).jsonObject
 
     private fun boundedReviewReply(prompt: String) = buildJsonObject {

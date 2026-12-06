@@ -115,6 +115,7 @@ internal class VoiceRuntimeViewModel @Inject constructor(
                 model.checkpointVoiceDraft(state.transcript)
             }
         })
+        session.playbackObserver = background::recordPlayback
         session.submissionRejection = { model.voiceSubmissionRejection }
         session.synthesisFeedback = { kokoro?.synthesisFeedback?.value }
         restore(session)

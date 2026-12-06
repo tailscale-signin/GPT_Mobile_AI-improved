@@ -500,7 +500,8 @@ def install_engineering_routes(app, service):
         async def run():
             offset = int(request.query_params.get('offset', '0'))
             length = int(request.query_params.get('length', '65536'))
-            return await thread_call(service.artifact_page, principal(request), job_id, artifact_id, offset, length)
+            return await thread_call(service.artifact_page, principal(request), job_id, artifact_id, offset, length,
+                                     request.query_params.get('expected_sha256'))
         return await execute(run)
 
     @app.get('/gateway/engineering/jobs/{job_id}/qualification')

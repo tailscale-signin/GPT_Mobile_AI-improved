@@ -428,8 +428,14 @@ class ChatViewModel @Inject constructor(
     val chatRoom = _chatRoom.asStateFlow()
     val researchSessions = researchSessionStore?.sessions ?: MutableStateFlow<Map<String, dev.chungjungsoo.gptmobile.data.research.ResearchSession>>(emptyMap()).asStateFlow()
     val researchExecutionState = researchSessionStore?.executionState ?: MutableStateFlow<Map<String, dev.chungjungsoo.gptmobile.data.research.ResearchExecutionRecord>>(emptyMap()).asStateFlow()
+    internal val researchStorageRecovery = researchSessionStore?.storageRecoveryState ?: MutableStateFlow<Map<String, dev.chungjungsoo.gptmobile.data.research.ResearchStorageProblem>>(emptyMap()).asStateFlow()
     private val _interruptedResearchReview = MutableStateFlow<ResearchInterruptedReview?>(null)
     internal val interruptedResearchReview = _interruptedResearchReview.asStateFlow()
+    private val _researchPlanReview = MutableStateFlow<dev.chungjungsoo.gptmobile.data.research.ResearchPlanReview?>(null)
+    internal val researchPlanReview = _researchPlanReview.asStateFlow()
+    private val _researchPlanSaving = MutableStateFlow(false)
+    internal val researchPlanSaving = _researchPlanSaving.asStateFlow()
+    private var researchPlanReviewRequest = 0L
     fun stopResearch(runId: String) {
         researchSessionStore?.stop(runId)
     }
@@ -1769,6 +1775,69 @@ class ChatViewModel @Inject constructor(
         val record = researchExecutionState.value[rootWorkId]?.takeIf { it.accepted.chatId == _chatRoom.value.id } ?: return
         if (record.attempt.nextAction == dev.chungjungsoo.gptmobile.data.research.ResearchNextAction.RECONCILE_REQUESTS) return
         resumeResearchAttempt(record)
+    }
+
+    fun reviewResearchPlan(rootWorkId: String) {
+        val room = _chatRoom.value
+        val record = researchExecutionState.value[rootWorkId]?.takeIf { it.accepted.chatId == room.id } ?: return
+        if (_researchPlanSaving.value || record.attempt.nextAction == dev.chungjungsoo.gptmobile.data.research.ResearchNextAction.RECONCILE_REQUESTS) return
+        if (!record.attempt.state.terminal && record.attempt.state != dev.chungjungsoo.gptmobile.data.research.ResearchAttemptState.BLOCKED_CONFIGURATION) return
+        if (_groupedMessages.value.assistantMessages.flatten().any { it.linkedMessageId == record.accepted.originatingUserMessageId && it.isCombinedSynthesis() }) {
+            _attachmentNotice.value = dev.chungjungsoo.gptmobile.data.research.FROZEN_RESEARCH_SCOPE_MESSAGE
+            return
+        }
+        val request = ++researchPlanReviewRequest
+        fun ownsReviewRequest() = researchPlanReviewRequest == request &&
+            !_researchPlanSaving.value &&
+            _chatRoom.value.id == room.id &&
+            _chatRoom.value.isTemporary == room.isTemporary &&
+            researchExecutionState.value[rootWorkId]?.let { it.accepted.taskId == record.accepted.taskId && it.attempt == record.attempt } == true
+        viewModelScope.launch {
+            try {
+                val review = researchSessionStore?.questionPlanReview(rootWorkId, !room.isTemporary)
+                if (!ownsReviewRequest()) return@launch
+                if (review == null || review.plan.questions.size < 2) {
+                    _attachmentNotice.value = "This research plan has no smaller question set to select."
+                } else {
+                    _researchPlanReview.value = review
+                }
+            } catch (failure: Exception) {
+                if (failure is CancellationException) throw failure
+                if (ownsReviewRequest()) _attachmentNotice.value = failure.message ?: "Research scope could not be opened. Saved evidence is retained."
+            }
+        }
+    }
+
+    fun dismissResearchPlanReview() {
+        if (!_researchPlanSaving.value) {
+            researchPlanReviewRequest++
+            _researchPlanReview.value = null
+        }
+    }
+
+    fun saveResearchQuestionScope(retainedQuestionIds: Set<String>) {
+        val room = _chatRoom.value
+        val review = _researchPlanReview.value?.takeIf { it.chatId == room.id } ?: return
+        if (!_researchPlanSaving.compareAndSet(false, true)) return
+        val request = ++researchPlanReviewRequest
+        fun ownsReview() = researchPlanReviewRequest == request &&
+            _researchPlanReview.value == review &&
+            _chatRoom.value.id == room.id &&
+            _chatRoom.value.isTemporary == room.isTemporary &&
+            researchExecutionState.value[review.rootWorkId]?.accepted?.taskId == review.taskId
+        viewModelScope.launch {
+            try {
+                val saved = researchSessionStore?.narrowQuestionPlan(review, retainedQuestionIds, !room.isTemporary) ?: return@launch
+                if (ownsReview() && _researchPlanReview.compareAndSet(review, null)) {
+                    _attachmentNotice.value = "Research scope saved: ${saved.plan.questions.size} questions retained. Retry research to continue."
+                }
+            } catch (failure: Exception) {
+                if (failure is CancellationException) throw failure
+                if (ownsReview()) _attachmentNotice.value = failure.message ?: "Research scope could not be saved. Review the current attempt and try again."
+            } finally {
+                _researchPlanSaving.value = false
+            }
+        }
     }
 
     fun reviewInterruptedResearch(rootWorkId: String) {
@@ -4781,14 +4850,14 @@ class ChatViewModel @Inject constructor(
 
         val normalizedResearchTask = dev.chungjungsoo.gptmobile.data.research.researchHash(userMessage.content.trim())
         val researchTurnId = "${leadMessage.chatId}:${userMessage.id}"
-        val turnSessions = researchSessionStore?.exportTurn(leadMessage.chatId, setOf(researchTurnId)).orEmpty().filter { session ->
+        val turnSessions = researchSessionStore?.recoveryTurn(leadMessage.chatId, setOf(researchTurnId)).orEmpty().filter { session ->
             session.turnId == researchTurnId &&
                 dev.chungjungsoo.gptmobile.data.research.researchHash(session.snapshot.task.trim()) == normalizedResearchTask
         }
         // Never widen a source partition just because a contributor finished later.
         val leadAuthority = turnSessions.lastOrNull { it.runId == leadMessage.currentRunId }?.authority
         val sharedEvidence = dev.chungjungsoo.gptmobile.data.research.ResearchCorpus.freezeAll(
-            dev.chungjungsoo.gptmobile.data.research.authorizedResearchTransfer(turnSessions, leadAuthority)
+            dev.chungjungsoo.gptmobile.data.research.authorizedResearchTransfer(turnSessions, leadAuthority).map { researchSessionStore?.deliveryProjection(leadMessage.chatId, researchTurnId, it) ?: it }
         )
         val turnRuns = _agentRunsById.value.values.filter { it.chatId == userMessage.chatId && it.userMessageId == userMessage.id && !it.runId.startsWith(COMBINED_RUN_PREFIX) }
         val turnRunIds = turnRuns.mapTo(hashSetOf()) { it.runId }

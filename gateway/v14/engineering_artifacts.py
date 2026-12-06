@@ -7,7 +7,9 @@ active, uncertain-operation or final-report evidence.
 import base64
 import hashlib
 import json
+import re
 import uuid
+from itertools import chain
 from cryptography.exceptions import InvalidTag
 
 from v14.engineering_crypto import EngineeringCipher
@@ -16,6 +18,20 @@ from v14.execution_binding import ExecutionBindingError, canonical, fingerprint
 CHUNK = 64 * 1024
 MAX_ARTIFACT = 32 * 1024 * 1024
 MAX_JOB_ARTIFACT_BYTES = 256 * 1024 * 1024
+
+
+def fixed_chunks(chunks):
+    """Normalize producer writes; a stream read is not necessarily a page."""
+    pending = bytearray()
+    for block in chunks:
+        if not isinstance(block, bytes) or len(block) > CHUNK:
+            raise ValueError('Artifact writer requires bounded byte chunks')
+        pending.extend(block)
+        while len(pending) >= CHUNK:
+            yield bytes(pending[:CHUNK])
+            del pending[:CHUNK]
+    if pending:
+        yield bytes(pending)
 
 
 class EngineeringArtifacts:
@@ -54,9 +70,7 @@ class EngineeringArtifacts:
             used = db.execute('SELECT COALESCE(SUM(size),0) FROM engineering_artifacts WHERE job_id=?', (job['id'],)).fetchone()[0]
             total = sequence = 0
             digest = hashlib.sha256()
-            for block in chunks:
-                if not isinstance(block, bytes) or len(block) > CHUNK:
-                    raise ValueError('Artifact writer requires bounded byte chunks')
+            for block in fixed_chunks(chunks):
                 total += len(block)
                 if total > MAX_ARTIFACT:
                     raise ExecutionBindingError('EXECUTION_ARTIFACT_CAPACITY', 'Retained evidence reached its private storage quota. Existing pinned artifacts were preserved.', 507)
@@ -81,40 +95,62 @@ class EngineeringArtifacts:
                 reference = {'schema_version': 1, 'result_ref': identity, 'sha256': checksum, 'byte_length': total,
                     'media_type': media_type, 'owner_scope': fingerprint([job['principal'], job['id']]),
                     'job_id': job['id'], 'repository': job['request']['repository'],
-                    'source_sha': job['data'].get('head_sha'), 'coverage': 'COMPLETE', 'availability': 'AVAILABLE'}
+                    'source_sha': job['data'].get('head_sha'), 'coverage': 'COMPLETE', 'availability': 'AVAILABLE',
+                    'chunk_size': CHUNK}
                 db.execute('INSERT INTO engineering_artifacts VALUES(?,?,?,?,?,?)', (identity, job['id'], job['principal'], checksum, total, canonical(reference)))
                 db.execute('UPDATE engineering_artifact_chunks SET artifact_id=? WHERE artifact_id=?', (identity, temporary))
             db.execute('INSERT OR IGNORE INTO engineering_artifact_pins VALUES(?,?,?)', (reference['result_ref'], job['id'], purpose))
             return reference
         return save(transaction) if transaction is not None else self.store.tx(save)
 
-    def page(self, job, artifact_id, offset=0, length=CHUNK):
+    def page(self, job, artifact_id, offset=0, length=CHUNK, *, expected_sha256=None):
         if type(offset) is not int or offset < 0 or type(length) is not int or not 1 <= length <= CHUNK:
             raise ValueError('Invalid artifact range')
+        if expected_sha256 is not None and (not isinstance(expected_sha256, str) or not re.fullmatch('[a-f0-9]{64}', expected_sha256)):
+            raise ValueError('Invalid expected artifact digest')
         def read(db):
-            row = db.execute('SELECT manifest FROM engineering_artifacts WHERE id=? AND job_id=? AND principal=?', (artifact_id, job['id'], job['principal'])).fetchone()
+            row = db.execute('SELECT manifest,digest,size FROM engineering_artifacts WHERE id=? AND job_id=? AND principal=?', (artifact_id, job['id'], job['principal'])).fetchone()
             if row is None:
                 raise ExecutionBindingError('EXECUTION_ARTIFACT_UNAVAILABLE', 'The requested artifact is unavailable in this job scope.', 404)
             reference = json.loads(row[0])
+            if (reference.get('sha256') != row[1] or reference.get('byte_length') != row[2]
+                    or reference.get('result_ref') != artifact_id or reference.get('job_id') != job['id']):
+                raise ExecutionBindingError('EXECUTION_ARTIFACT_CORRUPT', 'The retained artifact manifest failed its integrity check.')
+            if expected_sha256 is not None and expected_sha256 != reference['sha256']:
+                raise ExecutionBindingError('EXECUTION_ARTIFACT_CHANGED', 'Resume requires the original artifact digest.', 412)
             if offset > reference['byte_length']:
                 raise ValueError('Artifact range exceeds retained length')
-            first, last = offset // CHUNK, (offset + length - 1) // CHUNK
-            chunks = db.execute('SELECT sequence,aad,digest,size,payload FROM engineering_artifact_chunks WHERE artifact_id=? AND sequence BETWEEN ? AND ? ORDER BY sequence', (artifact_id, first, last)).fetchall()
-            if not chunks:
+            fixed = reference.get('chunk_size') == CHUNK
+            first = offset // CHUNK if fixed else 0
+            last = (min(offset + length, reference['byte_length']) - 1) // CHUNK if fixed else MAX_ARTIFACT
+            cursor = db.execute('SELECT sequence,aad,digest,size,payload FROM engineering_artifact_chunks WHERE artifact_id=? AND sequence BETWEEN ? AND ? ORDER BY sequence', (artifact_id, first, last))
+            leading = cursor.fetchone()
+            chunks = chain([leading], cursor) if leading is not None else None
+            if chunks is None:
                 from v14.engineering_cold_history import artifact_chunks
                 try:
                     chunks = artifact_chunks(db, artifact_id, job['id'], job['principal'], first, last)
                 except (OSError, ValueError, InvalidTag) as error:
                     raise ExecutionBindingError('EXECUTION_ARTIFACT_UNAVAILABLE', 'Verified cold evidence is unavailable; restore its original archive before continuing.') from error
-            raw = bytearray()
+            raw, position, expected_sequence = bytearray(), first * CHUNK if fixed else 0, first
             for sequence, aad, checksum, size, envelope in chunks:
-                value = base64.b64decode(EngineeringCipher.decrypt(db, aad, envelope), validate=True)
-                if len(value) != size or hashlib.sha256(value).hexdigest() != checksum:
+                if (sequence != expected_sequence or type(size) is not int or not 0 <= size <= CHUNK
+                        or fixed and size != min(CHUNK, reference['byte_length'] - position)):
                     raise ExecutionBindingError('EXECUTION_ARTIFACT_CORRUPT', 'The retained artifact failed its integrity check.')
-                raw.extend(value)
-            value = bytes(raw[offset % CHUNK:offset % CHUNK + length])
+                start, end = max(0, offset - position), min(size, offset + length - position)
+                if start < end:
+                    try:
+                        value = base64.b64decode(EngineeringCipher.decrypt(db, aad, envelope), validate=True)
+                    except (ValueError, InvalidTag) as error:
+                        raise ExecutionBindingError('EXECUTION_ARTIFACT_CORRUPT', 'The retained artifact failed authentication.') from error
+                    if len(value) != size or hashlib.sha256(value).hexdigest() != checksum:
+                        raise ExecutionBindingError('EXECUTION_ARTIFACT_CORRUPT', 'The retained artifact failed its integrity check.')
+                    raw.extend(value[start:end])
+                position += size
+                expected_sequence += 1
+            value = bytes(raw)
             expected = min(length, reference['byte_length'] - offset)
-            if len(value) != expected:
+            if len(value) != expected or not fixed and position != reference['byte_length']:
                 raise ExecutionBindingError('EXECUTION_ARTIFACT_CORRUPT', 'The retained artifact has missing chunks.')
             return {'reference': reference, 'offset': offset, 'byte_length': len(value),
                     'content_base64': base64.b64encode(value).decode(), 'page_sha256': hashlib.sha256(value).hexdigest(),

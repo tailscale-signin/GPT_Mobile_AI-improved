@@ -4,6 +4,8 @@ import dev.chungjungsoo.gptmobile.data.database.entity.ACTIVE_REVISION_LATEST
 import dev.chungjungsoo.gptmobile.data.database.entity.MessageV2
 import dev.chungjungsoo.gptmobile.data.database.entity.PlatformV2
 import dev.chungjungsoo.gptmobile.data.database.entity.effectiveContent
+import dev.chungjungsoo.gptmobile.data.database.entity.effectiveRunId
+import dev.chungjungsoo.gptmobile.data.voice.VoicePlaybackReceipts
 import dev.chungjungsoo.gptmobile.util.isAssistantErrorMessage
 import dev.chungjungsoo.gptmobile.util.stripAssistantErrorNote
 import javax.inject.Inject
@@ -64,7 +66,12 @@ class ContextBuilder @Inject constructor() {
                 null
             } else {
                 if (candidates?.hasCombinedHistory() == true) {
-                    candidates.canonicalCombinedAssistant()?.let(::sanitizeAssistantMessageForContext)
+                    candidates.canonicalCombinedAssistant()?.let { canonical ->
+                        val source = candidates.singleOrNull {
+                            it.id == canonical.id && it.chatId == canonical.chatId && it.effectiveRunId() == canonical.currentRunId
+                        }
+                        sanitizeAssistantMessageForContext(canonical, source)
+                    }
                 } else {
                     candidates?.firstValidAssistantCandidate(platform.uid)
                 }
@@ -216,8 +223,12 @@ class ContextBuilder @Inject constructor() {
         return result
     }
 
-    private fun sanitizeAssistantMessageForContext(message: MessageV2): MessageV2 {
-        val sanitizedContent = stripAssistantErrorNote(message.effectiveContent()).trimEnd()
+    private fun sanitizeAssistantMessageForContext(message: MessageV2, playbackSource: MessageV2? = message): MessageV2 {
+        val writtenContent = stripAssistantErrorNote(message.effectiveContent()).trimEnd()
+        // Validate the saved selected revision before normalizing provider history.
+        // Canonical Combined selection can already have flattened that revision.
+        val presentation = playbackSource?.let(VoicePlaybackReceipts::contextSummary)
+        val sanitizedContent = writtenContent + presentation?.let { "\n\n$it" }.orEmpty()
         return if (sanitizedContent == message.content && message.activeRevisionIndex == ACTIVE_REVISION_LATEST) {
             message
         } else {

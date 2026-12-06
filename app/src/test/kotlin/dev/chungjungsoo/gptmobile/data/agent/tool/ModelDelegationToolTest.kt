@@ -19,6 +19,42 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class ModelDelegationToolTest {
+    @Test fun acceptedParentExclusionsReachTheWorkerWithChildLineage() = runTest {
+        val request = "Compare the options. Do not publish or change remote files."
+        val objective = dev.chungjungsoo.gptmobile.data.agent.TaskObjectiveLineage.accepted("41:23", request, "run-a")
+        val parent = dev.chungjungsoo.gptmobile.data.agent.TaskObjectiveScope.accepted(objective, request)
+        var delivered = ""
+        var child: dev.chungjungsoo.gptmobile.data.agent.TaskObjectiveLineage? = null
+        val tool = ModelDelegationTool(source, { enabled }, { listOf(target) }) { _, task, _ ->
+            delivered = task
+            child = kotlinx.coroutines.currentCoroutineContext()[dev.chungjungsoo.gptmobile.data.agent.TaskObjectiveScope]?.lineage
+            "Observed facts"
+        }
+        val result = kotlinx.coroutines.withContext(parent) { tool.execute("child-a", task) }
+        assertFalse(result.isError)
+        assertTrue(delivered.contains("Do not publish or change remote files."))
+        assertTrue(delivered.contains("Summarize this text"))
+        assertEquals(objective.rootId, child?.rootId)
+        assertEquals(objective.objectiveVersion, child?.objectiveVersion)
+        assertEquals(objective.attemptId, child?.parentAttemptId)
+        assertEquals(child?.receipt(), result.executionReceipt?.get("child_task_objective"))
+    }
+
+    @Test fun inheritedConstraintsCannotBeSilentlyOmittedToFitAChildRequest() = runTest {
+        val config = enabled.normalized()
+        val request = "Do not publish " + "x".repeat(config.maxInputCharacters)
+        val scope = dev.chungjungsoo.gptmobile.data.agent.TaskObjectiveScope.accepted(dev.chungjungsoo.gptmobile.data.agent.TaskObjectiveLineage.accepted("41:23", request, "run-a"), request)
+        var dispatches = 0
+        val tool = ModelDelegationTool(source, { config }, { listOf(target) }) { _, _, _ ->
+            dispatches++
+            "Unexpected dispatch"
+        }
+        val result = kotlinx.coroutines.withContext(scope) { tool.execute("child-a", task) }
+        assertEquals("DELEGATION_CONSTRAINT_ALLOWANCE", result.errorCode)
+        assertFalse(result.dispatched)
+        assertEquals(0, dispatches)
+    }
+
     private val source = PlatformV2(uid = "source", name = "Main", compatibleType = ClientType.OPENAI)
     private val target = PlatformV2(uid = "target", name = "Local", compatibleType = ClientType.LLAMA, apiUrl = "http://192.168.1.20:8080/v1")
     private val enabled = ModelDelegationSettings(enabled = true, processingOwnership = 50, targetProfileUid = target.uid, localPlatformsOnly = false, maxCallsPerTurn = 1)

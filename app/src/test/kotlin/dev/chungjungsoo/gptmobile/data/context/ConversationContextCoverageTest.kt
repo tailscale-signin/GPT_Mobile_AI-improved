@@ -9,6 +9,19 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class ConversationContextCoverageTest {
+    @Test fun explicitLocalizedAnalysisProtectsTheSameConversationAndRejectsMissingTurns() {
+        val history = listOf(turn(1, "goal"), turn(2, "decisive evidence"))
+        for (request in listOf("Analise esta conversa.", "Analiza esta conversación.", "Résume notre conversation.", "Analysiere dieses Gespräch.", "Analyseer dit gesprek.", "Vat deze chat samen.", "Analizza questa conversazione.", "Summarize everything above.")) {
+            assertTrue(request, ConversationContextCoverage.referencesConversation(request))
+            assertEquals(request, history, ConversationContextCoverage.protectedHistory(history, request))
+            assertFalse(request, ConversationContextCoverage.inspect(history, history.take(1), request).complete)
+        }
+        for (request in listOf("Não analise esta conversa.", "No analices esta conversación.", "Analysiere dieses Gespräch nicht.", "Analyseer dit gesprek niet.", "Examine `analise esta conversa`.")) {
+            assertFalse(request, ConversationContextCoverage.referencesConversation(request))
+        }
+        assertEquals(listOf(history.last()), ConversationContextCoverage.protectedHistory(history, "Analise a resposta anterior."))
+    }
+
     private fun turn(id: Int, text: String, answer: String? = null, current: Boolean = false) = ConversationTurn(
         MessageV2(id = id, chatId = 41, content = text, platformType = null),
         answer?.let { MessageV2(id = id + 1000, chatId = 41, content = it, platformType = "primary") },

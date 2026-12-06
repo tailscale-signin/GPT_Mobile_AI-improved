@@ -328,6 +328,17 @@ interface AgentPersistenceDao :
         if (next != saved) rawUpdateMessage(raw.copy(timeline = next.timeline, revisions = next.revisions))
     }
 
+    /** Terminal playback metadata shares the original message's privacy and deletion lifetime. */
+    @Transaction
+    suspend fun recordVoicePlayback(receipt: dev.chungjungsoo.gptmobile.data.voice.VoicePlaybackReceipt): Boolean {
+        val raw = rawRecoveryMessage(receipt.owner.messageId) ?: return false
+        if (raw.chatId != receipt.owner.chatId || getChatRoom(raw.chatId) == null) return false
+        val saved = dev.chungjungsoo.gptmobile.data.agent.CombinedDocuments.resolve(this, raw.decodedArchiveText())
+        val next = dev.chungjungsoo.gptmobile.data.voice.VoicePlaybackReceipts.append(saved, receipt) ?: return false
+        if (next != saved) rawUpdateMessage(dev.chungjungsoo.gptmobile.data.voice.VoicePlaybackReceipts.ontoStored(next, raw))
+        return true
+    }
+
     @Transaction
     suspend fun insertRun(run: AgentRun) = writePolicyRun(run, upsert = false)
 
@@ -613,7 +624,7 @@ interface AgentPersistenceDao :
         val timeline = current.timeline.filterNot { it.type == dev.chungjungsoo.gptmobile.data.database.entity.AssistantTimelineItemType.TEXT } +
             dev.chungjungsoo.gptmobile.data.database.entity.AssistantTimelineItem(dev.chungjungsoo.gptmobile.data.database.entity.AssistantTimelineItemType.TEXT, content = text)
         val replacement = current.copy(content = text, timeline = timeline, ownershipFence = nextFence, revisions = listOfNotNull(previous) + current.revisions, activeRevisionIndex = ACTIVE_REVISION_LATEST)
-        updateMessage(replacement)
+        updateMessage(replacement, dev.chungjungsoo.gptmobile.data.voice.VoiceRevisionInsertion.PREPEND.takeIf { previous != null })
         return replacement
     }
 
@@ -667,7 +678,7 @@ interface AgentPersistenceDao :
             activeRevisionIndex = ACTIVE_REVISION_LATEST,
             createdAt = now
         )
-        updateMessage(replaced)
+        updateMessage(replaced, dev.chungjungsoo.gptmobile.data.voice.VoiceRevisionInsertion.PREPEND.takeIf { previous != null })
         preserveCombinedPrefix(replaced)
         return replaced
     }
@@ -770,7 +781,7 @@ interface AgentPersistenceDao :
                 activeRevisionIndex = current.revisions.size
             )
         }
-        updateMessage(restored)
+        updateMessage(restored, dev.chungjungsoo.gptmobile.data.voice.VoiceRevisionInsertion.APPEND.takeIf { existing < 0 })
         return restored
     }
 
@@ -986,7 +997,7 @@ interface AgentPersistenceDao :
                     runError = terminalError
                 )
         )
-        updateMessage(restored)
+        updateMessage(restored, dev.chungjungsoo.gptmobile.data.voice.VoiceRevisionInsertion.PREPEND.takeIf { restored.revisions.size == message.revisions.size + 1 })
         publishReply(run, restored, terminalStatus, completedAt)
         updateRunStatus(runId, terminalStatus, run.startedAt, completedAt, terminalError)
         cancelActiveToolEvents(runId, completedAt)
@@ -1439,7 +1450,8 @@ interface AgentPersistenceDao :
                     currentRunId = null, ownershipFence = Math.addExact(old.ownershipFence, 1L),
                     activeRevisionIndex = ACTIVE_REVISION_LATEST,
                     revisions = listOfNotNull(old.snapshotLatestAssistantRevision()) + old.revisions
-                )
+                ),
+                dev.chungjungsoo.gptmobile.data.voice.VoiceRevisionInsertion.PREPEND
             )
         }
         val record = accepted.encode()
@@ -1695,7 +1707,7 @@ interface AgentPersistenceDao :
         insertRun(run)
         // The normalized document writer must see the successor owner before it
         // externalizes the selected archived revision and its frozen sources.
-        updateMessage(assistantMessage)
+        updateMessage(assistantMessage, dev.chungjungsoo.gptmobile.data.voice.VoiceRevisionInsertion.PREPEND.takeIf { previousRevision != null })
         automaticWait?.let { waiting ->
             val codec = kotlinx.serialization.json.Json {
                 ignoreUnknownKeys = true
@@ -1724,7 +1736,7 @@ interface AgentPersistenceDao :
         val run = recoveryRun(runId) ?: return
         if (current.currentRunId != runId || current.ownershipFence != run.ownershipFence || assistantMessage.ownershipFence != run.ownershipFence) return
         if (!validCombinedPublication(run)) return
-        val selected = dev.chungjungsoo.gptmobile.data.agent.preserveCombinedRetrySelection(current, assistantMessage, run, status)
+        val selected = dev.chungjungsoo.gptmobile.data.voice.VoicePlaybackReceipts.preserve(current, dev.chungjungsoo.gptmobile.data.agent.preserveCombinedRetrySelection(current, assistantMessage, run, status))
         updateMessage(selected)
         publishReply(run, selected, status, completedAt ?: System.currentTimeMillis() / 1000)
         updateRunStatus(runId, status, startedAt, completedAt, terminalError)
@@ -1816,7 +1828,7 @@ interface AgentPersistenceDao :
         val run = recoveryRun(runId) ?: return false
         if (run.status != expectedRunStatus && !(expectedRunStatus == "RUNNING" && run.status == "QUEUED" && status != "COMPLETED")) return false
         val current = rawRecoveryMessage(run.assistantMessageId) ?: return false
-        if (current != expectedCurrent) return false
+        if (current != expectedCurrent && !dev.chungjungsoo.gptmobile.data.voice.VoicePlaybackReceipts.sameExceptPlayback(current, expectedCurrent)) return false
         if (current.ownershipFence != run.ownershipFence ||
             assistantMessage.ownershipFence != run.ownershipFence ||
             current.currentRunId != runId ||
@@ -1827,8 +1839,9 @@ interface AgentPersistenceDao :
             return false
         }
         if (!validCombinedPublication(run)) return false
-        val selected = assistantMessage
-        val persisted = staged?.let { dev.chungjungsoo.gptmobile.data.agent.CombinedDocuments.commit(this, it, run, selected) } ?: selected
+        val selected = dev.chungjungsoo.gptmobile.data.voice.VoicePlaybackReceipts.preserve(current, assistantMessage)
+        val committed = staged?.let { dev.chungjungsoo.gptmobile.data.agent.CombinedDocuments.commit(this, it, run, assistantMessage) } ?: assistantMessage
+        val persisted = dev.chungjungsoo.gptmobile.data.voice.VoicePlaybackReceipts.ontoStored(selected, committed)
         preserveCombinedPrefix(persisted)
         rawUpdateMessage(persisted)
         publishReply(run, selected, status, completedAt)
@@ -1850,7 +1863,7 @@ interface AgentPersistenceDao :
         val expected = rawRecoveryMessage(message.id) ?: return false
         if (run.status != "RUNNING" || expected.currentRunId != runId || expected.ownershipFence != run.ownershipFence || message.ownershipFence != run.ownershipFence) return false
         val current = dev.chungjungsoo.gptmobile.data.agent.CombinedDocuments.resolve(this, expected.decodedArchiveText())
-        val selected = dev.chungjungsoo.gptmobile.data.agent.preserveCombinedRetrySelection(current, message, run, null)
+        val selected = dev.chungjungsoo.gptmobile.data.voice.VoicePlaybackReceipts.preserve(current, dev.chungjungsoo.gptmobile.data.agent.preserveCombinedRetrySelection(current, message, run, null))
         if (selected == current) return true
         if (expected.combinedManifest != null && selected.content.isNotBlank()) require(selected.content.startsWith(current.content)) { "A continuation cannot replace a committed answer prefix." }
         val staged = dev.chungjungsoo.gptmobile.data.agent.CombinedDocuments.stage(this, selected, run, "WRITING")
@@ -1866,10 +1879,12 @@ interface AgentPersistenceDao :
         val run = recoveryRun(runId) ?: return false
         if (run.status != "RUNNING" || run.assistantMessageId != message.id || run.chatId != message.chatId) return false
         val current = rawRecoveryMessage(message.id) ?: return false
-        if (current != expectedCurrent) return false
+        if (current != expectedCurrent && !dev.chungjungsoo.gptmobile.data.voice.VoicePlaybackReceipts.sameExceptPlayback(current, expectedCurrent)) return false
         if (current.currentRunId != runId || current.ownershipFence != run.ownershipFence || message.ownershipFence != run.ownershipFence) return false
         if (!validCombinedPublication(run)) return false
-        val persisted = staged?.let { dev.chungjungsoo.gptmobile.data.agent.CombinedDocuments.commit(this, it, run, message) } ?: message
+        val selected = dev.chungjungsoo.gptmobile.data.voice.VoicePlaybackReceipts.preserve(current, message)
+        val committed = staged?.let { dev.chungjungsoo.gptmobile.data.agent.CombinedDocuments.commit(this, it, run, message) } ?: message
+        val persisted = dev.chungjungsoo.gptmobile.data.voice.VoicePlaybackReceipts.ontoStored(selected, committed)
         preserveCombinedPrefix(persisted)
         rawUpdateMessage(persisted)
         return true
@@ -2043,10 +2058,33 @@ interface AgentPersistenceDao :
     @Update
     suspend fun rawUpdateMessage(message: MessageV2)
 
-    suspend fun updateMessage(message: MessageV2) {
-        val run = message.currentRunId?.let { rawRecoveryRun(it) }
-        val staged = if (run != null && run.ownershipFence == message.ownershipFence) dev.chungjungsoo.gptmobile.data.agent.CombinedDocuments.stage(this, message, run, run.status) else null
-        rawUpdateMessage(if (staged == null) message.copy(combinedManifest = null) else dev.chungjungsoo.gptmobile.data.agent.CombinedDocuments.commit(this, staged, requireNotNull(run), message))
+    suspend fun updateMessage(message: MessageV2, playbackRevisionInsertion: dev.chungjungsoo.gptmobile.data.voice.VoiceRevisionInsertion? = null) {
+        val previous = rawRecoveryMessage(message.id)?.decodedArchiveText()
+        val selected = if (dev.chungjungsoo.gptmobile.data.voice.VoicePlaybackReceipts.hasPlayback(message) || previous?.let(dev.chungjungsoo.gptmobile.data.voice.VoicePlaybackReceipts::hasPlayback) == true) {
+            val observed = previous?.let { dev.chungjungsoo.gptmobile.data.agent.CombinedDocuments.resolve(this, it) }
+            val unchangedDocument = message.combinedManifest != null &&
+                previous != null &&
+                message.currentRunId == previous.currentRunId &&
+                message.ownershipFence == previous.ownershipFence &&
+                message.content == previous.content &&
+                message.combinedManifest.copy(materialized = false) == previous.combinedManifest?.copy(materialized = false)
+            // Materialize proof, then copy only validated delivery metadata back onto
+            // the chosen update. A regeneration's blank new body must stay blank.
+            val proof = if (unchangedDocument) {
+                dev.chungjungsoo.gptmobile.data.agent.CombinedDocuments.resolve(this, message)
+            } else {
+                message.copy(revisions = message.revisions.map { dev.chungjungsoo.gptmobile.data.agent.CombinedDocuments.resolveRevision(this, message, it) })
+            }
+            dev.chungjungsoo.gptmobile.data.voice.VoicePlaybackReceipts.ontoStored(
+                dev.chungjungsoo.gptmobile.data.voice.VoicePlaybackReceipts.preserve(observed ?: proof, proof, playbackRevisionInsertion),
+                message
+            )
+        } else {
+            message
+        }
+        val run = selected.currentRunId?.let { rawRecoveryRun(it) }
+        val staged = if (run != null && run.ownershipFence == selected.ownershipFence) dev.chungjungsoo.gptmobile.data.agent.CombinedDocuments.stage(this, selected, run, run.status) else null
+        rawUpdateMessage(if (staged == null) selected.copy(combinedManifest = null) else dev.chungjungsoo.gptmobile.data.agent.CombinedDocuments.commit(this, staged, requireNotNull(run), selected))
     }
 
     suspend fun getMessages(chatId: Int): List<MessageV2> = rawGetMessages(chatId).map { dev.chungjungsoo.gptmobile.data.agent.CombinedDocuments.resolve(this, it.decodedArchiveText()) }

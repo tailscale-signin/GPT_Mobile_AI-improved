@@ -1,0 +1,322 @@
+{
+  "scannerVersion": "8.30.1",
+  "cases": [
+    {
+      "case": "intact_history",
+      "exitCode": 0,
+      "gitFatalObserved": false,
+      "pinControls": 563,
+      "pinControlsPassed": true,
+      "scannerCompleted": true,
+      "passed": true
+    },
+    {
+      "case": "missing_historical_blob",
+      "exitCode": 128,
+      "gitFatalObserved": true,
+      "pinControls": 0,
+      "pinControlsPassed": false,
+      "scannerCompleted": false,
+      "passed": true,
+      "filenamePreflightExitCode": 0
+    },
+    {
+      "case": "restored_historical_blob",
+      "exitCode": 0,
+      "gitFatalObserved": false,
+      "pinControls": 563,
+      "pinControlsPassed": true,
+      "scannerCompleted": true,
+      "passed": true
+    }
+  ],
+  "passed": true,
+  "scannerSha256": "88f91962aa2f93ac6ab281d553b9e125f5197bbbce38f9f2437f7299c32e5509",
+  "publicReferenceObjects": [
+    {
+      "object": "e6fabfb087b47e7bf0e0d426e3959d535e33d205",
+      "type": "commit",
+      "bytes": 1314
+    }
+  ],
+  "original_report_sha256": "095239698eafe952c6a27f6468a4b3e7cd91520533d00397f0b3ab2dcf95e91c",
+  "serialization_note": "The exact executed report is retained in the session; its sourceInputsSha256 filename-keyed map is represented here as file/sha256 rows. Values, case outcomes and scanner identity are unchanged; this avoids conflating source filenames with credential fields.",
+  "sourceInputs": [
+    {
+      "file": "docs/repairs/architecture-digest-scanner-provenance-2026-12-06.json",
+      "sha256": "ad46d84ff8a8430e90814785a0e695377b38c1d0c05c0dfec98c054f5291abcc"
+    },
+    {
+      "file": ".gitleaks.toml",
+      "sha256": "5ab18f38f9a8fd20dd80861928467983531797c4ab256afb72709258e2495abc"
+    },
+    {
+      "file": ".gitleaksignore",
+      "sha256": "0c416dea2ec20fd56d7bc192c6f06eedb60a95f9e7236ba199fe094784484fd4"
+    },
+    {
+      "file": "scripts/scan_secret_history.sh",
+      "sha256": "d3c62151d7cf40467999121e949ab5bdaf9195635b075b8d6b4d97b4f5744074"
+    },
+    {
+      "file": "scripts/report_secret_history.py",
+      "sha256": "4bae92d11ea7f1fc7bc86d4eeb0bb344b364a70659f55046702f33c6210e9fb8"
+    },
+    {
+      "file": "scripts/scan_secrets.py",
+      "sha256": "7bc36f594e4b12b4f3e26b9aa78e06a6fd3af6c5cfa26f6c987fbd57c63431db"
+    },
+    {
+      "file": "scripts/test_gitleaks_model_pin.py",
+      "sha256": "22d46ade28e45b599b663d12422cfe6b38232e2ac52c71765589c177060f8122"
+    },
+    {
+      "file": "docs/repairs/adaptive-evidence-execution-fixture.json",
+      "sha256": "3b6c4cea96334d467c5ad2fbb1d32cebfcbf19729d8cc817e604db8f3f5f3671"
+    },
+    {
+      "file": "gateway/v14/task_context.py",
+      "sha256": "2a6d64e28543718072082bcf881c43ffa605024a3debe2b933e9c007d6b420c3"
+    },
+    {
+      "file": "local-kokoro-runtime/src/testHost/kokoro_native_profile_lifecycle.py",
+      "sha256": "b4945dd18e41e976a929296184ae0aca2efcce5eb3332b4c66f9abda53c93cba"
+    },
+    {
+      "file": "scripts/tests/fixtures/github-routing-pr-2568.json",
+      "sha256": "36a6fe51e92d7c7abd82342f3e0f63038d270a336d84608772778c21b54a66d0"
+    },
+    {
+      "file": "gateway/benchmarks/large_pr_retrieval.py",
+      "sha256": "cbe5315d0f65e04f33a908673b8d8b4c11b65dc17fa3179a1817c99bbe3b9598"
+    },
+    {
+      "file": "docs/repairs/evidence/pr-2651-ci-followup-2026-12-05.json",
+      "sha256": "11f140fb9c917bd045b0b27b1ba41d7c720d67e6bf69c2839005cfbb411fcdd9"
+    },
+    {
+      "file": "docs/repairs/evidence/speech-playback-reliability-2026-11-23/native-qnn.json",
+      "sha256": "c51174fc4a2aee2150c281050c16a7c6434fdbad96561a1a27fcf00ffb28ebdc"
+    },
+    {
+      "file": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoiceCpuCalibrationProtocol.kt",
+      "sha256": "44c938b24ff03487df8c04ad979ceb00b57d326d8e572c7278b1881070d314c1"
+    },
+    {
+      "file": "docs/repairs/evidence/speech-benchmark-1795470489503/combined-host-source-tests.json",
+      "sha256": "32ae7dd7c706f871ef4211275c24fb2b75e2fad38b09d3d303f93f5292cab166"
+    },
+    {
+      "file": "docs/repairs/privacy-lifecycle-disposal-idle-2026-11-24-task.json",
+      "sha256": "249fb575a68b206c8148fdb2c5fdf88ccf5b7d166fbe8653371f54229d55fbca"
+    },
+    {
+      "file": "docs/repairs/evidence/voice-cpu-gpu-npu-enhancements/single-cpu-waveform-validation.json",
+      "sha256": "165927636314ba54ef6b2a4afc7bede1eb6c5c22df389de0b1061de02dacde14"
+    },
+    {
+      "file": "docs/repairs/evidence/secret-history-finding-evidence/outer.stdout.log",
+      "sha256": "239d494e49bd476ad148e2be462a2a0a0e3a857372dcafe7904c02b6f68e42e6"
+    },
+    {
+      "file": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/KokoroModelPack.kt",
+      "sha256": "58dbf4b8895485e57b1b198ea634a0c0d572374d43fa76a15b59de658dc3f358"
+    },
+    {
+      "file": "gradle/verification-metadata.xml",
+      "sha256": "57b1a7777a6abba9a825969a318d1cac424967fa2b386951486be7deb2a1a157"
+    },
+    {
+      "file": "docs/repairs/evidence/diagnostic-intelligence-2026-12-05/host-root.json",
+      "sha256": "dc0fb14b061064acf7f851afc13f80ab4e21de9579ea68e01398662c2f0c4e77"
+    },
+    {
+      "file": "docs/repairs/evidence/diagnostic-intelligence-2026-12-05/memory-host/receipt.json",
+      "sha256": "84aa19ec6b898ec061ac0f7cbe6324263175ecf85d9dfd80288c909fd832ad2c"
+    },
+    {
+      "file": "docs/repairs/evidence/intelligence-completion-3414-2026-12-05/toolchain.json",
+      "sha256": "2b9c7812c6c49e28b240bcc233c4be25a18715ee036d85a8aa0ff476ee26bc01"
+    },
+    {
+      "file": "docs/repairs/evidence/intelligence-completion-3414-2026-12-05/source-recovery/fixed/receipt.json",
+      "sha256": "40b825d3fa12f8b01846f7b1cb3f6c581b2a586b1672128c471ac7cf70d83972"
+    },
+    {
+      "file": "docs/repairs/evidence/intelligence-completion-3414-2026-12-05/source-recovery/negative-extraction/receipt.json",
+      "sha256": "bc1ccafd385c7c9790ed74488046208ef612b6586d786e0dcc77ccc30a649d73"
+    },
+    {
+      "file": "docs/repairs/evidence/intelligence-completion-3414-2026-12-05/source-recovery/negative-focused/receipt.json",
+      "sha256": "13c8ab66711c7569966187aa9dd366e8cabb460de118ca56d97d5d5308a2b428"
+    },
+    {
+      "file": "docs/repairs/evidence/intelligence-completion-3414-2026-12-05/source-recovery/negative-reserve-binding/receipt.json",
+      "sha256": "d5273395627f2283bba1edf26e3de2f7aca3918f85b1069f172ec4e773fc7b63"
+    },
+    {
+      "file": "docs/repairs/evidence/intelligence-completion-3414-2026-12-05/source-recovery/negative-reserve-head/receipt.json",
+      "sha256": "bb93f0bbb7bc13c44f340c7c99506cc9bc0ba25ec8062a2eeec2b9edb4418750"
+    },
+    {
+      "file": "docs/repairs/evidence/pocket-full-repair-2026-12-06/github-projection-baseline-receipt.json",
+      "sha256": "fab1469853113d9bc4d74dc7192dcb675ba57c16dcc3ec08c044f937f3f6541c"
+    },
+    {
+      "file": "docs/repairs/evidence/pocket-full-repair-2026-12-06/github-projection-current-receipt.json",
+      "sha256": "e1cd794db12c94c995602a2ec0fdc2b46dae13bf02041208bca3be7b0cb0a610"
+    },
+    {
+      "file": "docs/repairs/evidence/pocket-full-repair-2026-12-06/recognition-baseline-receipt.json",
+      "sha256": "14248719a00828a6d8b7d6cb69cd77743888a4bb841e611f717a89ee2f611a27"
+    },
+    {
+      "file": "docs/repairs/evidence/pocket-full-repair-2026-12-06/recognition-current-receipt.json",
+      "sha256": "6cd9602697af02ab09e61a27c58bec58c5e8546aa411e9b18f54c2f376b12dc4"
+    },
+    {
+      "file": "docs/repairs/evidence/pocket-full-repair-2026-12-06/tool-budget-current-receipt.json",
+      "sha256": "44b3bc158e618a62d59ae1d4ae66d92e86e59dbeea9bd23caf5ff42ca9c28bfc"
+    },
+    {
+      "file": "docs/repairs/evidence/pocket-enhancement-2026-12-06/github-json-baseline-receipt.json",
+      "sha256": "deff1146feb4061547f61e929ec57812b5975abf7d4d5c6d4fde8b556d6c2517"
+    },
+    {
+      "file": "docs/repairs/evidence/pocket-enhancement-2026-12-06/github-json-current-receipt.json",
+      "sha256": "3f630c9b77bd7069547a1f5906bf2bbfc750ebaff24dc46069dc75e919f7d428"
+    },
+    {
+      "file": "docs/repairs/evidence/pocket-enhancement-2026-12-06/session-caption-baseline-receipt.json",
+      "sha256": "e65e9fb7c257c10b88a083f964e69cffee1b478aa0f142ab7f25a375fb0bbf71"
+    },
+    {
+      "file": "docs/repairs/evidence/pocket-enhancement-2026-12-06/session-caption-current-receipt.json",
+      "sha256": "4c409fd9c2dcaa31d99f110941b8103a899f76f0c9ff4df9bb14db589c7dbbab"
+    },
+    {
+      "file": "docs/repairs/evidence/pocket-enhancement-2026-12-06/session-caption-plugin-baseline-receipt.json",
+      "sha256": "622c8bee9c99d774c83548d201382852085fd193909508f3e202bf801a13ed53"
+    },
+    {
+      "file": "docs/repairs/pocket-history-declaration-provenance-2026-11-28.json",
+      "sha256": "6283c42633f25bd5e52656095622a998f06944bbd16c371c1f09acc5b1831943"
+    },
+    {
+      "file": "docs/audits/recognition-history-declaration-provenance.json",
+      "sha256": "1a3ab7cd8184768a7a13e9b499d2956167b42b9516ffd4c997df5ffbc46408dd"
+    },
+    {
+      "file": "docs/repairs/gateway-alignment-history-declaration-provenance-2026-11-28.json",
+      "sha256": "534f03ced5cae2bf52030691e95ec7691684ce80d0b81fb84d0e11416857a6ee"
+    },
+    {
+      "file": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/PocketCompiledSpeechCatalog.kt",
+      "sha256": "cdbbe16af27aacefa5e0c4b01b61d9df254f3c5c253a92d2260f512bd3ec993c"
+    },
+    {
+      "file": "docs/audits/pocket-caption-alignment.json",
+      "sha256": "e2c6af7743592b89ceabff4b9a4f027b1c5e166987fffca2f9ea00f4f3262d42"
+    },
+    {
+      "file": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/PocketCompiledTokenizer.kt",
+      "sha256": "557e169710ab0410c39eb69824a1b7da7d6524187acd9b31b0e5d20f0395f9d4"
+    },
+    {
+      "file": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/voice/PocketCompiledTokenizerTest.kt",
+      "sha256": "cddc4bdbb0bf73528450094fd9947316b5d5f05d20dda9e0a3c5869a288ae695"
+    },
+    {
+      "file": "docs/repairs/pocket-diagnostics-ci-review-2026-11-28.json",
+      "sha256": "37af62d5f518dc2bd7d4f794a100128e9d262567c5006ffb9c1924812613935a"
+    },
+    {
+      "file": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/KokoroVoiceOutput.kt",
+      "sha256": "7b23c949a52c79de608a61cf46591de0477c6b5e20012c5c433ee56c811e3039"
+    },
+    {
+      "file": "docs/repairs/pocket-caption-validation-2026-11-28.json",
+      "sha256": "97b9c644d3be5a42774fd404ed21cdc58aa336a2d8cafd0c3a4d742d4c07a7ad"
+    },
+    {
+      "file": "scripts/run_mediapipe_android_smoke.sh",
+      "sha256": "83359303d3a9118d2c7490c750081748fd6136742cb3f3cb120fc93d88e8d8c5"
+    },
+    {
+      "file": "docs/audits/pocket-compiled-runtime.json",
+      "sha256": "923df981fd745a285f8c876c120a75befe23487de76b0675d516ef9ec1064ece"
+    },
+    {
+      "file": "docs/licenses/pocket-compiled.md",
+      "sha256": "11b54c8314e8a4db698c58efdf44e6a9fe433ced770910366ec79aabeea98f66"
+    },
+    {
+      "file": "app/src/test/resources/pocket-compiled/tokenizer.model",
+      "sha256": "d461765ae179566678c93091c5fa6f2984c31bbe990bf1aa62d92c64d91bc3f6"
+    },
+    {
+      "file": "history-proof/pocket-verification-metadata.xml",
+      "sha256": "392edf3948d2921fea08ac893d3ab13e43a497a3962bec646fdf510f8c7c8e90"
+    },
+    {
+      "file": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoiceRecognitionModelCatalog.kt",
+      "sha256": "f9528fb751f21f88b1d3550fcdc9c36ad422f40e6a02f41d8d2a8144d629fbce"
+    },
+    {
+      "file": "docs/audits/voice-recognition-models.json",
+      "sha256": "1222dcd6bd8704b9e821cedc3d242a09bf0a7ebeffd77c6ddf3f3e7df7e6f172"
+    },
+    {
+      "file": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/PocketForcedAlignmentModelStore.kt",
+      "sha256": "6ea026c97a922514467f183d9b15eec79a15e008a44dafe2bbcb660899e68447"
+    },
+    {
+      "file": "docs/audits/pocket-multilingual-caption-integration.json",
+      "sha256": "9b6a7a5871bbdbebf25e60cc154d7304fb7124fd7cf844ad4dc8e9f403a6a65e"
+    },
+    {
+      "file": "docs/repairs/evidence/gateway-job-observer-2026-11-28/capture-epoch-receipt.json",
+      "sha256": "82cfc0f0eba36831322361938bfe17f1a0e64b6ef52adc061f1945946d616876"
+    },
+    {
+      "file": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/AppLogRecorder.kt",
+      "sha256": "d54fe29718f55948ea838b340aea53f72673a698337df3643712b8d64a402a65"
+    },
+    {
+      "file": "scripts/validation/PortugueseAppAdapterHostIntegration.kt",
+      "sha256": "467edfc6a71493319515dd365f2da5968a8b73746c489fcd357572646f4efe0e"
+    },
+    {
+      "file": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/PortugueseSpeechFrontend.kt",
+      "sha256": "46bb17887e557400d60fec88799a21d69ac2ebbbd8fb69dba99cc64b0f422dea"
+    },
+    {
+      "file": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/PortugueseSpeechText.kt",
+      "sha256": "249872b2f028102f29598e4ea8af7304baa50b3f052ef3d0a14dc7cc269980a8"
+    },
+    {
+      "file": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/PortugueseSpeechPhonology.kt",
+      "sha256": "6cf0a3e4d883db6f90003806e7a58d80db3eae0ab27e5f7cdeb6cf9c129d08e7"
+    },
+    {
+      "file": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/PortugueseSpeechLexicon.kt",
+      "sha256": "e8d25bd2ba142eb3d57fe7a6900fb068743bf8fa3124162ec52646b867357dd5"
+    },
+    {
+      "file": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoicePortugueseProfile.kt",
+      "sha256": "bc1b68dbe23d304552cd4b4aedee92b31cf6150ecb40f98b3e7a44491a5551dc"
+    },
+    {
+      "file": "docs/audits/portuguese-app-adapter-validation-2026-11-28.json",
+      "sha256": "79635b6d913a3dc1b264492dbbb2fea575089748d1087538446bce64ce2dba9b"
+    },
+    {
+      "file": "scripts/pocket_portuguese_voice.py",
+      "sha256": "79b2a40e75b208f26fadd5a97e034bbba0a2ce6e317410a0d4a415bb0dece6e3"
+    },
+    {
+      "file": "docs/repairs/evidence/pocket-flow-and-voice-settings-2026-11-28/controls/english-factory-intake/manifest.json",
+      "sha256": "14888af5b29e3c7d0c2f849b00df9ce7dc846e3b66c27a458de3caf10a1be365"
+    }
+  ]
+}

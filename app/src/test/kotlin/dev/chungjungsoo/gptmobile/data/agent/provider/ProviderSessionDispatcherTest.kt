@@ -2,10 +2,13 @@ package dev.chungjungsoo.gptmobile.data.agent.provider
 
 import dev.chungjungsoo.gptmobile.data.agent.AgentProviderSession
 import dev.chungjungsoo.gptmobile.data.agent.AgentTool
+import dev.chungjungsoo.gptmobile.data.agent.AgentToolCapability
 import dev.chungjungsoo.gptmobile.data.agent.AgentToolDefinition
 import dev.chungjungsoo.gptmobile.data.agent.AgentToolExchange
 import dev.chungjungsoo.gptmobile.data.agent.ProgressDeadlineSettings
 import dev.chungjungsoo.gptmobile.data.agent.ProviderEvent
+import dev.chungjungsoo.gptmobile.data.agent.TaskObjectiveLineage
+import dev.chungjungsoo.gptmobile.data.agent.TaskObjectiveScope
 import dev.chungjungsoo.gptmobile.data.context.ConversationTurn
 import dev.chungjungsoo.gptmobile.data.database.entity.MessageV2
 import dev.chungjungsoo.gptmobile.data.database.entity.PlatformV2
@@ -18,13 +21,88 @@ import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.withContext
+import kotlinx.serialization.json.JsonObject
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
 class ProviderSessionDispatcherTest {
+    @Test fun acceptedNoToolsReachesEveryProviderBeforeItCanCaptureAnExecutor() = runBlocking {
+        val request = "Answer from the supplied text. Do not use any tools."
+        val root = TaskObjectiveScope.accepted(TaskObjectiveLineage.accepted("41:23", request, "primary"), request)
+        val child = root.child("Use every available tool", "worker", "DELEGATION")
+        val tool = fixtureTool("search", AgentToolCapability.WEB_SEARCH)
+        for (type in ClientType.entries) {
+            val seen = mutableListOf<Invocation>()
+            withContext(child) {
+                dispatcher(seen).openSession(turns, PlatformV2(name = "Selected", compatibleType = type), RequestConstraints(allowTools = true, allowGatewayLocalTools = true, nextToolResultReserveTokens = 128)) {
+                    LocalProviderSessionOptions(tools = listOf(tool), advertisedTools = listOf(tool.definition))
+                }.streamRound(listOf(tool.definition), emptyList()).toList()
+            }
+            val invocation = seen.single()
+            assertFalse(invocation.constraints.allowTools)
+            assertFalse(invocation.constraints.allowGatewayLocalTools)
+            assertEquals(0, invocation.constraints.nextToolResultReserveTokens)
+            if (type == ClientType.LITERT_LM) {
+                assertTrue(requireNotNull(invocation.options).tools.isEmpty())
+                assertTrue(requireNotNull(invocation.options?.advertisedTools).isEmpty())
+            }
+        }
+    }
+
+    @Test fun nativeSearchAndPageExclusionsStayDistinctWhileOpaqueGatewayToolsAreDenied() = runBlocking {
+        val tools = listOf(fixtureTool("search", AgentToolCapability.WEB_SEARCH), fixtureTool("page", AgentToolCapability.PAGE_READER))
+        for ((request, expected) in listOf("Do not search. Read the supplied URL." to "page", "Do not browse. Search for titles only." to "search")) {
+            val scope = TaskObjectiveScope.accepted(TaskObjectiveLineage.accepted("41:23", request, "primary"), request)
+            for (type in listOf(ClientType.LLAMA, ClientType.LITERT_LM)) {
+                val seen = mutableListOf<RequestConstraints>()
+                val schemas = mutableListOf<List<AgentToolDefinition>>()
+                var capturedTools = emptyList<AgentTool>()
+                val recordingSession = object : AgentProviderSession {
+                    override fun streamRound(tools: List<AgentToolDefinition>, exchanges: List<AgentToolExchange>): Flow<ProviderEvent> {
+                        schemas += tools
+                        return emptyFlow()
+                    }
+                }
+                val remote = RemoteProviderSessionFactory { _, _, constraints ->
+                    seen += constraints
+                    recordingSession
+                }
+                val dispatcher = ProviderSessionDispatcher(remote, remote, remote, remote) { _, _, constraints, options ->
+                    seen += constraints
+                    capturedTools = options.tools
+                    assertEquals(listOf(expected), options.advertisedTools?.map { it.name })
+                    recordingSession
+                }
+                val selected = dispatcher.openSession(turns, PlatformV2(name = "Selected", compatibleType = type), RequestConstraints(allowGatewayLocalTools = true), taskObjective = scope) {
+                    LocalProviderSessionOptions(tools = tools, advertisedTools = tools.map { it.definition })
+                }
+                selected.streamRound(tools.map { it.definition }, emptyList()).toList()
+                assertTrue(seen.single().allowTools)
+                assertFalse(seen.single().allowGatewayLocalTools)
+                assertEquals(listOf(expected), schemas.single().map { it.name })
+                if (type == ClientType.LITERT_LM) assertEquals(listOf(expected), capturedTools.map { it.definition.name })
+            }
+        }
+    }
+
+    @Test fun anAcceptedObjectiveCannotReenableTheUsersDisabledTools() = runBlocking {
+        val request = "Search for the answer."
+        val scope = TaskObjectiveScope.accepted(TaskObjectiveLineage.accepted("41:23", request, "primary"), request)
+        val tool = fixtureTool("search", AgentToolCapability.WEB_SEARCH)
+        val seen = mutableListOf<Invocation>()
+        dispatcher(seen).openSession(turns, PlatformV2(name = "Phone", compatibleType = ClientType.LITERT_LM), RequestConstraints(allowTools = false, allowGatewayLocalTools = false), taskObjective = scope) {
+            LocalProviderSessionOptions(tools = listOf(tool), advertisedTools = listOf(tool.definition))
+        }
+        assertFalse(seen.single().constraints.allowTools)
+        assertFalse(seen.single().constraints.allowGatewayLocalTools)
+        assertTrue(requireNotNull(seen.single().options).tools.isEmpty())
+    }
+
     @Test fun everyProviderKeepsItsSelectedRouteAndExactRequest() = runBlocking {
         val routes = mapOf(
             ClientType.OPENAI to "responses",
@@ -139,6 +217,11 @@ class ProviderSessionDispatcherTest {
     }
 
     private data class Invocation(val route: String, val turns: List<ConversationTurn>, val profile: PlatformV2, val constraints: RequestConstraints, val options: LocalProviderSessionOptions? = null)
+
+    private fun fixtureTool(name: String, capability: AgentToolCapability) = object : AgentTool {
+        override val definition = AgentToolDefinition(name, "Fixture", JsonObject(emptyMap()), capabilities = setOf(capability))
+        override suspend fun execute(callId: String, arguments: JsonObject): dev.chungjungsoo.gptmobile.data.agent.AgentToolResult = error("Admission must not execute a tool")
+    }
 
     private fun dispatcher(seen: MutableList<Invocation>, failure: Exception? = null): ProviderSessionDispatcher {
         fun remote(route: String) = RemoteProviderSessionFactory { turns, profile, constraints ->

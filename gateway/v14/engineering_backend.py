@@ -571,7 +571,9 @@ class GitHubEngineeringBackend:
         if role in {'design options', 'architecture options', 'decision options'}:
             system += OPTIONS_INSTRUCTION
         elif role == 'workspace specialist':
-            system += ('Work only on worker_objective. Return {"workspace_action":{...}} naming the pinned head_sha and one of permitted_tools, or {"findings":"bounded conclusion with evidence"}. '
+            system += ('Work only on worker_objective within scope_paths and its stopping_condition. Return {"workspace_action":{...}} naming the pinned head_sha and one of permitted_tools, or {"findings":"bounded conclusion with evidence"}. '
+                       'When output_schema is CLAIMS_V1, findings must also include claims:[{id,claim,supports:[exact receipt hashes],refutes:[exact receipt hashes]}]. '
+                       'Use only original input_evidence, your observed receipts and declared dependency references; retain opposing evidence and label uncertainty. '
                        'Read exact source before editing; check accepts check_index and a proposal with changes and expected_blob_sha. Only the supervisor can integrate or publish a candidate.')
         elif role in {'repository answerer', 'repository planner'}:
             system += 'Return {"answer":"a complete user-facing answer or plan with cited file paths", "paths":["exact inspected source paths supporting it"], "limitations":["unverified points"]}. No changes, commits, PRs or other writes are authorized. Answer the actual user request using only inspected source; never claim tests were run.'

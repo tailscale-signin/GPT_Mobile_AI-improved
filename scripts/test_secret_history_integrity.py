@@ -14,6 +14,7 @@ import subprocess
 import tempfile
 
 from test_gitleaks_model_pin import (
+    ARCHITECTURE_PROVENANCE_PATH,
     ADAPTIVE_CONTEXT_FIXTURE_PATH,
     ADAPTIVE_CONTEXT_SOURCE_PATH,
     CALIBRATION_PATH,
@@ -34,6 +35,7 @@ from test_gitleaks_model_pin import (
     VERSION,
     WAVEFORM_EVIDENCE_PATH,
     isolated_environment,
+    architecture_history_fixture_objects,
     pocket_history_fixture_inputs,
     portuguese_history_fixture_inputs,
     recognition_historical_inputs,
@@ -44,6 +46,7 @@ from test_gitleaks_model_pin import (
 
 ROOT = Path(__file__).resolve().parents[1]
 INPUTS = (
+    ARCHITECTURE_PROVENANCE_PATH,
     ".gitleaks.toml",
     ".gitleaksignore",
     "scripts/scan_secret_history.sh",
@@ -118,6 +121,7 @@ def main():
         inputs.update(reviewed_historical_inputs())
         inputs.update(portuguese_history_fixture_inputs())
         public_commit = verified_public_object(POCKET_FLOW_BASELINE_COMMIT, "commit")
+        architecture_objects = architecture_history_fixture_objects()
         summary["publicReferenceObjects"] = [{
             "object": POCKET_FLOW_BASELINE_COMMIT, "type": "commit", "bytes": len(public_commit),
         }]
@@ -143,6 +147,11 @@ def main():
                 env=environment, input=public_commit, capture_output=True, timeout=10)
             if imported.returncode or imported.stdout.decode().strip() != POCKET_FLOW_BASELINE_COMMIT:
                 raise ValueError("public_commit_fixture_identity")
+            for identity, raw in architecture_objects.items():
+                imported = subprocess.run(["git", "hash-object", "-w", "--stdin"], cwd=directory,
+                                          env=environment, input=raw, capture_output=True, timeout=10)
+                if imported.returncode or imported.stdout.decode().strip() != identity:
+                    raise ValueError("architecture_fixture_object_identity")
             historical = directory / "history-inert.txt"
             historical.write_text("Ordinary historical content for the missing-object control.\n")
             quiet(["git", "add", "--all"], directory, environment)

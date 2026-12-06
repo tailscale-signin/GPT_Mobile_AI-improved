@@ -4,6 +4,7 @@ import copy
 from v14.execution_binding import canonical, fingerprint
 from v14.workspace_checkpoint import save
 from v14.workspace_workers import ROLES, projection, wave
+from v14.workspace_worker_contracts import disagreements
 
 ACTIONS = frozenset({'worker_wave', 'worker_status', 'task_plan', 'task_plan_status', 'task_plan_complete',
                      'context_pack', 'context_summary', 'task_context_bundle', 'evidence_query', 'tool_profile', 'integration_status', 'integration_call',
@@ -147,6 +148,7 @@ def snapshot(backend, job):
         edits.append(row)
     result = {'available_actions': sorted(ACTIONS),
             'workers': page('workers', worker_rows, 24576),
+            'worker_disagreements': page('worker_disagreements', disagreements(data), 8192),
             'worker_roles': sorted(ROLES), 'worker_route_policy': 'PARENT_SELECTED_ONLY',
             'per_role_route_override': 'REQUIRES_SEPARATELY_ADMITTED_JOB',
             'task_plan': plan, 'tool_profile': data.get('workspace_tool_profile'),
@@ -181,6 +183,7 @@ def act(backend, job, action):
         return wave(backend, job, action)
     if kind == 'worker_status':
         return {'workers': [projection(key, value) for key, value in job['data'].get('workspace_workers', {}).items()],
+                'disagreements': disagreements(job['data']),
                 'route_policy': 'PARENT_SELECTED_ONLY'}
     if kind.startswith('task_plan'):
         from v14.workspace_task_plan import act as task_action

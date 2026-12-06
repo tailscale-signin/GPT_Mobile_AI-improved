@@ -30,8 +30,10 @@ def workspace_readiness(root):
 
 def schedules(root, action, args):
     store = OperatorSchedule(root / 'data')
+    policy = {name: args[key] for key, name in (('recurrence', 'recurrence'), ('timezone', 'timezone_name'),
+              ('local_time', 'local_time'), ('weekdays', 'weekdays'), ('missed_run_policy', 'missed_run_policy')) if key in args}
     if action == 'schedule-add':
-        key = store.add(args.get('title'), args.get('kind'), args.get('delay'), args.get('hours'), args.get('query'))
+        key = store.add(args.get('title'), args.get('kind'), args.get('delay'), args.get('hours'), args.get('query'), **policy)
         return {'id': key}
     if action == 'schedule-list':
         return {'items': store.rows()}
@@ -39,7 +41,9 @@ def schedules(root, action, args):
     if not isinstance(key, str) or not re.fullmatch('[a-f0-9]{32}', key):
         raise ValueError('Select a schedule.')
     if action == 'schedule-change':
-        return store.change(key, args.get('revision'), enabled=args.get('enabled'), title=args.get('title'), period_hours=args.get('hours'))
+        return store.change(key, args.get('revision'), enabled=args.get('enabled'), title=args.get('title'), period_hours=args.get('hours'), **policy)
+    if action == 'schedule-cancel':
+        return store.cancel(key, args.get('revision'))
     if action == 'schedule-remove':
         store.remove(key)
     elif action == 'schedule-ack':
@@ -47,7 +51,8 @@ def schedules(root, action, args):
             raise ValueError('Open the alerts first.')
         store.acknowledge(key, args['through'])
     elif action == 'schedule-results':
-        return {'alerts': store.notices(key), 'publications': store.publications(key), 'tests': store.test_history(key)}
+        return {'alerts': store.notices(key), 'publications': store.publications(key), 'tests': store.test_history(key),
+                'occurrences': store.occurrences(key)}
     else:
         raise ValueError('Unknown schedule operation.')
     return {'id': key}

@@ -57,21 +57,36 @@ internal class ConversationContextIncompleteException(val manifest: Conversation
 
 /** Protect an explicitly requested analysis subject; ordinary follow-ups do not require all history. */
 internal object ConversationContextCoverage {
-    private val analysis = "(?:analy[sz]e|examine|review|inspect|audit|summari[sz]e|evaluate|assess|compare)"
-    private val subject = "(?:(?:this|our|current|the current|whole|entire|the whole|the entire|previous|earlier)\\s+(?:conversation|chat|session|interaction)|all\\s+(?:the\\s+)?(?:messages|turns)(?:\\s+above)?)"
-    private val conversation = Regex("(?i)\\b$analysis\\s+(?:(?:all|the|issues|problems|failures|errors|messages|history|behavior|performance|context|tool|results|in|of|from|throughout|during|within)\\s+){0,8}$subject\\b")
+    private val analysis = "(?:analy[sz]e|examine|review|inspect|audit|summari[sz]e|evaluate|assess|compare|diagnose|identify)"
+    private val subject = "(?:(?:this|our|current|the current|whole|entire|the whole|the entire|previous|earlier)\\s+(?:conversation|chat|session|interaction|exchange|discussion)|all\\s+(?:the\\s+)?(?:messages|turns)(?:\\s+above)?)"
+    private val conversation = Regex("(?i)\\b$analysis\\s+(?:(?:all|the|issues|problems|failures|errors|mistakes|messages|history|behavior|performance|context|tool|results|in|of|from|throughout|during|within)\\s+){0,8}$subject\\b")
+    private val localizedConversation = listOf(
+        "(?:analis[ae]r?|examin[ae]r?|revis[ae]r?|resum[aei]r?)\\s+(?:(?:toda|a|esta|essa|nossa|essa nossa|toda a)\\s+)(?:conversa|conversaç[aã]o|interaç[aã]o|sess[aã]o)",
+        "(?:analiza|analice|analices|analizar|examina|examine|revisa|revise|resume|resuma)\\s+(?:(?:esta|nuestra|toda la|la)\\s+)(?:conversaci[oó]n|interacci[oó]n|sesi[oó]n|charla)",
+        "(?:analyse[rz]?|examine[rz]?|r[eé]sume[rz]?|compare[rz]?)\\s+(?:(?:cette|notre|toute la|la)\\s+)(?:conversation|discussion|interaction|session)",
+        "(?:analysier(?:e|en)|untersuch(?:e|en)|[uü]berpr[uü]f(?:e|en))\\s+(?:(?:dieses|diese|diesen|unser|unsere|unseren|das gesamte|die gesamte)\\s+)(?:gespr[aä]ch|unterhaltung|konversation|chat)",
+        "(?:analyseer|onderzoek|bekijk|beoordeel)\\s+(?:(?:dit|deze|ons|onze|het hele|de hele)\\s+)(?:gesprek|conversatie|chat|discussie)",
+        "vat\\s+(?:dit|deze|ons|onze)\\s+(?:gesprek|chat|conversatie)\\s+samen",
+        "(?:analizza|esamina|rivedi|riassumi)\\s+(?:(?:questa|la nostra|tutta la|la)\\s+)(?:conversazione|discussione|interazione|chat)"
+    ).map { Regex("(?iu)\\b(?:$it)\\b") }
+    private val everythingAbove = Regex("(?i)\\b(?:summari[sz]e|review|analy[sz]e)\\s+(?:everything|all (?:of )?our messages)\\s+(?:above|so far)\\b")
     private val retrospective = Regex("(?i)\\b(?:what went wrong|what happened|which (?:issues|problems|errors|failures))\\s+(?:(?:in|during|throughout)\\s+)?$subject\\b")
-    private val previous = Regex("(?i)\\b$analysis\\s+(?:the\\s+)?(?:previous|last|preceding|above)\\s+(?:answer|response|reply|message|turn)\\b")
-    private val negation = Regex("(?i)\\b(?:do not|don['’]t|never|without|no need to)\\s+(?:please\\s+)?$")
+    private val previous = Regex("(?iu)\\b(?:$analysis\\s+(?:the\\s+)?(?:previous|last|preceding|above)\\s+(?:answer|response|reply|message|turn)|(?:analise|analisa|revise|examine)\\s+(?:a\\s+)?(?:resposta|mensagem)\\s+anterior|(?:analiza|analice|revisa)\\s+(?:la\\s+)?respuesta\\s+anterior|(?:analyse|examine|r[eé]sume)\\s+(?:la\\s+)?r[eé]ponse\\s+pr[eé]c[eé]dente|(?:analysiere|[uü]berpr[uü]fe)\\s+(?:die\\s+)?(?:vorherige|letzte)\\s+antwort|(?:analizza|rivedi)\\s+(?:la\\s+)?risposta\\s+precedente)\\b")
+    private val negation = Regex("(?iu)\\b(?:do not|don['’]t|never|without|no need to|n[aã]o|no|ne pas|sans|nicht|ohne|niet)\\s+(?:please\\s+|bitte\\s+)?$")
+    private val followingNegation = Regex("(?iu)^\\s+(?:bitte\\s+)?(?:nicht|niet)\\b")
 
     private fun matches(request: String, pattern: Regex): Boolean {
         val intent = GitHubRequestMaterial.project(request).intent
         return pattern.findAll(intent).any { match ->
-            !negation.containsMatchIn(intent.substring(maxOf(0, match.range.first - 48), match.range.first))
+            !negation.containsMatchIn(intent.substring(maxOf(0, match.range.first - 48), match.range.first)) &&
+                !followingNegation.containsMatchIn(intent.substring(match.range.last + 1))
         }
     }
 
-    fun referencesConversation(request: String): Boolean = matches(request, conversation) || matches(request, retrospective)
+    fun referencesConversation(request: String): Boolean = matches(request, conversation) ||
+        matches(request, retrospective) ||
+        matches(request, everythingAbove) ||
+        localizedConversation.any { matches(request, it) }
 
     fun requiresHistoryDiagnostics(request: String): Boolean = referencesConversation(request) || matches(request, previous)
 

@@ -150,6 +150,9 @@ class VoiceSession(
     val inputLevels: kotlinx.coroutines.flow.StateFlow<VoiceInputLevel> = inputLevel
     private val captionCursor = kotlinx.coroutines.flow.MutableStateFlow(VoiceCaptionCursor())
     private var captionTiming: VoiceCaptionTiming? = null
+    private var playbackReceiptOwner: VoicePlaybackOwner? = null
+    private var playbackProgress: VoicePlaybackProgress? = null
+    internal var playbackObserver: ((VoicePlaybackObservation) -> Unit)? = null
     val captionCursors: kotlinx.coroutines.flow.StateFlow<VoiceCaptionCursor> = captionCursor
     val performanceHistory: VoicePerformanceHistory get() = diagnosticTrace.performance
     var state = VoiceState()
@@ -223,6 +226,8 @@ class VoiceSession(
     private data class TextOnlyContinuation(val messageId: String, val generation: Long)
     private var textOnlyContinuation: TextOnlyContinuation? = null
     private fun resetStream(prompt: String = "") {
+        finishPlaybackObservation(VoicePlaybackOutcome.INTERRUPTED, "session_stopped")
+        playbackReceiptOwner = null
         skipPreamble = !translationOnly && VoiceSpokenLead.forQuestion(prompt)
         streamId = null
         streamDiagnosticId = null
@@ -307,6 +312,7 @@ class VoiceSession(
         update(state.copy(phase = VoicePhase.REVIEWING, transcript = edited, translationPrompt = translationPrompt(edited), recognitionTranscript = state.recognitionTranscript?.withText(edited), recognitionLanguage = state.recognitionLanguage?.takeIf { it.text == edited }, notice = null))
     }
     private fun continueTurn(completedSpokenReply: Boolean = false, completedTextOnlyReply: Boolean = false) {
+        if (completedSpokenReply) finishPlaybackObservation(VoicePlaybackOutcome.COMPLETED, "completed")
         diagnosticTrace.retain()
         if (state.phase in setOf(VoicePhase.PREPARING, VoicePhase.SPEAKING)) update(state.copy(phase = VoicePhase.PAUSED))
         if (foreground && (autoContinue || (completedSpokenReply || completedTextOnlyReply) && listenAfterSpokenReply && automaticListeningAvailable())) resume() else pause()
@@ -485,7 +491,7 @@ class VoiceSession(
     }
 
     /** Adopt a typed or explicitly selected reply without acquiring microphone permission. */
-    fun beginMessage(id: String, manual: Boolean = false, diagnosticRunId: String = id, readAloud: Boolean = true, includeDetails: Boolean = false, translationSource: String? = null, continueListeningAfterTextOnly: Boolean = false): Boolean {
+    fun beginMessage(id: String, manual: Boolean = false, diagnosticRunId: String = id, readAloud: Boolean = true, includeDetails: Boolean = false, translationSource: String? = null, continueListeningAfterTextOnly: Boolean = false, playbackOwner: VoicePlaybackOwner? = null): Boolean {
         if (!accessAllowed()) return false
         if (!manual && waiting && streamId == id) return true
         if (!manual && waiting && streamId == null) {
@@ -493,6 +499,7 @@ class VoiceSession(
             // Bind its first response without resetting capture-to-playback measurements.
             streamId = id
             streamDiagnosticId = diagnosticRunId
+            playbackReceiptOwner = playbackOwner?.takeIf { it.valid() && it.messageKey == id }
             streamAudio = playbackAllowed() && state.speaker && readAloud
             if (continueListeningAfterTextOnly && !readAloud && listenAfterSpokenReply && engaged) textOnlyContinuation = TextOnlyContinuation(id, generation)
             audio.bindReply(diagnosticRunId)
@@ -511,6 +518,7 @@ class VoiceSession(
         audio.bindDiagnostics(diagnosticProbe)
         streamId = id
         streamDiagnosticId = diagnosticRunId
+        playbackReceiptOwner = playbackOwner?.takeIf { it.valid() && it.messageKey == id }
         streamAudio = playbackAllowed() && (state.speaker || manualPlayback) && (readAloud || manualPlayback)
         if (continueListeningAfterTextOnly && !readAloud && !manual && listenAfterSpokenReply) textOnlyContinuation = TextOnlyContinuation(id, generation)
         audio.bindReply(diagnosticRunId)
@@ -584,6 +592,12 @@ class VoiceSession(
         enqueuedCaptionSegments.clear()
         captionSearchFrom = 0
         audio.bindDiagnostics(diagnosticProbe)
+        finishPlaybackObservation(VoicePlaybackOutcome.INTERRUPTED, reason)
+    }
+    private fun finishPlaybackObservation(outcome: VoicePlaybackOutcome, reason: String) {
+        val observation = playbackProgress?.finish(outcome, reason)
+        playbackProgress = null
+        observation?.let { playbackObserver?.invoke(it) }
     }
     private fun accessAllowed() = enabled && readyForNewWork && foreground && !audioHeld && state.phase != VoicePhase.CLOSED
 
@@ -930,12 +944,15 @@ class VoiceSession(
         if (chunks == null) {
             stopAudio("response_revised")
             update(state.copy(phase = VoicePhase.THINKING, notice = "The response was revised. The current answer is available in chat."))
-        } else if (streamAudio) {
-            if (chunks.isNotEmpty()) {
-                diagnosticProbe.publishableSpeech()
-                diagnosticProbe.queued()
+        } else {
+            playbackProgress?.source(text, complete)
+            if (streamAudio) {
+                if (chunks.isNotEmpty()) {
+                    diagnosticProbe.publishableSpeech()
+                    diagnosticProbe.queued()
+                }
+                queuedSpeech.addAll(chunks)
             }
-            queuedSpeech.addAll(chunks)
         }
         pumpSpeech()
     }
@@ -1016,6 +1033,11 @@ class VoiceSession(
     }
 
     private fun preparePlayback(ticket: Long): Long {
+        if (playbackProgress == null) {
+            playbackReceiptOwner?.takeIf { it.messageKey == streamId }?.let {
+                playbackProgress = VoicePlaybackProgress(it, state.reply, state.replyComplete)
+            }
+        }
         enqueuedCaptionSegments.clear()
         val sequence = ++playbackSequence
         var utteranceStart = -1
@@ -1042,6 +1064,7 @@ class VoiceSession(
                 playbackCaption = null
                 captionSearchFrom = sourceStart
                 captionTiming = null
+                playbackProgress?.resetMapping()
                 update(state.copy(spokenRange = null, playbackCaption = null))
             }
         }
@@ -1092,6 +1115,7 @@ class VoiceSession(
                 captionSearchFrom = maxOf(captionSearchFrom, utteranceStart + utterance.length)
                 captionTiming = timing
                 lastTiming = timing
+                playbackProgress?.observed(playbackCaption ?: state.reply, mapped, timing)
                 if (mapped == state.spokenRange && playbackCaption == state.playbackCaption) {
                     // Only the light presentation stream sees clock refreshes. No transcript
                     // projection, durable draft write or diagnostic event runs per refresh.

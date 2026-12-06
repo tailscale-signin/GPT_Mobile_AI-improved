@@ -70,7 +70,10 @@ data class AgentRunLimits(
     val checkpointRestoreObjective: CheckpointRestoreObjective? = null,
     val combined: CombinedExecutionContext? = null,
     /** Schemas actually charged in initialContextTokens, before later selection or recovery. */
-    val initialGitHubSchemaTokens: Long? = null
+    val initialGitHubSchemaTokens: Long? = null,
+    /** Native attribution only; this never replaces accepted scope or execution authorization. */
+    val taskObjective: TaskObjectiveLineage? = null,
+    val taskObjectiveRequest: String? = null
 ) {
     companion object {
         const val DEFAULT_MAX_TOOL_CALLS: Int = 50
@@ -184,7 +187,16 @@ class AgentRunner(
             owner.taskDeadlineMillis = minOf(owner.taskDeadlineMillis ?: Long.MAX_VALUE, deadline)
         }
         val deliverySession = if (limits.githubTask && limits.combined == null) session.withSingleRetainedFailureResponse() else session
-        emitAll(runWithRepairScope(deliverySession, tools, dynamicTools, selectDefinitions).flowOn(ToolArgumentRepairScope() + RequestByteBudgetScope() + AdaptiveBatchScope(limits.maxConcurrentTools)))
+        val inheritedObjective = kotlinx.coroutines.currentCoroutineContext()[TaskObjectiveScope]
+        val objectiveScope = limits.taskObjective?.let { objective ->
+            inheritedObjective?.forObjective(objective, limits.taskObjectiveRequest.orEmpty())
+                ?: TaskObjectiveScope.accepted(objective, limits.taskObjectiveRequest.orEmpty())
+        } ?: inheritedObjective
+        val permittedDefinitions: (List<AgentToolDefinition>) -> List<AgentToolDefinition> = { definitions ->
+            val permitted = definitions.filter { objectiveScope?.permits(it) != false }
+            selectDefinitions(permitted).filter { objectiveScope?.permits(it) != false }
+        }
+        emitAll(runWithRepairScope(deliverySession, tools, dynamicTools, permittedDefinitions).flowOn(ToolArgumentRepairScope() + RequestByteBudgetScope() + AdaptiveBatchScope(limits.maxConcurrentTools) + (objectiveScope ?: kotlin.coroutines.EmptyCoroutineContext)))
     }
 
     private fun runWithRepairScope(session: AgentProviderSession, tools: List<AgentTool>, dynamicTools: () -> List<AgentTool>, selectDefinitions: (List<AgentToolDefinition>) -> List<AgentToolDefinition>): Flow<AgentRunEvent> = flow {
@@ -2286,20 +2298,21 @@ class AgentRunner(
     }
 
     private suspend fun kotlinx.coroutines.flow.FlowCollector<AgentRunEvent>.completeTool(call: ProviderEvent.ToolCall, result: AgentToolResult, invalidatedAuthority: AtomicReference<AgentToolResult?>): AgentToolResult {
-        checkpoint?.complete(call, result)
-        healthCatalog?.recordObservation(call.name, result, arguments = call.arguments)
-        healthCatalog?.onInvocation?.invoke(call.name, call.arguments, result)
-        healthCatalog?.onExecution?.invoke(call.name, result)
+        val attributed = kotlinx.coroutines.currentCoroutineContext()[TaskObjectiveScope]?.lineage?.attach(result) ?: result
+        checkpoint?.complete(call, attributed)
+        healthCatalog?.recordObservation(call.name, attributed, arguments = call.arguments)
+        healthCatalog?.onInvocation?.invoke(call.name, call.arguments, attributed)
+        healthCatalog?.onExecution?.invoke(call.name, attributed)
         val observed = try {
-            onToolResult?.invoke(call, result)
-            onToolResultCommitted?.invoke(call, result)
-            result
+            onToolResult?.invoke(call, attributed)
+            onToolResultCommitted?.invoke(call, attributed)
+            attributed
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (error: Exception) {
             // The execution checkpoint already contains the actual receipt.
             // Failed access to a secondary evidence store cannot erase that outcome.
-            ToolFailureMetadata.withAuthorityFailure(result, error, "delivery") ?: throw error
+            ToolFailureMetadata.withAuthorityFailure(attributed, error, "delivery") ?: throw error
         }
         if (ToolFailureMetadata.authorityCode(observed) != null) invalidatedAuthority.compareAndSet(null, observed)
         emit(AgentRunEvent.ToolFinished(call, observed))
@@ -3762,6 +3775,15 @@ class AgentRunner(
         tool: AgentTool?,
         contractRound: ToolContractRound
     ): AgentToolResult {
+        val result = executeBoundedAuthorized(call, tool, contractRound)
+        return tool?.let { kotlinx.coroutines.currentCoroutineContext()[TaskObjectiveScope]?.observePolicy(it.definition, result) } ?: result
+    }
+
+    private suspend fun executeBoundedAuthorized(
+        call: ProviderEvent.ToolCall,
+        tool: AgentTool?,
+        contractRound: ToolContractRound
+    ): AgentToolResult {
         if (tool == null) {
             return AgentToolResult(
                 callId = call.callId,
@@ -3771,6 +3793,7 @@ class AgentRunner(
                 dispatched = false
             )
         }
+        kotlinx.coroutines.currentCoroutineContext()[TaskObjectiveScope]?.rejection(call.callId, tool.definition)?.let { return it }
         try {
             dev.chungjungsoo.gptmobile.data.agent.LocalToolTransport.requireExecution(tool)
         } catch (cancelled: CancellationException) {
@@ -3874,9 +3897,10 @@ class AgentRunner(
                 .let { if (tool.managesExecutionBudget) it else contractIdentity.attach(it) }
                 .let { if (limits.githubTask) ToolHandoffReceipt.identifySource(it) else it }
                 .let { if (arguments != call.arguments) ToolArgumentNormalization.retain(it, arguments, ToolArgumentNormalization.Kind.SCHEMA_CANONICALIZATION) else it }
-            observedReceipt = receipt
-            onToolResult?.invoke(call, receipt)
-            ToolObservationRetention.bound(if (tool.managesExecutionBudget) receipt else receipt.copy(content = boundContent(receipt.content)))
+            val attributed = kotlinx.coroutines.currentCoroutineContext()[TaskObjectiveScope]?.observePolicy(tool.definition, receipt) ?: receipt
+            observedReceipt = attributed
+            onToolResult?.invoke(call, attributed)
+            ToolObservationRetention.bound(if (tool.managesExecutionBudget) attributed else attributed.copy(content = boundContent(attributed.content)))
         } catch (error: CancellationException) {
             throw error
         } catch (error: dev.chungjungsoo.gptmobile.data.research.ResearchProviderDeferred) {

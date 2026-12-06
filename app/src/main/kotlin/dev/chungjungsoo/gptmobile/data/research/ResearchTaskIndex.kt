@@ -106,4 +106,4 @@ internal class ResearchTaskIndex(private val directory: File) {
 }
 
 @Serializable
-data class ResearchStorageProblem(val recordId: String, val kind: String, val code: String = "RESEARCH_STORAGE_RECONCILIATION_REQUIRED", val chatId: Int? = null, val taskId: String? = null, val bytes: Long = 0)
+data class ResearchStorageProblem(val recordId: String, val kind: String, val code: String = "RESEARCH_STORAGE_RECONCILIATION_REQUIRED", val chatId: Int? = null, val taskId: String? = null, val bytes: Long = 0, val observedSchemaVersion: Int? = null, val supportedSchemaVersion: Int? = null)

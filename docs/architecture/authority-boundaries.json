@@ -1,0 +1,302 @@
+{
+  "schema_version": 1,
+  "scope": "Static Kotlin ownership and import boundaries. Dynamic calls, generated code, native code and empirical qualification are independent checks.",
+  "owners": [
+    {
+      "symbol": "AgentPersistenceDao",
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/database/dao/AgentPersistenceDao.kt",
+      "authority": "Canonical assistant message writes, owner fences, run checkpoints and final publication",
+      "exclusive_mutations": [
+        "rawUpdateMessage"
+      ]
+    },
+    {
+      "symbol": "ReplyPublicationDao",
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/chat/ReplyPublicationDao.kt",
+      "authority": "Durable reply publication identity and observation",
+      "exclusive_mutations": []
+    },
+    {
+      "symbol": "ResearchTaskStore",
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/research/ResearchTaskStore.kt",
+      "authority": "Accepted research tasks, attempts, evidence checkpoints and plan amendments",
+      "exclusive_mutations": []
+    },
+    {
+      "symbol": "GitHubTaskContractJournal",
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubTaskContractJournal.kt",
+      "authority": "Accepted repository task revisions and acceptance criteria",
+      "exclusive_mutations": []
+    },
+    {
+      "symbol": "CombinedTurnBudgetStore",
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/CombinedTurnBudgetStore.kt",
+      "authority": "Shared Combined turn budget and reservations",
+      "exclusive_mutations": []
+    },
+    {
+      "symbol": "InvocationLedger",
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/accounting/InvocationLedger.kt",
+      "authority": "Physical model invocation records and usage evidence",
+      "exclusive_mutations": []
+    }
+  ],
+  "legacy_reverse_imports": [
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/AgentRunCoordinator.kt",
+      "target": "dev.chungjungsoo.gptmobile.presentation.service.AgentRunForegroundService",
+      "retirement_condition": "Move the shared contract or service adapter to its data/domain owner, migrate every caller, and retain compatible persisted-task readers before removing this edge."
+    },
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/AppFeatureInventory.kt",
+      "target": "dev.chungjungsoo.gptmobile.presentation.ui.setting.SettingsSearchRegistry",
+      "retirement_condition": "Move the shared contract or service adapter to its data/domain owner, migrate every caller, and retain compatible persisted-task readers before removing this edge."
+    },
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/CombinedConversationSession.kt",
+      "target": "dev.chungjungsoo.gptmobile.presentation.ui.chat.CombinedContributionQuality",
+      "retirement_condition": "Move the shared contract or service adapter to its data/domain owner, migrate every caller, and retain compatible persisted-task readers before removing this edge."
+    },
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/CombinedSynthesisPlanner.kt",
+      "target": "dev.chungjungsoo.gptmobile.presentation.ui.chat.CombinedOwnerResolver",
+      "retirement_condition": "Move the shared contract or service adapter to its data/domain owner, migrate every caller, and retain compatible persisted-task readers before removing this edge."
+    },
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/CombinedSynthesisPlanner.kt",
+      "target": "dev.chungjungsoo.gptmobile.presentation.ui.chat.combinedSourcesWithEvidence",
+      "retirement_condition": "Move the shared contract or service adapter to its data/domain owner, migrate every caller, and retain compatible persisted-task readers before removing this edge."
+    },
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/CombinedSynthesisPlanner.kt",
+      "target": "dev.chungjungsoo.gptmobile.presentation.ui.chat.combinedSynthesisInputs",
+      "retirement_condition": "Move the shared contract or service adapter to its data/domain owner, migrate every caller, and retain compatible persisted-task readers before removing this edge."
+    },
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/CombinedSynthesisPlanner.kt",
+      "target": "dev.chungjungsoo.gptmobile.presentation.ui.chat.combinedSynthesisPrompt",
+      "retirement_condition": "Move the shared contract or service adapter to its data/domain owner, migrate every caller, and retain compatible persisted-task readers before removing this edge."
+    },
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/CombinedWriterRequestPlan.kt",
+      "target": "dev.chungjungsoo.gptmobile.presentation.ui.chat.combinedEditorialInstruction",
+      "retirement_condition": "Move the shared contract or service adapter to its data/domain owner, migrate every caller, and retain compatible persisted-task readers before removing this edge."
+    },
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/audit/AppAuditAppearanceProbeSource.kt",
+      "target": "dev.chungjungsoo.gptmobile.presentation.ui.chat.GitHubPromptAnchor",
+      "retirement_condition": "Move the shared contract or service adapter to its data/domain owner, migrate every caller, and retain compatible persisted-task readers before removing this edge."
+    },
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/audit/AppAuditAppearanceProbeSource.kt",
+      "target": "dev.chungjungsoo.gptmobile.presentation.ui.chat.GitHubScrollMode",
+      "retirement_condition": "Move the shared contract or service adapter to its data/domain owner, migrate every caller, and retain compatible persisted-task readers before removing this edge."
+    },
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/audit/AppAuditAppearanceProbeSource.kt",
+      "target": "dev.chungjungsoo.gptmobile.presentation.ui.chat.ProfileAttributionPalette",
+      "retirement_condition": "Move the shared contract or service adapter to its data/domain owner, migrate every caller, and retain compatible persisted-task readers before removing this edge."
+    },
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/audit/AppAuditAppearanceProbeSource.kt",
+      "target": "dev.chungjungsoo.gptmobile.presentation.ui.chat.ResponseSourceAppearance",
+      "retirement_condition": "Move the shared contract or service adapter to its data/domain owner, migrate every caller, and retain compatible persisted-task readers before removing this edge."
+    },
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkExecutionCoordinator.kt",
+      "target": "dev.chungjungsoo.gptmobile.presentation.service.BenchmarkForegroundService",
+      "retirement_condition": "Move the shared contract or service adapter to its data/domain owner, migrate every caller, and retain compatible persisted-task readers before removing this edge."
+    },
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/conversation/AnswerProjection.kt",
+      "target": "dev.chungjungsoo.gptmobile.presentation.ui.thinking.ThinkingParser",
+      "retirement_condition": "Move the shared contract or service adapter to its data/domain owner, migrate every caller, and retain compatible persisted-task readers before removing this edge."
+    },
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubDecisionNotifications.kt",
+      "target": "dev.chungjungsoo.gptmobile.presentation.AppForegroundTracker",
+      "retirement_condition": "Move the shared contract or service adapter to its data/domain owner, migrate every caller, and retain compatible persisted-task readers before removing this edge."
+    },
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubWatchNotifications.kt",
+      "target": "dev.chungjungsoo.gptmobile.presentation.ui.main.MainActivity",
+      "retirement_condition": "Move the shared contract or service adapter to its data/domain owner, migrate every caller, and retain compatible persisted-task readers before removing this edge."
+    },
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/parser/ThinkingParser.kt",
+      "target": "dev.chungjungsoo.gptmobile.presentation.ui.thinking.ParsedReasoningContent",
+      "retirement_condition": "Move the shared contract or service adapter to its data/domain owner, migrate every caller, and retain compatible persisted-task readers before removing this edge."
+    },
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/queue/GenerationQueueManager.kt",
+      "target": "dev.chungjungsoo.gptmobile.presentation.ui.chat.ChatAttachmentDraft",
+      "retirement_condition": "Move the shared contract or service adapter to its data/domain owner, migrate every caller, and retain compatible persisted-task readers before removing this edge."
+    },
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/readiness/ChatReadinessCoordinator.kt",
+      "target": "dev.chungjungsoo.gptmobile.presentation.AppForegroundTracker",
+      "retirement_condition": "Move the shared contract or service adapter to its data/domain owner, migrate every caller, and retain compatible persisted-task readers before removing this edge."
+    },
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/readiness/ChatReadinessCoordinator.kt",
+      "target": "dev.chungjungsoo.gptmobile.presentation.StartupRecoveryGate",
+      "retirement_condition": "Move the shared contract or service adapter to its data/domain owner, migrate every caller, and retain compatible persisted-task readers before removing this edge."
+    },
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/service/GptTileService.kt",
+      "target": "dev.chungjungsoo.gptmobile.presentation.ui.main.MainActivity",
+      "retirement_condition": "Move the shared contract or service adapter to its data/domain owner, migrate every caller, and retain compatible persisted-task readers before removing this edge."
+    },
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/worker/GitHubApkDownloadWorker.kt",
+      "target": "dev.chungjungsoo.gptmobile.presentation.ui.main.MainActivity",
+      "retirement_condition": "Move the shared contract or service adapter to its data/domain owner, migrate every caller, and retain compatible persisted-task readers before removing this edge."
+    },
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/worker/LocalModelDownloadWorker.kt",
+      "target": "dev.chungjungsoo.gptmobile.presentation.ui.main.MainActivity",
+      "retirement_condition": "Move the shared contract or service adapter to its data/domain owner, migrate every caller, and retain compatible persisted-task readers before removing this edge."
+    }
+  ],
+  "critical_journey_workflow": ".github/workflows/pr-validation.yml",
+  "critical_journey_tests": [
+    {
+      "path": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/TaskObjectiveLineageTest.kt",
+      "class": "dev.chungjungsoo.gptmobile.data.agent.TaskObjectiveLineageTest"
+    },
+    {
+      "path": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/ResponseDetailTest.kt",
+      "class": "dev.chungjungsoo.gptmobile.data.agent.ResponseDetailTest"
+    },
+    {
+      "path": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/LocalDelegationCoordinatorTest.kt",
+      "class": "dev.chungjungsoo.gptmobile.data.agent.tool.LocalDelegationCoordinatorTest"
+    },
+    {
+      "path": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/delegation/DelegationStepContractTest.kt",
+      "class": "dev.chungjungsoo.gptmobile.data.delegation.DelegationStepContractTest"
+    },
+    {
+      "path": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/research/ResearchPlanSteeringStoreTest.kt",
+      "class": "dev.chungjungsoo.gptmobile.data.research.ResearchPlanSteeringStoreTest"
+    },
+    {
+      "path": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/research/ResearchTaskStoreTest.kt",
+      "class": "dev.chungjungsoo.gptmobile.data.research.ResearchTaskStoreTest"
+    },
+    {
+      "path": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoicePlaybackReceiptTest.kt",
+      "class": "dev.chungjungsoo.gptmobile.data.voice.VoicePlaybackReceiptTest"
+    },
+    {
+      "path": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoicePlaybackProgressTest.kt",
+      "class": "dev.chungjungsoo.gptmobile.data.voice.VoicePlaybackProgressTest"
+    },
+    {
+      "path": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoicePlaybackReceiptsTest.kt",
+      "class": "dev.chungjungsoo.gptmobile.data.voice.VoicePlaybackReceiptsTest"
+    },
+    {
+      "path": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoiceSessionPlaybackReceiptTest.kt",
+      "class": "dev.chungjungsoo.gptmobile.data.voice.VoiceSessionPlaybackReceiptTest"
+    },
+    {
+      "path": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/context/VoicePlaybackContextTest.kt",
+      "class": "dev.chungjungsoo.gptmobile.data.context.VoicePlaybackContextTest"
+    },
+    {
+      "path": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/database/dao/VoicePlaybackReceiptPersistenceTest.kt",
+      "class": "dev.chungjungsoo.gptmobile.data.database.dao.VoicePlaybackReceiptPersistenceTest"
+    },
+    {
+      "path": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/privacy/ConversationDeletionReceiptTest.kt",
+      "class": "dev.chungjungsoo.gptmobile.data.privacy.ConversationDeletionReceiptTest"
+    },
+    {
+      "class": "dev.chungjungsoo.gptmobile.data.agent.AgentRunnerTest",
+      "path": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/AgentRunnerTest.kt"
+    },
+    {
+      "class": "dev.chungjungsoo.gptmobile.data.agent.tool.ModelDelegationToolTest",
+      "path": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/ModelDelegationToolTest.kt"
+    },
+    {
+      "class": "dev.chungjungsoo.gptmobile.data.accounting.ExecutionRequestObservationsTest",
+      "path": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/accounting/ExecutionRequestObservationsTest.kt"
+    },
+    {
+      "class": "dev.chungjungsoo.gptmobile.data.agent.PolicyShadowObservationTest",
+      "path": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/PolicyShadowObservationTest.kt"
+    },
+    {
+      "class": "dev.chungjungsoo.gptmobile.data.diagnostics.DiagnosticIntervalCoverageTest",
+      "path": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/DiagnosticIntervalCoverageTest.kt"
+    },
+    {
+      "class": "dev.chungjungsoo.gptmobile.data.privacy.ConversationInvocationDeletionSqlTest",
+      "path": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/privacy/ConversationInvocationDeletionSqlTest.kt"
+    },
+    {
+      "class": "dev.chungjungsoo.gptmobile.data.rag.MemoryRecallSafetyTest",
+      "path": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/rag/MemoryRecallSafetyTest.kt"
+    },
+    {
+      "class": "dev.chungjungsoo.gptmobile.data.research.ResearchReplayManifestTest",
+      "path": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/research/ResearchReplayManifestTest.kt"
+    },
+    {
+      "class": "dev.chungjungsoo.gptmobile.data.research.ResearchSchemaCompatibilityTest",
+      "path": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/research/ResearchSchemaCompatibilityTest.kt"
+    },
+    {
+      "class": "dev.chungjungsoo.gptmobile.data.research.ResearchSourcePlanningTest",
+      "path": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/research/ResearchSourcePlanningTest.kt"
+    },
+    {
+      "class": "dev.chungjungsoo.gptmobile.data.workspace.TaskArtifactWorkspaceTest",
+      "path": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/workspace/TaskArtifactWorkspaceTest.kt"
+    },
+    {
+      "class": "dev.chungjungsoo.gptmobile.data.agent.tool.AndroidResearchWorkflowTest",
+      "path": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/AndroidResearchWorkflowTest.kt"
+    },
+    {
+      "class": "dev.chungjungsoo.gptmobile.data.delegation.DelegationPlanTest",
+      "path": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/delegation/DelegationPlanTest.kt"
+    },
+    {
+      "class": "dev.chungjungsoo.gptmobile.data.agent.provider.ProviderSessionDispatcherTest",
+      "path": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/provider/ProviderSessionDispatcherTest.kt"
+    },
+    {
+      "class": "dev.chungjungsoo.gptmobile.presentation.ui.chat.CombinedSynthesisPromptTest",
+      "path": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/CombinedSynthesisPromptTest.kt"
+    }
+  ],
+  "observer_boundaries": [
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/research/ResearchTaskStore.kt",
+      "purpose": "Research storage and scope review retain accepted data; only existing execution coordinators dispatch work.",
+      "forbidden_symbols": [
+        "AgentRunCoordinator",
+        "AgentProvider",
+        "AndroidResearchWorkflow",
+        "ResearchModelCoordinator",
+        "resumeExecution",
+        "resumeGeneration"
+      ]
+    },
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/research/ResearchPlanSteering.kt",
+      "purpose": "Research storage and scope review retain accepted data; only existing execution coordinators dispatch work.",
+      "forbidden_symbols": [
+        "AgentRunCoordinator",
+        "AgentProvider",
+        "AndroidResearchWorkflow",
+        "ResearchModelCoordinator",
+        "resumeExecution",
+        "resumeGeneration"
+      ]
+    }
+  ]
+}

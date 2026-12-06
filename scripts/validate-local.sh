@@ -5,6 +5,7 @@ cd "$(dirname "$0")/.."
 mode="${1:-full}"
 case "$mode" in fast|full) ;; *) echo 'Usage: bash scripts/validate-local.sh [fast|full]' >&2; exit 2 ;; esac
 python3 scripts/check_ci_policy.py
+python3 scripts/check_architecture_owners.py
 python3 scripts/check_intelligence_architecture.py
 python3 scripts/generate_architecture_index.py --check
 python3 scripts/sync_agent_metadata.py --check

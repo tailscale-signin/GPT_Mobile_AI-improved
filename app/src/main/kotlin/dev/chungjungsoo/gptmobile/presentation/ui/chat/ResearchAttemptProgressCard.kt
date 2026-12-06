@@ -33,6 +33,7 @@ internal fun ResearchAttemptProgressCard(
     debugMode: Boolean = false,
     profileStatistics: List<dev.chungjungsoo.gptmobile.data.research.ResearchProfileStatistics> = emptyList(),
     profileNames: Map<String, String> = emptyMap(),
+    onReviewScope: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     val attempt = execution.attempt
@@ -71,6 +72,9 @@ internal fun ResearchAttemptProgressCard(
                 }
             }
             if (debugMode) ResearchProfileStatisticsPanel(profileStatistics, profileNames)
+            if (canRetry && !needsReconciliation && onReviewScope != null) {
+                TextButton(onClick = onReviewScope, modifier = Modifier.testTag("research_review_scope")) { Text("Narrow research questions") }
+            }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (!attempt.state.terminal) OutlinedButton(onClick = onStop) { Text("Stop") }
                 if (canRetry) {

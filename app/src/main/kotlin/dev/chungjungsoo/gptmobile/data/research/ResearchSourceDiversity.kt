@@ -45,12 +45,23 @@ internal object ResearchSourceDiversity {
     }
 
     /** Stable relevance order within novelty bands; no source or original capture is discarded. */
-    fun prioritize(candidates: List<ResearchSource>, observed: Collection<ResearchSource>): List<ResearchSource> {
+    fun prioritize(candidates: List<ResearchSource>, observed: Collection<ResearchSource>, preferPrimary: Boolean = false): List<ResearchSource> {
         val readable = observed.filter { it.readable }
         val knownWorks = readable.mapNotNull(::workKey).toHashSet()
         val knownHosts = readable.map { it.host.lowercase(Locale.ROOT).removePrefix("www.") }.filter { it.isNotBlank() }.toHashSet()
         return candidates.sortedWith(
             compareBy<ResearchSource> { workKey(it) in knownWorks }
+                .thenBy {
+                    if (!preferPrimary) {
+                        0
+                    } else {
+                        when (it.sourceRole()) {
+                            ResearchSourceRole.DECLARED_PRIMARY -> 0
+                            ResearchSourceRole.UNKNOWN, ResearchSourceRole.INFERRED_PRIMARY, ResearchSourceRole.INFERRED_SECONDARY -> 1
+                            ResearchSourceRole.DECLARED_SECONDARY -> 2
+                        }
+                    }
+                }
                 .thenBy { it.host.lowercase(Locale.ROOT).removePrefix("www.") in knownHosts }
         )
     }

@@ -46,7 +46,7 @@ internal class ResearchRecoveryLoader(private val agentPersistenceDao: AgentPers
                 val authority = dev.chungjungsoo.gptmobile.data.research.researchHash(policy.deepResearch.collectionPolicyKey() + authorityTools.map { it.selectionId() }.sorted().joinToString())
                 val scope = if (sharingEnabled && authorityTools.all { it.connectionUid == null }) authority else "$authority:${platform.uid}"
                 val root = taskRecovery?.let { "${latest.chatId}:${it.sourceMessageId}" } ?: dev.chungjungsoo.gptmobile.data.agent.rootWorkId(savedUserTurns, runId)
-                val retainedResearch = researchSessions?.exportTurn(latest.chatId, setOf(root), setOf(scope)).orEmpty().filter {
+                val retainedResearch = researchSessions?.recoveryTurn(latest.chatId, setOf(root), setOf(scope)).orEmpty().filter {
                     it.chatId == latest.chatId && it.turnId == root && it.authority == scope && it.runId !in deniedRuns
                 }.map { it.snapshot }
                 if (runs.isEmpty() && retainedResearch.isEmpty()) {

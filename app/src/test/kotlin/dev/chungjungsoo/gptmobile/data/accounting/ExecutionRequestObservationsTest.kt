@@ -18,6 +18,17 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class ExecutionRequestObservationsTest {
+    @Test fun ordinaryRequestDetailsCarryOnlyTheAcceptedObjectiveReceipt() = runBlocking {
+        val objective = dev.chungjungsoo.gptmobile.data.agent.TaskObjectiveLineage.accepted("41:23", "Confidential task wording", "run-a")
+        val events = flow<ProviderEvent> { emit(ProviderEvent.Completed) }
+            .withExecutionRequestObservations("invocation", "OPENAI", "primary", { listOf(admission) }, { emptyList() }, objective).toList()
+        val detail = requireNotNull(events.filterIsInstance<ProviderEvent.Notice>().single().executionRequest)
+        assertEquals(objective.receipt(), detail.taskObjective)
+        assertFalse(detail.taskObjective.toString().contains("Confidential"))
+        assertTrue(detail.admitted)
+        assertEquals(1, events.count { it is ProviderEvent.Completed })
+    }
+
     private val runtime = RuntimeFingerprint("local", "native", "1", "model", "model", "runtime", "template", "allocation")
     private val admission = RequestAdmissionReceipt("primary", "native-config-v2", runtime, "authority", 100, 256, 25, 8192, CapacityProvenance.VERIFIED_ROUTE, TokenMeasurementKind.UTF8_ESTIMATE, true)
     private val budget = PromptBudgetReceipt(originalRequestLineage = "a".repeat(64), tokenizerIdentity = "utf8", templateIdentity = "template", toolSchemaHash = "b".repeat(64), measurement = TokenMeasurementKind.UTF8_ESTIMATE, components = emptyList(), promptTokens = 6152, safetyTokens = 1538, toolResultReserveTokens = 1637, attachmentReserveTokens = 0, outputAllowanceTokens = 256, contextTokens = 8192)

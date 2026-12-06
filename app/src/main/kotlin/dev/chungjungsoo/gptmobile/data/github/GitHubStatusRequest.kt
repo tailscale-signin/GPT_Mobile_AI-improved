@@ -54,6 +54,7 @@ internal object GitHubStatusRequest {
             val candidates = if (afterReceiptId == null) selectedReceipts.values else selectedReceipts.entries.dropWhile { it.key != afterReceiptId }.map { it.value }
             val attempts = candidates.filter {
                 sameOperation((it["tool"] as? JsonPrimitive)?.content.orEmpty(), tool.name) &&
+                    (operation != "github_pr" || action != "list" || GitHubStatusEvidence.matchesOpenPullQuery(it["arguments"] as? JsonObject)) &&
                     (
                         fresh(it) ||
                             it["success"] == JsonPrimitive(false) &&

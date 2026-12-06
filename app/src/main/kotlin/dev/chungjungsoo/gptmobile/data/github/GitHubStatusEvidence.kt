@@ -203,12 +203,21 @@ internal object GitHubStatusEvidence {
         )
     }
 
+    /** Status owns an unfiltered open-PR traversal in the native created/descending order. */
+    fun matchesOpenPullQuery(arguments: JsonObject?): Boolean = arguments != null &&
+        // The native list defaults to all, so an omitted state cannot prove open-PR scope.
+        arguments["state"] == JsonPrimitive("open") &&
+        "head" !in arguments &&
+        "base" !in arguments &&
+        (arguments["sort"] ?: JsonPrimitive("created")) == JsonPrimitive("created") &&
+        (arguments["direction"] ?: JsonPrimitive("desc")) == JsonPrimitive("desc")
+
     fun openPullPages(receipts: Map<String, JsonObject>, now: Long, epoch: Long?): Map<String, JsonObject> {
         val pages = linkedMapOf<Int, Pair<String, JsonObject>>()
         receipts.forEach { (id, receipt) ->
             if (!operation(receipt, "github_pr", "list") || receipt["success"] != JsonPrimitive(true) || !fresh(receipt, now, epoch)) return@forEach
             val args = receipt["arguments"] as? JsonObject ?: return@forEach
-            if (args.text("state") !in setOf("", "open")) return@forEach
+            if (!matchesOpenPullQuery(args)) return@forEach
             val data = data(receipt)
             val page = data?.integer("page") ?: args.integer("page") ?: 1
             if (page !in 1..1000 || args.integer("page")?.let { it != page } == true) return@forEach

@@ -971,6 +971,7 @@ class GitHubStatusCorrectnessTest {
 
     private fun args(action: String) = buildJsonObject {
         put("action", action)
+        if (action == "list") put("state", "open")
         if (action in setOf("checks", "commits")) put("commit_sha", head)
     }
 

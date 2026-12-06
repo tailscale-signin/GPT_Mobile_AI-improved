@@ -282,7 +282,7 @@ class GitHubPolicyResponseObservationTest {
     private fun records(policy: JsonObject): Map<String, JsonObject> = linkedMapOf(
         "status" to receipt("github_context", json("""{"action":"status"}"""), json("""{"repository":{"full_name":"owner/repo"},"branch":"main","commit_sha":"$head","latest_workflow":{"head_sha":"$head","head_branch":"main","status":"completed"}}""")),
         "commits" to receipt("github_context", json("""{"action":"commits","commit_sha":"$head"}"""), json("""{"commit_sha":"$head","items":[]}""")),
-        "prs" to receipt("github_pr", json("""{"action":"list"}"""), json("""{"items":[],"page":1,"has_more":false}""")),
+        "prs" to receipt("github_pr", json("""{"action":"list","state":"open"}"""), json("""{"items":[],"page":1,"has_more":false}""")),
         "failures" to receipt("github_ci", json("""{"action":"runs","branch":"main","status":"failure"}"""), json("""{"workflow_runs":[],"returned":0}""")),
         "policy" to receipt("github_context", json("""{"action":"branch","branch":"main"}"""), policy)
     )

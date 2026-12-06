@@ -35,7 +35,14 @@ class PocketCaptionConfigurationTest {
         mockkObject(PocketForcedCaptionAligner.Companion)
         try {
             every { PocketForcedCaptionAligner.open(shared, any(), any(), admission) } returns aligner
-            val source = source(VoicePcmChunk(FloatArray(12_000) { .25f }, wordCues = listOf(VoiceWordCue(0, 6, 2_000, 6_000))))
+            val source = source(VoicePcmChunk(FloatArray(12_000) { .25f }, wordCues = listOf(VoiceWordCue(0, 6, 2_000, 6_000)))) {
+                // Observe rolling work while the source is still open. Once it closes,
+                // the worker may legitimately prioritize the complete-source request.
+                assertEquals(Window(12_000, 0, 6_000), analyzed.poll(3, TimeUnit.SECONDS))
+                val correction = checkNotNull(updates.poll(3, TimeUnit.SECONDS))
+                assertEquals(500L, correction.wordCues.single().startFrame)
+                assertEquals(9_000L, correction.wordCues.single().endFrame)
+            }
             PocketCaptionConfiguration(legacy, shared, admission).wrap(source, {}, sourceWordTiming = true, phraseClock = false).use { engine ->
                 engine.setCaptionAlignmentEnabled(true)
                 var emitted = 0
@@ -45,12 +52,13 @@ class PocketCaptionConfigurationTest {
                 }
                 assertEquals(12_000, emitted)
                 val observed = analyzed.poll(3, TimeUnit.SECONDS)
-                assertEquals("Alignment result: ${engine.captionAlignmentEvidence}", Window(12_000, 0, 6_000), observed)
+                assertEquals("Alignment result: ${engine.captionAlignmentEvidence}", Window(12_000, 0, 0), observed)
                 val correction = checkNotNull(updates.poll(3, TimeUnit.SECONDS))
                 assertEquals(500L, correction.wordCues.single().startFrame)
                 assertEquals(9_000L, correction.wordCues.single().endFrame)
             }
             verify(exactly = 0) { legacy.isReady() }
+            verify(exactly = 2) { aligner.alignWindow(any(), any(), any(), any(), any(), any()) }
             verify(exactly = 1) { aligner.close() }
         } finally {
             unmockkObject(PocketForcedCaptionAligner.Companion)
@@ -122,11 +130,12 @@ class PocketCaptionConfigurationTest {
         assertEquals(legacyIdentity, PocketCaptionConfiguration(legacy, shared, { true }).identity)
     }
 
-    private fun source(chunk: VoicePcmChunk) = object : VoicePhraseEngine {
+    private fun source(chunk: VoicePcmChunk, afterEmit: () -> Unit = {}) = object : VoicePhraseEngine {
         override val synthesisLanguageTag = "en-US"
         override val supportsStreaming = true
         override fun stream(text: String, speaker: Int, speed: Float, emit: (VoicePcmChunk) -> Boolean) {
             emit(chunk.copy(samples = chunk.samples.copyOf()))
+            afterEmit()
         }
         override fun resetCancellation() = Unit
         override fun cancel() = Unit

@@ -252,6 +252,7 @@ class GitHubStatusEvidenceRecoveryTest {
             "arguments",
             buildJsonObject {
                 put("action", action)
+                if (action == "list") put("state", "open")
                 if (action in setOf("checks", "commits")) put("commit_sha", sha)
             }
         )

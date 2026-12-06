@@ -1182,7 +1182,14 @@ class GitHubVerifiedSessionTest {
         )
         for ((tool, action, body) in sources) {
             book.observe(
-                ProviderEvent.ToolCall(action, tool, JsonObject(mapOf("action" to JsonPrimitive(action)))),
+                ProviderEvent.ToolCall(
+                    action,
+                    tool,
+                    buildJsonObject {
+                        put("action", action)
+                        if (action == "list") put("state", "open")
+                    }
+                ),
                 AgentToolResult(action, ToolResultContent.Json(JsonObject(mapOf("data" to Json.parseToJsonElement(body)))), false)
             )
         }
@@ -1834,7 +1841,14 @@ class GitHubVerifiedSessionTest {
                 Triple("github_context", "commits", """{"commit_sha":"$sha","items":[{"sha":"$sha"}]}""")
             )
             for ((tool, action, body) in sources) {
-                val call = ProviderEvent.ToolCall(action, tool, JsonObject(mapOf("action" to JsonPrimitive(action))))
+                val call = ProviderEvent.ToolCall(
+                    action,
+                    tool,
+                    buildJsonObject {
+                        put("action", action)
+                        if (action == "list") put("state", "open")
+                    }
+                )
                 book.observe(call, AgentToolResult(action, ToolResultContent.Json(JsonObject(mapOf("data" to Json.parseToJsonElement(body)))), false))
             }
             val (receipts, epoch) = book.snapshot()

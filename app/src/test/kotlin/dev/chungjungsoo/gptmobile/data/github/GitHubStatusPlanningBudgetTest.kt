@@ -533,4 +533,116 @@ class GitHubStatusPlanningBudgetTest {
             assertTrue(reviewed(rows))
         }
     }
+
+    private fun emptyPullReceipt(arguments: JsonObject): JsonObject = JsonObject(
+        receipt(ProviderEvent.ToolCall("pull-inventory", "github_pr", arguments)) + (
+            "result" to buildJsonObject {
+                put("items", JsonArray(emptyList()))
+                put("page", 1)
+                put("per_page", 100)
+                put("has_more", false)
+            }
+            )
+    )
+
+    private fun openPullArguments() = buildJsonObject {
+        put("action", "list")
+        put("state", "open")
+        put("page", 1)
+        put("per_page", 100)
+    }
+
+    @Test fun filteredEmptyPullListsCannotProveRepositoryWideAbsenceOrReviewCompletion() {
+        for (filter in listOf("head", "base")) {
+            val rows = initial(2, totalChecks = 0)
+            rows["filtered"] = emptyPullReceipt(JsonObject(openPullArguments() + (filter to JsonPrimitive("other-branch"))))
+            assertTrue(GitHubStatusEvidence.openPullPages(rows, now, 0).isEmpty())
+            assertFalse(GitHubStatusEvidence.reviews(rows, now, 0).complete)
+            val coverage = GitHubStatusEvidence.coverage(rows, now, 0, task, GitHubStatusEvidence.checks(rows, head, now, 0))
+            assertFalse(coverage.single { it.item == "Open pull requests (draft/ready)" }.available)
+            assertFalse(coverage.single { it.item == "Outstanding review decisions" }.available)
+        }
+    }
+
+    @Test fun filteredPriorReadsCannotSuppressTheRequiredUnfilteredFirstPage() {
+        for (filter in listOf("head", "base")) {
+            val rows = initial(2, totalChecks = 0)
+            rows["filtered"] = emptyPullReceipt(JsonObject(openPullArguments() + (filter to JsonPrimitive("other-branch"))))
+            val call = requireNotNull(next(rows, 30))
+            assertEquals("github_pr", call.name)
+            assertEquals(JsonPrimitive("list"), call.arguments["action"])
+            assertEquals(JsonPrimitive("open"), call.arguments["state"])
+            assertEquals(JsonPrimitive(1), call.arguments["page"])
+            assertFalse("head" in call.arguments || "base" in call.arguments)
+        }
+    }
+
+    @Test fun anUnrelatedFilteredRefreshCannotRetireTheCanonicalInventory() {
+        val rows = initial(2, totalChecks = 0)
+        rows["open"] = emptyPullReceipt(openPullArguments())
+        val filtered = pullPage(1, 12, true)
+        rows["filtered"] = JsonObject(filtered + ("arguments" to JsonObject(filtered.getValue("arguments").jsonObject + ("base" to JsonPrimitive("other-branch")))))
+        assertEquals(setOf("open"), GitHubStatusEvidence.openPullPages(rows, now, 0).keys)
+        assertTrue(GitHubStatusEvidence.reviews(rows, now, 0).complete)
+    }
+
+    @Test fun pagesFromDifferentPullOrderingCannotComposeACompleteReviewInventory() {
+        for (change in listOf("sort" to JsonPrimitive("updated"), "direction" to JsonPrimitive("asc"))) {
+            val rows = linkedMapOf("first" to pullPage(1, 12, true))
+            val second = pullPage(2, 13, false)
+            rows["other-order"] = JsonObject(second + ("arguments" to JsonObject(second.getValue("arguments").jsonObject + change)))
+            for (number in listOf(12, 13)) rows["review-$number"] = receipt(review(number))
+            assertEquals(setOf("first"), GitHubStatusEvidence.openPullPages(rows, now, 0).keys)
+            assertFalse(GitHubStatusEvidence.reviews(rows, now, 0).complete)
+        }
+    }
+
+    @Test fun differentlyOrderedEmptyListsCannotSuppressCanonicalStatusReads() {
+        for (change in listOf(
+            "sort" to JsonPrimitive("updated"),
+            "sort" to JsonPrimitive("popularity"),
+            "sort" to JsonPrimitive("long-running"),
+            "direction" to JsonPrimitive("asc")
+        )) {
+            val rows = initial(2, totalChecks = 0)
+            rows["other-order"] = emptyPullReceipt(JsonObject(openPullArguments() + change))
+            assertFalse(GitHubStatusEvidence.reviews(rows, now, 0).complete)
+            val call = requireNotNull(next(rows, 30))
+            assertEquals("github_pr", call.name)
+            assertEquals(JsonPrimitive("list"), call.arguments["action"])
+        }
+    }
+
+    @Test fun absentOrNonOpenStateCannotStandInForTheExplicitOpenQuery() {
+        // The native PR query defaults to all when state is absent.
+        for (state in listOf(null, JsonPrimitive("all"), JsonPrimitive("closed"), JsonPrimitive(true))) {
+            val arguments = JsonObject(openPullArguments() - "state" + if (state == null) emptyMap() else mapOf("state" to state))
+            val rows = initial(2, totalChecks = 0)
+            rows["other-state"] = emptyPullReceipt(arguments)
+            assertFalse(GitHubStatusEvidence.reviews(rows, now, 0).complete)
+            val call = requireNotNull(next(rows, 30))
+            assertEquals("github_pr", call.name)
+            assertEquals(JsonPrimitive("open"), call.arguments["state"])
+        }
+    }
+
+    @Test fun explicitCanonicalDefaultsReuseTheExistingCompleteOpenQuery() {
+        val rows = initial(2, totalChecks = 0)
+        rows["open"] = emptyPullReceipt(JsonObject(openPullArguments() + mapOf("sort" to JsonPrimitive("created"), "direction" to JsonPrimitive("desc"))))
+        assertTrue(GitHubStatusEvidence.reviews(rows, now, 0).complete)
+        val call = requireNotNull(next(rows, 30))
+        assertEquals("github_context", call.name)
+        assertEquals(JsonPrimitive("commits"), call.arguments["action"])
+    }
+
+    @Test fun explicitAndOmittedCanonicalOrderingComposeCompatiblePages() {
+        val first = pullPage(1, 12, true)
+        val rows = linkedMapOf(
+            "first" to JsonObject(first + ("arguments" to JsonObject(first.getValue("arguments").jsonObject + mapOf("sort" to JsonPrimitive("created"), "direction" to JsonPrimitive("desc"))))),
+            "last" to pullPage(2, 13, false)
+        )
+        for (number in listOf(12, 13)) rows["review-$number"] = receipt(review(number))
+        assertEquals(setOf("first", "last"), GitHubStatusEvidence.openPullPages(rows, now, 0).keys)
+        assertTrue(GitHubStatusEvidence.reviews(rows, now, 0).complete)
+    }
 }

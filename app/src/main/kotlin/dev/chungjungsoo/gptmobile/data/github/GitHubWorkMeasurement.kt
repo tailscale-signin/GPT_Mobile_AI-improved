@@ -54,6 +54,7 @@ internal data class GitHubWorkMeasurement(val state: String, val passing: Int, v
                 "WAITING_FOR_CONNECTION" in markers -> "WAITING_FOR_CONNECTION"
                 "CANCELED" in markers -> "CANCELED"
                 markers.any { it in setOf("INTERRUPTED", "SERVICE_STOPPED") } -> "INTERRUPTED"
+                "WAITING_FOR_MEMORY" in markers && markers.none { it in setOf("COMPLETED", "FAILED", "CONFIGURATION_INVALIDATED") } -> "WAITING_FOR_MEMORY"
                 execution?.get("user_input_required") == JsonPrimitive(true) || verdict?.get("user_input_required") == JsonPrimitive(true) || "BASELINE_REQUIRED" in markers -> "WAITING_FOR_INPUT"
                 markers.any { it in setOf("BLOCKED", "CONFIGURATION_INVALIDATED") } -> "BLOCKED"
                 "FAILED" in markers -> "FAILED"

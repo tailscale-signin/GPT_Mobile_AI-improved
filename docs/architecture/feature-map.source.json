@@ -3106,7 +3106,8 @@
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/SavedPageDeterministicNotes.kt",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/SavedPageReading.kt",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubStatusRequest.kt",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubStatusEvidence.kt"
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubStatusEvidence.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubWorkMeasurement.kt"
       ],
       "tests": [
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubReceiptCompletionPipelineTest.kt",
@@ -3123,23 +3124,27 @@
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubReportFreshnessTest.kt",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubReportRecoveryTest.kt",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubStatusPlanningBudgetTest.kt",
-        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubStatusCorrectnessTest.kt"
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubStatusCorrectnessTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubWorkMeasurementTest.kt"
       ],
       "commands": [],
       "documents": [
         "docs/repairs/intelligence-completion-3414-2026-12-05.md"
       ],
       "invariants": [
-        "Trusted bounded lookups may complete from native receipts before provider replay; retain publication proof/current authority.",
-        "CI diagnosis retains accepted repo/head; historical failure cannot replace the target.",
-        "Reuse completed attempt-pinned reads only for covered jobs/log ranges. Live refresh, new attempts and uncovered bytes are new work.",
-        "Retain findings under the accepted task/epoch; interruption stays partial, with no completion or replay authority.",
-        "Try retained failure delivery once per run collection, never after invalid authority/unknown outcome; explicit resume gets a fresh boundary.",
-        "Capture original provider invocation before narrowing repo/revision; preserve immutable invocation proof.",
-        "Judge progress once from current authoritative results before presentation compaction/instruction appends; then retain bounded state.",
-        "All-tools checklists interleave exact schemas, version-bound directory traversal and authorized reads; discovery cannot renew staleness, permissions or budgets.",
-        "Ordinary rounds avoid speculative discovery. Protected review/transport uses one lazy authorized catalog; retain exact action fitting, saved-page priority and dispatch checks.",
-        "Within the original status allowance, prefer accepted independent reads and a cheaper complete review cohort over unaffordable check pagination. Unknown/blocked cohorts cannot qualify; retain failures and incomplete continuation."
+        "Bounded native lookups need publication proof/authority, even without replay.",
+        "Pin CI to accepted repo/head, never historical failures.",
+        "Reuse complete attempt-pinned job/log coverage; refreshes, new attempts and unread bytes stay new.",
+        "Interrupted task/epoch findings stay partial; no completion/replay grant.",
+        "One failure delivery/collection with valid authority/settled writes; explicit resume renews that boundary.",
+        "Keep invocation proof immutable before narrowing repo/head.",
+        "Assess authoritative progress once before compaction/instructions; bound state.",
+        "All-tool checks interleave exact schemas, versioned traversal and authorized reads; discovery renews no freshness, grants or budgets.",
+        "Protected review/transport: one lazy authorized catalog, exact actions, saved-page priority and dispatch guards; no speculative discovery.",
+        "Prefer accepted reads/affordable complete reviews within status budget; unknown/blocked stay unqualified. Retain failures/continuation.",
+        "Status needs unfiltered explicit open-PR queries in canonical order.",
+        "Version optional explanations; preserve exact outcomes/IDs without verdict authority.",
+        "Memory waits retain passing receipts without retry/replay/completion grants."
       ],
       "routing": {
         "role": "executor",

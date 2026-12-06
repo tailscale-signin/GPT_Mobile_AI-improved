@@ -38,6 +38,31 @@ class GitHubFinalExplanationTest {
         assertNotNull(GitHubFinalExplanation.validate("""{"explanations":[{"text":"The report retains 3 operation receipts.","source_ids":["statement_2"]}]}""", input()))
     }
 
+    @Test fun identifiersMustMatchWholeObservedTokensRatherThanSubstrings() {
+        val prepared = requireNotNull(GitHubFinalExplanation.prepare(partial, "PR #2651 retains 13 operation receipts for build 153.", 1024))
+        for (text in listOf("PR #2 retains 3 operation receipts.", "The report retains 3 operation receipts.", "The report describes build 15.")) {
+            assertNull(text, GitHubFinalExplanation.validate("""{"explanations":[{"text":"$text","source_ids":["statement_1"]}]}""", prepared))
+        }
+        assertNotNull(GitHubFinalExplanation.validate("""{"explanations":[{"text":"The report describes build 153.","source_ids":["statement_1"]}]}""", prepared))
+    }
+
+    @Test fun outcomeWordsCannotReverseNegationOrMoveBetweenSubjects() {
+        val prepared = requireNotNull(GitHubFinalExplanation.prepare(partial, "The unit tests failed. The release was not published. The lint checks passed.", 1024))
+        for (text in listOf("The unit tests never failed.", "The release was published.", "The unit tests passed.", "The lint checks failed.")) {
+            assertNull(text, GitHubFinalExplanation.validate("""{"explanations":[{"text":"$text","source_ids":["statement_1"]}]}""", prepared))
+        }
+        assertNotNull(GitHubFinalExplanation.validate("""{"explanations":[{"text":"The unit tests failed. This limits the evidence for release readiness.","source_ids":["statement_1"]}]}""", prepared))
+        assertNotNull(GitHubFinalExplanation.validate("""{"explanations":[{"text":"The release was not published.","source_ids":["statement_1"]}]}""", prepared))
+    }
+
+    @Test fun groupedCountsRemainWholeWhileSentencePunctuationIsNotPartOfTheIdentifier() {
+        val prepared = requireNotNull(GitHubFinalExplanation.prepare(partial, "The report retains 1,300 operation receipts, from build 153.", 1024))
+        for (text in listOf("The report retains 300 operation receipts.", "The report retains 1 operation receipt.")) {
+            assertNull(text, GitHubFinalExplanation.validate("""{"explanations":[{"text":"$text","source_ids":["statement_1"]}]}""", prepared))
+        }
+        assertNotNull(GitHubFinalExplanation.validate("""{"explanations":[{"text":"The report retains 1,300 operation receipts, from build 153.","source_ids":["statement_1"]}]}""", prepared))
+    }
+
     @Test fun incompleteJsonUnknownSourcesLinksAndExtraInstructionsFailClosed() {
         val invalid = listOf(
             """{"explanations":[{"text":"Partial""",
@@ -50,11 +75,13 @@ class GitHubFinalExplanationTest {
 
     @Test fun truthfulQualifiedIncompleteOutcomesSurviveThePositiveCompletionGuard() {
         val qualified = requireNotNull(GitHubFinalExplanation.prepare(partial, "Not all checks passed. The work is not fully completed.", 1024))
-        for (text in listOf("Not all checks passed.", "The work is not fully completed.", "All checks are not passed.")) {
+        for (text in listOf("Not all checks passed.", "The work is not fully completed.")) {
             assertNotNull(text, GitHubFinalExplanation.validate("""{"explanations":[{"text":"$text","source_ids":["statement_1"]}]}""", qualified))
         }
         // Negation of one clause cannot qualify a different, affirmative claim.
         assertNull(GitHubFinalExplanation.validate("""{"explanations":[{"text":"Not all checks passed. The work is completed.","source_ids":["statement_1"]}]}""", qualified))
+        // Not all passed does not establish that every check failed to pass.
+        assertNull(GitHubFinalExplanation.validate("""{"explanations":[{"text":"All checks are not passed.","source_ids":["statement_1"]}]}""", qualified))
     }
 
     @Test fun inputIdentityChangesWithTheAuthoritativeStatusAndKeepsRawReceiptsOut() {

@@ -320,12 +320,16 @@ class PocketCaptionCompletionTest {
             val calls = AtomicInteger()
             val consumed = AtomicInteger()
             val updates = LinkedBlockingQueue<VoiceCaptionUpdate>()
+            val firstEntered = CountDownLatch(1)
+            val releaseFirst = CountDownLatch(1)
+            val order = CopyOnWriteArrayList<String>()
             val source = object : VoicePhraseEngine {
                 override val supportsIncrementalInput = true
                 override fun stream(text: String, speaker: Int, speed: Float, emit: (VoicePcmChunk) -> Boolean) = error("Incremental source expected")
                 override fun streamInput(nextText: () -> String?, speaker: Int, speed: Float, emit: (VoicePcmChunk) -> Boolean) {
                     assertEquals("One. Two.", nextText())
                     emit(VoicePcmChunk(FloatArray(54_000), wordCues = listOf(VoiceWordCue(0, 4, 0, 24_000), VoiceWordCue(5, 9, 24_000, 48_000))))
+                    assertTrue(firstEntered.await(3, TimeUnit.SECONDS))
                     if (readsEnd) assertNull(nextText())
                 }
                 override fun resetCancellation() = Unit
@@ -334,24 +338,38 @@ class PocketCaptionCompletionTest {
             }
             val aligner = object : PocketCaptionAlignmentEngine {
                 override fun align(text: String, samples: FloatArray, checkActive: () -> Unit): PocketCaptionAlignment = error("Typed window required")
-                override fun alignNeighborhood(text: String, samples: FloatArray, languageTag: String?, neighborhood: PocketCaptionNeighborhood, checkActive: () -> Unit): PocketCaptionAlignment =
-                    PocketCaptionAlignment(PocketCaptionStatus.TEXT_MISMATCH)
+                override fun alignNeighborhood(text: String, samples: FloatArray, languageTag: String?, neighborhood: PocketCaptionNeighborhood, checkActive: () -> Unit): PocketCaptionAlignment {
+                    order.add("partial")
+                    if (neighborhood.targetStartByte == 0) {
+                        firstEntered.countDown()
+                        assertTrue(releaseFirst.await(3, TimeUnit.SECONDS))
+                    }
+                    checkActive()
+                    return PocketCaptionAlignment(PocketCaptionStatus.TEXT_MISMATCH)
+                }
                 override fun alignWindow(text: String, samples: FloatArray, languageTag: String?, leadingContextFrames: Int, trailingContextFrames: Int, checkActive: () -> Unit): PocketCaptionAlignment {
+                    assertEquals("Only an observed end of input permits final alignment", 2, consumed.get())
+                    order.add("complete")
                     calls.incrementAndGet()
                     return PocketCaptionAlignment(PocketCaptionStatus.ACOUSTIC_REJECTION)
                 }
                 override fun close() = Unit
             }
             engine(source, aligner).use { engine ->
-                engine.setCaptionAlignmentEnabled(true)
-                engine.streamInputCaptioned({ if (consumed.getAndIncrement() == 0) "One. Two." else null }, 0, 1f, updates::add) { true }
-                if (readsEnd) {
-                    await { engine.captionStatus == PocketCaptionStatus.ACOUSTIC_REJECTION }
-                } else {
+                try {
+                    engine.setCaptionAlignmentEnabled(true)
+                    engine.streamInputCaptioned({ if (consumed.getAndIncrement() == 0) "One. Two." else null }, 0, 1f, updates::add) { true }
+                    assertEquals(if (readsEnd) 2 else 1, consumed.get())
+                    releaseFirst.countDown()
+                    // Rejected final work preserves queued partials, whose later
+                    // diagnostics may replace its transient rejection status.
                     assertNotNull(updates.poll(3, TimeUnit.SECONDS))
                     assertNotNull(updates.poll(3, TimeUnit.SECONDS))
+                    assertEquals(if (readsEnd) listOf("partial", "complete", "partial") else listOf("partial", "partial"), order.toList())
+                    assertEquals(if (readsEnd) 1 else 0, calls.get())
+                } finally {
+                    releaseFirst.countDown()
                 }
-                assertEquals(if (readsEnd) 1 else 0, calls.get())
             }
         }
     }

@@ -1,0 +1,48 @@
+{
+  "schemaVersion": 1,
+  "task": "Issue audit and current PR follow-up",
+  "repository": "tailscale-signin/GPT_Mobile_AI-improved",
+  "parentPr": 2651,
+  "baseBranch": "main",
+  "baseCommit": "6435462ac6f306d63b720205a9f2aafc33de1e4d",
+  "startingHead": "4743be2ff234bf3d828c6772ebaf6eb06251c590",
+  "workingBranch": "feature/windows-native-benchmark-kit",
+  "intent": "Address all live issues and reproducible remaining diagnostic/CI defects; record substantive actions under the requested action-based closure rule.",
+  "status": "IMPLEMENTED_HOST_VERIFIED_HOSTED_PENDING",
+  "issueScope": {
+    "completeOpenInventory": true,
+    "openIssueCountAtIntake": 0,
+    "openPullRequestCount": 1,
+    "recentClosedReportsReviewed": 100,
+    "closedReportRange": [
+      3220,
+      3319
+    ],
+    "fullHistoricalAudit": false,
+    "issueMutationsByThisFollowup": 0,
+    "openIssueCountBeforePublication": 0
+  },
+  "repairs": [
+    "Canonical unfiltered open-PR inventory and attempt reuse",
+    "Exact explanation identifiers, grouped counts and outcome-sentence integrity; versioned cached input",
+    "Durable WAITING_FOR_MEMORY projection with receipt-backed progress preserved",
+    "Caption regression synchronization using actual worker events"
+  ],
+  "validation": {
+    "receipt": "docs/repairs/evidence/issue-audit-followup-2026-12-06/validation.json",
+    "canonicalFast": {
+      "exit": 0,
+      "testsRun": 1276,
+      "skipped": 7
+    },
+    "targetedTestsPassed": 124,
+    "additionalRepeatedCasePasses": 20,
+    "fullAndroid": "HOSTED_GATE_PENDING"
+  },
+  "publication": {
+    "targetBranch": "feature/windows-native-benchmark-kit",
+    "requiredExpectedHead": "4743be2ff234bf3d828c6772ebaf6eb06251c590",
+    "mode": "FAST_FORWARD_ONLY",
+    "mergeOrReleasePerformed": false
+  }
+}

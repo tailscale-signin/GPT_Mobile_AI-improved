@@ -146,6 +146,7 @@ class GitHubPolicyResponseCompositionTest {
             "arguments",
             buildJsonObject {
                 put("action", action)
+                if (action == "list") put("state", "open")
                 put("branch", "private-main")
                 additionalArguments.forEach { (key, value) -> put(key, value) }
             }

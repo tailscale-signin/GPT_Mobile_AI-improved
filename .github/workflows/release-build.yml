@@ -163,14 +163,14 @@ jobs:
         shell: bash
         run: |
           set -o pipefail
-          python3 scripts/check_android_compile_memory.py | tee release-validation-production-memory.log
+          python3 scripts/check_android_compile_memory.py --wait-seconds 30 | tee release-validation-production-memory.log
           python3 scripts/gradle_retry.py --timeout-seconds 1140 -- :app:compileDebugKotlin :app:compileDebugJavaWithJavac --no-daemon --max-workers=1 --console=plain "-Dorg.gradle.jvmargs=-Xmx6144m -XX:MaxMetaspaceSize=768m -XX:+UseG1GC -XX:+ParallelRefProcEnabled -Dfile.encoding=UTF-8 -Xlog:gc:file=${RUNNER_TEMP}/release-validation-production-gc.log:time,level,tags:filecount=2,filesize=8M" 2>&1 | tee release-validation-production.log
       - name: Compile release validation tests in a separate process
         timeout-minutes: 25
         shell: bash
         run: |
           set -o pipefail
-          python3 scripts/check_android_unit_compile_memory.py | tee release-validation-unit-memory.log
+          python3 scripts/check_android_unit_compile_memory.py --wait-seconds 30 | tee release-validation-unit-memory.log
           python3 scripts/gradle_retry.py -- :app:compileDebugUnitTestKotlin :app:compileDebugUnitTestJavaWithJavac --no-daemon --max-workers=1 --console=plain "-Dorg.gradle.jvmargs=-Xmx6144m -XX:MaxMetaspaceSize=768m -XX:+UseG1GC -XX:+ParallelRefProcEnabled -Dfile.encoding=UTF-8 -Xlog:gc:file=${RUNNER_TEMP}/release-validation-unit-gc.log:time,level,tags:filecount=2,filesize=8M" 2>&1 | tee release-validation-unit-compile.log
       - name: Run release validation unit tests
         # The full suite was still passing when preview run 45517338096 reached 25 minutes.
@@ -199,7 +199,7 @@ jobs:
         shell: bash
         run: |
           set -o pipefail
-          python3 scripts/check_android_compile_memory.py | tee release-production-memory.log
+          python3 scripts/check_android_compile_memory.py --wait-seconds 30 | tee release-production-memory.log
           python3 scripts/gradle_retry.py --timeout-seconds 1140 -- :app:compileReleaseKotlin :app:compileReleaseJavaWithJavac --no-daemon --max-workers=1 --console=plain "-Dorg.gradle.jvmargs=-Xmx6144m -XX:MaxMetaspaceSize=768m -XX:+UseG1GC -XX:+ParallelRefProcEnabled -Dfile.encoding=UTF-8 -Xlog:gc:file=${RUNNER_TEMP}/release-production-gc.log:time,level,tags:filecount=2,filesize=8M" 2>&1 | tee release-production.log
       - name: Verify release compatibility and lint
         timeout-minutes: 65

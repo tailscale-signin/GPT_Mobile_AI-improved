@@ -92,7 +92,7 @@ jobs:
         shell: bash
         run: |
           set -o pipefail
-          python3 scripts/check_android_compile_memory.py | tee github-build-downloads-production-memory.log
+          python3 scripts/check_android_compile_memory.py --wait-seconds 30 | tee github-build-downloads-production-memory.log
           python3 scripts/gradle_retry.py --timeout-seconds 1440 -- :app:compileDebugKotlin :app:compileDebugJavaWithJavac \
             --no-daemon --stacktrace --console=plain --max-workers=1 \
             "-Dorg.gradle.jvmargs=-Xmx6144m -XX:MaxMetaspaceSize=768m -XX:+UseG1GC -XX:+ParallelRefProcEnabled -Dfile.encoding=UTF-8 -Xlog:gc:file=${RUNNER_TEMP}/github-build-downloads-production-gc.log:time,level,tags:filecount=2,filesize=8M"
@@ -104,7 +104,7 @@ jobs:
         shell: bash
         run: |
           set -o pipefail
-          python3 scripts/check_android_compile_memory.py | tee github-build-downloads-test-memory.log
+          python3 scripts/check_android_compile_memory.py --wait-seconds 30 | tee github-build-downloads-test-memory.log
           python3 scripts/gradle_retry.py --timeout-seconds 1440 -- :app:compileDebugUnitTestKotlin :app:compileDebugUnitTestJavaWithJavac \
             --no-daemon --stacktrace --console=plain --max-workers=1 \
             "-Dorg.gradle.jvmargs=-Xmx6144m -XX:MaxMetaspaceSize=768m -XX:+UseG1GC -XX:+ParallelRefProcEnabled -Dfile.encoding=UTF-8 -Xlog:gc:file=${RUNNER_TEMP}/github-build-downloads-unit-compile-gc.log:time,level,tags:filecount=2,filesize=8M"

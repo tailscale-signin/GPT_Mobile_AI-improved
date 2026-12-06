@@ -208,14 +208,29 @@ class AndroidCompileAdmissionTest(unittest.TestCase):
             ('pr-validation.yml', 'Compile unit-test production sources', 'unit-production-memory.log', 8_760_926_208),
             ('ui-review-apk.yml', 'Compile review application', 'review-production-memory.log', 8_039_464_960),
             ('ui-review-apk.yml', 'Compile benchmark app', 'review-benchmark-production-memory.log', 8_039_464_960),
+            # Exercise the same measured shortfall at each equivalent downstream
+            # compiler boundary; it is not a per-workflow resource measurement.
+            ('audit-workspace.yml', 'Compile production sources in a separate process', 'audit-production-memory.log', self.captured_available),
+            ('build-apk.yml', 'Compile application sources', 'build-apk-production-memory.log', self.captured_available),
+            ('codeql.yml', 'Compile production sources for CodeQL', 'codeql-production-memory.log', self.captured_available),
+            ('geniex-preview.yml', 'Compile isolated preview production sources', 'build/geniex-validation/production-memory.log', self.captured_available),
+            ('github-build-downloads.yml', 'Compile APK catalog application sources in a fresh process', 'github-build-downloads-production-memory.log', self.captured_available),
+            ('github-build-downloads.yml', 'Compile APK catalog unit tests in a fresh process', 'github-build-downloads-test-memory.log', self.captured_available),
+            ('marketplace-contracts.yml', 'Compile production sources in a separate process', 'marketplace-production-memory.log', self.captured_available),
+            ('pr-validation.yml', 'Compile production sources before lint in a separate process', 'lint-production-memory.log', self.captured_available),
+            ('release-0950-acceptance.yml', 'Compile device regression production sources in a fresh process', 'acceptance-production-memory.log', self.captured_available),
+            ('release-build.yml', 'Compile release validation production sources in a separate process', 'release-validation-production-memory.log', self.captured_available),
+            ('release-build.yml', 'Compile release sources in a separate process', 'release-production-memory.log', self.captured_available),
         )
         for filename, title, memory_log, captured_available in candidates:
             workflow = (root / '.github/workflows' / filename).read_text()
-            steps = re.split(r'(?m)^      - ', workflow)
-            step, = [row for row in steps if row.startswith('name: ' + title + '\n')]
-            command = textwrap.dedent(step.split('        run: |\n', 1)[1])
+            steps = re.split(r'(?m)^ {4,6}- ', workflow)
+            step, = [row for row in steps if re.search(r'(?m)^\s*name: ' + re.escape(title) + r'$', row)]
+            command = textwrap.dedent(re.split(r'(?m)^\s+run: \|\n', step, maxsplit=1)[1])
             self.assertIn('check_android_compile_memory.py --wait-seconds 30', command)
-            for outcome, expected_count, compiler_exit in (('recovered', 2, 0), ('insufficient', 31, 0), ('unknown', 1, 0), ('recovered', 2, 7)):
+            for generation in (row for row in steps if re.search(r':app:kapt\w+Kotlin\b', row)):
+                self.assertNotIn('check_android_compile_memory.py --wait-seconds', generation)
+            for outcome, expected_count, compiler_exit in (('recovered', 2, 0), ('insufficient', 31, 0), ('finite_insufficient', 31, 0), ('unknown', 1, 0), ('recovered', 2, 7)):
                 with self.subTest(workflow=filename, step=title, outcome=outcome, compiler_exit=compiler_exit), tempfile.TemporaryDirectory() as directory:
                     workspace = Path(directory)
                     guard = workspace / 'guard.py'
@@ -228,6 +243,10 @@ class AndroidCompileAdmissionTest(unittest.TestCase):
                         sufficient = {self.files(compile_memory.REQUIRED_BYTES)!r}
                         def observe():
                             files = sufficient if {outcome!r} == 'recovered' and clock[0] >= 1 else dict(insufficient)
+                            if {outcome!r} == 'finite_insufficient':
+                                files = dict(sufficient)
+                                files['/sys/fs/cgroup/actions/job/memory.max'] = str({captured_available})
+                                files['/sys/fs/cgroup/actions/job/memory.current'] = '0'
                             if {outcome!r} == 'unknown':
                                 files.pop('/proc/meminfo')
                             return memory.observe(files.get)
@@ -239,6 +258,7 @@ class AndroidCompileAdmissionTest(unittest.TestCase):
                     compiler.write_text("from pathlib import Path\nwith Path('compiler-dispatch').open('a') as stream:\n    stream.write('once\\n')\n" + f'raise SystemExit({compiler_exit})\n')
                     run = command.replace('python3 scripts/check_android_compile_memory.py', f'{shlex.quote(sys.executable)} {shlex.quote(str(guard))}')
                     run = run.replace('python3 scripts/gradle_retry.py', f'{shlex.quote(sys.executable)} {shlex.quote(str(compiler))}')
+                    run = run.replace('python3 scripts/build_metrics.py', f'{shlex.quote(sys.executable)} {shlex.quote(str(root / "scripts/build_metrics.py"))}')
                     # Preserve the workflow's own pipefail rather than silently
                     # fixing broken pipeline handling in the test invocation.
                     result = subprocess.run(['bash', '-e', '-c', run], cwd=workspace, capture_output=True, text=True, timeout=10)
@@ -253,6 +273,11 @@ class AndroidCompileAdmissionTest(unittest.TestCase):
                     for receipt in receipts:
                         self.assertEqual(8960 * compile_memory.MIB, receipt['requiredBytes'])
                         self.assertFalse(receipt['swapCountsAsHeadroom'])
+                        self.assertEqual(30_000, receipt['admission']['waitLimitMs'])
+                    if outcome == 'recovered':
+                        self.assertEqual(['WAITING', 'READY'], [row['admission']['state'] for row in receipts])
+                    elif outcome != 'unknown':
+                        self.assertTrue(all(row['status'] == 'INSUFFICIENT' for row in receipts))
 
     def test_apk_download_unit_compilation_refusal_blocks_both_fresh_processes(self):
         root = Path(__file__).resolve().parents[2]
@@ -275,7 +300,10 @@ class AndroidCompileAdmissionTest(unittest.TestCase):
                     sys.path.insert(0, {str(root / 'scripts')!r})
                     import check_android_compile_memory as memory
                     files = {files!r}
-                    raise SystemExit(memory.main(sys.argv[1:], observer=lambda: memory.observe(files.get)))
+                    clock = [0]
+                    def sleep(seconds):
+                        clock[0] += seconds
+                    raise SystemExit(memory.main(sys.argv[1:], observer=lambda: memory.observe(files.get), now=lambda: clock[0], sleep=sleep))
                 '''))
                 gradle = workspace / 'gradlew'
                 gradle.write_text(f'#!{sys.executable}\n' + textwrap.dedent(f'''\
@@ -294,8 +322,11 @@ class AndroidCompileAdmissionTest(unittest.TestCase):
                                         env=dict(os.environ, RUNNER_TEMP=directory), capture_output=True, text=True, timeout=10)
                 expected_exit = compiler_exit if outcome == 'sufficient' else 1
                 self.assertEqual(expected_exit, result.returncode, result.stdout + result.stderr)
-                receipt = json.loads((workspace / 'github-build-downloads-test-memory.log').read_text())
+                receipts = [json.loads(row) for row in (workspace / 'github-build-downloads-test-memory.log').read_text().splitlines()]
+                self.assertEqual(31 if outcome == 'insufficient' else 1, len(receipts))
+                receipt = receipts[-1]
                 self.assertEqual(outcome.upper(), receipt['status'])
+                self.assertEqual('READY' if outcome == 'sufficient' else 'UNKNOWN' if outcome == 'unknown' else 'EXPIRED', receipt['admission']['state'])
                 self.assertEqual(8960 * compile_memory.MIB, receipt['requiredBytes'])
                 self.assertFalse(receipt['swapCountsAsHeadroom'])
                 journal = workspace / 'gradle-calls.jsonl'

@@ -39,7 +39,7 @@ class AndroidUnitCompileMemoryTest(unittest.TestCase):
         # observation/parser all execute against the supplied proc/cgroup data.
         with patch.object(unit_memory, 'observe', side_effect=lambda: observe(reader)) as observed:
             with redirect_stdout(stdout), redirect_stderr(stderr):
-                code = unit_memory.main()
+                code = unit_memory.main([])
         self.assertEqual(1, observed.call_count)
         self.assertEqual(1, len(stdout.getvalue().splitlines()))
         return code, json.loads(stdout.getvalue()), stderr.getvalue()
@@ -128,11 +128,67 @@ class AndroidUnitCompileMemoryTest(unittest.TestCase):
                 self.assertEqual(expected_code, code)
                 self.assertEqual(expected_status, receipt['status'])
                 self.assertEqual((6144, 768, 2048), (receipt['heapMiB'], receipt['metaspaceMiB'], receipt['reserveMiB']))
+                self.assertNotIn('admission', receipt)
                 if expected_code:
                     self.assertIn('8960 MiB', error)
                     self.assertIn('No compilation or retry was started.', error)
                 else:
                     self.assertEqual('', error)
+
+    def test_bounded_admission_reobserves_the_measured_shortfall_but_stops_when_resources_become_unknown(self):
+        for final_status, expected_code in (('SUFFICIENT', 0), ('UNKNOWN', 1)):
+            with self.subTest(final_status=final_status):
+                initial = self.files(available_mib=8959, swap_mib=64_000)
+                # Canonical CI observed this RAM headroom immediately after the
+                # successful production compiler exited; the budget stays fixed.
+                initial['/proc/meminfo'] = initial['/proc/meminfo'].replace(
+                    f'MemAvailable: {8959 * 1024} kB', f'MemAvailable: {8_804_282_368 // 1024} kB')
+                final = self.files(available_mib=8960)
+                if final_status == 'UNKNOWN':
+                    final.pop('/proc/self/cgroup')
+                snapshots = [initial, final]
+                clock, observations = [0], []
+
+                def observe():
+                    self.assertLess(len(observations), len(snapshots))
+                    files = snapshots[len(observations)]
+                    observations.append(clock[0])
+                    return unit_memory.observe(files.get)
+
+                def sleep(seconds):
+                    self.assertEqual(1, seconds)
+                    clock[0] += seconds
+
+                stdout, stderr = io.StringIO(), io.StringIO()
+                with redirect_stdout(stdout), redirect_stderr(stderr):
+                    code = unit_memory.main(['--wait-seconds', '30'], observer=observe, now=lambda: clock[0], sleep=sleep)
+                self.assertEqual(expected_code, code)
+                self.assertEqual([0, 1], observations)
+                receipts = [json.loads(line) for line in stdout.getvalue().splitlines()]
+                self.assertEqual(8_804_282_368, receipts[0]['availableBytes'])
+                self.assertEqual(['INSUFFICIENT', final_status], [receipt['status'] for receipt in receipts])
+                self.assertEqual(['WAITING', 'READY' if expected_code == 0 else 'UNKNOWN'],
+                                 [receipt['admission']['state'] for receipt in receipts])
+                for receipt in receipts:
+                    self.assertEqual(9_395_240_960, receipt['requiredBytes'])
+                    self.assertEqual(30_000, receipt['admission']['waitLimitMs'])
+                    self.assertFalse(receipt['swapCountsAsHeadroom'])
+                if expected_code:
+                    self.assertIn('Isolated Debug unit compilation requires 8960 MiB', stderr.getvalue())
+                    self.assertIn('No compilation or retry was started.', stderr.getvalue())
+                else:
+                    self.assertEqual('', stderr.getvalue())
+
+    def test_cli_rejects_invalid_wait_bounds_before_observing_resources(self):
+        for value in ('-1', '31', '1.5'):
+            with self.subTest(wait_seconds=value), patch.object(unit_memory, 'observe') as observed:
+                stdout, stderr = io.StringIO(), io.StringIO()
+                with redirect_stdout(stdout), redirect_stderr(stderr), self.assertRaises(SystemExit) as failure:
+                    unit_memory.main(['--wait-seconds', value])
+                self.assertEqual(2, failure.exception.code)
+                observed.assert_not_called()
+                self.assertEqual('', stdout.getvalue())
+                self.assertIn('--wait-seconds', stderr.getvalue())
 
     def test_isolated_unit_workflows_refuse_unverified_memory_before_dispatch_and_preserve_compiler_failure(self):
         root = Path(__file__).resolve().parents[2]
@@ -149,21 +205,39 @@ class AndroidUnitCompileMemoryTest(unittest.TestCase):
             step, = [value for value in steps if value.startswith('name: ' + title + '\n')]
             self.assertIn('        shell: bash\n', step)
             command = textwrap.dedent(step.split('        run: |\n', 1)[1])
-            for outcome, compiler_exit in (('sufficient', 0), ('insufficient', 0), ('unknown', 0), ('sufficient', 7)):
+            self.assertIn('python3 scripts/check_android_unit_compile_memory.py --wait-seconds 30 | tee ', command)
+            cases = (
+                ('sufficient', 0, 1, 'SUFFICIENT', 'READY'),
+                ('recovered', 0, 2, 'SUFFICIENT', 'READY'),
+                ('insufficient', 0, 31, 'INSUFFICIENT', 'EXPIRED'),
+                ('finite', 0, 31, 'INSUFFICIENT', 'EXPIRED'),
+                ('unknown', 0, 1, 'UNKNOWN', 'UNKNOWN'),
+                ('recovered', 7, 2, 'SUFFICIENT', 'READY'),
+            )
+            for outcome, compiler_exit, observation_count, final_status, final_state in cases:
                 with self.subTest(workflow=filename, outcome=outcome, compiler_exit=compiler_exit), tempfile.TemporaryDirectory() as directory:
                     workspace = Path(directory)
                     files = self.files(available_mib=8960 if outcome == 'sufficient' else 8959, swap_mib=64_000)
                     if outcome == 'unknown':
                         files.pop('/proc/self/cgroup')
+                    elif outcome == 'finite':
+                        files = self.files(available_mib=12_000, swap_mib=64_000)
+                        files['/sys/fs/cgroup/actions/job/memory.max'] = str(9_395_240_960 - 1)
+                        files['/sys/fs/cgroup/actions/job/memory.current'] = '0'
                     guard = workspace / 'guard.py'
                     guard.write_text(textwrap.dedent(f'''\
                         import sys
                         sys.path.insert(0, {str(root / 'scripts')!r})
                         import check_android_unit_compile_memory as memory
                         files = {files!r}
-                        observe = memory.observe
-                        memory.observe = lambda: observe(files.get)
-                        raise SystemExit(memory.main())
+                        recovered = {self.files(available_mib=8960)!r}
+                        clock = [0]
+                        def observe():
+                            snapshot = recovered if {outcome!r} == 'recovered' and clock[0] >= 1 else files
+                            return memory.observe(snapshot.get)
+                        def sleep(seconds):
+                            clock[0] += seconds
+                        raise SystemExit(memory.main(sys.argv[1:], observer=observe, now=lambda: clock[0], sleep=sleep))
                     '''))
                     gradle = workspace / 'gradlew'
                     gradle.write_text(f'#!{sys.executable}\n' + textwrap.dedent(f'''\
@@ -179,21 +253,32 @@ class AndroidUnitCompileMemoryTest(unittest.TestCase):
                         run = run.replace(f'python3 scripts/{script}.py', f'{shlex.quote(sys.executable)} {shlex.quote(str(root / "scripts" / (script + ".py")))}')
                     # Use the workflow's own pipefail, the real observer/CLI,
                     # retry policy and metrics wrapper. Only host reads and the
-                    # compiler executable are substituted; no build is started.
+                    # compiler executable and admission clock are substituted;
+                    # no build is started and no real-time wait is needed.
                     result = subprocess.run(['bash', '-e', '-c', run], cwd=workspace,
                                             env=dict(os.environ, RUNNER_TEMP=directory), capture_output=True, text=True, timeout=10)
-                    self.assertEqual(compiler_exit if outcome == 'sufficient' else 1, result.returncode, result.stdout + result.stderr)
+                    admitted = final_status == 'SUFFICIENT'
+                    self.assertEqual(compiler_exit if admitted else 1, result.returncode, result.stdout + result.stderr)
                     self.assertTrue((workspace / memory_log).is_file(), 'The compiler step must retain its own admission receipt')
-                    rows = (workspace / memory_log).read_text().splitlines()
-                    self.assertEqual(1, len(rows))
-                    receipt = json.loads(rows[0])
-                    self.assertEqual(outcome.upper(), receipt['status'])
-                    self.assertEqual((6144, 768, 2048), (receipt['heapMiB'], receipt['metaspaceMiB'], receipt['reserveMiB']))
-                    self.assertEqual(9_395_240_960, receipt['requiredBytes'])
-                    self.assertFalse(receipt['swapCountsAsHeadroom'])
+                    receipts = [json.loads(line) for line in (workspace / memory_log).read_text().splitlines()]
+                    self.assertEqual(observation_count, len(receipts))
+                    self.assertEqual(final_status, receipts[-1]['status'])
+                    self.assertEqual(final_state, receipts[-1]['admission']['state'])
+                    self.assertEqual((observation_count - 1) * 1000, receipts[-1]['admission']['elapsedMs'])
+                    for index, receipt in enumerate(receipts, 1):
+                        self.assertEqual((6144, 768, 2048), (receipt['heapMiB'], receipt['metaspaceMiB'], receipt['reserveMiB']))
+                        self.assertEqual(9_395_240_960, receipt['requiredBytes'])
+                        self.assertFalse(receipt['swapCountsAsHeadroom'])
+                        self.assertEqual(30_000, receipt['admission']['waitLimitMs'])
+                        self.assertEqual(index, receipt['admission']['observation'])
+                    if final_state == 'EXPIRED':
+                        self.assertEqual(['WAITING'] * 30, [receipt['admission']['state'] for receipt in receipts[:-1]])
+                    if not admitted:
+                        self.assertIn('Isolated Debug unit compilation requires 8960 MiB', result.stderr)
+                        self.assertIn('No compilation or retry was started.', result.stderr)
                     journal = workspace / 'gradle-calls.jsonl'
                     calls = [json.loads(line) for line in journal.read_text().splitlines()] if journal.exists() else []
-                    self.assertEqual(1 if outcome == 'sufficient' else 0, len(calls))
+                    self.assertEqual(1 if admitted else 0, len(calls))
                     if calls:
                         arguments = calls[0]
                         for task in (':app:compileDebugUnitTestKotlin', ':app:compileDebugUnitTestJavaWithJavac'):

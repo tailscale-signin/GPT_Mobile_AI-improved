@@ -143,7 +143,8 @@ jobs:
         shell: bash
         run: |
           set -o pipefail
-          python3 scripts/check_android_unit_compile_memory.py | tee unit-test-memory.log
+          # Reobserve RAM while the successful production compiler retires.
+          python3 scripts/check_android_unit_compile_memory.py --wait-seconds 30 | tee unit-test-memory.log
           python3 scripts/gradle_retry.py -- :app:compileDebugUnitTestKotlin :app:compileDebugUnitTestJavaWithJavac :app:writeJvmCallIndex --no-daemon --console=plain "-Dorg.gradle.jvmargs=-Xmx6144m -XX:MaxMetaspaceSize=768m -XX:+UseG1GC -XX:+ParallelRefProcEnabled -Dfile.encoding=UTF-8 -Xlog:gc:file=${RUNNER_TEMP}/unit-test-gc.log:time,level,tags:filecount=2,filesize=8M" 2>&1 | tee unit-compile.log
 
       - name: Verify compiled overload and test paths
@@ -730,7 +731,7 @@ jobs:
         shell: bash
         run: |
           set -o pipefail
-          python3 scripts/check_android_compile_memory.py | tee lint-production-memory.log
+          python3 scripts/check_android_compile_memory.py --wait-seconds 30 | tee lint-production-memory.log
           python3 scripts/gradle_retry.py --timeout-seconds 1140 -- :app:compileDebugKotlin :app:compileDebugJavaWithJavac --no-daemon --max-workers=1 --console=plain "-Dorg.gradle.jvmargs=-Xmx6144m -XX:MaxMetaspaceSize=768m -XX:+UseG1GC -XX:+ParallelRefProcEnabled -Dfile.encoding=UTF-8 -Xlog:gc:file=${RUNNER_TEMP}/lint-production-gc.log:time,level,tags:filecount=2,filesize=8M" 2>&1 | tee lint-compile.log
 
       - name: Run Android Lint

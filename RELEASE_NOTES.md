@@ -2,7 +2,7 @@
 
 ## PR branch validation and runtime diagnostics
 
-- Reuse the existing bounded memory-admission wait after successful source generation before starting the next compiler. Preserve heap limits, physical-memory requirements and refusal of unknown observations.
+- Reuse the existing bounded memory-admission wait after successful source generation or production compilation before starting the next production or unit compiler. Preserve initial admission, heap limits, physical-memory requirements and refusal of unknown observations.
 - Give the complete diagnostic audit suite and its lint and evidence stages compatible process and job deadlines while retaining test selection and failure propagation.
 - Preserve actionable guidance when a local model download is missing or its accelerator package is incompatible. Keep cancellation and higher-priority memory failures unchanged.
 - Retain the closed DNS failure cause in owned repeat history and negotiate support for the new diagnostic values before report submission. Existing reports retain their capability requirements, and network security, repeat limits and retry authority remain unchanged.

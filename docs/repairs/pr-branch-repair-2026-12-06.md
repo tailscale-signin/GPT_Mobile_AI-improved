@@ -40,6 +40,17 @@ adds those exact paths and the repair description to the scoped release metadata
 The base revision, version, qualification, required workflows, limitations and
 scope checker remain unchanged. Full hosted qualification remains pending.
 
+The [canonical unit job on that revision](https://github.com/tailscale-signin/GPT_Mobile_AI-improved/actions/runs/47649448980/job/146081903741)
+then passed production compilation in 7 minutes 5 seconds, but its next immediate
+unit-compiler observation, about 209 milliseconds later, saw only 8,804,282,368
+available bytes against the unchanged 9,395,240,960-byte requirement. The unit
+compiler and tests did not start. The unit-memory adapter now uses the same
+bounded admission mechanism, with its default remaining one observation; the
+five workflows that invoke it after production compilation opt into 30 seconds.
+Equivalent downstream production checks and the APK catalog's isolated unit
+check also use that wait. Initial heavy-stage admission remains immediate,
+and unavailable observations or persistent shortages still refuse compilation.
+
 ## Runtime report repairs
 
 Issue #3293 identified a generic local-selection exception whose specific

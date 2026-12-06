@@ -22,6 +22,17 @@
     "auditRun": 47608091092,
     "auditUnitOutcome": "The 30-minute step expired while tests continued to pass; no failed test verdict was observed.",
     "auditLintOutcome": "The 135-minute job deadline cancelled lint before it finished.",
+    "unitCompileHandoff": {
+      "head": "7df87635b76b509b953025f999b1ab426feb856e",
+      "job": 146081903741,
+      "run": 47649448980,
+      "productionCompilation": "PASSED in 7 minutes 5 seconds",
+      "observationAfterProductionMs": 209,
+      "availableBytes": 8804282368,
+      "requiredBytes": 9395240960,
+      "failure": "Immediate isolated-unit admission refused compilation before the compiler or tests started.",
+      "repair": "Use the existing bounded 30-second admission at equivalent downstream compiler boundaries, retaining immediate initial admission and fixed budgets."
+    },
     "scopeFollowup": {
       "head": "7df87635b76b509b953025f999b1ab426feb856e",
       "job": 146081903797,
@@ -40,6 +51,9 @@
     "focusedCiTests": {
       "compileBoundaries": 10,
       "deliveryPipeline": 40,
+      "deliveryWorkflowScenarios": 75,
+      "isolatedUnitMemory": 11,
+      "isolatedUnitWorkflowScenarios": 30,
       "auditBudgets": 2,
       "processRetryAndTermination": 17
     },
@@ -61,8 +75,8 @@
     "evidence": "docs/repairs/evidence/pr-branch-repair-2026-12-06/",
     "canonicalHostGate": {
       "command": "bash scripts/validate-local.sh fast",
-      "testsRun": 1273,
-      "testsPassed": 1266,
+      "testsRun": 1275,
+      "testsPassed": 1268,
       "testsSkipped": 7,
       "regexErrors": 0,
       "resourcePreflight": "PASSED",
@@ -78,8 +92,8 @@
     "underlyingDnsCause": "UNDETERMINED_FROM_REDACTED_REPORTS"
   },
   "publication": {
-    "checkpoint": "INITIAL_REPAIRS_PUBLISHED_SCOPE_FOLLOWUP",
-    "publishedHead": "7df87635b76b509b953025f999b1ab426feb856e",
+    "checkpoint": "SCOPE_REPAIR_PUBLISHED_UNIT_HANDOFF_FOLLOWUP",
+    "publishedHead": "bab440a3ed71d0f284755213a8db6f8a759098f1",
     "target": "existing PR #2651 branch",
     "hostedQualification": "PENDING",
     "merged": false,

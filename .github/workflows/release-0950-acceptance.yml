@@ -99,7 +99,7 @@ jobs:
           set -o pipefail
           # Run 45100661888 exhausted the isolated 4 GiB compiler heap before
           # device startup. Verify RAM/cgroup headroom for this fixed 6 GiB cap.
-          python3 scripts/check_android_compile_memory.py | tee acceptance-production-memory.log
+          python3 scripts/check_android_compile_memory.py --wait-seconds 30 | tee acceptance-production-memory.log
           python3 scripts/gradle_retry.py --timeout-seconds 1140 -- :app:compileDebugKotlin :app:compileDebugJavaWithJavac \
             -Pandroid.injected.build.abi=x86_64 --no-daemon --max-workers=1 --console=plain --stacktrace \
             "-Dorg.gradle.jvmargs=-Xmx6144m -XX:MaxMetaspaceSize=768m -XX:+UseG1GC -Dfile.encoding=UTF-8 -Xlog:gc:file=${RUNNER_TEMP}/acceptance-production-gc.log:time,level,tags:filecount=2,filesize=8M" \

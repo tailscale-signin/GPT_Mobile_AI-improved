@@ -59,6 +59,9 @@ def generation(rows):
 
 def synchronize(store, namespace, request, observed_head):
     offset = request.get('sync_offset', 0)
+    page_size = request.get('sync_page_size', 100)
+    if type(page_size) is not int or not 1 <= page_size <= 100:
+        raise ValueError('Invalid repository synchronization page size')
     if type(offset) is not int or offset < 0:
         raise ValueError('Invalid repository synchronization offset')
     for name in ('sync_generation', 'base_generation'):
@@ -87,7 +90,7 @@ def synchronize(store, namespace, request, observed_head):
         raise ValueError('Repository synchronization belongs to another account, branch or base')
     page = []
     charged = 4000
-    for row in rows[offset:offset + 100]:
+    for row in rows[offset:offset + page_size]:
         size = len(encoded(row).encode())
         if charged + size > MAX_PAGE_BYTES:
             break

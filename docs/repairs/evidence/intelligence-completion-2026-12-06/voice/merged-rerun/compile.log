@@ -1,0 +1,4 @@
+[0.002s][warning][perf,memops] Cannot use file /tmp/hsperfdata_agent/5 because it is locked by another process (errno = 11)
+app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoicePlaybackReceiptsTest.kt:25:21: warning: redundant creation of Json format. Creating instances for each use can be slow.
+        assertFalse(Json { encodeDefaults = true }.encodeToString(AssistantTimelineItem(AssistantTimelineItemType.TEXT, "old")).contains("voicePlayback"))
+                    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^

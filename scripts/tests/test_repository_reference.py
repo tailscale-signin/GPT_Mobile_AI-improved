@@ -82,11 +82,19 @@ class RepositoryReferenceTests(unittest.TestCase):
         self.assertEqual(reference.blob_sha((self.root / 'example.kt').read_bytes()), wire['file_blobs']['example.kt'])
         self.assertIn('sha256', complete['file_blobs']['example.kt'])
         self.assertIn('bytes', complete['file_blobs']['example.kt'])
+        # Public hash declarations retain their complete field identity within a
+        # short scanner line; the feature projection remains compact.
+        lines = (self.root / reference.TARGET).read_text().splitlines()[1:-1]
+        retained = {}
+        for line in lines:
+            declaration = json.loads('{' + line.rstrip(',') + '}')
+            self.assertEqual(1, len(declaration))
+            retained.update(declaration)
+        self.assertEqual(wire['file_blobs'], retained)
 
     def test_compact_binding_projection_fits_without_enlarging_the_reader_limit(self):
         complete = reference.document(self.root)
-        compact = dict(complete, file_blobs={path: row['blob_sha'] for path, row in complete['file_blobs'].items()})
-        wire_bytes = len((json.dumps(compact, separators=(',', ':'), ensure_ascii=False) + '\n').encode())
+        wire_bytes = len(reference.serialize_manifest(complete).encode())
         complete_bytes = len((json.dumps(complete, separators=(',', ':'), ensure_ascii=False) + '\n').encode())
         self.assertLess(wire_bytes, complete_bytes)
         with patch.object(reference, 'MAX_MANIFEST_BYTES', wire_bytes):

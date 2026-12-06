@@ -40,6 +40,25 @@ class RepositoryIndexSyncTests(unittest.TestCase):
     def prepare(self):
         return self.call('index')
 
+    def test_phone_can_reduce_commit_page_without_losing_transfer_identity(self):
+        self.prepare()
+        first = self.call('sync', sync_page_size=1)
+        self.assertEqual(1, len(first['records']))
+        self.assertEqual(1, first['next_offset'])
+        second = self.call('sync', sync_page_size=1, sync_offset=first['next_offset'],
+                           sync_generation=first['generation'], transfer_id=first['transfer_id'])
+        self.assertEqual(first['generation'], second['generation'])
+        self.assertEqual(first['transfer_id'], second['transfer_id'])
+        self.assertNotEqual(first['records'][0]['path'], second['records'][0]['path'])
+        self.assertEqual(1, len(second['records']))
+
+    def test_sync_page_size_rejects_invalid_values_without_reading_snapshot(self):
+        from v14.code_graph.sync import synchronize
+        for size in (True, False, 0, -1, 101, '1', 1.5, None):
+            with self.subTest(size=size), patch.object(self.service.store, 'load', side_effect=AssertionError('No read')):
+                with self.assertRaisesRegex(ValueError, 'page size'):
+                    synchronize(self.service.store, 'scope', {'sync_page_size': size}, self.head)
+
     def test_branch_advance_indexes_only_changed_blobs_without_rebinding_old_snapshot(self):
         self.prepare()
         original_reads = self.blob_reads

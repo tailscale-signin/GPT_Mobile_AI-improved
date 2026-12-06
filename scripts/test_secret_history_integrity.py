@@ -48,6 +48,7 @@ ROOT = Path(__file__).resolve().parents[1]
 INPUTS = (
     ARCHITECTURE_PROVENANCE_PATH,
     ".gitleaks.toml",
+    "scripts/architecture_public_pins.py",
     ".gitleaksignore",
     "scripts/scan_secret_history.sh",
     "scripts/report_secret_history.py",

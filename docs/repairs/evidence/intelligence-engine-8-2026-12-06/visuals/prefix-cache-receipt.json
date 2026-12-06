@@ -1,0 +1,19 @@
+{
+  "scope": "All 12 existing local prefix-cache protocol fixtures executed within the complete merged Linux Gateway gate. No actual provider/device qualification, measured physical cache benefit or universal provider reuse is implied.",
+  "tests": 12,
+  "test_exit": 0,
+  "command": [
+    "/workspace/scratch/9c85f625932e/intake/gateway-test-venv/bin/python",
+    "gateway/check_gateway.py"
+  ],
+  "sources": {
+    "gateway/v14/prefix_cache.py": "df6bce0ce5a76a54d048dab7a38406578c8f423ac582ca4dda77373750d660f9",
+    "gateway/v14/inference_execution.py": "9a06c54164971a3eeb7a83845b75a861a0c6a07a067ca4dd943a0c387525b1d5",
+    "gateway/v14/private_inference.py": "a821e5873b4dad3878598a9b36cf72a35efbf50b92f0ffd6dec1792b8501a9a4",
+    "gateway/v14/engineering_backend.py": "2f10cad6827db5eeee7eabbb0d1ef9534aad13e062a80577ea9709f06f6a0f35",
+    "gateway/tests/test_gateway_prefix_cache.py": "42b96813189830223eb75d0b3140e231a8f9b1eaf6124acf9ab6aece91f99e8a",
+    "gateway/tests/test_gateway_selected_execution.py": "4ddb8e744c49953abda9ef6d038eda463d99d0db80a67447303fa8633b3d83be"
+  },
+  "parent_receipt": "docs/repairs/evidence/intelligence-engine-8-2026-12-06/integration/merged-gateway-receipt.json",
+  "observed_suite_summary": "test_gateway_prefix_cache.py: Ran 12 tests in 7.088s; OK"
+}

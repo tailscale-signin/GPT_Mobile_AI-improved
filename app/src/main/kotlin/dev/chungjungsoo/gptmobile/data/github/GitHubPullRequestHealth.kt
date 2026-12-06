@@ -62,7 +62,6 @@ internal fun gitHubPullRequestHealth(response: JsonObject, expectedHead: String,
         return GitHubPullRequestHealth(detail = "GitHub could not verify merge rules. Check repository access and refresh.")
     }
     val pr = response.obj("data")?.obj("repository")?.obj("pullRequest") ?: return GitHubPullRequestHealth()
-    if (!pr.containsKey("reviewDecision")) return GitHubPullRequestHealth(detail = "Review state was not returned by GitHub.")
     val health = GitHubPullRequestHealth(
         headSha = pr.text("headRefOid").orEmpty(),
         baseSha = pr.text("baseRefOid").orEmpty(),
@@ -74,14 +73,26 @@ internal fun gitHubPullRequestHealth(response: JsonObject, expectedHead: String,
         githubPermitsMerging = pr.text("mergeStateStatus") == "CLEAN" && pr.text("mergeable") == "MERGEABLE" && pr.flag("isDraft") == false
     )
     if (!health.baseSha.matches(Regex("[a-fA-F0-9]{40}"))) return health.copy(detail = "PR base revision is unavailable.")
+    if (!health.headSha.matches(Regex("[a-fA-F0-9]{40}"))) return health.copy(detail = "PR head revision is unavailable.", githubPermitsMerging = false)
     if (health.headSha != expectedHead) return health.copy(state = "STALE", detail = "The PR head changed; refresh before continuing.", githubPermitsMerging = false)
     if (expectedBase != null && health.baseSha != expectedBase) return health.copy(state = "STALE", detail = "The PR base changed; refresh the diff and checks before continuing.", githubPermitsMerging = false)
     if (pr.text("state") == "MERGED") return health.copy(state = "MERGED", detail = "This pull request has been merged.")
     if (pr.text("state") != "OPEN") return health.copy(state = "CLOSED", detail = "This pull request is no longer open.")
     val merge = pr.text("mergeStateStatus")
+    // Mergeability is an independent observation at the exact head/base above.
+    // A conflict can prevent GitHub from producing CI; missing check evidence must
+    // not hide that actionable blocker or imply the branch was validated.
+    if (pr.text("mergeable") == "CONFLICTING" || merge == "DIRTY") {
+        return health.copy(
+            state = "CONFLICTS",
+            detail = "Resolve merge conflicts on the observed branch at this head and base, then refresh and validate the updated revision.",
+            githubPermitsMerging = false,
+            requestedValidationPassed = false
+        )
+    }
+    if (!pr.containsKey("reviewDecision")) return health.copy(detail = "Review state was not returned by GitHub.")
     val blocker = when {
         pr.flag("isDraft") != false -> "DRAFT" to "Mark the pull request ready for review before merging."
-        pr.text("mergeable") == "CONFLICTING" || merge == "DIRTY" -> "CONFLICTS" to "Resolve merge conflicts and validate the updated branch."
         merge == "BEHIND" -> "BEHIND" to "The branch is behind its base. Update it and rerun validation."
         health.review in setOf("REVIEW_REQUIRED", "CHANGES_REQUESTED") -> "REVIEW_REQUIRED" to "GitHub requires review: ${health.review.lowercase().replace('_', ' ')}."
         else -> null

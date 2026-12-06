@@ -83,7 +83,10 @@ class ProgressiveToolCatalog(
     }
 
     private fun presented(tool: AgentToolDefinition): AgentToolDefinition {
-        val selected = actionSelections[tool.name] ?: requirementActions[tool.name] ?: return if (conciseReadSchemas) schemaProjections.project(tool, concise = true) ?: tool else tool
+        val selected = actionSelections[tool.name] ?: requirementActions[tool.name] ?: run {
+            val source = if (tool.name in explicitSelections) tool else GitHubActionSchema.initialRead(tool)
+            return if (conciseReadSchemas) schemaProjections.project(source, concise = true) ?: source else source
+        }
         if (selected.first != contractFingerprint(tool)) return tool
         return schemaProjections.project(tool, selected.second) ?: tool
     }
@@ -236,14 +239,28 @@ class ProgressiveToolCatalog(
     internal fun recordObservation(name: String, result: AgentToolResult, observedAtEpochMillis: Long = System.currentTimeMillis(), arguments: JsonObject? = null) {
         val candidate = candidates[resolveName(name)] ?: return
         val contract = contractFingerprint(candidate)
+        val savedQueryCompleted = !result.isError &&
+            result.sharedResult &&
+            result.executionReceipt?.get("saved_view_cursor_issued") == JsonPrimitive(true) &&
+            arguments?.get("view_query") is JsonObject &&
+            arguments["view_cursor"] is JsonPrimitive &&
+            (((result.content as? ToolResultContent.Json)?.value as? JsonObject)?.get("query_result") as? JsonObject)?.get("schema") == JsonPrimitive("github.saved-evidence-query.v1")
         // Advertising a schema is not execution. Keep the exact discovery handoff
         // until its action returns a dispatched receipt, including an uncertain
-        // outcome which must be reconciled by the existing execution policy.
+        // outcome which must be reconciled by the existing execution policy. A
+        // successful local saved-query receipt also settles its discovery handoff;
+        // it remains excluded from the external dispatch counters below.
         pendingDiscovery?.takeIf {
             it.name == candidate.name &&
                 it.contract == contract &&
-                result.dispatched &&
-                (it.action == null || arguments?.get("action") == JsonPrimitive(it.action))
+                (result.dispatched || it.action == "saved_query" && savedQueryCompleted) &&
+                (
+                    it.action == null ||
+                        arguments?.get("action") == JsonPrimitive(it.action) ||
+                        it.action == "saved_query" &&
+                        arguments?.get("view_query") is JsonObject &&
+                        arguments["view_cursor"] is JsonPrimitive
+                    )
         }?.let { pendingDiscovery = null }
         if (name in stagedRequiredOperations && githubSchemaPhaseComplete(name, result, arguments)) completedStagedContracts[name] = contract
         if (!result.dispatched || result.sharedResult) return
@@ -877,7 +894,9 @@ class ProgressiveToolCatalog(
             val tool = names.singleOrNull()?.let(candidates::get)
             if (tool == null || action == null || schemaProjections.project(tool, action) == null) {
                 val properties = tool?.inputSchema?.get("properties") as? JsonObject
-                val actions = (properties?.get("action") as? JsonObject)?.get("enum") as? JsonArray
+                val actions = ((properties?.get("action") as? JsonObject)?.get("enum") as? JsonArray)?.let {
+                    if (tool != null && schemaProjections.project(tool, "saved_query") != null) JsonArray(it + JsonPrimitive("saved_query")) else it
+                }
                 val correction = buildJsonObject {
                     put("tool", NAME)
                     put(

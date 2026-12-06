@@ -40,6 +40,13 @@ class GitHubFailurePresentationTest {
         assertFalse(result.text().contains("unfinished batch"))
     }
 
+    @Test fun pendingBatchPreservesUncertaintyAndRequiresReconciliation() {
+        val result = GitHubFailurePresentation.explain("OUTPUT_CONTINUATION_PENDING_TOOLS", null, false, false)
+        assertTrue(result.impact.contains("uncertain writes must not be repeated"))
+        assertTrue(result.nextStep.contains("saved receipts and remote outcomes"))
+        assertTrue(result.nextStep.contains("reconciled checkpoint"))
+    }
+
     @Test fun changedAuthorityCannotSuggestReadingAnUncertainOutcomeBeforeRestoringPermission() {
         val result = GitHubFailurePresentation.explain("RECONCILIATION_REQUIRED", null, true, true)
         assertTrue(result.nextStep.startsWith("Restore the selected connection's authorization, then inspect"))

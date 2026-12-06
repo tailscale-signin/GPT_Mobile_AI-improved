@@ -29,7 +29,7 @@ class ToolCatalogAdmissionTest {
         val originals = listOf("github_context_inspect", "github_pr_inspect", "github_ci").map { name -> definitions.single { it.name == name } }
         val compact = originals.map(GitHubActionSchema::compactRead)
         val catalog = ProgressiveToolCatalog(definitions, "Inspect the selected project status", githubMode = true)
-        val cost = (compact + catalog.definition).sumOf { providerSchemaTokens(it, githubMode = true) }
+        val cost = (originals.map { GitHubActionSchema.compactRead(GitHubActionSchema.initialRead(it)) } + catalog.definition).sumOf { providerSchemaTokens(it, githubMode = true) }
         assertTrue("Compact schemas cost $cost tokens", cost <= 2766)
         for ((source, presented) in originals.zip(compact)) {
             assertEquals(presented, GitHubActionSchema.authorized(source, presented))
@@ -121,6 +121,37 @@ class ToolCatalogAdmissionTest {
             assertEquals(JsonPrimitive(1), accepted.getValue("coverage").jsonObject["schemas_admitted_next_round"])
             assertEquals(JsonPrimitive("reviews"), accepted.getValue("selected_actions").jsonObject[original.name])
         }
+    }
+
+    @Test fun savedQueryDiscoveryIsReportedOnlyWhenItsTypedContractIsAttached() {
+        val original = dev.chungjungsoo.gptmobile.data.agent.tool.GitHubOperationTool.definition("github_ci")
+        val query = requireNotNull(GitHubActionSchema.project(original, "saved_query"))
+        val call = ProviderEvent.ToolCall(
+            "discover-query",
+            ProgressiveToolCatalog.NAME,
+            buildJsonObject {
+                put("names", JsonArray(listOf(JsonPrimitive(original.name))))
+                put("action", "saved_query")
+            }
+        )
+        val result = AgentToolResult(
+            call.callId,
+            ToolResultContent.Json(
+                buildJsonObject {
+                    put("available_next_round", JsonArray(listOf(buildJsonObject { put("name", original.name) })))
+                    put("selected_actions", buildJsonObject { put(original.name, "saved_query") })
+                }
+            ),
+            false
+        )
+        for (definition in listOf(original, query)) {
+            val body = (reconcileDiscoveryResults(listOf(call), listOf(result), listOf(definition)).single().content as ToolResultContent.Json).value.jsonObject
+            assertEquals(JsonPrimitive("saved_query"), body.getValue("selected_actions").jsonObject[original.name])
+        }
+        val read = requireNotNull(GitHubActionSchema.project(original, "runs"))
+        val rejected = (reconcileDiscoveryResults(listOf(call), listOf(result), listOf(read)).single().content as ToolResultContent.Json).value.jsonObject
+        assertEquals(JsonArray(emptyList()), rejected["available_next_round"])
+        assertEquals(JsonPrimitive("saved_query"), rejected.getValue("action_schema_excluded").jsonObject[original.name])
     }
 
     @Test fun aFiveTokenSchemaShortfallCanReplanOnlyOptionalReplay() {

@@ -556,7 +556,7 @@ Next action: Run the recovery-memory regression suite on the hosted build and ex
 
 Prerequisites: IE-003, IE-025, IE-073, IE-085
 
-Qualification: host: NOT_RUN, android: NOT_RUN, device: NOT_RUN, live_provider: NOT_RUN, quality: NOT_RUN, release: NOT_RUN.
+Qualification: host: SCOPED_PASS, android: NOT_RUN, device: NOT_RUN, live_provider: NOT_RUN, quality: NOT_RUN, release: NOT_RUN.
 
 Limit: Source reconciliation identifies the named production mechanisms and concrete missing or unqualified acceptance scope. Listed regression files are relevant source evidence, not a claim they executed in this run. Portable host results, when separately recorded, do not qualify full Android/Room, Windows/Gateway, live provider/authentication, or hosted current-head execution.
 
@@ -1438,9 +1438,9 @@ Production: `app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/GitHubAct
 
 Behavior tests: `app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/GitHubActionSchemaTest.kt`, `app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/GitHubSchemaBudgetTest.kt`, `app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/GitHubStatusCatalogTest.kt`
 
-Remaining gap: This continuation: Fixed current-head compact-schema regression without increasing the 2766-token allowance. Equivalent local/remote exclusion encoding avoids duplicated field maps; query documentation is deduplicated and all validation keywords remain. Remaining: Action-level schema projection/admission is wired; the new query schema must remain reachable within the same supported context bounds.
+Remaining gap: Current-source compact schemas retain the original 2766-token allowance and equivalent cursor/remote exclusions without duplicated field maps. Action-level schema projection/admission now omits the optional saved-query contract from initial reads and hydrates it through discover_available_tools with action=saved_query. Full authorized definitions retain the typed query. Portable checks cover query constraints and the existing schema budgets; full catalog/planner and provider execution remain unqualified.
 
-Next action: Run schema admission fixtures and query discovery through projected action contracts.
+Next action: Run full Android catalog/planner fixtures and provider selection of saved_query; retain the original wire-context limits and live authorization checks.
 
 Prerequisites: IE-003, IE-025
 
@@ -1910,9 +1910,9 @@ Next action: Run facade and hosted tests, then replay the exact diagnostic fixtu
 
 Prerequisites: IE-025, IE-073
 
-Qualification: host: NOT_RUN, android: NOT_RUN, device: NOT_RUN, live_provider: NOT_RUN, quality: NOT_RUN, release: NOT_RUN.
+Qualification: host: SCOPED_PASS, android: NOT_RUN, device: NOT_RUN, live_provider: NOT_RUN, quality: NOT_RUN, release: NOT_RUN.
 
-Limit: Source reconciliation identifies the named production mechanisms and concrete missing or unqualified acceptance scope. Listed regression files are relevant source evidence, not a claim they executed in this run. Portable host results, when separately recorded, do not qualify full Android/Room, Windows/Gateway, live provider/authentication, or hosted current-head execution. Portable query receipt: intake/saved-query-host/receipt.json (21 tests; whole query/view logic and exact schema declarations). Full facade auth/budget, Android/provider execution and the original diagnostic replay are not locally qualified.
+Limit: Source reconciliation identifies the named production mechanisms and concrete missing or unqualified acceptance scope. Listed regression files are relevant source evidence, not a claim they executed in this run. Portable host results, when separately recorded, do not qualify full Android/Room, Windows/Gateway, live provider/authentication, or hosted current-head execution. Current portable query/schema/discovery receipt: docs/repairs/evidence/intelligence-engine-8-2026-12-06/tool-contracts/receipt.json (37 scoped checks, including the query suite, schema-budget assertions, discovery reconciliation and failure presentation). Full catalog/planner and facade auth/budget execution, Android/provider execution and the original diagnostic replay are not locally qualified.
 
 #### 86. IE-086 — Typed evidence queries
 
@@ -1926,7 +1926,7 @@ Production: `app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/GitH
 
 Behavior tests: `app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/GitHubResultViewsQueryTest.kt`, `app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/GitHubSavedEvidenceQueryTest.kt`, `app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/GitHubSavedEvidenceQuerySchemaTest.kt`, `app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/GitHubSavedEvidenceQueryFacadeTest.kt`
 
-Remaining gap: This continuation: Typed query remains present in full/action/compact schemas; existing saved-query regression suite and unchanged compact-admission assertions pass together. Remaining: Optional typed view_query is wired through all six allowed read tool families, full/action/compact schemas and issued-view execution. Exact scalar filters, escaped pointers, projections, count_only and query-bound continuations are implemented. Full Android facade/provider execution is pending qualification.
+Remaining gap: Optional typed view_query is retained in the full authorized contracts of all six allowed read tool families and issued-view execution. Initial and ordinary action schemas expose cursor-only recovery; discovery action=saved_query hydrates the cursor-plus-query contract without remote selectors. Exact scalar filters, escaped pointers, projections, count_only and query-bound continuations are implemented. Full Android facade/provider execution is pending qualification.
 
 Next action: Run GitHubSavedEvidenceQueryFacadeTest and the schema/query regressions in hosted gates, including live authorization and cumulative budget enforcement.
 
@@ -1934,7 +1934,7 @@ Prerequisites: IE-025, IE-073
 
 Qualification: host: SCOPED_PASS, android: NOT_RUN, device: NOT_RUN, live_provider: NOT_RUN, quality: NOT_RUN, release: NOT_RUN.
 
-Limit: Source reconciliation identifies the named production mechanisms and concrete missing or unqualified acceptance scope. Listed regression files are relevant source evidence, not a claim they executed in this run. Portable host results, when separately recorded, do not qualify full Android/Room, Windows/Gateway, live provider/authentication, or hosted current-head execution. Portable query receipt: intake/saved-query-host/receipt.json (21 tests; whole query/view logic and exact schema declarations). Full facade auth/budget, Android/provider execution and the original diagnostic replay are not locally qualified.
+Limit: Source reconciliation identifies the named production mechanisms and concrete missing or unqualified acceptance scope. Listed regression files are relevant source evidence, not a claim they executed in this run. Portable host results, when separately recorded, do not qualify full Android/Room, Windows/Gateway, live provider/authentication, or hosted current-head execution. Current portable query/schema/discovery receipt: docs/repairs/evidence/intelligence-engine-8-2026-12-06/tool-contracts/receipt.json (37 scoped checks, including the query suite, schema-budget assertions, discovery reconciliation and failure presentation). Full catalog/planner and facade auth/budget execution, Android/provider execution and the original diagnostic replay are not locally qualified.
 
 #### 87. IE-087 — Deterministic aggregation
 
@@ -1954,9 +1954,9 @@ Next action: Run query and CheckSummary suites with current production integrati
 
 Prerequisites: IE-025, IE-073
 
-Qualification: host: NOT_RUN, android: NOT_RUN, device: NOT_RUN, live_provider: NOT_RUN, quality: NOT_RUN, release: NOT_RUN.
+Qualification: host: SCOPED_PASS, android: NOT_RUN, device: NOT_RUN, live_provider: NOT_RUN, quality: NOT_RUN, release: NOT_RUN.
 
-Limit: Source reconciliation identifies the named production mechanisms and concrete missing or unqualified acceptance scope. Listed regression files are relevant source evidence, not a claim they executed in this run. Portable host results, when separately recorded, do not qualify full Android/Room, Windows/Gateway, live provider/authentication, or hosted current-head execution. Portable query receipt: intake/saved-query-host/receipt.json (21 tests; whole query/view logic and exact schema declarations). Full facade auth/budget, Android/provider execution and the original diagnostic replay are not locally qualified.
+Limit: Source reconciliation identifies the named production mechanisms and concrete missing or unqualified acceptance scope. Listed regression files are relevant source evidence, not a claim they executed in this run. Portable host results, when separately recorded, do not qualify full Android/Room, Windows/Gateway, live provider/authentication, or hosted current-head execution. Current portable query/schema/discovery receipt: docs/repairs/evidence/intelligence-engine-8-2026-12-06/tool-contracts/receipt.json (37 scoped checks, including the query suite, schema-budget assertions, discovery reconciliation and failure presentation). Full catalog/planner and facade auth/budget execution, Android/provider execution and the original diagnostic replay are not locally qualified.
 
 #### 88. IE-088 — Cursor domains
 
@@ -1976,9 +1976,9 @@ Next action: Run facade dispatch negatives and inventory other adapters for curs
 
 Prerequisites: IE-025, IE-073
 
-Qualification: host: NOT_RUN, android: NOT_RUN, device: NOT_RUN, live_provider: NOT_RUN, quality: NOT_RUN, release: NOT_RUN.
+Qualification: host: SCOPED_PASS, android: NOT_RUN, device: NOT_RUN, live_provider: NOT_RUN, quality: NOT_RUN, release: NOT_RUN.
 
-Limit: Source reconciliation identifies the named production mechanisms and concrete missing or unqualified acceptance scope. Listed regression files are relevant source evidence, not a claim they executed in this run. Portable host results, when separately recorded, do not qualify full Android/Room, Windows/Gateway, live provider/authentication, or hosted current-head execution. Portable query receipt: intake/saved-query-host/receipt.json (21 tests; whole query/view logic and exact schema declarations). Full facade auth/budget, Android/provider execution and the original diagnostic replay are not locally qualified.
+Limit: Source reconciliation identifies the named production mechanisms and concrete missing or unqualified acceptance scope. Listed regression files are relevant source evidence, not a claim they executed in this run. Portable host results, when separately recorded, do not qualify full Android/Room, Windows/Gateway, live provider/authentication, or hosted current-head execution. Current portable query/schema/discovery receipt: docs/repairs/evidence/intelligence-engine-8-2026-12-06/tool-contracts/receipt.json (37 scoped checks, including the query suite, schema-budget assertions, discovery reconciliation and failure presentation). Full catalog/planner and facade auth/budget execution, Android/provider execution and the original diagnostic replay are not locally qualified.
 
 #### 89. IE-089 — Collection identity
 
@@ -2086,9 +2086,9 @@ Next action: Qualify original-record expansion at final citations, retaining obs
 
 Prerequisites: IE-025, IE-073
 
-Qualification: host: NOT_RUN, android: NOT_RUN, device: NOT_RUN, live_provider: NOT_RUN, quality: NOT_RUN, release: NOT_RUN.
+Qualification: host: SCOPED_PASS, android: NOT_RUN, device: NOT_RUN, live_provider: NOT_RUN, quality: NOT_RUN, release: NOT_RUN.
 
-Limit: Source reconciliation identifies the named production mechanisms and concrete missing or unqualified acceptance scope. Listed regression files are relevant source evidence, not a claim they executed in this run. Portable host results, when separately recorded, do not qualify full Android/Room, Windows/Gateway, live provider/authentication, or hosted current-head execution. Portable query receipt: intake/saved-query-host/receipt.json (21 tests; whole query/view logic and exact schema declarations). Full facade auth/budget, Android/provider execution and the original diagnostic replay are not locally qualified.
+Limit: Source reconciliation identifies the named production mechanisms and concrete missing or unqualified acceptance scope. Listed regression files are relevant source evidence, not a claim they executed in this run. Portable host results, when separately recorded, do not qualify full Android/Room, Windows/Gateway, live provider/authentication, or hosted current-head execution. Current portable query/schema/discovery receipt: docs/repairs/evidence/intelligence-engine-8-2026-12-06/tool-contracts/receipt.json (37 scoped checks, including the query suite, schema-budget assertions, discovery reconciliation and failure presentation). Full catalog/planner and facade auth/budget execution, Android/provider execution and the original diagnostic replay are not locally qualified.
 
 #### 94. IE-094 — Record-aware result limits
 
@@ -2108,9 +2108,9 @@ Next action: Run full facade and context delivery regressions, then extend recor
 
 Prerequisites: IE-025, IE-073
 
-Qualification: host: NOT_RUN, android: NOT_RUN, device: NOT_RUN, live_provider: NOT_RUN, quality: NOT_RUN, release: NOT_RUN.
+Qualification: host: SCOPED_PASS, android: NOT_RUN, device: NOT_RUN, live_provider: NOT_RUN, quality: NOT_RUN, release: NOT_RUN.
 
-Limit: Source reconciliation identifies the named production mechanisms and concrete missing or unqualified acceptance scope. Listed regression files are relevant source evidence, not a claim they executed in this run. Portable host results, when separately recorded, do not qualify full Android/Room, Windows/Gateway, live provider/authentication, or hosted current-head execution. Portable query receipt: intake/saved-query-host/receipt.json (21 tests; whole query/view logic and exact schema declarations). Full facade auth/budget, Android/provider execution and the original diagnostic replay are not locally qualified.
+Limit: Source reconciliation identifies the named production mechanisms and concrete missing or unqualified acceptance scope. Listed regression files are relevant source evidence, not a claim they executed in this run. Portable host results, when separately recorded, do not qualify full Android/Room, Windows/Gateway, live provider/authentication, or hosted current-head execution. Current portable query/schema/discovery receipt: docs/repairs/evidence/intelligence-engine-8-2026-12-06/tool-contracts/receipt.json (37 scoped checks, including the query suite, schema-budget assertions, discovery reconciliation and failure presentation). Full catalog/planner and facade auth/budget execution, Android/provider execution and the original diagnostic replay are not locally qualified.
 
 #### 95. IE-095 — Evidence contradiction graph
 
@@ -3438,7 +3438,7 @@ Next action: Run complete production Android/Gateway CI and required real-route 
 
 Prerequisites: IE-133, IE-137
 
-Qualification: host: NOT_RUN, android: NOT_RUN, device: NOT_RUN, live_provider: NOT_RUN, quality: NOT_RUN, release: NOT_RUN.
+Qualification: host: SCOPED_PASS, android: NOT_RUN, device: NOT_RUN, live_provider: NOT_RUN, quality: NOT_RUN, release: NOT_RUN.
 
 Limit: Portable host receipts exercise the stated source owners/slices and explicit ports only. The new EvidenceBook integration/restart regression is written test source but has not been host-executed. No Android build/device, Windows deployment, live provider/API roundtrip, held-out quality, or publisher-independence qualification is implied.
 
@@ -4592,7 +4592,7 @@ Next action: Retain v3 input-policy invalidation and extend typed adapters only 
 
 Prerequisites: IE-003, IE-121, IE-122, IE-133
 
-Qualification: host: NOT_RUN, android: NOT_RUN, device: NOT_RUN, live_provider: NOT_RUN, quality: NOT_RUN, release: NOT_RUN.
+Qualification: host: SCOPED_PASS, android: NOT_RUN, device: NOT_RUN, live_provider: NOT_RUN, quality: NOT_RUN, release: NOT_RUN.
 
 Limit: Scoped JVM helper compilation and 32 regressions passed (12 existing explanation, 8 typed projection, 7 recovery presentation, 5 invocation coverage). Digest boundary uses the existing SHA-256 host stub. This is not Android, device, service or release qualification.
 
@@ -4614,7 +4614,7 @@ Next action: Qualify model-rendered summaries for repeated meaning without mergi
 
 Prerequisites: IE-003, IE-121, IE-122, IE-133
 
-Qualification: host: NOT_RUN, android: NOT_RUN, device: NOT_RUN, live_provider: NOT_RUN, quality: NOT_RUN, release: NOT_RUN.
+Qualification: host: SCOPED_PASS, android: NOT_RUN, device: NOT_RUN, live_provider: NOT_RUN, quality: NOT_RUN, release: NOT_RUN.
 
 Limit: Source and existing test contracts were reviewed; this row does not claim those tests were rerun or that Android, device, service, human-review or release qualification has occurred in this feature pass.
 
@@ -4658,7 +4658,7 @@ Next action: Keep verifier statuses authoritative and qualify user comprehension
 
 Prerequisites: IE-003, IE-121, IE-122, IE-133
 
-Qualification: host: NOT_RUN, android: NOT_RUN, device: NOT_RUN, live_provider: NOT_RUN, quality: NOT_RUN, release: NOT_RUN.
+Qualification: host: SCOPED_PASS, android: NOT_RUN, device: NOT_RUN, live_provider: NOT_RUN, quality: NOT_RUN, release: NOT_RUN.
 
 Limit: Source and existing test contracts were reviewed; this row does not claim those tests were rerun or that Android, device, service, human-review or release qualification has occurred in this feature pass.
 
@@ -4680,7 +4680,7 @@ Next action: Group compatible limitation statements without merging different so
 
 Prerequisites: IE-003, IE-121, IE-122, IE-133
 
-Qualification: host: NOT_RUN, android: NOT_RUN, device: NOT_RUN, live_provider: NOT_RUN, quality: NOT_RUN, release: NOT_RUN.
+Qualification: host: SCOPED_PASS, android: NOT_RUN, device: NOT_RUN, live_provider: NOT_RUN, quality: NOT_RUN, release: NOT_RUN.
 
 Limit: Source and existing test contracts were reviewed; this row does not claim those tests were rerun or that Android, device, service, human-review or release qualification has occurred in this feature pass.
 
@@ -4724,7 +4724,7 @@ Next action: Qualify wording in end-to-end failure routes; retain authoritative 
 
 Prerequisites: IE-003, IE-121, IE-122, IE-133
 
-Qualification: host: NOT_RUN, android: NOT_RUN, device: NOT_RUN, live_provider: NOT_RUN, quality: NOT_RUN, release: NOT_RUN.
+Qualification: host: SCOPED_PASS, android: NOT_RUN, device: NOT_RUN, live_provider: NOT_RUN, quality: NOT_RUN, release: NOT_RUN.
 
 Limit: Scoped JVM helper compilation and 32 regressions passed (12 existing explanation, 8 typed projection, 7 recovery presentation, 5 invocation coverage). Digest boundary uses the existing SHA-256 host stub. This is not Android, device, service or release qualification. Two new terminal-flow regressions also passed with real flow/presentation source and scoped external-boundary stubs; full terminal auth/rate-limit/exception paths and Android integration were not executed by this harness.
 
@@ -4812,7 +4812,7 @@ Next action: Maintain code-authoritative retained-report priority and verify out
 
 Prerequisites: IE-003, IE-121, IE-122, IE-133
 
-Qualification: host: NOT_RUN, android: NOT_RUN, device: NOT_RUN, live_provider: NOT_RUN, quality: NOT_RUN, release: NOT_RUN.
+Qualification: host: SCOPED_PASS, android: NOT_RUN, device: NOT_RUN, live_provider: NOT_RUN, quality: NOT_RUN, release: NOT_RUN.
 
 Limit: Scoped JVM helper compilation and 32 regressions passed (12 existing explanation, 8 typed projection, 7 recovery presentation, 5 invocation coverage). Digest boundary uses the existing SHA-256 host stub. This is not Android, device, service or release qualification. Two new terminal-flow regressions also passed with real flow/presentation source and scoped external-boundary stubs; full terminal auth/rate-limit/exception paths and Android integration were not executed by this harness.
 
@@ -5900,7 +5900,7 @@ Next action: Qualify metadata capture in real Room/archive flows; preserve delib
 
 Prerequisites: None.
 
-Qualification: host: NOT_RUN, android: NOT_RUN, device: NOT_RUN, live_provider: NOT_RUN, quality: NOT_RUN, release: NOT_RUN.
+Qualification: host: SCOPED_PASS, android: NOT_RUN, device: NOT_RUN, live_provider: NOT_RUN, quality: NOT_RUN, release: NOT_RUN.
 
 Limit: Scoped JVM helper compilation and 32 regressions passed (12 existing explanation, 8 typed projection, 7 recovery presentation, 5 invocation coverage). Digest boundary uses the existing SHA-256 host stub. This is not Android, device, service or release qualification. Room capture and staged archive integration regression cases were added but require the Android/JVM dependency gate; their mere presence is not execution evidence.
 

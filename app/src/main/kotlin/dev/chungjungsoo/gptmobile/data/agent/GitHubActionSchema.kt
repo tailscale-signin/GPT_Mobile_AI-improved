@@ -12,11 +12,46 @@ internal object GitHubActionSchema {
     fun authorized(original: AgentToolDefinition, selected: AgentToolDefinition): AgentToolDefinition {
         fun matches(candidate: AgentToolDefinition): Boolean = candidate == selected ||
             candidate.copy(inputSchema = dev.chungjungsoo.gptmobile.data.context.ToolSchemaDocumentation.compact(candidate.inputSchema)) == selected
-        if (matches(original) || matches(compactRead(original))) return selected
+        if (matches(original) || matches(compactRead(original)) || matches(initialRead(original)) || matches(compactRead(initialRead(original)))) return selected
+        if (savedQuery(original)?.let(::matches) == true) return selected
         val properties = selected.inputSchema["properties"] as? JsonObject
         val selector = properties?.get("action") as? JsonObject
         val action = ((selector?.get("enum") as? JsonArray)?.singleOrNull() as? JsonPrimitive)?.content
         return if (action != null && project(original, action)?.let(::matches) == true) selected else original
+    }
+
+    /** Optional local-query contracts are hydrated only when that capability is selected. */
+    fun initialRead(tool: AgentToolDefinition): AgentToolDefinition {
+        if (GitHubOperationTool.operationName(tool.name) == null) return tool
+        val original = tool.inputSchema["properties"] as? JsonObject ?: return tool
+        if ("view_query" !in original || "view_cursor" !in original) return tool
+        val cursor = original["view_cursor"] as? JsonObject ?: return tool
+        val properties = JsonObject(original - "view_query" + ("view_cursor" to JsonObject(cursor + ("description" to JsonPrimitive("Copy exact issued cursor as the ONLY field.")))))
+        return tool.copy(
+            description = tool.description + " Discover action=saved_query for captured-record queries.",
+            inputSchema = JsonObject(
+                tool.inputSchema + mapOf(
+                    "properties" to properties,
+                    "oneOf" to dev.chungjungsoo.gptmobile.data.agent.tool.GitHubOperationArguments.exclusiveSavedViewAlternatives(properties)
+                )
+            )
+        )
+    }
+
+    private fun savedQuery(tool: AgentToolDefinition): AgentToolDefinition? {
+        if (GitHubOperationTool.operationName(tool.name) == null) return null
+        val properties = tool.inputSchema["properties"] as? JsonObject ?: return null
+        val cursor = properties["view_cursor"] ?: return null
+        val query = properties["view_query"] ?: return null
+        return tool.copy(
+            description = "Query exact captured records with an issued view_cursor. No remote read or coverage is granted. Copy query after exactly.",
+            inputSchema = buildJsonObject {
+                put("type", "object")
+                put("properties", JsonObject(mapOf("view_cursor" to cursor, "view_query" to query)))
+                put("required", JsonArray(listOf("view_cursor", "view_query").map(::JsonPrimitive)))
+                put("additionalProperties", false)
+            }
+        )
     }
 
     /** Reduce documentation on a tight route while preserving every validation constraint. */
@@ -34,7 +69,7 @@ internal object GitHubActionSchema {
             if (name == "view_cursor" || value !is JsonObject) value else JsonObject(value - "description")
         }
         return tool.copy(
-            description = "$help Saved view_cursor only; view_query uses RFC6901 pointers, typed AND filters, captured counts and exact after.",
+            description = "$help Copy continuation_call. Discover saved_query for captured-record queries.",
             inputSchema = JsonObject(tool.inputSchema + ("properties" to JsonObject(compact)))
         )
     }
@@ -118,6 +153,8 @@ internal object GitHubActionSchema {
 
     fun project(tool: AgentToolDefinition, action: String): AgentToolDefinition? {
         val operation = GitHubOperationTool.operationName(tool.name) ?: return null
+        if (action == "saved_query") return savedQuery(tool)
+        val tool = initialRead(tool)
         val original = tool.inputSchema["properties"] as? JsonObject ?: return null
         val selector = original["action"] as? JsonObject ?: return null
         if (JsonPrimitive(action) !in (selector["enum"] as? JsonArray).orEmpty()) return null
@@ -142,7 +179,7 @@ internal object GitHubActionSchema {
             else -> ""
         }
         return tool.copy(
-            description = "$operation action=$action. Use only this selected action, or discover another action. Current revision guards and approvals still apply. Follow exact continuation_call. A saved page uses view_cursor alone; a captured-record query uses view_cursor plus the declared view_query. Omit remote selectors action, owner, repo, page, ref, branch and search_id.$guidance",
+            description = "$operation action=$action. Discover other actions or saved_query. Keep revision guards and approvals. Copy continuation_call.$guidance",
             inputSchema = buildJsonObject {
                 put("type", "object")
                 put("properties", JsonObject(properties))

@@ -43,6 +43,9 @@ interface ChatRepository {
     suspend fun isCombinedTurnCancelled(rootBudgetId: String): Boolean = false
     suspend fun markCombinedMergeUnavailable(chatId: Int, userMessageId: Int, rootBudgetId: String, reason: String? = null) = Unit
     suspend fun canRetryCombined(rootBudgetId: String): Boolean = !isCombinedTurnCancelled(rootBudgetId)
+
+    /** Exact configured routes with a retained provider denial; absence is unknown readiness. */
+    suspend fun unavailableCombinedWriters(profiles: List<PlatformV2>): Set<String> = emptySet()
     suspend fun publishCombinedRetainedFallback(runId: String, reason: String): MessageV2? = null
 
     suspend fun publishCombinedEvidenceFallback(runId: String): Boolean = false

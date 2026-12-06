@@ -1,0 +1,29 @@
+{
+  "result": "PASS",
+  "exit_code": 0,
+  "command": [
+    "bash",
+    "scripts/validate-local.sh",
+    "fast"
+  ],
+  "scope": "Complete canonical fast gate on the merged sources: inventory and ownership, CI, dependency, package, secret-pattern, Python, Android regex/resource and whitespace contracts.",
+  "limitations": "Source/host checks only. Expected failure and download-retry text comes from negative-control fixtures, not real Android compilation. No Android/Room/Compose/device/provider/release execution is implied.",
+  "source_binding": {
+    "scripts/validate-local.sh": "3ca38392c3a40e54f1e422d9f12eee997c07a65848beae2e3d6e893fccfdc57d",
+    "scripts/check_architecture_owners.py": "649ea95dee9c89d63e995990bfc2bf3beb4c870918259698acdb80997460c2c3",
+    "scripts/tests/test_architecture_owners.py": "1b10bd1e3c63d5fdc649486f1114c11c9d65c3724387d3aefef61f0141098600",
+    "scripts/tests/test_task_artifact_queries.py": "975d57c1bb9c9d3935cfd5752fa37fe8977f688ab2f5f715718aa8ea7d48e49a",
+    "scripts/tests/test_ci_modernization.py": "47d889826d5f736b1a44d5a09d6bf672a86ad7945cacacc380e92aaa2b35f11b",
+    "docs/architecture/authority-boundaries.json": "6589bca0d53ae036a8134b1383d116cf09a18358cdab4b621959548f6c463490",
+    ".github/workflows/pr-validation.yml": "2eecb68a50ff4a0f4fd84bb7e0dd1d0f6ba97dcb0a51df79a93db689238cae77",
+    "app/src/main/assets/diagnostics/app-code-inventory.json": "82053067aee1d208768b29b816203bafcf251b347f8fd5b9888f881988a5134f",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/workspace/WorkspaceRecords.kt": "740daf49c95ec6f885c7d0fe9ee637d3ba907c00bed73ca0e0e1a2767c8c78ef"
+  },
+  "test_cases": 1307,
+  "skipped": 7,
+  "passed": 1300,
+  "elapsed_seconds": 103.537,
+  "log": "merged-fast.log",
+  "integrated_parent": "fa4fbcab32c77da60d5ce806c8b6a0fa54512de1",
+  "binding_unchanged_during_run": true
+}

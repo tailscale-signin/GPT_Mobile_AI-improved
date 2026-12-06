@@ -1,5 +1,18 @@
 # Android 0.9.66.19 — GitHub intelligence, voice and Windows Gateway
 
+## Reviewed intelligence continuation and native conversation visuals
+
+- Integrate accepted objective and attempt lineage, current response-detail precedence, local-memory fallback, reviewed research-question narrowing and schema recovery, Gateway artifact/schedule/worker contracts, bound voice playback receipts, privacy deletion outcomes and diagnostic interval coverage.
+- Elect viable Combined writers from accepted participants using durable route health and provider cooldowns. Prepare complete envelopes before larger-context selection, retain explicit primary choices, and use current configured prices only to break comparable observed-delivery ties. An off-by-default majority option seals the completed contribution set and visibly discloses its limits.
+- Present known data through the existing native answer renderer: responsive metric and overview cards, signed comparison bars, distribution bars, and compact tables with captions, units, notes and source links. Preserve unknown values, exact accessible text, plain-text requests, readable copy/export and speech fallback. Partial or invalid visual blocks retain ordinary code fallback.
+- Repair saved-tool discovery and retained-source recovery, preserve current-head merge conflicts when other health evidence is incomplete, reduce repeated research-source hashing, retain small diagnostic metadata beside bounded large-field fragments, wait for actual heap capacity, and back off Gateway index transfers without losing their identity or verified snapshot.
+- Preserve narrowly bound public-source digest scanner controls and frame each generated digest declaration with its field identity. Keep adjacent-credential negative controls, the canonical history scan and all existing scanner limits.
+- Preserve the concurrent canonical archived-revision reader repair for playback-proof persistence. Regeneration keeps its blank new answer while historical revisions use the existing private validation path. Retain version-4 frozen-policy compatibility without changing saved contracts or digests. Restore exact hash-verified archived host boundary inputs outside the checkout, and keep historical receipts alongside fresh packaged-input reruns.
+
+Implementation scope and evidence: [Intelligence Engine 8 and visual replies](docs/repairs/intelligence-engine-8-2026-12-06.md), [concurrent intelligence continuation](docs/repairs/evidence/intelligence-completion-2026-12-06/README.md), and [native visual contract](docs/architecture/visual-replies.md). The release manifest adds only the individually reviewed changed paths, including tests, evidence and renamed ports; its immutable base, version, required workflows, publication intent and prior limitations are retained.
+
+Source-bound host receipts do not establish full Android/Room/Compose integration, physical-device behavior, live-provider quality, full-history secret-scan success or release readiness. Unified Reliability v2 is not complete. Current-head hosted checks and the existing release gates remain required.
+
 ## Intelligence architecture continuation
 
 - Preserve requested conversation and attachment sources through visible-message selection, context admission and writer preparation; expose missing-source recovery and retain quoted delivery diagnostics.

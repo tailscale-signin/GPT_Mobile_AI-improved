@@ -1,0 +1,9 @@
+# Architecture digest scanner repair
+
+The failed CI job reported 28 findings: 11 feature-map Git source identities and three intelligence-upgrade source checksums at each of two revisions. Thirteen distinct source blobs prove their provenance; repeated hash declarations are public source metadata.
+
+The allowances require the architecture file, the exact matched source field and an explicit verified public digest. Matched-field scope keeps a different credential on the same line detectable. Each generated `file_blobs` declaration now occupies its own short line, preventing scanner chunk boundaries from cutting its field identity; the JSON schema and 512 KiB reader cap are unchanged. No entire file, rule or token family is excluded. The 78 focused actual-scanner controls test exact declarations, changed paths/fields/values and adjacent credentials.
+
+Run `python run.py --repo <checkout> --scanner <verified-gitleaks-8.30.1> --out <scratch-output>`. Both affected revision scans and all 78 controls passed. `scripts/scan_secret_history.sh` remains the canonical full-history gate; these focused results are not a substitute. The scanner binary was obtained through the repository's pinned release-archive SHA256 check. No binaries, credentials or original raw CI logs are included here.
+
+The concurrent-branch integration is recorded in `rebase-validation.json`. Both retained source-pin checks and the remote immutable-inventory checks execute under distinct names; historical public exceptions do not require an obsolete digest in the current evidence ledger. All 641 merged scanner controls and 24 scanner unit tests passed. The isolated history-integrity fixture passed intact and restored histories with all 641 controls, and rejected a missing historical object before either controls or scanning could report success. These small synthetic histories do not qualify the full product history or a release.

@@ -70,6 +70,10 @@ data class ResearchSource(
     val readByProfiles: Set<String> = emptySet()
 ) {
     private val validatedContent by lazy { SourceContentValidator.validate(passage, abstractOnly = retrievalQuality == "ABSTRACT", url = url) }
+
+    // Captures are immutable. Repeated acquisition/coverage checks can reuse the
+    // normalized full-text identity; copy(passage=...) gets a fresh lazy value.
+    internal val diversityTextIdentity by lazy { ResearchSourceDiversity.textKey(passage) }
     val readable: Boolean get() = originId.isBlank() && retrievalQuality in setOf("FULL_TEXT", "PARTIAL_TEXT") && status in setOf("Read", "Partially read", "Used as evidence") && passage.isNotBlank() && validatedContent.usable
     fun json() = buildJsonObject {
         put("structuredFullText", structuredFullText)

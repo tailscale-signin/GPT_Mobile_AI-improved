@@ -49,17 +49,17 @@ class CombinedSynthesisPlanner @Inject constructor(
         // row at all (for example, early dispatch failures or rate-limit rejection).
         // Keep only unambiguous rows for active participants and let the per-profile
         // failure policy below classify missing/failed contributors independently.
-        val responses = activeUids.mapNotNull { uid ->
+        val availableResponses = activeUids.mapNotNull { uid ->
             allResponses.filter { it.platformType == uid }.singleOrNull()
         }
-        val missingResponseUids = activeUids.filterNot { uid -> responses.any { it.platformType == uid } }
+        val missingResponseUids = activeUids.filterNot { uid -> availableResponses.any { it.platformType == uid } }
         if (missingResponseUids.isNotEmpty()) {
             dev.chungjungsoo.gptmobile.data.diagnostics.AppLogRecorder.record(
                 "CombinedSynthesis",
                 "COLLECTION_RESPONSES_MISSING · count=${missingResponseUids.size} · profileUids=${missingResponseUids.joinToString(",")}"
             )
         }
-        if (responses.isEmpty()) {
+        if (availableResponses.isEmpty()) {
             chatRepository.markCombinedMergeUnavailable(
                 chatId,
                 userId,
@@ -68,8 +68,35 @@ class CombinedSynthesisPlanner @Inject constructor(
             )
             return null
         }
-        if (responses.any { runs[it.currentRunId]?.status !in dev.chungjungsoo.gptmobile.data.database.entity.AgentRunStatus.terminal }) return null
+        val responses = availableResponses.filter { runs[it.currentRunId]?.status in dev.chungjungsoo.gptmobile.data.database.entity.AgentRunStatus.terminal }
+        val pendingResponses = availableResponses - responses.toSet()
+        if (responses.isEmpty() || pendingResponses.isNotEmpty() && !accepted.context.requested.singlePass) return null
         val profiles = settingRepository.fetchPlatformV2s()
+        val preparedSources = withContext(Dispatchers.Default) {
+            combinedSynthesisInputs(responses, runs, profiles.associate { it.uid to it.name }, accepted.context.requested.requestedModels, userMessage.content, requireComplete = false, recordScreening = pendingResponses.isEmpty())
+                .orEmpty().map { it.copy(claimExtractionVersion = if (accepted.context.requested.singlePass) 4 else it.claimExtractionVersion) }
+        }
+        if (pendingResponses.isNotEmpty()) {
+            // Preparation is local and bounded. It never drafts a user-visible answer,
+            // borrows a running contributor's text, or launches another model request.
+            withContext(Dispatchers.Default) { warmCollectionOutline(userMessage.content, preparedSources) }
+        }
+        val quorum = if (pendingResponses.isNotEmpty()) {
+            // A separately excluded contributor has its own explicit decision flow.
+            // Do not combine that flow with a majority receipt for another subset.
+            if (excludedUids.isNotEmpty()) return null
+            if (responses.any { runs[it.currentRunId]?.status != "COMPLETED" } || preparedSources.size != responses.size || preparedSources.any { it.disposition == dev.chungjungsoo.gptmobile.data.database.entity.ContributionDisposition.USABLE_PARTIAL }) return null
+            if (pendingResponses.any { !CombinedCollectionQuorum.isPending(runs[it.currentRunId]?.status) }) return null
+            CombinedCollectionQuorum.capture(
+                accepted.context.requested,
+                accepted.tools.allToolsDisabled,
+                activeUids.toSet(),
+                preparedSources.mapTo(linkedSetOf()) { it.platformUid },
+                pendingResponses.associate { requireNotNull(it.platformType) to requireNotNull(it.currentRunId) }
+            ) ?: return null
+        } else {
+            null
+        }
         if (accepted.context.requested.singlePass && collectionDecisions != null) {
             val failures = dev.chungjungsoo.gptmobile.presentation.ui.chat.combinedProfileFailures(
                 userId,
@@ -93,12 +120,7 @@ class CombinedSynthesisPlanner @Inject constructor(
                 (event.connectionUidSnapshot != null || event.toolName.startsWith("health_") || event.toolName in setOf("memory", "device_location", "query_health_data", "query_memory", "search_memory", "read_memory", "read_file", "read_file_slice", "health_query", "health_read_records"))
         }.mapTo(hashSetOf()) { it.runId }
         val privateProfiles = turnRuns.filter { it.runId in privateRuns }.mapTo(hashSetOf()) { it.profileUid }
-        val sources = withContext(Dispatchers.Default) {
-            (
-                combinedSynthesisInputs(responses, runs, profiles.associate { it.uid to it.name }, accepted.context.requested.requestedModels, userMessage.content, requireComplete = false, recordScreening = true)
-                    ?: emptyList()
-                ).map { source -> source.copy(localOnly = source.localOnly || source.platformUid in privateProfiles, claimExtractionVersion = if (accepted.context.requested.singlePass) 4 else source.claimExtractionVersion) }
-        }
+        val sources = preparedSources.map { source -> source.copy(localOnly = source.localOnly || source.platformUid in privateProfiles) }
         val retainedPublicEvidence = if (sources.isEmpty() && accepted.context.requested.acceptedResearch != null) {
             researchSessionStore.exportTurn(chatId, setOf("$chatId:$userId")).any { session ->
                 session.turnId == "$chatId:$userId" && dev.chungjungsoo.gptmobile.data.research.researchHash(session.snapshot.task.trim()) == dev.chungjungsoo.gptmobile.data.research.researchHash(userMessage.content.trim()) && session.snapshot.sources.any { it.readable && it.publicCapture && it.retrievalReceipt.isNotBlank() }
@@ -146,35 +168,34 @@ class CombinedSynthesisPlanner @Inject constructor(
             }
         }
         val authorizedCandidates = candidates.filter { sources.none { it.localOnly } || it.compatibleType == dev.chungjungsoo.gptmobile.data.model.ClientType.LITERT_LM }
-        // A writer change is a user decision. Capacity is checked only after the complete
-        // evidence/history envelope is assembled, so there is no second, smaller input plan.
-        val authorizedLead = if (combined.requested.singlePass) {
-            // Keep the user's primary when its route is viable. If diagnostics already
-            // proved that route cannot honor its reasoning/output contract or fit this
-            // complete request, recover using the best eligible active writer instead
-            // of repeatedly dispatching the same known-bad route.
-            authorizedCandidates.firstOrNull {
-                it.uid == pinnedPrimary &&
-                    CombinedWriterPolicy.unavailableReason(
-                        it,
-                        userMessage.content,
-                        appendContinuations = combined.requested.appendContinuations
-                    ) == null
-            } ?: CombinedWriterPolicy.rank(
-                authorizedCandidates,
-                userMessage.content,
-                pinnedPrimary,
-                appendContinuations = combined.requested.appendContinuations
-            ).firstOrNull()
+        // Collection can prove the preferred route unavailable after its initial
+        // preflight. Reuse the durable, credential-bound provider observations before
+        // electing another accepted writer; never probe a known billing denial again.
+        val unavailableWriters = chatRepository.unavailableCombinedWriters(authorizedCandidates)
+        val writerFeatures = if (combined.requested.singlePass) settingRepository.getFeatureSettings() else null
+        val rankedWriters = CombinedWriterElection.order(authorizedCandidates, combined.requested, pinnedPrimary, unavailableWriters)
+            .filter { writerFeatures == null || CombinedWriterElection.isReady(it, combined.requested, writerFeatures.tokenBudget.normalized()) }
+        val writerCandidates = if (combined.requested.singlePass) {
+            val estimatedCostInput = (dev.chungjungsoo.gptmobile.data.context.ContextBudgetService.estimate(userMessage.content).toLong() + sources.sumOf { dev.chungjungsoo.gptmobile.data.context.ContextBudgetService.estimate(it.content).toLong() }).coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
+            CombinedWriterEconomy.order(rankedWriters, combined.requested.copy(preferredOwnerUid = pinnedPrimary), requireNotNull(writerFeatures).spendBudget, estimatedCostInput)
         } else {
-            CombinedWriterPolicy.rank(authorizedCandidates, userMessage.content, pinnedPrimary).firstOrNull()
+            rankedWriters
         }
-        val localAssemblyReason: String? = "PRIVATE_SOURCES_LOCAL_ASSEMBLY".takeIf { sources.any { it.localOnly } && authorizedLead == null }
+        val authorizedLead = writerCandidates.firstOrNull()
+        val localAssemblyReason: String? = when {
+            authorizedLead != null -> null
+            sources.any { it.localOnly } -> "PRIVATE_SOURCES_LOCAL_ASSEMBLY"
+            sources.isNotEmpty() && authorizedCandidates.isNotEmpty() && authorizedCandidates.all { it.uid in unavailableWriters } -> "PROVIDER_WRITERS_UNAVAILABLE_LOCAL_ASSEMBLY"
+            sources.isNotEmpty() && combined.requested.singlePass && candidates.isNotEmpty() -> "NO_ELIGIBLE_WRITER_LOCAL_ASSEMBLY"
+            else -> null
+        }
         if (combined.requested.singlePass && authorizedLead == null && localAssemblyReason == null) {
             chatRepository.markCombinedMergeUnavailable(chatId, userId, rootBudgetId, "The selected primary is unavailable for final writing. Review the primary selection; saved contributions remain available.")
             return null
         }
-        val leadPlatform = authorizedLead ?: profiles.firstOrNull { it.uid in acceptedUids && it.uid == pinnedPrimary } ?: profiles.firstOrNull { it.uid in acceptedUids }
+        val leadPlatform = (authorizedLead ?: profiles.firstOrNull { it.uid in acceptedUids && it.uid == pinnedPrimary } ?: profiles.firstOrNull { it.uid in acceptedUids })
+            ?.withCombinedVisualPresentation(userMessage.content, accepted.tools.voiceResponsePolicy)
+            ?.withCombinedCollectionScope(quorum)
         if (leadPlatform == null) {
             chatRepository.markCombinedMergeUnavailable(userMessage.chatId, userMessage.id, combined.rootBudgetId)
             return null
@@ -185,8 +206,17 @@ class CombinedSynthesisPlanner @Inject constructor(
             "OWNER_SELECTED · preferred=$pinnedPrimary · selected=$leadUid · reason=${if (leadUid == pinnedPrimary) "PREFERRED_PRIMARY" else "SELECTED_FALLBACK"} · primaryCollection=${if (responses.any { it.platformType == pinnedPrimary }) "SAVED" else "MISSING"} · usable=${sources.size}"
         )
         return freezeAndPersist(
-            SynthesisHandoff(messages, userMessage, accepted, combined, acceptedUids, profiles, responses, sources, turnEvents, turnRuns, leadPlatform, authorizedLead != null, localAssemblyReason, taskRef, trigger)
+            SynthesisHandoff(messages, userMessage, accepted, combined, acceptedUids, profiles, responses, sources, turnEvents, turnRuns, leadPlatform, authorizedLead != null, localAssemblyReason, taskRef, trigger, quorum, writerCandidates)
         )
+    }
+
+    private fun warmCollectionOutline(request: String, sources: List<CombinedModelResponse>) {
+        if (sources.isEmpty() || sources.sumOf { it.content.length.toLong() } > 262_144L) return
+        val index = CombinedContentIndexes.get(sources)
+        val policy = CombinedAnswerPolicy.from(request)
+        val candidates = if (CombinedRequestScope.isStraightforward(request)) CombinedEditorialInventory.select(index.records, request, policy, 0) else index.records
+        val outline = index.outline(policy, candidates)
+        dev.chungjungsoo.gptmobile.data.diagnostics.AppLogRecorder.record("CombinedSynthesis", "COLLECTION_OUTLINE_PREPARED · completedSources=${sources.size} · claims=${index.records.size} · sections=${outline.size}")
     }
 
     /** Immutable handoff between contributor admission and final answer persistence. */
@@ -205,8 +235,96 @@ class CombinedSynthesisPlanner @Inject constructor(
         val writerAvailable: Boolean,
         val localAssemblyReason: String?,
         val taskRef: AcceptedTaskRef,
-        val trigger: String
+        val trigger: String,
+        val quorum: CombinedCollectionQuorum?,
+        val writerCandidates: List<PlatformV2>
     )
+
+    private data class WriterInputContext(
+        val handoff: SynthesisHandoff,
+        val history: List<MessageV2>,
+        val replies: List<List<MessageV2>>,
+        val sources: List<CombinedModelResponse>,
+        val sharedEvidence: dev.chungjungsoo.gptmobile.data.research.ResearchCorpus?,
+        val evidence: CombinedEvidenceLedger,
+        val turnContext: CombinedTurnContext,
+        val contract: CombinedAnswerPolicy,
+        val protocol: String,
+        val revisionId: String,
+        val limits: dev.chungjungsoo.gptmobile.data.context.TokenBudgetSettings?
+    )
+
+    private data class PreparedWriterInput(
+        val profile: PlatformV2,
+        val execution: CombinedExecutionContext,
+        val context: CombinedWriterContext?,
+        val prompt: String,
+        val plan: CombinedWriterRequestPlan?,
+        val localAssemblyReason: String?
+    )
+
+    private suspend fun prepareWriterInput(input: WriterInputContext, profile: PlatformV2, localReason: String? = input.handoff.localAssemblyReason): PreparedWriterInput {
+        val turn = input.handoff
+        val writer = profile.withCombinedVisualPresentation(turn.userMessage.content, turn.accepted.tools.voiceResponsePolicy).withCombinedCollectionScope(turn.quorum)
+        val execution = turn.combined.forRole(CombinedRunRole.SYNTHESIS, writer.uid)
+        val context = if (execution.requested.singlePass) {
+            if ((input.history + input.replies.flatten() + turn.userMessage).any { it.attachments.isNotEmpty() }) {
+                chatRepository.prepareCombinedWriterContext(input.history, input.replies, turn.userMessage, writer)
+            } else {
+                CombinedWriterContext.capture(input.history, input.replies, turn.userMessage, writer)
+            }
+        } else {
+            null
+        }
+        return withContext(Dispatchers.Default) {
+            val basePrompt = combinedSynthesisPrompt(turn.userMessage.content, input.sources, input.sharedEvidence, input.evidence, input.turnContext, combined = execution, answerContract = input.contract, deliveryProtocol = input.protocol, targetRevisionId = input.revisionId)
+            val prompt = context?.bindPrompt(basePrompt, turn.userMessage) ?: basePrompt
+            val plan = if (execution.requested.singlePass && localReason == null) {
+                CombinedWriterRequestPlan.freeze(
+                    writer, turn.userMessage.content, prompt,
+                    combinedWriterSystemPrompt(writer.systemPrompt, input.protocol, turn.userMessage.content, execution.requested.appendContinuations, turn.accepted.tools.voiceResponsePolicy),
+                    context?.historyText() ?: combinedWriterHistory(input.history, input.replies, writer.uid),
+                    input.protocol, execution.plan?.finalOutputTokens ?: 0, input.limits?.outputTokens,
+                    listOfNotNull(input.limits?.contextTokens, input.limits?.profileContextCeilings?.get(writer.uid)).minOrNull(),
+                    context, appendContinuations = execution.requested.appendContinuations, incrementalSynthesis = execution.requested.incrementalSynthesis
+                )
+            } else {
+                null
+            }
+            PreparedWriterInput(writer, execution, context, prompt, plan, localReason)
+        }
+    }
+
+    /** Compare complete envelopes locally before choosing a larger accepted route. */
+    private suspend fun selectWriterInput(input: WriterInputContext, transferable: Boolean, permitsLocalAssembly: Boolean): PreparedWriterInput {
+        val handoff = input.handoff
+        val candidates = if (handoff.writerAvailable && handoff.combined.requested.singlePass && transferable && handoff.localAssemblyReason == null) {
+            (listOf(handoff.leadPlatform) + handoff.writerCandidates).distinctBy { it.uid }
+        } else {
+            listOf(handoff.leadPlatform)
+        }
+        var retained: PreparedWriterInput? = null
+        var capacityFailure: CombinedInputCapacityException? = null
+        for (candidate in candidates) {
+            if (input.limits != null && handoff.localAssemblyReason == null && !CombinedWriterElection.isReady(candidate, handoff.combined.requested, input.limits)) continue
+            val prepared = try {
+                prepareWriterInput(input, candidate)
+            } catch (failure: CombinedInputCapacityException) {
+                capacityFailure = failure
+                continue
+            }
+            if (retained == null) retained = prepared
+            val state = prepared.plan?.capacityState
+            if (state == null || state == "ESTIMATED_FIT_REQUIRES_WIRE_ADMISSION" || candidate.uid == handoff.leadPlatform.uid && state == "CAPACITY_UNVERIFIED") {
+                return prepared
+            }
+        }
+        // Keep the original incremental inspection plan when no accepted route has
+        // a demonstrated larger envelope. Unknown capacity never implies a fit.
+        retained?.let { return it }
+        if (permitsLocalAssembly && capacityFailure != null) return prepareWriterInput(input, handoff.leadPlatform, "WRITER_CONTEXT_CAPACITY_LOCAL_ASSEMBLY")
+        throw requireNotNull(capacityFailure) { "No accepted writer input could be prepared." }
+    }
 
     // Separate suspend state machines keep the preparation path small enough for ART
     // compilation while preserving the caller's chat gate and all authority fences.
@@ -221,14 +339,14 @@ class CombinedSynthesisPlanner @Inject constructor(
         val sources = handoff.sources
         val turnEvents = handoff.turnEvents
         val turnRuns = handoff.turnRuns
-        val leadPlatform = handoff.leadPlatform
-        var localAssemblyReason = handoff.localAssemblyReason
+        val initialLead = handoff.leadPlatform
+        val localAssemblyReason = handoff.localAssemblyReason
         val taskRef = handoff.taskRef
         val trigger = handoff.trigger
         val chatId = userMessage.chatId
         val userId = userMessage.id
         val rootBudgetId = combined.rootBudgetId
-        val leadUid = leadPlatform.uid
+        val leadUid = initialLead.uid
         val leadMessage = responses.singleOrNull { it.platformType == leadUid }
         val evidenceAnchor = leadMessage ?: responses.firstOrNull() ?: return null
         if (evidenceAnchor.id <= 0) return null
@@ -270,54 +388,35 @@ class CombinedSynthesisPlanner @Inject constructor(
         val answerContract = dev.chungjungsoo.gptmobile.data.agent.CombinedAnswerPolicy.from(userMessage.content, historicalUsers.takeIf { it.isNotEmpty() }?.joinToString("\n") { it.content })
         val permitsLocalAssembly = sources.isNotEmpty() && answerContract.maximumWords == null && answerContract.minimumWords == null && answerContract.targetWords == null && !answerContract.singleExample && answerContract.requiredFormat == null && answerContract.requestedItems == null
         if (localAssemblyReason != null && !permitsLocalAssembly) {
-            chatRepository.markCombinedMergeUnavailable(chatId, userId, rootBudgetId, "Saved personal sources remain on this device. A local source assembly cannot satisfy the requested output constraints.")
+            val limitation = if (localAssemblyReason == "PRIVATE_SOURCES_LOCAL_ASSEMBLY") "Saved personal sources remain on this device." else "No accepted writer is currently available. Saved contributions remain available."
+            chatRepository.markCombinedMergeUnavailable(chatId, userId, rootBudgetId, "$limitation A local source assembly cannot satisfy the requested output constraints.")
             return null
         }
-        val editorialContext = combined.forRole(dev.chungjungsoo.gptmobile.data.agent.CombinedRunRole.SYNTHESIS, leadUid)
         val targetRevisionId = UUID.randomUUID().toString()
         val deliveryProtocol = "PASSAGES_V3"
         val outputSettings = if (combined.requested.singlePass) settingRepository.getFeatureSettings().tokenBudget.normalized() else null
         val acknowledgedFailures = collectionDecisions?.decisions?.value?.get(rootBudgetId)?.acknowledgedAttempts.orEmpty()
+        val transferableEvidenceIds = evidenceLedger.records.filter { record -> turnSessions.any { session -> session.snapshot.sources.any { it.url == record.url && it.publicCapture && it.retrievalReceipt.isNotBlank() } } }.map { it.id }
+        val contributionsTransferable = attributedSources.none { it.localOnly } && turnSessions.all { session -> session.snapshot.sources.all { it.publicCapture && it.retrievalReceipt.isNotBlank() } }
         val assembled = try {
-            val writerContext = if (combined.requested.singlePass) {
-                if ((historicalUsers + historicalReplies.flatten() + userMessage).any { it.attachments.isNotEmpty() }) {
-                    chatRepository.prepareCombinedWriterContext(historicalUsers, historicalReplies, userMessage, leadPlatform)
-                } else {
-                    CombinedWriterContext.capture(historicalUsers, historicalReplies, userMessage, leadPlatform)
-                }
-            } else {
-                null
+            val prepared = selectWriterInput(
+                WriterInputContext(handoff, historicalUsers, historicalReplies, attributedSources, sharedEvidence, evidenceLedger, turnContext, answerContract, deliveryProtocol, targetRevisionId, outputSettings),
+                contributionsTransferable && evidenceLedger.records.all { it.id in transferableEvidenceIds },
+                permitsLocalAssembly
+            )
+            val leadPlatform = prepared.profile
+            val writerContext = prepared.context
+            val editorialContext = prepared.execution
+            if (leadPlatform.uid != initialLead.uid) {
+                dev.chungjungsoo.gptmobile.data.diagnostics.AppLogRecorder.record("CombinedSynthesis", "WRITER_CONTEXT_HANDOFF · previous=${initialLead.uid} · selected=${leadPlatform.uid} · capacity=${prepared.plan?.capacityState} · sourceCount=${attributedSources.size}")
             }
             withContext(Dispatchers.Default) {
-                val basePrompt = combinedSynthesisPrompt(userMessage.content, attributedSources, sharedEvidence, evidenceLedger, turnContext, combined = editorialContext, answerContract = answerContract, deliveryProtocol = deliveryProtocol, targetRevisionId = targetRevisionId)
-                val prompt = writerContext?.bindPrompt(basePrompt, userMessage) ?: basePrompt
-                val writerPlan = if (combined.requested.singlePass && localAssemblyReason == null) {
-                    try {
-                        CombinedWriterRequestPlan.freeze(
-                            leadPlatform, userMessage.content, prompt,
-                            combinedWriterSystemPrompt(leadPlatform.systemPrompt, deliveryProtocol, userMessage.content, combined.requested.appendContinuations, accepted.tools.voiceResponsePolicy),
-                            writerContext?.historyText() ?: combinedWriterHistory(historicalUsers, historicalReplies, leadPlatform.uid),
-                            deliveryProtocol,
-                            editorialContext.plan?.finalOutputTokens ?: 0,
-                            outputSettings?.outputTokens,
-                            listOfNotNull(outputSettings?.contextTokens, outputSettings?.profileContextCeilings?.get(leadUid)).minOrNull(),
-                            writerContext,
-                            appendContinuations = combined.requested.appendContinuations,
-                            incrementalSynthesis = combined.requested.incrementalSynthesis
-                        )
-                    } catch (capacity: CombinedInputCapacityException) {
-                        if (!permitsLocalAssembly) throw capacity
-                        localAssemblyReason = "WRITER_CONTEXT_CAPACITY_LOCAL_ASSEMBLY"
-                        null
-                    }
-                } else {
-                    null
-                }
+                val prompt = prepared.prompt
                 val lineage = dev.chungjungsoo.gptmobile.data.agent.ContributionLineage.freeze(selectedUids, attributedSources)
                 val inventory = dev.chungjungsoo.gptmobile.data.agent.CombinedClaimInventory.freeze(attributedSources)
-                prompt to dev.chungjungsoo.gptmobile.data.agent.CombinedInputSnapshot(
+                prepared to dev.chungjungsoo.gptmobile.data.agent.CombinedInputSnapshot(
                     version = 6,
-                    dispatchIdentity = if (combined.requested.singlePass) combinedDigest("$chatId:$userId:$rootBudgetId:$leadUid:${leadPlatform.model}:" + attributedSources.sortedBy { it.platformUid }.joinToString("|") { it.platformUid + ":" + combinedDigest(it.content) }) else "",
+                    dispatchIdentity = if (combined.requested.singlePass) combinedDigest("$chatId:$userId:$rootBudgetId:${leadPlatform.uid}:${leadPlatform.model}:" + attributedSources.sortedBy { it.platformUid }.joinToString("|") { it.platformUid + ":" + combinedDigest(it.content) }) else "",
                     deliveryProtocol = deliveryProtocol,
                     evidence = evidenceLedger,
                     turnContext = turnContext,
@@ -342,12 +441,13 @@ class CombinedSynthesisPlanner @Inject constructor(
                     acceptedTask = taskRef,
                     undeliveredHistoryTurnIds = historicalUsers.zip(historicalReplies).filter { (_, replies) -> replies.hasCombinedHistory() && replies.canonicalCombinedAssistant() == null }.map { it.first.id },
                     writerAuthorityRevisions = profiles.filter { it.uid in acceptedUids && it.enabled }.associate { it.uid to dev.chungjungsoo.gptmobile.data.context.ConfiguredDispatchAuthority.profileRevision(it) },
-                    transferableEvidenceIds = evidenceLedger.records.filter { record -> turnSessions.any { session -> session.snapshot.sources.any { it.url == record.url && it.publicCapture && it.retrievalReceipt.isNotBlank() } } }.map { it.id },
-                    contributionsTransferable = attributedSources.none { it.localOnly } && turnSessions.all { session -> session.snapshot.sources.all { it.publicCapture && it.retrievalReceipt.isNotBlank() } },
-                    writerRequestPlan = writerPlan,
+                    transferableEvidenceIds = transferableEvidenceIds,
+                    contributionsTransferable = contributionsTransferable,
+                    writerRequestPlan = prepared.plan,
                     acknowledgedFailureAttempts = acknowledgedFailures,
                     writerContext = writerContext,
-                    localAssemblyReason = localAssemblyReason
+                    localAssemblyReason = prepared.localAssemblyReason,
+                    collectionQuorum = handoff.quorum
                 ).seal().encode()
             }
         } catch (cancelled: kotlinx.coroutines.CancellationException) {
@@ -359,12 +459,12 @@ class CombinedSynthesisPlanner @Inject constructor(
             chatRepository.markCombinedMergeUnavailable(chatId, userId, rootBudgetId, failure.message)
             return null
         }
-        val (synthesisPrompt, synthesisSnapshot) = assembled
+        val (prepared, synthesisSnapshot) = assembled
         dev.chungjungsoo.gptmobile.data.diagnostics.AppLogRecorder.record(
             "CombinedSynthesis",
-            "SYNTHESIS_INPUT_FROZEN · trigger=${trigger.take(64)} · runId=$synthesisRunId · sourceCount=${attributedSources.size} · profileUids=${attributedSources.map { it.platformUid }.distinct().joinToString(",")} · candidateUnits=${CombinedClaimSemantics.records(attributedSources).size} · promptChars=${synthesisPrompt.length} · protocol=$deliveryProtocol"
+            "SYNTHESIS_INPUT_FROZEN · trigger=${trigger.take(64)} · runId=$synthesisRunId · sourceCount=${attributedSources.size} · profileUids=${attributedSources.map { it.platformUid }.distinct().joinToString(",")} · candidateUnits=${CombinedClaimSemantics.records(attributedSources).size} · promptChars=${prepared.prompt.length} · protocol=$deliveryProtocol"
         )
-        return persistFrozenHandoff(handoff, synthesisRunId, synthesisSnapshot, attributedSources, historicalUsers, historicalReplies, editorialContext, deliveryProtocol)
+        return persistFrozenHandoff(handoff.copy(leadPlatform = prepared.profile, localAssemblyReason = prepared.localAssemblyReason), synthesisRunId, synthesisSnapshot, attributedSources, historicalUsers, historicalReplies, prepared.execution, deliveryProtocol)
     }
 
     private suspend fun persistFrozenHandoff(
@@ -494,6 +594,7 @@ class CombinedSynthesisPlanner @Inject constructor(
         if (dev.chungjungsoo.gptmobile.data.research.researchHash(raw) != prior.synthesisKey) return null
         val original = runCatching { kotlinx.serialization.json.Json { ignoreUnknownKeys = true }.decodeFromString<CombinedInputSnapshot>(raw) }.getOrNull() ?: return null
         val policy = original.combined ?: return null
+        if (!userRequested && chatRepository.isCombinedTurnCancelled(policy.rootBudgetId)) return null
         if (prior.terminalError?.contains("QUEUE_JOB_PENDING") == true) return null
         // Permit bounded automatic writer rotation for a single-pass run only when the
         // persisted failure below explicitly authorizes it. Cancellation, ambiguous remote
@@ -519,20 +620,27 @@ class CombinedSynthesisPlanner @Inject constructor(
         if (user != original.userMessage) return null
         val attempted = runs.filter { it.userMessageId == prior.userMessageId && it.synthesisKey != null }.mapTo(hashSetOf()) { it.profileUid }
         val profiles = settingRepository.fetchPlatformV2s()
-        val outputSettings = if (policy.requested.singlePass) settingRepository.getFeatureSettings().tokenBudget.normalized() else null
-        val next = CombinedWriterPolicy.rank(profiles.filter { it.uid in policy.requested.participantUids && it.uid !in attempted && it.enabled }.map { it.copy(model = policy.requested.requestedModels[it.uid] ?: it.model) }, original.userMessage.content, policy.requested.preferredOwnerUid, dev.chungjungsoo.gptmobile.data.context.ContextBudgetService.estimate(original.prompt), policy.requested.appendContinuations).firstNotNullOfOrNull { ranked ->
-            val writer = profiles.single { it.uid == ranked.uid }
-            runCatching { writer to CombinedSuccessorSnapshot.prepare(original, failedRunId, writer, outputSettings?.outputTokens, listOfNotNull(outputSettings?.contextTokens, outputSettings?.profileContextCeilings?.get(writer.uid)).minOrNull()) }.getOrNull()
-        } ?: return null
+        val features = if (policy.requested.singlePass) settingRepository.getFeatureSettings() else null
+        val outputSettings = features?.tokenBudget?.normalized()
+        val candidates = profiles.filter { it.uid in policy.requested.participantUids && it.uid !in attempted && it.enabled }.map { it.copy(model = policy.requested.requestedModels[it.uid] ?: it.model) }
+        val unavailableWriters = chatRepository.unavailableCombinedWriters(candidates)
+        val next = CombinedWriterElection.order(candidates, policy.requested, policy.requested.preferredOwnerUid, unavailableWriters, dev.chungjungsoo.gptmobile.data.context.ContextBudgetService.estimate(original.prompt), features?.spendBudget)
+            .filter { outputSettings == null || CombinedWriterElection.isReady(it, policy.requested, outputSettings) }.firstNotNullOfOrNull { ranked ->
+                val writer = profiles.single { it.uid == ranked.uid }
+                runCatching { writer to CombinedSuccessorSnapshot.prepare(original, failedRunId, writer, outputSettings?.outputTokens, listOfNotNull(outputSettings?.contextTokens, outputSettings?.profileContextCeilings?.get(writer.uid)).minOrNull()) }.getOrNull()
+            } ?: return null
         val (writer, successor) = next
         val nextRaw = successor.encode()
         if (!policy.requested.singlePass && !chatRepository.canRetryCombined(policy.rootBudgetId)) return null
+        if (!userRequested && chatRepository.isCombinedTurnCancelled(policy.rootBudgetId)) return null
         if (policy.requested.singlePass && policy.requested.acceptedResearch != null) {
             val root = original.acceptedTask?.rootWorkId ?: "${user.chatId}:${user.id}"
             researchSessionStore.execution(root, policy.persistBudget)?.takeIf { it.attempt.state.terminal }?.let {
+                if (!userRequested && chatRepository.isCombinedTurnCancelled(policy.rootBudgetId)) return null
                 researchSessionStore.resumeExecution(root, successor.snapshotId, policy.persistBudget)
             }
         }
+        if (!userRequested && chatRepository.isCombinedTurnCancelled(policy.rootBudgetId)) return null
         val persisted = chatRepository.persistAgentRetry(
             PersistAgentRetryRequest(
                 user,

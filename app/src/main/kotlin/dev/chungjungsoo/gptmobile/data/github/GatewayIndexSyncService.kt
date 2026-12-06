@@ -19,6 +19,7 @@ class GatewayIndexSyncService @Inject constructor(
     private val graphs: GatewayGraphRepository
 ) {
     private val synchronization = Mutex()
+    private val retry = GatewayIndexSyncBackoff()
     private var nextRepository = 0
 
     suspend fun synchronizeKnownRepositories() = synchronization.withLock {
@@ -35,12 +36,14 @@ class GatewayIndexSyncService @Inject constructor(
         repeat(minOf(4, eligible.size)) {
             val (roomId, selected) = eligible[nextRepository % eligible.size]
             nextRepository = (nextRepository + 1) % eligible.size
+            val scope = GitHubRepositoryStateStore.digest(listOf(selected.connectionUid, selected.owner, selected.repo, selected.ref, selected.mainProfileUid, selected.commitSha).joinToString("\n"))
+            val pageSize = retry.pageSize(scope, android.os.SystemClock.elapsedRealtime()) ?: return@repeat
             val capture = AppLogRecorder.operationCaptureEpoch()
             val progress = GatewayIndexSyncProgress()
             var recovery: GatewayIndexSyncObservation.Recovery? = null
             try {
                 val completed = withTimeoutOrNull(12_000) {
-                    graphs.synchronize(selected, observe = { recovery = it }, progress = progress) {
+                    graphs.synchronize(selected, observe = { recovery = it }, progress = progress, pageSize = pageSize) {
                         val current = rooms.getChatRoom(roomId)
                         val live = settings.getFeatureSettings()
                         current != null &&
@@ -51,8 +54,9 @@ class GatewayIndexSyncService @Inject constructor(
                             live.conversationGitHub[roomId] == selected
                     }
                 }
+                val next = retry.record(scope, android.os.SystemClock.elapsedRealtime(), completed, recovery, progress.stage)
                 if (completed != true && capture != null) {
-                    val observation = GatewayIndexSyncObservation.deferred(completed, context = selected, recovery = recovery, progress = progress)
+                    val observation = GatewayIndexSyncObservation.deferred(completed, context = selected, recovery = recovery, progress = progress) + mapOf("next_page_size" to next.pageSize, "consecutive_deferrals" to next.failures)
                     val progressed = observation["reason"] == "PROGRESS_COMMITTED"
                     AppLogRecorder.recordCaptured(
                         capture,
@@ -64,6 +68,7 @@ class GatewayIndexSyncService @Inject constructor(
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (failure: Exception) {
+                retry.record(scope, android.os.SystemClock.elapsedRealtime(), false, recovery, progress.stage)
                 // Index presence never grants access. Admission is rechecked on
                 // every page; do not expose private paths/hosts in diagnostics.
                 if (capture != null) AppLogRecorder.recordCaptured(capture, "RepositoryIndex", structuredDiagnosticEventMessage("SYNC_DEFERRED", GatewayIndexSyncObservation.deferred(failure = failure, context = selected, recovery = recovery, progress = progress)), "W")

@@ -362,7 +362,9 @@ class DiagnosticDatabaseSource @Inject constructor(
         sourcePageSize: Int = 16,
         timings: DiagnosticCaptureTimings = DiagnosticCaptureTimings(),
         currentPageSize: () -> Int = { sourcePageSize },
-        protectedReuse: dev.chungjungsoo.gptmobile.data.workspace.WorkspaceDiagnosticReuse? = null
+        protectedReuse: dev.chungjungsoo.gptmobile.data.workspace.WorkspaceDiagnosticReuse? = null,
+        contentMode: DiagnosticContentMode = DiagnosticContentMode.REDACTED,
+        fragmentRedactor: (JsonElement) -> JsonElement = DiagnosticContentRedactor(contentMode)::redact
     ) = withContext(Dispatchers.IO) {
         require(chatId > 0 && maximumCharacters in 1024..1_048_576 && maximumSourceBytes in maximumCharacters..1_048_576)
         require(sourcePageSize in 1..16)
@@ -390,7 +392,7 @@ class DiagnosticDatabaseSource @Inject constructor(
             val state = tableStates[table.name] as? JsonObject
             if (state?.get("completed") == JsonPrimitive(true)) continue
             try {
-                captureTable(source, table, chatId, maximumSourceBytes, beforeRead, consume, omitted, metadata, state, { save(table.name, it) }, sourceRecord, sourcePageSize, timings, currentPageSize, protectedReuse)
+                captureTable(source, table, chatId, maximumSourceBytes, beforeRead, consume, omitted, metadata, state, { save(table.name, it) }, sourceRecord, sourcePageSize, timings, currentPageSize, protectedReuse, contentMode, fragmentRedactor)
             } catch (_: SQLException) {
                 omitted("DIAGNOSTIC_TABLE_READ_FAILED")
                 if (table.name == "model_invocations") metadata(invocationUnavailable("DIAGNOSTIC_TABLE_READ_FAILED"))
@@ -420,7 +422,9 @@ class DiagnosticDatabaseSource @Inject constructor(
         sourcePageSize: Int,
         timings: DiagnosticCaptureTimings,
         currentPageSize: () -> Int,
-        protectedReuse: dev.chungjungsoo.gptmobile.data.workspace.WorkspaceDiagnosticReuse?
+        protectedReuse: dev.chungjungsoo.gptmobile.data.workspace.WorkspaceDiagnosticReuse?,
+        contentMode: DiagnosticContentMode,
+        fragmentRedactor: (JsonElement) -> JsonElement
     ) {
         var omissionCount = saved?.number("omissionCount") ?: 0L
         fun recordOmission(reason: String) {
@@ -524,6 +528,30 @@ class DiagnosticDatabaseSource @Inject constructor(
                 beforeRead()
                 inspectedRows++
                 if (sourceBytes > maximumCharacters) {
+                    if (table.name == "agent_runs") {
+                        val fields = DiagnosticDatabaseFields.capture(
+                            database, table.name, where, rowId, columns, maximumCharacters,
+                            contentMode, beforeRead, fragmentRedactor, ::recordOmission, consume
+                        )
+                        if (fields == null) {
+                            recordOmission("SOURCE_CHANGED_DURING_CAPTURE")
+                        } else {
+                            consume(
+                                buildJsonObject {
+                                    put("table", table.name)
+                                    put("rowId", rowId)
+                                    put("tableHighWatermark", highWatermark)
+                                    put("fields", fields)
+                                    put("oversizedFieldCapture", true)
+                                }
+                            )
+                            emittedRows++
+                        }
+                        // Only a completely written group advances the durable cursor.
+                        advance(rowId, order, sourceBytes)
+                        sourceRecord(null)
+                        continue
+                    }
                     recordOmission("RECORD_BYTE_LIMIT")
                     consume(
                         buildJsonObject {

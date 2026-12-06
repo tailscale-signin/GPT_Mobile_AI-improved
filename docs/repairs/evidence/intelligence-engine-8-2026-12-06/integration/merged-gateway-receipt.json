@@ -1,0 +1,24 @@
+{
+  "result": "PASS",
+  "exit_code": 0,
+  "command": [
+    "/workspace/scratch/9c85f625932e/intake/gateway-test-venv/bin/python",
+    "gateway/check_gateway.py"
+  ],
+  "scope": "Complete Linux Gateway gate: every isolated Python suite selected by check_gateway.py, fault/stress checks and Node browser bridge. Package validation verifies all source hashes in the bound manifest.",
+  "limitations": "Platform-dependent skips remain visible; this does not execute native Windows packaging/UI, Android clients, physical devices, live providers or held-out quality. Host timezone data was available; bundled Windows tzdata is not a Windows execution result.",
+  "source_binding": {
+    "gateway/manifest-v14.json": "6eeb9effdbb92aa6cf277cd7ee65962d31b657b4d48f29eaf40b6d97349cfac5",
+    "gateway/check_gateway.py": "9f7e3708c2ec3b2a4f2a966e197ff6693c455a6f59b78aa5676cc5b7253e72e8",
+    "gateway/requirements.txt": "c1208f10ee80b030bdf9926124e215da565d178246231b19a90f84f22406849a",
+    "gateway/desktop/build_windows.py": "7a12fc47b6ec101ad53e236158990a0c7827262ff614a23fa0e5251765a614fb"
+  },
+  "python_suites": 189,
+  "python_test_cases": 2625,
+  "python_skipped_cases": 44,
+  "node_test_cases": 7,
+  "elapsed_seconds": 454.614,
+  "log": "merged-gateway.log",
+  "integrated_parent": "3d898725c214f9ab6c0e33634434d4fffbd2a31d",
+  "binding_unchanged_during_run": true
+}

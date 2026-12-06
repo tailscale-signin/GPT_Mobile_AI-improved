@@ -26,7 +26,7 @@ internal fun assistantOutputProvenance(message: MessageV2?, text: String): Assis
     val selected = message?.effectiveContent()?.ifBlank { parts.joinToString("") { it.content } }
     fun visible(value: String) = dev.chungjungsoo.gptmobile.data.conversation.ConversationSubject.withoutMetadata(dev.chungjungsoo.gptmobile.presentation.ui.thinking.ThinkingParser.extractThinking(value).response).trim()
     val timelineMatches = parts.isNotEmpty() && selected != null && visible(parts.joinToString("") { it.content }) == visible(selected)
-    val matches = timelineMatches && message != null && (text == selected || text == assistantExportText(message, ChatExportFormat.MARKDOWN) || text == assistantExportText(message, ChatExportFormat.PLAIN_TEXT))
+    val matches = timelineMatches && message != null && (text == selected || selected != null && text == dev.chungjungsoo.gptmobile.data.model.AnswerDatasetProjection.markdown(selected) || text == assistantExportText(message, ChatExportFormat.MARKDOWN) || text == assistantExportText(message, ChatExportFormat.PLAIN_TEXT))
     val runId = message?.effectiveRunId()?.takeIf(::provenanceIdentifier)
     val route = timeline.lastOrNull { it.gatewayRoute?.runId == runId }?.gatewayRoute
     val recordedLabel = timeline.responseAuthorshipLabel().takeIf { matches }

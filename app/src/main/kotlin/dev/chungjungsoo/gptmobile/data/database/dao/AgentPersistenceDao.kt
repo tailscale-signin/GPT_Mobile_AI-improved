@@ -1518,11 +1518,29 @@ interface AgentPersistenceDao :
                     val expected = incoming.combined?.requested?.participantUids.orEmpty().filter { it in membership }.toSet()
                     val included = incoming.sources.map { it.platformUid }.toSet()
                     require(included.size == incoming.sources.size && included.all { it in expected }) { "COMBINED_MEMBERSHIP_CHANGED: Recheck the remaining input before dispatch." }
+                    val quorum = incoming.collectionQuorum
+                    if (quorum != null) {
+                        require(quorum.matches(requireNotNull(incoming.combined).requested, incoming.acceptedTools?.allToolsDisabled == true, expected, included)) { "COMBINED_QUORUM_CHANGED: Recheck the accepted collection scope before dispatch." }
+                        require(incoming.sources.all { it.completionStatus == "COMPLETED" && it.disposition != dev.chungjungsoo.gptmobile.data.database.entity.ContributionDisposition.USABLE_PARTIAL }) { "COMBINED_QUORUM_CHANGED: A majority requires completed usable replies." }
+                    }
                     val rows = rawGetMessages(current.chatId).filter { it.linkedMessageId == request.userMessage.id && it.platformType != null && it.id != combinedFinalMessage(current.chatId, request.userMessage.id)?.finalMessageId }
                     (expected - included).forEach { uid ->
                         val omitted = requireNotNull(rows.singleOrNull { it.platformType == uid }) { "A Combined contributor changed." }
                         val omittedRun = omitted.currentRunId?.let { recoveryRun(it) }
-                        require(omittedRun?.status in dev.chungjungsoo.gptmobile.data.database.entity.AgentRunStatus.terminal && omitted.currentRunId in incoming.acknowledgedFailureAttempts) { "COMBINED_FAILURE_DECISION_REQUIRED: A skipped contributor needs an acknowledgement for its current attempt." }
+                        if (quorum != null) {
+                            val acceptedTurn = omittedRun?.synthesisSnapshot?.let { dev.chungjungsoo.gptmobile.data.agent.CombinedAcceptedTurn.decode(it) }
+                            require(
+                                quorum.matchesDeferred(uid, omitted.currentRunId, omittedRun?.status) &&
+                                    omittedRun?.profileUid == uid &&
+                                    omittedRun.chatId == current.chatId &&
+                                    omittedRun.userMessageId == request.userMessage.id &&
+                                    acceptedTurn?.context?.rootBudgetId == incoming.combined?.rootBudgetId &&
+                                    acceptedTurn?.context?.requested?.requestedPolicyDigest == incoming.combined?.requested?.requestedPolicyDigest &&
+                                    acceptedTurn?.tools?.allToolsDisabled == true
+                            ) { "COMBINED_QUORUM_CHANGED: A deferred contributor settled or changed; recheck its current attempt." }
+                        } else {
+                            require(omittedRun?.status in dev.chungjungsoo.gptmobile.data.database.entity.AgentRunStatus.terminal && omitted.currentRunId in incoming.acknowledgedFailureAttempts) { "COMBINED_FAILURE_DECISION_REQUIRED: A skipped contributor needs an acknowledgement for its current attempt." }
+                        }
                     }
                 }
                 val existing = synthesisRunsForTurn(current.chatId, request.userMessage.id).firstOrNull { run ->

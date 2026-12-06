@@ -1,0 +1,54 @@
+{
+  "schemaVersion": 1,
+  "repository": "tailscale-signin/GPT_Mobile_AI-improved",
+  "pullRequest": 2651,
+  "baseBranch": "main",
+  "baseSha": "6435462ac6f306d63b720205a9f2aafc33de1e4d",
+  "workingBranch": "feature/windows-native-benchmark-kit",
+  "implementationParent": "4ed495a612b2511e0219d045fc58867d4c6d6c00",
+  "localBranch": "work/intelligence-eight-visuals",
+  "intent": "Implement the requested Intelligence Engine 8.0 repairs and enhancements on the latest PR, reconcile all 150 requirements with existing production behavior, and add native visual data replies based on the supplied conversation screenshot. Preserve concurrent work and distinguish implementation from qualification.",
+  "status": "IMPLEMENTED_AWAITING_HOSTED_CI",
+  "validation": [
+    {
+      "name": "focused_host_suites",
+      "state": "SCOPED_PASS",
+      "report": "docs/repairs/intelligence-engine-8-2026-12-06.md"
+    },
+    {
+      "name": "canonical_fast",
+      "state": "PASS",
+      "pythonTests": 1307,
+      "skipped": 7,
+      "receipt": "docs/repairs/evidence/intelligence-engine-8-2026-12-06/integration/merged-fast-receipt.json"
+    },
+    {
+      "name": "android_integrated",
+      "state": "PENDING_CURRENT_HEAD_CI"
+    },
+    {
+      "name": "device_accelerators",
+      "state": "NOT_RUN"
+    },
+    {
+      "name": "full_linux_gateway",
+      "state": "SCOPED_PASS",
+      "pythonCases": 2625,
+      "skipped": 44,
+      "browserBridgeTests": 7,
+      "receipt": "docs/repairs/evidence/intelligence-engine-8-2026-12-06/integration/merged-gateway-receipt.json"
+    }
+  ],
+  "publication": "Code update authorized on the existing PR branch; no release or merge requested in this turn.",
+  "integratedParent": "fa4fbcab32c77da60d5ce806c8b6a0fa54512de1",
+  "integratedCommits": [
+    "3d898725c214f9ab6c0e33634434d4fffbd2a31d",
+    "fa4fbcab32c77da60d5ce806c8b6a0fa54512de1"
+  ],
+  "initialFindings": [
+    "Current-head required verification and Android unit tests failed",
+    "Generated diagnostic and architecture records triggered the credential scanner; classify with source provenance",
+    "Combined writer election does not consult persistent provider availability",
+    "Visual response components need richer native layouts and complete text projection"
+  ]
+}

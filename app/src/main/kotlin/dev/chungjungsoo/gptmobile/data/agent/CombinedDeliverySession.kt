@@ -46,6 +46,7 @@ internal class CombinedDeliverySession(
     private val repairDraft: (suspend (CombinedRepairRequest) -> AgentProviderSession)? = null,
     private val outputTokenAllowance: Int? = null,
     private val retainUnfinishedDraft: Boolean = false,
+    private val collectionQuorum: CombinedCollectionQuorum? = null,
     private val repair: suspend (String, List<CombinedContentCoverage.Unit>) -> AgentProviderSession
 ) : AgentProviderSession {
     override val handlesToolsInternally = false
@@ -169,7 +170,7 @@ internal class CombinedDeliverySession(
         val relevantClaimIds = coverage.units.mapTo(linkedSetOf()) { it.claimId }
         val mapping = withContext(Dispatchers.Default) { CombinedAnswerMappings.get(candidate.text, sources, relevantClaimIds) }
         val material = !mapping.evaluated || correctionRequired || checked.correctionRequired || checked.requiredFailures.isNotEmpty() || checked.checks.any { it.material && it.result == "FAIL" }
-        val issues = (violations + listOfNotNull("NO_FINAL_OUTPUT".takeIf { candidate.text.isBlank() }) + candidate.decoder?.issues.orEmpty() + checked.issues + listOfNotNull("SOURCE_MAPPING_WORK_LIMIT".takeIf { !mapping.evaluated }, "LEXICAL_COVERAGE_NOT_EVALUATED".takeIf { !coverageResult.evaluated }, "LEXICAL_COVERAGE_UNRESOLVED_HINTS".takeIf { coverageResult.missing.isNotEmpty() })).distinct()
+        val issues = (violations + listOfNotNull("NO_FINAL_OUTPUT".takeIf { candidate.text.isBlank() }, "COLLECTION_QUORUM_LIMITED".takeIf { collectionQuorum != null }) + candidate.decoder?.issues.orEmpty() + checked.issues + listOfNotNull("SOURCE_MAPPING_WORK_LIMIT".takeIf { !mapping.evaluated }, "LEXICAL_COVERAGE_NOT_EVALUATED".takeIf { !coverageResult.evaluated }, "LEXICAL_COVERAGE_UNRESOLVED_HINTS".takeIf { coverageResult.missing.isNotEmpty() })).distinct()
         val framingValid = candidate.decoder?.issues.orEmpty().none { it in COMBINED_FRAMING_FAILURES }
         val delivered = when {
             candidate.text.isBlank() -> "FAILED"
@@ -425,6 +426,7 @@ internal class CombinedDeliverySession(
         onStage(CombinedDeliveryPhase.PUBLISHING)
         emit(ProviderEvent.Notice(CombinedDeliveryPhase.PUBLISHING.label))
         validateAccess()
+        collectionQuorum?.let { emit(ProviderEvent.Notice(it.notice(), persistent = true)) }
         publishFinalCandidate(accepted, finalReport, assessment, violations, deterministicFallback)
     }
 

@@ -306,12 +306,12 @@ class ChatRepositoryImpl(
         profiles: List<PlatformV2>,
         tools: ChatMcpToolConfig
     ): dev.chungjungsoo.gptmobile.data.agent.CombinedExecutionContext {
-        val writerUid = execution.requested.preferredOwnerUid ?: execution.requested.participantUids.first()
-        val writer = requireNotNull(profiles.singleOrNull { it.uid == writerUid && it.enabled }) { "COMBINED_WRITER_PREFLIGHT: Select an enabled primary before collecting contributions." }
         // Capture authority before reading any policy used for the accepted work plan.
         // A setting changed during an awaited read must not qualify an older mode.
-        val writerAuthority = dev.chungjungsoo.gptmobile.data.context.ConfiguredDispatchAuthority.capture(settingRepository, writer, execution.chatId)
-        writerAuthority.validate()
+        val preferredUid = execution.requested.preferredOwnerUid ?: execution.requested.participantUids.first()
+        val preferred = requireNotNull(profiles.singleOrNull { it.uid == preferredUid && it.enabled }) { "COMBINED_WRITER_PREFLIGHT: Select an enabled primary before collecting contributions." }
+        val preferredAuthority = dev.chungjungsoo.gptmobile.data.context.ConfiguredDispatchAuthority.capture(settingRepository, preferred, execution.chatId)
+        preferredAuthority.validate()
         val features = settingRepository.getFeatureSettings()
         val operation = features.combinedSettingsJournal[execution.chatId]
         check(operation == null || operation.roomSettled || operation.phase == dev.chungjungsoo.gptmobile.data.model.CombinedSettingsSavePhase.COMMITTED) {
@@ -320,6 +320,21 @@ class ChatRepositoryImpl(
         val available = settingRepository.fetchPlatformV2s().filter { it.enabled }.associateBy { it.uid }
         check(execution.requested.participantUids.all { it in available }) { "An accepted Combined profile is no longer enabled." }
         val limits = features.tokenBudget.normalized()
+        val acceptedWriterProfiles = profiles.map { it.copy(model = execution.requested.requestedModels[it.uid] ?: it.model) }
+        val unavailableWriters = unavailableCombinedWriters(acceptedWriterProfiles)
+        val writer = requireNotNull(
+            dev.chungjungsoo.gptmobile.data.agent.CombinedWriterElection.preflight(
+                profiles,
+                execution.requested,
+                limits,
+                unavailableWriters,
+                features.spendBudget
+            )
+        ) { "COMBINED_WRITER_PREFLIGHT: No accepted writer can currently deliver the answer. Check provider availability, credentials and capacity; no contributions were started." }
+        val writerUid = writer.uid
+        val writerAuthority = if (writerUid == preferredUid) preferredAuthority else dev.chungjungsoo.gptmobile.data.context.ConfiguredDispatchAuthority.capture(settingRepository, writer, execution.chatId)
+        preferredAuthority.validate()
+        writerAuthority.validate()
         dev.chungjungsoo.gptmobile.data.agent.CombinedWriterPreflight.validate(writer, execution.requested, limits)
         val writerControls = dev.chungjungsoo.gptmobile.data.agent.CombinedWriterPreflight.qualifyControls(
             writer,
@@ -427,7 +442,7 @@ class ChatRepositoryImpl(
             execution.requested,
             estimatedInputTokens = estimatedInput,
             githubIntegrationCalls = integrationLimit,
-            requiredOutputTokens = profiles.filter { dev.chungjungsoo.gptmobile.data.agent.CombinedProviderEligibility.unavailableReason(it, execution.requested.userPrompt, writer = true, appendContinuations = execution.requested.appendContinuations) == null }.maxOfOrNull {
+            requiredOutputTokens = acceptedWriterProfiles.filter { it.uid !in unavailableWriters && dev.chungjungsoo.gptmobile.data.agent.CombinedProviderEligibility.unavailableReason(it, execution.requested.userPrompt, writer = true, appendContinuations = execution.requested.appendContinuations) == null }.maxOfOrNull {
                 dev.chungjungsoo.gptmobile.data.agent.CombinedWriterPolicy.preferredOutput(execution.requested.userPrompt, it, execution.requested.appendContinuations, limits.outputTokens, listOfNotNull(limits.contextTokens, limits.profileContextCeilings[it.uid]).minOrNull())
             },
             toolsAllowed = allowed,
@@ -464,15 +479,49 @@ class ChatRepositoryImpl(
     override suspend fun isCombinedTurnCancelled(rootBudgetId: String): Boolean = combinedBudgets.snapshot(rootBudgetId)?.cancelled == true
     override suspend fun canRetryCombined(rootBudgetId: String): Boolean = combinedBudgets.snapshot(rootBudgetId)?.permitsFinalizationAttempt() == true
 
+    override suspend fun unavailableCombinedWriters(profiles: List<PlatformV2>): Set<String> = withContext(Dispatchers.IO) {
+        profiles.filter { writerFailures.blocked(it) != null }.mapTo(linkedSetOf()) { it.uid }
+    }
+
     override suspend fun publishCombinedRetainedFallback(runId: String, reason: String): MessageV2? = withContext(Dispatchers.Default) {
         if (!dev.chungjungsoo.gptmobile.data.agent.CombinedFallbackEligibility.allows(reason)) return@withContext null
         val run = agentPersistenceDao.recoveryRun(runId) ?: return@withContext null
         val accepted = dev.chungjungsoo.gptmobile.data.agent.CombinedAcceptedTurn.context(run.synthesisSnapshot) ?: return@withContext null
         if (isCombinedTurnCancelled(accepted.rootBudgetId)) return@withContext null
+        val current = agentPersistenceDao.recoveryMessage(run.assistantMessageId) ?: return@withContext null
+        if (current.timeline.lastOrNull { it.combinedFailure != null }?.combinedFailure?.remoteJobStatus == "RECONCILIATION_REQUIRED") return@withContext null
+        // A provider outage should elect an accepted replacement first. Local
+        // recovery notice is the terminal delivery fallback only when no successor
+        // can fit the frozen corpus with its original authority and budgets.
+        if (dev.chungjungsoo.gptmobile.data.agent.CombinedRecoveryFailure.fromCode(reason.substringBefore(':')).rotateWriter &&
+            hasEligibleCombinedSuccessor(run)
+        ) {
+            return@withContext null
+        }
         val maximum = settingRepository.getFeatureSettings().tokenBudget.responseCharacterLimit.takeIf { it > 0 } ?: 1_048_576
         val published = agentPersistenceDao.publishRetainedCombinedFallback(runId, run.ownershipFence, maximum, reason) ?: return@withContext null
         settleCombinedStage(runId, published, AgentRunStatus.FAILED, "WRITER_ADMISSION_FAILED_LOCAL_COMPILATION")
         published
+    }
+
+    private suspend fun hasEligibleCombinedSuccessor(run: AgentRun): Boolean {
+        val raw = run.synthesisSnapshot ?: return false
+        if (run.synthesisKey != dev.chungjungsoo.gptmobile.data.research.researchHash(raw)) return false
+        val snapshot = runCatching { kotlinx.serialization.json.Json { ignoreUnknownKeys = true }.decodeFromString<dev.chungjungsoo.gptmobile.data.agent.CombinedInputSnapshot>(raw) }.getOrNull() ?: return false
+        val execution = snapshot.combined ?: return false
+        if (!execution.requested.singlePass && !canRetryCombined(execution.rootBudgetId)) return false
+        val attempted = observeAgentRuns(run.chatId).first().filter { it.userMessageId == run.userMessageId && it.synthesisKey != null }.mapTo(hashSetOf()) { it.profileUid }
+        val profiles = settingRepository.fetchPlatformV2s().filter { it.uid in execution.requested.participantUids && it.uid !in attempted && it.enabled }
+        val acceptedProfiles = profiles.map { it.copy(model = execution.requested.requestedModels[it.uid] ?: it.model) }
+        val limits = settingRepository.getFeatureSettings().tokenBudget.normalized()
+        val unavailable = unavailableCombinedWriters(acceptedProfiles)
+        return dev.chungjungsoo.gptmobile.data.agent.CombinedWriterElection.order(acceptedProfiles, execution.requested, execution.requested.preferredOwnerUid, unavailable, dev.chungjungsoo.gptmobile.data.context.ContextBudgetService.estimate(snapshot.prompt))
+            .filter { dev.chungjungsoo.gptmobile.data.agent.CombinedWriterElection.isReady(it, execution.requested, limits) }.any { ranked ->
+                val writer = profiles.single { it.uid == ranked.uid }
+                runCatching {
+                    dev.chungjungsoo.gptmobile.data.agent.CombinedSuccessorSnapshot.prepare(snapshot, run.runId, writer, limits.outputTokens, listOfNotNull(limits.contextTokens, limits.profileContextCeilings[writer.uid]).minOrNull())
+                }.isSuccess
+            }
     }
 
     override suspend fun publishCombinedEvidenceFallback(runId: String): Boolean {
@@ -7108,6 +7157,7 @@ class ChatRepositoryImpl(
                     structured = frozen.deliveryProtocol in setOf("PASSAGES_V2", "PASSAGES_V3") && restoredDraft.isEmpty(),
                     recordProtocol = frozen.deliveryProtocol == "PASSAGES_V3",
                     retainUnfinishedDraft = frozen.combined != null,
+                    collectionQuorum = frozen.collectionQuorum,
                     combined = frozen.combined,
                     answerContract = frozen.answerContract,
                     revisionId = frozen.liveRevisionId(runId),

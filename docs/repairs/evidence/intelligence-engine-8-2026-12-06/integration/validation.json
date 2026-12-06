@@ -1,0 +1,58 @@
+{
+  "schemaVersion": 1,
+  "implementationParent": "4ed495a612b2511e0219d045fc58867d4c6d6c00",
+  "fast": {
+    "command": "bash scripts/validate-local.sh fast",
+    "exitCode": 0,
+    "pythonTests": 1288,
+    "skipped": 7,
+    "log": "fast.log"
+  },
+  "android": {
+    "state": "NOT_RUN",
+    "reason": "Android SDK/toolchain unavailable; production memory gate reports UNKNOWN cgroup headroom and requires 8960 MiB verified headroom.",
+    "memoryGateExitCode": 1,
+    "log": "android-memory-gate.log"
+  },
+  "scope": "Canonical host repository checks; no Android/Room/Compose/device/live-provider integration claim.",
+  "hostFixtureNotes": "Fast log contains deliberate mocked memory, download, release and instrumentation scenarios from Python unit tests; those are not actual device or release executions.",
+  "changed_kotlin_lint": {
+    "exit": 0,
+    "files": 94,
+    "scope": "All Kotlin source and evidence-port files changed in this implementation against its parent; full PR lane remains hosted."
+  },
+  "changed_files_gitleaks": {
+    "exit": 0,
+    "files": 183,
+    "findings": 0,
+    "scope": "Current changed files copied at their repository-relative paths, scanned with the repository configuration; full-history scanning remains a separate hosted gate."
+  },
+  "merged_changed_kotlin_lint": {
+    "exit": 0,
+    "files": 192,
+    "base": "4ed495a612b2511e0219d045fc58867d4c6d6c00",
+    "integrated_parent": "fa4fbcab32c77da60d5ce806c8b6a0fa54512de1",
+    "scope": "Every current Kotlin source, test and evidence-port file changed by the integrated commits."
+  },
+  "integrated_parent": "fa4fbcab32c77da60d5ce806c8b6a0fa54512de1",
+  "merged_canonical_fast": {
+    "exit": 0,
+    "test_cases": 1307,
+    "skipped": 7,
+    "receipt": "merged-fast-receipt.json"
+  },
+  "merged_gateway": {
+    "exit": 0,
+    "python_cases": 2625,
+    "skipped": 44,
+    "node_cases": 7,
+    "receipt": "merged-gateway-receipt.json"
+  },
+  "merged_changed_files_gitleaks": {
+    "exit": 0,
+    "files": 227,
+    "findings": 0,
+    "base": "fa4fbcab32c77da60d5ce806c8b6a0fa54512de1",
+    "scope": "Current changed files at repository-relative paths, scanned with unchanged repository configuration; full-history scanning remains a separate hosted gate."
+  }
+}

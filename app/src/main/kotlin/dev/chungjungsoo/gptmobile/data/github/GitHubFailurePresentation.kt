@@ -80,8 +80,8 @@ internal object GitHubFailurePresentation {
             )
             "OUTPUT_CONTINUATION_PENDING_TOOLS" -> Explanation(
                 "The saved tool batch still has results that need reconciliation.",
-                "A final answer cannot yet treat those operations as settled.",
-                "Match the pending calls to their saved receipts and remote outcomes, then continue from the reconciled checkpoint. Completed operations stay recorded; uncertain writes must not be repeated."
+                "A final answer cannot treat those operations as settled; uncertain writes must not be repeated.",
+                "Match the pending calls to their saved receipts and remote outcomes, then continue from the reconciled checkpoint. Completed operations stay recorded."
             )
             "GITHUB_EVIDENCE_REQUIRED", "GITHUB_EVIDENCE_INCOMPLETE", "GITHUB_TASK_INCOMPLETE" -> Explanation(
                 "The retained evidence does not yet prove every requested result.",

@@ -383,6 +383,56 @@ class CombinedLifecycleIntegrationTest {
         assertEquals(1, db.agentRunDao().getByChatId(1).count { it.synthesisKey != null })
     }
 
+    @Test fun cancelledSinglePassRootCannotAutomaticallyCreateASuccessorAfterRestart() = runBlocking {
+        val accepted = turn("Explain this result", "The result is retained.", singlePass = true)
+        val first = finalRequest(accepted)
+        val original = frozen(first.runId)
+        answer = { throw IOException("503 writer unavailable") }
+        assertTrue(execute(first) is ApiStateFlowOutcome.Failed)
+        val failed = requireNotNull(db.agentRunDao().getById(first.runId))
+        val owner = requireNotNull(db.agentPersistenceDao().recoveryMessage(first.assistantMessage.id))
+        assertTrue(CombinedRecoveryFailure.retained(owner, failed.terminalError)?.rotateWriter == true)
+        val beforeRequests = requests.size
+        val beforeRuns = db.agentRunDao().getByChatId(1).map { it.runId }.toSet()
+        repository.cancelCombinedTurn(root(accepted).rootBudgetId)
+        restart()
+
+        assertTrue(repository.isCombinedTurnCancelled(root(accepted).rootBudgetId))
+        assertNull(planner().prepareFallback(1, first.runId))
+        assertEquals(beforeRuns, db.agentRunDao().getByChatId(1).map { it.runId }.toSet())
+        assertEquals(beforeRequests, requests.size)
+        assertEquals(original, frozen(first.runId))
+        assertEquals(first.runId, db.agentPersistenceDao().recoveryMessage(first.assistantMessage.id)?.currentRunId)
+    }
+
+    @Test fun singlePassCancellationDuringWriterSelectionCannotPersistAnAutomaticSuccessor() = runBlocking {
+        val accepted = turn("Explain this result", "The result is retained.", singlePass = true)
+        val first = finalRequest(accepted)
+        val original = frozen(first.runId)
+        answer = { throw IOException("503 writer unavailable") }
+        assertTrue(execute(first) is ApiStateFlowOutcome.Failed)
+        val failed = requireNotNull(db.agentRunDao().getById(first.runId))
+        val owner = requireNotNull(db.agentPersistenceDao().recoveryMessage(first.assistantMessage.id))
+        assertTrue(CombinedRecoveryFailure.retained(owner, failed.terminalError)?.rotateWriter == true)
+        val beforeRequests = requests.size
+        val beforeRuns = db.agentRunDao().getByChatId(1).map { it.runId }.toSet()
+        assertFalse(repository.isCombinedTurnCancelled(root(accepted).rootBudgetId))
+        var cancellationObserved = false
+        coEvery { settings.fetchPlatformV2s() } coAnswers {
+            repository.cancelCombinedTurn(root(accepted).rootBudgetId)
+            cancellationObserved = true
+            profiles
+        }
+
+        assertNull(planner().prepareFallback(1, first.runId))
+        assertTrue(cancellationObserved)
+        assertTrue(repository.isCombinedTurnCancelled(root(accepted).rootBudgetId))
+        assertEquals(beforeRuns, db.agentRunDao().getByChatId(1).map { it.runId }.toSet())
+        assertEquals(beforeRequests, requests.size)
+        assertEquals(original, frozen(first.runId))
+        assertEquals(first.runId, db.agentPersistenceDao().recoveryMessage(first.assistantMessage.id)?.currentRunId)
+    }
+
     @Test fun unavailableWritersKeepAReadableDeterministicFallbackWithoutNetworkDispatch() = runBlocking {
         val accepted = turn("Explain this result", "The result is retained.")
         val before = requests.size

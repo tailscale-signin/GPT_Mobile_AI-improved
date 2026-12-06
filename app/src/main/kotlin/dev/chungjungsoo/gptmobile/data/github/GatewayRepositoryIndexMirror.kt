@@ -84,7 +84,8 @@ internal class GatewayRepositoryIndexMirror(private val store: GitHubRepositoryS
     private val currentKey = "phone-graph:gateway-sync:current"
     private val pendingKey = "phone-graph:gateway-sync:pending"
 
-    suspend fun request(commitSha: String): JsonObject {
+    suspend fun request(commitSha: String, pageSize: Int = 16): JsonObject {
+        require(pageSize in 1..100)
         val current = store.read(scope, currentKey)?.takeIf { retained(it) }
         var pending = store.read(scope, pendingKey)?.takeIf { it.text("commit_sha") == commitSha }
         if (current == null && pending?.get("delta") == JsonPrimitive(true)) {
@@ -93,6 +94,7 @@ internal class GatewayRepositoryIndexMirror(private val store: GitHubRepositoryS
         }
         return buildJsonObject {
             put("action", "sync")
+            put("sync_page_size", pageSize)
             current?.let {
                 put("base_sha", it.getValue("commit_sha"))
                 put("base_generation", it.getValue("generation"))

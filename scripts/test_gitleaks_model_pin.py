@@ -8,6 +8,7 @@ import argparse
 import ast
 from concurrent.futures import ThreadPoolExecutor
 import hashlib
+import importlib.util
 import json
 import os
 from pathlib import Path
@@ -17,6 +18,12 @@ import subprocess
 import tempfile
 from xml.etree import ElementTree
 import zipfile
+
+_architecture_spec = importlib.util.spec_from_file_location(
+    "architecture_public_pins", Path(__file__).resolve().with_name("architecture_public_pins.py"))
+_architecture_pins = importlib.util.module_from_spec(_architecture_spec)
+_architecture_spec.loader.exec_module(_architecture_pins)
+retained_architecture_declaration_cases = _architecture_pins.declaration_cases
 
 ROOT = Path(__file__).resolve().parents[1]
 VERSION = "8.30.1"
@@ -1151,6 +1158,8 @@ def main():
                 f"routing_requirement_{index}", ROUTING_FIXTURE_PATH, "key", digest, alternate_digest))
         cases.extend(pr_repair_log_label_cases(alternate_digest))
         summary["prRepairLogLabelSourceVerified"] = True
+        cases.extend(retained_architecture_declaration_cases(ROOT, verified_public_object, alternate_digest))
+        summary["architectureSourcePinsVerified"] = 13
         cases.extend(outer_evidence_cases(alternate_digest))
         cases.extend(estimate_declaration_cases(alternate_digest))
         cases.extend(context_estimate_declaration_cases(alternate_digest))

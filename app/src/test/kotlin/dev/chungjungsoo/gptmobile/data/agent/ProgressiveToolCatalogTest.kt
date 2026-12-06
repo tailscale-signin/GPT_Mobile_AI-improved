@@ -6,6 +6,7 @@ import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
+import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -302,8 +303,50 @@ class ProgressiveToolCatalogTest {
             GitHubOperationTool.definition(name).let { it.copy(description = it.description + suffix) }
         }
         val catalog = ProgressiveToolCatalog(definitions, "show git branches", githubMode = true)
-        val costs = (definitions + catalog.definition).map { it.name to ProgressiveToolCatalog.schemaTokens(it) }
+        val costs = catalog.selected(definitions + catalog.definition).map { it.name to ProgressiveToolCatalog.schemaTokens(it) }
         assertTrue("Compact GitHub schema costs: $costs", costs.sumOf { it.second } <= 2000)
+    }
+
+    @Test fun savedQueryHydratesOnlyItsSelectedReadAndRevocationRemovesIt() = runTest {
+        val definitions = listOf("github_context_inspect", "github_read", "github_search").map { GitHubOperationTool.definition(it) }
+        val catalog = ProgressiveToolCatalog(definitions, "Inspect this repository", githubMode = true)
+        val allowed = definitions + catalog.definition
+        val read = definitions.single { it.name == "github_read" }
+        val before = catalog.selected(allowed).single { it.name == read.name }
+        assertFalse((before.inputSchema["properties"] as JsonObject).containsKey("view_query"))
+        val selected = catalog.execute(
+            "query-contract",
+            buildJsonObject {
+                put("names", JsonArray(listOf(JsonPrimitive(read.name))))
+                put("action", "saved_query")
+            }
+        )
+        assertFalse(selected.isError)
+        val query = catalog.selected(allowed).single { it.name == read.name }
+        assertEquals(GitHubActionSchema.project(read, "saved_query"), query)
+        assertEquals(query, GitHubActionSchema.authorized(read, query))
+        val arguments = Json.parseToJsonElement("""{"view_cursor":"issued:0:8192","view_query":{"path":"/items","count_only":true}}""") as JsonObject
+        assertTrue(ToolArgumentValidator.errors(arguments, query.inputSchema).isEmpty())
+        assertTrue(ToolArgumentValidator.errors(buildJsonObject { put("action", "ranges") }, query.inputSchema).isNotEmpty())
+        val local = AgentToolResult(
+            "query-result",
+            ToolResultContent.Json(
+                buildJsonObject {
+                    put("query_result", buildJsonObject { put("schema", "github.saved-evidence-query.v1") })
+                }
+            ),
+            false,
+            sharedResult = true,
+            dispatched = false,
+            executionReceipt = buildJsonObject { put("saved_view_cursor_issued", true) }
+        )
+        catalog.recordObservation(read.name, local.copy(isError = true), arguments = arguments)
+        assertEquals(read.name, catalog.focusedOperation(allowed))
+        catalog.recordObservation(read.name, local, arguments = arguments)
+        assertEquals(null, catalog.focusedOperation(allowed))
+        assertFalse(catalog.selected(allowed - read).any { it.name == read.name })
+        assertFalse(catalog.execute("full-contract", buildJsonObject { put("names", JsonArray(listOf(JsonPrimitive(read.name)))) }).isError)
+        assertEquals(read, catalog.selected(allowed).single { it.name == read.name })
     }
 
     @Test fun discoveryActionRequiresOneToolBeforeColdAcquisition() = runTest {

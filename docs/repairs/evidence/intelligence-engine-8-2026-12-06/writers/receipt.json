@@ -1,0 +1,160 @@
+{
+  "scope": "Whole production writer election/economy/policy/preflight/presentation/quorum, ModelPrice/UsageMath, provider capacity/output and ReasoningCapabilityRepository. Exact accepted-policy, constraint, profile-revision and observation declarations are sliced with recorded hashes. Platform uses Android annotation ports. Injected model probes exercise real capability checks/caching; network/gateway epochs and Free catalogs have declared boundary ports. No planner persistence, full provider, local hardware or Android qualification.",
+  "whole": [
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ResponseDetail.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubRequestMaterial.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/CombinedWriterElection.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/CombinedWriterEconomy.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/accounting/SpendBudget.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/CombinedWriterPolicy.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/CombinedWriterPreflight.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/CombinedWriterPresentation.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/CombinedCollectionQuorum.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/CombinedProviderEligibility.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/provider/ProviderRouteCapacity.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/provider/ProviderOutputLimits.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/CombinedRequestScope.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/RoutineTaskPolicy.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/CombinedTaskContract.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/CombinedSynthesisPreferences.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/model/ConversationCombinedSettings.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/model/AnswerDataset.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/context/TextTokenEstimate.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/context/ReasoningCapabilityRepository.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/context/InferencePreflightRejection.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/database/entity/PlatformV2.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/model/ClientType.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/openrouter/OpenRouterCatalogLimits.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/openrouter/OpenRouterModel.kt",
+    "core-domain/src/commonMain/kotlin/dev/chungjungsoo/gptmobile/core/UsageMath.kt",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/CombinedWriterEconomyTest.kt",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/CombinedWriterElectionTest.kt",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/CombinedWriterPresentationTest.kt",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/CombinedWriterPreflightTest.kt",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/CombinedCollectionQuorumTest.kt"
+  ],
+  "slices": [
+    {
+      "source": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/CombinedWorkPlan.kt",
+      "compiled": "RequestedPolicy.kt",
+      "sha256": "94e4da450ff5c51f61201a3c0dac7ba77cd12e16297d15d82c855bfacd80be3b"
+    },
+    {
+      "source": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/CombinedAcceptedTurn.kt",
+      "compiled": "Temperature.kt",
+      "sha256": "00db565ad96cf5be2f6ba9cce71bc70c1f809e0effcad18fbfa9be25b3b99bd2"
+    },
+    {
+      "source": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/CombinedPolicyResolver.kt",
+      "compiled": "CombinedPolicyResolver.kt",
+      "sha256": "d2094f936b0404217f540b5f843f1084431fe3dfe6145af2ce6757a087ce02f6"
+    },
+    {
+      "source": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/context/ContextBudgetService.kt",
+      "compiled": "ContextBudgetService.kt",
+      "sha256": "3749a25fc94b75425d4b8566a3c4cb48ca4aaa4d8f7d8cd9c993e5512f432d8e"
+    },
+    {
+      "source": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/context/RequestAdmission.kt",
+      "compiled": "CapacityProvenance.kt",
+      "sha256": "651b340bfd1d77474587764d4dc13aed103d9556be87eaba5b402d9712192c73"
+    },
+    {
+      "source": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/context/ReasoningPolicy.kt",
+      "compiled": "ReasoningMode.kt",
+      "sha256": "3bdf15f125a4df5945507dd4dd1db28b446230be1f680806ae3162c281db56b6"
+    },
+    {
+      "source": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/context/ConfiguredDispatchAuthority.kt",
+      "compiled": "ConfiguredDispatchAuthority.kt",
+      "sha256": "0a3716eeda17d07e647d93f947f281ddc1d9c2124064a88c1df1883dcc580d2e"
+    },
+    {
+      "source": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/research/ResearchEvidence.kt",
+      "compiled": "ResearchHash.kt",
+      "sha256": "32789cb19d8eb43f51848c78e59f19fa535ac15e904cce4de84fe40bdfe45366"
+    },
+    {
+      "source": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/context/EffectiveOutputAllowance.kt",
+      "compiled": "EffectiveOutputAllowance.kt",
+      "sha256": "604925c857368300ed53a3242537ce2fb7c02dc1c566232ec55834e6f585e4a1"
+    },
+    {
+      "source": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/CombinedAnswerPolicy.kt",
+      "compiled": "CombinedAnswerPolicy.kt",
+      "sha256": "3a57ccc672e4e3bbd33f97ff8b9b61e5ef634e01fe91af668f281bbff0a1f7cc"
+    },
+    {
+      "source": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/CombinedWriterObservations.kt",
+      "compiled": "CombinedWriterObservations.kt",
+      "sha256": "56cf90819371f2b67caf426263fc6174bfe955c054d8803439ad95a965dd5dce"
+    },
+    {
+      "source": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/CombinedContentCoverage.kt",
+      "compiled": "ContentSentences.kt",
+      "sha256": "901320ac59cb6351ad3a4a89bf6b6327e4f46d615339f145eea93aa05d6f2eac"
+    }
+  ],
+  "sources": {
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ResponseDetail.kt": "5af1c6bb5b8362bbfabbda2bb94a591768a3c4eaac52cccf4d10552d5c749e84",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubRequestMaterial.kt": "2c3a8ee0ecf3eeaa5af6de1665d0fc72ba4c90a4c63225d092515304830f9a67",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/CombinedWriterElection.kt": "cccadab0a3669e0a13db3f03e1090f709d7ffbcb2ac78849be5f23e5d891ea95",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/CombinedWriterEconomy.kt": "a989960a3e6ee64832155b1d92019c653e2704b5897dc180035048eae1374a6a",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/accounting/SpendBudget.kt": "37a605b0c0a0435f1113ae5cc68d7997ac3fd1eb3fe5f3bd5e51641879aa74cc",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/CombinedWriterPolicy.kt": "fcdea1e05c759eab48a60a19fa26e3eb19fe2f2143eab41ef32c320d1e544b50",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/CombinedWriterPreflight.kt": "40cb2f9166d7d62ea9b2307a8c6aeca2e710c7da11c5dda9b7f3a367bc9f2dfc",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/CombinedWriterPresentation.kt": "581fd97c7b6f17ecc8d4cb697552a6020c19494e9614b9c531b1f1620326dd9a",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/CombinedCollectionQuorum.kt": "a2d76c7516af8b9fa1e24ba344f7d9a3a6c20ad843749392e038bbb74ef79de2",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/CombinedProviderEligibility.kt": "8678f1465a30d52bf79a7bf020477d1958ff3420690be5b46c2e8e1d729557c5",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/provider/ProviderRouteCapacity.kt": "db30222199badf5d69a8cdd6b3fb5ceb30dc67b843269cf7e2052ee25d42a750",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/provider/ProviderOutputLimits.kt": "2e57616866ecb3c8c4484b1c208bb5537811a792caf3d3cb55b436cf083e3dcc",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/CombinedRequestScope.kt": "adc5d8dab2dc921e55ed7e790a55eb37d111a2afe14fea2809f399958b5efad2",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/RoutineTaskPolicy.kt": "3d4bc1e18102faefb7188d35ca941baddc11b2334342bd0e53fb4f23af319b98",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/CombinedTaskContract.kt": "9d31993ad300769609cd3cc870ff4373cb291b7b477222ad6961f971e7e2a168",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/CombinedSynthesisPreferences.kt": "162ae3c20432efce061594c6d0ef406debfbb730df796998bba3eee6ff3c5a22",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/model/ConversationCombinedSettings.kt": "50e6c893fb262f3324e7e40fb0e22c938ea3ac6d8508209335a6e7b7417c3ebf",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/model/AnswerDataset.kt": "7e44b08f920873f0728a333853095312f3ba0ed6fbc87d799271d8aa0264d2c6",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/context/TextTokenEstimate.kt": "2885736816fd1d88f7f0044961c4d7220b28defb17b6325bc5abd1e7628e0d69",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/context/ReasoningCapabilityRepository.kt": "3b6cbfe14a2e25790da9de00a0554315286f685f71662e6f559d653e91cfc44f",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/context/InferencePreflightRejection.kt": "b31ed7585db1e1313760d5c637538894c6460cc1a09b8f55c3f87735ce216f88",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/database/entity/PlatformV2.kt": "cf1d9d0b65a6270968b427434a0cc399b48046d747cfa0e295d1a6df465fcc02",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/model/ClientType.kt": "fc83ec0094968843a954d7306a9b3992b2d0d81b0e353a37ee9769b7ee63a114",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/openrouter/OpenRouterCatalogLimits.kt": "5ec805130c775dad733cc557775998c8577089f65c7a8a46525bde4d8c655eb8",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/openrouter/OpenRouterModel.kt": "5aecb9783535ee623890f8be5935a121b258e6514146b19dbbeebc6501e5240c",
+    "core-domain/src/commonMain/kotlin/dev/chungjungsoo/gptmobile/core/UsageMath.kt": "20cff43909f334fe0c73a5690e38423b507a161407b2bb45756e7e09da7b9b2b",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/CombinedWriterEconomyTest.kt": "7b532c3e692abea9288508082262587ecccd0bab255f057076ba5211798f027a",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/CombinedWriterElectionTest.kt": "aed84d09bbd635ed15dd21e4a8a4227c160db0d96e3dfd20636a2805550ffe47",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/CombinedWriterPresentationTest.kt": "f0e2ded329685c13e5d5b3aa4ec828b6b57d136242d4cb319b67358b96ff2e1c",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/CombinedWriterPreflightTest.kt": "605c35bb87e9d97e3d64748536180f9a16b953c8a04d240f682c2ab6859d5ebc",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/CombinedCollectionQuorumTest.kt": "cc09f89d58a6a1bddf350c5808d4bf6acb0495dd670227958c3d89d04f6d6053",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/CombinedWorkPlan.kt": "131982da133850484313eb2d273f92cb5253f97604f28937028e36a5683c6b8e",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/CombinedAcceptedTurn.kt": "41471f3c08d7c362b2bef07b46ff8594c911874045143a894053e9695f69c1fc",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/CombinedPolicyResolver.kt": "4b151ea1392c35f36c9c5f0a1a4d8a574aa06d906d54e5ef881992e622ac06d7",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/context/ContextBudgetService.kt": "bdb3eb61e898a1308de8ac5de1fc3e02a9bc6c51423501a2c9de618c700f7e9b",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/context/RequestAdmission.kt": "5c142d272f0e1e483cfc2c1472ad3ab5e8835f32551faed1ab68f4d2dd12d49b",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/context/ReasoningPolicy.kt": "c71f55d9831d60c0a7ca89c44d3f4d5cbd950d26125ccccbbe4ec0249c1dfc17",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/context/ConfiguredDispatchAuthority.kt": "56bd80e43e45d720c902dab861888a6c5e4cecad23394ef2051b7cab0be80c8e",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/research/ResearchEvidence.kt": "cfff8aacc85e8f34abcfe0fc913f51ddaa3bf22e4d5c81dbcb8a2f0f0e452c14",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/context/EffectiveOutputAllowance.kt": "51ec36a17e5112e6e0549a1fcfbd70d2da83b0caff00e819b3d09581b16dce0b",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/CombinedAnswerPolicy.kt": "4cfb38089306e4760254fd09df06b70f129ad219ed84db988af80f223af973e3",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/CombinedWriterObservations.kt": "f54abf5337bc2ca0d19bed5a84ea19d19a5057fe1519818aef1595d05f4dd734",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/CombinedContentCoverage.kt": "af697304644d64773b92f2e0d8aa9f1ac2cf656c919d345ca0f6711e6c843614"
+  },
+  "ports": {
+    "Parcel.kt": "4aa42c2d17c6a9b723d998dd61f1c5478ad1ad2478de04373ee9caa35fd1a53d",
+    "Parcelize.kt": "a503f3a0c25d6f3cc57e664ec802401863b495a91063574d315a419731e38e74",
+    "Room.kt": "833a4e7c7c242c9bace3e0c5e9a56ce2257dd0b46acaa45561652c44a9dea7ff",
+    "BuildConfig.kt": "4e3befb32014c01c8eafe33f1a6ff5bb76a21744684172f982e03d9ee925af12",
+    "Safety.kt": "3e85a5dc792313658463138c20a35125f16394b8d3ca33af921740668ffd6479",
+    "VoicePort.kt": "646ee939623cbfa2fc01a3b1195f52988816d39e95c7213fa2120653808ce1d4",
+    "FreeProviderPort.kt": "8e6f92a15871ee4dbe2e5691d9ea2f487ae3081ba886dfff1efff4ee850a0473",
+    "FreeCatalogPort.kt": "b4c686fe0c90dccce396d1affdc8c45c91e0d5b402016d49e917269ba1d34318",
+    "FreeNetworkPort.kt": "6cadae52ec8184de53d71a2e2c2c588d73c81cdeb6e380adce6e2a75c1bd2fa3",
+    "Inject.kt": "ad333e973206e9a8546878dc3234430bd1cf4a7683e64c60ca867ef697366b05",
+    "CapabilityNetwork.kt": "2cfe2c30b5c90b5f19cb86aec4e0e33becf6eecda750831c5afa5eb887b34553",
+    "CapabilityGateway.kt": "7eb0f66a5fe9b83871d583d1c9b9c1c1390d559d9d7799b3922480287a13723d",
+    "ReasoningPorts.kt": "6043244fc2279dfee4a2c0de6b6d54d8952ea05c2fcf01950ab6df6f5d144890"
+  },
+  "compile_exit": 0,
+  "test_exit": 0
+}

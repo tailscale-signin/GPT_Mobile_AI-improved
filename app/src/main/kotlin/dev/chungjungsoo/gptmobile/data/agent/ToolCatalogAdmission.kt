@@ -457,6 +457,7 @@ internal fun reconcileDiscoveryResults(calls: List<ProviderEvent.ToolCall>, resu
         val selections = payload["selected_actions"] as? JsonObject
         fun name(entry: kotlinx.serialization.json.JsonElement) = ((entry as? JsonObject)?.get("name") as? JsonPrimitive)?.contentOrNull
         fun admitsAction(tool: AgentToolDefinition, action: String): Boolean {
+            if (action == "saved_query") return GitHubActionSchema.project(tool, action) != null
             val selector = (tool.inputSchema["properties"] as? JsonObject)?.get("action") as? JsonObject
             return (selector?.get("enum") as? JsonArray)?.contains(JsonPrimitive(action)) == true
         }

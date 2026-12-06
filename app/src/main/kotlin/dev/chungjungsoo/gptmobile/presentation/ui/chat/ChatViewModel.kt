@@ -1483,16 +1483,9 @@ class ChatViewModel @Inject constructor(
         }
         val preferences = featureSettings.value.conversationCombined[room.id]
             ?: dev.chungjungsoo.gptmobile.data.model.ConversationCombinedSettings()
-        room.combinedPrimaryUid?.takeIf { it in selected }?.let { uid ->
-            val primary = resolvePlatformModel(profiles.getValue(uid))
-            val reason = dev.chungjungsoo.gptmobile.data.agent.CombinedProviderEligibility.unavailableReason(
-                primary,
-                recovery?.originalRequest ?: text,
-                writer = true,
-                appendContinuations = dev.chungjungsoo.gptmobile.BuildConfig.COMBINED_APPEND_CONTINUATIONS && preferences.continueLongAnswers
-            )
-            require(reason == null) { "${primary.name} cannot write this Combined answer: $reason Review the primary selection; your draft is kept." }
-        }
+        // The application preflight elects a viable writer from this accepted
+        // roster before collection. A primary's output limit must not reject a
+        // turn that another selected model can deliver.
         val requested = dev.chungjungsoo.gptmobile.data.agent.CombinedPolicyResolver.accept(
             settings = preferences,
             singlePass = true,

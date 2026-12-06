@@ -1,0 +1,22 @@
+{
+  "scope": "Portable host: whole ResearchSourceDiversity, SourceIdentity, SourceContentValidator, ResearchBibliographyIdentity, ResearchSourcePolicy, GitHubReviewRecoveryMemory; exact ResearchSource/readableWorkCount/researchHash and challenge classifier slices. Does not qualify AndroidResearchWorkflow provider dispatch, full EvidenceBook, or actual independent publishers.",
+  "source_sha256": {
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/research/ResearchSourceDiversity.kt": "1adc7cda8a4304b5ea17ada954205c2b784b036ca69a2d9b697b63a929b91ab2",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/research/SourceIdentity.kt": "bd8262a9957b23cc3e40abc31bf3bf38b10b0f753067cc26711294a951b343d9",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/research/SourceContentValidator.kt": "01bbc3f86a8b5eb490f780e93a61971cdeb7b0f35b4a32c2b23266c51c4e180a",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/research/ResearchBibliographyIdentity.kt": "2a1b34a69f0472ef7c4ea52c11b14f4c6ac153274aa4ad09ae6f047fe80ae45c",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/research/ResearchSourcePolicy.kt": "ec9b97d962e18583e68cf050c4115b6cbc5c74cc74cccb48b50b9c515028448a",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubReviewRecoveryMemory.kt": "5522d844665d1ad4787599c6736a3e2d5c83d77da2d78ecdbfab86e1bf198abc",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/research/ResearchSourceDiversityTest.kt": "600e5c166cf4c5a4a6499a55e379e4c7d4fb9beff004e4103f94977187c7e41e",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubRecoveryProcedureQualificationTest.kt": "c005625432dd24bf83fe31ecec29a69a507dbcae89e06085b6b7e303fdd006fc",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/research/ResearchEvidence.kt": "cfff8aacc85e8f34abcfe0fc913f51ddaa3bf22e4d5c81dbcb8a2f0f0e452c14",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/LocalResearchWorkflow.kt": "824c8258a6ce9804cf616c2a2b15cb1828bc959a0145e80284a9838e37413729"
+  },
+  "slice_sha256": {
+    "ResearchSource": "b3dc1549e651d41b2e1a55d2fd7f820fa5766241bf4a2f1ee6726393ad78b8ec",
+    "Challenge": "b4e5ddc163f57d835c43f76cbc2a49c1c89d479b99a697a3fbddc5517a4ff733"
+  },
+  "compile_exit": 0,
+  "test_exit": 0,
+  "test_output": "JUnit version 4.13.2\n............\nTime: 0.189\n\nOK (12 tests)\n\n"
+}

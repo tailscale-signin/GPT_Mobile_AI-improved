@@ -1025,6 +1025,90 @@ class DiagnosticDatabaseSourceTest {
         return chat
     }
 
+    @Test fun oversizedForensicRunRetainsIdentityAndStreamsCompleteStructuredSnapshot() = runBlocking {
+        val chat = createRun("oversized-run-field", "PROVIDER_UNAVAILABLE")
+        val other = createRun("other-private-run", null)
+        val snapshot = buildJsonObject {
+            put(
+                "sources",
+                JsonArray(
+                    (0 until 200).map { index ->
+                        buildJsonObject {
+                            put("index", index)
+                            put("content", "retained source $index ".repeat(20))
+                            put("api_key", "private-test-credential")
+                        }
+                    }
+                )
+            )
+        }.toString()
+        database.openHelper.writableDatabase.execSQL("UPDATE agent_runs SET synthesis_snapshot = ? WHERE chat_id IN (?, ?)", arrayOf(snapshot, chat, other))
+        val rows = mutableListOf<JsonObject>()
+        val omissions = mutableListOf<String>()
+        val coverage = mutableListOf<JsonObject>()
+        source.capture(chat, "runs", 4096, {}, { rows += it }, omissions::add, metadata = { coverage += it }, contentMode = DiagnosticContentMode.FULL_FORENSIC)
+        val run = rows.single { (it["fields"] as? JsonObject)?.get("run_id") == JsonPrimitive("oversized-run-field") }
+        val fields = run.getValue("fields").jsonObject
+        assertEquals(JsonPrimitive("FAILED"), fields["status"])
+        assertEquals(JsonPrimitive("PROVIDER_UNAVAILABLE"), fields["terminal_error"])
+        val reference = fields.getValue("synthesis_snapshot").jsonObject
+        assertEquals(JsonPrimitive(true), reference["complete"])
+        assertEquals(JsonPrimitive(DiagnosticRecordChunks.sha256(snapshot)), reference["observedSourceSha256"])
+        val fragments = rows.filter { it["kind"] == JsonPrimitive("diagnostic_field_fragment") }
+        assertEquals(fragments.size, reference.getValue("fragments").jsonPrimitive.int)
+        var chain = "0".repeat(64)
+        fragments.forEachIndexed { index, row ->
+            val fragment = row.getValue("fragment").jsonObject
+            assertEquals(index, fragment.getValue("fragmentIndex").jsonPrimitive.int)
+            val digest = DiagnosticRecordChunks.sha256(fragment.toString())
+            assertEquals(JsonPrimitive(digest), row["fragmentSha256"])
+            chain = DiagnosticRecordChunks.sha256(chain + digest)
+            assertEquals(JsonPrimitive(chain), row["chainSha256"])
+        }
+        assertEquals(JsonPrimitive(chain), reference["chainSha256"])
+        assertEquals(JsonPrimitive("AVAILABLE"), coverage.single { it["table"] == JsonPrimitive("agent_runs") }["availability"])
+        assertTrue(omissions.toString(), omissions.isEmpty())
+        assertFalse(rows.toString().contains("private-test-credential"))
+        assertFalse(rows.toString().contains("other-private-run"))
+        assertTrue(rows.toString().contains("retained source 199"))
+    }
+
+    @Test fun redactedAndOpaqueOversizedSnapshotsDoNotEraseRunMetadataOrClaimCompleteFields() = runBlocking {
+        val chat = createRun("oversized-private-run", "WRITER_FAILURE")
+        database.openHelper.writableDatabase.execSQL("UPDATE agent_runs SET synthesis_snapshot = ? WHERE chat_id = ?", arrayOf("private opaque snapshot ".repeat(1000), chat))
+        for (mode in DiagnosticContentMode.entries) {
+            val rows = mutableListOf<JsonObject>()
+            val omissions = mutableListOf<String>()
+            source.capture(chat, "runs", 4096, {}, { rows += it }, omissions::add, contentMode = mode)
+            val fields = rows.single { it["fields"] is JsonObject }.getValue("fields").jsonObject
+            assertEquals(JsonPrimitive("oversized-private-run"), fields["run_id"])
+            assertEquals(JsonPrimitive("WRITER_FAILURE"), fields["terminal_error"])
+            assertEquals(JsonPrimitive(false), fields.getValue("synthesis_snapshot").jsonObject["complete"])
+            assertTrue(omissions.isNotEmpty())
+            assertFalse(rows.toString().contains("private opaque snapshot"))
+        }
+    }
+
+    @Test fun interruptedFieldCaptureDoesNotAdvanceItsRunCursor() = runBlocking {
+        val chat = createRun("interrupted-field", null)
+        val snapshot = buildJsonObject { put("sources", JsonArray((0 until 100).map { JsonPrimitive("value-$it".repeat(30)) })) }.toString()
+        database.openHelper.writableDatabase.execSQL("UPDATE agent_runs SET synthesis_snapshot = ? WHERE chat_id = ?", arrayOf(snapshot, chat))
+        var cursor: JsonObject? = null
+        var seen = 0
+        try {
+            source.capture(chat, "runs", 4096, {}, {
+                if (it["kind"] == JsonPrimitive("diagnostic_field_fragment") && ++seen == 3) throw CancellationException("capture interrupted")
+            }, {}, checkpoint = { cursor = it }, contentMode = DiagnosticContentMode.FULL_FORENSIC)
+            throw AssertionError("Capture should be interrupted")
+        } catch (_: CancellationException) {
+            assertEquals(Long.MIN_VALUE, cursor!!.getValue("tables").jsonObject.getValue("agent_runs").jsonObject.getValue("afterRowId").jsonPrimitive.long)
+        }
+        val resumed = mutableListOf<JsonObject>()
+        source.capture(chat, "runs", 4096, {}, { resumed += it }, {}, resumeCursor = cursor, contentMode = DiagnosticContentMode.FULL_FORENSIC)
+        assertEquals(JsonPrimitive(0), resumed.first { it["kind"] == JsonPrimitive("diagnostic_field_fragment") }.getValue("fragment").jsonObject["fragmentIndex"])
+        assertEquals(JsonPrimitive(true), resumed.single { it["kind"] == JsonPrimitive("diagnostic_field_commit") }.getValue("reference").jsonObject["complete"])
+    }
+
     @Test fun sourceBudgetRetainsOversizedAssistantForRedactedChunking() = runBlocking {
         val chat = database.chatRoomDao().addChatRoom(ChatRoomV2(title = "Selected")).toInt()
         val content = "x".repeat(147_734)

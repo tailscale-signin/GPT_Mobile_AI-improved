@@ -1,0 +1,24 @@
+{
+  "schema_version": 1,
+  "scope": "15 complete Python repository-reference contract tests; generator behavior, source binding, declaration framing, reader byte cap and fixture routing. No Android execution or product-history scan claimed.",
+  "command": [
+    "python",
+    "-m",
+    "unittest",
+    "scripts.tests.test_repository_reference"
+  ],
+  "exit_code": 0,
+  "tests": 15,
+  "passed": true,
+  "source_binding": {
+    "scripts/generate_repository_reference.py": "9257eee137a0d46c0665c3aa228fea59da0ac8cfb4a38ac5b2e4ba7eab6a2a39",
+    "scripts/tests/test_repository_reference.py": "05c2309a529f6742ff5e9b6dde45065bfe562c696e86bf8bca6adc1d78c007ab"
+  },
+  "log": "docs/repairs/evidence/intelligence-engine-8-2026-12-06/repository-references/tests.log",
+  "claims": [
+    "The parsed wire projection preserves feature rows and exact Git blob identities.",
+    "Each public file_blobs declaration is a complete separate line without enlarging the 512 KiB runtime cap.",
+    "The exact serialized byte limit is enforced, with one-byte overflow rejected.",
+    "Existing Git text normalization, clean-filter rejection, routing validation and generated inventory drift regressions pass."
+  ]
+}

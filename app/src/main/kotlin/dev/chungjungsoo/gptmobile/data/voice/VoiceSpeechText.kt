@@ -189,7 +189,7 @@ internal object VoiceSpeechText {
                 if (fence != null) {
                     // Defer an incomplete language tag so streamed and saved speech agree.
                     if (lineEnd == text.length && !completed) break
-                    if (line.drop(fence.length).trim().equals("gpt-ui", ignoreCase = true)) {
+                    if (line.drop(fence.length).trim().lowercase(java.util.Locale.ROOT) in setOf("gpt-ui", "gptmobile-visual")) {
                         spoken.append("Data is available in the chat. ")
                     } else {
                         codeNotice()

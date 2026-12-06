@@ -33,7 +33,8 @@ class GatewayGraphRepository @Inject constructor(
     private val synchronization = GatewayGraphCoordination()
 
     /** Refresh the shared branch mirror without changing any conversation/task's accepted SHA. */
-    internal suspend fun synchronize(context: GitHubConversationContext, observe: (GatewayIndexSyncObservation.Recovery) -> Unit = {}, progress: GatewayIndexSyncProgress? = null, admissionAllowed: suspend () -> Boolean = { true }): Boolean = synchronization.withLock(GatewayGraphCoordination.key(context)) {
+    internal suspend fun synchronize(context: GitHubConversationContext, observe: (GatewayIndexSyncObservation.Recovery) -> Unit = {}, progress: GatewayIndexSyncProgress? = null, pageSize: Int = 16, admissionAllowed: suspend () -> Boolean = { true }): Boolean = synchronization.withLock(GatewayGraphCoordination.key(context)) {
+        require(pageSize in 1..100)
         progress?.entering(GatewayIndexSyncProgress.Stage.ADMISSION)
         check(admissionAllowed()) { "The repository synchronization conversation changed." }
         val admitted = admission(context, null)
@@ -60,7 +61,7 @@ class GatewayGraphRepository @Inject constructor(
                 check(admissionAllowed()) { "The repository synchronization conversation changed." }
                 verifyAdmission(context, admitted.gateway.uid, admitted)
                 progress?.entering(GatewayIndexSyncProgress.Stage.CHECKPOINT_READ)
-                val request = mirror.request(selected.commitSha)
+                val request = mirror.request(selected.commitSha, pageSize)
                 val page = try {
                     progress?.entering(GatewayIndexSyncProgress.Stage.TRANSFER_READ)
                     executeForMap(selected, request, admitted.gateway.uid, refreshReadiness = false).also {

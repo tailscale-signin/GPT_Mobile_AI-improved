@@ -4,6 +4,7 @@ import java.util.Locale
 
 /** Distinct hosts are not proof of independent reporting. Keep captures; group only observed dependence. */
 internal object ResearchSourceDiversity {
+    private val words = Regex("[\\p{L}\\p{N}]+")
     data class Group(val sourceIds: List<String>, val reasons: Set<String>)
     data class Observation(val groups: List<Group>, val captureCount: Int) {
         val distinctEvidenceCount: Int get() = groups.size
@@ -32,7 +33,7 @@ internal object ResearchSourceDiversity {
         val text = mutableMapOf<String, Int>()
         captures.forEachIndexed { index, source ->
             workKey(source)?.let { key -> work.putIfAbsent(key, index)?.let { join(index, it, "SAME_IDENTIFIED_WORK") } }
-            textKey(source.passage)?.let { key -> text.putIfAbsent(key, index)?.let { join(index, it, "SHARED_CAPTURED_TEXT") } }
+            source.diversityTextIdentity?.let { key -> text.putIfAbsent(key, index)?.let { join(index, it, "SHARED_CAPTURED_TEXT") } }
         }
         val reasons = mutableMapOf<Int, MutableSet<String>>()
         edges.forEach { (first, _, reason) -> reasons.getOrPut(root(first)) { linkedSetOf() } += reason }
@@ -73,14 +74,14 @@ internal object ResearchSourceDiversity {
     }
 
     /** Exact normalized substantial captures only; shared short quotes and boilerplate are insufficient. */
-    private fun textKey(passage: String): String? {
+    internal fun textKey(passage: String): String? {
         // Full middle text participates in the hash. Sampling only a lead/footer could
         // silently combine articles with different decisive evidence in their bodies.
-        val words = Regex("[\\p{L}\\p{N}]+").findAll(passage.lowercase(Locale.ROOT)).map { it.value }
+        val tokens = words.findAll(passage.lowercase(Locale.ROOT)).map { it.value }
         val normalized = StringBuilder()
         val vocabulary = hashSetOf<String>()
         var count = 0
-        words.forEach { word ->
+        tokens.forEach { word ->
             if (count++ > 0) normalized.append(' ')
             normalized.append(word)
             if (vocabulary.size < 32) vocabulary += word

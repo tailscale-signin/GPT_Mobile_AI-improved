@@ -1,0 +1,56 @@
+{
+  "schema_version": 1,
+  "scope": "Second concurrent revision integration: source-map union and packed/decoded host fixture scanner compatibility. Previous scanner and generator controls were not repeated because their bound sources are unchanged.",
+  "remote_revision": "fa4fbcab32c77da60d5ce806c8b6a0fa54512de1",
+  "replayed_commit": "eabc2c54ac",
+  "source_map": {
+    "features": 77,
+    "bound_files": 1289,
+    "bytes": 445184,
+    "maximum_bytes": 524288,
+    "both_branch_references_preserved": true,
+    "short_binding_lines_preserved": true
+  },
+  "packaged_boundaries": {
+    "unique_sources": 31,
+    "all_payload_hashes_valid": true,
+    "materializer_output_matches_archive": true,
+    "decoded_bytes": 11968
+  },
+  "actual_scanner": {
+    "version": "8.30.1",
+    "scanned_files": 35,
+    "exit_code": 0,
+    "findings": 0,
+    "scope": "Feature source/map, packaged boundary JSON/materializer, and all 31 decoded Kotlin fixture inputs; relative scan root."
+  },
+  "retained_validation": {
+    "receipt": "docs/repairs/evidence/intelligence-engine-8-2026-12-06/scanner/rebase-validation.json",
+    "sources_unchanged": [
+      ".gitleaks.toml",
+      "scripts/architecture_public_pins.py",
+      "scripts/test_gitleaks_model_pin.py",
+      "scripts/test_secret_history_integrity.py",
+      "scripts/generate_repository_reference.py",
+      "scripts/tests/test_repository_reference.py"
+    ]
+  },
+  "sources": [
+    {
+      "sha256": "662391deaf44151b81dc79957f24e275c6b0c4fa7da1c6ad3d93aaa7e7046b13",
+      "path": "docs/architecture/feature-map.source.json"
+    },
+    {
+      "sha256": "3b407768fc55f1c519542df93b33fb5b2e1fe966bfb6898a67c043a144412eca",
+      "path": "docs/architecture/feature-map.json"
+    },
+    {
+      "sha256": "37539a88a2349e3509e13a13d6f5789c7b376c817c52d5b917fc019e22cdb4c3",
+      "path": "docs/repairs/evidence/intelligence-completion-2026-12-06/host-boundary-sources.json"
+    },
+    {
+      "sha256": "c67a0b5b4014a681c5ca33ac440bfff98e1d64edb2a98928f35139a0d3068418",
+      "path": "docs/repairs/evidence/intelligence-completion-2026-12-06/materialize_host_sources.py"
+    }
+  ]
+}

@@ -60,4 +60,14 @@ class ResearchSourceDiversityTest {
         assertEquals(listOf(novel, samePublisher, duplicate), ranked)
         assertEquals(3, ranked.toSet().size)
     }
+
+    @Test fun changingAnImmutableCaptureRecomputesSyndicationWithoutChangingTheOriginal() {
+        val original = source("S1", "https://one.example/a")
+        val mirror = source("S2", "https://two.example/b")
+        repeat(3) { assertEquals(1, ResearchSourceDiversity.observe(listOf(original, mirror)).distinctEvidenceCount) }
+        val changed = mirror.copy(passage = article.replace("compared each experimental plot", "did not compare the experimental plots"))
+        assertEquals(2, ResearchSourceDiversity.observe(listOf(original, changed)).distinctEvidenceCount)
+        assertEquals(1, ResearchSourceDiversity.observe(listOf(original, mirror)).distinctEvidenceCount)
+        assertFalse(original.diversityTextIdentity == changed.diversityTextIdentity)
+    }
 }

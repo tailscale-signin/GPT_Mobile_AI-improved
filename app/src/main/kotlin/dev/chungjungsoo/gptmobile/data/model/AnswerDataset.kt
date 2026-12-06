@@ -7,54 +7,108 @@ import kotlinx.serialization.json.Json
 
 /** A presentation value only. Decoding a response never executes tools or establishes provenance. */
 @Serializable
-internal data class AnswerDataset(val version: Int, val type: String, val title: String, val columns: List<String>, val rows: List<List<String>>) {
+internal data class AnswerDataset(
+    val version: Int,
+    val type: String,
+    val title: String,
+    val columns: List<String>,
+    val rows: List<List<String>>,
+    val caption: String = "",
+    val units: List<String> = emptyList(),
+    val notes: List<String> = emptyList(),
+    val sources: List<AnswerDatasetSource> = emptyList()
+) {
     val supportsBarChart: Boolean
         get() = type in setOf("bars", "table") &&
             columns.size == 2 &&
             rows.all {
-                it[0].isNotBlank() && (number(it[1])?.signum() ?: -1) >= 0
-            }
+                it[0].isNotBlank() && (it[1].isBlank() || number(it[1]) != null)
+            } &&
+            rows.any { number(it[1]) != null } &&
+            units.distinct().size <= 1
 
-    fun ordered(column: Int?, descending: Boolean): List<List<String>> {
-        if (column == null || column !in columns.indices) return rows
-        val (present, missing) = rows.partition { it[column].isNotBlank() }
-        val numeric = present.all { number(it[column]) != null }
-        val comparator = if (numeric) compareBy<List<String>> { number(it[column]) } else compareBy(String.CASE_INSENSITIVE_ORDER) { row: List<String> -> row[column] }
+    fun ordered(column: Int?, descending: Boolean): List<List<String>> = orderedIndices(column, descending).map(rows::get)
+
+    fun orderedIndices(column: Int?, descending: Boolean): List<Int> {
+        if (column == null || column !in columns.indices) return rows.indices.toList()
+        val (present, missing) = rows.indices.partition { rows[it][column].isNotBlank() }
+        val numeric = present.all { number(rows[it][column]) != null }
+        val comparator = if (numeric) compareBy<Int> { number(rows[it][column]) } else compareBy(String.CASE_INSENSITIVE_ORDER) { index: Int -> rows[index][column] }
         return present.sortedWith(if (descending) comparator.reversed() else comparator) + missing
     }
 
-    fun csv(orderedRows: List<List<String>>): String = (listOf(columns) + orderedRows).joinToString("\r\n", postfix = "\r\n") { row ->
-        row.joinToString(",") { cell ->
-            val prefix = if (cell.trimStart().firstOrNull() in listOf('=', '+', '-', '@') && number(cell) == null) "'" else ""
-            "\"" + prefix + cell.replace("\"", "\"\"") + "\""
+    fun displayedValue(index: Int): String {
+        val value = rows[index][1]
+        if (value.isBlank()) return "Not available"
+        return value + units.getOrNull(index)?.takeIf(String::isNotBlank)?.let { if (it in setOf("%", "°")) it else " $it" }.orEmpty()
+    }
+
+    /** Both ends and zero share one domain, including negative, zero and missing observations. */
+    fun barScale(): AnswerBarScale {
+        val values = rows.mapNotNull { number(it.getOrElse(1) { "" }) }
+        return AnswerBarScale(minOf(values.minOrNull() ?: BigDecimal.ZERO, BigDecimal.ZERO), maxOf(values.maxOrNull() ?: BigDecimal.ZERO, BigDecimal.ZERO))
+    }
+
+    fun csvWithDetails(indices: List<Int>): String {
+        val header = columns + (if (units.isEmpty()) emptyList() else listOf("Unit")) + (if (notes.isEmpty()) emptyList() else listOf("Note"))
+        val records = indices.map { index -> rows[index] + listOfNotNull(units.getOrNull(index), notes.getOrNull(index)) }
+        return csvRows(listOf(header) + records)
+    }
+
+    fun csv(orderedRows: List<List<String>>): String = csvRows(listOf(columns) + orderedRows)
+
+    fun markdown(): String = buildString {
+        append("**").append(markdownCell(title)).append("**\n\n")
+        if (caption.isNotEmpty()) append(markdownCell(caption)).append("\n\n")
+        val header = columns + (if (units.isEmpty()) emptyList() else listOf("Unit")) + (if (notes.isEmpty()) emptyList() else listOf("Note"))
+        append("| ").append(header.joinToString(" | ", transform = ::markdownCell)).append(" |\n")
+        append("| ").append(header.joinToString(" | ") { "---" }).append(" |\n")
+        rows.forEachIndexed { index, row ->
+            val cells = row.map { it.ifBlank { "Not available" } } + listOfNotNull(units.getOrNull(index), notes.getOrNull(index))
+            append("| ").append(cells.joinToString(" | ", transform = ::markdownCell)).append(" |\n")
         }
+        if (type == "distribution") append("\nShares are relative to the listed values.\n")
+        sources.forEach { append("\n").append(markdownCell(it.title)).append(": <").append(it.url).append(">\n") }
     }
 
     companion object {
         private val numericLiteral = Regex("""-?\d{1,24}(?:\.\d{1,12})?""")
-        private val request = Regex("""(?i)\b(chart|graph|tabulate|table|plot|map|sources|diagram|flowchart|compare|comparison|metrics|counts|statistics)\b""")
+        private val request = Regex("""(?i)\b(chart|graph|tabulate|table|plot|map|sources|diagram|flowchart|compare|comparison|metrics|counts|statistics|data|diagnostics?|benchmarks?|breakdown|trends?|report|results|performance|dashboard)\b""")
+        private val textOnly = Regex("""(?i)\b(?:plain[ -]?text(?:\s+only)?|text[ -]only|only\s+(?:text|prose)|(?:no|without|avoid|do\s+not\s+(?:use|include|show)|don't\s+(?:use|include|show))\s+(?:any\s+)?(?:charts?|graphs?|visuals?|visualizations?|tables?|diagrams?))\b""")
+
+        fun isVisualFence(language: String?): Boolean = language?.trim()?.lowercase(java.util.Locale.ROOT) in setOf("gpt-ui", "gptmobile-visual")
 
         fun number(text: String): BigDecimal? = text.takeIf(numericLiteral::matches)?.toBigDecimalOrNull()
 
         fun parse(raw: String): AnswerDataset? {
-            if (raw.length !in 2..32768 || raw.lastOrNull { !it.isWhitespace() } != '}') return null
+            if (raw.length !in 2..32768 || raw.lastOrNull { !it.isWhitespace() } != '}' || !boundedNesting(raw)) return null
             val data = try {
                 Json.decodeFromString(serializer(), raw)
             } catch (_: SerializationException) {
                 return null
             }
             fun label(text: String, max: Int) = text.isNotBlank() && text.length <= max && text.none(Char::isISOControl)
-            if (data.version != 1 || data.type !in setOf("table", "bars", "metrics", "places", "sources", "diagram") || !label(data.title, 120)) return null
+            if (data.version != 1 || data.type !in setOf("table", "bars", "metrics", "overview", "distribution", "places", "sources", "diagram") || !label(data.title, 120)) return null
             if (data.columns.size !in 1..8 || data.columns.any { !label(it, 80) } || data.columns.distinct().size != data.columns.size) return null
             if (data.rows.size !in 1..64 || data.rows.any { row -> row.size != data.columns.size || row.any { it.length > 256 || it.any(Char::isISOControl) } }) return null
+            if (data.caption.length > 400 || data.caption.any(Char::isISOControl)) return null
+            if (data.units.isNotEmpty() && (data.columns.size != 2 || data.units.size != data.rows.size || data.units.any { it.length > 24 || it.any(Char::isISOControl) })) return null
+            if (data.notes.isNotEmpty() && (data.notes.size != data.rows.size || data.notes.any { it.length > 200 || it.any(Char::isISOControl) })) return null
+            if (data.sources.size > 4 || data.sources.any { !label(it.title, 80) || it.url.length > 2048 || sourceHost(it.url) == null }) return null
             if (data.type == "bars" && !data.supportsBarChart) return null
             if (data.type == "metrics" &&
                 (
                     data.columns.size != 2 ||
                         data.rows.size > 6 ||
-                        data.rows.any { !label(it[0], 64) || number(it[1]) == null } ||
+                        data.rows.any { !label(it[0], 64) || it[1].isNotBlank() && number(it[1]) == null } ||
                         data.rows.distinctBy { it[0] }.size != data.rows.size
                     )
+            ) {
+                return null
+            }
+            if (data.type == "overview" && (data.columns.size != 2 || data.rows.size > 12 || data.rows.any { !label(it[0], 80) })) return null
+            if (data.type == "distribution" &&
+                (data.columns.size != 2 || data.rows.size > 12 || data.units.distinct().size > 1 || data.rows.any { !label(it[0], 80) || (number(it[1])?.signum() ?: -1) < 0 })
             ) {
                 return null
             }
@@ -88,16 +142,77 @@ internal data class AnswerDataset(val version: Int, val type: String, val title:
 
         fun sourceHost(value: String): String? = try {
             val uri = java.net.URI(value)
-            uri.host?.takeIf { uri.scheme == "https" && uri.userInfo == null }
+            uri.host?.takeIf { uri.scheme.equals("https", ignoreCase = true) && uri.userInfo == null && value.none { char -> char.isWhitespace() || char.isISOControl() || char in "<>" } }
         } catch (_: java.net.URISyntaxException) {
             null
         }
 
         fun instruction(task: String, capacity: Int): String {
-            if (capacity < 8192 || !request.containsMatchIn(task.take(2048))) return ""
-            return "\nWhen a small comparison of known values helps and the user hasn't specified another format, you may emit one gpt-ui fenced JSON block: " +
+            val currentTask = task.take(4096)
+            if (capacity < 4096 || textOnly.containsMatchIn(currentTask)) return ""
+            if (!request.containsMatchIn(currentTask)) {
+                if (capacity < 16384 || currentTask.trim().length < 32) return ""
+                return "\nIf retrieved evidence contains useful comparative data, an optional native visual can use a gptmobile-visual fence: " +
+                    """{"version":1,"type":"table","title":"…","columns":["…","…"],"rows":[["…","…"]]}. """ +
+                    "Use metrics for at most six numeric pairs or bars for same-unit numbers. Keep the answer in prose; never invent values or override the requested format."
+            }
+            if (capacity < 8192) {
+                return "\nOptional data visual: gptmobile-visual fence with " +
+                    """{"version":1,"type":"table","title":"…","columns":["…","…"],"rows":[["…","…"]]}. """ +
+                    "Use metrics for up to six numeric pairs or bars for same-unit comparisons. Numbers are strings; blank means unknown, never zero. Never invent values. Explain the finding and sources in prose; honor the requested format."
+            }
+            return "\nWhen data is clearer visually and the user hasn't specified another format, include a compact gptmobile-visual fenced JSON block: " +
                 """{"version":1,"type":"table","title":"…","columns":["…","…"],"rows":[["…","…"]]}. """ +
-                "Use metrics for up to six observed label/number pairs, or bars for nonnegative comparisons. For places use name, latitude, longitude. For sources use title, HTTPS URL. For a directed diagram use type diagram and two columns, from and to. Cite evidence in surrounding text. Never invent values."
+                "Use metrics for up to six label/number cards, overview for label/text pairs, bars for same-unit numeric comparisons, or distribution for nonnegative parts of a stated total. " +
+                "Numbers are unformatted strings; blank means unknown, never zero. Optional units and notes arrays match rows; caption names scope/date and estimates or targets; sources is [{\"title\":\"…\",\"url\":\"https://…\"}]. " +
+                (if (capacity >= 8192) "Places use name, latitude, longitude; sources use title, HTTPS URL; diagram uses two columns from and to. " else "") +
+                "Keep key findings in surrounding prose for speech and fallback. Cite actual evidence; never invent values or imply a chart verifies a claim. Use prose for simple answers."
+        }
+
+        private fun csvRows(rows: List<List<String>>): String = rows.joinToString("\r\n", postfix = "\r\n") { row ->
+            row.joinToString(",") { cell ->
+                val prefix = if (cell.trimStart().firstOrNull() in listOf('=', '+', '-', '@') && number(cell) == null) "'" else ""
+                "\"" + prefix + cell.replace("\"", "\"\"") + "\""
+            }
+        }
+
+        private fun markdownCell(value: String): String = buildString {
+            value.forEach {
+                if (it in "\\|*_`[]<>") append('\\')
+                append(it)
+            }
+        }
+
+        private fun boundedNesting(raw: String): Boolean {
+            var depth = 0
+            var quoted = false
+            var escaped = false
+            raw.forEach { character ->
+                if (escaped) {
+                    escaped = false
+                } else if (quoted && character == '\\') {
+                    escaped = true
+                } else if (character == '"') {
+                    quoted = !quoted
+                } else if (!quoted) {
+                    if (character == '{' || character == '[') depth++
+                    if (character == '}' || character == ']') depth--
+                    if (depth !in 0..6) return false
+                }
+            }
+            return depth == 0 && !quoted
         }
     }
+}
+
+@Serializable
+internal data class AnswerDatasetSource(val title: String, val url: String)
+
+internal data class AnswerBarScale(val minimum: BigDecimal, val maximum: BigDecimal) {
+    fun position(value: BigDecimal): Float {
+        val span = maximum.subtract(minimum).toDouble()
+        return if (span > 0.0) (value.subtract(minimum).toDouble() / span).toFloat().coerceIn(0f, 1f) else 0f
+    }
+
+    val zero: Float get() = position(BigDecimal.ZERO)
 }

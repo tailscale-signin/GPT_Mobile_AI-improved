@@ -1399,7 +1399,7 @@ internal class GitHubOperationTool(
                     put("type", "string")
                     put(
                         "description",
-                        "Use exact issued cursor alone for the original page, or with view_query to query its captured records."
+                        "Copy exact issued cursor as the ONLY field, or add view_query for captured records."
                     )
                 }
             )
@@ -1856,10 +1856,10 @@ internal class GitHubOperationTool(
                 "github_read", "github_search" ->
                     " Pair owner and repo or omit both."
                 "github_context", "github_ci", "github_pr", "github_issue" ->
-                    " Saved-view continuation: copy the returned continuation_call exactly. A local captured-record query uses view_cursor and the declared view_query; do not carry over action, owner, repo, branch, ref, page, per_page, search_id or other remote fields. For a new remote read, owner and repo must be supplied together or both omitted."
+                    " Pair owner and repo or omit both."
                 else -> " Follow the exact continuation_call. For new calls, supply owner and repo together."
             } + if (operation in setOf("github_read", "github_search", "github_context", "github_ci", "github_pr", "github_issue")) {
-                " Next: continuation_call. Use recovery_call/recovery_options only for missed pages or explicit rereads. For a specific captured record, pair an issued view_cursor with view_query; its local query cursor never replaces remote pagination."
+                " Follow continuation_call. recovery_call is for missed pages or rereads."
             } else {
                 ""
             }

@@ -994,7 +994,12 @@
         "theme changes",
         "chat rendering",
         "message anchor",
-        "accepted turn history"
+        "accepted turn history",
+        "visual data",
+        "metric cards",
+        "statistics",
+        "distribution chart",
+        "gptmobile visual"
       ],
       "paths": [
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/ChatMarkdown.kt",
@@ -1010,7 +1015,12 @@
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/ConversationTranscriptController.kt",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/ConversationSelectionMemory.kt",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/chat/ConversationHistoryRepository.kt",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/AssistantOutputProvenance.kt"
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/AssistantOutputProvenance.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/model/AnswerDataset.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/model/AnswerDatasetProjection.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/AnswerDatasetCard.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/AnswerDatasetVisuals.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/ChatExportContent.kt"
       ],
       "tests": [
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/ChatMarkdownParserTest.kt",
@@ -1023,11 +1033,15 @@
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/TaskProgressPresentationTest.kt",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/ConversationTimelineProjectionTest.kt",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/ConversationTranscriptControllerTest.kt",
-        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/AssistantOutputProvenanceTest.kt"
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/AssistantOutputProvenanceTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/model/AnswerVisualDataTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/model/AnswerDatasetProjectionTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/AnswerVisualRenderTest.kt"
       ],
       "commands": [],
       "documents": [
-        "docs/architecture/conversation-search-and-history.md"
+        "docs/architecture/conversation-search-and-history.md",
+        "docs/architecture/visual-replies.md"
       ],
       "invariants": [
         "Keep privacy-sensitive content out of the shared parsed-document cache.",
@@ -1039,7 +1053,9 @@
         "Startup resources provide supported light and dark backgrounds and immediately transition to the selected Compose theme without blocking for repository work.",
         "Streaming Markdown syntax is prepared by the bounded background queue and cannot enter shared settled syntax caches.",
         "Ordinary/Combined progress retains the latest public substantive finding and saved waiting/partial/interrupted outcome. Research history is attempt scoped; private reasoning and counters cannot replace the latest public finding.",
-        "The transcript retains at most 120 turns, uses overlapping bidirectional windows and ignores stale navigation ownership. Live overlay slots bind message, chat, run and fence; token updates do not regroup stored history."
+        "The transcript retains at most 120 turns, uses overlapping bidirectional windows and ignores stale navigation ownership. Live overlay slots bind message, chat, run and fence; token updates do not regroup stored history.",
+        "Visuals use bounded validated data and do not establish factual or task-completion authority. Unknown values remain unknown; signed charts share an honest zero baseline.",
+        "Complete visual blocks retain readable copy/export and speech projections. Invalid or incomplete blocks keep the original code fallback."
       ],
       "routing": {
         "role": "presentation",
@@ -1120,7 +1136,9 @@
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/GitHubRunActivityTest.kt",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoiceMicrophoneLeaseTest.kt",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/NativeRuntimeDiagnosticClassificationTest.kt",
-        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/DiagnosticIntervalCoverageTest.kt"
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/DiagnosticIntervalCoverageTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/DiagnosticJsonFragmentsTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/GroupedAppLogsTest.kt"
       ],
       "commands": [],
       "documents": [
@@ -1128,7 +1146,8 @@
         "docs/repairs/intelligence-audit-30-2026-12-05.md",
         "docs/repairs/diagnostic-intelligence-2026-12-05.md",
         "docs/repairs/intelligence-diagnostics-3414-2026-12-05.md",
-        "docs/repairs/intelligence-completion-3414-2026-12-05.md"
+        "docs/repairs/intelligence-completion-3414-2026-12-05.md",
+        "docs/architecture/intelligence-engine-8.md"
       ],
       "invariants": [
         "Keep diagnostic values within the shared closed vocabulary and exclude raw source/provider text.",
@@ -1155,7 +1174,9 @@
         "Bounded criterion/reference children retain authenticated source identity; overflow uses diagnostic-only pages. Reauthorize each page, redact current credentials before slicing, reject changed source/redaction.",
         "Only emitted proof labels need GITHUB_ACCEPTANCE_PROOF_EVIDENCE_V1 in extended readiness; legacy labels remain compatible and raw proof/task bindings private.",
         "Retain raw native evidence. Strict version/FARF metadata is nonfatal; notification cleanup stays actionable pending same-operation retirement.",
-        "Overlapping diagnostic spans contribute their union once. Unobserved or omitted wall time remains unattributed and is not reported as measured computation."
+        "Overlapping diagnostic spans contribute their union once. Unobserved or omitted wall time remains unattributed and is not reported as measured computation.",
+        "Oversized structured forensic fields use bounded scalar-aware redaction and committed fragment chains. Safe-mode omissions preserve small run metadata and explicit completeness limits.",
+        "Repeated native warnings may group for display across producer tags; raw records, identity boundaries and independent incident counts remain intact."
       ],
       "routing": {
         "role": "user_control",
@@ -1165,6 +1186,47 @@
         "decline": "Keep the diagnostic local when submission is unsupported",
         "positive_fixture": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/IssueReportSubmissionTest.kt#ordinaryVoiceV1PayloadsStillPostWithoutStreamingBackendSupport",
         "negative_fixture": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/IssueReportSubmissionTest.kt#savedReplayPageEvidenceRequiresReceiverSupportBeforePostingApprovedBytes",
+        "plugins": [],
+        "tools": [],
+        "decline_terms": []
+      }
+    },
+    {
+      "id": "diagnostic-export-recovery",
+      "title": "Bounded diagnostic field export and recovery",
+      "terms": [
+        "diagnostic export",
+        "oversized run",
+        "structured field fragments",
+        "resume capture"
+      ],
+      "paths": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/DiagnosticDatabaseSource.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/DiagnosticDatabaseFields.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/DiagnosticJsonFragments.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/StagedChatDebugExport.kt"
+      ],
+      "tests": [
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/DiagnosticDatabaseSourceTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/DiagnosticJsonFragmentsTest.kt"
+      ],
+      "commands": [],
+      "documents": [
+        "docs/architecture/intelligence-engine-8.md"
+      ],
+      "invariants": [
+        "Oversized structured forensic fields use bounded scalar-aware redaction and committed fragment chains. Safe-mode omissions preserve small run metadata and explicit completeness limits.",
+        "Advance the run continuation only after its complete fragment group. Budget, authorization, heap and cancellation exceptions retain the capture boundary.",
+        "Opaque or oversized scalars retain explicit partial status; field fragments never expose raw credential substrings or encoded archive payloads."
+      ],
+      "routing": {
+        "role": "user_control",
+        "entry": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/DiagnosticDatabaseSource.kt",
+        "proof": "Scoped run metadata and redacted field fragments with explicit completeness and hash-chain commit",
+        "admission": "Current diagnostic consent, capture epoch and bounded export budget",
+        "decline": "Retain small run metadata and explicit incomplete field reasons",
+        "positive_fixture": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/DiagnosticDatabaseSourceTest.kt#oversizedForensicRunRetainsIdentityAndStreamsCompleteStructuredSnapshot",
+        "negative_fixture": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/DiagnosticDatabaseSourceTest.kt#redactedAndOpaqueOversizedSnapshotsDoNotEraseRunMetadataOrClaimCompleteFields",
         "plugins": [],
         "tools": [],
         "decline_terms": []
@@ -2172,7 +2234,11 @@
       "title": "Chat profiles and Combined responses",
       "terms": [
         "compare profiles",
-        "combined mode"
+        "combined mode",
+        "writer availability",
+        "majority synthesis",
+        "context capacity",
+        "writer cost"
       ],
       "paths": [
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/home/NewChatViewModel.kt",
@@ -2180,17 +2246,37 @@
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/CombinedAnswerPolicy.kt",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/CombinedContributorInstruction.kt",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/CurrentRequestContract.kt",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ResponseDetail.kt"
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ResponseDetail.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/CombinedSynthesisPlanner.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/CombinedCollectionQuorum.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/CombinedContentIndex.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/CombinedWriterElection.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/CombinedWriterEconomy.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/CombinedWriterPresentation.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/CombinedSynthesisPreferences.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/delegation/KnownWriterFailures.kt"
       ],
       "tests": [
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/home/SharedMultiChatCreationTest.kt",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/CombinedTurnBudgetTest.kt",
-        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/ResponseDetailTest.kt"
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/ResponseDetailTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/CombinedSynthesisPlannerTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/CombinedCollectionQuorumTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/database/dao/CombinedQuorumPersistenceTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/CombinedWriterElectionTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/CombinedWriterEconomyTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/delegation/WriterLoadReadinessTest.kt"
       ],
       "commands": [],
-      "documents": [],
+      "documents": [
+        "docs/architecture/intelligence-engine-8.md",
+        "docs/architecture/visual-replies.md"
+      ],
       "invariants": [
-        "Blocked and missing-evidence stages settle as distinct non-success outcomes; approval waits retain pending work and its protected reserve without granting retries."
+        "Blocked and missing-evidence stages settle as distinct non-success outcomes; approval waits retain pending work and its protected reserve without granting retries.",
+        "Writer election stays inside the accepted roster and captured source authority. Known billing, quota and transport failures do not justify repeating unknown remote effects.",
+        "Majority synthesis is explicit, tools-off and scope-bounded; exact deferred attempts are revalidated transactionally and disclosed with the answer.",
+        "Larger-context selection compares complete local envelopes before dispatch. Cost breaks only fresh observed delivery ties with current configured model prices; explicit primary and unknown evidence remain protected."
       ],
       "routing": {
         "role": "user_control",
@@ -3563,7 +3649,8 @@
         "gateway/v14/code_graph/maintenance.py",
         "gateway/v14/code_graph/sync.py",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GatewayIndexSyncEligibility.kt",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/RepositoryMapReadiness.kt"
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/RepositoryMapReadiness.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GatewayIndexSyncBackoff.kt"
       ],
       "tests": [
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GatewayRepositoryIndexMirrorTest.kt",
@@ -3573,7 +3660,8 @@
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GatewayIndexSyncEligibilityTest.kt",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/RepositoryMapReadinessTest.kt",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GatewayGraphCoordinationTest.kt",
-        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GatewayIndexSyncObservationTest.kt"
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GatewayIndexSyncObservationTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GatewayIndexSyncBackoffTest.kt"
       ],
       "commands": [],
       "documents": [],
@@ -3583,7 +3671,8 @@
         "Background Gateway mirror scheduling skips unconfigured or disabled profiles using current local settings; it never grants access, and every read still rechecks live authority.",
         "Repository map readiness requires the selected source revision, and an identified active background index job is reused instead of starting duplicate work.",
         "Repository/ref coordination is bounded and preserves accepted transfer checkpoints and the last verified snapshot.",
-        "Recovery distinguishes target, last verified manifest and pending transfer revisions; cursor hashes and remote acceptance require their original retained proofs and current source/privacy authority."
+        "Recovery distinguishes target, last verified manifest and pending transfer revisions; cursor hashes and remote acceptance require their original retained proofs and current source/privacy authority.",
+        "A failed transfer reduces page size and backs off while retaining its exact transfer identity and offset. Verified progress resets deferral."
       ],
       "routing": {
         "role": "evidence",

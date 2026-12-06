@@ -9,6 +9,21 @@ import dev.chungjungsoo.gptmobile.data.diagnostics.CombinedOperationTrace
 internal data class CombinedContentIndex(val records: List<CombinedClaimRecord>) {
     val fingerprints by lazy { records.associate { it.proposition to CombinedClaimMatcher.fingerprint(it.proposition) } }
     val byId by lazy { records.flatMap { claim -> (claim.candidateIds + claim.id + claim.canonicalId).map { it to claim } }.toMap() }
+    private data class OutlineKey(val policy: CombinedAnswerPolicy, val candidateIds: List<String>)
+    private val outlines = LinkedHashMap<OutlineKey, List<CombinedSectionPlan.Section>>(2, 0.75f, true)
+
+    /** Reuse collection-time outlines only for the same immutable candidates and policy. */
+    fun outline(policy: CombinedAnswerPolicy, candidates: List<CombinedClaimRecord> = records): List<CombinedSectionPlan.Section> {
+        val key = OutlineKey(policy, candidates.map { it.id })
+        synchronized(outlines) { outlines[key]?.let { return it } }
+        val prepared = CombinedSectionPlan.create(policy, candidates)
+        synchronized(outlines) {
+            outlines[key]?.let { return it }
+            outlines[key] = prepared
+            while (outlines.size > 2) outlines.remove(outlines.keys.first())
+        }
+        return prepared
+    }
 }
 
 internal object CombinedContentIndexes {

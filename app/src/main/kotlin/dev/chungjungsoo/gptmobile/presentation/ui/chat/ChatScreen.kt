@@ -2152,12 +2152,13 @@ internal fun ChatMessagePair(
     val approvalCardOrReceipt = LocalGitHubTurnApproval.current?.appliesTo(message) == true || nativeDecisions.any { it.chatId == message.chatId && it.sourceMessageId == message.id }
     val awaitingGitHubDelivery = awaitingGitHubTurn || githubTask != null && gitHubApprovalRetryBlock(savedFailure, approvalCardOrReceipt) != null
     val readAssistantActionText: suspend () -> String = {
-        when {
+        val original = when {
             selectedSourceReader != null -> selectedSourceReader.readAll()
             githubTask != null && !combinedMode && selectedAssistantMessage?.effectiveCombinedManifest() == null ->
                 gitHubResponsePresentation(assistantContent, assistantTimeline).text
             else -> selectedAssistantMessage?.let { resolveCombinedMessage(it).effectiveContent() } ?: assistantContent
         }
+        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { dev.chungjungsoo.gptmobile.data.model.AnswerDatasetProjection.markdown(original) }
     }
     val readLifecycle = androidx.lifecycle.compose.LocalLifecycleOwner.current
     val readLifecycleState by readLifecycle.lifecycle.currentStateFlow.collectAsStateWithLifecycle()

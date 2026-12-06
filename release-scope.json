@@ -4,6 +4,7 @@
   "qualification": "scoped",
   "baseCommit": "6435462ac6f306d63b720205a9f2aafc33de1e4d",
   "changes": [
+    "Correct the cold Room benchmark heap regression's obsolete duplicate-body expectation after hosted PR job 145918676600 exercised schema v3 normalization. Preserve all 64 unique 768 KiB canonical bodies, the 256 MiB heap and cold-storage, redaction and lifecycle assertions; require one complete body digest and exact ordered attempt references. Include only the directly repaired cold test path in this scoped release. Hosted cold Room requalification remains required.",
     "Implement all eighteen D83 intelligence repairs: complete native-round admission and useful first reads; durable accepted criteria, causal failures, meaningful verifier recovery and zero-receipt finalization; rejected-round receipts and shared catalog budgets; authority-bound failure learning; repairable FTS; complete tool-decoder recovery regressions; measured execution details; typed warmup deferrals and sync stages; and separate incident, repair, tested, installed and device source identities. Preserve concurrent compiler changes and qualify the integrated source through existing CI and release gates.",
     "Repair shared Pocket word timing across English CPU/compiled and multilingual synthesis: preserve known-source neighborhoods, bounded acoustic-anchor recovery, current native-entry ownership, shared pack selection and continuation identity; source-bound host/JNI evidence and physical-device limits are retained.",
     "Restore demand-based GitHub catalog admission: ordinary provider rounds avoid speculative discovery, while protected review and transport prerequisites reuse one exact authorized catalog snapshot and re-admit their required action before schema fitting. Retain current authority, uncertainty, retry and budget guards with focused regressions and full Android integration gates.",
@@ -4027,6 +4028,7 @@
     "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkRuntimeReceiptTest.kt",
     "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkScoreboardTest.kt",
     "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkStreamingExportHeapTest.kt",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkColdStreamingExportHeapTest.kt",
     "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/network/OpenAIRecoveryTransportTest.kt",
     "docs/repairs/evidence/pr-2651-ci-repair-2026-12-05/failure-disposition.json",
     "docs/repairs/evidence/pr-2651-ci-repair-2026-12-05/local-validation.json",

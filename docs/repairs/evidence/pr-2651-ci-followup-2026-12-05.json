@@ -2230,7 +2230,7 @@
       "exact-head Required verification aggregate"
     ]
   },
-  "latestObservedHead": "a20f263123c8e4bf0b5b5a342a32355ae9855553",
+  "latestObservedHead": "3c2bddcf468a6b198651791ea9ddafd35696205e",
   "hostedTimeoutFollowup": {
     "observedHead": "a20f263123c8e4bf0b5b5a342a32355ae9855553",
     "mergeSource": "dce79c135bdab4a2388f0f8f1e838891216eb79e",
@@ -2329,7 +2329,8 @@
           "diagnostic": "passed",
           "genieX": "passed",
           "signedRelease": "passed",
-          "early": "passed"
+          "early": "passed",
+          "fullPr": "passed"
         }
       },
       {
@@ -2341,7 +2342,8 @@
           "diagnostic": "passed",
           "genieX": "passed",
           "signedRelease": "passed",
-          "early": "passed"
+          "early": "passed",
+          "fullPr": "passed"
         }
       },
       {
@@ -2353,7 +2355,8 @@
           "diagnostic": "passed",
           "genieX": "passed",
           "signedRelease": "passed",
-          "early": "passed"
+          "early": "passed",
+          "fullPr": "passed"
         }
       },
       {
@@ -2365,7 +2368,8 @@
           "diagnostic": "passed",
           "genieX": "passed",
           "signedRelease": "passed",
-          "early": "passed"
+          "early": "passed",
+          "fullPr": "passed"
         }
       },
       {
@@ -2377,7 +2381,8 @@
           "diagnostic": "passed",
           "genieX": "passed",
           "signedRelease": "passed",
-          "early": "passed"
+          "early": "passed",
+          "fullPr": "passed"
         }
       },
       {
@@ -2389,7 +2394,8 @@
           "diagnostic": "passed",
           "genieX": "passed",
           "signedRelease": "passed",
-          "early": "passed"
+          "early": "passed",
+          "fullPr": "passed"
         }
       },
       {
@@ -2401,7 +2407,8 @@
           "diagnostic": "passed",
           "genieX": "passed",
           "signedRelease": "passed",
-          "early": "passed"
+          "early": "passed",
+          "fullPr": "passed"
         }
       },
       {
@@ -2413,7 +2420,8 @@
           "diagnostic": "passed",
           "genieX": "passed",
           "signedRelease": "passed",
-          "early": "passed"
+          "early": "passed",
+          "fullPr": "passed"
         }
       },
       {
@@ -2425,7 +2433,8 @@
           "diagnostic": "passed",
           "genieX": "passed",
           "signedRelease": "passed",
-          "early": "passed"
+          "early": "passed",
+          "fullPr": "passed"
         }
       },
       {
@@ -2437,7 +2446,8 @@
           "diagnostic": "passed",
           "genieX": "passed",
           "signedRelease": "passed",
-          "early": "passed"
+          "early": "passed",
+          "fullPr": "passed"
         }
       },
       {
@@ -2449,7 +2459,8 @@
           "diagnostic": "passed",
           "genieX": "passed",
           "signedRelease": "passed",
-          "early": "passed"
+          "early": "passed",
+          "fullPr": "passed"
         }
       },
       {
@@ -2461,7 +2472,8 @@
           "diagnostic": "passed",
           "genieX": "passed",
           "signedRelease": "passed",
-          "early": "passed"
+          "early": "passed",
+          "fullPr": "passed"
         }
       },
       {
@@ -2473,7 +2485,8 @@
           "diagnostic": "passed",
           "genieX": "passed",
           "signedRelease": "passed",
-          "early": "passed"
+          "early": "passed",
+          "fullPr": "passed"
         }
       },
       {
@@ -2485,7 +2498,8 @@
           "diagnostic": "passed",
           "genieX": "passed",
           "signedRelease": "passed",
-          "early": "passed"
+          "early": "passed",
+          "fullPr": "passed"
         }
       },
       {
@@ -2497,7 +2511,8 @@
           "diagnostic": "passed",
           "genieX": "passed",
           "signedRelease": "passed",
-          "early": "passed"
+          "early": "passed",
+          "fullPr": "passed"
         }
       },
       {
@@ -2509,7 +2524,8 @@
           "diagnostic": "passed",
           "genieX": "passed",
           "signedRelease": "passed",
-          "early": "passed"
+          "early": "passed",
+          "fullPr": "passed"
         }
       },
       {
@@ -2521,7 +2537,8 @@
           "diagnostic": "passed",
           "genieX": "passed",
           "signedRelease": "passed",
-          "early": "passed"
+          "early": "passed",
+          "fullPr": "passed"
         }
       },
       {
@@ -2533,7 +2550,8 @@
           "diagnostic": "passed",
           "genieX": "passed",
           "signedRelease": "passed",
-          "early": "passed"
+          "early": "passed",
+          "fullPr": "passed"
         }
       },
       {
@@ -2545,7 +2563,8 @@
           "diagnostic": "passed",
           "genieX": "passed",
           "signedRelease": "passed",
-          "early": "passed"
+          "early": "passed",
+          "fullPr": "passed"
         }
       },
       {
@@ -2557,7 +2576,8 @@
           "diagnostic": "passed",
           "genieX": "passed",
           "signedRelease": "passed",
-          "early": "passed"
+          "early": "passed",
+          "fullPr": "passed"
         }
       },
       {
@@ -2569,7 +2589,8 @@
           "diagnostic": "passed",
           "genieX": "passed",
           "signedRelease": "passed",
-          "early": "passed"
+          "early": "passed",
+          "fullPr": "passed"
         }
       },
       {
@@ -2581,7 +2602,8 @@
           "diagnostic": "passed",
           "genieX": "passed",
           "signedRelease": "passed",
-          "early": "passed"
+          "early": "passed",
+          "fullPr": "passed"
         }
       },
       {
@@ -2593,7 +2615,8 @@
           "diagnostic": "passed",
           "genieX": "passed",
           "signedRelease": "passed",
-          "early": "passed"
+          "early": "passed",
+          "fullPr": "passed"
         }
       },
       {
@@ -2605,7 +2628,8 @@
           "diagnostic": "passed",
           "genieX": "passed",
           "signedRelease": "passed",
-          "early": "passed"
+          "early": "passed",
+          "fullPr": "passed"
         }
       },
       {
@@ -2617,7 +2641,8 @@
           "diagnostic": "passed",
           "genieX": "passed",
           "signedRelease": "passed",
-          "early": "passed"
+          "early": "passed",
+          "fullPr": "passed"
         }
       },
       {
@@ -2629,7 +2654,8 @@
           "diagnostic": "passed",
           "genieX": "passed",
           "signedRelease": "passed",
-          "early": "passed"
+          "early": "passed",
+          "fullPr": "passed"
         }
       },
       {
@@ -2641,7 +2667,8 @@
           "diagnostic": "passed",
           "genieX": "passed",
           "signedRelease": "passed",
-          "early": "passed"
+          "early": "passed",
+          "fullPr": "passed"
         }
       },
       {
@@ -2653,7 +2680,8 @@
           "diagnostic": "passed",
           "genieX": "passed",
           "signedRelease": "passed",
-          "early": "passed"
+          "early": "passed",
+          "fullPr": "passed"
         }
       },
       {
@@ -2665,7 +2693,8 @@
           "diagnostic": "passed",
           "genieX": "passed",
           "signedRelease": "passed",
-          "early": "passed"
+          "early": "passed",
+          "fullPr": "passed"
         }
       },
       {
@@ -2677,7 +2706,8 @@
           "diagnostic": "passed",
           "genieX": "passed",
           "signedRelease": "passed",
-          "early": "passed"
+          "early": "passed",
+          "fullPr": "passed"
         }
       },
       {
@@ -2689,7 +2719,8 @@
           "diagnostic": "passed",
           "genieX": "passed",
           "signedRelease": "passed",
-          "early": "passed"
+          "early": "passed",
+          "fullPr": "passed"
         }
       },
       {
@@ -2701,7 +2732,8 @@
           "diagnostic": "passed",
           "genieX": "passed",
           "signedRelease": "passed",
-          "early": "passed"
+          "early": "passed",
+          "fullPr": "passed"
         }
       },
       {
@@ -2713,7 +2745,8 @@
           "diagnostic": "passed",
           "genieX": "passed",
           "signedRelease": "passed",
-          "early": "passed"
+          "early": "passed",
+          "fullPr": "passed"
         }
       },
       {
@@ -2725,7 +2758,8 @@
           "diagnostic": "passed",
           "genieX": "passed",
           "signedRelease": "passed",
-          "early": "passed"
+          "early": "passed",
+          "fullPr": "passed"
         }
       },
       {
@@ -2737,7 +2771,8 @@
           "diagnostic": "passed",
           "genieX": "passed",
           "signedRelease": "passed",
-          "early": "passed"
+          "early": "passed",
+          "fullPr": "passed"
         }
       },
       {
@@ -2749,7 +2784,8 @@
           "diagnostic": "passed",
           "genieX": "passed",
           "signedRelease": "passed",
-          "early": "passed"
+          "early": "passed",
+          "fullPr": "passed"
         }
       },
       {
@@ -2761,7 +2797,8 @@
           "diagnostic": "passed",
           "genieX": "passed",
           "signedRelease": "passed",
-          "early": "passed"
+          "early": "passed",
+          "fullPr": "passed"
         }
       },
       {
@@ -2773,7 +2810,8 @@
           "diagnostic": "passed",
           "genieX": "passed",
           "signedRelease": "passed",
-          "early": "passed"
+          "early": "passed",
+          "fullPr": "passed"
         }
       },
       {
@@ -2785,7 +2823,8 @@
           "diagnostic": "passed",
           "genieX": "passed",
           "signedRelease": "passed",
-          "early": "passed"
+          "early": "passed",
+          "fullPr": "passed"
         }
       },
       {
@@ -2797,7 +2836,8 @@
           "diagnostic": "passed",
           "genieX": "passed",
           "signedRelease": "passed",
-          "early": "passed"
+          "early": "passed",
+          "fullPr": "passed"
         }
       },
       {
@@ -2809,7 +2849,8 @@
           "diagnostic": "passed",
           "genieX": "passed",
           "signedRelease": "passed",
-          "early": "passed"
+          "early": "passed",
+          "fullPr": "passed"
         }
       },
       {
@@ -2821,7 +2862,8 @@
           "diagnostic": "passed",
           "genieX": "passed",
           "signedRelease": "passed",
-          "early": "passed"
+          "early": "passed",
+          "fullPr": "passed"
         }
       },
       {
@@ -2833,7 +2875,8 @@
           "diagnostic": "passed",
           "genieX": "passed",
           "signedRelease": "passed",
-          "early": "passed"
+          "early": "passed",
+          "fullPr": "passed"
         }
       },
       {
@@ -2845,7 +2888,8 @@
           "diagnostic": "passed",
           "genieX": "passed",
           "signedRelease": "passed",
-          "early": "passed"
+          "early": "passed",
+          "fullPr": "passed"
         }
       },
       {
@@ -2857,7 +2901,8 @@
           "diagnostic": "passed",
           "genieX": "passed",
           "signedRelease": "passed",
-          "early": "passed"
+          "early": "passed",
+          "fullPr": "passed"
         }
       },
       {
@@ -2869,7 +2914,8 @@
           "diagnostic": "passed",
           "genieX": "passed",
           "signedRelease": "passed",
-          "early": "passed"
+          "early": "passed",
+          "fullPr": "passed"
         }
       }
     ],
@@ -3369,8 +3415,11 @@
         "jobId": 145932297859,
         "head": "a20f263123c8e4bf0b5b5a342a32355ae9855553",
         "accepted": true,
-        "outcomeWhenPrepared": "in progress",
-        "settingsChanged": false
+        "outcomeWhenPrepared": "in progress at benchmark annotation generation",
+        "settingsChanged": false,
+        "assemblyOutcome": "success",
+        "packagedMethodSizes": "success",
+        "deviceRegressionCompilation": "success"
       }
     },
     "pending": [
@@ -3392,6 +3441,423 @@
       "generatedReferences": "Regenerated and checked by canonical gate",
       "releaseScope": "All seven changed paths explicitly allowed; no scope expansion",
       "qualification": "Host checks only; new production revision still requires hosted Android qualification"
+    }
+  },
+  "fullPrAndHeapFollowup": {
+    "observedHead": "a20f263123c8e4bf0b5b5a342a32355ae9855553",
+    "fullPr": {
+      "runId": "47597698938",
+      "jobId": "145918676600",
+      "url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/actions/runs/47597698938/job/145918676600",
+      "artifactId": "15967454831",
+      "artifactSha256": "8c865035678bba0aeade93a07ee16af449901b701bb48ba2a7da76d106988e41",
+      "suite": {
+        "tests": 18774,
+        "passed": 18767,
+        "failed": 0,
+        "skipped": 7,
+        "parse_errors": []
+      },
+      "original46": {
+        "passed": 46,
+        "failed": 0,
+        "skipped": 0,
+        "not-executed": 0
+      },
+      "scope": "Includes six core-domain cases beyond the 18768 app cases",
+      "passedStages": [
+        "Full unit and JaCoCo",
+        "Named qualification",
+        "Changed-behavior coverage",
+        "v2 reconciliation",
+        "Android lint (separate job)"
+      ]
+    },
+    "coverage": {
+      "coveredLines": 199215,
+      "missedLines": 166753,
+      "coveredBranches": 213820,
+      "missedBranches": 205490,
+      "reportSourceFiles": 3297,
+      "currentRunSessions": 38,
+      "sourceQualificationSha256": "b1c573e6c8661530d046540be75f0dcf707d95b8fd27fef7a02a242516dd10c5",
+      "scope": "Measured source/JVM coverage, not complete device or subsystem qualification"
+    },
+    "changedBehavior": {
+      "coveredExecutableChangedLines": 41607,
+      "executableChangedLines": 59100,
+      "missingRequiredEvidence": 0,
+      "inputErrors": 0,
+      "artifactId": 15967619050,
+      "artifactSha256": "37d2d259f173584277dee6570aad84016a568d84253b1a8aaa1982b988a3d8f6"
+    },
+    "heapVerdict": {
+      "headSha": "a20f263123c8e4bf0b5b5a342a32355ae9855553",
+      "mergeSha": "dce79c135bdab4a2388f0f8f1e838891216eb79e",
+      "runId": 47597698938,
+      "jobId": 145918676600,
+      "artifactId": 15968720249,
+      "artifactSha256": "abb6cd384e7a4ff1ce8df9c01d1dc2b87c041716a9cc4db039e214dff802e56a",
+      "jobUrl": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/actions/runs/47597698938/job/145918676600",
+      "heapRecovery": {
+        "tests": 13,
+        "passed": 12,
+        "failed": 1,
+        "skipped": 0,
+        "cases": [
+          {
+            "file": "GPT_Mobile_AI-improved/GPT_Mobile_AI-improved/app/build/test-results/heapRecovery/TEST-dev.chungjungsoo.gptmobile.data.benchmark.BenchmarkColdStreamingExportHeapTest.xml",
+            "class": "dev.chungjungsoo.gptmobile.data.benchmark.BenchmarkColdStreamingExportHeapTest",
+            "method": "fortyEightMiBOfColdCanonicalRoomHistoryStreamsWithoutHydrationOrMirrorParsing",
+            "status": "failed",
+            "time": "46.108",
+            "failures": [
+              {
+                "type": "java.lang.AssertionError",
+                "message": "java.lang.AssertionError",
+                "trace": "java.lang.AssertionError\n\tat org.junit.Assert.fail(Assert.java:87)\n\tat org.junit.Assert.assertTrue(Assert.java:42)\n\tat org.junit.Assert.assertTrue(Assert.java:53)\n\tat dev.chungjungsoo.gptmobile.data.benchmark.BenchmarkColdStreamingExportHeapTest$fortyEightMiBOfColdCanonicalRoomHistoryStreamsWithoutHydrationOrMirrorParsing$1.invokeSuspend(BenchmarkColdStreamingExportHeapTest.kt:62)\n\tat kotlin.coroutines.jvm.internal.BaseContinuationImpl.resumeWith(ContinuationImpl.kt:34)\n\tat kotlinx.coroutines.DispatchedTask.run(DispatchedTask.kt:100)\n\tat kotlinx.coroutines.EventLoopImplBase.processNextEvent(EventLoop.common.kt:256)\n\tat kotlinx.coroutines.BlockingCoroutine.joinBlocking(Builders.kt:54)\n\tat kotlinx.coroutines.BuildersKt__BuildersKt.runBlockingImpl(Builders.kt:30)\n\tat kotlinx.coroutines.BuildersKt.runBlockingImpl(Unknown Source)\n\tat kotlinx.coroutines.BuildersKt__Builders_concurrentKt.runBlockingK(Builders.concurrent.kt:172)\n\tat kotlinx.coroutines.BuildersKt.runBlockingK(Unknown Source)\n\tat kotlinx.coroutines.BuildersKt__Builders_concurrentKt.runBlockingK$default(Builders.concurrent.kt:157)\n\tat kotlinx.coroutines.BuildersKt.runBlockingK$default(Unknown Source)\n\tat dev.chungjungsoo.gptmobile.data.benchmark.BenchmarkColdStreamingExportHeapTest.fortyEightMiBOfColdCanonicalRoomHistoryStreamsWithoutHydrationOrMirrorParsing(BenchmarkColdStreamingExportHeapTest.kt:28)\n\tat java.base/jdk.internal.reflect.DirectMethodHandleAccessor.invoke(DirectMethodHandleAccessor.java:103)\n\tat java.base/java.lang.reflect.Method.invoke(Method.java:580)\n\tat org.junit.runners.model.FrameworkMethod$1.runReflectiveCall(FrameworkMethod.java:59)\n\tat org.junit.internal.runners.model.ReflectiveCallable.run(ReflectiveCallable.java:12)\n\tat org.junit.runners.model.FrameworkMethod.invokeExplosively(FrameworkMethod.java:56)\n\tat org.junit.internal.runners.statements.InvokeMethod.evaluate(InvokeMethod.java:17)\n\tat org.junit.runners.ParentRunner$3.evaluate(ParentRunner.java:306)\n\tat org.robolectric.RobolectricTestRunner$HelperTestRunner$1.evaluate(RobolectricTestRunner.java:542)\n\tat org.robolectric.internal.SandboxTestRunner.lambda$executeInSandbox$4(SandboxTestRunner.java:429)\n\tat org.robolectric.internal.SandboxTestRunner.runInSandbox(SandboxTestRunner.java:455)\n\tat org.robolectric.internal.SandboxTestRunner.executeInSandbox(SandboxTestRunner.java:420)\n\tat org.robolectric.internal.SandboxTestRunner$5.evaluate(SandboxTestRunner.java:405)\n\tat org.junit.runners.BlockJUnit4ClassRunner$1.evaluate(BlockJUnit4ClassRunner.java:100)\n\tat org.junit.runners.ParentRunner.runLeaf(ParentRunner.java:366)\n\tat org.junit.runners.BlockJUnit4ClassRunner.runChild(BlockJUnit4ClassRunner.java:103)\n\tat org.robolectric.internal.SandboxTestRunner.access$000(SandboxTestRunner.java:64)\n\tat org.robolectric.internal.SandboxTestRunner$4.evaluate(SandboxTestRunner.java:294)\n\tat org.robolectric.internal.SandboxTestRunner$2.evaluate(SandboxTestRunner.java:260)\n\tat org.robolectric.internal.SandboxTestRunner$3.lambda$evaluate$0(SandboxTestRunner.java:280)\n\tat org.robolectric.internal.bytecode.Sandbox.lambda$runOnMainThreadWithClassLoader$1(Sandbox.java:112)\n\tat java.base/java.util.concurrent.FutureTask.run(FutureTask.java:317)\n\tat java.base/java.util.concurrent.ThreadPoolExecutor.runWorker(ThreadPoolExecutor.java:1144)\n\tat java.base/java.util.concurrent.ThreadPoolExecutor$Worker.run(ThreadPoolExecutor.java:642)\n\tat java.base/java.lang.Thread.run(Thread.java:1583)\n"
+              }
+            ]
+          },
+          {
+            "file": "GPT_Mobile_AI-improved/GPT_Mobile_AI-improved/app/build/test-results/heapRecovery/TEST-dev.chungjungsoo.gptmobile.data.benchmark.BenchmarkStreamingExportHeapTest.xml",
+            "class": "dev.chungjungsoo.gptmobile.data.benchmark.BenchmarkStreamingExportHeapTest",
+            "method": "moreThanFortyMiBOfCanonicalHistoryAndAttemptReferencesStreamsWithin256MiBHeap",
+            "status": "passed",
+            "time": "4.912",
+            "failures": []
+          },
+          {
+            "file": "GPT_Mobile_AI-improved/GPT_Mobile_AI-improved/app/build/test-results/heapRecovery/TEST-dev.chungjungsoo.gptmobile.data.benchmark.BenchmarkStreamingExportHeapTest.xml",
+            "class": "dev.chungjungsoo.gptmobile.data.benchmark.BenchmarkStreamingExportHeapTest",
+            "method": "streamingEmitsCompleteBodiesAndLeavesTheCallerStreamOpen",
+            "status": "passed",
+            "time": "0.11",
+            "failures": []
+          },
+          {
+            "file": "GPT_Mobile_AI-improved/GPT_Mobile_AI-improved/app/build/test-results/heapRecovery/TEST-dev.chungjungsoo.gptmobile.data.diagnostics.DiagnosticDatabaseSourceTest.xml",
+            "class": "dev.chungjungsoo.gptmobile.data.diagnostics.DiagnosticDatabaseSourceTest",
+            "method": "terminalIncidentIsStreamedBeforeNewerActiveRunAndOptionalHistory",
+            "status": "passed",
+            "time": "4.773",
+            "failures": []
+          },
+          {
+            "file": "GPT_Mobile_AI-improved/GPT_Mobile_AI-improved/app/build/test-results/heapRecovery/TEST-dev.chungjungsoo.gptmobile.data.diagnostics.WorkspaceDiagnosticCaptureHeapTest.xml",
+            "class": "dev.chungjungsoo.gptmobile.data.diagnostics.WorkspaceDiagnosticCaptureHeapTest",
+            "method": "all859ProtectedRowsResumeAtTheCommittedTailWithoutLeakingOrRepeatingEarlierRows",
+            "status": "passed",
+            "time": "55.239",
+            "failures": []
+          },
+          {
+            "file": "GPT_Mobile_AI-improved/GPT_Mobile_AI-improved/app/build/test-results/heapRecovery/TEST-dev.chungjungsoo.gptmobile.data.github.GitHubIntelligenceHeapTest.xml",
+            "class": "dev.chungjungsoo.gptmobile.data.github.GitHubIntelligenceHeapTest",
+            "method": "retainedReceiptsSurvivePressureAndDiagnosticContinuationWithoutRehashOrReplay",
+            "status": "passed",
+            "time": "1.22",
+            "failures": []
+          },
+          {
+            "file": "GPT_Mobile_AI-improved/GPT_Mobile_AI-improved/app/build/test-results/heapRecovery/TEST-dev.chungjungsoo.gptmobile.data.research.ResearchSessionStoreHeapTest.xml",
+            "class": "dev.chungjungsoo.gptmobile.data.research.ResearchSessionStoreHeapTest",
+            "method": "authorizedTurnMetadataFiltersBeforeAnyUnselectedManifestOrEvidenceRead",
+            "status": "passed",
+            "time": "2.729",
+            "failures": []
+          },
+          {
+            "file": "GPT_Mobile_AI-improved/GPT_Mobile_AI-improved/app/build/test-results/heapRecovery/TEST-dev.chungjungsoo.gptmobile.data.research.ResearchSessionStoreHeapTest.xml",
+            "class": "dev.chungjungsoo.gptmobile.data.research.ResearchSessionStoreHeapTest",
+            "method": "moreThanFortyMiBOfRetainedEvidenceStreamsWithoutLoadingAllSessionsInto256MiBHeap",
+            "status": "passed",
+            "time": "4.359",
+            "failures": []
+          },
+          {
+            "file": "GPT_Mobile_AI-improved/GPT_Mobile_AI-improved/app/build/test-results/heapRecovery/TEST-dev.chungjungsoo.gptmobile.data.research.ResearchSessionStoreHeapTest.xml",
+            "class": "dev.chungjungsoo.gptmobile.data.research.ResearchSessionStoreHeapTest",
+            "method": "rebuildingMissingMetadataReadsSmallManifestsButSkipsUnselectedEvidenceBodies",
+            "status": "passed",
+            "time": "0.062",
+            "failures": []
+          },
+          {
+            "file": "GPT_Mobile_AI-improved/GPT_Mobile_AI-improved/app/build/test-results/heapRecovery/TEST-dev.chungjungsoo.gptmobile.presentation.ui.chat.StreamingDebugBundleTest.xml",
+            "class": "dev.chungjungsoo.gptmobile.presentation.ui.chat.StreamingDebugBundleTest",
+            "method": "corruptDigestAndWellHashedIncompleteConversationAreRejected",
+            "status": "passed",
+            "time": "2.289",
+            "failures": []
+          },
+          {
+            "file": "GPT_Mobile_AI-improved/GPT_Mobile_AI-improved/app/build/test-results/heapRecovery/TEST-dev.chungjungsoo.gptmobile.presentation.ui.chat.StreamingDebugBundleTest.xml",
+            "class": "dev.chungjungsoo.gptmobile.presentation.ui.chat.StreamingDebugBundleTest",
+            "method": "actualProducerStreamsIntoLegacyCompatibleFiveFileBundleWithRedactedDigests",
+            "status": "passed",
+            "time": "0.093",
+            "failures": []
+          },
+          {
+            "file": "GPT_Mobile_AI-improved/GPT_Mobile_AI-improved/app/build/test-results/heapRecovery/TEST-dev.chungjungsoo.gptmobile.presentation.ui.chat.StreamingDebugBundleTest.xml",
+            "class": "dev.chungjungsoo.gptmobile.presentation.ui.chat.StreamingDebugBundleTest",
+            "method": "fortyMiBTwoThousandMessageExportCompletesUnder256MiBHeapWithoutConversationTree",
+            "status": "passed",
+            "time": "5.956",
+            "failures": []
+          },
+          {
+            "file": "GPT_Mobile_AI-improved/GPT_Mobile_AI-improved/app/build/test-results/heapRecovery/TEST-dev.chungjungsoo.gptmobile.presentation.ui.chat.StreamingDebugBundleTest.xml",
+            "class": "dev.chungjungsoo.gptmobile.presentation.ui.chat.StreamingDebugBundleTest",
+            "method": "emptyDisabledJournalHasTheSameStatusInStreamingAndMemoryBundles",
+            "status": "passed",
+            "time": "0.053",
+            "failures": []
+          }
+        ]
+      },
+      "workerArgumentsObserved": {
+        "xmx256m": true,
+        "heapStressTrue": true
+      },
+      "hotBenchmarkActualOutput": [
+        "Streamed benchmark export: 54083516 bytes, 512 complete raw bodies, sha256=d251d13f20e64776c1e0f6808948edf6d2e02f542a51622489dc5638d72ce091",
+        "Streamed benchmark export: 146184 bytes, 6 complete raw bodies, sha256=b5a24fb668fa4515d0103e8d50a6f8f09e4cf2da262bbd920d776fae8cb184c1"
+      ],
+      "diagnosticHeapRecovery": {
+        "status": "not-executed",
+        "reason": "Second command is after the failed first heap invocation; no diagnosticHeapRecovery XML was uploaded."
+      },
+      "sameExportProductionAtLatest3c": {
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkStore.kt": "be0f54fc3d25aeaf216a59d2345aec33e11a528346cbae1ab706ff7a2dbc194c",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkExport.kt": "79f5c9b61c6781f2cc6d714f1c490cf9ffbc314414d14ad23cf55fe21ee093f5",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkNormalizedExport.kt": "4e3c3c8c6e1efdf11aeaf1a735b5a3d2cf055921efbed2e5b168c9068eb630b7",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkStreamingExport.kt": "5fa5198ad887d7fee161f934c47cfca07858daf6db1d49c2f53d43124387a992"
+      },
+      "failureInterpretation": "Cold test fails its first old duplicate-body96MiB assertion; current v3 exports one canonical48MiB body set and exact attempt references. No OOM or heap-limit increase is indicated by this failure.",
+      "limits": [
+        "This is actual hosted a20 heap evidence, not current3c exact-head qualification.",
+        "The failing cold test did not reach its later assertions; the remaining12 heap tests completed and passed."
+      ]
+    },
+    "coldFixtureRepair": {
+      "baseHead": "3c2bddcf468a6b198651791ea9ddafd35696205e",
+      "originCommit": "888fec2b7d51b0cd58cc67b0b5f9784d6297d798",
+      "rootIntegration": "d7c05fc478",
+      "seedAndHeapUnchanged": true,
+      "exactScopePathAdded": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkColdStreamingExportHeapTest.kt",
+      "independentReview": {
+        "schema_version": 1,
+        "reviewed_at": "2026-12-06T03:47:54.670031+00:00",
+        "base_head_sha": "3c2bddcf468a6b198651791ea9ddafd35696205e",
+        "verdict": "No blocker in the cold normalized-export fixture correction; actual production normalizer/writer contract and exact candidate digest oracles independently pass. Full corrected cold Room gate remains pending hosted execution.",
+        "fixture": {
+          "path": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkColdStreamingExportHeapTest.kt",
+          "baseline_sha256": "67889b07773c93f8eb44b029a7420bbde04b5667e5b3986f4bbfdaff823c2aee",
+          "candidate_sha256": "de22925bfd212ac9161de8ff6cd7ee258e5562d720333b6636f1219aaa9ff333",
+          "seed_body_constants_unchanged": true,
+          "runs": 8,
+          "cases_per_run": 8,
+          "body_fill_bytes": 786432,
+          "unique_body_fill_bytes": 50331648,
+          "heap_bytes": 268435456,
+          "expected_complete_bodies": 64,
+          "expected_complete_sample_references": 64,
+          "expected_reference_value_length": 71
+        },
+        "retained_assertions": [
+          "256MiB constrained child heap",
+          "per-row serialized payload greater than2MiB",
+          "forbidden stale mirror reads",
+          "unhydrated history and snapshot",
+          "no recovery-history mirror writes",
+          "full ordered raw-body digest",
+          "secret sentinel redaction",
+          "caller-owned stream remains open and flushed",
+          "valid terminal byte and complete raw-body capture"
+        ],
+        "new_assertions": [
+          "exact64 complete sample references",
+          "ordered SHA256 of exact canonical sample IDs",
+          "bounded71-character reference capture",
+          "no unfinished reference capture"
+        ],
+        "observed_host_proof": {
+          "tests": 2,
+          "passed": 2,
+          "failed": 0,
+          "output_bytes": 50373068,
+          "complete_raw_bodies": 64,
+          "complete_exact_references": 64,
+          "old_96MiB_and_doubled_body_predicates_rejected": true,
+          "wrong_and_truncated_reference_controls_pass": true,
+          "receipt": "cold-normalization/receipt.json",
+          "junit_log": "cold-normalization/junit.log",
+          "receipt_sha256": "a58171c77dd6408c86870c3792273cbffd71dfc3838a7da4ebe84cdcd4b0fafd",
+          "junit_sha256": "545bc3e4c05951438a271d4f62dbd8d2d54f04d3ee9b555d7b87d6c206778ff8"
+        },
+        "contract_reasoning": [
+          "Store emits canonical run rows in startedAt DESC order before attempts in ordinal order. This fixture deliberately aligns both with run0..7/case0..7.",
+          "Seeded samples have null attemptId; canonical IDs are sample: plus benchmarkHash(run:run-i:sample:j).",
+          "Exact matching attempt samples normalize to null plus benchmarkSampleRef;64 entries stay below the8192-entry bounded index.",
+          "Body count and ordered digest preserve complete canonical evidence; reference count and ordered reference digest preserve exact attempt joins."
+        ],
+        "limitations": [
+          "The actual BenchmarkNormalizedExportOutput and BenchmarkStreamingExport implementation process the 48MiB one-body/attempt-reference fixture under256MiB.",
+          "Complete Room store loading, BenchmarkRun/Attempt DTO serializers and full writeBenchmarkExport metadata are not executed here; the checked-in cold test retains those real hosted paths.",
+          "The same actual normalized producer rejects the old96MiB and doubled-body predicates; the observed hosted old full cold test independently failed its96MiB predicate."
+        ],
+        "scope": "actual normalization, stream writer and redaction contract proof; not the Android/Room cold-store heap gate",
+        "source_manifest": [
+          {
+            "source": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkNormalizedExport.kt",
+            "scope": "complete-file",
+            "sourceSha256": "4e3c3c8c6e1efdf11aeaf1a735b5a3d2cf055921efbed2e5b168c9068eb630b7",
+            "compiledSha256": "4e3c3c8c6e1efdf11aeaf1a735b5a3d2cf055921efbed2e5b168c9068eb630b7"
+          },
+          {
+            "source": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkStreamingExport.kt",
+            "scope": "complete-file",
+            "sourceSha256": "5fa5198ad887d7fee161f934c47cfca07858daf6db1d49c2f53d43124387a992",
+            "compiledSha256": "5fa5198ad887d7fee161f934c47cfca07858daf6db1d49c2f53d43124387a992"
+          },
+          {
+            "source": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkPricingExport.kt",
+            "scope": "complete-file",
+            "sourceSha256": "3d24300d4f20891cd4ea1178da35d6b4591e4d9331f88605966b75d0429d24f1",
+            "compiledSha256": "3d24300d4f20891cd4ea1178da35d6b4591e4d9331f88605966b75d0429d24f1"
+          },
+          {
+            "source": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/model/ClientType.kt",
+            "scope": "complete-file",
+            "sourceSha256": "fc83ec0094968843a954d7306a9b3992b2d0d81b0e353a37ee9769b7ee63a114",
+            "compiledSha256": "fc83ec0094968843a954d7306a9b3992b2d0d81b0e353a37ee9769b7ee63a114"
+          },
+          {
+            "source": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/security/EndpointSecrets.kt",
+            "scope": "complete DiagnosticRedactor object, unchanged",
+            "sourceSha256": "8ca68b139def70e468d43c2fe4b7707b22f8c461c624035432525e8ccedc760c",
+            "compiledSha256": "9c53c98a3e1c3254f436825b4c5df34fe8c16afd2f13ce9fd54969925d30a2e9"
+          },
+          {
+            "source": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/pricing/ModelPrice.kt",
+            "scope": "exact PriceSource enum",
+            "sourceSha256": "18da0b4f90ccb71e2acace697d5b81d64b9e2f4b9a1bbd9fcaafa710f1f1ee23",
+            "compiledSha256": "fcf538331efbc26e031f8b1e7ac40d5383cbb593151712470c9beca0449685eb"
+          },
+          {
+            "source": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkBatchModels.kt",
+            "scope": "exact benchmarkHash function",
+            "sourceSha256": "ac85ec3e0972718e7c485c6fc378f67f472083f10bf897247bbdabceba9aafde",
+            "compiledSha256": "ac025c4ecd66e0149c85fd46bd9c884884f4176de597cdf7c61cabaa1f708c47"
+          },
+          {
+            "source": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkExport.kt",
+            "scope": "exact JSON configuration, public-profile label and recursive export redaction; full metadata writer excluded",
+            "sourceSha256": "79f5c9b61c6781f2cc6d714f1c490cf9ffbc314414d14ad23cf55fe21ee093f5",
+            "compiledSha256": "e93d326df691275cb67ca25015427366fc94b6c298811336c6bac778651b120a"
+          },
+          {
+            "source": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkColdStreamingExportHeapTest.kt",
+            "scope": "exact candidate body generator/constants/digest stream/new body+reference oracles; generic JSON fixture drives real normalization+stream writer, Room and DTO serialization excluded",
+            "sourceSha256": "de22925bfd212ac9161de8ff6cd7ee258e5562d720333b6636f1219aaa9ff333",
+            "compiledSha256": "e826593afa2b5623b97d91ad610b17aa813c8dcd17dfa74df9229fd5f7010129"
+          }
+        ],
+        "harness_sha256": "8d5bc11d9be0061e0e7b5d679ee2979c9f46239beab4efb7586296892fa25f04",
+        "hosted_baseline_job": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/actions/runs/47597698938/job/145918676600"
+      },
+      "independentReviewSha256": "e53468d6b97bf5b1cfa0d87d9adb4b401c531f1fc834e8fa33d1a1d14fc72365",
+      "actualColdRoomGate": "pending hosted execution",
+      "actual64MiBDiagnosticGate": "not yet executed after prior command failed",
+      "productionSourceChanged": false
+    },
+    "a20Profile": {
+      "runId": 47597698797,
+      "jobId": 145919395399,
+      "sourceMerge": "dce79c135bdab4a2388f0f8f1e838891216eb79e",
+      "sourceTree": "9b8df1b51d9bbaf1f0ffa2cf0f59a45581b678bf",
+      "namedTests": {
+        "startup": "passed",
+        "criticalJourneys": "passed"
+      },
+      "repositoryPacketParser": "passed",
+      "installedIdentitiesBeforeAfter": "match source manifest",
+      "baselineRules": 48084,
+      "startupRules": 38544,
+      "artifactId": 15967813339,
+      "artifactSha256": "d560d0e72cac9f0d91de01d8d6a4c0f4a91f6156025662b2efb518f94f886b39",
+      "verdictSha256": "9006aa0f2138aa5e2d5cf3c640557697886782fb09deddaae258aa9c3a097b75",
+      "qualification": "GENERATED_NOT_PERFORMANCE_QUALIFIED"
+    },
+    "compilerAdmissionAt3c": {
+      "headSha": "3c2bddcf468a6b198651791ea9ddafd35696205e",
+      "runId": 47603897501,
+      "jobId": 145938125405,
+      "artifactId": 15968656561,
+      "artifactSha256": "d2689960b50282bca43f19f5cf5a134b1304b120ee33f57507bb5d77c541fac2",
+      "verdict": "Production compilation was not admitted. The production compile command and subsequent unit tests did not run; source/annotation generation had completed earlier.",
+      "observedAtUtc": "2026-12-06T03:42:08Z",
+      "memory": {
+        "availableBytes": 9365823488,
+        "cgroups": [
+          {
+            "headroomBytes": null,
+            "limitBytes": null,
+            "state": "UNLIMITED",
+            "usageBytes": 11662209024
+          },
+          {
+            "headroomBytes": null,
+            "limitBytes": null,
+            "state": "UNLIMITED",
+            "usageBytes": 12446855168
+          },
+          {
+            "headroomBytes": null,
+            "limitBytes": null,
+            "state": "UNLIMITED_ROOT",
+            "usageBytes": null
+          }
+        ],
+        "heapMiB": 6144,
+        "metaspaceMiB": 768,
+        "ram": {
+          "MemAvailable": 9365823488,
+          "MemTotal": 16463388672,
+          "SwapFree": 0,
+          "SwapTotal": 0
+        },
+        "requiredBytes": 9395240960,
+        "reserveMiB": 2048,
+        "schemaVersion": 1,
+        "status": "INSUFFICIENT",
+        "swapCountsAsHeadroom": false
+      },
+      "deficitBytes": 29417472,
+      "productionCompileLogsPresent": [],
+      "action": "Preserve8960MiB admission threshold,6144MiB heap,768MiB metaspace,2048MiB reserve and swap exclusion; qualify a fresh hosted attempt on the latest published repair head."
+    },
+    "pending": [
+      "Actual corrected Room and 64MiB diagnostic heap gates on the next head",
+      "Next-head full hosted qualification and active UI retry result"
+    ],
+    "integratedLocalValidation": {
+      "baseHead": "3c2bddcf468a6b198651791ea9ddafd35696205e",
+      "implementationCheckpoint": "d7c05fc478",
+      "canonicalFast": {
+        "command": "bash scripts/validate-local.sh fast",
+        "tests": 1266,
+        "passed": 1259,
+        "skipped": 7,
+        "exitCode": 0,
+        "logSha256": "8d917ddad1eab62ca9aedda573285f0b86810c45a2fc40ec7b6ee7d4bc136ffd"
+      },
+      "kotlinFormatting": "Changed cold fixture passed independently before integration; identical source hash verified",
+      "generatedReferences": "Regenerated and canonical gate passed",
+      "releaseScope": "Only the directly repaired cold-test path and explicit disclosure added",
+      "qualification": "Host checks and actual normalization/writer proof; corrected full cold Room and64MiB diagnostic gates remain pending"
     }
   }
 }

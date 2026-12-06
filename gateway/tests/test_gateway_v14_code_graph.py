@@ -15,6 +15,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from v14.code_graph.extract import extract, permitted
 from v14.code_graph.engine import Graph, GraphStore, bounded, encoded, scope
 from v14.code_graph.service import GraphService, validate
+from v14.code_graph.index_priority import batch_paths
 from v14.engineering import EngineeringService, EngineeringStore
 from v14.engineering_backend import GitHubEngineeringBackend, blob_sha
 from v14.github_api_governor import GitHubApiRateWait
@@ -27,6 +28,17 @@ def snapshot(files, sha='a' * 40):
 
 
 class ExtractionTests(unittest.TestCase):
+    def test_index_priority_is_task_first_then_balanced_across_directories(self):
+        manifest = {f'app/source{i}.kt': {} for i in range(200)}
+        manifest.update({f'gateway/module{i}.py': {} for i in range(20)})
+        manifest['AGENTS.md'] = {}
+        result = batch_paths(manifest, {}, ['gateway/module19.py'], 24)
+        self.assertEqual(['gateway/module19.py', 'AGENTS.md'], result[:2])
+        self.assertGreater(sum(path.startswith('gateway/') for path in result), 1)
+        existing = {path: {} for path in manifest if path.startswith('app/')}
+        result = batch_paths(manifest, existing, [], 24)
+        self.assertEqual(20, sum(path.startswith('gateway/') for path in result))
+
     def test_python_structure_preserves_nested_owners_and_call_direction(self):
         graph = Graph(snapshot({'service.py': 'class Service:\n    def send(self):\n        return 1\n    def run(self):\n        return self.send()\n'}))
         result = graph.path('Service.run', 'Service.send')
@@ -54,6 +66,43 @@ class ExtractionTests(unittest.TestCase):
         self.assertEqual([], graph.neighbors('run', 'outgoing', 'calls')['edges'])
         self.assertGreater(graph.metadata()['unresolved_references'], 0)
 
+    def test_cmake_native_dependencies_are_literal_and_never_execution_proof(self):
+        files = {
+            'native/CMakeLists.txt': '# add_library(fake fake.cpp)\n'
+                'add_library(core STATIC core.cpp)\n'
+                'include("${CMAKE_CURRENT_SOURCE_DIR}/extra.cmake")\n'
+                'add_executable(core_test ../testHost/core_test.cpp)\n'
+                'target_link_libraries(core_test PRIVATE core ${DYNAMIC_LIBRARY})\n',
+            'native/extra.cmake': 'target_sources(core PRIVATE extra.cpp ${UNKNOWN_SOURCE})\n',
+            'native/core.cpp': 'int run() {return 1;}\n',
+            'native/extra.cpp': 'int extra() {return 2;}\n',
+            'testHost/core_test.cpp': 'int main() {return 0;}\n',
+            'unrelated/CMakeLists.txt': 'add_library(core STATIC another.cpp)\n',
+            'unrelated/another.cpp': 'int another() {return 3;}\n',
+        }
+        graph = Graph(snapshot(files))
+        self.assertEqual('bounded.cmake.literal', graph.snapshot['fragments']['native/CMakeLists.txt']['parser'])
+        self.assertEqual('partial', graph.snapshot['fragments']['native/CMakeLists.txt']['status'])
+        self.assertFalse(graph.resolve('fake'))
+        self.assertTrue(any(edge['relation'] == 'cmake_build_source' for edge in graph.edges))
+        self.assertTrue(any(edge['relation'] == 'cmake_includes_build' for edge in graph.edges))
+        self.assertFalse(any('DYNAMIC_LIBRARY' in ref['name'] or 'UNKNOWN_SOURCE' in ref['name'] for ref in graph.unresolved))
+        impact = graph.impact(['native/core.cpp'], depth=6)
+        self.assertIn('testHost/core_test.cpp', [row['path'] for row in impact['tests']])
+        self.assertIn('native/extra.cpp', [row['path'] for row in impact['paths']])
+        self.assertNotIn('unrelated/another.cpp', [row['path'] for row in impact['paths']])
+        self.assertFalse(impact['runtime_verified'])
+        self.assertTrue(all(row['execution_status'] == 'NOT_RUN' for row in impact['tests']))
+
+    def test_cmake_comments_quoted_parentheses_and_repository_boundary(self):
+        fragment = extract('native/CMakeLists.txt',
+                           '#[=[ add_library(fake fake.cpp) ]=]\n'
+                           'message("text with ) parentheses")\n'
+                           'add_library(real STATIC a.cpp ../../outside.cpp)\n'
+                           'target_sources(real PRIVATE [=[unresolved.cpp]=])\n')
+        self.assertEqual(['real'], [n['name'] for n in fragment['nodes'] if n['kind'] == 'build_target'])
+        self.assertEqual(['native/a.cpp'], [row['name'] for row in fragment['references'] if row['relation'] == 'cmake_build_source'])
+
     def test_python_syntax_failure_and_sensitive_paths(self):
         self.assertEqual('failed', extract('bad.py', 'def broken(')['status'])
         for path in ['../a.py', '/a.py', 'x/.git/config.json', 'secrets.json', 'build/a.py', '.env.json']:
@@ -76,6 +125,23 @@ class ExtractionTests(unittest.TestCase):
         self.assertEqual('tests/test_service.py', result['tests'][0]['path'])
         self.assertEqual('NOT_RUN', result['tests'][0]['execution_status'])
         self.assertTrue(result['required_ci_unchanged'])
+
+    def test_impact_bounds_the_seed_set_and_each_expanded_frontier(self):
+        graph = Graph(snapshot({'service.py': 'def run(): return 1\n',
+                                **{f'tests/test_{i}.py': 'from service import run\ndef check(): return run()\n'
+                                   for i in range(8)}}))
+        with patch('v14.code_graph.engine.MAX_IMPACT_NODES', 4):
+            impact = graph.impact(['service.py'], depth=6)
+            self.assertTrue(impact['truncated'])
+            self.assertEqual(4, impact['visited_nodes'])
+            self.assertEqual('SOURCE_CANDIDATES', impact['confidence'])
+            self.assertTrue(impact['required_ci_unchanged'])
+            self.assertFalse(impact['runtime_verified'])
+            all_seeds = graph.impact(list(graph.snapshot['manifest']), depth=6)
+            self.assertTrue(all_seeds['truncated'])
+            self.assertEqual(4, all_seeds['visited_nodes'])
+            self.assertGreater(all_seeds['seed_nodes'], 4)
+        self.assertFalse(graph.impact(['service.py'])['truncated'])
 
     def test_changing_callee_invalidates_unchanged_callers(self):
         files = {'service.py': 'def run(): return 1\n', 'tests/test_service.py': 'from service import run\ndef test_run():\n    run()\n'}
@@ -156,6 +222,25 @@ class GraphServiceTests(unittest.TestCase):
         self.backend = SimpleNamespace(api=self.api)
         self.service = GraphService(self.storage, self.backend)
         self.request = {'action': 'index', 'repository': 'owner/repo', 'branch': 'feature', 'commit_sha': self.head}
+
+    def test_manifest_upgrade_retains_compatible_fragments_and_indexes_new_build_files(self):
+        self.call('index')
+        namespace = scope('principal', self.actor, 'owner/repo', 'feature')
+        previous = self.service.store.load(namespace, self.head)
+        previous['manifest_extractor'] = 4
+        for fragment in previous['fragments'].values():
+            fragment['version'] = 4
+        self.service.store.save(namespace, previous)
+        status = self.call('status')
+        self.assertTrue(status['graph']['manifest_refresh_required'])
+        self.assertFalse(status['graph']['processing_complete'])
+        self.files['CMakeLists.txt'] = 'add_library(core STATIC a.py)\n'
+        reads = self.blob_reads
+        result = self.call('index')
+        self.assertFalse(result['graph']['manifest_refresh_required'])
+        self.assertEqual(3, result['graph']['processed_files'])
+        self.assertEqual(1, self.blob_reads - reads)
+        self.assertGreaterEqual(result['graph']['index_metrics']['cache_hits'], 2)
 
     def test_synchronous_batch_confirmation_survives_restart_and_matches_only_its_request(self):
         attempt = 'b9f76ca6-419d-4aa4-98ba-c7acd5019db6'
@@ -459,6 +544,43 @@ class GraphServiceTests(unittest.TestCase):
         metrics = self.call('metrics')
         self.assertEqual('Not measured', metrics['token_savings'])
         self.assertGreater(metrics['measurements'][0]['requests'], 0)
+
+    def test_repair_lookup_reaches_old_encrypted_notes_and_resolves_distant_supersession(self):
+        self.call('index')
+        old = self.call('note', kind='repair', content='CONTEXT_OVERFLOW distinctive ancient symptom', paths=['a.py'])
+        namespace = scope('principal', self.actor, 'owner/repo', 'feature')
+        store = self.service.store
+        for index in range(520):
+            store.note(namespace, {'kind': 'decision', 'content': 'Unrelated note ' + str(index),
+                                   'sha': self.head, 'sources': {}})
+        found = self.call('diagnose', log='CONTEXT_OVERFLOW')
+        self.assertEqual([old['note_id']], [row['id'] for row in found['previous_repairs']])
+        self.assertTrue(found['previous_repairs'][0]['supersession_verified'])
+        self.assertNotIn(b'distinctive ancient symptom', self.database.read_bytes())
+        self.assertNotIn(b'context_overflow', self.database.read_bytes().lower())
+        replacement = self.call('note', kind='repair', content='Use the replacement implementation',
+                                paths=['a.py'], supersedes=old['note_id'])
+        self.assertNotEqual(old['note_id'], replacement['note_id'])
+        self.assertEqual([], self.call('diagnose', log='CONTEXT_OVERFLOW')['previous_repairs'])
+        self.assertFalse(store.has_note(scope('other', self.actor, 'owner/repo', 'feature'), old['note_id']))
+
+    def test_legacy_note_lookup_migrates_bounded_rows_and_discloses_incomplete_index(self):
+        self.call('index')
+        old = self.call('note', kind='repair', content='Legacy distinctive exception', paths=['a.py'])
+        namespace = scope('principal', self.actor, 'owner/repo', 'feature')
+        for index in range(25):
+            self.service.store.note(namespace, {'kind': 'decision', 'content': 'Legacy unrelated ' + str(index),
+                                                'sha': self.head, 'sources': {}})
+        self.storage.tx(lambda db: (db.execute('DELETE FROM code_graph_note_terms'),
+                                    db.execute('DELETE FROM code_graph_note_index')))
+        result = self.call('diagnose', log='Legacy distinctive')
+        self.assertEqual([old['note_id']], [row['id'] for row in result['previous_repairs']])
+        note = result['previous_repairs'][0]
+        self.assertGreater(note['history_index_pending'], 0)
+        self.assertFalse(note['supersession_verified'])
+        self.assertTrue(note['review_required'])
+        count = self.storage.tx(lambda db: db.execute('SELECT COUNT(*) FROM code_graph_note_index').fetchone()[0])
+        self.assertLessEqual(count, 16)
 
     def test_notes_supersession_requirement_links_and_changed_source_review(self):
         self.call('index')

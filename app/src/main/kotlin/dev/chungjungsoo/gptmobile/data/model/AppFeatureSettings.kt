@@ -46,6 +46,7 @@ data class AppFeatureSettings(
     val deviceLocationTool: Boolean = true,
     val providerModelDiscovery: Boolean = true,
     val diagnosticsCollection: Boolean = false,
+    val diagnosticNetworkHeaders: Boolean = false,
     val profileAttributionColors: Map<String, ProfileColorIdentity> = emptyMap(),
     val debugShowToolCalls: Boolean = true,
     val debugShowTotalTokens: Boolean = true,
@@ -86,8 +87,9 @@ data class AppFeatureSettings(
     val profileBehavior: Map<String, ProfileBehaviorSettings> = emptyMap(),
     val conversationResearch: Map<Int, MultiSearchResearchSelection> = emptyMap(),
     val conversationGitHub: Map<Int, dev.chungjungsoo.gptmobile.data.github.GitHubConversationContext> = emptyMap(),
-    /** Conversation opt-in is identity and workspace bound, not inherited by new chats. */
+    /** Explicit preferences are identity and workspace bound; missing preferences use the current default. */
     val githubCopilotConversations: Map<Int, dev.chungjungsoo.gptmobile.data.github.GitHubCopilotConversationPreference> = emptyMap(),
+    val githubCopilotDefaultsVersion: Int = 0,
     val conversationGateway: Map<Int, dev.chungjungsoo.gptmobile.data.queue.GatewayQueuedSelection> = emptyMap(),
     val githubMainProfiles: Map<String, String> = emptyMap(),
     val githubDefaultProfileUid: String? = null,
@@ -266,8 +268,8 @@ enum class AppFeature(
         "Index models from supported remote providers for searchable profile model pickers."
     ),
     DIAGNOSTICS(
-        "Detailed Diagnostics",
-        "Collect detailed local performance, token, runtime and tool metrics for Debug Mode. Saved chats retain a small history of task steps even when this is off. Temporary chats do not retain that history."
+        "Network Diagnostics",
+        "Record compact network timing and status for debugging. Detailed headers are optional in Debug → Logs; message bodies are excluded. Saved chats retain a small history of task steps even when this is off. Temporary chats do not retain that history."
     ),
     OPENROUTER_BATCH(
         "OpenRouter Batch Processing",

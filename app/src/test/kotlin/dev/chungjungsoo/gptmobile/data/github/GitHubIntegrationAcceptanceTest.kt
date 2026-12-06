@@ -17,7 +17,7 @@ import org.junit.Test
 
 class GitHubIntegrationAcceptanceTest {
     private val task = """
-        Test all authorized GitHub integration tools.
+        Test all authorized GitHub integration tools with sampled pagination.
         Acceptance criteria:
         - Discover the authorized tool catalog and observe representative reads before pagination
         - Exercise permitted mutations only in an owned disposable fixture and verify cleanup
@@ -462,11 +462,34 @@ class GitHubIntegrationAcceptanceTest {
 
     @Test fun stopReasonDistinguishesReservedCallsFromExhaustionAndMissingEvidence() {
         val records = receipts()
-        assertEquals(JsonPrimitive("VERIFICATION_RESERVE_REACHED"), GitHubIntegrationReport.stopReason(task, records, tools, 2)["code"])
+        val noProof = GitHubTestChecklist.checkpoint(task, records, tools, 2).getValue("stage_budget").jsonObject
+        assertEquals(JsonPrimitive(0), noProof["proof_pending_criteria"])
+        assertEquals(JsonPrimitive(0), noProof["verification_reserve"])
+        assertEquals(JsonPrimitive(0), noProof["cleanup_reserve"])
+        assertEquals(JsonPrimitive("ACCEPTANCE_EVIDENCE_MISSING"), GitHubIntegrationReport.stopReason(task, records, tools, 2)["code"])
         assertEquals(JsonPrimitive("TOOL_BUDGET_EXHAUSTED"), GitHubIntegrationReport.stopReason(task, records, tools, 0)["code"])
         val missing = GitHubIntegrationReport.stopReason(task, records, tools, 200)
         assertEquals(JsonPrimitive("ACCEPTANCE_EVIDENCE_MISSING"), missing["code"])
         assertEquals(JsonPrimitive(false), missing["budget_exhausted"])
+        val accepted = json("""{"tool_call_limit":100,"acceptance_criteria":["Run targeted tests for this revision."]}""")
+        val observedWork = records + (
+            "staged" to receipt(
+                "staged",
+                "github_write",
+                json("{}"),
+                json("""{"status":"STAGED","stage_id":"staged-proof","committed":false}"""),
+                "LOCAL"
+            )
+            )
+        for (remaining in listOf(2, 3)) {
+            val budget = GitHubChecklistBudget.checkpoint(observedWork, remaining, acceptedContract = accepted)
+            assertEquals(JsonPrimitive(1), budget["proof_pending_criteria"])
+            assertEquals(JsonPrimitive(2), budget["verification_reserve"])
+            assertEquals(JsonPrimitive(0), budget["cleanup_reserve"])
+            val checkpoint = GitHubTestChecklist.checkpoint(task, records, tools, remaining, stageBudget = budget, acceptedContract = accepted)
+            val stop = GitHubIntegrationReport.stopReason(task, records, tools, remaining, checkpoint)
+            assertEquals(JsonPrimitive(if (remaining == 2) "VERIFICATION_RESERVE_REACHED" else "ACCEPTANCE_EVIDENCE_MISSING"), stop["code"])
+        }
     }
 
     @Test fun optionalInventoryDoesNotMaskMissingCapabilitiesOrIndependentAcceptance() {
@@ -488,7 +511,12 @@ class GitHubIntegrationAcceptanceTest {
             assertEquals(JsonPrimitive(if (missingCapability) "RESOLVE_CAPABILITY_PREREQUISITE" else "RESUME_UNVERIFIED_REQUIREMENTS"), stop["recovery_action"])
             assertEquals(JsonPrimitive(1), stop["pending_continuations"])
             assertEquals(requirements, GitHubIntegrationAcceptance.requirements(task, records, authorizedTools))
-            assertEquals(JsonPrimitive("VERIFICATION_RESERVE_REACHED"), GitHubIntegrationReport.stopReason(task, records, authorizedTools, 2)["code"])
+            val budget = GitHubTestChecklist.checkpoint(task, records, authorizedTools, 2).getValue("stage_budget").jsonObject
+            assertEquals(JsonPrimitive(0), budget["proof_pending_criteria"])
+            assertEquals(JsonPrimitive(0), budget["verification_reserve"])
+            assertEquals(JsonPrimitive(0), budget["cleanup_reserve"])
+            assertEquals(stop["code"], GitHubIntegrationReport.stopReason(task, records, authorizedTools, 2)["code"])
+            assertEquals(stop["code"], GitHubIntegrationReport.stopReason(task, records, authorizedTools, 1)["code"])
             assertEquals(JsonPrimitive("TOOL_BUDGET_EXHAUSTED"), GitHubIntegrationReport.stopReason(task, records, authorizedTools, 0)["code"])
         }
     }
@@ -496,11 +524,16 @@ class GitHubIntegrationAcceptanceTest {
     @Test fun conditionalCiMutationDoesNotBlockVerifiedRequiredReads() {
         val operations = listOf(tool("github_context", "status"), tool("github_ci", "cancel"))
         val records = mapOf("source" to receipts().getValue("source"))
-        val request = "test all tools"
+        val request = "test all tools\n${GitHubIntegrationTestMode.READ_ONLY.marker}"
         val rows = GitHubTestChecklist.rows(records, operations, request).filterIsInstance<JsonObject>()
-        assertEquals(JsonPrimitive(false), rows.single { it["id"] == JsonPrimitive("github_ci:cancel") }["required"])
+        val cancellation = rows.single { it["id"] == JsonPrimitive("github_ci:cancel") }
+        assertEquals(JsonPrimitive(false), cancellation["required"])
+        assertEquals(JsonPrimitive("EXCLUDED_BY_READ_ONLY_MODE"), cancellation["exclusion_reason"])
         assertTrue(GitHubTestChecklist.capabilitiesComplete(request, records, operations))
         assertFalse(GitHubTestChecklist.capabilitiesComplete(request, emptyMap(), operations))
+        val generic = GitHubTestChecklist.rows(records, operations, "test all tools").filterIsInstance<JsonObject>()
+        assertEquals(JsonPrimitive(true), generic.single { it["id"] == JsonPrimitive("github_ci:cancel") }["required"])
+        assertFalse(GitHubTestChecklist.capabilitiesComplete("test all tools", records, operations))
     }
 
     @Test fun explicitlyRequestedInventoryRemainsAnAcceptanceBlocker() {
@@ -542,7 +575,8 @@ class GitHubIntegrationAcceptanceTest {
         )
         val bounded = GitHubIntegrationReport.render(task, receipts(), tools, 2)
         assertTrue(bounded.contains("Budget remaining: 2"))
-        assertTrue(bounded.contains("VERIFICATION_RESERVE_REACHED"))
+        assertTrue(bounded.contains("ACCEPTANCE_EVIDENCE_MISSING"))
+        assertFalse(bounded.contains("VERIFICATION_RESERVE_REACHED"))
     }
 
     @Test fun discoveryCountsCannotBeSuppliedByPayloadAndIncludeOnlyRetainedReceipts() {

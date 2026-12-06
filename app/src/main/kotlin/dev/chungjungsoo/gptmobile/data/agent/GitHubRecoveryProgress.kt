@@ -39,6 +39,14 @@ internal class GitHubRecoveryProgress(checkpoint: JsonObject?, recoveryRevision:
         }
     }
 
+    /** A local allocation refusal did not exercise a transport recovery request. */
+    fun localMemoryWait(releaseTransportClaim: Boolean) {
+        if (releaseTransportClaim) {
+            consecutiveTransportRecoveries = (consecutiveTransportRecoveries - 1).coerceAtLeast(0)
+            transportRecoveries = (transportRecoveries - 1).coerceAtLeast(0)
+        }
+    }
+
     fun completedBoundary(toolHandoff: Boolean) {
         consecutiveTransportRecoveries = 0
         if (toolHandoff) toolHandoffs++
@@ -54,11 +62,12 @@ internal class GitHubRecoveryProgress(checkpoint: JsonObject?, recoveryRevision:
         put("tool_handoffs", toolHandoffs)
     }
 
-    enum class Cause { PROVIDER_COOLDOWN, TRANSPORT_INTERRUPTION, TOOL_HANDOFF, OUTPUT_LENGTH, NO_OUTPUT, PROVIDER_REQUEST }
+    enum class Cause { LOCAL_MEMORY, PROVIDER_COOLDOWN, TRANSPORT_INTERRUPTION, TOOL_HANDOFF, OUTPUT_LENGTH, NO_OUTPUT, PROVIDER_REQUEST }
 
     companion object {
         fun resumeCause(checkpoint: JsonObject?): Cause {
             val state = (checkpoint?.get("state") as? JsonPrimitive)?.contentOrNull
+            if (state == "WAITING_FOR_MEMORY") return Cause.LOCAL_MEMORY
             if (state == "WAITING_PROVIDER_LIMIT") return Cause.PROVIDER_COOLDOWN
             if (checkpoint?.get("state") in GitHubToolHandoff.states) return Cause.TOOL_HANDOFF
             if (state == "NO_OUTPUT_REPAIR" || checkpoint?.get("visible_output_repair_pending") == JsonPrimitive(true)) return Cause.NO_OUTPUT
@@ -78,6 +87,7 @@ internal class GitHubRecoveryProgress(checkpoint: JsonObject?, recoveryRevision:
         }
 
         private fun causeForState(state: String, failure: ProviderEvent.Failed?, outputContinuation: Boolean, noOutputRepair: Boolean): Cause = when {
+            state == "WAITING_FOR_MEMORY" -> Cause.LOCAL_MEMORY
             state == "WAITING_PROVIDER_LIMIT" -> Cause.PROVIDER_COOLDOWN
             state in setOf("TOOL_HANDOFF", "TOOL_RESULTS_READY") -> Cause.TOOL_HANDOFF
             state in setOf("NO_OUTPUT_REPAIR", "BLOCKED_NO_PROGRESS") || noOutputRepair -> Cause.NO_OUTPUT

@@ -18,6 +18,22 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class GitHubArgumentAdmissionTest {
+    @Test fun commitChecksPreserveStringRefsInBothAdvertisedSchemas() = runBlocking {
+        for (projected in listOf(false, true)) {
+            val backend = RecordingBackend()
+            val native = GitHubOperationTool("github_context", backend, "check-ref", "github_context__selected")
+            val definition = if (projected) requireNotNull(GitHubActionSchema.project(native.definition, "checks")) else native.definition
+            val tool = ToolExecutionBudget(AgentRunLimits(maxToolCalls = 1)).bindPresented(native, definition)
+            val input = args("""{"action":"checks","owner":"test","repo":"project","ref":"12345"}""")
+            val invalid = JsonObject(input + ("ref" to JsonPrimitive(12345)))
+            assertTrue(ToolArgumentValidator.errors(invalid, definition.inputSchema).isNotEmpty())
+            assertTrue(ToolArgumentValidator.errors(input, definition.inputSchema).isEmpty())
+            assertFalse(tool.execute("check-ref", input).isError)
+            assertEquals(input["ref"], backend.calls.single()["ref"])
+            assertEquals(JsonPrimitive("get_commit_status_summary"), backend.calls.single()["action"])
+        }
+    }
+
     @Test fun fullAndProjectedRangesRejectConflictingFiniteLimitsAndNormalizeBoundedEof() = runBlocking {
         for (projected in listOf(false, true)) {
             val backend = RecordingBackend()

@@ -127,6 +127,87 @@ internal object GitHubComparisonPage {
         )
     }
 
+    /** A gap is recoverable only from the same observed immutable comparison. */
+    fun gapArguments(arguments: JsonObject, result: JsonObject, gap: kotlinx.serialization.json.JsonElement): JsonObject? {
+        if (arguments["action"] != JsonPrimitive("changes") ||
+            "view_cursor" in arguments ||
+            result["reason"] != JsonPrimitive("PAGINATION_CONTINUATION_OMITTED") ||
+            result["tree_complete"] != JsonPrimitive(true) ||
+            result["complete"] != JsonPrimitive(false)
+        ) {
+            return null
+        }
+        val progress = result["pagination_progress"] as? JsonObject ?: return null
+        if (progress["schema"] != JsonPrimitive("github.pagination-progress.v1") ||
+            progress["complete"] != JsonPrimitive(false) ||
+            progress["contiguous_from_first_page"] != JsonPrimitive(false) ||
+            progress["upstream_changed_during_traversal"] != JsonPrimitive(false) ||
+            progress["coverage_limit_reached"] == JsonPrimitive(true) ||
+            progress["first_unobserved_page"] != gap
+        ) {
+            return null
+        }
+        fun integer(value: kotlinx.serialization.json.JsonElement?) = (value as? JsonPrimitive)?.takeUnless { it.isString }?.intOrNull
+        val missing = integer(gap) ?: return null
+        val total = integer(result["files_total"]) ?: return null
+        if (total <= 0 || integer(progress["reported_total"]) != total) return null
+        val size = observedSize(result) ?: return null
+        val number = integer(result["page"]) ?: return null
+        // Retained arguments are evidence, not a new model proposal.
+        // Do not silently replace malformed explicit selectors.
+        val requestedPage = if ("page" in arguments) integer(arguments["page"]) ?: return null else 1
+        if ("per_page" in arguments) {
+            val requestedSize = integer(arguments["per_page"]) ?: return null
+            if (requestedSize !in 1..100) return null
+        }
+        for (key in listOf("base", "base_sha", "commit_sha", "ref", "branch")) {
+            if (key !in arguments) continue
+            val selector = arguments[key] as? JsonPrimitive ?: return null
+            if (!selector.isString || selector.content.isBlank()) return null
+        }
+        val last = ((total.toLong() + size - 1) / size).toInt()
+        if (last !in 1..MAX_COVERAGE_PAGES ||
+            missing !in 1..last ||
+            number !in 1..last ||
+            integer(progress["remote_page"]) != number ||
+            integer(progress["terminal_page"]) != last ||
+            requestedPage != number
+        ) {
+            return null
+        }
+        val pages = (progress["remote_pages_observed"] as? JsonArray)?.map { integer(it) ?: return null } ?: return null
+        if (pages.size != pages.toSet().size ||
+            pages.any { it !in 1..last } ||
+            number !in pages ||
+            last !in pages ||
+            (1..last).firstOrNull { it !in pages } != missing
+        ) {
+            return null
+        }
+        val base = GitHubInventoryQuery.commitSha(result["base_sha"]) ?: return null
+        val head = GitHubInventoryQuery.commitSha(result["head_sha"]) ?: return null
+        if (listOf("base", "base_sha").mapNotNull { GitHubInventoryQuery.commitSha(arguments[it]) }.any { it != base } ||
+            listOf("commit_sha", "ref", "branch").mapNotNull { GitHubInventoryQuery.commitSha(arguments[it]) }.any { it != head }
+        ) {
+            return null
+        }
+        val owner = (result["owner"] as? JsonPrimitive)?.takeIf { it.isString && it.content.isNotBlank() } ?: return null
+        val repo = (result["repo"] as? JsonPrimitive)?.takeIf { it.isString && it.content.isNotBlank() } ?: return null
+        for ((field, observed) in listOf("owner" to owner, "repo" to repo)) {
+            if (arguments[field]?.let { it !is JsonPrimitive || !it.isString || !it.content.equals(observed.content, true) } == true) return null
+        }
+        return JsonObject(
+            arguments - setOf("base", "base_sha", "ref", "branch", "commit_sha", "page", "per_page", "refresh", "verify_live") + buildJsonObject {
+                put("owner", owner)
+                put("repo", repo)
+                put("base_sha", base)
+                put("commit_sha", head)
+                put("page", missing)
+                put("per_page", size)
+            }
+        )
+    }
+
     /** A visible proposal only: keep the resolved repository and both immutable revisions. */
     fun restartArguments(arguments: JsonObject, result: JsonObject): JsonObject? {
         if (!exceedsCoverageLimit(result)) return null

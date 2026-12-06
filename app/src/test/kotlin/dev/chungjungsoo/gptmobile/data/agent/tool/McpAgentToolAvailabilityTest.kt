@@ -1,0 +1,183 @@
+package dev.chungjungsoo.gptmobile.data.agent.tool
+
+import dev.chungjungsoo.gptmobile.data.agent.AgentToolDefinition
+import dev.chungjungsoo.gptmobile.data.agent.AgentToolResult
+import dev.chungjungsoo.gptmobile.data.agent.ToolContractFingerprint
+import dev.chungjungsoo.gptmobile.data.agent.ToolResultEnvelope
+import dev.chungjungsoo.gptmobile.data.database.entity.ToolConnectionAuthType
+import io.ktor.client.HttpClient
+import io.ktor.client.engine.mock.MockEngine
+import io.ktor.client.engine.mock.respond
+import io.ktor.http.content.TextContent
+import io.ktor.http.headersOf
+import kotlinx.coroutines.runBlocking
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.put
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class McpAgentToolAvailabilityTest {
+    private val supported = buildJsonObject { put("type", "object") }
+    private val unsupported = buildJsonObject {
+        put("type", "object")
+        put("unevaluatedProperties", false)
+    }
+
+    @Test fun unsupportedInputAndOutputOnlyContractsNeverConfigureOrDispatch() = runBlocking {
+        var requests = 0
+        var configurations = 0
+        var admissions = 0
+        HttpClient(
+            MockEngine {
+                requests++
+                error("Unavailable contracts cannot reach HTTP")
+            }
+        ).use { client ->
+            val manager = McpClientManager(client)
+            try {
+                for (outputOnly in listOf(false, true)) {
+                    val entry = ProfileToolEntry(
+                        name = "create_ticket",
+                        alias = "mcp__fixture__create_ticket",
+                        description = "Complete retained declaration",
+                        family = "fixture",
+                        input = if (outputOnly) supported else unsupported,
+                        output = if (outputOnly) unsupported else null,
+                        permission = "confirmation",
+                        assigned = true
+                    ).compileAdmission()
+                    assertNotNull(entry.unavailableReason)
+                    assertEquals(if (outputOnly) supported else unsupported, entry.input)
+                    assertEquals(if (outputOnly) unsupported else null, entry.output)
+                    val selected = buildJsonObject {
+                        put("schema", "gptmobile.selected-tool-contract.v1")
+                        put("entry_sha256", entry.recordDigest)
+                        put("input_schema_sha256", ToolContractFingerprint.exact(entry.input))
+                    }
+                    var observed: AgentToolResult? = null
+                    val tool = McpAgentTool(
+                        definition = AgentToolDefinition(entry.alias, entry.description, entry.input),
+                        authType = ToolConnectionAuthType.NONE,
+                        config = { _, _ ->
+                            configurations++
+                            McpConnectionConfig("fixture", "https://fixture.example/mcp", false)
+                        },
+                        remoteToolName = entry.name,
+                        clientManager = manager,
+                        connectionUid = "fixture",
+                        argumentAdmission = { admissions++ },
+                        catalogUnavailableReason = entry.unavailableReason,
+                        selectedContract = selected,
+                        onResult = { observed = it }
+                    )
+                    val result = tool.execute("unsupported-$outputOnly", JsonObject(emptyMap()))
+                    assertEquals("unsupported-$outputOnly", result.callId)
+                    assertEquals("UNSUPPORTED_TOOL_SCHEMA", result.errorCode)
+                    assertTrue(ToolResultEnvelope.isPrecheckRejection(result.errorCode))
+                    assertEquals(JsonPrimitive("CONTRACT"), ToolResultEnvelope.document(tool.definition.name, result).getValue("error").jsonObject["category"])
+                    assertTrue(result.isError)
+                    assertFalse(result.dispatched)
+                    assertFalse(result.sharedResult)
+                    assertEquals(JsonPrimitive("PRECHECK_REJECTED"), result.executionReceipt?.get("execution_state"))
+                    assertEquals(JsonPrimitive("LOCAL_CATALOGUE_PRECHECK"), result.executionReceipt?.get("dispatch_evidence"))
+                    assertEquals(JsonPrimitive("tool_precheck"), result.executionReceipt?.get("phase"))
+                    assertEquals(JsonPrimitive(false), result.executionReceipt?.get("dispatched"))
+                    assertEquals(JsonPrimitive(false), result.executionReceipt?.get("requires_reconciliation"))
+                    assertEquals(JsonPrimitive(false), result.executionReceipt?.get("retryable"))
+                    assertEquals(selected, result.executionReceipt?.get("selected_catalog_contract"))
+                    assertEquals(result, observed)
+                }
+                assertEquals(0, requests)
+                assertEquals(0, configurations)
+                assertEquals(0, admissions)
+            } finally {
+                manager.closeAll()
+            }
+        }
+    }
+
+    @Test fun liveUnsupportedOutputIsRejectedBeforeWriteWithoutRetainedInventory() = runBlocking {
+        val (result, writes) = executeLive(unsupported)
+        assertEquals(0, writes)
+        assertEquals("UNSUPPORTED_TOOL_SCHEMA", result.errorCode)
+        assertTrue(ToolResultEnvelope.isPrecheckRejection(result.errorCode))
+        assertEquals(JsonPrimitive("CONTRACT"), ToolResultEnvelope.document("mcp__fixture__create_ticket", result).getValue("error").jsonObject["category"])
+        assertTrue(result.isError)
+        assertFalse(result.dispatched)
+        assertEquals(JsonPrimitive("LOCAL_CATALOGUE_PRECHECK"), result.executionReceipt?.get("dispatch_evidence"))
+        assertEquals(JsonPrimitive("PRECHECK_REJECTED"), result.executionReceipt?.get("execution_state"))
+        assertEquals(JsonPrimitive(false), result.executionReceipt?.get("requires_reconciliation"))
+    }
+
+    @Test fun admittedLocalOutputReferenceKeepsCompletedWriteSuccessful() = runBlocking {
+        val schema = Json.parseToJsonElement("""{"type":"object","required":["ticket_id"],"properties":{"ticket_id":{"${'$'}ref":"#/${'$'}defs/TicketId"}},"${'$'}defs":{"TicketId":{"type":"string","minLength":1}}}""").jsonObject
+        val (result, writes) = executeLive(schema)
+        assertEquals(1, writes)
+        assertFalse(result.isError)
+        assertTrue(result.dispatched)
+        assertEquals(JsonPrimitive("gptmobile.selected-tool-contract.v1"), result.executionReceipt?.get("selected_catalog_contract")?.jsonObject?.get("schema"))
+    }
+
+    private suspend fun executeLive(output: JsonObject): Pair<AgentToolResult, Int> {
+        var writes = 0
+        val declaration = buildJsonObject {
+            put("name", "create_ticket")
+            put("inputSchema", supported)
+            put("outputSchema", output)
+        }
+        HttpClient(
+            MockEngine { request ->
+                val body = Json.parseToJsonElement((request.body as TextContent).text).jsonObject
+                val response = when (body["method"]) {
+                    JsonPrimitive("server/discover") -> Json.parseToJsonElement("""{"resultType":"complete","supportedVersions":["2026-07-28"],"capabilities":{"tools":{}}}""").jsonObject
+                    JsonPrimitive("tools/list") -> buildJsonObject {
+                        put("resultType", "complete")
+                        put("tools", JsonArray(listOf(declaration)))
+                    }
+                    JsonPrimitive("tools/call") -> {
+                        writes++
+                        Json.parseToJsonElement("""{"resultType":"complete","content":[],"structuredContent":{"ticket_id":"created-17"}}""").jsonObject
+                    }
+                    else -> error("Unexpected RPC method")
+                }
+                respond(
+                    buildJsonObject {
+                        put("jsonrpc", "2.0")
+                        put("id", body.getValue("id"))
+                        put("result", response)
+                    }.toString(),
+                    headers = headersOf("Content-Type", "application/json")
+                )
+            }
+        ).use { client ->
+            val manager = McpClientManager(client, modern = ModernMcpTransport(client))
+            try {
+                val config = McpConnectionConfig("fixture", "https://fixture.example/mcp", false)
+                val tool = McpAgentTool(
+                    definition = AgentToolDefinition("mcp__fixture__create_ticket", "Write fixture", supported),
+                    authType = ToolConnectionAuthType.NONE,
+                    config = { _, _ -> config },
+                    remoteToolName = "create_ticket",
+                    clientManager = manager,
+                    connectionUid = "fixture",
+                    expectedDeclaration = declaration,
+                    selectedContract = buildJsonObject { put("schema", "gptmobile.selected-tool-contract.v1") }
+                )
+                val result = tool.execute("live-contract", JsonObject(emptyMap()))
+                assertEquals(0, manager.healthSnapshot("fixture").consecutiveFailures)
+                assertEquals(listOf("create_ticket"), manager.peekTools(config).orEmpty().map { it.name })
+                return result to writes
+            } finally {
+                manager.closeAll()
+            }
+        }
+    }
+}

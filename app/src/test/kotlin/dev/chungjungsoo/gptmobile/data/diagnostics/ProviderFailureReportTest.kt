@@ -826,6 +826,8 @@ class ProviderFailureReportTest {
         )
         val events = listOf(
             ProviderEvent.RequestConfigured(configuredProfileOutputTokens = 1024, effectiveOutputTokens = 256, serializedOutputTokens = 128),
+            ProviderEvent.RequestConfigured(toolExecutionMode = dev.chungjungsoo.gptmobile.data.context.ToolExecutionMode.NONE),
+            ProviderEvent.RequestConfigured(actualRuntime = "LITERT_LM", actualAccelerator = "CPU"),
             ProviderEvent.Usage(inputTokens = 30, outputTokens = 80, reasoningTokens = 70, outputSource = "gateway_reported"),
             ProviderEvent.Usage(finishReason = "length"),
             failure
@@ -862,6 +864,8 @@ class ProviderFailureReportTest {
         val source = Session(
             listOf(
                 ProviderEvent.RequestConfigured(configuredProfileOutputTokens = 256, effectiveOutputTokens = 128),
+                ProviderEvent.RequestConfigured(configuredProfileOutputTokens = 9000, effectiveOutputTokens = 8192, serializedOutputTokens = 4096, invocationId = "other-invocation"),
+                ProviderEvent.RequestConfigured(toolExecutionMode = dev.chungjungsoo.gptmobile.data.context.ToolExecutionMode.NONE),
                 ProviderEvent.Usage(outputTokens = 9876, reasoningTokens = 9000, invocationId = "other-invocation"),
                 ProviderEvent.Failed("failed", errorCode = "CONNECTION_ABORTED", invocationId = "owned-invocation")
             )
@@ -875,6 +879,7 @@ class ProviderFailureReportTest {
         assertNull(fields["output_tokens"])
         assertNull(fields["reasoning_tokens"])
         assertEquals(JsonPrimitive(researchHash(profile.model)), fields["model_hash"])
+        assertEquals(JsonPrimitive(256), fields["configured_output_limit"])
         assertEquals(JsonPrimitive(128), fields["effective_output_limit"])
         assertEquals(1, source.calls)
     }

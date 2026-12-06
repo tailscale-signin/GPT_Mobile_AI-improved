@@ -5,6 +5,7 @@ import android.os.Handler
 import android.os.Looper
 import java.util.UUID
 import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicLong
 import kotlin.math.sqrt
@@ -23,6 +24,9 @@ internal interface VoiceInterruptionInput {
         stopInterruptionMonitoring()
         released()
     }
+
+    /** Native monitors must report uncertainty instead of leaving capture admission suspended. */
+    fun stopInterruptionMonitoring(timeoutMs: Long, released: (Boolean) -> Unit) = afterInterruptionStopped { released(true) }
 }
 
 /** Sustained speech-like activity on an echo-cancelled input, not a single level spike. */
@@ -50,25 +54,35 @@ internal class VoiceInterruptionDetector {
 /** Microphone-only monitor: never creates an ASR model while synthesis owns native work. */
 internal class VoiceInterruptionMonitor(
     context: Context,
-    private val captureFactory: () -> LocalVoiceCapture = { AndroidVoiceCapture(context.applicationContext, allowPlayback = true) }
+    private val leaseId: () -> String = { "voice-interruption:${UUID.randomUUID()}" },
+    ownsCommunicationRoute: () -> Boolean = { false },
+    private val captureFactory: () -> LocalVoiceCapture = { AndroidVoiceCapture(context.applicationContext, allowPlayback = true, ownsCommunicationRoute = ownsCommunicationRoute) }
 ) {
     private val main = Handler(Looper.getMainLooper())
     private val worker = Executors.newSingleThreadExecutor { task -> Thread(task, "VoiceInterruption").apply { isDaemon = true } }
     private val generation = AtomicLong()
     private val closed = AtomicBoolean()
+    private val releaseUnconfirmed = AtomicBoolean()
     private val mutableState = MutableStateFlow(VoiceInterruptionStatus.OFF)
     val state: StateFlow<VoiceInterruptionStatus> = mutableState.asStateFlow()
+    val retirementUnconfirmed: Boolean get() = releaseUnconfirmed.get()
+    val isRetired: Boolean get() = closed.get() && worker.isTerminated && !retirementUnconfirmed
+
+    /** Call off main; requesting stop alone does not confirm recorder or microphone release. */
+    fun awaitClosed(timeoutMs: Long): Boolean = closed.get() && worker.awaitTermination(timeoutMs.coerceAtLeast(0), TimeUnit.MILLISECONDS) && isRetired
 
     @Volatile private var capture: LocalVoiceCapture? = null
 
+    @Volatile private var activeLease: String? = null
+
     fun start(outputLevel: () -> Float?, interrupted: (List<VoicePreRoll>) -> Unit) {
-        if (closed.get()) return
+        if (closed.get() || retirementUnconfirmed) return
         stop()
         val ticket = generation.incrementAndGet()
         mutableState.value = VoiceInterruptionStatus.STARTING
         try {
             worker.execute {
-                val lease = "voice-interruption:${UUID.randomUUID()}"
+                val lease = leaseId()
                 var detected: List<VoicePreRoll>? = null
                 val leadIn = ArrayDeque<VoicePreRoll>()
                 var current: LocalVoiceCapture? = null
@@ -77,11 +91,12 @@ internal class VoiceInterruptionMonitor(
                     // Recognition can have delivered its final text just before its final
                     // native cleanup. Only microphone ownership is needed by this monitor.
                     repeat(20) {
-                        if (acquired || closed.get() || generation.get() != ticket) return@repeat
-                        acquired = VoiceMicrophoneLease.acquire(lease)
+                        if (acquired || closed.get() || retirementUnconfirmed || generation.get() != ticket) return@repeat
+                        acquired = VoiceMicrophoneLease.acquire(lease, VoiceMicrophoneLease.OwnerKind.INTERRUPTION_MONITOR, ticket)
+                        if (acquired) activeLease = lease
                         if (!acquired) Thread.sleep(25)
                     }
-                    if (!acquired || closed.get() || generation.get() != ticket) return@execute
+                    if (!acquired || closed.get() || retirementUnconfirmed || generation.get() != ticket) return@execute
                     current = captureFactory()
                     current.configure(40)
                     capture = current
@@ -110,14 +125,25 @@ internal class VoiceInterruptionMonitor(
                 } catch (_: Exception) {
                     if (generation.get() == ticket) mutableState.value = VoiceInterruptionStatus.UNAVAILABLE
                 } finally {
-                    current?.let { recorder ->
+                    if (acquired) VoiceMicrophoneLease.requestRelease(lease)
+                    val released = current?.let { recorder ->
                         runCatching { for (chunk in leadIn) recorder.recycle(chunk.samples) }
-                        runCatching { recorder.close() }
+                        runCatching { recorder.close() }.isSuccess
+                    } ?: true
+                    if (!released) {
+                        // Keep the uncertain recorder and its lease quarantined. Another
+                        // screen or model must not turn failed destruction into release.
+                        capture = current
+                        releaseUnconfirmed.set(true)
+                        VoiceMicrophoneLease.releaseUnconfirmed(lease)
+                        mutableState.value = VoiceInterruptionStatus.UNAVAILABLE
+                    } else if (capture === current) {
+                        capture = null
                     }
-                    if (capture === current) capture = null
-                    if (acquired) VoiceMicrophoneLease.release(lease)
+                    if (acquired && released) VoiceMicrophoneLease.release(lease)
+                    if (released && activeLease == lease) activeLease = null
                     val speech = detected
-                    if (speech != null) {
+                    if (speech != null && released) {
                         main.post {
                             if (!closed.get() && generation.get() == ticket) {
                                 mutableState.value = VoiceInterruptionStatus.DETECTED
@@ -136,17 +162,48 @@ internal class VoiceInterruptionMonitor(
 
     fun stop(released: (() -> Unit)? = null) {
         generation.incrementAndGet()
+        activeLease?.let(VoiceMicrophoneLease::requestRelease)
         runCatching { capture?.stop() }
-        mutableState.value = VoiceInterruptionStatus.OFF
+        mutableState.value = if (retirementUnconfirmed) VoiceInterruptionStatus.UNAVAILABLE else VoiceInterruptionStatus.OFF
         if (released != null) {
             try {
                 // A stop only unblocks AudioRecord. The single worker closes it and
                 // returns its microphone lease before admitting the next recognizer.
-                worker.execute { main.post { released() } }
+                worker.execute { main.post { if (!retirementUnconfirmed) released() } }
             } catch (_: java.util.concurrent.RejectedExecutionException) {
-                if (worker.isTerminated) main.post { released() }
+                if (worker.isTerminated && !retirementUnconfirmed) main.post { released() }
             }
         }
+    }
+
+    fun stopCapture(timeoutMs: Long, released: (Boolean) -> Unit) {
+        val budget = timeoutMs.coerceIn(0, VoiceCaptureHandoff.TIMEOUT_MILLIS)
+        val started = System.nanoTime()
+        val returned = AtomicBoolean()
+        val completed = AtomicBoolean()
+        fun complete(confirmed: Boolean) {
+            if (completed.compareAndSet(false, true)) released(confirmed)
+        }
+        stop {
+            returned.set(true)
+            // The worker's acknowledgement can finish immediately; polling is only
+            // for uncertainty and deadlines, never an added microphone-start delay.
+            complete(System.nanoTime() - started <= TimeUnit.MILLISECONDS.toNanos(budget))
+        }
+        val remaining = (budget - TimeUnit.NANOSECONDS.toMillis((System.nanoTime() - started).coerceAtLeast(0))).coerceAtLeast(0)
+        VoiceCaptureHandoff.awaitRelease(
+            remaining,
+            state = {
+                when {
+                    retirementUnconfirmed -> false
+                    isRetired -> true
+                    returned.get() -> true
+                    else -> null
+                }
+            },
+            schedule = { delay, check -> main.postDelayed({ check() }, delay) },
+            released = ::complete
+        )
     }
 
     fun close() {

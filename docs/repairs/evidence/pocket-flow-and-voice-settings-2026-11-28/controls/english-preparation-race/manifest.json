@@ -1,0 +1,44 @@
+{
+  "head": "e6fabfb087b47e7bf0e0d426e3959d535e33d205",
+  "source_sha256": {
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/VoiceBackendViewModel.kt": "f371e84d44c253f5f8c4f1880a2a665ca0b2d67aa07054b5d1fafd724bc91e75",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/VoiceBackendPreferenceStore.kt": "72a612db457e6cb2c48e2611b959c85bd8ad258f47e07e5fdb9f28d11c11feae",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/QualcommVoicePhraseEngineFactory.kt": "e864c0d98f68fb130818ded26fa5960477467498e9339fdeea9f71f9ee374b2d",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoiceBackendCapabilityStore.kt": "36ac60b6f0a6df5dd24596f49247c87518b0f15bf05d09b93c2e1676a2d4ef3d",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoiceFailoverPhraseEngine.kt": "9951076d4573112c922e349ae0f671f73f3bcd4c64d918497411577c0329370a",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoiceNativePreparationRetirement.kt": "0fa89647e716917b3d63ed445d63d26207cde31acce63cbb246fe27db2409cb6",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoiceCompiledContextDirectory.kt": "418bcad01d08e8857e8692e66f26999b4f372109552b51e62fa2a616fdce338d",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/database/entity/ProviderConnection.kt": "9095165d3f7533cbf6ee4f4b05b0f4bc24b7c2b9dc1270e584f20b9f36e5781f",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/model/ClientType.kt": "fc83ec0094968843a954d7306a9b3992b2d0d81b0e353a37ee9769b7ee63a114",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/VoiceBackendViewModelTest.kt": "2f8fdd20ba55e82412625222125cea721bba2599bcaecfd7b049388e85af17f6",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/GatewayVoicePhraseEngineFactory.kt": "10f511b8efbc64107c2494e5445666f6d7035858aa491698be2356f69db281eb"
+  },
+  "ports_sha256": {
+    "SettingRepositoryPort.kt": "a82f236d4b551f27ca2f40585829ce7e5ab88286342f02c76fbdb3be45fed75d",
+    "GatewayEnginePort.kt": "e88a3ee99e95c50a8456db6e23accbfd7371d4c30760be20ba6374f2c79bd258",
+    "GatewayFactory.kt": "7086f8082a4ae3839cd98a8b2245b6bf7bf70ce54266f61db2487dbcbb150efa"
+  },
+  "extractions": [
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/GatewayVoicePhraseEngineFactory.kt",
+      "declaration": "whole GatewayVoicePhraseEngineFactory class",
+      "sha256": "7086f8082a4ae3839cd98a8b2245b6bf7bf70ce54266f61db2487dbcbb150efa"
+    }
+  ],
+  "dependencies": {
+    "/workspace/scratch/a7a9251bcc10/validation/english-caption-backend/race-final/dependencies/factory.jar": "b459bb5904c29bc00d9541a296d516410256ac2d6cc93dca9c13c85e10230dbc",
+    "/workspace/scratch/a7a9251bcc10/validation/english-caption-backend/race-final/dependencies/metrics.jar": "8be3f9d56b86bcb79b393b1b7bc1378d3449c15da790756f036b413f3df4822a",
+    "/workspace/scratch/a7a9251bcc10/validation/english-caption-backend/race-final/dependencies/caption.jar": "91610f4fe97bb0bdebf54cac04ff3ffa4cf931ce5275cc9556fd25a0e2fc4211",
+    "/workspace/scratch/a7a9251bcc10/validation/english-caption-backend/race-final/dependencies/setup.jar": "d3ef37ce2e1c5ae10ed96dbaae36340990c0abe5f32d3d08272280500849a743",
+    "/workspace/scratch/a7a9251bcc10/validation/english-caption-backend/race-final/dependencies/core.jar": "3bbaf4754360b1bb334931156bf87a9673c9824ec036a1b31321b5c76f1a0266"
+  },
+  "scope": "Whole current VoiceBackendViewModel and preference store plus complete test family, linked to actual current MediaPipe/compiled Pocket factories and actual caption/voice/model stores from independently manifested jars. Actual native Kokoro factory/capability policy compiled; construction/identity only, no native speech execution. Exact whole Gateway factory class extracted; unrelated network engine and settings repository interface are explicit ports. Robolectric supplies Android application/SharedPreferences, repository test cases inject controlled stores/install jobs. No real download, physical Android, native caption timing, GPU/NPU or full Android build qualification.",
+  "android_resources": {
+    "/workspace/scratch/69634ea7e93f/validation/voice-setup-ui/resources.apk": "7b5bd4ac3ceda99c25995734ac3d67015f7ee25d4d82ec8084617173e9798b59",
+    "/workspace/scratch/69634ea7e93f/validation/voice-setup-ui/AndroidManifest.xml": "2fd676eef3d6f15dacaaee54df00290103014704e33f90f096b1da68a0307426",
+    "/workspace/scratch/69634ea7e93f/validation/voice-setup-ui/test-config/com/android/tools/test_config.properties": "c03ebba61b2c28fbfb2c3a0334992b832fd1ed8f75925340086ee2076e8ac359"
+  },
+  "production_compile_exit": 0,
+  "tests_compile_exit": 0,
+  "junit_exit": 1
+}

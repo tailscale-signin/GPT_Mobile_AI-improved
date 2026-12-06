@@ -13,6 +13,40 @@ class RequestDispatchContextTest {
     private val runtime = RuntimeFingerprint("connection", "route", "credential", "model", "model", "epoch", "template", "allocation")
     private val receipt = RequestAdmission.prepare("payload", "primary", CapacitySnapshot(runtime, 10000), RequestMeasurement(1, 1, TokenMeasurementKind.UTF8_ESTIMATE), 1, "permissions").receipt
 
+    @Test fun rejectedPhysicalRoundRemainsSeparateFromAnEarlierDispatchedRoundAndContainsNoPayload() {
+        val context = RequestDispatchContext(emptySet(), "rejected-native", "invocation")
+        context.serialized("earlier", receipt.copy(physicalAttemptId = "earlier-round"))
+        val payload = "private user source and tool schema ".repeat(500)
+        val measured = RequestAdmission.estimate(payload)
+        val budget = PromptBudgets.capture(payload, measured, 512, 8192, "template", toolResultReserveTokens = 2000)
+        val failure = runCatching { RequestAdmission.prepare(payload, "primary", CapacitySnapshot(runtime, 8192, provenance = CapacityProvenance.VERIFIED_ROUTE), measured, 512, "permissions", promptBudget = budget) }.exceptionOrNull() as RequestCapacityException
+        val rejected = RequestRejectionReceipt.capture(payload, runtime, "permissions", 2, 3, true, failure)
+        context.rejected(rejected, "primary")
+        assertEquals(1, context.receipts.size)
+        assertEquals(2L, context.rejectedRequestReceipts.single().physicalRound)
+        assertTrue(context.rejectedRequestReceipts.single().earlierRoundDispatched)
+        assertFalse(context.rejectedRequestReceipts.single().dispatched)
+        assertEquals(CapacityProvenance.VERIFIED_ROUTE, rejected.capacityProvenance)
+        assertFalse(Json.encodeToString(rejected).contains("private user source"))
+        assertFalse(context.provenEntirelyUnsent())
+        val entirelyUnsent = RequestDispatchContext(emptySet())
+        entirelyUnsent.rejected(rejected.copy(physicalRound = 1, earlierRoundDispatched = false), "primary")
+        assertTrue(entirelyUnsent.provenEntirelyUnsent())
+        val callerCompactions = mutableListOf("original_projection")
+        val independentlyRetained = RequestDispatchContext(emptySet())
+        independentlyRetained.rejected(rejected.copy(promptBudget = rejected.promptBudget.copy(deliberateCompactions = callerCompactions)), "primary")
+        callerCompactions += "later_projection"
+        assertEquals(listOf("original_projection"), independentlyRetained.rejectedRequestReceipts.single().promptBudget.deliberateCompactions)
+        repeat(70) { context.rejected(rejected.copy(candidateOrdinal = it + 4L), "primary") }
+        assertEquals(RequestDispatchContext.MAX_RETAINED_REQUEST_SETTINGS, context.rejectedRequestReceipts.size)
+        assertEquals(7L, context.omittedRejectedRequestReceipts)
+        assertEquals(73L, context.latestRejectedRequestReceipt?.candidateOrdinal)
+        repeat(70) { entirelyUnsent.rejected(rejected.copy(physicalRound = 1, candidateOrdinal = it + 4L, earlierRoundDispatched = false), "primary") }
+        entirelyUnsent.rejected(rejected.copy(physicalRound = 2, candidateOrdinal = 74), "primary")
+        assertFalse(entirelyUnsent.provenEntirelyUnsent())
+        assertEquals(2L, entirelyUnsent.latestRejectedRequestReceipt?.physicalRound)
+    }
+
     @Test fun sourceInclusionRequiresTheAllowedFinalSerializerAndTheSamePhysicalHttpAttempt() {
         val sha = "a".repeat(40)
         val page = Json.parseToJsonElement("""{"schema":"github.operation.v1","operation":"github_read","source_page":true,"commit_sha":"$sha","items":[{"path":"private/file","sha":"$sha","start_line":1,"content":"sample"}]}""").jsonObject

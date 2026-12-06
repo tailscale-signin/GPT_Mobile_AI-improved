@@ -1,0 +1,75 @@
+{
+  "repository": "tailscale-signin/GPT_Mobile_AI-improved",
+  "base_branch": "main",
+  "base_sha": "6435462ac6f306d63b720205a9f2aafc33de1e4d",
+  "working_branch": "feature/windows-native-benchmark-kit",
+  "initial_pr_head": "3e5b3ff9628746a5539a9d71a53769de1c82ed35",
+  "pull_request": 2651,
+  "intent": "Repair benchmark startup schema rejection, validate current fixtures, retain causal setup evidence, bind provider serialization and enable explicit current-suite retesting on the existing PR.",
+  "evidence": {
+    "export_sha256": "d1e913baaf7df8080a36f222b45f62a018caa130a7f127144f94f0d53bcfc63c",
+    "run_id": "82871c8d-ed4a-4b29-8523-d57b234627da",
+    "observed_failure": "HTTP 400 before the first scored case: invalid schema for response_format final_response; bare object has no properties."
+  },
+  "issue_intake": {
+    "open_issues": 0,
+    "recent_reports_already_closed": [
+      3209,
+      3210,
+      3211
+    ],
+    "new_report": 3212,
+    "action": "Trace the retained explicit task-deadline rejection against the exact reporting and current source, reproduce the admission/renewal facts, document supported same-task recovery, and close after action under the requested policy.",
+    "action_report": "docs/repairs/benchmark-startup-2026-12-04-issue-intake.json",
+    "verified_action": "Investigated and reproduced six exact-source admission/renewal cases. The reported explicit 1200-second task window had expired; document a new explicit time grant in the same saved task. No new production deadline defect established, and no causal MCP claim inferred."
+  },
+  "qualification": "Focused source-bound JVM and canonical host checks pass. Full Android/Compose/transport integration and live provider rerun from the rebuilt app are not claimed. Keep current-head CI and release qualification independent.",
+  "reconciled_pr_head": "fcacc68b0d812f6b96813a3208c30c4329851859",
+  "changes": [
+    "Use suite15 explicit basic and six Full/Agent JSON shapes; validate current schema structure and expected data before any model dispatch.",
+    "Preserve historical v10-v14 manifests and immutable failed evidence; current-suite retry creates fresh linked batch/run identities.",
+    "Serialize native provider response schemas on OpenRouter, Responses, Anthropic and Gemini; preserve existing generic-object JSON mode and prewrapped contracts.",
+    "Record actual adapter format/schema/selector digests, retain split budget receipts, and require three matching exact-schema readiness probes for observed remote modes.",
+    "Permit independent capabilities after only a proven rejected schema HTTP400 with no possible ongoing work; retain native, gateway, remote-unknown and reconciliation blockers.",
+    "Prefer the real readiness failure over pending checks, finalize required checks, and link dependent skips to the root incident.",
+    "Keep unmeasured scores unknown, exclude benchmark-owned invalid setup from availability, and separate v15 observed format cohorts.",
+    "Preserve benchmark optional tool semantics on Responses; update source-bound generated references and exact release scope."
+  ],
+  "validation": {
+    "provider_contracts": {
+      "tests": 28,
+      "failures": 0,
+      "skipped": 0,
+      "report": "docs/repairs/benchmark-startup-provider-validation-2026-12-04.json"
+    },
+    "benchmark_runtime": {
+      "unique_tests": 95,
+      "failures": 0,
+      "overlapping_final_readiness_reruns": 15,
+      "explicitly_excluded_engine_test": 1,
+      "report": "docs/repairs/benchmark-startup-runtime-validation-2026-12-04.json"
+    },
+    "canonical_host": {
+      "command": "bash scripts/validate-local.sh fast",
+      "tests": 1206,
+      "skipped": 7,
+      "failures": 0
+    },
+    "kotlin_formatting": {
+      "version": "1.3.1",
+      "changed_files": 52,
+      "result": "passed"
+    },
+    "source_integrity": "Source hashes in focused validation reports bind whole files or explicitly extracted declarations; host ports never stand in for qualified Android execution.",
+    "issue_3212": {
+      "exact_source_timing_and_renewal_probes": 6,
+      "failures": 0,
+      "report": "docs/repairs/benchmark-startup-2026-12-04-issue-intake.json"
+    },
+    "release_scope": {
+      "result": "passed",
+      "exact_changed_paths": 2392,
+      "ancestry": "GitHub compare confirms base equals merge-base, ahead987/behind0 at reconciled PR head; local checkout is shallow. Unmodified validate() checks exact changed paths and all disclosures."
+    }
+  }
+}

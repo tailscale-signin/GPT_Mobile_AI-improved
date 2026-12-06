@@ -105,14 +105,76 @@ class BenchmarkQueuePolicyTest {
         assertEquals(0, benchmarkCoverage(unknown).executed)
         assertEquals(0, benchmarkCoverage(unknown).admitted)
         val unknownMetrics = benchmarkMetricResults(listOf(unknown)).associateBy { it.id }
-        assertEquals(1, unknownMetrics.getValue("delivery_completion").denominator)
+        // An admission identity does not establish that request bytes were dispatched.
+        assertEquals(0, unknownMetrics.getValue("delivery_completion").denominator)
+        assertNull(unknownMetrics.getValue("delivery_completion").value)
         assertNull(unknownMetrics.getValue("profile_availability").value)
-        val rejected = run(attempted.copy(providerHttpStatus = 400, requestAdmitted = false))
+        val dispatched = run(attempted.copy(requestDispatched = true))
+        assertEquals(1, benchmarkMetricResults(listOf(dispatched)).single { it.id == "delivery_completion" }.denominator)
+        val responseOnly = run(attempted.copy(providerHttpStatus = 400, requestAdmitted = false))
+        assertEquals(1, benchmarkMetricResults(listOf(responseOnly)).single { it.id == "delivery_completion" }.denominator)
+        assertEquals(0, benchmarkCoverage(responseOnly).executed)
+        val rejected = run(attempted.copy(providerHttpStatus = 400, requestAdmitted = false, requestDispatched = true))
         assertEquals(0, benchmarkCoverage(rejected).executed)
         assertEquals(0, benchmarkCoverage(rejected).executionUnknown)
-        assertEquals(0.0, benchmarkMetricResults(listOf(rejected)).single { it.id == "profile_availability" }.value!!, .001)
+        val rejectedMetrics = benchmarkMetricResults(listOf(rejected)).associateBy { it.id }
+        assertEquals(1, rejectedMetrics.getValue("delivery_completion").denominator)
+        assertEquals(0, rejectedMetrics.getValue("delivery_completion").numerator)
+        assertEquals(0.0, rejectedMetrics.getValue("delivery_completion").value!!, .001)
+        assertEquals(0.0, rejectedMetrics.getValue("profile_availability").value!!, .001)
         val uncertain = run(attempted.copy(providerHttpStatus = 500, requestDispatched = true))
         assertEquals(0, benchmarkCoverage(uncertain).executed)
         assertEquals(1, benchmarkCoverage(uncertain).executionUnknown)
+    }
+
+    @Test fun onlyExactRemoteBetweenCaseCheckpointCanResume() {
+        val plan = listOf(
+            BenchmarkCase("first", "First", "task", "Reply READY", "READY"),
+            BenchmarkCase("second", "Second", "task", "Reply OK", "OK")
+        )
+        val profile = dev.chungjungsoo.gptmobile.data.database.entity.PlatformV2(name = "Remote", compatibleType = dev.chungjungsoo.gptmobile.data.model.ClientType.OPENROUTER, model = "model")
+        val item = BenchmarkQueueItem(0, profile, "run", "configuration", state = BenchmarkQueueState.RUNNING)
+        val policy = BenchmarkExecutionPolicy.DETERMINISTIC_CAPABILITY_V1
+        val batch = BenchmarkBatch("batch", BenchmarkMode.STANDARD, 1, listOf(item), caseManifest = plan, executionPolicy = policy)
+        val sample = BenchmarkSample(
+            "first",
+            "First",
+            "task",
+            BenchmarkOutcome.PASSED,
+            requestDispatched = true,
+            terminalReceived = true,
+            cleanupReceipt = "not_required",
+            attemptId = "attempt",
+            fixtureContentHash = plan[0].contentHash,
+            validatorVersion = plan[0].validatorVersion
+        )
+        val attempt = BenchmarkAttempt("attempt", "batch", 0, "run", "first", 0, 1, 2, state = "TERMINAL", requestDispatched = true, dispatchUncertain = false, sample = sample)
+        val run = BenchmarkRun(
+            "run",
+            profile.uid,
+            "Remote",
+            "OPENROUTER",
+            "model",
+            "configuration",
+            false,
+            BenchmarkMode.STANDARD,
+            1,
+            samples = listOf(sample),
+            appCommit = "revision",
+            batchId = batch.id,
+            plannedTrials = plan.size,
+            caseManifest = plan,
+            fixtureManifestHash = benchmarkHash(plan.joinToString("\n") { it.id + it.prompt + it.expected }),
+            fixtureExecutionPolicy = BENCHMARK_FIXTURE_EXECUTION_POLICY,
+            executionPolicy = policy,
+            readiness = BenchmarkReadinessReceipt(1, 2, listOf(BenchmarkReadinessCheck("tools", BenchmarkReadinessStatus.PASSED)), setOf("tools")),
+            preparation = BenchmarkPreparationReceipt("prep", "preflight", "COMPLETED", 1, endedAt = 2)
+        )
+        assertTrue(benchmarkCanResumeCommittedCases(batch, item, run, listOf(attempt), "revision"))
+        assertFalse(benchmarkCanResumeCommittedCases(batch, item, run, listOf(attempt.copy(dispatchUncertain = true)), "revision"))
+        assertFalse(benchmarkCanResumeCommittedCases(batch, item.copy(activeCaseId = "second"), run, listOf(attempt), "revision"))
+        assertFalse(benchmarkCanResumeCommittedCases(batch, item, run, listOf(attempt), "changed"))
+        assertFalse(benchmarkCanResumeCommittedCases(batch.copy(stopOrigin = BenchmarkStopOrigin.USER_STOP), item, run, listOf(attempt), "revision"))
+        assertFalse(benchmarkCanResumeCommittedCases(batch, item, run, emptyList(), "revision"))
     }
 }

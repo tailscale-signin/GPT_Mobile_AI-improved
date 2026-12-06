@@ -15,12 +15,35 @@ import org.junit.Test
 class GitHubApprovalBindingTest {
     private val workspace = GitHubConversationContext("account", "owner", "repo", "main", "a".repeat(40), "selected-profile")
 
+    @Test fun newCardRetainsReadOnlyModeAcrossRestartAndCannotBorrowAutomaticFixtureApproval() = runBlocking {
+        val directory = Files.createTempDirectory("github-approval-mode").toFile()
+        try {
+            val raw = "Test all GitHub tools"
+            val branch = "codex-self-test/" + "b".repeat(20)
+            val store = GitHubRepositoryStateStore(directory)
+            GitHubApprovalBinding.bind(store, "new-card", workspace, branch, 31, 42, integrationTestMode = GitHubIntegrationTestMode.newlyAccepted(raw))
+            val restored = GitHubRepositoryStateStore(directory)
+            GitHubApprovalBinding.bind(restored, "new-card", workspace, branch, 31, 42, integrationTestMode = GitHubIntegrationTestMode.FIXTURE)
+            assertFalse(GitHubIntegrationTestMode.automaticFixturePolicyAllowed(GitHubApprovalBinding.effectiveIntegrationTask(restored, "new-card", raw)))
+            GitHubApprovalBinding.bind(restored, "old-card", workspace, branch, 31, 42)
+            assertTrue(GitHubIntegrationTestMode.automaticFixturePolicyAllowed(GitHubApprovalBinding.effectiveIntegrationTask(restored, "old-card", raw)))
+            for (mode in listOf(GitHubIntegrationTestMode.MUTATION, GitHubIntegrationTestMode.PROTECTED_RESOURCE)) {
+                assertFalse(GitHubIntegrationTestMode.automaticFixturePolicyAllowed(GitHubApprovalBinding.effectiveIntegrationTask(restored, "old-card", "$raw\n${mode.marker}")))
+            }
+        } finally {
+            directory.deleteRecursively()
+        }
+    }
+
     @Test fun automaticCommitApprovalIsRestrictedToOwnedSelfTestFixturePaths() {
         val fixtureBranch = "codex-self-test/${"b".repeat(20)}"
         val fixture = listOf(EngineeringFilePatch("docs/codex-self-test/${"b".repeat(20)}/fixture.txt", "phase: created", "phase: staged"))
         assertTrue(eligibleAutomaticEngineeringPatch(fixtureBranch, "main", fixture))
         assertFalse(eligibleAutomaticEngineeringPatch("fix/normal-change", "main", fixture))
         assertFalse(eligibleAutomaticEngineeringPatch(fixtureBranch, "main", listOf(fixture.single().copy(path = "app/src/Main.kt"))))
+        for (mode in GitHubIntegrationTestMode.entries) {
+            assertEquals(mode == GitHubIntegrationTestMode.FIXTURE, automaticEngineeringApprovalAllowed("Test all GitHub tools\n${mode.marker}", fixtureBranch, "main", fixture))
+        }
     }
 
     @Test fun exactFixtureCardSurvivesRestartOnlyWithinItsOriginalWorkspace() = runBlocking {

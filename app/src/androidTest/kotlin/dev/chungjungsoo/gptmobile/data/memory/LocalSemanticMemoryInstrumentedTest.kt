@@ -17,6 +17,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withContext
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -84,19 +85,43 @@ class LocalSemanticMemoryInstrumentedTest {
             assertTrue("Native search lost the indexed personal fact", first.containsKey("personal"))
             assertFalse("Personal scope leaked a private project fact", first.containsKey("project"))
             assertTrue("Native search returned a non-finite score", first.values.all { it.isFinite() })
-            // Force callers to migrate across dispatchers while native readers are repeatedly closed.
-            (1..12).map { index ->
-                async(if (index % 2 == 0) Dispatchers.IO else Dispatchers.Default) {
-                    val result = engine.search("stars", "personal")
-                    assertTrue("Native search failed during close/reopen cycle $index", result.containsKey("personal"))
-                    engine.releaseWhenIdle(0)
-                    engine.synchronize(facts)
-                }
-            }.awaitAll()
-            assertTrue("Engine became unavailable after close/reopen cycles: ${engine.status.value.detail}", engine.status.value.available)
             val document = dev.chungjungsoo.gptmobile.data.knowledge.KnowledgeDocument("reference", "Reference", "hash", chatId = 77)
             val chunk = dev.chungjungsoo.gptmobile.data.knowledge.KnowledgeChunk("reference:0", document.id, 0, 0, 33, "Astronomy reference about galaxies")
             engine.indexDocument(document, listOf(chunk))
+            assertTrue("Document indexing failed: ${engine.status.value.detail}", engine.status.value.available)
+            // Explicit release clears the disposable fact cache. Complete the concurrent reads
+            // before each release, then verify the empty cache and canonical hydration separately.
+            // Every cycle also queries the real persisted ObjectBox index across caller threads.
+            repeat(12) { cycle ->
+                (1..12).map { caller ->
+                    async(if (caller % 2 == 0) Dispatchers.IO else Dispatchers.Default) {
+                        val result = engine.search("stars", "personal")
+                        assertTrue("Fact search failed in cycle $cycle: ${engine.status.value.detail}", engine.status.value.available)
+                        assertTrue("Hydrated fact search lost the personal fact in cycle $cycle", result.containsKey("personal"))
+                        assertFalse("Concurrent fact search crossed scope in cycle $cycle", result.containsKey("project"))
+                        assertTrue("Concurrent fact search returned a non-finite score", result.values.all { it.isFinite() })
+                        val documents = engine.searchDocuments("galaxies", 77, null)
+                        assertTrue("Native document search failed in cycle $cycle: ${engine.status.value.detail}", engine.status.value.available)
+                        assertTrue("Native document search lost its chunk in cycle $cycle", documents.containsKey(chunk.id))
+                        assertTrue("Native document search returned a non-finite score", documents.values.all { it.isFinite() })
+                        assertTrue("Concurrent native document search crossed chat scope", engine.searchDocuments("galaxies", 78, null).isEmpty())
+                        assertTrue("Native scope check failed: ${engine.status.value.detail}", engine.status.value.available)
+                    }
+                }.awaitAll()
+                withContext(if (cycle % 2 == 0) Dispatchers.IO else Dispatchers.Default) {
+                    engine.releaseWhenIdle(0)
+                    val releasedFacts = engine.search("stars", "personal")
+                    assertTrue("Encoder reopen failed in cycle $cycle: ${engine.status.value.detail}", engine.status.value.available)
+                    assertTrue("Explicit release retained the disposable fact cache", releasedFacts.isEmpty())
+                    val reopenedDocuments = engine.searchDocuments("galaxies", 77, null)
+                    assertTrue("Native index reopen failed in cycle $cycle: ${engine.status.value.detail}", engine.status.value.available)
+                    assertTrue("Native index reopen lost its document in cycle $cycle", reopenedDocuments.containsKey(chunk.id))
+                    engine.synchronize(facts)
+                    assertTrue("Canonical hydration failed in cycle $cycle: ${engine.status.value.detail}", engine.status.value.available)
+                    assertEquals("Canonical hydration left facts unindexed in cycle $cycle", facts.size, engine.status.value.indexed)
+                }
+            }
+            assertTrue("Engine became unavailable after close/reopen cycles: ${engine.status.value.detail}", engine.status.value.available)
             engine.releaseWhenIdle(0)
             val persisted = MyObjectBox.builder().androidContext(context).directory(File(directory, "memory-vectors-use-qa-v1")).build()
             try {

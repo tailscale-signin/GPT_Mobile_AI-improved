@@ -28,7 +28,7 @@ class OriginalToolCallCheckpointTest {
     @Test fun futureJournalVersionIsRejected() = runBlocking {
         val file = File.createTempFile("future-call", ".json")
         try {
-            file.writeText("""{"schemaVersion":3,"binding":"bound","pending":[],"entries":{}}""")
+            file.writeText("""{"schemaVersion":4,"binding":"bound","pending":[],"entries":{}}""")
             assertTrue(runCatching { ToolBatchCheckpoint(file, "bound").pending() }.isFailure)
         } finally {
             file.delete()
@@ -53,7 +53,7 @@ class OriginalToolCallCheckpointTest {
             assertEquals(JsonPrimitive("workflows"), replay.arguments["action"])
             assertTrue(restored.execute(replay) { error("A completed call must not execute again") }.sharedResult)
             assertEquals(1, dispatched)
-            assertEquals(JsonPrimitive(2), Json.parseToJsonElement(file.readText()).jsonObject["schemaVersion"])
+            assertEquals(JsonPrimitive(3), Json.parseToJsonElement(file.readText()).jsonObject["schemaVersion"])
             assertTrue(runCatching { restored.execute(replay.copy(originalInvocation = ProviderToolInvocation(replay.name, buildJsonObject { put("action", "cancel") }))) { error("Changed identity cannot execute") } }.isFailure)
         } finally {
             file.delete()
@@ -69,7 +69,7 @@ class OriginalToolCallCheckpointTest {
             assertNull(call.originalInvocation)
             assertEquals(call.arguments, call.providerInvocation().arguments)
             checkpoint.execute(call) { AgentToolResult(call.callId, ToolResultContent.Text("saved"), false) }
-            assertEquals(JsonPrimitive(2), Json.parseToJsonElement(file.readText()).jsonObject["schemaVersion"])
+            assertEquals(JsonPrimitive(3), Json.parseToJsonElement(file.readText()).jsonObject["schemaVersion"])
         } finally {
             file.delete()
         }

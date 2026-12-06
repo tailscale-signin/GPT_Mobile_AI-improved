@@ -1,11 +1,662 @@
-# Android 0.9.66.18 — runtime audit repairs and unified GitHub/Gateway work
+# Android 0.9.66.19 — GitHub intelligence, voice and Windows Gateway
 
-Android build **152** and Windows Gateway **18.1.5** use the Gateway 18 contract.
+## Pocket caption continuity and bounded repository-health planning
 
-This release implements the sixteen findings from the November 26 build-151 runtime audit and reconciles concurrent GitHub intelligence changes through `b13ed65e034c50e282aeb11bc50356d39d0ce9f7` on PR #2646. The release base is `0e625e250117475446b8f216df2501ddbef168f2`.
+- Validate caption source and ranges before changing the visible word. Keep valid captions through malformed callbacks, preserve Unicode boundaries, and fence retired output callbacks across replay.
+- Reset caption mapping at an explicitly authorized native-to-Android fallback, preserving concatenated streaming text and preventing cancelled fallback startup.
+- Prioritize a complete Pocket phrase over its queued partials while retaining failure/yield fallback and original queue eviction. Erase covered PCM after accepted final alignment; the controlled fixture uses two aligner calls instead of four, without a device-performance claim.
+- Complete more accepted repository-health observations within the original 32 calls in both default and active modes. Share strict review inventory validation, invalidate refreshed PR suffixes, and preserve honest incomplete check coverage and continuation.
+- Fix the hosted JSON test compilation error and evidence whitespace, and classify only exact approved dependency checksum declarations with positive and negative history-scanner controls.
+
+Implementation, regressions and qualification limits: [Pocket enhancement](docs/repairs/pocket-enhancement-2026-12-06.md). Host evidence does not establish device synchronization, full Android qualification or elimination of all existing compiler warnings. Unified Reliability v2 is not complete; current-head CI and release gates remain required.
+
+## Pocket streaming captions and recognition recovery
+
+- Keep available Pocket SDK word highlights visible while optional acoustic timing is cold, missing, late or failing. Preserve multilingual/replay word cues and exact phrase fallback for cue-less output, with explicit estimated-versus-acoustic status.
+- Retry the final acoustic window once after a speech-reserve yield under its original playback and privacy ownership; keep speech uninterrupted and cancelled/superseded PCM cleared.
+- Drain and finalize healthy recognition before declaring no speech, retaining native/capture errors and cancellation. Split prepared tool execution into bounded methods with one-shot dispatch and unchanged authority, reconciliation and settlement rules; include its continuations in the packaged ART size gate.
+- Bind latest-PR source reads independently of optional review work, preserve observed immutable comparison baselines and PR creation times, and retain cleanup/new-suite recovery after revision invalidation.
+- Preserve temporary replay-memory admission pauses for the durable wait owner before any provider dispatch. Retain the existing no-replay boundary once invocation has started.
+- Separate exact native model/debug-logging metadata from app failures without dropping raw evidence or hiding runtime permission, fatal or unconfirmed-cleanup problems.
+
+Implementation, issue actions and test limits: [Pocket full repair](docs/repairs/pocket-full-repair-2026-12-06.md). Host regression tests do not establish physical handset synchronization or complete live capability qualification. Existing Android, main and release gates remain required; Unified Reliability v2 is not complete.
+
+## PR branch validation and runtime diagnostics
+
+- Reuse the existing bounded memory-admission wait after successful source generation or production compilation before starting the next production or unit compiler. Preserve initial admission, heap limits, physical-memory requirements and refusal of unknown observations.
+- Give the complete diagnostic audit suite and its lint and evidence stages compatible process and job deadlines while retaining test selection and failure propagation.
+- Preserve actionable guidance when a local model download is missing or its accelerator package is incompatible. Keep cancellation and higher-priority memory failures unchanged.
+- Retain the closed DNS failure cause in owned repeat history and negotiate support for the new diagnostic values before report submission. Existing reports retain their capability requirements, and network security, repeat limits and retry authority remain unchanged.
+
+This scoped repair includes its runtime sources, focused regressions and source-bound repair evidence. Full Android and exact-revision hosted and release checks remain required. Redacted reports do not establish the underlying DNS cause, and reporting-service source changes do not establish deployment. Unified Reliability v2 is not complete. See `docs/repairs/pr-branch-repair-2026-12-06.md` for the implementation and validation boundaries.
+
+## Task-scoped intelligence and diagnostic follow-through
+
+- Bind mixed latest-PR review and implementation requests to one durable task selection and exact observed head. Preserve explicit compatible base reads and authorized upstream reads; reject conflicting or changed prepared-operation selectors before dispatch.
+- Retain original acceptance text, IDs and conditions while adding subordinate diagnosis, report, change, validation and conditional proof obligations. Preserve evaluated proof steps and the selected PR observation through saved checkpoints so resumed work can find the next unfinished proof. Plans and reports cannot substitute for verified implementation and tests.
+- Continue exact pending search frontiers and ranked unread source windows under current authority and original budgets, with a durable focused-read limit. Partial source traversal cannot prove repository-wide absence.
+- Recover bounded untrusted notes from recognized exact delivered saved pages after a completed private read; retain deterministic provenance and the original reader outcome. Failed transport retains its failure and an existing scoped recovery option.
+- Separate progress from substantive candidates and decode exact text-only presentation envelopes only after complete logical response. Preserve requested JSON, code, plans and split output continuations.
+- Keep stale current claims unqualified while rendering independently verified historical findings. Refresh only required stale receipts when their complete mapping validates; explain the concrete recovery resource and provider/task state scope.
+- Retain bounded interruption activity and capture-time microphone ownership without changing exception identity, captured samples, retry rules or device-success claims. Negotiate new report fields and task-source errors with receiving-service capabilities.
+
+Implementation and exact regression boundaries: `docs/repairs/intelligence-completion-3414-2026-12-05.md`. Scoped host evidence does not replace current-head Android checks, independent merged-main checks or signed publication verification. Existing physical-device and Unified Reliability limitations remain in force.
+
+## D83 intelligence and recovery repairs
+
+Implement all eighteen D83 intelligence repairs: complete native-round admission and useful first reads; durable accepted criteria, causal failures, meaningful verifier recovery and zero-receipt finalization; rejected-round receipts and shared catalog budgets; authority-bound failure learning; repairable FTS; complete tool-decoder recovery regressions; measured execution details; typed warmup deferrals and sync stages; and separate incident, repair, tested, installed and device source identities. Preserve concurrent compiler changes and qualify the integrated source through existing CI and release gates.
+
+Implementation and regression map: [D83 intelligence repair](docs/repairs/diagnostic-d83-intelligence-2026-12-05.md).
+
+D83 focused host receipts do not establish reproduction on the captured Gemma 4 E2B handset. Complete Android CI and release checks qualify the pushed build; device-specific inference and tool execution require the corresponding device/runtime evidence.
+
+
+## Diagnostic-driven intelligence recovery
+
+- Recover the exact local discovery selector when a provider encodes an authorized tool-name array as text and adds `action: "names"`; retain current inventory, schema and execution authority.
+- Count changes to issue facts and coverage as investigation progress, so regenerated pagination leases cannot indefinitely renew unchanged inventory reads.
+- Preserve nested diagnostic argument types and unchanged text while retaining archive redaction and shared depth, parse, character and expansion limits. Add source-bound regressions and a real staged-export integration case.
+- Preserve concurrent benchmark and CI work, and register the existing Android-source ktlint workflow path in the scoped release manifest without changing required workflows or qualification limits.
+
+The local fast gate and focused JVM regressions pass. Full Android compilation, the complete catalog executor, staged Room-to-ZIP integration and physical-device behavior still require their own qualification. See `docs/repairs/intelligence-diagnostics-3414-2026-12-05.md` for exact scopes and remaining design work.
+
+## Benchmark suite 16 and tool intelligence — 35-item audit
+
+- Plan visible output within the saved profile and advertised model ceilings; retain actual physical reasoning-control receipts and separate output starvation from quality failure. Readiness uses distinct unscored workload canaries and preserves every original failed attempt.
+- Share action-specific fixture contracts between schemas and execution. Separate strict, first-pass, workflow-complete, recovered and assisted results; retain redacted all-call diagnostics, original failures and every additional request. Bound no-progress rounds and the optional no-tools final-format repair.
+- Strengthen exact-revision release/security fixtures, issued pagination, Copilot session readiness, original-job reconciliation and fix_ci-only scope. Require the production restart/journal regressions without inferring live capability from offline fixtures.
+- Retain expiring action-specific failure lessons in the encrypted tool registry. Bind current profile, credential, route, source, authority and tool contract; distinguish unavailable history from an untested setup and qualify only recent observed tool executions.
+- Compile next-action proof obligations from accepted criteria. Give the configured recovery helper bounded verified context and current tool qualification while retaining consent, privacy, original budgets and all uncertain-write fences.
+- Display strict planned success with its denominator, separate conditional quality and raw/qualified timing, bind comparison cohorts to actual source/model/route/cache policies, measure bookkeeping phases, and normalize overlapping exports without changing arbitrary provider metadata.
+- Keep repeated samples bound to their original model and route while comparing verified speed and latency across compatible workloads. Preserve distinct sample histories, evidence-quality requirements and historical suite policies.
+- Record all 35 implementations and their exact tests in `docs/repairs/benchmark-intelligence-35-2026-12-05-task.json`. Keep old suites and scores readable with their original contracts.
+
+Benchmark suite 16 and intelligence recovery have source-bound deterministic and host regression evidence. These fixtures do not establish live-provider quality, reasoning-control compliance, complete engineering ability, handset speed or battery gains. Full exact-source Android, main and signed-publication gates remain required; historical suite scores retain their original policies.
+
+## Shared Pocket word timing repair
+
+- Use the installed shared alignment pack for CPU and compiled English Pocket, with legacy-only English compatibility and factory replacement when pack readiness changes.
+- Give shared English the surrounding audio required by the CTC aligner. Retain bounded known neighboring text in rolling windows, require every central target word, and recover source drift from accepted acoustic evidence.
+- Apply corrections to the currently presented audio without holding speech, rewriting PCM or reviving cancelled replies. Preserve native-entry cancellation, memory admission, privacy and model leases.
+- Include shared alignment in compiled benchmark continuation identity; unchanged model and vocabulary bytes need no new download.
+- At confirmed end of a short source phrase, allow one complete-source alignment using its actual retained audio and mandatory text. Keep the existing eight-word, 128-character and eight-second bounds, queue ownership, cancellation and zeroization. A rejected final refinement preserves earlier verified captions.
+- Disable optional ONNX Runtime telemetry before creating the CTC session. Retain original crop failures, bounded retry results and separately qualified complete-source reconciliation in the native receipts.
+
+Source and validation boundaries are recorded in `docs/repairs/pocket-word-timing-2026-12-05.md`. Actual CPU model and focused Kotlin checks do not establish physical handset synchronization, annotated boundary accuracy or GPU/NPU placement; full Android checks remain required.
+
+Complete-source caption reconciliation is limited to a confirmed complete, untruncated source of at most eight words, 128 characters and eight seconds whose full audio remains retained. It is a final optional refinement; short rolling crops can still reject, and no immediate recovery, physical handset timing accuracy or latency improvement is established by host fixtures.
+
+## Thirty-item diagnostic intelligence audit
+
+- Recovery projection preserves explicit approval requirements, keeps retained nonresumable review failures inspect-only, and restores value equality for immutable receipt snapshots after checkpoint restoration.
+- Recover an oversized saved result through smaller native-issued ranges. Preserve the original body identity, require exact child delivery receipts and contiguous source coverage, and carry the reading stage's actual allowance into recovery. Source recovery retains the pinned revision and current authorization after a view expires.
+- Preserve the planned next-tool-result space through every remote adapter, output-cap decision and final serialized admission. Count already serialized replay once; release future-result space for synthesis and private saved-page reading. Reject a request before dispatch when its input, safety margin, next result and useful answer cannot fit together. Protected prompt-tool requests use the same eligibility for result space and the useful-answer minimum; closed, disabled and private-reading rounds release it.
+- Calibrate text token estimates from complete independent provider observations for the same route, model, template, serializer and request shape. Preserve measured tokenizer precedence, a conservative safety reserve and the existing context ceiling. Retries, partial usage, saved results and Gateway followers cannot train the estimator.
+- Keep verified completed sections visible when a later analysis batch exhausts its output allowance. Resume from the durable batch boundary, deduplicate published findings, and preserve the task's incomplete status until its remaining criteria are verified.
+- Render recovery actions and controls from one typed task decision. Keep original failures and historical recovery actions without allowing them to override current resume or verification permissions. Current failures remain primary over older approvals; an expired task requests a new time window without granting one. Preserve typed cooldowns, uncertain-write reconciliation and verified completion.
+- Give changed implementation files priority over generated inventory during review and graph preparation. Preserve pinned source receipts and partial-coverage labels in bounded independent reviewer packets. Invalidate learned recovery advice when its runtime, API, schema, permission or request shape changes.
+- Split retained evidence into bounded incident and source work packages for an approved worker, then challenge the returned claims with a separately approved verifier. Share finite input, output, physical-request and deadline limits; retain centralized repository ownership and current receipt-based publication checks.
+- Retain delivered page-resize outcomes and failed alternatives as expiring recovery lessons. Match the current provider route, permissions, app/API/schema and source shape before ordering current issued page choices. Historical lessons provide advice and cannot create a cursor, authorize an operation or establish current delivery.
+- Use one complete/truncated/unavailable patch state across repository tools and UI. A present patch cannot also carry an unavailable reason, and bounded excerpts preserve exact UTF-8 prefixes.
+- Qualify visible Gateway ownership with its execution receipt; retain the fallback reason. Export complete validated criterion and reference pages as bounded child records with source and parent identity. Read overflow through the authorized diagnostic continuation reader, with current credential redaction and source-change checks on every page. Reuse protected hydration only after fresh authority and ciphertext checks. Preserve causal output provenance and incremental report rendering. Legacy exports without matched attribution retain their exact selected answer; verified model, application, retained and Gateway metadata remain attached.
+- Announce microphone readiness after the first captured PCM frame. Recover capture independently of inference, retaining a decoder only while no decoder fault has been observed.
+- Map all thirty recommendations to production paths and behavior tests in `docs/repairs/intelligence-audit-30-2026-12-05-task.json`. Add the captured saved-page and budget cases to early Android regressions, retain the full suite, and require the persistent tool-registry tests on both acceptance emulators.
+
+Provider token calibration remains an expiring empirical estimate. It does not verify an unknown context limit or guarantee live-provider token savings. Cold starts, changed shapes, multimodal input and ambiguous usage retain the conservative fallback. Physical microphone behavior, frame timing and live model quality still require measurements on the target devices and services.
+
+## Retained voice, backup and pagination repairs
+
+- Preserve the captured memory-observation timestamp when serializing an admission receipt. Select valid communication devices even when their optional display names are absent or unreadable.
+- Restore older backups without requiring derived conversation-search tables, and avoid recreating FTS shadow tables during export. Keep canonical schema validation, encryption, privacy and rollback boundaries intact.
+- Request privacy-sensitive capture for explicit voice input. Confirm capture and interruption-monitor retirement before changing an owned communication route; stale callbacks cannot change a successor's route, and releasing a route does not acquire another application's audio mode.
+- Preserve remote-read sample allowance after an undispatched pagination rejection. Keep its exact recovery pending until a matching fresh read succeeds.
+- Retain the observed response-stream stage and partial-text boundary for an output-limit failure, without granting another request or weakening stronger error evidence.
+- Refresh generated references and the exact release path list for these earlier branch repairs and the thirty-item audit. Requalify the combined revision through the existing hosted gates.
+
+## Integration and recovery repairs
+
+- Preserve the original physical-request allowance and deadline when an interrupted read resumes. A missing retry ledger or unbound legacy dispatch requires recovery before another request can be sent.
+- Let delegated agents schedule their children without holding the global leaf-work capacity. Direct tool aggregators retain admission, and nested unknown or write operations keep their prerequisite barriers.
+- Recover intact research executions when navigation files or a chat index directory disappear. New tasks cannot hide an older missing pointer, and normal warm lookups retain their bounded record reads.
+- Restore navigation to the latest transcript after accepting a turn from an older message window.
+- Require fresh full benchmark setup after an interrupted Quick retest, including interruption before its first readiness receipt; retain invalidation across restart and deletion.
+- Keep the current voice benchmark recommendation visible when expanded history shows a different or older report; suppress duplicate presentation only for equivalent report content.
+- Add the integration regressions to the bounded early Android gate. Keep complete unit, coverage, lint, credential-history and publication checks; narrowly recognize the fixed public token-estimator label in its exact offline fixture while preserving adversarial credential detection.
+
+## Conversation, performance and benchmark improvements
+
+- Search titles and retained conversation content together, including historical answers, archives, Combined responses and contributor sources. Use bounded pages, source snippets and stable answer identities; stale or ambiguous hits show a changed-result notice. Indexing stays inside the encrypted database and removes deleted or temporary-chat content transactionally.
+- Page Starred replies and attachment collections. Bound transcript state to a moving window, preserve navigation in both directions and update active streaming rows through a separate live overlay.
+- Cancel queued caption preparation before native entry, recheck speech priority at actual admission and keep native resource ownership until retirement. Unsupported native calls are never reported as stopped merely because their caller was cancelled.
+- Bound retained shared tool results by per-result bytes, aggregate idle bytes and entry count. Evict idle results in LRU order and on memory pressure while preserving active subscribers, permissions and complete delivered results.
+- Complete required database and durable recovery before opening the app, then prepare optional local models and downloads independently. Show each feature's status and retry action; operations wait for their own preparation owner. Memory-admission receipts and retry backoff use the same captured Java reservation and effective headroom as the admission decision, while retaining the raw observed memory.
+- Persist source-bound repository term frequencies, postings and corpus statistics. Reconcile changed records incrementally, use bounded warm queries and expose ranking explanations without claiming loaded source or execution authority.
+- Generate real Baseline and Startup Profiles from the exact source/runtime, require their manifest and packaged profile assets for release delivery, and measure paired profile-compilation arms on the same optimized APK. GenieX capture requires a compatible trusted ARM64 device.
+- Add separate Full qualification and Quick retest controls. Quick retest may reuse recent exact-bound setup only after fresh text/schema canaries and tool checks; every scored task runs again. Configuration changes, expiry, import and failed canaries invalidate reuse, including after deletion or restart.
+- Add Fast conversation, Long spoken replies, Battery saving and Balanced recommendation views using compatible measured evidence. Sustained and energy-dependent choices require actual eligible observations; unknown values and explicit processor selections remain intact.
+- Give conversation history/search, transcript state, native preparation, startup preparation, benchmark reuse, payload accounting and repository ranking focused owners while retaining durable recovery boundaries.
+
+Source changes and host tests do not establish physical handset speedups, battery savings, native processor execution or live-provider quality. Quick retests remain provisional diagnostics; optimized A/B measurements share Startup Profile DEX layout. Exact-revision hosted and release gates remain required.
+
+## Intelligence performance and stability improvements
+
+This update implements the ten reviewed intelligence scalability improvements:
+
+- Incremental execution journals and indexed task recovery reduce repeated full-record work while retaining invocation, delivery and uncertain-operation evidence.
+- Independent tool scheduling lanes and reserved Gateway control capacity keep status and cancellation responsive during queued work.
+- Weighted Android heap admission and qualified Gateway memory reservations retain capacity through physical completion and reject stale allocation assumptions before dispatch.
+- Paged phone repository graph indexes narrow supported queries before shard decoding while retaining canonical ordering, cursors and source progress.
+- Incremental replay preparation reuses unchanged evidence measurements and exact projections under the current context budgets.
+- Shared bounded compiled tool contracts align Android and Gateway validation, cache admitted plans and expose unsupported declarations before execution.
+- Persistent declaration catalogs support cheap warm reads, atomic recovery manifests, authority-aware retention and targeted MCP change notifications with TTL recovery.
+- Durable physical read retry accounting retains aggregate allowance, deadlines and server cooldown across HTTP retry, continuation and restart.
+- Shared event-driven Gateway observation resumes from bounded cursor pages, applies stream backpressure before headers and recovers through reconnect or polling.
+- Streaming authenticated archives support explicit verified offline compaction of terminal history while preserving evidence pins, operation tombstones and authenticated cold reads.
+- Keep coordinating parent tools from occupying every physical child-call slot. Preserve the global child-call ceiling and original operation identities.
+- Reject a missing checkpoint snapshot when committed journal or atomic-file markers remain; recover the original snapshot before resuming unsettled operations or spent round allowances.
+- Publish owned copies of the exact stored tool declarations so later provider-side mutations cannot change warm catalogues or their fingerprints.
+- Preserve recovery links, capture-scoped diagnostics, retained queue controls and dashboard summaries after cold-history compaction. Authenticate records before read-through or metadata updates.
+
+## Conversation search and saved-page ownership
+
+- Apply Archived, Starred replies and Attachments filters to blank and historical-outcome searches. Keep ordinary blank All unchanged, retain original outcome message anchors, and include archived outcome candidates without exposing temporary conversations.
+- Bind favorites pagination to its exact group, query and membership. Reject stale Next/Previous actions while replacement pages load, reset pagination on selection changes, and prevent canceled reads from publishing obsolete results.
+- Preserve the shared accepted-turn transcript correction: return from historical windows to the newest reply while retaining an expanded current window.
+
+## Integration and lifecycle stability
+
+- Ignore delayed history-load errors after leaving their original chat or page. Reset per-query ranking diagnostics when the indexed corpus becomes empty.
+- Restore the accepted-turn connection from historical transcript navigation to the live tail. Show the selected voice workload recommendation once when benchmark history is expanded.
+- Validate successful MCP structured output against the live declared contract before recording execution success. Preserve the original response on a contract failure and require reconciliation for an uncertain write.
+- Read compacted Gateway jobs through their authenticated history for supervisor lists, desktop details, diagnostics and recovery. Preserve legacy archive lookups, original ownership and portable backup integrity.
+- Keep benchmark foreground starts, Stop notifications and failure callbacks bound to a fresh execution token, including when resuming the same saved batch. Retain original ownership until bounded Stop/Skip writes settle, including worker cancellation, before the same saved batch can resume. Delayed callbacks cannot cancel or relabel its successor.
+- Split GitHub continuation, review and verified-answer preparation into smaller compiler stages while preserving session order, authority checks, saved checkpoint identity and publication callbacks. Separate deferred batch receipts from the agent dispatch coroutine. Keep the existing packaged bytecode size limits.
+- Require every unconditional first-party Gateway startup module in the validated package manifest. Reject incomplete updates before loading the composition root; optional platform integrations retain their existing requirements.
+
+## Diagnostic intelligence continuation and recovery
+
+- Resume successful partial PR reviews across schema-window changes and process restarts. Use 100-file pages for new inventories while retaining exact legacy page boundaries and pinned base/head identities.
+- Produce incident-scoped source analysis without claiming complete PR coverage. Restore the exact next authorized action before tool-schema fitting and preserve separate call, context, result-byte and final-answer allowances.
+- Persist typed GitHub transport waits with exact read receipts, original deadlines, spent round/output allowances and a single durable wake owner. Revalidate authority and the complete result journal before resuming; display GitHub connection waits separately from provider quotas. Exact saved reads can proceed during a model quota pause, while subsequent generation still checks the original provider gate.
+- Coordinate diagnostic export, optional repository hydration and background warmup through shared heap admission. Retain interrupted index checkpoints and prioritize relevant incident sources.
+- Keep a claimed GitHub read on its original task when Gateway capabilities change during a wait. Reconcile any original accepted or uncertain command before resuming; preserve its journal, deadline and remaining allowances.
+- Admit compact cached-source loading and parsing through the shared preparation lease. A diagnostic export that wins admission keeps compact metadata hints available while deferring source hydration.
+- Enlarge progressing saved-page reads only through issued cursors that fit the admitted context. Reject source requests with unusable result-byte capacity before network dispatch, and continue CI verification through actual observed run/job prerequisites.
+- Preserve output authorship, version-bound repair verification, benchmark admission corrections and honest physical-device qualification boundaries.
+- Keep full tool-contract audit chains in retained diagnostics while fitting model-visible results to their existing context allowance. Preserve source hashes, execution ownership and reconciliation requirements in the compact result.
+
+## Adaptive evidence execution
+
+- Preserve a previously interrupted logical tool-call charge when a resumed read ends in a local retry or budget refusal. Keep the current no-dispatch receipt truthful, retain the charge across journal/snapshot recovery, and keep fresh pre-dispatch refusals zero-cost.
+- Check the repaired Android failure cases and new review-wave integration cases in the bounded early validation step, followed by the complete unit suite and coverage gates. Keep per-profile readiness exports and concrete baseline recovery under explicit assertions.
+- Alternate bounded, revision-pinned source waves with evidence synthesis. Admit every read against verification and cleanup reserves, scale source windows to context, and preserve a no-tools reasoning path when acquisition is exhausted.
+- Continue independent reads after a wholly failed source wave before requesting model synthesis. Preserve synthesis for successful observations and the original connection wait when remaining reads are exhausted.
+- Use retained search and symbol locations, paired before/after hunks and related tests to inspect relevant implementation bodies. Use smaller header probes when metadata is absent and retain failed exact cursors without automatic repeat loops.
+- Query encrypted retained Gateway evidence with scoped filters and authenticated snapshot cursors. Recover dependency proof beyond the recent workspace context while rechecking source, policy, patch and actual behavior-test outcomes.
+- Reuse current successful checks even when imported unverified candidates precede them in the evidence map. Keep the original lookup and execution limits.
+- Retain structured working hypotheses, exact supporting/refuting receipts and expected next observations. Surface repeated-immutable-read guidance without granting additional tools or completion authority.
+- Lead partial review answers with the pinned scope, observed source coverage, validation evidence and concrete recovery action. Keep full ledgers available, omit source code from the optional explanation input, and preserve interpretation and recommendation labels.
+- Add an offline 64-call large-PR fixture using production retrieval and cache paths. Report target coverage, logical calls, bytes and blob loads without assigning an unmeasured model-quality score.
+- Adaptive evidence execution has scoped host regression and deterministic fixture coverage; live-provider precision, latency, restart reliability, physical handset behavior and end-to-end quality improvements remain unmeasured by those fixtures.
+
+## Gateway responses, recovery and intelligence upgrades
+
+- Allow the native build up to 30 seconds after annotation processing to meet its existing measured-RAM requirement. Unknown or persistently insufficient memory still stops compilation before dispatch.
+- Distinguish model authorship, application reports, retained history and Gateway participation. Add saved selected-profile, Gateway-preferred and Gateway-required policies with per-turn route decisions and scope-safe admission.
+- Add one optional no-tools final model explanation from immutable findings, preserve the authoritative verdict, reserve a complete tool cycle and final answer, and checkpoint explanation attempts and canonical saved pages for restart recovery.
+- Prioritize exact pending inventory/page continuations; recognize natural latest-PR review requests and share typed recovery actions across ordinary and Combined chat.
+- Coalesce per-profile source discovery failures, retain revision-bound configuration quarantine and transient backoff, and record selected, advertised, validated and executed tool contracts with normalized argument digests.
+- Retain complete tool-contract audit chains in durable receipts while keeping them outside model-visible result allowances. Preserve execution identity, source delivery and the remaining budget for a later read or retry.
+- Stabilize inventory pagination across health changes, persist background index priorities, report failed/paused maps accurately, recover bounded cursor races with typed failures, and store encrypted graph fragments incrementally with atomic legacy migration.
+- Reserve inference memory from measured host capacity and exact qualified backend evidence. Add isolated stable-prefix reuse only for explicitly qualified model/runtime/template/slot identities, with cold fallback and measured cache receipts.
+- Keep source fixes, exact-revision tests, release publication, issue closure and installed-runtime scenario verification as separate evidence stages.
+- Gateway response and intelligence upgrades retain conservative unknown-memory admission and cold prompt caching without exact qualification. Physical handset execution, installed Windows-to-phone behavior and live-model answer quality or token-saving measurements remain separate qualification.
+
+## Top-eight product improvements
+
+- Confirm durable provider-wait scheduling with Android, recheck its saved owner after acknowledgement, and expose missing/unconfirmed scheduler ownership with an actionable recovery card. Saved status alone no longer claims a live runner.
+- Pin an immutable candidate in Builds, refresh exact-revision evidence, detect branch movement, and distinguish implemented, tested, merged, published and installed states. Add Stable and Preview release filters while retaining workflow artifacts separately.
+- Extend the existing encrypted tool registry with exact-contract execution health, two-generation schema changes, connection guidance and authorized per-source repair.
+- Preview affected paths and test candidates in proposal review using the existing phone/Gateway maps and compiler call evidence. Preserve partial coverage, stale revisions and unexecuted-test status; expand bounded semantic candidates through retained references using exact declared symbol names.
+- Add metadata-only benchmark setup checks, honest plan/history estimates, causal repair and new frozen-plan repeats with strict comparison identities. Keep the linked repair action available after correcting profile settings while labeling the saved result as historical.
+- Observe live acoustic cue arrival against presented audio, isolate replays/routes, expose caption timing health and export numeric-only diagnostics. Preserve PCM and existing alignment behavior.
+- Review phone optimization candidates before measuring, require explicit broader processor comparison, recheck exact artifact/runtime identity and preserve unknown hardware readings. Optional local work waits for a known available-memory reading. GGUF offload-layer settings now belong to qualification identity.
+- Share natural task/outcome headings across ordinary and Combined chat and research, retain the latest public finding, and preserve expandable attempt history and safe recovery.
+- Top-eight product improvements have focused source-bound host regression coverage. Full Android/Compose, WorkManager and SQLite integration, fresh live-provider benchmarks, physical handset performance and speech accuracy remain separate qualification; source changes and host tests do not establish merge, publication or installation.
+
+## Natural GitHub summary previews
+
+- Keep promoted summaries out of the remaining general-chat activity history when repeated wording differs only in spacing or trailing punctuation. Preserve the selected summary’s authorship and distinct case-sensitive targets.
+- Open with the purpose of the current task instead of repeating a truncated request. Describe new findings and blockers in direct, concise sentences.
+- Show the latest substantive summary and current activity in the compact preview. Keep earlier activity available on expansion, and fold repeated read notices while preserving distinct targets.
+- Preserve model-authored wording, source identities, uncertainty, failures and structured check tables. A read response is described as a response until its source content is verified.
+- Natural GitHub summary previews have focused production-source JVM and host validation; full Android/Compose execution and physical-device presentation remain separate qualification.
+
+## Benchmark startup and saved-run recovery
+
+- Release remote inference reservations after each provider round so tool, approval and continuation waits cannot indefinitely block a benchmark. Preserve local runtime ownership and isolated benchmark measurements; conflicting requests enter in queue order.
+- Bound preparation, readiness and case admission waits to 30 seconds, show the recorded wait limit and retain a retryable scheduler blocker when resources stay occupied. Unstarted cases remain unscored, and cancellation never releases another task's active lease.
+- Bound saved-run recovery waits to 10 seconds and readiness metadata to 60 seconds. A stalled startup releases its launch for retry while saved-state recovery continues; metadata expiry retains a terminal cause without dispatching a probe.
+- Retain nested inference ownership until each stream actually finishes, reject expired inherited ownership and keep concurrent wait observations distinct. Readiness shows its current phase, and the integration fixture supplies the same schema-format evidence required from real adapters.
+- Preserve Combined malformed-answer recovery through asynchronous provider admission, including coroutine debug builds, while collector and storage failures still stop publication and continuation.
+- Validate explicit suite 15 JSON fixture contracts before dispatch. Preserve historical suite manifests and add **Run current suite** for a fresh retest with linked run identities.
+- Send the schema through OpenRouter, OpenAI Responses, Anthropic and Gemini request formats. Record the actual format, schema and serialized-format digests; separate verified prompt-only/JSON-mode behavior from native schema requests.
+- Retain the original setup failure and causal identifiers, mark unstarted checks honestly, exclude harness configuration faults from provider availability and leave unmeasured scores unknown. Independent capabilities may continue only after a proven rejected schema request with no possible ongoing work.
+- Preserve optional benchmark tool parameters on Responses by disabling implicit strict normalization for those tool definitions.
+- Benchmark startup repairs have focused JVM contract and host validation; full Android/Compose execution and a fresh live provider benchmark from the rebuilt app remain separate qualification.
+
+## Pocket caption timing and diagnostic recovery
+
+- Start bounded caption analysis after source/frame mapping and before playback queue waits; preserve speech PCM, rate and cancellation. Declare neighboring-audio context to the forced aligner so copied edge speech does not invalidate correctly matched target words.
+- Preserve unresolved microphone-silencing failures until actual PCM arrives. Background repository indexing yields during playback, capture and native voice work, including cancelled workers awaiting retirement.
+- Fix the generic JSON benchmark response format rejected by Azure and stop automatic MCP inventory initialization from bypassing configuration quarantine and transport backoff. Review stops retain their concrete baseline or PR selection recovery action.
+- Pocket context-window alignment and early-analysis handoff have host/native regression coverage; physical handset acoustic accuracy and full Android/JVM qualification of this repair remain pending.
+
+## Saved-page context recovery
+
+- Saved-page context fitting may shorten prior model-derived notes with an explicit ellipsis when bounded replay space is exhausted; source receipt identities remain preserved, but reread the original source when exact wording or omitted detail is needed.
+
+## GitHub tool diagnostics
+
+- A proven no-mutation GitHub read failure can now receive one exact retry for typed DNS, timeout, disconnect, EOF and service-unavailable errors, alongside the existing transient GitHub transport failures. Authorization, retry identity and task budgets remain enforced.
+- A blocked saved-page reopen now records schema availability, round admission and remaining call ceilings to identify whether recovery stopped on missing authority, context admission or exhausted budget.
+- Active schema selection now honors wait, verification-only and unavailable-route decisions instead of reviving legacy acquisition focus. Pending remote-outcome reconciliation can retain its authorized read focus even when ordinary criteria are empty; regression coverage includes expiry, CI waiting and reserved verification calls.
+
+- Incident reports can identify the argument types from a decoded provider call, the schema advertised to that provider, and the schema and validator implementation used on the phone. An alias or a privacy redaction can change the execution view without overwriting the provider observation. Reports carry allowlisted field names, types and fingerprints.
+- When the only missing repository-health observation is commit checks, the recovery message identifies the check-run and commit-status reads for that revision.
+
+## Intelligence 7.0 integration and release qualification
+
+- Record the concurrent Intelligence 7.0 planning snapshot, task-call allowance reconciliation, diagnostic database/export regressions and architecture document as seven exact scope paths. Restore the three malformed Kotlin line separators that prevented Android compilation, without changing catalog policy. Full hosted qualification of the combined source is required.
+
+## GitHub Intelligence System 6.0
+
+- Capture resolved GitHub argument types before redaction, bind the receipt to the exact call and model tool, reject missing or stale receipts, and reuse the existing redacted diagnostic fields. Add facade and projection regression fixtures; hosted qualification remains pending.
+
+- GenieX preview and signed release validation use the existing guarded 6 GiB isolated KAPT compiler budget after hosted 4 GiB heap failures. Both retain the original deadlines and release gates; memory admission and bounded GC evidence are archived. Hosted requalification is pending.
+
+- The saved check receipt retains the original response and digest. Replay uses a bounded check inventory. Bulk issue completion verifies the phases for every issue in the accepted list. Visible answers survive a message-only provider stream error without replay.
+
+- Explicitly repository-bound workflow run reads can continue when the initial context lookup fails. Commit-check and workflow-run retries recognize full SHA aliases after the same connection confirms the requested revision.
+- Microphone diagnostics count Android read attempts and exclude audio rejected during a route change from the captured-sample totals.
+
+- Each compiled requirement records its proof and evidence types. Unmapped clauses retain their original conditions. Repository index failures include a competing cause and a read-only observation that can rule out the initial explanation.
+
+- Large PR reviews save validated file pages against the exact base and head. A resumed review starts from the first missing page. A new user turn can reopen a timed-out read after its cooldown.
+- Commit status retains check identities before compacting verbose output. The status report shows remaining proof and the minimum number of additional page reads.
+- Read-only scheduling starts in shadow mode. Versioned regression and cohort reports measure false verification, stale revisions, interrupted reads and resource costs.
+- Repository indexing distinguishes response or record decoding from page validation, storage and manifest cleanup. Voice installation preserves its first worker failure and the stage where it occurred.
+- Historical advice for a timed-out PR inventory requires independently recovered reads from two runs on the same revision pair.
+- Diagnostic exports include a compact index of reports for the selected run, with original failure codes when available.
+- Full PR and main test reports identify the 6.0 regression results at the tested checkout. Diagnostic capture records protected checkpoint transaction timing and replay reads the database coverage footer.
+
+## Pocket Multilingual speech and captions
+
+Captions now follow the audio from the same synthesis stream at the selected speaking rate. The Portugal voice can download independently. Multilingual setup verifies every selected pack, including Portuguese speech and optional acoustic alignment. A persistently silenced microphone returns control after its recorder retries. Interrupted provider replies retain partial text, and an inconsistent filtered workflow page gets one fresh read.
+
+An installed voice stays available while the other language pack downloads. Tugão warms its own native playback library.
+
+A timed-out pull request review can now obtain its base and head with a smaller request before reading changed files or checks. A second timeout preserves its specific cause.
+
+## Call-bound argument normalization
+
+Bind retained canonical argument normalization metadata to the exact result call ID without changing canonical JSON types, dispatch state, semantic-repair classification or existing inner receipts. Add a two-call regression with mixed JSON types and a rejected precheck; hosted execution and diagnostic receiver qualification remain outstanding.
+
+## Pocket checkpoint voice identity
+
+Separate the pinned MediaPipe multilingual JNI smoke voice inventory from the independently routed Tugão ONNX voice after run 47116713878 job 144328110228 failed on [tugao]. Require every original checkpoint voice and retain the real PCM, cancellation, caption and receipt assertions; separate Portuguese runtime and acoustic qualification remain outstanding.
+
+## Android acceptance compiler recovery
+
+Apply the existing guarded 6 GiB isolated compiler budget to Android acceptance KAPT after exact-head API 34 job 144348495587 exhausted its 4 GiB Java heap. Retain the 8960 MiB RAM/cgroup admission, unchanged deadlines, worker limit, instrumentation checks and failure propagation; archive bounded GC and memory logs. Hosted qualification remains required.
+
+## Concurrent Pocket Portuguese and reliability scope
+
+Register the exact concurrent Portuguese Pocket Tugão CPU playback and phrase-caption sources, bundled reference and attribution, and the GitHub capability recovery, transport/status evidence, Gateway API governor and Engine 5.1 qualification sources and tests. This scope reconciliation does not qualify their runtime behavior or change required release workflows.
+
+The new Tugão Pocket Portuguese CPU route and experimental São Miguel readings have source-declared recording/model provenance; independent redistribution-rights verification, executed current-head runtime tests, native-listener accent accuracy and physical handset acoustic, thermal and battery qualification remain outstanding.
+
+## Local Portuguese voices and experimental São Miguel pronunciation
+
+- Add an optional verified 21,373,686-byte Portuguese CPU voice pack with Female F3 and Male M1 voices for ordinary spoken replies and the Portuguese destination of paired translation. The complete local frontend preserves normal written Portuguese and plans the model's phonemes, stress, numbers and source spans.
+- Offer Mainland, Light and Expanded pronunciation settings for Azores / São Miguel. Light removes the final rhotic in final-stressed `comer` and `passear`; Expanded applies the supported final-rhotic rule to final-stressed words. Other islands keep their regional text preferences and the base Portuguese phoneme plan.
+- Capture the accepted speaker, output mode, region, island, strength and translation source for queued sends, retry and replay. Missing packs and explicit text-only choices still deliver readable answers without preparing an unrelated voice.
+- Use actual model durations for captions and one pitch-preserving playback-rate processor. Preserve cancellation, reset, bounded phrase output, verified model leases, exact CPU-thread residency and distinct Portuguese diagnostics with report-receiver capability negotiation.
+- Retain the independent desktop Piper bridge, public-source pronunciation research and paired evaluation tools. Include reproducible actual-model, frontend-parity, app-adapter and routing evidence, and execute both Portuguese voices through the required production-JNI CI check.
+
+Portuguese speech uses a designed mainland European Portuguese model. São Miguel pronunciation is experimental final-R control; it cannot reproduce the unsupported [y]/[ø] vowels or establish a complete native Azorean accent. Other islands retain base Portuguese pronunciation.
+
+Portuguese host and CI native execution establish the tested model path. Full Android packaging, physical-phone playback, microphone accuracy, memory/thermal behavior and native-listener accent qualification remain separate requirements. Fully offline translation also requires an installed local AI model and supported local recognition.
+
+The desktop Piper bridge is a separate experimental evaluation tool, not the Android Portuguese speech backend. Its synthesis and rule checks do not establish native accent quality or physical-phone playback.
+
+## GitHub conformance, transport and repository preparation
+
+- Refresh committed SQLite GitHub cooldowns before new request admission, including already-running Gateway governors. Keep account and resource restrictions independent, preserve the longest deadline, and avoid reopening an unchanged elapsed monotonic wait. The two-governor regression covers committed restrictions, mutation fencing and expiry; simultaneous cross-process dispatch and full hosted qualification remain unverified.
+
+- Retry transient QAIRT SDK HTTP responses for an individual bounded header range, retaining previously cached ranges and exact publisher-pinned header verification. Exhausted retries, nontransient errors, invalid ranges and offline cache misses still fail closed.
+
+- Report whole-task model token cost per distinct verified acceptance criterion in Gateway production qualification snapshots only when the accepted criteria, current-head verdict receipts, terminal checkpoint and complete fenced provider usage agree. Missing or ambiguous usage stays unmeasured; observed measured and unmeasured attempts remain separate. This ratio is not individual criterion token attribution or evidence of improved live model efficiency.
+
+Fourth-attempt audio-focus diagnostics require the updated receiver advertising VOICE_FOCUS_RETRY_COUNT_V2. Older receivers retain the approved report without dispatch; no fourth-attempt count is truncated. Playback policy and physical handset qualification remain independent.
+
+- Register authenticated offline snapshots of exact terminal engineering jobs to release admission slots without deleting original identities or evidence; reject active, changed, leased, foreign-installation and duplicate archival credit.
+- Archive registration is local stopped-host maintenance and admission accounting only. It preserves live records, does not reclaim physical disk space, and enforces an absolute 16,384 retained-job ceiling alongside the 4,096 uncredited-job ceiling.
+
+- Provide read-only authenticated Gateway history backup verification, preserve original request reconciliation at the hard history limit, and identify the admission-capacity blocker without deleting retained execution identities.
+- Offline backup verification authenticates the archive and SQLite integrity, not remote outcomes or all inner encrypted records. It does not reclaim live storage capacity or authorize journal pruning.
+
+- Allow one persisted claim-extraction recovery on an explicit resume with a larger admitted output allowance, while preserving completed evidence, the original request and uncertain-dispatch restrictions.
+
+- Persist confirmed minimum-claim output exhaustion with its specific recovery guidance, preserve completed claim batches across restart, and prevent unchanged continuation from submitting the exhausted extraction again.
+
+- Recover verification-reserve criterion types from the immutable accepted task when integration checkpoints omit them; preserve low-budget authorized reads without staged proof and reject unaccepted report criteria.
+
+- Qualify bounded pagination from exact successful retained dispatch progress, and require live consistent first-page evidence before reporting no remote continuation.
+
+- Bind all dependent self-test reads to the selected task and repository, including whether a prior action has already run. A continuation must follow its issuing page; repeated issuers do not multiply one attempt.
+- Serve full-detail source ranges through the existing code-first immutable pages. Preserve meaningful structural replay summaries, original source identity and exact retained continuation handles, with projected delivery kept distinct from full-source delivery.
+- Fit graph and search observations before repeated explanatory prose. Keep path-preview completeness separate from metadata omission and preserve actual replay limits.
+- Reserve verification and cleanup calls after concrete work creates those obligations. Read-only discovery and unstarted implementation requests retain their available source-acquisition budget.
+- Persist full-SHA comparison pages in encrypted source storage with capacity limits, original observation timestamps, page identity and authorization invalidation. Mutable comparison refs continue to use conditional HTTP reads; explicit live verification bypasses cached bodies.
+- Prioritize PR/task paths, entrypoints and dependency injection before implementation and auxiliary source. Parse cached blobs without a network constraint, reuse unchanged blob indexes across commits and hydrate missing source in bounded connected batches.
+- Return compact cached-first task context with pinned ranges for deferred source and an authorized background hydration path. Full/verbose diagnostics and explicit synchronous hydration remain available; the source-rich 12 KB fixture retains at least 8.4 KB of source.
+- Default graph queries to indexed nonhidden nodes, rank by relevance and edge degree, project requested fields and paginate nodes and relationships independently without dropping source qualifications.
+- Replace opaque oversized-record omission with useful structural outlines or projected rows and exact available recovery handles. Pass native remaining-byte allowances into adapters and debit admitted bytes after projection.
+- Resolve lightweight Kotlin/Java package/import/alias and extension candidates, and rank path/declaration/KDoc fields with BM25F. Optional bounded on-device summary embeddings can introduce nonlexical candidates before hydration; unavailable semantics and unmeasured tokenizer counts remain explicit.
+
+On-device preparation and graph improvements have scoped host regressions; live repository-wide index coverage, an 80 percent reference-resolution gain, native embedding quality and sub-500 ms device latency are not yet measured. Exact snippet tokenizer counts remain unknown without an authorized selected tokenizer.
+
+The existing full Android, provider/device and live-fixture qualification limits still apply. The original diagnostic session is not claimed as rerun or as 129 of 129 passing.
+
+The additional branch review completes the previously missing source inspection at `9b6a92b4`, records later CI failures and the accessible required-check ruleset, and identifies the unmeasured successful Windows upgrade into Gateway 18.1.6. Narrow test-fixture and native-schema corrections retain the existing correctness and size limits; fresh hosted results are still required.
+
+### Concurrent Portuguese speech integration
+
+The concurrent `35d7dc5d242` commit is preserved, including its local European Portuguese speech frontend, model integration, paired-translation/reply routing and experimental São Miguel pronunciation option. Its exact added source, license, test and evidence paths are declared in the release scope alongside this GitHub update.
+
+The concurrent Portuguese speech implementation retains its own scoped host/native evidence. This GitHub follow-up does not qualify its combined Android package, physical-device behavior, latency or native-listener accent authenticity.
+
+### Incoming experimental voice-tool scope
+
+The existing standalone mainland-to-Azorean comparison scripts and research profiles are now listed explicitly in the release scope. Their implementation is unchanged by this GitHub follow-up.
+
+The standalone mainland-to-Azorean bridge is an experimental CPU research workflow, not an installed or qualified Android accent voice. Front-vowel candidates unsupported by the pinned voice training evidence remain rejected; native-listener accent validation and Android voice import remain unqualified.
+
+## Current issue sweep and integrated candidate scope
+
+- Reject repository graph comparisons missing an exact base commit before scope refresh, with actionable correction guidance.
+- Keep terminal TLS/cancellation evidence and incomplete exception chains from advertising automatic request replay.
+- Verify current pagination repairs across tags, releases, branches and commits, including gap recovery and checkpoint restoration. Preserve proof, call-budget and explicit configuration boundaries when resolving reports.
+- Include the existing optional Portuguese CPU backend and its experimental Sao Miguel pronunciation in the candidate scope. See `docs/android/portuguese-android-speech.md` for installation, supported pronunciation and pending qualification.
+
+The optional Portuguese CPU voice pack and experimental Sao Miguel rules have host/native evidence from their implementation work; this issue sweep does not qualify physical handset playback, a complete native Azorean accent, or full current-head Android execution.
+
+## GitHub conformance, source delivery and background preparation
+
+- Use bounded read-only health checks with a small first page and one verified continuation per collection. Keep complete inventory as an explicit selection and preserve previously accepted scopes and unfinished pages.
+- Resolve dependent PR, workflow, run, job, tag and source reads from observed identifiers with receipt provenance. Count real prerequisite, page, source-interval and graph-frontier progress across Continue.
+- Accept verified canonical repository-ID pagination links and retain response pagination metadata through cache hits, conditional requests and coalesced reads.
+- Advance source pages from acknowledged immutable intervals, preserve small current source reads when replay capacity permits, and retain useful revision-bound graph summaries for later questions.
+- Reserve calls for concrete outstanding proof and owned cleanup. Freeze exact synthetic patches and fixture child resources in one lifecycle approval, rechecking current permissions before publication. Retain legacy and changed-patch review requirements.
+- Verify owned PR/issue closure and dedicated synthetic workflow identity, terminal state and complete jobs evidence. Exclude unneeded cancellation after verified cleanup, preserve partial CI proof, and retain ambiguous mutations for reconciliation.
+- Use encrypted exact candidate filters to reduce unnecessary pinned-source downloads. Warm the phone repository map in bounded background batches when existing cache settings permit it, yielding to foreground work and honoring privacy, permission and source changes.
+
+GitHub conformance and background preparation have focused production-source JVM and host regression coverage. Full Android, provider/device and live fixture execution are not qualified by these checks; the unchanged Android compilation memory gate remains required.
+
+## GitHub test workflow reliability
+
+- Default new integration checks to read-only, with separate disposable-fixture, exact-mutation and protected-resource modes. Persist prerequisite plans and exact fixture approval/cleanup scope before dependent work.
+- Restore query-bound pagination progress across task reconstruction and apply bounded retry handling to GraphQL reads. Preserve earlier pages, detect cursor/page repetition and source changes, and report exact resumable failure states.
+- Run host read-only qualification without requiring a fixture repository. Persist independent branch, commit, issue, PR, release, tag, workflow and search traversals, with explicit page-batch resumption and plan-bound mutation approval.
+- Lead reports with a compact status summary, separate test-mode denominators and independent capability-domain health. Preflight blocks, explicit authorization denials, cached results and executed failures retain distinct meanings.
+- Address all 11 open reports (#2887–#2897): normalize valid catalog selectors before runner validation, explain unavailable local GitHub tools without alleging remote authorization failure, complete the read-only acceptance contract, retain release/tag pagination diagnostics, and align report-receiver validation with the app's search-readiness metadata.
+
+GitHub workflow reliability is covered by hermetic host and scoped JVM regressions. Full Android compilation and physical-device, live-fixture and Gateway end-to-end qualification remain separate requirements; no live disposable resources were created by this implementation task.
+
+Issue resolution follows the requested action-taken criterion. The profile-tools-disabled report retains its explicit user configuration requirement; neither issue closure nor a local admission check establishes repaired external access or physical-device qualification.
+
+## Pocket captions, speech flow and simpler voice settings
+
+- Let English-only CPU Pocket use the same installed acoustic word-alignment pack as seven-language Pocket. Both new setup choices include that pack. Existing legacy English-only installations remain usable; shared-pack availability refreshes the selected runtime without replacing its voice or restarting a download.
+- Recalculate audio reserves while waiting for slower CPU packets, retaining the original first-audio deadline, bounded queue and cancellation behavior. Disable idle spinning in the background alignment pool so it yields CPU time to speech synthesis. Natural punctuation and audio/caption frame mappings stay intact.
+- Give speech priority over optional caption refinement: defer cold alignment loading until synthesis finishes, admit warm alignment against the live audio reserve and measured work, and cancel it as that reserve falls. Keep slow caption callbacks outside the audio producer's lock and reduce caption-copy overhead. Text-arrival gaps do not count as completed synthesis; turning captions off cancels optional work without stopping speech.
+- Organize voice settings into **Voice**, **Languages** and **Setup** tabs with remembered scroll positions. Keep rate, volume, voice preview and output selection together; make reply and translation choices inline; place processing, timing and diagnostics under **Advanced**.
+- Give the first-launch welcome, settings surfaces and model cards explicit theme text/background pairs. Remove duplicate voice selectors and the settings-only audio-route popup while keeping the conversation's quick controls.
+- Add a themed AI-caption toggle beside Text chat. It hides spoken-reply captions while keeping recognition and translation-source text visible, and it does not interrupt the microphone or reply. Keep speech volume in the Voice tab.
+- Show Stop while listening with a 24% size pulse, three times the previous 8% amplitude. Reserve space for the pulse; other active phases remain static and reduced-motion preferences are respected.
+- Treat earlier playback measurements as historical under playback protocol 10. They remain readable and cannot qualify the changed reserve policy; English benchmark continuation also checks the shared alignment pack.
+
+Focused host, Compose and native-reference checks establish the tested routing, layout and buffering behavior. Full Android packaging, physical-phone caption synchronization and audible speech naturalness still require current-revision device validation.
+
+ONNX session construction cannot be interrupted once started after synthesis completion and can overlap a quickly started next reply. Legacy Moonshine alignment has no native inference cancellation. The fixes address reproducible caption interference paths; they do not establish freedom from all device resource contention.
+
+## Portugal and Azores language preferences
+
+- Separate the requested reply language from the installed speaking voice. Portugal keeps `pt-PT`, Brazil keeps `pt-BR`, and unavailable Portugal output remains visible text-only without selecting a Brazilian or Android system voice.
+- Add Portugal/Azores region and island choices. New Azores selections start with São Miguel; existing unspecified islands remain unspecified. Replies retain European Portuguese spelling and grounded regional vocabulary, while the preference makes no claim of an installed accent voice.
+- Preserve the requested variety through recognition, direct translation, saved preferences and replay. Portugal/Brazil translation requires an explicit source variety. Migrate the legacy Azores pronunciation dictionary without discarding saved entries.
+- Keep active conversation ownership for admitted text-only replies, with stop, mute and lifecycle cancellation respected. Skip unrelated speech preparation and show the answer even when speech captions are off.
+- Add an offline CPU Pocket Portuguese candidate/export and blinded listening-review workflow for separately supplied permitted speech, plus supplied-corpus ASR evaluation with per-island coverage and exact locale, processor, recording and run identities.
+
+Jorge Ferreira and Starlight's Tony de Melo are recorded as spoken-interview reference leads for São Miguel and diaspora evaluation.
+
+Portugal/Azores app output is text-only until a compatible speaking voice is installed. Artist interview links are reference leads, not acoustic observations or voice presets. No consented recording, real Pocket candidate, native-listener accent qualification or Android custom-state conversion was executed for this change.
+
+Azorean evaluation tools validate supplied file identities and declared permissions/recording provenance; they do not authenticate speakers, execute recognition, establish physical NPU placement or grant model-quality qualification. Missing, failed, cancelled and skipped observations remain explicit.
+
+## Voice volume, defaults and activity
+
+- Add saved speech volume from 0% to 200%, with 100% as the original level. Local and Gateway speech apply smooth live gain without changing speech rate, pitch, audio frames or captions. Android system speech applies its supported 0–100% level when the next utterance is queued.
+- Keep fresh, invalid and reset speech rates at 1.00x while preserving explicit saved rates.
+- Make Nemotron 3.5 ASR Streaming 0.6B the default recognition model for English and multilingual setup. Automatic processing selects NPU on the exact supported device/runtime, or CPU otherwise. Install only the selected recognition pack and report NPU failures without retrying on CPU; preserve manual processor choices.
+- Start admitted microphone capture while a cold recognition model prepares. Preserve early words and interruption pre-roll in bounded memory, keep cancellation and release ownership, and remove the startup-sound wait from microphone admission.
+- Fade the voice background and central text between idle grayscale and active theme colors over two seconds. Show Stop during listening and active preparation/speech, with a stronger button pulse only while listening.
+- Intensify the main visualization during microphone speech and audible AI output, with quiet/refill behavior and reduced-motion support retained.
+
+Host and Compose checks cover the new controls, ownership, processor selection and animation paths. Physical microphone startup time, speaker loudness, real NPU execution, acoustic quality and device performance remain unmeasured; full Android and current-revision hosted validation are still required.
+
+## Uninterrupted voice captions
+
+- Preserve continuous Pocket synthesis and its original text boundaries with captions enabled. Send audio immediately instead of holding up to eight seconds for SDK timestamps or pausing between short alignment phrases.
+- Refine English and multilingual captions on a bounded background CPU worker. Late results update current/future highlights on the presented-audio clock, while finished words and cancelled replies stay finished.
+- Keep synthesis estimates, phrase fallbacks and acoustic results distinct. Caption backlog discards obsolete analysis without dropping, stretching or inserting audio; native model retirement and observed memory admission remain enforced.
+- Publish Nemotron/Sherpa timing revisions even when the recognized text is unchanged, including late timing and previously unavailable boundaries that become valid as real input audio arrives.
+
+Host continuity and cancellation regressions validate these code paths. Physical handset synchronization, naturalness, latency and resource contention still require device measurements; no flawless acoustic or accelerator claim is made.
+
+## Open issue diagnostic follow-up
+
+- Apply the accepted request projection to continuation searches, instruction reads and implementation replanning. Preserve literal quoted selectors and instruction filenames while excluding commands from pasted reports and fenced examples.
+- Preserve bounded GitHub review failure identity in sanitized incident reports through the existing review-input category. Input versus output exhaustion and remote acceptance remain unknown unless separately observed.
+- Add regression coverage for the reported 824-token replay envelope against a 704-token allowance, retaining mandatory control and honest delivery proof. Uncertain writes remain blocked when they cannot fit safely.
+
+The issue sweep records the action and evidence for all 24 reports in `docs/repairs/open-issue-sweep-2863-2886-2026-11-28.json`. Diagnostic or regression actions do not establish affected-device recovery, restored provider quota or authorization, a completed live fixture campaign, or full Android qualification.
+
+## Review requests and saved answer recovery
+
+- Keep pasted implementation reports, quoted examples, elapsed-time captions and separators separate from the user's requested work. Preserve adopted checklists and explicit follow-up instructions.
+- Keep implementation assessments read-only and require pinned source evidence. Planning and presentation use the same request projection, so report text cannot introduce new write, merge or release steps.
+- Retain bounded claim-format repair state and completed batches across restart. Report exhausted, unsettled or input-limited verification with a matching recovery action instead of repeating the same failed repair sequence.
+- Present answer coverage separately from implementation work and keep unrequested workflow-definition states out of the receipt-only assessment summary.
+
+Scoped request, presentation and claim-recovery regressions do not establish full Android orchestration or physical-device behavior. Required current-revision Android CI and application qualification remain necessary.
+
+Extended claim-repair diagnostics require a receiver advertising CLAIM_EXTRACTION_REPAIR_EVIDENCE_V1; reports containing the new values are held before submission to an older receiver.
+
+## GitHub capability conformance and diagnostic repair
+
+- Freeze repository, branch, exact SHA, account/authorization binding and tool/API versions for integration qualification. Invalidate changed targets while preserving owned cleanup.
+- Follow full integration pagination within the original budget, reject cursor cycles, retain partial coverage and recognize explicit GitHub integration test wording from the diagnostic.
+- Emit one operation-level conformance report with distinct terminal states, exact prerequisites, resource/cleanup proof and bounded secret-redacted HTTP observations.
+- Require a dedicated private fixture repository for new self-test resources. Add durable host issue, PR, comment, label, commit, release/tag and workflow fixtures through the existing live acceptance entry point, including interruption reconciliation and safe duplicate handling.
+- Reject wrong-revision repository context bundles before preparation and verify returned source identity; use observed branch/SHA provenance in coverage rows.
+
+GitHub conformance host and scoped Kotlin regressions do not establish live fixture-account permissions, full Android execution or physical-device behavior. No live fixture repository was mutated during implementation; full current-revision Android and required CI qualification remain necessary.
+
+## Intelligent execution and diagnostic ownership
+
+- Separate observed physical HTTP attempts from logical invocations and correlated incidents. Count explicit acceptance dependencies by the latest retained task snapshot; partial or missing evidence stays unknown.
+
+- Freeze selected schemas and replay into a prepared turn, then bind admission to the exact final provider bytes, selected runtime and permissions. Count complete requests on verified private llama.cpp runtimes; retain explicit estimates when serving counts are unavailable.
+- Reuse identical authorized schema projections and clear stale acquisition focus when the remaining requirement moves to verification or waiting.
+- Share bounded passive Gateway identity/contract observations while keeping mutation admission fresh. Coordinate repository maps by repository/ref, preserve resumable transfers and retain typed prerequisite and coverage evidence.
+- Expose retained job heartbeat/progress ages and observation deadlines. Use bounded supported event replay with the original shared result reader; preserve cooldowns and selected authority. Report actual last-good map and pending-transfer identities.
+- Coalesce unchanged validated metadata with bounded omission counts while retaining individual transitions, unknowns and physical HTTP records.
+- Distinguish source-change, behavior-verification, remote-action, physical-device and release-publication requirements. Unchanged verified behavior can pass without an artificial edit; device and publication proof is bound to approved producers and verified packaged bytes.
+- Preserve pre-readiness recognition uncertainty and microphone lease ownership. Correlate shared speech preparation cancellation once and retain the selected backend identity.
+- Record compact network exchanges by default. Optional sanitized headers belong to the original capture lifetime; tracking, privacy and setting changes reject late observations.
+- Prepare live Markdown syntax in the bounded background queue and add a release benchmark for streaming rich text while typing and changing font/theme settings.
+
+These changes do not establish the audit's proposed discovery, passive-request or frame-latency targets. Physical-device voice, accelerator and acoustic-caption qualification still requires the matching device measurements described below.
+
+## Multilingual acoustic word alignment
+
+- Add a separate verified 313 MiB CPU alignment pack for all seven Pocket Multilingual languages. Align known spoken text with actual generated audio, preserving accented words, repeated words, source spans, speech-rate changes and playback-clock ownership.
+- Include the pack in a fresh explicit multilingual setup. Keep existing queued downloads and saved configurations unchanged; offer an explicit upgrade in voice and translation settings, with progress, cancellation, retry and removal.
+- Require complete valid acoustic intervals before a refinement is labeled acoustically aligned. Missing models, unsupported text, memory refusal and rejected matches retain native synthesis estimates or timed phrase captions with explicit evidence. Caption-disabled streaming skips alignment.
+- Report forced alignment independently from ASR/SDK timing and hardware execution. Preserve legacy report hashes and introduce Unicode caption manifests for current playback evidence.
+
+Real CPU JNI checks pass 14 public recordings across seven languages, plus mismatch, silence, sample-rate, warm reuse and cancellation controls. Learned CTC boundaries remain estimates on a 20 ms grid; human-annotated word-boundary accuracy and physical Android synchronization, latency, thermal and battery behavior remain unmeasured. Acoustic preparation and refinement run independently of audio delivery. Full Android and current-revision CI qualification are still required.
+
+## Translation and Pocket caption device follow-up
+
+- Keep automatic bilingual recognition on the selected Nemotron model instead of forcing Android speech recognition. Offer **Use local translation** or its recognition download directly from the translation settings and Android service recovery screen, preserving the selected languages, voices and reviewed draft.
+- Keep Pocket CPU, multilingual and compiled GPU/NPU captions on the emitted-audio timeline while preserving native synthesis boundaries and incremental input. Missing or mismatched alignment keeps synthesis timing or a whole-phrase caption.
+- Offer the optional English word timing pack for CPU Pocket as well as compiled Pocket. Keep phrase cues separate from per-word benchmark evidence and preserve legacy report imports.
+
+Pocket output without an available, accepted alignment keeps native synthesis estimates or audio-timed phrase captions. Optional English and multilingual alignment runs in the background and never gates speech delivery. Native host and regression results do not qualify physical handset microphone capture, audible synchronization, or GPU/NPU execution.
+
+## First-run voice language choices
+
+- Offer English-only and multilingual setup before downloading voice models. Both choices select Nemotron 3.5 ASR Streaming 0.6B with one processor chosen before download: supported NPU or CPU. English uses Pocket streaming CPU; multilingual uses Pocket Multilingual CPU.
+- Download the chosen recognition and Pocket packages, plus the acoustic word-alignment pack for new multilingual selections. Reuse verified files, show progress and provide cancel/resume. Preserve old two-pack selections and exact selected identities across Android scheduling; reject stale cancellation or incompatible saved manifests.
+- Save recognition and speech settings together with recoverable pending operations. Preserve existing configurations, keep supported recognition locales and choose matching Pocket reply voices where available. Display recognition and reply languages separately.
+- Automatic Nemotron selection checks the exact supported SoC and trusted prepared QNN libraries. Supported devices select the NPU pack even when it still needs downloading; other devices select CPU. Accepted setup plans retain their exact processor across restart, and execution never switches processors automatically. First-run host checks do not qualify handset microphone accuracy, speech quality or accelerator execution.
+
+## Streaming recognition integration
+
+- Add selectable Moonshine Streaming Small/Medium, streaming Zipformer English/French and Nemotron 3.5 recognition, with verified processor-specific packs, persistent model/language/thread selection, cancellation, prewarming and safe native retirement.
+- Implement real Nemotron CPU, supported Qualcomm Adreno GPU and SM8750 HTP routes, observed provider receipts and direct mapping of published NPU contexts; retain failure or mixed execution instead of claiming unobserved acceleration.
+- Carry native word intervals or token starts through Voice Mode and translation-source captions, with immutable timing inspection, exact stream/revision admission and no invented token endings or playback-clock substitution.
+- Extend the resumable voice suite after quick Pocket/LiteRT screening with paced recognition fixtures, matched automatic CPU calibration and explicit whole-device thermal/battery evidence boundaries.
+- Repair the current-head investigation-tracker compilation failure by passing the existing run-owned tracker, and restore complete secret-history fixture inputs while retaining every real scanner control.
+
+### Recognition qualification boundaries
+
+- Expanded streaming recognition has no physical Adreno/SM8750 HTP, acoustic boundary, sustained thermal or battery qualification from host tests. Nemotron NPU requires its exact SM8750 context pack; GPU uses a distinct large FP32 pack and may include CPU operations.
+- Recognizers supplying token starts do not establish acoustic word endings. Unsupported timing stays unknown, and the pinned Sherpa packs do not provide dictionary recognition bias; output pronunciations retain their existing behavior.
+- Large model-install diagnostic counts require the updated VOICE_LARGE_MODEL_INSTALL_EVIDENCE_V1 report receiver. Clients preserve approved reports and reject unsupported destinations before sending those extended counts.
+
+The expanded recognition request remains subject to its exact-head CI and target-device qualification before merge or publication. See `docs/repairs/streaming-recognition-integration-2026-11-28-task.json` for observed checks and outstanding evidence.
+
+## Translation and Pocket playback repair
+
+- Include the interruption recorder in microphone retirement and share one cleanup-observation deadline across handoffs. Failed destruction retains its recorder and lease; late or stale confirmations cannot restart capture.
+- Reuse the qualified Android speech service after quiet recognition turns, preserve rate-limit and service recovery reasons, and wait for confirmed microphone release when switching recognition engines.
+- Prepare the multilingual voice model while listening and retain it when the accepted translation selects another voice from the same model. Stop still cancels the owner performing preparation.
+- With captions enabled, release Pocket PCM as it arrives and apply delayed metadata independently. Keep caption timing through supported playback recovery and verify with blocked-timestamp continuity regressions. SDK estimates remain separate from acoustic alignment.
+- Stage verified Qualcomm dependencies beside Pocket's private NPU compiler and dispatch libraries, and enable the context-backed LiteRT compiler cache. GPU/NPU preparation failures identify the failing component and remain failures; native status codes not exposed by the pinned SDK remain unavailable.
+- These repairs do not establish successful physical Pocket GPU/NPU playback, microphone or acoustic accuracy, sustained thermal behavior, or battery qualification. Full checks for the changed revision remain required.
+
+## Conversation intelligence diagnostic follow-up
+
+- Preserve bound recovery schemas during description compaction, keeping their underlying API contract and invocation identity exact.
+- Reserve serialized result framing before replay preparation and retain mandatory choices and runner instructions through source compaction and private saved-page reads.
+- Fit replay using complete serialized result envelopes, including escaped content and retained task context. Keep pending calls, owed pages and priority evidence intact, and acknowledge only results included in the final request.
+- Give oversized required tool schemas one annotation-only compaction attempt at the round admission gate. Validation, authorized actions, reply space and safety reserves remain unchanged; irreducible requests still explain their shortfall before dispatch.
+- Continue recovering missing GitHub pages when native receipts prove new files or records were received. Incomplete coverage stays incomplete, with the original source fences and task allowances intact.
+- Preserve the original accepted GitHub task while saving later criteria and decision timing separately. Resume validates those versions, retains answered choices, and reports unreadable or conflicting saved evidence without replaying work.
+- Retain unfinished acceptance details alongside the actual runner stop, and preserve typed local checkpoint failures in incident reports.
+- Count fresh CI results before shortening them for the next prompt, and give hidden GitHub tools a bounded discovery turn during all-tools verification.
+- Recover a completely rejected oversized tool batch once within the accepted allowance, without dispatching a rejected prefix.
+- Settle blocked and missing-evidence Combined stages correctly, preserve approval-wait reserves, and stop optional page opening after the shared work allowance is exhausted.
+- Preserve exact known local admission and application failure codes in diagnostic reports, and skip background repository synchronization for currently unconfigured or disabled profiles.
+
+New diagnostic cause values require an updated report receiver; clients verify support before sending them.
+
+## Pocket default and benchmark follow-up
+
+- Use English Pocket streaming CPU by default and in first-launch setup while preserving explicit saved engines and cancelled installations.
+- Add separate pinned English Pocket GPU/NPU graph packs, LiteRT CompiledModel streaming, per-pack voice controls and exact benchmark identity with requested hardware kept separate from observed execution.
+- Run essential Pocket/LiteRT playback, interruption recovery and speed trials before long native and language sweeps; export explicit coverage and measurement scopes.
+- Recover one timed-out Android language support probe with a fresh on-device client inside the existing deadline; preserve unavailable reasons and late-callback fencing.
+- Measure detected speech end to presented answer audio once per accepted captured turn, excluding replay and acknowledgment cues and preserving diagnostics privacy.
+- Retain typed size limits and compact diagnostic summaries for oversized checkpoints, preserve resumable capacity deferrals, and correct stale CI assertions while preserving failure and receipt checks.
+- Keep Pocket captions synchronized through word-end corrections, speech-rate changes, trimmed pauses and updated playback clocks. Require complete lexical cue coverage in native smoke checks. Corrections that move behind playback retain observed timing boundaries; unusable caption intervals are omitted without interrupting valid audio.
+- Add local final-audio caption alignment for compiled Pocket GPU/NPU with an explicitly installed caption pack, a bounded background analysis copy and separate alignment provenance. Unmatched words remain untimed instead of receiving invented durations.
+
+Android build **153** and Windows Gateway **18.1.6** use the Gateway 18 contract.
+
+This version pair supersedes Android 0.9.66.18 (build 152) and Gateway 18.1.5 for the intelligence upgrade in PR #2651. PR #2646 requested the earlier versions from main commit `6435462ac6f306d63b720205a9f2aafc33de1e4d`. This release keeps its sixteen build-151 runtime repairs and adds the changes listed below.
 
 ## Changes
 
+- Translate each voice utterance to the opposite side of a saved language pair, with independent streaming voices, local direction detection and cancellation-safe preparation before submission. English translates to French with Estelle; French translates to English with Azelma by default. Both languages and voices can be changed.
+
+- Preserve application-owned unknown Combined append recovery causes in public diagnostics, retaining saved-cursor review requirements and preventing uncertain request replay.
+
+- Voice Mode shows a neutral microphone while idle, a fading theme highlight while listening, and a steady highlighted Stop while generating or speaking. The same states appear in the transcript view and respect reduced-motion settings.
+- A new voice chat begins listening once its profile, audio and microphone permission are ready. Completed spoken replies return to listening with one microphone cue; Stop, errors and leaving the foreground cancel that continuation. Button sounds default on for new settings while saved off choices remain off.
+
+- Reopen saved GitHub conversations only after their original room identity and privacy are verified, preserving the completed transcript and run history. Missing or incompatible rooms show recovery guidance; failed storage restoration can retry the same room, and an explicit new-chat request still creates a separate conversation.
+- Preserve the actual stopping reason in a GitHub integration report when execution reaches its limit or stops making progress, retaining completed evidence and unfinished checks.
+- Preserve diagnostic size and shape limit reasons, resumable protected-read deferrals, completed pagination correction chains, and blocked report outcomes. Run the focused Android regressions before the full qualification suite with separate result artifacts.
+- Bound isolated benchmark resource queues, validate profile configuration before admission, and retain preparation phases, queue deadlines and privacy-safe blocker identities.
+- Separate run-level preparation and explicit stop causes from fixture attempts; preserve unstarted fixture identities and link dependent dispositions to one causal incident.
+- Keep manifest-based warmup denominators stable, separate cancellation and not-started coverage, exclude setup from task effort, and distinguish progress, score eligibility and observed quality.
+- Explain Standard benchmark coverage, retain honest dispatch and validator provenance, redact endpoint addresses in friendly profile labels, and distinguish root incidents from affected cases.
+- Share GitHub account-repository discovery scope, prioritize exact tool names, and preserve typed diagnostic size limits and resumable capacity deferrals.
+- Voice benchmark campaigns prioritize quick engine comparisons, retain and resume compatible checkpoints, correctly record microphone and Moonshine probes, isolate recognition discovery per locale, and honor Auto CPU calibration without changing manual thread sweeps.
+- Native Kokoro rejects the benchmark-observed long all-minimum GPU duration pattern; compact HTP can retain five exact shapes with at least 4 GiB observed free memory and a 2 GiB estimated retention ceiling, with pressure-driven eviction and versioned native receipts.
+- Translate every voice utterance directly into the selected language, including questions and commands. Translation excludes conversation history, persona, tools and task controls; literal translated text cannot become a tool call or progress message.
+- Preserve voice pitch when changing streaming speech speed, map captions to the adjusted audio, and revise future estimated word timings without moving words already heard.
+- Expand pronunciation dictionaries with regional profiles, technical readings, a correction form, spoken-text previews and reviewed import/export.
+- Expose eight English Pocket voices, fourteen voices in an optional multilingual Pocket pack, and five Phonon voices. Keep model installation explicit and show the packaged CPU-only capability accurately.
+- Bind caption offsets and streaming comparisons to observed output devices, retain timing provenance, and separate measured latency from independent acoustic quality qualification.
+- Keep orphaned Gateway workers single flight until the physical worker exits, so cancellation and reconnect cannot dispatch a second generation for the same job.
+- Recover malformed local catalog lookups without selecting an action or identifier for the user; preserve independently admitted repository reads after a discovery failure and report missing source selectors explicitly.
+- Verify complete large GitHub plans across durable bounded windows, retaining every criterion, exact receipt and authorization binding across interruption.
+- Preserve accepted controls, pending tool protocols and native saved-page reading evidence through continuation; reserve proof-acquisition calls consistently with the shared task allowance.
+- Fit automatically allocated output to small-model context capacity while retaining required inputs and read schemas; explicit output limits and hard result budgets remain enforced.
+- Return owner-bound recovery guidance for Gateway jobs awaiting client results, including the original job and pending handoff; resume exact retained results without replaying uncertain work.
+- Retain typed research, dispatch and upstream provider failure evidence, and explain settings changes without claiming that an already dispatched request was unsent.
+- Keep dictated words after rejected voice admission and explain read-only or uncertain Gateway conversations; preserve primary and fallback playback causes with bounded CUDA readiness guidance.
+
+- Reopen unread retained CI logs locally, preserve their authorized recovery cursors through reuse and compaction, and distinguish downloaded evidence from evidence actually delivered to the model.
+- Fit exact whole-line source excerpts into small Gateway context windows while keeping omitted lines ineligible for edits.
+- Preserve accepted task authority across a compatible intelligence-level increase after restart, and use the original verification reserve to collect missing CI results for the exact published commit and run attempt.
+- Preserve deadline provenance through recovery and diagnostic reports. Deliver checkpointed, validated Gateway text before slower diagnostic persistence.
+- Require an observed positive caption-renderer count before voice playback or restored benchmark reports can qualify successfully.
+- Keep older saved user-choice waits neutral in session audits by checking their original receipts, while preserving genuine failures and the complete visible failure-group window.
+- Voice translation reserves space for the first line of dictation at the selected text size. Long control labels stay within two lines, and the reply-language list scrolls with its explanation.
+- Recover saved GitHub pages displaced by chat history, fit required read schemas to small models, name missing evidence in partial reports, and cite CI failures beyond the first log page.
+- Translation mode shows your words at the top and the translated reply below. The prompt fades in as you speak, stays through playback, and fades away when the microphone starts listening again.
+- GitHub chat answers questions about problems experienced in the conversation from earlier run outcomes. Interrupted branch reviews show revision-bound coverage and remaining files. Private page reads retain bounded notes, and claim verification resumes at the smaller request after an output limit.
+- Gateway GitHub chats honor the saved reasoning preference and request the CI tools needed for the current task. Continue keeps the accepted request and verified evidence within the selected model’s context limit, and can restore a displaced tool after verified progress.
+- Gateway keeps the completed answer and any received usage when its stream watchdog closes a Windows connection after the finish marker.
+- While the microphone is active, Voice Mode prepares authorized tool catalogues and searches saved memory locally as words settle. Later turns reuse session metadata and exact matching recall. Translation skips these preparations.
+- Tap the central microphone to listen or finish speaking. Stop cancels the current voice turn and playback. Choose a reply language beside Text chat to switch the written and spoken reply together, or select Translate only to hear a direct translation.
+- Carry issue-intake evidence through Android and the report service. Android checks for service support before sending a report containing this evidence. When a truncated tree omits a file, read it only after verifying each directory identity and preserve successful ranges in the same request.
+- Session reports use earlier turns in the same chat. A resumed Gateway job keeps its original owner, and attached evidence or an explicit repair follows the selected workflow.
+- Use a fresh empty issue inventory to complete issue-only repair requests. Base session reports and progress previews on retained tool events and carry verified obligations into continuation.
+- Open GitHub mode directly for one eligible account, require an explicit account and host when several are available, restore later-page installation access without losing drafts, and identify unavailable explicit Gateway routes.
+- Fit pinned repository excerpts to the actual remaining request capacity while preserving bounded memory capture, source identity, whole-line ranges and explicit unread pointers.
+- Reuse identical retained evidence at capacity and pause a Gateway job durably when a new stage result cannot be saved, preserving original operation receipts without automatic replay.
+- Make engineering a built-in Gateway experience, remove the persistent GitHub chat toggle card, reject old disable commands and show exact readiness while preserving owner, repository and revocation checks.
+- Enable integrated GitHub Copilot through a versioned default migration, preserve later explicit off choices and exact conversation bindings, and show its task purpose and observed phase in progress previews.
+- Recover full-queue follow-ups transactionally, release model slots when admission callbacks fail, and exclude terminal failures from open-work counts.
+- Add Windows supervisor cancellation for retained jobs from old device identities, durable command readback, paginated host history and reversible removal of confirmed terminal entries.
+- Default new Gateway tasks to evidence-guided next actions while retaining accepted request, conversation, recovery and rejection identities.
+
+- GitHub mode preserves pinned source lines through prompt preparation and records exact citation links. Windows bridge commands, XAML handlers and current-session source are available to structural search. Oversized repository trees can be continued.
+- Jobs projects only the visible page of full records and shows shared pending capacity. Copilot uses the same prompt and branch constraints on Android and Gateway. Windows Native products can grade 30 independently labeled source questions across Kotlin, Python and C#.
+
+- Embed matched native-product benchmark campaigns in the Windows Gateway app, with editable preregistered controls, original capture imports, independent supplied-answer grading, original-request recovery and unknown-preserving scoreboards.
+
+- Streaming voice replies preload the selected local speech library, keep nearby sentence endings together, and play completed words while additional reply text is pending.
+- Voice settings now have one **Run full voice benchmark** button and one JSON export. It measures microphone input, recognition accuracy, multilingual pronunciation and word timing, native and LiteRT processor routes, offline Android voices, and a selected CUDA Gateway. The run includes warm and cold synthesis, interruptions, Auto CPU thread calibration, and 1-, 5- and 10-minute playback tests. Completed and interrupted measurements survive reopening the app.
+- Voice Mode can play French and other installed voices through standard Kokoro when an optimized GPU or Snapdragon pack is missing. Driver startup and clipped output are checked before playback, and accelerator caches and voice verification are renewed after firmware or app updates.
 - Voice Mode can speak one brief acknowledgment in the selected language while an answer is pending. A running lookup gets a search cue, and quick answers take priority. Speech model preparation overlaps audio setup, and stable opening words can play during a provider pause.
 - A spoken acknowledgment now hands off to the complete answer even when the app is in the background. French punctuation spacing is respected. Switching chats preserves the playing reply until you explicitly select another, and tapping its notification returns to the original message.
 - Voice Mode now keeps an active spoken reply playing after you switch chats or leave the app. Its notification opens the source chat and includes Stop. The selected speech language reaches Kokoro's phonemizer, and each language has its own pronunciation dictionary. French supports accented terms, elisions and multiword names. Compatible GPU and NPU routes retain their accelerator when switching to multilingual Kokoro. Native CPU speech can use up to 16 threads, within the device's available processor count.
@@ -21,7 +672,7 @@ This release implements the sixteen findings from the November 26 build-151 runt
 - Classify quota failures including HTTP 200 error envelopes, retain bounded credential-scoped recovery delays, offer verified provider billing links, and group repeated pending quota incidents with immutable approval identities.
 - Retry passive MCP discovery after a saved connection revision repairs configuration, while preserving per-connection backoff and native GitHub isolation.
 - Qualify the recognized ChatML reasoning toggle with exact synthetic-turn boundaries, distinguish unrecognized controls from unsupported controls, preserve explicit Off, and provide selected-model load/recheck recovery with stale-selection cancellation.
-- Unify repository scope in ordinary and GitHub chat; enable verified Gateway engineering owners while preserving explicit pauses/revocations, avoid unchanged-settings database writes, and keep profile/model selection fixed through foreground and queued preparation.
+- Unify repository scope in ordinary and GitHub chat; preserve verified Gateway owner grants and revocations, avoid unchanged-settings database writes, and keep profile/model selection fixed through foreground and queued preparation.
 - Carry one effective context ceiling and provenance through GitHub planning, replay admission, continuation and provider serialization, reserving a usable evidence envelope.
 - Refresh and restore exact OpenRouter alias metadata with its original observation age, and use the lowest advertised compatible reasoning effort for AUTO visible delivery while retaining explicit fixed settings.
 - Complete trusted direct lookups and current-revision CI observations through the existing verification gate before another provider round; retain selected source identity and canonical CI evidence coverage.
@@ -29,11 +680,29 @@ This release implements the sixteen findings from the November 26 build-151 runt
 - Reuse immutable repository source and lexical reference catalogs across tasks, select bounded caller/test/configuration neighborhoods, and show prepared excerpt coverage.
 - Expose accepted qualification scope and distinct passed, blocked, untested, failed and excluded capability counts with exact prerequisite groups.
 - Apply the same request-scoped GitHub planning and verification to native plugin chat and GitHub mode. Stage schemas and replay within verified model limits, recover from bounded output and provider waits, and watch checks at a specified commit.
-- Enable engineering for verified gateway owners by default, restore the route and wake the selected local model on send. Preserve grants and maintenance pauses and avoid database writes when polling unchanged owner settings.
+- Use built-in engineering for verified Gateway owners, restore the route and wake the selected local model on send. Preserve grants and individual job controls and avoid database writes when polling unchanged owner settings.
 - Add behavioral regression coverage for the recorded budget, completion, repeated-wait, evidence-reuse, source-selection and qualification scenarios.
+
+## Unified intelligence and interface update
+
+- Saved choices show a waiting state in tool history, do not trigger automatic failure reports, and retain their original receipts when resumed.
+- Persist GitHub decisions before presentation, park waiting invocations without occupying model workers, retain original task and profile identity, and exclude user waits only from relative active-time allowances.
+- Collapse the full GitHub header to one saved arrow control, use standard report modal ownership, match startup surfaces to supported theme colors, and engage the conversation anchor on manual bottom arrival.
+- Show Resume and Discard for persisted interrupted runs, preserving existing original-job reconciliation, tool receipts and provider-aware checkpoint recovery.
+- Maintain Gateway repository branches between conversations and reconcile verified compressed structural deltas on Android connection, preserving the previous valid snapshot until a complete transfer validates.
+- Prioritize essential repository source and reuse immutable blobs on Android, with bounded parallel retrieval and resumable discovery of truncated trees.
+- Route general questions and research in GitHub chat without unnecessary repository work; reuse captured same-conversation research findings under current authorization and source verification.
+- Precache authorized tool definitions and exact schema costs in the existing encrypted store while retaining current executor permissions, selected profile restrictions and bounded model-facing schema admission.
+- Provide a one-button Standard profile benchmark with nine weighted categories, coverage-aware scores, history and export, while retaining native campaigns and diagnostics under Advanced.
 
 ## Qualification and remaining limits
 
+- Voice turn-cycle host tests and Android API compilation do not establish physical microphone/speaker behavior or full Android qualification; exact-revision hosted gates remain required.
+
+- Compiled Pocket GPU/NPU graphs have no native word timestamps. Optional English final-audio alignment runs in the background and may arrive after a word has played; other captions use observed audio at phrase granularity. Inferred word timings do not establish perfect acoustic alignment.
+- GPU duration rejection is a conservative fallback guard, not proof that the underlying driver/model precision defect is repaired. Five-shape compact HTP admission requires fresh physical-device performance and memory qualification; estimated residency is not a hard allocator limit.
+- MediaPipe Pocket and Phonon packs remain CPU-only. Experimental compiled Pocket GPU/NPU uses a separate English graph pack; physical processor placement, audio quality and speed still require target-device qualification.
+- SDK caption timestamps remain estimates. Forced acoustic alignment, physical-device pitch/naturalness, translation faithfulness across providers, and output-route latency require independent device measurements.
 Publication requires successful validation of the final PR head, main revision and signed artifacts. The release workflow records source identity, checksums, signing/provenance evidence and publication receipts.
 
 - Unified Reliability v2 is not complete; this scoped release does not certify the broader milestone or unexecuted scenarios.
@@ -49,4 +718,78 @@ Publication requires successful validation of the final PR head, main revision a
 - Qualification prerequisites, uncertain writes and missing source or execution evidence remain explicit. Recovery does not expand permissions, replay uncertain mutations or convert unfinished acceptance criteria into success.
 - The repository and gateway regressions include simulated transports. Physical handset execution and live side-by-side model quality have not been measured for these changes. Provider quota and explicit reasoning-off support depend on the selected backend.
 
+- The native campaign controller has no measured product-quality results. Synthetic fixtures and portable presentation checks do not establish Windows installation, native product execution or comparative superiority.
+- Full voice benchmark measurements depend on the installed models, Android speech services, physical output route and device thermal state. Synthetic speech recognition and waveform measurements cannot rate human-perceived pronunciation.
+
 Published tags remain immutable, and a passing earlier revision does not qualify a later commit.
+
+- Source retrieval measurements and host fixtures do not establish handset performance, an upstream Copilot entitlement, or an installed-product quality score.
+
+- The Standard nine-category benchmark uses original synthetic reasoning and offline engineering fixtures. It is not an official SWE-bench score or proof of live production performance; missing evidence prevents a comparable overall score.
+- Theme variants, process-death recovery, predictive-back dismissal, 24-hour choices, physical handset performance targets and final installed Windows-to-phone synchronization still need device qualification. No improvement percentage is claimed from source changes.
+- Gateway synchronization transfers bounded structural source identities and lexical candidates. A completed transfer can still have partial source coverage; cached schemas and historical research never grant current execution authority.
+
+### Diagnostic follow-up qualification
+
+Reports #2794–#2827 were individually actioned under the requested closure rule. Guard validation and diagnostic repair do not establish recovery of external DNS, unavailable content, provider quota or intentionally disabled profile tools; retained Android receipts remain baseline evidence.
+
+### Two-way translation qualification
+
+Android-service automatic bilingual recognition requires Android 14 or later, a compatible on-device service and both installed language packs. Selected Nemotron supports local automatic pair capture. Pocket Multilingual is installed explicitly for paired voices; host checks do not establish physical recognition or acoustic playback accuracy.
+
+### Repository graph and engineering intelligence follow-up
+
+- Reconcile exact previously implemented GitHub check-pagination, Gateway task scheduling and specialist context propagation, bounded graph traversal, and encrypted historical repair retrieval paths with the scoped candidate.
+- Bind JVM compiler evidence and cached projections to the admitted source manifest, report partial comparison coverage without inventing method additions or removals, and bound selected-method expansion.
+- Index literal CMake target, source, include and link relationships, recognize native test paths, and refresh existing graph manifests while retaining compatible exact-blob source fragments.
+
+Gateway CMake relationships remain literal build candidates, not resolved conditional configurations or executed native builds. JVM impact uses the observed compiler artifact and admitted source manifest; incomplete comparisons do not establish changes outside that coverage. Hosted and physical-device qualification remain separate.
+
+### Gateway source-sharing and verification clarity
+
+- Expose explicit Gateway source-sharing readiness for the selected repository, account, AI model and host; block repeated automatic source acquisition after an exact pre-dispatch sharing rejection; separate verified, failed and not-verified conformance counts.
+
+The source-sharing check respects explicit consent and Privacy Mode. A blocked or incomplete graph does not establish a source-level defect; the updated report does not certify live mutation, CI execution, cleanup or physical-device behavior without corresponding observed evidence.
+
+### Benchmark execution and evidence
+
+- Separate intelligent engineering reasoning from raw capability and saved-profile benchmark cohorts, retain tool attempt evidence, and continue independent fixtures after confirmed retirement.
+
+Offline benchmark fixture recovery and the intelligent execution policy require current-head Android and provider qualification; no new live provider score, resolved model revision, physical device performance or release qualification is established by source changes.
+
+- Keep original fixture grades while separately reporting verified assisted delivery, bound known pre-dispatch repair, and project only redundant rejected error bodies while retaining all original call identities and exact successful evidence. Projection character counts are not provider token savings; live execution remains unqualified.
+
+- Resume an interrupted remote Standard benchmark only from a verified between-case checkpoint on the exact source and unchanged profile; retain committed receipts, never replay uncertain attempts, and keep resumed results unranked. Local, live engineering and interrupted-in-flight cases keep their existing recovery rules.
+
+- Report eight independently qualified offline benchmark capability tiers, separate observed progress and final-answer arrival, preserve bounded provider transport timing and model identifiers, and flag sampled low battery, thermal and memory conditions without claiming live qualification. Provider-reported model names do not establish immutable model revisions; PSS observations do not diagnose leaks.
+
+- For hosted remote Standard benchmarks, scope positively retired JSON/tool readiness failures to their exact dependent fixtures, preserve all probe evidence, continue independent cases, and keep full readiness unverified. Native, live engineering, audit-bound, uncertain and provider-wide failures retain their existing hard gates.
+
+- Validate frozen case identities and dependency ordering before benchmark dispatch; retain per-round adapter settings, cache observations, and positive provider confirmations without inferring an immutable serving revision. Unobserved confirmations and provider revisions remain unknown.
+
+### Additional scoped qualification limits
+
+- The registered Sopro candidate remains disabled. Tokenizer, reference/session wiring, actual LiteRT execution, waveform parity and physical/acoustic qualification remain outstanding; registration is not runtime acceptance.
+- The diagnostic replay and pagination regressions are source-bound; live build-153 incident reproduction, complete conformance and exact-head CI remain required.
+- Shared tool-call retention now enforces both entry and conservative byte budgets. Active results retain their request ownership; physical-device memory behavior still requires measurement.
+
+The Sopro publisher-tokenizer parity host check is distinct from Android runtime tokenizer and reference/session integration; a passing host check does not enable the candidate or qualify LiteRT playback.
+
+The Sopro emulator smoke uses a disposable x86-64 emulator and synthetic eSpeak audio only; it does not qualify physical handset playback, human pronunciation quality, native Azorean accent authenticity, or GPU/NPU execution.
+
+### Additional Sopro host DSP qualification limitation
+
+The Sopro DSP oracle and Kotlin parity harness use deterministic synthetic host inputs; they do not establish human-perceived speech quality, reference-voice fidelity, physical handset execution, or Azorean accent authenticity.
+
+- Intelligence scalability has source-bound host regressions and controlled work-count/allocation evidence. Full Android, exact-source hosted workflows and signed publication remain gates; physical handset latency, installed Windows-to-phone behavior and live-model GPU throughput are not established by host fixtures. Cold compaction is explicit and offline, and unsupported backend memory telemetry remains unknown.
+
+## Diagnostic intelligence recovery (December 5)
+
+- Preserve supported GitHub work through durable local-memory waits with owned resume, unchanged task deadlines and receipt reconciliation.
+- Coordinate optional cache release and avoid repeatedly rebuilding the full receipt corpus while planning.
+- Save a bounded active/latest-terminal incident envelope before bulk diagnostics; park ordinary collectors under pressure and resume committed cursors.
+- Retain conformance feasibility, selected-action budget/reason and page-expiry evidence; preserve workflow and fixture cleanup prerequisites.
+- Keep healthy required tools and targeted source reads independent of optional connection discovery and background indexing.
+- Show waiting work consistently in chat and Combined Mode, and add constrained 256 MiB receipt/recovery coverage to the existing CI gate.
+
+Qualification uses exact source identities. Controlled host memory-pressure regressions do not establish physical-device or QNN/GPU performance. Unsupported continuation owners remain blocked with their specific saved-recovery requirement.

@@ -4,6 +4,7 @@ import hashlib
 import io
 import json
 import os
+import re
 from pathlib import Path
 import subprocess
 import sys
@@ -178,6 +179,54 @@ def handle(request):
                 positiveOutputDigest=correct['outputDigest'], negativeOutputDigest=rejected['outputDigest'])
 
 
+def validation_failure_summary(result):
+    """Emit bounded typed command evidence, never raw output or command arguments."""
+    status = result.get('status')
+    summary = {'status': status if status in ('FAILED', 'BLOCKED', 'CANCELLED', 'PASSED') else 'UNKNOWN',
+               'failed_commands': []}
+    commands = result.get('commands')
+    if not isinstance(commands, list):
+        return summary
+    for index, command in enumerate(commands):
+        if not isinstance(command, dict):
+            continue
+        code = command.get('exit_code')
+        if type(code) is not int or code == 0:
+            continue
+        item = {'command_index': index, 'exit_code': code}
+        declared = command.get('command_index')
+        if type(declared) is int and 0 <= declared < 1024:
+            item['command_index'] = declared
+        for field in ('elapsed_ms', 'output_bytes'):
+            value = command.get(field)
+            if type(value) is int and 0 <= value <= 2**53 - 1:
+                item[field] = value
+        digest = command.get('output_sha256')
+        if isinstance(digest, str) and re.fullmatch(r'[a-f0-9]{64}', digest):
+            item['output_sha256'] = digest
+        # The checked-out AST preflight reports repository-relative Python
+        # files. Preserve only the bounded location and exception class.
+        # Source snippets, free-form errors, credentials and host paths stay
+        # in the existing retained report, not in the workflow console.
+        tail = command.get('output_tail')
+        if isinstance(tail, str):
+            lines = tail[-16000:].splitlines()
+            last = next((line for line in reversed(lines) if line.strip()), '')
+            if re.match(r'^(?:SyntaxError|IndentationError|TabError):', last):
+                for line in reversed(lines):
+                    match = re.fullmatch(r'\s*File "((?:gateway|authentication|scripts)/[A-Za-z0-9_./-]{1,240}\.py)", line ([1-9][0-9]{0,8})', line)
+                    if not match or any(part in ('', '.', '..', '.git') for part in match.group(1).split('/')):
+                        continue
+                    item['source_diagnostic'] = {'path': match.group(1), 'line': int(match.group(2)),
+                                                 'error_type': last.split(':', 1)[0]}
+                    break
+        summary['failed_commands'].append(item)
+        if len(summary['failed_commands']) >= 12:
+            summary['summary_limit_reached'] = True
+            break
+    return summary
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument('--report', type=Path, required=True)
@@ -223,6 +272,9 @@ def main():
                     os.environ[SETTING] = previous
             receipt.update(status=result['status'], readiness=readiness, validation=result)
             if result['status'] != 'PASSED':
+                summary = validation_failure_summary(result)
+                receipt['failure_summary'] = summary
+                print('Managed validation failure summary: ' + json.dumps(summary, sort_keys=True), flush=True)
                 raise SystemExit('Managed source validation failed; inspect the retained command receipts.')
     except Exception as error:
         # Never serialize exception messages from host/network tooling.

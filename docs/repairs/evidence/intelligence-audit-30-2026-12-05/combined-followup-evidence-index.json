@@ -1,0 +1,192 @@
+{
+  "schemaVersion": 1,
+  "qualification": "Byte-preserved host receipts, original hosted failure evidence and their controls. Absolute source paths identify the original local execution; exact source hashes and commands bind each scope. Complete Android and current-head hosted qualification remain required.",
+  "files": [
+    {
+      "path": "docs/repairs/evidence/intelligence-audit-30-2026-12-05/second-hosted-unit-failures.json",
+      "sourcePath": "/workspace/scratch/aee3c02edf62/execution-validation/befe-hosted-failure.json",
+      "sha256": "764e3cf9553e490c9b03ce537e02b599b21da4b2fa24ef6e0fefe5f514e296db",
+      "copiedWithoutModification": true
+    },
+    {
+      "path": "docs/repairs/evidence/intelligence-audit-30-2026-12-05/second-recovery-receipt.json",
+      "sourcePath": "/workspace/scratch/aee3c02edf62/execution-validation/befe-recovery-receipt.json",
+      "sha256": "1aac225ffebd91ba2789a1914160125dd79ec784385e2aeb58a919c9dabcb659",
+      "copiedWithoutModification": true
+    },
+    {
+      "path": "docs/repairs/evidence/intelligence-audit-30-2026-12-05/second-recovery-manifest.json",
+      "sourcePath": "/workspace/scratch/aee3c02edf62/execution-validation/befe-recovery-fixed/manifest.json",
+      "sha256": "ecd265632f1852ff31c3c0de4ac2c4f7bb4f1a2ae9fc70b3255b150ac160d546",
+      "copiedWithoutModification": true
+    },
+    {
+      "path": "docs/repairs/evidence/intelligence-audit-30-2026-12-05/second-recovery-tests.log",
+      "sourcePath": "/workspace/scratch/aee3c02edf62/execution-validation/befe-recovery-fixed/junit.log",
+      "sha256": "2ab7c9b42554bf4af2144b3b5f8b8ed863904f553c9e09444062832a13477d43",
+      "copiedWithoutModification": true
+    },
+    {
+      "path": "docs/repairs/evidence/intelligence-audit-30-2026-12-05/second-recovery-control-manifest.json",
+      "sourcePath": "/workspace/scratch/aee3c02edf62/execution-validation/befe-recovery-before/manifest.json",
+      "sha256": "8c7dc3e03e50d56b8963ca2c6939cd888af4b34012f440c5aa8db15263e9cd46",
+      "copiedWithoutModification": true
+    },
+    {
+      "path": "docs/repairs/evidence/intelligence-audit-30-2026-12-05/second-recovery-control-tests.log",
+      "sourcePath": "/workspace/scratch/aee3c02edf62/execution-validation/befe-recovery-before/junit.log",
+      "sha256": "a1fa27f73685bce86250079949e775ce7eb175991042935eba71a850136b82b5",
+      "copiedWithoutModification": true
+    },
+    {
+      "path": "docs/repairs/evidence/intelligence-audit-30-2026-12-05/receipt-value-semantics.json",
+      "sourcePath": "/tmp/audit30-receipt-equality/receipt.json",
+      "sha256": "a0f5785a23da22af098023a8ba2ca8c70a7cf20736ffd930575f4e364c248e95",
+      "copiedWithoutModification": true
+    },
+    {
+      "path": "docs/repairs/evidence/intelligence-audit-30-2026-12-05/receipt-value-semantics-tests.log",
+      "sourcePath": "/tmp/audit30-receipt-equality/fixed/junit.log",
+      "sha256": "b321fa115b05b4664447b6419a82e015a96f317a18e8abc329d47971aaff79d6",
+      "copiedWithoutModification": true
+    },
+    {
+      "path": "docs/repairs/evidence/intelligence-audit-30-2026-12-05/receipt-value-semantics-control.log",
+      "sourcePath": "/tmp/audit30-receipt-equality/d28-original/junit.log",
+      "sha256": "52c78cf0b1eab44974d4878dc15d11f92d22e6eeab049e0c0fc63553a15213cb",
+      "copiedWithoutModification": true
+    },
+    {
+      "path": "docs/repairs/evidence/intelligence-audit-30-2026-12-05/receipt-value-semantics-host.py",
+      "sourcePath": "/tmp/audit30-receipt-equality/run.py",
+      "sha256": "89b2e680faaa886ed7893ec3d371e466dea1f446bcf2859f498a4797552043f6",
+      "copiedWithoutModification": true
+    },
+    {
+      "path": "docs/repairs/evidence/intelligence-audit-30-2026-12-05/pocket-completion-handoff.json",
+      "sourcePath": "/workspace/scratch/aee3c02edf62/runtime-validation/pocket-completion/handoff.json",
+      "sha256": "49ac6955a574ba086648beb8a6548d7f997ee5c65f3ce09ae1079344204d897b",
+      "copiedWithoutModification": true
+    },
+    {
+      "path": "docs/repairs/evidence/intelligence-audit-30-2026-12-05/pocket-completion-receipt.json",
+      "sourcePath": "/workspace/scratch/aee3c02edf62/runtime-validation/pocket-completion/receipt.json",
+      "sha256": "0b663614aaa7d237d0924c9fd66d3c820e4a5f5e9fe5c9b60289a61a4475bacc",
+      "copiedWithoutModification": true
+    },
+    {
+      "path": "docs/repairs/evidence/intelligence-audit-30-2026-12-05/pocket-completion-tests.log",
+      "sourcePath": "/workspace/scratch/aee3c02edf62/runtime-validation/pocket-completion/tests.log",
+      "sha256": "5441cf8a172ef1f6c4b4da9a6a4ce5e9229b2033d9789403eabd335434c6d0e6",
+      "copiedWithoutModification": true
+    },
+    {
+      "path": "docs/repairs/evidence/intelligence-audit-30-2026-12-05/pocket-completion-ktlint.json",
+      "sourcePath": "/workspace/scratch/aee3c02edf62/runtime-validation/pocket-completion/ktlint-receipt.json",
+      "sha256": "dbba787233a374512c24906976f1d59571e665d94ce638cdd0c0a6922d679c1e",
+      "copiedWithoutModification": true
+    },
+    {
+      "path": "docs/repairs/evidence/intelligence-audit-30-2026-12-05/pocket-completion-control-receipt.json",
+      "sourcePath": "/workspace/scratch/aee3c02edf62/runtime-validation/pocket-completion/without-completion/receipt.json",
+      "sha256": "98aa8ffbab35c5ff34eabfdde758ed493f06e7d66ef7d388484007af8a175280",
+      "copiedWithoutModification": true
+    },
+    {
+      "path": "docs/repairs/evidence/intelligence-audit-30-2026-12-05/pocket-completion-control-tests.log",
+      "sourcePath": "/workspace/scratch/aee3c02edf62/runtime-validation/pocket-completion/without-completion/tests.log",
+      "sha256": "5d3e9f7744357e6b675dfed614e786eee0af9796a500168a8258b38569d202c9",
+      "copiedWithoutModification": true
+    },
+    {
+      "path": "docs/repairs/evidence/intelligence-audit-30-2026-12-05/pocket-completion-host.py",
+      "sourcePath": "/workspace/scratch/aee3c02edf62/runtime-validation/pocket-completion/run.py",
+      "sha256": "4d872321eedf7ef749be4b2ba7360b667d99d16efae19fbabc20c630e5a456e2",
+      "copiedWithoutModification": true
+    },
+    {
+      "path": "docs/repairs/evidence/intelligence-audit-30-2026-12-05/pocket-completion-control.py",
+      "sourcePath": "/workspace/scratch/aee3c02edf62/runtime-validation/pocket-completion/control.py",
+      "sha256": "1c648ac19460da707ab529323adad221e61c77b1352f2cce798e91e2cc4785cf",
+      "copiedWithoutModification": true
+    },
+    {
+      "path": "docs/repairs/evidence/intelligence-audit-30-2026-12-05/historical-native-before-concurrent-retry.json",
+      "sourcePath": "/tmp/audit30-e49-native/sealed-pre-3f-offline/acoustic-receipt.json",
+      "sha256": "ccfac17fa991d2f7c0c36cfb47fd43f623cb33b06c116b35ca7bc5bfa4921326",
+      "copiedWithoutModification": true
+    },
+    {
+      "path": "docs/repairs/evidence/intelligence-audit-30-2026-12-05/historical-native-before-concurrent-source.json",
+      "sourcePath": "/tmp/audit30-e49-native/sealed-pre-3f-offline/source-receipt.json",
+      "sha256": "196b90c4942c333c046f364e56e9e7d3878e8f74ac47de5181848cfe931d879e",
+      "copiedWithoutModification": true
+    },
+    {
+      "path": "docs/repairs/evidence/intelligence-audit-30-2026-12-05/hosted-concurrent-crop-failures.json",
+      "sourcePath": "/workspace/scratch/aee3c02edf62/execution-validation/pocket-hosted-crop-failures.json",
+      "sha256": "95f2bd90361648f62fe9c19a55ca0845b5555ecea6c85f11b52392aa95b92f10",
+      "copiedWithoutModification": true
+    },
+    {
+      "path": "docs/repairs/evidence/intelligence-audit-30-2026-12-05/historical-native-before-fixed-extra-context.json",
+      "sourcePath": "Preceding committed combined-source native summary",
+      "sha256": "c6df76bc13d64ca5b713582b38be5ad0c3689b6f71490be5284f58beaa59ede0",
+      "copiedWithoutModification": true
+    },
+    {
+      "path": "docs/repairs/evidence/intelligence-audit-30-2026-12-05/native-complete-source-qualification.json",
+      "sourcePath": "/tmp/audit30-e49-native/sealed-final-offline/qualification-summary.json",
+      "sha256": "48f71fe1e29a70dd2fa4bec9c4014b9f5e0ec90830fd186943e67a47e9af0030",
+      "copiedWithoutModification": true
+    },
+    {
+      "path": "docs/repairs/evidence/intelligence-audit-30-2026-12-05/native-complete-source-observations.json",
+      "sourcePath": "/tmp/audit30-e49-native/sealed-final-offline/acoustic-receipt.json",
+      "sha256": "06be226f50e3025f1b1256fb37dee240b8b8c7315bea3995fcf78a8c51d4ae93",
+      "copiedWithoutModification": true
+    },
+    {
+      "path": "docs/repairs/evidence/intelligence-audit-30-2026-12-05/native-complete-source-receipt.json",
+      "sourcePath": "/tmp/audit30-e49-native/sealed-final-offline/source-receipt.json",
+      "sha256": "b21013154f1d660b63b1e697f18d52b0771122a04f357493c5880dc3682aef62",
+      "copiedWithoutModification": true
+    },
+    {
+      "path": "docs/repairs/evidence/intelligence-audit-30-2026-12-05/native-complete-source-network.json",
+      "sourcePath": "/tmp/audit30-e49-native/sealed-final-offline/network-isolation.json",
+      "sha256": "ab1f1c4306ab2f071a962bbcbec7a8a65da6e830f9a94cd9a9767f2e51af7bf8",
+      "copiedWithoutModification": true
+    },
+    {
+      "path": "docs/repairs/evidence/intelligence-audit-30-2026-12-05/native-complete-source.log",
+      "sourcePath": "/tmp/audit30-e49-native/sealed-final-offline/native.log",
+      "sha256": "c46872e9358216c7ae6d771aff8531788e4b233dfdb6b90436d5732c672bb76b",
+      "copiedWithoutModification": true
+    },
+    {
+      "path": "docs/repairs/evidence/intelligence-audit-30-2026-12-05/native-receipt-validation.json",
+      "sourcePath": "/tmp/audit30-e49-native/sealed-validation/receipt-tests.json",
+      "sha256": "b6121e8b5dbc2b52d1625d95928ba5d01509f28db7304dbdb120e15f40b1bd77",
+      "copiedWithoutModification": true
+    },
+    {
+      "path": "docs/repairs/evidence/intelligence-audit-30-2026-12-05/native-receipt-validation.log",
+      "sourcePath": "/tmp/audit30-e49-native/sealed-validation/positive.log",
+      "sha256": "1f6b4b6ff732281029479872085779bd0c7635d818a4a6a4c64c9ca3b645a3ee",
+      "copiedWithoutModification": true
+    },
+    {
+      "path": "docs/repairs/evidence/intelligence-audit-30-2026-12-05/native-receipt-admission-control.log",
+      "sourcePath": "/tmp/audit30-e49-native/sealed-validation/negative_sealed_admission_disconnected.log",
+      "sha256": "eb658f1fe9815c213c6f26fe1870543904f1b2f535495288f3c429d1a6b3a88d",
+      "copiedWithoutModification": true
+    },
+    {
+      "path": "docs/repairs/evidence/intelligence-audit-30-2026-12-05/native-receipt-binding-control.log",
+      "sourcePath": "/tmp/audit30-e49-native/sealed-validation/negative_external_source_binding_disconnected.log",
+      "sha256": "18915e568195d15409316bff05739560c8234ad9c285586f8425a0be9003f960",
+      "copiedWithoutModification": true
+    }
+  ]
+}

@@ -45,12 +45,31 @@ class ToolExecutionBudget(
     private val remainingBytes = AtomicInteger(limits.maxToolOutputBytes)
     private val permits = Semaphore(limits.maxConcurrentTools.coerceAtLeast(1))
     private val executionLimit = ToolBudgetPolicy.executionLimit(limits)
+
+    // A requested change is not yet staged work. The verified session restores
+    // observed proof/cleanup obligations before admitting reads on each turn.
+    private data class VerificationAllocation(val proof: Int, val cleanup: Int)
+    private val verificationAllocation = AtomicReference(VerificationAllocation(0, 0))
     private val combinedMode = combined != null || limits.combined != null
+
+    internal fun restoreArgumentRepairs(receipts: Iterable<JsonObject>) = argumentRepairs.restore(receipts)
 
     // GitHub delivers bounded saved-view pages; a cumulative excerpt allowance
     // must not stop traversal after three 8 KiB pages. The call ceiling,
     // per-result bound and provider replay/context admission still apply.
     private val separateResultAllowance = limits.researchAcquisition || combinedMode || limits.githubTask && limits.maxToolOutputBytes > 0
+
+    /** Only adjusts the stage allocation; every call still spends the same durable total allowance. */
+    fun updateVerificationBudget(pendingCriteria: Int, cleanupReserve: Int) {
+        if (limits.githubTask) {
+            verificationAllocation.set(
+                VerificationAllocation(
+                    dev.chungjungsoo.gptmobile.data.github.GitHubChecklistBudget.ordinaryVerificationReserve(executionLimit, pendingCriteria),
+                    cleanupReserve.coerceIn(0, executionLimit.coerceAtLeast(0))
+                )
+            )
+        }
+    }
 
     fun usedCalls(): Int = calls.get()
 
@@ -131,7 +150,18 @@ class ToolExecutionBudget(
         statisticsIdentity: dev.chungjungsoo.gptmobile.data.telemetry.tool.ToolIdentity = dev.chungjungsoo.gptmobile.data.telemetry.tool.ToolIdentity.of(tool.definition.name),
         authorize: suspend (String, JsonObject) -> Boolean = { _, _ -> true },
         definitionOverride: AgentToolDefinition? = null
-    ): AgentTool = object : PreparableAgentTool, OwnedAgentTool, ApprovedReadOnlyAgentTool, ProgressiveCatalogCarrier {
+    ): AgentTool = BoundTool(tool, onFinished, statisticsIdentity, authorize, definitionOverride)
+
+    private inner class BoundTool(
+        private val tool: AgentTool,
+        private val onFinished: suspend (String, Boolean) -> Unit,
+        private val statisticsIdentity: dev.chungjungsoo.gptmobile.data.telemetry.tool.ToolIdentity,
+        private val authorize: suspend (String, JsonObject) -> Boolean,
+        definitionOverride: AgentToolDefinition?
+    ) : PreparableAgentTool,
+        OwnedAgentTool,
+        ApprovedReadOnlyAgentTool,
+        ProgressiveCatalogCarrier {
         init {
             dev.chungjungsoo.gptmobile.data.agent.LocalToolTransport.inherit(this, tool)
         }
@@ -170,7 +200,7 @@ class ToolExecutionBudget(
             val arguments = GitHubRecoveryCalls.repairSourceRead(
                 ProviderEvent.ToolCall(callId, definition.name, tool.argumentCatalog()?.canonicalArguments(arguments) ?: arguments),
                 tool
-            ).arguments
+            ).arguments.let { ToolArgumentNormalization.declaredScalars(it, tool.definition) }
             val signature = "$executionOwner:${tool.definition.name}:" + dev.chungjungsoo.gptmobile.data.permissions.ScopedToolGrant.canonicalHash(arguments)
             val replayableRead = ToolReplaySafety.isReplayableRead(tool.definition.name, arguments, tool) ||
                 AgentToolCapability.USER_DECISION in tool.definition.capabilities
@@ -180,20 +210,44 @@ class ToolExecutionBudget(
             terminalToolFailures[tool.definition.name]?.let { code ->
                 return { withBudgetState(ToolResultEnvelope.error(callId, code, "This tool's permission or authentication failed earlier in this turn. Review its grants or credentials before starting a new turn; changing arguments will not retry it.")) }
             }
-            val invalid = ToolArgumentValidator.errors(arguments, definition.inputSchema).ifEmpty {
-                if (definition.inputSchema == tool.definition.inputSchema) {
-                    emptyList()
-                } else {
-                    ToolArgumentValidator.errors(arguments, tool.definition.inputSchema)
-                }
+            val (validatedDefinition, invalid) = ToolArgumentValidator.admission(arguments, definition, tool.definition)
+            val contractRound = currentCoroutineContext()[ToolContractRound]
+            val contractWire = currentCoroutineContext()[ToolContractInvocation]?.evidence(callId, definition.name)
+            val contractIdentity = ToolContractIdentity(
+                callId,
+                tool.definition,
+                contractRound?.definition(definition.name) ?: definition.takeIf { contractRound == null },
+                validatedDefinition,
+                tool.definition,
+                submittedArguments,
+                arguments,
+                ToolContractIdentity.presentation(contractRound, contractWire),
+                contractWire
+            )
+            fun sourceOutputPreflight(): AgentToolResult? {
+                if (tool.definition.capabilities.none { it == AgentToolCapability.WEB_SEARCH || it == AgentToolCapability.PAGE_READER }) return null
+                val available = remainingOutputBytes()
+                if (available >= MINIMUM_SOURCE_RESULT_BYTES) return null
+                val message = "Source read paused: $available tool-result bytes remain; at least $MINIMUM_SOURCE_RESULT_BYTES are needed for useful evidence. " +
+                    "Use the retained sources for the answer. More tool calls alone cannot increase the result-byte allowance."
+                return withBudgetState(
+                    contractIdentity.attach(
+                        ToolResultEnvelope.error(callId, "RESULT_BYTE_PREFLIGHT", message).copy(outputBudgetExhausted = true, traceContent = ToolResultContent.Text(message)),
+                        executed = false
+                    )
+                )
             }
             if (invalid.isNotEmpty()) {
-                val rejected = argumentRepairs.rejection(callId, definition, arguments, invalid, searchValidationOwner = tool.searchValidationOwner, catalog = tool.argumentCatalog())
-                return { withBudgetState(rejected) }
+                val repairs = currentCoroutineContext()[ToolArgumentRepairScope]?.budget ?: argumentRepairs
+                if (repairs !== argumentRepairs) repairs.restore(argumentRepairs.snapshot())
+                val rejected = repairs.rejection(callId, validatedDefinition, arguments, invalid, searchValidationOwner = tool.searchValidationOwner, catalog = tool.argumentCatalog())
+                argumentRepairs.restore(listOfNotNull(rejected.executionReceipt))
+                return { withBudgetState(contractIdentity.attach(rejected, executed = false)) }
             }
             semanticArgumentRejections[signature]?.let { previous ->
                 return { withBudgetState(previous.copy(callId = callId, sharedResult = true, searchValidationEvidence = null)) }
             }
+            sourceOutputPreflight()?.let { rejected -> return { rejected } }
             if (!separateResultAllowance && remainingBytes.get() <= 0) {
                 val message = outputBudgetMessage()
                 AppLogRecorder.record(
@@ -212,11 +266,21 @@ class ToolExecutionBudget(
             }
             val family = definition.name.substringBefore("__")
             val liveVerification = arguments["verify_live"] == JsonPrimitive(true) && (definition.inputSchema["properties"] as? JsonObject)?.containsKey("verify_live") == true
+            // Reopening an issued local page is evidence consumption, not new
+            // repository acquisition. The operation still validates the cursor,
+            // owning scope and current grants, and spends the same durable call.
+            val retainedPageRead = GitHubSavedReadProgress.cursor(arguments) != null &&
+                (definition.inputSchema["properties"] as? JsonObject)?.containsKey("view_cursor") == true
             val inventoryRead = family in setOf("github_repository", "github_issue", "github_pr", "github_ci", "github_release", "github_commit") &&
                 (arguments["action"] as? JsonPrimitive)?.content in setOf("list", "search", "branches", "tags", "runs", "jobs", "workflows", "commits", "releases")
-            val sourceAcquisition = limits.githubTask && !liveVerification && (family in setOf("github_read", "github_search") || inventoryRead)
-            val callCeiling = if (sourceAcquisition && executionLimit != Int.MAX_VALUE) {
-                executionLimit - dev.chungjungsoo.gptmobile.data.github.GitHubChecklistBudget.ordinaryVerificationReserve(executionLimit)
+            val sourceAcquisition = limits.githubTask && !liveVerification && !retainedPageRead && (family in setOf("github_read", "github_search") || inventoryRead)
+            val allocation = verificationAllocation.get()
+            val callCeiling = if (limits.githubTask && executionLimit != Int.MAX_VALUE) {
+                when {
+                    sourceAcquisition -> (executionLimit - allocation.proof - allocation.cleanup).coerceAtLeast(0)
+                    liveVerification || retainedPageRead -> (executionLimit - allocation.cleanup).coerceAtLeast(0)
+                    else -> executionLimit // Exact cleanup recipes still use the accepted total ceiling.
+                }
             } else {
                 executionLimit
             }
@@ -228,11 +292,11 @@ class ToolExecutionBudget(
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (rejected: dev.chungjungsoo.gptmobile.data.permissions.ToolAuthorizationRejected) {
-                authorityPrecheck(callId, definition.name, rejected)?.let { return { bounded(it) } }
+                authorityPrecheck(callId, definition.name, rejected)?.let { return { bounded(contractIdentity.attach(it)) } }
                 if (ToolResultEnvelope.isAuthorizationRejection(rejected.code)) terminalToolFailures[tool.definition.name] = rejected.code
-                return { bounded(authorizationRefusal(callId, rejected)) }
+                return { bounded(contractIdentity.attach(authorizationRefusal(callId, rejected))) }
             } catch (error: Exception) {
-                authorityPrecheck(callId, definition.name, error)?.let { return { bounded(it) } }
+                authorityPrecheck(callId, definition.name, error)?.let { return { bounded(contractIdentity.attach(it)) } }
                 // An unexpected admission exception is not a failed tool
                 // dispatch or proof of invalid model arguments. Fail locally,
                 // preserve a content-free exception fingerprint, and retain
@@ -253,7 +317,7 @@ class ToolExecutionBudget(
                         put("requires_reconciliation", false)
                     }
                 )
-                return { withBudgetState(rejected) }
+                return { withBudgetState(contractIdentity.attach(rejected)) }
             }
             if (!authorized) {
                 terminalToolFailures[tool.definition.name] = "AUTH_REQUIRED"
@@ -264,13 +328,23 @@ class ToolExecutionBudget(
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (error: Exception) {
-                authorityPrecheck(callId, definition.name, error)?.let { return { bounded(it) } }
-                return { withBudgetState(ToolResultEnvelope.error(callId, "BUDGET_CHECKPOINT_UNAVAILABLE", "The durable tool allowance could not be saved. No action was dispatched; restore its checkpoint before resuming.")) }
+                authorityPrecheck(callId, definition.name, error)?.let { return { bounded(contractIdentity.attach(it)) } }
+                return { withBudgetState(contractIdentity.attach(ToolResultEnvelope.error(callId, "BUDGET_CHECKPOINT_UNAVAILABLE", "The durable tool allowance could not be saved. No action was dispatched; restore its checkpoint before resuming."))) }
             }
             if (!acquired) {
                 if (callCeiling < executionLimit && calls.get() < executionLimit) {
                     return {
-                        withBudgetState(ToolResultEnvelope.error(callId, "VERIFICATION_RESERVE_REACHED", "Source acquisition stopped before spending the verification reserve. Retain the task checkpoint and verify completed work; no source request was dispatched."))
+                        withBudgetState(
+                            ToolResultEnvelope.error(
+                                callId,
+                                "VERIFICATION_RESERVE_REACHED",
+                                if (allocation.cleanup > 0 && (liveVerification || retainedPageRead)) {
+                                    "Verification reads stopped before spending the required fixture cleanup allowance. Retain the task checkpoint and complete its owned cleanup; no read was dispatched."
+                                } else {
+                                    "Source acquisition stopped before spending the verification and cleanup allowance. Retain the task checkpoint and verify completed work; no source request was dispatched."
+                                }
+                            )
+                        )
                     }
                 }
                 val message = toolCallBudgetMessage()
@@ -288,297 +362,406 @@ class ToolExecutionBudget(
                     )
                 }
             }
-            val dispatched = java.util.concurrent.atomic.AtomicBoolean()
-            return execution@{
-                if (!dispatched.compareAndSet(false, true)) return@execution withBudgetState(ToolResultEnvelope.error(callId, "DUPLICATE_INVOCATION", "This prepared tool call was already dispatched. No action was repeated."))
-                var success = false
-                var statisticsId: String? = null
-                var startedNanos = 0L
-                var executionOutcome = dev.chungjungsoo.gptmobile.data.telemetry.tool.ToolOutcome.UNKNOWN
-                var deliveryOutcome = dev.chungjungsoo.gptmobile.data.telemetry.tool.ToolDelivery.FAILED
-                var reason: String? = null
-                var shared = false
-                var producer: String? = null
-                var sharedBudget: CombinedTurnBudget? = null
-                var reservationId: String? = null
-                var combinedResult: AgentToolResult? = null
-                var physicalToolStarted = false
-                var assignedWorkId: String? = null
-                var physicalContext = executionContext
-                val interruptionCall = ProviderEvent.ToolCall(callId, tool.definition.name, arguments)
+            val prepared = PreparedCall(
+                callId, submittedArguments, arguments, signature, replayableRead,
+                contractIdentity, validatedDefinition, executionContext, alreadyBudgeted,
+                physicalIdentity, ::sourceOutputPreflight
+            )
+            return prepared::execute
+        }
+
+        /** Each admitted call owns its state; extracted phases keep ART coroutine bodies bounded. */
+        private inner class PreparedCall(
+            private val callId: String,
+            private val submittedArguments: JsonObject,
+            private val arguments: JsonObject,
+            private val signature: String,
+            private val replayableRead: Boolean,
+            private val contractIdentity: ToolContractIdentity,
+            private val validatedDefinition: AgentToolDefinition,
+            private val executionContext: CombinedExecutionContext?,
+            private val alreadyBudgeted: Boolean,
+            private val physicalIdentity: String,
+            private val sourceOutputPreflight: () -> AgentToolResult?
+        ) {
+            private val dispatched = java.util.concurrent.atomic.AtomicBoolean()
+            private var success = false
+            private var statisticsId: String? = null
+            private var startedNanos = 0L
+            private var executionOutcome = dev.chungjungsoo.gptmobile.data.telemetry.tool.ToolOutcome.UNKNOWN
+            private var deliveryOutcome = dev.chungjungsoo.gptmobile.data.telemetry.tool.ToolDelivery.FAILED
+            private var reason: String? = null
+            private var shared = false
+            private var producer: String? = null
+            private var sharedBudget: CombinedTurnBudget? = null
+            private var reservationId: String? = null
+            private var combinedResult: AgentToolResult? = null
+            private var physicalToolStarted = false
+            private var assignedWorkId: String? = null
+            private var physicalContext = executionContext
+            private lateinit var interruptionCall: ProviderEvent.ToolCall
+            private var workUnits = 0L
+            private lateinit var phoneInterruption: PhoneIndexInterruption
+
+            private fun failure(message: String) = ToolResultEnvelope.error(callId, "BUDGET_EXHAUSTED", message)
+
+            suspend fun execute(): AgentToolResult {
+                if (!dispatched.compareAndSet(false, true)) return withBudgetState(ToolResultEnvelope.error(callId, "DUPLICATE_INVOCATION", "This prepared tool call was already dispatched. No action was repeated."))
+                interruptionCall = ProviderEvent.ToolCall(callId, tool.definition.name, arguments)
                 val samePhysicalOwner = alreadyBudgeted &&
                     currentCoroutineContext()[CombinedToolDispatchScope]?.let {
                         it.identity == physicalIdentity && it.context.rootBudgetId == executionContext?.rootBudgetId
                     } == true
-                val phoneInterruption = currentCoroutineContext()[PhoneIndexInterruption]
+                phoneInterruption = currentCoroutineContext()[PhoneIndexInterruption]
                     ?.reuseFor(interruptionCall, samePhysicalOwner) ?: PhoneIndexInterruption(interruptionCall)
-                val workUnits = CombinedToolWork.units(arguments)
-                suspend fun invokeObserved(): AgentToolResult {
-                    // Admission and semaphore waiting do not count as uses.
-                    currentCoroutineContext().ensureActive()
-                    invalidatedAuthority.get()?.let { return ToolFailureMetadata.authorityBlocked(callId, definition.name, it) }
-                    // A prepared call may have waited behind another invocation.
-                    // Validate before any physical tool work or shared reservation.
-                    currentCoroutineContext()[dev.chungjungsoo.gptmobile.data.context.RequestAuthorizationGuard]?.validate?.invoke()
-                    if (executionContext != null && !alreadyBudgeted) {
-                        val store = combinedBudgets ?: CombinedTurnBudgetStore.installedOrNull()
-                            ?: throw CombinedBudgetExceeded("Combined budget store is unavailable; no tool was dispatched.")
-                        val budget = store.open(executionContext)
-                        if (budget.snapshot().let { it.cancelled || it.closed }) throw CombinedBudgetExceeded("Combined turn is closed; no tool was dispatched.")
-                        assignedWorkId = budget.assignEvidenceWork(executionContext, arguments.toString(), CombinedToolWork.isInspection(tool.definition))
-                        if (assignedWorkId == null && tool.coordinatesChildWork && AgentToolCapability.WEB_SEARCH !in tool.definition.capabilities && CombinedWorkInventory.urls(arguments.toString()).isEmpty()) {
-                            assignedWorkId = budget.assignedContext(executionContext).workItemId
-                        }
-                        physicalContext = assignedWorkId?.let { executionContext.copy(workItemId = it) } ?: executionContext
-                        sharedBudget = budget
-                        if (!tool.coordinatesChildWork) {
-                            val attemptId = "tool:${executionContext.role}:${executionContext.profileUid}:$statisticsRoot:$physicalIdentity"
-                            val effectFingerprint = if (replayableRead || CombinedToolWork.isInspection(tool.definition) || AgentToolCapability.WEB_SEARCH in tool.definition.capabilities) null else combinedDigest(statisticsIdentity.key + ":" + dev.chungjungsoo.gptmobile.data.permissions.ScopedToolGrant.canonicalHash(arguments))
-                            when (val admission = budget.reserve(requireNotNull(physicalContext), attemptId, CombinedResourceQuota(toolOperations = workUnits), effectFingerprint = effectFingerprint)) {
-                                is CombinedBudgetAdmission.Denied -> return ToolResultEnvelope.error(callId, "COMBINED_BUDGET_EXHAUSTED", "Combined work allowance exhausted: ${admission.reason}. Use retained evidence.").copy(combinedWorkBudgetExhausted = true)
-                                is CombinedBudgetAdmission.Granted -> {
-                                    sharedBudget = budget
-                                    reservationId = attemptId
-                                }
-                            }
-                        }
-                    }
-                    val attributedProfile = kotlinx.coroutines.currentCoroutineContext()[dev.chungjungsoo.gptmobile.data.telemetry.tool.ToolStatisticsProfile]?.uid ?: statisticsProfile
-                    statisticsId = statistics?.begin(statisticsIdentity, attributedProfile, statisticsRoot, executionOwner.name, callId)
-                    startedNanos = System.nanoTime()
-                    val recorder = statistics
-                    val recordedId = statisticsId
-                    val sharedContext = physicalContext?.let { CombinedToolDispatchScope(it, physicalIdentity) } ?: kotlin.coroutines.EmptyCoroutineContext
-                    val observed = withContext(sharedContext + ToolBudgetScope(this@ToolExecutionBudget) + phoneInterruption) {
-                        currentCoroutineContext().ensureActive()
-                        dev.chungjungsoo.gptmobile.data.agent.LocalToolTransport.requireExecution(tool)
-                        physicalToolStarted = true
-                        if (recorder != null && recordedId != null) withContext(dev.chungjungsoo.gptmobile.data.telemetry.tool.ToolStatisticsContext(recorder, recordedId, statisticsIdentity.key, attributedProfile, statisticsRoot)) { tool.execute(callId, arguments) } else tool.execute(callId, arguments)
-                    }
-                    // A receipt with another call ID cannot establish this call's outcome,
-                    // even if that unrelated receipt claims it was not dispatched.
-                    val receipt = AgentContractValidation.receipt(callId, observed)
-                    val result = if (arguments != submittedArguments) {
-                        ToolArgumentNormalization.retain(receipt, arguments, ToolArgumentNormalization.Kind.SCHEMA_CANONICALIZATION)
-                    } else {
-                        receipt
-                    }
-                    combinedResult = result
-                    recordAuthorityFailure(result)
-                    currentCoroutineContext()[ToolReceiptObserver]?.observe?.invoke(ProviderEvent.ToolCall(callId, tool.definition.name, submittedArguments), result)
-                    return result.also { raw ->
-                        if (!raw.dispatched) {
-                            statistics?.rejectedBeforeDispatch(statisticsId)
-                            statisticsId = null
-                        }
-                        shared = raw.sharedResult
-                        producer = raw.statisticsProducerId
-                        executionOutcome = when {
-                            raw.errorCode in ToolResultEnvelope.unknownOutcomeCodes -> dev.chungjungsoo.gptmobile.data.telemetry.tool.ToolOutcome.UNKNOWN
-                            raw.isError -> dev.chungjungsoo.gptmobile.data.telemetry.tool.ToolOutcome.FAILURE
-                            else -> dev.chungjungsoo.gptmobile.data.telemetry.tool.ToolOutcome.SUCCESS
-                        }
-                        reason = if (raw.isError) raw.errorCode ?: "TOOL_ERROR" else null
-                    }
-                }
+                workUnits = CombinedToolWork.units(arguments)
                 try {
-                    val result = if (tool.managesExecutionBudget) {
-                        // Orchestrators own their deadline; their children use this same budget.
-                        // Holding a permit here would deadlock nested calls at concurrency = 1.
-                        invokeObserved()
-                    } else {
-                        permits.withPermit {
-                            if (!canExecute() && remainingBytes.get() <= 0) return@withPermit failure(outputBudgetMessage())
-                            withContext(ToolOutputAllowance(sourceExcerptAllowance(remainingOutputBytes()))) {
-                                withTimeoutOrNull(if (limits.researchAcquisition) dev.chungjungsoo.gptmobile.data.research.ResearchTimeouts.operationMillis(tool.definition.name, limits.toolTimeoutMillis) else limits.toolTimeoutMillis) { invokeObserved() }
-                            }
-                                ?: phoneInterruption.close() ?: if (replayableRead
-                            ) {
-                                ToolResultEnvelope.error(callId, "READ_DEADLINE", "Read deadline reached; completed evidence is retained. Retry this read with a new call ID or narrow its scope; write actions are never replayed automatically.", dispatched = true)
-                            } else {
-                                ToolResultEnvelope.error(callId, "TIMEOUT_OUTCOME_UNKNOWN", "Tool timed out after dispatch. Reconcile the outcome before repeating an action.", dispatched = true)
-                            }
-                        }
-                    }
-                    if (result.errorCode in ToolResultEnvelope.unknownOutcomeCodes) reason = result.errorCode
-                    if (result.errorCode in setOf("READ_DEADLINE", PhoneIndexInterruption.CODE)) {
-                        combinedResult = result
-                        reason = result.errorCode
-                        executionOutcome = dev.chungjungsoo.gptmobile.data.telemetry.tool.ToolOutcome.FAILURE
-                    }
-                    val boundedResult = bounded(
-                        result,
-                        preserveSuccessfulHandoff = tool.definition.name == DELEGATION_TOOL_NAME,
-                        shareSourceBudget = !separateResultAllowance &&
-                            remainingCalls()?.let { it > 0 } == true &&
-                            (tool.definition.name in setOf("read_url", "web_search") || tool.definition.capabilities.any { it == AgentToolCapability.WEB_SEARCH || it == AgentToolCapability.PAGE_READER }),
-                        observationLimitBytes = if (tool.definition.name in ACADEMIC_ACQUISITION_TOOLS) 256 * 1024 else 64 * 1024
-                    )
-                    val normalizedResult = if (
-                        tool.definition.name == DELEGATION_TOOL_NAME &&
-                        boundedResult.isError &&
-                        boundedResult.hasSuccessfulDelegationMarker()
-                    ) {
-                        AppLogRecorder.record(
-                            "Delegation",
-                            "Corrected contradictory execution-budget error after successful delegated handoff · call=$callId",
-                            "W"
-                        )
-                        boundedResult.copy(isError = false)
-                    } else {
-                        boundedResult
-                    }
-                    if (normalizedResult.isError) {
-                        val code = normalizedResult.errorCode
-                        if (ToolResultEnvelope.isAuthorizationRejection(code)) {
-                            terminalToolFailures[tool.definition.name] = requireNotNull(code)
-                        } else if (tool.definition.name !in setOf("read_url", "deep_research_read_paper", "firecrawl_scrape", "tavily_extract", "web_fetch_exa") &&
-                            Regex("(?i)HTTP\\s*401|status(?:\\s+code)?[\\s:=]+401|invalid api key|authentication failed").containsMatchIn(normalizedResult.content.toString())
-                        ) {
-                            terminalToolFailures[tool.definition.name] = "AUTH_FAILED"
-                        }
-                    }
-                    if (normalizedResult.isError && !normalizedResult.dispatched && normalizedResult.errorCode == "INVALID_ARGUMENTS") {
-                        synchronized(semanticArgumentRejections) {
-                            if (semanticArgumentRejections.size < 128) semanticArgumentRejections.putIfAbsent(signature, normalizedResult)
-                        }
-                    }
-                    if (normalizedResult.errorCode in ToolResultEnvelope.unknownOutcomeCodes && !replayableRead) unknownOutcomes.putIfAbsent(signature, ToolReconciliationEvidence.observation(ProviderEvent.ToolCall(callId, tool.definition.name, arguments), normalizedResult))
-                    if (normalizedResult.isError && normalizedResult.dispatched && normalizedResult.errorCode !in setOf("AUTH_REQUIRED", "BUDGET_EXHAUSTED")) failures.computeIfAbsent(signature) { AtomicInteger() }.incrementAndGet()
-                    deliveryOutcome = if (normalizedResult.outputBudgetExhausted || normalizedResult.content != result.content || (result.retainedContent != null && result.retainedContent != result.content)) dev.chungjungsoo.gptmobile.data.telemetry.tool.ToolDelivery.TRUNCATED else dev.chungjungsoo.gptmobile.data.telemetry.tool.ToolDelivery.DELIVERED
-                    success = !normalizedResult.isError
-                    return@execution normalizedResult
+                    return prepareDelivery(contractIdentity.attach(selectResult()))
                 } catch (cancellation: CancellationException) {
-                    val stoppedLocalIndex = phoneInterruption.close()
-                    if (stoppedLocalIndex != null) combinedResult = stoppedLocalIndex
-                    // A cancelled queue or authority check has no invocation to reconcile.
-                    if (physicalToolStarted && !replayableRead && stoppedLocalIndex == null) {
-                        val interrupted = ToolResultEnvelope.error(callId, "DISPATCH_OUTCOME_UNKNOWN", "Operation interrupted", dispatched = true)
-                        unknownOutcomes.putIfAbsent(signature, ToolReconciliationEvidence.observation(interruptionCall, interrupted))
-                    }
-                    val cancellationContext = kotlinx.coroutines.currentCoroutineContext()[dev.chungjungsoo.gptmobile.data.delegation.DelegationCancellationContext]
-                    val origin = if (cancellation is kotlinx.coroutines.TimeoutCancellationException) "OPERATION_DEADLINE" else cancellationContext?.record?.origin?.name ?: "PARENT_CANCELLED"
-                    reason = "CANCELED_$origin"
-                    executionOutcome = dev.chungjungsoo.gptmobile.data.telemetry.tool.ToolOutcome.CANCELED
-                    AppLogRecorder.record(
-                        "Tool",
-                        "TOOL_CANCELED · origin=$origin · rootWorkId=${cancellationContext?.rootWorkId ?: "unknown"} · generationId=${cancellationContext?.generationId ?: "unknown"} · completedCalls=${completed.get()} · outcomeKnown=${stoppedLocalIndex != null} · tool=${tool.definition.name} · call=$callId",
-                        "W"
-                    )
+                    recordCancellation(cancellation)
                     throw cancellation
                 } catch (error: CombinedBudgetExceeded) {
                     reason = "COMBINED_BUDGET_EXHAUSTED"
-                    return@execution ToolResultEnvelope.error(callId, "COMBINED_BUDGET_EXHAUSTED", "Combined work allowance exhausted: ${error.reason}. Use retained evidence.").copy(combinedWorkBudgetExhausted = true)
+                    return contractIdentity.attach(ToolResultEnvelope.error(callId, "COMBINED_BUDGET_EXHAUSTED", "Combined work allowance exhausted: ${error.reason}. Use retained evidence.").copy(combinedWorkBudgetExhausted = true))
                 } catch (error: Exception) {
-                    if (error is dev.chungjungsoo.gptmobile.data.permissions.ToolAuthorizationRejected && ToolFailureMetadata.authorityCode(error) == null) {
-                        // Ordinary deterministic permission refusals keep their local
-                        // rejection contract. Authority invalidation follows the actual
-                        // invocation/receipt boundary below, including observer failures.
-                        reason = error.code
-                        physicalToolStarted = false
+                    return failed(error)
+                } finally {
+                    finish()
+                }
+            }
+
+            private suspend fun invokeObserved(): AgentToolResult {
+                // Admission and semaphore waiting do not count as uses.
+                currentCoroutineContext().ensureActive()
+                invalidatedAuthority.get()?.let { return ToolFailureMetadata.authorityBlocked(callId, definition.name, it) }
+                // A prepared call may have waited behind another invocation.
+                // Validate before any physical tool work or shared reservation.
+                currentCoroutineContext()[dev.chungjungsoo.gptmobile.data.context.RequestAuthorizationGuard]?.validate?.invoke()
+                if (contractIdentity.changed(tool.definition)) return contractIdentity.rejection()
+                if (executionContext != null && !alreadyBudgeted) {
+                    val store = combinedBudgets ?: CombinedTurnBudgetStore.installedOrNull()
+                        ?: throw CombinedBudgetExceeded("Combined budget store is unavailable; no tool was dispatched.")
+                    val budget = store.open(executionContext)
+                    if (budget.snapshot().let { it.cancelled || it.closed }) throw CombinedBudgetExceeded("Combined turn is closed; no tool was dispatched.")
+                    assignedWorkId = budget.assignEvidenceWork(executionContext, arguments.toString(), CombinedToolWork.isInspection(tool.definition))
+                    if (assignedWorkId == null && tool.coordinatesChildWork && AgentToolCapability.WEB_SEARCH !in tool.definition.capabilities && CombinedWorkInventory.urls(arguments.toString()).isEmpty()) {
+                        assignedWorkId = budget.assignedContext(executionContext).workItemId
+                    }
+                    physicalContext = assignedWorkId?.let { executionContext.copy(workItemId = it) } ?: executionContext
+                    sharedBudget = budget
+                    if (!tool.coordinatesChildWork) {
+                        val attemptId = "tool:${executionContext.role}:${executionContext.profileUid}:$statisticsRoot:$physicalIdentity"
+                        val effectFingerprint = if (replayableRead || CombinedToolWork.isInspection(tool.definition) || AgentToolCapability.WEB_SEARCH in tool.definition.capabilities) null else combinedDigest(statisticsIdentity.key + ":" + dev.chungjungsoo.gptmobile.data.permissions.ScopedToolGrant.canonicalHash(arguments))
+                        when (val admission = budget.reserve(requireNotNull(physicalContext), attemptId, CombinedResourceQuota(toolOperations = workUnits), effectFingerprint = effectFingerprint)) {
+                            is CombinedBudgetAdmission.Denied -> return ToolResultEnvelope.error(callId, "COMBINED_BUDGET_EXHAUSTED", "Combined work allowance exhausted: ${admission.reason}. Use retained evidence.").copy(combinedWorkBudgetExhausted = true)
+                            is CombinedBudgetAdmission.Granted -> {
+                                sharedBudget = budget
+                                reservationId = attemptId
+                            }
+                        }
+                    }
+                }
+                val attributedProfile = kotlinx.coroutines.currentCoroutineContext()[dev.chungjungsoo.gptmobile.data.telemetry.tool.ToolStatisticsProfile]?.uid ?: statisticsProfile
+                statisticsId = statistics?.begin(statisticsIdentity, attributedProfile, statisticsRoot, executionOwner.name, callId)
+                startedNanos = System.nanoTime()
+                val recorder = statistics
+                val recordedId = statisticsId
+                val sharedContext = physicalContext?.let { CombinedToolDispatchScope(it, physicalIdentity) } ?: kotlin.coroutines.EmptyCoroutineContext
+                val observed = withContext(sharedContext + ToolBudgetScope(this@ToolExecutionBudget) + phoneInterruption) {
+                    currentCoroutineContext().ensureActive()
+                    dev.chungjungsoo.gptmobile.data.agent.LocalToolTransport.requireExecution(tool)
+                    physicalToolStarted = true
+                    if (recorder != null && recordedId != null) withContext(dev.chungjungsoo.gptmobile.data.telemetry.tool.ToolStatisticsContext(recorder, recordedId, statisticsIdentity.key, attributedProfile, statisticsRoot)) { tool.execute(callId, arguments) } else tool.execute(callId, arguments)
+                }
+                // A receipt with another call ID cannot establish this call's outcome,
+                // even if that unrelated receipt claims it was not dispatched.
+                val receipt = contractIdentity.attach(AgentContractValidation.receipt(callId, observed))
+                val result = if (arguments != submittedArguments) {
+                    ToolArgumentNormalization.retain(receipt, arguments, ToolArgumentNormalization.Kind.SCHEMA_CANONICALIZATION)
+                } else {
+                    receipt
+                }
+                combinedResult = result
+                recordAuthorityFailure(result)
+                currentCoroutineContext()[ToolReceiptObserver]?.observe?.invoke(ProviderEvent.ToolCall(callId, tool.definition.name, submittedArguments), result)
+                return result.also { raw ->
+                    if (!raw.dispatched) {
                         statistics?.rejectedBeforeDispatch(statisticsId)
                         statisticsId = null
-                        if (ToolResultEnvelope.isAuthorizationRejection(error.code)) terminalToolFailures[tool.definition.name] = error.code
-                        val result = bounded(authorizationRefusal(callId, error))
-                        combinedResult = result
-                        return@execution result
                     }
-                    if (!physicalToolStarted) {
-                        authorityPrecheck(callId, definition.name, error)?.let { rejected ->
-                            statistics?.rejectedBeforeDispatch(statisticsId)
-                            statisticsId = null
-                            reason = rejected.errorCode
-                            combinedResult = rejected
-                            deliveryOutcome = dev.chungjungsoo.gptmobile.data.telemetry.tool.ToolDelivery.DELIVERED
-                            return@execution bounded(rejected)
-                        }
+                    shared = raw.sharedResult
+                    producer = raw.statisticsProducerId
+                    executionOutcome = when {
+                        raw.errorCode in ToolResultEnvelope.unknownOutcomeCodes -> dev.chungjungsoo.gptmobile.data.telemetry.tool.ToolOutcome.UNKNOWN
+                        raw.isError -> dev.chungjungsoo.gptmobile.data.telemetry.tool.ToolOutcome.FAILURE
+                        else -> dev.chungjungsoo.gptmobile.data.telemetry.tool.ToolOutcome.SUCCESS
                     }
-                    combinedResult?.let { observed -> ToolFailureMetadata.withAuthorityFailure(observed, error, "delivery") }?.let { retained ->
-                        // The observation predates the failed authorization check.
-                        // Its completed/unknown outcome must not be overwritten.
-                        combinedResult = retained
-                        recordAuthorityFailure(retained)
-                        if (retained.errorCode in ToolResultEnvelope.unknownOutcomeCodes && !replayableRead) unknownOutcomes.putIfAbsent(signature, ToolReconciliationEvidence.observation(ProviderEvent.ToolCall(callId, tool.definition.name, arguments), retained))
-                        reason = ToolFailureMetadata.authorityCode(retained)
-                        executionOutcome = when {
-                            retained.errorCode in ToolResultEnvelope.unknownOutcomeCodes -> dev.chungjungsoo.gptmobile.data.telemetry.tool.ToolOutcome.UNKNOWN
-                            retained.isError -> dev.chungjungsoo.gptmobile.data.telemetry.tool.ToolOutcome.FAILURE
-                            else -> dev.chungjungsoo.gptmobile.data.telemetry.tool.ToolOutcome.SUCCESS
-                        }
+                    reason = if (raw.isError) raw.errorCode ?: "TOOL_ERROR" else null
+                }
+            }
+
+            private suspend fun selectResult(): AgentToolResult = if (tool.managesExecutionBudget) {
+                // Orchestrators own their deadline; their children use this same budget.
+                // Holding a permit here would deadlock nested calls at concurrency = 1.
+                invokeObserved()
+            } else {
+                permits.withPermit {
+                    if (!canExecute() && remainingBytes.get() <= 0) return@withPermit failure(outputBudgetMessage())
+                    sourceOutputPreflight()?.let { return@withPermit it }
+                    val remainingToolBytes = remainingOutputBytes()
+                    withContext(ToolOutputAllowance(sourceExcerptAllowance(remainingToolBytes), remainingToolBytes)) {
+                        withTimeoutOrNull(if (limits.researchAcquisition) dev.chungjungsoo.gptmobile.data.research.ResearchTimeouts.operationMillis(tool.definition.name, limits.toolTimeoutMillis) else limits.toolTimeoutMillis) { invokeObserved() }
+                    }
+                        ?: phoneInterruption.close() ?: if (replayableRead
+                    ) {
+                        ToolResultEnvelope.error(callId, "READ_DEADLINE", "Read deadline reached; completed evidence is retained. Retry this read with a new call ID or narrow its scope; write actions are never replayed automatically.", dispatched = true)
+                    } else {
+                        ToolResultEnvelope.error(callId, "TIMEOUT_OUTCOME_UNKNOWN", "Tool timed out after dispatch. Reconcile the outcome before repeating an action.", dispatched = true)
+                    }
+                }
+            }
+
+            private fun prepareDelivery(result: AgentToolResult): AgentToolResult {
+                // Retain a prepared contract rejection before any presentation
+                // work can fail; it proves that the executor was not invoked.
+                combinedResult = result
+                if (result.errorCode in ToolResultEnvelope.unknownOutcomeCodes) reason = result.errorCode
+                if (result.errorCode in setOf("READ_DEADLINE", PhoneIndexInterruption.CODE)) {
+                    combinedResult = result
+                    reason = result.errorCode
+                    executionOutcome = dev.chungjungsoo.gptmobile.data.telemetry.tool.ToolOutcome.FAILURE
+                }
+                val boundedResult = bounded(
+                    result,
+                    compactCheckPage = dev.chungjungsoo.gptmobile.data.agent.tool.GitHubOperationTool.operationName(tool.definition.name) == "github_context" && submittedArguments["action"] == JsonPrimitive("checks"),
+                    preserveSuccessfulHandoff = tool.definition.name == DELEGATION_TOOL_NAME,
+                    shareSourceBudget = !separateResultAllowance &&
+                        remainingCalls()?.let { it > 0 } == true &&
+                        (tool.definition.name in setOf("read_url", "web_search") || tool.definition.capabilities.any { it == AgentToolCapability.WEB_SEARCH || it == AgentToolCapability.PAGE_READER }),
+                    observationLimitBytes = if (tool.definition.name in ACADEMIC_ACQUISITION_TOOLS) 256 * 1024 else 64 * 1024
+                ).copy(admissionValidator = ValidatorObservation(callId, definition.name, ToolContractFingerprint.schema(validatedDefinition.inputSchema), dev.chungjungsoo.gptmobile.data.audit.AppAuditSourceInventory.VALIDATOR_SOURCE_DIGEST))
+                val normalizedResult = if (
+                    tool.definition.name == DELEGATION_TOOL_NAME &&
+                    boundedResult.isError &&
+                    boundedResult.hasSuccessfulDelegationMarker()
+                ) {
+                    AppLogRecorder.record(
+                        "Delegation",
+                        "Corrected contradictory execution-budget error after successful delegated handoff · call=$callId",
+                        "W"
+                    )
+                    boundedResult.copy(isError = false)
+                } else {
+                    boundedResult
+                }
+                if (normalizedResult.isError) {
+                    val code = normalizedResult.errorCode
+                    if (ToolResultEnvelope.isAuthorizationRejection(code)) {
+                        terminalToolFailures[tool.definition.name] = requireNotNull(code)
+                    } else if (tool.definition.name !in setOf("read_url", "deep_research_read_paper", "firecrawl_scrape", "tavily_extract", "web_fetch_exa") &&
+                        Regex("(?i)HTTP\\s*401|status(?:\\s+code)?[\\s:=]+401|invalid api key|authentication failed").containsMatchIn(normalizedResult.content.toString())
+                    ) {
+                        terminalToolFailures[tool.definition.name] = "AUTH_FAILED"
+                    }
+                }
+                if (normalizedResult.isError && !normalizedResult.dispatched && normalizedResult.errorCode == "INVALID_ARGUMENTS") {
+                    synchronized(semanticArgumentRejections) {
+                        if (semanticArgumentRejections.size < 128) semanticArgumentRejections.putIfAbsent(signature, normalizedResult)
+                    }
+                }
+                if (normalizedResult.errorCode in ToolResultEnvelope.unknownOutcomeCodes && !replayableRead) unknownOutcomes.putIfAbsent(signature, ToolReconciliationEvidence.observation(ProviderEvent.ToolCall(callId, tool.definition.name, arguments), normalizedResult))
+                if (normalizedResult.isError && normalizedResult.dispatched && normalizedResult.errorCode !in setOf("AUTH_REQUIRED", "BUDGET_EXHAUSTED")) failures.computeIfAbsent(signature) { AtomicInteger() }.incrementAndGet()
+                deliveryOutcome = if (normalizedResult.outputBudgetExhausted || normalizedResult.content != result.content || (result.retainedContent != null && result.retainedContent != result.content)) dev.chungjungsoo.gptmobile.data.telemetry.tool.ToolDelivery.TRUNCATED else dev.chungjungsoo.gptmobile.data.telemetry.tool.ToolDelivery.DELIVERED
+                success = !normalizedResult.isError
+                return normalizedResult
+            }
+
+            private suspend fun recordCancellation(cancellation: CancellationException) {
+                val stoppedLocalIndex = phoneInterruption.close()
+                if (stoppedLocalIndex != null) combinedResult = stoppedLocalIndex
+                // A cancelled queue or authority check has no invocation to reconcile.
+                if (physicalToolStarted && !replayableRead && stoppedLocalIndex == null) {
+                    val interrupted = ToolResultEnvelope.error(callId, "DISPATCH_OUTCOME_UNKNOWN", "Operation interrupted", dispatched = true)
+                    unknownOutcomes.putIfAbsent(signature, ToolReconciliationEvidence.observation(interruptionCall, interrupted))
+                }
+                val cancellationContext = kotlinx.coroutines.currentCoroutineContext()[dev.chungjungsoo.gptmobile.data.delegation.DelegationCancellationContext]
+                val origin = if (cancellation is kotlinx.coroutines.TimeoutCancellationException) "OPERATION_DEADLINE" else cancellationContext?.record?.origin?.name ?: "PARENT_CANCELLED"
+                reason = "CANCELED_$origin"
+                executionOutcome = dev.chungjungsoo.gptmobile.data.telemetry.tool.ToolOutcome.CANCELED
+                AppLogRecorder.record(
+                    "Tool",
+                    "TOOL_CANCELED · origin=$origin · rootWorkId=${cancellationContext?.rootWorkId ?: "unknown"} · generationId=${cancellationContext?.generationId ?: "unknown"} · completedCalls=${completed.get()} · outcomeKnown=${stoppedLocalIndex != null} · tool=${tool.definition.name} · call=$callId",
+                    "W"
+                )
+            }
+
+            private suspend fun failed(error: Exception): AgentToolResult {
+                if (error is dev.chungjungsoo.gptmobile.data.permissions.ToolAuthorizationRejected && ToolFailureMetadata.authorityCode(error) == null) {
+                    // Ordinary deterministic permission refusals keep their local
+                    // rejection contract. Authority invalidation follows the actual
+                    // invocation/receipt boundary below, including observer failures.
+                    reason = error.code
+                    physicalToolStarted = false
+                    statistics?.rejectedBeforeDispatch(statisticsId)
+                    statisticsId = null
+                    if (ToolResultEnvelope.isAuthorizationRejection(error.code)) terminalToolFailures[tool.definition.name] = error.code
+                    val result = bounded(contractIdentity.attach(authorizationRefusal(callId, error)))
+                    combinedResult = result
+                    return result
+                }
+                if (!physicalToolStarted && combinedResult == null) {
+                    authorityPrecheck(callId, definition.name, error)?.let { rejected ->
+                        statistics?.rejectedBeforeDispatch(statisticsId)
+                        statisticsId = null
+                        reason = rejected.errorCode
+                        combinedResult = rejected
                         deliveryOutcome = dev.chungjungsoo.gptmobile.data.telemetry.tool.ToolDelivery.DELIVERED
-                        success = !retained.isError
-                        return@execution bounded(retained)
+                        return bounded(contractIdentity.attach(rejected))
                     }
-                    val readOnly = replayableRead
-                    reason = if (readOnly) "READ_FAILED" else "DISPATCH_OUTCOME_UNKNOWN"
-                    if (readOnly) executionOutcome = dev.chungjungsoo.gptmobile.data.telemetry.tool.ToolOutcome.FAILURE
-                    deliveryOutcome = dev.chungjungsoo.gptmobile.data.telemetry.tool.ToolDelivery.DELIVERED
-                    failures.computeIfAbsent(signature) { AtomicInteger() }.incrementAndGet()
-                    val readGuidance = if (ToolFailureMetadata.authorityCode(error) == null) " Completed evidence remains available; a bounded read retry may continue." else " Completed evidence remains available."
-                    val failure = ToolResultEnvelope.error(callId, if (readOnly) ToolFailureMetadata.authorityCode(error) ?: "READ_FAILED" else "DISPATCH_OUTCOME_UNKNOWN", failureMessage(error) + if (readOnly) readGuidance else " Dispatch outcome is unknown; reconcile before repeating an action.", dispatched = true)
-                    val observed = ToolFailureMetadata.withAuthorityFailure(failure, error, "tool_execution")?.let {
-                        ToolFailureMetadata.receipt(it, definition.name, diagnosticCode = ToolFailureMetadata.authorityCode(error), replaySafe = readOnly)
-                    } ?: failure
-                    if (!readOnly) unknownOutcomes.putIfAbsent(signature, ToolReconciliationEvidence.observation(ProviderEvent.ToolCall(callId, tool.definition.name, arguments), observed))
-                    recordAuthorityFailure(observed)
-                    val boundedResult = bounded(observed)
-                    if (readOnly) combinedResult = boundedResult
-                    success = !boundedResult.isError
-                    return@execution boundedResult
-                } finally {
-                    phoneInterruption.close()
-                    val receipt = kotlinx.coroutines.currentCoroutineContext()[dev.chungjungsoo.gptmobile.data.telemetry.tool.ToolDeliveryReceipt]
-                    if (receipt != null && statisticsId != null && statistics != null && deliveryOutcome == dev.chungjungsoo.gptmobile.data.telemetry.tool.ToolDelivery.DELIVERED) {
-                        receipt.pending(statisticsId!!, statistics)
-                        deliveryOutcome = dev.chungjungsoo.gptmobile.data.telemetry.tool.ToolDelivery.PENDING
-                    }
-                    withContext(NonCancellable) {
-                        val budget = sharedBudget
-                        val attemptId = reservationId
-                        val raw = combinedResult
-                        if (budget != null && attemptId != null) {
-                            if (!physicalToolStarted || raw != null && !raw.dispatched) {
-                                budget.releaseNotDispatched(attemptId)
-                            } else if (raw != null && raw.errorCode !in ToolResultEnvelope.unknownOutcomeCodes) {
-                                budget.settle(attemptId, CombinedUsage(CombinedResourceQuota(toolOperations = workUnits)))
-                            } else {
-                                budget.unknown(attemptId, reason ?: "Tool completion unknown; work reservation retained.")
-                            }
-                        }
-                        if (budget != null && raw != null && raw.dispatched && raw.errorCode !in ToolResultEnvelope.unknownOutcomeCodes) {
-                            val item = assignedWorkId
-                            var madeProgress = false
-                            if (!raw.isError && item != null) {
-                                if (AgentToolCapability.WEB_SEARCH in tool.definition.capabilities) budget.recordDiscovery(item, raw.content.toString())
-                                if (CombinedToolWork.isInspection(tool.definition)) {
-                                    // Citation links in a returned article were not themselves inspected.
-                                    // An identifier-based paper read may supply its one canonical URL.
-                                    val payload = (raw.content as? ToolResultContent.Json)?.value as? kotlinx.serialization.json.JsonObject
-                                    val status = (payload?.get("retrievalStatus") as? kotlinx.serialization.json.JsonPrimitive)?.content
-                                    val inspected = if (tool.definition.name == "deep_research_read_paper" && status !in setOf("read", "partially_read")) {
-                                        ""
-                                    } else if (CombinedWorkInventory.urls(arguments.toString()).isNotEmpty()) {
-                                        arguments.toString()
-                                    } else {
-                                        (payload?.get("canonicalUrl") as? kotlinx.serialization.json.JsonPrimitive)?.content
-                                            ?: (payload?.get("sourceUrl") as? kotlinx.serialization.json.JsonPrimitive)?.content.orEmpty()
-                                    }
-                                    madeProgress = budget.recordInspection(item, inspected, executionContext?.workItemId == item)
+                    val rejected = contractIdentity.attach(
+                        ToolResultEnvelope.error(
+                            callId,
+                            "TOOL_PRECHECK_FAILED",
+                            "The tool's execution precheck could not complete. No tool was dispatched; inspect the retained diagnostics before resuming."
+                        ).copy(
+                            executionReceipt = JsonObject(
+                                ToolExceptionEvidence.fields(error) + buildJsonObject {
+                                    put("failed_stage", "tool_precheck")
+                                    put("precheck_origin", "PHYSICAL_BOUNDARY")
+                                    put("dispatched", false)
+                                    put("requires_reconciliation", false)
                                 }
-                            }
-                            budget.completedAcquisitionBatch(madeProgress)
-                        }
-                        statistics?.complete(
-                            statisticsId,
-                            executionOutcome,
-                            deliveryOutcome,
-                            reason,
-                            startedNanos.takeIf { it > 0 }?.let { (System.nanoTime() - it) / 1_000_000 },
-                            shared,
-                            producer
+                            )
                         )
-                        onFinished(callId, success)
+                    )
+                    statistics?.rejectedBeforeDispatch(statisticsId)
+                    statisticsId = null
+                    reason = rejected.errorCode
+                    combinedResult = rejected
+                    executionOutcome = dev.chungjungsoo.gptmobile.data.telemetry.tool.ToolOutcome.FAILURE
+                    deliveryOutcome = dev.chungjungsoo.gptmobile.data.telemetry.tool.ToolDelivery.DELIVERED
+                    return bounded(rejected)
+                }
+                combinedResult?.let { observed ->
+                    ToolFailureMetadata.withAuthorityFailure(observed, error, "delivery")
+                        ?: observed.takeIf { !it.dispatched && it.errorCode == "TOOL_CONTRACT_CHANGED" }
+                }?.let { retained ->
+                    // The observation predates the failed authorization check.
+                    // Its completed/unknown outcome must not be overwritten.
+                    combinedResult = retained
+                    recordAuthorityFailure(retained)
+                    if (retained.errorCode in ToolResultEnvelope.unknownOutcomeCodes && !replayableRead) unknownOutcomes.putIfAbsent(signature, ToolReconciliationEvidence.observation(ProviderEvent.ToolCall(callId, tool.definition.name, arguments), retained))
+                    reason = ToolFailureMetadata.authorityCode(retained) ?: retained.errorCode
+                    executionOutcome = when {
+                        retained.errorCode in ToolResultEnvelope.unknownOutcomeCodes -> dev.chungjungsoo.gptmobile.data.telemetry.tool.ToolOutcome.UNKNOWN
+                        retained.isError -> dev.chungjungsoo.gptmobile.data.telemetry.tool.ToolOutcome.FAILURE
+                        else -> dev.chungjungsoo.gptmobile.data.telemetry.tool.ToolOutcome.SUCCESS
                     }
+                    deliveryOutcome = dev.chungjungsoo.gptmobile.data.telemetry.tool.ToolDelivery.DELIVERED
+                    success = !retained.isError
+                    return bounded(contractIdentity.attach(retained))
+                }
+                val readOnly = replayableRead
+                val retryRefused = readOnly && error is dev.chungjungsoo.gptmobile.data.github.GitHubRetryAllowanceExhausted
+                val retryAllowance = currentCoroutineContext()[dev.chungjungsoo.gptmobile.data.github.GitHubRetryAllowance.OperationScope]
+                // Entering the bound tool does not prove a physical read. Its
+                // fresh invocation scope distinguishes a refused claim from an
+                // earlier send in this invocation; retained ledger debt alone
+                // must not fabricate current dispatch. Without that scope,
+                // retain the conservative started-tool outcome.
+                val readDispatched = !retryRefused || combinedResult?.dispatched == true || retryAllowance?.hasDispatchIntent != false
+                reason = if (retryRefused) {
+                    "RETRY_ALLOWANCE_EXHAUSTED"
+                } else if (readOnly) {
+                    "READ_FAILED"
+                } else {
+                    "DISPATCH_OUTCOME_UNKNOWN"
+                }
+                if (readOnly) executionOutcome = dev.chungjungsoo.gptmobile.data.telemetry.tool.ToolOutcome.FAILURE
+                deliveryOutcome = dev.chungjungsoo.gptmobile.data.telemetry.tool.ToolDelivery.DELIVERED
+                if (readDispatched) {
+                    failures.computeIfAbsent(signature) { AtomicInteger() }.incrementAndGet()
+                } else {
+                    statistics?.rejectedBeforeDispatch(statisticsId)
+                    statisticsId = null
+                }
+                val readGuidance = if (!retryRefused && ToolFailureMetadata.authorityCode(error) == null) " Completed evidence remains available; a bounded read retry may continue." else " Completed evidence remains available."
+                val failure = ToolResultEnvelope.error(callId, if (readOnly) ToolFailureMetadata.authorityCode(error) ?: requireNotNull(reason) else "DISPATCH_OUTCOME_UNKNOWN", failureMessage(error) + if (readOnly) readGuidance else " Dispatch outcome is unknown; reconcile before repeating an action.", dispatched = readDispatched)
+                val retryReceipt = retryAllowance?.takeIf { retryRefused }?.let { runCatching { it.receipt() }.getOrNull() }
+                val failureWithRetry = if (retryReceipt == null) {
+                    failure
+                } else {
+                    failure.copy(
+                        executionReceipt = buildJsonObject {
+                            put("retry_allowance", retryReceipt)
+                            retryReceipt["retry_not_before_ms"]?.let { put("retry_not_before_ms", it) }
+                        }
+                    )
+                }
+                val observed = ToolFailureMetadata.withAuthorityFailure(failureWithRetry, error, "tool_execution")?.let {
+                    ToolFailureMetadata.receipt(it, definition.name, diagnosticCode = ToolFailureMetadata.authorityCode(error), replaySafe = readOnly)
+                } ?: failureWithRetry
+                if (!readOnly) unknownOutcomes.putIfAbsent(signature, ToolReconciliationEvidence.observation(ProviderEvent.ToolCall(callId, tool.definition.name, arguments), observed))
+                recordAuthorityFailure(observed)
+                val boundedResult = bounded(contractIdentity.attach(observed))
+                if (readOnly) combinedResult = boundedResult
+                success = !boundedResult.isError
+                return boundedResult
+            }
+
+            private suspend fun finish() {
+                phoneInterruption.close()
+                val receipt = kotlinx.coroutines.currentCoroutineContext()[dev.chungjungsoo.gptmobile.data.telemetry.tool.ToolDeliveryReceipt]
+                if (receipt != null && statisticsId != null && statistics != null && deliveryOutcome == dev.chungjungsoo.gptmobile.data.telemetry.tool.ToolDelivery.DELIVERED) {
+                    receipt.pending(statisticsId!!, statistics)
+                    deliveryOutcome = dev.chungjungsoo.gptmobile.data.telemetry.tool.ToolDelivery.PENDING
+                }
+                withContext(NonCancellable) {
+                    val budget = sharedBudget
+                    val attemptId = reservationId
+                    val raw = combinedResult
+                    if (budget != null && attemptId != null) {
+                        if (!physicalToolStarted || raw != null && !raw.dispatched) {
+                            budget.releaseNotDispatched(attemptId)
+                        } else if (raw != null && raw.errorCode !in ToolResultEnvelope.unknownOutcomeCodes) {
+                            budget.settle(attemptId, CombinedUsage(CombinedResourceQuota(toolOperations = workUnits)))
+                        } else {
+                            budget.unknown(attemptId, reason ?: "Tool completion unknown; work reservation retained.")
+                        }
+                    }
+                    if (budget != null && raw != null && raw.dispatched && raw.errorCode !in ToolResultEnvelope.unknownOutcomeCodes) {
+                        val item = assignedWorkId
+                        var madeProgress = false
+                        if (!raw.isError && item != null) {
+                            if (AgentToolCapability.WEB_SEARCH in tool.definition.capabilities) budget.recordDiscovery(item, raw.content.toString())
+                            if (CombinedToolWork.isInspection(tool.definition)) {
+                                // Citation links in a returned article were not themselves inspected.
+                                // An identifier-based paper read may supply its one canonical URL.
+                                val payload = (raw.content as? ToolResultContent.Json)?.value as? kotlinx.serialization.json.JsonObject
+                                val status = (payload?.get("retrievalStatus") as? kotlinx.serialization.json.JsonPrimitive)?.content
+                                val inspected = if (tool.definition.name == "deep_research_read_paper" && status !in setOf("read", "partially_read")) {
+                                    ""
+                                } else if (CombinedWorkInventory.urls(arguments.toString()).isNotEmpty()) {
+                                    arguments.toString()
+                                } else {
+                                    (payload?.get("canonicalUrl") as? kotlinx.serialization.json.JsonPrimitive)?.content
+                                        ?: (payload?.get("sourceUrl") as? kotlinx.serialization.json.JsonPrimitive)?.content.orEmpty()
+                                }
+                                madeProgress = budget.recordInspection(item, inspected, executionContext?.workItemId == item)
+                            }
+                        }
+                        budget.completedAcquisitionBatch(madeProgress)
+                    }
+                    statistics?.complete(
+                        statisticsId,
+                        executionOutcome,
+                        deliveryOutcome,
+                        reason,
+                        startedNanos.takeIf { it > 0 }?.let { (System.nanoTime() - it) / 1_000_000 },
+                        shared,
+                        producer
+                    )
+                    onFinished(callId, success)
                 }
             }
         }
@@ -625,13 +808,22 @@ class ToolExecutionBudget(
         rawResult: AgentToolResult,
         preserveSuccessfulHandoff: Boolean = false,
         shareSourceBudget: Boolean = false,
-        observationLimitBytes: Int = 64 * 1024
+        observationLimitBytes: Int = 64 * 1024,
+        compactCheckPage: Boolean = false
     ): AgentToolResult {
         // Academic acquisition must see the bounded typed page before model compaction.
         // The ordinary 64-KiB envelope replaces large pages with an excerpt wrapper,
         // hiding papers/nextCursor from the coordinator. Keep up to 256 KiB only for
         // these read-only tools; model excerpts, redacted traces and run caps stay bounded.
-        val result = ToolObservationRetention.bound(rawResult, maxBytes = observationLimitBytes)
+        // The durable observer has received the original. Only the bounded handoff uses the page projection.
+        val original = ((rawResult.retainedContent ?: rawResult.content) as? ToolResultContent.Json)?.value as? JsonObject
+        val replayResult = if (compactCheckPage && !rawResult.isError && original != null) {
+            val page = dev.chungjungsoo.gptmobile.data.github.GitHubEvidenceProjection.retainedCheckPage(original, observationLimitBytes)
+            if (page === original) rawResult else rawResult.copy(retainedContent = ToolResultContent.Json(page))
+        } else {
+            rawResult
+        }
+        val result = ToolObservationRetention.bound(replayResult, maxBytes = observationLimitBytes)
         val text = when (val value = result.content) {
             is ToolResultContent.Text -> value.text
             is ToolResultContent.Json -> value.value.toString()
@@ -643,9 +835,8 @@ class ToolExecutionBudget(
             ""
         }
         val size = (text + checkpoint).toByteArray(Charsets.UTF_8).size
-        // Debit the admitted excerpt, rather than allowing a single raw JSON/page
-        // payload to consume the entire turn's research budget. Keep full results
-        // separately for UI and recovery, as before.
+        // Reserve atomically before projection; settle only the bytes actually
+        // admitted below. Parallel tools cannot overspend the same allowance.
         val resultAllowance = if (shareSourceBudget) {
             // Charge metadata and excerpts together. The reader's body cap alone
             // cannot leave room for another source when the URL envelope is large.
@@ -659,6 +850,7 @@ class ToolExecutionBudget(
         }
         val chargedBytes = minOf(size, resultAllowance)
         val sharedAvailable = if (separateResultAllowance) remainingOutputBytes() else remainingBytes.getAndUpdate { (it.toLong() - chargedBytes).coerceAtLeast(0).toInt() }.coerceAtLeast(0)
+        val reservedBytes = if (separateResultAllowance) 0 else minOf(sharedAvailable, chargedBytes)
         val handoffReserve = if (
             preserveSuccessfulHandoff &&
             !result.isError &&
@@ -744,15 +936,27 @@ class ToolExecutionBudget(
         } else {
             result.traceContent
         }
+        val projectedContent = if (changed && bounded.isBlank()) {
+            // This is the separately bounded nonempty control message, not source evidence.
+            ToolResultContent.Text(safeText)
+        } else if (changed) {
+            val projection = GitHubReplayRecovery.compact(result.content, available / 4) ?: ToolResultEnvelope.compact(result.content, available)
+            // Native recovery keeps opaque issued recipes; the final byte cap still applies.
+            ToolResultEnvelope.compact(projection, available)
+        } else {
+            result.content
+        }
+        val admittedContent = ToolResultEnvelope.withProgressCheckpoint(projectedContent, checkpoint, available)
+        val admittedBytes = when (admittedContent) {
+            is ToolResultContent.Text -> admittedContent.text.toByteArray(Charsets.UTF_8).size
+            is ToolResultContent.Json -> admittedContent.value.toString().toByteArray(Charsets.UTF_8).size
+            is ToolResultContent.ResourceLinks -> admittedContent.links.joinToString("\n") { it.uri }.toByteArray(Charsets.UTF_8).size
+        }
+        val unusedReservation = (reservedBytes - admittedBytes).coerceAtLeast(0)
+        if (unusedReservation > 0) remainingBytes.addAndGet(unusedReservation)
         return withBudgetState(
             result.copy(
-                content = if (changed && bounded.isBlank()) {
-                    ToolResultContent.Text(safeText)
-                } else if (changed) {
-                    GitHubReplayRecovery.compact(result.content, available / 4) ?: ToolResultEnvelope.compact(result.content, available)
-                } else {
-                    result.content
-                },
+                content = admittedContent,
                 retainedContent = result.retainedContent ?: result.content.takeIf { changed },
                 traceContent = trace,
                 outputBudgetExhausted = result.outputBudgetExhausted || !separateResultAllowance && remainingBytes.get() <= 0,
@@ -785,7 +989,9 @@ class ToolExecutionBudget(
     }
 
     private companion object {
-        // Below a useful excerpt, spend the remaining bytes on one source and report exhaustion.
+        const val MINIMUM_SOURCE_RESULT_BYTES = 256
+
+        // Share an excerpt allowance without sending a source request for unusable scraps.
         fun sourceExcerptAllowance(totalBytes: Int) = minOf(totalBytes, 16 * 1024, (totalBytes / 4).coerceAtLeast(256))
 
         const val DELEGATION_TOOL_NAME = "delegate_to_model"
@@ -816,6 +1022,6 @@ internal fun truncateUtf8(text: String, maxBytes: Int): String {
 }
 
 /** Reaches page readers through measured/authorized wrappers without altering tool arguments. */
-internal class ToolOutputAllowance(val bytes: Int) : kotlin.coroutines.AbstractCoroutineContextElement(Key) {
+internal class ToolOutputAllowance(val bytes: Int, val remainingToolBytes: Int = bytes) : kotlin.coroutines.AbstractCoroutineContextElement(Key) {
     companion object Key : kotlin.coroutines.CoroutineContext.Key<ToolOutputAllowance>
 }

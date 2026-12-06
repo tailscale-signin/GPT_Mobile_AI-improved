@@ -8,7 +8,7 @@ import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.put
 
 /** One observation for an accepted task, independent of attempts, model calls and progress notices. */
-internal data class GitHubWorkMeasurement(val state: String, val passing: Int, val required: Int, val completed: Boolean, val assessed: Boolean, val timing: GitHubTaskWorkTiming? = null) {
+internal data class GitHubWorkMeasurement(val state: String, val passing: Int, val required: Int, val completed: Boolean, val assessed: Boolean, val timing: GitHubTaskWorkTiming? = null, val interaction: JsonObject? = null, val terminalIncidentAvailable: Boolean? = null) {
     fun json() = buildJsonObject {
         put("task_state", state)
         put("receipt_backed_requirements", passing)
@@ -23,13 +23,20 @@ internal data class GitHubWorkMeasurement(val state: String, val passing: Int, v
         private val receipt = Regex("ev_[a-f0-9]{24}")
         fun from(verdict: JsonObject?, runState: String? = null): GitHubWorkMeasurement {
             val ledger = verdict?.get("acceptance_ledger") as? JsonObject
-            val required = (ledger?.get("requirements") as? JsonArray).orEmpty().filterIsInstance<JsonObject>().filter { it["required"] == JsonPrimitive(true) }
-            val assessed = ledger.text("schema") == "github.acceptance-ledger.v1" && required.isNotEmpty() && verdict?.get("evidence_retention_complete") != JsonPrimitive(false)
+            val entries = (ledger?.get("requirements") as? JsonArray).orEmpty()
+            val rows = entries.filterIsInstance<JsonObject>()
+            val required = rows.filter { it["required"] == JsonPrimitive(true) }
+            val ids = required.map { it.text("id") }
+            val valid = rows.size == entries.size &&
+                rows.all { it["required"] in setOf(JsonPrimitive(true), JsonPrimitive(false)) } &&
+                ids.none { it.isNullOrBlank() } &&
+                ids.distinct().size == ids.size
+            val assessed = ledger.text("schema") == "github.acceptance-ledger.v1" && valid && required.isNotEmpty() && verdict?.get("evidence_retention_complete") != JsonPrimitive(false)
             val backed = required.count { row ->
                 row.text("state") == "PASS" && (row["receipt_ids"] as? JsonArray).orEmpty().any { (it as? JsonPrimitive)?.contentOrNull?.matches(receipt) == true }
             }
             val complete = assessed &&
-                required.all { it.text("state") == "PASS" } &&
+                backed == required.size &&
                 ledger?.get("completion_verified") == JsonPrimitive(true) &&
                 verdict?.get("task_outcome") == JsonPrimitive("COMPLETED") &&
                 verdict["completion_verified"] == JsonPrimitive(true) &&
@@ -50,11 +57,14 @@ internal data class GitHubWorkMeasurement(val state: String, val passing: Int, v
                 execution?.get("user_input_required") == JsonPrimitive(true) || verdict?.get("user_input_required") == JsonPrimitive(true) || "BASELINE_REQUIRED" in markers -> "WAITING_FOR_INPUT"
                 markers.any { it in setOf("BLOCKED", "CONFIGURATION_INVALIDATED") } -> "BLOCKED"
                 "FAILED" in markers -> "FAILED"
-                "PARTIAL" in markers -> "PARTIAL"
+                "PARTIAL" in markers || assessed && verdict.text("task_outcome") == "COMPLETED" -> "PARTIAL"
                 verdict.text("phase") == "IN_PROGRESS" || "RUNNING" in markers || "QUEUED" in markers -> "WORKING"
                 else -> "UNASSESSED"
             }
-            return GitHubWorkMeasurement(state, if (assessed) backed else 0, required.size, complete, assessed)
+            val metrics = (verdict?.get("interaction_measurement") as? JsonObject)?.takeIf {
+                it["schema"] == JsonPrimitive("github.interaction-measurement.v1") && it["binding"] != null && it["binding"] == verdict["binding"]
+            }
+            return GitHubWorkMeasurement(state, if (assessed) backed else 0, required.size, complete, assessed, interaction = metrics)
         }
     }
 }
@@ -69,6 +79,7 @@ internal data class GitHubConversationWork(val tasks: List<GitHubWorkMeasurement
             append("${tasks.count { it.completed }} of $scope verified complete and delivered.")
             if (assessed.isNotEmpty()) append(" ${assessed.sumOf { it.passing }} of ${assessed.sumOf { it.required }} required items have passing receipts.")
             if (tasks.size > assessed.size) append(" ${tasks.size - assessed.size} awaiting an acceptance assessment.")
+            GitHubInteractionMeasurement.description(tasks)?.let { append("\n$it") }
             val pending = tasks.filterNot { it.completed }.groupingBy { it.state }.eachCount()
             if (pending.isNotEmpty()) append(pending.entries.joinToString(", ", prefix = "\n") { (key, count) -> "$count ${key.lowercase().replace('_', ' ')}" })
             if (tasks.any { it.timing != null }) {

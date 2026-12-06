@@ -1,0 +1,118 @@
+{
+  "schema": "audit30.historical-ci-failure.v1",
+  "repository": "tailscale-signin/GPT_Mobile_AI-improved",
+  "pullRequest": 2651,
+  "headSha": "befe00e97fe8fd1916960322b7148a2ae8ec113c",
+  "baseSha": "6435462ac6f306d63b720205a9f2aafc33de1e4d",
+  "checkoutSha": "682af75084efa55d60708422d98fe9284bf6a857",
+  "checkoutTree": "e731951019d7a7564009ae59af09f4f13557ca11",
+  "workflow": "PR Validation",
+  "runId": 47538704498,
+  "jobId": 145736353629,
+  "jobName": "Unit tests, heap checks and review APK",
+  "jobUrl": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/actions/runs/47538704498/job/145736353629",
+  "qualificationScope": "Historical befe diagnosis; not qualification of any subsequent head",
+  "unitStartedAt": "2026-12-05T16:41:53Z",
+  "unitCompletedAt": "2026-12-05T17:08:28Z",
+  "jobCompletedAt": "2026-12-05T17:08:50Z",
+  "unitConclusion": "failure",
+  "tests": {
+    "total": 18398,
+    "passed": 18390,
+    "failed": 2,
+    "skipped": 6
+  },
+  "earlyAndroidRegressions": "success",
+  "downstreamFailures": [
+    "Check changed behavior against line coverage and named regressions",
+    "Publish Test Results"
+  ],
+  "failingMethods": [
+    {
+      "class": "GitHubBlockedExtractionRecoveryTest",
+      "method": "unknownOutcomesChangedAuthorityAndApprovalsKeepHigherPriority",
+      "sourcePath": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubBlockedExtractionRecoveryTest.kt",
+      "sourceLine": 101,
+      "expected": "REVIEW_APPROVAL",
+      "actual": "INSPECT_FAILURE",
+      "originalAssertionsUnchanged": true,
+      "sourceSha256": "8de48ad4d43cc54e1ba48071490cb8a30646628bb4624da3295a87378ecbb211"
+    },
+    {
+      "class": "GitHubTaskFailureMetadataTest",
+      "method": "retainedPrimaryFailureKeepsItsStageAndCannotAcquireMissingDispatchFacts",
+      "sourcePath": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubTaskFailureMetadataTest.kt",
+      "sourceLine": 121,
+      "expected": "INSPECT_VERIFICATION_FAILURE",
+      "actual": "RESUME_VERIFICATION",
+      "originalAssertionsUnchanged": true,
+      "sourceSha256": "f5da36774f1add63389e6e7b688cedd7478b97153056644ea555cd19b0ce9f3a"
+    }
+  ],
+  "logExcerpts": [
+    {
+      "sourceLine": 13399,
+      "lines": [
+        "2026-12-05T16:53:29.0794234Z GitHubBlockedExtractionRecoveryTest > unknownOutcomesChangedAuthorityAndApprovalsKeepHigherPriority FAILED",
+        "2026-12-05T16:53:29.0833463Z     java.lang.AssertionError: expected:<REVIEW_APPROVAL> but was:<INSPECT_FAILURE>",
+        "2026-12-05T16:53:29.0843143Z         at org.junit.Assert.fail(Assert.java:89)",
+        "2026-12-05T16:53:29.0844117Z         at org.junit.Assert.failNotEquals(Assert.java:835)",
+        "2026-12-05T16:53:29.0845046Z         at org.junit.Assert.assertEquals(Assert.java:120)",
+        "2026-12-05T16:53:29.0845986Z         at org.junit.Assert.assertEquals(Assert.java:146)",
+        "2026-12-05T16:53:29.0848493Z         at dev.chungjungsoo.gptmobile.data.github.GitHubBlockedExtractionRecoveryTest.unknownOutcomesChangedAuthorityAndApprovalsKeepHigherPriority(GitHubBlockedExtractionRecoveryTest.kt:101)"
+      ]
+    },
+    {
+      "sourceLine": 13558,
+      "lines": [
+        "2026-12-05T16:56:03.5763929Z GitHubTaskFailureMetadataTest > retainedPrimaryFailureKeepsItsStageAndCannotAcquireMissingDispatchFacts FAILED",
+        "2026-12-05T16:56:03.5765689Z     java.lang.AssertionError: expected:<\"INSPECT_VERIFICATION_FAILURE\"> but was:<\"RESUME_VERIFICATION\">",
+        "2026-12-05T16:56:03.5766840Z         at org.junit.Assert.fail(Assert.java:89)",
+        "2026-12-05T16:56:03.5767624Z         at org.junit.Assert.failNotEquals(Assert.java:835)",
+        "2026-12-05T16:56:03.5768394Z         at org.junit.Assert.assertEquals(Assert.java:120)",
+        "2026-12-05T16:56:03.5769155Z         at org.junit.Assert.assertEquals(Assert.java:146)",
+        "2026-12-05T16:56:03.5771113Z         at dev.chungjungsoo.gptmobile.data.github.GitHubTaskFailureMetadataTest.retainedPrimaryFailureKeepsItsStageAndCannotAcquireMissingDispatchFacts(GitHubTaskFailureMetadataTest.kt:121)"
+      ]
+    }
+  ],
+  "checkoutLog": [
+    "2026-12-05T16:11:07.5334011Z HEAD is now at 682af75 Merge befe00e97fe8fd1916960322b7148a2ae8ec113c into 6435462ac6f306d63b720205a9f2aafc33de1e4d",
+    "2026-12-05T16:11:07.5345982Z ##[endgroup]",
+    "2026-12-05T16:11:07.5388999Z [command]/usr/bin/git log -1 --format=%H",
+    "2026-12-05T16:11:07.5411180Z 682af75084efa55d60708422d98fe9284bf6a857"
+  ],
+  "artifacts": [
+    {
+      "name": "early-android-regressions-47538704498-1-validate",
+      "id": 15941972819,
+      "uploadLogSha256": "4cbd6d3e39eb6731ded17c49563fc38498878834c59aa74e9a299d602397b9af",
+      "downloadVerified": false
+    },
+    {
+      "name": "ci-junit-47538704498-1-validate",
+      "id": 15942854210,
+      "uploadLogSha256": "2aa90c4c13413b908088e49190362073b7b28dbc5d75954abd06c6731d7ac7e9",
+      "downloadVerified": false
+    },
+    {
+      "name": "changed-behavior-682af75084efa55d60708422d98fe9284bf6a857",
+      "id": 15943498404,
+      "uploadLogSha256": "7a80066770b630b3e5021e05a8b19cb61eee94570684c8c94a3b0bc2c72f6128",
+      "downloadVerified": false
+    },
+    {
+      "name": "statistics-schema-and-tests",
+      "id": 15943154387,
+      "uploadLogSha256": "2f2034e6cca29b449d89ca1d6d67ef543d555ec89d2b88132023556026646f5e",
+      "downloadVerified": false
+    },
+    {
+      "name": "pr-validation-logs",
+      "id": 15943960200,
+      "uploadLogSha256": "b810fa464d7b52d3d5dc94af34b64e96e3aa985dd64ec856dc32ba37866d0efc",
+      "downloadVerified": false
+    }
+  ],
+  "artifactDigestQualification": "Digests copied from successful GitHub Actions upload log; archives were not downloaded for this diagnosis.",
+  "checkoutTreeSource": "Local immutable git object 682af75084efa55d60708422d98fe9284bf6a857; its parents match the hosted checkout log"
+}

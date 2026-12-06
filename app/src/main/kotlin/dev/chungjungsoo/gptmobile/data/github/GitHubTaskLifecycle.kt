@@ -11,11 +11,13 @@ import kotlinx.serialization.json.put
 
 /** Task state is persisted alongside its receipts, independently of a provider's terminal frame. */
 internal object GitHubTaskLifecycle {
-    enum class State { PLANNED, RUNNING, WAITING_FOR_APPROVAL, WAITING_FOR_CONNECTION, REJECTED, BLOCKED, PARTIAL, FAILED, COMPLETED }
+    enum class State { PLANNED, RUNNING, WAITING_FOR_APPROVAL, WAITING_FOR_USER, WAITING_FOR_MEMORY, WAITING_FOR_CONNECTION, REJECTED, BLOCKED, PARTIAL, FAILED, COMPLETED }
 
     fun progress(failure: ProviderEvent.Failed?, receiptCount: Int): State = when {
         failure == null -> State.RUNNING
         failure.errorCode == "WAITING_FOR_APPROVAL" -> State.WAITING_FOR_APPROVAL
+        failure.errorCode == "GITHUB_CHOICE_PENDING" && failure.failureDetails?.get("requires_reconciliation") != JsonPrimitive(true) -> State.WAITING_FOR_USER
+        failure.failureDetails?.get("recovery_state") == JsonPrimitive("WAITING_FOR_MEMORY") -> State.WAITING_FOR_MEMORY
         failure.taskOutcome == "REJECTED" || failure.errorCode == "APPROVAL_REJECTED" -> State.REJECTED
         failure.failureDetails?.get("recovery_state") == JsonPrimitive("WAITING_FOR_CONNECTION") -> State.WAITING_FOR_CONNECTION
         failure.taskOutcome in setOf("BLOCKED", "CONFIGURATION_INVALIDATED") -> State.BLOCKED
@@ -29,9 +31,14 @@ internal object GitHubTaskLifecycle {
     fun terminal(verdict: JsonObject): State {
         val requested = (verdict["task_outcome"] as? JsonPrimitive)?.contentOrNull
         val checklist = verdict["acceptance_ledger"] as? JsonObject
+        val original = verdict["original_failure"] as? JsonObject
+        val waitingState = verdict["task_state"] ?: original?.get("task_state")?.takeIf { requested == "BLOCKED" }
+        val requiresReconciliation = verdict["requires_reconciliation"] == JsonPrimitive(true) || original?.get("requires_reconciliation") == JsonPrimitive(true)
         return when {
             verdict["blocking_condition"] == JsonPrimitive("WAITING_FOR_APPROVAL") || verdict["task_state"] == JsonPrimitive("WAITING_FOR_APPROVAL") -> State.WAITING_FOR_APPROVAL
             requested == "REJECTED" || verdict["task_state"] == JsonPrimitive("REJECTED") -> State.REJECTED
+            requested !in setOf("COMPLETED", "FAILED") && waitingState == JsonPrimitive("WAITING_FOR_USER") && !requiresReconciliation -> State.WAITING_FOR_USER
+            requested !in setOf("COMPLETED", "FAILED") && waitingState == JsonPrimitive("WAITING_FOR_MEMORY") -> State.WAITING_FOR_MEMORY
             verdict["recovery_state"] == JsonPrimitive("WAITING_FOR_CONNECTION") -> State.WAITING_FOR_CONNECTION
             requested == "BLOCKED" || requested == "CONFIGURATION_INVALIDATED" -> State.BLOCKED
             requested == "COMPLETED" &&
@@ -56,6 +63,36 @@ internal object GitHubTaskLifecycle {
             put("recovery", "Revalidate the selected profile, connection and grants, then resume from retained receipts. Reconcile uncertain writes before any mutation.")
         }
     )
+
+    /** Keep the historical event identity separate from the report delivery's current execution. */
+    internal fun originalFailureIdentity(verdict: JsonObject): JsonObject = buildJsonObject {
+        val original = verdict["original_failure"] as? JsonObject ?: return@buildJsonObject
+        val code = (original["code"] as? JsonPrimitive)?.takeIf { it.isString }?.contentOrNull
+            ?.let(dev.chungjungsoo.gptmobile.data.diagnostics.IssueReportCodes::known)
+            ?.takeUnless { it == "CHAT_FAILED" }
+        if (code != null) put("original_failure_code", code)
+        val status = (original["http_status"] as? JsonPrimitive)?.takeUnless { it.isString }?.intOrNull
+        if (status != null && status in 100..599) put("original_http_status", status)
+    }
+
+    /** Retain only the current event's operational facts plus the delivered verdict's bounded diagnostics. */
+    internal fun publicationFailureDetails(verdict: JsonObject, current: ProviderEvent.Failed): JsonObject {
+        val effective = GitHubEffectiveRecovery.resolve(verdict)
+        val cause = GitHubCausalFailure.retained(verdict[GitHubCausalFailure.KEY] as? JsonObject)
+            ?: GitHubCausalFailure.capture(verdict)
+        return JsonObject(
+            GitHubAcceptanceReportDiagnostics.fields(verdict, retainedReport = true) +
+                originalFailureIdentity(verdict) + current.failureDetails.orEmpty() + buildJsonObject {
+                    put("effective_recovery", effective.json())
+                    put("recovery_action", effective.action)
+                    put("resume_allowed", effective.continueWork)
+                    put("logical_continuation_allowed", effective.continueWork)
+                    put("user_verification_retry_allowed", effective.verificationOnly)
+                    put("request_replay_allowed", false)
+                    cause?.let { put(GitHubCausalFailure.KEY, it) }
+                }
+        )
+    }
 
     /** Use this exact delivered verdict for fresh and retained reports; never borrow another run. */
     fun acceptanceFailureDetails(verdict: JsonObject, automaticContinuations: Int? = null, retainedReport: Boolean = false): JsonObject = buildJsonObject {
@@ -93,7 +130,18 @@ internal object GitHubTaskLifecycle {
         }
         extractionFailure?.get("batch")?.let { put("extraction_batch", it) }
         val extractionReason = ((extractionFailure?.get("code") as? JsonPrimitive)?.contentOrNull ?: extractionCode)
-            ?.takeIf { it in setOf("GITHUB_EXTRACTION_OUTPUT_LIMIT", "GITHUB_EXTRACTION_INVALID_RESPONSE", "GITHUB_EXTRACTION_TIMEOUT", "GITHUB_EXTRACTION_UNAVAILABLE", "GITHUB_EXTRACTION_FAILED") }
+            ?.takeIf {
+                it in setOf(
+                    "GITHUB_EXTRACTION_OUTPUT_LIMIT",
+                    "GITHUB_EXTRACTION_INVALID_RESPONSE",
+                    "GITHUB_EXTRACTION_TIMEOUT",
+                    "GITHUB_EXTRACTION_UNAVAILABLE",
+                    "GITHUB_EXTRACTION_FAILED",
+                    "GITHUB_EXTRACTION_SCHEMA_REPAIR_EXHAUSTED",
+                    "GITHUB_EXTRACTION_REPAIR_STATE_INVALID",
+                    "GITHUB_EXTRACTION_INPUT_LIMIT"
+                )
+            }
         if (originalFailure == null && !unresolved) extractionReason?.let { put("reason_code", it) }
         listOf("extraction_batches_completed", "extraction_batches_total").forEach { key -> verdict[key]?.let { put(key, it) } }
         val stop = verdict["stop_reason"] as? JsonObject
@@ -105,12 +153,18 @@ internal object GitHubTaskLifecycle {
         val recovery = if (unresolved) JsonPrimitive("RECONCILE_REMOTE_OUTCOME") else originalFailure?.get("recovery_action") ?: originalFailure?.get("next_action") ?: extractionRecovery ?: stop?.get("recovery_action") ?: ledger?.get("recovery")
         if (recovery != null) put("recorded_recovery_action", recovery)
         val effective = GitHubEffectiveRecovery.resolve(verdict)
+        // The acceptance wrapper must not erase a recorded primary transport cause.
+        // A cooldown is a recovery observation, not evidence of another dispatch.
+        originalFailureIdentity(verdict).forEach { (key, value) -> put(key, value) }
+        effective.retryAtMillis?.let { put("retry_not_before_ms", it) }
+        (GitHubCausalFailure.retained(verdict[GitHubCausalFailure.KEY] as? JsonObject) ?: GitHubCausalFailure.capture(verdict))?.let { put(GitHubCausalFailure.KEY, it) }
         put("effective_recovery", effective.json())
         put("recovery_action", effective.action)
         put("resume_allowed", effective.continueWork)
         put("user_verification_retry_allowed", effective.verificationOnly)
         put("logical_continuation_allowed", effective.continueWork)
         put("request_replay_allowed", false)
+        verdict["retryable_without_new_input"]?.let { put("retryable_without_new_input", it) }
         automaticContinuations?.let { put("automatic_continuations", it) }
         dev.chungjungsoo.gptmobile.data.agent.GitHubNoOutputProgress.retainedDetails(originalFailure)?.let { put("output_progress", it) }
         originalFailure?.get("delivery_state")?.takeIf { it in setOf(JsonPrimitive("PARTIAL_DRAFT"), JsonPrimitive("NO_VISIBLE_ANSWER")) }?.let { put("delivery_state", it) }
@@ -148,6 +202,14 @@ internal object GitHubTaskLifecycle {
                 put("user_input_required", true)
                 put("blocking_condition", "WAITING_FOR_APPROVAL")
             }
+            if (failure.errorCode == "GITHUB_CHOICE_PENDING" && details["requires_reconciliation"] != JsonPrimitive(true)) {
+                put("task_state", "WAITING_FOR_USER")
+                put("user_input_required", true)
+                put("recovery_action", "ANSWER_SAVED_CHOICE")
+            }
+            details["task_state"]?.takeIf {
+                it == JsonPrimitive("WAITING_FOR_MEMORY") || (it == JsonPrimitive("WAITING_FOR_USER") && details["requires_reconciliation"] != JsonPrimitive(true))
+            }?.let { put("task_state", it) }
             details["recovery_state"]?.let { put("recovery_state", it) }
             details["pending_approvals"]?.let { put("pending_approvals", it) }
             details["changed_policy_fields"]?.let { put("changed_policy_fields", it) }

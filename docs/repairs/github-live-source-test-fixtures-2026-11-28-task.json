@@ -1,0 +1,96 @@
+{
+  "repository": "tailscale-signin/GPT_Mobile_AI-improved",
+  "parent_pr": 2651,
+  "base_branch": "feature/windows-native-benchmark-kit",
+  "base_sha": "861ab07b627d3bea527c2882bbb00c6e2663cd5e",
+  "published_head": "cc491a3b43ff1ff4d8bcec2cbd75b1d2bacf546f",
+  "working_branch": "implementation/checklist-live-source-fixtures",
+  "intent": "Repair exactly two stale test classes to supply LIVE task-bound selected-source status while preserving budgets and stricter source/authority admission. No production edits.",
+  "checkpoint_kind": "local_repository_checkpoint",
+  "runtime_task_store": "The Android Room engineering task store is not running in this host checkout; this checkpoint is not a runtime execution receipt.",
+  "revision_recheck": {
+    "checked_at_utc": "2026-11-28 22:50:46 UTC",
+    "pr_head_sha": "cc491a3b43ff1ff4d8bcec2cbd75b1d2bacf546f",
+    "pr_base_sha": "6435462ac6f306d63b720205a9f2aafc33de1e4d",
+    "root_local_head_sha": "861ab07b627d3bea527c2882bbb00c6e2663cd5e",
+    "isolated_base_sha": "861ab07b627d3bea527c2882bbb00c6e2663cd5e"
+  },
+  "diagnosis": {
+    "primary": "Eight positive assertions predate the LIVE repository/branch/SHA/task-binding prerequisite in GitHubTestChecklist.nextCall. Missing source evidence either returns no call or schedules the prerequisite status read.",
+    "additional_fixture_requirements": [
+      "A retained status adds its own checklist row, so cached branches assertions select the exact github_context:branches row.",
+      "Creating a new fixture also requires matching private repository metadata and the dedicated fixture topic; an already-owned fixture must still be cleaned without that metadata."
+    ],
+    "authority": "A receipt with a changed task binding now invalidates the locked run. The updated test explicitly asserts invalidation and no dispatch; mismatched repository, source SHA and live-read authority retain their original exact cached-page refresh assertions."
+  },
+  "changes": [
+    "Give the seven assigned ChecklistReliability positives a LIVE task-bound selected status with repository o/r, branch main and exact40-character SHA.",
+    "Give the shared graph selected-status fixture explicit LIVE provenance and selected-branch identity.",
+    "Preserve zero/two/three-call acquisition boundaries, verification reserve, six-call fixture admission, three/five-call deferral, manual approval behavior, cleanup authorization and continuation arguments.",
+    "Retain remote recipes while blocking continuation for missing status, CACHED status, absent binding/repository/revision, or selected-branch mismatch. Add missing/CACHED selected-status controls directly to the partial graph continuation test.",
+    "Provide dedicated private fixture repository metadata only for the positive fixture-create case, and assert that removing it permits only the read path.",
+    "No production sources, runtime limits, native sources, workflow gates or generated navigation metadata change."
+  ],
+  "validation": {
+    "immutable_baseline": {
+      "revision": "861ab07b627d3bea527c2882bbb00c6e2663cd5e",
+      "compile_exit": 0,
+      "tests": 26,
+      "failures": 8,
+      "failing_methods": [
+        "completeRetainedSourceSkipsDisplayFragmentsButKeepsExactRemoteRecipe",
+        "reserveStopsAcquisitionWithoutExpandingTheCeiling",
+        "existingOwnedFixtureCleanupRunsBeforeOptionalAcquisition",
+        "cachedCapabilityHasOneAuthorizedLiveRefreshAndCannotLoopOnResume",
+        "automaticInventoryUsesOneLiveAttemptAndDoesNotScheduleARedundantRefresh",
+        "oneLiveDefinitionPageQualifiesTransportOnlyForTheSamePinnedTreeAndAuthority",
+        "approvedFixtureStartsBeforeOptionalReadsButNeverWithoutCleanupReserve",
+        "partialIndexStaysBlockedWithItsContinuationAndPreservesVerificationBudget"
+      ],
+      "evidence": "analysis/checklist-fixtures-cc/baseline"
+    },
+    "fixed_candidate": {
+      "compile_exit": 0,
+      "tests": 27,
+      "failures": 0,
+      "checklist_exact_methods": [
+        "completeRetainedSourceSkipsDisplayFragmentsButKeepsExactRemoteRecipe",
+        "reserveStopsAcquisitionWithoutExpandingTheCeiling",
+        "existingOwnedFixtureCleanupRunsBeforeOptionalAcquisition",
+        "cachedCapabilityHasOneAuthorizedLiveRefreshAndCannotLoopOnResume",
+        "automaticInventoryUsesOneLiveAttemptAndDoesNotScheduleARedundantRefresh",
+        "oneLiveDefinitionPageQualifiesTransportOnlyForTheSamePinnedTreeAndAuthority",
+        "approvedFixtureStartsBeforeOptionalReadsButNeverWithoutCleanupReserve",
+        "retainedContinuationsRequireLiveTaskBoundSelectedSource"
+      ],
+      "whole_graph_class_tests": 19,
+      "evidence": "analysis/checklist-fixtures-cc/fixed-final"
+    },
+    "scope": "Seven exact assigned ChecklistReliability test methods plus any named new source-prerequisite negative control, and the whole GitHubSelfTestGraphTest class. Whole actual Checklist, Report, IntegrationAcceptance, run-context, budget, fixture, workflow dependency, query, boundary and projection production source. Exact supporting declaration slices and explicit boundary ports are listed. Unrelated ChecklistReliability persistence/report tests excluded; no Android, HTTP, whole AgentRunner or transport qualification.",
+    "host_boundary_ports": {
+      "UnusedAnswerPolicy.kt": "Unused answer formatting field for real CurrentRequestContract; intent classification remains actual production.",
+      "UnusedInvocation.kt": "Unused nullable invocation DTO in ToolCall.",
+      "UnexercisedFixtures.kt": "Exact content-creation predicate; guarded availability port requires absent content-write/staging tools. Mutation operations are throwing ports.",
+      "UnexercisedExcerpts.kt": "Throwing excerpt branches; projected receipt is a failure and actual collect rejects before these calls.",
+      "HostBuildConfig.kt": "Explicit unqualified host build metadata; no running Android artifact qualification.",
+      "HostAndroidBuild.kt": "Explicit unqualified host device metadata; no physical device qualification.",
+      "UnusedToolFields.kt": "Unused nullable tool telemetry fields.",
+      "UnusedProvenance.kt": "Unused nullable tool provenance."
+    },
+    "toolchain": "JDK21, Kotlin2.4.20 targeting JVM17, JUnit4.13.2, pinned shared Kotlinx artifacts; all input/toolchain hashes retained in the validation manifest.",
+    "formatting": "ktlint1.3.1 passed both changed Kotlin test files; git diff --check passed.",
+    "remaining": "Full Android Gradle test suite was not run in this memory-limited host. Root integration owns canonical fast validation, generated source-reference refresh, exact-head CI and publication; these scoped host tests are not Android/HTTP/transport qualification."
+  },
+  "evidence_sha256": {
+    "baseline/manifest.json": "c92aa1459bd3f37029dea0d17c228c6fe874809d1bee8743670a2f1dc73fd86d",
+    "baseline/junit.log": "220587f0de49e7ee1114f486d0b1e3d4ed17a399f8e2bfa749b388c665607644",
+    "baseline/compile.log": "015db622498f49b325a59e2964281b98fdda8374c6572b38a16ab61b8698c81c",
+    "fixed-final/manifest.json": "eb53da0c694147c6a3af6783d4957e8da5dfeb66f0e5bbd472daea63fdf27d93",
+    "fixed-final/junit.log": "67ed470ab1ae062a600c3be86bdecfd6a54c8fce41d0505b618c40e1138161d2",
+    "fixed-final/compile.log": "b20d071f74787a89d3369dec68eba7964b44e6c2d5f7adb9ed7c8f4d0c6f9edc"
+  },
+  "test_source_sha256": {
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubChecklistReliabilityTest.kt": "1de9b938410d9076d604c7a2651af0985e17239c596ab463beeb1be1aee01ea9",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubSelfTestGraphTest.kt": "5ba4f967cc234e39ea0f3e89722b28406f7f5c71e80a070b5b6921f3a108e278"
+  }
+}

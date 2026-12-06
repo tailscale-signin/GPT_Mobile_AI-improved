@@ -1,0 +1,19 @@
+JUnit version 4.13.2
+..........E......E..........
+Time: 0.292
+There were 2 failures:
+1) retainedJsonStringCharactersShareTheRowBudgetAcrossCells(dev.chungjungsoo.gptmobile.data.diagnostics.DiagnosticStoredValueTest)
+java.lang.AssertionError
+	at org.junit.Assert.fail(Assert.java:87)
+	at org.junit.Assert.assertTrue(Assert.java:42)
+	at org.junit.Assert.assertTrue(Assert.java:53)
+	at dev.chungjungsoo.gptmobile.data.diagnostics.DiagnosticStoredValueTest.retainedJsonStringCharactersShareTheRowBudgetAcrossCells(DiagnosticStoredValueTest.kt:43)
+2) retainedJsonStringArrayAndArchiveExpansionKeepTheAggregateCharacterBound(dev.chungjungsoo.gptmobile.data.diagnostics.DiagnosticStoredValueTest)
+java.lang.AssertionError
+	at org.junit.Assert.fail(Assert.java:87)
+	at org.junit.Assert.assertTrue(Assert.java:42)
+	at org.junit.Assert.assertTrue(Assert.java:53)
+	at dev.chungjungsoo.gptmobile.data.diagnostics.DiagnosticStoredValueTest.retainedJsonStringArrayAndArchiveExpansionKeepTheAggregateCharacterBound(DiagnosticStoredValueTest.kt:61)
+
+FAILURES!!!
+Tests run: 26,  Failures: 2

@@ -38,6 +38,7 @@ class GitHubVerifierOnlyRecoveryTest {
             save = { key, value -> saved[key] = value },
             latestVerdict = { report }
         )
+        evidence.retainTaskContract("Explain the observed repository branch", 1, emptyList(), 10)
         evidence.observe(
             ProviderEvent.ToolCall("saved-read", "github_context", buildJsonObject { put("action", "status") }),
             AgentToolResult("saved-read", ToolResultContent.Json(buildJsonObject { put("branch", "main") }), false)
@@ -52,7 +53,7 @@ class GitHubVerifierOnlyRecoveryTest {
             { error("A missing draft can only recheck saved receipts") },
             { validations++ }, {}, now = { 1000L },
             openExecutionContinuation = { error("Verifier-only recovery cannot reopen execution") },
-            onPublication = { publications++ }, verificationOnlyRequested = true
+            onPublication = { publications++ }, verificationOnlyRequested = true, toolsExplicitlyDisabled = true
         )
         val mutation = AgentToolDefinition("github_write", "Write repository", JsonObject(emptyMap()))
         val before = evidence.snapshot().first

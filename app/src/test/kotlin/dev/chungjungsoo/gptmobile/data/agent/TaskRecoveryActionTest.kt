@@ -10,6 +10,48 @@ import org.junit.Test
 class TaskRecoveryActionTest {
     private fun user(id: Int, text: String) = MessageV2(id = id, chatId = 1, content = text, platformType = null)
 
+    @Test fun acceptedQueueFollowUpsKeepImmutableRecoveryIdentityAndRemainInContext() {
+        val original = "Test all GitHub tools"
+        val followUp = "Compare the interaction with the latest PR"
+        val second = "Report the remaining work"
+        val accepted = dev.chungjungsoo.gptmobile.data.research.AcceptedResearchTask(
+            taskId = dev.chungjungsoo.gptmobile.data.research.researchHash("task:1:4"),
+            rootWorkId = "1:4",
+            chatId = 1,
+            originatingUserMessageId = 4,
+            taskText = original,
+            intent = "REQUIRED",
+            participantUids = listOf("profile"),
+            primaryUid = "profile",
+            settingsRevision = "settings",
+            sourceAuthorityRevision = "authority",
+            acceptedAt = 1
+        )
+        val suffix = "\n\nFollow-up from user:\n$followUp\n\nFollow-up from user:\n$second"
+        val source = user(4, original + suffix)
+        val descriptor = TaskResumeDescriptor("1:4", 4, "resume", TaskRecoveryAction.RETRY_FAILED_STAGE, allowUndispatchedBudgetRetry = true)
+        val recovery = requireNotNull(resolveTaskRecovery(listOf(source), descriptor))
+        for (consumed in listOf(listOf(followUp, second), listOf(original, followUp, second))) {
+            val rebound = requireNotNull(recovery.bindAcceptedTask(source, accepted, consumed))
+            assertEquals(original, rebound.originalRequest)
+            assertEquals(suffix, rebound.acceptedFollowUpSuffix)
+            assertEquals(recovery.action, rebound.action)
+            assertEquals(recovery.sourceMessageId, rebound.sourceMessageId)
+            assertTrue(rebound.retryUndispatchedBudgetFailures)
+            assertFalse(rebound.renewsToolBudget)
+        }
+        assertNull(recovery.bindAcceptedTask(source, accepted, emptyList()))
+        assertNull(recovery.bindAcceptedTask(source, accepted, listOf(second, followUp)))
+        assertNull(recovery.bindAcceptedTask(source, accepted, listOf(followUp)))
+        assertNull(recovery.bindAcceptedTask(source, accepted.copy(chatId = 2), listOf(followUp, second)))
+        assertNull(recovery.bindAcceptedTask(source, accepted.copy(originatingUserMessageId = 5), listOf(followUp, second)))
+        assertNull(recovery.bindAcceptedTask(source, accepted.copy(rootWorkId = "1:5"), listOf(followUp, second)))
+        assertNull(recovery.bindAcceptedTask(source, accepted.copy(taskText = "Another task"), listOf(followUp, second)))
+        val unchanged = user(4, original)
+        val exact = requireNotNull(resolveTaskRecovery(listOf(unchanged), descriptor))
+        assertEquals(exact, exact.bindAcceptedTask(unchanged, accepted, emptyList()))
+    }
+
     @Test fun shortOperationalFollowUpsRetainRootAcrossRestartWithoutRenewingBudget() {
         val task = "Test all authorized GitHub integration tools.\nBudget: at most 256 tool calls and 60 minutes."
         val commands = listOf("do the remaining work", "finalize", "show the full report", "proceed", "finish the remaining work")
@@ -81,6 +123,71 @@ class TaskRecoveryActionTest {
         assertEquals("1:1", rootWorkId(messages, "unused"))
         assertFalse(resolveTaskRecovery(messages)!!.renewsToolBudget)
         assertEquals(8, resolveTaskRecovery(messages + user(7, "Inspect this file") + user(8, "Test all GitHub tools") + user(9, "continue"))!!.sourceMessageId)
+    }
+
+    @Test fun textualContinuationCannotCrossExplicitRepositoryOrBranchBoundaries() {
+        fun workspace(branch: String, text: String, repository: String = "teams/app") =
+            "GitHub workspace: $repository\nBranch: $branch\n\n$text"
+
+        val original = user(1, workspace("main", "Test all authorized GitHub tools"))
+        for (command in listOf("Continue", "Retry failed stage", "finish the remaining work", "Show the full report")) {
+            assertEquals(1, resolveTaskRecovery(listOf(original, user(2, workspace("main", command))))?.sourceMessageId)
+            assertNull(resolveTaskRecovery(listOf(original, user(2, workspace("release", command)))))
+            assertNull(resolveTaskRecovery(listOf(original, user(2, workspace("main", command, "other/app")))))
+        }
+
+        val switched = user(2, workspace("release", "Test all authorized GitHub tools"))
+        assertNull(resolveTaskRecovery(listOf(original, switched)))
+        assertEquals("1:2", rootWorkId(listOf(original, switched), "new-task"))
+        val continued = listOf(original, switched, user(3, workspace("release", "Continue")))
+        assertEquals(2, resolveTaskRecovery(continued)?.sourceMessageId)
+        assertNull(resolveTaskRecovery(listOf(original, user(2, workspace("release", "primary-only")), user(3, workspace("main", "Continue")))))
+    }
+
+    @Test fun rawContinuationChecksPersistedWorkspaceAndKeepsTheAcceptedTaskRoot() {
+        val scope = dev.chungjungsoo.gptmobile.data.github.GitHubConversationContext("account", "teams", "app", "main", "a".repeat(40), "profile")
+        val task = user(1, "Test all authorized GitHub tools")
+        val retry = user(2, "Continue")
+        fun recover(selected: dev.chungjungsoo.gptmobile.data.github.GitHubConversationContext?, history: List<MessageV2> = listOf(task, retry), saved: Map<Int, dev.chungjungsoo.gptmobile.data.github.GitHubConversationContext> = mapOf(1 to scope)): ResolvedTaskRecovery? =
+            resolveTaskRecovery(
+                history,
+                hasWorkspaceConflict = { prior, target ->
+                    val original = saved[prior.id]
+                    val destination = if (target.id == history.last().id) selected else saved[target.id]
+                    if (target.id == history.last().id || destination != null) {
+                        dev.chungjungsoo.gptmobile.data.github.GitHubTaskContinuity.conflictsWithSelectedWorkspace(prior.content, target.content, destination, original)
+                    } else {
+                        false
+                    }
+                }
+            ) { prior, latest ->
+                dev.chungjungsoo.gptmobile.data.github.GitHubTaskContinuity.sharesLookupWorkspace(prior.content, latest.content, selected, saved[prior.id])
+            }
+
+        assertEquals(1, recover(scope.copy(commitSha = "b".repeat(40)))?.sourceMessageId)
+        assertEquals(1, recover(scope, saved = emptyMap())?.sourceMessageId)
+        assertNull(recover(null))
+        assertNull(recover(scope.copy(repo = "other")))
+        assertNull(recover(scope.copy(ref = "release")))
+        assertNull(recover(scope.copy(connectionUid = "other-account")))
+        assertNull(recover(scope.copy(mainProfileUid = "other-profile")))
+
+        val newer = user(3, task.content)
+        val newScope = scope.copy(ref = "release")
+        val observed = mapOf(1 to scope, 3 to newScope)
+        assertNull(recover(newScope, listOf(task, newer), observed))
+        assertEquals(3, recover(newScope, listOf(task, newer, user(4, "Continue")), observed)?.sourceMessageId)
+        assertNull(recover(scope, listOf(task, user(2, "primary-only"), user(4, "Continue")), mapOf(1 to scope, 2 to newScope)))
+    }
+
+    @Test fun compoundFailureQuestionCreatesAnIndependentEngineeringTask() {
+        val original = user(1, "Review PR #42")
+        val reconstruction = user(2, "Why did the previous response stop? Then reconstruct the GitHub intelligence system.")
+        assertNull(resolveTaskRecovery(listOf(original, reconstruction)))
+        assertEquals("1:2", rootWorkId(listOf(original, reconstruction), "new-task"))
+        val resumed = requireNotNull(resolveTaskRecovery(listOf(original, reconstruction, user(3, "Continue"))))
+        assertEquals(2, resumed.sourceMessageId)
+        assertEquals(reconstruction.content, resumed.originalRequest)
     }
 
     @Test fun changedIntegrationScopeBecomesTheAuthoritativeTaskAcrossFurtherControls() {

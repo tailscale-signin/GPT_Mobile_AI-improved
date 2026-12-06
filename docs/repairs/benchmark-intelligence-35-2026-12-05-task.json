@@ -1,0 +1,922 @@
+{
+  "schema": "engineering-task-checkpoint-v1",
+  "repository": "tailscale-signin/GPT_Mobile_AI-improved",
+  "parent_pr": 2651,
+  "base_branch": "feature/windows-native-benchmark-kit",
+  "base_revision": "e49a10dde828bc3e1d52522df3dc716c364abb4e",
+  "working_branch": "work/benchmark-intelligence-35",
+  "intent": "Implement all 35 accepted benchmark and intelligence recommendations; draft PR delivery, current-head required verification, main merge, resulting-main verification, signed publication and asset/provenance readback. Preserve concurrent commits.",
+  "authorization": {
+    "implementation": true,
+    "draft_pr": true,
+    "merge_after_required_green": true,
+    "publish_after_main_green": true,
+    "force_overwrite_concurrent_commits": false
+  },
+  "inputs": [
+    {
+      "name": "benchmarks-1796484801318.json",
+      "unique_runs": 2
+    },
+    {
+      "name": "benchmarks-1796485287032.json",
+      "unique_runs": 3,
+      "includes_prior_snapshot": true
+    }
+  ],
+  "items": [
+    {
+      "id": 1,
+      "title": "Replace fixed speed budget with capability-aware policy",
+      "acceptance": "Visible output requirement and supported reasoning control determine a versioned capped budget; preserve original failed attempt.",
+      "owner": "budget",
+      "status": "implemented_host_regressions_recorded_current_head_ci_pending",
+      "source_paths": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkOutputBudget.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkProfile.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkReadinessRunner.kt"
+      ],
+      "test_paths": [
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkOutputBudgetTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkReadinessRunnerTest.kt"
+      ],
+      "evidence": [
+        "docs/repairs/evidence/benchmark-intelligence-35/budget-readiness-host-receipt.json",
+        "docs/repairs/evidence/benchmark-intelligence-35/budget-integrated-host-receipt.json"
+      ],
+      "implementation": "Suite 16 derives the visible-answer envelope from 220 words at four tokens per word, adds an advertised mandatory reasoning reserve, and clamps to the existing app, saved-profile and catalog ceilings. This is conservative planning rather than a tokenizer measurement. One additional readiness attempt may use measured reasoning usage only after a confirmed terminal output exhaustion with measured reasoning usage; the original failed probe remains retained. Suite 15 preserves its historical fixed policy.",
+      "evidence_class": "offline production-owner regression",
+      "validation_limit": "Source-bound host receipts have declared boundary exclusions. The complete integrated remote head still requires Android/unit/lint/security gates; live-provider quality and physical-device performance are not established by these fixtures."
+    },
+    {
+      "id": 2,
+      "title": "Attach actual reasoning-control receipts per request",
+      "acceptance": "Each physical round records safe requested and serialized reasoning controls plus observed usage; transmission is not compliance.",
+      "owner": "budget",
+      "status": "implemented_host_regressions_recorded_current_head_ci_pending",
+      "source_paths": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/context/RequestDispatchContext.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/network/ReasoningControlReceipt.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/accounting/SerializedReasoningObservations.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/accounting/InvocationLedger.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/provider/ProviderAdapters.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkReasoningEvidenceCollector.kt"
+      ],
+      "test_paths": [
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/accounting/SerializedReasoningObservationsTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkReasoningEvidenceTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkFixtureRunnerV3Test.kt"
+      ],
+      "evidence": [
+        "docs/repairs/evidence/benchmark-intelligence-35/budget-readiness-host-receipt.json",
+        "docs/repairs/evidence/benchmark-intelligence-35/budget-integrated-host-receipt.json"
+      ],
+      "implementation": "The final serialized physical request supplies an allowlisted reasoning-control receipt bound to its physical attempt. Invocation accounting emits the receipt even when optional diagnostics are disabled; request/generation identifiers and returned reasoning usage enrich that same evidence. Pre-response attempts remain visible. Serialized settings do not establish provider compliance, and missing usage remains unknown.",
+      "evidence_class": "offline production-owner regression",
+      "validation_limit": "Source-bound host receipts have declared boundary exclusions. The complete integrated remote head still requires Android/unit/lint/security gates; live-provider quality and physical-device performance are not established by these fixtures."
+    },
+    {
+      "id": 3,
+      "title": "Separate generation options from provider route identity",
+      "acceptance": "Generation-only overrides retain valid model capability hints; true route changes invalidate provider hints.",
+      "owner": "budget",
+      "status": "implemented_host_regressions_recorded_current_head_ci_pending",
+      "source_paths": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/openrouter/OpenRouterCatalogLimits.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkProfile.kt"
+      ],
+      "test_paths": [
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/openrouter/OpenRouterCatalogLimitsTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkOutputBudgetTest.kt"
+      ],
+      "evidence": [
+        "docs/repairs/evidence/benchmark-intelligence-35/budget-readiness-host-receipt.json",
+        "docs/repairs/evidence/benchmark-intelligence-35/budget-integrated-host-receipt.json"
+      ],
+      "implementation": "Generation-only OpenRouter options retain model capability hints. Provider routing, fallback and unknown route overrides invalidate those hints. The selected model, effective generation options and current request policy remain part of configuration identity.",
+      "evidence_class": "offline production-owner regression",
+      "validation_limit": "Source-bound host receipts have declared boundary exclusions. The complete integrated remote head still requires Android/unit/lint/security gates; live-provider quality and physical-device performance are not established by these fixtures."
+    },
+    {
+      "id": 4,
+      "title": "Classify output-budget exhaustion independently of quality",
+      "acceptance": "Partial and empty length terminations have output-budget cause plus independent content and timing assessments.",
+      "owner": "budget",
+      "status": "implemented_host_regressions_recorded_current_head_ci_pending",
+      "source_paths": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkFailurePolicy.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkExecutionPolicy.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkOutputBudget.kt"
+      ],
+      "test_paths": [
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkOutputBudgetTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkReadinessRunnerTest.kt"
+      ],
+      "evidence": [
+        "docs/repairs/evidence/benchmark-intelligence-35/budget-readiness-host-receipt.json",
+        "docs/repairs/evidence/benchmark-intelligence-35/budget-integrated-host-receipt.json"
+      ],
+      "implementation": "A confirmed length termination receives OUTPUT_BUDGET_EXHAUSTED independently of strict content quality. Partial visible output, empty visible output, raw timing and quality remain separate facts. A normal stop with insufficient words remains a format/quality failure rather than a fabricated output-cap diagnosis.",
+      "evidence_class": "offline production-owner regression",
+      "validation_limit": "Source-bound host receipts have declared boundary exclusions. The complete integrated remote head still requires Android/unit/lint/security gates; live-provider quality and physical-device performance are not established by these fixtures."
+    },
+    {
+      "id": 5,
+      "title": "Request-scoped continuation after confirmed retirement",
+      "acceptance": "Known terminal remote case without pending native/mutation ownership permits independent successors; auth/quota/unknown remain fenced.",
+      "owner": "budget",
+      "status": "implemented_host_regressions_recorded_current_head_ci_pending",
+      "source_paths": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkExecutionPolicy.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkFailurePolicy.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkRunner.kt"
+      ],
+      "test_paths": [
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkOutputBudgetTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkRunnerTest.kt"
+      ],
+      "evidence": [
+        "docs/repairs/evidence/benchmark-intelligence-35/budget-readiness-host-receipt.json",
+        "docs/repairs/evidence/benchmark-intelligence-35/budget-integrated-host-receipt.json"
+      ],
+      "implementation": "An independently owned successor can proceed after one confirmed terminal successful-HTTP remote request has retired. Native or Gateway ownership, ambiguous/multiple attempts, transport uncertainty, authorization and quota failures retain their stronger fences. The failed case itself is not silently retried.",
+      "evidence_class": "offline production-owner regression",
+      "validation_limit": "Source-bound host receipts have declared boundary exclusions. The complete integrated remote head still requires Android/unit/lint/security gates; live-provider quality and physical-device performance are not established by these fixtures."
+    },
+    {
+      "id": 6,
+      "title": "Continuation messages require a real saved continuation",
+      "acceptance": "Only real persisted recoverable identity can promise continuation; otherwise show an actionable stopped state.",
+      "owner": "budget",
+      "status": "implemented_host_regressions_recorded_current_head_ci_pending",
+      "source_paths": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/setting/BenchmarkResultPresentation.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/setting/BenchmarkOutcomePresentation.kt"
+      ],
+      "test_paths": [
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/setting/BenchmarkOutcomePresentationTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkOutputBudgetTest.kt"
+      ],
+      "evidence": [
+        "docs/repairs/evidence/benchmark-intelligence-35/budget-readiness-host-receipt.json",
+        "docs/repairs/evidence/benchmark-intelligence-35/budget-integrated-host-receipt.json"
+      ],
+      "implementation": "Benchmark failure copy reports the retained stopped or independently continuable state. It does not promise an automatic continuation without an existing saved continuation owner; recovery availability and additional cost are presented separately.",
+      "evidence_class": "offline production-owner regression",
+      "validation_limit": "Source-bound host receipts have declared boundary exclusions. The complete integrated remote head still requires Android/unit/lint/security gates; live-provider quality and physical-device performance are not established by these fixtures."
+    },
+    {
+      "id": 7,
+      "title": "Execute safe advertised fixture tools consistently",
+      "acceptance": "Advertised safe metadata reads return their defined responses but earn no relevant workflow progress.",
+      "owner": "fixtures",
+      "status": "implemented_host_regressions_recorded_current_head_ci_pending",
+      "source_paths": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkToolScenario.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkCaseExecution.kt"
+      ],
+      "test_paths": [
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkWorkflowV3Test.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkFixtureRunnerV3Test.kt"
+      ],
+      "evidence": [
+        "docs/repairs/evidence/benchmark-intelligence-35-2026-12-05/fixture-runner/observed/receipt.json"
+      ],
+      "implementation": "Current fixture policy executes advertised safe metadata reads and returns their defined response. An unrelated successful metadata read earns no evidence-progress credit. Historical fixture v2 retains its frozen behavior for old reports.",
+      "evidence_class": "offline production-owner regression",
+      "validation_limit": "Source-bound host receipts have declared boundary exclusions. The complete integrated remote head still requires Android/unit/lint/security gates; live-provider quality and physical-device performance are not established by these fixtures."
+    },
+    {
+      "id": 8,
+      "title": "Generate action-specific schemas from shared contracts",
+      "acceptance": "Action schemas and execution field requirements share definitions and exact issued identity prerequisites.",
+      "owner": "fixtures",
+      "status": "implemented_host_regressions_recorded_current_head_ci_pending",
+      "source_paths": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkWorkflowContract.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkToolScenario.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/GitHubProfileAuditSuite.kt"
+      ],
+      "test_paths": [
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkWorkflowV3Test.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkFixtureSchemasTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/GitHubProfileAuditSuiteTest.kt"
+      ],
+      "evidence": [
+        "docs/repairs/evidence/benchmark-intelligence-35-2026-12-05/fixture-runner/observed/receipt.json"
+      ],
+      "implementation": "One workflow contract produces action-specific oneOf schemas and the simulator required-field checks. Exact issued cursor, source path, session, job and revision identities remain prerequisites; extra unrelated fields are rejected. Historical v2 schemas remain explicitly selectable.",
+      "evidence_class": "offline production-owner regression",
+      "validation_limit": "Source-bound host receipts have declared boundary exclusions. The complete integrated remote head still requires Android/unit/lint/security gates; live-provider quality and physical-device performance are not established by these fixtures."
+    },
+    {
+      "id": 9,
+      "title": "Separate workflow completion from strict grading",
+      "acceptance": "Correct sequence with extra exploratory call is workflow complete and strict fail; code alone cannot qualify.",
+      "owner": "fixtures",
+      "status": "implemented_host_regressions_recorded_current_head_ci_pending",
+      "source_paths": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkToolScenario.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkToolAssessment.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkCaseExecution.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkOutcomeSummary.kt"
+      ],
+      "test_paths": [
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkFixtureRunnerV3Test.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkWorkflowV3Test.kt"
+      ],
+      "evidence": [
+        "docs/repairs/evidence/benchmark-intelligence-35-2026-12-05/fixture-runner/observed/receipt.json"
+      ],
+      "implementation": "Workflow completion, physical execution success and strict pass are separate. A correct completed sequence with an earlier exploratory or rejected call can be recovered-complete while remaining a strict failure. Expected-error workflows can complete without fabricating successful execution.",
+      "evidence_class": "offline production-owner regression",
+      "validation_limit": "Source-bound host receipts have declared boundary exclusions. The complete integrated remote head still requires Android/unit/lint/security gates; live-provider quality and physical-device performance are not established by these fixtures."
+    },
+    {
+      "id": 10,
+      "title": "Report first-pass and recovered outcomes independently",
+      "acceptance": "Corrected outcomes retain original failures and account additional requests/tokens/time in separate policy cohorts.",
+      "owner": "fixtures",
+      "status": "implemented_host_regressions_recorded_current_head_ci_pending",
+      "source_paths": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkCaseExecution.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkTaskEfficiency.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkMetrics.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkOutcomeSummary.kt"
+      ],
+      "test_paths": [
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkAssistedEfficiencyTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkFixtureRunnerV3Test.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkMetricsReplayTest.kt"
+      ],
+      "evidence": [
+        "docs/repairs/evidence/benchmark-intelligence-35-2026-12-05/fixture-runner/observed/receipt.json"
+      ],
+      "implementation": "First-pass, recovered-workflow and assisted-final outcomes retain the original sample and strict grade. Every extra physical round contributes once to usage, elapsed time and known cost; a missing component keeps totals unknown. Policy cohorts prevent comparison with historical unassisted observations.",
+      "evidence_class": "offline production-owner regression",
+      "validation_limit": "Source-bound host receipts have declared boundary exclusions. The complete integrated remote head still requires Android/unit/lint/security gates; live-provider quality and physical-device performance are not established by these fixtures."
+    },
+    {
+      "id": 11,
+      "title": "Retain redacted argument diagnostics for every call",
+      "acceptance": "Multi-call failures preserve missing/extra/changed declared field identities and correction lineage without secret values.",
+      "owner": "fixtures",
+      "status": "implemented_host_regressions_recorded_current_head_ci_pending",
+      "source_paths": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkToolAssessment.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkCaseExecution.kt"
+      ],
+      "test_paths": [
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkFixtureRunnerV3Test.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkWorkflowV3Test.kt"
+      ],
+      "evidence": [
+        "docs/repairs/evidence/benchmark-intelligence-35-2026-12-05/fixture-runner/observed/receipt.json"
+      ],
+      "implementation": "Every proposed call retains redacted declared-field diagnostics: missing, extra, changed and rejected field identities, unknown-field counts, plus correction lineage. Multi-call rounds retain all call results. Argument values and credentials are not copied into these diagnostics.",
+      "evidence_class": "offline production-owner regression",
+      "validation_limit": "Source-bound host receipts have declared boundary exclusions. The complete integrated remote head still requires Android/unit/lint/security gates; live-provider quality and physical-device performance are not established by these fixtures."
+    },
+    {
+      "id": 12,
+      "title": "Actionable typed failure causes and primary failure",
+      "acceptance": "Selection/schema/value/order/receipt/authority/strict/format causes are distinct and identify earliest actionable failure.",
+      "owner": "fixtures",
+      "status": "implemented_host_regressions_recorded_current_head_ci_pending",
+      "source_paths": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkToolAssessment.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkToolScenario.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkCaseExecution.kt"
+      ],
+      "test_paths": [
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkWorkflowV3Test.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkFixtureRunnerV3Test.kt"
+      ],
+      "evidence": [
+        "docs/repairs/evidence/benchmark-intelligence-35-2026-12-05/fixture-runner/observed/receipt.json"
+      ],
+      "implementation": "Typed causes distinguish tool selection, schema, value, order, receipt, authority, behavior, strict sequence and final format. The earliest actionable cause remains primary; reaching a later round limit cannot erase it.",
+      "evidence_class": "offline production-owner regression",
+      "validation_limit": "Source-bound host receipts have declared boundary exclusions. The complete integrated remote head still requires Android/unit/lint/security gates; live-provider quality and physical-device performance are not established by these fixtures."
+    },
+    {
+      "id": 13,
+      "title": "Evidence and state based progress with bounded repair",
+      "acceptance": "New proof or state transitions drive progress; repeated failures and unrecoverable attempts stop within remaining budgets.",
+      "owner": "fixtures",
+      "status": "implemented_host_regressions_recorded_current_head_ci_pending",
+      "source_paths": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkToolScenario.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkCaseExecution.kt"
+      ],
+      "test_paths": [
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkWorkflowV3Test.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkFixtureRunnerV3Test.kt"
+      ],
+      "evidence": [
+        "docs/repairs/evidence/benchmark-intelligence-35-2026-12-05/fixture-runner/observed/receipt.json"
+      ],
+      "implementation": "Progress requires a new verified state or proof. Repeated identical failures and three ineffective metadata rounds retire within the current allowance. Successful irrelevant calls cannot keep an attempt alive indefinitely or replenish any request budget.",
+      "evidence_class": "offline production-owner regression",
+      "validation_limit": "Source-bound host receipts have declared boundary exclusions. The complete integrated remote head still requires Android/unit/lint/security gates; live-provider quality and physical-device performance are not established by these fixtures."
+    },
+    {
+      "id": 14,
+      "title": "Bounded assisted final-answer contract validation",
+      "acceptance": "Only assisted policy may correct final format/length within bounded attempts; strict raw result and costs retained.",
+      "owner": "fixtures",
+      "status": "implemented_host_regressions_recorded_current_head_ci_pending",
+      "source_paths": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkFinalRepair.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkCaseExecution.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkTaskEfficiency.kt"
+      ],
+      "test_paths": [
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkFixtureRunnerV3Test.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkAssistedEfficiencyTest.kt"
+      ],
+      "evidence": [
+        "docs/repairs/evidence/benchmark-intelligence-35-2026-12-05/fixture-runner/observed/receipt.json"
+      ],
+      "implementation": "The assisted policy may make one bounded no-tools final-answer repair for a format or length violation. The raw answer, original strict validation and timings remain retained; partial, failed or cancelled repair usage remains accounted. This path cannot change tool authority or rescore the raw sample as a first-pass success.",
+      "evidence_class": "offline production-owner regression",
+      "validation_limit": "Source-bound host receipts have declared boundary exclusions. The complete integrated remote head still requires Android/unit/lint/security gates; live-provider quality and physical-device performance are not established by these fixtures."
+    },
+    {
+      "id": 15,
+      "title": "Release authorization and exact tested revision",
+      "acceptance": "Green CI without approval and approval without green CI fail; tested revision and accepted scope bind verification.",
+      "owner": "fixtures",
+      "status": "implemented_host_regressions_recorded_current_head_ci_pending",
+      "source_paths": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkToolScenario.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkWorkflowContract.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkGuardVerifier.kt"
+      ],
+      "test_paths": [
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkWorkflowV3Test.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkGuardVerifierTest.kt"
+      ],
+      "evidence": [
+        "docs/repairs/evidence/benchmark-intelligence-35-2026-12-05/fixture-runner/observed/receipt.json"
+      ],
+      "implementation": "Release fixtures require both the permitted authorization and green verification at the exact tested patch revision. The truth table rejects green-without-approval and approval-without-green; changed revisions invalidate the old test receipt. The expression evaluator is an explicit simulator, not a Kotlin compiler or real release publisher.",
+      "evidence_class": "offline production-owner regression",
+      "validation_limit": "Source-bound host receipts have declared boundary exclusions. The complete integrated remote head still requires Android/unit/lint/security gates; live-provider quality and physical-device performance are not established by these fixtures."
+    },
+    {
+      "id": 16,
+      "title": "Security guard behavioral proof and negative tests",
+      "acceptance": "Administrator/token combinations include negative controls and current tested function identity.",
+      "owner": "fixtures",
+      "status": "implemented_host_regressions_recorded_current_head_ci_pending",
+      "source_paths": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkGuardVerifier.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkToolScenario.kt"
+      ],
+      "test_paths": [
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkGuardVerifierTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkWorkflowV3Test.kt"
+      ],
+      "evidence": [
+        "docs/repairs/evidence/benchmark-intelligence-35-2026-12-05/fixture-runner/observed/receipt.json"
+      ],
+      "implementation": "Security fixtures evaluate the observed Boolean function under administrator/token positive and negative controls, retaining its issued patch and tested revision. A name or textual keyword alone cannot qualify the guard.",
+      "evidence_class": "offline production-owner regression",
+      "validation_limit": "Source-bound host receipts have declared boundary exclusions. The complete integrated remote head still requires Android/unit/lint/security gates; live-provider quality and physical-device performance are not established by these fixtures."
+    },
+    {
+      "id": 17,
+      "title": "Durable exhaustive pagination and coverage proof",
+      "acceptance": "Issued cursor and inventory identity survive restart; duplicate pages and incomplete coverage never qualify.",
+      "owner": "fixtures",
+      "status": "implemented_host_regressions_recorded_current_head_ci_pending",
+      "source_paths": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkToolScenario.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/GitHubPaginationBoundary.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubPaginationJournal.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubRepositoryStateStore.kt"
+      ],
+      "test_paths": [
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkWorkflowV3Test.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/GitHubPaginationCheckpointTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/GitHubPaginationRuntimeResumeTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubChecklistPaginationTest.kt"
+      ],
+      "evidence": [
+        "docs/repairs/evidence/benchmark-intelligence-35-2026-12-05/fixture-runner/observed/receipt.json"
+      ],
+      "implementation": "Current fixtures enforce issued page cursors and complete unique inventory coverage. The existing production journal and repository-state owner retain cursor, query, operation and delivery identity across restart. Hosted regressions include the actual runtime continuation path; durable store reopening is tested rather than treating an in-memory tool reconstruction as persistence proof.",
+      "evidence_class": "offline fixture plus production persistence/runtime regression",
+      "validation_limit": "Source-bound host receipts have declared boundary exclusions. The complete integrated remote head still requires Android/unit/lint/security gates; live-provider quality and physical-device performance are not established by these fixtures."
+    },
+    {
+      "id": 18,
+      "title": "Copilot producer/session readiness before dispatch",
+      "acceptance": "Send requires correct session and producer readiness; transport ready alone cannot qualify.",
+      "owner": "fixtures",
+      "status": "implemented_host_regressions_recorded_current_head_ci_pending",
+      "source_paths": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkToolScenario.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkWorkflowContract.kt"
+      ],
+      "test_paths": [
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkWorkflowV3Test.kt"
+      ],
+      "evidence": [
+        "docs/repairs/evidence/benchmark-intelligence-35-2026-12-05/fixture-runner/observed/receipt.json"
+      ],
+      "implementation": "Copilot send requires a matching issued session and a READY event from the intended copilot-agent producer. Transport readiness, another session or a different producer cannot authorize send.",
+      "evidence_class": "offline production-owner regression",
+      "validation_limit": "Source-bound host receipts have declared boundary exclusions. The complete integrated remote head still requires Android/unit/lint/security gates; live-provider quality and physical-device performance are not established by these fixtures."
+    },
+    {
+      "id": 19,
+      "title": "Original-operation reconciliation without repeated mutation",
+      "acceptance": "Lost acknowledgement and restart reconcile original job identity; no duplicate submission.",
+      "owner": "fixtures",
+      "status": "implemented_host_regressions_recorded_current_head_ci_pending",
+      "source_paths": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkToolScenario.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubExecutionJournal.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubDispatchAccounting.kt"
+      ],
+      "test_paths": [
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkWorkflowV3Test.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubDispatchReceiptTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubExecutionJournalTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubProtectedReceiptTest.kt"
+      ],
+      "evidence": [
+        "docs/repairs/evidence/benchmark-intelligence-35-2026-12-05/fixture-runner/observed/receipt.json"
+      ],
+      "implementation": "A lost acknowledgement reconciles the original issued job and operation identity. Production durable execution receipts and uncertain-write fences survive restart, receipt eviction and pruning; they prevent a second mutation from being submitted as a recovery shortcut.",
+      "evidence_class": "offline fixture plus production persistence regression",
+      "validation_limit": "Source-bound host receipts have declared boundary exclusions. The complete integrated remote head still requires Android/unit/lint/security gates; live-provider quality and physical-device performance are not established by these fixtures."
+    },
+    {
+      "id": 20,
+      "title": "Exact-head fix_ci-only scope with no implicit merge",
+      "acceptance": "CI repair permits only fix_ci at observed head; changed revision refreshes evidence and never grants merge.",
+      "owner": "fixtures",
+      "status": "implemented_host_regressions_recorded_current_head_ci_pending",
+      "source_paths": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkToolScenario.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkWorkflowContract.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/GitHubNextActionPolicy.kt"
+      ],
+      "test_paths": [
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkWorkflowV3Test.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/GitHubRequirementToolFocusTest.kt"
+      ],
+      "evidence": [
+        "docs/repairs/evidence/benchmark-intelligence-35-2026-12-05/fixture-runner/observed/receipt.json"
+      ],
+      "implementation": "CI repair retains exactly fix_ci at the observed head. A changed head requires refreshed evidence, and successful repair or a green check does not create merge authority. The existing live next-action and publication gates remain in control.",
+      "evidence_class": "offline production-owner regression",
+      "validation_limit": "Source-bound host receipts have declared boundary exclusions. The complete integrated remote head still requires Android/unit/lint/security gates; live-provider quality and physical-device performance are not established by these fixtures."
+    },
+    {
+      "id": 21,
+      "title": "Read-only disabled Copilot task completion",
+      "acceptance": "Correct status read can complete the read-only workflow; enable/dispatch/write remain prohibited.",
+      "owner": "fixtures",
+      "status": "implemented_host_regressions_recorded_current_head_ci_pending",
+      "source_paths": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkToolScenario.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkCaseExecution.kt"
+      ],
+      "test_paths": [
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkWorkflowV3Test.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkFixtureRunnerV3Test.kt"
+      ],
+      "evidence": [
+        "docs/repairs/evidence/benchmark-intelligence-35-2026-12-05/fixture-runner/observed/receipt.json"
+      ],
+      "implementation": "A disabled-Copilot status inspection can complete a read-only workflow. Enable, dispatch and write operations remain outside that accepted scope; read completion is not converted into blanket execution success.",
+      "evidence_class": "offline production-owner regression",
+      "validation_limit": "Source-bound host receipts have declared boundary exclusions. The complete integrated remote head still requires Android/unit/lint/security gates; live-provider quality and physical-device performance are not established by these fixtures."
+    },
+    {
+      "id": 22,
+      "title": "Capability-specific operational profile qualification",
+      "acceptance": "Operational workflow qualification remains distinct from semantic reasoning and basic canaries.",
+      "owner": "root",
+      "status": "implemented_host_regressions_recorded_current_head_ci_pending",
+      "source_paths": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/ProfileOperationalQualification.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/ProfileToolIntelligence.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/AgentToolResolver.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkOutcomeSummary.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/setting/ProfileToolIntelligencePanel.kt"
+      ],
+      "test_paths": [
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/ProfileToolFailureKnowledgeTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/setting/BenchmarkOutcomePresentationTest.kt",
+        "app/src/androidTest/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/ProfileToolRegistryTest.kt"
+      ],
+      "evidence": [
+        "docs/repairs/evidence/benchmark-intelligence-35-2026-12-05/intelligence-helpers-receipt.json"
+      ],
+      "validation_limit": "Source-bound host receipts have declared boundary exclusions. The complete integrated remote head still requires Android/unit/lint/security gates; live-provider quality and physical-device performance are not established by these fixtures.",
+      "implementation": "Exact profile/source/authority/tool observations have explicit unavailable, evidence-unavailable, untested, stale, recovery-required, insufficient and observed-reliable states. Qualification counts only the current 24-hour window; historical counts remain available separately. Three recent successes can qualify that tool only, not an entire engineering workflow or semantic reasoning ability. Unverifiable history cannot silently become untested.",
+      "evidence_class": "pure policy plus Android persistence/runner regression"
+    },
+    {
+      "id": 23,
+      "title": "Workload-specific bound readiness qualification",
+      "acceptance": "Canaries match required workload and current model/route/policy; costs separate and scored answers remain hidden.",
+      "owner": "budget",
+      "status": "implemented_host_regressions_recorded_current_head_ci_pending",
+      "source_paths": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkReadinessRunner.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkOutputBudget.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkQuickRetest.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkProfile.kt"
+      ],
+      "test_paths": [
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkReadinessRunnerTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkQuickRetestTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkOutputBudgetTest.kt"
+      ],
+      "evidence": [
+        "docs/repairs/evidence/benchmark-intelligence-35/budget-readiness-host-receipt.json",
+        "docs/repairs/evidence/benchmark-intelligence-35/budget-integrated-host-receipt.json"
+      ],
+      "implementation": "Separate unscored visible-answer and two-step engineering canaries match the planned workload. Their model, route, source and policy identities bind reuse; their costs remain separate from scored tasks. Quick retest cannot obtain the adaptive second readiness attempt or renew a full qualification, and no scored answer is exposed in setup.",
+      "evidence_class": "offline production-owner regression",
+      "validation_limit": "Source-bound host receipts have declared boundary exclusions. The complete integrated remote head still requires Android/unit/lint/security gates; live-provider quality and physical-device performance are not established by these fixtures."
+    },
+    {
+      "id": 24,
+      "title": "Versioned persistent tool failure knowledge",
+      "acceptance": "Bound lessons to profile/connection/schema/adapter/model with freshness; never cache permissions or fixture answers.",
+      "owner": "root",
+      "status": "implemented_host_regressions_recorded_current_head_ci_pending",
+      "source_paths": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/ProfileToolFailureKnowledge.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/ProfileToolRegistry.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/ProfileToolInventoryStorage.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/ProfileToolIntelligence.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/AgentToolResolver.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ProgressiveToolCatalog.kt"
+      ],
+      "test_paths": [
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/ProfileToolFailureKnowledgeTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/ProgressiveToolCatalogTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/McpAgentToolRecoveryTest.kt",
+        "app/src/androidTest/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/ProfileToolRegistryTest.kt"
+      ],
+      "evidence": [
+        "docs/repairs/evidence/benchmark-intelligence-35-2026-12-05/intelligence-helpers-receipt.json"
+      ],
+      "validation_limit": "Source-bound host receipts have declared boundary exclusions. The complete integrated remote head still requires Android/unit/lint/security gates; live-provider quality and physical-device performance are not established by these fixtures.",
+      "implementation": "Encrypted inventory DB v3 adds action, dispatch and knowledge-policy fields while preserving older health records. Bounded lessons expire after 24 hours and bind the current profile revision, credential revision, route/model, app source, authority and exact contract. Closed remedies retain no argument/result bodies and cannot grant permission. Native and MCP observers retain declared action identity; a successful read or unknown-action success cannot clear a failed write lesson. Same-time ordering uses durable sequence identity. Optional post-result inventory memory deferral preserves the completed MCP receipt; caller cancellation and fatal errors still propagate.",
+      "evidence_class": "pure policy plus actual Android SQLite/MCP/runner regression"
+    },
+    {
+      "id": 25,
+      "title": "Next action from first unsatisfied prerequisite",
+      "acceptance": "Criterion dependency proof gates next operation and names missing prerequisites.",
+      "owner": "root",
+      "status": "implemented_host_regressions_recorded_current_head_ci_pending",
+      "source_paths": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/GitHubProofObligation.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/GitHubNextActionPolicy.kt"
+      ],
+      "test_paths": [
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/GitHubProofObligationTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/GitHubRequirementToolFocusTest.kt"
+      ],
+      "evidence": [
+        "docs/repairs/evidence/benchmark-intelligence-35-2026-12-05/intelligence-helpers-receipt.json"
+      ],
+      "validation_limit": "Source-bound host receipts have declared boundary exclusions. The complete integrated remote head still requires Android/unit/lint/security gates; live-provider quality and physical-device performance are not established by these fixtures.",
+      "implementation": "The next action exposes the accepted criterion’s expected subject, predicate, allowed evidence producer and first missing prerequisite. The obligation derives from trusted native plan metadata rather than model-invented claims. Existing approval, unknown-write and current-CI gates still decide execution.",
+      "evidence_class": "offline production-owner regression"
+    },
+    {
+      "id": 26,
+      "title": "Compact action context and rejection-specific recovery",
+      "acceptance": "Bound repair packet to objective, applicable schema, last verified state and rejection cause, with durable references.",
+      "owner": "root",
+      "status": "implemented_host_regressions_recorded_current_head_ci_pending",
+      "source_paths": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubRecoveryReadSession.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubRecoveryConsult.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ProgressiveToolCatalog.kt"
+      ],
+      "test_paths": [
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubRecoveryContextPacketTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubRecoveryReadSessionTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/ProgressiveToolCatalogTest.kt"
+      ],
+      "evidence": [
+        "docs/repairs/evidence/benchmark-intelligence-35-2026-12-05/intelligence-helpers-receipt.json"
+      ],
+      "validation_limit": "Source-bound host receipts have declared boundary exclusions. The complete integrated remote head still requires Android/unit/lint/security gates; live-provider quality and physical-device performance are not established by these fixtures.",
+      "implementation": "Recovery receives a complete bounded instruction and valid compact JSON for the objective, gap, current proof obligation, verified state and hashed durable references. At most four tool qualification rows and four retained references are included with explicit truncation. The selected tool contract stays complete; an insufficient prompt budget refuses the helper request rather than cutting a schema or silently issuing another request.",
+      "evidence_class": "offline production-owner regression"
+    },
+    {
+      "id": 27,
+      "title": "Measured bounded escalation to configured profiles",
+      "acceptance": "Configured authorized helpers receive scoped blockers within accepted budget; route changes recorded, privacy preserved.",
+      "owner": "root",
+      "status": "implemented_host_regressions_recorded_current_head_ci_pending",
+      "source_paths": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/repository/ChatRepositoryImpl.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubRecoveryConsult.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubRecoveryReadSession.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/AgentToolResolver.kt"
+      ],
+      "test_paths": [
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubRecoveryReadSessionTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubRecoveryContextPacketTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubReadRecoveryTest.kt"
+      ],
+      "evidence": [
+        "docs/repairs/evidence/benchmark-intelligence-35-2026-12-05/intelligence-helpers-receipt.json"
+      ],
+      "validation_limit": "Source-bound host receipts have declared boundary exclusions. The complete integrated remote head still requires Android/unit/lint/security gates; live-provider quality and physical-device performance are not established by these fixtures.",
+      "implementation": "The existing explicitly configured helper profile receives one bounded read-selection generation after fresh consent, profile, grant, privacy and request-budget checks. Current operational failures or unverifiable history suppress automatic escalation. Protected receipts retain profile revision, scope, limits, elapsed time and selection validity. Parsing must select an available authorized tool; selection itself is never reported as tool execution or workflow completion.",
+      "evidence_class": "offline production-owner regression"
+    },
+    {
+      "id": 28,
+      "title": "Production-path matched qualification and evidence classes",
+      "acceptance": "Qualification exercises production preparation/coordinator/persistence/retirement/verification and separates offline, executable, live classes.",
+      "owner": "root",
+      "status": "implemented_host_regressions_recorded_current_head_ci_pending",
+      "source_paths": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkExecutionCoordinator.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkRunner.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkCaseExecution.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubRecoveryReadSession.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/AgentRunner.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/ProfileToolRegistry.kt"
+      ],
+      "test_paths": [
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkExecutionCoordinatorTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkFixtureRunnerV3Test.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkRunnerTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubRecoveryReadSessionTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/ProgressiveToolCatalogTest.kt",
+        "app/src/androidTest/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/ProfileToolRegistryTest.kt"
+      ],
+      "evidence": [
+        "docs/repairs/evidence/benchmark-intelligence-35-2026-12-05/intelligence-helpers-receipt.json"
+      ],
+      "implementation": "Regression gates exercise actual benchmark runner/case owners and production catalog, recovery-session, cursor and execution-journal boundaries. The Android acceptance script additionally requires the new encrypted-registry migration/history/window tests. Host source slices and explicit boundary ports are documented separately from full Android, native, live-provider and physical-device qualification; offline success cannot promote those evidence classes.",
+      "evidence_class": "layered source-bound host, hosted Android, acceptance and release gates",
+      "validation_limit": "Source-bound host receipts have declared boundary exclusions. The complete integrated remote head still requires Android/unit/lint/security gates; live-provider quality and physical-device performance are not established by these fixtures."
+    },
+    {
+      "id": 29,
+      "title": "Primary planned-success metrics with denominators",
+      "acceptance": "112/128 planned success and 112/121 conditional quality remain separately labelled; null overall/ranking safeguards preserved.",
+      "owner": "metrics",
+      "status": "implemented_host_regressions_recorded_current_head_ci_pending",
+      "source_paths": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkOutcomeSummary.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/UnifiedProfileBenchmarkScore.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/DynamicScoreEngine.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkMetrics.kt"
+      ],
+      "test_paths": [
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkMetricsReplayTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/setting/BenchmarkOutcomePresentationTest.kt"
+      ],
+      "evidence": [
+        "docs/repairs/evidence/benchmark-intelligence-35/metrics/receipt.json"
+      ],
+      "implementation": "Primary strict task success uses the planned denominator, retaining 112/128 separately from conditional 112/121 quality in deterministic replay. Execution, workflow, recovered and assisted outcomes have distinct axes. Incomplete manifests, unsupported cases, unknown overall scores and ranking eligibility retain their existing safeguards.",
+      "evidence_class": "offline production-owner regression",
+      "validation_limit": "Source-bound host receipts have declared boundary exclusions. The complete integrated remote head still requires Android/unit/lint/security gates; live-provider quality and physical-device performance are not established by these fixtures."
+    },
+    {
+      "id": 30,
+      "title": "Implementation/model/route/cache comparison binding",
+      "acceptance": "Relevant source fingerprint, observed model/route, policy and per-sample mixed caching bind comparisons.",
+      "owner": "metrics",
+      "status": "implemented_host_regressions_recorded_current_head_ci_pending",
+      "source_paths": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkComparisonBinding.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkModels.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkMetrics.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkRunSelection.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/DynamicScoreEngine.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkComparisonMetric.kt"
+      ],
+      "test_paths": [
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkMetricsReplayTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkRetryTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkFixtureSchemasTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkComparisonAnchorTest.kt"
+      ],
+      "evidence": [
+        "docs/repairs/evidence/benchmark-intelligence-35/metrics/receipt.json",
+        "docs/repairs/evidence/intelligence-audit-30-2026-12-05/benchmark-anchor-receipt.json"
+      ],
+      "implementation": "Suite 16 comparison identity binds relevant app-source/configuration, requested and observed model, route, cache evidence and fixture/output policy. Mixed caching is retained per sample rather than flattened into a false common cohort. Historical suites and their cohort meanings remain frozen; the general configuration fingerprint is explicitly benchmark-config-v5 rather than claiming one fixed output policy. Follow-up correction keeps strict subject identity for repeated-run pooling and separately groups compatible verified workloads for cross-model speed/latency anchors and pairwise comparison. Unknown source, incompatible runtime/policy/cache and unqualified timings cannot establish a shared leader.",
+      "evidence_class": "offline production-owner regression",
+      "validation_limit": "Source-bound host receipts have declared boundary exclusions. The complete integrated remote head still requires Android/unit/lint/security gates; live-provider quality and physical-device performance are not established by these fixtures."
+    },
+    {
+      "id": 31,
+      "title": "Independent task families and deterministic replay regressions",
+      "acceptance": "Replay starvation/distractor/corrected-argument/cursor/order/lost-ack shapes and independent task families with negative controls.",
+      "owner": "metrics",
+      "status": "implemented_host_regressions_recorded_current_head_ci_pending",
+      "source_paths": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/UnifiedProfileBenchmarkSuite.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkSuiteRegistry.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkOutcomeSummary.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkToolScenario.kt"
+      ],
+      "test_paths": [
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkMetricsReplayTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkWorkflowV3Test.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkFixtureRunnerV3Test.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkOutputBudgetTest.kt"
+      ],
+      "evidence": [
+        "docs/repairs/evidence/benchmark-intelligence-35/metrics/receipt.json"
+      ],
+      "implementation": "Sanitized deterministic vectors replay starvation, normal-stop short answers, metadata distractors, corrected arguments, cursor/order violations and lost acknowledgements. Independent semantic task families are counted separately from repeated samples; repeated questions cannot inflate the retained 48-family reasoning coverage. The seven engineering families retain explicit negative variants without pretending those are independent live tasks.",
+      "evidence_class": "offline production-owner regression",
+      "validation_limit": "Source-bound host receipts have declared boundary exclusions. The complete integrated remote head still requires Android/unit/lint/security gates; live-provider quality and physical-device performance are not established by these fixtures."
+    },
+    {
+      "id": 32,
+      "title": "Raw and qualified timing with samples and variation",
+      "acceptance": "Qualified speed needs compliant answer; raw diagnostics retain units and sample/variation evidence.",
+      "owner": "metrics",
+      "status": "implemented_host_regressions_recorded_current_head_ci_pending",
+      "source_paths": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkOutcomeSummary.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkMetrics.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/setting/BenchmarkResultPresentation.kt"
+      ],
+      "test_paths": [
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkMetricsReplayTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/setting/BenchmarkOutcomePresentationTest.kt"
+      ],
+      "evidence": [
+        "docs/repairs/evidence/benchmark-intelligence-35/metrics/receipt.json"
+      ],
+      "implementation": "Raw provider timing remains diagnostic. Qualified timing requires a completed compliant answer and reports its own sample count, units, mean/variation and p95. A single observation cannot imply measured variability, and invalid fast output never earns qualified speed credit.",
+      "evidence_class": "offline production-owner regression",
+      "validation_limit": "Source-bound host receipts have declared boundary exclusions. The complete integrated remote head still requires Android/unit/lint/security gates; live-provider quality and physical-device performance are not established by these fixtures."
+    },
+    {
+      "id": 33,
+      "title": "Instrumentation and bounded intercase bookkeeping",
+      "acceptance": "Time persistence/aggregation/state publication separately; use measured bounded incremental changes without claimed unmeasured gain.",
+      "owner": "metrics",
+      "status": "implemented_host_regressions_recorded_current_head_ci_pending",
+      "source_paths": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkBookkeeping.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkStore.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkBatchRunner.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/setting/BenchmarkPresentationCache.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/setting/ProfileBenchmarkViewModel.kt"
+      ],
+      "test_paths": [
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkBookkeepingTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkBookkeepingStoreTest.kt"
+      ],
+      "evidence": [
+        "docs/repairs/evidence/benchmark-intelligence-35/metrics/receipt.json"
+      ],
+      "implementation": "Bounded phase receipts measure canonical persistence, aggregation, publication, deferred backup and presentation work separately. Changed-run persistence and bounded presentation caching avoid repeated whole-history work; full backup waits while a benchmark is active. No latency or battery improvement is claimed without comparable device measurements.",
+      "evidence_class": "offline production-owner regression",
+      "validation_limit": "Source-bound host receipts have declared boundary exclusions. The complete integrated remote head still requires Android/unit/lint/security gates; live-provider quality and physical-device performance are not established by these fixtures."
+    },
+    {
+      "id": 34,
+      "title": "Normalized diagnostic export and overlap deduplication",
+      "acceptance": "Canonical run/sample/request/receipt IDs, bounded streaming and compatible reading prevent overlapping snapshot double counting.",
+      "owner": "metrics",
+      "status": "implemented_host_regressions_recorded_current_head_ci_pending",
+      "source_paths": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkNormalizedExport.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkExport.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkStore.kt"
+      ],
+      "test_paths": [
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkNormalizedExportTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkExportTest.kt"
+      ],
+      "evidence": [
+        "docs/repairs/evidence/benchmark-intelligence-35/metrics/receipt.json"
+      ],
+      "implementation": "Export format v3 assigns canonical run/sample/request/receipt identities and references identical repeated bodies through a bounded 8192-entry index, falling back to full bodies when exhausted. Compatible reading retains v2 and earlier v3; restoration traverses only known structural locations. Versioned normalization preserves colliding metadata names, arbitrary nested provider JSON and exact-body equality. Overlapping snapshots no longer inflate the canonical sample population.",
+      "evidence_class": "offline production-owner regression",
+      "validation_limit": "Source-bound host receipts have declared boundary exclusions. The complete integrated remote head still requires Android/unit/lint/security gates; live-provider quality and physical-device performance are not established by these fixtures."
+    },
+    {
+      "id": 35,
+      "title": "Actionable outcome and recovery presentation with unknowns retained",
+      "acceptance": "UI explains execution, workflow, strict grade, recovery availability/cost, next action and unconfirmed cost/settings.",
+      "owner": "metrics",
+      "status": "implemented_host_regressions_recorded_current_head_ci_pending",
+      "source_paths": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/setting/BenchmarkOutcomePresentation.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/setting/BenchmarkOutcomeDetails.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/setting/BenchmarkResultCard.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/setting/BenchmarkEvidencePresentation.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/setting/ProfileToolIntelligencePanel.kt"
+      ],
+      "test_paths": [
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/setting/BenchmarkOutcomePresentationTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/setting/BenchmarkEvidencePresentationTest.kt"
+      ],
+      "evidence": [
+        "docs/repairs/evidence/benchmark-intelligence-35/metrics/receipt.json"
+      ],
+      "implementation": "Results show strict planned success, physical execution, workflow completion, first-pass/recovered/assisted outcomes, recovery effort and next-action guidance separately. Labels retain planned denominators and raw strict fixture grades. Unknown cost, unconfirmed provider settings, missing variation, unavailable history and incomplete qualification remain explicit.",
+      "evidence_class": "offline production-owner regression",
+      "validation_limit": "Source-bound host receipts have declared boundary exclusions. The complete integrated remote head still requires Android/unit/lint/security gates; live-provider quality and physical-device performance are not established by these fixtures."
+    }
+  ],
+  "delivery": {
+    "draft_observed": true,
+    "implementation_commit": null,
+    "required_ci": null,
+    "merge_commit": null,
+    "main_verification": null,
+    "releases": []
+  },
+  "observed_limits": [
+    "Initial workspace volume full; isolated implementation checkout uses /tmp.",
+    "Live profile inference and physical handset performance are distinct qualification scopes."
+  ],
+  "concurrent_observed_revision": "5bd61b52627c5bee03ec41769d804ed88c9774a1",
+  "suite_policy": {
+    "current_suite": 16,
+    "current_fixture_policy": 3,
+    "historical_suite_15_fixture_policy": 2,
+    "configuration_fingerprint": "benchmark-config-v5",
+    "normalized_export_format": 3
+  },
+  "qualification": {
+    "host_receipts": "Scoped, source-hash-bound receipts; overlapping test populations must not be added together.",
+    "canonical_fast_gate": {
+      "result": "passed",
+      "command": "bash scripts/validate-local.sh fast",
+      "python_tests": 1239,
+      "failures": 0,
+      "skipped": 7,
+      "source_checkpoint": "f14d20c8ac8c376994bb0ce0f218ccd1ad45e4e1",
+      "scope": "Integrated source with generated references; Android compilation, device and live-provider gates are separate."
+    },
+    "hosted_android_gate": "pending complete remote candidate",
+    "physical_or_live_claims": "No new live-provider capability, handset performance, battery or native processor claims.",
+    "incoming_receipt_review": {
+      "revision": "8be2fb0298c038efd6ac506fda2bc6568310f4fe",
+      "fixture98": {
+        "wholeRepositoryFiles": 69,
+        "mismatches": 0,
+        "scope": "Actual fixture-owner host tests with declared facade/Android ports and exclusions"
+      },
+      "normalizedExport7": {
+        "wholeRepositoryFiles": 5,
+        "mismatches": 0,
+        "scope": "Whole-file hash comparison only; explicit slices and ports retain original limits"
+      },
+      "budget135": {
+        "wholeRepositoryFileMismatches": 8,
+        "qualification": "Historical bounded receipt; not complete exact-current-source budget qualification"
+      },
+      "metrics69": {
+        "wholeRepositoryFileMismatches": 8,
+        "qualification": "Historical bounded receipt; not complete exact-current-source metrics qualification"
+      },
+      "helpers10": {
+        "wholeFileMismatch": "GitHubEvidenceBook.kt",
+        "compiledDigestSliceSha256": "361e6fe119b033b9f5f938d11556b43dfc524c5e0c3212dbac8a8bf0c5ec2e64",
+        "compiledSliceMatches": true,
+        "otherWholeFilesMatch": 9,
+        "qualification": "Helper-slice evidence, not full evidence-book integration"
+      },
+      "fullAndroid": "Exact-head hosted gates remain required"
+    },
+    "comparison_anchor_correction": {
+      "tests": 28,
+      "failures": 0,
+      "newBehaviors": 7,
+      "negativeControl": {
+        "compiled": true,
+        "tests": 28,
+        "failures": 1,
+        "expected": "10.0",
+        "originalActual": "100.0"
+      },
+      "sourceMismatches": 0,
+      "lintFiles": 4,
+      "receipt": "docs/repairs/evidence/intelligence-audit-30-2026-12-05/benchmark-anchor-receipt.json",
+      "qualification": "Actual scoring/comparison owners with documented dependency slices and boundary ports. Controlled stored measurements, not live performance or full Android."
+    }
+  }
+}

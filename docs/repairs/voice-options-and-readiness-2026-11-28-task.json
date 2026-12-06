@@ -1,0 +1,139 @@
+{
+  "schemaVersion": 1,
+  "repository": "tailscale-signin/GPT_Mobile_AI-improved",
+  "parentPullRequest": 2651,
+  "baseBranch": "main",
+  "baseSha": "6435462ac6f306d63b720205a9f2aafc33de1e4d",
+  "remoteParent": "8e186559ce69b4c57fdd7a8bc53722111feb8f85",
+  "implementationParent": "539b27955b1a18281c84ec28209131f463ab70bc",
+  "targetBranch": "feature/windows-native-benchmark-kit",
+  "workingBranch": "fix/voice-audio-caption-continuity",
+  "intent": "Add speech volume and a 1.00x initial rate; default recognition to Nemotron with one preselected processor, NPU on supported devices or CPU otherwise, with no runtime fallback or secondary recognition-pack download; reduce microphone-start latency; add two-second idle grayscale and active theme transitions, listening-only stronger pulse, and active stop icons. Preserve the caption continuity repair and concurrent work. Intensify the main voice visualization during AI speech and microphone speech activity.",
+  "state": "implemented_locally_pending_explicit_publication_approval",
+  "publication": "Automatic approval review previously rejected the GitHub push because explicit publication authorization for the branch update was not accepted. All changes are committed locally; no additional push has been attempted. Ask for direct approval to publish the completed changes to existing draft PR #2651.",
+  "validation": [
+    {
+      "scope": "microphone, recognition controller, registry selection and playback ownership",
+      "status": "passed",
+      "tests": 101,
+      "manifest": "docs/repairs/evidence/voice-options-and-readiness-2026-11-28/microphone-manifest.json",
+      "log": "docs/repairs/evidence/voice-options-and-readiness-2026-11-28/microphone-junit.log"
+    },
+    {
+      "scope": "preferences, selected NPU/CPU setup, persistence, installer and platform speech",
+      "status": "passed",
+      "tests": 166,
+      "manifest": "docs/repairs/evidence/voice-options-and-readiness-2026-11-28/preferences-manifest.json",
+      "log": "docs/repairs/evidence/voice-options-and-readiness-2026-11-28/preferences-junit.log"
+    },
+    {
+      "scope": "Nemotron adapter, transcript mapping and device-capability defaults",
+      "status": "passed",
+      "tests": 39,
+      "manifest": "docs/repairs/evidence/voice-options-and-readiness-2026-11-28/recognition-manifest.json",
+      "log": "docs/repairs/evidence/voice-options-and-readiness-2026-11-28/recognition-junit.log"
+    },
+    {
+      "scope": "audio output worker, continuous captions and live speech gain",
+      "status": "passed",
+      "tests": 11,
+      "manifest": "docs/repairs/evidence/voice-options-and-readiness-2026-11-28/playback-source-receipt.json",
+      "log": "docs/repairs/evidence/voice-options-and-readiness-2026-11-28/playback-junit.log",
+      "reconciliation": "docs/repairs/evidence/voice-options-and-readiness-2026-11-28/playback-source-reconciliation.json"
+    },
+    {
+      "scope": "Compose activity, processor controls, setup and selected translation dialogs",
+      "status": "passed",
+      "tests": 46,
+      "manifest": "docs/repairs/evidence/voice-options-and-readiness-2026-11-28/activity-ui-manifest.json",
+      "log": "docs/repairs/evidence/voice-options-and-readiness-2026-11-28/activity-ui-junit.log",
+      "excluded": "Three full-conversation translation cases and the full navigation/session-screen compilation are outside this focused fixture."
+    },
+    {
+      "scope": "Compose speech volume slider, mute, reset and accessibility",
+      "status": "passed",
+      "tests": 1,
+      "manifest": "docs/repairs/evidence/voice-options-and-readiness-2026-11-28/volume-ui-manifest.json",
+      "log": "docs/repairs/evidence/voice-options-and-readiness-2026-11-28/volume-ui-junit.log"
+    },
+    {
+      "scope": "active playback meter routing and stale callbacks",
+      "status": "passed",
+      "tests": 4,
+      "manifest": "docs/repairs/evidence/voice-options-and-readiness-2026-11-28/meter-routing-manifest.json",
+      "log": "docs/repairs/evidence/voice-options-and-readiness-2026-11-28/meter-routing-junit.log"
+    },
+    {
+      "scope": "changed Kotlin formatting",
+      "status": "passed",
+      "tool": "ktlint 1.3.1",
+      "files": 65,
+      "log": "docs/repairs/evidence/voice-options-and-readiness-2026-11-28/ktlint.log"
+    },
+    {
+      "scope": "full Android compilation",
+      "status": "blocked_before_compile",
+      "reason": "The unchanged memory admission requires 8960 MiB verified RAM/cgroup headroom. The probe returned UNKNOWN because cgroup headroom was unavailable; observed available RAM was also below the requirement. No compile or retry was started.",
+      "log": "docs/repairs/evidence/voice-options-and-readiness-2026-11-28/android-memory-preflight.log"
+    },
+    {
+      "scope": "canonical host validation of the combined revision",
+      "status": "passed",
+      "command": "bash scripts/validate-local.sh fast",
+      "testsRun": 966,
+      "passed": 959,
+      "skipped": 7,
+      "log": "docs/repairs/evidence/voice-options-and-readiness-2026-11-28/host-fast.log"
+    },
+    {
+      "scope": "incoming full Android speech qualification test class",
+      "status": "passed",
+      "tests": 11,
+      "manifest": "docs/repairs/evidence/voice-options-and-readiness-2026-11-28/android-service-merge-manifest.json",
+      "log": "docs/repairs/evidence/voice-options-and-readiness-2026-11-28/android-service-merge-junit.log"
+    },
+    {
+      "scope": "generated references, merged generated Kotlin formatting, release scope and whitespace",
+      "status": "passed",
+      "log": "docs/repairs/evidence/voice-options-and-readiness-2026-11-28/repository-checks.log"
+    }
+  ],
+  "latestUserClarification": "NPU if the device supports it or CPU only, no fall back",
+  "processorDecision": "Select one supported processor and its model pack before capture. A selected NPU failure is reported without retrying on CPU. This supersedes the earlier automatic CPU-recovery implementation and dual-pack setup proposal.",
+  "validationSourceAudit": "docs/repairs/evidence/voice-options-and-readiness-2026-11-28/integrated-validation.json",
+  "validationCounting": "Focused scopes overlap and are not summed into one unique-test count.",
+  "qualificationLimits": [
+    "No complete Android APK, full navigation/session-screen or instrumented device execution was qualified.",
+    "No physical microphone startup, speaker loudness, real NPU execution, acoustic timing or thermal/battery performance measurements were made.",
+    "Pending setup preference reconciliation is tested. The existing journal-completion-to-scheduler handoff is unchanged and is not an atomic process-death transaction."
+  ],
+  "implementationSummary": [
+    "Decoupled Pocket caption refinement from audio delivery and preserved timing-only Nemotron revisions in the parent repair commit.",
+    "Added persisted 0–200% local/Gateway speech volume with smooth bounded gain; Android system TTS receives only its supported queued 0–100% volume. Fresh/invalid/reset speech rate is 1.00x.",
+    "Selected exactly one recognition processor before capture and download: supported NPU or CPU otherwise, with no NPU-to-CPU retry and no secondary recognition model pack.",
+    "Captured early microphone audio while the model prepares, removed optional cue loading from admission, and retained bounded buffers and cancellation ownership.",
+    "Added two-second idle grayscale/active theme transitions, stop icons for active phases, listening-only stronger microphone pulse, and more intense input/output visualization.",
+    "Bound displayed setup and translation processor choices to the selected plan; cancelled or replaced selections cannot apply late results.",
+    "Fixed a reproduced preference-save race so automatic processor refresh cannot drop queued volume, rate or caption changes."
+  ],
+  "remoteReconciliation": {
+    "observedHead": "88c99eaaad141ec590bed4ec68687dd14896dc1a",
+    "observedBase": "6435462ac6f306d63b720205a9f2aafc33de1e4d",
+    "status": "combined locally and validated; incoming remote head preserved",
+    "observedCommits": [
+      "01d0bb07fc",
+      "88c99eaaad"
+    ],
+    "publicationAttempted": false,
+    "voiceChangeCommit": "c2ccfcb9a5f5b646e5fd13a490c59fc927ea06d8",
+    "sourceDrift": [],
+    "incomingVoiceTest": "AndroidSpeechQualificationTest: 11 passed against current production sources",
+    "conflictsResolved": "Combined both release-note sections and feature entries; combined release-scope additions with intentional replacements; regenerated feature/code inventories. No voice production source conflict.",
+    "logWhitespaceNormalization": {
+      "path": "docs/repairs/evidence/github-capability-conformance-2026-11-28/conformance-kotlin/junit.log",
+      "originalSha256": "d065eb60b165559897ec459c6254f3fa6f49713839c076b0bf4323c244646503",
+      "storedSha256": "28298a9a13c9f0748715de904732025e453c1fa651ae7b0da94eac39f6ef0102",
+      "change": "Removed terminal blank line from incoming historical JUnit log for the staged whitespace gate; test output content and qualification scope unchanged."
+    }
+  }
+}

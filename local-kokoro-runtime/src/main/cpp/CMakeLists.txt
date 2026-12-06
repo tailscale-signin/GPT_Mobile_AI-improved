@@ -4,6 +4,12 @@ set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_POSITION_INDEPENDENT_CODE ON)
 set(CMAKE_CXX_VISIBILITY_PRESET hidden)
 set(CMAKE_VISIBILITY_INLINES_HIDDEN ON)
+if(NOT ANDROID)
+    option(BUILD_TESTING "Build Kokoro host tests" ON)
+    # Eigen's dependency setup forces the shared cache option OFF. Preserve
+    # the caller's host-test choice before any dependency configures itself.
+    set(kokoro_host_build_testing "${BUILD_TESTING}")
+endif()
 include(FetchContent)
 find_package(Git REQUIRED)
 
@@ -32,7 +38,9 @@ kokoro_dependency_url(sherpa_url
 FetchContent_Declare(sherpa
     URL ${sherpa_url}
     URL_HASH SHA256=39416f4bcb4e0535908bda03991c0a5580214617135057f653124b45eb783086
-    PATCH_COMMAND ${GIT_EXECUTABLE} --git-dir=. --work-tree=. apply ${CMAKE_CURRENT_SOURCE_DIR}/sherpa-timing.patch)
+    PATCH_COMMAND ${GIT_EXECUTABLE} --git-dir=. --work-tree=. apply ${CMAKE_CURRENT_SOURCE_DIR}/sherpa-timing.patch
+    COMMAND ${GIT_EXECUTABLE} --git-dir=. --work-tree=. apply ${CMAKE_CURRENT_SOURCE_DIR}/sherpa-streaming-asr.patch
+    COMMAND ${GIT_EXECUTABLE} --git-dir=. --work-tree=. apply ${CMAKE_CURRENT_SOURCE_DIR}/sherpa-pocket-stream.patch)
 FetchContent_Populate(sherpa)
 
 # Only the trained English letter-to-sound tables are linked into the frontend.
@@ -96,9 +104,28 @@ if(ANDROID)
     target_link_options(timed_kokoro PRIVATE -Wl,--strip-debug)
     target_link_libraries(timed_kokoro PRIVATE android log)
 endif()
+include("${CMAKE_CURRENT_SOURCE_DIR}/streaming_asr.cmake")
+# Known-text Pocket alignment shares the pinned CPU ORT and bandlimited fbank
+# resampler. It does not enable an offline recognizer or a new provider.
+target_sources(timed_kokoro PRIVATE pocket_forced_alignment.cpp)
+target_sources(timed_kokoro PRIVATE tiny_voca_portuguese.cpp)
+target_link_libraries(timed_kokoro PRIVATE kaldi-native-fbank-core)
+target_include_directories(timed_kokoro PRIVATE
+    $<TARGET_PROPERTY:kaldi-native-fbank-core,INCLUDE_DIRECTORIES>)
 if(NOT ANDROID)
+    # Restore the cache too, so a later CMake regeneration retains that choice.
+    set(BUILD_TESTING "${kokoro_host_build_testing}" CACHE BOOL "Build Kokoro host tests" FORCE)
+    set(BUILD_TESTING "${kokoro_host_build_testing}")
     include(CTest)
     if(BUILD_TESTING)
+        add_executable(tiny_voca_validation_test tiny_voca_validation_test.cpp)
+        add_test(NAME portuguese_speech_model_boundary COMMAND tiny_voca_validation_test)
+        add_executable(pocket_resample_fixture pocket_resample_fixture.cpp)
+        target_link_libraries(pocket_resample_fixture PRIVATE kaldi-native-fbank-core)
+        target_include_directories(pocket_resample_fixture PRIVATE
+            $<TARGET_PROPERTY:kaldi-native-fbank-core,INCLUDE_DIRECTORIES>)
+        add_executable(pocket_ctc_alignment_test pocket_ctc_alignment_test.cpp)
+        add_test(NAME pocket_known_text_acoustic_alignment COMMAND pocket_ctc_alignment_test)
         add_executable(kokoro_pronunciation_test kokoro_pronunciation_test.cpp)
         target_link_libraries(kokoro_pronunciation_test PRIVATE kokoro_pronunciation)
         add_test(NAME english_dictionary_misses COMMAND kokoro_pronunciation_test)
@@ -121,5 +148,25 @@ if(NOT ANDROID)
         target_include_directories(kokoro_qnn_adapter_test PRIVATE ${ORT_INCLUDE_DIR})
         target_link_libraries(kokoro_qnn_adapter_test PRIVATE ${CMAKE_DL_LIBS})
         add_test(NAME speech_provider_abi_ownership COMMAND kokoro_qnn_adapter_test)
+        # Exercise the actual pinned/patched QNN classes with deterministic C
+        # API failures. This fixture is host-only and never enters an APK.
+        set(asr_test_host "${CMAKE_CURRENT_SOURCE_DIR}")
+        add_library(streaming_asr_qnn_fixture SHARED "${asr_test_host}/streaming_asr_qnn_fixture.cpp")
+        target_include_directories(streaming_asr_qnn_fixture PRIVATE
+            $<TARGET_PROPERTY:sherpa-onnx-core,INCLUDE_DIRECTORIES>)
+        add_executable(streaming_asr_qnn_retirement_test "${asr_test_host}/streaming_asr_qnn_retirement_test.cpp")
+        target_compile_definitions(streaming_asr_qnn_retirement_test PRIVATE GPTMOBILE_ASR_BOUNDARY=1)
+        target_include_directories(streaming_asr_qnn_retirement_test PRIVATE
+            "${CMAKE_CURRENT_SOURCE_DIR}" "${sherpa_SOURCE_DIR}" "${ORT_INCLUDE_DIR}"
+            $<TARGET_PROPERTY:sherpa-onnx-core,INCLUDE_DIRECTORIES>)
+        target_link_libraries(streaming_asr_qnn_retirement_test PRIVATE sherpa-onnx-core ${ORT_LIBRARY} ${CMAKE_DL_LIBS})
+        add_test(NAME speech_asr_checked_qnn_retirement
+            COMMAND streaming_asr_qnn_retirement_test $<TARGET_FILE:streaming_asr_qnn_fixture>)
+        set_tests_properties(speech_asr_checked_qnn_retirement PROPERTIES TIMEOUT 30)
+        add_library(streaming_asr_cancellation_fixture SHARED streaming_asr_cancellation_fixture.cpp)
+        target_include_directories(streaming_asr_cancellation_fixture PRIVATE ${JNI_INCLUDE_DIRS})
+        target_link_libraries(streaming_asr_cancellation_fixture PRIVATE Threads::Threads)
+        set_target_properties(streaming_asr_cancellation_fixture PROPERTIES
+            LIBRARY_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/asr-cancellation" OUTPUT_NAME timed_kokoro)
     endif()
 endif()

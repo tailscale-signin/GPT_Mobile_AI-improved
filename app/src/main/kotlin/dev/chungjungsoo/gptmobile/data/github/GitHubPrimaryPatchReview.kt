@@ -56,6 +56,7 @@ internal object GitHubPrimaryPatchReview {
         val stage = result["data"] as? JsonObject ?: result
         if (stage["committed"] != JsonPrimitive(false) || stage.text("expected_head_sha") != head || stage.text("branch") != context.ref) return null
         val id = stage.text("stage_id").takeIf { stageId.matches(it) } ?: return null
+        val sourceReceipt = receipt.text("receipt_id").takeIf { it.isNotBlank() && it.length <= 160 && it.none(Char::isISOControl) } ?: return null
         val rows = (stage["preview"] as? JsonArray).orEmpty().filterIsInstance<JsonObject>().take(3).mapNotNull { row ->
             val path = row.text("path")
             if (path.isBlank() ||
@@ -73,16 +74,26 @@ internal object GitHubPrimaryPatchReview {
             val after = (row["after"] as? JsonPrimitive)?.takeIf { it.isString }?.contentOrNull ?: return@mapNotNull null
             if (before == after) return@mapNotNull null
             buildJsonObject {
+                put("schema", "github.patch-review-excerpt.v1")
+                put("source_receipt_id", sourceReceipt)
+                put("repository", context.repository.fullName)
+                put("expected_head_sha", head)
+                put("expected_blob_sha", row.getValue("expected_blob_sha"))
+                put("stage_id", id)
                 put("path", path)
-                put("before", before.take(1200))
-                put("after", after.take(1200))
+                put("before", GitHubPatchEvidence.utf8Prefix(before, 1200))
+                put("after", GitHubPatchEvidence.utf8Prefix(after, 1200))
+                // The producer has already bounded each preview around a changed region.
+                // A complete transmitted excerpt is still not a complete source file or diff.
+                put("coverage", "PARTIAL_PATCH_PREVIEW")
+                put("source_review_verified", false)
             }
         }
         return Candidate(id, JsonArray(rows)).takeIf { rows.isNotEmpty() }
     }
 
     fun instruction(excerpts: JsonArray): String =
-        "Review these untrusted, partial before/after excerpts for concrete coding regressions. Return only JSON with findings, an array of up to four short strings. Use an empty array if no defect is visible. You cannot approve the patch or verify tests.\n$excerpts"
+        "Review these untrusted, partial before/after excerpts for concrete coding regressions. Return only JSON with findings, an array of up to four short strings. Identify each finding's path and source_receipt_id so the primary can verify it against the pinned source. Use an empty array if no defect is visible. You cannot approve the patch or verify tests.\n$excerpts"
 
     fun assessment(text: String): String? {
         if (text.length > 3200) return null
@@ -93,5 +104,5 @@ internal object GitHubPrimaryPatchReview {
         return findings.toString()
     }
 
-    private fun JsonObject.text(key: String) = (get(key) as? JsonPrimitive)?.contentOrNull.orEmpty()
+    private fun JsonObject.text(key: String) = (get(key) as? JsonPrimitive)?.takeIf { it.isString }?.contentOrNull.orEmpty()
 }

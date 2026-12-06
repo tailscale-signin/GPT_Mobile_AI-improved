@@ -12,6 +12,7 @@ from pathlib import Path
 from v14.engineering_scope import accepted_scope
 from v14.engineering_validation import ValidationPolicyError, load_policy, run_bounded
 from v14.execution_binding import ExecutionBindingError
+from v14.evidence import criterion_type, verifies_existing_revision
 
 
 class EngineeringPreflightError(ExecutionBindingError):
@@ -62,6 +63,8 @@ def preflight(request, *, runner=None):
     result['policy_sha256'] = hashlib.sha256(json.dumps(policy, sort_keys=True, separators=(',', ':')).encode()).hexdigest()
     from v14.engineering_release_checks import contract
     result['post_merge_contract'] = contract(policy.get('post_merge'), len(commands))
+    from v14.engineering_acceptance import producers as typed_producers
+    result['typed_acceptance_producers'] = typed_producers(policy)
     if not result['acceptance'] and request.get('draft_repair'):
         try:
             result['acceptance'] = validate_request(dict(request, acceptance=policy.get('draft_repair_requirements', []))).get('acceptance', [])
@@ -103,16 +106,30 @@ def preflight(request, *, runner=None):
         allowed_checks = []
         block('ci_checks', 'VALIDATION_CHECKS_REQUIRED', 'Declare the exact CI check names supported by this repository validation policy.', 'CONFIGURE_CI_CHECK_MAPPING')
     normalized = []
+    if verifies_existing_revision(dict(request, acceptance=result['acceptance'])) and not request.get('adopt_pr'):
+        block('source_revision', 'VERIFICATION_PR_REQUIRED',
+              'Adopt the exact pull request revision to verify behavior without creating a source change.', 'SELECT_EXACT_PULL_REQUEST')
     for requirement in result['acceptance']:
         if any(name not in allowed_checks for name in requirement['checks']):
             block('ci_checks', 'VALIDATION_CHECK_UNSUPPORTED', 'No approved CI check mapping covers requirement: ' + requirement['id'], 'CONFIGURE_CI_CHECK_MAPPING')
         producers = [item for item in coverage if item['requirement_id'] == requirement['id']]
         expected = requirement.get('evidence') or [{'kind': 'behavior_test', 'name': item['case_id']} for item in producers]
-        if not expected or any(spec['kind'] != 'behavior_test' or not any(item['case_id'] == spec['name'] for item in producers) for spec in expected):
+        if criterion_type(requirement) not in {'SOURCE_CHANGE', 'BEHAVIOR_VERIFICATION'}:
+            if not expected or not all(any(item['requirement_id'] == requirement['id'] and item['type'] == criterion_type(requirement)
+                                          and item['name'] == spec['name'] and item['phase'] == requirement.get('phase', 'PRE_MERGE')
+                                          for item in result['typed_acceptance_producers']) for spec in expected):
+                block('acceptance', 'TYPED_ACCEPTANCE_PRODUCER_REQUIRED',
+                      'This criterion requires its trusted ' + criterion_type(requirement).lower() + ' producer: ' + requirement['id'],
+                      'CONFIGURE_TYPED_ACCEPTANCE_PRODUCER')
+        elif not expected or any(spec['kind'] != 'behavior_test' or not any(item['case_id'] == spec['name'] for item in producers) for spec in expected):
             block('acceptance', 'ACCEPTANCE_PRODUCER_REQUIRED',
                   'No approved behavior evidence producer covers requirement: ' + requirement['id'], 'CONFIGURE_ACCEPTANCE_MAPPING')
         normalized.append(dict(requirement, evidence=expected))
     result['acceptance'] = normalized
+    selected_producers = {(item['id'], criterion_type(item), spec['name'], item.get('phase', 'PRE_MERGE'))
+                          for item in normalized for spec in item.get('evidence', [])}
+    result['typed_acceptance_producers'] = [item for item in result['typed_acceptance_producers']
+        if (item['requirement_id'], item['type'], item['name'], item['phase']) in selected_producers]
     if not any(item['dependency'] == 'acceptance' for item in result['blockers']):
         result['checks']['acceptance'] = 'ready'
     head = request.get('source_sha', '')

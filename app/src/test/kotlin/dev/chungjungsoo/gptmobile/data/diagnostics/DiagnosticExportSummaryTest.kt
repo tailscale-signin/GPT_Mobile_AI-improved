@@ -2,6 +2,7 @@ package dev.chungjungsoo.gptmobile.data.diagnostics
 
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonNull
+import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.jsonObject
 import org.junit.Assert.assertEquals
@@ -10,6 +11,46 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class DiagnosticExportSummaryTest {
+    @Test fun hashedDependencyEvidenceSurvivesActualStructuredRedactionAndExportCounting() {
+        val projection = dev.chungjungsoo.gptmobile.data.github.GitHubAcceptanceDependencies.project(
+            Json.parseToJsonElement("""{"pending_dependencies":["private-upstream"]}""").jsonObject
+        )
+        val criterion = JsonObject(
+            projection + mapOf("id_sha256" to JsonPrimitive("1".repeat(64)), "required" to JsonPrimitive(true), "state" to JsonPrimitive("BLOCKED"))
+        )
+        val digest = java.security.MessageDigest.getInstance("SHA-256").digest(criterion.toString().toByteArray()).joinToString("") { "%02x".format(it) }
+        val head = "a".repeat(64)
+        val summary = DiagnosticExportSummary()
+        val payloads = listOf(
+            """{"schema":"github.acceptance-summary.v1","run_id":"run","criteria_sha256":"$head","total":1,"included":1,"omitted":0,"diagnostics_complete":true}""",
+            """{"schema":"github.acceptance-criterion.v1","run_id":"run","criteria_sha256":"$head","criterion_sha256":"$digest","criterion":$criterion}"""
+        )
+        payloads.forEach { payload ->
+            val line = structuredDiagnosticLine("2026-11-28T19:00:00Z I/GitHubAcceptance: " + payload)
+            assertFalse(line.contains("private-upstream"))
+            summary.accept(line)
+        }
+        val result = Json.parseToJsonElement(summary.line(0)).jsonObject
+        assertEquals(JsonPrimitive(1), result["unresolvedDependencies"])
+        assertEquals(JsonPrimitive("COMPLETE_FOR_LATEST_RETAINED_ACCEPTANCE"), result["dependencyCountCoverage"])
+    }
+
+    @Test fun structuredTransportRecordsExposePhysicalRetriesSeparatelyFromLogicalInvocationFailure() {
+        val summary = DiagnosticExportSummary()
+        listOf(
+            "2026-11-28T19:00:00Z I/Agent: PROVIDER_TRANSPORT_RECEIPT · invocationId=logical · physicalAttemptId=physical-a · stage=HTTP_CALL_START",
+            "2026-11-28T19:00:01Z I/Agent: PROVIDER_TRANSPORT_RECEIPT · invocationId=logical · physicalAttemptId=physical-a · stage=RESPONSE_HEADERS",
+            "2026-11-28T19:00:02Z I/Agent: PROVIDER_TRANSPORT_RECEIPT · invocationId=logical · physicalAttemptId=physical-b · stage=HTTP_CALL_START",
+            "2026-11-28T19:00:03Z E/Model: INVOCATION_FINISHED · invocationId=logical · status=FAILED"
+        ).forEach { summary.accept(structuredDiagnosticLine(it)) }
+        val result = Json.parseToJsonElement(summary.line(0)).jsonObject
+        assertEquals(JsonPrimitive(1), result["failedModelAttempts"])
+        assertEquals(JsonPrimitive(2), result["physicalAttempts"])
+        assertEquals(JsonPrimitive(1), result["observedTransmittedPhysicalAttempts"])
+        assertEquals(JsonNull, result["unresolvedDependencies"])
+        assertEquals(JsonNull, result["independentDefectCount"])
+    }
+
     @Test fun recoveredMetadataIncidentKeepsObservedCountsAndReconciliationWithoutRemainingUnresolved() {
         val rows = listOf(
             "2026-11-12T12:00:00Z D/Network: incident_id=read-a · HTTP call failed: unexpected end of stream",

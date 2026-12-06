@@ -3,7 +3,7 @@ import json
 
 from v14.execution_binding import ExecutionBindingError, canonical
 
-KEYS = {'workspace_workers', 'workspace_next_edits', 'workspace_summaries', 'workspace_task_plan',
+KEYS = {'workspace_workers', 'workspace_next_edits', 'workspace_summaries', 'workspace_task_plan', 'workspace_hypotheses',
         'workspace_tool_profile', 'workspace_integrations', 'workspace_context_pack'}
 
 

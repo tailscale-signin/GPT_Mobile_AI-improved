@@ -1,0 +1,114 @@
+[
+  {
+    "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/localruntime/RuntimeReceipts.kt",
+    "sha256": "3d0fe25bc0dd59e77283b5c886d6259095064732f0f3932105fc719043eebccd",
+    "scope": "exact declaration slice",
+    "from": null,
+    "until": "class LocalRuntimeTrialContext"
+  },
+  {
+    "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/localruntime/LocalRuntime.kt",
+    "sha256": "4a9b09d3535ec87879ecc94a883bb92994f34292c771a2c44d7f5f3b63f504f5",
+    "scope": "exact declaration slice",
+    "from": "@kotlinx.serialization.Serializable\ndata class LocalEngineSpec",
+    "until": "/** Workload labels"
+  },
+  {
+    "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/localruntime/LocalRuntime.kt",
+    "sha256": "4a9b09d3535ec87879ecc94a883bb92994f34292c771a2c44d7f5f3b63f504f5",
+    "scope": "exact declaration slice",
+    "from": "@kotlinx.serialization.Serializable\ndata class LocalSamplerConfig",
+    "until": "@kotlinx.serialization.Serializable\nenum class LocalHistoryRole"
+  },
+  {
+    "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/localruntime/LocalRuntime.kt",
+    "sha256": "4a9b09d3535ec87879ecc94a883bb92994f34292c771a2c44d7f5f3b63f504f5",
+    "scope": "exact declaration slice",
+    "from": "enum class LocalInferencePhase",
+    "until": "sealed interface LocalRuntimeEvent"
+  },
+  {
+    "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/localruntime/LocalRuntime.kt",
+    "sha256": "4a9b09d3535ec87879ecc94a883bb92994f34292c771a2c44d7f5f3b63f504f5",
+    "scope": "exact declaration slice",
+    "from": "@kotlinx.serialization.Serializable\ndata class LocalRuntimeState",
+    "until": "private val EMPTY_RUNTIME_STATE"
+  },
+  {
+    "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/localruntime/RuntimeProcessDeadlinePolicy.kt",
+    "sha256": "16f4d24162e71824920a654577bb628ed5dd06034579b7b10bde41588a3d9f3b",
+    "scope": "exact declaration slice",
+    "from": "@Serializable\ndata class RuntimeProcessDeadlinePolicy",
+    "until": "    companion object {"
+  },
+  {
+    "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/localruntime/MemoryPlanReceipt.kt",
+    "sha256": "6425aa7034dbc54d106ec0920c6df995587f2cee2778c6b91f835924436fd954",
+    "scope": "exact declaration slice",
+    "from": "@Serializable\ndata class MemoryPlanReceipt",
+    "until": "/** Only initial allocation"
+  },
+  {
+    "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/localruntime/GgufMemoryComponents.kt",
+    "sha256": "a689a48331c8c7ff98379f5193cca7cdff7347f80a43f040d291b4a834df40cd",
+    "scope": "exact declaration slice",
+    "from": "@Serializable\ndata class NativeAllocationObservation",
+    "until": "/** Exact ownership"
+  },
+  {
+    "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/localruntime/InferenceAdmission.kt",
+    "sha256": "5ea17d97923677d6128f12a6a5e40b34126313822b2b68fddcd70db6e5855ebd",
+    "scope": "exact declaration slice",
+    "from": "internal data class ResourceRequest(",
+    "until": "internal data class ResourceLease("
+  },
+  {
+    "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/localruntime/InferenceAdmission.kt",
+    "sha256": "5ea17d97923677d6128f12a6a5e40b34126313822b2b68fddcd70db6e5855ebd",
+    "scope": "exact declaration slice",
+    "from": "internal class AdmissionExpiredException",
+    "until": "internal class AdmissionCapacityException"
+  },
+  {
+    "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/localruntime/QnnRuntimeFailure.kt",
+    "sha256": "99ef011eb70eb55f622724a60655fca1ef9ccdc4b03321a9ab4f9548ec63999c",
+    "scope": "exact declaration slice",
+    "from": "enum class QnnRuntimeStage",
+    "until": "internal fun safeQnnDetail"
+  },
+  {
+    "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/network/ProviderLimitDecision.kt",
+    "sha256": "07eee365b7cbef735dc76e09d2e25b887215035d08a0de5d9495f382a4483c7a",
+    "scope": "exact declaration slice",
+    "from": "@Serializable\ndata class ProviderLimitDecision",
+    "until": "internal suspend fun ProviderLimitDecision.bindAuthority"
+  },
+  {
+    "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/network/FreeProviderPreflight.kt",
+    "sha256": "ffb9730ac134f09f9f13a9206db2f68bb1bac52d6ad7c64ee7bf7e668f938ba6",
+    "scope": "exact declaration slice",
+    "from": "enum class FreeFailureCategory",
+    "until": "data class FreePreflightOutcome"
+  },
+  {
+    "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/security/EndpointSecrets.kt",
+    "sha256": "8ca68b139def70e468d43c2fe4b7707b22f8c461c624035432525e8ccedc760c",
+    "scope": "exact declaration slice",
+    "from": "object DiagnosticRedactor",
+    "until": null
+  },
+  {
+    "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkEngineeringRecovery.kt",
+    "sha256": "1f263d51888b03801deda77521d77ee697d1fa59eea7a7b7a227e25a8e30a3b2",
+    "scope": "exact declaration slice",
+    "from": "internal fun BenchmarkSample.engineeringCleanupPending",
+    "until": "/** One case"
+  },
+  {
+    "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/openrouter/account/OpenRouterAccount.kt",
+    "sha256": "1e43efa1617ab198cb9c477b861b2bf62cd3d72da0b0c31a7491ebc4f223d958",
+    "scope": "exact declaration slice",
+    "from": "object OpenRouterIdentity {",
+    "until": "    fun endpoint(value: String)"
+  }
+]

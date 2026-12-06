@@ -85,9 +85,12 @@ jobs:
         shell: bash
         run: |
           set -o pipefail
+          # Run 47132014749 exhausted the isolated 4 GiB KAPT heap before device startup.
+          # Apply the existing fixed 6 GiB compiler budget only with verified headroom.
+          python3 scripts/check_android_compile_memory.py | tee acceptance-kapt-memory.log
           python3 scripts/gradle_retry.py --timeout-seconds 1200 -- :app:kaptDebugKotlin \
             -Pandroid.injected.build.abi=x86_64 --no-daemon --max-workers=1 --console=plain --stacktrace \
-            '-Dorg.gradle.jvmargs=-Xmx4096m -XX:MaxMetaspaceSize=768m -XX:+UseG1GC -Dfile.encoding=UTF-8' \
+            "-Dorg.gradle.jvmargs=-Xmx6144m -XX:MaxMetaspaceSize=768m -XX:+UseG1GC -Dfile.encoding=UTF-8 -Xlog:gc:file=${RUNNER_TEMP}/acceptance-kapt-gc.log:time,level,tags:filecount=2,filesize=8M" \
             2>&1 | tee acceptance-kapt.log
       - name: Compile device regression production sources in a fresh process
         timeout-minutes: 20
@@ -96,7 +99,7 @@ jobs:
           set -o pipefail
           # Run 45100661888 exhausted the isolated 4 GiB compiler heap before
           # device startup. Verify RAM/cgroup headroom for this fixed 6 GiB cap.
-          python3 scripts/check_android_compile_memory.py | tee acceptance-production-memory.log
+          python3 scripts/check_android_compile_memory.py --wait-seconds 30 | tee acceptance-production-memory.log
           python3 scripts/gradle_retry.py --timeout-seconds 1140 -- :app:compileDebugKotlin :app:compileDebugJavaWithJavac \
             -Pandroid.injected.build.abi=x86_64 --no-daemon --max-workers=1 --console=plain --stacktrace \
             "-Dorg.gradle.jvmargs=-Xmx6144m -XX:MaxMetaspaceSize=768m -XX:+UseG1GC -Dfile.encoding=UTF-8 -Xlog:gc:file=${RUNNER_TEMP}/acceptance-production-gc.log:time,level,tags:filecount=2,filesize=8M" \
@@ -181,5 +184,6 @@ jobs:
             app/build/outputs/apk/**/output-metadata.json
             app/build/intermediates/apk/**/output-metadata.json
             acceptance-*.log
+            ${{ runner.temp }}/acceptance-kapt-gc.log*
             ${{ runner.temp }}/acceptance-production-gc.log*
             ${{ runner.temp }}/acceptance-package-gc.log

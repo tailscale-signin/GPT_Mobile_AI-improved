@@ -95,14 +95,39 @@ internal object GitHubEvidencePolicy {
 
     fun verify(claim: JsonObject, receipts: Map<String, JsonObject>, now: Long, currentEpoch: Long, observations: Map<String, JsonElement>? = null, allowHistorical: Boolean = false): JsonObject {
         val id = claim.string("receipt_id")
-        val path = claim.string("pointer")
+        val requestedPath = claim.string("pointer")
         val receipt = receipts[id]
-        val observed = if (observations != null) {
-            observations[path]
+        val result = receipt?.get("result")
+        val retainedFacts = if (observations == null) result?.let { facts(it) }.orEmpty() else emptyMap()
+        fun lookup(pointer: String): JsonElement? = if (observations != null) {
+            observations[pointer]
         } else {
-            receipt?.get("result")?.let { facts(it)[path] }
-                ?: receipt?.let { GitHubEvidenceExcerpts.collect(it)[path]?.get("value") }
+            retainedFacts[pointer] ?: receipt?.let { GitHubEvidenceExcerpts.collect(it)[pointer]?.get("value") }
         }
+        // Correct only the known operation envelope's /data wrapper. Never
+        // search by coincidentally matching values or select another receipt.
+        val envelope = result as? JsonObject
+        val original = lookup(requestedPath)
+        val alias = "/data$requestedPath"
+        val observedAlias = if (original == null &&
+            requestedPath.startsWith('/') &&
+            requestedPath != "/data" &&
+            !requestedPath.startsWith("/data/") &&
+            envelope != null &&
+            envelope["schema"] == JsonPrimitive("github.operation.v1") &&
+            envelope["data"] is JsonObject &&
+            receipt != null &&
+            receipt["trusted"] == JsonPrimitive(true) &&
+            receipt["success"] == JsonPrimitive(true) &&
+            receipt["verification_eligible"] != JsonPrimitive(false) &&
+            semanticType(receipt, requestedPath) == semanticType(receipt, alias)
+        ) {
+            lookup(alias)
+        } else {
+            null
+        }
+        val path = if (original == null && observedAlias != null && observedAlias == claim["value"]) alias else requestedPath
+        val observed = if (path == requestedPath) original else observedAlias
         val timestamp = receipt?.get("observed_at_ms")?.let { (it as? JsonPrimitive)?.longOrNull } ?: 0
         val (resourceType, fieldType) = semanticType(receipt, path)
         val stableResourceNumber = fieldType in setOf("pull_request.number", "issue.number") &&
@@ -165,6 +190,10 @@ internal object GitHubEvidencePolicy {
             )
             put("receipt_id", id)
             put("pointer", path)
+            if (path != requestedPath) {
+                put("requested_pointer", requestedPath)
+                put("pointer_normalization", "EXACT_OPERATION_ENVELOPE_ALIAS")
+            }
             put("resource_type", resourceType)
             put("field_type", fieldType)
             put("observed_at_ms", timestamp.takeIf { it > 0 }?.let(::JsonPrimitive) ?: JsonNull)
@@ -187,10 +216,18 @@ internal object GitHubEvidencePolicy {
         return assertions.isNotEmpty() && assertions.all { it.string("status") in allowed }
     }
 
-    fun render(answer: JsonObject, receipts: Map<String, JsonObject>, now: Long, epoch: Long, task: String = "", tools: List<dev.chungjungsoo.gptmobile.data.agent.AgentToolDefinition> = emptyList(), remainingToolCalls: Int? = null, stageBudget: JsonObject? = null, acceptedContract: JsonObject? = null, fixturePreflight: JsonObject? = null, issueWork: GitHubIssueRemediation.Context? = null, executionPlan: JsonObject? = null): Pair<String, JsonObject> {
+    fun render(answer: JsonObject, receipts: Map<String, JsonObject>, now: Long, epoch: Long, task: String = "", tools: List<dev.chungjungsoo.gptmobile.data.agent.AgentToolDefinition> = emptyList(), remainingToolCalls: Int? = null, stageBudget: JsonObject? = null, acceptedContract: JsonObject? = null, fixturePreflight: JsonObject? = null, issueWork: GitHubIssueRemediation.Context? = null, executionPlan: JsonObject? = null, includeRemainingWork: Boolean = true): Pair<String, JsonObject> {
         val claims = answer["claims"] as? JsonArray ?: error("Missing claim-level evidence response")
-        require(claims.size in 1..128) { "Claim count exceeds the verification bound" }
+        // A large accepted task can contain more than 128 supported claims. Bound the
+        // combined result by its complete criterion plan, while each extraction still
+        // validates the original eight-claim maximum before entering this renderer.
+        val acceptedCriteria = (acceptedContract?.get("acceptance_criteria") as? JsonArray)?.size ?: 0
+        val criterionCount = maxOf(acceptedCriteria, GitHubRequestCompletion.requirements(task, issueWork).distinct().size)
+        val batches = (criterionCount + GitHubClaimBatches.REQUIREMENTS_PER_BATCH - 1) / GitHubClaimBatches.REQUIREMENTS_PER_BATCH
+        val claimBound = maxOf(128, batches * GitHubClaimBatches.MAX_CLAIMS)
+        require(claims.size in 1..claimBound) { "Claim count exceeds the accepted verification plan" }
         val checked = mutableListOf<JsonObject>()
+        val historicalFindings = mutableListOf<JsonObject>()
         val excerpts = mutableListOf<String>()
         val observations = mutableMapOf<String, Map<String, JsonElement>>()
         fun verifySelected(claim: JsonObject): JsonObject {
@@ -228,11 +265,22 @@ internal object GitHubEvidencePolicy {
                 "fact" -> {
                     val result = JsonObject(verifySelected(claim) + ("kind" to JsonPrimitive("fact"))).also { checked += it }
                     val source = label(result.string("pointer"), receipts[result.string("receipt_id")])
+                    val historical = if (result["status"] == JsonPrimitive("STALE")) {
+                        val observed = observations[result.string("receipt_id")]
+                        GitHubReportFreshness.retainedHistorical(result, verify(claim, receipts, now, epoch, observed, allowHistorical = true), now)
+                    } else {
+                        null
+                    }
+                    historical?.let(historicalFindings::add)
                     when (result.string("status")) {
                         "VERIFIED" -> if (GitHubStatusRequest.matches(task) && (receipts[result.string("receipt_id")]?.get("arguments") as? JsonObject)?.get("action") == JsonPrimitive("commits") && Regex("(?:/data)?/(?:items|recent_commits)/[0-9]+/.*").matches(result.string("pointer"))) "" else "| $source | ${linkedValue(result, receipts)} | ${asOf(result["observed_at_ms"])} |"
                         "HISTORICAL" -> "| Historical observation · $source | ${linkedValue(result, receipts)} | ${asOf(result["observed_at_ms"])} |"
                         "CONTRADICTED" -> "- **Updated finding — $source:** the source reports ${display(result.getValue("observed"))}."
-                        "STALE" -> "- **$source:** Not available / Not measured — refresh required."
+                        "STALE" -> if (historical != null) {
+                            "- **Historical observation · $source:** ${linkedValue(historical, receipts)} (${asOf(historical["observed_at_ms"])}). Current state remains unverified; refresh this observation only if the requested outcome requires it."
+                        } else {
+                            "- **$source:** The observation time or current state is unavailable; refresh is required for a current-state claim."
+                        }
                         else -> "- **$source:** Not available / Not measured — no valid receipt."
                     }
                 }
@@ -334,8 +382,14 @@ internal object GitHubEvidencePolicy {
         }
         val report = buildJsonObject {
             put("schema", "github.verification.v1")
+            put("state_scope", "TASK_ACCEPTANCE")
+            put("resume_scope", "TASK_ACCEPTANCE")
+            put("next_action_scope", "TASK_ACCEPTANCE")
+            put("provider_output_evaluated", false)
             put("verified_at_ms", now)
             put("claims", JsonArray(retainedClaims))
+            if (historicalFindings.isNotEmpty()) put("historical_findings", JsonArray(historicalFindings))
+            GitHubReportFreshness.requiredRefresh(checked, required, mapping)?.forEach { (key, value) -> put(key, value) }
             if (omitted.isNotEmpty()) put("omitted_optional_claim_count", omitted.size)
             put("verified_claim_count", checked.count { it.string("status") in setOf("VERIFIED", "HISTORICAL") })
             put("historical_claim_count", checked.count { it.string("status") == "HISTORICAL" })
@@ -352,6 +406,15 @@ internal object GitHubEvidencePolicy {
             reviewState?.let { put("review_state", it) }
             checklist?.let { put("test_checklist", it) }
             completion.forEach { (key, value) -> put(key, value) }
+            if (checklist != null && GitHubTestChecklist.integration(task)) {
+                val stop = GitHubIntegrationReport.stopReason(task, receipts, tools, remainingToolCalls, checklist)
+                put("stop_reason", stop)
+                if (stop["code"] != JsonPrimitive("ACCEPTANCE_COMPLETE")) {
+                    put("completion_verified", false)
+                    put("partial", true)
+                    put("task_outcome", GitHubIntegrationReport.taskOutcome(stop))
+                }
+            }
         }
         // Baseline selection belongs to the durable review state. An extractor
         // cannot reopen a completed decision because its optional context omitted it.
@@ -367,7 +430,7 @@ internal object GitHubEvidencePolicy {
         val notes = lines.filter { it.isNotBlank() && !it.startsWith("| ") }.distinct()
         val text = if (GitHubTaskCoverage.matches(task)) {
             "# GitHub verification report\n\n" + GitHubTaskCoverage.render(receipts, task, tools, remainingToolCalls, stageBudget, acceptedContract, checklist) +
-                if (facts.isNotEmpty()) "\n## Verified observations\n\n| Detail | Result | As of (UTC) |\n| --- | --- | --- |\n" + facts.joinToString("\n") else ""
+                if (facts.isNotEmpty() && !(GitHubTestChecklist.integration(task) && GitHubIntegrationReport.preferCompact(task))) "\n## Verified observations\n\n| Detail | Result | As of (UTC) |\n| --- | --- | --- |\n" + facts.joinToString("\n") else ""
         } else {
             GitHubAnswerPresentation.render(task, facts, notes, excerpts, questions.map { safe(it.take(240)) }) + reviewState?.let { review ->
                 val coverage = review["comparison_coverage"] as? JsonObject
@@ -384,25 +447,20 @@ internal object GitHubEvidencePolicy {
                 }
             }.orEmpty()
         }
-        val remaining = completion["remaining_requirements"] as? JsonArray
-        val output = if (!GitHubTaskCoverage.matches(task) && !remaining.isNullOrEmpty()) {
-            text + "\n\n## Remaining work\n\n" + remaining.joinToString("\n") { row ->
-                val item = row as JsonObject
-                "- **${item.string("status").lowercase()}:** ${safe(item.string("requirement"))} — ${safe(item.string("acceptance"))}"
-            }
-        } else {
-            text
-        }
+        val output = if (includeRemainingWork && !GitHubTaskCoverage.matches(task)) text + GitHubAnswerPresentation.remainingWork(completion) else text
         return output to report
     }
 
     /** A formatter outage cannot turn a private draft into proof or erase retained observations. */
-    fun partial(receipts: Map<String, JsonObject>, now: Long, epoch: Long, task: String = "", failureCode: String? = null, tools: List<dev.chungjungsoo.gptmobile.data.agent.AgentToolDefinition> = emptyList(), remainingToolCalls: Int? = null, stageBudget: JsonObject? = null, acceptedContract: JsonObject? = null, fixturePreflight: JsonObject? = null, inspectExtractorFailure: Boolean = false, issueWork: GitHubIssueRemediation.Context? = null): Pair<String, JsonObject> {
+    fun partial(receipts: Map<String, JsonObject>, now: Long, epoch: Long, task: String = "", failureCode: String? = null, tools: List<dev.chungjungsoo.gptmobile.data.agent.AgentToolDefinition> = emptyList(), remainingToolCalls: Int? = null, stageBudget: JsonObject? = null, acceptedContract: JsonObject? = null, fixturePreflight: JsonObject? = null, inspectExtractorFailure: Boolean = false, issueWork: GitHubIssueRemediation.Context? = null, completedBatches: List<JsonObject> = emptyList()): Pair<String, JsonObject> {
         if (GitHubTaskCoverage.matches(task)) return testing(receipts, now, epoch, task, tools, remainingToolCalls, stageBudget, acceptedContract, fixturePreflight)
         val allowHistorical = historicalReview(task)
         val fallback = fallbackClaims(receipts, now, epoch, task, allowHistorical)
-        val claims = fallback.claims.toMutableList()
-        claims += buildJsonObject {
+        // Completed extraction windows retain their exact requirement/source
+        // mappings. Reverify them against this publication's receipts rather
+        // than replacing qualified findings with a generic failure summary.
+        val completed = completedBatches.takeIf { it.isNotEmpty() }?.let(GitHubClaimBatches::combine)
+        val limitation = buildJsonObject {
             put("kind", "not_measured")
             put(
                 "subject",
@@ -411,23 +469,20 @@ internal object GitHubEvidencePolicy {
                     "REASONING_CAPABILITY_UNVERIFIED", "REASONING_CAPABILITY_UNAVAILABLE", "REASONING_CAPABILITY_TIMEOUT" -> "Check the selected model and reasoning setting, then choose Resume review to verify the saved findings."
                     "GITHUB_EXTRACTION_TIMEOUT" -> "The answer formatter timed out. Recorded operations are preserved; task completion is not established."
                     "GITHUB_EXTRACTION_OUTPUT_LIMIT" -> "Claim extraction reached its output limit. Completed claim batches are saved for continuation."
-                    "GITHUB_EXTRACTION_INVALID_RESPONSE" -> "The answer formatter returned invalid claim data. Completed claim batches are saved for continuation."
+                    "GITHUB_EXTRACTION_INVALID_RESPONSE" -> "Answer claim validation failed. Retained observations and any completed claim batches remain saved for recovery."
+                    "GITHUB_EXTRACTION_SCHEMA_REPAIR_EXHAUSTED" -> "The saved claim batch used its bounded format-repair allowance. Review the formatter contract before another attempt; retained evidence is preserved."
+                    "GITHUB_EXTRACTION_REPAIR_STATE_INVALID" -> "The saved claim-repair checkpoint is invalid or contains an unsettled attempt. Inspect its request identity and recorded provider outcome before another attempt."
+                    "GITHUB_EXTRACTION_INPUT_LIMIT" -> "The required claim-format correction did not fit the accepted input allowance. Retained observations are preserved."
                     "TOOL_PROTOCOL_INVALID_FRAME" -> "The model returned an invalid tool call. That call was not executed; earlier observations are preserved."
                     else -> "The final explanation could not be verified. Recorded operations are preserved; task completion is not established."
                 }
             )
         }
-        val (observations, report) = render(buildJsonObject { put("claims", JsonArray(claims)) }, receipts, now, epoch, task, acceptedContract = acceptedContract, issueWork = issueWork)
-        val coverage = GitHubTaskCoverage.rows(receipts)
-        val operations = if (coverage.isEmpty()) {
-            ""
-        } else {
-            "\n\n## Recorded operations\n\n" + coverage.joinToString("\n") { row ->
-                "- **${safe(row.string("tool"))} / ${safe(row.string("action"))}:** ${row.string("successful_observations")} successful, ${row.string("failed_observations")} failed observations."
-            }
-        }
-        val established = GitHubPartialReport.fromReceipts(receipts).takeIf(String::isNotBlank)?.let { "$it\n\n" }.orEmpty()
-        val missingComparison = GitHubReviewComparison.incompleteReason(task, receipts)?.let { "\n\n**Branch review incomplete:** $it" }.orEmpty()
+        val answer = completed ?: buildJsonObject { put("claims", JsonArray(fallback.claims + limitation)) }
+        // The original bounded claim plan may already use its full allowance.
+        // Its incomplete-stage notice belongs outside those accepted claims.
+        val (qualified, report) = render(answer, receipts, now, epoch, task, acceptedContract = acceptedContract, issueWork = issueWork, includeRemainingWork = completed == null)
+        val observations = qualified + if (completed == null) "" else "\n\n**Report limit:** ${safe(limitation.string("subject"))}"
         val pendingApprovals = GitHubPendingApproval.snapshot(receipts)
         val waitingForApproval = pendingApprovals.isNotEmpty()
         val fixturePending = pendingApprovals.filterIsInstance<JsonObject>().any { it.string("branch").startsWith("codex-self-test/") }
@@ -438,7 +493,17 @@ internal object GitHubEvidencePolicy {
             val result = (resolution["result"] as? JsonObject)?.let { (it["data"] as? JsonObject) ?: it }
             result?.get("keep_fixture") == JsonPrimitive(true)
         }
-        val action = if (inspectExtractorFailure) "INSPECT_THE_RECORDED_PROVIDER_FAILURE" else recoveryAction(failureCode, receipts)
+        val guidance = if (inspectExtractorFailure || waitingForApproval || rejectedApprovals.isNotEmpty()) null else GitHubReportRecovery.guidance(failureCode, report)
+        val action = if (inspectExtractorFailure) "INSPECT_THE_RECORDED_PROVIDER_FAILURE" else guidance?.action ?: recoveryAction(failureCode, receipts)
+        val nextActionText = guidance?.description ?: recoveryText(action)
+        val extractionInterrupted = failureCode?.startsWith("GITHUB_EXTRACTION_") == true
+        val reviewProgress = (report["review_state"] as? JsonObject)?.takeIf {
+            !GitHubWorkflowPreset.implementation(task) &&
+                !waitingForApproval &&
+                rejectedApprovals.isEmpty() &&
+                completed == null &&
+                (failureCode == "REPLAY_EVIDENCE_REQUIRED" || extractionInterrupted || action == "PUBLISH_RETAINED_EVIDENCE_AND_SAVE_REMAINING_CHECKS")
+        }?.let { GitHubPartialReport.reviewProgress(it, receipts, now, epoch) }
         val ending = when {
             waitingForApproval ->
                 "**Waiting for approval.** Resolve the existing approval card for its exact task, branch, expected head and staged patch. Generic Continue and Retry are paused." +
@@ -446,15 +511,34 @@ internal object GitHubEvidencePolicy {
             rejectedApprovals.isNotEmpty() ->
                 "**Change rejected.** The durable approval event confirms no mutation was published. " +
                     if (keepRejectedFixture) "Fixture intentionally retained by the user's Keep fixture choice." else "The fixture is queued for cleanup reconciliation and branch absence verification."
-            else -> "**Task incomplete.** These observations and retained evidence do not establish unverified changes, tests or merges.\n\n**Next action:** ${recoveryText(action)}"
+            reviewProgress != null -> "**Answer incomplete.** The saved observations are available; the requested assessment remains unverified.\n\n**Next action:** $nextActionText"
+            GitHubRequestCompletion.informational(task) -> "**Answer incomplete.** The retained observations do not yet establish the requested assessment.\n\n**Next action:** $nextActionText"
+            else -> "**Task incomplete.** These observations and retained evidence do not establish unverified changes, tests or merges.\n\n**Next action:** $nextActionText"
         }
         val fallbackScope = if (fallback.omitted > 0) "\n\nThis bounded summary inspected ${fallback.inspected} of ${fallback.candidates} successful trusted receipts. Omitted observations remain retained; their absence from this summary does not establish absence from the repository." else ""
-        val text = established + observations + operations + missingComparison + fallbackScope + "\n\n" + ending
+        val body = reviewProgress?.let {
+            it + if (extractionInterrupted) "\n\n**Report limit:** ${safe(limitation.string("subject"))}" else ""
+        } ?: run {
+            val coverage = GitHubTaskCoverage.rows(receipts)
+            val operations = if (coverage.isEmpty()) {
+                ""
+            } else {
+                "\n\n## Recorded operations\n\n" + coverage.joinToString("\n") { row ->
+                    "- **${safe(row.string("tool"))} / ${safe(row.string("action"))}:** ${row.string("successful_observations")} successful, ${row.string("failed_observations")} failed observations."
+                }
+            }
+            val established = GitHubPartialReport.fromReceipts(receipts).takeIf(String::isNotBlank)?.let { "$it\n\n" }.orEmpty()
+            val missingComparison = GitHubReviewComparison.incompleteReason(task, receipts)?.let { "\n\n**Branch review incomplete:** $it" }.orEmpty()
+            established + observations + operations + missingComparison + fallbackScope
+        }
+        val text = body + "\n\n" + ending
         return text to JsonObject(
-            report + mapOf(
+            report + GitHubReportRecovery.diagnostics(guidance, report) + mapOf(
                 "partial" to JsonPrimitive(true),
+                "completion_verified" to JsonPrimitive(false),
                 "answer_available" to JsonPrimitive(true),
-                "fallback" to JsonPrimitive("receipt_only"),
+                "fallback" to JsonPrimitive(if (completed == null) "receipt_only" else "completed_claim_batches"),
+                "compact_review_checkpoint" to JsonPrimitive(reviewProgress != null),
                 "fallback_candidate_receipts" to JsonPrimitive(fallback.candidates),
                 "fallback_inspected_receipts" to JsonPrimitive(fallback.inspected),
                 "fallback_omitted_receipts" to JsonPrimitive(fallback.omitted),
@@ -496,7 +580,12 @@ internal object GitHubEvidencePolicy {
                         else -> action
                     }
                 ),
-                "retryable_without_new_input" to JsonPrimitive(!inspectExtractorFailure && !waitingForApproval && rejectedApprovals.isEmpty())
+                "retryable_without_new_input" to JsonPrimitive(
+                    !inspectExtractorFailure &&
+                        !waitingForApproval &&
+                        rejectedApprovals.isEmpty() &&
+                        action !in setOf("REVIEW_EXTRACTION_CONTRACT_BEFORE_NEW_ATTEMPT", "INSPECT_SAVED_EXTRACTION_STATE", "UPDATE_EXTRACTION_INPUT_CAPACITY")
+                )
             )
         )
     }
@@ -511,8 +600,10 @@ internal object GitHubEvidencePolicy {
         val controls = setOf("continuation_call", "continuation_calls", "source_recovery_call", "remote_continuations", "next_call", "arguments", "request", "semantic_summary", "execution", "tool_budget", "retained_remote_continuations")
         val allowed = setOf("full_name", "default_branch", "sha", "commit_sha", "head_sha", "base_sha", "state", "state_reason", "status", "conclusion", "checks", "number", "draft", "name", "title", "path", "total_paths", "indexed_blobs", "scanned_files", "returned", "total_candidate_files", "matches_complete")
         val candidates = mutableListOf<Candidate>()
-        val issueTask = Regex("(?i)\\bissues?\\b").containsMatchIn(task)
-        val ciTask = Regex("(?i)\\b(?:CI|checks?|builds?|tests?)\\b").containsMatchIn(task)
+        val request = GitHubRequestCompletion.intentText(task)
+        val issueTask = Regex("(?i)\\bissues?\\b").containsMatchIn(request)
+        val ciTask = Regex("(?i)\\b(?:CI|checks?|builds?|tests?)\\b").containsMatchIn(request)
+        val workflowDetailsRequested = GitHubAnswerPresentation.workflowDefinitionDetailsRequested(task)
         val eligible = receipts.entries.filter { (_, receipt) ->
             val at = (receipt["observed_at_ms"] as? JsonPrimitive)?.longOrNull ?: 0
             receipt["success"] == JsonPrimitive(true) && receipt["trusted"] == JsonPrimitive(true) && receipt["verification_eligible"] != JsonPrimitive(false) && at > 0 && at <= now
@@ -539,10 +630,14 @@ internal object GitHubEvidencePolicy {
         for ((id, receipt) in inspected) {
             val observed = facts(receipt["result"] ?: JsonNull)
             val family = receipt.string("tool").githubOperationFamily()
+            val definitionInventory = family == "github_ci" && (receipt["arguments"] as? JsonObject)?.string("action") == "workflows"
             for ((pointer, value) in observed) {
                 val parts = pointer.trim('/').split('/').map { it.replace("~1", "/").replace("~0", "~") }
                 val field = parts.last()
                 if (field !in allowed || parts.any { it in controls }) continue
+                // The retained semantic summary already reports inventory completeness.
+                // Unrequested definition states must not crowd out source or execution evidence.
+                if (definitionInventory && !workflowDetailsRequested && Regex("/(?:workflows|items)/[0-9]+/").containsMatchIn(pointer)) continue
                 if (Regex("/(?:check_runs|workflow_runs|jobs)/[0-9]+/").containsMatchIn(pointer) && !Regex("(?:/data)?/workflow_runs/0/(?:name|status|conclusion|head_branch|head_sha)").matches(pointer)) continue
                 val claim = buildJsonObject {
                     put("kind", "fact")
@@ -611,6 +706,9 @@ internal object GitHubEvidencePolicy {
         failureCode == "REVIEW_INPUT_REQUIRED" -> "PROVIDE_MISSING_REVIEW_INPUT"
         failureCode == "GITHUB_REVIEW_COMPARISON_REQUIRED" -> "RESTORE_REVIEW_COMPARISON_EVIDENCE"
         failureCode == "GITHUB_EXTRACTION_OUTPUT_LIMIT" -> "RESUME_SAVED_BATCH_WITH_SMALLER_CLAIM_LIMIT"
+        failureCode == "GITHUB_EXTRACTION_SCHEMA_REPAIR_EXHAUSTED" -> "REVIEW_EXTRACTION_CONTRACT_BEFORE_NEW_ATTEMPT"
+        failureCode == "GITHUB_EXTRACTION_REPAIR_STATE_INVALID" -> "INSPECT_SAVED_EXTRACTION_STATE"
+        failureCode == "GITHUB_EXTRACTION_INPUT_LIMIT" -> "UPDATE_EXTRACTION_INPUT_CAPACITY"
         failureCode == "GITHUB_EXTRACTION_INVALID_RESPONSE" -> "RESUME_SAVED_BATCH_WITH_SCHEMA_VALIDATION"
         failureCode == "GITHUB_EXTRACTION_TIMEOUT" -> "RESUME_UNFINISHED_EXTRACTION_BATCHES"
         failureCode in setOf("GITHUB_TOOL_BUDGET_EXHAUSTED", "GITHUB_TASK_BUDGET_EXHAUSTED", "TOOL_BUDGET_EXHAUSTED", "TASK_BUDGET_EXHAUSTED", "VERIFICATION_RESERVE_REACHED") -> "PUBLISH_RETAINED_EVIDENCE_AND_SAVE_REMAINING_CHECKS"
@@ -627,7 +725,10 @@ internal object GitHubEvidencePolicy {
         "PROVIDE_MISSING_REVIEW_INPUT" -> "Provide the requested review input, such as the baseline commit or tag; completed repository observations remain retained."
         "RESTORE_REVIEW_COMPARISON_EVIDENCE" -> "Restore the exact head and baseline observations before continuing the source review."
         "RESUME_SAVED_BATCH_WITH_SMALLER_CLAIM_LIMIT" -> "Resume the failed saved claim batch with a smaller claim limit; keep completed batches."
-        "RESUME_SAVED_BATCH_WITH_SCHEMA_VALIDATION" -> "Resume the failed saved claim batch with strict structured-output validation."
+        "RESUME_SAVED_BATCH_WITH_SCHEMA_VALIDATION" -> "Resume answer verification from its saved checkpoint and correct the unfinished claim batch. Completed repository operations remain retained."
+        "REVIEW_EXTRACTION_CONTRACT_BEFORE_NEW_ATTEMPT" -> "Inspect the recorded claim-validation stage and formatter configuration before starting a changed verification request. Continuing the unchanged saved batch cannot reset its repair allowance."
+        "INSPECT_SAVED_EXTRACTION_STATE" -> "Inspect the saved claim-repair checkpoint, its request identity and the recorded provider outcome. Preserve completed batches and reconcile any unsettled attempt before continuing."
+        "UPDATE_EXTRACTION_INPUT_CAPACITY" -> "Adjust the verification input allowance or narrow the requested answer before a new attempt. Required schema correction cannot be omitted to fit the existing limit."
         "INSPECT_THE_RECORDED_PROVIDER_FAILURE" -> "Inspect the interrupted provider request before resuming its unfinished claim batch."
         "RESUME_UNFINISHED_EXTRACTION_BATCHES" -> "Continue only unfinished claim extraction batches from their saved checkpoint."
         "RETRY_CLAIM_EXTRACTION_FROM_SAVED_RECEIPTS" -> "Retry claim extraction from retained receipts without repeating completed GitHub reads."
@@ -674,13 +775,15 @@ internal object GitHubEvidencePolicy {
             GitHubIntegrationAcceptance.requirements(task, receipts, tools)
         }
         val complete = GitHubTestChecklist.integration(task) &&
+            checklist != null &&
+            GitHubTestChecklist.conformanceComplete(checklist, GitHubEvidenceBook.digest(task)) &&
             requirements.isNotEmpty() &&
             requirements.all { (it as JsonObject)["acceptance_state"] == JsonPrimitive("PASS") }
         return text to JsonObject(
             report + buildJsonObject {
                 put("completion_verified", complete)
                 put("partial", !complete)
-                put("task_outcome", if (complete) "COMPLETED" else "PARTIAL")
+                put("task_outcome", if (complete) "COMPLETED" else report.string("task_outcome").ifBlank { "PARTIAL" })
                 put("completion_scope", "Authorized API action coverage; device and overall application health are not inferred")
                 put("requirements", requirements)
                 put("remaining_requirements", JsonArray(requirements.filter { (it as JsonObject)["acceptance_state"] != JsonPrimitive("PASS") }))
@@ -725,12 +828,12 @@ internal object GitHubEvidencePolicy {
         }
         val inventory = GitHubStatusEvidence.checks(scopedReceipts, currentSha?.content.orEmpty(), now, epoch)
         val currentPullIds = GitHubStatusEvidence.openPullPages(scopedReceipts, now, epoch).keys
-        val representedFields = mutableSetOf<String>()
         for ((id, receipt) in scopedReceipts.entries.reversed()) {
             if (GitHubStatusEvidence.operation(receipt, "github_pr", "list") && id !in currentPullIds) continue
             val root = receipt["result"] as? JsonObject
             val data = (root?.get("data") as? JsonObject) ?: root
-            for ((pointer, value) in facts(receipt["result"] ?: JsonNull)) {
+            val observedFacts = facts(receipt["result"] ?: JsonNull)
+            for ((pointer, value) in observedFacts) {
                 if (pointer in setOf("/state", "/data/state") && data?.containsKey("check_details") != true && data?.containsKey("checks") != true) continue
                 val pullRequestField = Regex("(?:/data)?/(?:pull_requests|open_pull_requests|items)/[0-9]+/(number|title|state|draft|(?:head|base)/(?:ref|sha))").matches(pointer)
                 if (pullRequestField && receipt.string("tool").githubOperationFamily() != "github_pr") continue
@@ -751,18 +854,35 @@ internal object GitHubEvidencePolicy {
                     put("value", value)
                 }
                 val fieldKey = if (healthField || pullRequestField) "$id:$pointer" else pointer.removePrefix("/data")
-                if (verify(claim, scopedReceipts, now, epoch).string("status") == "VERIFIED" && representedFields.add(fieldKey)) claims[fieldKey] = claim
+                if (fieldKey !in claims && verify(claim, scopedReceipts, now, epoch, observedFacts).string("status") == "VERIFIED") claims[fieldKey] = claim
             }
         }
-        if (claims.keys.none { it in setOf("/data/repository/full_name", "/repository/full_name", "/state", "/data/state") }) return null
         val coverage = GitHubStatusEvidence.coverage(scopedReceipts, now, epoch, task, inventory)
+        // An independent, fresh observation (even an empty open-PR list) survives loss
+        // of the headline status read. All other criteria retain their own evidence requirements.
+        if (coverage.none { it.available } &&
+            claims.keys.none { it in setOf("/repository/full_name", "/state") }
+        ) {
+            return null
+        }
         val missing = coverage.filterNot(GitHubStatusEvidence.Coverage::available)
         val requirements = GitHubStatusEvidence.requirements(task, acceptedCriteria, coverage, scopedReceipts)
         val displayedClaims = claims.values.sortedBy { claim ->
             val receipt = scopedReceipts[claim.string("receipt_id")]
             if (receipt != null && GitHubStatusEvidence.operation(receipt, "github_context", "status")) 0 else 1
         }.take(20)
-        val (text, report) = render(buildJsonObject { put("claims", JsonArray(displayedClaims)) }, scopedReceipts, now, epoch, task)
+        // Empty but valid operation pages can establish independent coverage without
+        // yielding scalar claims. Keep the generic claim renderer's nonempty contract
+        // and represent only that presentation limitation, never a fabricated fact.
+        val renderClaims = displayedClaims.ifEmpty {
+            listOf(
+                buildJsonObject {
+                    put("kind", "not_measured")
+                    put("subject", "Individual scalar status facts; receipt-backed status coverage is reported separately.")
+                }
+            )
+        }
+        val (text, report) = render(buildJsonObject { put("claims", JsonArray(renderClaims)) }, scopedReceipts, now, epoch, task, includeRemainingWork = false)
         val completed = missing.isEmpty() && requirements.isNotEmpty() && requirements.all { it["status"] == JsonPrimitive("PASSED") }
         val outcome = JsonObject(
             report + buildJsonObject {
@@ -774,6 +894,7 @@ internal object GitHubEvidencePolicy {
                 put("check_inventory", inventory.row())
                 put("displayed_status_claims", displayedClaims.size)
                 put("omitted_status_claims", claims.size - displayedClaims.size)
+                put("acceptance_contract", GitHubAcceptanceContract.json(task, requirements.map { it.string("requirement") }))
                 put("requirements", JsonArray(requirements))
                 put("remaining_requirements", JsonArray(requirements.filter { it["status"] != JsonPrimitive("PASSED") }))
                 put("acceptance_basis", if (acceptedCriteria == null) "CURRENT_TASK_CRITERIA" else "RETAINED_TASK_CRITERIA")
@@ -782,12 +903,10 @@ internal object GitHubEvidencePolicy {
         )
         val missingText = if (missing.isEmpty()) "" else "\n\n**Unavailable observations:**\n\n" + missing.joinToString("\n") { "- ${it.item}: ${it.reason.ifBlank { "no complete current matching receipt" }}" }
         val workflowText = "\n\nLatest workflow observations describe their own branch and commit. Required-check policy, merge readiness and executed tests are separate assessments; an unavailable policy remains unknown."
-        val unknownCriteria = requirements.filter { it["status"] != JsonPrimitive("PASSED") && (it["receipt_ids"] as? JsonArray).isNullOrEmpty() }.takeIf { missing.isEmpty() }.orEmpty()
-        val criteriaText = if (unknownCriteria.isEmpty()) "" else "\n\n**Remaining accepted criteria:**\n\n" + unknownCriteria.joinToString("\n") { "- ${safe(it.string("requirement"))}: ${safe(it.string("reason"))}" }
         val displayScope = if (displayedClaims.size == claims.size) "" else "\n\nThe table shows ${displayedClaims.size} of ${claims.size} captured status facts. Coverage above is evaluated against the complete retained observations, including facts omitted from this table."
         val collectionScope = coverage.mapNotNull { it.summary.takeIf(String::isNotBlank) }.joinToString("\n", prefix = "\n\n") { "- ${safe(it)}" }
-        val details = text.substringBefore("\n\n## Remaining work").substringAfter('\n').trimStart()
-        return "# Repository status" + checkOutcomes(inventory) + "\n\n" + details + collectionScope + commitSummaries(scopedReceipts, now, epoch) + missingText + criteriaText + displayScope + workflowText to outcome
+        val details = text.substringAfter('\n').trimStart()
+        return "# Repository status" + checkOutcomes(inventory) + "\n\n" + details + collectionScope + commitSummaries(scopedReceipts, now, epoch) + missingText + displayScope + workflowText + GitHubAnswerPresentation.remainingWork(outcome) to outcome
     }
 
     private fun commitSummaries(receipts: Map<String, JsonObject>, now: Long, epoch: Long): String {
@@ -873,6 +992,7 @@ internal object GitHubEvidencePolicy {
             "github_ci" -> when {
                 arguments?.get("job_id") != null -> identifier("job_id")?.let { "Job #$it" }
                 arguments?.get("run_id") != null -> identifier("run_id")?.let { "Workflow run #$it" }
+                arguments?.string("action") == "workflows" -> "Workflow definition"
                 else -> null
             }
             "github_context" -> if (arguments?.string("action") in setOf("status", "branch")) {

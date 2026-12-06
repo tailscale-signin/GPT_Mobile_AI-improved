@@ -40,6 +40,13 @@ class GitHubSourceStorageTest {
             assertFalse(file.readBytes().decodeToString().contains("PRIVATE_SOURCE_CANARY"))
             assertEquals(body, GitHubRepositoryStateStore(context, vault).read("account:repo", "blob:large"))
             assertNull(GitHubRepositoryStateStore(context, vault).read("another-account:repo", "blob:large"))
+            val sha = "a".repeat(40)
+            val literal = GitHubLiteralCandidateIndex.build(sha, "PRIVATE_LITERAL_CANARY", null)
+            GitHubRepositoryStateStore(context, vault).write("account:repo", GitHubLiteralCandidateIndex.key(sha), literal)
+            val candidateFile = File(dir, "github-repository-state/source-index").listFiles()!!.single()
+            assertFalse(candidateFile.readBytes().decodeToString().contains("PRIVATE_LITERAL_CANARY"))
+            assertEquals(literal, GitHubRepositoryStateStore(context, vault).read("account:repo", GitHubLiteralCandidateIndex.key(sha)))
+            assertNull(GitHubRepositoryStateStore(context, vault).read("another-account:repo", GitHubLiteralCandidateIndex.key(sha)))
         } finally {
             dir.deleteRecursively()
         }

@@ -1,0 +1,3 @@
+/workspace/scratch/c2fba99f511e/validation/app-routing/screen-extraction/sources/VoiceChatPreparationEffects.kt:169:68: warning: unnecessary safe call on a non-null receiver of type 'LocalVoiceModelState'.
+        (!selectedOutputFactory.requiresKokoroAssets || kokoroModel?.status == LocalVoiceModelStatus.READY) &&
+                                                                   ^^

@@ -13,6 +13,25 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class PendingPromptContinuationTest {
+    @Test fun gatewayRecoveryMovesAheadOfDependentInstructionsWithoutReopeningConsumedWork() = runBlocking {
+        val rows = linkedMapOf<String, PendingPrompt>()
+        val dao = MemoryDao(rows)
+        val handoff = dev.chungjungsoo.gptmobile.data.agent.GatewayHandoffQueueBinding(7, "profile", "https://gateway.invalid/v1", "model", "gateway", "owner", "conversation", 2, "job", "run", 1, 2)
+        val payload = PendingPromptPayload(gatewayHandoff = handoff, recovery = handoff.recovery())
+        val recovery = PendingPrompt("recovery", 7, dev.chungjungsoo.gptmobile.data.agent.GatewayHandoffQueueBinding.CONTINUATION_TEXT, Json.encodeToString(payload), 0)
+        dao.enqueue(PendingPrompt("new-instruction", 7, "Implement the next task", "{}", 0))
+        assertTrue(dao.enqueueHandoffRecovery(recovery))
+        assertEquals(recovery.id, dao.firstPending(7)?.id)
+        rows[recovery.id] = rows.getValue(recovery.id).copy(position = 99, paused = true)
+        assertFalse(dao.enqueueHandoffRecovery(recovery, resumePaused = true))
+        assertEquals(recovery.id, dao.firstPending(7)?.id)
+        assertFalse(rows.getValue(recovery.id).paused)
+        rows[recovery.id] = rows.getValue(recovery.id).copy(userMessageId = 10)
+        assertFalse(MemoryDao(rows).enqueueHandoffRecovery(recovery, resumePaused = true))
+        assertEquals("new-instruction", dao.firstPending(7)?.id)
+        assertEquals(10, rows.getValue(recovery.id).userMessageId)
+    }
+
     @Test fun approvedContinuationIsEnqueuedOnceAndItsConsumedFenceSurvivesRecreation() = runBlocking {
         val saved = linkedMapOf<String, PendingPrompt>()
         val prompt = PendingPrompt("approved-commit", 7, "Continue saved work", "original profile and model", 0)
@@ -61,6 +80,7 @@ class PendingPromptContinuationTest {
         }
         override suspend fun get(id: String) = rows[id]
         override suspend fun nextPosition() = (rows.values.maxOfOrNull { it.position } ?: 0L) + 1
+        override suspend fun firstPendingPosition(chatId: Int) = rows.values.filter { it.chatId == chatId && it.userMessageId == null }.minOfOrNull { it.position } ?: 0L
         override suspend fun acceptedForMessage(chatId: Int, messageId: Int) = rows.values.filter { it.chatId == chatId && it.userMessageId == messageId }.take(2)
         override suspend fun forChat(chatId: Int) = rows.values.filter { it.chatId == chatId }
         override fun observePending(): Flow<List<PendingPrompt>> = flowOf(rows.values.filter { it.userMessageId == null })
@@ -75,12 +95,12 @@ class PendingPromptContinuationTest {
         }
         override suspend fun replaceUnconsumed(id: String, expectedText: String, expectedPayload: String, text: String, payload: String): Int = error("Not used")
         override suspend fun pauseUnconsumed(id: String, paused: Boolean) {
-            error("Not used")
+            rows[id]?.takeIf { it.userMessageId == null }?.let { rows[id] = it.copy(paused = paused) }
         }
         override suspend fun reposition(id: String, position: Long) {
-            error("Not used")
+            rows[id]?.takeIf { it.userMessageId == null }?.let { rows[id] = it.copy(position = position) }
         }
-        override suspend fun firstPending(chatId: Int): PendingPrompt? = error("Not used")
+        override suspend fun firstPending(chatId: Int): PendingPrompt? = rows.values.filter { it.chatId == chatId && it.userMessageId == null }.minWithOrNull(compareBy<PendingPrompt> { it.position }.thenBy { it.id })
         override suspend fun activeRunCount(chatId: Int): Int = error("Not used")
         override suspend fun isRunningTurn(runId: String, messageId: Int): Int = error("Not used")
         override suspend fun appendFollowUp(messageId: Int, chatId: Int, suffix: String): Int = error("Not used")

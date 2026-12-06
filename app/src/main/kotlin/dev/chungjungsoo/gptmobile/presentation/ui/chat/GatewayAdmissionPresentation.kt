@@ -17,6 +17,12 @@ internal fun gatewayAdmissionPresentation(failure: ProfileFailureRecord?): Gatew
         "ACCEPTANCE_CONTRACT_REQUIRED", "ACCEPTANCE_PRODUCER_REQUIRED" ->
             "Acceptance requirements need configuration" to
                 "Define the repository acceptance requirements and their evidence mapping on the selected gateway computer, then check gateway readiness."
+        "TYPED_ACCEPTANCE_PRODUCER_REQUIRED" ->
+            "Evidence producer needs configuration" to
+                "Configure the approved operation, physical device or publication evidence producer on the selected gateway computer, then check gateway readiness."
+        "VERIFICATION_PR_REQUIRED" ->
+            "Pull request selection required" to
+                "Select the exact pull request and source revision to verify, then check gateway readiness."
         "SOURCE_REVISION_REQUIRED", "SOURCE_REVISION_CHANGED" ->
             "Source revision needs refreshing" to
                 "Refresh the repository revision and review the current source before checking gateway readiness again."

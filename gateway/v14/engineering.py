@@ -2,6 +2,7 @@
 from v14.engineering_scope import accepted_scope
 from v14.adaptive_sampling import validate_policy
 import json
+import contextvars
 import os
 import re
 import threading
@@ -15,14 +16,15 @@ from contextlib import asynccontextmanager
 import asyncio
 
 from v14.actions import canonical_json
-from v14.batch import digest, is_rate_limit_response, provider_rate_limit_delay, retry_delay
-from v14.evidence import EvidenceLedger, completion_gate
+from v14.batch import BatchTransportWait, digest, is_rate_limit_response, provider_rate_limit_delay, retry_delay
+from v14.evidence import CRITERION_KINDS, CRITERION_TYPES, EvidenceLedger, completion_gate, criterion_type, verification_only, verifies_existing_revision
 from v14.engineering_memory import EngineeringMemory
 from v14.execution_binding import ExecutionBindings, ExecutionBindingError, fingerprint
 from v14.inference_capabilities import InferenceCapabilities
 from v14.inference_scheduler import install_scheduler
 from v14.graph_context import public_graph_receipt
 from v14.engineering_artifacts import EngineeringArtifacts
+from v14.engineering_backup import ENGINEERING_RETAINED_HISTORY_LIMIT, history_capacity, history_schema
 from v14.engineering_operations import EngineeringOperations
 from v14.engineering_recovery import CONTINUOUS_SESSIONS, SESSION_REPAIRS, SESSION_STEPS, continuous_progress, retry_summary
 from v14.engineering_defaults import EXECUTION_BUDGET_LIMITS, new_request_defaults, retained_request_defaults, effective_execution_budget
@@ -34,28 +36,42 @@ from v14.conversations import Conversations, ConversationConflict, short_title
 PHASES = ('PLAN', 'READ', 'IMPLEMENT', 'REVIEW', 'COMMIT', 'OPEN_PR', 'CI', 'PROMOTE', 'MERGE_READY', 'MERGE', 'VERIFY', 'COMPLETED')
 PAUSED = {'MERGE_READY', 'NEEDS_INPUT', 'COMPLETED', 'CANCELLED', 'FAILED', 'CANCELLING'}
 MUTATIONS = {'COMMIT', 'OPEN_PR', 'PROMOTE', 'MERGE'}
+ENGINEERING_HISTORY_LIMIT = 4096
 SHA = re.compile(r'^[0-9a-f]{40}$')
 
 
-def record_verified_mutation_reconciliation(job, phase, recovered):
+class EngineeringControlRejected(ValueError):
+    """A control failed its transactional precheck before changing the job."""
+
+
+def record_verified_mutation_reconciliation(job, phase, recovered, *, operation, result_ref):
     """Store proof of a previously uncertain dispatch confirmed by a host read.
 
     Called only after the backend independently checks the exact remote commit,
     pull request or merge identity. Never authorizes a second mutation.
     """
-    operation = job.get('data', {}).get('latest_operation')
     if (phase not in MUTATIONS or not isinstance(recovered, dict) or not recovered
             or not isinstance(operation, dict) or operation.get('dispatched') is not True
             or operation.get('state') not in {'DISPATCHED', 'UNKNOWN_OUTCOME'}
             or operation.get('job_id') != job.get('id')
             or operation.get('binding_id') != job.get('request', {}).get('execution_binding_id')
+            or type(operation.get('revision')) is not int or operation['revision'] != job.get('revision')
+            or not isinstance(operation.get('request_ref'), dict)
+            or not isinstance(result_ref, dict)
             or not isinstance(operation.get('operation_id'), str)):
         return None
-    row = {'schema': 'gateway.mutation-reconciliation.v1',
+    row = {'schema': 'gateway.mutation-reconciliation.v2',
            'job_id': job['id'], 'operation_id': operation['operation_id'], 'phase': phase,
+           'operation_revision': operation['revision'],
+           'binding_sha256': fingerprint(operation['binding_id']),
+           'request_ref_sha256': fingerprint(operation['request_ref']),
+           'remote_result_ref': result_ref,
            'original_state': operation['state'], 'original_dispatch_observed': True,
            'remote_state_verified': True, 'replay_performed': False,
            'source_head_sha': job['data'].get('head_sha'),
+           'verified_head_sha': recovered.get('head_sha', job['data'].get('head_sha')),
+           'verified_pr': recovered.get('pr', job['data'].get('pr')),
+           'verified_merge_sha': recovered.get('merge_sha'),
            'remote_result_sha256': fingerprint(recovered)}
     previous = job['data'].get('mutation_reconciliations', [])
     previous = previous if isinstance(previous, list) else []
@@ -176,8 +192,14 @@ def validate_request(request):
         raise ValueError('At most 256 explicit acceptance requirements are supported')
     ids = set()
     for requirement in acceptance:
-        if not isinstance(requirement, dict) or not {'id', 'paths', 'checks'} <= requirement.keys() or requirement.keys() - {'id', 'paths', 'checks', 'evidence'}:
+        if not isinstance(requirement, dict) or not {'id', 'paths', 'checks'} <= requirement.keys() or requirement.keys() - {'id', 'paths', 'checks', 'evidence', 'type', 'phase'}:
             raise ValueError('Acceptance needs id, paths and checks')
+        kind = criterion_type(requirement)
+        if not isinstance(kind, str) or kind not in CRITERION_TYPES:
+            raise ValueError('Acceptance needs a supported explicit criterion type')
+        if requirement.get('phase', 'PRE_MERGE') not in {'PRE_MERGE', 'POST_MERGE'} or (
+                requirement.get('phase') == 'POST_MERGE' and kind in {'SOURCE_CHANGE', 'BEHAVIOR_VERIFICATION'}):
+            raise ValueError('Source and behavior acceptance must be verified before merge')
         if not isinstance(requirement['id'], str) or not re.fullmatch(r'[A-Za-z0-9_-]{1,80}', requirement['id']) or requirement['id'] in ids:
             raise ValueError('Acceptance IDs must be unique and bounded')
         ids.add(requirement['id'])
@@ -187,11 +209,15 @@ def validate_request(request):
         for specification in specifications:
             if not isinstance(specification, dict) or set(specification) != {'kind', 'name'} or specification['kind'] not in {'behavior_test', 'api_receipt', 'device_trace', 'model_runtime', 'artifact'} or not isinstance(specification['name'], str) or not 1 <= len(specification['name']) <= 200:
                 raise ValueError('Requirement evidence needs a supported kind and exact case/resource name')
+            if 'type' in requirement and specification['kind'] not in CRITERION_KINDS[kind]:
+                raise ValueError('Evidence kind does not match the acceptance criterion type')
         for key in ('paths', 'checks'):
             if not isinstance(requirement[key], list) or len(requirement[key]) > 32 or any(not isinstance(item, str) or not item.strip() or len(item) > 400 for item in requirement[key]):
                 raise ValueError('Acceptance paths/checks must be bounded strings')
-        if not requirement['paths'] or not requirement['checks']:
-            raise ValueError('Each acceptance requirement needs changed paths and successful CI check names')
+        if not requirement['checks'] or kind == 'SOURCE_CHANGE' and not requirement['paths']:
+            raise ValueError('Source changes need changed paths; every requirement needs successful CI check names')
+        if kind not in {'SOURCE_CHANGE', 'BEHAVIOR_VERIFICATION'} and not specifications:
+            raise ValueError('This criterion requires explicit typed producer evidence')
         if any(path.startswith('/') or '\\' in path or any(part in {'', '.', '..', '.git'} for part in path.split('/')) for path in requirement['paths']):
             raise ValueError('Acceptance paths must be repository-relative files')
     if acceptance:
@@ -204,6 +230,7 @@ def validate_request(request):
 class EngineeringStore:
     def __init__(self, runtime, now=time.time):
         self.runtime, self.now = runtime, now
+        self._connection = contextvars.ContextVar('engineering_store_connection', default=None)
         self.bindings = None
         self.conversations = getattr(runtime, 'gateway_conversations', None) or Conversations(runtime, now)
 
@@ -217,36 +244,82 @@ class EngineeringStore:
             try:
                 with db:
                     db.execute('BEGIN IMMEDIATE')
-                    db.execute('CREATE TABLE IF NOT EXISTS engineering_jobs ('
-                               'id TEXT PRIMARY KEY, principal TEXT NOT NULL, request_id TEXT NOT NULL, request_digest TEXT NOT NULL, '
-                               'state TEXT NOT NULL, revision INTEGER NOT NULL, next_at REAL NOT NULL, lease TEXT, data TEXT NOT NULL, '
-                               'UNIQUE(principal,request_id))')
-                    db.execute('CREATE TABLE IF NOT EXISTS engineering_receipts ('
-                               'job_id TEXT NOT NULL, revision INTEGER NOT NULL, phase TEXT NOT NULL, status TEXT NOT NULL, '
-                               'input_digest TEXT NOT NULL, output_json TEXT, PRIMARY KEY(job_id,revision))')
-                    db.execute('CREATE TABLE IF NOT EXISTS engineering_events ('
-                               'job_id TEXT NOT NULL, revision INTEGER NOT NULL, data TEXT NOT NULL, PRIMARY KEY(job_id,revision))')
-                    db.execute('CREATE TABLE IF NOT EXISTS engineering_webhooks (principal TEXT NOT NULL, delivery TEXT NOT NULL, digest TEXT NOT NULL, received_at REAL NOT NULL, PRIMARY KEY(principal,delivery))')
-                    db.execute('CREATE TABLE IF NOT EXISTS engineering_owner_epochs (job_id TEXT PRIMARY KEY, epoch INTEGER NOT NULL)')
-                    db.execute('CREATE TABLE IF NOT EXISTS engineering_recoveries ('
-                               'parent_job_id TEXT PRIMARY KEY, child_job_id TEXT NOT NULL UNIQUE)')
-                    db.execute('CREATE TABLE IF NOT EXISTS engineering_model_attempts ('
-                               'id TEXT PRIMARY KEY, job_id TEXT NOT NULL, binding_id TEXT NOT NULL, revision INTEGER NOT NULL, '
-                               'state TEXT NOT NULL, dispatched INTEGER NOT NULL, reserved_tokens INTEGER NOT NULL, payload TEXT NOT NULL)')
-                    db.execute('CREATE TABLE IF NOT EXISTS engineering_admission_settings ('
-                               'principal TEXT PRIMARY KEY, enabled INTEGER NOT NULL, revision INTEGER NOT NULL)')
-                    self.conversations.schema(db)
-                    from v14.workspace_commands import WorkspaceCommands
-                    WorkspaceCommands.schema(db)
-                    return operation(db)
+                    self.schema(db)
+                    return self._invoke(db, operation)
             finally:
                 db.close()
 
+    def _invoke(self, db, operation):
+        token = self._connection.set(db)
+        try:
+            return operation(db)
+        finally:
+            self._connection.reset(token)
+
+    def schema(self, db):
+        db.row_factory = sqlite3.Row
+        try:
+            row = db.execute("SELECT value FROM gateway_installation WHERE key='engineering_store_schema'").fetchone()
+            if row and row[0] == '1':
+                return
+        except sqlite3.OperationalError as error:
+            if 'no such table' not in str(error):
+                raise
+        db.execute('CREATE TABLE IF NOT EXISTS engineering_jobs ('
+                   'id TEXT PRIMARY KEY, principal TEXT NOT NULL, request_id TEXT NOT NULL, request_digest TEXT NOT NULL, '
+                   'state TEXT NOT NULL, revision INTEGER NOT NULL, next_at REAL NOT NULL, lease TEXT, data TEXT NOT NULL, '
+                   'UNIQUE(principal,request_id))')
+        history_schema(db)
+        db.execute('CREATE TABLE IF NOT EXISTS engineering_receipts ('
+                   'job_id TEXT NOT NULL, revision INTEGER NOT NULL, phase TEXT NOT NULL, status TEXT NOT NULL, '
+                   'input_digest TEXT NOT NULL, output_json TEXT, PRIMARY KEY(job_id,revision))')
+        db.execute('CREATE TABLE IF NOT EXISTS engineering_events ('
+                   'job_id TEXT NOT NULL, revision INTEGER NOT NULL, data TEXT NOT NULL, PRIMARY KEY(job_id,revision))')
+        db.execute('CREATE TABLE IF NOT EXISTS engineering_webhooks (principal TEXT NOT NULL, delivery TEXT NOT NULL, digest TEXT NOT NULL, received_at REAL NOT NULL, PRIMARY KEY(principal,delivery))')
+        db.execute('CREATE TABLE IF NOT EXISTS engineering_owner_epochs (job_id TEXT PRIMARY KEY, epoch INTEGER NOT NULL)')
+        db.execute('CREATE TABLE IF NOT EXISTS engineering_recoveries ('
+                   'parent_job_id TEXT PRIMARY KEY, child_job_id TEXT NOT NULL UNIQUE)')
+        db.execute('CREATE TABLE IF NOT EXISTS engineering_model_attempts ('
+                   'id TEXT PRIMARY KEY, job_id TEXT NOT NULL, binding_id TEXT NOT NULL, revision INTEGER NOT NULL, '
+                   'state TEXT NOT NULL, dispatched INTEGER NOT NULL, reserved_tokens INTEGER NOT NULL, payload TEXT NOT NULL)')
+        db.execute('CREATE TABLE IF NOT EXISTS engineering_admission_settings ('
+                   'principal TEXT PRIMARY KEY, enabled INTEGER NOT NULL, revision INTEGER NOT NULL)')
+        EngineeringArtifacts.schema(db)
+        self.conversations.schema(db, force=True)
+        from v14.workspace_commands import WorkspaceCommands
+        WorkspaceCommands.schema(db)
+        db.execute("INSERT INTO gateway_installation VALUES('engineering_store_schema','1') ON CONFLICT(key) DO UPDATE SET value=excluded.value")
+
+    def read(self, operation):
+        """Read a consistent retained snapshot without taking the writer lock."""
+        if not self.runtime.GATEWAY_DURABLE_JOBS:
+            raise ValueError('Engineering requires durable gateway storage')
+        if not self.runtime.durable_job_initialized:
+            self.runtime.init_durable_job_store()
+        from v14.journal import read_connection
+        for attempt in range(2):
+            db = read_connection(self.runtime)
+            try:
+                with db:
+                    db.execute('BEGIN')
+                    exists = db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='gateway_installation'").fetchone()
+                    row = db.execute("SELECT value FROM gateway_installation WHERE key='engineering_store_schema'").fetchone() if exists else None
+                    if row and row[0] == '1':
+                        return self._invoke(db, operation)
+            finally:
+                db.close()
+            if attempt == 0:
+                self.tx(lambda db: None)
+        raise sqlite3.DatabaseError('Engineering schema initialization failed')
+
     @staticmethod
     def admission_settings(db, principal):
-        row = db.execute('SELECT enabled, revision FROM engineering_admission_settings WHERE principal=?',
+        row = db.execute('SELECT revision FROM engineering_admission_settings WHERE principal=?',
                          (principal,)).fetchone()
-        return {'enabled': bool(row[0]), 'revision': row[1]} if row else {'enabled': not principal.startswith(('paired:', 'phone:')), 'revision': 0}
+        # Engineering is the Gateway experience. This compatibility observation
+        # is not a grant: HTTP identity, repository ownership and readiness still
+        # admit each job, and a legacy OFF value cannot disable the feature.
+        return {'enabled': True, 'revision': row[0] if row else 0}
 
     def change_admission_settings(self, principal, payload):
         if (set(payload) != {'enabled', 'revision'} or type(payload['enabled']) is not bool or
@@ -256,13 +329,9 @@ class EngineeringStore:
             current = self.admission_settings(db, principal)
             if current['revision'] != payload['revision']:
                 raise ExecutionBindingError('ENGINEERING_SETTINGS_CHANGED', 'Refresh the Gateway setting before editing.')
-            if current['enabled'] != payload['enabled']:
-                db.execute('INSERT OR REPLACE INTO engineering_admission_settings VALUES (?,?,?)',
-                           (principal, payload['enabled'], current['revision'] + 1))
-                if db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='gateway_control_settings'").fetchone():
-                    db.execute('UPDATE gateway_control_settings SET revision=revision+1,author=?,changed=? WHERE id=1',
-                               (principal, time.time()))
-            return self.admission_settings(db, principal)
+            if not payload['enabled']:
+                raise ExecutionBindingError('ENGINEERING_ALWAYS_ON', 'Engineering is built into Gateway. Stop or cancel individual jobs from Jobs.', 409)
+            return current
         return self.tx(change)
 
     def require_new_jobs(self, db, principal):
@@ -271,8 +340,6 @@ class EngineeringStore:
             grant = ControlStore.device(db, principal)
             if not grant or grant['role'] != 'owner' or not json.loads(grant['repositories']):
                 raise ExecutionBindingError('PAIRED_OWNER_REQUIRED', 'Pair an owner with repository permission on this PC.', 403)
-        if not self.admission_settings(db, principal)['enabled']:
-            raise ExecutionBindingError('ENGINEERING_JOBS_PAUSED', 'Enable new saved jobs in the Gateway settings for this account.', 412)
 
     def accept_webhook(self, principal, delivery, body_digest):
         """Durable replay filter. A delivery identifier cannot be rebound to another payload."""
@@ -289,11 +356,16 @@ class EngineeringStore:
             return True
         return self.tx(accept)
 
-    @staticmethod
-    def decode(row):
+    def decode(self, row, db=None):
         if row is None:
             return None
         job = json.loads(row[0])
+        if job.get('cold_history_ref'):
+            if (job.get('state'), job.get('revision')) != (row[1], row[2]):
+                raise ValueError('Archived job state changed without reconciliation')
+            from v14.engineering_cold_history import job_payload
+            connection = db if db is not None else self._connection.get()
+            job = job_payload(connection, row[0]) if connection is not None else self.read(lambda db: job_payload(db, row[0]))
         job.update(state=row[1], revision=row[2])
         return job
 
@@ -303,7 +375,7 @@ class EngineeringStore:
         db.execute('INSERT OR REPLACE INTO engineering_events VALUES(?,?,?)', (job['id'], revision, json.dumps(value)))
 
     def updates(self, job_id, after=-1, through=2**63 - 1):
-        return self.tx(lambda db: [json.loads(row[0]) for row in db.execute(
+        return self.read(lambda db: [json.loads(row[0]) for row in db.execute(
             'SELECT data FROM engineering_events WHERE job_id=? AND revision>? AND revision<=? ORDER BY revision LIMIT 201', (job_id, after, through))])
 
     def create(self, principal, request, *, admission=None, recovery_of=None):
@@ -318,14 +390,21 @@ class EngineeringStore:
             existing = self.existing_request(principal, request)
         if existing:
             return existing
-        request = validate_request(new_request_defaults(request))
+        default_policy = (recovery_of['request'].get('next_action_policy', 'LEGACY') if recovery_of is not None else
+                          self.conversations.read(lambda db: self.conversations.engineering_next_action_policy(db, principal, request)))
+        request = validate_request(new_request_defaults(request, default_policy))
         batch_policy = load_batch_policy() if request.get('execution_mode') == 'full' else None
         authorize_request(request, durable=self.runtime.GATEWAY_DURABLE_JOBS, policy=batch_policy)
         request_hash = digest(request)
         if admission is not None:
             if not admission.get('ready'):
                 raise ValueError('Admission has unresolved prerequisites')
-            request = validate_request(dict(request, acceptance=admission['acceptance']))
+            normalized = dict(request, acceptance=admission['acceptance'])
+            if admission.get('adopt_pr'):
+                if request.get('adopt_pr') not in (None, admission['adopt_pr']):
+                    raise ValueError('Preflight changed the selected pull request')
+                normalized['adopt_pr'] = admission['adopt_pr']
+            request = validate_request(normalized)
         if self.bindings is None:
             raise ExecutionBindingError('EXECUTION_BINDING_REQUIRED', 'Verify the selected execution profile before admitting a new job.')
         binding = self.bindings.read(principal, request.get('execution_binding_id'))
@@ -373,10 +452,18 @@ class EngineeringStore:
                 return self.decode(old[:3])
             if recovery_of is None:
                 self.require_new_jobs(db, principal)
-            if db.execute("SELECT COUNT(*) FROM engineering_jobs WHERE state NOT IN ('COMPLETED','CANCELLED','FAILED')").fetchone()[0] >= 32:
-                raise ValueError('Engineering job capacity reached')
-            if db.execute('SELECT COUNT(*) FROM engineering_jobs').fetchone()[0] >= 4096:
-                raise ValueError('Engineering history capacity reached; archive the journal before starting another job')
+            history = history_capacity(db)
+            if history['retained'] >= ENGINEERING_RETAINED_HISTORY_LIMIT:
+                raise ExecutionBindingError(
+                    'ENGINEERING_HISTORY_CAPACITY',
+                    'The absolute retained engineering history limit is reached. Archive registration cannot reclaim disk space or permit more retained records.',
+                    409)
+            if history['uncredited'] >= ENGINEERING_HISTORY_LIMIT:
+                raise ExecutionBindingError(
+                    'ENGINEERING_HISTORY_CAPACITY',
+                    'The uncredited engineering history limit is reached. Stop the Gateway and register a verified encrypted backup of exact terminal jobs. '
+                    'Existing execution identities and evidence remain retained; archive verification alone does not grant admission credit.',
+                    409)
             def replace_paused(db, previous_id):
                 prior = db.execute('SELECT data,state,revision,lease FROM engineering_jobs WHERE id=? AND principal=?', (previous_id, principal)).fetchone()
                 previous = self.decode(prior)
@@ -397,6 +484,11 @@ class EngineeringStore:
                                         next_action_policy=request.get('next_action_policy', 'LEGACY'))
             receipt = self.conversations.admission(db, principal, request.get('command_id', request['request_id']), 'engineering', job['id'], request,
                 conversation_binding, request['objective'], now=now, replace_paused=replace_paused)
+            # An explicit continuation may retire its own paused predecessor in
+            # this transaction. Check the resulting occupancy; an unrelated full
+            # queue still rolls back the admission and every conversation change.
+            if db.execute("SELECT COUNT(*) FROM engineering_jobs WHERE state NOT IN ('COMPLETED','CANCELLED','FAILED')").fetchone()[0] >= 32:
+                raise ValueError('Engineering job capacity reached')
             previous = self.get_in_transaction(db, receipt.get('previous_job_id'), principal)
             if previous:
                 job.update(continuation_of=previous['id'], continuation_branch=previous['request']['branch'])
@@ -496,7 +588,9 @@ class EngineeringStore:
                          (parent['id'], parent['principal'])).fetchone()
         if row is None:
             raise ExecutionBindingError('POST_MERGE_RECOVERY_IDENTITY_UNAVAILABLE', 'The recovery parent is unavailable.')
-        stored = json.loads(row[0])
+        from v14.engineering_cold_history import job_payload
+        stored = job_payload(db, row[0])
+        retained = deepcopy(stored)
         linked = stored['data'].get('post_merge_recovery_job_id')
         if linked is not None and linked != child['id']:
             raise ExecutionBindingError('POST_MERGE_RECOVERY_IDENTITY_UNAVAILABLE', 'The parent already names another recovery.')
@@ -515,16 +609,27 @@ class EngineeringStore:
             stored['data']['post_merge'] = dict(
                 stored['data']['post_merge_recovery_origin'], status='PENDING', original_status='FAILED',
                 reason='MERGE_RECOVERY_RUNNING', recovery_job_id=child['id'])
-        db.execute('UPDATE engineering_jobs SET data=? WHERE id=?', (json.dumps(stored), parent['id']))
+        if stored != retained:
+            db.execute('UPDATE engineering_jobs SET data=? WHERE id=?', (json.dumps(stored), parent['id']))
 
     def _recovery_in_transaction(self, db, parent):
-        rows = db.execute("SELECT data,state,revision FROM engineering_jobs WHERE json_extract(data, '$.recovery_of')=? LIMIT 4097",
-                          (parent['id'],)).fetchall()
+        # Older cold markers did not retain the queryable parent identity.
+        # Authenticate their original payload before filtering; a missing file
+        # cannot be mistaken for an absent child and admit a duplicate recovery.
+        rows = db.execute("SELECT data,state,revision FROM engineering_jobs WHERE json_extract(data, '$.recovery_of')=? "
+                          "OR (principal=? AND json_extract(data,'$.cold_history_ref') IS NOT NULL "
+                          "AND json_type(data,'$.recovery_of') IS NULL)", (parent['id'], parent['principal']))
+        children = {}
+        for row in rows:
+            child = self.decode(row, db)
+            if child.get('recovery_of') == parent['id']:
+                children[child['id']] = child
+                if len(children) > 4096:
+                    break
         mapped = db.execute('SELECT child_job_id FROM engineering_recoveries WHERE parent_job_id=?', (parent['id'],)).fetchone()
         linked = parent.get('data', {}).get('post_merge_recovery_job_id')
-        if not rows and not mapped and not linked:
+        if not children and not mapped and not linked:
             return None
-        children = {child['id']: child for child in map(self.decode, rows)}
         child = children.get(mapped[0]) if mapped else next(iter(children.values()), None)
         if len(children) > 1:
             # Explicit paused follow-ups retain their original parent identity.
@@ -587,7 +692,7 @@ class EngineeringStore:
     def get_in_transaction(self, db, job_id, principal):
         if not job_id:
             return None
-        return self.decode(db.execute('SELECT data,state,revision FROM engineering_jobs WHERE id=? AND principal=?', (job_id, principal)).fetchone())
+        return self.decode(db.execute('SELECT data,state,revision FROM engineering_jobs WHERE id=? AND principal=?', (job_id, principal)).fetchone(), db)
 
     def existing_request(self, principal, request):
         """Reconcile a lost create receipt without admitting new work or changing the request identity."""
@@ -613,10 +718,10 @@ class EngineeringStore:
             row = db.execute('SELECT data,state,revision FROM engineering_jobs WHERE id=?' + (' AND principal=?' if principal else ''),
                              (job_id, principal) if principal else (job_id,)).fetchone()
             return self.decode(row)
-        return self.tx(read)
+        return self.read(read)
 
     def list(self, principal):
-        return self.tx(lambda db: [self.decode(row) for row in db.execute('SELECT data,state,revision FROM engineering_jobs WHERE principal=? ORDER BY next_at DESC LIMIT 100', (principal,))])
+        return self.read(lambda db: [self.decode(row) for row in db.execute('SELECT data,state,revision FROM engineering_jobs WHERE principal=? ORDER BY next_at DESC LIMIT 100', (principal,))])
 
     def due(self, *, exclude_branches=()):
         from v14.workspace_board import MAINTENANCE_ACTIONS
@@ -628,7 +733,7 @@ class EngineeringStore:
         for repository, branch in sorted(exclude_branches):
             query += " AND NOT (LOWER(json_extract(data, '$.request.repository'))=? AND json_extract(data, '$.request.branch')=?)"
             parameters.extend((repository.lower(), branch))
-        return self.tx(lambda db: [row[0] for row in db.execute(query + ' ORDER BY next_at LIMIT 2', parameters)])
+        return self.read(lambda db: [row[0] for row in db.execute(query + ' ORDER BY next_at LIMIT 2', parameters)])
 
     def recover(self):
         # The composition root holds the process-wide state-directory lock.
@@ -667,6 +772,64 @@ class EngineeringStore:
         return self.tx(claim)
 
     def complete(self, job, lease, phase, output, delay=0):
+        try:
+            return self._complete(job, lease, phase, output, delay)
+        except ExecutionBindingError as error:
+            if error.code not in {'EXECUTION_ARTIFACT_CAPACITY', 'EXECUTION_ARTIFACT_OVERSIZE'}:
+                raise
+            return self._pause_checkpoint_capacity(job, lease, error.code)
+
+    def _pause_checkpoint_capacity(self, job, lease, code):
+        # An unchanged storage ceiling cannot be repaired by executing the stage
+        # again. Reload only the last committed checkpoint under the same lease;
+        # separately committed physical-operation receipts remain authoritative.
+        def retained(db):
+            row = db.execute('SELECT data,state,revision,lease FROM engineering_jobs WHERE id=? AND principal=?',
+                             (job['id'], job['principal'])).fetchone()
+            if not row or (row[1], row[2], row[3]) != (job['state'], job['revision'], lease):
+                self._confirm_cancellation(db, job['id'], job.get('_owner_epoch'))
+                return None
+            saved = self.decode(row)
+            saved.update(_execution_lease=lease, _owner_epoch=job.get('_owner_epoch'), approval=None)
+            saved.pop('provider_wait', None)
+            previous_operation = saved['data'].get('latest_operation') or {}
+            requires_reconciliation = job['state'] in MUTATIONS or previous_operation.get('state') in {'DISPATCHED', 'UNKNOWN_OUTCOME'}
+            if db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='engineering_operations'").fetchone():
+                records = db.execute('SELECT payload FROM engineering_operations WHERE job_id=? AND revision=? ORDER BY rowid',
+                                     (job['id'], job['revision'])).fetchall()
+                for record in records:
+                    operation = json.loads(record[0])
+                    saved['data']['latest_operation'] = operation
+                    requires_reconciliation |= operation.get('dispatched') is True
+            saved['data']['blocked_reason'] = {
+                'code': code, 'retryable': False, 'failed_stage': job['state'],
+                'requires_reconciliation': requires_reconciliation,
+                'recovery_action': 'REVIEW_RETAINED_STORAGE_AND_OPERATION_RECEIPTS',
+                'stage_result_retained': False}
+            return saved
+        saved = self.tx(retained)
+        if saved is None:
+            return False
+        saved['message'] = ('The current stage could not save its result within the retained-evidence capacity. '
+                            'Earlier checkpoints and operation receipts are preserved. Review storage capacity before continuing.')
+        if saved['data']['blocked_reason']['requires_reconciliation']:
+            saved['message'] += ' Reconcile the original operation outcomes before any further write.'
+        verification = {'passed': False, 'failures': [code],
+                        'requirements': [{'id': requirement['id'], 'status': 'UNAVAILABLE'}
+                                         for requirement in saved['request'].get('acceptance', [])]}
+        saved['data']['completion_verification'] = verification
+        from v14.engineering_report import build_report
+        # Do not duplicate large prior report/check lists into this bounded
+        # refusal. Their original checkpoint and artifact references stay saved.
+        report_data = {key: saved['data'][key] for key in ('head_sha', 'merge_sha', 'latest_operation', 'blocked_reason', 'last_completed_stage')
+                       if key in saved['data']}
+        saved['data']['final_report'] = build_report(dict(saved, data=report_data), 'NEEDS_INPUT', verification,
+                                                   committed_revision=job['revision'] + 1)
+        # No recursive capacity fallback: an unavailable database still reaches
+        # the existing lease-recovery path without repeating a successful pause.
+        return self._complete(saved, lease, 'NEEDS_INPUT', {'error_code': code, 'checkpoint_result_retained': False})
+
+    def _complete(self, job, lease, phase, output, delay=0):
         # The stage graph is a projection of this exact leased job, not a new
         # executor. It is committed with the same journal CAS as phase results.
         batch_transition(job, phase, output)
@@ -847,9 +1010,9 @@ class EngineeringStore:
             row = db.execute('SELECT data,state,revision,lease FROM engineering_jobs WHERE id=? AND principal=?' + ('' if action == 'cancel' else ' AND lease IS NULL'), (job_id, principal)).fetchone()
             job = self.decode(row)
             if not job or job['revision'] != expected_revision:
-                raise ValueError('Job changed; refresh before confirming')
+                raise EngineeringControlRejected('Job changed; refresh before confirming')
             if job['state'] in {'CANCELLED', 'COMPLETED', 'FAILED'}:
-                raise ValueError('The job is already finished')
+                raise EngineeringControlRejected('The job is already finished')
             if job['state'] == 'CANCELLING':
                 if action == 'cancel':
                     return job
@@ -1122,6 +1285,23 @@ class EngineeringService:
             if previous and previous['request']['branch'] == value['branch'] and isinstance(head, str) and SHA.fullmatch(head):
                 value = dict(value, source_branch=value['branch'], source_sha=head)
         result = preflight(value)
+        if ({row['reason_code'] for row in result.get('blockers', [])} == {'VERIFICATION_PR_REQUIRED'}
+                and callable(getattr(self.backend, 'verification_pull_request', None))):
+            # The selected source and typed contract authorize this bounded read.
+            # A prose hint or repair branch never selects an existing PR.
+            normalized = dict(value, acceptance=result['acceptance'])
+            try:
+                selection = self.backend.verification_pull_request(normalized)
+                if selection:
+                    value = validate_request(dict(normalized, adopt_pr=selection))
+                    result['blockers'] = []
+                    result['ready'] = True
+            except (ValueError, KeyError, TypeError, ExecutionBindingError):
+                # Ambiguous, incomplete or changed observations retain the same
+                # explicit selection blocker and do not admit a job.
+                pass
+        if value.get('adopt_pr'):
+            result['adopt_pr'] = value['adopt_pr']
         result['validation_source_sha'] = value.get('source_sha')
         result['source_sha'] = request.get('source_sha')
         result['checks']['selected_model'] = 'ready'
@@ -1238,6 +1418,10 @@ class EngineeringService:
         return self.operations.page(self.evidence_access(principal, job_id), after)
 
     def completion_verification(self, job, readiness, merged=False):
+        from v14.engineering_acceptance import journal_receipts
+        self.retain_typed_evidence(job, journal_receipts(self, job))
+        if merged:
+            self.retain_typed_evidence(job, job['data'].get('post_merge', {}).get('release_checks', {}).get('requirement_evidence', []))
         receipts = []
         for reference in job['data'].get('requirement_evidence_refs', [])[:512]:
             row = self.evidence.read(job['id'], reference)
@@ -1259,6 +1443,34 @@ class EngineeringService:
             result['passed'] = False
             result['failures'].append('POST_MERGE_EVIDENCE_REQUIRED')
         return result
+
+    def retain_typed_evidence(self, job, observations):
+        references = job['data'].setdefault('requirement_evidence_refs', [])
+        retained = job['data'].setdefault('typed_evidence_digests', [])
+        for observed in observations[:256]:
+            payload = dict(observed, repository=job['request']['repository'], branch=job['request']['branch'],
+                           head_sha=job['data'].get('head_sha'), binding_id=job['request'].get('execution_binding_id'))
+            identity = fingerprint(payload)
+            if identity not in retained:
+                reference = self.evidence.append(job, 'requirement_evidence', payload)
+                references.append(reference['receipt_id'])
+                retained.append(identity)
+        del retained[:-512]
+        del references[:-512]
+
+    def retain_validation_evidence(self, job, validation, head_sha):
+        """The supervisor binds actual host reports, never a model-supplied completion object."""
+        references = job['data'].setdefault('requirement_evidence_refs', [])
+        for evidence in validation.get('requirement_evidence', [])[:256]:
+            if evidence.get('kind') != 'behavior_test' or evidence.get('scope') != 'behavior':
+                continue
+            payload = dict(evidence, repository=job['request']['repository'], branch=job['request']['branch'],
+                head_sha=head_sha, binding_id=job['request'].get('execution_binding_id'),
+                patch_identity=validation.get('patch_identity'), source='HOST_VALIDATION', trusted=True)
+            reference = self.evidence.append(job, 'requirement_evidence', payload)
+            if reference['receipt_id'] not in references:
+                references.append(reference['receipt_id'])
+        del references[:-512]
 
     def readiness(self, *, public_only=False):
         """Local engineering prerequisites; this never implies model or GitHub API success."""
@@ -1306,7 +1518,7 @@ class EngineeringService:
                 self.wake.set()
             raise ValueError('PR head or merge readiness changed; approval rejected')
         completion = self.completion_verification(job, evidence)
-        if not completion['passed']:
+        if not completion['merge_ready']:
             self.store.invalidate_ready(job, dict(evidence, checks_passed=False, message='Configured acceptance evidence is incomplete'))
             raise ValueError('Completion evidence is missing: ' + '; '.join(completion['failures']))
         approval = {'principal': principal, 'repository': job['request']['repository'], 'pr': pr, 'head_sha': head,
@@ -1334,6 +1546,24 @@ class EngineeringService:
         return {'retry_at': retry_at, 'source': source, 'attempts': attempts,
                 'stage': job['state'], 'checkpoint_revision': job['revision'] + 1,
                 'job_hash': digest(job['id']), 'binding_hash': digest(job['request'].get('execution_binding_id'))}
+
+    def reconcile_mutation(self, job, phase):
+        recovered = self.backend.reconcile(job, phase)
+        if recovered is None:
+            return None
+        if getattr(self.backend, 'physical_operation_journal', False) and self.operations.dispatched(job):
+            operation = self.operations.reconciliation_operation(job, phase, recovered)
+            if operation is None:
+                # Remote equivalence cannot establish the original publication
+                # when the durable journal has only intermediate or foreign writes.
+                return None
+            job['data']['latest_operation'] = operation
+            if operation['state'] in {'DISPATCHED', 'UNKNOWN_OUTCOME'}:
+                result_ref = self.artifacts.put_json(job, recovered, 'operation-reconciliation')
+                record_verified_mutation_reconciliation(job, phase, recovered, operation=operation, result_ref=result_ref)
+        # Legacy backends can resume from their original remote checks, but
+        # without a durable physical intent they cannot mint journal proof.
+        return recovered
 
     def _tick_claimed(self, job, lease, recovering):
         phase, output, delay = job['state'], {}, 0
@@ -1368,19 +1598,18 @@ class EngineeringService:
                 delay = max(1, min(30, agent_progress['next_at'] - self.store.now()))
                 job['message'] = 'The delegated agent is running. Its exact run can be observed or steered from this workspace.'
             elif recovering and phase in MUTATIONS and (job.get('_legacy_dispatch_receipt') or not getattr(self.backend, 'physical_operation_journal', False) or self.operations.dispatched(job)):
-                output = self.backend.reconcile(job, phase)
+                output = self.reconcile_mutation(job, phase)
                 if output is None:
                     output = {}
                     job['message'] = 'An interrupted write has an unknown outcome. Reconciliation is required; the write was not repeated.'
                     phase = 'NEEDS_INPUT'
                 else:
-                    record_verified_mutation_reconciliation(job, phase, output)
                     job['data'].update(output)
                     phase = {'COMMIT': 'OPEN_PR', 'OPEN_PR': 'CI', 'PROMOTE': 'CI', 'MERGE': 'VERIFY'}[phase]
             elif phase == 'MERGE':
                 evidence = self.backend.inspect(job)
                 approval = job.get('approval') or {}
-                valid = (EngineeringSupervisor.readiness(evidence) and self.completion_verification(job, evidence)['passed'] and approval.get('principal') == job['principal']
+                valid = (EngineeringSupervisor.readiness(evidence) and self.completion_verification(job, evidence)['merge_ready'] and approval.get('principal') == job['principal']
                          and approval.get('repository') == job['request']['repository'] and approval.get('pr') == evidence.get('pr')
                          and approval.get('head_sha') == evidence.get('head_sha') and approval.get('base_sha') == evidence.get('base_sha')
                          and self.store.now() < approval.get('expires_at', 0))
@@ -1422,6 +1651,13 @@ class EngineeringService:
                             'failed_head': output['head_sha'], 'failure_fingerprint': fingerprint}
                     if phase == 'NEEDS_INPUT':
                         job['message'] = 'CI repair budget exhausted; failure logs and attempted patches are retained'
+                elif output.get('checks_passed') and verification_only(job['request']):
+                    gate = self.completion_verification(job, output)
+                    job['data']['completion_verification'] = gate
+                    self.evidence.append(job, 'completion_gate', gate)
+                    phase = 'COMPLETED' if gate['passed'] else 'NEEDS_INPUT'
+                    job['message'] = ('The requested behavior was verified at the unchanged source revision. No commit or merge was performed.'
+                                      if gate['passed'] else 'Verification evidence missing: ' + '; '.join(gate['failures']))
                 elif output.get('checks_passed') and output.get('draft') is True:
                     job['data']['readiness'] = output
                     phase = 'PROMOTE'
@@ -1431,8 +1667,10 @@ class EngineeringService:
                     job['data']['completion_verification'] = gate
                     self.evidence.append(job, 'completion_gate', gate)
                     job['approval'] = None
-                    if gate['passed']:
-                        job['message'] = 'CI and configured acceptance evidence passed. Review the feature requirements before exact-commit merge approval.'
+                    if gate['merge_ready']:
+                        job['message'] = ('Pre-merge criteria and CI passed. Review the exact commit; device, remote or release criteria remain pending after merge.'
+                                          if gate.get('deferred_requirements') else
+                                          'CI and configured acceptance evidence passed. Review the feature requirements before exact-commit merge approval.')
                         phase = 'MERGE_READY'
                     else:
                         job['message'] = 'Completion evidence missing: ' + '; '.join(gate['failures'])
@@ -1459,8 +1697,18 @@ class EngineeringService:
                 else:
                     output = self.backend.step(job, phase)
                 job['data'].update(output)
-                if phase == 'READ' and accepted_scope(job['request']) in {'read', 'plan'}:
+                if phase == 'READ' and output.get('source_read_blocked') is True:
+                    phase = 'NEEDS_INPUT'
+                    job['message'] = output['source_read_message']
+                    job['data']['blocked_reason'] = {'code': 'ENGINEERING_SOURCE_READ_INCOMPLETE', 'retryable': False,
+                                                     'failed_stage': 'READ', 'recovery_action': 'REVIEW_RETAINED_SOURCE_READS'}
+                elif phase == 'READ' and accepted_scope(job['request']) in {'read', 'plan'}:
                     phase = 'COMPLETED'
+                elif phase == 'READ' and verifies_existing_revision(job['request']):
+                    if not job['request'].get('adopt_pr') or job['data'].get('pr') != job['request']['adopt_pr']['number']:
+                        raise ValueError('Verification-only work requires the exact adopted pull request')
+                    job['data']['changes'] = []
+                    phase = 'REVIEW'
                 elif phase == 'IMPLEMENT' and output.get('workspace_continue'):
                     phase = 'IMPLEMENT'
                 elif phase == 'IMPLEMENT':
@@ -1477,7 +1725,17 @@ class EngineeringService:
                     job['message'] = output['local_validation'].get('reason', 'Pre-publication validation configuration is required')
                 elif phase == 'REVIEW' and output.get('review', {}).get('approved') is not True:
                     fingerprint = digest(output.get('review', {}))
-                    phase = 'IMPLEMENT' if EngineeringSupervisor.repair(job, fingerprint) else 'NEEDS_INPUT'
+                    phase = 'IMPLEMENT' if not verifies_existing_revision(job['request']) and EngineeringSupervisor.repair(job, fingerprint) else 'NEEDS_INPUT'
+                elif phase == 'REVIEW' and verifies_existing_revision(job['request']):
+                    from v14.engineering_validation import patch_identity
+                    validation = output.get('local_validation', {})
+                    head = job['data']['head_sha']
+                    if (job['data'].get('changes') or validation.get('status') != 'PASSED'
+                            or validation.get('source_sha') != head or validation.get('patch_identity') != patch_identity(head, [])
+                            or validation.get('scope', 'complete') != 'complete'):
+                        raise ValueError('Verification needs complete host evidence for the exact unchanged source')
+                    self.retain_validation_evidence(job, validation, head)
+                    phase = 'CI'
                 elif phase == 'VERIFY':
                     gate = self.completion_verification(job, job['data'].get('readiness', {}), merged=True)
                     post_merge = output.get('post_merge', {})
@@ -1547,6 +1805,10 @@ class EngineeringService:
             host_interrupted = isinstance(error, InterruptedError) and (self.stop.is_set() or getattr(self.store.runtime, 'gateway_draining', False))
             recovery_delay = (None if rate_limited or readiness_wait else
                               retry_delay(error, 0, max_retry_after=None, now=self.store.now))
+            if isinstance(error, BatchTransportWait) and recovery_delay is not None:
+                # A network timeout has no HTTP response. Its journaled
+                # cooldown remains authoritative without inventing a status.
+                recovery_delay = max(recovery_delay, error.retry_after_seconds)
             transient = recovery_delay is not None
             # Before-dispatch recovery can retry safely. A dispatched mutation
             # must still reconcile, even when its error looks transient.
@@ -1568,11 +1830,10 @@ class EngineeringService:
             elif mutation and not deferred_write:
                 recovered = None
                 try:
-                    recovered = self.backend.reconcile(job, job['state'])
+                    recovered = self.reconcile_mutation(job, job['state'])
                 except Exception:
                     pass
                 if recovered is not None:
-                    record_verified_mutation_reconciliation(job, job['state'], recovered)
                     job['data'].update(recovered)
                     output = recovered
                     phase = {'COMMIT': 'OPEN_PR', 'OPEN_PR': 'CI', 'PROMOTE': 'CI', 'MERGE': 'VERIFY'}[job['state']]
@@ -1691,15 +1952,7 @@ class EngineeringService:
         if job['state'] == 'COMMIT' and output.get('head_sha') and phase == 'OPEN_PR':
             job['data']['changed_paths'] = sorted(set(job['data'].get('changed_paths', [])) | {change['path'] for change in job['data'].get('changes', [])})
             validation = job['data'].get('local_validation', {})
-            references = job['data'].setdefault('requirement_evidence_refs', [])
-            for evidence in validation.get('requirement_evidence', [])[:256]:
-                payload = dict(evidence, repository=job['request']['repository'], branch=job['request']['branch'],
-                    head_sha=output['head_sha'], binding_id=job['request'].get('execution_binding_id'),
-                    patch_identity=validation.get('patch_identity'), source='HOST_VALIDATION', trusted=True)
-                reference = self.evidence.append(job, 'requirement_evidence', payload)
-                if reference['receipt_id'] not in references:
-                    references.append(reference['receipt_id'])
-            del references[:-512]
+            self.retain_validation_evidence(job, validation, output['head_sha'])
         wait = job.get('provider_wait')
         retry_event = None
         if wait and wait != previous_wait:
@@ -1733,7 +1986,7 @@ class EngineeringService:
             job['data']['graph_status'] = 'UNAVAILABLE:' + type(error).__name__
         if phase in PAUSED:
             from v14.engineering_report import build_report
-            report = build_report(job, phase, self.completion_verification(job, job['data'].get('readiness', {}), merged=phase == 'COMPLETED'),
+            report = build_report(job, phase, self.completion_verification(job, job['data'].get('readiness', {}), merged=phase == 'COMPLETED' and not verification_only(job['request'])),
                                   committed_revision=job['revision'] + 1)
             job['data']['final_report'] = report
         self.store.complete(job, lease, phase, output, delay)
@@ -1816,23 +2069,25 @@ class EngineeringService:
         self.thread.start()
 
     def lifecycle(self, existing):
+        from v14.state_lock import state_to_thread
+        state = getattr(self.store.runtime, 'gateway_service', None)
         @asynccontextmanager
         async def lifecycle(app):
             async with existing(app):
-                await asyncio.to_thread(self.start)
+                await state_to_thread(state, self.start)
                 try:
                     yield
                 finally:
                     self.stop.set()
                     self.wake.set()
                     self.backend.cancel()
-                    await asyncio.to_thread(self.copilot.close)
+                    await state_to_thread(state, self.copilot.close)
                     if self.thread:
-                        await asyncio.to_thread(self.thread.join, 15)
+                        await state_to_thread(state, self.thread.join, 15)
                     for graph in (self.graph, self.public_graph):
                         jobs = getattr(graph, '_index_jobs', None)
                         if jobs is not None:
-                            await asyncio.to_thread(jobs.close)
+                            await state_to_thread(state, jobs.close)
                     if self.public_graph is not None:
                         self.public_graph.backend.close()
         return lifecycle

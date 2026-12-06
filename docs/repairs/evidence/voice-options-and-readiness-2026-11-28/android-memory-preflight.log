@@ -1,0 +1,2 @@
+Production compilation requires 8960 MiB of verified RAM/cgroup headroom; swap is excluded. No compilation or retry was started.
+{"availableBytes": null, "cgroups": null, "heapMiB": 6144, "metaspaceMiB": 768, "ram": {"MemAvailable": 6229192704, "MemTotal": 10451427328, "SwapFree": 0, "SwapTotal": 0}, "requiredBytes": 9395240960, "reserveMiB": 2048, "schemaVersion": 1, "status": "UNKNOWN", "swapCountsAsHeadroom": false}

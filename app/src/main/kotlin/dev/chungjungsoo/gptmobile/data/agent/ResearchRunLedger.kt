@@ -103,16 +103,27 @@ class ResearchRunLedger(
     }
 
     /** Distinct logical operations, model sessions and HTTP attempts share the root owner. */
-    @Synchronized fun reserveDelegation(dimension: String, reservationId: String, limit: Int, reserveForReview: Int = 0): Boolean {
-        require(dimension in DELEGATION_DIMENSIONS && reservationId.length in 1..128 && limit in 1..48 && reserveForReview >= 0)
-        val originalLimit = minOf(state.delegationLimits[dimension] ?: limit, limit)
-        val used = state.delegationReservations[dimension].orEmpty()
-        if (reservationId in used) return true
-        if (used.size >= (originalLimit - reserveForReview).coerceAtLeast(0)) return false
-        val next = state.copy(
-            delegationLimits = state.delegationLimits + (dimension to originalLimit),
-            delegationReservations = state.delegationReservations + (dimension to (used + reservationId))
-        )
+    fun reserveDelegation(dimension: String, reservationId: String, limit: Int, reserveForReview: Int = 0): Boolean =
+        reserveDelegationBatch(listOf(DelegationReservation(dimension, reservationId, limit, reserveForReview)))
+
+    data class DelegationReservation(val dimension: String, val id: String, val limit: Int, val reserveForReview: Int = 0)
+
+    /** A finite work package reserves its workers and independent verifier together, before dispatch. */
+    @Synchronized fun reserveDelegationBatch(reservations: List<DelegationReservation>): Boolean {
+        require(reservations.size in 1..48)
+        var next = state
+        for ((dimension, id, limit, reserveForReview) in reservations) {
+            require(dimension in DELEGATION_DIMENSIONS && id.length in 1..128 && limit in 1..48 && reserveForReview >= 0)
+            val originalLimit = minOf(next.delegationLimits[dimension] ?: limit, limit)
+            val used = next.delegationReservations[dimension].orEmpty()
+            if (id in used) continue
+            if (used.size >= (originalLimit - reserveForReview).coerceAtLeast(0)) return false
+            next = next.copy(
+                delegationLimits = next.delegationLimits + (dimension to originalLimit),
+                delegationReservations = next.delegationReservations + (dimension to (used + id))
+            )
+        }
+        if (next == state) return true
         val reserved = durable.copy(delegationLimits = next.delegationLimits, delegationReservations = next.delegationReservations)
         persist(reserved)
         durable = reserved

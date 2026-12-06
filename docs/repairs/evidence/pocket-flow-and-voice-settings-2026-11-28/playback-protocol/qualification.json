@@ -1,0 +1,8 @@
+{
+  "compile_exit": 0,
+  "junit_exit": 0,
+  "passed_test_count": 46,
+  "manifest_sha256": "6fe5ec07cbf62f49bd398e2054398da2fd8bd5311b3066788440c08e2515209e",
+  "full_android_qualification": false,
+  "physical_qualification": false
+}

@@ -92,19 +92,26 @@ data class BenchmarkTaskEfficiency(
     val allInOutputTokens: Long? = null,
     val allInApiCostEstimateMicros: Long? = null,
     val allInCostExclusions: Map<String, Int> = emptyMap(),
-    val allInScope: String = "one profile run including preparation, readiness, warmups, failures, retries and cleanup; shared experiment preparation is reported once separately"
+    val allInScope: String = "one profile run including preparation, readiness, warmups, failures, retries and cleanup; shared experiment preparation is reported once separately",
+    val excludedPreparation: Int = 0,
+    val assistedRepairAttempts: Int = 0,
+    val assistedRepairInputTokens: Long? = null,
+    val assistedRepairOutputTokens: Long? = null,
+    val assistedRepairElapsedMs: Long? = null
 )
 
 fun benchmarkTaskEfficiency(run: BenchmarkRun): BenchmarkTaskEfficiency {
     val measured = run.samples.filterNot { it.warmup }
+    val preparationSamples = measured.filter { it.isRunPreparationSample() }
     val samples = measured.filterNot {
-        it.outcome in setOf(BenchmarkOutcome.SKIPPED, BenchmarkOutcome.UNSUPPORTED) &&
+        it.isRunPreparationSample() ||
+            (it.dispositionOnly || it.outcome in setOf(BenchmarkOutcome.SKIPPED, BenchmarkOutcome.UNSUPPORTED)) &&
             it.requestDispatched == false &&
             it.requestAdmitted != true &&
             !it.hasTaskDispatchEvidence()
     }
     val passed = samples.count { it.outcome == BenchmarkOutcome.PASSED }
-    val durations = samples.map { (it.endToEndDurationMs ?: it.durationMs.takeIf { duration -> duration > 0 })?.takeIf { duration -> duration >= 0 } }
+    val durations = samples.map { (it.endToEndDurationMs ?: it.durationMs.takeIf { duration -> duration > 0 }?.let { duration -> duration + (it.assistedOutcome?.repair?.durationMs ?: 0) })?.takeIf { duration -> duration >= 0 } }
     val elapsed = if (samples.isEmpty()) null else exactNonnegativeSum(durations)
     val retries = if (samples.isEmpty()) null else exactNonnegativeSum(samples.map { it.retryDurationMs.takeIf { duration -> duration >= 0 } })
     val costs = samples.map { benchmarkSampleApiCost(run, it) }
@@ -114,16 +121,21 @@ fun benchmarkTaskEfficiency(run: BenchmarkRun): BenchmarkTaskEfficiency {
     val allInCosts = allIn.map { benchmarkSampleApiCost(run, it) }
     val allInElapsed = run.endedAt?.takeIf { run.finished && it >= run.startedAt }?.minus(run.startedAt)
     val readinessDuration = run.readiness?.let { it.finishedAt?.takeIf { end -> end >= it.startedAt }?.minus(it.startedAt) }
+    // Older resumed receipts described only the latest setup; the compatibility total retained both.
+    val preflightDuration = run.preflightDurationMs ?: run.preparation?.elapsedMs
+        ?: run.samples.filter { it.isRunPreparationSample() }.mapNotNull { it.endToEndDurationMs ?: it.durationMs.takeIf { duration -> duration > 0 } }.maxOrNull()
     val setupElapsed = when {
-        run.preflightDurationMs == null && readinessDuration == null -> null
-        else -> exactNonnegativeSum(listOf(run.preflightDurationMs ?: 0L, readinessDuration ?: 0L))
+        run.preparation != null && preflightDuration == null -> null
+        run.readiness != null && readinessDuration == null -> null
+        preflightDuration == null && readinessDuration == null -> null
+        else -> exactNonnegativeSum(listOf(preflightDuration ?: 0L, readinessDuration ?: 0L))
     }
     return BenchmarkTaskEfficiency(
         recordedTasks = samples.size,
         successfulTasks = passed,
         unsuccessfulTasks = samples.size - passed,
         excludedWarmups = run.samples.count { it.warmup },
-        excludedUnattempted = measured.size - samples.size,
+        excludedUnattempted = measured.size - samples.size - preparationSamples.size,
         elapsedMs = elapsed,
         elapsedMsPerSuccessfulTask = elapsed?.takeIf { passed > 0 }?.toDouble()?.div(passed),
         retryMs = retries,
@@ -133,7 +145,7 @@ fun benchmarkTaskEfficiency(run: BenchmarkRun): BenchmarkTaskEfficiency {
         pricedTasks = costs.count { it.first != null },
         missingTimingTasks = durations.count { it == null },
         costExclusions = costs.mapNotNull { it.second }.groupingBy { it }.eachCount(),
-        provisional = !run.finished || run.canceled || run.stoppedReason != null,
+        provisional = !run.finished || run.canceled || run.stoppedReason != null || run.setupMode == BenchmarkSetupMode.QUICK_RETEST || run.readiness?.reuse != null,
         setupElapsedMs = setupElapsed,
         setupPhysicalRequests = setup.flatMap { it.physicalRequestIds }.distinct().size,
         setupInputTokens = benchmarkMeasuredTokenTotal(setup, input = true),
@@ -144,7 +156,12 @@ fun benchmarkTaskEfficiency(run: BenchmarkRun): BenchmarkTaskEfficiency {
         allInInputTokens = benchmarkMeasuredTokenTotal(allIn, input = true),
         allInOutputTokens = benchmarkMeasuredTokenTotal(allIn, input = false),
         allInApiCostEstimateMicros = allIn.takeIf { it.isNotEmpty() }?.let { exactNonnegativeSum(allInCosts.map { value -> value.first }) },
-        allInCostExclusions = allInCosts.mapNotNull { it.second }.groupingBy { it }.eachCount()
+        allInCostExclusions = allInCosts.mapNotNull { it.second }.groupingBy { it }.eachCount(),
+        excludedPreparation = preparationSamples.size,
+        assistedRepairAttempts = allIn.count { it.assistedOutcome?.repair != null },
+        assistedRepairInputTokens = allIn.mapNotNull { it.assistedOutcome?.repair }.takeIf { it.isNotEmpty() }?.let { repairs -> exactNonnegativeSum(repairs.map { it.inputTokens?.toLong()?.takeIf { _ -> it.inputTokenConfidence == "final_reported" } }) },
+        assistedRepairOutputTokens = allIn.mapNotNull { it.assistedOutcome?.repair }.takeIf { it.isNotEmpty() }?.let { repairs -> exactNonnegativeSum(repairs.map { it.outputTokens?.toLong()?.takeIf { _ -> it.outputTokenConfidence == "final_reported" } }) },
+        assistedRepairElapsedMs = allIn.mapNotNull { it.assistedOutcome?.repair }.takeIf { it.isNotEmpty() }?.let { repairs -> exactNonnegativeSum(repairs.map { it.durationMs }) }
     )
 }
 
@@ -164,17 +181,20 @@ private fun benchmarkSampleApiCost(run: BenchmarkRun, sample: BenchmarkSample): 
     if (price.routingReference || price.conditionalPricing) return null to "route_or_conditional_price_unconfirmed"
     if (sample.reconnectAttempts > 0) return null to "reconnect_usage_incomplete"
     if (sample.estimatedTokens || sample.inputTokenConfidence != "final_reported" || sample.outputTokenConfidence != "final_reported" || sample.inputTokens < 0 || sample.outputTokens < 0) return null to "final_usage_missing"
+    val repair = sample.assistedOutcome?.repair
+    if (repair != null && (repair.inputTokenConfidence != "final_reported" || repair.outputTokenConfidence != "final_reported" || repair.inputTokens == null || repair.outputTokens == null || repair.inputTokens < 0 || repair.outputTokens < 0)) return null to "assisted_repair_usage_incomplete"
     // Currency per million tokens × tokens is already micro-currency. Round only
     // once after both token lanes; preserve decimal precision until the final bound.
     val cost = runCatching {
-        requireNotNull(decimalRate(price.inputPerMillion)).multiply(sample.inputTokens.toBigDecimal())
-            .add(requireNotNull(decimalRate(price.outputPerMillion)).multiply(sample.outputTokens.toBigDecimal()))
+        requireNotNull(decimalRate(price.inputPerMillion)).multiply((sample.inputTokens.toLong() + (repair?.inputTokens ?: 0)).toBigDecimal())
+            .add(requireNotNull(decimalRate(price.outputPerMillion)).multiply((sample.outputTokens.toLong() + (repair?.outputTokens ?: 0)).toBigDecimal()))
             .setScale(0, RoundingMode.CEILING).longValueExact()
     }.getOrNull()?.takeIf { it >= 0 }
     return if (cost != null) cost to null else null to "cost_out_of_range"
 }
 
 private fun BenchmarkSample.hasTaskDispatchEvidence(): Boolean = knownExecuted() ||
+    assistedOutcome?.repair?.requestDispatched == true ||
     requestDispatched == true ||
     physicalRequestIds.isNotEmpty() ||
     providerHttpStatus != null ||
@@ -201,7 +221,16 @@ internal fun benchmarkMeasuredTokenTotal(samples: List<BenchmarkSample>, input: 
     samples.map { sample ->
         val count = if (input) sample.inputTokens else sample.outputTokens
         val confidence = if (input) sample.inputTokenConfidence else sample.outputTokenConfidence
-        if (sample.requestDispatched == false && !sample.hasTaskDispatchEvidence()) 0L else count.toLong().takeIf { count >= 0 && confidence == "final_reported" }
+        val repair = sample.assistedOutcome?.repair
+        val repairCount = if (input) repair?.inputTokens else repair?.outputTokens
+        val repairConfidence = if (input) repair?.inputTokenConfidence else repair?.outputTokenConfidence
+        if (repair != null && (repairCount == null || repairCount < 0 || repairConfidence != "final_reported")) {
+            null
+        } else if (sample.requestDispatched == false && !sample.hasTaskDispatchEvidence()) {
+            repairCount?.toLong() ?: 0L
+        } else {
+            count.toLong().takeIf { count >= 0 && confidence == "final_reported" }?.plus(repairCount ?: 0)
+        }
     }
 )
 

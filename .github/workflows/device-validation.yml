@@ -35,7 +35,9 @@ jobs:
   device:
     # Trusted, dedicated device runner: never execute fork pull requests here.
     runs-on: [self-hosted, android-device]
-    timeout-minutes: 60
+    # Unminified collection and the independent R8-optimized A/B target compile
+    # in separate admitted JVMs; the final measurement is still device-bound.
+    timeout-minutes: 180
     env:
       GGUF_REQUIRED_BACKENDS: ${{ inputs.required_gguf_backends || 'none' }}
     steps:
@@ -201,7 +203,10 @@ jobs:
         if: always()
         run: adb logcat -d -v threadtime -s QnnQualification LiteRT QnnHtp > device-evidence/qnn-logcat.txt
       - name: Build target and benchmark APKs for the observed device session
-        run: ./gradlew :app:assembleBenchmark :macrobenchmark:assembleBenchmark
+        run: |
+          python3 scripts/android_pipeline.py --variant benchmark --phase compile --output build/reports/pipeline/benchmark-compile.json
+          python3 scripts/android_pipeline.py --variant benchmark --phase package --output build/reports/pipeline/benchmark-package.json
+          python3 scripts/gradle_retry.py --timeout-seconds 900 -- :macrobenchmark:assembleBenchmark --no-daemon --max-workers=1 --console=plain '-Dorg.gradle.jvmargs=-Xmx2048m -XX:MaxMetaspaceSize=768m -XX:+UseG1GC -Dfile.encoding=UTF-8'
       - name: Install exact artifacts and measure performance without uninstalling them
         shell: bash
         run: |
@@ -276,6 +281,19 @@ jobs:
             --measurements "macrobenchmark/build/outputs/performance-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT" \
             --before-identity device-evidence/performance-before.json \
             --baseline "$PERFORMANCE_BASELINE"
+      - name: Capture exact-source delivery profiles on this device
+        run: |
+          python3 scripts/baseline_profiles.py capture --output build/reports/baseline-profiles/device-capture
+          python3 scripts/baseline_profiles.py stage --delivery build/reports/baseline-profiles/device-capture/delivery --variant benchmarkOptimized
+      - name: Build the production-equivalent optimized measurement target
+        run: |
+          python3 scripts/android_pipeline.py --variant benchmarkOptimized --phase compile --output build/reports/pipeline/optimized-compile.json
+          python3 scripts/android_pipeline.py --variant benchmarkOptimized --phase shrink --output build/reports/pipeline/optimized-shrink.json
+          python3 scripts/android_pipeline.py --variant benchmarkOptimized --phase package --output build/reports/pipeline/optimized-package.json
+          python3 scripts/gradle_retry.py --timeout-seconds 900 -- :macrobenchmark:assembleBenchmarkOptimized --no-daemon --max-workers=1 --console=plain '-Dorg.gradle.jvmargs=-Xmx2048m -XX:MaxMetaspaceSize=768m -XX:+UseG1GC -Dfile.encoding=UTF-8'
+          python3 scripts/baseline_profiles.py verify-packages --variant benchmarkOptimized --output build/reports/baseline-profiles/optimized-package.json app/build/outputs/apk/benchmarkOptimized/*.apk
+      - name: Record Baseline Profile off and required-on arms on the same optimized APK
+        run: python3 scripts/baseline_profiles.py measure-optimized --output build/reports/baseline-profiles/optimized-measurement
       - name: Device evidence
         if: always()
         run: |
@@ -290,3 +308,5 @@ jobs:
             device-evidence/
             app/build/reports/androidTests/
             macrobenchmark/build/outputs/
+            build/reports/baseline-profiles/
+            build/reports/pipeline/

@@ -86,17 +86,16 @@ class GitHubRepositoryStateStore private constructor(private val directoryProvid
     }
 
     /** Inventory checks share one dispatcher hop and lock; no source body is decoded. */
-    internal suspend fun presentKeys(scope: String, keys: Collection<String>): Set<String> = withContext(Dispatchers.IO) {
+    internal suspend fun presentKeys(scope: String, keys: Collection<String>, requireRetained: Boolean = false): Set<String> = withContext(Dispatchers.IO) {
         val active = kotlinx.coroutines.currentCoroutineContext()
         mutex.withLock {
             keys.filterTo(linkedSetOf()) { key ->
                 active.ensureActive()
                 val identity = "$scope:$key"
-                values.containsKey(identity) ||
-                    protectedValues.containsKey(identity) ||
-                    protectedFile(identity)?.isFile == true ||
-                    savedViewFile(identity, key)?.isFile == true ||
-                    sourceFile(identity, key)?.isFile == true ||
+                ((!requireRetained || directory == null) && (values.containsKey(identity) || protectedValues.containsKey(identity))) ||
+                    protectedFile(identity)?.let { it.isFile && (!requireRetained || it.length() in 1..MAX_PROTECTED_RECORD_BYTES.toLong()) } == true ||
+                    savedViewFile(identity, key)?.let { it.isFile && (!requireRetained || it.length() in 1..MAX_RECORD_BYTES.toLong()) } == true ||
+                    sourceFile(identity, key)?.let { it.isFile && (!requireRetained || it.length() in 1..MAX_RECORD_BYTES.toLong()) } == true ||
                     directory?.let { File(it, digest(identity) + ".record").let { file -> file.isFile && file.length() in 1..MAX_RECORD_BYTES.toLong() } } == true ||
                     claimCheckpoint(identity, key) != null
             }
@@ -124,6 +123,19 @@ class GitHubRepositoryStateStore private constructor(private val directoryProvid
 
     suspend fun read(scope: String, key: String): JsonObject? = withContext(Dispatchers.IO) {
         mutex.withLock { readLocked(scope, key) }
+    }
+
+    /** Cache generations must observe another client's durable invalidation, not a memory copy. */
+    internal suspend fun readSourceGeneration(scope: String, key: String): JsonObject? = withContext(Dispatchers.IO) {
+        require(key.startsWith("source-diff:authority:"))
+        mutex.withLock {
+            if (directory != null) {
+                val identity = "$scope:$key"
+                values.remove(identity)
+                memoryBytes -= memoryCharges.remove(identity) ?: 0
+            }
+            readLocked(scope, key)
+        }
     }
 
     suspend fun write(scope: String, key: String, value: JsonObject) = withContext(Dispatchers.IO) {
@@ -271,8 +283,8 @@ class GitHubRepositoryStateStore private constructor(private val directoryProvid
     private fun protectedFile(identity: String): File? = directory?.let { File(File(it, "execution-receipts"), digest(identity) + ".record") }
 
     private fun sourceTier(key: String): String? = when {
-        key.startsWith("blob:") -> "source-blobs"
-        key.startsWith("phone-graph:") || key.startsWith("source-symbols:") || key.startsWith("task-context:") -> "source-index"
+        key.startsWith("blob:") || key.startsWith("source-diff:") -> "source-blobs"
+        key.startsWith("phone-graph:") || key.startsWith("source-symbols:") || key.startsWith("source-literal:") || key.startsWith("task-context:") -> "source-index"
         else -> null
     }
 

@@ -1,6 +1,7 @@
 """Behavioral regressions for durable browser, admission and detached execution."""
 import asyncio
 import copy
+import contextvars
 import hashlib
 import importlib
 import json
@@ -416,28 +417,57 @@ class ConversationHTTPTests(unittest.TestCase):
             response = client.post('/v1/chat/completions', json=self.payload())
             self.assertEqual(200, response.status_code, response.text)
             conversation_id = response.headers['x-gateway-conversation-id']
-            original_connect, denied = self.runtime._durable_connect, []
-            def authorize(action, table, column, database, trigger):
-                if action in {sqlite3.SQLITE_INSERT, sqlite3.SQLITE_UPDATE, sqlite3.SQLITE_DELETE}:
-                    denied.append((action, table))
-                    return sqlite3.SQLITE_DENY
-                return sqlite3.SQLITE_OK
-            def read_only_connect():
-                db = original_connect()
+            from v14.journal import read_connection
+            original_connect, denied, read_connections = self.runtime._durable_connect, [], []
+            reading = contextvars.ContextVar('retained_history_read_probe', default=False)
+            def fence(db):
+                belongs_to_read = reading.get()
+                if belongs_to_read:
+                    read_connections.append(True)
+                def authorize(action, table, column, database, trigger):
+                    if action in {sqlite3.SQLITE_INSERT, sqlite3.SQLITE_UPDATE, sqlite3.SQLITE_DELETE}:
+                        # Supervisors legitimately try journal transactions while
+                        # these reads run. Deny every write, but attribute the
+                        # no-write assertion only to this caller's request context.
+                        if belongs_to_read:
+                            denied.append((action, table))
+                        return sqlite3.SQLITE_DENY
+                    return sqlite3.SQLITE_OK
                 db.set_authorizer(authorize)
                 return db
-            with patch.object(self.runtime, '_durable_connect', side_effect=read_only_connect):
-                self.assertEqual(1, len(client.get('/gateway/conversations').json()['items']))
-                self.assertEqual(conversation_id, client.get('/gateway/conversations/' + conversation_id).json()['conversation_id'])
-                messages = client.get('/gateway/conversations/' + conversation_id + '/messages').json()['messages']
-                self.assertEqual('SQLite reply', messages[-1]['content'])
-                receipt = client.get('/gateway/commands/turn-one').json()
-                self.assertEqual(conversation_id, receipt['conversation_id'])
-                self.assertEqual(1, len(client.get('/gateway/job-catalog').json()['items']))
-                projection = self.runtime.gateway_conversations
-                self.assertEqual(receipt['gateway_id'], projection.gateway_id())
-                self.assertEqual([], projection.pending_generation())
-                self.assertFalse(projection.is_expired('local:single-user', 'generation', receipt['job_id']))
+            def read_only_connect():
+                return fence(original_connect())
+            def read_only_snapshot(runtime):
+                return fence(read_connection(runtime))
+            with patch.object(self.runtime, '_durable_connect', side_effect=read_only_connect), patch('v14.journal.read_connection', side_effect=read_only_snapshot):
+                background_errors = []
+                def background_write():
+                    try:
+                        with closing(self.runtime._durable_connect()) as db, db:
+                            db.execute('CREATE TABLE read_probe_must_not_exist (value TEXT)')
+                    except sqlite3.DatabaseError as error:
+                        background_errors.append(type(error))
+                worker = threading.Thread(target=background_write)
+                worker.start()
+                worker.join(5)
+                self.assertFalse(worker.is_alive())
+                self.assertEqual([sqlite3.DatabaseError], background_errors)
+                token = reading.set(True)
+                try:
+                    self.assertEqual(1, len(client.get('/gateway/conversations').json()['items']))
+                    self.assertEqual(conversation_id, client.get('/gateway/conversations/' + conversation_id).json()['conversation_id'])
+                    messages = client.get('/gateway/conversations/' + conversation_id + '/messages').json()['messages']
+                    self.assertEqual('SQLite reply', messages[-1]['content'])
+                    receipt = client.get('/gateway/commands/turn-one').json()
+                    self.assertEqual(conversation_id, receipt['conversation_id'])
+                    self.assertEqual(1, len(client.get('/gateway/job-catalog').json()['items']))
+                    projection = self.runtime.gateway_conversations
+                    self.assertEqual(receipt['gateway_id'], projection.gateway_id())
+                    self.assertEqual([], projection.pending_generation())
+                    self.assertFalse(projection.is_expired('local:single-user', 'generation', receipt['job_id']))
+                finally:
+                    reading.reset(token)
+            self.assertGreaterEqual(len(read_connections), 8)
             self.assertEqual([], denied)
 
     def test_transcript_pages_budget_encoded_json_and_preserve_large_single_messages(self):
@@ -785,8 +815,8 @@ class ConversationHTTPTests(unittest.TestCase):
             followup['gateway']['command_id'] = 'tool-result-stage'
             followup['messages'].extend([handoff, {'role': 'tool', 'tool_call_id': call['id'], 'content': 'Private client receipt'}])
             # Continuation commands respect the same bounded admission queue.
-            # A rejection rolls back its receipt/publication and remains safe to
-            # retry with the original exact command once capacity is available.
+            # A rejection rolls back its publication and durably fences this
+            # command. A repaired request uses a new segment command identity.
             projection = self.runtime.gateway_conversations
             projection.tx(lambda db: db.executemany('INSERT INTO gateway_generation_admissions VALUES(?,?,?,?,?,?,?)',
                 [('occupied-' + str(index), 'local:single-user', '{}', 'queued', time.time(), time.time() + 60, '') for index in range(64)]))
@@ -794,12 +824,18 @@ class ConversationHTTPTests(unittest.TestCase):
             self.assertEqual(429, blocked.status_code, blocked.text)
             self.assertEqual(1, model.call_count)
             self.assertEqual(404, client.get('/gateway/commands/tool-result-stage').status_code)
+            rejected = client.get('/gateway/commands/tool-result-stage?include_outcome=true').json()
+            self.assertEqual('rejected', rejected['admission_state'])
+            self.assertFalse(rejected['inference_attempted'])
             self.assertEqual(before, client.get('/gateway/conversations/' + conversation_id + '/messages').json()['messages'])
             self.assertNotIn('client_tool_acknowledgement', self.runtime.job_registry[job_id])
             projection.tx(lambda db: db.execute("DELETE FROM gateway_generation_admissions WHERE job_id LIKE 'occupied-%'"))
+            self.assertEqual(409, client.post('/v1/chat/completions', json=followup, headers={'X-Gateway-Job-ID': job_id}).status_code)
+            self.assertEqual(1, model.call_count)
+            followup['gateway']['command_id'] = 'tool-result-after-capacity'
             second = client.post('/v1/chat/completions', json=followup, headers={'X-Gateway-Job-ID': job_id})
             self.assertEqual(200, second.status_code, second.text)
-            receipt = client.get('/gateway/commands/tool-result-stage').json()
+            receipt = client.get('/gateway/commands/tool-result-after-capacity').json()
             self.assertEqual(job_id, receipt['job_id'])
             self.assertEqual(conversation_id, receipt['conversation_id'])
             after = client.get('/gateway/conversations/' + conversation_id + '/messages').json()['messages']
@@ -848,18 +884,19 @@ class EngineeringConversationTests(unittest.TestCase):
         self.runtime._durable_connect = connect
 
     def test_next_action_mode_is_frozen_for_followup_and_legacy_jobs(self):
-        for mode in ('SHADOW', 'ACTIVE', None):
+        for mode in ('LEGACY', 'SHADOW', 'ACTIVE', None):
             req = dict(self.request, request_id='policy-' + str(mode), client_conversation_id='policy-chat-' + str(mode))
             if mode:
                 req['next_action_policy'] = mode
             job = self.store.create('owner', req)
             snapshot = self.store.conversations.snapshot('owner', job['conversation_id'])
-            self.assertEqual(mode or 'LEGACY', snapshot['next_action_policy'])
+            expected_mode = mode or 'ACTIVE'
+            self.assertEqual(expected_mode, snapshot['next_action_policy'])
             claimed, lease, _ = self.store.claim(job['id'])
             self.assertTrue(self.store.complete(claimed, lease, 'COMPLETED', {}))
             snapshot = self.store.conversations.snapshot('owner', job['conversation_id'])
             followup = dict(req, request_id='wrong-policy-' + str(mode), conversation_id=job['conversation_id'],
-                            expected_revision=snapshot['revision'], next_action_policy='ACTIVE' if mode != 'ACTIVE' else 'SHADOW')
+                            expected_revision=snapshot['revision'], next_action_policy='ACTIVE' if expected_mode != 'ACTIVE' else 'SHADOW')
             with self.assertRaisesRegex(ConversationConflict, 'next action policy'):
                 self.store.create('owner', followup)
 

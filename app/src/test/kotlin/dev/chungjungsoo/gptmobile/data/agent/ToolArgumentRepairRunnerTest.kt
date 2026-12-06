@@ -24,6 +24,83 @@ class ToolArgumentRepairRunnerTest {
         }
     )
 
+    @Test fun exhaustedCatalogCorrectionCannotAdvertiseAStaleSingularRecipeAfterRestore() {
+        val catalog = ProgressiveToolCatalog(emptyList(), "Review GitHub pull requests")
+        val arguments = buildJsonObject {
+            put("names", "github")
+            put("query", "github pull requests")
+        }
+        val errors = ToolArgumentValidator.errors(arguments, catalog.definition.inputSchema)
+        val first = ToolArgumentRepairBudget().rejection("first", catalog.definition, arguments, errors, catalog = catalog)
+        assertTrue(DiscoveryArgumentProgress.pending(first))
+        assertFalse(DiscoveryArgumentProgress.stalled(first))
+        val restored = ToolArgumentRepairBudget()
+        restored.restore(listOf(requireNotNull(first.executionReceipt)))
+        val second = restored.rejection("second", catalog.definition, arguments, errors, catalog = catalog)
+        val payload = (second.content as ToolResultContent.Json).value as JsonObject
+        assertEquals(JsonPrimitive(0), payload["corrected_proposal_limit"])
+        assertFalse("correction_call" in payload)
+        assertFalse("correction_calls" in payload)
+        assertFalse(DiscoveryArgumentProgress.pending(second))
+        assertTrue(DiscoveryArgumentProgress.stalled(second))
+        assertFalse(second.dispatched)
+        assertEquals(JsonPrimitive(true), second.executionReceipt?.get("argument_repair_exhausted"))
+    }
+
+    @Test fun fullRepairLedgerRejectsUntrackedConstraintsWithoutEvictingEarlierFailures() {
+        val budget = ToolArgumentRepairBudget()
+        fun reject(target: ToolArgumentRepairBudget, index: Int): AgentToolResult {
+            val arguments = buildJsonObject { put("unknown_$index", 1) }
+            return target.rejection("call-$index", definition, arguments, ToolArgumentValidator.errors(arguments, definition.inputSchema))
+        }
+        repeat(128) { index ->
+            val result = reject(budget, index)
+            assertEquals(JsonPrimitive(1), result.executionReceipt?.get("argument_repair_attempt"))
+        }
+        val restored = ToolArgumentRepairBudget()
+        restored.restore(budget.snapshot())
+        val overflow = reject(restored, 128)
+        val payload = (overflow.content as ToolResultContent.Json).value as JsonObject
+        assertEquals(JsonPrimitive("ARGUMENT_REPAIR_LEDGER_FULL"), payload["reason"])
+        assertEquals(JsonPrimitive(0), payload["corrected_proposal_limit"])
+        assertEquals(JsonPrimitive(true), overflow.executionReceipt?.get("argument_repair_ledger_full"))
+        assertFalse(overflow.dispatched)
+        assertFalse(overflow.sharedResult)
+        assertFalse(DiscoveryArgumentProgress.pending(overflow))
+        assertEquals(128, restored.snapshot().size)
+        val original = reject(restored, 0)
+        assertEquals(JsonPrimitive(true), original.executionReceipt?.get("argument_repair_exhausted"))
+        assertEquals(JsonPrimitive(false), original.executionReceipt?.get("argument_repair_ledger_full"))
+        assertTrue(original.sharedResult)
+    }
+
+    @Test fun explicitContinueRestoresTheSameConstraintBudgetInsideBoundNativeTools() = runBlocking {
+        val arguments = buildJsonObject { put("number", 1) }
+        val rejected = ToolArgumentRepairBudget().rejection("original", definition, arguments, ToolArgumentValidator.errors(arguments, definition.inputSchema))
+        val tool = ToolExecutionBudget(AgentRunLimits(githubTask = true)).bind(object : AgentTool {
+            override val definition = this@ToolArgumentRepairRunnerTest.definition
+            override suspend fun execute(callId: String, arguments: JsonObject): AgentToolResult = error("Invalid arguments must never dispatch")
+        })
+        var rounds = 0
+        val provider = object : AgentProviderSession {
+            override fun streamRound(tools: List<AgentToolDefinition>, exchanges: List<AgentToolExchange>) = flow {
+                if (++rounds == 1) {
+                    emit(ProviderEvent.ToolCall("continued", definition.name, arguments))
+                } else {
+                    assertTrue(tools.isEmpty())
+                    emit(ProviderEvent.TextDelta("The read is still missing its declared selector; saved evidence is retained."))
+                }
+                emit(ProviderEvent.Completed)
+            }
+        }
+        val events = AgentRunner(AgentRunLimits(githubTask = true, maxRounds = 5), recoveredArgumentRepairReceipts = listOf(requireNotNull(rejected.executionReceipt))).run(provider, listOf(tool)).toList()
+        val receipt = events.filterIsInstance<AgentRunEvent.ToolFinished>().single().result
+        assertEquals(JsonPrimitive(2), receipt.executionReceipt?.get("argument_repair_attempt"))
+        assertEquals(JsonPrimitive(true), receipt.executionReceipt?.get("argument_repair_exhausted"))
+        assertFalse(receipt.dispatched)
+        assertEquals(2, rounds)
+    }
+
     @Test fun unchangedValidationFailuresFinishAfterOneCorrectionWithoutExecutingOrPoisoningOtherTurns() = runBlocking {
         val runner = AgentRunner(AgentRunLimits(githubTask = true, maxRounds = 12))
         val tool = object : AgentTool {

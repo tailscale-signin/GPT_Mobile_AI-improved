@@ -11,10 +11,10 @@ internal object GitHubProviderToolCheckpoint {
     data class Resolved(val binding: String, val evidenceDigest: String?, val journalDigest: String? = null)
 
     /** Preserve the original journal and fence its first restoration against the saved provider evidence. */
-    suspend fun resolve(directory: File, chatId: Int, scope: String, authorityRevision: String, expected: GitHubProviderCheckpoint?, checkpoint: JsonObject?, persistent: Boolean, handoffTaskBinding: String? = null): Resolved {
+    suspend fun resolve(directory: File, chatId: Int, scope: String, authorityRevision: String, expected: GitHubProviderCheckpoint?, checkpoint: JsonObject?, persistent: Boolean, handoffTaskBinding: String? = null, verifiedGatewayHandoff: dev.chungjungsoo.gptmobile.data.network.gateway.GatewayContinuationBinding? = null): Resolved {
         val retained = binding(scope, authorityRevision, expected, checkpoint)
         if (expected == null) {
-            if (!persistent || handoffTaskBinding == null || checkpoint?.get("state") != JsonPrimitive("TOOL_HANDOFF")) return Resolved(retained, null)
+            if (!persistent || handoffTaskBinding == null || checkpoint == null || checkpoint["state"] != JsonPrimitive("TOOL_HANDOFF") && verifiedGatewayHandoff == null) return Resolved(retained, null)
             val context = checkpoint["context"] as? JsonObject
             val original = (context?.get("tool_checkpoint_binding") as? JsonPrimitive)?.takeIf { it.isString }?.contentOrNull
             if (context?.get("task_binding") != JsonPrimitive(handoffTaskBinding) ||
@@ -27,7 +27,17 @@ internal object GitHubProviderToolCheckpoint {
                 return Resolved(retained, null)
             }
             val journal = ToolBatchCheckpoint.forTurn(directory, chatId, original, persistent = true)
-            val digest = journal.settledHandoffDigest(checkpoint) ?: return Resolved(retained, null)
+            val digest = if (checkpoint["state"] == JsonPrimitive("TOOL_HANDOFF")) {
+                journal.settledHandoffDigest(checkpoint)
+            } else {
+                // A failure after local completion may replace TOOL_HANDOFF with a
+                // capacity/transport checkpoint. Keep its original complete journal
+                // only when both the protected receipts and live pending IDs agree.
+                val snapshot = journal.recoverySnapshot()
+                check(snapshot.unsettledCalls.isEmpty() && snapshot.pending.isEmpty()) { "CLIENT_TOOL_RESULTS_REQUIRED: The saved tool batch is not fully settled." }
+                requireNotNull(verifiedGatewayHandoff).pendingReplay(snapshot.completedExchanges)
+                journal.reconciledProviderJournalDigest(checkpoint)
+            } ?: return Resolved(retained, null)
             return Resolved(original, null, digest)
         }
         val saved = requireNotNull(checkpoint)

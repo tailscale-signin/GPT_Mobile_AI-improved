@@ -48,12 +48,18 @@ internal class ResearchTaskStore(private val directory: File) {
     private class Coordination {
         val tasks = java.util.concurrent.ConcurrentHashMap<String, kotlinx.coroutines.sync.Mutex>()
         val gate = ResearchStorageGate()
+        val indexGate = java.util.concurrent.locks.ReentrantLock()
+        val problems = kotlinx.coroutines.flow.MutableStateFlow<Map<String, ResearchStorageProblem>>(emptyMap())
+        var problemsLoaded = false
     }
     private companion object {
         val coordination = java.util.concurrent.ConcurrentHashMap<String, Coordination>()
     }
     private val shared = coordination.computeIfAbsent(directory.absolutePath) { Coordination() }
     private val taskLocks = shared.tasks
+    private val taskIndex = ResearchTaskIndex(directory)
+    private val decodedTaskRecords = java.util.concurrent.atomic.AtomicLong()
+    val recoveryProblems: kotlinx.coroutines.flow.StateFlow<Map<String, ResearchStorageProblem>> get() = shared.problems
     private val deletedChats = java.util.concurrent.ConcurrentHashMap.newKeySet<Int>()
     private fun isDeleted(chatId: Int): Boolean = chatId in deletedChats || read("deleted-chat", chatId.toString(), true) != null
     private suspend fun <T> task(root: String, action: () -> T): T = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
@@ -83,15 +89,21 @@ internal class ResearchTaskStore(private val directory: File) {
 
     /** Recover projections only. Existing AgentRunCoordinator remains the sole dispatcher. */
     suspend fun reconcile(chatIds: Set<Int>? = null): List<ResearchExecutionRecord> = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-        val canonical = files("execution").mapNotNull { path -> readFile(path)?.let { json.decodeFromString<ResearchExecutionRecord>(it).validated().accepted } }
-        val legacy = files("task").mapNotNull { path -> readFile(path)?.let { json.decodeFromString<AcceptedResearchTask>(it) } }
-        val roots = (canonical + legacy).distinctBy { it.rootWorkId }.filter { (chatIds == null || it.chatId in chatIds) && !isDeleted(it.chatId) }
-        roots.mapNotNull { record ->
-            task(record.rootWorkId) {
-                val live = executionUnlocked(record.rootWorkId, true) ?: return@task null
-                // An atomic execution survives a crash before the legacy task projection/link.
-                write("task", live.accepted.rootWorkId, json.encodeToString(live.accepted), true)
-                live
+        indexedTasks(chatIds).mapNotNull { entry ->
+            try {
+                task(entry.rootWorkId) {
+                    if (isDeleted(entry.chatId)) return@task null
+                    val live = executionUnlocked(entry.rootWorkId, true)
+                    require(live != null && live.accepted.chatId == entry.chatId && live.accepted.taskId == entry.taskId) { "Indexed research task requires reconciliation." }
+                    // An atomic execution survives a crash before the legacy projection.
+                    val projection = file("task", live.accepted.rootWorkId)
+                    if (!projection.isFile && !File(projection.path + ".bak").isFile) write("task", live.accepted.rootWorkId, json.encodeToString(live.accepted), true)
+                    live
+                }
+            } catch (failure: Exception) {
+                if (failure is kotlinx.coroutines.CancellationException) throw failure
+                quarantine(file("execution", entry.rootWorkId), entry.chatId, entry.taskId)
+                null
             }
         }
     }
@@ -147,10 +159,94 @@ internal class ResearchTaskStore(private val directory: File) {
 
     private fun file(kind: String, key: String) = File(directory, researchHash("$kind:$key") + ".$kind")
 
+    private fun problemFile(path: File) = File(File(directory, "storage-problems"), researchHash(path.name) + ".json")
+
+    /** Keep original bytes in place: removing a damaged execution must never reveal its legacy task as undispatched. */
+    private fun quarantine(path: File, chatId: Int? = null, taskId: String? = null) {
+        val previous = shared.problems.value[researchHash(path.name)]
+        val problem = ResearchStorageProblem(researchHash(path.name), path.extension, chatId = chatId ?: previous?.chatId, taskId = taskId ?: previous?.taskId, bytes = maxOf(path.length(), File(path.path + ".bak").length()))
+        shared.problems.update { (it + (problem.recordId to problem)).entries.toList().takeLast(1024).associate { entry -> entry.key to entry.value } }
+        if (problem.taskId != null) executionState.update { state -> state.filterValues { it.accepted.taskId != problem.taskId } }
+        val marker = problemFile(path)
+        if (previous == problem && marker.isFile) return
+        try {
+            check(marker.parentFile?.let { it.isDirectory || it.mkdirs() } == true)
+            ResearchAtomicFiles.locked(marker) {
+                val atomic = AtomicFile(marker)
+                val output = atomic.startWrite()
+                try {
+                    output.write(json.encodeToString(problem).toByteArray())
+                    atomic.finishWrite(output)
+                } catch (failure: Throwable) {
+                    atomic.failWrite(output)
+                    throw failure
+                }
+            }
+        } catch (failure: Exception) {
+            if (failure is kotlinx.coroutines.CancellationException) throw failure
+            // The in-process diagnostic survives; the source remains unchanged and fenced.
+        }
+    }
+
+    private fun clearProblem(path: File) {
+        val marker = problemFile(path)
+        if (!marker.isFile && !File(marker.path + ".bak").isFile && researchHash(path.name) !in shared.problems.value) return
+        ResearchAtomicFiles.locked(marker) { AtomicFile(marker).delete() }
+        shared.problems.update { it - researchHash(path.name) }
+    }
+
+    private fun indexedTasks(chatIds: Set<Int>?): List<ResearchTaskIndex.Entry> = shared.indexGate.withLock {
+        if (!shared.problemsLoaded) {
+            File(directory, "storage-problems").listFiles().orEmpty().filter { it.extension == "json" && it.length() in 1..16 * 1024 }.take(1024).forEach { path ->
+                runCatching { json.decodeFromString<ResearchStorageProblem>(AtomicFile(path).openRead().bufferedReader().use { it.readText() }) }.getOrNull()?.let { problem ->
+                    if (problem.recordId.matches(Regex("[a-f0-9]{64}")) && path.name == problem.recordId + ".json") shared.problems.update { it + (problem.recordId to problem) }
+                }
+            }
+            shared.problemsLoaded = true
+        }
+        val indexReady = taskIndex.ready()
+        if (!indexReady && !File(directory, "task-index").exists() && files("execution").isEmpty() && files("task").isEmpty()) return@withLock emptyList()
+        fun rebuild() {
+            val authoritativeRoots = mutableSetOf<String>()
+            for (kind in listOf("execution", "task")) {
+                files(kind).forEach { path ->
+                    try {
+                        val body = readFile(path) ?: return@forEach
+                        decodedTaskRecords.incrementAndGet()
+                        val accepted = if (kind == "execution") json.decodeFromString<ResearchExecutionRecord>(body).validated().accepted else json.decodeFromString<AcceptedResearchTask>(body)
+                        require(path.name == file(kind, accepted.rootWorkId).name && accepted.taskId == researchHash("task:${accepted.rootWorkId}"))
+                        if (kind == "execution") authoritativeRoots += accepted.rootWorkId
+                        if ((kind == "execution" || accepted.rootWorkId !in authoritativeRoots) && !isDeleted(accepted.chatId)) clearProblem(taskIndex.record(accepted))
+                    } catch (failure: Exception) {
+                        if (failure is kotlinx.coroutines.CancellationException) throw failure
+                        quarantine(path)
+                    }
+                }
+            }
+            taskIndex.complete()
+        }
+        if (!indexReady) rebuild()
+        var damagedIndex = false
+        var result = taskIndex.entries(chatIds) { path, _ ->
+            damagedIndex = true
+            quarantine(path)
+        }
+        if (damagedIndex) {
+            rebuild()
+            result = taskIndex.entries(chatIds) { path, _ -> quarantine(path) }
+        }
+        result.filterNot { isDeleted(it.chatId) }
+    }
+
+    internal fun storageWork(): Map<String, Long> = mapOf("decoded_task_records" to decodedTaskRecords.get())
+
     private fun read(kind: String, key: String, persistent: Boolean): String? {
         if (!persistent) return temporary["$kind:$key"]
         val path = file(kind, key)
-        return readFile(path)
+        val body = readFile(path)
+        val problem = problemFile(path)
+        require(body != null || !problem.isFile && !File(problem.path + ".bak").isFile) { "RESEARCH_STORAGE_RECONCILIATION_REQUIRED: a quarantined record is unavailable." }
+        return body
     }
 
     private fun files(kind: String): List<File> = directory.listFiles().orEmpty().map { path ->
@@ -158,7 +254,14 @@ internal class ResearchTaskStore(private val directory: File) {
     }.filter { it.extension == kind }.distinctBy { it.absolutePath }
 
     private fun readFile(path: File): String? = ResearchAtomicFiles.locked(path) {
-        if (path.isFile || File(path.path + ".bak").isFile) AtomicFile(path).openRead().bufferedReader().use { it.readText() } else null
+        val backup = File(path.path + ".bak")
+        require((!path.exists() || path.isFile) && (!backup.exists() || backup.isFile)) { "RESEARCH_STORAGE_RECONCILIATION_REQUIRED: record is not a regular file." }
+        if (path.isFile || backup.isFile) {
+            require(maxOf(path.length(), backup.length()) <= 32L * 1024 * 1024) { "RESEARCH_STORAGE_RECONCILIATION_REQUIRED: record exceeds capacity." }
+            AtomicFile(path).openRead().bufferedReader().use { it.readText() }
+        } else {
+            null
+        }
     }
 
     private fun write(kind: String, key: String, body: String, persistent: Boolean) {
@@ -183,16 +286,27 @@ internal class ResearchTaskStore(private val directory: File) {
 
     private fun writeExecution(value: ResearchExecutionRecord, persistent: Boolean) {
         value.validated()
+        // Navigation is durable before the authority record. An interrupted
+        // creation leaves a visible unresolved pointer, never invisible active work.
+        if (persistent) clearProblem(taskIndex.record(value.accepted))
         write("execution", value.accepted.rootWorkId, json.encodeToString(value), persistent)
+        if (persistent) clearProblem(file("execution", value.accepted.rootWorkId))
         executionState.update { it + (value.accepted.rootWorkId to value) }
     }
 
     private fun executionUnlocked(root: String, persistent: Boolean): ResearchExecutionRecord? {
         val body = read("execution", root, persistent)
         if (body != null) {
-            val record = json.decodeFromString<ResearchExecutionRecord>(body).validated()
-            require(record.accepted.rootWorkId == root)
+            val record = try {
+                decodedTaskRecords.incrementAndGet()
+                json.decodeFromString<ResearchExecutionRecord>(body).validated().also { require(it.accepted.rootWorkId == root) }
+            } catch (failure: Exception) {
+                if (failure is kotlinx.coroutines.CancellationException) throw failure
+                if (persistent) quarantine(file("execution", root), taskId = researchHash("task:$root"))
+                throw failure
+            }
             if (isDeleted(record.accepted.chatId)) return null
+            if (persistent) clearProblem(file("execution", root))
             executionState.update { it + (root to record) }
             return record
         }
@@ -226,7 +340,12 @@ internal class ResearchTaskStore(private val directory: File) {
         val old = read("resume", key, persistent)?.let { json.decodeFromString<ResearchResumeRequest>(it) }
         if (old != null) {
             val migrate = ResearchResumePolicy.mayMigrate(old.policyRevision, value.policyRevision, currentLegacyPolicyRevision)
-            if (!(old.taskId == value.taskId && old.rootWorkId == value.rootWorkId && old.actionId == value.actionId && old.requestedStage == value.requestedStage && old.destinationProfileUid == value.destinationProfileUid && (old.policyRevision == value.policyRevision || migrate))) throw dev.chungjungsoo.gptmobile.data.agent.ProviderRecoveryFailure("RESEARCH_RECOVERY_ACTION_CHANGED")
+            if (!(old.taskId == value.taskId && old.rootWorkId == value.rootWorkId && old.actionId == value.actionId && old.requestedStage == value.requestedStage && old.destinationProfileUid == value.destinationProfileUid && (old.policyRevision == value.policyRevision || migrate))) {
+                throw dev.chungjungsoo.gptmobile.data.agent.ProviderRecoveryFailure(
+                    "RESEARCH_RECOVERY_ACTION_CHANGED",
+                    correlation = ResearchRecoveryEvidence.changed(old, value, migrate)
+                )
+            }
             if (migrate) {
                 // Only the digest representation changes. Evidence, action identity and
                 // original request time remain those accepted before the upgrade.
@@ -338,27 +457,40 @@ internal class ResearchTaskStore(private val directory: File) {
     }
 
     suspend fun exportTasks(chatIds: Set<Int>): List<AcceptedResearchTask> = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-        val authoritative = files("execution").mapNotNull { path -> readFile(path)?.let { json.decodeFromString<ResearchExecutionRecord>(it).validated().accepted } }
-        val legacy = files("task").mapNotNull { path -> readFile(path)?.let { json.decodeFromString<AcceptedResearchTask>(it) } }
-        (authoritative + legacy).distinctBy { it.rootWorkId }.filter { it.chatId in chatIds && !isDeleted(it.chatId) }
+        indexedTasks(chatIds).mapNotNull { entry ->
+            try {
+                task(entry.rootWorkId) { executionUnlocked(entry.rootWorkId, true)?.accepted?.also { require(it.chatId == entry.chatId && it.taskId == entry.taskId) } }
+            } catch (failure: Exception) {
+                if (failure is kotlinx.coroutines.CancellationException) throw failure
+                quarantine(file("execution", entry.rootWorkId), entry.chatId, entry.taskId)
+                null
+            }
+        }
     }
 
     suspend fun clearChat(chatId: Int) = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
         shared.gate.withLock {
-            val tasks = temporary.filterKeys { it.startsWith("task:") }.values.map { json.decodeFromString<AcceptedResearchTask>(it) }.filter { it.chatId == chatId } + exportTasks(setOf(chatId))
-            if (exportTasks(setOf(chatId)).isNotEmpty()) write("deleted-chat", chatId.toString(), "deleted", true)
+            val indexed = indexedTasks(setOf(chatId))
+            val temporaryTasks = temporary.filterKeys { it.startsWith("task:") }.values.map { json.decodeFromString<AcceptedResearchTask>(it) }.filter { it.chatId == chatId }
+            if (indexed.isNotEmpty()) write("deleted-chat", chatId.toString(), "deleted", true)
             deletedChats += chatId
             executionState.update { state -> state.filterValues { it.accepted.chatId != chatId } }
-            tasks.distinctBy { it.rootWorkId }.forEach { accepted ->
-                taskLocks.computeIfAbsent(accepted.rootWorkId) { kotlinx.coroutines.sync.Mutex() }.withLock {
-                    temporary.entries.removeAll { (_, body) -> body.contains(accepted.taskId) }
+            val owned = indexed.map { it.rootWorkId to it.taskId } + temporaryTasks.map { it.rootWorkId to it.taskId }
+            owned.distinct().forEach { (root, taskId) ->
+                taskLocks.computeIfAbsent(root) { kotlinx.coroutines.sync.Mutex() }.withLock {
+                    temporary.entries.removeAll { (_, body) -> body.contains(taskId) }
                     setOf("task", "execution", "resume", "checkpoint", "manifest", "evidence", "plan", "delivery").flatMap(::files).forEach { path ->
                         ResearchAtomicFiles.locked(path) {
-                            if (readFile(path)?.contains(accepted.taskId) == true) AtomicFile(path).delete()
+                            val directlyOwned = path == file("task", root) || path == file("execution", root) || path == file("manifest", root) || path == file("plan", root)
+                            if (directlyOwned || runCatching { readFile(path)?.contains(taskId) == true }.getOrDefault(false)) {
+                                AtomicFile(path).delete()
+                                clearProblem(path)
+                            }
                         }
                     }
                 }
             }
+            taskIndex.removeChat(chatId)
         }
     }
 }

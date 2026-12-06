@@ -1,0 +1,228 @@
+{
+  "schema": "gptmobile.pocket-word-timing-native-validation.v1",
+  "status": "COMPLETE",
+  "scope": "Current production CTC Java/JNI/native source rebuilt on Linux and executed with pinned CPU ORT/model against public recorded PCM; not a full Android build or handset measurement.",
+  "sourceSha256": {
+    "local-kokoro-runtime/src/main/java/dev/melo/kokoro/PocketForcedAlignment.java": "ba890e6ad49a62034663ecf68cfd24c0d852be2fbcff8df1db581a944deb2920",
+    "local-kokoro-runtime/src/test/java/dev/melo/kokoro/PocketForcedAlignmentNativeIntegration.java": "5729def881c8ec1f23f7f21e2d11554d7893d15f8d1ed4349ff151533234e3e6",
+    "local-kokoro-runtime/src/main/cpp/pocket_forced_alignment.cpp": "74e6c68c4c716797f6f719a0a1e0fa64fab7cfde943eb64a74af4b81f04e245e",
+    "local-kokoro-runtime/src/main/cpp/pocket_ctc_alignment.h": "7cd046d7e471f8ac227e0fdc3528dd1ed74ac377130902bd45d728b83934577c",
+    "local-kokoro-runtime/src/main/cpp/pocket_ctc_alignment_test.cpp": "d0967be23797a437353ee34faf2439db7eb1b66aad68142d226b1f1b888f1c39",
+    "local-kokoro-runtime/src/main/cpp/pocket_resample_fixture.cpp": "86e0acd73ae7c1ac34ddd20a61dcf791950f4a37775c3c87a57240c521b49adc",
+    "local-kokoro-runtime/src/main/cpp/streaming_asr_dependencies.json": "f5d6fadf161ea9d7917edecea85b5abffd602b10ff67c7b982a2dd4ce4e3505e",
+    "local-kokoro-runtime/src/main/cpp/CMakeLists.txt": "dca22ceff2bf7554a6ccdae9701946cba821e595cb25d15ff479b343da9a40af",
+    "scripts/run_pocket_alignment_native.py": "7452c84590895d4a059e6aff728e6968f74ca99269c7b5a431dea6e8315559f2",
+    "scripts/prepare_pocket_alignment_inputs.py": "935b70eab1cec8c4c7f654a2c2cf892fbb6c24568cbe55972a45b65029990e0d"
+  },
+  "compiler": "g++ (Debian 14.2.0-19) 14.2.0",
+  "build": {
+    "pathVariables": "Repository, verified dependency directory and private build output directory replace local absolute paths only; argument order and flags are unchanged.",
+    "commands": [
+      {
+        "argv": [
+          "g++",
+          "-std=c++17",
+          "-O2",
+          "-Wall",
+          "-Wextra",
+          "-Werror",
+          "-fPIC",
+          "-pthread",
+          "-I$PINNED_DEPENDENCIES/jdk/include",
+          "-I$PINNED_DEPENDENCIES/jdk/include/linux",
+          "-I$PINNED_DEPENDENCIES/ort/include",
+          "-I$PINNED_DEPENDENCIES/kaldi-native-fbank-1.23.1",
+          "-I$PINNED_DEPENDENCIES/eigen-5.0.1",
+          "-Wno-unused-parameter",
+          "-c",
+          "$PINNED_DEPENDENCIES/kaldi-native-fbank-1.23.1/kaldi-native-fbank/csrc/resample.cc",
+          "-o",
+          "$BUILD_OUTPUT/resample.cc.o"
+        ],
+        "exit": 0
+      },
+      {
+        "argv": [
+          "g++",
+          "-std=c++17",
+          "-O2",
+          "-Wall",
+          "-Wextra",
+          "-Werror",
+          "-fPIC",
+          "-pthread",
+          "-I$PINNED_DEPENDENCIES/jdk/include",
+          "-I$PINNED_DEPENDENCIES/jdk/include/linux",
+          "-I$PINNED_DEPENDENCIES/ort/include",
+          "-I$PINNED_DEPENDENCIES/kaldi-native-fbank-1.23.1",
+          "-I$PINNED_DEPENDENCIES/eigen-5.0.1",
+          "-Wno-unused-parameter",
+          "-c",
+          "$PINNED_DEPENDENCIES/kaldi-native-fbank-1.23.1/kaldi-native-fbank/csrc/kaldi-math.cc",
+          "-o",
+          "$BUILD_OUTPUT/kaldi-math.cc.o"
+        ],
+        "exit": 0
+      },
+      {
+        "argv": [
+          "g++",
+          "-std=c++17",
+          "-O2",
+          "-Wall",
+          "-Wextra",
+          "-Werror",
+          "-fPIC",
+          "-pthread",
+          "-I$PINNED_DEPENDENCIES/jdk/include",
+          "-I$PINNED_DEPENDENCIES/jdk/include/linux",
+          "-I$PINNED_DEPENDENCIES/ort/include",
+          "-I$PINNED_DEPENDENCIES/kaldi-native-fbank-1.23.1",
+          "-I$PINNED_DEPENDENCIES/eigen-5.0.1",
+          "-shared",
+          "$REPOSITORY/local-kokoro-runtime/src/main/cpp/pocket_forced_alignment.cpp",
+          "$BUILD_OUTPUT/resample.cc.o",
+          "$BUILD_OUTPUT/kaldi-math.cc.o",
+          "-L$PINNED_DEPENDENCIES/ort/lib",
+          "-lonnxruntime",
+          "-Wl,-z,defs",
+          "-o",
+          "$BUILD_OUTPUT/libtimed_kokoro.so"
+        ],
+        "exit": 0
+      },
+      {
+        "argv": [
+          "g++",
+          "-std=c++17",
+          "-O2",
+          "-Wall",
+          "-Wextra",
+          "-Werror",
+          "-fPIC",
+          "-pthread",
+          "-I$PINNED_DEPENDENCIES/jdk/include",
+          "-I$PINNED_DEPENDENCIES/jdk/include/linux",
+          "-I$PINNED_DEPENDENCIES/ort/include",
+          "-I$PINNED_DEPENDENCIES/kaldi-native-fbank-1.23.1",
+          "-I$PINNED_DEPENDENCIES/eigen-5.0.1",
+          "$REPOSITORY/local-kokoro-runtime/src/main/cpp/pocket_resample_fixture.cpp",
+          "$BUILD_OUTPUT/resample.cc.o",
+          "$BUILD_OUTPUT/kaldi-math.cc.o",
+          "-o",
+          "$BUILD_OUTPUT/pocket_resample_fixture"
+        ],
+        "exit": 0
+      }
+    ],
+    "thirdPartyWarningScope": "-Wno-unused-parameter applies only to unchanged kaldi translation units; current production CTC JNI and resampler retain -Wall -Wextra -Werror.",
+    "librarySha256": "55f68407db63d4a24cf62fb74e55969bc94138f0faffb6c65f7dd7bf83a102ac",
+    "resampleFixtureSha256": "47f0777b6f10ad1efbcdc8a2f6a8a0d6b812a222e21a2483356ce3be6ecace40",
+    "onnxruntimeLibrarySha256": "61a8998759a71ac0af7ab504e4f0b4e09766d9051c32d4b1e9b6e619a46313bd",
+    "verifiedDependencies": {
+      "kaldi_native_fbank": {
+        "archive": "kaldi-native-fbank-1.23.1.tar.gz",
+        "sha256": "c9722d55bf791d591baf6f79c8db8c66b7eeacf3bec59a4ac37864eacf2e8f37",
+        "bytes": 855263,
+        "matching_extracted_files": 297
+      },
+      "eigen": {
+        "archive": "eigen-5.0.1.tar.gz",
+        "sha256": "e9c326dc8c05cd1e044c71f30f1b2e34a6161a3b6ecf445d56b53ff1669e3dec",
+        "bytes": 2967272,
+        "matching_extracted_files": 1913
+      }
+    }
+  },
+  "checks": {
+    "ctcStrict": {
+      "exit": 0,
+      "existingExhaustiveCases": 42,
+      "knownSourceExhaustiveCases": 35,
+      "controls": [
+        "Partial known neighbors",
+        "Repeated target ambiguity",
+        "Substituted words and unrelated edge speech",
+        "Silence",
+        "Malformed targets",
+        "Cancellation",
+        "Exact original sample coordinates"
+      ]
+    },
+    "ctcUndefinedBehaviorSanitizer": {
+      "exit": 0,
+      "argv": [
+        "g++",
+        "-std=c++17",
+        "-O1",
+        "-g",
+        "-Wall",
+        "-Wextra",
+        "-Werror",
+        "-pedantic",
+        "-fsanitize=undefined",
+        "-fno-sanitize-recover=all",
+        "local-kokoro-runtime/src/main/cpp/pocket_ctc_alignment_test.cpp",
+        "-o",
+        "$BUILD_OUTPUT/pocket_ctc_alignment_ubsan"
+      ]
+    },
+    "negativeControl": {
+      "mutation": "Replace optional known-prefix initialization with original mandatory full-source first-blank/first-label initialization; all later logic and tests unchanged",
+      "compile_exit": 0,
+      "test_exit": 1,
+      "test_output": "known partial edge words must explain neighboring speech\n",
+      "production_header_sha256": "7cd046d7e471f8ac227e0fdc3528dd1ed74ac377130902bd45d728b83934577c",
+      "mutated_header_sha256": "66ccef68a881854b28a61d0434d42feecfc3f110845466d16359e2f3e5660a38",
+      "test_sha256": "d0967be23797a437353ee34faf2439db7eb1b66aad68142d226b1f1b888f1c39"
+    },
+    "actualJni": {
+      "javacExit": 0,
+      "executionExit": 0,
+      "providedPublisherReferences": 14,
+      "languages": [
+        "de_de",
+        "en_us",
+        "es_419",
+        "fr_fr",
+        "it_it",
+        "nl_nl",
+        "pt_br"
+      ],
+      "rollingKnownSourceWindows": 54,
+      "sourceEdgePerturbationMs": [
+        -20,
+        20
+      ],
+      "bothPerturbationsRequiredForEverySource": true,
+      "controls": 15,
+      "sourceDomainProjection": {
+        "basis": "PAIRED_ANALYSIS_PCM",
+        "modelEmissionsCompared": false,
+        "exactTokenProjection": true,
+        "exactDisplayedWordProjection": true,
+        "missingScalingRejected": true,
+        "analysisDomainClippingRejected": true,
+        "doubleScalingRejected": true
+      },
+      "sourceMismatches": [],
+      "inputsManifestSha256": "907cdcfdb0e1ca47afc3db061d0b48b5b71381a26d16ec1b04ba1b6c1be442db",
+      "acousticReceiptSha256": "af9986b0f473f4ec76c25e46cd5f03a1f14043ac2000626a799aad3afb02be03"
+    },
+    "pythonReceiptAndFixtureTests": {
+      "exit": 0,
+      "tests": 24,
+      "modules": [
+        "scripts.tests.test_pocket_alignment_runner",
+        "scripts.tests.test_pocket_alignment_inputs",
+        "scripts.tests.test_pocket_alignment_fixtures"
+      ]
+    }
+  },
+  "limits": [
+    "Public recorded reference audio; this run contains no Pocket-generated recordings",
+    "No manually annotated acoustic boundary accuracy",
+    "No full Android, physical handset playback, thermal, battery or performance qualification",
+    "Host native library contains the production CTC JNI and resampling slice, not the full speech engine library"
+  ]
+}

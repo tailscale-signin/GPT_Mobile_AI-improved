@@ -169,7 +169,7 @@ class ReadUrlTool(
         } catch (exception: CancellationException) {
             throw exception
         } catch (exception: dev.chungjungsoo.gptmobile.data.diagnostics.JavaHeapWorkDeferred) {
-            error(callId, "JAVA_HEAP_PRESSURE: waiting for Java heap capacity.")
+            throw exception
         } catch (exception: ReadUrlException) {
             if (exception.redirectRefusal != null || exception.message.orEmpty().let { it.contains("binary") || it.contains("HTTP 404") || it.contains("HTTP 405") }) unavailableUrls += start.toASCIIString()
             if (exception.message in setOf("HTTP 404", "HTTP 405", "HTTP 410")) {
@@ -581,7 +581,7 @@ class ReadUrlTool(
         isError = true,
         errorCode = code,
         dispatched = dispatched,
-        executionReceipt = searchOperationReceipt(callId, "read_url", if (dispatched) "RETRIEVAL" else "PRECHECK", requestSent, false, code, status = status),
+        executionReceipt = searchOperationReceipt(callId, "read_url", if (dispatched) "RETRIEVAL" else "PRECHECK", requestSent, readUrlPrecheckRetryable(code), code, status = status),
         retainedContent = ToolResultContent.Json(
             dev.chungjungsoo.gptmobile.data.research.ResearchDocumentResult(
                 url = "",
@@ -718,6 +718,8 @@ internal object SpecialUseAddress {
 }
 
 private enum class RedirectRefusal { DOMAIN_SCOPE, HOP_LIMIT, LOCATION_MISSING, LOOP, LOCATION_INVALID }
+
+internal fun readUrlPrecheckRetryable(code: String?): Boolean = code in setOf("JAVA_HEAP_PRESSURE", "DNS_RECOVERY")
 
 private class ReadUrlException(message: String, val dispatched: Boolean = false, val httpStatus: Int? = null, val redirectRefusal: RedirectRefusal? = null) : Exception(message)
 

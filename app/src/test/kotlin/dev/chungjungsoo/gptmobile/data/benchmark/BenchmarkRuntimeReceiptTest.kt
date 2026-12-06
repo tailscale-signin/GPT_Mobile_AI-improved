@@ -84,7 +84,7 @@ class BenchmarkRuntimeReceiptTest {
             observeRuntime = { receipt }
         ).run(fixture, false).copy(runtimeCleanup = healthyCleanup())
         assertEquals(BenchmarkOutcome.PARTIAL, partial.outcome)
-        assertEquals("OUTPUT_LIMIT", partial.failureCategory)
+        assertEquals(BENCHMARK_OUTPUT_BUDGET_EXHAUSTED, partial.failureCategory)
         assertEquals(true, partial.terminalReceived)
         assertTrue(partial.runtimeExecution!!.hasNativeTerminal)
         assertEquals("output_limit", partial.runtimeExecution!!.terminalKind)

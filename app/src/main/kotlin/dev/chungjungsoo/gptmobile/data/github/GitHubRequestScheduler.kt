@@ -31,7 +31,7 @@ class GitHubRequestScheduler(
             }
         )
     internal class AdmissionRejected(message: String) : IllegalStateException(message)
-    private val circuit = GitHubRequestCircuit()
+    private val circuits = mutableMapOf<String, GitHubRequestCircuit>()
     private data class Waiter(val priority: Int, val sequence: Long, val ready: CompletableDeferred<Unit>, var bypasses: Int = 0)
     private val lock = Any()
     private val queue = mutableListOf<Waiter>()
@@ -50,7 +50,14 @@ class GitHubRequestScheduler(
     private val queueWaitNanos = AtomicLong()
     private val maximumQueueWaitNanos = AtomicLong()
 
-    suspend fun <T> execute(key: String? = null, priority: Int = 0, block: suspend () -> T): T {
+    suspend fun <T> execute(key: String? = null, priority: Int = 0, readOnly: Boolean = true, block: suspend () -> T): T =
+        executeScoped(key, priority, circuitScope(key), readOnly, block)
+
+    /** Route health is independent of singleflight eligibility and arbitrary query text. */
+    internal suspend fun <T> executeForPath(path: String, key: String? = null, priority: Int = 0, readOnly: Boolean = true, block: suspend () -> T): T =
+        executeScoped(key, priority, circuitScopeForPath(path), readOnly, block)
+
+    private suspend fun <T> executeScoped(key: String?, priority: Int, scope: String, readOnly: Boolean, block: suspend () -> T): T {
         currentCoroutineContext().ensureActive()
         var owner = true
         val shared = key?.let {
@@ -84,14 +91,16 @@ class GitHubRequestScheduler(
             maximumQueueWaitNanos.updateAndGet { maxOf(it, elapsed) }
             try {
                 currentCoroutineContext().ensureActive()
-                val permit = circuit.admit()
+                val circuit = synchronized(lock) { circuits.getOrPut(scope) { GitHubRequestCircuit() } }
+                val permit = circuit.admit(readOnly)
                 try {
                     return block().also {
                         circuit.succeeded(permit)
                         shared?.complete(it)
                     }
                 } catch (failure: Throwable) {
-                    circuit.failed(permit, failure)
+                    val logicalRead = currentCoroutineContext()[GitHubReadRetry.Scope]
+                    circuit.failed(permit, failure, logicalRead?.claimCircuitFailure() ?: true)
                     throw failure
                 }
             } finally {
@@ -168,7 +177,37 @@ class GitHubRequestScheduler(
     fun recordCacheHit() {
         cacheHits.incrementAndGet()
     }
-    internal fun transportRetryAfterMillis(): Long = circuit.retryAfterMillis()
+    internal fun transportRetryAfterMillis(scopeHint: String? = null): Long = synchronized(lock) {
+        if (scopeHint == null) {
+            circuits.values.maxOfOrNull(GitHubRequestCircuit::retryAfterMillis) ?: 0L
+        } else {
+            circuits[circuitScope(scopeHint)]?.retryAfterMillis() ?: 0L
+        }
+    }
+
+    private fun circuitScopeForPath(path: String): String {
+        val route = path.substringBefore('?').substringBefore('#')
+        return when {
+            route == "/graphql" -> "graphql"
+            route.startsWith("/search/") -> "search"
+            Regex("^/repos/[^/]+/[^/]+/actions(?:/|$)").containsMatchIn(route) -> "actions"
+            else -> "core"
+        }
+    }
+
+    private fun circuitScope(key: String?): String {
+        val normalized = key?.lowercase(java.util.Locale.ROOT) ?: return "core"
+        return when {
+            "/search/" in normalized || "search" in normalized -> "search"
+            "/actions/" in normalized || "workflow" in normalized || normalized.startsWith("ci_") || normalized in actionScopes -> "actions"
+            "/graphql" in normalized || "graphql" in normalized -> "graphql"
+            else -> "core"
+        }
+    }
+
+    private companion object {
+        val actionScopes = setOf("runs", "run", "jobs", "job", "logs", "artifacts", "checks", "rerun", "cancel_run")
+    }
 
     fun metrics() = synchronized(lock) {
         buildJsonObject {
@@ -188,7 +227,14 @@ class GitHubRequestScheduler(
             put("shared_waiter_capacity", maxJoined)
             put("peak_queued_requests", peakQueued)
             put("capacity_rejections", rejected)
-            put("circuit", circuit.metrics())
+            put("circuit", circuits["core"]?.metrics() ?: GitHubRequestCircuit().metrics())
+            put("circuit_scope_count", circuits.size)
+            put(
+                "circuits",
+                kotlinx.serialization.json.buildJsonObject {
+                    circuits.toSortedMap().forEach { (scope, circuit) -> put(scope, circuit.metrics()) }
+                }
+            )
         }
     }
 }

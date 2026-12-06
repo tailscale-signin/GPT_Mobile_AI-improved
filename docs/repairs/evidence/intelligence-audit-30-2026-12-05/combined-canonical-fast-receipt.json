@@ -1,0 +1,19 @@
+{
+  "command": "bash scripts/validate-local.sh fast",
+  "implementationCommit": "99fb3c364e4a5be3b13f0c990bdca72254882309",
+  "testedStagedTree": "7c2c31b1eaabfc903a87b45ccbd0e1320a1c7e40",
+  "startedAtUtc": "2026-12-05T17:28:37Z",
+  "status": "PASSED",
+  "qualification": "Complete canonical host gate on combined sources and staged metadata; full Android and exact-head hosted checks are independent. This result record, task-ledger entry and exact evidence path declaration are added after the tested staged-tree checkpoint and validated separately to avoid a self-referential tree claim.",
+  "exitCode": 0,
+  "finishedAtUtc": "2026-12-05T17:29:46Z",
+  "testsRun": 1253,
+  "testSeconds": 57.029,
+  "skipped": 7,
+  "regexLiteralPatterns": 2645,
+  "regexDynamicPatternsSkipped": 171,
+  "regexErrors": 0,
+  "xmlResourcesChecked": 38,
+  "logSha256": "790f95b8bfe05339b54119d8f547c31db616c0063e92acf70ad72b2ba3a5207e",
+  "postRunSourceStable": true
+}

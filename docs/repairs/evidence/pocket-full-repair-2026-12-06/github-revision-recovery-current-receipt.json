@@ -1,0 +1,140 @@
+{
+  "scope": "Whole current EffectiveRecovery, IntegrationRunContext, EvidenceOrigin, AcceptancePublicationEvidence; exact supporting declarations and five behavioral regression methods. Explicit throwing ports and test exclusions listed. No Android coordinator, native transport, durable journal restart, or conformance completion qualification.",
+  "whole": [
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubEffectiveRecovery.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubIntegrationRunContext.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubEvidenceOrigin.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubAcceptancePublicationEvidence.kt"
+  ],
+  "slices": [
+    {
+      "parent": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubOperationFamily.kt",
+      "compiled_file": "GitHubOperationFamily.kt",
+      "compiled_sha256": "1095ba43c487ace9faf1ae0ab044bba07830644ead469f50980df3ea2ec2dd31",
+      "scope": "Exact operation-family classification."
+    },
+    {
+      "parent": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubExecutionLedger.kt",
+      "compiled_file": "GitHubExecutionLedger.kt",
+      "compiled_sha256": "642ce73dbd90ebd42a08bfbbf6233a5a26802bccd8ae2c9251dc2f8e3d3445c0",
+      "scope": "Exact primary-failure classifier."
+    },
+    {
+      "parent": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubVerificationCheckpoint.kt",
+      "compiled_file": "GitHubVerificationCheckpoint.kt",
+      "compiled_sha256": "f0c00d505c2fddd0bbeed69c40f1dfd3b876c350257bf503c4e04747cd297fe1",
+      "scope": "Exact verifier eligibility gate and identity constants."
+    },
+    {
+      "parent": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubTransportRecovery.kt",
+      "compiled_file": "GitHubTransportRecovery.kt",
+      "compiled_sha256": "9332cab7dd7ea2a634a5a040b0695edf9f15476afe37d428bb6739d2c25de6d7",
+      "scope": "Exact transport code inventory."
+    },
+    {
+      "parent": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubPolicyReadRecovery.kt",
+      "compiled_file": "GitHubPolicyReadRecovery.kt",
+      "compiled_sha256": "bfa263954e267867eb3320650881c2a1fd846a42974a14ff2a85bbdf5e968b38",
+      "scope": "Exact authority receipt field name."
+    },
+    {
+      "parent": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ProviderRecoveryFailure.kt",
+      "compiled_file": "ProviderRecoveryFailure.kt",
+      "compiled_sha256": "307a60a21cc9a13834860516540086ad5b1ba87de6511d7c60653ae0dcc8ccc7",
+      "scope": "Exact local provider recovery codes."
+    },
+    {
+      "parent": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubEffectiveRecoveryTest.kt",
+      "compiled_file": "GitHubRevisionRecoveryHostTest.kt",
+      "compiled_sha256": "1ee885ea7531415f53bdb59a7cb83b10ae5ef0ee013ba5554d8acd4b8b7ea62d",
+      "scope": "Exact new invalidation regression body, excluding two wrapper-only assertions against ExecutionContinuation and TaskLifecycle; full wrapper test remains the Android JVM gate. All resolve/attach/precedence assertions retained unchanged."
+    },
+    {
+      "parent": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubCapabilityConformanceTest.kt",
+      "compiled_file": "GitHubRevisionContextHostTest.kt",
+      "compiled_sha256": "3a05a555f1bd504ef5bcb02bddb3ef276279296e937a18d76a31dccd30b1b529",
+      "scope": "Exact four context behavior tests and their source fixture; unrelated capability matrix tests excluded."
+    }
+  ],
+  "ports": {
+    "UnexercisedReview.kt": {
+      "code": "package dev.chungjungsoo.gptmobile.data.github\nimport kotlinx.serialization.json.*\ninternal object GitHubReviewComparison { fun resumableInventoryCheckpoint(report:JsonObject):Boolean = error(\"Unexercised saved inventory\") }\n",
+      "scope": "Throwing unrelated saved-inventory predicate."
+    },
+    "UnexercisedPublication.kt": {
+      "code": "package dev.chungjungsoo.gptmobile.data.permissions\nimport kotlinx.serialization.json.*\ninternal object GitHubAuthorizationBoundary { fun isReplayableRead(tool:String,args:JsonObject):Boolean = error(\"Unexercised publication\") }\n",
+      "scope": "Throwing classification used only by the unrelated publicationText formatter; no dispatch/authorization is simulated."
+    }
+  },
+  "source_hashes": {
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubEffectiveRecovery.kt": "7bb5aed6990a862757165ceb64ca4fe89b0ee0e270c0788e512abf00e400fac8",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubIntegrationRunContext.kt": "7b99ab89194929470ad48e37191ebb0cb220122e08fb1a7ef7a2977353a0187f",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubEvidenceOrigin.kt": "e9e5ad860e77163224d3a81378a8e93d97d80ba20a91bcee8062421aa09f643b",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubAcceptancePublicationEvidence.kt": "1543b1a7a4473a0cce4668a5e56ca72cce83507001c3248dc5cd4c7db11ff062",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubOperationFamily.kt": "55375edb50971e6713aab7d6b8c17c3a3ff5bb3505d5403d938a0e310f4d3525",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubExecutionLedger.kt": "5d73edabc1e681e5f550853787b2a230c1405f0e99f1f8eb23c16be744ec5d70",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubVerificationCheckpoint.kt": "101561224a2443063e84a2f87dae6d8037d3d71de6848832ba4090936da8b068",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubTransportRecovery.kt": "ed8ba03922f6aba0ef42874ab99adc3e9c99975bb3322b7a5b2f3964e378abdc",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubPolicyReadRecovery.kt": "45c0ead801cd7da36fe3a3df3614f0786f804575e9639020339dbdedce368bca",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ProviderRecoveryFailure.kt": "1da3d2462597a9782aaa4842edc4bc62910825c3b73dd23280bd640bfa63ec7f",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubEffectiveRecoveryTest.kt": "230d94fac40d483322df7a67ef4a3addc0acf5f362b4787c1081234ace1cf9c2",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubCapabilityConformanceTest.kt": "e7535aa7a19b5b9b4faafc6c71f57cce51ecac25641abf605804f68ef13b279d"
+  },
+  "compiled_hashes": {
+    "GitHubTransportRecovery.kt": "9332cab7dd7ea2a634a5a040b0695edf9f15476afe37d428bb6739d2c25de6d7",
+    "GitHubExecutionLedger.kt": "642ce73dbd90ebd42a08bfbbf6233a5a26802bccd8ae2c9251dc2f8e3d3445c0",
+    "GitHubEffectiveRecovery.kt": "7bb5aed6990a862757165ceb64ca4fe89b0ee0e270c0788e512abf00e400fac8",
+    "GitHubRevisionContextHostTest.kt": "3a05a555f1bd504ef5bcb02bddb3ef276279296e937a18d76a31dccd30b1b529",
+    "GitHubRevisionRecoveryHostTest.kt": "1ee885ea7531415f53bdb59a7cb83b10ae5ef0ee013ba5554d8acd4b8b7ea62d",
+    "GitHubVerificationCheckpoint.kt": "f0c00d505c2fddd0bbeed69c40f1dfd3b876c350257bf503c4e04747cd297fe1",
+    "GitHubEvidenceOrigin.kt": "e9e5ad860e77163224d3a81378a8e93d97d80ba20a91bcee8062421aa09f643b",
+    "UnexercisedPublication.kt": "fe20cdeb9ba538382f58d877485c0083fdaec22aff5fca5ade120ca50723f7a3",
+    "GitHubOperationFamily.kt": "1095ba43c487ace9faf1ae0ab044bba07830644ead469f50980df3ea2ec2dd31",
+    "GitHubIntegrationRunContext.kt": "7b99ab89194929470ad48e37191ebb0cb220122e08fb1a7ef7a2977353a0187f",
+    "GitHubAcceptancePublicationEvidence.kt": "1543b1a7a4473a0cce4668a5e56ca72cce83507001c3248dc5cd4c7db11ff062",
+    "UnexercisedReview.kt": "5cf292035f768a57f0c51da47ddcce110e054e67bf420c810371e586889821e7",
+    "ProviderRecoveryFailure.kt": "307a60a21cc9a13834860516540086ad5b1ba87de6511d7c60653ae0dcc8ccc7",
+    "GitHubPolicyReadRecovery.kt": "bfa263954e267867eb3320650881c2a1fd846a42974a14ff2a85bbdf5e968b38"
+  },
+  "revision": null,
+  "compile_exit": 0,
+  "compiler_command": [
+    "java",
+    "-Xmx512m",
+    "-cp",
+    "/workspace/scratch/dc25cfb2dca6/tools/kotlin-host/annotations-13.0.jar:/workspace/scratch/dc25cfb2dca6/tools/kotlin-host/hamcrest-core-1.3.jar:/workspace/scratch/dc25cfb2dca6/tools/kotlin-host/junit-4.13.2.jar:/workspace/scratch/dc25cfb2dca6/tools/kotlin-host/kotlin-build-tools-api-2.4.20.jar:/workspace/scratch/dc25cfb2dca6/tools/kotlin-host/kotlin-compiler-embeddable-2.4.20.jar:/workspace/scratch/dc25cfb2dca6/tools/kotlin-host/kotlin-daemon-embeddable-2.4.20.jar:/workspace/scratch/dc25cfb2dca6/tools/kotlin-host/kotlin-reflect-1.6.10.jar:/workspace/scratch/dc25cfb2dca6/tools/kotlin-host/kotlin-script-runtime-2.4.20.jar:/workspace/scratch/dc25cfb2dca6/tools/kotlin-host/kotlin-serialization-compiler-plugin-embeddable-2.4.20.jar:/workspace/scratch/dc25cfb2dca6/tools/kotlin-host/kotlin-stdlib-2.4.20.jar:/workspace/scratch/dc25cfb2dca6/tools/kotlin-host/kotlinx-coroutines-core-jvm-1.11.0.jar:/workspace/scratch/dc25cfb2dca6/tools/kotlin-host/kotlinx-serialization-core-jvm-1.11.0.jar:/workspace/scratch/dc25cfb2dca6/tools/kotlin-host/kotlinx-serialization-json-jvm-1.11.0.jar:/workspace/scratch/dc25cfb2dca6/tools/kotlin-host/okhttp-jvm-5.5.0.jar:/workspace/scratch/dc25cfb2dca6/tools/kotlin-host/okio-jvm-3.18.2.jar",
+    "org.jetbrains.kotlin.cli.jvm.K2JVMCompiler",
+    "-no-stdlib",
+    "-no-reflect",
+    "-jvm-target",
+    "17",
+    "-classpath",
+    "/workspace/scratch/dc25cfb2dca6/tools/kotlin-host/annotations-13.0.jar:/workspace/scratch/dc25cfb2dca6/tools/kotlin-host/hamcrest-core-1.3.jar:/workspace/scratch/dc25cfb2dca6/tools/kotlin-host/junit-4.13.2.jar:/workspace/scratch/dc25cfb2dca6/tools/kotlin-host/kotlin-build-tools-api-2.4.20.jar:/workspace/scratch/dc25cfb2dca6/tools/kotlin-host/kotlin-compiler-embeddable-2.4.20.jar:/workspace/scratch/dc25cfb2dca6/tools/kotlin-host/kotlin-daemon-embeddable-2.4.20.jar:/workspace/scratch/dc25cfb2dca6/tools/kotlin-host/kotlin-reflect-1.6.10.jar:/workspace/scratch/dc25cfb2dca6/tools/kotlin-host/kotlin-script-runtime-2.4.20.jar:/workspace/scratch/dc25cfb2dca6/tools/kotlin-host/kotlin-serialization-compiler-plugin-embeddable-2.4.20.jar:/workspace/scratch/dc25cfb2dca6/tools/kotlin-host/kotlin-stdlib-2.4.20.jar:/workspace/scratch/dc25cfb2dca6/tools/kotlin-host/kotlinx-coroutines-core-jvm-1.11.0.jar:/workspace/scratch/dc25cfb2dca6/tools/kotlin-host/kotlinx-serialization-core-jvm-1.11.0.jar:/workspace/scratch/dc25cfb2dca6/tools/kotlin-host/kotlinx-serialization-json-jvm-1.11.0.jar:/workspace/scratch/dc25cfb2dca6/tools/kotlin-host/okhttp-jvm-5.5.0.jar:/workspace/scratch/dc25cfb2dca6/tools/kotlin-host/okio-jvm-3.18.2.jar",
+    "-d",
+    "/workspace/scratch/d1221bc206ab/validation/github-revision-recovery/current/classes",
+    "/workspace/scratch/d1221bc206ab/validation/github-revision-recovery/current/sources/GitHubTransportRecovery.kt",
+    "/workspace/scratch/d1221bc206ab/validation/github-revision-recovery/current/sources/GitHubExecutionLedger.kt",
+    "/workspace/scratch/d1221bc206ab/validation/github-revision-recovery/current/sources/GitHubEffectiveRecovery.kt",
+    "/workspace/scratch/d1221bc206ab/validation/github-revision-recovery/current/sources/GitHubRevisionContextHostTest.kt",
+    "/workspace/scratch/d1221bc206ab/validation/github-revision-recovery/current/sources/GitHubRevisionRecoveryHostTest.kt",
+    "/workspace/scratch/d1221bc206ab/validation/github-revision-recovery/current/sources/GitHubVerificationCheckpoint.kt",
+    "/workspace/scratch/d1221bc206ab/validation/github-revision-recovery/current/sources/GitHubEvidenceOrigin.kt",
+    "/workspace/scratch/d1221bc206ab/validation/github-revision-recovery/current/sources/UnexercisedPublication.kt",
+    "/workspace/scratch/d1221bc206ab/validation/github-revision-recovery/current/sources/GitHubOperationFamily.kt",
+    "/workspace/scratch/d1221bc206ab/validation/github-revision-recovery/current/sources/GitHubIntegrationRunContext.kt",
+    "/workspace/scratch/d1221bc206ab/validation/github-revision-recovery/current/sources/GitHubAcceptancePublicationEvidence.kt",
+    "/workspace/scratch/d1221bc206ab/validation/github-revision-recovery/current/sources/UnexercisedReview.kt",
+    "/workspace/scratch/d1221bc206ab/validation/github-revision-recovery/current/sources/ProviderRecoveryFailure.kt",
+    "/workspace/scratch/d1221bc206ab/validation/github-revision-recovery/current/sources/GitHubPolicyReadRecovery.kt"
+  ],
+  "junit_exit": 0,
+  "test_command": [
+    "java",
+    "-ea",
+    "-cp",
+    "/workspace/scratch/d1221bc206ab/validation/github-revision-recovery/current/classes:/workspace/scratch/dc25cfb2dca6/tools/kotlin-host/annotations-13.0.jar:/workspace/scratch/dc25cfb2dca6/tools/kotlin-host/hamcrest-core-1.3.jar:/workspace/scratch/dc25cfb2dca6/tools/kotlin-host/junit-4.13.2.jar:/workspace/scratch/dc25cfb2dca6/tools/kotlin-host/kotlin-build-tools-api-2.4.20.jar:/workspace/scratch/dc25cfb2dca6/tools/kotlin-host/kotlin-compiler-embeddable-2.4.20.jar:/workspace/scratch/dc25cfb2dca6/tools/kotlin-host/kotlin-daemon-embeddable-2.4.20.jar:/workspace/scratch/dc25cfb2dca6/tools/kotlin-host/kotlin-reflect-1.6.10.jar:/workspace/scratch/dc25cfb2dca6/tools/kotlin-host/kotlin-script-runtime-2.4.20.jar:/workspace/scratch/dc25cfb2dca6/tools/kotlin-host/kotlin-serialization-compiler-plugin-embeddable-2.4.20.jar:/workspace/scratch/dc25cfb2dca6/tools/kotlin-host/kotlin-stdlib-2.4.20.jar:/workspace/scratch/dc25cfb2dca6/tools/kotlin-host/kotlinx-coroutines-core-jvm-1.11.0.jar:/workspace/scratch/dc25cfb2dca6/tools/kotlin-host/kotlinx-serialization-core-jvm-1.11.0.jar:/workspace/scratch/dc25cfb2dca6/tools/kotlin-host/kotlinx-serialization-json-jvm-1.11.0.jar:/workspace/scratch/dc25cfb2dca6/tools/kotlin-host/okhttp-jvm-5.5.0.jar:/workspace/scratch/dc25cfb2dca6/tools/kotlin-host/okio-jvm-3.18.2.jar",
+    "org.junit.runner.JUnitCore",
+    "dev.chungjungsoo.gptmobile.data.github.GitHubRevisionRecoveryHostTest",
+    "dev.chungjungsoo.gptmobile.data.github.GitHubRevisionContextHostTest"
+  ]
+}

@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dev.chungjungsoo.gptmobile.data.agent.ProviderWaitDeadline
+import dev.chungjungsoo.gptmobile.data.agent.ProviderWaitOwnership
 import dev.chungjungsoo.gptmobile.data.agent.ProviderWaitStore
 import dev.chungjungsoo.gptmobile.data.agent.withCurrentProviderWaitRows
 import dev.chungjungsoo.gptmobile.data.agent.withCurrentProviderWaitSchedules
@@ -14,9 +15,11 @@ import dev.chungjungsoo.gptmobile.data.workspace.WorkspaceRepository
 import javax.inject.Inject
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -27,6 +30,7 @@ internal data class GitHubWorkflowEvidence(
     val unreadableRuns: Set<String> = emptySet(),
     val limited: Boolean = false,
     val providerWaits: Map<String, ProviderWaitDeadline> = emptyMap(),
+    val providerWaitOwners: Map<String, ProviderWaitOwnership> = emptyMap(),
     val prerequisiteRunId: String? = null,
     val prerequisiteFence: Long? = null,
     val prerequisiteNoticeRunId: String? = null,
@@ -49,6 +53,7 @@ class GitHubWorkflowViewModel @Inject constructor(
     private var prerequisite: Job? = null
     private val prerequisiteOperation = GitHubPrerequisiteOperation()
 
+    @OptIn(ExperimentalCoroutinesApi::class)
     fun bind(value: Int?) {
         if (chatId == value) return
         chatId = value
@@ -86,6 +91,15 @@ class GitHubWorkflowViewModel @Inject constructor(
                     .withCurrentProviderWaitSchedules(settings::fetchPlatformV2s)
                     .collect { deadlines ->
                         if (chatId == value) mutable.update { it.copy(providerWaits = deadlines.associateBy(ProviderWaitDeadline::runId)) }
+                    }
+            }
+            launch {
+                val dao = workspace.database.agentPersistenceDao()
+                dao.observeProviderWaitDeadlines(value)
+                    .withCurrentProviderWaitRows(dao::observeProviderWaitRows)
+                    .flatMapLatest(providerWaits::observeRecoveryOwners)
+                    .collect { owners ->
+                        if (chatId == value) mutable.update { it.copy(providerWaitOwners = owners.associateBy(ProviderWaitOwnership::runId)) }
                     }
             }
         }

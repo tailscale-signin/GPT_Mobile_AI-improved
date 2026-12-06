@@ -28,6 +28,190 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class GitHubEvidencePolicyTest {
+    @Test fun staleCurrentClaimsRetainHistoricalValueAndTimeWithoutPassingAcceptance() {
+        val receipt = json("""{"tool":"github_issue","arguments":{"action":"list"},"trusted":true,"success":true,"verification_eligible":true,"observed_at_ms":1000,"epoch":0,"result":{"total_count":3}}""")
+        val answer = json("""{"claims":[{"kind":"fact","receipt_id":"r","pointer":"/total_count","value":3}]}""")
+        val (text, report) = GitHubEvidencePolicy.render(answer, mapOf("r" to receipt), 200_000, 0, "Show current issue count")
+        assertTrue(text, text.contains("Historical observation"))
+        assertTrue(text, text.contains("1970-01-01T00:00:01Z"))
+        assertTrue(text, text.contains("Current state remains unverified"))
+        assertEquals(JsonPrimitive("STALE"), report.getValue("claims").jsonArray.single().jsonObject["status"])
+        assertEquals(JsonPrimitive(3), report.getValue("historical_findings").jsonArray.single().jsonObject["observed"])
+        assertEquals(JsonPrimitive(false), report["claims_verified"])
+        assertEquals(JsonPrimitive(false), report["completion_verified"])
+        for (invalid in listOf(
+            JsonObject(receipt + ("trusted" to JsonPrimitive(false))),
+            JsonObject(receipt + ("verification_eligible" to JsonPrimitive(false))),
+            JsonObject(receipt + ("observed_at_ms" to JsonPrimitive(300_000))),
+            JsonObject(receipt + ("observed_at_ms" to JsonPrimitive(0)))
+        )) {
+            val (invalidText, invalidReport) = GitHubEvidencePolicy.render(answer, mapOf("r" to invalid), 200_000, 0, "Show current issue count")
+            assertFalse(invalidText, invalidText.contains("Historical observation"))
+            assertFalse("historical_findings" in invalidReport)
+            assertEquals(JsonPrimitive(false), invalidReport["completion_verified"])
+        }
+    }
+
+    @Test fun savedPageFailureNamesTheMissingReaderResourceInsteadOfClaimingCallExhaustion() {
+        val (text, report) = GitHubEvidencePolicy.partial(emptyMap(), 200_000, 0, "Inspect the reported issue", "REPLAY_EVIDENCE_REQUIRED", remainingToolCalls = 202)
+        assertEquals(JsonPrimitive("SAVED_PAGE_NOTES"), report["blocking_resource"])
+        assertEquals(JsonPrimitive("INSPECT_CHECKPOINTED_READING_NOTES"), report["recovery_action"])
+        assertEquals(JsonPrimitive("TASK_ACCEPTANCE"), report["state_scope"])
+        assertTrue(text, text.contains("note allowance"))
+        assertFalse(text, text.contains("tool allowance is available"))
+        assertEquals(JsonPrimitive(false), report["completion_verified"])
+    }
+
+    @Test fun exactOperationEnvelopePointerAliasCanBeVerifiedWithoutGuessingFields() {
+        val receipt = buildJsonObject {
+            put("tool", "github_ci")
+            put("trusted", true)
+            put("success", true)
+            put("observed_at_ms", 1000)
+            put("epoch", 0)
+            put(
+                "result",
+                buildJsonObject {
+                    put("schema", "github.operation.v1")
+                    put("data", buildJsonObject { put("status", "completed") })
+                }
+            )
+        }
+        val claim = buildJsonObject {
+            put("receipt_id", "r")
+            put("pointer", "/status")
+            put("value", "completed")
+        }
+        val verified = GitHubEvidencePolicy.verify(claim, mapOf("r" to receipt), 1000, 0)
+        assertEquals(JsonPrimitive("VERIFIED"), verified["status"])
+        assertEquals(JsonPrimitive("/data/status"), verified["pointer"])
+        assertEquals(JsonPrimitive("/status"), verified["requested_pointer"])
+        for (invalid in listOf(
+            JsonObject(claim + ("pointer" to JsonPrimitive("/conclusion"))),
+            JsonObject(claim + ("value" to JsonPrimitive("failure")))
+        )) {
+            assertEquals(JsonPrimitive("POINTER_NOT_IN_EVIDENCE"), GitHubEvidencePolicy.verify(invalid, mapOf("r" to receipt), 1000, 0)["reason"])
+        }
+        assertEquals(JsonPrimitive("NOT_MEASURED"), GitHubEvidencePolicy.verify(claim, mapOf("r" to JsonObject(receipt + ("trusted" to JsonPrimitive(false)))), 1000, 0)["status"])
+    }
+
+    @Test fun missingPointersCannotBorrowAnIdenticalValueFromAnotherReceipt() {
+        val owned = buildJsonObject {
+            put("trusted", true)
+            put("success", true)
+            put("observed_at_ms", 1000)
+            put("result", buildJsonObject { put("actual", 1) })
+        }
+        val other = JsonObject(owned + ("result" to buildJsonObject { repeat(6) { put("missing$it", 1) } }))
+        val receipts = mapOf("r" to owned, "other" to other)
+        repeat(6) {
+            val claim = buildJsonObject {
+                put("receipt_id", "r")
+                put("pointer", "/missing$it")
+                put("value", 1)
+            }
+            val verdict = GitHubEvidencePolicy.verify(claim, receipts, 1000, 0)
+            assertEquals(JsonPrimitive("POINTER_NOT_IN_EVIDENCE"), verdict["reason"])
+            assertEquals(JsonPrimitive("NOT_MEASURED"), verdict["status"])
+        }
+    }
+
+    @Test fun missingCommitChecksIdentifyTheirOwnRecoveryWhenPolicyWasObserved() {
+        val coverage = listOf("Required-check policy", "Checks and statuses for the current commit").map { label ->
+            buildJsonObject {
+                put("item", label)
+                put("observed", label == "Required-check policy")
+            }
+        }
+        val report = buildJsonObject {
+            put("completion_verified", false)
+            put("status_coverage", JsonArray(coverage))
+        }
+        val checkpoint = GitHubStatusRequest.checkpoint(emptyList(), emptyMap(), 1000, 0, "repository health", null, report, buildJsonObject { put("remaining_calls", 19) })
+        assertTrue(checkpoint.toString().contains("Refresh the checks for the same revision"))
+        assertEquals(JsonArray(listOf(JsonPrimitive("Checks and statuses for the current commit"))), checkpoint["missing_observations"])
+    }
+
+    @Test fun incompleteHealthCheckpointRetainsAllKnownMissingObservationsWithoutInventingPolicy() {
+        val missing = listOf("Recent commits", "Checks and statuses for the current commit", "Required-check policy")
+        val coverage = JsonArray(
+            (missing + listOf("unrecognized private field", "Latest workflow")).map { label ->
+                buildJsonObject {
+                    put("item", label)
+                    put("observed", label == "Latest workflow")
+                }
+            }
+        )
+        val report = buildJsonObject {
+            put("completion_verified", false)
+            put("status_coverage", coverage)
+        }
+        val checkpoint = GitHubStatusRequest.checkpoint(
+            emptyList(),
+            emptyMap(),
+            1000,
+            0,
+            "repository health",
+            null,
+            report,
+            buildJsonObject { put("remaining_calls", 28) }
+        )
+        assertEquals(JsonArray(missing.map(::JsonPrimitive)), checkpoint["missing_observations"])
+        assertEquals(JsonPrimitive(false), checkpoint["plan_complete"])
+        val stop = checkpoint.getValue("stop_reason").jsonObject
+        assertEquals(JsonPrimitive("STATUS_OBSERVATION_UNAVAILABLE"), stop["code"])
+        val detail = stop.getValue("detail").jsonPrimitive.content
+        missing.forEach { assertTrue(detail, detail.contains(it)) }
+        assertFalse(detail.contains("unrecognized private field"))
+        assertFalse(detail.contains("Latest workflow"))
+        assertNull(checkpoint["next_read"])
+    }
+
+    @Test fun exhaustedOrInvalidClaimRepairNeverAdvertisesAnUnchangedAutomaticRetry() {
+        val cases = mapOf(
+            "GITHUB_EXTRACTION_SCHEMA_REPAIR_EXHAUSTED" to "REVIEW_EXTRACTION_CONTRACT_BEFORE_NEW_ATTEMPT",
+            "GITHUB_EXTRACTION_REPAIR_STATE_INVALID" to "INSPECT_SAVED_EXTRACTION_STATE",
+            "GITHUB_EXTRACTION_INPUT_LIMIT" to "UPDATE_EXTRACTION_INPUT_CAPACITY"
+        )
+        for ((code, action) in cases) {
+            val (text, report) = GitHubEvidencePolicy.partial(emptyMap(), 1000, 0, "Review the implementation", code)
+            assertEquals(code, JsonPrimitive(code), report["failure_code"])
+            assertEquals(code, JsonPrimitive(action), report["recovery_action"])
+            assertEquals(code, JsonPrimitive(false), report["retryable_without_new_input"])
+            assertEquals(JsonPrimitive(false), report["completion_verified"])
+            assertTrue(text, text.contains("**Answer incomplete.**"))
+        }
+    }
+
+    @Test fun reportReviewFallbackPreservesRevisionWithoutReplacingTheAssessmentWithDefinitionStates() {
+        val head = "a".repeat(40)
+        val receipts = linkedMapOf(
+            "source" to json("""{"tool":"github_context","arguments":{"action":"resolve"},"repository":"owner/repo","branch":"feature","trusted":true,"success":true,"observed_at_ms":1000,"epoch":0,"result":{"commit_sha":"$head","branch":"feature"}}"""),
+            "definitions" to json("""{"tool":"github_ci","arguments":{"action":"workflows"},"repository":"owner/repo","branch":"feature","trusted":true,"success":true,"observed_at_ms":1000,"epoch":0,"result":{"workflows":[{"id":1,"name":"PR Validation","state":"active"},{"id":2,"name":"Publish Signed Release","state":"active"}],"total_count":2,"complete":true}}""")
+        )
+        val task = "Would you say the below has all the implemented changes and if not what would be recommended?\n:\nWorked for 35m 31s\n# Implementation update\n- Fix all bugs and publish the release."
+        val (text, report) = GitHubEvidencePolicy.partial(receipts, 1001, 0, task, "GITHUB_EXTRACTION_INVALID_RESPONSE")
+        assertTrue(text, text.contains("# Repository review"))
+        assertTrue(text, text.contains(head))
+        assertTrue(text, text.contains("Answer claim validation failed"))
+        assertTrue(text, text.contains("**Answer incomplete.**"))
+        assertFalse(text, text.contains("| active |"))
+        assertFalse(text, text.contains("# Implementation update"))
+        assertEquals(JsonPrimitive(false), report["completion_verified"])
+        assertEquals(JsonPrimitive("READ_ONLY"), report["task_kind"])
+        assertEquals(JsonPrimitive("GITHUB_EXTRACTION_INVALID_RESPONSE"), report["failure_code"])
+        assertEquals(1, report.getValue("requirements").jsonArray.size)
+    }
+
+    @Test fun explicitWorkflowInventoryFallbackLabelsDefinitionStateAndNeverClaimsExecution() {
+        val receipt = json("""{"tool":"github_ci","arguments":{"action":"workflows"},"repository":"owner/repo","branch":"main","trusted":true,"success":true,"observed_at_ms":1000,"epoch":0,"result":{"workflows":[{"id":1,"name":"PR Validation","state":"active"}]}}""")
+        val (text, report) = GitHubEvidencePolicy.partial(mapOf("definitions" to receipt), 1001, 0, "List workflow definitions", "GITHUB_EXTRACTION_INVALID_RESPONSE")
+        assertTrue(text, text.contains("Workflow definition · PR Validation · State"))
+        assertTrue(text, text.contains("| active |"))
+        assertEquals(JsonPrimitive(false), report["completion_verified"])
+        assertEquals(JsonPrimitive("PARTIAL"), report["task_outcome"])
+    }
+
     @Test fun receiptOnlyFallbackKeepsIssueFindingsInsteadOfRepeatedRevisionRecipes() {
         val head = "a".repeat(40)
         fun receipt(tool: String, arguments: String, result: String, time: Long = 1000) = json("""{"tool":"$tool","arguments":$arguments,"repository":"owner/repo","branch":"main","trusted":true,"success":true,"observed_at_ms":$time,"epoch":0,"result":$result}""")
@@ -464,7 +648,8 @@ class GitHubEvidencePolicyTest {
             } else {
                 val terminal = events.last() as ProviderEvent.Failed
                 assertEquals("PARTIAL", terminal.taskOutcome)
-                assertEquals("GITHUB_EXTRACTION_INVALID_RESPONSE", terminal.errorCode)
+                assertEquals("GITHUB_EXTRACTION_SCHEMA_REPAIR_EXHAUSTED", terminal.errorCode)
+                assertEquals(JsonPrimitive(false), terminal.failureDetails?.get("automatic_retry_allowed"))
                 assertFalse(events.contains(ProviderEvent.Completed))
                 assertTrue(events.filterIsInstance<ProviderEvent.TextDelta>().single().text.contains("Task incomplete"))
             }
@@ -475,7 +660,7 @@ class GitHubEvidencePolicyTest {
         val cases = listOf(
             Triple(flowOf(ProviderEvent.TextDelta("private broken JSON"), ProviderEvent.Failed("output limit", errorCode = "OUTPUT_LIMIT")), "OUTPUT_LIMIT", listOf(8)),
             Triple(flowOf(ProviderEvent.TextDelta("{\"claims\":")), "GITHUB_EXTRACTION_FAILED", listOf(8)),
-            Triple(flowOf(ProviderEvent.TextDelta("{\"claims\":"), ProviderEvent.Completed), "GITHUB_EXTRACTION_INVALID_RESPONSE", listOf(8, 4, 2, 1))
+            Triple(flowOf(ProviderEvent.TextDelta("{\"claims\":"), ProviderEvent.Completed), "GITHUB_EXTRACTION_SCHEMA_REPAIR_EXHAUSTED", listOf(8, 4, 2, 1))
         )
         for ((extractor, code, expectedLimits) in cases) {
             val book = GitHubEvidenceBook("binding", "owner/repo", "main", setOf("github_ci"), { 1000 })
@@ -493,7 +678,11 @@ class GitHubEvidencePolicyTest {
             val terminal = events.last() as ProviderEvent.Failed
             assertEquals("PARTIAL", terminal.taskOutcome)
             assertEquals(code, terminal.errorCode)
-            assertEquals(code == "GITHUB_EXTRACTION_INVALID_RESPONSE", terminal.transportComplete)
+            assertEquals(code == "GITHUB_EXTRACTION_SCHEMA_REPAIR_EXHAUSTED", terminal.transportComplete)
+            if (code == "GITHUB_EXTRACTION_SCHEMA_REPAIR_EXHAUSTED") {
+                assertEquals(JsonPrimitive(true), terminal.failureDetails?.get("claim_extraction_repair_exhausted"))
+                assertEquals(JsonPrimitive(false), terminal.failureDetails?.get("retryable_without_new_input"))
+            }
             if (code == "GITHUB_EXTRACTION_FAILED") {
                 val details = requireNotNull(terminal.failureDetails)
                 val retainedFailure = requireNotNull(publication).getValue("verification_failure").jsonObject
@@ -524,6 +713,43 @@ class GitHubEvidencePolicyTest {
             assertEquals(JsonPrimitive(true), report["partial"])
             assertEquals(JsonPrimitive(true), report["resume_required"])
             assertEquals(JsonPrimitive(false), report["completion_verified"])
+        }
+    }
+
+    @Test fun completedClaimBatchesStayQualifiedAndDeduplicatedWithoutCompletingTheWholeTask() {
+        val finding = "The observed branch supplies a starting point for further review."
+        val receipt = json("""{"trusted":true,"success":true,"observed_at_ms":1000,"epoch":0,"tool":"github_context","arguments":{"action":"status"},"result":{"branch":"main"}}""")
+        val batch = json(
+            """{"claims":[{"kind":"inferred","text":"$finding","sources":[{"receipt_id":"source","pointer":"/branch","value":"main"}]}],"requirement_claims":{},"acceptance":{},"questions":[]}"""
+        )
+        fun publish(receipts: Map<String, JsonObject>) = GitHubEvidencePolicy.partial(
+            receipts,
+            1000,
+            0,
+            "Explain the observed branch and remaining work",
+            "GITHUB_EXTRACTION_OUTPUT_LIMIT",
+            completedBatches = listOf(batch, batch)
+        )
+        val (text, report) = publish(mapOf("source" to receipt))
+        assertEquals(1, Regex(Regex.escape(finding)).findAll(text).count())
+        assertEquals(1, report.getValue("claims").jsonArray.size)
+        assertEquals(JsonPrimitive("INFERRED"), report.getValue("claims").jsonArray.single().jsonObject["status"])
+        assertEquals(JsonPrimitive("completed_claim_batches"), report["fallback"])
+        assertEquals(JsonPrimitive(false), report["completion_verified"])
+        assertEquals(JsonPrimitive("PARTIAL"), report["task_outcome"])
+        assertEquals(JsonPrimitive(true), report["resume_required"])
+        assertTrue(text.contains("incomplete", ignoreCase = true))
+        for (rejected in listOf(
+            emptyMap(),
+            mapOf("source" to JsonObject(receipt + ("trusted" to JsonPrimitive(false)))),
+            mapOf("source" to JsonObject(receipt + ("verification_eligible" to JsonPrimitive(false)))),
+            mapOf("source" to JsonObject(receipt + ("observed_at_ms" to JsonPrimitive(0)))),
+            mapOf("source" to JsonObject(receipt + ("result" to buildJsonObject { put("branch", "other") })))
+        )) {
+            val (hidden, rejectedReport) = publish(rejected)
+            assertFalse(hidden.contains(finding))
+            assertEquals(JsonPrimitive(false), rejectedReport["completion_verified"])
+            assertTrue(rejectedReport.getValue("claims").jsonArray.none { it.jsonObject["status"] in setOf(JsonPrimitive("VERIFIED"), JsonPrimitive("INFERRED")) })
         }
     }
 

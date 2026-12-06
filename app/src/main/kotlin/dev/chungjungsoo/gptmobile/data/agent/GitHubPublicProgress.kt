@@ -9,8 +9,15 @@ internal class GitHubPublicProgress(private val publish: suspend (String, Output
     private val parser = PublicProgressParser()
     private val progress = StringBuilder()
     private val lineage = OutputLineageAccumulator()
+    private var structuredText = false
+
+    fun preserveStructuredText() {
+        check(!parser.hasPendingText && !parser.insideProgress && progress.isEmpty())
+        structuredText = true
+    }
 
     suspend fun accept(event: ProviderEvent.TextDelta): String {
+        if (structuredText) return event.text
         if (!parser.hasPendingText && !parser.insideProgress && progress.isEmpty()) lineage.reset()
         lineage.append(event.lineage)
         val answer = StringBuilder()
@@ -37,7 +44,18 @@ internal class GitHubPublicProgress(private val publish: suspend (String, Output
         return answer.toString()
     }
 
+    /** A completed presentation block is text, never tool dispatch or verified evidence. */
+    suspend fun completedAnswer(text: String, outputLineage: OutputLineage, task: String = "", preserveStructuredText: Boolean = false): String {
+        if (structuredText || outputLineage.origin !in setOf(OutputOrigin.MODEL_TEXT, OutputOrigin.UNKNOWN)) return text
+        val projection = GitHubAssistantPresentation.project(text, task, preserveStructuredText)
+        if (outputLineage.origin == OutputOrigin.MODEL_TEXT) {
+            projection.progress.forEach { publish(it, outputLineage) }
+        }
+        return projection.answer
+    }
+
     fun finish(): String {
+        if (structuredText) return ""
         val answer = parser.accept("", flush = true).filterNot { it.first }.joinToString("") { it.second }
         parser.reset()
         progress.clear()

@@ -9,14 +9,27 @@ import kotlinx.serialization.json.put
 
 /** Preserve the accepted wording while giving each explicit deliverable its own proof obligation. */
 internal object GitHubAcceptanceContract {
-    enum class Producer { COMPARISON_OBSERVATION, SOURCE_OBSERVATION, DEFECT_ANALYSIS, REVISION_AND_TESTS, REGRESSION_AND_TESTS, VALIDATION_JOBS, DIFF_REVIEW, DRAFT_PULL_REQUEST, EVIDENCE_REPORT, REQUEST_SPECIFIC }
+    /** The accepted request remains the authority. These routes describe the evidence a verifier can inspect. */
+    enum class Producer(val subject: String, val predicate: String?, vararg val observations: String) {
+        COMPARISON_OBSERVATION("PR_COMPARISON", "COMPLETE_BOUND_COMPARISON", "COMPARISON_INVENTORY"),
+        SOURCE_OBSERVATION("REQUESTED_SOURCE", "REQUESTED_SOURCE_INSPECTED", "SOURCE_WINDOW"),
+        DEFECT_ANALYSIS("SOURCE_FINDING", "FINDING_LINKED_TO_SOURCE", "SOURCE_WINDOW"),
+        REVISION_AND_TESTS("PUBLISHED_REVISION", "PUBLISHED_CHANGE_TESTED", "IMPLEMENTATION_RECEIPT", "TEST_EXECUTION"),
+        REGRESSION_AND_TESTS("REGRESSION_CHANGE", "CHANGED_REGRESSION_TESTED", "IMPLEMENTATION_RECEIPT", "TEST_CHANGE", "TEST_EXECUTION"),
+        VALIDATION_JOBS("VALIDATION_TARGET", "EXECUTED_VALIDATION_AT_REVISION", "TEST_EXECUTION"),
+        DIFF_REVIEW("PR_COMPARISON", "BOUND_DIFF_REVIEWED", "COMPARISON_INVENTORY"),
+        DRAFT_PULL_REQUEST("PULL_REQUEST", "MATCHING_DRAFT_OBSERVED", "PULL_REQUEST_STATE"),
+        EVIDENCE_REPORT("REQUESTED_REPORT", "REPORT_CITES_QUALIFYING_OBSERVATIONS", "LINKED_RECEIPT"),
+        REQUEST_SPECIFIC("ACCEPTED_CLAUSE", null)
+    }
 
     data class Criterion(
         val text: String,
         val sourceStart: Int?,
         val sourceEnd: Int?,
         val producer: Producer,
-        val dependencies: List<String>
+        val dependencies: List<String>,
+        val proofObligations: List<ProofObligation> = emptyList()
     ) {
         val id: String get() = GitHubRequestCompletion.id(text)
 
@@ -24,7 +37,19 @@ internal object GitHubAcceptanceContract {
             put("id", id)
             put("text", text)
             put("evidence_producer", producer.name)
+            put(
+                "proof_route",
+                buildJsonObject {
+                    put("schema", "github.criterion-proof-route.v1")
+                    put("subject", producer.subject)
+                    put("scope", "ACCEPTED_TASK")
+                    put("mapping", if (producer.predicate == null) "NEEDS_INTERPRETATION" else "COMPILED")
+                    producer.predicate?.let { put("predicate", it) }
+                    put("observation_types", JsonArray(producer.observations.map(::JsonPrimitive)))
+                }
+            )
             put("depends_on", JsonArray(dependencies.map(::JsonPrimitive)))
+            if (proofObligations.isNotEmpty()) put("proof_obligations", JsonArray(proofObligations.map(ProofObligation::json)))
             if (sourceStart != null && sourceEnd != null) {
                 put(
                     "source_span",
@@ -40,12 +65,76 @@ internal object GitHubAcceptanceContract {
         }
     }
 
+    /** A proof route refines verification, never the accepted operation or its conditions. */
+    data class ProofObligation(val id: String, val parentId: String, val text: String, val phase: String, val producer: Producer, val dependencies: List<String>, val conditional: Boolean) {
+        fun json(): JsonObject = buildJsonObject {
+            put("id", id)
+            put("parent_criterion_id", parentId)
+            put("text", text)
+            put("phase", phase)
+            put("evidence_producer", producer.name)
+            put("depends_on", JsonArray(dependencies.map(::JsonPrimitive)))
+            put("condition_scope", "COMPLETE_ORIGINAL_CRITERION")
+            put("conditional", conditional)
+            put("execution_authority", false)
+            put("source", "SUBORDINATE_PROOF_OBLIGATION")
+        }
+    }
+
     private const val VERB = "(?:inspect|read|identify|implement|fix|repair|add|run|validate|review|prepare|report|create|update|test|publish|merge|deploy|delete|remove|push|commit|install|cancel|rerun|apply)"
     private val start = Regex("(?i)^(?:please\\s+)?$VERB\\b")
     private val politePrefix = Regex("(?i)^please\\s+")
     private val separator = Regex("(?i)(?:[.;!?]\\s+|,\\s+(?:and\\s+)?|\\s+(?:and(?:\\s+then)?|then|also)\\s+)(?=(?:please\\s+)?$VERB\\b)")
-    private val conditional = Regex("(?i)\\b(?:if|unless|until|when|provided that|only after)\\b")
+    private val conditional = Regex("(?i)\\b(?:if|unless|until|when|once|after|before|provided that)\\b")
     private val quoted = Regex("(?s)```.*?(?:```|\\z)|~~~.*?(?:~~~|\\z)|`[^`\\r\\n]*`|\"(?:\\\\.|[^\"\\\\])*\"|“[^”]*”|‘[^’]*’|(?<![\\p{L}\\p{N}])'[^'\\r\\n]*'")
+    private const val PROOF_VERB = "(?:examine|diagnose|investigate|audit|analyze|analyse|offer|provide|improve|upgrade|close|resolve|$VERB)"
+    private val proofStart = Regex("(?i)^(?:please\\s+)?$PROOF_VERB\\b")
+    private val proofSeparator = Regex("(?i)(?:[.;!?]\\s+|,\\s+(?:and\\s+)?|\\s+(?:and(?:\\s+then)?|then|also)\\s+)(?=(?:please\\s+)?$PROOF_VERB\\b)")
+
+    private fun proofParts(text: String): List<String> {
+        val masked = text.replace(quoted) { " ".repeat(it.value.length) }
+        if (!proofStart.containsMatchIn(masked) || masked.trimStart().startsWith(">")) return listOf(text)
+        var position = 0
+        val parts = proofSeparator.findAll(masked).map { cut ->
+            text.substring(position, cut.range.first).trim().also { position = cut.range.last + 1 }
+        }.toList() + text.substring(position).trim()
+        return parts.takeIf { it.all { part -> proofStart.containsMatchIn(part.replace(quoted) { " ".repeat(it.value.length) }) } } ?: listOf(text)
+    }
+
+    private fun proofObligations(text: String, initialProducer: Producer): List<ProofObligation> {
+        val parts = proofParts(text)
+        if (parts.size > 8 || initialProducer !in setOf(Producer.REQUEST_SPECIFIC, Producer.REVISION_AND_TESTS)) return emptyList()
+        if (!proofStart.containsMatchIn(text.replace(quoted) { " ".repeat(it.value.length) })) return emptyList()
+        val conditionPresent = conditional.containsMatchIn(text.replace(quoted) { " ".repeat(it.value.length) })
+        if (parts.size == 1 && !conditionPresent && initialProducer == Producer.REQUEST_SPECIFIC) return emptyList()
+        val parent = GitHubRequestCompletion.id(text)
+        val result = mutableListOf<ProofObligation>()
+        fun add(part: String, phase: String, route: Producer) {
+            val id = GitHubEvidenceBook.digest("$parent|$phase|${result.size}|$part").take(24)
+            result += ProofObligation(id, parent, part, phase, route, result.takeLast(1).map { it.id }, conditionPresent)
+        }
+        var conditionAdded = false
+        for (part in parts) {
+            val condition = conditional.find(part.replace(quoted) { " ".repeat(it.value.length) })
+            val route = if (condition == null) producer(part) else producer(part.substring(0, condition.range.first).trim().removeSuffix("only").trim())
+            if (conditionPresent && !conditionAdded && (condition != null || route !in setOf(Producer.SOURCE_OBSERVATION, Producer.DEFECT_ANALYSIS, Producer.COMPARISON_OBSERVATION))) {
+                add(text, "CONDITIONAL_RESOLUTION", Producer.REQUEST_SPECIFIC)
+                conditionAdded = true
+            }
+            val phase = when (route) {
+                Producer.COMPARISON_OBSERVATION, Producer.SOURCE_OBSERVATION, Producer.DEFECT_ANALYSIS -> "DIAGNOSIS"
+                Producer.REVISION_AND_TESTS, Producer.REGRESSION_AND_TESTS -> "CHANGE"
+                Producer.VALIDATION_JOBS -> "VALIDATION"
+                Producer.EVIDENCE_REPORT -> "REPORT"
+                else -> "ACCEPTED_CONDITIONS"
+            }
+            if (route != Producer.REQUEST_SPECIFIC || !conditionAdded) add(part, phase, route)
+        }
+        if (result.any { it.phase == "CHANGE" } && result.none { it.phase == "VALIDATION" }) {
+            add("Validate the requested implementation at its resulting revision", "VALIDATION", Producer.VALIDATION_JOBS)
+        }
+        return result.takeIf { it.size <= 12 }.orEmpty()
+    }
 
     /** Ambiguous conditionals and quoted instructions stay intact; decomposition never grants authority. */
     fun split(text: String): List<String> {
@@ -106,17 +195,20 @@ internal object GitHubAcceptanceContract {
 
     fun producer(text: String): Producer {
         val plain = text.replace(quoted) { " ".repeat(it.value.length) }.trim().removePrefix("- ").replaceFirst(politePrefix, "")
-        if (conditional.containsMatchIn(plain) || split(text).size > 1) return Producer.REQUEST_SPECIFIC
+        if (GitHubRequestCompletion.implementationCoverageReview(text)) return Producer.SOURCE_OBSERVATION
+        if (conditional.containsMatchIn(plain) || proofParts(text).size > 1) return Producer.REQUEST_SPECIFIC
         return when {
             GitHubReviewComparison.comparisonOnly(plain) -> Producer.COMPARISON_OBSERVATION
             Regex("(?i)^(?:inspect|read)\\b.*\\b(?:instructions?|source|code|tests?|files?)\\b").containsMatchIn(plain) -> Producer.SOURCE_OBSERVATION
-            Regex("(?i)^identify\\b.*\\b(?:issue|bug|defect|correctness)\\b").containsMatchIn(plain) -> Producer.DEFECT_ANALYSIS
+            Regex("(?i)^(?:identify|examine|diagnose|investigate|audit|analy[sz]e)\\b.*\\b(?:issues?|bugs?|defects?|correctness|failures?|diagnostics?)\\b").containsMatchIn(plain) -> Producer.DEFECT_ANALYSIS
             Regex("(?i)^add\\b.*\\b(?:regression|tests?)\\b").containsMatchIn(plain) -> Producer.REGRESSION_AND_TESTS
             Regex("(?i)^(?:implement|fix|repair)\\b").containsMatchIn(plain) -> Producer.REVISION_AND_TESTS
+            Regex("(?i)^(?:update|upgrade|improve)\\b.*\\b(?:code|source|system|implementation|features?|intelligence)\\b").containsMatchIn(plain) -> Producer.REVISION_AND_TESTS
             Regex("(?i)^(?:run|validate|test)\\b.*\\b(?:validation|tests?|checks?|build)\\b").containsMatchIn(plain) -> Producer.VALIDATION_JOBS
             Regex("(?i)^review\\b.*\\b(?:diff|changes)\\b").containsMatchIn(plain) -> Producer.DIFF_REVIEW
             Regex("(?i)^(?:prepare|create)\\s+(?:a |the )?draft (?:pull request|pr)\\b").containsMatchIn(plain) -> Producer.DRAFT_PULL_REQUEST
             Regex("(?i)^report\\b.*\\b(?:changes|validation|results)\\b").containsMatchIn(plain) -> Producer.EVIDENCE_REPORT
+            Regex("(?i)^(?:offer|provide)\\b.*\\b(?:solutions?|recommendations?|findings)\\b").containsMatchIn(plain) -> Producer.EVIDENCE_REPORT
             else -> Producer.REQUEST_SPECIFIC
         }
     }
@@ -135,7 +227,7 @@ internal object GitHubAcceptanceContract {
                 Producer.EVIDENCE_REPORT -> previous
                 else -> emptyList()
             }.map(Criterion::id)
-            Criterion(text, location, location?.plus(text.length), producer, dependencies).also(previous::add)
+            Criterion(text, location, location?.plus(text.length), producer, dependencies, proofObligations(text, producer)).also(previous::add)
         }
     }
 
@@ -159,14 +251,34 @@ internal object GitHubAcceptanceContract {
             val standaloneHeadings = GitHubTaskContinuity.request(request).lineSequence().map(String::trim)
                 .filter { GitHubRequestCompletion.sectionTitle(it) != null }.toSet()
             val requested = GitHubRequestCompletion.requirements(request).toSet()
+            val sourceOnly = GitHubRequestMaterial.project(request).sourceLines
+                .flatMap { line -> listOf(line, GitHubRequestMaterial.item(line)) + split(GitHubRequestMaterial.item(line)) }.toSet()
             // A bullet can name an actual deliverable with the same text as a
             // heading. Only remove a legacy heading that has no substantive use.
-            val retained = old.filterNot { it in standaloneHeadings && it !in requested }
-            if (retained.isNotEmpty() && retained.size < old.size && (compiled == null || compiled == json(request, old))) {
+            val retained = old.filterNot { (it in standaloneHeadings || it in sourceOnly) && it !in requested }
+            if (retained.isNotEmpty() && retained.size < old.size && (compiled == null || sameSourceCriteria(compiled as? JsonObject, json(request, old)))) {
                 return JsonObject(contract + mapOf("acceptance_criteria" to JsonArray(retained.map(::JsonPrimitive)), "acceptance_contract" to json(request, retained)))
             }
         }
-        if (compiled != null) return contract
+        if (compiled != null) {
+            val retained = accepted?.filterIsInstance<JsonPrimitive>()?.filter { it.isString }?.map { it.content }
+                ?: GitHubRequestCompletion.requirements(request)
+            val current = json(request, retained)
+            return if (sameSourceCriteria(compiled as? JsonObject, current)) JsonObject(contract + ("acceptance_contract" to current)) else contract
+        }
         return JsonObject(contract + ("acceptance_contract" to json(request, GitHubRequestCompletion.requirements(request))))
+    }
+
+    /** Producer/dependency metadata is derived; accepted wording and source identities remain exact. */
+    private fun sameSourceCriteria(saved: JsonObject?, current: JsonObject): Boolean {
+        if (saved == null || JsonObject(saved - "criteria") != JsonObject(current - "criteria")) return false
+        val oldRows = saved["criteria"] as? JsonArray ?: return false
+        val currentRows = current["criteria"] as? JsonArray ?: return false
+        if (oldRows.size != currentRows.size) return false
+        return oldRows.zip(currentRows).all { (before, after) ->
+            before is JsonObject &&
+                after is JsonObject &&
+                JsonObject(before - setOf("evidence_producer", "depends_on", "proof_route", "proof_obligations")) == JsonObject(after - setOf("evidence_producer", "depends_on", "proof_route", "proof_obligations"))
+        }
     }
 }

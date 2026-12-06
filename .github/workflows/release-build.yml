@@ -8,6 +8,9 @@ on:
       - gradle/verification-metadata.xml
       - scripts/await_release_checks.py
       - scripts/android_pipeline.py
+      - scripts/baseline_profiles.py
+      - .github/workflows/baseline-profile-generation.yml
+      - macrobenchmark/**
   push:
     branches: [main]
     paths:
@@ -41,6 +44,13 @@ jobs:
         env:
           PUSH_BEFORE_SHA: ${{ github.event.before }}
         run: python3 scripts/check_release_trigger.py
+
+  profiles:
+    needs: release_intent
+    if: github.event_name == 'pull_request' || needs.release_intent.outputs.publish == 'true'
+    uses: ./.github/workflows/baseline-profile-generation.yml
+    with:
+      artifact_name: signed-baseline-profiles-${{ github.sha }}-${{ github.run_id }}
 
   validate:
     needs: release_intent
@@ -134,7 +144,7 @@ jobs:
       - name: Validate Android resources
         run: python3 scripts/check_android_resources.py
       # KAPT must start after the KSP JVM exits. Its Kotlin frontend needs the
-      # same bounded heap as the validated PR annotation and compilation phases.
+      # guarded 6 GiB heap after run 47186875440 exhausted the isolated 4 GiB heap.
       - name: Generate debug KSP sources
         timeout-minutes: 10
         shell: bash
@@ -146,21 +156,22 @@ jobs:
         shell: bash
         run: |
           set -o pipefail
-          python3 scripts/gradle_retry.py --timeout-seconds 1200 -- :app:kaptDebugKotlin --no-daemon --max-workers=1 --console=plain '-Dorg.gradle.jvmargs=-Xmx4096m -XX:MaxMetaspaceSize=768m -XX:+UseG1GC -XX:+ParallelRefProcEnabled -Dfile.encoding=UTF-8' 2>&1 | tee release-validation-kapt.log
+          python3 scripts/check_android_compile_memory.py | tee release-validation-kapt-memory.log
+          python3 scripts/gradle_retry.py --timeout-seconds 1200 -- :app:kaptDebugKotlin --no-daemon --max-workers=1 --console=plain "-Dorg.gradle.jvmargs=-Xmx6144m -XX:MaxMetaspaceSize=768m -XX:+UseG1GC -XX:+ParallelRefProcEnabled -Dfile.encoding=UTF-8 -Xlog:gc:file=${RUNNER_TEMP}/release-validation-kapt-gc.log:time,level,tags:filecount=2,filesize=8M" 2>&1 | tee release-validation-kapt.log
       - name: Compile release validation production sources in a separate process
         timeout-minutes: 20
         shell: bash
         run: |
           set -o pipefail
-          python3 scripts/check_android_compile_memory.py | tee release-validation-production-memory.log
+          python3 scripts/check_android_compile_memory.py --wait-seconds 30 | tee release-validation-production-memory.log
           python3 scripts/gradle_retry.py --timeout-seconds 1140 -- :app:compileDebugKotlin :app:compileDebugJavaWithJavac --no-daemon --max-workers=1 --console=plain "-Dorg.gradle.jvmargs=-Xmx6144m -XX:MaxMetaspaceSize=768m -XX:+UseG1GC -XX:+ParallelRefProcEnabled -Dfile.encoding=UTF-8 -Xlog:gc:file=${RUNNER_TEMP}/release-validation-production-gc.log:time,level,tags:filecount=2,filesize=8M" 2>&1 | tee release-validation-production.log
       - name: Compile release validation tests in a separate process
         timeout-minutes: 25
         shell: bash
         run: |
           set -o pipefail
-          python3 scripts/check_android_unit_compile_memory.py | tee release-validation-unit-memory.log
-          python3 scripts/gradle_retry.py -- :app:compileDebugUnitTestKotlin :app:compileDebugUnitTestJavaWithJavac --no-daemon --max-workers=1 --console=plain "-Dorg.gradle.jvmargs=-Xmx4096m -XX:MaxMetaspaceSize=1024m -XX:+UseG1GC -XX:+ParallelRefProcEnabled -Dfile.encoding=UTF-8 -Xlog:gc:file=${RUNNER_TEMP}/release-validation-unit-gc.log:time,level,tags:filecount=2,filesize=8M" 2>&1 | tee release-validation-unit-compile.log
+          python3 scripts/check_android_unit_compile_memory.py --wait-seconds 30 | tee release-validation-unit-memory.log
+          python3 scripts/gradle_retry.py -- :app:compileDebugUnitTestKotlin :app:compileDebugUnitTestJavaWithJavac --no-daemon --max-workers=1 --console=plain "-Dorg.gradle.jvmargs=-Xmx6144m -XX:MaxMetaspaceSize=768m -XX:+UseG1GC -XX:+ParallelRefProcEnabled -Dfile.encoding=UTF-8 -Xlog:gc:file=${RUNNER_TEMP}/release-validation-unit-gc.log:time,level,tags:filecount=2,filesize=8M" 2>&1 | tee release-validation-unit-compile.log
       - name: Run release validation unit tests
         # The full suite was still passing when preview run 45517338096 reached 25 minutes.
         timeout-minutes: 55
@@ -181,13 +192,14 @@ jobs:
         shell: bash
         run: |
           set -o pipefail
-          python3 scripts/gradle_retry.py --timeout-seconds 1200 -- :app:kaptReleaseKotlin --no-daemon --max-workers=1 --console=plain '-Dorg.gradle.jvmargs=-Xmx4096m -XX:MaxMetaspaceSize=768m -XX:+UseG1GC -XX:+ParallelRefProcEnabled -Dfile.encoding=UTF-8' 2>&1 | tee release-kapt.log
+          python3 scripts/check_android_compile_memory.py | tee release-kapt-memory.log
+          python3 scripts/gradle_retry.py --timeout-seconds 1200 -- :app:kaptReleaseKotlin --no-daemon --max-workers=1 --console=plain "-Dorg.gradle.jvmargs=-Xmx6144m -XX:MaxMetaspaceSize=768m -XX:+UseG1GC -XX:+ParallelRefProcEnabled -Dfile.encoding=UTF-8 -Xlog:gc:file=${RUNNER_TEMP}/release-kapt-gc.log:time,level,tags:filecount=2,filesize=8M" 2>&1 | tee release-kapt.log
       - name: Compile release sources in a separate process
         timeout-minutes: 20
         shell: bash
         run: |
           set -o pipefail
-          python3 scripts/check_android_compile_memory.py | tee release-production-memory.log
+          python3 scripts/check_android_compile_memory.py --wait-seconds 30 | tee release-production-memory.log
           python3 scripts/gradle_retry.py --timeout-seconds 1140 -- :app:compileReleaseKotlin :app:compileReleaseJavaWithJavac --no-daemon --max-workers=1 --console=plain "-Dorg.gradle.jvmargs=-Xmx6144m -XX:MaxMetaspaceSize=768m -XX:+UseG1GC -XX:+ParallelRefProcEnabled -Dfile.encoding=UTF-8 -Xlog:gc:file=${RUNNER_TEMP}/release-production-gc.log:time,level,tags:filecount=2,filesize=8M" 2>&1 | tee release-production.log
       - name: Verify release compatibility and lint
         timeout-minutes: 65
@@ -203,6 +215,8 @@ jobs:
           name: release-validation-${{ github.sha }}
           path: |
             release-*.log
+            ${{ runner.temp }}/release-validation-kapt-gc.log*
+            ${{ runner.temp }}/release-kapt-gc.log*
             ${{ runner.temp }}/release-validation-production-gc.log*
             ${{ runner.temp }}/release-validation-unit-gc.log*
             ${{ runner.temp }}/release-production-gc.log*
@@ -211,7 +225,7 @@ jobs:
             app/build/reports/tests/
             app/build/reports/lint-results-*
   build:
-    needs: [release_intent, validate]
+    needs: [release_intent, validate, profiles]
     if: github.event_name != 'pull_request' && needs.release_intent.outputs.publish == 'true'
     name: Build, verify and publish
     outputs:
@@ -272,6 +286,13 @@ jobs:
           KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: bash scripts/setup_release_keystore.sh
+      - name: Download this workflow's exact-source Baseline and Startup Profiles
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: signed-baseline-profiles-${{ github.sha }}-${{ github.run_id }}
+          path: build/profile-delivery
+      - name: Stage verified profiles for release R8 and DEX packaging
+        run: python3 scripts/baseline_profiles.py stage --delivery build/profile-delivery --variant release
       - name: Require qualified QNN dispatch provenance
         run: python3 scripts/check_qnn_provenance.py
       - name: Shrink release code in a separate process
@@ -286,6 +307,7 @@ jobs:
           rm -rf app/build/intermediates/shrunk_resources_proto_format/release/minifyReleaseWithR8
           python3 scripts/android_pipeline.py --variant release --phase bundle --output build/reports/pipeline/bundle.json
           python3 scripts/optimize_release_apks.py --zipalign "$ANDROID_HOME/build-tools/37.0.0/zipalign" app/build/outputs/apk/release/*-unsigned.apk
+          python3 scripts/baseline_profiles.py verify-packages --output build/reports/release-baseline-profiles.json app/build/outputs/apk/release/*-unsigned.apk app/build/outputs/bundle/release/*.aab
       - name: Sign and verify APKs and bundle
         env:
           EXPECTED_CERT_SHA256: ${{ vars.RELEASE_CERT_SHA256 }}
@@ -334,6 +356,12 @@ jobs:
           cp app/build/outputs/bundle/release/*.aab release-artifacts/app-release.aab
           jarsigner -keystore "$KEYSTORE_PATH" -storepass:env KEYSTORE_PASSWORD -keypass:env KEY_PASSWORD -sigalg SHA256withRSA -digestalg SHA-256 release-artifacts/app-release.aab "$KEY_ALIAS"
           jarsigner -verify release-artifacts/app-release.aab
+          # Measure the exact signed packages before any publication is allowed.
+          dex_failure=0
+          for package in release-artifacts/*.apk release-artifacts/*.aab; do
+            python3 scripts/check_chat_method_size.py "$package" --all-methods --source-commit "$(git rev-parse HEAD)" --report "build/reports/minified-dex/${package##*/}.json" || dex_failure=1
+          done
+          test "$dex_failure" -eq 0
           if [[ -z "$EXPECTED_CERT_SHA256" ]]; then
             mkdir previous-release
             gh release download --pattern '*arm64-v8a*.apk' --dir previous-release
@@ -410,6 +438,15 @@ jobs:
         run: |
           if [[ -n "${KEYSTORE_PATH:-}" && -f "$KEYSTORE_PATH" ]]; then rm -f -- "$KEYSTORE_PATH"; fi
 
+      - name: Retain compact signed DEX qualification evidence
+        if: always()
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          retention-days: 14
+          name: signed-dex-evidence-${{ github.sha }}-${{ github.run_attempt }}
+          path: build/reports/minified-dex/*.json
+          if-no-files-found: ignore
+
       - name: Save release APK size diagnostics
         if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
@@ -429,6 +466,7 @@ jobs:
           path: |
             build/reports/profile/
             build/reports/pipeline/
+            build/reports/minified-dex/
             app/build/outputs/mapping/release/
           if-no-files-found: ignore
           retention-days: 14

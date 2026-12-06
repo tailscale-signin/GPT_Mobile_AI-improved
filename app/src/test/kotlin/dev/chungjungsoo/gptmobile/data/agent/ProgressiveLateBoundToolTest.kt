@@ -58,7 +58,9 @@ class ProgressiveLateBoundToolTest {
         assertTrue(catalog.admitAuthorizedTool(planning))
         val selected = catalog.selected(definitions + planning)
         assertTrue(selected.containsAll(listOf(required, planning)))
-        assertEquals(required, selected.first())
+        // Explicit discovery remains first until dispatched; the required tool
+        // and optional planner must both survive within the same bounded window.
+        assertEquals(listOf(definitions.first(), required, planning) + definitions.drop(1).take(ProgressiveToolCatalog.INITIAL_TOOLS - 3), selected)
         assertTrue(selected.size <= ProgressiveToolCatalog.INITIAL_TOOLS)
     }
 

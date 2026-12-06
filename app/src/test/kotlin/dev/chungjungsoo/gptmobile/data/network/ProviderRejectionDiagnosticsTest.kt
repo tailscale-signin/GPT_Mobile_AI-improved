@@ -14,6 +14,8 @@ class ProviderRejectionDiagnosticsTest {
             ProviderRejectionDiagnostics.Contract.CHAT_COMPLETIONS
         )
         assertEquals(JsonPrimitive(false), rejection["retryable"])
+        assertEquals(JsonPrimitive(true), rejection["provider_schema_rejection"])
+        assertFalse("provider_request_rejected" in rejection)
         assertEquals(JsonPrimitive("RETRY_AFTER_CONFIGURATION_CHANGE"), rejection["recovery_action"])
         assertFalse("private data" in rejection.toString())
     }
@@ -26,8 +28,31 @@ class ProviderRejectionDiagnosticsTest {
         )
         assertEquals(JsonPrimitive(false), result["retryable"])
         assertEquals(JsonPrimitive("response_format"), result["provider_parameter"])
+        assertEquals(JsonPrimitive(true), result["provider_schema_rejection"])
         assertTrue("provider_parameter_path_hash" in result)
         assertFalse("private" in result.toString())
+    }
+
+    @Test fun unrelatedHttpFailuresAndUnparsedProseNeverAcquireSchemaRejection() {
+        for ((status, body) in listOf(401 to """{"error":{"code":"invalid_json_schema","param":"response_format"}}""", 400 to """{"error":{"param":"messages","message":"private invalid schema text"}}""", 400 to "Invalid schema for response_format")) {
+            val result = ProviderRejectionDiagnostics.response(status, body, ProviderRejectionDiagnostics.Contract.CHAT_COMPLETIONS)
+            assertFalse("provider_schema_rejection" in result)
+            assertFalse("provider_request_rejected" in result)
+        }
+    }
+
+    @Test fun responsesSchemaRejectionRequiresExactCodeOrSchemaParameter() {
+        for (body in listOf("""{"error":{"code":"invalid_json_schema"}}""", """{"error":{"param":"text.format.schema.properties.private-field"}}""")) {
+            val result = ProviderRejectionDiagnostics.response(400, body, ProviderRejectionDiagnostics.Contract.OPENAI_RESPONSES)
+            assertEquals(JsonPrimitive(true), result["provider_schema_rejection"])
+            assertEquals(JsonPrimitive("text"), result["provider_parameter"])
+            assertFalse("provider_request_rejected" in result)
+            assertFalse(result.toString().contains("private-field"))
+        }
+        for (parameter in listOf("text", "text.format", "text.format.schema_fake", "input")) {
+            val result = ProviderRejectionDiagnostics.response(400, """{"error":{"param":"$parameter","message":"invalid schema"}}""", ProviderRejectionDiagnostics.Contract.OPENAI_RESPONSES)
+            assertFalse("provider_schema_rejection" in result)
+        }
     }
 
     @Test fun authenticationRejectionCanBeCorrelatedWithItsConfiguredRouteWithoutExportingSecrets() {

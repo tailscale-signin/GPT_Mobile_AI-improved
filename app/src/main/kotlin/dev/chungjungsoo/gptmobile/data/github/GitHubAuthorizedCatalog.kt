@@ -103,7 +103,7 @@ internal object GitHubAuthorizedCatalog {
         }
         val failedNext = next?.let { recipe -> observations.lastOrNull { it["arguments"] == recipe["arguments"] && it["success"] != JsonPrimitive(true) } }
         val authorizedNames = tools.filter { it.modelVisible && github(it.name) }.map { it.name }.toSet()
-        if (complete && authorizedNames.isNotEmpty() && names.filter(::github).toSet() != authorizedNames) {
+        if (complete && names.filter(::github).toSet() != authorizedNames) {
             invalid = "CATALOG_AUTHORIZATION_CHANGED"
         }
         if (failedNext != null) complete = false
@@ -139,7 +139,7 @@ internal object GitHubAuthorizedCatalog {
             put("received_names", JsonArray(receivedNames.map(::JsonPrimitive)))
             put("received_tool_count", receivedNames.size)
             put("received_github_tool_count", receivedNames.count(::github))
-            put("verified_github_names", JsonArray(verifiedGithubNames.map(::JsonPrimitive)))
+            put("verified_github_names", JsonArray(verifiedGithubNames.filter { it in authorizedNames }.map(::JsonPrimitive)))
             put("contract_scope", "REQUESTED_GITHUB_TOOLS")
             put("receipt_ids", JsonArray(ids))
             put("retained_page_receipt_ids", JsonArray(pages.mapNotNull { it["receipt_id"] }.takeLast(64)))

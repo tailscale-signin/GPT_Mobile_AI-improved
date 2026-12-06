@@ -109,7 +109,7 @@ def defaults(root, repository=DEFAULT_REPOSITORY):
             'image_source': DEFAULT_IMAGE, 'image': '', 'timeout_seconds': 600,
             'workspace_terminal': False, 'workspace_integrations': {}, 'workspace_environment': {},
             'profile': SOURCE_PROFILE, 'commands': copy.deepcopy(SOURCE_COMMANDS),
-            'acceptance_map': [], 'parallel_command_groups': [],
+            'acceptance_map': [], 'acceptance_producers': [], 'parallel_command_groups': [],
             'allowed_checks': ['Required verification', 'Analyze (java-kotlin)'] if repository == DEFAULT_REPOSITORY else [],
             'post_merge': {'artifacts': [], 'installation_checks': [], 'smoke_checks': []},
             'acceptance_templates': [], 'draft_repair_requirements': []}
@@ -148,7 +148,7 @@ def options_for(root, repository, document):
             result['commands'] = []
         # Missing optional imported fields retain their unconfigured state;
         # suggested defaults apply only to a genuinely new repository entry.
-        for key in ('allowed_checks', 'acceptance_map', 'parallel_command_groups',
+        for key in ('allowed_checks', 'acceptance_map', 'acceptance_producers', 'parallel_command_groups',
                     'acceptance_templates', 'draft_repair_requirements'):
             result.setdefault(key, [])
             if key not in saved:
@@ -205,7 +205,7 @@ def validate_options(options):
     timeout = result.get('timeout_seconds')
     if type(timeout) is not int or not 1 <= timeout <= 1800:
         raise ValueError('Timeout: enter a whole number from 1 to 1800 seconds per command.')
-    fields = ('acceptance_map', 'parallel_command_groups', 'allowed_checks', 'acceptance_templates', 'draft_repair_requirements')
+    fields = ('acceptance_map', 'acceptance_producers', 'parallel_command_groups', 'allowed_checks', 'acceptance_templates', 'draft_repair_requirements')
     if any(not isinstance(result.get(k, []), list) or len(result.get(k, [])) > 256 for k in fields):
         raise ValueError('Acceptance and CI fields must be bounded lists, not strings or objects.')
     checks = result.get('allowed_checks', [])
@@ -243,7 +243,7 @@ def entry_from_options(options, existing=None):
         # The original selected file is immutable and remains available; valid
         # metadata dictionaries and all their unknown keys are retained.
         metadata = {}
-    for key in ('mirror', 'image', 'commands', 'timeout_seconds', 'acceptance_map', 'parallel_command_groups',
+    for key in ('mirror', 'image', 'commands', 'timeout_seconds', 'acceptance_map', 'acceptance_producers', 'parallel_command_groups',
                 'allowed_checks', 'acceptance_templates', 'draft_repair_requirements'):
         entry[key] = copy.deepcopy(options.get(key, [] if key not in {'mirror', 'image', 'timeout_seconds'} else ''))
     if options.get('workspace_environment') or 'workspace_environment' in entry:
@@ -266,8 +266,10 @@ def entry_from_options(options, existing=None):
     return entry
 
 
-def run(argv, *, timeout=60, env=None, cancel=None, label='Setup command'):
+def run(argv, *, timeout=60, env=None, cancel=None, label='Setup command', raw_output=False, maximum=1024 * 1024):
     """Bounded subprocess output; no shell, secret arguments or raw failures in the UI."""
+    if type(maximum) is not int or not 1 <= maximum <= 4 * 1024 * 1024:
+        raise ValueError('Invalid bounded output allowance')
     import queue
     from desktop import windows_job
     cancelled(cancel)
@@ -303,7 +305,8 @@ def run(argv, *, timeout=60, env=None, cancel=None, label='Setup command'):
                 pass
 
     try:
-        process = subprocess.Popen(argv, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+        process = subprocess.Popen(argv, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+                                   stderr=subprocess.DEVNULL if raw_output else subprocess.STDOUT,
                                    env=env, shell=False, start_new_session=os.name != 'nt',
                                    creationflags=subprocess.CREATE_NO_WINDOW if os.name == 'nt' else 0)
         windows_job.attach(job, process)
@@ -331,12 +334,14 @@ def run(argv, *, timeout=60, env=None, cancel=None, label='Setup command'):
             if not block:
                 eof = True
                 continue
-            if len(raw) + len(block) > 1024 * 1024:
+            if len(raw) + len(block) > maximum:
                 raise ValueError(label + ' exceeded its output budget. Settings were not changed.')
             raw.extend(block)
         cancelled(cancel)
         if process.returncode:
             raise ValueError(f'{label} failed (exit {process.returncode}). Check GitHub access, Git and Docker Desktop. Settings were not changed.')
+        if raw_output:
+            return bytes(raw)
         try:
             return raw.decode('utf-8', errors='strict').strip()
         except UnicodeDecodeError:

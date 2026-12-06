@@ -16,6 +16,52 @@ import org.junit.Test
 class GitHubSemanticSummaryTest {
     private fun json(text: String) = Json.parseToJsonElement(text) as JsonObject
 
+    @Test fun compactCiLogRetainsExactAttemptAndBoundedSignalsWithoutAssertingCause() {
+        val head = "a".repeat(40)
+        val args = json("""{"action":"logs","run_id":7,"run_attempt":2,"job_id":9,"expected_head_sha":"$head","start_line":1,"end_line":200}""")
+        val source = json("""{"run_id":7,"run_attempt":2,"job_id":9,"head_sha":"$head","total_lines":900,"log_complete":false,"truncated":true,"has_more":true,"failure_signal_scope":"CAPTURED_LOG_ONLY","failure_signal_locations":[{"category":"CODE","line":450},{"category":"INFRASTRUCTURE","line":901},{"category":"invented","line":2}]}""")
+        val summary = GitHubSemanticSummary.from("github_ci", args, source)
+        val log = summary.getValue("ci_log_observation").jsonObject
+        assertEquals(JsonPrimitive(7), log["run_id"])
+        assertEquals(JsonPrimitive(2), log["run_attempt"])
+        assertEquals(JsonPrimitive(9), log["job_id"])
+        assertEquals(JsonPrimitive(head), log["head_sha"])
+        assertEquals(JsonPrimitive(false), log["captured_log_complete"])
+        assertEquals(JsonPrimitive(true), log["has_more_in_window"])
+        assertEquals(JsonPrimitive(false), log["failure_cause_verified"])
+        assertEquals(JsonPrimitive(450), log.getValue("failure_signal_locations").jsonArray.single().jsonObject["line"])
+        val bounded = GitHubSemanticSummary.bounded(JsonObject(summary + ("irrelevant" to JsonPrimitive("x".repeat(4000)))), 1100)
+        assertEquals(log, bounded["ci_log_observation"])
+        assertFalse(GitHubSemanticSummary.from("github_ci", args, JsonObject(source + ("run_attempt" to JsonPrimitive(3)))).containsKey("ci_log_observation"))
+    }
+
+    @Test fun confirmedCopilotStateIsBoundToTheSelectedTask() {
+        val args = buildJsonObject {
+            put("action", "copilot_task_status")
+            put("owner", "owner")
+            put("repo", "work")
+            put("task_id", "task-7")
+        }
+        val task = buildJsonObject {
+            put("schema", "github.copilot-task.v1")
+            put("execution_owner", "GITHUB_CLOUD")
+            put("orchestration_owner", "ANDROID_DIRECT")
+            put("task_id", "task-7")
+            put(
+                "task",
+                buildJsonObject {
+                    put("id", "task-7")
+                    put("state", "queued")
+                }
+            )
+        }
+        val summary = GitHubSemanticSummary.from("github_pr", args, task)
+        assertEquals(JsonPrimitive("queued"), summary.getValue("copilot_observation").jsonObject["phase"])
+        assertFalse(GitHubSemanticSummary.from("github_pr", JsonObject(args + ("task_id" to JsonPrimitive("different"))), task).containsKey("copilot_observation"))
+        val missingTaskIdentity = JsonObject(task + ("task" to buildJsonObject { put("state", "queued") }))
+        assertFalse(GitHubSemanticSummary.from("github_pr", args, missingTaskIdentity).containsKey("copilot_observation"))
+    }
+
     @Test fun pathOnlySearchKeepsTheQueryPinnedBlobAndIncompleteCoverageAfterCompaction() {
         val request = json("""{"query":"Conversation","mode":"paths","path_prefix":"app/src/","path_suffix":".kt","fuzzy_match":false}""")
         val source = json("""{"schema":"github.result.v1","data":{"commit_sha":"${"a".repeat(40)}","matches_complete":false,"items":[{"path":"app/src/ConversationIcon.kt","sha":"${"b".repeat(40)}"}],"returned":1}}""")

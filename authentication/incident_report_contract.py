@@ -10,6 +10,11 @@ import re
 from . import repository_operation_report_contract as repository_operations
 
 
+ACCEPTANCE_PROOF_FEATURE = 'GITHUB_ACCEPTANCE_PROOF_EVIDENCE_V1'
+ACCEPTANCE_PROOF_BRANCHES = {'CRITERION_SPECIFIC_ACCEPTANCE', 'SUBORDINATE_PROOF_ACCEPTANCE'}
+ACCEPTANCE_PROOF_MISMATCHES = {'PINNED_SOURCE_ASSESSMENT_REQUIRED', 'DEPENDENCIES_INCOMPLETE', 'SUBORDINATE_PROOF_REQUIRED'}
+
+
 ACTIONS = {
     'agent_merge_status',
     'agent_merge_enable',
@@ -247,6 +252,7 @@ POLICY_DIAGNOSTICS = POLICY_COUNTS | {'changed_policy_fields', 'changed_policy_o
 
 FAILED_EVENT_FIELDS = {'failed_event_provider_text_seen', 'failed_event_answer_emitted', 'failed_event_code_present', 'failed_event_invocation_present', 'failed_event_details_present'}
 COMMON = {
+    'http_request_dispatched', 'upstream_inference_dispatched', 'dispatch_scope',
     'sqlite_constraint_kind',
     'dispatch_policy_sections',
     'dispatch_policy_stage',
@@ -305,6 +311,7 @@ TOOL_FIELDS = {
     'github_error_fields',
     'github_error_resources',
     'github_validation_endpoint',
+    'pr_read_stage',
     'native_tool_action',
     'resolved_argument_field_names',
     'resolved_argument_field_types',
@@ -350,6 +357,12 @@ HANDOFF_RECONCILIATION_HASHES = {'handoff_tool_binding_hash', 'handoff_saved_too
 HANDOFF_RECONCILIATION_FIELDS = HANDOFF_RECONCILIATION_COUNTS | HANDOFF_RECONCILIATION_HASHES | {'handoff_checkpoint_state', 'handoff_durable_lookup'}
 CHAT_DELIVERY_COUNTS = {'chat_delivery_content_bytes', 'chat_delivery_thinking_bytes', 'chat_delivery_success_events', 'chat_delivery_tool_events', 'chat_delivery_progress_events', 'chat_delivery_github_rounds'}
 CHAT_DELIVERY_FIELDS = CHAT_DELIVERY_COUNTS | {'chat_delivery_terminal', 'chat_delivery_answer_state', 'chat_delivery_counts_capped'}
+GITHUB_RUN_ACTIVITY_COUNTS = {'github_run_tool_started_events', 'github_run_tool_finished_events', 'github_run_restored_result_count'}
+GITHUB_RUN_ACTIVITY_ENUMS = {
+    'github_run_last_observed_stage': {'NOT_OBSERVED', 'RESTORED_RESULTS', 'PROVIDER_EVENT', 'TOOL_STARTED', 'TOOL_FINISHED'},
+    'github_run_stop_observation': {'FAILED_EVENT', 'UPSTREAM_EXCEPTION', 'MISSING_TERMINAL'},
+}
+GITHUB_RUN_ACTIVITY_FIELDS = GITHUB_RUN_ACTIVITY_COUNTS | set(GITHUB_RUN_ACTIVITY_ENUMS) | {'github_run_activity_counts_capped'}
 CLAIM_FRESHNESS_FIELDS = {'acceptance_claim_freshness_predicates'}
 ACCEPTANCE_PUBLICATION_COUNTS = {'acceptance_extraction_planned_batches', 'acceptance_receipt_snapshot_count', 'acceptance_claim_count', 'acceptance_advertised_tool_count'}
 ACCEPTANCE_PUBLICATION_TOKENS = {'acceptance_extraction_required_tokens', 'acceptance_extraction_input_limit_tokens'}
@@ -365,16 +378,35 @@ VOICE_PLAYBACK_FAILURES = {
     'AUDIO_FOCUS_DENIED', 'AUDIO_FOCUS_LOST', 'AUDIO_FOCUS_TIMEOUT', 'AUDIO_FOCUS_RESUME_FAILED',
     'TIMEOUT', 'MEMORY_PRESSURE', 'TEXT_QUEUE_FULL', 'SYNTHESIS_FAILED', 'ENGINE_FAILED', 'AUDIO_FAILED',
     'PRONUNCIATION_UNAVAILABLE', 'LEXICON_UNAVAILABLE',
+    'INITIALIZATION_FAILED', 'CATALOG_UNAVAILABLE', 'OFFLINE_VOICE_UNAVAILABLE', 'LANGUAGE_UNAVAILABLE', 'VOICE_UNAVAILABLE',
+    'SERVICE_FAILED', 'NETWORK_FAILED', 'NETWORK_TIMEOUT', 'INVALID_REQUEST', 'VOICE_NOT_INSTALLED',
 }
 VOICE_EXECUTION_ENUMS = {
-    'voice_selected_backend': {'AUTO', 'CPU', 'QNN_GPU', 'QNN_HTP', 'GATEWAY_CUDA', 'LITERT_KOKORO_CPU', 'LITERT_KOKORO_GPU', 'LITERT_KOKORO_NPU', 'LITERT_KOKORO_GPU_OPTIMIZED', 'LITERT_KOKORO_SM8750', 'PHONON_CPU', 'POCKET_CPU'},
-    'voice_effective_provider': {'SYSTEM', 'KOKORO_CPU', 'QNN_GPU', 'QNN_HTP', 'GATEWAY_CUDA'},
-    'voice_fallback_source': {'KOKORO', 'KOKORO_CPU', 'QNN_GPU', 'QNN_HTP', 'GATEWAY_CUDA', 'LITERT_KOKORO', 'PHONON', 'POCKET'},
+    'voice_selected_backend': {'AUTO', 'CPU', 'QNN_GPU', 'QNN_HTP', 'GATEWAY_CUDA', 'LITERT_KOKORO_CPU', 'LITERT_KOKORO_GPU', 'LITERT_KOKORO_NPU', 'LITERT_KOKORO_GPU_OPTIMIZED', 'LITERT_KOKORO_SM8750', 'PHONON_CPU', 'POCKET_CPU', 'POCKET_GPU', 'POCKET_NPU', 'POCKET_MULTILINGUAL_CPU', 'PORTUGUESE_CPU'},
+    'voice_effective_provider': {'SYSTEM', 'KOKORO_CPU', 'QNN_GPU', 'QNN_HTP', 'GATEWAY_CUDA', 'PORTUGUESE_CPU'},
+    'voice_fallback_source': {'KOKORO', 'KOKORO_CPU', 'QNN_GPU', 'QNN_HTP', 'GATEWAY_CUDA', 'LITERT_KOKORO', 'PHONON', 'POCKET', 'PORTUGUESE_CPU'},
     'voice_fallback_target': {'SYSTEM', 'KOKORO_CPU'},
     'voice_fallback_outcome': {'STARTED', 'SUCCEEDED', 'FAILED'},
     'voice_fallback_failure': VOICE_PLAYBACK_FAILURES,
+    'voice_primary_failure_stage': {'PREPARATION', 'SYNTHESIS', 'PLAYBACK', 'INITIALIZATION', 'CATALOG', 'AUDIO_FOCUS'},
+    'voice_fallback_failure_stage': {'PREPARATION', 'SYNTHESIS', 'PLAYBACK', 'INITIALIZATION', 'CATALOG', 'AUDIO_FOCUS'},
+    'voice_fallback_terminal_failure': VOICE_PLAYBACK_FAILURES,
+    'voice_fallback_source_observation': {'INITIALIZED', 'NOT_INITIALIZED'},
 }
-VOICE_EXECUTION_FIELDS = set(VOICE_EXECUTION_ENUMS) | {'voice_fallback_count'}
+VOICE_EXECUTION_ENUMS['voice_failure_requested_backend'] = VOICE_EXECUTION_ENUMS['voice_selected_backend']
+VOICE_EXECUTION_ENUMS.update({
+    'voice_recognition_phase': {'SUPPORT_CHECK', 'STARTING', 'RECOGNITION'},
+    'voice_recognition_classification': {'SERVICE_START_OR_LIMIT', 'SERVICE_REPORTED_LIMIT', 'PLATFORM_FAILURE'},
+    'voice_recognition_confidence': {'CAUSE_UNCONFIRMED', 'PLATFORM_REPORTED', 'NOT_REPORTED'},
+    'voice_recognition_reset_origin': {'NOT_SUPPLIED'},
+    'voice_microphone_owner_kind': {'SYSTEM_RECOGNITION', 'LOCAL_RECOGNITION', 'INTERRUPTION_MONITOR', 'UNKNOWN'},
+    'voice_microphone_release_state': {'HELD', 'RELEASE_REQUESTED', 'RELEASE_UNCONFIRMED'},
+    'voice_microphone_observation': {'BLOCKED_ADMISSION', 'OWNED_CAPTURE'},
+    'voice_microphone_prerequisite': {'OWNER_RELEASE_CONFIRMED'},
+})
+VOICE_CAUSE_HASHES = {'voice_primary_cause_fingerprint', 'voice_fallback_cause_fingerprint', 'voice_microphone_owner_hash', 'voice_microphone_waiter_hash'}
+VOICE_MICROPHONE_GENERATIONS = {'voice_microphone_lease_generation', 'voice_microphone_owner_generation', 'voice_microphone_waiter_generation'}
+VOICE_EXECUTION_FIELDS = set(VOICE_EXECUTION_ENUMS) | VOICE_CAUSE_HASHES | VOICE_MICROPHONE_GENERATIONS | {'voice_fallback_count', 'voice_system_error_code', 'voice_recognition_platform_code', 'voice_microphone_held_ms'}
 VOICE_FIELDS = VOICE_EXECUTION_FIELDS | {'voice_pronunciation_unknown_word_length', 'run_id_hash', 'invocation_id_hash', 'voice_reply_failed', 'voice_reply_terminal_status', 'voice_reply_failure_evidence', 'voice_chat_failure_code', 'voice_chat_failure_code_hash', 'voice_chat_failure_phase', 'voice_focus_last_transition', 'voice_focus_transition_count', 'voice_pronunciation_unknown_words', 'voice_pronunciation_initialisms', 'voice_pronunciation_failure_kind', 'voice_pronunciation_audio_queued', 'voice_pronunciation_first_audio_observed'}
 
 GATEWAY_FIELDS = {
@@ -402,9 +434,10 @@ HASHES = {
     'saved_view_cursor_hash',
     'saved_view_source_hash',
     'server_request_id_hash',
-} | HANDOFF_RECONCILIATION_HASHES
+} | HANDOFF_RECONCILIATION_HASHES | VOICE_CAUSE_HASHES
 
 HASH_LISTS = {
+    'validator_argument_field_hashes',
     'dependency_call_id_hashes', 'pending_tool_identity_hashes',
     'exception_type_hashes',
     'evidence_ref_hashes',
@@ -412,7 +445,7 @@ HASH_LISTS = {
     'validation_path_hashes',
 }
 
-FLAGS = FAILED_EVENT_FIELDS | REMOTE_PAGINATION_FLAGS | {
+FLAGS = FAILED_EVENT_FIELDS | REMOTE_PAGINATION_FLAGS | {'http_request_dispatched', 'upstream_inference_dispatched', 'app_search_permission_bypass_allowed'} | {
     'inventory_restart_offered',
     'tool_event_write_attempted',
     'chat_delivery_counts_capped',
@@ -548,7 +581,7 @@ OPERATIONS = {
 MCP_HEALTH = {'DNS_FAILED', 'DNS_RECOVERY', 'ROUTE_UNAVAILABLE', 'CONNECTION_REFUSED', 'AUTHENTICATION_FAILED', 'TLS_FAILED', 'CONNECT_TIMEOUT', 'HTTP_ERROR', 'MCP_HANDSHAKE_FAILED', 'STREAM_INTERRUPTED', 'STREAM_IDLE_TIMEOUT', 'REQUEST_TIMEOUT', 'HEALTHY', 'UNKNOWN'}
 
 ENUMS = {
-    'claim_extraction_validation_stage': {'CLAIM_LIST', 'CLAIM_COUNT', 'CLAIM_RECORD', 'REQUIREMENT_MAP', 'QUESTIONS'},
+    'claim_extraction_validation_stage': {'CLAIM_LIST', 'CLAIM_COUNT', 'CLAIM_RECORD', 'REQUIREMENT_MAP', 'REQUIREMENT_IDS', 'CLAIM_INDEXES', 'ACCEPTANCE_MAP', 'ACCEPTANCE_RECEIPTS', 'QUESTIONS'},
     'github_prerequisite_observation': {'CATALOG_TOOL_NOT_EXPOSED', 'CATALOG_INITIAL_REQUEST_UNAVAILABLE', 'STATUS_TOOL_NOT_EXPOSED', 'STATUS_DISCOVERY_UNAVAILABLE', 'STATUS_CONNECTION_AMBIGUOUS', 'STATUS_ACQUISITION_UNAVAILABLE', 'STATUS_ARGUMENTS_UNAVAILABLE', 'STATUS_READ_FAILED', 'STATUS_RECEIPT_UNUSABLE'},
     'claim_extraction_failure_kind': {'INVALID_JSON', 'NON_OBJECT', 'SCHEMA_REJECTED'},
     'inventory_pagination_reason': {'MISSING_VERSION', 'VERSION_MISMATCH'},
@@ -558,9 +591,11 @@ ENUMS = {
     'tool_event_persistence_phase': {'ALLOCATE_SEQUENCE', 'INSERT'},
     'tool_event_persistence_failure': {'RUN_SEQUENCE_CONFLICT', 'EVENT_ID_CONFLICT', 'RUN_FOREIGN_KEY', 'NOT_NULL', 'UNKNOWN_CONSTRAINT', 'SEQUENCE_EXHAUSTED'},
     'app_search_readiness': {'CHAT_TOOLS_DISABLED', 'PROFILE_TOOLS_DISABLED', 'PROFILE_REMOTE_DISABLED', 'NO_ENGINE_RESOLVED', 'ROUTED_ENGINE_MISSING', 'BOUND_ENGINE_MISSING', 'AGGREGATE_NOT_CREATED'},
+    'app_search_settings_scope': {'CHAT', 'PROFILE', 'TURN'},
+    'app_search_user_action': {'ENABLE_CHAT_SEARCH_TOOL', 'ENABLE_PROFILE_TOOLS', 'ENABLE_APPROVED_REMOTE_TOOLS', 'SELECT_SEARCH_ENGINE', 'SELECT_CHAT_SEARCH_ENGINE', 'REVIEW_SEARCH_CONNECTION', 'REVIEW_EFFECTIVE_SEARCH_INVENTORY'},
     'review_comparison_state': {'HEAD_REQUIRED', 'BASELINE_REQUIRED', 'BASE_REF_REQUIRED', 'BASE_REF_BLOCKED', 'PR_BASE_LOOKUP', 'PR_BASE_UNVERIFIED', 'BASE_SHA_REQUIRED', 'COMPARISON_PAGES_PENDING', 'READ_CHANGED_SOURCE', 'COMPARE_REQUIRED'},
     'review_comparison_policy': {'UNRESOLVED', 'EXPLICIT_BASE_SHA', 'EXPLICIT_BASE_REF', 'OBSERVED_PR_BASE', 'DEFAULT_BRANCH_HEAD'},
-    'acceptance_publication_entry': {'EVIDENCE_RETENTION_INCOMPLETE', 'TASK_DEADLINE', 'APPROVAL_CHECKPOINT', 'SAVED_CLAIM_EXTRACTION', 'CI_OBSERVATION', 'INTEGRATION_COOLDOWN', 'INTEGRATION_CHECKPOINT', 'INTEGRATION_BLOCKED', 'STATUS_COLLECTION', 'STATUS_SNAPSHOT', 'COVERAGE_CHECKPOINT', 'REVIEW_COMPARISON_BLOCKED', 'PROSE_ONLY_CORRECTION', 'COMPLETED_DRAFT', 'RETAINED_REPORT_UNAVAILABLE', 'RETAINED_OBSERVATIONS', 'RETAINED_FAILURE', 'LOOKUP_OBSERVATION'},
+    'acceptance_publication_entry': {'EVIDENCE_RETENTION_INCOMPLETE', 'TASK_DEADLINE', 'APPROVAL_CHECKPOINT', 'SAVED_CLAIM_EXTRACTION', 'CI_OBSERVATION', 'ISSUE_INTAKE', 'INTEGRATION_COOLDOWN', 'INTEGRATION_CHECKPOINT', 'INTEGRATION_BLOCKED', 'STATUS_COLLECTION', 'STATUS_SNAPSHOT', 'COVERAGE_CHECKPOINT', 'REVIEW_COMPARISON_BLOCKED', 'PROSE_ONLY_CORRECTION', 'COMPLETED_DRAFT', 'RETAINED_REPORT_UNAVAILABLE', 'RETAINED_OBSERVATIONS', 'RETAINED_FAILURE', 'LOOKUP_OBSERVATION'},
     'chat_delivery_terminal': {'DONE'},
     'chat_delivery_answer_state': {'EMPTY_CONTENT', 'NO_ANSWER_CONTENT', 'GITHUB_ANSWER_PENDING'},
     'handoff_checkpoint_state': {'TOOL_HANDOFF', 'TOOL_RESULTS_READY'},
@@ -571,11 +606,11 @@ ENUMS = {
     'crash_surface': {'CHAT', 'DEBUG_LOGS', 'GITHUB_WORKSPACE'},
     'crash_boundary': {'ANDROID_VIEW_DRAW'},
     'pending_tool_receipt_state': {'CHECKPOINT_STATE_INCONSISTENT', 'TERMINAL_RECEIPTS_MISSING', 'SOME_TERMINAL_RECEIPTS_MISSING', 'OUTCOMES_UNRESOLVED'},
-    'local_readiness_failure': {'INSUFFICIENT_MEMORY', 'PENDING_CLEANUP', 'VERIFICATION_REQUIRED', 'UNSUPPORTED_BACKEND', 'INCOMPATIBLE_MODEL', 'MISSING_RUNTIME', 'INITIALIZATION_TIMEOUT', 'UNKNOWN'},
+    'local_readiness_failure': {'INSUFFICIENT_MEMORY', 'PENDING_CLEANUP', 'VERIFICATION_REQUIRED', 'UNSUPPORTED_BACKEND', 'INCOMPATIBLE_MODEL', 'MISSING_MODEL', 'MISSING_RUNTIME', 'INITIALIZATION_TIMEOUT', 'UNKNOWN'},
     'fixture_approval_state': {'READY', 'CONDITIONAL', 'UNKNOWN'},
     'branch_protection_observation': POLICY_OBSERVATION,
     'branch_rules_observation': POLICY_OBSERVATION,
-    LAST_UNSENT_CODE: {'INVALID_ARGUMENTS', 'NOT_DISPATCHED', 'EVIDENCE_UNAVAILABLE', 'SAVED_VIEW_UNAVAILABLE', 'GITHUB_REF_UNAVAILABLE', 'GITHUB_REPOSITORY_UNAVAILABLE', 'TOOL_UNAVAILABLE', 'UNKNOWN_TOOL', 'GITHUB_VALIDATION_FAILED', 'GITHUB_NOT_FOUND_OR_INACCESSIBLE', 'TOOL_PRECHECK_FAILED', 'PRECHECK_REJECTED', 'OTHER'},
+    LAST_UNSENT_CODE: {'INVALID_ARGUMENTS', 'NOT_DISPATCHED', 'EVIDENCE_UNAVAILABLE', 'SAVED_VIEW_UNAVAILABLE', 'GITHUB_REF_UNAVAILABLE', 'GITHUB_REPOSITORY_UNAVAILABLE', 'TOOL_UNAVAILABLE', 'UNKNOWN_TOOL', 'GITHUB_VALIDATION_FAILED', 'GITHUB_NOT_FOUND_OR_INACCESSIBLE', 'TOOL_PRECHECK_FAILED', 'PRECHECK_REJECTED', 'DNS_FAILED', 'DNS_RECOVERY', 'OTHER'},
     'dependency_repeat_prior_coverage': {'COMPLETE', 'PARTIAL', 'UNAVAILABLE'},
     'dependency_repeat_batch_coverage': {'COMPLETE', 'PARTIAL', 'UNAVAILABLE'},
     'status_policy_protection_404_kind': {'NOT_FOUND', 'OTHER_404', 'EXPLICIT_BRANCH_NOT_PROTECTED'},
@@ -593,7 +628,7 @@ ENUMS = {
     'tls_last_observed_phase': {'NOT_OBSERVED', 'CALL_STARTED', 'CONNECTING', 'TLS_HANDSHAKE', 'CONNECTION_ACQUIRED', 'REQUEST_HEADERS', 'REQUEST_BODY', 'REQUEST_BODY_COMPLETE', 'RESPONSE_HEADERS'},
     'tls_version': {'TLSv1', 'TLSv1.1', 'TLSv1.2', 'TLSv1.3', 'SSLv3'},
     'tls_http_protocol': {'http/1.0', 'http/1.1', 'h2', 'h2_prior_knowledge', 'quic', 'h3'},
-    'remote_pagination_reason': {'INCOMPLETE', 'STALLED'},
+    'remote_pagination_reason': {'INCOMPLETE', 'STALLED', 'SOURCE_CHANGED'},
     'provider_tool_rejection': {'TOOL_USE_FAILED'},
     'tool_protocol_frame_kind': {'MISSING_FUNCTION_NAME', 'UNFINISHED_STREAM', 'NON_OBJECT_ARGUMENTS', 'MALFORMED_JSON'},
     'tool_protocol_recovery_outcome': {'TEXT_FALLBACK_EXHAUSTED', 'TOOL_RETRY_EXHAUSTED', 'BACKEND_HANDLED_TOOLS', 'SINGLE_PASS_NOT_RETRYABLE', 'TEXT_ALREADY_EMITTED', 'NO_SAFE_REPAIR'},
@@ -619,7 +654,7 @@ ENUMS = {
     'voice_pronunciation_failure_kind': {'UNKNOWN_WORD', 'UNSUPPORTED_SCRIPT', 'MISSING_LETTER'},
     'voice_focus_last_transition': {'RESTORE', 'PAUSE', 'DUCK', 'STOP'},
     'receipt_count_scope': {'LINKED_CRITERION_EVIDENCE'},
-    'acceptance_publication_source': {'STATUS', 'COVERAGE', 'CI_OBSERVATION', 'CLAIM_EXTRACTION', 'PARTIAL_FALLBACK', 'EVIDENCE_ADVANCED', 'LOOKUP_OBSERVATION'},
+    'acceptance_publication_source': {'STATUS', 'COVERAGE', 'CI_OBSERVATION', 'ISSUE_INTAKE', 'CLAIM_EXTRACTION', 'PARTIAL_FALLBACK', 'EVIDENCE_ADVANCED', 'LOOKUP_OBSERVATION'},
     'acceptance_extraction_observation': {'NOT_NEEDED', 'NO_DRAFT', 'PLAN_BATCH_LIMIT', 'PLAN_INPUT_LIMIT', 'PLAN_LIMIT_CHANGED', 'COMPLETED', 'FAILED'},
     'acceptance_draft_state': {'ABSENT', 'EMPTY', 'PRESENT'},
     'acceptance_applicability': {'REQUIRED', 'NOT_APPLICABLE', 'UNDETERMINED'},
@@ -636,12 +671,13 @@ ENUMS = {
     'incident_origin': {'GATEWAY', 'TOOL', 'LOCAL_RECOVERY', 'ACCEPTANCE', 'PROVIDER', 'APPLICATION', 'UNKNOWN'},
     'recovery_observation': {'RECONCILIATION_REQUIRED', 'WAITING_RETRY', 'RETRY_SCHEDULED', 'RECOVERED', 'UNOBSERVED', 'RETRY_ATTEMPTED', 'TERMINAL'},
     'task_kind': {'INTEGRATION_TEST', 'STATUS_HEALTH', 'GENERAL', 'REVIEW', 'CI_OBSERVATION', 'INVESTIGATION', 'STATUS_SNAPSHOT', 'UNCLASSIFIED', 'IMPLEMENTATION', 'READ_ONLY'},
-    'acceptance_evaluator_branch': {'INFORMATIONAL_CLAIMS', 'OPERATION_ACCEPTANCE', 'REVISION_TEST_ACCEPTANCE', 'ACCEPTANCE_MAPPING_REQUIRED', 'CAPABILITY_COVERAGE', 'STATUS_UNCERTAINTY_REPORT', 'REQUIREMENT_MATCH', 'FIXTURE_LIFECYCLE', 'STATUS_OBSERVATION', 'REVIEW_COMPARISON', 'UNCLASSIFIED', 'EXECUTION_LEDGER', 'CI_REVISION_BINDING'},
-    'acceptance_mismatch': {'UNRESOLVED_USER_DECISION', 'ACCEPTANCE_MAPPING_REQUIRED', 'NO_MATCHING_CLAIMS', 'LINKED_RECEIPT_INELIGIBLE', 'COMPARISON_REQUIRED', 'ACCEPTANCE_EVIDENCE_MISSING', 'UNSUPPORTED_CLAIMS', 'NO_EXECUTION_PROOF', 'SCOPE_MISMATCH', 'NO_ELIGIBLE_RECEIPT', 'OPERATION_MISMATCH', 'UNSUPPORTED_CRITERION', 'STATUS_NOT_PASS', 'MATCHING_OBSERVATION_INCOMPLETE', 'EVIDENCE_UNAVAILABLE', 'REVISION_MISMATCH', 'ACTION_MISMATCH', 'UNRESOLVED_OUTCOME'},
+    'acceptance_evaluator_branch': {'INFORMATIONAL_CLAIMS', 'OPERATION_ACCEPTANCE', 'REVISION_TEST_ACCEPTANCE', 'ACCEPTANCE_MAPPING_REQUIRED', 'CAPABILITY_COVERAGE', 'STATUS_UNCERTAINTY_REPORT', 'REQUIREMENT_MATCH', 'FIXTURE_LIFECYCLE', 'STATUS_OBSERVATION', 'REVIEW_COMPARISON', 'UNCLASSIFIED', 'EXECUTION_LEDGER', 'CI_REVISION_BINDING'} | ACCEPTANCE_PROOF_BRANCHES,
+    'acceptance_mismatch': {'UNRESOLVED_USER_DECISION', 'ACCEPTANCE_MAPPING_REQUIRED', 'NO_MATCHING_CLAIMS', 'LINKED_RECEIPT_INELIGIBLE', 'COMPARISON_REQUIRED', 'ACCEPTANCE_EVIDENCE_MISSING', 'UNSUPPORTED_CLAIMS', 'NO_EXECUTION_PROOF', 'SCOPE_MISMATCH', 'NO_ELIGIBLE_RECEIPT', 'OPERATION_MISMATCH', 'UNSUPPORTED_CRITERION', 'STATUS_NOT_PASS', 'MATCHING_OBSERVATION_INCOMPLETE', 'EVIDENCE_UNAVAILABLE', 'REVISION_MISMATCH', 'ACTION_MISMATCH', 'UNRESOLVED_OUTCOME'} | ACCEPTANCE_PROOF_MISMATCHES,
     'command_receipt_observation': {'CONTRACT_UNSUPPORTED', 'UNAVAILABLE_404', 'UNOBSERVED', 'PRESENT', 'READ_INTERRUPTED'},
     'incident_phase': PHASES,
     'dispatch_policy_stage': {'provider_admission', 'tool_precheck', 'tool_dispatch', 'tool_execution', 'delivery', 'verification'},
     'github_validation_endpoint': {'COMMIT_LOOKUP', 'TREE_READ', 'REVISION_COMPARE'},
+    'pr_read_stage': {'METADATA', 'FILES', 'REVISION_RECHECK', 'FILE_COVERAGE', 'CHECKS', 'HEALTH'},
     'native_tool_action': ACTIONS,
     'search_argument_field': {'query', 'mode', 'file_extension', 'path_prefix', 'batch_size', 'max_new_blobs', 'path_suffix', 'case_sensitive', 'fuzzy_match', 'fuzzy_threshold', 'min_lines', 'max_lines', 'context_lines'},
     'search_argument_rule': {'TYPE', 'QUERY_LENGTH', 'MODE', 'QUERY_QUALIFIER', 'EXTENSION', 'RANGE', 'LINE_ORDER', 'PATTERN_SYNTAX', 'PATTERN_FUZZY', 'PATTERN_BOUNDS', 'FUZZY_IDENTIFIER'},
@@ -654,6 +690,7 @@ ENUMS = {
 }
 
 ENUMS.update(VOICE_EXECUTION_ENUMS)
+ENUMS['dispatch_scope'] = {'HTTP_REQUEST', 'UPSTREAM_INFERENCE'}
 
 ENUM_LISTS = {
     'status_policy_protection_permission_header_names': set(POLICY_RESPONSE_HEADER_ORDER),
@@ -671,6 +708,9 @@ ENUM_LISTS = {
     'github_error_codes': {'missing_field', 'invalid', 'unprocessable', 'custom', 'already_exists', 'missing'},
     'receipt_exclusion_reasons': {'WRONG_SCOPE', 'UNKNOWN_OUTCOME', 'WRONG_ACTION', 'PRECHECK_ONLY', 'UNVERIFIED', 'STALE', 'WRONG_REVISION', 'WRONG_OPERATION', 'MISSING_IDENTITY', 'NOT_SUCCESSFUL'},
     'validation_field_names': FIELD_NAMES,
+    'provider_wire_field_names': FIELD_NAMES,
+    'provider_wire_field_types': TYPES,
+    'validator_argument_field_types': TYPES,
     'argument_field_names': FIELD_NAMES,
     'resolved_argument_field_names': FIELD_NAMES,
     'argument_field_types': TYPES,
@@ -789,11 +829,50 @@ ENUMS['checkpoint_mismatch_reason'].update({
 ENUMS['observed_checkpoint_state'].update({'GENERATING', 'WRITING', 'NO_OUTPUT_REPAIR', 'OUTPUT_LIMIT', 'INTERRUPTED', 'BLOCKED_NO_PROGRESS'})
 
 
+RESEARCH_RECOVERY_FIELDS = {'research_recovery_changed_fields', 'research_recovery_resolution', 'research_recovery_saved_action_preserved'}
+EXECUTION_COMPLETION_FIELDS.update(RESEARCH_RECOVERY_FIELDS)
+ENUM_LISTS['research_recovery_changed_fields'] = {'TASK_ID', 'ROOT_WORK_ID', 'ACTION_ID', 'REQUESTED_STAGE', 'DESTINATION_PROFILE', 'POLICY_REVISION', 'CHECKPOINT_ID', 'EVIDENCE_REVISION'}
+ENUMS['research_recovery_resolution'] = {'REVIEW_CURRENT_SETTINGS_AND_START_NEW_ACTION'}
+FLAGS.add('research_recovery_saved_action_preserved')
+
+CAPABILITY_READINESS_FIELDS = {'github_authorized_tool_count', 'github_advertised_tool_count', 'github_executable_tool_count'}
+COUNTS.update(CAPABILITY_READINESS_FIELDS)
+ENUMS['github_prerequisite_observation'].update({'CATALOG_NO_GITHUB_CAPABILITIES', 'CATALOG_CAPABILITIES_NOT_ADVERTISED', 'CATALOG_CAPABILITIES_ADVERTISED', 'CATALOG_ACQUISITION_INCOMPLETE', 'CATALOG_EXECUTOR_NOT_BOUND'})
+
+
+# The actual validator input shape is separate from the persisted provider proposal.
+# These fields contain only closed JSON type names and a schema digest.
+PROVENANCE_HASHES = {'provider_wire_shape_hash', 'provider_advertised_schema_hash', 'admission_schema_hash', 'validator_source_hash'}
+HASHES.update(PROVENANCE_HASHES)
+ENUMS['provider_wire_format'] = {'NATIVE_JSON', 'PROMPT_JSON', 'TAGGED_TEXT'}
+TOOL_FIELDS.update(PROVENANCE_HASHES | {'provider_wire_format', 'provider_wire_field_names', 'provider_wire_field_types'})
+
+ARGUMENT_VALIDATOR_TYPE_FIELDS = {
+    'validator_schema_hash', 'validator_names_type', 'validator_page_type', 'validator_per_page_type',
+    'validator_argument_field_hashes', 'validator_argument_field_types',
+}
+TOOL_FIELDS.update(ARGUMENT_VALIDATOR_TYPE_FIELDS)
+HASHES.add('validator_schema_hash')
+ENUMS.update({key: TYPES for key in ARGUMENT_VALIDATOR_TYPE_FIELDS if key not in {'validator_schema_hash', 'validator_argument_field_hashes'}})
+
+
 def fields_for(area):
-    return COMMON | (EXECUTION_COMPLETION_FIELDS if area in {'INCIDENT', 'PROVIDER'} else set()) | {'TOOL': TOOL_FIELDS | REPEAT_HISTORY_FIELDS | {LAST_UNSENT_CODE} | INVENTORY_PAGINATION_FIELDS | PR_CONTEXT_RACE_FIELDS | RECONCILIATION_IDENTITY_FIELDS, 'INCIDENT': {'github_prerequisite_observation', 'app_search_readiness'} | COMBINED_FIELDS | HANDOFF_RECONCILIATION_FIELDS | CHAT_DELIVERY_FIELDS | TOOL_EVENT_PERSISTENCE_FIELDS | REVIEW_COMPARISON_OBSERVATION_FIELDS, 'APP': {'crash_surface', 'crash_boundary'}, 'ACCEPTANCE': {'github_prerequisite_observation'} | ACCEPTANCE_FIELDS | ACCEPTANCE_BLOCKER_FIELDS | CLAIM_FRESHNESS_FIELDS | ACCEPTANCE_PUBLICATION_FIELDS | ACCEPTANCE_OBSERVATION_FIELDS | ACCEPTANCE_EXPLANATION_FIELDS | POLICY_RESPONSE_FIELDS, 'GATEWAY': GATEWAY_FIELDS, 'PROVIDER': PROVIDER_FIELDS, 'VOICE': VOICE_FIELDS}.get(area, set())
+    return COMMON | (EXECUTION_COMPLETION_FIELDS | GITHUB_RUN_ACTIVITY_FIELDS if area in {'INCIDENT', 'PROVIDER'} else set()) | {'TOOL': TOOL_FIELDS | REPEAT_HISTORY_FIELDS | {LAST_UNSENT_CODE} | INVENTORY_PAGINATION_FIELDS | PR_CONTEXT_RACE_FIELDS | RECONCILIATION_IDENTITY_FIELDS, 'INCIDENT': CAPABILITY_READINESS_FIELDS | {'github_prerequisite_observation', 'app_search_readiness', 'app_search_settings_scope', 'app_search_user_action', 'app_search_permission_bypass_allowed'} | COMBINED_FIELDS | HANDOFF_RECONCILIATION_FIELDS | CHAT_DELIVERY_FIELDS | TOOL_EVENT_PERSISTENCE_FIELDS | REVIEW_COMPARISON_OBSERVATION_FIELDS, 'APP': {'crash_surface', 'crash_boundary'}, 'ACCEPTANCE': CAPABILITY_READINESS_FIELDS | {'github_prerequisite_observation'} | ACCEPTANCE_FIELDS | ACCEPTANCE_BLOCKER_FIELDS | CLAIM_FRESHNESS_FIELDS | ACCEPTANCE_PUBLICATION_FIELDS | ACCEPTANCE_OBSERVATION_FIELDS | ACCEPTANCE_EXPLANATION_FIELDS | POLICY_RESPONSE_FIELDS, 'GATEWAY': GATEWAY_FIELDS, 'PROVIDER': PROVIDER_FIELDS, 'VOICE': VOICE_FIELDS}.get(area, set())
 
 
 def valid_value(key, value):
+    if key in GITHUB_RUN_ACTIVITY_ENUMS:
+        return isinstance(value, str) and value in GITHUB_RUN_ACTIVITY_ENUMS[key]
+    if key in GITHUB_RUN_ACTIVITY_COUNTS:
+        return type(value) is int and 0 <= value <= 1_000_000
+    if key == 'github_run_activity_counts_capped':
+        return type(value) is bool
+    if key == 'research_recovery_changed_fields':
+        return isinstance(value, list) and 1 <= len(value) <= 8 and all(
+            isinstance(item, str) and item in ENUM_LISTS[key] for item in value
+        ) and len(set(value)) == len(value)
+    if key == 'research_recovery_saved_action_preserved':
+        return value is True
     if key == 'search_validation_field_names':
         return isinstance(value, list) and 1 <= len(value) <= 4 and all(
             isinstance(item, str) and item in ENUM_LISTS[key] for item in value
@@ -823,7 +902,8 @@ def valid_value(key, value):
             isinstance(item, str) and item in ENUM_LISTS[key] for item in value
         ) and len(set(value)) == len(value)
     if key in HASH_LISTS or key in ENUM_LISTS:
-        return isinstance(value, list) and 1 <= len(value) <= (4 if key == 'privacy_blockers' else 8) and all(
+        limit = 16 if key in {'validator_argument_field_hashes', 'validator_argument_field_types'} else (4 if key == 'privacy_blockers' else 8)
+        return isinstance(value, list) and 1 <= len(value) <= limit and all(
             isinstance(item, str) and (bool(re.fullmatch(r'[a-f0-9]{64}', item)) if key in HASH_LISTS else item in ENUM_LISTS[key]) for item in value
         )
     if key in HASHES:
@@ -847,6 +927,14 @@ def valid_value(key, value):
         return value == 429
     if key == 'voice_pronunciation_unknown_word_length':
         return 1 <= value <= 256
+    if key == 'voice_system_error_code':
+        return -9 <= value <= -1
+    if key == 'voice_recognition_platform_code':
+        return 0 <= value <= 255
+    if key in VOICE_MICROPHONE_GENERATIONS:
+        return 0 <= value <= 9_223_372_036_854_775_807
+    if key == 'voice_microphone_held_ms':
+        return 0 <= value <= 600_000
     if key == 'voice_fallback_count':
         return 0 <= value <= 100
     if key in {'retry_delay_ms', 'privacy_metadata_age_ms', 'mcp_health_age_ms'}:
@@ -876,6 +964,14 @@ def aligned(values):
     for used, limit in (('tool_result_bytes_used', 'tool_result_bytes_limit'), ('tool_budget_calls_used', 'tool_budget_calls_limit')):
         if used in values and limit in values and values[used] > values[limit]:
             return False
+    validator_hashes, validator_types = values.get('validator_argument_field_hashes'), values.get('validator_argument_field_types')
+    if (validator_hashes is None) != (validator_types is None) or validator_hashes is not None and len(validator_hashes) != len(validator_types):
+        return False
+    if validator_hashes is not None and (
+        not valid_value('validator_schema_hash', values.get('validator_schema_hash'))
+        or len(validator_hashes) != len(set(validator_hashes))
+    ):
+        return False
     for prefix in ('argument', 'resolved_argument'):
         names, types = values.get(prefix + '_field_names'), values.get(prefix + '_field_types')
         if (names is None) != (types is None) or names is not None and len(names) != len(types):

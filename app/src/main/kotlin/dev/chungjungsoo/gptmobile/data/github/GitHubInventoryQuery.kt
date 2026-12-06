@@ -49,6 +49,19 @@ internal object GitHubInventoryQuery {
             normalized.putIfAbsent("sort", JsonPrimitive("created"))
             normalized.putIfAbsent("direction", JsonPrimitive(GitHubPullRequestQuery.defaultDirection((normalized["sort"] as? JsonPrimitive)?.content.orEmpty())))
         }
+        val repositoryListAction = when (family) {
+            "github_context" -> if (action in setOf("branches", "list_branches")) "list_branches" else null
+            "github_release" -> when (action) {
+                "tags", "list_tags" -> "list_tags"
+                "list", "list_releases" -> "list_releases"
+                else -> null
+            }
+            else -> null
+        }
+        if (repositoryListAction != null) {
+            normalized["action"] = JsonPrimitive(repositoryListAction)
+            normalized.putIfAbsent("per_page", JsonPrimitive(30))
+        }
         if (commits) {
             normalized["action"] = JsonPrimitive("list_commits")
             normalized.putIfAbsent("per_page", JsonPrimitive(30))

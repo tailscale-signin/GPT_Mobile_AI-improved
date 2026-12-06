@@ -25,14 +25,35 @@ internal class ProviderWaitSchedule private constructor(
     fun project(
         paidDeadline: (String) -> Long? = ProviderCooldown::blockedUntil,
         freeDeadline: (PlatformV2) -> Long? = { FreeProviderPreflight.check(it)?.retryAt }
-    ): ProviderWaitDeadline = original.withSchedule(
-        effectiveProviderRetryAt(original.retryAt, paidDeadline(scope), limitedProfile?.let(freeDeadline))
-    )
+    ): ProviderWaitDeadline = if (original.kind != ProviderWaitKind.PROVIDER) {
+        original
+    } else {
+        original.withSchedule(effectiveProviderRetryAt(original.retryAt, paidDeadline(scope), limitedProfile?.let(freeDeadline)))
+    }
 
     companion object {
         private val json = Json { ignoreUnknownKeys = true }
 
         fun prepare(row: ProviderWait, profiles: List<PlatformV2>): ProviderWaitSchedule {
+            val kind = if (row.scope.startsWith(LocalMemoryWaitCheckpoint.SCOPE_PREFIX)) {
+                runCatching {
+                    val saved = json.decodeFromString<ProviderWaitCheckpoint>(row.checkpoint)
+                    require(saved.version == 2 && saved.mode == ProviderWaitMode.LOCAL_MEMORY && saved.decision == null && saved.localMemory != null)
+                    require(row.scope == LocalMemoryWaitCheckpoint.SCOPE_PREFIX + row.runId)
+                    ProviderWaitKind.LOCAL_MEMORY
+                }.getOrDefault(ProviderWaitKind.UNKNOWN)
+            } else if (row.scope.startsWith("github-transport:")) {
+                runCatching {
+                    val saved = json.decodeFromString<ProviderWaitCheckpoint>(row.checkpoint)
+                    val decision = requireNotNull(saved.decision)
+                    val checkpoint = requireNotNull(decision.gitHubTransportCheckpoint)
+                    require(saved.version == 2 && saved.mode == ProviderWaitMode.GITHUB_TRANSPORT && decision.mayWait)
+                    require(decision.scope == row.scope && decision.retryAt == row.retryAt && checkpoint.key == row.scope)
+                    ProviderWaitKind.GITHUB_TRANSPORT
+                }.getOrDefault(ProviderWaitKind.UNKNOWN)
+            } else {
+                ProviderWaitKind.PROVIDER
+            }
             val limited = if (row.scope.startsWith("free-quota:")) {
                 runCatching {
                     val saved = json.decodeFromString<ProviderWaitCheckpoint>(row.checkpoint)
@@ -48,7 +69,7 @@ internal class ProviderWaitSchedule private constructor(
             } else {
                 null
             }
-            return ProviderWaitSchedule(ProviderWaitDeadline(row.runId, row.fence, row.retryAt), row.scope, limited)
+            return ProviderWaitSchedule(ProviderWaitDeadline(row.runId, row.fence, row.retryAt, kind = kind), row.scope, limited)
         }
 
         suspend fun prepare(rows: List<ProviderWait>, loadProfiles: suspend () -> List<PlatformV2>): List<ProviderWaitSchedule> {

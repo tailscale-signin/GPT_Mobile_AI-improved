@@ -6,6 +6,14 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class BenchmarkLlamaReasoningTest {
+    @Test fun intelligentEngineeringPreservesSavedReasoningButOrdinaryToolsStayOff() {
+        val policy = BenchmarkExecutionPolicy.INTELLIGENT_EXECUTION_V1
+        for (saved in ReasoningMode.entries) {
+            assertEquals(saved, BenchmarkLlamaReasoning.forRequest(policy, saved, "engineering_tools_output_4096"))
+            assertEquals(ReasoningMode.OFF, BenchmarkLlamaReasoning.forRequest(policy, saved, "tools"))
+        }
+    }
+
     @Test fun deterministicQuickRequiresOnOnlyForItsIntelligenceFixture() {
         val plan = BenchmarkSuiteRegistry.cases(BenchmarkMode.QUICK, 0)
         val modes = BenchmarkLlamaReasoning.forPlan(BenchmarkExecutionPolicy.DETERMINISTIC_CAPABILITY_V1, ReasoningMode.ON, plan.map { it.requestCategory })

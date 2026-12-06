@@ -5,6 +5,8 @@ import dev.chungjungsoo.gptmobile.data.agent.AgentToolDefinition
 import dev.chungjungsoo.gptmobile.data.agent.AgentToolExchange
 import dev.chungjungsoo.gptmobile.data.agent.AgentToolResult
 import dev.chungjungsoo.gptmobile.data.agent.GitHubReplayRecovery
+import dev.chungjungsoo.gptmobile.data.agent.GitHubSavedPageRange
+import dev.chungjungsoo.gptmobile.data.agent.GitHubSavedReadProgress
 import dev.chungjungsoo.gptmobile.data.agent.ProviderEvent
 import dev.chungjungsoo.gptmobile.data.agent.ToolResultContent
 import dev.chungjungsoo.gptmobile.data.agent.ToolResultDeliveryProof
@@ -236,6 +238,108 @@ class GitHubSavedViewRecoveryTest {
             assertTrue(reopened > 1)
             assertEquals(backend.payload, fragments.values.joinToString(""))
             assertEquals(1, backend.calls)
+        } finally {
+            directory.deleteRecursively()
+        }
+    }
+
+    @Test fun lostOversizedSourceRestoresOnlyItsIssuedChildAfterBodyLossAndProcessRestart() = runBlocking {
+        val directory = Files.createTempDirectory("oversized-source-recovery").toFile()
+        try {
+            val request = json("""{"owner":"o","repo":"r","commit_sha":"$sha","ranges":[{"path":"A.kt","start_line":1,"end_line":300}]}""")
+            var requests = 0
+            val backend = object : AgentTool {
+                override val definition = AgentToolDefinition("github", "Backend", JsonObject(emptyMap()))
+                override suspend fun execute(callId: String, arguments: JsonObject): AgentToolResult {
+                    requests++
+                    assertEquals(sha, arguments.getValue("commit_sha").jsonPrimitive.content)
+                    return AgentToolResult(
+                        callId,
+                        ToolResultContent.Json(
+                            buildJsonObject {
+                                put("commit_sha", sha)
+                                put(
+                                    "items",
+                                    kotlinx.serialization.json.JsonArray(
+                                        listOf(
+                                            buildJsonObject {
+                                                put("path", "A.kt")
+                                                put("sha", "b".repeat(40))
+                                                put("start_line", 1)
+                                                put("content", (1..300).joinToString("\n") { "fun behavior$it() = \"immutable source at line $it\"" })
+                                            }
+                                        )
+                                    )
+                                )
+                            }
+                        ),
+                        false
+                    )
+                }
+            }
+            fun tool(): GitHubOperationTool {
+                val store = GitHubSavedViewStore(GitHubRepositoryStateStore(directory), "storage")
+                return GitHubOperationTool("github_read", backend, "scope", views = GitHubResultViews(), loadSavedView = store::loadWithDiagnostics, saveSavedView = store::save, restorePinnedSource = store::restorePinnedSource)
+            }
+            val first = tool().execute("source", request)
+            val args = body(first).getValue("recovery_options").jsonArray.last().jsonObject.getValue("arguments").jsonObject
+            val originalCall = ProviderEvent.ToolCall("original-page", "github_read", args)
+            val original = tool().execute(originalCall.callId, args)
+            assertFalse(original.isError)
+            val originalRange = requireNotNull(GitHubSavedPageRange.fromReceipt(original.executionReceipt))
+            val history = mutableListOf(AgentToolExchange(listOf(originalCall), listOf(original.copy(content = requireNotNull(GitHubReplayRecovery.compact(original.content, 512))))))
+            val delivered = linkedMapOf<String, String>()
+            fun next(): ProviderEvent.ToolCall? {
+                val state = GitHubReplayRecovery.State(history.flatMap { it.calls }, history.flatMap { it.results })
+                return state.restoreMissingPage(state.pendingSavedPageDeliveries(history, delivered), history, listOf(tool().definition), 2285)
+            }
+            suspend fun execute(call: ProviderEvent.ToolCall): AgentToolResult {
+                val result = tool().execute(call.callId, call.arguments)
+                history += AgentToolExchange(listOf(call), listOf(result))
+                return result
+            }
+            val child = requireNotNull(next())
+            val childCursor = child.arguments.getValue("view_cursor").jsonPrimitive.content
+            assertTrue(childCursor.endsWith(":4096"))
+            val view = childCursor.substringBefore(':')
+            val bodyFile = java.io.File(directory, "saved-results/" + GitHubRepositoryStateStore.digest("storage:saved-view-body:$view") + ".record")
+            check(bodyFile.delete())
+            val unavailable = execute(child)
+            assertEquals("SAVED_VIEW_UNAVAILABLE", unavailable.errorCode)
+            assertFalse(unavailable.dispatched)
+            assertEquals(request, unavailable.executionReceipt?.get("source_recovery_call")?.jsonObject?.get("arguments"))
+            assertEquals(1, requests)
+            val source = requireNotNull(next())
+            assertEquals(childCursor, GitHubReplayRecovery.sourceRestoreCursor(source.callId))
+            assertEquals(request, source.arguments)
+            val restored = execute(source)
+            assertFalse(restored.isError)
+            assertEquals(JsonPrimitive(true), restored.executionReceipt?.get("recovered_saved_view"))
+            assertEquals(2, requests)
+            val retry = requireNotNull(next())
+            assertEquals(child.callId + "-recovered", retry.callId)
+            assertEquals(child.arguments, retry.arguments)
+            var local = execute(retry)
+            val ranges = mutableListOf<GitHubSavedPageRange>()
+            do {
+                assertFalse(local.isError)
+                assertFalse(local.dispatched)
+                assertEquals(original.executionReceipt?.get("saved_view_source_hash"), local.executionReceipt?.get("saved_view_source_hash"))
+                assertEquals(original.executionReceipt?.get("saved_view_scope_hash"), local.executionReceipt?.get("saved_view_scope_hash"))
+                assertEquals(null, next()) // Deliver this native page before reading another.
+                val range = requireNotNull(GitHubSavedPageRange.fromReceipt(local.executionReceipt))
+                ranges += range
+                delivered += ToolResultDeliveryProof.capture(listOf(local))
+                val continuation = next() ?: break
+                assertEquals(range.end, GitHubSavedReadProgress.cursor(continuation.arguments)?.offset)
+                assertTrue(ranges.size < 10)
+                local = execute(continuation)
+            } while (true)
+            assertTrue(originalRange.coveredBy(ranges))
+            assertEquals(2, requests)
+            assertFalse(originalCall.callId in delivered)
+            val finished = GitHubReplayRecovery.State(history.flatMap { it.calls }, history.flatMap { it.results })
+            assertTrue(finished.pendingSavedPageDeliveries(history, delivered).isEmpty())
         } finally {
             directory.deleteRecursively()
         }

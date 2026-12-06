@@ -14,9 +14,11 @@ internal data class LocalMemoryEstimate(
     val planIdentity: String? = null,
     val systemMemory: LocalSystemMemorySnapshot? = null,
     val memoryPlan: MemoryPlanReceipt? = null,
-    val selectedBackend: String? = memoryPlan?.selectedBackend
+    val selectedBackend: String? = memoryPlan?.selectedBackend,
+    val javaReservedBytes: Long = 0
 ) {
-    val budget: LocalMemoryBudget get() = LocalMemoryBudget(requiredBytes, reserveBytes, availableBytes)
+    val effectiveAvailableBytes: Long? get() = unreservedLocalMemoryBytes(availableBytes, javaReservedBytes)
+    val budget: LocalMemoryBudget get() = LocalMemoryBudget(requiredBytes, reserveBytes, effectiveAvailableBytes)
 
     fun receipt(
         stage: String,
@@ -32,12 +34,20 @@ internal data class LocalMemoryEstimate(
         contextTokens = contextTokens,
         method = method,
         existingEngineResident = existingEngineResident,
+        // Keep the admission decision anchored to the measurements that produced it.
+        observedAtMillis = memoryPlan?.observedAtMillis ?: systemMemory?.observedAtMillis ?: System.currentTimeMillis(),
         components = components,
         requestedContextTokens = requestedContextTokens,
         planIdentity = planIdentity,
         systemMemory = systemMemory,
-        memoryPlan = memoryPlan,
-        selectedBackend = selectedBackend
+        memoryPlan = memoryPlan?.copy(
+            availableBytes = availableBytes,
+            javaReservedBytes = javaReservedBytes,
+            effectiveAvailableBytes = effectiveAvailableBytes
+        ),
+        selectedBackend = selectedBackend,
+        javaReservedBytes = javaReservedBytes,
+        effectiveAvailableBytes = effectiveAvailableBytes
     )
 
     fun rejection(
@@ -50,7 +60,9 @@ internal data class LocalMemoryEstimate(
         val summary = "Selected backend: ${selectedBackend ?: method}. " +
             "Model: ${components["weights"]?.let(::mib) ?: "included in estimate"}; " +
             "allocation: ${mib(requiredBytes)}; reserve: ${mib(reserveBytes)}; " +
-            "available: ${availableBytes?.let(::mib) ?: "unknown"}; " +
+            "available for this request: ${effectiveAvailableBytes?.let(::mib) ?: "unknown"}; " +
+            "observed available: ${availableBytes?.let(::mib) ?: "unknown"}; " +
+            "reserved for Java work: ${mib(javaReservedBytes)}; " +
             "shortfall: ${budget.shortfallBytes?.let(::mib) ?: "unknown"}. "
         val recommendedFits = budget.fitsWithReserve(DEFAULT_MEMORY_RESERVE_MB * MIB)
         val recovery =
@@ -70,18 +82,21 @@ internal data class LocalMemoryEstimate(
             }
         return LocalMemoryAdmissionException(
             "MEMORY_ADMISSION_REJECTED · stage=$stage · requiredBytes=$requiredBytes · reserveBytes=$reserveBytes · " +
-                "availableBytes=${availableBytes ?: "unknown"} · totalBudgetBytes=${budget.totalBytes} · " +
+                "availableBytes=${availableBytes ?: "unknown"} · javaReservedBytes=$javaReservedBytes · " +
+                "effectiveAvailableBytes=${effectiveAvailableBytes ?: "unknown"} · totalBudgetBytes=${budget.totalBytes} · " +
                 "shortfallBytes=${budget.shortfallBytes ?: "unknown"} · recommendedReserveFits=$recommendedFits · " +
                 "contextTokens=$contextTokens · estimate=$method · nativeLoadAttempted=$nativeLoadAttempted. " +
                 "$summary$detail $recovery $verification",
-            receipt(stage, accepted = false, existingEngineResident = nativeLoadAttempted)
+            receipt(stage, accepted = false, existingEngineResident = nativeLoadAttempted),
+            estimate = this
         )
     }
 }
 
 internal class LocalMemoryAdmissionException(
     message: String,
-    val receipt: LocalAdmissionReceipt? = null
+    val receipt: LocalAdmissionReceipt? = null,
+    val estimate: LocalMemoryEstimate? = null
 ) : IllegalStateException(message)
 
 /** Isolated-process transports may wrap the original preflight exception. */

@@ -9,6 +9,21 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class GitHubRequestCircuitTest {
+    @Test fun writesCannotOwnAHalfOpenProbeAndLateCallbacksCannotHealItsReplacement() {
+        var time = 10L
+        val circuit = GitHubRequestCircuit(1, 100, now = { time })
+        circuit.failed(circuit.admit(), IOException("dns"))
+        time += 100
+        assertTrue(runCatching { circuit.admit(readOnly = false) }.exceptionOrNull() is GitHubRequestCircuit.Open)
+        val old = circuit.admit()
+        circuit.failed(old, CancellationException())
+        val current = circuit.admit()
+        circuit.succeeded(old)
+        assertTrue(runCatching { circuit.admit() }.exceptionOrNull() is GitHubRequestCircuit.Open)
+        circuit.succeeded(current)
+        assertFalse(circuit.admit(readOnly = false).probe)
+    }
+
     @Test fun policyDenialDoesNotTripHealOrExtendARealTransportCircuit() {
         var time = 0L
         val circuit = GitHubRequestCircuit(1, 100, now = { time })

@@ -94,7 +94,11 @@ object AppLogRecorder {
             dev.chungjungsoo.gptmobile.data.agent.ToolCatalogDiagnostics.clear()
             if (mutableEnabled.value) mutableError.value = "Logging is paused for a temporary conversation. Toggle tracking after leaving it to restart Android log capture."
         } else {
-            privateSessions.remove(owner)
+            if (privateSessions.remove(owner) && privateSessions.isEmpty()) {
+                // An admission can race entry after checking the enabled flag.
+                // An identity read inside privacy must not survive its exit.
+                captureEpoch.incrementAndGet()
+            }
         }
         RunDiagnostics.journal?.privateSession = privateSessions.isNotEmpty()
         IssueReportIncidents.privacyChanged(privateSessionActive)
@@ -201,6 +205,9 @@ object AppLogRecorder {
     @Synchronized fun setEnabled(value: Boolean) {
         collectionChangedAt = System.currentTimeMillis()
         collectionChangeReason = "EXPLICIT_APP_LOG_SETTING"
+        // Diagnostic-only work has an epoch even while tracking is off. Starting
+        // a capture must not import an exchange that belonged to that earlier mode.
+        if (value && !mutableEnabled.value) captureEpoch.incrementAndGet()
         mutableEnabled.value = value
         RunDiagnostics.journal?.enabled = value
         FrameTimingRecorder.refresh()
@@ -271,6 +278,25 @@ object AppLogRecorder {
 
     internal fun operationCaptureCurrent(epoch: Long): Boolean = mutableEnabled.value && privateSessions.isEmpty() && epoch == captureEpoch.get()
 
+    /** Also fences diagnostic-only mirrors across privacy and tracking transitions. */
+    @Synchronized internal fun diagnosticCaptureEpoch(): Long = captureEpoch.get()
+
+    /** Check ownership and publish under the same monitor as privacy/tracking changes. */
+    @Synchronized internal fun recordCapturedOrMirror(epoch: Long, tag: String, message: String, mirror: ((String) -> Unit)? = null) {
+        if (privateSessionActive || epoch != captureEpoch.get()) return
+        if (mutableEnabled.value) {
+            recordCaptured(epoch, tag, message)
+        } else {
+            mirror?.invoke(redactLogMessage(message))
+        }
+    }
+
+    /** Preserve same-capture issue evidence even when app tracking is off. */
+    @Synchronized internal fun recordCapturedEvent(epoch: Long, tag: String, eventName: String, fields: Map<String, Any?>, level: String = "I") {
+        if (privateSessionActive || epoch != captureEpoch.get()) return
+        recordEvent(tag, eventName, fields, level)
+    }
+
     fun record(tag: String, message: String, level: String = "I") = record(tag, message, level, null)
 
     fun record(tag: String, message: String, level: String, reportCode: String?, reportError: Throwable? = null, reportFields: Map<String, Any?> = emptyMap(), reportSource: String? = null) {
@@ -286,8 +312,18 @@ object AppLogRecorder {
     /** A long-running producer cannot publish old capture data after clear or a privacy transition. */
     internal fun recordCaptured(epoch: Long, tag: String, message: String, level: String = "I") {
         if (!operationCaptureCurrent(epoch)) return
-        coalescer.accept(tag.take(64), diagnosticMessageForStorage(message, tag), level).forEach { (eventTag, eventMessage, eventLevel) ->
-            if (!mutableEnabled.value || privateSessions.isNotEmpty() || epoch != captureEpoch.get()) return@forEach
+        enqueueCaptured(epoch, coalescer.accept(tag.take(64), diagnosticMessageForStorage(message, tag), level))
+    }
+
+    /** Parsing and coalescing cannot import metadata from an earlier or private capture. */
+    @Synchronized internal fun recordParsedMetadata(epoch: Long, observation: ParsedMetadataObservation) {
+        if (!operationCaptureCurrent(epoch)) return
+        enqueueCaptured(epoch, coalescer.acceptMetadata(epoch, observation))
+    }
+
+    private fun enqueueCaptured(epoch: Long, records: List<Triple<String, String, String>>) {
+        records.forEach { (eventTag, eventMessage, eventLevel) ->
+            if (!operationCaptureCurrent(epoch)) return@forEach
             val entry = AppLogEntry(System.currentTimeMillis(), eventLevel.take(1), eventTag, eventMessage)
             val characters = entry.message.length + entry.tag.length + entry.level.length + entry.processName.orEmpty().length + 256
             queue.offer(epoch to entry, characters, criticalDiagnosticRecord(entry.tag, entry.message, entry.level))
@@ -386,7 +422,7 @@ object AppLogRecorder {
                 // Flush only coalesced metadata into the existing bounded queue. The
                 // writer keeps ownership of those records; export never fsyncs it.
                 if (enabled) {
-                    coalescer.drain().forEach { (tag, message, level) ->
+                    coalescer.drain(epoch).forEach { (tag, message, level) ->
                         val entry = AppLogEntry(System.currentTimeMillis(), level, tag, message)
                         queue.offer(epoch to entry, message.length + tag.length + 256, criticalDiagnosticRecord(tag, message, level))
                     }
@@ -472,7 +508,7 @@ object AppLogRecorder {
     private data class LogCaptureBoundary(val epoch: Long, val enabled: Boolean, val dropped: Long, val droppedCritical: Long, val pending: List<AppLogEntry>)
 
     /** Only one app-log conversion runs at a time; histories remain on disk throughout. */
-    fun export(structured: Boolean = false): File? = DiagnosticExportGate.acquire().use {
+    suspend fun export(structured: Boolean = false): File? = DiagnosticExportGate.run {
         synchronized(exportLock) {
             val context = app ?: return@synchronized null
             if (privateSessions.isNotEmpty()) return@synchronized null

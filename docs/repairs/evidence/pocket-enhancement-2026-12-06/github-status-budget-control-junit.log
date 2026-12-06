@@ -1,0 +1,79 @@
+JUnit version 4.13.2
+.E...E.E.E...E.E.E..E.E.E.E.......
+Time: 1.133
+There were 11 failures:
+1) theLastAffordableCheckBoundaryStillAllowsACheaperCompleteReviewScope(dev.chungjungsoo.gptmobile.data.github.GitHubStatusPlanningBudgetTest)
+java.lang.AssertionError: expected:<"context"> but was:<"checks">
+	at org.junit.Assert.fail(Assert.java:89)
+	at org.junit.Assert.failNotEquals(Assert.java:835)
+	at org.junit.Assert.assertEquals(Assert.java:120)
+	at org.junit.Assert.assertEquals(Assert.java:146)
+	at dev.chungjungsoo.gptmobile.data.github.GitHubStatusPlanningBudgetTest.theLastAffordableCheckBoundaryStillAllowsACheaperCompleteReviewScope(GitHubStatusPlanningBudgetTest.kt:318)
+2) malformedPullRevisionsCannotSatisfyTheReviewObligation(dev.chungjungsoo.gptmobile.data.github.GitHubStatusPlanningBudgetTest)
+java.lang.AssertionError
+	at org.junit.Assert.fail(Assert.java:87)
+	at org.junit.Assert.assertTrue(Assert.java:42)
+	at org.junit.Assert.assertFalse(Assert.java:65)
+	at org.junit.Assert.assertFalse(Assert.java:75)
+	at dev.chungjungsoo.gptmobile.data.github.GitHubStatusPlanningBudgetTest.malformedPullRevisionsCannotSatisfyTheReviewObligation(GitHubStatusPlanningBudgetTest.kt:457)
+3) reviewDiscoveryConsumesAnAdditionalCallBeforeAnyReviewCanBeVerified(dev.chungjungsoo.gptmobile.data.github.GitHubStatusPlanningBudgetTest)
+org.junit.ComparisonFailure: expected:<[discover_available_tools]> but was:<[github_context]>
+	at org.junit.Assert.assertEquals(Assert.java:117)
+	at org.junit.Assert.assertEquals(Assert.java:146)
+	at dev.chungjungsoo.gptmobile.data.github.GitHubStatusPlanningBudgetTest.reviewDiscoveryConsumesAnAdditionalCallBeforeAnyReviewCanBeVerified(GitHubStatusPlanningBudgetTest.kt:379)
+4) knownReviewDecisionsCanCompleteBeforeAnUnaffordableCheckTraversal(dev.chungjungsoo.gptmobile.data.github.GitHubStatusPlanningBudgetTest)
+org.junit.ComparisonFailure: expected:<github_[pr]> but was:<github_[context]>
+	at org.junit.Assert.assertEquals(Assert.java:117)
+	at org.junit.Assert.assertEquals(Assert.java:146)
+	at dev.chungjungsoo.gptmobile.data.github.GitHubStatusPlanningBudgetTest.knownReviewDecisionsCanCompleteBeforeAnUnaffordableCheckTraversal(GitHubStatusPlanningBudgetTest.kt:234)
+5) anInvalidMiddleRefreshRetiresItsOldPageAndSuffixBeforeRejection(dev.chungjungsoo.gptmobile.data.github.GitHubStatusPlanningBudgetTest)
+java.lang.AssertionError: expected:<[pull-page-1]> but was:<[pull-page-1, invalid-refresh, pull-page-3]>
+	at org.junit.Assert.fail(Assert.java:89)
+	at org.junit.Assert.failNotEquals(Assert.java:835)
+	at org.junit.Assert.assertEquals(Assert.java:120)
+	at org.junit.Assert.assertEquals(Assert.java:146)
+	at dev.chungjungsoo.gptmobile.data.github.GitHubStatusPlanningBudgetTest.anInvalidMiddleRefreshRetiresItsOldPageAndSuffixBeforeRejection(GitHubStatusPlanningBudgetTest.kt:526)
+6) acceptedHealthScopeKeepsIndependentRequirementsAheadOfAnAllConsumingCheckReserve(dev.chungjungsoo.gptmobile.data.github.GitHubStatusPlanningBudgetTest)
+org.junit.ComparisonFailure: expected:<github_[pr]> but was:<github_[context]>
+	at org.junit.Assert.assertEquals(Assert.java:117)
+	at org.junit.Assert.assertEquals(Assert.java:146)
+	at dev.chungjungsoo.gptmobile.data.github.GitHubStatusPlanningBudgetTest.acceptedHealthScopeKeepsIndependentRequirementsAheadOfAnAllConsumingCheckReserve(GitHubStatusPlanningBudgetTest.kt:218)
+7) defaultShadowModeCompletesTheSameSixHealthCriteriaWithinThirtyTwoCalls(dev.chungjungsoo.gptmobile.data.github.GitHubStatusPlanningBudgetTest)
+java.lang.AssertionError: expected:<6> but was:<5>
+	at org.junit.Assert.fail(Assert.java:89)
+	at org.junit.Assert.failNotEquals(Assert.java:835)
+	at org.junit.Assert.assertEquals(Assert.java:120)
+	at org.junit.Assert.assertEquals(Assert.java:146)
+	at dev.chungjungsoo.gptmobile.data.github.GitHubStatusPlanningBudgetTest.verifyThirtyTwoCallHealthPlan(GitHubStatusPlanningBudgetTest.kt:256)
+	at dev.chungjungsoo.gptmobile.data.github.GitHubStatusPlanningBudgetTest.defaultShadowModeCompletesTheSameSixHealthCriteriaWithinThirtyTwoCalls(GitHubStatusPlanningBudgetTest.kt:244)
+8) thirtyTwoCallsRetainSixHealthCriteriaAndTheObservedFailureWithoutClaimingCompleteChecks(dev.chungjungsoo.gptmobile.data.github.GitHubStatusPlanningBudgetTest)
+java.lang.AssertionError: expected:<6> but was:<3>
+	at org.junit.Assert.fail(Assert.java:89)
+	at org.junit.Assert.failNotEquals(Assert.java:835)
+	at org.junit.Assert.assertEquals(Assert.java:120)
+	at org.junit.Assert.assertEquals(Assert.java:146)
+	at dev.chungjungsoo.gptmobile.data.github.GitHubStatusPlanningBudgetTest.verifyThirtyTwoCallHealthPlan(GitHubStatusPlanningBudgetTest.kt:256)
+	at dev.chungjungsoo.gptmobile.data.github.GitHubStatusPlanningBudgetTest.thirtyTwoCallsRetainSixHealthCriteriaAndTheObservedFailureWithoutClaimingCompleteChecks(GitHubStatusPlanningBudgetTest.kt:242)
+9) explicitlyIncompleteTerminalPullPagesCannotEstablishAFiniteReviewScope(dev.chungjungsoo.gptmobile.data.github.GitHubStatusPlanningBudgetTest)
+java.lang.AssertionError
+	at org.junit.Assert.fail(Assert.java:87)
+	at org.junit.Assert.assertTrue(Assert.java:42)
+	at org.junit.Assert.assertTrue(Assert.java:53)
+	at dev.chungjungsoo.gptmobile.data.github.GitHubStatusPlanningBudgetTest.explicitlyIncompleteTerminalPullPagesCannotEstablishAFiniteReviewScope(GitHubStatusPlanningBudgetTest.kt:491)
+10) aRefreshedMiddlePullPageCannotBorrowAnEarlierTerminalPage(dev.chungjungsoo.gptmobile.data.github.GitHubStatusPlanningBudgetTest)
+java.lang.AssertionError
+	at org.junit.Assert.fail(Assert.java:87)
+	at org.junit.Assert.assertTrue(Assert.java:42)
+	at org.junit.Assert.assertFalse(Assert.java:65)
+	at org.junit.Assert.assertFalse(Assert.java:75)
+	at dev.chungjungsoo.gptmobile.data.github.GitHubStatusPlanningBudgetTest.aRefreshedMiddlePullPageCannotBorrowAnEarlierTerminalPage(GitHubStatusPlanningBudgetTest.kt:470)
+11) acceptedReviewPriorityIsIndependentOfExperimentalCheckProtection(dev.chungjungsoo.gptmobile.data.github.GitHubStatusPlanningBudgetTest)
+java.lang.AssertionError: expected:<"context"> but was:<"checks">
+	at org.junit.Assert.fail(Assert.java:89)
+	at org.junit.Assert.failNotEquals(Assert.java:835)
+	at org.junit.Assert.assertEquals(Assert.java:120)
+	at org.junit.Assert.assertEquals(Assert.java:146)
+	at dev.chungjungsoo.gptmobile.data.github.GitHubStatusPlanningBudgetTest.acceptedReviewPriorityIsIndependentOfExperimentalCheckProtection(GitHubStatusPlanningBudgetTest.kt:307)
+
+FAILURES!!!
+Tests run: 23,  Failures: 11

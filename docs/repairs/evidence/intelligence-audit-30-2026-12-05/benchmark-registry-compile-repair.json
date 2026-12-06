@@ -1,0 +1,48 @@
+{
+  "schema": "audit30.two-file-compile-repair-validation.v1",
+  "sourceFiles": [
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/AgentToolResolver.kt",
+      "sha256": "6579ff48c61c39f62c48c71d275c4f7a58d2897db84db1507f485827f807589c"
+    },
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/ProfileToolRegistry.kt",
+      "sha256": "65a034250ab66a66019cf7529fc88dfebecc01462f81ea69ba0266e83d19222b"
+    }
+  ],
+  "lint": {
+    "version": "1.3.1",
+    "toolSha256": "a9f923be58fbd32670a17f0b729b1df804af882fa57402165741cb26e5440ca1",
+    "exit": 0,
+    "heapMiB": 256
+  },
+  "positive": {
+    "compileExit": 0,
+    "queryVariants": 3,
+    "actionNullabilityCases": 4,
+    "checkExit": 0,
+    "scope": "Exact full health/failureLessons declarations, current JSON imports and both callback expressions; query-capture boundary, no Android/SQLite execution",
+    "manifest": "fixed/receipt.json"
+  },
+  "originalControl": {
+    "head": "4cd29b85255df2c95af5b4cfe0fc218ed7562fcd",
+    "compileExit": 1,
+    "expectedErrors": [
+      "JsonPrimitive unresolved at both callbacks",
+      "Array.plus overload ambiguity in health",
+      "Array.plus overload ambiguity in failureLessons"
+    ],
+    "manifest": "before/receipt.json"
+  },
+  "hostedFailure": "../4cd-hosted-kotlin-compile-failure.json",
+  "unchangedSemantics": [
+    "profile/source/authority argument order",
+    "nullable health now branch",
+    "dispatched-only health predicate",
+    "failure policy version predicate",
+    "strict lower and inclusive upper timestamp predicates",
+    "failure query 2048 row cap"
+  ],
+  "fullAndroidExecuted": false,
+  "commitCreated": false
+}

@@ -72,6 +72,9 @@ data class DiagnosticCaptureResult(
 
 private class DiagnosticCaptureLimit(val reason: String) : IOException(reason)
 
+/** No collector was entered; the next authorized capture can resume this section. */
+private class DiagnosticCaptureParked(val afterStage: String) : IOException("JAVA_HEAP_PRESSURE")
+
 /** Numeric source location only; record values and private identifiers never enter memory telemetry. */
 internal data class DiagnosticSourceRecord(val table: String, val rowId: Long, val sourceBytes: Long, val maximumBytes: Int, val hydratedBytes: Int = 0) {
     fun json(): JsonObject = buildJsonObject {
@@ -238,7 +241,11 @@ class DiagnosticStageSink internal constructor(
                 put("committedBytes", committed["bytes"] ?: JsonPrimitive(0))
                 put("cooperativeRecovery", options.cooperativeHeapRecovery)
             }
-            throw JavaHeapWorkDeferred()
+            throw JavaHeapWorkDeferred(
+                operation = "diagnostic_capture",
+                requiredHeadroomBytes = minimumHeadroom,
+                observedHeadroomBytes = memory.javaHeadroomBytes
+            )
         }
         if (bytes >= maxBytes) throw DiagnosticCaptureLimit("STAGE_OR_ARCHIVE_BYTE_LIMIT")
     }
@@ -398,27 +405,43 @@ object StagedDiagnosticCapture {
                     }
                 }
         )
+        var parkedAfterStage: String? = null
         for (stage in ordered) {
             currentCoroutineContext().ensureActive()
             options.guard()
             val available = options.maxArchiveBytes - MANIFEST_LIMIT - receipts.sumOf { it.long("bytes") ?: 0 }
             val stageStarted = System.nanoTime()
-            val receipt = captureStage(session, stage, effectiveOptions, available.coerceAtLeast(0), archivePart, previousArchive)
+            val receipt = captureStage(
+                session,
+                stage,
+                effectiveOptions,
+                available.coerceAtLeast(0),
+                archivePart,
+                previousArchive,
+                parkedAfterStage.takeUnless { stage.critical }
+            )
             receipts += receipt
-            if (receipt.text("omissionReason") == "JAVA_HEAP_PRESSURE" && !effectiveOptions.cooperativeHeapRecovery) {
-                // Latch the smaller page mode for subsequent stages and resumed
-                // parts. Keep the same source limits and admission headroom.
-                effectiveOptions = options.copy(cooperativeHeapRecovery = true)
-                val saved = readObject(sessionFile, CHECKPOINT_LIMIT)
-                atomicJson(sessionFile, JsonObject(saved + ("cooperativeHeapRecovery" to JsonPrimitive(true))))
+            if (receipt.text("omissionReason") == "JAVA_HEAP_PRESSURE") {
+                // Capture remaining critical evidence, but do not enter each ordinary
+                // collector merely to rediscover the same pressure. A single cache
+                // release and fresh per-stage admission below decide whether to resume.
+                if (parkedAfterStage == null) parkedAfterStage = stage.id
+                if (!effectiveOptions.cooperativeHeapRecovery) {
+                    // Preserve source limits and the existing durable stage identity.
+                    effectiveOptions = options.copy(cooperativeHeapRecovery = true)
+                    val saved = readObject(sessionFile, CHECKPOINT_LIMIT)
+                    atomicJson(sessionFile, JsonObject(saved + ("cooperativeHeapRecovery" to JsonPrimitive(true))))
+                }
             }
             stageElapsed[stage.id] = (System.nanoTime() - stageStarted).coerceAtLeast(0)
         }
-        // Heap pressure is often transient. Once cheap sections have completed, retry
-        // each deferred collector at most once if measured headroom has recovered.
+        // Give every deferred stage a turn. A resumable stage that committed new rows
+        // before a second heap deferral can use one final turn after the others.
         run {
             var cachesReleased = false
-            for (index in receipts.indices) {
+            val pending = ArrayDeque(receipts.indices.toList())
+            while (pending.isNotEmpty()) {
+                val index = pending.removeFirst()
                 val prior = receipts[index]
                 val stage = stages.firstOrNull { it.id == prior.text("id") } ?: continue
                 val safeToRetry = prior.text("omissionReason") == "JAVA_HEAP_PRESSURE" &&
@@ -459,9 +482,11 @@ object StagedDiagnosticCapture {
                 // between committed rows reduce bursts without omitting large records.
                 val retried = captureStage(session, stage, effectiveOptions.copy(cooperativeHeapRecovery = true), available.coerceAtLeast(0), archivePart, previousArchive)
                 stageElapsed[stage.id] = (stageElapsed[stage.id] ?: 0) + (System.nanoTime() - retryStarted).coerceAtLeast(0)
+                val retryCount = (prior.long("heapPressureRetryCount") ?: 0) + 1
                 receipts[index] = JsonObject(
                     retried + buildJsonObject {
                         put("heapPressureRetry", true)
+                        put("heapPressureRetryCount", retryCount)
                         put("priorOmissionReason", "JAVA_HEAP_PRESSURE")
                         put("retryHeadroomBytes", retryMemory.javaHeadroomBytes)
                         put("retryRequiredHeadroomBytes", retryThreshold)
@@ -469,6 +494,16 @@ object StagedDiagnosticCapture {
                         put("priorMemoryGuard", prior["memoryGuard"] ?: JsonNull)
                     }
                 )
+                if (retryCount == 1L &&
+                    stage.resumableRecords &&
+                    !stage.refreshOnResume &&
+                    retried.text("omissionReason") == "JAVA_HEAP_PRESSURE" &&
+                    retried["cursor"] is JsonObject &&
+                    retried["cursor"] != prior["cursor"] &&
+                    (retried.long("evidenceRecords") ?: 0) > (prior.long("evidenceRecords") ?: 0)
+                ) {
+                    pending.addLast(index)
+                }
             }
         }
         val collectionElapsed = (System.nanoTime() - collectionStarted).coerceAtLeast(0)
@@ -548,6 +583,7 @@ object StagedDiagnosticCapture {
             )
             put("reducedMemory", options.reducedMemory)
             put("cooperativeHeapRecovery", effectiveOptions.cooperativeHeapRecovery)
+            put("collectionParkedForMemory", receipts.any { it.text("collectionDisposition") == "WAITING_MEMORY" })
             put("bufferBytes", options.bufferBytes)
             put("maxRecordBytes", options.maxRecordBytes)
             put("maxStageBytes", options.maxStageBytes)
@@ -620,7 +656,8 @@ object StagedDiagnosticCapture {
         options: DiagnosticCaptureOptions,
         available: Long,
         archivePart: Long,
-        previousArchive: JsonObject?
+        previousArchive: JsonObject?,
+        parkedAfterStage: String? = null
     ): JsonObject {
         val existing = readReceipt(session, stage)
         require(!stage.resumableRecords || archivePart == 1L || existing != null) { "DIAGNOSTIC_CONTINUATION_CHECKPOINT_INVALID" }
@@ -679,6 +716,7 @@ object StagedDiagnosticCapture {
         }
         var failure: Throwable? = null
         var sink: DiagnosticStageSink? = null
+        var collectorInvoked = false
         try {
             FileOutputStream(part, progress != null).use { output ->
                 sink = DiagnosticStageSink(
@@ -714,6 +752,7 @@ object StagedDiagnosticCapture {
                         }
                         target.checkpoint(initialCursor)
                     }
+                    if (parkedAfterStage != null && sourceReference == null) throw DiagnosticCaptureParked(parkedAfterStage)
                     target.checkBudget()
                     if (sourceReference != null) {
                         target.note(
@@ -727,6 +766,7 @@ object StagedDiagnosticCapture {
                     } else {
                         val endTrace = options.traceStage(stage.id)
                         try {
+                            collectorInvoked = true
                             stage.capture(target)
                         } finally {
                             endTrace()
@@ -766,6 +806,7 @@ object StagedDiagnosticCapture {
             failure == null && stage.critical && evidenceRecords == 0L -> "EMPTY"
             failure == null && records > 0 -> "COMPLETED"
             failure == null -> "EMPTY"
+            failure is DiagnosticCaptureParked -> "PARTIAL"
             records > 0 -> "PARTIAL"
             else -> "FAILED"
         }
@@ -777,7 +818,7 @@ object StagedDiagnosticCapture {
                 else -> null
             }
             is CancellationException -> "CAPTURE_CANCELLED"
-            is OutOfMemoryError, is JavaHeapWorkDeferred -> "JAVA_HEAP_PRESSURE"
+            is OutOfMemoryError, is JavaHeapWorkDeferred, is DiagnosticCaptureParked -> "JAVA_HEAP_PRESSURE"
             is DiagnosticCaptureLimit -> problem.reason
             is IOException -> "SOURCE_IO_FAILURE"
             else -> "SOURCE_CAPTURE_FAILURE"
@@ -790,6 +831,11 @@ object StagedDiagnosticCapture {
             put("fileName", stage.fileName)
             put("status", status)
             put("collectionCompleted", failure == null)
+            put("collectorInvoked", collectorInvoked)
+            if (failure is DiagnosticCaptureParked) {
+                put("collectionDisposition", "WAITING_MEMORY")
+                put("parkedAfterStage", failure.afterStage)
+            }
             put("phaseTimings", sink?.phaseTimings?.json() ?: JsonNull)
             put(
                 "availability",
@@ -816,7 +862,7 @@ object StagedDiagnosticCapture {
             put("completedAtMillis", System.currentTimeMillis())
             put("durationMillis", (System.nanoTime() - startedNanos).coerceAtLeast(0) / 1_000_000)
             put("omissionReason", reason?.let(::JsonPrimitive) ?: JsonNull)
-            put("errorClass", failure?.javaClass?.simpleName?.take(96)?.let(::JsonPrimitive) ?: JsonNull)
+            put("errorClass", failure?.takeUnless { it is DiagnosticCaptureParked }?.javaClass?.simpleName?.take(96)?.let(::JsonPrimitive) ?: JsonNull)
             put("reusedCheckpoint", progress != null)
             put("archivePart", archivePart)
             put("resumableRecords", stage.resumableRecords)

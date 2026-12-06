@@ -8,7 +8,18 @@ internal data class GitHubRequestCredential(
 )
 
 /** Evict account state together so quota and cache identities cannot diverge. */
-internal object GitHubSessionCaches {
+internal object GitHubSessionCaches : dev.chungjungsoo.gptmobile.data.diagnostics.IntelligenceMemoryOwner {
+    init {
+        dev.chungjungsoo.gptmobile.data.diagnostics.IntelligenceMemoryPressure.register(this)
+    }
+
+    @Synchronized override fun releaseOptionalMemory(): Long {
+        // Preserve scheduler locks, write receipts and rate limits while calls are active.
+        states.values.forEach { it.cache.clear() }
+        GitHubPersistedRanking.clear()
+        return 0L
+    }
+
     private data class State(val cache: GitHubResponseCache = GitHubResponseCache(), val limits: GitHubRateLimitManager = GitHubRateLimitManager(), val scheduler: GitHubRequestScheduler = GitHubRequestScheduler(), val store: GitHubRepositoryStateStore = GitHubRepositoryStateStore())
     private val states = LinkedHashMap<String, State>(8, 0.75f, true)
     private val identities = mutableMapOf<String, String>()
@@ -61,6 +72,7 @@ internal object GitHubSessionCaches {
     }
 
     @Synchronized fun clear() {
+        GitHubPersistedRanking.clear()
         states.values.forEach { it.cache.clear() }
         states.clear()
         identities.clear()

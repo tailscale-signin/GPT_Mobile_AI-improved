@@ -1,0 +1,46 @@
+JUnit version 4.13.2
+.OpenJDK 64-Bit Server VM warning: Sharing is only supported for boot loader classes because bootstrap classpath has been appended
+E.OpenJDK 64-Bit Server VM warning: Sharing is only supported for boot loader classes because bootstrap classpath has been appended
+.E......
+Time: 1.711
+There were 2 failures:
+1) englishBenchmarkReusesTheInstalledSharedPackWithoutInstallingLegacyAttentionWeights(dev.chungjungsoo.gptmobile.data.voice.PocketCaptionFactoryTest)
+java.lang.AssertionError: expected:<[false]> but was:<[]>
+	at org.junit.Assert.fail(Assert.java:89)
+	at org.junit.Assert.failNotEquals(Assert.java:835)
+	at org.junit.Assert.assertEquals(Assert.java:120)
+	at org.junit.Assert.assertEquals(Assert.java:146)
+	at dev.chungjungsoo.gptmobile.data.voice.PocketCaptionFactoryTest.sharedBenchmarkBeforeNativeLoad(PocketCaptionFactoryTest.kt:158)
+	at dev.chungjungsoo.gptmobile.data.voice.PocketCaptionFactoryTest.access$sharedBenchmarkBeforeNativeLoad(PocketCaptionFactoryTest.kt:36)
+	at dev.chungjungsoo.gptmobile.data.voice.PocketCaptionFactoryTest$sharedBenchmarkBeforeNativeLoad$1.invokeSuspend(PocketCaptionFactoryTest.kt)
+	at kotlin.coroutines.jvm.internal.BaseContinuationImpl.resumeWith(ContinuationImpl.kt:34)
+	at kotlinx.coroutines.DispatchedTask.run(DispatchedTask.kt:100)
+	at kotlinx.coroutines.EventLoopImplBase.processNextEvent(EventLoop.common.kt:256)
+	at kotlinx.coroutines.BlockingCoroutine.joinBlocking(Builders.kt:54)
+	at kotlinx.coroutines.BuildersKt__BuildersKt.runBlockingImpl(Builders.kt:30)
+	at kotlinx.coroutines.BuildersKt.runBlockingImpl(Unknown Source)
+	at kotlinx.coroutines.BuildersKt__Builders_concurrentKt.runBlockingK(Builders.concurrent.kt:172)
+	at kotlinx.coroutines.BuildersKt.runBlockingK(Unknown Source)
+	at kotlinx.coroutines.BuildersKt__Builders_concurrentKt.runBlockingK$default(Builders.concurrent.kt:157)
+	at kotlinx.coroutines.BuildersKt.runBlockingK$default(Unknown Source)
+	at dev.chungjungsoo.gptmobile.data.voice.PocketCaptionFactoryTest.englishBenchmarkReusesTheInstalledSharedPackWithoutInstallingLegacyAttentionWeights(PocketCaptionFactoryTest.kt:102)
+2) installingSharedEnglishAlignmentRequiresANewResidentAndKeepsOldKeysImmutable(dev.chungjungsoo.gptmobile.data.voice.PocketCaptionFactoryTest)
+java.lang.AssertionError
+	at org.junit.Assert.fail(Assert.java:87)
+	at org.junit.Assert.assertTrue(Assert.java:42)
+	at org.junit.Assert.assertTrue(Assert.java:53)
+	at dev.chungjungsoo.gptmobile.data.voice.PocketCaptionFactoryTest$installingSharedEnglishAlignmentRequiresANewResidentAndKeepsOldKeysImmutable$1.invokeSuspend(PocketCaptionFactoryTest.kt:192)
+	at kotlin.coroutines.jvm.internal.BaseContinuationImpl.resumeWith(ContinuationImpl.kt:34)
+	at kotlinx.coroutines.DispatchedTask.run(DispatchedTask.kt:100)
+	at kotlinx.coroutines.EventLoopImplBase.processNextEvent(EventLoop.common.kt:256)
+	at kotlinx.coroutines.BlockingCoroutine.joinBlocking(Builders.kt:54)
+	at kotlinx.coroutines.BuildersKt__BuildersKt.runBlockingImpl(Builders.kt:30)
+	at kotlinx.coroutines.BuildersKt.runBlockingImpl(Unknown Source)
+	at kotlinx.coroutines.BuildersKt__Builders_concurrentKt.runBlockingK(Builders.concurrent.kt:172)
+	at kotlinx.coroutines.BuildersKt.runBlockingK(Unknown Source)
+	at kotlinx.coroutines.BuildersKt__Builders_concurrentKt.runBlockingK$default(Builders.concurrent.kt:157)
+	at kotlinx.coroutines.BuildersKt.runBlockingK$default(Unknown Source)
+	at dev.chungjungsoo.gptmobile.data.voice.PocketCaptionFactoryTest.installingSharedEnglishAlignmentRequiresANewResidentAndKeepsOldKeysImmutable(PocketCaptionFactoryTest.kt:178)
+
+FAILURES!!!
+Tests run: 9,  Failures: 2

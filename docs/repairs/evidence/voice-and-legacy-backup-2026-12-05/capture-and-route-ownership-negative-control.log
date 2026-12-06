@@ -1,0 +1,70 @@
+JUnit version 4.13.2
+.E....E....E...E...E.E...E...E..................
+Time: 13.93
+There were 8 failures:
+1) foregroundRecognitionRequestsPrivateInputWithoutChangingItsSpeechFormat[34](dev.chungjungsoo.gptmobile.data.voice.AndroidVoiceRecorderPolicyTest)
+java.lang.AssertionError
+	at org.junit.Assert.fail(Assert.java:87)
+	at org.junit.Assert.assertTrue(Assert.java:42)
+	at org.junit.Assert.assertTrue(Assert.java:53)
+	at dev.chungjungsoo.gptmobile.data.voice.AndroidVoiceRecorderPolicyTest.foregroundRecognitionRequestsPrivateInputWithoutChangingItsSpeechFormat(AndroidVoiceRecorderPolicyTest.kt:25)
+2) foregroundRecognitionRequestsPrivateInputWithoutChangingItsSpeechFormat(dev.chungjungsoo.gptmobile.data.voice.AndroidVoiceRecorderPolicyTest)
+java.lang.AssertionError
+	at org.junit.Assert.fail(Assert.java:87)
+	at org.junit.Assert.assertTrue(Assert.java:42)
+	at org.junit.Assert.assertTrue(Assert.java:53)
+	at dev.chungjungsoo.gptmobile.data.voice.AndroidVoiceRecorderPolicyTest.foregroundRecognitionRequestsPrivateInputWithoutChangingItsSpeechFormat(AndroidVoiceRecorderPolicyTest.kt:25)
+3) appSelectedCommunicationRouteCanSettleBeforeTheFirstRead[34](dev.chungjungsoo.gptmobile.data.voice.AndroidVoiceCaptureRouteTest)
+dev.chungjungsoo.gptmobile.data.voice.LocalVoiceCaptureException: Android is silencing microphone input. Keep Voice open in the foreground, finish any active call or other recording, and try again.
+	at dev.chungjungsoo.gptmobile.data.voice.AndroidVoiceCapture.captureFailure(capture-before-AndroidVoiceCapture.kt:260)
+	at dev.chungjungsoo.gptmobile.data.voice.AndroidVoiceCapture.captureFailure$default(capture-before-AndroidVoiceCapture.kt:252)
+	at dev.chungjungsoo.gptmobile.data.voice.AndroidVoiceCapture.requireCaptureNotSilenced(capture-before-AndroidVoiceCapture.kt:220)
+	at dev.chungjungsoo.gptmobile.data.voice.AndroidVoiceCapture.start(capture-before-AndroidVoiceCapture.kt:138)
+	at dev.chungjungsoo.gptmobile.data.voice.AndroidVoiceCaptureRouteTest.appSelectedCommunicationRouteCanSettleBeforeTheFirstRead(AndroidVoiceCaptureRouteTest.kt:32)
+4) aSilencedFirstBufferIsDiscardedWhileTheOwnedRouteRecovers[34](dev.chungjungsoo.gptmobile.data.voice.AndroidVoiceCaptureRouteTest)
+dev.chungjungsoo.gptmobile.data.voice.LocalVoiceCaptureException: Android is silencing microphone input. Keep Voice open in the foreground, finish any active call or other recording, and try again.
+	at dev.chungjungsoo.gptmobile.data.voice.AndroidVoiceCapture.captureFailure(capture-before-AndroidVoiceCapture.kt:260)
+	at dev.chungjungsoo.gptmobile.data.voice.AndroidVoiceCapture.captureFailure$default(capture-before-AndroidVoiceCapture.kt:252)
+	at dev.chungjungsoo.gptmobile.data.voice.AndroidVoiceCapture.requireCaptureNotSilenced(capture-before-AndroidVoiceCapture.kt:220)
+	at dev.chungjungsoo.gptmobile.data.voice.AndroidVoiceCapture.read(capture-before-AndroidVoiceCapture.kt:167)
+	at dev.chungjungsoo.gptmobile.data.voice.AndroidVoiceCaptureRouteTest.aSilencedFirstBufferIsDiscardedWhileTheOwnedRouteRecovers(AndroidVoiceCaptureRouteTest.kt:118)
+5) cancellationWhileAnOwnedRouteSettlesNeverReadsPcm[34](dev.chungjungsoo.gptmobile.data.voice.AndroidVoiceCaptureRouteTest)
+dev.chungjungsoo.gptmobile.data.voice.LocalVoiceCaptureException: Android is silencing microphone input. Keep Voice open in the foreground, finish any active call or other recording, and try again.
+	at dev.chungjungsoo.gptmobile.data.voice.AndroidVoiceCapture.captureFailure(capture-before-AndroidVoiceCapture.kt:260)
+	at dev.chungjungsoo.gptmobile.data.voice.AndroidVoiceCapture.captureFailure$default(capture-before-AndroidVoiceCapture.kt:252)
+	at dev.chungjungsoo.gptmobile.data.voice.AndroidVoiceCapture.requireCaptureNotSilenced(capture-before-AndroidVoiceCapture.kt:220)
+	at dev.chungjungsoo.gptmobile.data.voice.AndroidVoiceCapture.start(capture-before-AndroidVoiceCapture.kt:138)
+	at dev.chungjungsoo.gptmobile.data.voice.AndroidVoiceCaptureRouteTest.cancellationWhileAnOwnedRouteSettlesNeverReadsPcm(AndroidVoiceCaptureRouteTest.kt:100)
+6) appSelectedCommunicationRouteCanSettleBeforeTheFirstRead(dev.chungjungsoo.gptmobile.data.voice.AndroidVoiceCaptureRouteTest)
+dev.chungjungsoo.gptmobile.data.voice.LocalVoiceCaptureException: Android is silencing microphone input. Keep Voice open in the foreground, finish any active call or other recording, and try again.
+	at dev.chungjungsoo.gptmobile.data.voice.AndroidVoiceCapture.captureFailure(capture-before-AndroidVoiceCapture.kt:260)
+	at dev.chungjungsoo.gptmobile.data.voice.AndroidVoiceCapture.captureFailure$default(capture-before-AndroidVoiceCapture.kt:252)
+	at dev.chungjungsoo.gptmobile.data.voice.AndroidVoiceCapture.requireCaptureNotSilenced(capture-before-AndroidVoiceCapture.kt:220)
+	at dev.chungjungsoo.gptmobile.data.voice.AndroidVoiceCapture.start(capture-before-AndroidVoiceCapture.kt:138)
+	at dev.chungjungsoo.gptmobile.data.voice.AndroidVoiceCaptureRouteTest.appSelectedCommunicationRouteCanSettleBeforeTheFirstRead(AndroidVoiceCaptureRouteTest.kt:32)
+7) aSilencedFirstBufferIsDiscardedWhileTheOwnedRouteRecovers(dev.chungjungsoo.gptmobile.data.voice.AndroidVoiceCaptureRouteTest)
+dev.chungjungsoo.gptmobile.data.voice.LocalVoiceCaptureException: Android is silencing microphone input. Keep Voice open in the foreground, finish any active call or other recording, and try again.
+	at dev.chungjungsoo.gptmobile.data.voice.AndroidVoiceCapture.captureFailure(capture-before-AndroidVoiceCapture.kt:260)
+	at dev.chungjungsoo.gptmobile.data.voice.AndroidVoiceCapture.captureFailure$default(capture-before-AndroidVoiceCapture.kt:252)
+	at dev.chungjungsoo.gptmobile.data.voice.AndroidVoiceCapture.requireCaptureNotSilenced(capture-before-AndroidVoiceCapture.kt:220)
+	at dev.chungjungsoo.gptmobile.data.voice.AndroidVoiceCapture.read(capture-before-AndroidVoiceCapture.kt:167)
+	at dev.chungjungsoo.gptmobile.data.voice.AndroidVoiceCaptureRouteTest.aSilencedFirstBufferIsDiscardedWhileTheOwnedRouteRecovers(AndroidVoiceCaptureRouteTest.kt:118)
+8) cancellationWhileAnOwnedRouteSettlesNeverReadsPcm(dev.chungjungsoo.gptmobile.data.voice.AndroidVoiceCaptureRouteTest)
+dev.chungjungsoo.gptmobile.data.voice.LocalVoiceCaptureException: Android is silencing microphone input. Keep Voice open in the foreground, finish any active call or other recording, and try again.
+	at dev.chungjungsoo.gptmobile.data.voice.AndroidVoiceCapture.captureFailure(capture-before-AndroidVoiceCapture.kt:260)
+	at dev.chungjungsoo.gptmobile.data.voice.AndroidVoiceCapture.captureFailure$default(capture-before-AndroidVoiceCapture.kt:252)
+	at dev.chungjungsoo.gptmobile.data.voice.AndroidVoiceCapture.requireCaptureNotSilenced(capture-before-AndroidVoiceCapture.kt:220)
+	at dev.chungjungsoo.gptmobile.data.voice.AndroidVoiceCapture.start(capture-before-AndroidVoiceCapture.kt:138)
+	at dev.chungjungsoo.gptmobile.data.voice.AndroidVoiceCaptureRouteTest.cancellationWhileAnOwnedRouteSettlesNeverReadsPcm(AndroidVoiceCaptureRouteTest.kt:100)
+
+FAILURES!!!
+Tests run: 40,  Failures: 8
+
+SLF4J: Failed to load class "org.slf4j.impl.StaticLoggerBinder".
+SLF4J: Defaulting to no-operation (NOP) logger implementation
+SLF4J: See http://www.slf4j.org/codes.html#StaticLoggerBinder for further details.
+OpenJDK 64-Bit Server VM warning: Sharing is only supported for boot loader classes because bootstrap classpath has been appended
+SLF4J: Failed to load class "org.slf4j.impl.StaticLoggerBinder".
+SLF4J: Defaulting to no-operation (NOP) logger implementation
+SLF4J: See http://www.slf4j.org/codes.html#StaticLoggerBinder for further details.
+OpenJDK 64-Bit Server VM warning: Sharing is only supported for boot loader classes because bootstrap classpath has been appended

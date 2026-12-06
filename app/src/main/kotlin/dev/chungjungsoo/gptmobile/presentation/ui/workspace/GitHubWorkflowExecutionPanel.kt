@@ -72,6 +72,14 @@ internal fun GitHubWorkflowExecutionContent(
                 Text("Send a request in Chat to track its execution and acceptance evidence.", style = MaterialTheme.typography.bodyMedium)
             } else {
                 Text(snapshot.phase, style = MaterialTheme.typography.titleSmall)
+                val recoveryStatus = run?.let { GitHubTaskRecoveryStatus.project(it, snapshot, evidence.providerWaits[it.runId], evidence.providerWaitOwners[it.runId]) }
+                recoveryStatus?.let { recovery ->
+                    Column(Modifier.testTag("github-task-recovery-status"), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Text(recovery.title, style = MaterialTheme.typography.titleSmall)
+                        Text(recovery.detail, style = MaterialTheme.typography.bodySmall)
+                        recovery.nextRequirement?.let { Text("Next: $it", style = MaterialTheme.typography.bodySmall, maxLines = 3) }
+                    }
+                }
                 Text("Acceptance: ${snapshot.acceptance.label}", style = MaterialTheme.typography.bodyMedium, color = acceptanceColor(snapshot.acceptance))
                 Text(
                     GitHubAcceptanceStatus.entries.joinToString(" · ") { status -> "${snapshot.criteria.count { it.status == status }} ${status.label.lowercase()}" },
@@ -111,7 +119,7 @@ internal fun GitHubWorkflowExecutionContent(
                     val prerequisitePending = evidence.prerequisiteRunId == run?.runId && evidence.prerequisiteFence == run?.ownershipFence
                     val prerequisiteEnabled = run != null && state.chatId == run.chatId && !approvalPending && state.approvals.isEmpty() && !state.submitting && state.pending.isEmpty() && !prerequisitePending
                     if (snapshot.providerRetrySchedulable) {
-                        OutlinedButton(onClick = { run?.let(onRetryProvider) }, enabled = prerequisiteEnabled) { Text("Retry after the provider deadline") }
+                        OutlinedButton(onClick = { run?.let(onRetryProvider) }, enabled = prerequisiteEnabled) { Text(if (recoveryStatus?.automaticResume == true) "Confirm resume schedule" else "Schedule resume") }
                     }
                     if (snapshot.authorityReviewAvailable) {
                         OutlinedButton(onClick = { run?.let(onRefreshAuthority) }, enabled = prerequisiteEnabled) { Text("Refresh changed authority") }

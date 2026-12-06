@@ -59,6 +59,23 @@ class ToolRepeatAdmissionHistoryTest {
         assertNull(partialFields[ToolRepeatAdmissionHistory.LAST_UNSENT_CODE])
     }
 
+    @Test fun dnsPrecheckCausesRemainDistinctInOwnedRepeatHistory() {
+        for (code in listOf("DNS_FAILED", "DNS_RECOVERY")) {
+            val history = ToolRepeatAdmissionHistory(runId)
+            val prior = (1..3).map { call("prior-$it") }
+            charge(history, prior)
+            prior.forEach { history.observe(it, result(it, error = code, dispatched = false)) }
+            val refused = call("refused")
+            val captured = capture(history, refused, prior = 3)
+            val observed = fields(captured, refused)
+            assertEquals(code, observed[ToolRepeatAdmissionHistory.LAST_UNSENT_CODE])
+            assertEquals(List(3) { "NOT_DISPATCHED" }, observed["dependency_repeat_prior_outcomes"])
+            assertEquals(3, observed["dependency_repeat_used"])
+            assertEquals(ToolResultEnvelope.encode(refused.name, direct(refused.callId)), ToolResultEnvelope.encode(refused.name, captured))
+            assertFalse(observed.toString().contains("private.invalid"))
+        }
+    }
+
     @Test fun dependencyRefundsKeepTheOriginalProvisionalReferenceWithoutChargingIt() {
         val history = ToolRepeatAdmissionHistory(runId)
         val prior = listOf(call("prior-1"), call("prior-2"))

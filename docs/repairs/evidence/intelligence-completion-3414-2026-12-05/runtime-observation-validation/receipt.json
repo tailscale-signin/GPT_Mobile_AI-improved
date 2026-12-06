@@ -1,0 +1,15 @@
+{
+  "scope": "Whole production and test files; no replacement dependencies or extracted methods. Pure runtime observations, microphone lease snapshot and throwable preservation, and closed diagnostic field validation. Excludes Android capture, provider terminal flow and receiver transport integration.",
+  "source_sha256": {
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/GitHubRunActivity.kt": "dd6ac3519dde9e96d259c9ceee8917321537454447a1d03d8693fc2541c7ee01",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/VoiceExecutionDiagnostics.kt": "dfd57f6c0c5c77fd5df4d7b7e90737fa5cec5ecd4e8d739e34458e626297df96",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoiceMicrophoneLease.kt": "29a3ace2f278fd6a543a3a75c3e4be5dd0f4310abdbd7660dd84e92c79f8c449",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoiceCaptureFailure.kt": "e6c5471e036e97b84b9a52d0c76c61173520be2ae89aa45fe5fabc68e4e64f35",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/GitHubRunActivityTest.kt": "35d81e036d65d43d426799d7fc9fb0cf4ebf2cde3ee39065271bee18b52c097d",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/VoiceExecutionDiagnosticsTest.kt": "7bbf8aec0c7a5298d6c63ba79b0d1d93a88c4d035a03d896071e43e957356807",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoiceMicrophoneLeaseTest.kt": "6f770024bb8c29b8898a74aba25683af56fb178333b7dbc4553d4259836c077d"
+  },
+  "compile_exit": 0,
+  "test_exit": 0,
+  "junit": "JUnit version 4.13.2\n................\nTime: 0.086\n\nOK (16 tests)\n\n"
+}

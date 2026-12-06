@@ -11,9 +11,9 @@ internal data class BenchmarkComparisonMetric(
     val difference: Double? get() = if (comparable && first != null && second != null) second - first else null
 }
 
-/** Compare the same version, mode and execution cohort. Never subtract unrelated rating scales. */
+/** Compare the same workload scale; strict subject identity still owns repeated-run pooling. */
 internal fun benchmarkComparisonMetrics(first: BenchmarkScoreRow, second: BenchmarkScoreRow): List<BenchmarkComparisonMetric> {
-    val compatible = first.cohort == second.cohort && first.capabilityManifest == second.capabilityManifest && first.backend == second.backend && first.accelerator == second.accelerator
+    val compatible = (first.comparisonCohort ?: first.cohort) == (second.comparisonCohort ?: second.cohort) && first.capabilityManifest == second.capabilityManifest && first.backend == second.backend && first.accelerator == second.accelerator
     fun metric(label: String, a: Double?, b: Double?) = BenchmarkComparisonMetric(label, a, b, compatible)
     return listOf(
         metric("App rating", first.overall, second.overall),

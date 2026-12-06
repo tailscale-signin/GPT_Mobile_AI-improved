@@ -49,6 +49,23 @@ class GitHubAcceptanceWorkTest {
         assertEquals(setOf("evidence-release", "evidence-test", "evidence-source"), GitHubAcceptanceWork.replayReceiptIds(report))
     }
 
+    @Test fun restoredFlatVerdictUsesCanonicalRowsForReceiptPriority() {
+        fun linked(id: String, state: String) = JsonObject(row(id, state) + ("receipt_ids" to JsonArray(listOf(JsonPrimitive("ev-$id")))))
+        val target = JsonObject(linked("answer", "BLOCKED") + ("pending_dependencies" to JsonArray(listOf(JsonPrimitive("source")))))
+        val denied = JsonObject(linked("private", "BLOCKED") + ("blocker_code" to JsonPrimitive("APPROVAL_REQUIRED")))
+        val full = JsonArray(listOf(target, linked("source", "PASS"), denied, linked("other", "PASS")))
+        val projected = JsonArray(listOf(linked("answer", "BLOCKED"), linked("private", "BLOCKED")))
+        val flat = buildJsonObject {
+            put("requirements", full)
+            put("remaining_requirements", projected)
+        }
+        assertEquals(setOf("ev-answer", "ev-source"), GitHubAcceptanceWork.replayReceiptIds(flat))
+        assertEquals(setOf("ev-answer"), GitHubAcceptanceWork.replayReceiptIds(buildJsonObject { put("remaining_requirements", JsonArray(listOf(target, denied))) }))
+        assertTrue(GitHubAcceptanceWork.replayReceiptIds(JsonObject(flat + ("acceptance_ledger" to JsonPrimitive("damaged")))).isEmpty())
+        val conflicting = JsonObject(flat + ("requirements" to JsonArray(full + target)))
+        assertTrue(GitHubAcceptanceWork.replayReceiptIds(conflicting).isEmpty())
+    }
+
     @Test fun advisoryClausesMustAccountForTheWholeOriginalRequirement() {
         val left = "The parser should log missing symbols"
         val right = "the settings should show the selected profile"

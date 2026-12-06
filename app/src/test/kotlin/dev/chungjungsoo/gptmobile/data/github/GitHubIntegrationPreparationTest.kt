@@ -27,6 +27,7 @@ class GitHubIntegrationPreparationTest {
         val discovery = AgentToolDefinition("discover_available_tools", "Discover", json("""{"type":"object","properties":{"names":{"type":"array","items":{"type":"string"}}},"additionalProperties":false}"""))
         val authorized = listOf(repository, discovery)
         val receipts = linkedMapOf(
+            "source" to source(),
             "catalog-failed" to json("""{"trusted":true,"success":false,"tool":"discover_available_tools","arguments":{},"error_code":"CATALOG_CONTRACT_CHANGED"}"""),
             "earlier-read" to json("""{"trusted":true,"success":true,"tool":"github_context","arguments":{"action":"resolve"},"result":{}}""")
         )
@@ -73,7 +74,7 @@ class GitHubIntegrationPreparationTest {
         put("arguments", json(args))
         put("result", json(result))
     }
-    private fun source() = receipt("source", "github_context", """{"action":"status"}""", """{"branch":"main","commit_sha":"$sha","repository":{"default_branch":"main"}}""")
+    private fun source() = receipt("source", "github_context", """{"action":"status"}""", """{"branch":"main","commit_sha":"$sha","repository":{"full_name":"owner/repo","default_branch":"main","private":true,"topics":["gpt-mobile-integration-fixtures"]}}""")
     private fun active() = linkedMapOf(
         "source" to source(),
         "creation" to receipt(
@@ -177,7 +178,8 @@ class GitHubIntegrationPreparationTest {
 
     @Test fun manualApprovalAndUnsupportedResourceLifecyclesExposeExactPrerequisitesWithoutMutations() {
         val preflight = GitHubTestChecklist.fixtureApprovalPreflight(GitHubDecisionMode.ASK, "task", "owner/repo", "main", JsonObject(emptyMap()))
-        val checkpoint = GitHubTestChecklist.checkpoint(task, mapOf("source" to source()), tools, 64, preflight)
+        val available = tools + tool("github_pr", "merge")
+        val checkpoint = GitHubTestChecklist.checkpoint(task, mapOf("source" to source()), available, 64, preflight)
         val preparation = checkpoint.getValue("preparation").jsonObject
         assertEquals(JsonPrimitive(false), preparation["automatic_permission_changes"])
         assertEquals(JsonPrimitive(false), preparation["owned_fixture_creation_admissible"])
@@ -186,7 +188,7 @@ class GitHubIntegrationPreparationTest {
         assertEquals(JsonPrimitive("branch"), proposal["action"])
         assertEquals(JsonPrimitive(fixture), proposal["branch"])
         assertEquals(JsonPrimitive(sha), proposal["expected_head_sha"])
-        val reserved = GitHubTestChecklist.checkpoint(task, mapOf("source" to source()), tools, 1, preflight)
+        val reserved = GitHubTestChecklist.checkpoint(task, mapOf("source" to source()), available, 1, preflight)
         assertNull(reserved.getValue("preparation").jsonObject["fixture_approval_proposal"])
         val blockers = preparation.getValue("blockers").jsonArray.map { it.jsonObject }
         val approval = blockers.single { it["code"] == JsonPrimitive("FIXTURE_APPROVAL_MODE_REQUIRED") }
@@ -194,6 +196,7 @@ class GitHubIntegrationPreparationTest {
         assertTrue(approval.getValue("required_inputs").toString().contains("Chat decisions > Fixture-only auto-approval"))
         assertTrue(approval.getValue("required_inputs").toString().contains("retained task approval preflight"))
         val owned = blockers.single { it["code"] == JsonPrimitive("OWNED_FIXTURE_REQUIRED") }
+        assertEquals(JsonArray(listOf(JsonPrimitive("github_pr:merge"))), owned["capability_ids"])
         assertTrue(owned.getValue("required_inputs").jsonArray.any { it.toString().contains("cleanup") })
         assertTrue(owned.getValue("supported_preparation_ids").jsonArray.isEmpty())
     }
@@ -228,15 +231,18 @@ class GitHubIntegrationPreparationTest {
 
     @Test fun existingFixtureReservesCleanupBeforeOptionalReadsAndSurvivesCheckpointSerialization() {
         val receipts = active()
+        val verification = GitHubChecklistBudget.VERIFICATION_RESERVE
+        val contract = json("""{"tool_call_limit":64,"acceptance_contract":{"criteria":[{"id":"ci","evidence_producer":"VALIDATION_JOBS"}]}}""")
         assertEquals(4, GitHubChecklistBudget.cleanupReserve(receipts))
-        assertFalse(GitHubChecklistBudget.acquisitionAllowed(receipts, 6))
-        assertTrue(GitHubChecklistBudget.acquisitionAllowed(receipts, 7))
-        val next = requireNotNull(GitHubTestChecklist.nextCall(task, tools, receipts, 6))
+        assertFalse(GitHubChecklistBudget.acquisitionAllowed(receipts, 6, verification))
+        assertTrue(GitHubChecklistBudget.acquisitionAllowed(receipts, 7, verification))
+        val next = requireNotNull(GitHubTestChecklist.nextCall(task, tools, receipts, 6, verificationReserve = verification))
         assertEquals("github_context", next.name)
         assertEquals(JsonPrimitive("resolve"), next.arguments["action"])
-        val stored = GitHubTestChecklist.checkpoint(task, receipts, tools, 6).toString()
+        val stored = GitHubTestChecklist.checkpoint(task, receipts, tools, 6, acceptedContract = contract).toString()
         val restored = json(stored)
         assertEquals(JsonPrimitive(4), restored.getValue("stage_budget").jsonObject["cleanup_reserve"])
+        assertEquals(JsonPrimitive(verification), restored.getValue("stage_budget").jsonObject["verification_reserve"])
         assertEquals(JsonPrimitive(false), restored.getValue("stage_budget").jsonObject["acquisition_allowed"])
         assertEquals(JsonPrimitive("CLEANUP_RESERVE_ACTIVE"), restored.getValue("preparation").jsonObject["status"])
         assertEquals(JsonPrimitive("github_context"), restored.getValue("preparation").jsonObject.getValue("next_owned_fixture_call").jsonObject["tool"])
@@ -278,14 +284,15 @@ class GitHubIntegrationPreparationTest {
         receipts["logs"] = receipt("logs", "github_ci", """{"action":"logs","job_id":7,"start_line":1,"end_line":40}""", """{"continuation_call":$next}""")
         val retained = receipts.toMap()
         val request = "$task Complete pending pagination."
-        val reserved = GitHubTestChecklist.paginationResume(request, receipts, available, remainingToolCalls = 6)
+        val verification = GitHubChecklistBudget.VERIFICATION_RESERVE
+        val reserved = GitHubTestChecklist.paginationResume(request, receipts, available, remainingToolCalls = 6, verificationReserve = verification)
         assertEquals(JsonPrimitive(4), reserved["cleanup_reserve"])
         assertEquals(JsonPrimitive(false), reserved["acquisition_allowed"])
         assertFalse(reserved.containsKey("next_call"))
         assertTrue(reserved.getValue("next_action").toString().contains("owned-fixture cleanup"))
-        assertEquals(JsonPrimitive("resolve"), GitHubTestChecklist.nextCall(request, available, receipts, remainingToolCalls = 6)?.arguments?.get("action"))
+        assertEquals(JsonPrimitive("resolve"), GitHubTestChecklist.nextCall(request, available, receipts, remainingToolCalls = 6, verificationReserve = verification)?.arguments?.get("action"))
 
-        val resumed = GitHubTestChecklist.paginationResume(request, receipts, available, remainingToolCalls = 7)
+        val resumed = GitHubTestChecklist.paginationResume(request, receipts, available, remainingToolCalls = 7, verificationReserve = verification)
         assertEquals(JsonPrimitive(true), resumed["acquisition_allowed"])
         assertEquals(next, resumed["next_call"])
         assertEquals(retained, receipts)

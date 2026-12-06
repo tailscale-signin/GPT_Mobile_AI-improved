@@ -1,0 +1,23 @@
+{
+  "scope": "Whole current Sherpa native adapter, production transcript mapper and Java JNI ABI with repository-injected FakeNative tests; whole current model/catalog/listening/SoC helpers. Exact production capture decoder/event interfaces and installed-model asset constants extracted. QNN preparation is fail-closed and excluded; no real model/device or full Android build qualification.",
+  "source_sha256": {
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/SherpaNativeSpeechDecoder.kt": "ee77a83fe3a6c001902f4bd36f9291d1416d289451c9258b1a5e0d0c6852ccab",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoiceRecognitionTranscript.kt": "090339b833b47cc25fe9a0bacc7d16ed100dba17b8fe912404f7cbe38f3cbae5",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoiceRecognitionModel.kt": "87387743f77a663e3885e7a301d3ef49ec63ec61923f35a387178b762170c2a6",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoiceRecognitionModelCatalog.kt": "f9528fb751f21f88b1d3550fcdc9c36ad422f40e6a02f41d8d2a8144d629fbce",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoiceListeningPolicy.kt": "4021997d470f894b14ad6efdf257e519aee8bb3b27393cc3eed73f1c3c683b8d",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/localruntime/QualcommSocSupport.kt": "8d04f5d5618d2012a3d69398be7442d6fd4255976eda11374eab58ff0d3caf7e",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/MoonshineVoiceRecognizer.kt": "683292a341d2c3114599a5e2e964fb401e0135acf98745e514830b656a2e900d",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/LocalVoiceModelStore.kt": "6d70a6793e30936e51c9dbf0a422ec91ef10db2acbfab3a36ff7df6f123e5a6c",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/voice/SherpaNativeSpeechDecoderTest.kt": "adc35fbf265d5d3c5a9e07f16bd0bf938de78fe41ceca43fec58acc87b6e0c22",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoiceRecognitionTranscriptTest.kt": "bed4026812bd938ad23a387aaa036419095c652f1986f8327fc696fd06a3370c",
+    "local-kokoro-runtime/src/main/java/dev/melo/kokoro/StreamingAsr.java": "3675ffeab3392109fd08f97f7ee496343a6a8c4d318f50efd0b9d92b0407d016"
+  },
+  "extractions": {
+    "LocalSpeechContracts.kt": "Complete LocalSpeechEvent and LocalSpeechDecoder declarations from MoonshineVoiceRecognizer.kt",
+    "CatalogAssets.kt": "Exact LocalVoiceAsset, MODEL_REVISION, CDN, MIRROR, MODEL_ASSETS and asset constructor; installer excluded"
+  },
+  "ports": {
+    "QnnPort.kt": "87f176042b84b1d1def9c086f5a040e65779c3ec56b677c5d5a0253631acdc71"
+  }
+}

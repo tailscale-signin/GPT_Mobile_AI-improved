@@ -6,6 +6,7 @@ import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.yield
 import kotlinx.serialization.json.JsonObject
@@ -20,6 +21,37 @@ class AgentRunnerChildIsolationTest {
         override val definition = AgentToolDefinition(name, "Child fixture", buildJsonObject {})
         override val executionOwner = owner
         override suspend fun execute(callId: String, arguments: JsonObject) = AgentToolResult(callId, ToolResultContent.Text(block()), false)
+    }
+
+    @Test fun nestedChildSchedulingKeepsUnknownOperationsBehindFailedPrerequisites() = runBlocking {
+        var laterDispatches = 0
+        val failed = object : AgentTool {
+            override val definition = AgentToolDefinition("child_write_one", "Known failed child operation", JsonObject(emptyMap()))
+            override suspend fun execute(callId: String, arguments: JsonObject) = AgentToolResult(callId, ToolResultContent.Text("The prerequisite did not complete"), true, errorCode = "CHILD_WRITE_FAILED")
+        }
+        val later = tool("child_write_two") {
+            laterDispatches++
+            "This operation must stay behind its prerequisite"
+        }
+        var round = 0
+        val session = object : AgentProviderSession {
+            override fun streamRound(tools: List<AgentToolDefinition>, exchanges: List<AgentToolExchange>) = flow {
+                if (round++ == 0) {
+                    emit(ProviderEvent.ToolCall("first", failed.definition.name, JsonObject(emptyMap())))
+                    emit(ProviderEvent.ToolCall("later", later.definition.name, JsonObject(emptyMap())))
+                } else {
+                    emit(ProviderEvent.TextDelta("The prerequisite failed; its dependent operation remains undispatched."))
+                }
+                emit(ProviderEvent.Completed)
+            }
+        }
+        val events = withContext(ChildBatchSchedulingScope()) {
+            AgentRunner(AgentRunLimits(maxRounds = 2, maxToolCalls = 2)).run(session, listOf(failed, later)).toList()
+        }
+        val dependent = events.filterIsInstance<AgentRunEvent.ToolFinished>().single { it.call.callId == "later" }.result
+        assertEquals(0, laterDispatches)
+        assertEquals("DEPENDENCY_FAILED", dependent.errorCode)
+        assertFalse(dependent.dispatched)
     }
 
     @Test fun successfulChildEvidenceRemainsAvailableWhenAnotherChildFails() = runBlocking {

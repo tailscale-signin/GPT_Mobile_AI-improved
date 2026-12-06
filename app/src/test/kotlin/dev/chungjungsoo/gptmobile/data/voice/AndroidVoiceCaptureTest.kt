@@ -263,7 +263,8 @@ class AndroidVoiceCaptureTest {
             val failure = assertThrows(LocalVoiceCaptureException::class.java) { fixture.capture.start() }
             assertEquals("MICROPHONE_CAPTURE_SILENCED", failure.code)
             assertEquals("capture_start", failure.phase)
-            assertTrue(failure.retryable)
+            assertFalse(failure.retryable)
+            assertFalse(mayRecreateVoiceCapture(failure, 1, 0))
             assertEquals(0L, failure.capturedSamples)
             assertTrue(fixture.capture.read().isEmpty())
             verify(fixture.record, never()).read(any(ShortArray::class.java), anyInt(), anyInt(), anyInt())
@@ -272,6 +273,78 @@ class AndroidVoiceCaptureTest {
             fixture.capture.close()
         }
         verify(fixture.record).release()
+    }
+
+    @Test fun inputRouteCanRecoverBeforeTheFirstReadWithoutRecreatingTheRecorder() {
+        val fixture = Fixture(AudioManager.AUDIOFOCUS_REQUEST_GRANTED)
+        try {
+            fixture.capture.start()
+            var observations = 0
+            fixture.observeSilence = { ++observations == 1 }
+            assertArrayEquals(FloatArray(1600) { .5f }, fixture.capture.read(), 0f)
+            assertEquals(1, fixture.recorderCreations)
+            verify(fixture.record, never()).stop()
+        } finally {
+            fixture.capture.close()
+        }
+    }
+
+    @Test fun stoppingWhileTheInputRouteIsSettlingDoesNotReadAudio() {
+        val fixture = Fixture(AudioManager.AUDIOFOCUS_REQUEST_GRANTED)
+        try {
+            fixture.capture.start()
+            var observations = 0
+            fixture.observeSilence = {
+                if (++observations == 2) fixture.capture.stop()
+                true
+            }
+            assertTrue(fixture.capture.read().isEmpty())
+            verify(fixture.record, never()).read(any(ShortArray::class.java), anyInt(), anyInt(), anyInt())
+        } finally {
+            fixture.capture.close()
+        }
+    }
+
+    @Test fun twoBriefSilencesBeforeFirstAcceptedAudioShareTheSameRecorder() {
+        val fixture = Fixture(AudioManager.AUDIOFOCUS_REQUEST_GRANTED)
+        var observations = 0
+        fixture.observeSilence = { ++observations in setOf(1, 4) }
+        try {
+            fixture.capture.start()
+            assertTrue(fixture.capture.read().isEmpty())
+            assertArrayEquals(FloatArray(1600) { .5f }, fixture.capture.read(), 0f)
+            assertEquals(1, fixture.recorderCreations)
+            verify(fixture.record, never()).stop()
+        } finally {
+            fixture.capture.close()
+        }
+    }
+
+    @Test fun transientSilencingDuringFirstReadDiscardsThatBufferAndKeepsTheRecorder() {
+        val fixture = Fixture(AudioManager.AUDIOFOCUS_REQUEST_GRANTED)
+        val trace = VoiceDiagnosticTrace({ 10 }, { 1000 }, { true }, {})
+        fixture.capture.bindDiagnostics(trace.advance(1, reset = true))
+        try {
+            fixture.capture.start()
+            var observations = 0
+            fixture.beforeRead = {
+                fixture.beforeRead = null
+                fixture.observeSilence = { ++observations == 1 }
+            }
+            assertTrue(fixture.capture.read().isEmpty())
+            assertEquals(1L, trace.incidentFields()["voice_read_calls"])
+            assertEquals(0L, trace.incidentFields()["voice_captured_samples"])
+            assertEquals(0L, trace.incidentFields()["voice_nonzero_samples"])
+            assertArrayEquals(FloatArray(1600) { .5f }, fixture.capture.read(), 0f)
+            assertEquals(2L, trace.incidentFields()["voice_read_calls"])
+            assertEquals(1600L, trace.incidentFields()["voice_captured_samples"])
+            assertEquals(1600L, trace.incidentFields()["voice_nonzero_samples"])
+            assertEquals(1, fixture.recorderCreations)
+            verify(fixture.record, never()).stop()
+        } finally {
+            fixture.capture.close()
+            trace.close()
+        }
     }
 
     @Test fun inputSilencedDuringReadNeverReachesTheSpeechDecoder() {
@@ -292,6 +365,9 @@ class AndroidVoiceCaptureTest {
             val report = requireNotNull(IssueReportContext.fromFields("VOICE_STATE", trace.incidentFields(), 1000).diagnostics)
             assertEquals(JsonPrimitive(false), report.values["voice_silenced_system_mic_muted"])
             assertEquals(JsonPrimitive("IN_COMMUNICATION"), report.values["voice_silenced_audio_mode"])
+            assertEquals(JsonPrimitive(1), report.values["voice_read_calls"])
+            assertEquals(JsonPrimitive(0), report.values["voice_captured_samples"])
+            assertEquals(JsonPrimitive(0), report.values["voice_nonzero_samples"])
             assertTrue(dev.chungjungsoo.gptmobile.data.diagnostics.IssueReportDiagnostics.SILENCED_INPUT_FEATURE in report.requiredServiceFeatures())
             probe.captureAttempt()
             assertFalse("voice_silenced_audio_mode" in trace.incidentFields())
@@ -340,6 +416,33 @@ class AndroidVoiceCaptureTest {
         verify(fixture.record).release()
     }
 
+    @Test fun failedRecorderReleaseRemainsUnconfirmedAndIsNeverRetried() {
+        val fixture = Fixture(AudioManager.AUDIOFOCUS_REQUEST_GRANTED)
+        fixture.capture.start()
+        val original = IllegalStateException("native recorder release failed")
+        doThrow(original).`when`(fixture.record).release()
+        assertSame(original, assertThrows(IllegalStateException::class.java) { fixture.capture.close() })
+        assertSame(original, assertThrows(IllegalStateException::class.java) { fixture.capture.close() })
+        assertTrue(fixture.capture.read().isEmpty())
+        verify(fixture.record).release()
+        verify(fixture.manager).abandonAudioFocusRequest(any(AudioFocusRequest::class.java))
+    }
+
+    @Test fun failedFocusCleanupDoesNotReplaceTheRecorderReleaseFailure() {
+        val fixture = Fixture(AudioManager.AUDIOFOCUS_REQUEST_GRANTED)
+        fixture.capture.start()
+        val original = IllegalStateException("native recorder release failed")
+        val focusFailure = IllegalStateException("focus cleanup failed")
+        doThrow(original).`when`(fixture.record).release()
+        doThrow(focusFailure).`when`(fixture.manager).abandonAudioFocusRequest(any(AudioFocusRequest::class.java))
+        val failure = assertThrows(IllegalStateException::class.java) { fixture.capture.close() }
+        assertSame(original, failure)
+        assertEquals(listOf(focusFailure), failure.suppressed.toList())
+        assertSame(original, assertThrows(IllegalStateException::class.java) { fixture.capture.close() })
+        verify(fixture.record).release()
+        verify(fixture.manager).abandonAudioFocusRequest(any(AudioFocusRequest::class.java))
+    }
+
     private class Fixture(focusResult: Int = AudioManager.AUDIOFOCUS_REQUEST_FAILED) {
         val context = RuntimeEnvironment.getApplication()
         val manager = mock(AudioManager::class.java)
@@ -347,6 +450,7 @@ class AndroidVoiceCaptureTest {
         private val configuration = mock(AudioRecordingConfiguration::class.java)
         var recorderCreations = 0
         var silenced = false
+        var observeSilence: (() -> Boolean)? = null
         var beforeRead: (() -> Unit)? = null
         private var recording = false
         val capture = AndroidVoiceCapture(context, manager, { 3200 }) {
@@ -361,7 +465,7 @@ class AndroidVoiceCaptureTest {
             `when`(record.state).thenReturn(AudioRecord.STATE_INITIALIZED)
             `when`(record.recordingState).thenAnswer { if (recording) AudioRecord.RECORDSTATE_RECORDING else AudioRecord.RECORDSTATE_STOPPED }
             `when`(record.activeRecordingConfiguration).thenReturn(configuration)
-            `when`(configuration.isClientSilenced).thenAnswer { silenced }
+            `when`(configuration.isClientSilenced).thenAnswer { observeSilence?.invoke() ?: silenced }
             doAnswer {
                 recording = true
                 null

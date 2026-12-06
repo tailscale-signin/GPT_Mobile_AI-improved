@@ -34,7 +34,12 @@ class GitHubRepositoryReadinessTest {
         assertEquals(JsonPrimitive("CONDITIONAL"), status["status"])
         assertEquals(JsonPrimitive(false), status["required"])
         assertEquals(JsonPrimitive("CONDITIONAL_RESOURCE_NOT_PRESENT"), status["applicability"])
-        assertEquals(JsonPrimitive(1), checkpoint.getValue("preparation").jsonObject["ready_read_count"])
+        val unpinned = checkpoint.getValue("preparation").jsonObject
+        assertEquals(JsonPrimitive(0), unpinned["ready_read_count"])
+        assertTrue(JsonPrimitive("LIVE_REPOSITORY_STATUS_AT_EXACT_SHA") in unpinned.getValue("revision_state").jsonObject.getValue("missing_prerequisites").jsonArray)
+        val statusReceipt = json("""{"receipt_id":"source-status","binding":"fixture-task","repository":"owner/repo","workspace_branch":"main","trusted":true,"success":true,"dispatched":true,"evidence_origin":"LIVE","tool":"github_context","arguments":{"action":"status"},"result":{"branch":"main","commit_sha":"${"a".repeat(40)}"}}""")
+        val pinned = GitHubTestChecklist.checkpoint(task, mapOf("source-status" to statusReceipt), tools, 203)
+        assertEquals(JsonPrimitive(1), pinned.getValue("preparation").jsonObject["ready_read_count"])
         assertFalse(GitHubTestChecklist.requiresLiveTransport("github_repository", "capabilities"))
         val observed = receipt("""{"action":"capabilities"}""", """{"schema":"github.repository-lifecycle.v1","native_create":true}""")
         assertTrue(GitHubSelfTestReads.available(tools, listOf(observed)).isEmpty())

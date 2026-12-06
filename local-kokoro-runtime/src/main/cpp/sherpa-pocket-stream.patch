@@ -1,0 +1,113 @@
+--- a/sherpa-onnx/csrc/offline-tts-pocket-impl.h
++++ b/sherpa-onnx/csrc/offline-tts-pocket-impl.h
+@@ -358,8 +358,23 @@
+     Ort::Value eos_logit{nullptr};
+
+     std::vector<float> latent_list;
++    std::vector<float> audio_list;
++    auto decoder_state = model_->GetMimiDecoderInitState();
++    const int32_t chunk_size = std::max(1, gen_config.GetExtraInt("chunk_size", 15));
++    const bool stream = callback && gen_config.GetExtraInt("stream_decoder", 0);
++    const int32_t min_eos_frame = gen_config.GetExtraInt("min_frames_before_eos", 0);
+     int32_t eos_step = -1;
+     int32_t frame_size = -1;
++    auto decode = [&](float *data, int32_t count, float progress) {
++      std::array<int64_t, 3> shape = {1, count, frame_size};
++      auto tensor = Ort::Value::CreateTensor(memory_info, data, count * frame_size,
++                                             shape.data(), shape.size());
++      auto out = RunMimiDecoder(std::move(tensor), decoder_state);
++      const auto n = out.GetTensorTypeAndShapeInfo().GetShape().back();
++      const auto *samples = out.GetTensorData<float>();
++      if (callback) should_continue = callback(samples, n, progress);
++      audio_list.insert(audio_list.end(), samples, samples + n);
++    };
+     for (int32_t step = 0; step < max_frames; ++step) {
+       Ort::Value cur_tensor =
+           Ort::Value::CreateTensor(memory_info, cur.data(), cur.size(),
+@@ -369,11 +384,11 @@
+           std::move(cur_tensor), View(&empty_text_tensor), lm_main_state);
+       const float *p_logit = eos_logit.GetTensorData<float>();
+
+-      if (eos_step < 0 && p_logit[0] > -4) {
++      if (eos_step < 0 && step >= min_eos_frame && p_logit[0] > -4) {
+         eos_step = step;
+       }
+
+-      if (eos_step > 0 && (step >= eos_step + frames_after_eos)) {
++      if (eos_step >= 0 && (step >= eos_step + frames_after_eos)) {
+         break;
+       }
+
+@@ -389,57 +404,25 @@
+
+       cur = {latent.GetTensorData<float>(), latent.GetTensorData<float>() + n};
+
+-      latent_list.insert(latent_list.end(), latent.GetTensorData<float>(),
+-                         latent.GetTensorData<float>() + n);
++      // Keep the last block pending until EOS, so its callback has terminal progress
++      // even for an exact multiple of chunk_size. The next latent proves more audio exists.
++      if (stream && latent_list.size() == static_cast<size_t>(chunk_size) * frame_size) {
++        decode(latent_list.data(), chunk_size, static_cast<float>(step) / max_frames);
++        latent_list.clear();
++        if (!should_continue) break;
++      }
++      latent_list.insert(latent_list.end(), cur.begin(), cur.end());
+     }
+
+     lm_main_state.values.clear();
+
+-    auto decoder_state = model_->GetMimiDecoderInitState();
+-
+-    int32_t chunk_size = gen_config.GetExtraInt("chunk_size", 15);
+-
+-    int32_t num_chunks = latent_list.size() / frame_size / chunk_size;
+-    std::array<int64_t, 3> chunk_shape = {1, chunk_size, frame_size};
+-
+-    std::vector<float> audio_list;
+-
+-    int32_t remaining_chunks =
+-        (latent_list.size() - num_chunks * chunk_size * frame_size) /
+-        frame_size;
+-
+-    const float *p = latent_list.data();
+-    for (int32_t i = 0;
+-         (p < latent_list.data() + latent_list.size()) && should_continue;
+-         ++i) {
+-      int32_t this_chunk_size = chunk_size;
+-      if (i >= num_chunks) {
+-        this_chunk_size = remaining_chunks;
+-      }
+-
+-      chunk_shape[1] = this_chunk_size;
+-
+-      Ort::Value chunk_tensor = Ort::Value::CreateTensor(
+-          memory_info, const_cast<float *>(p), this_chunk_size * frame_size,
+-          chunk_shape.data(), chunk_shape.size());
+-
+-      p += this_chunk_size * frame_size;
+-
+-      Ort::Value out = RunMimiDecoder(std::move(chunk_tensor), decoder_state);
+-
+-      auto n = out.GetTensorTypeAndShapeInfo().GetShape().back();
+-
+-      if (callback) {
+-        should_continue =
+-            callback(out.GetTensorData<float>(), n,
+-                     (i + 1) * 1.0 / (num_chunks + !!remaining_chunks));
+-        // Caution(fangjun): out is freed when the callback returns, so users
+-        // should copy the data if they want to access the data after
+-        // the callback returns to avoid segmentation fault.
+-      }
+-
+-      audio_list.insert(audio_list.end(), out.GetTensorData<float>(),
+-                        out.GetTensorData<float>() + n);
++    if (frame_size > 0 && should_continue) {
++      const auto frames = static_cast<int32_t>(latent_list.size() / frame_size);
++      for (int32_t first = 0; first < frames && should_continue; first += chunk_size) {
++        const int32_t count = std::min(chunk_size, frames - first);
++        decode(latent_list.data() + first * frame_size, count,
++               static_cast<float>(first + count) / frames);
++      }
+     }
+
+     GeneratedAudio ans;

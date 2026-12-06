@@ -8,7 +8,7 @@ import uuid
 import threading
 from gateway_security import current_device
 from v14.actions import ActionLedger, ActionReplay, ExternalOutcomeUnknown, current_gateway_job_id, current_gateway_tool_call_id, logical_action_id
-from v14.contracts import SchemaValidationError, validate_arguments, compile_schema, model_schema
+from v14.contracts import SchemaValidationError, validate_arguments, CompiledContract, model_schema
 from v14.github import ImmutableGitHubReads
 from v14.operations import IMMUTABLE_READ, MUTATION, MUTABLE_READ, operation_class, select_equivalent
 
@@ -78,7 +78,8 @@ def install_exact_routing(runtime):
                     runtime.gateway_schema_metrics['cacheHits'] += 1
                 else:
                     try:
-                        result = (compile_schema(schema), model_schema(schema), None)
+                        execution = CompiledContract(schema)
+                        result = (execution, model_schema(execution), None)
                         runtime.gateway_schema_metrics['compiled'] += 1
                     except SchemaValidationError as exc:
                         result = (None, None, str(exc))
@@ -128,7 +129,7 @@ def install_exact_routing(runtime):
             raise CatalogBindingError('Tool arguments did not satisfy the admitted schema') from exc
         if cancel_event is not None and cancel_event.is_set():
             raise InterruptedError('Tool canceled before dispatch')
-        schema_digest = hashlib.sha256(json.dumps(schema, sort_keys=True, separators=(',', ':'), ensure_ascii=False).encode('utf-8')).hexdigest()
+        schema_digest = schema.digest
         binding = {'server': meta['server'], 'tool': meta['tool'], 'schemaDigest': schema_digest,
                    'bindingRevision': 'gptmobile.tool-binding.v2', 'connectionRevision': config_revision}
         model_call_id = str(call_id or current_gateway_tool_call_id.get() or "") or None

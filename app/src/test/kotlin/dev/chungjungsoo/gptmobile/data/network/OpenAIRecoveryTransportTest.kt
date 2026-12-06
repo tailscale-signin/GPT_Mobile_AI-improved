@@ -1469,7 +1469,7 @@ class OpenAIRecoveryTransportTest {
                 assertFalse(events.any { it is ProviderEvent.Completed || it is ProviderEvent.TextDelta || it is ProviderEvent.ToolCall })
                 val timingUsage = events.filterIsInstance<ProviderEvent.Usage>().single { it.providerResponseTiming != null }
                 assertEquals(status, timingUsage.providerResponseTiming?.httpStatus)
-                assertEquals(if (responses) dev.chungjungsoo.gptmobile.data.agent.ProviderUsagePhase.INITIAL else dev.chungjungsoo.gptmobile.data.agent.ProviderUsagePhase.INTERIM, timingUsage.phase)
+                assertEquals(dev.chungjungsoo.gptmobile.data.agent.ProviderUsagePhase.INITIAL, timingUsage.phase)
                 events.filterIsInstance<ProviderEvent.Usage>().forEach {
                     assertNull(it.inputTokens)
                     assertNull(it.outputTokens)

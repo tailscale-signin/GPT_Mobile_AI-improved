@@ -26,11 +26,11 @@ internal object PhoneRepositoryGraph {
         "map" to setOf("graph")
     )
     private val sourceExtensions = listOf("kt", "kts", "java", "py", "js", "jsx", "ts", "tsx", "mjs", "cjs", "mts", "cts", "c", "cc", "cpp", "h", "hpp", "cs", "rs", "go", "swift")
-    private const val LIMITATIONS = "Tree containment is observed. Symbols, imports and call relationships are bounded source candidates, without compiler resolution. Missing, generated, dynamic, aliased or unscanned references remain unknown. No executed tests are implied."
+    private const val LIMITATIONS = "Tree containment is observed. Symbols, package/import names and call relationships are bounded source candidates, without compiler resolution. Overloads, inheritance, generated, dynamic and unscanned references remain unknown. No executed tests are implied."
 
     fun sourceIndex(path: String, text: String, checkpoint: () -> Unit = {}): JsonObject = PhoneRepositorySourceIndex.build(path, text, checkpoint)
 
-    fun execute(context: GitHubTaskSnapshot, tree: JsonObject, cached: Map<String, JsonObject>, status: JsonObject, arguments: JsonObject, restored: PhoneMapTopology? = null, capture: ((PhoneMapTopology) -> Unit)? = null): JsonObject {
+    fun execute(context: GitHubTaskSnapshot, tree: JsonObject, cached: Map<String, JsonObject>, status: JsonObject, arguments: JsonObject, restored: PhoneMapTopology? = null, snapshotOutput: ((String) -> Unit)? = null, capture: ((PhoneMapTopology) -> Unit)? = null): JsonObject {
         val action = arguments.text("action").ifBlank { "status" }
         if (action !in actions) fail("PHONE_GRAPH_OPERATION_UNSUPPORTED", "This analysis is available through the optional Gateway. The phone map supports files, symbols, import/call candidates, paths and impact.", "SELECT_GATEWAY_ANALYSIS")
         require(context.commitSha.matches(Regex("[a-fA-F0-9]{40}|[a-fA-F0-9]{64}"))) { "The phone map requires an immutable commit." }
@@ -63,6 +63,8 @@ internal object PhoneRepositoryGraph {
             put("source", "phone")
             put("analysis_kind", "lexical")
             put("compiler_resolution", false)
+            put("executed_test_evidence", false)
+            put("relationship_evidence_schema", "github.relationship-evidence.v1")
             put("inventory_available", true)
             put("tree_complete", !treeIncomplete)
             put("expected_files", eligible)
@@ -147,9 +149,27 @@ internal object PhoneRepositoryGraph {
                 resultEdges = nearby
             }
             "query" -> {
-                val (matches, strategy) = queryNodes(allNodes, query)
+                val indexedOnly = arguments["indexed_only"] != JsonPrimitive(false)
+                val includeDotfiles = arguments["include_dotfiles"] == JsonPrimitive(true)
+                for (option in listOf("indexed_only", "include_dotfiles")) {
+                    require(arguments[option] == null || arguments[option] in setOf(JsonPrimitive(true), JsonPrimitive(false))) { "$option must be a boolean." }
+                }
+                val eligibleNodes = allNodes.filter { node ->
+                    (!indexedOnly || node["indexed"] == JsonPrimitive(true)) && (includeDotfiles || node.text("path").split('/').none { it.startsWith('.') })
+                }
+                val eligibleIds = eligibleNodes.mapTo(mutableSetOf()) { it.text("id") }
+                val eligibleEdges = allEdges.filter { it.text("source") in eligibleIds && it.text("target") in eligibleIds }
+                val (matches, strategy) = queryNodes(eligibleNodes, query, eligibleEdges)
                 resultNodes = matches
+                val order = matches.mapIndexed { index, node -> node.text("id") to index }.toMap()
+                resultEdges = eligibleEdges.filter { it.text("source") in order || it.text("target") in order }
+                    .sortedWith(compareBy<JsonObject> { minOf(order[it.text("source")] ?: Int.MAX_VALUE, order[it.text("target")] ?: Int.MAX_VALUE) }.thenBy { if (it.text("relation") in setOf("call_candidate", "import_candidate")) 0 else 1 }.thenBy { it.text("source") }.thenBy { it.text("target") })
                 extra["search_strategy"] = JsonPrimitive(strategy)
+                extra["indexed_only"] = JsonPrimitive(indexedOnly)
+                extra["include_dotfiles"] = JsonPrimitive(includeDotfiles)
+                extra["filtered_nodes"] = JsonPrimitive(allNodes.size - eligibleNodes.size)
+                extra["ranking"] = JsonPrimitive("RELEVANCE_EDGE_DEGREE_INDEXED")
+                extra["query_scope"] = JsonPrimitive(if (indexedOnly) "INDEXED_SOURCE_CANDIDATES" else "TREE_AND_SOURCE_CANDIDATES")
             }
             "node" -> {
                 val ids = selected.mapTo(mutableSetOf()) { it.text("id") }
@@ -215,41 +235,49 @@ internal object PhoneRepositoryGraph {
         }
         if (resultNodes.isEmpty() && outcome == "INDEXED") outcome = "NOT_FOUND_IN_INDEX"
         val graph = metadata(nodes.size, allEdges.size, graphTruncated, unresolved)
-        val snapshot = digest(
-            buildString {
-                append(context.accountId)
-                append('\u0000')
-                append(context.connectionUid)
-                append('\u0000')
-                append(context.owner.lowercase(Locale.ROOT))
-                append('/')
-                append(context.repo.lowercase(Locale.ROOT))
-                append('\u0000')
-                append(context.ref)
-                append('\u0000')
-                append(context.commitSha)
-                append('\u0000')
-                append(context.treeSha)
-                entries.forEach {
-                    append('\u0000')
-                    append(it.text("path"))
-                    append(':')
-                    append(it.text("sha"))
-                }
-                shards.forEach { (path, shard) ->
-                    append('\u0000')
-                    append(path)
-                    append(':')
-                    append(shard.text("source_hash"))
-                    append(':')
-                    append(shard["complete"])
-                }
-            }
-        ).take(24)
-        val queryVersion = if (action == "query") "symbol-search-v2:" else ""
-        val queryIdentity = digest(queryVersion + JsonObject(arguments.filterKeys { it !in setOf("result_cursor", "budget_bytes") }.toSortedMap())).take(24)
+        val snapshot = snapshotIdentity(context, entries, shards)
+        snapshotOutput?.invoke(snapshot)
+        val queryIdentity = queryIdentity(arguments)
+        if (action == "query") return PhoneGraphQueryPage.render(base(graph, outcome), resultNodes, resultEdges, arguments, snapshot, queryIdentity, extra)
         return page(base(graph, outcome), resultNodes, resultEdges, arguments, snapshot, queryIdentity, extra)
     }
+
+    internal fun queryIdentity(arguments: JsonObject): String {
+        val version = if (arguments.text("action") == "query") "symbol-search-v3:" else ""
+        return digest(version + JsonObject(arguments.filterKeys { it !in setOf("result_cursor", "budget_bytes", "remaining_tool_bytes", "response_detail") }.toSortedMap())).take(24)
+    }
+
+    internal fun snapshotIdentity(context: GitHubTaskSnapshot, entries: List<JsonObject>, shards: Map<String, JsonObject>): String = digest(
+        buildString {
+            append(context.accountId)
+            append('\u0000')
+            append(context.connectionUid)
+            append('\u0000')
+            append(context.owner.lowercase(Locale.ROOT))
+            append('/')
+            append(context.repo.lowercase(Locale.ROOT))
+            append('\u0000')
+            append(context.ref)
+            append('\u0000')
+            append(context.commitSha)
+            append('\u0000')
+            append(context.treeSha)
+            entries.forEach {
+                append('\u0000')
+                append(it.text("path"))
+                append(':')
+                append(it.text("sha"))
+            }
+            shards.forEach { (path, shard) ->
+                append('\u0000')
+                append(path)
+                append(':')
+                append(shard.text("source_hash"))
+                append(':')
+                append(shard["complete"])
+            }
+        }
+    ).take(24)
 
     private fun buildTopology(entries: List<JsonObject>, byPath: Map<String, JsonObject>, shards: Map<String, JsonObject>, focus: List<String>): PhoneMapTopology {
         val nodes = linkedMapOf<String, JsonObject>()
@@ -259,7 +287,7 @@ internal object PhoneRepositoryGraph {
         fun node(value: JsonObject) {
             if (nodes.size < MAX_NODES || value.text("id") in nodes) nodes[value.text("id")] = value else graphTruncated = true
         }
-        fun edge(source: String, target: String, relation: String, confidence: String, line: Int? = null, ambiguous: Boolean = false) {
+        fun edge(source: String, target: String, relation: String, confidence: String, line: Int? = null, ambiguous: Boolean = false, resolution: String? = null) {
             if (source == target && relation == "contains") return
             if (source !in nodes || target !in nodes) return
             val key = "$source\u0000$target\u0000$relation\u0000${line ?: 0}"
@@ -274,6 +302,7 @@ internal object PhoneRepositoryGraph {
                 put("confidence", confidence)
                 put("compiler_resolved", false)
                 put("ambiguous", ambiguous)
+                resolution?.let { put("name_resolution", it) }
                 line?.let { put("line", it) }
             }
         }
@@ -298,6 +327,7 @@ internal object PhoneRepositoryGraph {
             if ('/' in path) edge(path.substringBeforeLast('/'), path, "contains", "tree")
         }
         val orderedShards = shards.entries.sortedWith(compareBy<Map.Entry<String, JsonObject>> { row -> if (focus.any { row.key == it || row.key.startsWith("$it/") }) 0 else 1 }.thenBy { it.key })
+        val jvm = PhoneJvmSymbolResolver(shards)
         val definitionsByName = mutableMapOf<String, MutableList<String>>()
         val definitionIds = mutableMapOf<String, Map<String, String>>()
         orderedShards.forEach { (path, shard) ->
@@ -312,13 +342,15 @@ internal object PhoneRepositoryGraph {
                     buildJsonObject {
                         put("id", id)
                         put("name", name)
-                        put("qualified", "$path · $name")
+                        put("qualified", jvm.qualified(path, definition.text("key")) ?: "$path · $name")
                         put("path", path)
                         put("kind", definition.text("kind"))
                         put("line", definition.number("line"))
                         put("end_line", definition.number("end_line").coerceAtLeast(definition.number("line")))
                         put("excerpt", definition.text("excerpt").take(240))
                         put("confidence", "lexical")
+                        put("indexed", true)
+                        definition["documentation"]?.let { put("documentation", it) }
                         put("blob_sha", byPath.getValue(path).text("sha"))
                     }
                 )
@@ -335,6 +367,18 @@ internal object PhoneRepositoryGraph {
         val importsByFile = mutableMapOf<String, MutableSet<String>>()
         val importCache = mutableMapOf<String, List<String>>()
         orderedShards.forEach { (path, shard) ->
+            if (jvm.applies(path)) {
+                jvm.imports(path).forEach { (imported, resolution) ->
+                    val candidates = resolution.symbols.map { it.path }.distinct()
+                    if (candidates.isEmpty()) unresolved++
+                    if (candidates.size > 8) graphTruncated = true
+                    candidates.take(8).forEach { target ->
+                        importsByFile.getOrPut(path) { linkedSetOf() }.add(target)
+                        edge(path, target, "import_candidate", "candidate", imported.number("line"), candidates.size > 1 || imported["wildcard"] == JsonPrimitive(true), resolution.basis)
+                    }
+                }
+                return@forEach
+            }
             shard.objects("imports").take(1000).forEach { imported ->
                 // Relative Python imports retain their module in text, not the quoted-module field.
                 val importKey = path.substringBeforeLast('/', "") + "\u0000" + imported.text("text") + "\u0000" + imported.text("module")
@@ -352,38 +396,57 @@ internal object PhoneRepositoryGraph {
                 val all = definitionsByName[name].orEmpty()
                 val sameFile = all.filter { nodes[it]?.text("path") == path }
                 val imported = all.filter { nodes[it]?.text("path") in importsByFile[path].orEmpty() }
+                val resolved = if (jvm.applies(path)) jvm.call(path, call) else null
                 // A qualified receiver may refer to any instance type; never silently promote a
                 // same-spelled local method over another candidate without compiler information.
-                val candidates = (if (call["qualified_receiver"] == JsonPrimitive(true)) all else sameFile.ifEmpty { imported.ifEmpty { all } }).take(8)
+                val candidates = resolved?.symbols?.mapNotNull { definitionIds[it.path]?.get(it.key) } ?: (if (call["qualified_receiver"] == JsonPrimitive(true)) all else sameFile.ifEmpty { imported.ifEmpty { all } })
                 if (candidates.isEmpty()) unresolved++
-                if (all.size > 8) graphTruncated = true
+                if (candidates.size > 8) graphTruncated = true
                 val owner = definitionIds[path]?.get(call.text("owner"))?.takeIf { it in nodes } ?: path
-                candidates.forEach { target -> edge(owner, target, "call_candidate", "candidate", call.number("line"), all.size > 1 || call["qualified_receiver"] == JsonPrimitive(true)) }
+                candidates.take(8).forEach { target -> edge(owner, target, "call_candidate", "candidate", call.number("line"), candidates.size > 1 || (resolved?.uncertainReceiver ?: (call["qualified_receiver"] == JsonPrimitive(true))), resolved?.basis) }
             }
         }
         return PhoneMapTopology(nodes.values.toList(), edges.values.toList(), graphTruncated, unresolved)
     }
 
-    private fun queryNodes(nodes: List<JsonObject>, query: String): Pair<List<JsonObject>, String> {
+    internal fun queryNodes(nodes: List<JsonObject>, query: String, edges: List<JsonObject>): Pair<List<JsonObject>, String> {
+        val degree = mutableMapOf<String, Int>()
+        edges.forEach { edge ->
+            for (id in setOf(edge.text("source"), edge.text("target"))) degree[id] = (degree[id] ?: 0) + 1
+        }
+        fun ranked(values: List<Pair<JsonObject, Int>>): List<JsonObject> = values.sortedWith(
+            compareByDescending<Pair<JsonObject, Int>> { it.second }.thenByDescending { degree[it.first.text("id")] ?: 0 }
+                .thenByDescending { it.first["indexed"] == JsonPrimitive(true) }.thenBy { it.first.text("path") }.thenBy { it.first.text("id") }
+        ).map { (node, score) -> JsonObject(node + mapOf("relevance_score" to JsonPrimitive(score), "edge_degree" to JsonPrimitive(degree[node.text("id")] ?: 0))) }
         val literal = nodes.filter { it.text("qualified").contains(query, true) || it.text("path").contains(query, true) }
         if (literal.isNotEmpty()) {
-            return literal.sortedByDescending { it.text("name").equals(query, true) || it.text("path").equals(query, true) } to "LITERAL"
+            return ranked(
+                literal.map {
+                    it to if (query.isBlank()) {
+                        0
+                    } else if (it.text("name").equals(query, true) || it.text("path").equals(query, true)) {
+                        100
+                    } else {
+                        50
+                    }
+                }
+            ) to "LITERAL"
         }
         if (query.length in 5..80 && identifier.matches(query)) {
             val symbols = nodes.filter { it.text("kind") != "file" && it.text("kind") != "directory" && nearIdentifier(query, it.text("name")) }
-            if (symbols.isNotEmpty()) return symbols to "APPROXIMATE_SYMBOL"
+            if (symbols.isNotEmpty()) return ranked(symbols.map { it to 25 }) to "APPROXIMATE_SYMBOL"
         }
         val terms = GitHubTaskContextBundle.terms(query, 16) - setOf("where", "which", "find", "show", "locate", "handles")
         val aliases = terms.flatMap { queryAliases[it].orEmpty() }.toSet() - terms
         if (terms.isEmpty()) return emptyList<JsonObject>() to "NO_MATCH"
-        val ranked = nodes.mapNotNull { node ->
+        val scored = nodes.mapNotNull { node ->
             val name = node.text("name").lowercase(Locale.ROOT)
             val path = node.text("path").lowercase(Locale.ROOT)
             val score = 4 * terms.count { it in name } + 2 * terms.count { it in path } +
                 aliases.count { it in name || it in path }
             if (score > 0) node to score else null
-        }.sortedByDescending { it.second }.map { it.first }
-        return ranked to if (ranked.isEmpty()) "NO_MATCH" else "QUERY_TERM_EXPANSION"
+        }
+        return ranked(scored) to if (scored.isEmpty()) "NO_MATCH" else "QUERY_TERM_EXPANSION"
     }
 
     /** One insertion, deletion, substitution or adjacent transposition in a symbol. */
@@ -400,7 +463,7 @@ internal object PhoneRepositoryGraph {
             shorter.regionMatches(index + 2, longer, index + 2, shorter.length - index - 2, true)
     }
 
-    private fun page(base: JsonObject, nodes: List<JsonObject>, edges: List<JsonObject>, arguments: JsonObject, snapshot: String, query: String, extra: Map<String, kotlinx.serialization.json.JsonElement>): JsonObject {
+    internal fun page(base: JsonObject, nodes: List<JsonObject>, edges: List<JsonObject>, arguments: JsonObject, snapshot: String, query: String, extra: Map<String, kotlinx.serialization.json.JsonElement>): JsonObject {
         val cursor = arguments.text("result_cursor")
         val offset = if (cursor.isBlank()) {
             0
@@ -441,7 +504,7 @@ internal object PhoneRepositoryGraph {
                 base.forEach { (key, value) -> put(key, value) }
                 safeExtra.forEach { (key, value) -> put(key, value) }
                 put("nodes", JsonArray(selected))
-                put("edges", JsonArray(visibleEdges.take(edgeLimit)))
+                put("edges", JsonArray(visibleEdges.take(edgeLimit).map { PhoneGraphRelationshipEvidence.bind(it, base) }))
                 put("total_matches", nodes.size)
                 put("total_links", edges.size)
                 put("external_connections", external)

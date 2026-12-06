@@ -1,0 +1,32 @@
+{
+  "caption-core-junit.log": {
+    "storedSha256": "11e2b096ed7dace682870e4c10dfdf51c84aa7bf87a6edfa223cea04d1ce0587",
+    "originalSha256": "a2038c59a9d5c8dcb525f3d539da6e13930d0ba9194917ab76d5308eab47146c",
+    "normalization": "Trailing whitespace only; one final newline. Test outcomes and contents unchanged."
+  },
+  "nemotron-junit.log": {
+    "storedSha256": "87ac1bac635d6351adf1a7aa439590d35df3f7ef628848c2cabb7d58fbecc720",
+    "originalSha256": "a67dbf7aa5773f5900dc82e992e0b43a3726301cc3a8a3dd2d5290d78511022f",
+    "normalization": "Trailing whitespace only; one final newline. Test outcomes and contents unchanged."
+  },
+  "playback-junit.log": {
+    "storedSha256": "8907215bc9240798bc9bfde599bb22c7484a6e83ee43802903b90837e2d11e20",
+    "originalSha256": "b9706596cd17a91203bfc13f5ee17813ca51155afcbeb7c33282ebc27a234970",
+    "normalization": "Trailing whitespace only; one final newline. Test outcomes and contents unchanged."
+  },
+  "benchmark-protocol-junit.log": {
+    "storedSha256": "5bff3d243eb1f97e4e3694ad70b5bf8de494ea2a5db7ff8589392d944d8079a2",
+    "originalSha256": "3448f7cb1aec58ce2817b68a6463d1a37d5369297a4468c8f7c8b034b7daf4a4",
+    "normalization": "Trailing whitespace only; one final newline. Test outcomes and contents unchanged."
+  },
+  "factory-junit.log": {
+    "storedSha256": "2439a525e934481bfd4ddb7ebf283003363ef4b840593b999989c919fb0659c5",
+    "originalSha256": "454983c1dbf2ff40efc44f3b42512cd1bf80bfde8775964d6c3192d4ad302218",
+    "normalization": "Trailing whitespace only; one final newline. Test outcomes and contents unchanged."
+  },
+  "host-fast.log": {
+    "storedSha256": "83f18d00cd4a04bd5156514e22516c84d4ab7fbdccb76087050e2e8cc3dd3fd8",
+    "originalSha256": "83f18d00cd4a04bd5156514e22516c84d4ab7fbdccb76087050e2e8cc3dd3fd8",
+    "normalization": "Trailing whitespace only; one final newline. Test outcomes and contents unchanged."
+  }
+}

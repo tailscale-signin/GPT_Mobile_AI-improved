@@ -10,7 +10,9 @@ import kotlinx.serialization.json.put
  * a short safe plan instead of rediscovering mutation order on every turn.
  */
 object GitHubOperationPlanner {
-    fun plan(goal: String): JsonArray {
+    fun plan(goal: String): JsonArray = planRequest(GitHubRequestCompletion.intentText(goal), GitHubRequestCompletion.implementationCoverageReview(goal))
+
+    private fun planRequest(goal: String, implementationReview: Boolean): JsonArray {
         GitHubCapabilityRequest.from(goal)?.let {
             return buildJsonArray {
                 add(step("capability_inventory", "Inspect the feature index and this chat's authorized tool inventory. Follow discovery pages for coverage. Answer without invoking the operations being described."))
@@ -86,6 +88,9 @@ object GitHubOperationPlanner {
                 return@buildJsonArray
             }
             add(step("resolve_context", "Pin this task to repository, connection, ref, commit and tree; reuse the saved snapshot."))
+            if (GitHubIssueRemediation.requested(goal)) {
+                add(step("list_issues", "Read the open issue list on the selected repository and follow its pagination. Repair the reports in the complete intake. If it is empty, close out the issue obligation and continue any separately requested work."))
+            }
             if (GitHubStatusRequest.matches(goal)) {
                 add(step("repository_status", "Read the current branch and exact head, open issue/PR counts and latest workflow observation."))
                 add(step("head_checks", "Read checks for that exact head. Keep skipped, pending, failed and successful checks distinct; retain unknown required-check policy."))
@@ -96,6 +101,9 @@ object GitHubOperationPlanner {
             if (wantsWrite) add(step("prerequisites", "Check the selected source revision, readable files, available test command and environment, and write scope once. Continue an independent step when a dependency blocks another."))
             add(step("search_repository", "Use the persistent lexical index and explicit continuation until relevant paths are covered."))
             add(step("read_ranges", "Load a bounded multi-file bundle concurrently, inspect its revision-bound import graph and related tests, and retain evidence handles and immutable blob SHAs. Lexical hints do not establish compiler resolution."))
+            if (implementationReview) {
+                add(step("implementation_coverage_review", "Treat the supplied report as claims to assess. Map the requested changes to source and matching tests at the selected revision, distinguish code presence from observed execution, and label remaining recommendations. Workflow definitions and a resolved SHA alone cannot establish implementation coverage. This review does not request new changes, test dispatches, merges or publication.", "read_ranges"))
+            }
             if (prStep != null) {
                 add(step("pr_context", "Resolve the working head and base, then check for an existing matching pull request before creation."))
             } else if (wantsMerge) {

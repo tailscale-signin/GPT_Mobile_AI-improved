@@ -19,6 +19,9 @@ import test_gateway_repository_lifecycle as fixtures
 class RepositoryLifecycleHTTPTests(unittest.TestCase):
     def setUp(self):
         fixtures.RepositoryLifecycleTests.setUp(self)
+        # Production bootstrap creates the initialized journal before exposing
+        # read-only routes; this fresh fixture must establish that same state.
+        self.store.tx(lambda db: None)
         self.service.authorized = lambda job: job['principal'] in {'tailnet:owner', 'tailnet:other'}
         self.service.readiness = lambda: {'ready': True, 'graph_ready': False, 'checks': {}}
         self.service.copilot = SimpleNamespace(enabled=lambda: False)

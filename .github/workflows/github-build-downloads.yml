@@ -79,28 +79,45 @@ jobs:
 
       - name: Generate APK catalog application annotations
         timeout-minutes: 15
-        run: >-
-          python3 scripts/gradle_retry.py --timeout-seconds 840 -- :app:kaptDebugKotlin
-          --no-daemon --stacktrace --console=plain --max-workers=1
-          '-Dorg.gradle.jvmargs=-Xmx4096m -XX:MaxMetaspaceSize=768m -XX:+UseG1GC -XX:+ParallelRefProcEnabled -Dfile.encoding=UTF-8'
+        shell: bash
+        run: |
+          set -o pipefail
+          python3 scripts/check_android_compile_memory.py | tee github-build-downloads-annotations-memory.log
+          python3 scripts/gradle_retry.py --timeout-seconds 840 -- :app:kaptDebugKotlin \
+            --no-daemon --stacktrace --console=plain --max-workers=1 \
+            "-Dorg.gradle.jvmargs=-Xmx6144m -XX:MaxMetaspaceSize=768m -XX:+UseG1GC -XX:+ParallelRefProcEnabled -Dfile.encoding=UTF-8 -Xlog:gc:file=${RUNNER_TEMP}/github-build-downloads-annotations-gc.log:time,level,tags:filecount=2,filesize=8M"
 
       - name: Compile APK catalog application sources in a fresh process
         timeout-minutes: 25
         shell: bash
         run: |
           set -o pipefail
-          python3 scripts/check_android_compile_memory.py | tee github-build-downloads-production-memory.log
+          python3 scripts/check_android_compile_memory.py --wait-seconds 30 | tee github-build-downloads-production-memory.log
           python3 scripts/gradle_retry.py --timeout-seconds 1440 -- :app:compileDebugKotlin :app:compileDebugJavaWithJavac \
             --no-daemon --stacktrace --console=plain --max-workers=1 \
             "-Dorg.gradle.jvmargs=-Xmx6144m -XX:MaxMetaspaceSize=768m -XX:+UseG1GC -XX:+ParallelRefProcEnabled -Dfile.encoding=UTF-8 -Xlog:gc:file=${RUNNER_TEMP}/github-build-downloads-production-gc.log:time,level,tags:filecount=2,filesize=8M"
 
+      # Release unit compiler state before Hilt/runtime packaging and the test worker.
+      # Keep the admitted 6 GiB compiler budget separate from the 4 GiB test process.
+      - name: Compile APK catalog unit tests in a fresh process
+        timeout-minutes: 25
+        shell: bash
+        run: |
+          set -o pipefail
+          python3 scripts/check_android_compile_memory.py --wait-seconds 30 | tee github-build-downloads-test-memory.log
+          python3 scripts/gradle_retry.py --timeout-seconds 1440 -- :app:compileDebugUnitTestKotlin :app:compileDebugUnitTestJavaWithJavac \
+            --no-daemon --stacktrace --console=plain --max-workers=1 \
+            "-Dorg.gradle.jvmargs=-Xmx6144m -XX:MaxMetaspaceSize=768m -XX:+UseG1GC -XX:+ParallelRefProcEnabled -Dfile.encoding=UTF-8 -Xlog:gc:file=${RUNNER_TEMP}/github-build-downloads-unit-compile-gc.log:time,level,tags:filecount=2,filesize=8M"
+
       - name: Run APK catalog and download tests
         timeout-minutes: 30
-        run: >-
-          python3 scripts/gradle_retry.py -- :app:testDebugUnitTest --no-daemon --stacktrace --console=plain --max-workers=1
-          --tests 'dev.chungjungsoo.gptmobile.data.github.GitHubBuildCatalogTest'
-          --tests 'dev.chungjungsoo.gptmobile.data.github.GitHubApkFilesTest'
-          '-Dorg.gradle.jvmargs=-Xmx4096m -XX:MaxMetaspaceSize=768m -XX:+UseG1GC -XX:+ParallelRefProcEnabled -Dfile.encoding=UTF-8'
+        shell: bash
+        run: |
+          set -o pipefail
+          python3 scripts/gradle_retry.py -- :app:testDebugUnitTest --no-daemon --stacktrace --console=plain --max-workers=1 \
+            --tests 'dev.chungjungsoo.gptmobile.data.github.GitHubBuildCatalogTest' \
+            --tests 'dev.chungjungsoo.gptmobile.data.github.GitHubApkFilesTest' \
+            "-Dorg.gradle.jvmargs=-Xmx4096m -XX:MaxMetaspaceSize=768m -XX:+UseG1GC -XX:+ParallelRefProcEnabled -Dfile.encoding=UTF-8 -Xlog:gc:file=${RUNNER_TEMP}/github-build-downloads-tests-gc.log:time,level,tags:filecount=2,filesize=8M"
 
       - name: Upload test reports
         if: always()
@@ -112,7 +129,12 @@ jobs:
             app/build/test-results/testDebugUnitTest/TEST-dev.chungjungsoo.gptmobile.data.github.GitHubBuildCatalogTest.xml
             app/build/test-results/testDebugUnitTest/TEST-dev.chungjungsoo.gptmobile.data.github.GitHubApkFilesTest.xml
             app/build/reports/tests/testDebugUnitTest/
+            github-build-downloads-annotations-memory.log
+            ${{ runner.temp }}/github-build-downloads-annotations-gc.log*
             github-build-downloads-production-memory.log
             ${{ runner.temp }}/github-build-downloads-production-gc.log*
+            github-build-downloads-test-memory.log
+            ${{ runner.temp }}/github-build-downloads-unit-compile-gc.log*
+            ${{ runner.temp }}/github-build-downloads-tests-gc.log*
           if-no-files-found: warn
           retention-days: 14

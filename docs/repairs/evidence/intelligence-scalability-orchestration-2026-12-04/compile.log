@@ -1,0 +1,18 @@
+/workspace/scratch/7038a6dc71e5/orchestration-validation/final/sources/DiscoveryArgumentProgress.kt:9:36: warning: unnecessary safe call on a non-null receiver of type 'JsonObject'.
+            result.executionReceipt?.get("argument_repair_pending") == JsonPrimitive(false) &&
+                                   ^^
+/workspace/scratch/7038a6dc71e5/orchestration-validation/final/sources/DiscoveryArgumentProgress.kt:10:36: warning: unnecessary safe call on a non-null receiver of type 'JsonObject'.
+            result.executionReceipt?.get("argument_repair_independent_handoff") == JsonPrimitive(true)
+                                   ^^
+/workspace/scratch/7038a6dc71e5/orchestration-validation/final/sources/GitHubGraphReadProgressTest.kt:57:36: warning: cast is redundant.
+        val body = (result.content as ToolResultContent.Json).value.jsonObject
+                                   ^^^^^^^^^^^^^^^^^^^^^^^^^
+/workspace/scratch/7038a6dc71e5/orchestration-validation/final/sources/ToolReplayPreparation.kt:42:36: warning: unnecessary safe call on a non-null receiver of type 'ToolReplayIndex'.
+        request?.let { key -> index?.projection(key)?.let { return it.copy(compactionMicros = ((System.nanoTime() - preparationStarted) / 1000).coerceAtLeast(0)) } }
+                                   ^^
+/workspace/scratch/7038a6dc71e5/orchestration-validation/final/sources/ToolReplayPreparation.kt:49:62: warning: unnecessary safe call on a non-null receiver of type 'ToolReplayIndex'.
+        val control = retainedControl ?: indexed?.let { index?.control(it.version, githubTask, taskRequest, ::control) } ?: control()
+                                                             ^^
+/workspace/scratch/7038a6dc71e5/orchestration-validation/final/sources/ToolReplayPreparation.kt:107:58: warning: unnecessary safe call on a non-null receiver of type 'ToolReplayIndex'.
+        ).also { projection -> if (request != null) index?.retain(request, projection) }
+                                                         ^^

@@ -36,6 +36,7 @@ internal object GitHubSearchFrontier {
             put("schema", "github.search-frontier.v1")
             data.filterKeys { it in coverageKeys }.forEach { (key, value) -> put(key, value) }
             put("query_identity", identity)
+            put("query_identity_version", 2)
             put("query_identity_sha256", GitHubRepositoryStateStore.digest(identity.toString()))
             continuation?.let { put("continuation_call", it) }
             put("continuation_available", continuation != null)
@@ -56,17 +57,77 @@ internal object GitHubSearchFrontier {
         val end = frontier.integer("interval_end") ?: return null
         val start = frontier.integer("interval_start") ?: return null
         val total = frontier.integer("total_candidate_files") ?: return null
-        if (recipe["tool"] != JsonPrimitive(name) || "view_cursor" in next || start < 0 || end <= start || end >= total || next.integer("index_cursor") != end) return null
+        if (recipe["tool"] != JsonPrimitive(name) ||
+            next["action"] !in setOf(null, JsonPrimitive("search"), JsonPrimitive("search_repository"), JsonPrimitive("search_code")) ||
+            "view_cursor" in next ||
+            start < 0 ||
+            end <= start ||
+            end >= total ||
+            next.integer("index_cursor") != end
+        ) {
+            return null
+        }
         if ((arguments.integer("index_cursor") ?: 0) != start || next["search_id"] != frontier["search_id"] || next["commit_sha"] != frontier["commit_sha"]) return null
         if (arguments["search_id"] != null && arguments["search_id"] != frontier["search_id"] || arguments["commit_sha"] != null && arguments["commit_sha"] != frontier["commit_sha"]) return null
         val identity = identity(arguments) ?: return null
-        if (identity != frontier["query_identity"] || identity(next) != identity || GitHubRepositoryStateStore.digest(identity.toString()) != frontier.text("query_identity_sha256")) return null
+        val retainedIdentity = frontier["query_identity"] as? JsonObject ?: return null
+        // Legacy frontiers hashed per-call work limits into the query. Verify
+        // their original digest before comparing the semantic portion.
+        val semanticIdentity = JsonObject(retainedIdentity - setOf("batch_size", "max_new_blobs"))
+        if (identity != semanticIdentity || identity(next) != identity || GitHubRepositoryStateStore.digest(retainedIdentity.toString()) != frontier.text("query_identity_sha256")) return null
         for (key in listOf("owner", "repo")) {
             val selected = resource.text(key) ?: return null
             if (!selected.equals(resolved.text(key), true) || !selected.equals(next.text(key), true)) return null
             if (arguments[key] != null && !selected.equals(arguments.text(key), true)) return null
         }
         return recipe
+    }
+
+    /** Retain the furthest observation of each exact query; a terminal page retires its earlier recipe. */
+    fun pending(receipts: Map<String, JsonObject>, binding: String, repository: String, commit: String): List<JsonObject> {
+        val frontiers = linkedMapOf<String, Pair<JsonObject, JsonObject?>>()
+        for (receipt in receipts.values.toList().takeLast(128)) {
+            if (receipt["trusted"] != JsonPrimitive(true) ||
+                receipt["success"] != JsonPrimitive(true) ||
+                receipt["verification_eligible"] == JsonPrimitive(false) ||
+                receipt["binding"] != JsonPrimitive(binding) ||
+                !repository.equals(receipt.text("repository"), true) ||
+                receipt["repository_role"] == JsonPrimitive("READ_SOURCE") ||
+                receipt["source_observation_receipt_id"] != null
+            ) {
+                continue
+            }
+            val name = receipt.text("tool") ?: continue
+            if (name.githubOperationFamily() != "github_search") continue
+            val arguments = receipt["arguments"] as? JsonObject ?: continue
+            if ("view_cursor" in arguments) continue
+            val result = receipt["result"] as? JsonObject ?: continue
+            if (receipt["source_result_sha256"] != JsonPrimitive(GitHubRepositoryStateStore.digest(result.toString()))) continue
+            val native = receipt["execution"] as? JsonObject ?: continue
+            val frontier = native["search_frontier"] as? JsonObject ?: continue
+            if (native["schema"] != JsonPrimitive("github.dispatch.v1") ||
+                frontier["schema"] != JsonPrimitive("github.search-frontier.v1") ||
+                frontier["commit_sha"] != JsonPrimitive(commit) ||
+                frontier.text("search_id")?.matches(searchId) != true ||
+                receipt["source_head_sha"]?.let { it != JsonPrimitive(commit) } == true
+            ) {
+                continue
+            }
+            val retained = frontier["query_identity"] as? JsonObject ?: continue
+            if (identity(arguments) != JsonObject(retained - setOf("batch_size", "max_new_blobs")) ||
+                frontier["query_identity_sha256"] != JsonPrimitive(GitHubRepositoryStateStore.digest(retained.toString())) ||
+                (arguments.integer("index_cursor") ?: 0) != frontier.integer("interval_start")
+            ) {
+                continue
+            }
+            val end = frontier.integer("interval_end") ?: continue
+            val total = frontier.integer("total_candidate_files") ?: continue
+            if (end < (frontier.integer("interval_start") ?: continue) || end > total) continue
+            val key = "$name|${frontier["search_id"]}|$commit|${identity(arguments)}"
+            val previous = frontiers[key]?.first?.integer("interval_end") ?: -1
+            if (end >= previous) frontiers[key] = frontier to continuation(name, arguments, native)
+        }
+        return frontiers.values.toList().asReversed().mapNotNull { it.second }.take(16)
     }
 
     fun recipes(source: JsonObject?, receipt: JsonObject?): List<JsonObject> =
@@ -85,8 +146,6 @@ internal object GitHubSearchFrontier {
             put("mode", arguments["mode"] ?: JsonPrimitive("literal"))
             put("path_prefix", arguments["path_prefix"] ?: JsonPrimitive(""))
             put("file_extension", arguments.text("file_extension").orEmpty().removePrefix(".").lowercase(java.util.Locale.ROOT))
-            put("batch_size", arguments["batch_size"] ?: JsonPrimitive(1000))
-            put("max_new_blobs", arguments["max_new_blobs"] ?: JsonPrimitive(4))
             options.json().forEach { (key, value) -> put(key, value) }
         }.takeIf { it.toString().length <= 2048 }
     }

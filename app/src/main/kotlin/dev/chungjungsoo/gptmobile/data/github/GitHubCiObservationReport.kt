@@ -14,12 +14,14 @@ internal object GitHubCiObservationReport {
     private val sha = Regex("[a-fA-F0-9]{40}")
     private val simpleDiagnosis = Regex("(?i)^(?:please\\s+)?(?:diagnose|investigate|inspect|check)\\s+(?:CI|workflow)\\s+(?:failures?|errors?)(?:\\s+on\\s+the\\s+(?:selected|current)\\s+(?:revision|branch))?[.!?]?$")
 
+    private val directDiagnosis = Regex("(?i)^(?:please\\s+)?(?:diagnose|investigate)\\s+CI(?:\\s+on\\s+the\\s+(?:selected|current)\\s+(?:revision|branch))?[.!?]?$")
+
     fun matches(task: String): Boolean {
         val requirements = GitHubRequestCompletion.requirements(task)
         val preset = GitHubWorkflowPreset.selected("diagnose_ci")
         return requirements == GitHubRequestCompletion.requirements(preset.prompt()) ||
             requirements.size == 1 &&
-            simpleDiagnosis.matches(requirements.single())
+            (simpleDiagnosis.matches(requirements.single()) || directDiagnosis.matches(requirements.single()))
     }
 
     fun render(task: String, receipts: Map<String, JsonObject>, now: Long, epoch: Long): Pair<String, JsonObject>? =
@@ -123,13 +125,30 @@ internal object GitHubCiObservationReport {
         if (observed.isEmpty() && !completeEmptyFailureQuery || observed.any { it.text("status") != "completed" || it.text("conclusion") !in setOf("success", "skipped", "neutral") || (it["run_attempt"] as? JsonPrimitive)?.intOrNull?.let { attempt -> attempt > 0 } != true }) return null
         // A separate failed/pending check observation must not disappear just because
         // the returned workflow list contains only successful and skipped runs.
-        if (eligible.values.any { receipt ->
+        val checkPages = if (completeEmptyFailureQuery) {
+            GitHubStatusEvidence.checks(eligible, head, now, epoch).takeIf {
+                it.observedChecks > 0 && it.totalStatuses == 0 && (it.complete || it.nextPage != null)
+            }
+        } else {
+            null
+        }
+        if (eligible.any { (id, receipt) ->
                 if (receipt.text("source_head_sha") != head) return@any false
                 val data = receipt.data() ?: return@any false
                 val checkData = (data["check_details"] as? JsonObject) ?: data
                 val checks = checkData["check_runs"] as? JsonArray
                 val legacy = data["status_details"] as? JsonObject
                 val legacyCount = (legacy?.get("total_count") as? JsonPrimitive)?.intOrNull
+                val state = data.text("state").lowercase()
+                // The executor reports UNKNOWN when a page has fewer rows than the total.
+                // Only the complete, independent failed-workflow query can answer in that case.
+                val partialPage = checkPages != null &&
+                    id in checkPages.receiptIds &&
+                    state == "unknown" &&
+                    !checks.isNullOrEmpty() &&
+                    checks.size < (checkPages.totalChecks ?: 0) &&
+                    legacyCount == 0 &&
+                    (legacy["statuses"] as? JsonArray)?.isEmpty() == true
                 (
                     checks != null &&
                         checks.any checkRow@{ value ->
@@ -137,7 +156,7 @@ internal object GitHubCiObservationReport {
                             check.text("status") != "completed" || check.text("conclusion") !in setOf("success", "skipped", "neutral")
                         }
                     ) ||
-                    data.text("state").lowercase() in unresolvedCheckStates ||
+                    (state in unresolvedCheckStates && !partialPage) ||
                     data.text("checks").lowercase() in unresolvedCheckStates ||
                     legacy != null &&
                     (legacyCount == null || legacyCount < 0 || legacyCount > 0 && legacy.text("state") != "success")
@@ -203,6 +222,7 @@ internal object GitHubCiObservationReport {
                 put("skipped_run_count", skipped)
                 put("neutral_run_count", neutral)
             }
+            checkPages?.let { put("check_inventory", it.row()) }
             put("failure_query_complete", completeEmptyFailureQuery)
             put("failed_run_count", 0)
             put("full_history_verified", false)
@@ -227,7 +247,8 @@ internal object GitHubCiObservationReport {
             inventory?.fresh == false -> "\n\n**Snapshot needs refresh:** the selected query scope was observed at ${java.time.Instant.ofEpochMilli(inventory.observedAt)}. Its ${observed.size} retained run observations remain listed above; they do not establish current CI health."
             else -> "\n\n**Investigation incomplete:** ${observed.size}" + (inventory?.total?.let { " of $it" } ?: "") + " workflow runs are retained. Complete the same selected-commit inventory before concluding that no failing run needs investigation."
         }
-        return (text + coverageNotice) to report
+        val checkNotice = if (checkPages?.complete != false) "" else "\n\nThe check-run inventory is partial. The empty failure query covers GitHub Actions workflow runs at this commit. Other checks and overall CI health remain unverified."
+        return (text + coverageNotice + checkNotice) to report
     }
 
     private fun packagingFailure(task: String, head: String, receipts: Map<String, JsonObject>, runs: List<JsonObject>, now: Long, epoch: Long): Pair<String, JsonObject>? {

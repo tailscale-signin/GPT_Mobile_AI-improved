@@ -17,6 +17,8 @@ internal class GitHubResponseTooLarge : IllegalStateException("GITHUB_RESPONSE_T
 internal data class GitHubBoundedResponse(val status: HttpStatusCode, val headers: Headers, private val text: String) {
     // Only the factory sets this on its new instance. Generated copies deliberately lose it.
     private var policyObservation: GitHubPolicyResponseObservation? = null
+    var requestEndpoint: String? = null
+        private set
 
     fun bodyAsText(): String = text
 
@@ -26,13 +28,15 @@ internal data class GitHubBoundedResponse(val status: HttpStatusCode, val header
     companion object {
         fun observed(expectedUrl: String, response: HttpResponse, text: String) = GitHubBoundedResponse(response.status, response.headers, text).also {
             it.policyObservation = GitHubPolicyResponseObservation.capture(expectedUrl, response, text)
+            it.requestEndpoint = GitHubReadRetry.safeEndpoint(runCatching { java.net.URI(expectedUrl).rawPath }.getOrNull())
         }
     }
 }
 
 /** The streaming statement prevents Ktor from buffering an unbounded body before our limit. */
-internal suspend fun HttpClient.githubRequest(url: String, block: HttpRequestBuilder.() -> Unit): GitHubBoundedResponse =
+internal suspend fun HttpClient.githubRequest(url: String, onStatus: (suspend (HttpStatusCode) -> Unit)? = null, block: HttpRequestBuilder.() -> Unit): GitHubBoundedResponse =
     prepareRequest(url, block).execute { response ->
+        onStatus?.invoke(response.status)
         val limit = 4 * 1024 * 1024
         if ((response.headers["Content-Length"]?.toLongOrNull() ?: 0) > limit) throw GitHubResponseTooLarge()
         val output = ByteArrayOutputStream()

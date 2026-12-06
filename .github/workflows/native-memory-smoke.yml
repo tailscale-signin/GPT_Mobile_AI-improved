@@ -23,14 +23,23 @@ on:
       - 'local-kokoro-runtime/**'
       - 'gradle/**'
       - 'scripts/check_mediapipe_jni.py'
+      - 'scripts/check_chat_method_size.py'
+      - 'scripts/tests/test_chat_method_size.py'
+      - 'app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/**'
+      - 'app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/**'
+      - 'app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/research/**'
       - 'scripts/check_objectbox_jni.py'
       - 'scripts/check_local_runtime_apk.py'
       - 'scripts/check_native_memory_smoke.py'
+      - 'scripts/check_android_compile_memory.py'
+      - 'scripts/tests/test_delivery_pipeline.py'
       - 'scripts/tests/test_mediapipe_jni.py'
       - 'scripts/tests/test_objectbox_jni.py'
       - 'scripts/tests/test_native_memory_smoke.py'
       - 'scripts/run_native_memory_smoke.sh'
       - 'scripts/run_mediapipe_android_smoke.sh'
+      - 'scripts/validation/*sopro*'
+      - 'scripts/tests/test_sopro*'
       - 'scripts/check_mediapipe_android_smoke.py'
       - 'scripts/tests/test_mediapipe_android_smoke.py'
       - 'scripts/smoke_mediapipe_speech.py'
@@ -50,7 +59,13 @@ jobs:
   smoke:
     name: R8 and real JNI on Android 16
     runs-on: ubuntu-latest
-    timeout-minutes: 50
+    # Both hosted attempts on the December 2 candidate reached the old 50-minute
+    # ceiling during instrumentation packaging, before producing the APK pair.
+    # Leave bounded time for the complete build and emulator run; do not bypass
+    # any package, runtime, DEX or downstream real-model qualification.
+    timeout-minutes: 100
+    outputs:
+      apk_artifact_id: ${{ steps.share_apks.outputs.artifact-id }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-java@de7274f081f381c8f8158605e0321c36c376e2e6 # v6.0.1
@@ -88,17 +103,22 @@ jobs:
           -PnativeMemorySmoke=true --no-daemon --max-workers=1 --console=plain --stacktrace
           '-Dorg.gradle.jvmargs=-Xmx4096m -XX:MaxMetaspaceSize=768m -XX:+UseG1GC -XX:+ParallelRefProcEnabled -Dfile.encoding=UTF-8'
       - name: Generate native test app annotations in a fresh process
-        timeout-minutes: 15
-        run: >-
-          python3 scripts/gradle_retry.py --timeout-seconds 840 -- :app:kaptNativeSmokeKotlin
-          -PnativeMemorySmoke=true --no-daemon --max-workers=1 --console=plain --stacktrace
-          '-Dorg.gradle.jvmargs=-Xmx4096m -XX:MaxMetaspaceSize=768m -XX:+UseG1GC -XX:+ParallelRefProcEnabled -Dfile.encoding=UTF-8'
+        timeout-minutes: 22
+        shell: bash
+        run: |
+          set -o pipefail
+          python3 scripts/check_android_compile_memory.py | tee native-smoke-kapt-memory.log
+          python3 scripts/gradle_retry.py --timeout-seconds 1200 -- :app:kaptNativeSmokeKotlin \
+            -PnativeMemorySmoke=true --no-daemon --max-workers=1 --console=plain --stacktrace \
+            "-Dorg.gradle.jvmargs=-Xmx6144m -XX:MaxMetaspaceSize=768m -XX:+UseG1GC -XX:+ParallelRefProcEnabled -Dfile.encoding=UTF-8 -Xlog:gc:file=${RUNNER_TEMP}/native-smoke-kapt-gc.log:time,level,tags:filecount=2,filesize=8M"
       - name: Compile native test app sources in a fresh process
         timeout-minutes: 25
         shell: bash
         run: |
           set -o pipefail
-          python3 scripts/check_android_compile_memory.py | tee native-smoke-production-memory.log
+          # KAPT may finish before its process releases RAM. Reobserve this
+          # handoff briefly; keep the same budget and never retry compilation.
+          python3 scripts/check_android_compile_memory.py --wait-seconds 30 | tee native-smoke-production-memory.log
           python3 scripts/gradle_retry.py --timeout-seconds 1440 -- :app:compileNativeSmokeKotlin :app:compileNativeSmokeJavaWithJavac \
             -PnativeMemorySmoke=true --no-daemon --max-workers=1 --console=plain --stacktrace \
             "-Dorg.gradle.jvmargs=-Xmx6144m -XX:MaxMetaspaceSize=768m -XX:+UseG1GC -XX:+ParallelRefProcEnabled -Dfile.encoding=UTF-8 -Xlog:gc:file=${RUNNER_TEMP}/native-smoke-production-gc.log:time,level,tags:filecount=2,filesize=8M"
@@ -132,30 +152,45 @@ jobs:
       - name: Stage one verified APK pair for every speech engine
         run: |
           python3 - <<'PY'
-          import hashlib, json, pathlib, shutil, subprocess
+          import hashlib, json, os, pathlib, shutil, subprocess
           root = pathlib.Path('app/build/outputs/apk')
-          output = pathlib.Path('app/build/native-smoke-apks')
-          output.mkdir(parents=True, exist_ok=True)
-          selected = {
-              'app-x86_64.apk': list(root.glob('nativeSmoke/*x86_64*.apk')),
-              'test.apk': list(root.glob('androidTest/nativeSmoke/*.apk')),
-          }
-          manifest = {'schema': 'native-smoke-apks-v1', 'source_revision': subprocess.check_output(['git', 'rev-parse', 'HEAD'], text=True).strip(), 'apks': {}}
-          for name, candidates in selected.items():
-              if len(candidates) != 1:
-                  raise SystemExit(f'Expected one {name}, found {len(candidates)}')
-              destination = output / name
-              shutil.copyfile(candidates[0], destination)
-              with destination.open('rb') as source:
-                  digest = hashlib.file_digest(source, 'sha256').hexdigest()
-              manifest['apks'][name] = {'sha256': digest, 'bytes': destination.stat().st_size}
-          (output / 'manifest.json').write_text(json.dumps(manifest, indent=2) + '\n')
+          revision = subprocess.check_output(['git', 'rev-parse', 'HEAD'], text=True).strip()
+          outputs = {'x86_64': 'native-smoke-apks'}
+          if os.environ['GITHUB_EVENT_NAME'] == 'workflow_dispatch':
+              outputs['arm64-v8a'] = 'native-smoke-apks-arm64'
+          for abi, directory in outputs.items():
+              output = pathlib.Path('app/build', directory)
+              output.mkdir(parents=True, exist_ok=True)
+              selected = {
+                  f'app-{abi}.apk': list(root.glob(f'nativeSmoke/*{abi}*.apk')),
+                  'test.apk': list(root.glob('androidTest/nativeSmoke/*.apk')),
+              }
+              manifest = {'schema': 'native-smoke-apks-v1', 'source_revision': revision, 'apks': {}}
+              for name, candidates in selected.items():
+                  if len(candidates) != 1:
+                      raise SystemExit(f'Expected one {name}, found {len(candidates)}')
+                  destination = output / name
+                  shutil.copyfile(candidates[0], destination)
+                  with destination.open('rb') as source:
+                      digest = hashlib.file_digest(source, 'sha256').hexdigest()
+                  manifest['apks'][name] = {'sha256': digest, 'bytes': destination.stat().st_size}
+              (output / 'manifest.json').write_text(json.dumps(manifest, indent=2) + '\n')
           PY
       - name: Share the single minified app and instrumentation build
+        id: share_apks
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
           name: minified-native-smoke-apks
           path: app/build/native-smoke-apks/
+          retention-days: 3
+          compression-level: 0
+          if-no-files-found: error
+      - name: Share the ARM64 pair for handset voice measurements
+        if: github.event_name == 'workflow_dispatch'
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: minified-native-smoke-apks-arm64
+          path: app/build/native-smoke-apks-arm64/
           retention-days: 3
           compression-level: 0
           if-no-files-found: error
@@ -180,9 +215,52 @@ jobs:
             app/build/outputs/mapping/nativeSmoke/
             app/build/outputs/mapping/nativeSmokeAndroidTest/
             app/build/native-memory-smoke/
+            native-smoke-kapt-memory.log
+            ${{ runner.temp }}/native-smoke-kapt-gc.log*
             native-smoke-production-memory.log
             ${{ runner.temp }}/native-smoke-production-gc.log*
           if-no-files-found: ignore
+
+  minified_dex:
+    name: All-method minified DEX size gate
+    needs: smoke
+    if: ${{ !cancelled() && (needs.smoke.result == 'success' || needs.smoke.outputs.apk_artifact_id != '') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Exercise DEX audit regression fixtures
+        run: python3 -m unittest scripts.tests.test_chat_method_size -v
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: minified-native-smoke-apks
+          path: build/dex-audit-apks
+          digest-mismatch: error
+      - name: Verify manifest and measure actual obfuscated DEX
+        run: |
+          python3 - <<'PY'
+          import hashlib, json, pathlib, subprocess
+          root = pathlib.Path('build/dex-audit-apks')
+          manifest = json.loads((root / 'manifest.json').read_text())
+          revision = subprocess.check_output(['git', 'rev-parse', 'HEAD'], text=True).strip()
+          assert manifest['schema'] == 'native-smoke-apks-v1' and manifest['source_revision'] == revision
+          for name in ('app-x86_64.apk', 'test.apk'):
+              path = root / name
+              with path.open('rb') as source:
+                  assert hashlib.file_digest(source, 'sha256').hexdigest() == manifest['apks'][name]['sha256']
+              assert path.stat().st_size == manifest['apks'][name]['bytes']
+          PY
+          python3 scripts/check_chat_method_size.py build/dex-audit-apks/app-x86_64.apk --all-methods --source-commit "$(git rev-parse HEAD)" --report build/reports/minified-dex/native-smoke.json
+      - name: Retain all-method DEX measurement
+        if: always()
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        with:
+          name: minified-dex-size-${{ github.sha }}
+          path: build/reports/minified-dex/
+          retention-days: 14
+          if-no-files-found: warn
 
   speech:
     name: Android speech JNI (${{ matrix.engine }})
@@ -194,7 +272,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        engine: [kokoro, phonon, pocket]
+        engine: [kokoro, phonon, pocket, pocket-multilingual]
     env:
       MEDIAPIPE_SMOKE_EVIDENCE_DIR: app/build/native-speech-smoke/${{ matrix.engine }}
     steps:
@@ -240,3 +318,57 @@ jobs:
           path: ${{ env.MEDIAPIPE_SMOKE_EVIDENCE_DIR }}/
           retention-days: 14
           if-no-files-found: error
+
+  sopro_audition:
+    name: Actual Sopro CPU audition on minified Android emulator
+    needs: smoke
+    runs-on: ubuntu-24.04
+    timeout-minutes: 55
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Set Sopro staging paths
+        run: |
+          mkdir -p app/build/sopro-emulator
+          printf 'SOPRO_APK_DIR=%s/sopro-apks\n' "$RUNNER_TEMP" >> "$GITHUB_ENV"
+          printf 'SOPRO_ASSET_DIR=%s/sopro-assets\n' "$RUNNER_TEMP" >> "$GITHUB_ENV"
+      - name: Retrieve the exact minified APK pair from this workflow
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: minified-native-smoke-apks
+          path: ${{ env.SOPRO_APK_DIR }}
+          digest-mismatch: error
+      - name: Prepare pinned candidate assets and synthetic reference tools
+        timeout-minutes: 12
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 -m unittest discover -s scripts/tests -p test_sopro_emulator_smoke.py -v
+          sudo apt-get update
+          sudo apt-get install --no-install-recommends -y espeak-ng ffmpeg
+          python3 scripts/validation/prepare_sopro_litert_android.py --asset-dir "$SOPRO_ASSET_DIR" --download > app/build/sopro-emulator/provisioning.json
+          sudo chmod 666 /dev/kvm
+      - name: Run exact production candidate synthesis on disposable Android
+        timeout-minutes: 40
+        uses: ReactiveCircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d
+        with:
+          api-level: 36
+          arch: x86_64
+          target: google_apis
+          disable-animations: true
+          emulator-boot-timeout: 300
+          ram-size: 4096M
+          disk-size: 8G
+          emulator-options: -no-window -no-audio -no-boot-anim -gpu swiftshader_indirect -no-snapshot
+          script: python3 scripts/validation/run_sopro_emulator_smoke.py --serial "${ANDROID_SERIAL:-emulator-5554}" --apk-dir "$SOPRO_APK_DIR" --asset-dir "$SOPRO_ASSET_DIR" --commit "$(git rev-parse HEAD)" --output app/build/sopro-emulator
+      - name: Retain only numerical evidence and logs
+        if: always()
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        with:
+          name: android-sopro-synthetic-audition
+          path: |
+            app/build/sopro-emulator/*.json
+            app/build/sopro-emulator/*.log
+          if-no-files-found: error
+          retention-days: 14

@@ -5,6 +5,8 @@ on:
     paths:
       - 'scripts/gradle_retry.py'
       - 'scripts/tests/test_gradle_retry.py'
+      - 'scripts/check_android_compile_memory.py'
+      - 'scripts/tests/test_delivery_pipeline.py'
       - 'scripts/check_chat_method_size.py'
       - 'scripts/tests/test_chat_method_size.py'
       - 'app/**'
@@ -53,15 +55,18 @@ jobs:
         run: python3 scripts/gradle_retry.py --timeout-seconds 540 -- :app:kspDebugKotlin --no-daemon --stacktrace --console=plain --max-workers=1
       - name: Generate review annotation sources
         timeout-minutes: 10
-        run: >-
-          python3 scripts/gradle_retry.py --timeout-seconds 540 -- :app:kaptDebugKotlin --no-daemon --stacktrace --console=plain --max-workers=1
-          '-Dorg.gradle.jvmargs=-Xmx4096m -XX:MaxMetaspaceSize=768m -XX:+UseG1GC -XX:+ParallelRefProcEnabled -Dfile.encoding=UTF-8'
+        shell: bash
+        run: |
+          set -o pipefail
+          python3 scripts/check_android_compile_memory.py | tee ui-review-apk-kapt-memory.log
+          python3 scripts/gradle_retry.py --timeout-seconds 540 -- :app:kaptDebugKotlin --no-daemon --stacktrace --console=plain --max-workers=1 "-Dorg.gradle.jvmargs=-Xmx6144m -XX:MaxMetaspaceSize=768m -XX:+UseG1GC -XX:+ParallelRefProcEnabled -Dfile.encoding=UTF-8 -Xlog:gc:file=${RUNNER_TEMP}/ui-review-apk-kapt-gc.log:time,level,tags:filecount=2,filesize=8M"
       - name: Compile review application
         timeout-minutes: 20
         shell: bash
         run: |
           set -o pipefail
-          python3 scripts/check_android_compile_memory.py | tee review-production-memory.log
+          # KAPT's single-use JVM can still be retiring after its launcher exits.
+          python3 scripts/check_android_compile_memory.py --wait-seconds 30 | tee review-production-memory.log
           python3 scripts/gradle_retry.py --timeout-seconds 1140 -- :app:compileDebugKotlin :app:compileDebugJavaWithJavac --no-daemon --stacktrace --console=plain --max-workers=1 \
             "-Dorg.gradle.jvmargs=-Xmx6144m -XX:MaxMetaspaceSize=768m -XX:+UseG1GC -XX:+ParallelRefProcEnabled -Dfile.encoding=UTF-8 -Xlog:gc:file=${RUNNER_TEMP}/review-production-gc.log:time,level,tags:filecount=2,filesize=8M"
       - name: Build review APK
@@ -95,7 +100,11 @@ jobs:
       - name: Generate benchmark annotation sources
         timeout-minutes: 15
         # Release Room's compiler heap before generating KAPT stubs for this variant.
-        run: python3 scripts/gradle_retry.py -- :app:kaptBenchmarkKotlin --no-daemon --stacktrace --console=plain --max-workers=1 '-Dorg.gradle.jvmargs=-Xmx4096m -XX:MaxMetaspaceSize=768m -XX:+UseG1GC -XX:+ParallelRefProcEnabled -Dfile.encoding=UTF-8'
+        shell: bash
+        run: |
+          set -o pipefail
+          python3 scripts/check_android_compile_memory.py | tee ui-review-apk-benchmark-kapt-memory.log
+          python3 scripts/gradle_retry.py -- :app:kaptBenchmarkKotlin --no-daemon --stacktrace --console=plain --max-workers=1 "-Dorg.gradle.jvmargs=-Xmx6144m -XX:MaxMetaspaceSize=768m -XX:+UseG1GC -XX:+ParallelRefProcEnabled -Dfile.encoding=UTF-8 -Xlog:gc:file=${RUNNER_TEMP}/ui-review-apk-benchmark-kapt-gc.log:time,level,tags:filecount=2,filesize=8M"
       - name: Compile benchmark app
         timeout-minutes: 30
         shell: bash
@@ -103,7 +112,7 @@ jobs:
         # Use the same isolated production heap; generation/tests stay separate.
         run: |
           set -o pipefail
-          python3 scripts/check_android_compile_memory.py | tee review-benchmark-production-memory.log
+          python3 scripts/check_android_compile_memory.py --wait-seconds 30 | tee review-benchmark-production-memory.log
           python3 scripts/gradle_retry.py -- :app:compileBenchmarkKotlin --no-daemon --stacktrace --console=plain --max-workers=1 \
             "-Dorg.gradle.jvmargs=-Xmx6144m -XX:MaxMetaspaceSize=768m -XX:+UseG1GC -XX:+ParallelRefProcEnabled -Dfile.encoding=UTF-8 -Xlog:gc:file=${RUNNER_TEMP}/review-benchmark-production-gc.log:time,level,tags:filecount=2,filesize=8M"
       - name: Compile benchmark regressions

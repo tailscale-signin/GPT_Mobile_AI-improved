@@ -43,19 +43,19 @@ class GatewayJobRepositoryTest {
         val failure = runCatching { repository.refresh(model.uid) }.exceptionOrNull()
         assertTrue(failure is IllegalStateException)
         assertTrue(failure?.message.orEmpty().contains("Select the engineering gateway"))
-        coVerify(exactly = 0) { client.verifySavedWorkContract(any(), any(), any()) }
+        coVerify(exactly = 0) { client.verifySavedWorkContract(any(), any(), any(), any()) }
         coVerify(exactly = 0) { client.catalog(any(), any()) }
     }
 
     @Test fun explicitGatewayBindingUsesItsAddressAndUnsupportedPreflightPreventsCatalogReads() = runTest {
         configure(AppFeatureSettings(githubProfileOverrides = mapOf(model.uid to GitHubChatProfileOverride(engineeringGatewayProfileUid = gateway.uid))))
-        coEvery { client.verifySavedWorkContract(any(), any(), any()) } throws GatewayHistoryUnsupported(GatewayAdmissionSurface.CAPABILITIES)
+        coEvery { client.verifySavedWorkContract(any(), any(), any(), any()) } throws GatewayHistoryUnsupported(GatewayAdmissionSurface.CAPABILITIES)
         val route = repository.route(model.uid)
         assertEquals(gateway.uid, route.profileUid)
         assertEquals(gateway.apiUrl, route.config.apiUrl)
         assertTrue(repository.configured(model.uid))
         assertTrue(runCatching { repository.refresh(model.uid) }.exceptionOrNull() is GatewayHistoryUnsupported)
-        coVerify(exactly = 1) { client.verifySavedWorkContract(match { it.apiUrl == gateway.apiUrl }, null, false) }
+        coVerify(exactly = 1) { client.verifySavedWorkContract(match { it.apiUrl == gateway.apiUrl }, null, false, true) }
         coVerify(exactly = 0) { client.catalog(any(), any()) }
     }
 }

@@ -1,5 +1,7 @@
 """Authenticated user controls, independent of the model's tool catalogue."""
 import asyncio
+from v14.execution_lanes import control_call
+from v14.state_lock import state_to_thread
 import hashlib
 import hmac
 import json
@@ -30,6 +32,8 @@ from v14.github_api_governor import GitHubApiGovernor, GitHubApiRateWait
 
 
 def install_engineering_routes(app, service):
+    async def thread_call(function, *args, **kwargs):
+        return await state_to_thread(getattr(service.store.runtime, 'gateway_service', None), function, *args, **kwargs)
     repository_lifecycle = getattr(service, 'repository_lifecycle', None) or RepositoryLifecycle(service)
     service.repository_lifecycle = repository_lifecycle
     server_build = "sha256:" + hashlib.sha256((Path(__file__).resolve().parents[1] / "manifest-v14.json").read_bytes()).hexdigest()
@@ -59,9 +63,9 @@ def install_engineering_routes(app, service):
                              'supported': True, 'configured': not missing_connection, 'readiness': readiness},
                             status_code=412 if missing_connection else 503)
 
-    async def body(request):
+    async def body(request, maximum=98304):
         raw = await request.body()
-        if len(raw) > 98304:
+        if len(raw) > maximum:
             raise ValueError('Engineering request exceeds 96 KiB')
         value = json.loads(raw)
         if not isinstance(value, dict):
@@ -80,8 +84,8 @@ def install_engineering_routes(app, service):
             return JSONResponse({'error': {'code': error.code, 'message': str(error), 'retryable': False}}, status_code=error.status)
         except CopilotTaskError as error:
             return JSONResponse({'error': {'code': error.code, 'message': str(error), 'retryable': False}}, status_code=error.status)
-        except QueueFull:
-            return JSONResponse({'error': {'code': 'queue_full', 'retryable': True}}, status_code=429)
+        except QueueFull as error:
+            return JSONResponse({'error': error.payload()}, status_code=429)
         except CommandIdentityConflict:
             return JSONResponse({'error': {'code': 'conversation_conflict', 'command_outcome_unknown': True, 'retryable': False}}, status_code=409)
         except ConversationConflict as error:
@@ -151,15 +155,15 @@ def install_engineering_routes(app, service):
                     raise ExecutionBindingError('ENGINEERING_OWNER_REQUIRED', 'Change the shared network setting on the Gateway PC.', 403)
                 if owner.startswith('paired:'):
                     raise ExecutionBindingError('ENGINEERING_MANAGED_SETTINGS_REQUIRED', 'Use the paired revisioned Gateway settings.', 403)
-                if owner == 'local:single-user' and await asyncio.to_thread(service.store.tx, lambda db: db.execute(
+                if owner == 'local:single-user' and await thread_call(service.store.tx, lambda db: db.execute(
                         "SELECT 1 FROM sqlite_master WHERE type='table' AND name='gateway_control_settings'").fetchone() is not None):
                     raise ExecutionBindingError('ENGINEERING_MANAGED_SETTINGS_REQUIRED', 'Use the supervisor revisioned Gateway settings.', 403)
                 if not all(request.headers.get(name) for name in MUTATION_IDENTITY_HEADERS):
                     raise ExecutionBindingError('CONTINUITY_IDENTITY_INVALID', 'Read the installation and account before editing.', 400)
-                value = await asyncio.to_thread(service.store.change_admission_settings, owner, await body(request))
+                value = await thread_call(service.store.change_admission_settings, owner, await body(request))
             else:
-                value = await asyncio.to_thread(service.store.tx, lambda db: service.store.admission_settings(db, owner))
-            gateway_id = await asyncio.to_thread(service.store.conversations.gateway_id)
+                value = await thread_call(service.store.tx, lambda db: service.store.admission_settings(db, owner))
+            gateway_id = await thread_call(service.store.conversations.gateway_id)
             from v14.account_connection import PREFIX
             managed = getattr(app.state, 'connected_settings', False) and (owner == 'local:single-user' or owner.startswith(PREFIX))
             return JSONResponse(dict(value, gateway_id=gateway_id, principal_id=owner, connected_settings=managed), headers={'Cache-Control': 'no-store'})
@@ -177,22 +181,22 @@ def install_engineering_routes(app, service):
                 names = sorted({'local:single-user'} | {row[0] for row in rows
                                if row[0] != 'network:shared' and not row[0].startswith('paired:')})
                 return [{'principal_id': name, **service.store.admission_settings(db, name)} for name in names[:256]]
-            gateway_id = await asyncio.to_thread(service.store.conversations.gateway_id)
+            gateway_id = await thread_call(service.store.conversations.gateway_id)
             if request.method == 'POST':
                 record = await body(request)
                 if set(record) != {'gateway_id', 'principal_id', 'revision', 'enabled'} or record['gateway_id'] != gateway_id:
                     raise ExecutionBindingError('ENGINEERING_SETTINGS_CHANGED', 'Read this installation before editing.')
                 target = record['principal_id']
-                if not isinstance(target, str) or target not in {r['principal_id'] for r in await asyncio.to_thread(service.store.tx, owners)}:
+                if not isinstance(target, str) or target not in {r['principal_id'] for r in await thread_call(service.store.tx, owners)}:
                     raise ExecutionBindingError('ENGINEERING_OWNER_REQUIRED', 'Use Gateway Settings for a paired owner, or choose an observed account.', 403)
-                managed = await asyncio.to_thread(service.store.tx, lambda db: db.execute(
+                managed = await thread_call(service.store.tx, lambda db: db.execute(
                     "SELECT 1 FROM sqlite_master WHERE type='table' AND name='gateway_control_settings'").fetchone() is not None)
                 if target == 'local:single-user' and managed:
                     raise ExecutionBindingError('ENGINEERING_MANAGED_SETTINGS_REQUIRED', 'Use the supervisor revisioned settings command.', 403)
-                updated = await asyncio.to_thread(service.store.change_admission_settings, target,
+                updated = await thread_call(service.store.change_admission_settings, target,
                                                   {'revision': record['revision'], 'enabled': record['enabled']})
                 return JSONResponse(dict(updated, gateway_id=gateway_id, principal_id=target))
-            return JSONResponse({'gateway_id': gateway_id, 'accounts': await asyncio.to_thread(service.store.tx, owners)})
+            return JSONResponse({'gateway_id': gateway_id, 'accounts': await thread_call(service.store.tx, owners)})
         return await execute(run)
 
     @app.get('/gateway/engineering/capabilities')
@@ -200,13 +204,14 @@ def install_engineering_routes(app, service):
     async def capabilities(request: Request):
         async def run():
             owner, public_only = graph_principal(request)
-            readiness = await asyncio.to_thread(service.readiness, public_only=True) if public_only else await asyncio.to_thread(service.readiness)
+            readiness = await thread_call(service.readiness, public_only=True) if public_only else await thread_call(service.readiness)
             connection = readiness.get('checks', {}).get('graph_host_github_connection')
             capabilities = {'service': 'engineering-gateway', 'protocol_version': 1, 'gateway_version': VERSION, 'server_build': server_build,
-                            'principal_id': owner, 'gateway_id': await asyncio.to_thread(service.store.conversations.gateway_id) if service.store.runtime.GATEWAY_DURABLE_JOBS else None,
+                            'principal_id': owner, 'gateway_id': await thread_call(service.store.conversations.gateway_id) if service.store.runtime.GATEWAY_DURABLE_JOBS else None,
                             'code_graph': {'schema_version': 1, 'supported': True, 'configured': connection != 'missing',
                                            'enabled': readiness['graph_ready'], 'incremental': True, 'source_level_only': True,
                                            'durable_index_jobs': True, 'sync_index_receipts': True, 'architecture_pagination': True,
+                                           'repository_sync': 1, 'automatic_branch_maintenance': True,
                                            'access': connection}}
             if public_only:
                 # These callers have access to public maps, with no visibility into
@@ -215,7 +220,7 @@ def install_engineering_routes(app, service):
                 return dict(capabilities, enabled=False,
                             readiness={'schema_version': 1, 'graph_ready': readiness['graph_ready'], 'saved_results': False,
                                        'checks': {key: checks[key] for key in ('journal', 'graph_host_github_connection', 'draining')}})
-            repository_operations = await asyncio.to_thread(repository_lifecycle.capabilities)
+            repository_operations = await thread_call(repository_lifecycle.capabilities)
             return {**capabilities, 'diagnostic_protocol': 1, 'enabled': readiness['ready'], 'readiness': readiness, 'duration_hours': [3, 6, 12, 24, 0], 'until_complete_limit_hours': 72,
                     'default_duration_hours': DEFAULT_DURATION_HOURS, 'execution_budget_defaults': dict(DEFAULT_EXECUTION_BUDGET), 'execution_budget_limits': dict(EXECUTION_BUDGET_LIMITS),
                     'instance_id': getattr(getattr(service.store.runtime, 'gateway_service', None), 'instance_id', None),
@@ -235,6 +240,9 @@ def install_engineering_routes(app, service):
                     'notifications': 'android_background_sync', 'batch_reads': True,
                     'execution_batch': batch_capability(durable=service.store.runtime.GATEWAY_DURABLE_JOBS),
                     'execution_binding_protocol': 1, 'routing_policy': 'SELECTED_ONLY',
+                    'typed_acceptance_protocol': 1,
+                    'acceptance_types': ['SOURCE_CHANGE', 'BEHAVIOR_VERIFICATION', 'REMOTE_ACTION', 'DEVICE_QUALIFICATION', 'RELEASE_PUBLICATION'],
+                    'post_merge_acceptance_requires_host_producer': True,
                     'execution_owner': 'GATEWAY', 'retry_owner': 'GATEWAY', 'admission_preflight_protocol': 1, 'sampling_policy_protocol': 1, 'next_action_policy_protocol': 1}
         return await execute(run)
 
@@ -242,7 +250,7 @@ def install_engineering_routes(app, service):
     @app.get('/v1/gateway/engineering/copilot/capabilities')
     async def copilot_capabilities(request: Request):
         async def run():
-            return await asyncio.to_thread(service.copilot.capabilities, principal(request))
+            return await thread_call(service.copilot.capabilities, principal(request))
         return await execute(run)
 
     @app.post('/gateway/engineering/copilot/tasks')
@@ -252,7 +260,7 @@ def install_engineering_routes(app, service):
             owner = principal(request)
             if any(request.headers.get(name) is None for name in MUTATION_IDENTITY_HEADERS):
                 raise ExecutionBindingError('CONTINUITY_IDENTITY_REQUIRED', 'Refresh the gateway identity and supply both installation and account preconditions.', 400)
-            result = await asyncio.to_thread(service.copilot.submit, owner, await body(request))
+            result = await thread_call(service.copilot.submit, owner, await body(request, maximum=300_000))
             return JSONResponse(result, status_code=202 if result['state'] == 'ACCEPTED' else 200)
         return await execute(run)
 
@@ -260,14 +268,14 @@ def install_engineering_routes(app, service):
     @app.get('/v1/gateway/engineering/copilot/tasks')
     async def copilot_list(request: Request, request_id: str | None = None, repository: str | None = None, page: int = 1, per_page: int = 30):
         async def run():
-            return await asyncio.to_thread(service.copilot.list, principal(request), request_id, repository, page, per_page)
+            return await thread_call(service.copilot.list, principal(request), request_id, repository, page, per_page)
         return await execute(run)
 
     @app.get('/gateway/engineering/copilot/tasks/{task_id}')
     @app.get('/v1/gateway/engineering/copilot/tasks/{task_id}')
     async def copilot_status(task_id: str, request: Request):
         async def run():
-            return await asyncio.to_thread(service.copilot.status, principal(request), task_id)
+            return await thread_call(service.copilot.status, principal(request), task_id)
         return await execute(run)
 
     @app.post('/gateway/engineering/repository-operations')
@@ -277,7 +285,7 @@ def install_engineering_routes(app, service):
             owner = principal(request)
             if any(request.headers.get(name) is None for name in MUTATION_IDENTITY_HEADERS):
                 raise ExecutionBindingError('CONTINUITY_IDENTITY_REQUIRED', 'Refresh the gateway identity and supply both installation and account preconditions.', 400)
-            result = await asyncio.to_thread(repository_lifecycle.submit, owner, await body(request))
+            result = await thread_call(repository_lifecycle.submit, owner, await body(request))
             return JSONResponse(result, status_code=202 if result['status'] in {'PENDING', 'RUNNING'} else 200)
         return await execute(run)
 
@@ -285,7 +293,7 @@ def install_engineering_routes(app, service):
     @app.get('/v1/gateway/engineering/repository-operations/{operation_id}')
     async def repository_operation_status(operation_id: str, request: Request):
         async def run():
-            return await asyncio.to_thread(repository_lifecycle.status, principal(request), operation_id)
+            return await thread_call(repository_lifecycle.status, principal(request), operation_id)
         return await execute(run)
 
     @app.post('/gateway/engineering/bindings')
@@ -296,7 +304,7 @@ def install_engineering_routes(app, service):
             payload = await body(request)
             if set(payload) != {'selection'}:
                 raise ExecutionBindingError('EXECUTION_SELECTION_INVALID', 'A selected profile snapshot is required.', 400)
-            return await asyncio.to_thread(service.prepare_binding, owner, payload['selection'],
+            return await thread_call(service.prepare_binding, owner, payload['selection'],
                                            gateway_endpoint=request.headers.get('X-Gateway-Control-Endpoint') if owner.startswith('paired:') else str(request.base_url).rstrip('/'))
         return await execute(run, stage='provider_admission')
 
@@ -304,7 +312,7 @@ def install_engineering_routes(app, service):
     @app.get('/v1/gateway/engineering/bindings/{binding_id}/capabilities')
     async def bound_capabilities(binding_id: str, request: Request):
         async def run():
-            return await asyncio.to_thread(service.binding_capabilities, principal(request), binding_id)
+            return await thread_call(service.binding_capabilities, principal(request), binding_id)
         return await execute(run)
 
     @app.post('/gateway/engineering/diagnostics/jobs')
@@ -315,7 +323,7 @@ def install_engineering_routes(app, service):
             payload = await body(request)
             if set(payload) != {'request_id', 'kind'} or payload['kind'] != 'transport_probe':
                 raise ValueError('Only a harmless transport probe is supported')
-            return await asyncio.to_thread(diagnostic_job, service.store, owner, payload['request_id'])
+            return await thread_call(diagnostic_job, service.store, owner, payload['request_id'])
         return await execute(run)
 
     @app.get('/gateway/engineering/diagnostics/jobs/{job_id}/events')
@@ -323,7 +331,7 @@ def install_engineering_routes(app, service):
     async def diagnostic_events(job_id: str, request: Request):
         async def run():
             owner = principal(request)
-            result = await asyncio.to_thread(diagnostic_job, service.store, owner, job_id=job_id,
+            result = await thread_call(diagnostic_job, service.store, owner, job_id=job_id,
                                              after=int(request.query_params.get('after', '0')))
             if not result:
                 return JSONResponse({'error': {'code': 'unknown_diagnostic_job'}}, status_code=404)
@@ -339,7 +347,7 @@ def install_engineering_routes(app, service):
     async def diagnostic_resume(job_id: str, request: Request):
         async def run():
             owner = principal(request)
-            result = await asyncio.to_thread(diagnostic_job, service.store, owner, job_id=job_id,
+            result = await thread_call(diagnostic_job, service.store, owner, job_id=job_id,
                                              after=int(request.query_params.get('after', '0')),
                                              limit=int(request.query_params.get('limit', '10')))
             return result if result else JSONResponse({'error': {'code': 'unknown_diagnostic_job'}}, status_code=404)
@@ -351,7 +359,7 @@ def install_engineering_routes(app, service):
         from v14.profile_checks import ProfileChecks
         async def run():
             owner = principal(request)
-            return await asyncio.to_thread(ProfileChecks(service).execute, owner, await body(request))
+            return await thread_call(ProfileChecks(service).execute, owner, await body(request))
         return await execute(run)
 
     @app.post('/gateway/engineering/graph')
@@ -359,7 +367,7 @@ def install_engineering_routes(app, service):
     async def graph(request: Request):
         async def run():
             owner, public_only = graph_principal(request)
-            readiness = await asyncio.to_thread(service.readiness, public_only=True) if public_only else await asyncio.to_thread(service.readiness)
+            readiness = await thread_call(service.readiness, public_only=True) if public_only else await thread_call(service.readiness)
             connection = readiness['checks']['graph_host_github_connection']
             graph_readiness = {'schema_version': 1, 'graph_ready': readiness['graph_ready'],
                                'checks': {key: readiness['checks'][key] for key in ('journal', 'graph_host_github_connection', 'draining')}}
@@ -368,7 +376,7 @@ def install_engineering_routes(app, service):
             payload = await body(request)
             reader = service.public_graph if connection == 'public_only' else service.graph
             try:
-                return await asyncio.to_thread(reader.execute, owner, payload)
+                return await thread_call(reader.execute, owner, payload)
             except PublicRepositoryUnavailable:
                 graph_readiness['graph_ready'] = False
                 graph_readiness['checks']['graph_host_github_connection'] = 'missing'
@@ -379,7 +387,7 @@ def install_engineering_routes(app, service):
     @app.post('/v1/gateway/engineering/preflight')
     async def preflight(request: Request):
         async def run():
-            return await asyncio.to_thread(service.preflight_submission, principal(request), await body(request))
+            return await thread_call(service.preflight_submission, principal(request), await body(request))
         return await execute(run)
 
     @app.post('/gateway/engineering/jobs')
@@ -389,7 +397,7 @@ def install_engineering_routes(app, service):
             command_id = payload.get('command_id', payload.get('request_id'))
             service.store.conversations.bounded_id(command_id, 'command identity')
             try:
-                outcome = await asyncio.to_thread(service.store.conversations.reject_command, owner, command_id, payload, code, status)
+                outcome = await thread_call(service.store.conversations.reject_command, owner, command_id, payload, code, status)
             except (QueueFull, sqlite3.Error, OSError):
                 # No durable rejection fence was established. Another copy of
                 # this command could still be accepted, so neither the original
@@ -401,7 +409,7 @@ def install_engineering_routes(app, service):
                 return None
             # A concurrent acceptance won the durable transaction. Its receipt
             # outranks this request's later readiness/preflight failure.
-            job = await asyncio.to_thread(service.store.get, outcome['job_id'], owner) if outcome['job_kind'] == 'engineering' else None
+            job = await control_call(service.store.get, outcome['job_id'], owner) if outcome['job_kind'] == 'engineering' else None
             if job:
                 return JSONResponse(public_job(job), status_code=200)
             return JSONResponse({'error': {'code': 'conversation_conflict', 'command_outcome_unknown': True}}, status_code=409)
@@ -410,10 +418,10 @@ def install_engineering_routes(app, service):
             owner = principal(request)
             payload = await body(request)
             validate_request(payload)
-            readiness = await asyncio.to_thread(service.readiness)
+            readiness = await thread_call(service.readiness)
             if readiness['saved_results']:
                 try:
-                    existing = await asyncio.to_thread(service.store.existing_request, owner, payload)
+                    existing = await thread_call(service.store.existing_request, owner, payload)
                 except ValueError as error:
                     raise CommandIdentityConflict('Request identity was reused') from error
                 if existing:
@@ -430,7 +438,7 @@ def install_engineering_routes(app, service):
                 return JSONResponse({'error': {'code': 'engineering_connection_required', 'message': 'Check durable storage, the gateway host GitHub connection and the engineering worker before starting an autonomous job.',
                                                'failed_stage': 'provider_admission', **outcome}, 'readiness': readiness}, status_code=503)
             try:
-                job = await asyncio.to_thread(service.admit, owner, payload)
+                job = await thread_call(service.admit, owner, payload)
             except (ExecutionBindingError, QueueFull, ConversationConflict, ValueError, KeyError, TypeError) as error:
                 # Admission has not dispatched work. Preserve its definitive
                 # result even if the HTTP response is lost. An accepted command
@@ -450,7 +458,7 @@ def install_engineering_routes(app, service):
     @app.get('/v1/gateway/engineering/jobs')
     async def jobs(request: Request):
         async def run():
-            rows = await asyncio.to_thread(service.store.list, principal(request))
+            rows = await control_call(service.store.list, principal(request))
             return {'jobs': [public_job(row) for row in rows]}
         return await execute(run)
 
@@ -458,7 +466,7 @@ def install_engineering_routes(app, service):
     @app.get('/v1/gateway/engineering/jobs/{job_id}/batch-plan')
     async def integration_batch_plan(job_id: str, request: Request):
         async def run():
-            row = await asyncio.to_thread(service.store.get, job_id, principal(request))
+            row = await control_call(service.store.get, job_id, principal(request))
             if not row:
                 return JSONResponse({'error': {'code': 'unknown_job'}}, status_code=404)
             plan = row.get('data', {}).get('integration_batch')
@@ -473,13 +481,13 @@ def install_engineering_routes(app, service):
     @app.get('/v1/gateway/engineering/jobs/{job_id}')
     async def job(job_id: str, request: Request):
         async def run():
-            row = await asyncio.to_thread(service.store.get, job_id, principal(request))
+            row = await control_call(service.store.get, job_id, principal(request))
             if not row:
                 return JSONResponse({'error': {'code': 'unknown_job'}}, status_code=404)
             after = int(request.query_params.get('after_revision', '-1'))
             if after < -1 or after > row['revision']:
                 raise ValueError('Invalid engineering update cursor')
-            updates = await asyncio.to_thread(service.store.updates, job_id, after, row['revision'])
+            updates = await control_call(service.store.updates, job_id, after, row['revision'])
             more = len(updates) > 200
             page = updates[:200]
             return dict(public_job(row), updates=page, has_more_updates=more,
@@ -492,7 +500,7 @@ def install_engineering_routes(app, service):
         async def run():
             offset = int(request.query_params.get('offset', '0'))
             length = int(request.query_params.get('length', '65536'))
-            return await asyncio.to_thread(service.artifact_page, principal(request), job_id, artifact_id, offset, length)
+            return await thread_call(service.artifact_page, principal(request), job_id, artifact_id, offset, length)
         return await execute(run)
 
     @app.get('/gateway/engineering/jobs/{job_id}/qualification')
@@ -500,7 +508,7 @@ def install_engineering_routes(app, service):
     async def qualification(job_id: str, request: Request):
         from benchmarks.engineering_qualification import snapshot
         async def run():
-            return await asyncio.to_thread(snapshot, service, principal(request), job_id, request.query_params.get('scenario'))
+            return await thread_call(snapshot, service, principal(request), job_id, request.query_params.get('scenario'))
         return await execute(run)
 
     @app.get('/gateway/engineering/jobs/{job_id}/checkpoints')
@@ -508,7 +516,7 @@ def install_engineering_routes(app, service):
     async def checkpoints(job_id: str, request: Request):
         from v14.engineering_checkpoints import history
         async def run():
-            return await asyncio.to_thread(history, service, principal(request), job_id)
+            return await thread_call(history, service, principal(request), job_id)
         return await execute(run)
 
     @app.get('/gateway/engineering/jobs/{job_id}/workspace')
@@ -516,7 +524,7 @@ def install_engineering_routes(app, service):
     async def workspace_board(job_id: str, request: Request):
         from v14.workspace_board import snapshot
         async def run():
-            value = await asyncio.to_thread(snapshot, service, principal(request), job_id)
+            value = await thread_call(snapshot, service, principal(request), job_id)
             return JSONResponse(value, headers={'Cache-Control': 'no-store'})
         return await execute(run)
 
@@ -526,7 +534,7 @@ def install_engineering_routes(app, service):
         async def run():
             if request.headers.get('X-Gateway-User-Action') != 'workspace-command':
                 raise PermissionError('An explicit workspace action is required')
-            return await asyncio.to_thread(service.workspace_commands.enqueue, principal(request), job_id, await body(request))
+            return await thread_call(service.workspace_commands.enqueue, principal(request), job_id, await body(request))
         return await execute(run)
 
     @app.get('/gateway/engineering/jobs/{job_id}/workspace/source')
@@ -534,7 +542,7 @@ def install_engineering_routes(app, service):
     async def workspace_source(job_id: str, request: Request, head_sha: str, path: str, start_line: int = 1, line_count: int = 80):
         from v14.workspace_board import source_page
         async def run():
-            return await asyncio.to_thread(source_page, service, principal(request), job_id, head_sha, path, start_line, line_count)
+            return await thread_call(source_page, service, principal(request), job_id, head_sha, path, start_line, line_count)
         return await execute(run)
 
     @app.get('/gateway/engineering/jobs/{job_id}/workspace/tree')
@@ -542,14 +550,14 @@ def install_engineering_routes(app, service):
     async def workspace_tree(job_id: str, request: Request, head_sha: str, query: str = '', offset: int = 0):
         from v14.workspace_board import tree_page
         async def run():
-            return await asyncio.to_thread(tree_page, service, principal(request), job_id, head_sha, query, offset)
+            return await thread_call(tree_page, service, principal(request), job_id, head_sha, query, offset)
         return await execute(run)
 
     @app.get('/gateway/engineering/jobs/{job_id}/workspace/commands/{command_id}')
     @app.get('/v1/gateway/engineering/jobs/{job_id}/workspace/commands/{command_id}')
     async def workspace_command_receipt(job_id: str, command_id: str, request: Request):
         async def run():
-            return await asyncio.to_thread(service.workspace_commands.read, principal(request), job_id, command_id)
+            return await thread_call(service.workspace_commands.read, principal(request), job_id, command_id)
         return await execute(run)
 
     @app.get('/gateway/engineering/jobs/{job_id}/checkpoints/{check_id}')
@@ -557,14 +565,14 @@ def install_engineering_routes(app, service):
     async def checkpoint_detail(job_id: str, check_id: str, request: Request, offset: int = 0, left_check_id: str | None = None):
         from v14.engineering_checkpoints import candidate_details
         async def run():
-            return await asyncio.to_thread(candidate_details, service, principal(request), job_id, check_id, offset, left_check_id)
+            return await thread_call(candidate_details, service, principal(request), job_id, check_id, offset, left_check_id)
         return await execute(run)
 
     @app.get('/gateway/engineering/jobs/{job_id}/operations')
     @app.get('/v1/gateway/engineering/jobs/{job_id}/operations')
     async def operations(job_id: str, request: Request):
         async def run():
-            return await asyncio.to_thread(service.operation_page, principal(request), job_id, int(request.query_params.get('after', '0')))
+            return await thread_call(service.operation_page, principal(request), job_id, int(request.query_params.get('after', '0')))
         return await execute(run)
 
     @app.post('/gateway/engineering/jobs/{job_id}/{action}')
@@ -580,15 +588,15 @@ def install_engineering_routes(app, service):
                 from v14.engineering_checkpoints import rewind
                 if request.headers.get('X-Gateway-User-Action') != 'restore-local-candidate':
                     raise PermissionError('Explicit local candidate selection required')
-                result = await asyncio.to_thread(rewind, service, owner, job_id, revision, payload.get('check_id'))
+                result = await thread_call(rewind, service, owner, job_id, revision, payload.get('check_id'))
             elif action == 'approve':
                 # No AI tool is registered for this endpoint. The Android UI
                 # supplies this marker only from its explicit confirmation action.
                 if request.headers.get('X-Gateway-User-Action') != 'approve-and-merge':
                     raise PermissionError('Explicit merge action required')
-                result = await asyncio.to_thread(service.approve, job_id, owner, revision, payload['pr'], payload['head_sha'])
+                result = await thread_call(service.approve, job_id, owner, revision, payload['pr'], payload['head_sha'])
             else:
-                result = await asyncio.to_thread(service.store.control, job_id, owner, action, revision)
+                result = await control_call(service.store.control, job_id, owner, action, revision)
             return public_job(result)
         return await execute(run)
 
@@ -596,20 +604,20 @@ def install_engineering_routes(app, service):
     @app.get('/v1/gateway/engineering/jobs/{job_id}/evidence')
     async def evidence(job_id: str, request: Request):
         async def run():
-            row = await asyncio.to_thread(service.store.get, job_id, principal(request))
+            row = await control_call(service.store.get, job_id, principal(request))
             if not row:
                 return JSONResponse({'error': {'code': 'unknown_job'}}, status_code=404)
-            return await asyncio.to_thread(service.evidence.page, job_id, int(request.query_params.get('after', '-1')))
+            return await thread_call(service.evidence.page, job_id, int(request.query_params.get('after', '-1')))
         return await execute(run)
 
     @app.get('/gateway/engineering/jobs/{job_id}/evidence/{receipt_id}')
     @app.get('/v1/gateway/engineering/jobs/{job_id}/evidence/{receipt_id}')
     async def evidence_receipt(job_id: str, receipt_id: str, request: Request):
         async def run():
-            row = await asyncio.to_thread(service.store.get, job_id, principal(request))
+            row = await control_call(service.store.get, job_id, principal(request))
             if not row:
                 return JSONResponse({'error': {'code': 'unknown_job'}}, status_code=404)
-            result = await asyncio.to_thread(service.evidence.read, job_id, receipt_id)
+            result = await thread_call(service.evidence.read, job_id, receipt_id)
             if result and request.query_params.get('preview') == 'true':
                 text = json.dumps(result['payload'], ensure_ascii=False, indent=2)
                 return dict(result, payload=None, preview=text[:16000], truncated=len(text) > 16000)
@@ -638,10 +646,10 @@ def install_engineering_routes(app, service):
             delivery = request.headers.get('X-GitHub-Delivery', body_digest)
             if not delivery or len(delivery) > 128 or any(not (ch.isalnum() or ch in '-_') for ch in delivery):
                 raise ValueError('Invalid webhook delivery identifier')
-            accepted = await asyncio.to_thread(service.store.accept_webhook, owner, delivery, body_digest)
+            accepted = await thread_call(service.store.accept_webhook, owner, delivery, body_digest)
             if not accepted:
                 return {'accepted': True, 'duplicate': True, 'reconciliation': 'polling fallback retained'}
-            await asyncio.to_thread(service.store.wake_checks, owner)
+            await thread_call(service.store.wake_checks, owner)
             service.wake.set()
             return {'accepted': True, 'reconciliation': 'fresh GitHub reads'}
         return await execute(run)

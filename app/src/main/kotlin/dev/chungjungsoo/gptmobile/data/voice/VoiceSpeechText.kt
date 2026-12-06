@@ -29,6 +29,7 @@ internal object VoiceSpeechText {
             detailOpening.containsMatchIn(visible) ||
             tableOpening.containsMatchIn(visible) ||
             sourceHeading.containsMatchIn(visible) ||
+            plainSourceHeading.containsMatchIn(visible) ||
             fenceOpening.containsMatchIn(visible) ||
             uriPrefix.containsMatchIn(visible) ||
             '\uE200' in visible
@@ -166,8 +167,8 @@ internal object VoiceSpeechText {
                 val content = (index until lineEnd).firstOrNull { text[it] != ' ' && text[it] != '\t' } ?: lineEnd
                 if (content == text.length && !final) break
                 val line = text.substring(content, lineEnd)
-                if (heading.matches(line) && lineEnd == text.length && !completed) break
-                if (!includeDetails && sourceHeading.matches(line)) {
+                if (lineEnd == text.length && !completed && (heading.matches(line) || !includeDetails && pendingPlainSourceHeading(line))) break
+                if (!includeDetails && (sourceHeading.matches(line) || plainSourceHeading.matches(line))) {
                     val level = line.takeWhile { it == '#' }.length
                     index = sourceSectionEnd(text, lineEnd, level)
                     continue
@@ -501,12 +502,20 @@ internal object VoiceSpeechText {
         return name.isNotEmpty() && (reasoningTags + detailTags).any { it.startsWith(name) || name.startsWith("$it ") }
     }
 
+    // Defer only ambiguous bibliography headings until the line is complete.
+    // Ordinary prose beginning with "Sources are..." remains audible.
+    private fun pendingPlainSourceHeading(line: String): Boolean {
+        val compact = line.filterNot(Char::isWhitespace).lowercase(java.util.Locale.ROOT)
+        return plainSourcePrefixes.any { it.startsWith(compact) }
+    }
+
     private fun sourceSectionEnd(text: String, start: Int, level: Int): Int {
         var index = (start + 1).coerceAtMost(text.length)
         while (index < text.length) {
             val end = text.indexOf('\n', index).let { if (it < 0) text.length else it }
             val line = text.substring(index, end).trimStart()
-            if (heading.matches(line) && line.takeWhile { it == '#' }.length <= level) return index
+            if (heading.matches(line) && (level == 0 || line.takeWhile { it == '#' }.length <= level)) return index
+            if (plainSectionBoundary.containsMatchIn(line)) return index
             index = (end + 1).coerceAtMost(text.length)
         }
         return text.length
@@ -657,7 +666,14 @@ internal object VoiceSpeechText {
     private val displayContainers = detailTags - "table" + answerTags
     private val detailOpening = Regex("<(?:details|voice_details|sources|references|table)(?:\\s|>)", RegexOption.IGNORE_CASE)
     private val tableOpening = Regex("(?m)^\\s*\\|[^\\n]+\\n[ \\t]*\\|?[ \\t]*:?-{3,}")
-    private val sourceHeading = Regex("(?im)^#{1,6}[ \\t]+(?:sources|references|citations)[ \\t]*:?[ \\t]*$")
+    private val sourceHeading = Regex("""(?im)^#{1,6}[ \t]+(?:sources|references|citations|source[ \t]+links)[ \t]*:?[ \t]*\r?$""")
+    private val plainSourceHeading = Regex("""(?im)^[ \t]*(?:(?:sources|references|citations|source[ \t]+links)[ \t]*:|\*\*(?:sources|references|citations|source[ \t]+links)[ \t]*:?\*\*[ \t]*:?)[ \t]*\r?$""")
+    private val plainSourcePrefixes = listOf("sources", "references", "citations", "sourcelinks").flatMap { name ->
+        listOf("$name:", "**$name**", "**$name:**", "**$name**:")
+    }
+
+    // Do not consume a later qualification or conclusion as bibliography.
+    private val plainSectionBoundary = Regex("""(?i)^(?:confidence|gaps|limitations|safety|warnings?|next questions|bottom line|summary|conclusion|recommendations?|what to do next)[ \t]*:|^\*\*(?:confidence|gaps|limitations|safety|warnings?|next questions|bottom line|summary|conclusion|recommendations?|what to do next)[ \t]*(?::\*\*|\*\*[ \t]*:)""")
     private val heading = Regex("^#{1,6}[ \\t]+.*")
     private val fenceOpening = Regex("(?m)^[ \\t]*(`{3,}|~{3,})")
     private val htmlTagName = Regex("^/?([A-Za-z][A-Za-z0-9_-]*)(?=\\s|/|$)")

@@ -15,7 +15,7 @@ import kotlinx.coroutines.withContext
 object SafeClipboard {
     internal fun requiresFile(characters: Int): Boolean = characters > 32_768
 
-    suspend fun copy(context: Context, text: String, label: String = "GPT Mobile text") {
+    suspend fun copy(context: Context, text: String, label: String = "GPT Mobile text", metadata: Map<String, String> = emptyMap()) {
         try {
             val asFile = requiresFile(text.length)
             val safeLabel = label.take(80)
@@ -38,7 +38,12 @@ object SafeClipboard {
             } else {
                 ClipData.newPlainText(safeLabel, text)
             }
-            clip.description.extras = PersistableBundle().apply { putBoolean("android.content.extra.IS_SENSITIVE", true) }
+            clip.description.extras = PersistableBundle().apply {
+                putBoolean("android.content.extra.IS_SENSITIVE", true)
+                metadata.entries.take(4).forEach { (key, value) ->
+                    if (key.startsWith("dev.gptmobile.") && key.length <= 80 && value.length <= 16 * 1024) putString(key, value)
+                }
+            }
             withContext(Dispatchers.Main) {
                 requireNotNull(context.getSystemService(ClipboardManager::class.java)).setPrimaryClip(clip)
                 if (asFile) Toast.makeText(context, "Large text copied as a text file. Paste into an app that accepts text files, or use Export.", Toast.LENGTH_LONG).show()

@@ -31,6 +31,11 @@ class GitHubSavedCursorReceiptTest {
                 assertEquals("SAVED_VIEW_CURSOR_ALTERED", result.errorCode)
                 val correction = (result.content as ToolResultContent.Json).value.jsonObject.getValue("correction_call").jsonObject
                 assertEquals(JsonPrimitive(fixture.cursor), correction.getValue("arguments").jsonObject["view_cursor"])
+                assertEquals(JsonPrimitive("SAVED_VIEW_CURSOR_ALTERED"), result.executionReceipt?.get("reason_code"))
+                assertEquals(
+                    JsonPrimitive(GitHubRepositoryStateStore.digest("github.saved-view.cursor.v1\u0000${fixture.cursor}")),
+                    result.executionReceipt?.get("saved_view_correction_cursor_hash")
+                )
             }
             fixture.assertUnconsumed(call, listOf(result))
         }
@@ -219,6 +224,7 @@ class GitHubSavedCursorReceiptTest {
         assertNull(GitHubReplayRecovery.nextSavedRead(history, fixture.tools, state = state))
     }
 
+    // Retain the established regression selector used by hosted qualification.
     @Test fun verifiedLegacyReadSurvivesActualReplayPlaceholders() {
         val fixture = Fixture()
         val call = fixture.call()
@@ -231,8 +237,18 @@ class GitHubSavedCursorReceiptTest {
             2048,
             128
         ).first().results.single()
+        // Consumed and duplicate results now retain bounded structural evidence.
+        // A very small budget still falls back to an explicit replay placeholder.
+        // Neither projection is sufficient to establish a new legacy read witness.
+        for ((projected, wasDelivered) in listOf(consumed to true, duplicate to false)) {
+            val summary = (projected.content as ToolResultContent.Json).value.jsonObject
+            assertEquals(JsonPrimitive("github.evidence-summary.v1"), summary["schema"])
+            assertEquals(JsonPrimitive("tool-batch/${call.callId}"), summary["receipt_reference"])
+            assertEquals(JsonPrimitive(wasDelivered), summary["previously_delivered"])
+            assertEquals(legacy.executionReceipt, projected.executionReceipt)
+        }
+        assertTrue(ToolExchangeCompactor.isReplayPlaceholder(omitted.content))
         for (projected in listOf(consumed, omitted, duplicate)) {
-            assertTrue(ToolExchangeCompactor.isReplayPlaceholder(projected.content))
             val state = GitHubReplayRecovery.State(listOf(call), listOf(legacy))
             state.record(listOf(call), listOf(projected))
             assertTrue(state.hasRead(call.name, fixture.cursor))

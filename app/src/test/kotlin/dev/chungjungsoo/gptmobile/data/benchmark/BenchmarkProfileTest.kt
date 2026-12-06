@@ -13,6 +13,28 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class BenchmarkProfileTest {
+    @Test fun intelligentExecutionIsBoundedAndUsesItsOwnConfigurationIdentity() {
+        val profile = PlatformV2(name = "Remote", compatibleType = ClientType.OPENROUTER, reasoning = true)
+        val policy = BenchmarkExecutionPolicy.INTELLIGENT_EXECUTION_V1
+        val fixture = BenchmarkCase(
+            id = "engineering",
+            label = "Engineering",
+            category = "tools",
+            prompt = "Test",
+            workload = GitHubEngineeringBenchmarkSuite.WORKLOAD
+        )
+        val category = fixture.requestCategoryFor(policy)
+        assertEquals("tools", fixture.requestCategoryFor(BenchmarkExecutionPolicy.DETERMINISTIC_CAPABILITY_V1))
+        assertEquals("tools", fixture.requestCategoryFor(BenchmarkExecutionPolicy.PROFILE_SETTINGS_V1))
+        assertEquals("engineering_tools_output_4096", category)
+        assertEquals(4096, benchmarkProfile(profile, true, category, policy).maxTokens)
+        assertTrue(benchmarkProfile(profile, true, category, policy).reasoning)
+        assertFalse(benchmarkProfile(profile.copy(reasoning = false), true, category, policy).reasoning)
+        assertFalse(benchmarkProfile(profile, true, "tools", policy).reasoning)
+        assertFalse(benchmarkProfile(profile, false, "speed", policy).reasoning)
+        assertEquals(3, BenchmarkExecutionPolicy.entries.map { benchmarkConfigKey(profile, executionPolicy = it) }.distinct().size)
+    }
+
     @Test
     fun intelligencePreservesReasoningWhileKeepingLocalOutputBounded() {
         val profile = PlatformV2(name = "Local", compatibleType = ClientType.LITERT_LM, reasoning = true)

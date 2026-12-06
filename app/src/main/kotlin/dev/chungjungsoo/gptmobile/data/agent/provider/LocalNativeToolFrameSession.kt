@@ -56,7 +56,9 @@ internal class LocalNativeToolFrameSession(private val delegate: AgentProviderSe
                     return@flow
                 }
                 val name = aliases[parsed.value.name]?.name ?: parsed.value.name
-                emit(ProviderEvent.ToolCall("local-frame-${UUID.randomUUID()}", name, Json.parseToJsonElement(parsed.value.argumentsJson) as JsonObject))
+                val call = ProviderEvent.ToolCall("local-frame-${UUID.randomUUID()}", parsed.value.name, Json.parseToJsonElement(parsed.value.argumentsJson) as JsonObject)
+                val observed = dev.chungjungsoo.gptmobile.data.agent.ProviderWireEvidence.capture(call, null, if (parsed.value.observedJson) "PROMPT_JSON" else "TAGGED_TEXT")
+                emit(observed.copy(name = name))
             }
             is PromptToolParseResult.Rejected -> {
                 emit(frameFailure(parsed.reason, buffered, tools))

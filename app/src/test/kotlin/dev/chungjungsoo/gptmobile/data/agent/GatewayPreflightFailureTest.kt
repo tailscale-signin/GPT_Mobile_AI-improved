@@ -47,4 +47,13 @@ class GatewayPreflightFailureTest {
         assertEquals(RemoteRequestAcceptance.UNKNOWN, typed.remoteAcceptance)
         assertFalse(typed.retryAllowed)
     }
+
+    @Test fun knownUnsentRouteReceiptDoesNotHidePreflightProofOrUnknownDispatch() {
+        val route = dev.chungjungsoo.gptmobile.data.github.GatewayRouteDecision("run", "profile", "model", dev.chungjungsoo.gptmobile.data.github.GatewayExecutionPolicy.GATEWAY_REQUIRED, "read", "CHECKING", "ROUTE_ADMISSION")
+        val notice = AssistantTimelineItem(AssistantTimelineItemType.NOTICE, gatewayRoute = route)
+        val known = requireNotNull(coordinatorFailureRecord(message.copy(timeline = listOf(notice)), failure, gatewayPreflightKnownUnsent = true))
+        assertTrue(known.isUnsentSetup)
+        val unknown = requireNotNull(coordinatorFailureRecord(message.copy(timeline = listOf(notice.copy(gatewayRoute = route.copy(dispatched = null)))), failure, gatewayPreflightKnownUnsent = true))
+        assertNull(unknown.dispatched)
+    }
 }

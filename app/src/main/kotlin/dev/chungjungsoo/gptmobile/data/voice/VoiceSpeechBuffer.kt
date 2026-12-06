@@ -28,6 +28,15 @@ internal class VoiceSpeechBuffer(
     private var consumed = 0
     private var startedSpeech = false
     private var firstPendingAt: Long? = null
+
+    // Match at enqueue time. A later segment can be the first one with an acoustic cue.
+    fun segmentStart(segment: String, from: Int): Int {
+        if (from !in 0..previousSpeech.length) return -1
+        var start = from
+        while (!previousSpeech.startsWith(segment, start) && start < previousSpeech.length && previousSpeech[start].isWhitespace()) start++
+        return if (previousSpeech.startsWith(segment, start)) start else -1
+    }
+
     fun append(text: String, final: Boolean, earlyStart: Boolean = false, followUpWords: Int = 12, feedback: VoiceSynthesisFeedback? = null, adaptive: Boolean = false): List<String>? {
         val end = minOf(text.length, 12000).let { if (it > 0 && text[it - 1].isHighSurrogate()) it - 1 else it }
         val boundedText = text.substring(0, end)
@@ -49,7 +58,7 @@ internal class VoiceSpeechBuffer(
         if (!previousSpeech.regionMatches(0, visible, 0, shared)) return null
         if (shared < consumed && (!final || previousSpeech.substring(shared, consumed).isNotBlank())) return null
         consumed = shared
-        if (!startedSpeech && boundedText != previous) lastTextChange = now()
+        if (visible != previousSpeech) lastTextChange = now()
         if (visible != previousSpeech || final) {
             // Committed groups cannot be revised. Parse only the remaining suffix on each token arrival.
             boundaryBase = consumed
@@ -74,13 +83,18 @@ internal class VoiceSpeechBuffer(
                 // One character beyond the limit distinguishes a complete separator from one
                 // truncated by this window. A boundary outside the limit cannot be emitted.
                 val tail = visible.substring(consumed, minOf(speechEnd, consumed + characterLimit + 1))
+                // Attach paragraph separators to the next spoken text. Consuming a
+                // whitespace-only clause here would drop it from the playback queue.
+                val firstContent = tail.indexOfFirst { !it.isWhitespace() }
+                if (firstContent < 0) break
                 val words = completeWord.findAll(tail).take(wordLimit + 3).toList()
                 val legalEnds = words.map { it.range.last + 1 }.filter { permitsBoundary(consumed + it) }
                 val targetEnd = words.getOrNull(wordLimit - 1)?.range?.last?.plus(1)
                 val wordEnd = targetEnd?.let { target -> legalEnds.lastOrNull { it <= target } ?: legalEnds.firstOrNull() }
                 val clause = (if (startedSpeech && followUpWords > 12) phraseEnd else clauseEnd).findAll(tail)
                     .firstOrNull { boundary ->
-                        permitsBoundary(consumed + boundary.range.last + 1) &&
+                        boundary.range.last >= firstContent &&
+                            permitsBoundary(consumed + boundary.range.last + 1) &&
                             (
                                 startedSpeech ||
                                     VoicePhraseBoundaries.endsSentence(tail, boundary.range.first) ||
@@ -88,9 +102,9 @@ internal class VoiceSpeechBuffer(
                                 )
                     }?.range?.last?.plus(1)
                 val bounded = legalEnds.lastOrNull { it <= characterLimit }?.takeIf { tail.length >= characterLimit }
-                val budgetMs = arrivalBudgetMs(feedback)
+                val delayMs = arrivalDelayMs(feedback)
                 val arrivalBoundary = legalEnds.lastOrNull { it <= (targetEnd ?: characterLimit) }?.takeIf {
-                    (adaptive || !startedSpeech) && words.size >= 2 && now() - (firstPendingAt ?: now()) >= budgetMs
+                    (adaptive || !startedSpeech) && words.size >= 2 && delayMs == 0L
                 }
                 val naturalClause = clause?.takeIf { it <= 96 && (startedSpeech || !adaptive || completeWord.findAll(tail.substring(0, it)).take(wordLimit + 4).count() <= wordLimit + 3) }
                 val settledSentence = if (openingPunctuationDelayMs() == 0L) speechEnd - consumed else null
@@ -122,12 +136,12 @@ internal class VoiceSpeechBuffer(
 
     fun nextFlushDelayMs(feedback: VoiceSynthesisFeedback?): Long? {
         if (startedSpeech && !adaptiveTail) return null
-        val since = firstPendingAt ?: return null
+        if (firstPendingAt == null) return null
         val tail = previousSpeech.substring(consumed, minOf(previousSpeech.length, consumed + ADAPTIVE_CHARACTERS + 1))
         val ends = completeWord.findAll(tail).take(27).map { it.range.last + 1 }.toList()
         val punctuationDelay = openingPunctuationDelayMs()
         if (ends.size < 2 || ends.none { it <= ADAPTIVE_CHARACTERS && permitsBoundary(consumed + it) }) return punctuationDelay
-        val wordDelay = (arrivalBudgetMs(feedback) - (now() - since)).coerceAtLeast(0)
+        val wordDelay = arrivalDelayMs(feedback)
         return punctuationDelay?.let { minOf(it, wordDelay) } ?: wordDelay
     }
 
@@ -141,11 +155,18 @@ internal class VoiceSpeechBuffer(
 
     private fun permitsBoundary(end: Int) = end >= boundaryBase && boundaries.permits(end - boundaryBase) && dictionary.permitsSplit(previousSpeech, end, finalText)
 
-    private fun arrivalBudgetMs(feedback: VoiceSynthesisFeedback?): Long {
-        if (!startedSpeech) return 120L
-        // When audio is already queued, give the provider time to finish the next
-        // thought. As the playback head catches up, release available words sooner.
-        return ((feedback?.bufferedAudioMs ?: 0L) - 300L).coerceIn(200L, 1000L)
+    private fun arrivalDelayMs(feedback: VoiceSynthesisFeedback?): Long {
+        val time = now()
+        val age = time - (firstPendingAt ?: time)
+        if (!startedSpeech) return (120L - age).coerceAtLeast(0)
+        if (adaptiveTail && feedback?.bufferState == "preparing" && feedback.bufferedAudioMs == 0L) {
+            // The first phrase is still synthesizing. Collect an actively arriving continuation,
+            // but hand it off promptly on a provider pause or at the absolute deadline.
+            return minOf(600L - age, 200L - (time - lastTextChange)).coerceAtLeast(0)
+        }
+        val productionLead = maxOf(300L, feedback?.predictedNextSynthesisMs ?: 0L, feedback?.bufferMs?.toLong() ?: 0L)
+        val budget = ((feedback?.bufferedAudioMs ?: 0L) - productionLead).coerceIn(200L, 1000L)
+        return (budget - age).coerceAtLeast(0)
     }
 
     private companion object {

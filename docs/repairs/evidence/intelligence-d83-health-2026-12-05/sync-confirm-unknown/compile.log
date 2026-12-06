@@ -1,0 +1,3 @@
+health-validation/sync-confirm-unknown/sources/GatewayGraphFailure.kt:62:23: warning: unnecessary safe call on a non-null receiver of type 'JsonObject'.
+                detail?.containsKey("upstream_http_status") == false
+                      ^^

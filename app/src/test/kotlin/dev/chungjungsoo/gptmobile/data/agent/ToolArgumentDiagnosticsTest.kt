@@ -2,7 +2,9 @@ package dev.chungjungsoo.gptmobile.data.agent
 
 import dev.chungjungsoo.gptmobile.data.agent.tool.GitHubOperationArguments
 import dev.chungjungsoo.gptmobile.data.agent.tool.GitHubOperationTool
+import dev.chungjungsoo.gptmobile.data.audit.AppAuditSourceInventory
 import dev.chungjungsoo.gptmobile.data.database.entity.ToolEvent
+import dev.chungjungsoo.gptmobile.data.diagnostics.IssueReportContext
 import dev.chungjungsoo.gptmobile.data.diagnostics.IssueReportDiagnostics
 import dev.chungjungsoo.gptmobile.data.diagnostics.ToolReportDiagnostics
 import kotlinx.serialization.json.Json
@@ -14,6 +16,7 @@ import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -34,6 +37,90 @@ class ToolArgumentDiagnosticsTest {
         )
         put("required", JsonArray(listOf(JsonPrimitive("query"))))
         put("additionalProperties", false)
+    }
+
+    @Test fun invalidJobOnAJobsRequestOffersDiscoveryForOnlyItsObservedRun() {
+        val schema = GitHubOperationTool.definition("github_ci").inputSchema
+        val args = buildJsonObject {
+            put("action", "jobs")
+            put("owner", "selected-owner")
+            put("repo", "selected-repository")
+            put("run_id", 45915200846L)
+            put("run_attempt", 2)
+            put("expected_head_sha", "a".repeat(40))
+            put("page", 3)
+            put("per_page", 25)
+            put("job_id", 0)
+        }
+        val rejected = ToolArgumentValidator.rejection("invalid-job", "github_ci", args, schema)
+        assertTrue(rejected.isError)
+        assertFalse(rejected.dispatched)
+        val body = (rejected.content as ToolResultContent.Json).value as JsonObject
+        val call = body.getValue("correction_call") as JsonObject
+        assertEquals(JsonPrimitive("github_ci"), call["tool"])
+        val corrected = call.getValue("arguments") as JsonObject
+        assertEquals(JsonObject(args - "job_id"), corrected)
+        assertTrue(ToolArgumentValidator.errors(corrected, schema).isEmpty())
+        assertTrue(GitHubOperationArguments.errors("github_ci", corrected).isEmpty())
+        assertEquals(JsonArray(listOf(JsonPrimitive("job_id"))), rejected.executionReceipt?.get("invalid_fields"))
+        for (unsafe in listOf(
+            JsonObject(args - "run_id"),
+            JsonObject(args + ("run_id" to JsonPrimitive(0))),
+            JsonObject(args - "repo"),
+            JsonObject(args + ("unrecognized" to JsonPrimitive(true))),
+            JsonObject(args + ("job_id" to JsonPrimitive(7)))
+        )) {
+            assertNull(ToolArgumentValidator.ciJobDiscovery(unsafe))
+        }
+    }
+
+    @Test fun missingLogJobPreservesExactHeadAndLiveReadAcrossSelectorDiscovery() {
+        val schema = GitHubOperationTool.definition("github_ci").inputSchema
+        val head = JsonPrimitive("a".repeat(40))
+        val args = buildJsonObject {
+            put("action", "logs")
+            put("owner", "selected-owner")
+            put("repo", "selected-repository")
+            put("expected_head_sha", head)
+            put("verify_live", true)
+            put("start_line", 1)
+            put("end_line", 20)
+        }
+        val pinnedRun = JsonObject(args + mapOf("run_id" to JsonPrimitive(73), "run_attempt" to JsonPrimitive(2)))
+        for ((input, expectedAction) in listOf(args to "runs", pinnedRun to "jobs")) {
+            val rejected = ToolArgumentValidator.rejection("missing-job", "github_ci", input, schema)
+            assertFalse(rejected.dispatched)
+            val body = (rejected.content as ToolResultContent.Json).value as JsonObject
+            val recipe = body.getValue("correction_call") as JsonObject
+            val read = recipe.getValue("arguments") as JsonObject
+            assertEquals(JsonPrimitive(expectedAction), read["action"])
+            assertEquals(head, read[if (expectedAction == "runs") "head_sha" else "expected_head_sha"])
+            assertEquals(input["run_id"], read["run_id"])
+            assertEquals(input["run_attempt"], read["run_attempt"])
+            assertEquals(input["owner"], read["owner"])
+            assertEquals(input["repo"], read["repo"])
+            assertEquals(JsonPrimitive(true), read["verify_live"])
+            assertTrue(ToolArgumentValidator.errors(read, schema).isEmpty())
+            assertTrue(GitHubOperationArguments.errors("github_ci", read).isEmpty())
+        }
+        assertNull(ToolArgumentValidator.ciJobDiscovery(JsonObject(args + ("head_sha" to JsonPrimitive("b".repeat(40))))))
+        assertNull(ToolArgumentValidator.ciJobDiscovery(JsonObject(args + ("expected_head_sha" to JsonPrimitive("0".repeat(40))))))
+        assertNull(ToolArgumentValidator.ciJobDiscovery(JsonObject(args + ("run_attempt" to JsonPrimitive(2)))))
+    }
+
+    @Test fun selectorlessSourceReadReportsAlternativeSourceFieldsWithoutClaimingBothAreRequired() {
+        val args = buildJsonObject { put("commit_sha", "a".repeat(40)) }
+        val schema = GitHubOperationTool.definition("github_read").inputSchema
+        val rejected = ToolArgumentValidator.rejection("missing-source", "github_read", args, schema)
+        assertFalse(rejected.dispatched)
+        val message = ((rejected.content as ToolResultContent.Json).value as JsonObject).getValue("message").toString()
+        assertTrue(message.contains("retained evidence_id") && message.contains("source_read_call"))
+        val receipt = requireNotNull(rejected.executionReceipt)
+        assertEquals(JsonArray(listOf(JsonPrimitive("SOURCE_REQUIRED"))), receipt["semantic_read_rules"])
+        assertEquals(JsonArray(listOf("evidence_id", "ranges").map(::JsonPrimitive)), receipt["validation_field_names"])
+        assertFalse((receipt["missing_fields"] as? JsonArray).orEmpty().containsAll(listOf("evidence_id", "ranges").map(::JsonPrimitive)))
+        val saved = ToolArgumentValidator.rejection("saved", "github_read", buildJsonObject { put("view_cursor", 3) }, schema)
+        assertFalse((saved.executionReceipt?.get("semantic_read_rules") as? JsonArray).orEmpty().contains(JsonPrimitive("SOURCE_REQUIRED")))
     }
 
     @Test fun focusedLogSchemaCanSelectTheReadNeededToDiscoverAnActualJob() {
@@ -86,6 +173,65 @@ class ToolArgumentDiagnosticsTest {
             } else {
                 assertFalse("correction_call" in body)
             }
+        }
+    }
+
+    @Test fun ciRunsStringPageSizeCorrectionRetainsExactRepositoryHeadAndFilters() {
+        val schema = GitHubOperationTool.definition("github_ci").inputSchema
+        for (size in listOf("1", "25", "100", "0", "101", "12.5", "unknown")) {
+            val arguments = buildJsonObject {
+                put("action", "runs")
+                put("owner", "example-owner")
+                put("repo", "example-repo")
+                put("head_sha", "a".repeat(40))
+                put("status", "failure")
+                put("page", 2)
+                put("per_page", size)
+            }
+            assertTrue(ToolArgumentValidator.errors(arguments, schema).isNotEmpty())
+            val result = ToolArgumentValidator.rejection("ci-runs", "github_ci", arguments, schema)
+            assertFalse(result.dispatched)
+            val body = (result.content as ToolResultContent.Json).value as JsonObject
+            if (size in listOf("1", "25", "100")) {
+                val corrected = (body.getValue("correction_call") as JsonObject).getValue("arguments") as JsonObject
+                assertEquals(JsonObject(arguments + ("per_page" to JsonPrimitive(size.toInt()))), corrected)
+                assertTrue(ToolArgumentValidator.errors(corrected, schema).isEmpty())
+                assertTrue(GitHubOperationArguments.errors("github_ci", corrected).isEmpty())
+            } else {
+                assertFalse("correction_call" in body)
+            }
+        }
+    }
+
+    @Test fun explicitIssueGetOffersOnlyExactReadOnlyContextCorrection() {
+        val schema = GitHubOperationTool.definition("github_issue").inputSchema
+        val arguments = buildJsonObject {
+            put("action", "get")
+            put("owner", "example-owner")
+            put("repo", "example-repo")
+            put("issue_number", 42)
+        }
+        assertTrue(ToolArgumentValidator.errors(arguments, schema).isNotEmpty())
+        val result = ToolArgumentValidator.rejection("issue-get", "github_issue", arguments, schema)
+        assertFalse(result.dispatched)
+        val body = (result.content as ToolResultContent.Json).value as JsonObject
+        val corrected = (body.getValue("correction_call") as JsonObject).getValue("arguments") as JsonObject
+        assertEquals(JsonObject(arguments + ("action" to JsonPrimitive("context"))), corrected)
+        assertTrue(ToolArgumentValidator.errors(corrected, schema).isEmpty())
+        assertTrue(GitHubOperationArguments.errors("github_issue", corrected).isEmpty())
+
+        val unsafeArguments = listOf(
+            JsonObject(arguments - "repo"),
+            JsonObject(arguments + ("issue_number" to JsonPrimitive("42"))),
+            JsonObject(arguments + ("issue_number" to JsonPrimitive(0))),
+            JsonObject(arguments + ("body" to JsonPrimitive("do not discard"))),
+            JsonObject(arguments + ("view_cursor" to JsonPrimitive("not-an-issued-cursor")))
+        )
+        for (unsafe in unsafeArguments) {
+            val rejected = ToolArgumentValidator.rejection("unsafe-get", "github_issue", unsafe, schema)
+            assertFalse(rejected.dispatched)
+            val rejection = (rejected.content as ToolResultContent.Json).value as JsonObject
+            assertFalse("correction_call" in rejection)
         }
     }
 
@@ -164,7 +310,16 @@ class ToolArgumentDiagnosticsTest {
         assertEquals(JsonArray(listOf(JsonPrimitive("query"))), receipt["invalid_fields"])
         assertEquals(JsonPrimitive(1), receipt["unknown_field_count"])
         assertFalse(receipt.toString().contains("private"))
-        assertFalse(receipt.toString().contains("42"))
+        // A digest can contain the digits 42 without disclosing the query.
+        // Verify every permitted hash exactly, then inspect all remaining fields.
+        val expectedHashes = mapOf(
+            "tool_schema_hash" to JsonPrimitive(ToolContractFingerprint.schema(searchSchema)),
+            "argument_validation_schema_fingerprint" to JsonPrimitive(ToolContractFingerprint.schema(searchSchema)),
+            "argument_validator_source" to JsonPrimitive(AppAuditSourceInventory.VALIDATOR_SOURCE_DIGEST),
+            "unknown_field_hashes" to JsonArray(listOf(JsonPrimitive(requireNotNull(IssueReportContext.identifierHash("undeclared-tool-field", "private-token-field")))))
+        )
+        expectedHashes.forEach { (field, expected) -> assertEquals(expected, receipt[field]) }
+        assertFalse(JsonObject(receipt - expectedHashes.keys).toString().contains("42"))
         assertEquals(JsonPrimitive(1), receipt["invalid_field_count"])
         assertEquals(JsonArray(listOf(JsonPrimitive("UNKNOWN_FIELD"), JsonPrimitive("WRONG_TYPE"))), receipt["invalid_field_classes"])
     }
@@ -229,6 +384,56 @@ class ToolArgumentDiagnosticsTest {
         assertFalse("path" in fixed)
         assertTrue(ToolArgumentValidator.errors(fixed, schema).isEmpty())
         assertFalse(rejected.executionReceipt.toString().contains("docs/README.md"))
+    }
+
+    @Test fun immutableReadAliasPreservesRevisionAndRange() {
+        val schema = GitHubOperationTool.definition("github_read").inputSchema
+        val revision = "a".repeat(40)
+        for (action in listOf("ranges", "read", "file", "read_file")) {
+            val args = buildJsonObject {
+                put("action", action)
+                put("path", "docs/README.md")
+                put("ref", revision)
+                put("start_line", 9)
+                put("max_lines", 12)
+            }
+            val rejected = ToolArgumentValidator.rejection("read-alias", "github_read", args, schema)
+            val body = (rejected.content as ToolResultContent.Json).value as JsonObject
+            val fixed = (body.getValue("correction_call") as JsonObject).getValue("arguments") as JsonObject
+            assertFalse(rejected.dispatched)
+            assertEquals(JsonPrimitive(revision), fixed["commit_sha"])
+            assertEquals(JsonPrimitive("ranges"), fixed["action"])
+            assertFalse("ref" in fixed)
+            assertEquals(
+                JsonArray(
+                    listOf(
+                        buildJsonObject {
+                            put("path", "docs/README.md")
+                            put("start_line", 9)
+                            put("max_lines", 12)
+                        }
+                    )
+                ),
+                fixed["ranges"]
+            )
+            assertTrue(ToolArgumentValidator.errors(fixed, schema).isEmpty())
+            assertTrue(GitHubOperationArguments.errors("github_read", fixed).isEmpty())
+        }
+    }
+
+    @Test fun mutableConflictingAndUnknownReadSelectorsNeverBecomeCorrections() {
+        val revision = "a".repeat(40)
+        val base = buildJsonObject {
+            put("action", "read_file")
+            put("path", "docs/README.md")
+            put("ref", revision)
+        }
+        assertNull(ToolArgumentValidator.sourceReadArgumentCorrection(JsonObject(base + ("ref" to JsonPrimitive("main")))))
+        assertNull(ToolArgumentValidator.sourceReadArgumentCorrection(JsonObject(base + ("commit_sha" to JsonPrimitive("b".repeat(40))))))
+        assertNull(ToolArgumentValidator.sourceReadArgumentCorrection(JsonObject(base + ("action" to JsonPrimitive("delete")))))
+        assertNull(ToolArgumentValidator.sourceReadArgumentCorrection(JsonObject(base + ("path" to JsonPrimitive("../private.txt")))))
+        val agreeing = ToolArgumentValidator.sourceReadArgumentCorrection(JsonObject(base + ("commit_sha" to JsonPrimitive(revision))))
+        assertEquals(JsonPrimitive(revision), agreeing?.get("commit_sha"))
     }
 
     @Test fun unsafeReadPathCannotBecomeACorrection() {

@@ -97,7 +97,12 @@ class GitHubReceiptCompletionPipelineTest {
         val requested = mutableListOf<ProviderEvent.ToolCall>()
         val tools = listOf("github_context_inspect__fixture", "github_ci__fixture").map { name ->
             object : AgentTool {
-                override val definition = AgentToolDefinition(name, "Read captured CI observations", JsonObject(emptyMap()))
+                private val action = if (name == "github_context_inspect__fixture") "resolve" else "runs"
+                override val definition = AgentToolDefinition(
+                    name,
+                    "Read captured CI observations",
+                    Json.parseToJsonElement("""{"type":"object","properties":{"action":{"enum":["$action"]}},"required":["action"]}""").jsonObject
+                )
                 override suspend fun execute(callId: String, arguments: JsonObject): AgentToolResult {
                     requested += ProviderEvent.ToolCall(callId, name, arguments)
                     val value = when (arguments["action"]) {
@@ -150,7 +155,9 @@ class GitHubReceiptCompletionPipelineTest {
         val events = AgentRunner(AgentRunLimits(githubTask = true, githubTaskRequest = task, maxConcurrentTools = 1))
             .run(session, tools).toList().filterIsInstance<AgentRunEvent.Provider>().map { it.event }
         assertEquals(1, rounds)
-        assertEquals(2, requested.size)
+        assertEquals(listOf(JsonPrimitive("resolve"), JsonPrimitive("runs")), requested.map { it.arguments["action"] })
+        assertEquals(JsonPrimitive(head), requested.last().arguments["head_sha"])
+        assertEquals(JsonPrimitive("failure"), requested.last().arguments["status"])
         assertEquals(ProviderEvent.Completed, events.last())
         assertEquals(JsonPrimitive(head), report?.get("head_sha"))
         assertEquals(JsonPrimitive(true), report?.get("failure_query_complete"))
@@ -205,6 +212,24 @@ class GitHubReceiptCompletionPipelineTest {
             assertTrue(book.retainAnswerIfCurrent("## Retained findings\n\n$original\n\n## Current checkpoint\n\nInterruption $attempt", checkpoint, 0, emptySet()))
             assertEquals(original, book.retainedFindings())
         }
+    }
+
+    @Test fun receiptFallbacksCannotBecomeEarlierFindingsAndFullReportShowsOriginalOnlyOnce() = runTest {
+        val rows = mutableMapOf<String, JsonObject>()
+        val book = GitHubEvidenceBook("review", "o/r", "main", emptySet(), load = { rows[it] }, save = { id, row -> rows[id] = row })
+        val original = "A verified finding on line 12"
+        val verified = Json.parseToJsonElement("""{"answer_verified":true,"evidence_receipt_ids":["r"]}""").jsonObject
+        val fallback = JsonObject(verified + ("fallback" to JsonPrimitive("receipt_only")))
+        repeat(2) {
+            book.retainAnswerIfCurrent("Receipt-only checkpoint $it", fallback, 0, emptySet())
+            assertEquals(null, book.retainedFindings())
+        }
+        book.retainAnswerIfCurrent(original, verified, 0, emptySet())
+        val delivered = JsonObject(fallback + mapOf("retained_findings_delivered" to JsonPrimitive(true), "retained_findings_sha256" to JsonPrimitive(GitHubEvidenceBook.digest(original))))
+        val combined = "$original\n\nCurrent checkpoint"
+        book.retainAnswerIfCurrent(combined, delivered, 0, emptySet())
+        assertEquals(original, book.retainedFindings())
+        assertEquals(combined, book.retainedAnswer(includeEarlierFindings = true)?.first)
     }
 
     @Test fun aRepeatedCallCannotReplaceNativeProofOrRefreshItsCaptureTime() = runTest {

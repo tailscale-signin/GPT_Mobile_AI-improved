@@ -53,7 +53,9 @@ internal data class GatewayInventoryTool(
     val enabled: Boolean = true,
     val executableNow: Boolean? = null,
     val blockedReason: String? = null,
-    val metrics: GatewayObservedToolMetrics? = null
+    val metrics: GatewayObservedToolMetrics? = null,
+    val inputSchema: JsonObject? = null,
+    val outputSchema: JsonObject? = null
 ) {
     val category: String get() = when {
         name.startsWith("github_", ignoreCase = true) -> "GitHub"
@@ -109,7 +111,7 @@ internal fun parseGatewayToolInventory(source: JsonObject, observedAtMillis: Lon
                 require(success + failure <= total && samples <= success)
                 GatewayObservedToolMetrics(total, success, failure, metricCount("p50Millis"), metricCount("p95Millis"), samples, metricNumber("lastUsed"))
             }
-            GatewayInventoryTool(name, text("description", 400), fields, id, sourceId, flag("authorized"), flag("enabled") ?: false, flag("executableNow"), text("blockedReason", 160), metrics)
+            GatewayInventoryTool(name, text("description", if (row["inputSchema"] is JsonObject) 2_000_000 else 400), fields, id, sourceId, flag("authorized"), flag("enabled") ?: false, flag("executableNow"), text("blockedReason", 160), metrics, row["inputSchema"] as? JsonObject, row["outputSchema"] as? JsonObject)
         }
         require(tools.distinctBy { it.id }.size == tools.size && tools.distinctBy { it.sourceId to it.name }.size == tools.size)
         val scope = (source["scope"] as? JsonPrimitive)?.takeIf { it.isString }?.contentOrNull.orEmpty().take(100)
@@ -229,14 +231,17 @@ internal class GatewayDashboardClient internal constructor(private val http: Htt
         }
     }
 
-    suspend fun readToolInventory(config: ProviderRequestConfig): GatewayToolInventory? = try {
-        readInventoryPages(config)
+    suspend fun readToolInventoryVersion(config: ProviderRequestConfig): String? =
+        readToolInventory(config, "gateway/dashboard", normalized = true, pageSize = 1)?.cursorLineage
+
+    suspend fun readToolInventory(config: ProviderRequestConfig, contracts: Boolean = false): GatewayToolInventory? = try {
+        readInventoryPages(config, contracts)
     } catch (_: GatewayInventoryChanged) {
-        readInventoryPages(config)
+        readInventoryPages(config, contracts)
     }
 
-    private suspend fun readInventoryPages(config: ProviderRequestConfig): GatewayToolInventory? {
-        val first = readToolInventory(config, "gateway/dashboard", normalized = true)
+    private suspend fun readInventoryPages(config: ProviderRequestConfig, contracts: Boolean): GatewayToolInventory? {
+        val first = readToolInventory(config, "gateway/dashboard", normalized = true, contracts = contracts)
             ?: return readToolInventory(config, "gateway/tools", normalized = false)
         val firstPage = first.page ?: return first
         require(firstPage.offset == 0)
@@ -244,7 +249,7 @@ internal class GatewayDashboardClient internal constructor(private val http: Htt
         var current = first
         while (current.hasMore) {
             val cursor = requireNotNull(current.page?.next)
-            val next = readToolInventory(config, "gateway/dashboard", normalized = true, cursor = cursor) ?: throw GatewayInventoryChanged()
+            val next = readToolInventory(config, "gateway/dashboard", normalized = true, cursor = cursor, contracts = contracts) ?: throw GatewayInventoryChanged()
             val page = next.page ?: throw GatewayInventoryChanged()
             if (next.cursorLineage != first.cursorLineage ||
                 page.total != firstPage.total ||
@@ -266,12 +271,13 @@ internal class GatewayDashboardClient internal constructor(private val http: Htt
         )
     }
 
-    private suspend fun readToolInventory(config: ProviderRequestConfig, path: String, normalized: Boolean, cursor: String? = null): GatewayToolInventory? {
+    private suspend fun readToolInventory(config: ProviderRequestConfig, path: String, normalized: Boolean, cursor: String? = null, contracts: Boolean = false, pageSize: Int = if (contracts) 16 else 128): GatewayToolInventory? {
         val endpoint = config.buildEndpoint(path)
         return LocalEndpointConnectionPolicy.probe(endpoint, evictIdleConnections) {
             gatewayClientExchange(config, "dashboard", safeRead = true) { headers ->
                 http.prepareGet(endpoint) {
-                    if (normalized) parameter("inventory_page_size", 128)
+                    if (normalized) parameter("inventory_page_size", pageSize)
+                    if (contracts) parameter("inventory_contracts", true)
                     if (cursor != null) parameter("inventory_cursor", cursor)
                     config.token?.takeIf(String::isNotBlank)?.let { bearerAuth(it) }
                     headers.filterKeys { !it.equals("X-Gateway-Management", true) }.forEach { (key, value) -> header(key, value) }

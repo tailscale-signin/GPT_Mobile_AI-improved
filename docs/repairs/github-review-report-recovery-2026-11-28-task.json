@@ -1,0 +1,187 @@
+{
+  "schema": "engineering.task-checkpoint.v1",
+  "repository": "tailscale-signin/GPT_Mobile_AI-improved",
+  "base_branch": "main",
+  "base_sha": "6435462ac6f306d63b720205a9f2aafc33de1e4d",
+  "pull_request": 2651,
+  "target_branch": "feature/windows-native-benchmark-kit",
+  "inspected_head_sha": "88c99eaaad141ec590bed4ec68687dd14896dc1a",
+  "working_branch": "work/github-capability-conformance",
+  "intent": "Repair review-request acceptance pollution from pasted reports, strict claim extraction recovery and misleading review presentation observed in the user-supplied report. Preserve revision and evidence qualification, approved operation scope, original budgets and concurrent PR changes.",
+  "state": "IMPLEMENTED_HOST_VERIFIED_ANDROID_AND_RUNTIME_QUALIFICATION_PENDING",
+  "source_changes_made": true,
+  "validation": [
+    {
+      "suite": "Request projection, presentation, extraction and durable claim checkpoint Kotlin",
+      "status": "PASSED",
+      "tests_run": 68,
+      "tests_passed": 68,
+      "scope": "Whole production helpers and exact declaration slices listed in receipt; aggregate EvidencePolicy, full acceptance evaluation, full VerifiedSession and TaskLifecycle excluded. No harness-only tests.",
+      "receipt": "docs/repairs/evidence/github-review-report-recovery-2026-11-28/scoped-kotlin/receipt.json"
+    },
+    {
+      "suite": "Blocked extraction recovery routing Kotlin",
+      "status": "PASSED",
+      "tests_run": 6,
+      "tests_passed": 6,
+      "scope": "Whole GitHubEffectiveRecovery and normal repository regression class; exact closed provider-recovery code declaration and unused throwing publication classifier port.",
+      "receipt": "docs/repairs/evidence/github-review-report-recovery-2026-11-28/recovery-routing-kotlin/receipt.json"
+    },
+    {
+      "suite": "Diagnostic receiver and HTTP contracts",
+      "status": "PASSED",
+      "tests_run": 214,
+      "tests_passed": 214,
+      "command": "python -m unittest authentication.test_incident_report_contract authentication.test_app",
+      "scope": "Actual Python receiver and HTTP tests, including closed stage/reason/action values and legacy readiness compatibility. Android submission tests are separate and unexecuted locally.",
+      "receipt": "docs/repairs/evidence/github-review-report-recovery-2026-11-28/diagnostic-receiver/receipt.json"
+    },
+    {
+      "suite": "Canonical fast host checks after reconciliation",
+      "status": "PASSED",
+      "command": "bash scripts/validate-local.sh fast",
+      "tests_run": 967,
+      "tests_passed": 960,
+      "tests_skipped": 7,
+      "scope": "Generated references, CI/dependency policies, package and secret validation, host unit tests, Android regex/resources/icon/provenance checks. This is not full Android or device execution.",
+      "log": "docs/repairs/evidence/github-review-report-recovery-2026-11-28/host-fast.log"
+    },
+    {
+      "suite": "Changed Kotlin formatting",
+      "status": "PASSED",
+      "tool": "ktlint 1.3.1",
+      "files_checked": 40,
+      "scope": "All changed Kotlin production/test/generated files relative to reconciled parent."
+    },
+    {
+      "suite": "Complete main-to-candidate whitespace",
+      "status": "PASSED",
+      "command": "git diff --check origin/main",
+      "scope": "Includes all prior PR changes and normalized retained evidence logs."
+    },
+    {
+      "suite": "Full local Android compilation",
+      "status": "BLOCKED_PREREQUISITE",
+      "command": "python3 scripts/check_android_compile_memory.py",
+      "exit_code": 1,
+      "missing_prerequisite": "8960 MiB of verified RAM/cgroup headroom; the preflight returned UNKNOWN and did not start compilation.",
+      "log": "docs/repairs/evidence/github-review-report-recovery-2026-11-28/android-memory-preflight.log"
+    }
+  ],
+  "observed_concurrent_head_sha": "5fd92a6753acc24c44a4d9a8168f85bd25d63f78",
+  "reconciled_parent_sha": "5fd92a6753acc24c44a4d9a8168f85bd25d63f78",
+  "updated_at": "2026-11-28T22:00:57.215167+00:00",
+  "live_fixture_mutations_performed": false,
+  "observed_report": {
+    "revision": "88c99eaaad141ec590bed4ec68687dd14896dc1a",
+    "revision_receipt": "ev_0186e3082aeef895490e99b8",
+    "workflow_definition_count": 63,
+    "workflow_inventory_receipt": "ev_0d9c108b42095c60e69a42e8",
+    "definition_inventory_establishes_execution": false,
+    "installed_application_build_identity": "NOT_PROVIDED",
+    "exact_rejected_formatter_payload": "NOT_PROVIDED"
+  },
+  "source_reconciliation": {
+    "scope": "All source hashes in the 68-test, 6-test and 214-test receipts were compared with the reconciled candidate bytes.",
+    "mismatches": [],
+    "concurrent_changes_preserved": [
+      "Prerequisite failure identity and its regressions",
+      "Native alignment timing and source-domain controls",
+      "Existing historical JUnit-log normalization and evidence hash",
+      "Concurrent scoped release paths and feature-map entries"
+    ],
+    "note": "The scoped receipts name their original base commit and exact tested source hashes. Their source identity remains unchanged; they do not qualify unexecuted Android integration or current hosted CI."
+  },
+  "unexecuted_validation": [
+    {
+      "capability": "Full Android acceptance and aggregate session/renderer/submission regressions",
+      "status": "BLOCKED_PREREQUISITE",
+      "missing_prerequisite": "Current published revision must finish its required Android CI gates, or run in an environment meeting the memory preflight."
+    },
+    {
+      "capability": "Observed application recovery after installing the repaired build",
+      "status": "INCONCLUSIVE",
+      "missing_prerequisite": "Installed build identity and a runtime reproduction with the updated application are unavailable."
+    },
+    {
+      "capability": "Live isolated GitHub fixture qualification",
+      "status": "BLOCKED_PREREQUISITE",
+      "missing_prerequisite": "A dedicated, authorized fixture repository/account with required workflow and cleanup permissions was not provided or mutated."
+    }
+  ],
+  "diagnostic_compatibility": {
+    "required_feature": "CLAIM_EXTRACTION_REPAIR_EVIDENCE_V1",
+    "applies_to": "Four extended validation stages or three new stop-code/action pairs",
+    "missing_feature_behavior": "Hold the approved report before POST; require an updated receiver.",
+    "legacy_values": "Existing stages keep their prior negotiation requirements."
+  },
+  "previous_head_ci": {
+    "revision": "88c99eaaad141ec590bed4ec68687dd14896dc1a",
+    "evidence": "docs/repairs/evidence/github-review-report-recovery-2026-11-28/previous-head-ci.json",
+    "attributable_failure": "A trailing blank line in the historical conformance JUnit log failed preflight; concurrent parent5fd92 already carries the normalization and matching evidence hash.",
+    "android_result": "Cancelled during production compilation; unit compilation/tests skipped. Neither passing compilation nor a compiler defect established."
+  },
+  "implementation_source_sha256": {
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/AgentRunTerminalDiagnostics.kt": "6b4f3d769206e22982cb7a8e8c8c47435a00b5a31795baca91d18923196ecfe8",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ProfileFailureRecord.kt": "3987653e0b4f371b14a5ed9273a11a9213ea92447fb5525e78e41ff62cd84bc3",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/audit/AppAuditSourceInventory.kt": "4d2f7c0b0cfe39bb80b1ae22916637660348ee62e18096d5d307a43be7b5b2d9",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/IssueReportContext.kt": "a38a4fe404c71b6b8fe3fe27a81505ceb7a4a595c3f2244467bf43553d67b2cc",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/IssueReportDiagnostics.kt": "3e41249fc76ecbb0dfb560f72994c1d2184a3b4e655e7326ea75374d3ea5a716",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/IssueReportIncidentCapsule.kt": "b86cc90813e449a97773f9f90538af509eff8b8a202f3a47b23513e42a66f4a0",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/IssueReportIncidents.kt": "d8834e4721352c319fc3f94fb99391a27d9cc9817cfca0ea830eea83f243b934",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/IssueReportSubmission.kt": "df0eb5c5c4fa19aae1ea07c96538bd219000fe0e71225eea2536ae4c578bee06",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/ProviderFailureReceipt.kt": "f20c56778fcf0cad70a5cceb1cf4fa76878650dd51f3d18c33c0f636cc810279",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubAcceptanceContract.kt": "1af80b1aee650f64919a743f06d42914dab1162fd93640d55c34d543847dc53b",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubAnswerPresentation.kt": "ac4db549b173f8002f994935cdfbbf299ee15b7fc19019ad24bc7ef005aac678",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubClaimBatches.kt": "d0d5f6b5fca91958fcb4b411b618e6ee09d7dd3e253ae9a9349f7642eeaba162",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubClaimExtraction.kt": "546fa39cba04e6581e06dd5403ec1b784764fe002accc88f67ff2e4b6e54c4ae",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubClaimRepair.kt": "f3d04207fec702d673fa4e1acb61234076b5814de14a92a28c75d49fb2613a94",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubCriterionAcceptance.kt": "061aa6776361a4411a2c9182113c919c2ea45700db8bd8fb7ff56350bfa38648",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubEffectiveRecovery.kt": "eaaeb964dde8b4c83eb326482ec822357bf028b8750f4ea0a20ba7c863787a11",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubEvidenceBook.kt": "68d5239e60c7d99bd88b78f8568f3be0315516de0ecaf1fef0de95450b22706f",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubEvidencePolicy.kt": "5bb78ff7f6083ef97d9aeff1199f82dce900dc04d1aeb02812191ece9e2bb0b8",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubOperationPlanner.kt": "143d5ecf75194c2b53843b30b383e898a72065679fc3b174d0ad3bcbbdb4b368",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubRequestCompletion.kt": "f795f973807b3e9db71adf1365e9f3b437fc3dcbe23341ed860ccf52f09f3b8b",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubRequestMaterial.kt": "df6350833859bd1987ff5a63b0112c994d8b6fafde2aeeab954ed66f7788eb09",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubTaskLifecycle.kt": "06326380daa664989056a4f0e8322645228f0db2d563abecd56551ac52264501",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubVerifiedSession.kt": "d8fe32d33297294ccc4cc763baa90238c43cfe265369a6f08ba5dc682dbbd5ae",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubWorkflowPreset.kt": "aa49d05fc3967e9d4941b501b8f3bdaaaec3f222242fc5af366f288b7a4de961",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/AgentRunTerminalDiagnosticsTest.kt": "eb322b96bda185911686a8dfe1aaa7b7584bf98c97edca712195f940d657fbb6",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/ProfileFailureRecordTest.kt": "75b8311d74b8fb8cb800f31166addd1595d82e8d697f39b85b3e596cd76afcfa",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/IssueReportContextTest.kt": "00cd495a0b2fefbc459ff71815278fd42d37fbc946759b5b14d78c16c7fa4fb5",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/IssueReportIncidentCapsuleTest.kt": "26a2a6244cae6f4969510040dc940802b5f57d255e538376704442f741e63006",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/IssueReportSubmissionTest.kt": "6febca624381d0925535e41d9db1874c951d28a94a0536ef44d053f6e1917141",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubBlockedExtractionRecoveryTest.kt": "8de48ad4d43cc54e1ba48071490cb8a30646628bb4624da3295a87378ecbb211",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubClaimBatchesTest.kt": "ca27b5b6769871fe0587f797eeacc4212c7f50ecd7288a5684b38eca00624fff",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubClaimCheckpointTest.kt": "e208f40404ccfbc45a4f843db206923c11d128230495f94e08a03aebf4a1942b",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubClaimRepairTest.kt": "702d40a5a19a5f6ab703ac0398365559f05c4288d68c19819d59b21cf4f2b62c",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubEvidencePolicyTest.kt": "7867fd17cd76b3070da0e640c4e8e57adb01b20c0739883e6d507e91aa316a6b",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubOperationPlannerTest.kt": "02f10318a8612eb3882afc63143a3db992f769c9ff5f2d0183810de682018159",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubRequestCompletionTest.kt": "31307ddcf775d0bd47d2be399ad92df7b6da1bcdbc0587d5061cbc66e4a5ccb2",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubRequestProjectionTest.kt": "c64f111050b29d8fad5a2b3ac6d70057ddd363037dd68be4c8a644e9374091f4",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubReviewReportPresentationTest.kt": "93d3931dc4a6e20dcacccbbb82e0952d5e9925f8e9f868983a7e75d0eb51c5b7",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubTaskLifecycleTest.kt": "f536b52447010aef1011cf911f0219627c7a7b94ad00fd4b1784070b6ad569ff",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubVerifiedSessionTest.kt": "5410402bfdddc61bdbd6c2ec1dbd109b4950f0df2bae476af34a937a3669d6da",
+    "authentication/incident_report_contract.py": "0efb45960bf43ae1528f0349e3849080349897cb952cec1d5e83e2dcf360bb19",
+    "authentication/issue_report_app.py": "b611b66f5c515c164e9d888758f3b26ed4e6970b39e83ab6fc62180e0b60939b",
+    "authentication/issue_reports.py": "8b05ad7f553bfe10e2e5eeba1f1d33ebb82916f3044f420ec9662987345a6d3d",
+    "authentication/test_app.py": "9bbb666e970f322e00c186b4e708356df084107c470c525c0abed9d1994ed895",
+    "authentication/test_incident_report_contract.py": "2fe9a0fa1c1259930f472553fbaf37f3b8d0d97080b928bacdb463eade8f2428",
+    "scripts/check_issue_reporting_configuration.py": "9c6110f3d037d33ab2358871c087aa58f91ee6086a29757abddd6417c3401276"
+  },
+  "evidence_sha256": {
+    "docs/repairs/evidence/github-review-report-recovery-2026-11-28/android-memory-preflight.log": "50e8294a10abada679534adeee16cc1ac78bd9541972509b791610aa755e35ef",
+    "docs/repairs/evidence/github-review-report-recovery-2026-11-28/diagnostic-receiver/receipt.json": "b3c4c8268428d2f3540f62761249615ae4c1c091405b35d9cfd9c6c89f69ea81",
+    "docs/repairs/evidence/github-review-report-recovery-2026-11-28/diagnostic-receiver/receiver-tests.log": "08e6d03cd1984f206c4804b819365a4e05f2599b61680b5a0b06062cb58577e6",
+    "docs/repairs/evidence/github-review-report-recovery-2026-11-28/host-fast.log": "36a757c5968e3acb319cf46089b93129f05a64dd0b8d1a57fb5bc77ba96f94fe",
+    "docs/repairs/evidence/github-review-report-recovery-2026-11-28/previous-head-ci.json": "15521874490668d0b743be9be556f1468f23cddf1992f4075490af77e6484179",
+    "docs/repairs/evidence/github-review-report-recovery-2026-11-28/recovery-routing-kotlin/compile.log": "01ba4719c80b6fe911b091a7c05124b64eeece964e09c058ef8f9805daca546b",
+    "docs/repairs/evidence/github-review-report-recovery-2026-11-28/recovery-routing-kotlin/junit.log": "e417d274fa25e27b04d5db916cdb64a3e96b2a3e25a9bdd47206f9be98792977",
+    "docs/repairs/evidence/github-review-report-recovery-2026-11-28/recovery-routing-kotlin/receipt.json": "1c34d19b84e4d41d6cd74ef87435e670066495de8ed1a9771723a1966147b836",
+    "docs/repairs/evidence/github-review-report-recovery-2026-11-28/scoped-kotlin/compile.log": "f3cbd192f6a728363a91c10c4d6c90946bf5351fbc0dcd2e99e1d7f814d567cc",
+    "docs/repairs/evidence/github-review-report-recovery-2026-11-28/scoped-kotlin/junit.log": "7657ae82f56f0ce9e07ba0d1d365130389fcd560a1ca315f230601a0ec7888c8",
+    "docs/repairs/evidence/github-review-report-recovery-2026-11-28/scoped-kotlin/receipt.json": "8e24a3c8e74dbf79df16f25c1c3ae5a304963e0cb4011b54bb9531ce0c93af87"
+  },
+  "evidence_normalization": "Retained text logs contain one terminal newline. Only redundant final blank lines were removed; test events/results are unchanged. Evidence hashes describe the committed bytes.",
+  "publication_target": "PR2651 feature/windows-native-benchmark-kit, expected parent5fd92a6753acc24c44a4d9a8168f85bd25d63f78; publish through a non-forced expected-head update and verify the resulting commit tree. This checkpoint is bound to its containing Git commit."
+}

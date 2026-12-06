@@ -1,0 +1,13 @@
+info: kotlinc-jvm 2.4.20 (JRE 21.0.13.1+2-1-deb13u1-Debian)
+JUnit version 4.13.2
+.................................................
+Time: 0.94
+
+OK (49 tests)
+
+JUnit version 4.13.2
+.Intelligence heap qualification: maxHeap=268435456 receipts=114 repeatedSnapshots=200 hashes=114 diagnosticResume=true
+
+Time: 0.56
+
+OK (1 test)

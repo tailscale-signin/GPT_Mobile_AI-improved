@@ -20,7 +20,8 @@ def load_file(backend, job, path):
         raise ValueError('Workspace action requires an observed regular source path')
     files = data.setdefault('files', {})
     if path not in files:
-        blob = backend.api(backend.root(job) + '/git/blobs/' + entry['sha'], job=job)
+        from v14.engineering_source import source_blob
+        blob = source_blob(backend, job, path, entry['sha'])
         if blob.get('encoding') != 'base64' or not 0 <= blob.get('size', MAX_FILE_BYTES + 1) <= MAX_FILE_BYTES:
             raise SourceInspectionUnavailable('Source exceeds the bounded workspace file allowance')
         raw = base64.b64decode(blob['content'])
@@ -34,7 +35,8 @@ def load_file(backend, job, path):
             text = raw.decode('utf-8')
         except UnicodeError as error:
             raise SourceInspectionUnavailable('Workspace source is not UTF-8 text') from error
-        files[path] = {'sha': entry['sha'], 'content': text, 'preview_characters': 0}
+        files[path] = {'sha': entry['sha'], 'content': text, 'preview_characters': 0,
+                       **{key: blob[key] for key in ('source_transport', 'source_receipt') if key in blob}}
     if files[path]['sha'] != entry['sha'] or blob_sha(files[path]['content']) != entry['sha']:
         raise ValueError('Workspace source no longer matches its pinned tree')
     return files[path]
@@ -73,11 +75,8 @@ def act(backend, job, action):
         from v14.workspace_guidance import workflow
         receipt.update(workflow(backend, job, action))
     elif kind == 'progress':
-        fields = {key: action.get(key, '') for key in ('hypothesis', 'next_action', 'tried')}
-        if any(not isinstance(value, str) or len(value) > 1000 for value in fields.values()) or not fields['next_action'].strip():
-            raise ValueError('Record a next action and up to 1000 characters per working note')
-        job['data']['progress_notes'] = dict(fields, head_sha=job['data']['head_sha'])
-        receipt.update(job['data']['progress_notes'])
+        from v14.workspace_progress import act as progress
+        receipt.update(progress(backend, job, action))
     elif kind == 'instructions':
         from v14.workspace_guidance import activate
         paths = action.get('paths')
@@ -167,7 +166,9 @@ def view(data):
         content = value['content'][:min(max(limit, 0), 2400)] if current else ''
         files[path] = {'sha': value['sha'], 'content': content,
                        'partial': len(content) < len(value['content']), 'total_lines': len(value['content'].splitlines())}
+    from v14.workspace_progress import projection, strategy
     return {'head_sha': data['head_sha'], 'progress_notes': data.get('progress_notes'), 'workflow': data.get('workflow'),
+            'working_hypotheses': projection(data), 'strategy_adjustment': strategy(data),
             'active_instructions': data.get('active_instructions', []), 'workspace_receipts': windows, 'plan': data['plan'],
             'repair_feedback': repair_feedback(data), 'files': files, 'iteration': data.get('workspace_iterations', 0),
             'task_plan': data.get('workspace_task_plan'), 'tool_profile': data.get('workspace_tool_profile'),

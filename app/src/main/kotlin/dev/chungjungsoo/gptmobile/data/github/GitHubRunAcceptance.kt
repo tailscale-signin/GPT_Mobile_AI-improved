@@ -28,7 +28,8 @@ internal object GitHubRunAcceptance {
         val taskOutcome: String? = null,
         val diagnosticsComplete: Boolean = false,
         val evidenceProvenance: JsonObject? = null,
-        val explanation: JsonObject? = null
+        val explanation: JsonObject? = null,
+        val causalFailure: JsonObject? = null
     )
 
     data class CommitEvidence(val expected: Boolean, val acceptance: Assessment?)
@@ -94,11 +95,13 @@ internal object GitHubRunAcceptance {
             rejectedApproval -> "REJECTED"
             else -> report.text("task_state")
         }
+        val causalFailure = GitHubCausalFailure.retained(report[GitHubCausalFailure.KEY] as? JsonObject) ?: GitHubCausalFailure.capture(report)
         val stopReason = report["stop_reason"] as? JsonObject
         val stopCode = when {
             pendingApproval -> "WAITING_FOR_APPROVAL"
             rejectedApproval -> "APPROVAL_REJECTED"
-            else -> report.text("stop_code").ifBlank { stopReason?.text("code").orEmpty() }.takeIf(String::isNotBlank)
+            else -> report.text("stop_code").ifBlank { stopReason?.text("code").orEmpty() }
+                .ifBlank { GitHubCausalFailure.text(causalFailure, "code").orEmpty() }.takeIf(String::isNotBlank)
         }
         val approvalState = when {
             hasPendingApproval -> pendingApprovals.firstNotNullOfOrNull { it.text("approval_state").takeIf(String::isNotBlank) ?: it.text("state").takeIf(String::isNotBlank) } ?: "WAITING_FOR_APPROVAL"
@@ -148,6 +151,7 @@ internal object GitHubRunAcceptance {
             put("chat_id", chatId)
             put("message_id", messageId)
             put("verification", state)
+            causalFailure?.let { put(GitHubCausalFailure.KEY, it) }
             taskState.takeIf(String::isNotBlank)?.let { put("task_state", it) }
             stopCode?.let { put("stop_code", it) }
             approvalState?.let { put("approval_state", it) }
@@ -219,7 +223,8 @@ internal object GitHubRunAcceptance {
             value.text("task_outcome").takeIf(String::isNotBlank),
             diagnosticsComplete,
             value["verdict_evidence_provenance"] as? JsonObject,
-            GitHubAcceptanceExplanation.retained(value[GitHubAcceptanceExplanation.KEY] as? JsonObject)
+            GitHubAcceptanceExplanation.retained(value[GitHubAcceptanceExplanation.KEY] as? JsonObject),
+            GitHubCausalFailure.retained(value[GitHubCausalFailure.KEY] as? JsonObject)
         )
     }
 

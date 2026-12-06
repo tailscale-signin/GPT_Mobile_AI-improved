@@ -16,13 +16,79 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class VoicePerformanceExportTest {
+    @Test fun captionHealthExportKeepsItsLiveDeliveryScopeAndDoesNotClaimAcousticAccuracy() {
+        val health = VoiceLiveCaptionHealth()
+        health.route(3)
+        health.alignmentStatus(3, PocketCaptionStatus.ALIGNED)
+        health.aligned(VoiceCaptionCueIdentity(0, 0, 0, 7), 100, 200, 250, 3)
+        health.aligned(VoiceCaptionCueIdentity(0, 0, 8, 15), 300, 400, 250, 3)
+        health.presented(VoiceCaptionCueIdentity(0, 0, 8, 15), VoiceWordCueProvenance.FORCED_ALIGNMENT, 300, 400, 350, 3, true)
+        val sample = VoiceSynthesisFeedback(generatedAudioMs = 1_000, captionHealth = health.snapshot(true))
+        val exported = Json.parseToJsonElement(voicePerformanceExport(VoicePerformanceSnapshot(), sample)).jsonObject
+            .getValue("latestSynthesis").jsonObject.getValue("captionHealth").jsonObject
+        assertEquals("CURRENT_PLAYBACK_AND_OUTPUT_ROUTE", exported.getValue("scope").jsonPrimitive.content)
+        assertEquals("CUE_DELIVERY_NOT_ACOUSTIC_BOUNDARY_ACCURACY", exported.getValue("measurement").jsonPrimitive.content)
+        assertEquals("RETAINED_DISTINCT_ANALYZED_WORD_CUES_NOT_ALL_SPOKEN_WORDS", exported.getValue("denominator").jsonPrimitive.content)
+        assertEquals(3L, exported.getValue("routeEpoch").jsonPrimitive.long)
+        assertEquals(2, exported.getValue("analyzedWords").jsonPrimitive.int)
+        assertEquals(1, exported.getValue("expiredWords").jsonPrimitive.int)
+        assertEquals(1, exported.getValue("presentedAlignedWords").jsonPrimitive.int)
+        assertEquals(JsonNull, exported["acousticAccuracy"])
+        assertFalse(exported.containsKey("text"))
+        assertFalse(exported.containsKey("routeKey"))
+        assertFalse(exported.containsKey("audio"))
+    }
+
+    @Test fun portugueseNativeCpuProviderAndConfiguredThreadsRemainDistinctFromSdkRequests() {
+        val history = VoicePerformanceHistory()
+        history.observe("text_to_audio", 120, "PORTUGUESE", false)
+        history.observe("text_to_audio", 90, "PORTUGUESE_CPU", true)
+        val evidence = VoiceSpeechExecutionEvidence(
+            selectedBackend = VoiceSpeechBackend.PORTUGUESE_CPU,
+            effectiveProvider = "tiny-voca-portuguese-cpu",
+            modelSha256 = "private-model",
+            runtimeId = "private-runtime",
+            deviceKey = "private-device",
+            stage = VoiceSpeechStage.READY,
+            verifiedAudio = true,
+            observedAtMillis = 1,
+            profileAvailable = false,
+            acceleratorKernels = 99,
+            cpuKernels = 99
+        )
+        val sample = VoiceSynthesisFeedback(generatedAudioMs = 1000, synthesisMs = 90, executionProvider = "tiny-voca-portuguese-cpu", threads = 3, executionEvidence = evidence)
+        val exported = voicePerformanceExport(history.snapshots.value, sample)
+        assertFalse(exported.contains("private-"))
+        val document = Json.parseToJsonElement(exported).jsonObject
+        val rows = document.getValue("series").jsonArray.map { it.jsonObject }
+        val family = rows.single { it["modelFamily"] == JsonPrimitive("PORTUGUESE") }
+        assertEquals(JsonNull, family["observedProvider"])
+        assertEquals(1, rows.count { it["observedProvider"] == JsonPrimitive("PORTUGUESE_CPU") })
+        val synthesis = document.getValue("latestSynthesis").jsonObject
+        assertEquals(JsonPrimitive("tiny-voca-portuguese-cpu"), synthesis["observedProvider"])
+        assertEquals(JsonPrimitive("PORTUGUESE"), synthesis["modelFamily"])
+        assertEquals(JsonNull, synthesis["requestedDelegate"])
+        assertEquals(JsonPrimitive(3), synthesis["threads"])
+        assertEquals(JsonPrimitive("configured_native_cpu_threads"), synthesis["threadsScope"])
+        val observed = synthesis.getValue("executionEvidence").jsonObject
+        assertEquals(JsonPrimitive("PORTUGUESE_CPU"), observed["selectedBackend"])
+        assertEquals(JsonPrimitive("tiny-voca-portuguese-cpu"), observed["effectiveProvider"])
+        assertEquals(JsonPrimitive(false), observed["profileAvailable"])
+        assertEquals(JsonPrimitive("not_collected"), observed["profileScope"])
+        assertEquals(JsonNull, observed["acceleratorKernelEvents"])
+        assertEquals(JsonNull, observed["cpuKernelEvents"])
+    }
+
     @Test fun streamingModelAndDelegateRequestNeverBecomeProcessorOrThreadEvidence() {
         for ((family, provider, delegate) in listOf(
             Triple("MEDIAPIPE_KOKORO", "mediapipe-kokoro-cpu-requested", "CPU"),
             Triple("MEDIAPIPE_KOKORO", "mediapipe-kokoro-gpu-requested", "GPU"),
             Triple("MEDIAPIPE_KOKORO", "mediapipe-kokoro-npu-requested", "NPU"),
             Triple("MEDIAPIPE_PHONON", "mediapipe-phonon-cpu-requested", "CPU"),
-            Triple("MEDIAPIPE_POCKET", "mediapipe-pocket-cpu-requested", "CPU")
+            Triple("MEDIAPIPE_POCKET", "mediapipe-pocket-cpu-requested", "CPU"),
+            Triple("MEDIAPIPE_POCKET", "mediapipe-pocket-multilingual-cpu-requested", "CPU"),
+            Triple("COMPILED_POCKET", "litert-compiled-pocket-gpu-requested", "GPU"),
+            Triple("COMPILED_POCKET", "litert-compiled-pocket-npu-requested", "NPU")
         )) {
             val history = VoicePerformanceHistory()
             history.observe("text_to_audio", 125, family, true)
@@ -54,7 +120,7 @@ class VoicePerformanceExportTest {
         assertEquals("NO_RECORDED_SAMPLES", availability.getValue("speechStageTimings").jsonPrimitive.content)
         assertEquals("OBSERVED", availability.getValue("graphicsGpuFrameDuration").jsonPrimitive.content)
         assertEquals("NOT_MEASURED", availability.getValue("cpuGpuNpuUtilization").jsonPrimitive.content)
-        assertEquals("NOT_MEASURED", availability.getValue("endToEndConversationLatency").jsonPrimitive.content)
+        assertEquals("NO_COMPLETE_CAPTURE_TO_PRESENTATION_SAMPLE", availability.getValue("endToEndConversationLatency").jsonPrimitive.content)
         for (field in listOf("cpuUtilization", "gpuUtilization", "npuUtilization", "latestSynthesis")) assertEquals(JsonNull, json[field])
         assertEquals(6295L, json.getValue("observedFrameSamples").jsonPrimitive.long)
         assertEquals(3L, json.getValue("droppedFrameMetricCallbacks").jsonPrimitive.long)
@@ -67,7 +133,7 @@ class VoicePerformanceExportTest {
 
     @Test fun absentMeasurementsStayUnknownAndDoNotCertifyPhysicalPerformance() {
         val json = Json.parseToJsonElement(voicePerformanceExport(VoicePerformanceSnapshot())).jsonObject
-        assertEquals(4, json.getValue("schemaVersion").jsonPrimitive.int)
+        assertEquals(6, json.getValue("schemaVersion").jsonPrimitive.int)
         assertEquals(JsonNull, json["captureQueueMs"])
         assertEquals(JsonNull, json["thermalStatus"])
         assertEquals(JsonNull, json["latestSynthesis"])
@@ -75,6 +141,22 @@ class VoicePerformanceExportTest {
         assertEquals(JsonNull, json["batteryEnergy"])
         assertFalse(json.getValue("pairedSpeedComparison").jsonPrimitive.boolean)
         assertTrue(json.getValue("series").jsonArray.isEmpty())
+    }
+
+    @Test fun conversationLatencyRequiresItsOwnMatchedSampleAndKeepsTheSoftwareClockBoundary() {
+        val history = VoicePerformanceHistory()
+        history.observe("text_to_audio", 125, "COMPILED_POCKET", true)
+        val synthesisOnly = Json.parseToJsonElement(voicePerformanceExport(history.snapshots.value)).jsonObject
+        assertEquals("NO_COMPLETE_CAPTURE_TO_PRESENTATION_SAMPLE", synthesisOnly.getValue("availability").jsonObject.getValue("endToEndConversationLatency").jsonPrimitive.content)
+        history.observe("speech_end_to_answer_audio", 1_875, "COMPILED_POCKET", true)
+        val document = Json.parseToJsonElement(voicePerformanceExport(history.snapshots.value)).jsonObject
+        assertEquals("MEASURED", document.getValue("availability").jsonObject.getValue("endToEndConversationLatency").jsonPrimitive.content)
+        val latency = document.getValue("conversationLatency").jsonObject
+        assertEquals("DETECTED_SPEECH_END_TO_PRESENTED_ANSWER_AUDIO", latency.getValue("scope").jsonPrimitive.content)
+        assertEquals("AUDIO_TIMESTAMP_OR_PLAYBACK_HEAD_NOT_ACOUSTIC_LOOPBACK", latency.getValue("audioBoundary").jsonPrimitive.content)
+        assertEquals("DRAFT_REVIEW_QUEUE_AND_PROCESSING", latency.getValue("elapsedTimeIncludes").jsonPrimitive.content)
+        assertEquals(1, latency.getValue("retainedSamples").jsonPrimitive.int)
+        assertEquals(JsonNull, document["acousticSpeakerLatency"])
     }
 
     @Test fun coldWarmAndActualProvidersKeepTheirOwnRecordedSeries() {

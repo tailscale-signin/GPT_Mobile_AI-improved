@@ -1,0 +1,222 @@
+package dev.chungjungsoo.gptmobile.data.github
+
+import dev.chungjungsoo.gptmobile.data.agent.AgentToolDefinition
+import dev.chungjungsoo.gptmobile.data.agent.GitHubTaskScope
+import dev.chungjungsoo.gptmobile.data.agent.GitHubTaskSourceRejected
+import dev.chungjungsoo.gptmobile.data.agent.tool.GitHubOperationTool
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.put
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class GitHubLatestPullTaskBindingTest {
+    private val request = "Examine all issues and bugs, offer solutions based on the latest PR branch. Update the intelligence system"
+    private val head = "a".repeat(40)
+    private val base = "b".repeat(40)
+    private val newer = "c".repeat(40)
+    private val scope = GitHubTaskScope(true, GitHubRepositoryContext("owner", "repo", "main"), "connection", null, 1)
+    private fun tool(family: String) = GitHubOperationTool.definition(family).copy(name = family + "__connection", githubSelectedRepository = "owner/repo", githubSelectedRef = "main")
+    private val tools = listOf(tool("github_context"), tool("github_pr"), tool("github_read"), tool("github_search"), tool("github_write"), tool("github_commit"), tool("github_stage_patch"))
+    private fun json(value: String) = Json.parseToJsonElement(value).jsonObject
+    private fun receipt(tool: String, arguments: JsonObject, result: JsonObject) = buildJsonObject {
+        put("tool", tool)
+        put("arguments", arguments)
+        put("result", result)
+        put("repository", "owner/repo")
+        put("binding", "accepted-task")
+        put("trusted", true)
+        put("verification_eligible", true)
+        put("success", true)
+        put("dispatched", true)
+    }
+
+    private fun inventory(number: Int = 12) = receipt(
+        tool("github_pr").name,
+        json("""{"action":"list","state":"open","per_page":100,"page":1,"verify_live":true}"""),
+        json("""{"items":[{"number":$number,"state":"open","created_at":"2026-12-05T10:00:00Z"}],"total_count":1,"has_more":false,"complete":true}""")
+    )
+
+    private fun metadata(sha: String = head, number: Int = 12, sourceRepo: String = "owner/repo") = receipt(
+        tool("github_pr").name,
+        json("""{"action":"context","pull_number":$number,"include_files":false,"include_checks":false,"verify_live":true}"""),
+        json("""{"pull_request":{"number":$number,"head":{"ref":"feature/repair","sha":"$sha","repo":{"full_name":"$sourceRepo"}},"base":{"ref":"main","sha":"$base","repo":{"full_name":"owner/repo"}}}}""")
+    )
+
+    private fun rows() = linkedMapOf("selected-pr" to inventory(), "pr-head" to metadata())
+    private fun bind(family: String, arguments: JsonObject, rows: Map<String, JsonObject> = rows(), task: String = request): JsonObject = scope.sourceArguments(task, tool(family), arguments, rows, tools)
+    private fun rejected(code: String, block: () -> Unit) {
+        val failure = runCatching(block).exceptionOrNull()
+        assertTrue(failure.toString(), failure is GitHubTaskSourceRejected)
+        assertEquals(code, (failure as GitHubTaskSourceRejected).errorCode)
+    }
+
+    @Test fun mixedImplementationStartsWithTheExistingReadOnlyPrPrerequisite() {
+        assertTrue(GitHubRequestCompletion.requestsExecution(request))
+        assertTrue(GitHubReviewComparison.latestPullRequested(request))
+        val plan = requireNotNull(GitHubReviewComparison.plan(request, tools, emptyMap()))
+        assertEquals(JsonPrimitive("list"), plan.nextCall?.arguments?.get("action"))
+        assertEquals(JsonPrimitive(true), plan.nextCall?.arguments?.get("verify_live"))
+        assertEquals(tool("github_pr").name, plan.nextCall?.name)
+        assertNull(plan.checkpoint["task_source_binding"])
+        rejected("GITHUB_TASK_SOURCE_REQUIRED") { bind("github_search", json("""{"query":"intelligence"}"""), emptyMap()) }
+        val discovery = json("""{"action":"list","state":"open"}""")
+        assertEquals(discovery, bind("github_pr", discovery, emptyMap()))
+        assertFalse(GitHubReviewComparison.latestPullRequested("Explain this example: `Review the latest PR and implement changes`"))
+        assertFalse(GitHubReviewComparison.latestPullRequested("Do not implement changes on the latest PR"))
+    }
+
+    @Test fun omittedReadAndEditSelectorsUseTheExactPrWithoutChangingTheWorkspace() {
+        val search = bind("github_search", json("""{"query":"intelligence","mode":"literal"}"""))
+        assertEquals(JsonPrimitive(head), search["commit_sha"])
+        val write = bind("github_write", json("""{"files":[{"path":"app.kt","content":"fixed"}],"message":"Repair behavior"}"""))
+        assertEquals(JsonPrimitive("feature/repair"), write["branch"])
+        assertEquals(JsonPrimitive(head), write["expected_head_sha"])
+        val branch = bind("github_commit", json("""{"action":"branch","branch":"feature/requested-child"}"""))
+        assertEquals(JsonPrimitive("feature/requested-child"), branch["branch"])
+        assertEquals(JsonPrimitive("feature/repair"), branch["from_branch"])
+        assertEquals(JsonPrimitive(head), branch["expected_head_sha"])
+        assertEquals("main", scope.repository?.ref)
+        assertNull(scope.observedCommitSha)
+        val binding = requireNotNull(scope.sourceBinding(request, rows(), tools))
+        assertEquals(JsonPrimitive(GitHubEvidenceBook.digest(request)), binding["request_digest"])
+        assertEquals(JsonPrimitive("selected-pr"), binding["selection_receipt_id"])
+        assertEquals(JsonPrimitive(false), binding["changes_saved_workspace"])
+        val baseRead = json("""{"commit_sha":"$base","ranges":[{"path":"app.kt","start_line":1,"end_line":3}]}""")
+        assertEquals(baseRead, bind("github_read", baseRead))
+    }
+
+    @Test fun explicitConflictingTargetsAndReadOnlyImplementationNeverDispatch() {
+        rejected("GITHUB_TASK_SOURCE_MISMATCH") { bind("github_search", json("""{"query":"bug","commit_sha":"$newer"}""")) }
+        rejected("GITHUB_TASK_SOURCE_MISMATCH") { bind("github_write", json("""{"branch":"main","files":[],"message":"bad"}""")) }
+        rejected("GITHUB_REPOSITORY_TARGET_MISMATCH") { bind("github_read", json("""{"owner":"other","repo":"repo","ranges":[]}""")) }
+        rejected("PERMISSION_DENIED") { bind("github_write", json("""{"files":[],"message":"bad"}"""), task = "Review the latest PR") }
+        val cursor = json("""{"view_cursor":"saved-source:4:1024"}""")
+        assertEquals(cursor, bind("github_read", cursor, emptyMap()))
+        assertNull(scope.sourceBinding(request, mapOf("selected-pr" to inventory(), "foreign" to metadata(sourceRepo = "other/repo")), tools))
+    }
+
+    @Test fun rawNativeActionsCannotBypassSourcePinningOrSchemaAdmission() {
+        val raw = AgentToolDefinition("github__connection", "Native fixture", json("""{"type":"object","properties":{"action":{"type":"string"},"owner":{"type":"string"},"repo":{"type":"string"},"path":{"type":"string"},"commit_sha":{"type":"string"},"branch":{"type":"string"},"expected_head_sha":{"type":"string"}},"additionalProperties":true}"""))
+        val read = scope.sourceArguments(request, raw, json("""{"action":"read_code","path":"app.kt"}"""), rows(), tools)
+        assertEquals(JsonPrimitive(head), read["commit_sha"])
+        for (selector in listOf("ref", "branch")) {
+            val selected = json("""{"action":"read_code","path":"app.kt","$selector":"$base"}""")
+            val bounded = scope.sourceArguments(request, raw, selected, rows(), tools)
+            assertEquals(JsonPrimitive(base), bounded["commit_sha"])
+            assertEquals(selected[selector], bounded[selector])
+            rejected("GITHUB_TASK_SOURCE_MISMATCH") { scope.sourceArguments(request, raw, JsonObject(selected + ("commit_sha" to JsonPrimitive(head))), rows(), tools) }
+        }
+        rejected("GITHUB_TASK_SOURCE_MISMATCH") { scope.sourceArguments(request, raw, json("""{"action":"commit_files","branch":"main"}"""), rows(), tools) }
+        val narrow = tool("github_search").copy(inputSchema = json("""{"type":"object","properties":{"query":{"type":"string"}},"additionalProperties":false}"""))
+        rejected("GITHUB_TASK_SOURCE_SCHEMA_REQUIRED") { scope.sourceArguments(request, narrow, json("""{"query":"bug"}"""), rows(), tools) }
+    }
+
+    @Test fun resumeKeepsItsSelectedPrAndUpdatesOnlyItsObservedRevision() {
+        val original = rows()
+        val selected = requireNotNull(scope.sourceBinding(request, original, tools))
+        val restored = Json.parseToJsonElement(JsonObject(original).toString()).jsonObject.mapValues { it.value.jsonObject }.toMutableMap()
+        restored["later-inventory"] = inventory(13)
+        restored["unrelated-pr"] = metadata(newer, 13)
+        assertEquals(selected, scope.sourceBinding(request, restored, tools))
+        restored["same-pr-new-head"] = metadata(newer)
+        val current = requireNotNull(scope.sourceBinding(request, restored, tools))
+        assertEquals(JsonPrimitive(12), current["pull_number"])
+        assertEquals(selected["selection_receipt_id"], current["selection_receipt_id"])
+        assertEquals(JsonPrimitive(newer), current["head_sha"])
+        rejected("GITHUB_TASK_SOURCE_MISMATCH") { bind("github_search", json("""{"query":"bug","commit_sha":"$head"}"""), restored) }
+        assertEquals(JsonPrimitive(newer), bind("github_search", json("""{"query":"bug"}"""), restored)["commit_sha"])
+        assertNull(GitHubReviewComparison.taskSourceBinding(request, restored, repository = "other/repo", binding = "accepted-task"))
+        assertNull(GitHubReviewComparison.taskSourceBinding(request, restored, repository = "owner/repo", binding = "other-task"))
+        assertNotNull(current["head_observation_receipt_id"])
+    }
+
+    @Test fun onlyVerifiedPublicationOnTheSelectedBranchAdvancesTheTaskHead() {
+        fun published(branch: String, expected: String = head) = JsonObject(
+            receipt(
+                tool("github_write").name,
+                json("""{"files":[],"branch":"$branch","expected_head_sha":"$expected"}"""),
+                json("""{"sha":"$newer","committed":true,"remote_state_verified":true,"receipt_verified":true}""")
+            ) + ("source_head_sha" to JsonPrimitive(newer))
+        )
+        val retained = rows()
+        retained["other-branch"] = published("other/branch")
+        retained["stale-parent"] = published("feature/repair", base)
+        retained["other-connection"] = JsonObject(published("feature/repair") + ("tool" to JsonPrimitive("github_write__other")))
+        retained["ineligible"] = JsonObject(published("feature/repair") + ("verification_eligible" to JsonPrimitive(false)))
+        assertEquals(JsonPrimitive(head), scope.sourceBinding(request, retained, tools)?.get("head_sha"))
+        retained["verified-publication"] = published("feature/repair")
+        val current = requireNotNull(scope.sourceBinding(request, retained, tools))
+        assertEquals(JsonPrimitive(newer), current["head_sha"])
+        assertEquals(JsonPrimitive("verified-publication"), current["head_observation_receipt_id"])
+        assertEquals(JsonPrimitive("selected-pr"), current["selection_receipt_id"])
+        rejected("GITHUB_TASK_SOURCE_MISMATCH") { bind("github_read", json("""{"commit_sha":"$head","ranges":[]}"""), retained) }
+        assertNull(scope.copy(connectionUid = "other").sourceBinding(request, retained, tools))
+    }
+
+    @Test fun failedCurrentMetadataCannotReuseTheEarlierPrHead() {
+        val retained = rows()
+        retained["failed-refresh"] = JsonObject(metadata(newer) + mapOf("success" to JsonPrimitive(false), "error_code" to JsonPrimitive("GITHUB_ACCESS_REQUIRED")))
+        assertNull(scope.sourceBinding(request, retained, tools))
+        rejected("GITHUB_TASK_SOURCE_REQUIRED") { bind("github_read", json("""{"ranges":[]}"""), retained) }
+    }
+
+    @Test fun interactionComparisonReadsItsObservedRuntimeWithoutChangingTheImplementationHead() {
+        val task = "Analyze all issues in this current GitHub interaction compared to the latest PR branch. Implement the repairs."
+        val installed = "d".repeat(40)
+        val retained = rows()
+        retained["pr-head"] = JsonObject(metadata() + ("runtime_identity" to json("""{"identity_source":"RUNNING_PROCESS_BUILD_CONFIG","app_source_repository":"owner/repo","app_source_sha":"$installed"}""")))
+        val next = requireNotNull(GitHubReviewComparison.plan(task, tools, retained)?.nextCall)
+        assertEquals(tool("github_context").name, next.name)
+        assertEquals(JsonPrimitive(installed), next.arguments["base_sha"])
+        assertEquals(next.arguments, bind("github_context", next.arguments, retained, task))
+        assertEquals(JsonPrimitive(installed), bind("github_read", json("""{"commit_sha":"$installed","ranges":[{"path":"app.kt","start_line":1,"end_line":3}]}"""), retained, task)["commit_sha"])
+
+        val write = bind("github_write", json("""{"files":[{"path":"app.kt","content":"fixed"}],"message":"Repair observed behavior"}"""), retained, task)
+        assertEquals(JsonPrimitive("feature/repair"), write["branch"])
+        assertEquals(JsonPrimitive(head), write["expected_head_sha"])
+        rejected("GITHUB_TASK_SOURCE_MISMATCH") { bind("github_write", json("""{"branch":"$installed","files":[],"message":"Wrong branch"}"""), retained, task) }
+        rejected("GITHUB_TASK_SOURCE_MISMATCH") { bind("github_context", JsonObject(next.arguments + ("base_sha" to JsonPrimitive(newer))), retained, task) }
+        rejected("GITHUB_TASK_SOURCE_MISMATCH") { bind("github_context", JsonObject(next.arguments + ("commit_sha" to JsonPrimitive(installed))), retained, task) }
+
+        val restored = Json.parseToJsonElement(JsonObject(retained).toString()).jsonObject.mapValues { it.value.jsonObject }
+        assertEquals(scope.sourceBinding(task, retained, tools), scope.sourceBinding(task, restored, tools))
+        retained["pr-head"] = JsonObject(metadata() + ("runtime_identity" to json("""{"identity_source":"RUNNING_PROCESS_BUILD_CONFIG","app_source_repository":"other/repo","app_source_sha":"$installed"}""")))
+        rejected("GITHUB_TASK_SOURCE_MISMATCH") { bind("github_context", next.arguments, retained, task) }
+    }
+
+    @Test fun interactionComparisonAllowsOnlyAnObservedEarlierHeadOfItsSelectedPr() {
+        val task = "Analyze the issues in this current interaction compared to the latest PR branch. Implement repairs."
+        val retained = rows()
+        retained["new-head"] = metadata(newer)
+        val next = requireNotNull(GitHubReviewComparison.plan(task, tools, retained)?.nextCall)
+        assertEquals(JsonPrimitive(head), next.arguments["base_sha"])
+        assertEquals(JsonPrimitive(newer), next.arguments["commit_sha"])
+        assertEquals(next.arguments, bind("github_context", next.arguments, retained, task))
+        assertEquals(JsonPrimitive(head), bind("github_read", json("""{"commit_sha":"$head","ranges":[{"path":"app.kt","start_line":1,"end_line":3}]}"""), retained, task)["commit_sha"])
+        assertEquals(JsonPrimitive(newer), bind("github_write", json("""{"files":[{"path":"app.kt","content":"fixed"}],"message":"Repair current head"}"""), retained, task)["expected_head_sha"])
+
+        val unrelated = linkedMapOf("selected-pr" to inventory(), "other-pr-head" to metadata(number = 13), "new-head" to metadata(newer))
+        rejected("GITHUB_TASK_SOURCE_MISMATCH") { bind("github_read", json("""{"commit_sha":"$head","ranges":[]}"""), unrelated, task) }
+    }
+
+    @Test fun sourceBindingDoesNotRequireOptionalReviewToolsOrDistinctBaseline() {
+        val task = "Analyze all issues in this current GitHub interaction compared to the latest PR branch. Implement repairs."
+        val readOnlyTools = listOf(tool("github_pr"), tool("github_read"))
+        val retained = rows()
+        assertEquals(JsonPrimitive(head), scope.sourceBinding(task, retained, readOnlyTools)?.get("head_sha"))
+        assertEquals(JsonPrimitive(head), scope.sourceArguments(task, tool("github_read"), json("""{"ranges":[{"path":"app.kt","start_line":1,"end_line":3}]}"""), retained, readOnlyTools)["commit_sha"])
+
+        retained["pr-head"] = metadata(base)
+        assertEquals(JsonPrimitive("BASELINE_REQUIRED"), GitHubReviewComparison.plan(request, tools, retained)?.checkpoint?.get("state"))
+        assertEquals(JsonPrimitive(base), scope.sourceBinding(request, retained, tools)?.get("head_sha"))
+        assertEquals(JsonPrimitive(base), bind("github_write", json("""{"files":[{"path":"app.kt","content":"fixed"}],"message":"Repair on selected PR"}"""), retained)["expected_head_sha"])
+    }
+}

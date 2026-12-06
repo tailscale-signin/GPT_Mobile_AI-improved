@@ -1,16 +1,86 @@
 package dev.chungjungsoo.gptmobile.data.agent
 
 import dev.chungjungsoo.gptmobile.data.agent.tool.GitHubOperationTool
+import dev.chungjungsoo.gptmobile.data.agent.tool.GitHubResultViews
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class GitHubInvestigationProgressTest {
+    @Test fun advancingIncompleteFilePagesDoNotConsumeTheNoProgressAllowance() {
+        val progress = GitHubInvestigationProgress("Test all GitHub tools and finish pagination")
+        val fixture = GitHubPartialReadProgressTest.Fixture()
+        val pages = (1..8).map { number -> fixture.page(number).let { (call, result) -> AgentToolExchange(listOf(call), listOf(result)) } }
+        pages.forEach { page ->
+            assertTrue(page.results.single().isError)
+            assertNull(progress.observe(page))
+        }
+        repeat(3) { assertNull(progress.observe(pages.last())) }
+        assertNotNull("Replaying the same incomplete page still reaches the existing guard", progress.observe(pages.last()))
+    }
+
+    @Test fun restoredPartialPageCoverageDoesNotMakeReplayNewProgress() {
+        val fixture = GitHubPartialReadProgressTest.Fixture()
+        val pages = (1..4).map { number -> fixture.page(number).let { (call, result) -> AgentToolExchange(listOf(call), listOf(result)) } }
+        val progress = GitHubInvestigationProgress()
+        progress.restore(pages)
+        repeat(3) { assertNull(progress.observe(pages.last())) }
+        assertNotNull(progress.observe(pages.last()))
+        val (call, result) = fixture.page(5)
+        assertNull(progress.observe(AgentToolExchange(listOf(call), listOf(result))))
+    }
+
+    @Test fun invalidNativeProofCannotResetThePublishedPartialPageCounter() {
+        for (kind in listOf("failed_read", "foreign_repository", "foreign_revision", "unbound_progress")) {
+            val progress = GitHubInvestigationProgress()
+            val fixture = GitHubPartialReadProgressTest.Fixture()
+            for (page in 1..4) {
+                val (call, original) = fixture.page(page)
+                val receipt = original.executionReceipt!!
+                val resource = receipt.getValue("resource_context").jsonObject
+                val invalid = when (kind) {
+                    "failed_read" -> JsonObject(receipt + ("phase" to JsonPrimitive("READ_FAILED")))
+                    "foreign_repository" -> JsonObject(receipt + ("resource_context" to JsonObject(resource + ("repo" to JsonPrimitive("different")))))
+                    "foreign_revision" -> JsonObject(receipt + ("resource_context" to JsonObject(resource + ("expected_head_sha" to JsonPrimitive("e".repeat(40))))))
+                    else -> JsonObject(receipt - "pagination_progress")
+                }
+                val reason = progress.observe(AgentToolExchange(listOf(call), listOf(original.copy(executionReceipt = invalid))))
+                assertFalse("$kind is not a successful native page observation", progress.partialPageAdvanced)
+                if (page < 4) assertNull(reason) else assertNotNull(reason)
+            }
+        }
+    }
+
+    @Test fun raisedCountWithoutANewPageCannotResetThePublishedPartialPageCounter() {
+        val progress = GitHubInvestigationProgress()
+        val (call, original) = GitHubPartialReadProgressTest.Fixture().page(1)
+        assertNull(progress.observe(AgentToolExchange(listOf(call), listOf(original))))
+        assertTrue(progress.partialPageAdvanced)
+        val body = (original.content as ToolResultContent.Json).value.jsonObject
+        val coverage = body.getValue("changed_file_coverage").jsonObject
+        val pagination = body.getValue("pagination_progress").jsonObject
+        for (index in 1..4) {
+            val count = 637 + index
+            val changedProgress = JsonObject(pagination + ("unique_records_observed" to JsonPrimitive(count)))
+            val changed = original.copy(
+                content = ToolResultContent.Json(JsonObject(body + mapOf("pagination_progress" to changedProgress, "changed_file_coverage" to JsonObject(coverage + mapOf("observed_unique" to JsonPrimitive(count), "missing" to JsonPrimitive(1087 - count)))))),
+                executionReceipt = JsonObject(original.executionReceipt.orEmpty() + ("pagination_progress" to changedProgress))
+            )
+            val reason = progress.observe(AgentToolExchange(listOf(call), listOf(changed)))
+            assertFalse(progress.partialPageAdvanced)
+            if (index < 4) assertNull(reason) else assertNotNull(reason)
+        }
+    }
+
     private fun exchange(index: Int, failure: Boolean = false): AgentToolExchange {
         val call = ProviderEvent.ToolCall("call-$index", "github_read", buildJsonObject { put("path", "File$index.kt") })
         return AgentToolExchange(listOf(call), listOf(AgentToolResult(call.callId, ToolResultContent.Text("source"), failure, errorCode = if (failure) "SAVED_VIEW_UNAVAILABLE" else null)))
@@ -27,6 +97,68 @@ class GitHubInvestigationProgressTest {
         repeat(20) { assertNull(progress.observe(exchange(it))) }
         repeat(3) { assertNull(progress.observe(exchange(19))) }
         assertNotNull(progress.observe(exchange(19)))
+    }
+
+    @Test fun distinctNativeSavedPagesAdvanceWhileIdenticalPageReplayStillStalls() {
+        val pages = (0 until 6).map { index ->
+            val fixture = GitHubSavedPageCapacityTest.Fixture("source-$index")
+            val call = requireNotNull(fixture.next(tokens = 3000))
+            val result = fixture.read(call)
+            assertFalse(result.isError)
+            assertFalse(result.dispatched)
+            AgentToolExchange(listOf(call), listOf(result))
+        }
+        assertEquals(6, pages.map { requireNotNull(it.results.single().executionReceipt)["saved_view_source_sha256"] }.toSet().size)
+        val progress = GitHubInvestigationProgress()
+        pages.forEach { assertNull("Different immutable pages are useful source progress", progress.observe(it)) }
+        repeat(3) { assertNull(progress.observe(pages.last())) }
+        assertNotNull("The same source and offset still exhaust the stale-read allowance", progress.observe(pages.last()))
+    }
+
+    @Test fun unchangedLiveStatusStillStallsDespiteNewReceiptHashes() {
+        fun status(index: Int): AgentToolExchange {
+            val call = ProviderEvent.ToolCall(
+                "status-$index",
+                "github_context",
+                buildJsonObject {
+                    put("action", "status")
+                    put("owner", "owner")
+                    put("repo", "repo")
+                }
+            )
+            val data = buildJsonObject {
+                put("open_issue_count", 3)
+                put("observed_at_ms", index)
+            }
+            val receipt = buildJsonObject { put("source_result_sha256", index.toString(16).padStart(64, '0')) }
+            return AgentToolExchange(listOf(call), listOf(AgentToolResult(call.callId, ToolResultContent.Json(data), false, executionReceipt = receipt)))
+        }
+        val progress = GitHubInvestigationProgress()
+        repeat(4) { assertNull(progress.observe(status(it))) }
+        assertNotNull(progress.observe(status(4)))
+    }
+
+    @Test fun independentNativeSavedPagesRemainProgressWithoutRenewingAnUnchangedPage() {
+        val progress = GitHubInvestigationProgress()
+        val pages = (0 until 6).map { index ->
+            val views = GitHubResultViews(pageBytes = 8192)
+            val source = views.present(
+                "scope",
+                "github_context",
+                "github_context",
+                AgentToolResult("source-$index", ToolResultContent.Json(buildJsonObject { put("body", "retained source ".repeat(600) + index) }), false),
+                buildJsonObject { put("action", "status") }
+            )
+            val recipe = (source.content as ToolResultContent.Json).value.jsonObject.getValue("recovery_call").jsonObject
+            val call = ProviderEvent.ToolCall("page-$index", "github_context", recipe.getValue("arguments").jsonObject)
+            val result = views.read("scope", "github_context", call.name, call.arguments.getValue("view_cursor").jsonPrimitive.content, call.callId)
+            assertTrue(!result.isError && !result.dispatched)
+            assertTrue(result.executionReceipt?.get("saved_view_source_sha256") != null)
+            AgentToolExchange(listOf(call), listOf(result))
+        }
+        pages.forEach { assertNull("A distinct retained source is new evidence", progress.observe(it)) }
+        repeat(3) { assertNull(progress.observe(pages.last())) }
+        assertNotNull("The same source interval must still reach the no-progress guard", progress.observe(pages.last()))
     }
 
     @Test fun repeatedPageFailureCanReplanOnceWithoutRemovingUntriedCiReads() {

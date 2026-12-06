@@ -12,6 +12,7 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.encodeToJsonElement
 import kotlinx.serialization.json.jsonObject
 
@@ -51,8 +52,14 @@ data class GitHubChatDecision(
     val offeredAtMillis: Long? = null,
     val answeredAtMillis: Long? = null,
     val conversationIdentity: String = "",
-    val runId: String? = null
+    val runId: String? = null,
+    val expectedHeadSha: String? = null,
+    val selectedOption: Int? = null,
+    val fixturePlan: JsonObject? = null
 ) {
+    val requiresAnswer: Boolean get() = answer == null && !delivered && !cancelled
+    val awaitingDelivery: Boolean get() = answer != null && !delivered && !cancelled
+
     init {
         require(chatId > 0 && sourceMessageId > 0 && profileUid.isNotBlank() && workspace.isNotBlank())
         require(question.isNotBlank() && question.length <= 400 && context.length <= 1200)
@@ -60,12 +67,15 @@ data class GitHubChatDecision(
         require(options.all { it.label.isNotBlank() && it.label.length <= 80 && it.detail.length <= 240 })
         require(recommended == null || recommended in options.indices)
         require(answer == null || answer.isNotBlank() && answer.length <= 2000)
+        require(selectedOption == null || selectedOption in options.indices)
+        require(expectedHeadSha == null || expectedHeadSha.matches(Regex("[a-fA-F0-9]{40}")))
+        require(fixturePlan == null || fixturePlan.toString().length <= 32_768)
     }
 }
 
 data class GitHubDecisionResponse(val accepted: Boolean, val waiting: Boolean)
 
-/** User choices are durable input, never GitHub authorization or mutation receipts. */
+/** Durable user input never replaces live connection authority or mutation receipts. */
 @Singleton
 class GitHubChatDecisions @Inject constructor(private val store: GitHubRepositoryStateStore) {
     @Serializable private data class Snapshot(val decisions: List<GitHubChatDecision> = emptyList())
@@ -110,12 +120,12 @@ class GitHubChatDecisions @Inject constructor(private val store: GitHubRepositor
         }
     }
 
-    suspend fun request(proposal: GitHubChatDecision, useSuggestion: Boolean = false, offered: suspend (GitHubChatDecision) -> Unit = {}): GitHubChatDecision {
+    suspend fun request(proposal: GitHubChatDecision, useSuggestion: Boolean = false, waitForAnswer: Boolean = true, offered: suspend (GitHubChatDecision) -> Unit = {}): GitHubChatDecision {
         var created = false
         val current = mutex.withLock {
             loadLocked()
             val existing = mutable.value.firstOrNull { it.id == proposal.id }
-            require(existing == null || existing.copy(answer = null, delivered = false, cancelled = false, automatic = false, persistent = proposal.persistent, offeredAtMillis = proposal.offeredAtMillis, answeredAtMillis = proposal.answeredAtMillis, runId = proposal.runId) == proposal) { "Decision identity changed." }
+            require(existing == null || existing.copy(answer = null, delivered = false, cancelled = false, automatic = false, persistent = proposal.persistent, offeredAtMillis = proposal.offeredAtMillis, answeredAtMillis = proposal.answeredAtMillis, runId = proposal.runId, expectedHeadSha = proposal.expectedHeadSha, selectedOption = proposal.selectedOption) == proposal) { "Decision identity changed." }
             // A resumed task may own the same question under a new run. Rebind
             // unanswered choices before issuing replacement notification actions.
             val rebound = existing?.takeIf { it.answer == null && it.runId != proposal.runId }?.copy(runId = proposal.runId)
@@ -124,21 +134,26 @@ class GitHubChatDecisions @Inject constructor(private val store: GitHubRepositor
                 created = true
             }
             val decision = rebound ?: existing ?: proposal.let {
-                val label = if (useSuggestion) it.recommended?.let(it.options::get)?.takeUnless(GitHubDecisionOption::enterValue)?.label else null
+                val label = if (useSuggestion && it.fixturePlan == null) it.recommended?.let(it.options::get)?.takeUnless(GitHubDecisionOption::enterValue)?.label else null
                 val at = System.currentTimeMillis()
-                if (label == null) it.copy(offeredAtMillis = at) else it.copy(answer = label, automatic = true, offeredAtMillis = at, answeredAtMillis = at)
+                if (label == null) it.copy(offeredAtMillis = at) else it.copy(answer = label, automatic = true, offeredAtMillis = at, answeredAtMillis = at, selectedOption = it.recommended)
             }.also {
                 check(mutable.value.count { !it.delivered } < MAX_PENDING) { "Answer or dismiss an existing GitHub decision before adding another." }
                 val retained = mutable.value.filter { !it.delivered } + mutable.value.filter { it.delivered }.takeLast(MAX_HISTORY)
                 save(retained + it)
                 created = true
             }
-            waiters[decision.id] = (waiters[decision.id] ?: 0) + 1
-            waitingMutable.value = waiters.keys.toSet()
+            if (waitForAnswer) {
+                waiters[decision.id] = (waiters[decision.id] ?: 0) + 1
+                waitingMutable.value = waiters.keys.toSet()
+            }
             decision
         }
         return try {
             if (created && current.answer == null) offered(current)
+            // The agent path parks the durable checkpoint immediately. Waiting
+            // for days must not occupy its worker, network request or model budget.
+            if (!waitForAnswer) return current
             // An opted-in suggestion is durable before the tool receives it.
             // Other questions remain available after an interruption.
             val items = mutable.first { items -> items.none { it.id == current.id } || items.any { it.id == current.id && it.answer != null } }
@@ -146,9 +161,11 @@ class GitHubChatDecisions @Inject constructor(private val store: GitHubRepositor
         } finally {
             withContext(NonCancellable) {
                 mutex.withLock {
-                    val count = (waiters[current.id] ?: 1) - 1
-                    if (count <= 0) waiters.remove(current.id) else waiters[current.id] = count
-                    waitingMutable.value = waiters.keys.toSet()
+                    if (waitForAnswer) {
+                        val count = (waiters[current.id] ?: 1) - 1
+                        if (count <= 0) waiters.remove(current.id) else waiters[current.id] = count
+                        waitingMutable.value = waiters.keys.toSet()
+                    }
                 }
             }
         }
@@ -179,6 +196,7 @@ class GitHubChatDecisions @Inject constructor(private val store: GitHubRepositor
         val id = request.id
         if (request.answer != null) return GitHubDecisionResponse(false, id in waiters)
         require((option != null) != (customAnswer != null)) { "Choose one option or provide a custom answer." }
+        require(request.fixturePlan == null || customAnswer == null) { "Choose the exact fixture plan or keep the run read-only." }
         val selected = option?.let { requireNotNull(request.options.getOrNull(it)) { "Unknown decision option." } }
         require(selected?.enterValue != true) { "Enter a commit, tag or branch." }
         val answer = selected?.label ?: customAnswer.orEmpty().trim()
@@ -186,7 +204,7 @@ class GitHubChatDecisions @Inject constructor(private val store: GitHubRepositor
             require(GitHubReviewComparison.acceptsBaselineInput(answer)) { "Enter one commit, tag or branch." }
         }
         require(answer.isNotBlank() && answer.length <= 2000)
-        save(mutable.value.map { if (it.id == id) it.copy(answer = answer, answeredAtMillis = System.currentTimeMillis()) else it })
+        save(mutable.value.map { if (it.id == id) it.copy(answer = answer, answeredAtMillis = System.currentTimeMillis(), selectedOption = option) else it })
         return GitHubDecisionResponse(true, id in waiters)
     }
 

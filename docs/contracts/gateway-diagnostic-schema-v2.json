@@ -351,6 +351,8 @@
       "ACCEPTANCE_CONTRACT_REQUIRED",
       "ACCEPTANCE_CRITERIA_UNVERIFIED",
       "ACCEPTANCE_PRODUCER_REQUIRED",
+      "TYPED_ACCEPTANCE_PRODUCER_REQUIRED",
+      "VERIFICATION_PR_REQUIRED",
       "ACCEPTED",
       "ACCESS_DENIED",
       "ACCESS_FORBIDDEN",
@@ -692,7 +694,10 @@
       "unknown_diagnostic_job",
       "unknown_job",
       "unknown_receipt",
-      "PRIVACY_SERVICE_UNVERIFIED"
+      "PRIVACY_SERVICE_UNVERIFIED",
+      "GITHUB_TASK_SOURCE_REQUIRED",
+      "GITHUB_TASK_SOURCE_MISMATCH",
+      "GITHUB_TASK_SOURCE_SCHEMA_REQUIRED"
     ],
     "failure_transition": [
       "unchanged",
@@ -788,6 +793,8 @@
       "ACCEPTANCE_CONTRACT_REQUIRED",
       "ACCEPTANCE_CRITERIA_UNVERIFIED",
       "ACCEPTANCE_PRODUCER_REQUIRED",
+      "TYPED_ACCEPTANCE_PRODUCER_REQUIRED",
+      "VERIFICATION_PR_REQUIRED",
       "ACCEPTED",
       "ACCESS_DENIED",
       "ACCESS_FORBIDDEN",
@@ -1129,7 +1136,10 @@
       "unknown_diagnostic_job",
       "unknown_job",
       "unknown_receipt",
-      "PRIVACY_SERVICE_UNVERIFIED"
+      "PRIVACY_SERVICE_UNVERIFIED",
+      "GITHUB_TASK_SOURCE_REQUIRED",
+      "GITHUB_TASK_SOURCE_MISMATCH",
+      "GITHUB_TASK_SOURCE_SCHEMA_REQUIRED"
     ],
     "recovery_action": [
       "none",

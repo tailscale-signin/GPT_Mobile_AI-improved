@@ -1,0 +1,190 @@
+{
+  "schemaVersion": 1,
+  "repository": "tailscale-signin/GPT_Mobile_AI-improved",
+  "pullRequest": 2651,
+  "baseBranch": "main",
+  "baseSha": "6435462ac6f306d63b720205a9f2aafc33de1e4d",
+  "workingBranch": "feature/windows-native-benchmark-kit",
+  "startingHead": "78c717167212226d8a1903518a24625a95b0b843",
+  "intent": "Implement the diagnostic intelligence and reliability audit, fix GitHub Choice answer/resume/dismissal, and action all currently open issues on the latest PR branch while preserving concurrent changes.",
+  "status": "implemented_and_host_validated",
+  "issueSnapshot": [
+    2832,
+    2833,
+    2834,
+    2835,
+    2836,
+    2837,
+    2838,
+    2839,
+    2840,
+    2841,
+    2842,
+    2843,
+    2844,
+    2845,
+    2846,
+    2847,
+    2848,
+    2849,
+    2850,
+    2851,
+    2852,
+    2853,
+    2854,
+    2855,
+    2856,
+    2857,
+    2858
+  ],
+  "acceptance": [
+    "Preserve useful local output capacity after final request serialization and bounded context compaction.",
+    "Resume the original Gateway handoff without replaying completed tools or losing pending results.",
+    "Select required tool contracts from the authorized inventory and distinguish task progress from traversal.",
+    "Recover incomplete read pagination and changed PR revisions with explicit source identity.",
+    "Persist each GitHub Choice once, resume its owning task after the runner parks, and remove answered prompts from the pending choice queue.",
+    "Keep the original accepted task immutable while saving derived criteria and Choice wait timing as digest-bound versions; report any remaining workspace conflict with its typed persistence cause.",
+    "Bound diagnostic hydration and provide observable low-memory capture recovery.",
+    "Preserve provider billing, voice service and device qualification limits in issue action notes.",
+    "Validate changed behavior, refresh generated reference metadata, and push safely to the existing PR branch.",
+    "Close actioned issues with exact implementation and validation evidence under the user's action-based closure policy.",
+    "Measure replay selection and final provider projection consistently without dropping mandatory evidence or pending tool protocol.",
+    "Try annotation-only schema compaction at the inner required-schema gate before rejecting a request, while enforcing the same context, output and safety limits."
+  ],
+  "validation": {
+    "productionAndroidCompile": "Not started: canonical memory preflight returned UNKNOWN because cgroup headroom is unavailable, with available RAM below its required 8960 MiB. The gate is unchanged.",
+    "portableJvm": {
+      "compiler": "Kotlin 2.4.20, checksum-verified against repository Gradle verification metadata",
+      "runtime": "JDK 21",
+      "suites": [
+        {
+          "name": "request admission and continuation",
+          "passed": 26
+        },
+        {
+          "name": "choice queue, map readiness, diagnostic memory and recognition start gate",
+          "passed": 16
+        },
+        {
+          "name": "original Gateway selection and queue policy",
+          "passed": 9
+        },
+        {
+          "name": "tool/planner production slice",
+          "passed": 31,
+          "qualification": "Current integrated native recovery/progress implementations, complete remote and partial-read classes, selected real CI/investigation regressions and schema-authority tests; 15 whole source files plus exact named declarations. No full Android/AgentRunner/live transport qualification."
+        },
+        {
+          "name": "complete durable Choice and state store tests with real disk persistence",
+          "passed": 12
+        },
+        {
+          "name": "complete immutable task contract journal",
+          "passed": 12,
+          "qualification": "Complete integrated journal, WorkspaceEvidenceConflict and complete journal JUnit class; exact failure event declaration with uninstantiated nullable deadline/provider-limit type boundaries. Book, Room and Android integration are not executed by this slice."
+        },
+        {
+          "name": "explicit child selection with parent neutrality and denial precedence",
+          "passed": 4,
+          "baseline": "One of four tests failed before the correction; all four passed afterward. Exact production policy and candidate-selection declarations with documented DTO boundaries."
+        },
+        {
+          "name": "inner required-schema admission and strict irreducible rejection",
+          "passed": 3,
+          "baseline": "Two of three focused tests failed before the repair; all three pass afterward. Fixture matches reported admission arithmetic using a real CI-log contract with padded optional documentation, since the original schema bytes were not captured."
+        },
+        {
+          "name": "serialized replay fitting and exact delivery proofs",
+          "passed": 13,
+          "qualification": "Seven new replay-envelope regressions plus six existing delivery-proof tests; run alongside the 26 existing request/continuation tests in one 39-test host slice. Full Runner checkpoint integration regression is present but not run in this slice."
+        },
+        {
+          "name": "existing shared microphone ownership regression",
+          "passed": 1,
+          "qualification": "Complete unchanged VoiceMicrophoneLease and one exact existing repository test; no stubs. Async capture/handoff, Android service and physical microphone are outside this execution."
+        }
+      ],
+      "qualification": "Selected production implementations and recorded boundary adapters only; not full Android/Compose/Room/AgentRunner/live-provider qualification.",
+      "passedTestExecutions": 127
+    },
+    "canonicalHost": {
+      "command": "bash scripts/validate-local.sh fast",
+      "status": "passed",
+      "integratedParent": "af47042702433fd7b667d7f4b6f42976a8227fd4",
+      "testsRun": 892,
+      "passed": 885,
+      "skipped": 7,
+      "logSha256": "33d840d4829cb4934239cc6e448c834e904fea865259607a94fc0eae7b70ab68",
+      "otherChecks": "CI policy, all generated metadata, diagnostic schema, dependency catalog, Gateway package manifest, secret scan, Android regex and XML/icon resources passed."
+    },
+    "currentHeadCI": "pending",
+    "physicalDevice": "not available",
+    "kotlinFormatting": {
+      "status": "passed",
+      "primaryFilesChecked": 86,
+      "followupFilesChecked": 2,
+      "tool": "ktlint 1.3.1",
+      "budgetFollowupFilesChecked": 10
+    },
+    "sourceReceiptRecheck": "All 126 repository source-hash entries in nine focused JVM receipts match the final working tree; this counts recorded entries, including repeated source references across scopes.",
+    "referenceCatalog": {
+      "productionPaths": 634,
+      "testPaths": 538,
+      "routingContracts": 60,
+      "maximumBytesUnchanged": 524288,
+      "maximumEntriesPerFeatureFieldUnchanged": 32,
+      "historicalDocumentsArchivedWithOriginalIdentity": 87
+    },
+    "releaseScopeValidation": {
+      "qualification": "scoped",
+      "changedPathsValidated": 1167,
+      "requiredWorkflowsUnchanged": 10,
+      "baseCommit": "6435462ac6f306d63b720205a9f2aafc33de1e4d"
+    },
+    "independentReview": "The replay/schema review found and corrected an error-consumption filtering issue before publication. Final source and the 39-test combined budget/replay result were rechecked; no remaining blocking finding in the reviewed scope."
+  },
+  "limits": [
+    "No paid model requests or billing changes are authorized or initiated.",
+    "Portable tests do not qualify the full Android application or physical recognition service.",
+    "Issue closure records completed engineering actions and does not invent provider, network or device recovery evidence.",
+    "Reports 2848 and 2849 contain no configuration cause for the zero authorized/advertised catalog; the reproduced child-selection defect is not claimed as their exclusive or proven cause.",
+    "Reports 2850 through 2858 also originated from build 059ba19d, before these repairs. Incomplete-synthesis and missing-prerequisite reports do not prove that any particular capability configuration caused them; task verification is never bypassed for issue closure.",
+    "Late local microphone contention and SYSTEM recognizer throttle reports were source-reviewed and guard-validated, not repaired by changing the microphone lease or bypassing cooldown. Actual owner, successful device recovery and Android quota reset remain unobserved."
+  ],
+  "integratedHead": "bd44c96d19aa81a94fbff3413c460b2a31745d6f",
+  "preservedConcurrentCommits": [
+    "a232354f5",
+    "bd44c96d1",
+    "af47042702"
+  ],
+  "followupParent": "af47042702433fd7b667d7f4b6f42976a8227fd4",
+  "followupScope": "Align replay selection with serialized annotation/envelope cost; compact required schema annotations at the inner admission gate; review missing-prerequisite and incomplete-synthesis reports while preserving acceptance and permission checks. Review later local microphone contention and recognizer cooldown reports under the same action-based closure policy.",
+  "followups": [
+    {
+      "parent": "72a96a85b99f7c91f98c6b5e41df06d08d3bec18",
+      "publishedCommit": "168747e7d19e65e2a9db4b707b5cfa5ca7821f2e",
+      "issues": [
+        2848,
+        2849
+      ],
+      "scope": "Review two later zero-capability reports and repair a separately reproduced explicit-child allowlist policy defect without adding connection grants or weakening denials."
+    },
+    {
+      "parent": "168747e7d19e65e2a9db4b707b5cfa5ca7821f2e",
+      "issues": [
+        2850,
+        2851,
+        2852,
+        2853,
+        2854,
+        2855,
+        2856,
+        2857,
+        2858
+      ],
+      "scope": "Align replay selection with serialized annotation/envelope cost; compact required schema annotations at the inner admission gate; review missing-prerequisite and incomplete-synthesis reports while preserving acceptance and permission checks. Review later local microphone contention and recognizer cooldown reports under the same action-based closure policy.",
+      "integratedHead": "af47042702433fd7b667d7f4b6f42976a8227fd4"
+    }
+  ],
+  "followupIntegratedHead": "af47042702433fd7b667d7f4b6f42976a8227fd4"
+}

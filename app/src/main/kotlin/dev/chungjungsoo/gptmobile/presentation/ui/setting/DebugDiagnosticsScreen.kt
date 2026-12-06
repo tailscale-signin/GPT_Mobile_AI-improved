@@ -208,7 +208,22 @@ fun DebugDiagnosticsScreen(
                                 }
                             }
                         }
-                        2 -> item { AppLogPanel() }
+                        2 -> {
+                            item {
+                                SettingsPanel("Network capture") {
+                                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        Text("Detailed network headers", Modifier.weight(1f))
+                                        Switch(
+                                            checked = settings.diagnosticNetworkHeaders,
+                                            onCheckedChange = settingViewModel::updateNetworkHeaderDiagnostics,
+                                            modifier = Modifier.testTag("network_header_diagnostics").semantics { contentDescription = "Detailed network headers" }
+                                        )
+                                    }
+                                    Text("Compact request timing and response status are recorded while tracking is on. Enable headers for a targeted investigation; credentials remain redacted and message bodies are excluded.", style = MaterialTheme.typography.bodySmall)
+                                }
+                            }
+                            item { AppLogPanel() }
+                        }
                         3 -> {
                             val metrics = DebugMetric.entries
                             items(metrics, key = { "metric.${it.name}" }) { metric ->
@@ -271,7 +286,14 @@ internal fun HardwareDiagnostic(snapshot: DiagnosticsTelemetryProvider.Diagnosti
     MetricLine("App PSS / Java heap", "${snapshot.processMemoryMb} / ${snapshot.javaHeapMb} MB")
     MetricLine("Native heap allocated", "${snapshot.nativeHeapMb} MB")
     MetricLine("Thermal state", snapshot.thermalStatus)
-    MetricLine("Battery", "${snapshot.batteryPct.takeIf { it >= 0 }?.let { "$it%" } ?: "Unknown"}${if (snapshot.isCharging) " · charging" else ""}")
+    MetricLine(
+        "Battery",
+        "${snapshot.batteryPct.takeIf { it >= 0 }?.let { "$it%" } ?: "Unknown"}${when (snapshot.isCharging) {
+            true -> " · charging"
+            false -> " · unplugged"
+            null -> " · charging unknown"
+        }}"
+    )
     if (showNetwork) MetricLine("Network transport", snapshot.network)
     if (snapshot.qnnReady && QnnEnvironment.isQualcommPlatform()) MetricLine("QNN prerequisites", "Available · execution unverified")
 }

@@ -1,0 +1,334 @@
+{
+  "schema": "github-conformance-transport-validation.v1",
+  "repository": "tailscale-signin/GPT_Mobile_AI-improved",
+  "pull_request": 2651,
+  "parent_revision": "33f9267f60f67571aabf2954efc99cc4317378a5",
+  "source_identity": "Every retained passing receipt binds compiled production/test inputs by SHA256. All recorded source hashes match the integrated 33f9267 parent plus this patch; changed schema/validator/graph inputs were rebuilt and tested. The containing commit publishes the working-tree inputs, not the parent revision.",
+  "canonical_host_gate": {
+    "command": "bash scripts/validate-local.sh fast",
+    "exit": 0,
+    "tests_run": 1131,
+    "passed": 1124,
+    "skipped": 7,
+    "log": "docs/repairs/evidence/github-conformance-transport-2026-11-28/canonical-fast.log",
+    "integration_parent": "33f9267f60f67571aabf2954efc99cc4317378a5",
+    "log_sha256": "81fa4cd2dd88870f335c8f6429f7c2c8138e5e4df9df94768407c3022fb0326f"
+  },
+  "kotlin_format": {
+    "version": "1.3.1",
+    "files": 85,
+    "exit": 0,
+    "log": "docs/repairs/evidence/github-conformance-transport-2026-11-28/ktlint.log",
+    "file_inventory": "docs/repairs/evidence/github-conformance-transport-2026-11-28/ktlint.json"
+  },
+  "scoped_jvm_suites": [
+    {
+      "suite": "conformance",
+      "tests": 131,
+      "passed": 131,
+      "source_files_checked": 128,
+      "source_hash_mismatches": [],
+      "receipt": "docs/repairs/evidence/github-conformance-transport-2026-11-28/conformance.json",
+      "receipt_sha256": "0a8f24d0a300f278e088548e270650d0a506a2d800cfecea049db67e9ad9be81"
+    },
+    {
+      "suite": "transport",
+      "tests": 88,
+      "passed": 88,
+      "source_files_checked": 61,
+      "source_hash_mismatches": [],
+      "receipt": "docs/repairs/evidence/github-conformance-transport-2026-11-28/transport.json",
+      "receipt_sha256": "659b2d7ea393059ec4c5f26d147fcf9debd62e6507f2b773b5f377815dffae1c"
+    },
+    {
+      "suite": "task-context",
+      "tests": 78,
+      "passed": 78,
+      "source_files_checked": 62,
+      "source_hash_mismatches": [],
+      "receipt": "docs/repairs/evidence/github-conformance-transport-2026-11-28/task-context.json",
+      "receipt_sha256": "e8ec916ffd6ccd071c39e3d0f612acdd87afc10c0a2c2f29f64238ed567b4265"
+    },
+    {
+      "suite": "semantic-admission",
+      "tests": 19,
+      "passed": 19,
+      "source_files_checked": 96,
+      "source_hash_mismatches": [],
+      "receipt": "docs/repairs/evidence/github-conformance-transport-2026-11-28/semantic-admission.json",
+      "receipt_sha256": "ee90a508b4f005d99531e4249252898721e458f11f54a2660c0690045df84b3b"
+    },
+    {
+      "suite": "indexing",
+      "tests": 128,
+      "passed": 128,
+      "source_files_checked": 89,
+      "source_hash_mismatches": [],
+      "receipt": "docs/repairs/evidence/github-conformance-transport-2026-11-28/indexing.json",
+      "receipt_sha256": "b5f2dd62c520c2731748b63665cb77558cdc1b6c24c39e17bc9c9c76938773ad"
+    },
+    {
+      "suite": "offline-auth",
+      "tests": 20,
+      "passed": 20,
+      "source_files_checked": 14,
+      "source_hash_mismatches": [],
+      "receipt": "docs/repairs/evidence/github-conformance-transport-2026-11-28/offline-auth.json",
+      "receipt_sha256": "60fa5ee5b0ef7fecfc7708a3910fb33c5d4af5f74b38f60217dc1a3dc2387166"
+    },
+    {
+      "suite": "diff-transport",
+      "tests": 8,
+      "passed": 8,
+      "source_files_checked": 21,
+      "source_hash_mismatches": [],
+      "receipt": "docs/repairs/evidence/github-conformance-transport-2026-11-28/diff-transport.json",
+      "receipt_sha256": "dd2df9ee331ae488972e01ba3ccf270f7c24313d53985e3309bfd77be42c9f0c"
+    },
+    {
+      "suite": "graph",
+      "tests": 48,
+      "passed": 48,
+      "source_files_checked": 30,
+      "source_hash_mismatches": [],
+      "receipt": "docs/repairs/evidence/github-conformance-transport-2026-11-28/graph.json",
+      "receipt_sha256": "eab1a611e1b20eb0e7451e8c27dae073f44126632b148ff2d848ca2f2f814dfa"
+    },
+    {
+      "suite": "projection",
+      "tests": 12,
+      "passed": 12,
+      "source_files_checked": 8,
+      "source_hash_mismatches": [],
+      "receipt": "docs/repairs/evidence/github-conformance-transport-2026-11-28/projection.json",
+      "receipt_sha256": "825df3ddf785a08de1290b24140ea777c95d292d317b9f0e6edf10c49cb38d13"
+    },
+    {
+      "suite": "reconciled-planners",
+      "tests": 8,
+      "passed": 8,
+      "source_files_checked": 129,
+      "source_hash_mismatches": [],
+      "receipt": "docs/repairs/evidence/github-conformance-transport-2026-11-28/reconciled-planners.json",
+      "receipt_sha256": "149e587f88f0e6cf2c9a849af51819240dfef786c3ab95a11d9bbb281d0fd4a8"
+    },
+    {
+      "suite": "schema-budget",
+      "tests": 2,
+      "passed": 2,
+      "source_files_checked": 69,
+      "source_hash_mismatches": [],
+      "receipt": "docs/repairs/evidence/github-conformance-transport-2026-11-28/schema-budget.json",
+      "receipt_sha256": "4ab7eebc09a60360a383041081ae8f4d8053a5913345458a3e5309f3d1c83ffb"
+    },
+    {
+      "suite": "api-contract",
+      "tests": 6,
+      "passed": 6,
+      "source_files_checked": 3,
+      "source_hash_mismatches": [],
+      "receipt": "docs/repairs/evidence/github-conformance-transport-2026-11-28/api-contract.json",
+      "receipt_sha256": "adc01f90ab0c2eadeb9bbfe3bd5608e382fb964bf7ab468c337a5dd242f6ed57"
+    }
+  ],
+  "counting": "Suites overlap. Counts are not added or presented as complete Android, live-tool or device coverage.",
+  "observed_fixture_outcomes": [
+    "At least 8,400 source bytes fit a 12,000-byte context packet with required identities and coverage.",
+    "Cached-only indexing parsed 11 retained blobs across 30 candidates in 8-then-3 slices with zero network callbacks.",
+    "A four-file commit transition reused three unchanged shards and downloaded only the changed blob.",
+    "A compacted ordinary result debits its actual admitted bytes and leaves remaining allowance for another read.",
+    "Ordinary and automatic semantic preparation enforce current memory policy plus stricter caller restrictions."
+  ],
+  "full_android": {
+    "status": "NOT_ADMITTED",
+    "required_headroom_mib": 8960,
+    "reason": "Verified cgroup headroom unavailable; observed physical available RAM also below the required bound. No full compilation or retry started.",
+    "log": "docs/repairs/evidence/github-conformance-transport-2026-11-28/android-memory-preflight.log"
+  },
+  "unmeasured": [
+    "Current-head hosted Android/CI results",
+    "Live 129-capability fixture lifecycle",
+    "Device-wide 5,455-file index coverage and unresolved-reference reduction",
+    "Physical-device WorkManager timing, latency and native embedding quality",
+    "Exact snippet tokenizer counts without a selected authorized text tokenizer",
+    "Contents of the historically omitted tool record"
+  ],
+  "unexecuted_whole_session_cases": [
+    "GitHubVerifiedSessionTest.ordinaryProviderAcquisitionStopsAtVerificationReserveAndRetainsPartialTask",
+    "GitHubVerifiedSessionTest.graphDiscoveryPreservesTheVerificationCallReserve",
+    "GitHubVerifiedSessionTest.aLargeUnstartedTaskCanAcquireSourceBeforeItsFirstVerificationReportExists"
+  ],
+  "schema_budget": {
+    "before_ordinary_estimated_tokens": 1698,
+    "after_ordinary_estimated_tokens": 1592,
+    "ordinary_strict_limit": 1600,
+    "before_hints_and_discovery_estimated_tokens": 2074,
+    "after_hints_and_discovery_estimated_tokens": 1968,
+    "hints_and_discovery_limit": 2000,
+    "non_description_schema_unchanged": true,
+    "parent_negative_control_failures": 2,
+    "scope": "Exact failing size expressions with actual builders and estimator; full catalog selection and original whole test classes not executed."
+  },
+  "retained_log_normalization": [
+    {
+      "path": "docs/repairs/evidence/github-conformance-transport-2026-11-28/schema-negative-control.junit.log",
+      "original_sha256": "c38c13610dd274ff81bdd7b712306ae2ca6f8bdc707d4298e7f268a5dd8fb69f",
+      "retained_sha256": "0550d1caed6a5e3190ad071f87e7fc567dc1d480203830c3e85a6444d278c28d",
+      "normalization": "Remove only repeated terminal LF bytes; every nonempty output line is retained."
+    },
+    {
+      "path": "docs/repairs/evidence/github-conformance-transport-2026-11-28/graph.junit.log",
+      "original_sha256": "3b7cc0176941d9863f0184987bff483cc1c0ee3aad2a503010a3633b764611d4",
+      "retained_sha256": "8c6f713a42cae143db05d8dd0483c0ef49add47006f3bc39411f05c936eb245d",
+      "normalization": "Remove only repeated terminal LF bytes; every nonempty output line is retained."
+    },
+    {
+      "path": "docs/repairs/evidence/github-conformance-transport-2026-11-28/projection.junit.log",
+      "original_sha256": "1d5798a174deac6933c2e61a3cfbcb43e9b64b395e808534ebdff276b9974838",
+      "retained_sha256": "fece2c04121ea35bec5ebdf33d12e3c754c8832b86e74fa9801ca8a4f9d8e306",
+      "normalization": "Remove only repeated terminal LF bytes; every nonempty output line is retained."
+    },
+    {
+      "path": "docs/repairs/evidence/github-conformance-transport-2026-11-28/transport.junit.log",
+      "original_sha256": "e565d8ee45ab87c35449fb138d70dd5d7abc84959c4189c48de943d8d797108b",
+      "retained_sha256": "0939e50954334e9b60abcd9823156f2a7d08e833bcebe5fce3a587ecb33efd15",
+      "normalization": "Remove only repeated terminal LF bytes; every nonempty output line is retained."
+    },
+    {
+      "path": "docs/repairs/evidence/github-conformance-transport-2026-11-28/task-context.junit.log",
+      "original_sha256": "99618ab5e93ed44246097386509295266a2efa4ec8c961437f9735b54bd7d221",
+      "retained_sha256": "ebf41433dd6cb4fb8f5dd5de0be3478eea836110bc475f5aa467afd736d3cd11",
+      "normalization": "Remove only repeated terminal LF bytes; every nonempty output line is retained."
+    },
+    {
+      "path": "docs/repairs/evidence/github-conformance-transport-2026-11-28/api-contract.junit.log",
+      "original_sha256": "a3f3f54f2060f8fc886a240383aa1da50749062deb0d805b8c39e17023b43105",
+      "retained_sha256": "f3600133f1698423fb8e3166e00e9e073dcd0185cf4b5f349797612f7b7b6a21",
+      "normalization": "Remove only repeated terminal LF bytes; every nonempty output line is retained."
+    },
+    {
+      "path": "docs/repairs/evidence/github-conformance-transport-2026-11-28/schema-budget.junit.log",
+      "original_sha256": "c1d636409be0ee384879b72e66d9bc49cbc05943bdad3023d7713d20d1cf2eb8",
+      "retained_sha256": "3a2488b9b2eaead39c102e1d374d05a646f3405fa496d25a7969a757944ae31f",
+      "normalization": "Remove only repeated terminal LF bytes; every nonempty output line is retained."
+    }
+  ],
+  "retained_logs": [
+    {
+      "path": "docs/repairs/evidence/github-conformance-transport-2026-11-28/android-memory-preflight.log",
+      "sha256": "b5a9994387b7b8e34544fc70c7cb0db9984f27406544cd24c36c90b60b89b5ab"
+    },
+    {
+      "path": "docs/repairs/evidence/github-conformance-transport-2026-11-28/api-contract.compile.log",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "docs/repairs/evidence/github-conformance-transport-2026-11-28/api-contract.junit.log",
+      "sha256": "f3600133f1698423fb8e3166e00e9e073dcd0185cf4b5f349797612f7b7b6a21"
+    },
+    {
+      "path": "docs/repairs/evidence/github-conformance-transport-2026-11-28/canonical-fast.log",
+      "sha256": "81fa4cd2dd88870f335c8f6429f7c2c8138e5e4df9df94768407c3022fb0326f"
+    },
+    {
+      "path": "docs/repairs/evidence/github-conformance-transport-2026-11-28/conformance.compile.log",
+      "sha256": "bb40aa855e7522467cd7d115e7f528f1a41cc722909d0acc5af1e60b8db03f03"
+    },
+    {
+      "path": "docs/repairs/evidence/github-conformance-transport-2026-11-28/conformance.junit.log",
+      "sha256": "53dba143e18e657c5b4e7db778bb58e4eab264b911f547ccef84c1a05b26b64c"
+    },
+    {
+      "path": "docs/repairs/evidence/github-conformance-transport-2026-11-28/diff-transport.compile.log",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "docs/repairs/evidence/github-conformance-transport-2026-11-28/diff-transport.junit.log",
+      "sha256": "e0c4ce41b5cc1fc228136b32a95eba53ed75ba242fb5bfaac061b84365bcce44"
+    },
+    {
+      "path": "docs/repairs/evidence/github-conformance-transport-2026-11-28/graph.compile.log",
+      "sha256": "a1220f5515a07d0fdc7fb9592186449e5c520a08d97b6b3d595db90bac062fd2"
+    },
+    {
+      "path": "docs/repairs/evidence/github-conformance-transport-2026-11-28/graph.junit.log",
+      "sha256": "8c6f713a42cae143db05d8dd0483c0ef49add47006f3bc39411f05c936eb245d"
+    },
+    {
+      "path": "docs/repairs/evidence/github-conformance-transport-2026-11-28/indexing.compile.log",
+      "sha256": "0eefa5a650dedb9225df470b77dab64a19c4ccb862ffc7bf8d33492ab9336fd6"
+    },
+    {
+      "path": "docs/repairs/evidence/github-conformance-transport-2026-11-28/indexing.junit.log",
+      "sha256": "89ecd78b3f17bc04208b2b44cb04c201b258efc5108661176e1c49f3c6325b3c"
+    },
+    {
+      "path": "docs/repairs/evidence/github-conformance-transport-2026-11-28/ktlint.log",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "docs/repairs/evidence/github-conformance-transport-2026-11-28/offline-auth.compile.log",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "docs/repairs/evidence/github-conformance-transport-2026-11-28/offline-auth.junit.log",
+      "sha256": "d68be450ecebbfe122e515bb1fc59691335a3c5cc34c9671f946603b0ec3ca35"
+    },
+    {
+      "path": "docs/repairs/evidence/github-conformance-transport-2026-11-28/projection.compile.log",
+      "sha256": "6e98a273c7800d2845a7a54f26f11afd010cd8c6877be0d1ed096a4f5c5486f0"
+    },
+    {
+      "path": "docs/repairs/evidence/github-conformance-transport-2026-11-28/projection.junit.log",
+      "sha256": "fece2c04121ea35bec5ebdf33d12e3c754c8832b86e74fa9801ca8a4f9d8e306"
+    },
+    {
+      "path": "docs/repairs/evidence/github-conformance-transport-2026-11-28/reconciled-planners.compile.log",
+      "sha256": "69417693b5d77ece21da785d12c9a01af1b279a7f62e9b59fb98e8fd55e490c4"
+    },
+    {
+      "path": "docs/repairs/evidence/github-conformance-transport-2026-11-28/reconciled-planners.junit.log",
+      "sha256": "e8d13fb0ec0ff71592bd6df819a98260428072535711d1baf09e12ef7b3dd03c"
+    },
+    {
+      "path": "docs/repairs/evidence/github-conformance-transport-2026-11-28/schema-budget.compile.log",
+      "sha256": "3871c2f5ade1fb0f8fa92c64f3c733156e43230cd356dde08bb1401e997f57bc"
+    },
+    {
+      "path": "docs/repairs/evidence/github-conformance-transport-2026-11-28/schema-budget.junit.log",
+      "sha256": "3a2488b9b2eaead39c102e1d374d05a646f3405fa496d25a7969a757944ae31f"
+    },
+    {
+      "path": "docs/repairs/evidence/github-conformance-transport-2026-11-28/schema-negative-control.compile.log",
+      "sha256": "f8e81371685b2e3e7cb2852405f3e9dae73f09678f4a542ee0d0720e1897b20b"
+    },
+    {
+      "path": "docs/repairs/evidence/github-conformance-transport-2026-11-28/schema-negative-control.junit.log",
+      "sha256": "0550d1caed6a5e3190ad071f87e7fc567dc1d480203830c3e85a6444d278c28d"
+    },
+    {
+      "path": "docs/repairs/evidence/github-conformance-transport-2026-11-28/semantic-admission.compile.log",
+      "sha256": "0ecff94d4345023f91cca9d800dc75122334463055c9233f0cda0433d8224589"
+    },
+    {
+      "path": "docs/repairs/evidence/github-conformance-transport-2026-11-28/semantic-admission.junit.log",
+      "sha256": "22cba737494464ee7768dde11cd0872947fb1a8f9d58408cda45b01e16f0684d"
+    },
+    {
+      "path": "docs/repairs/evidence/github-conformance-transport-2026-11-28/task-context.compile.log",
+      "sha256": "f74d9bdb17696ca0ad72b35b5f28b32f2bd01ecb042c761f0bf65b58dd93c0c9"
+    },
+    {
+      "path": "docs/repairs/evidence/github-conformance-transport-2026-11-28/task-context.junit.log",
+      "sha256": "ebf41433dd6cb4fb8f5dd5de0be3478eea836110bc475f5aa467afd736d3cd11"
+    },
+    {
+      "path": "docs/repairs/evidence/github-conformance-transport-2026-11-28/transport.compile.log",
+      "sha256": "9505c591df5649c51a73779566826b006d8a011bd3117c82bbfaaf3efebf377c"
+    },
+    {
+      "path": "docs/repairs/evidence/github-conformance-transport-2026-11-28/transport.junit.log",
+      "sha256": "0939e50954334e9b60abcd9823156f2a7d08e833bcebe5fce3a587ecb33efd15"
+    }
+  ]
+}

@@ -58,6 +58,125 @@ class GitHubOwnedFixturesTest {
         put("receipt_verified", true)
         put("remote_state_verified", true)
     }
+    private fun workflowCreation() = JsonObject(
+        creation() + mapOf(
+            "fixture_resources" to JsonArray(listOf(JsonPrimitive("workflow"))),
+            "fixture_workflow" to buildJsonObject {
+                put("state", "READY")
+                put("blocker_code", "NONE")
+                put("path", GitHubCiFixture.PATH)
+                put("source_sha", origin)
+                put("workflow_id", 42)
+                put("definition_sha256", GitHubCiFixture.DEFINITION_SHA256)
+                put("definition_blob_sha", GitHubCiFixture.DEFINITION_BLOB_SHA)
+                put("registration_receipt", "registered")
+                put("definition_receipt", "definition")
+                put("default_branch_registration_rechecked_before_dispatch", true)
+            }
+        )
+    )
+    private fun workflowRun(status: String = "in_progress", conclusion: String? = null) = buildJsonObject {
+        put("id", 8_000_000_123L)
+        put("workflow_id", 42)
+        put("path", GitHubCiFixture.PATH)
+        put("event", "workflow_dispatch")
+        put("head_branch", branch)
+        put("head_sha", origin)
+        put("run_attempt", 1)
+        put("status", status)
+        conclusion?.let { put("conclusion", it) }
+    }
+    private fun workflowAccepted() = buildJsonObject {
+        put("status", "accepted")
+        put("upstream_completed", true)
+        put("receipt", buildJsonObject { put("workflow_run_id", 8_000_000_123L) })
+        put("continuation", buildJsonObject { put("run_id", 8_000_000_123L) })
+    }
+
+    @Test fun workflowDispatchFenceSurvivesRestartAndPresentationArgumentsCannotCreateAnotherRun() = runBlocking {
+        for (accepted in listOf(false, true)) {
+            val directory = Files.createTempDirectory("github-fixture-dispatch").toFile()
+            try {
+                val intent = workflowCreation()
+                val arguments = GitHubCiFixture.dispatch(requireNotNull(GitHubCiFixture.plan(intent)), branch, origin)
+                val ledger = GitHubOwnedFixtures(GitHubRepositoryStateStore(directory), "task")
+                ledger.register(root, intent, created())
+                ledger.prepareWorkflow(root, arguments)
+                if (accepted) ledger.acceptWorkflow(root, arguments, workflowAccepted())
+                val restored = GitHubOwnedFixtures(GitHubRepositoryStateStore(directory), "task")
+                for (extra in listOf("page" to JsonPrimitive(2), "verify_live" to JsonPrimitive(true), "per_page" to JsonPrimitive(10))) {
+                    assertTrue(runCatching { restored.prepareWorkflow(root, JsonObject(arguments + extra)) }.isFailure)
+                }
+                assertTrue(runCatching { restored.prepareWorkflow(root, arguments) }.isFailure)
+                val remote = Remote()
+                if (accepted) remote.fixtureRun = workflowRun() else assertTrue(runCatching { restored.workflowPlan(root, GitHubCiFixture.cancellation(requireNotNull(GitHubCiFixture.plan(intent)), branch, origin, 8_000_000_123L), cancelling = true) }.isFailure)
+                assertTrue(runCatching { remote.clean(restored, origin) }.isFailure)
+                assertEquals(0, remote.deletes)
+            } finally {
+                directory.deleteRecursively()
+            }
+        }
+    }
+
+    @Test fun timeoutRejectionRetainsUnknownDispatchWhileProvenAdmissionRejectionReleasesOnlyUnsentIntent() = runBlocking {
+        for (failure in listOf(GitHubRequestRejected(408, "Request timeout"), IOException("Lost response"), GitHubRequestCircuit.Open(1000), GitHubRequestRejected(422, "Invalid input"))) {
+            val ledger = GitHubOwnedFixtures(GitHubRepositoryStateStore(), "task")
+            val intent = workflowCreation()
+            val arguments = GitHubCiFixture.dispatch(requireNotNull(GitHubCiFixture.plan(intent)), branch, origin)
+            ledger.register(root, intent, created())
+            ledger.prepareWorkflow(root, arguments)
+            ledger.releaseUnsentWorkflow(root, arguments, failure)
+            val remote = Remote()
+            val uncertain = failure is IOException || failure is GitHubRequestRejected && failure.status == 408
+            assertEquals(uncertain, runCatching { remote.clean(ledger, origin) }.isFailure)
+            assertEquals(if (uncertain) 0 else 1, remote.deletes)
+        }
+    }
+
+    @Test fun cleanupRequiresExactOwnedTerminalWorkflowAndCancellationRejectsAnotherRun() = runBlocking {
+        val ledger = GitHubOwnedFixtures(GitHubRepositoryStateStore(), "task")
+        val intent = workflowCreation()
+        val plan = requireNotNull(GitHubCiFixture.plan(intent))
+        val arguments = GitHubCiFixture.dispatch(plan, branch, origin)
+        ledger.register(root, intent, created())
+        ledger.prepareWorkflow(root, arguments)
+        ledger.acceptWorkflow(root, arguments, workflowAccepted())
+        val valid = GitHubCiFixture.cancellation(plan, branch, origin, 8_000_000_123L)
+        assertEquals(plan, ledger.workflowPlan(root, valid, cancelling = true))
+        assertTrue(runCatching { ledger.workflowPlan(root, JsonObject(valid + ("run_id" to JsonPrimitive(8_000_000_124L))), cancelling = true) }.isFailure)
+        val remote = Remote()
+        remote.fixtureRun = workflowRun()
+        assertTrue(runCatching { remote.clean(ledger, origin) }.isFailure)
+        remote.fixtureRun = JsonObject(workflowRun("completed", "success") + ("run_attempt" to JsonPrimitive(2)))
+        assertTrue(runCatching { remote.clean(ledger, origin) }.isFailure)
+        assertEquals(0, remote.deletes)
+        remote.fixtureRun = workflowRun("completed", "success")
+        assertEquals(JsonPrimitive(true), remote.clean(ledger, origin)["absence_verified"])
+        assertEquals(1, remote.deletes)
+    }
+
+    @Test fun approvedResourceSelectionSurvivesRestartAndCannotExpand() = runBlocking {
+        val directory = Files.createTempDirectory("github-fixture-resources").toFile()
+        try {
+            val selected = JsonArray(listOf(JsonPrimitive("pull_request")))
+            val intent = JsonObject(creation() + ("fixture_resources" to selected))
+            GitHubOwnedFixtures(GitHubRepositoryStateStore(directory), "task").prepareCreation(root, intent)
+            val restored = GitHubOwnedFixtures(GitHubRepositoryStateStore(directory), "task")
+            restored.prepareCreation(root, intent)
+            val expanded = JsonObject(intent + ("fixture_resources" to JsonArray(selected + JsonPrimitive("issue"))))
+            assertTrue(runCatching { restored.prepareCreation(root, expanded) }.isFailure)
+            assertTrue(runCatching { restored.register(root, expanded, created()) }.isFailure)
+            val registered = restored.register(root, intent, created())
+            assertEquals(selected, registered["fixture_resources"])
+            val key = "fixture:" + GitHubRepositoryStateStore.digest("$root|$branch")
+            val saved = GitHubRepositoryStateStore(directory).read("task", key)
+            assertEquals(selected, saved?.get("fixture_resources"))
+            assertTrue(runCatching { restored.register(root, creation(), created()) }.isFailure)
+            assertTrue(runCatching { restored.prepareCreation(root, JsonObject(creation() + ("fixture_resources" to JsonArray(listOf(JsonPrimitive("release")))))) }.isFailure)
+        } finally {
+            directory.deleteRecursively()
+        }
+    }
 
     @Test fun creationIntentSurvivesRestartWithoutGrantingOwnershipOrCleanup() = runBlocking {
         val directory = Files.createTempDirectory("github-fixture-intent").toFile()
@@ -93,6 +212,7 @@ class GitHubOwnedFixturesTest {
         var hasRules = false
         var openPr = false
         var activeRun = false
+        var fixtureRun: JsonObject? = null
         var unexpectedTreeChange = false
         var failAfterDelete = false
         var recreateAfterDelete = false
@@ -151,6 +271,7 @@ class GitHubOwnedFixturesTest {
             path.startsWith("$root/rules/branches/") -> JsonArray(if (hasRules) listOf(buildJsonObject { put("type", "deletion") }) else emptyList())
             path.startsWith("$root/pulls?") -> JsonArray(if (openPr) listOf(buildJsonObject { put("number", 12) }) else emptyList())
             path.startsWith("$root/actions/runs?") -> buildJsonObject { put("total_count", if (activeRun) 1 else 0) }
+            path == "$root/actions/runs/8000000123" -> requireNotNull(fixtureRun)
             path.startsWith("$root/git/matching-refs/heads/") -> JsonArray(head?.let { listOf(ref(it)) }.orEmpty())
             path.startsWith("$root/git/ref/heads/") -> ref(requireNotNull(head))
             path.startsWith("$root/git/commits/") -> commits.getValue(path.substringAfterLast('/'))
@@ -212,6 +333,66 @@ class GitHubOwnedFixturesTest {
         } finally {
             directory.deleteRecursively()
         }
+    }
+
+    @Test fun completedFixtureCannotBeReopenedByAStaleCreationReceiptAfterRestart() = runBlocking {
+        val directory = Files.createTempDirectory("github-fixture-terminal").toFile()
+        try {
+            val ledger = GitHubOwnedFixtures(GitHubRepositoryStateStore(directory), "task")
+            val remote = Remote()
+            ledger.prepareCreation(root, creation())
+            ledger.register(root, creation(), created())
+            assertEquals(JsonPrimitive(true), remote.clean(ledger, origin)["absence_verified"])
+            val restored = GitHubOwnedFixtures(GitHubRepositoryStateStore(directory), "task")
+            assertTrue(runCatching { restored.prepareCreation(root, creation()) }.isFailure)
+            assertTrue(runCatching { restored.register(root, creation(), created()) }.isFailure)
+            assertTrue(runCatching { restored.prepareCommit(root, args(origin, false)) }.isFailure)
+            assertEquals(JsonPrimitive(true), remote.clean(restored, origin)["absence_verified"])
+            assertEquals(1, remote.deletes)
+        } finally {
+            directory.deleteRecursively()
+        }
+    }
+
+    @Test fun repeatedWorkflowAcknowledgmentCannotReplaceOrLoseTheOwnedRun() = runBlocking {
+        val ledger = GitHubOwnedFixtures(GitHubRepositoryStateStore(), "task")
+        val intent = workflowCreation()
+        ledger.register(root, intent, created())
+        val plan = requireNotNull(GitHubCiFixture.plan(intent))
+        val dispatch = GitHubCiFixture.dispatch(plan, branch, origin)
+        ledger.prepareWorkflow(root, dispatch)
+        ledger.acceptWorkflow(root, dispatch, workflowAccepted())
+        ledger.acceptWorkflow(root, dispatch, JsonObject(emptyMap()))
+        val changed = JsonObject(
+            workflowAccepted() + mapOf(
+                "receipt" to buildJsonObject { put("workflow_run_id", 8_000_000_124L) },
+                "continuation" to buildJsonObject { put("run_id", 8_000_000_124L) }
+            )
+        )
+        assertTrue(runCatching { ledger.acceptWorkflow(root, dispatch, changed) }.isFailure)
+        assertEquals(plan, ledger.workflowPlan(root, GitHubCiFixture.cancellation(plan, branch, origin, 8_000_000_123L), cancelling = true))
+        assertTrue(runCatching { ledger.prepareCommit(root, args(origin, false)) }.isFailure)
+    }
+
+    @Test fun pendingApprovalCannotBeReplacedOrAcceptAReceiptForDifferentIntent() = runBlocking {
+        val ledger = GitHubOwnedFixtures(GitHubRepositoryStateStore(), "task")
+        val remote = Remote()
+        ledger.register(root, creation(), created())
+        val intent = args(origin, false)
+        ledger.prepareCommit(root, intent)
+        fun approval(id: String) = buildJsonObject {
+            put("engineering_task_id", id)
+            put("status", "AWAITING_APPROVAL")
+            put("committed", false)
+        }
+        ledger.awaitApproval(root, intent, approval("original"))
+        assertTrue(runCatching { ledger.awaitApproval(root, intent, approval("other")) }.isFailure)
+        assertTrue(runCatching { ledger.prepareCommit(root, intent) }.isFailure)
+        val receipt = remote.publish(intent, first)
+        val altered = JsonObject(intent + ("message" to JsonPrimitive("unrelated")))
+        assertTrue(runCatching { ledger.acceptCommit(root, altered, receipt) }.isFailure)
+        ledger.acceptCommit(root, intent, receipt)
+        assertEquals(JsonPrimitive(true), remote.clean(ledger, first)["absence_verified"])
     }
 
     @Test fun circuitRejectionBeforeDeleteReleasesOnlyTheUnsentIntent() = runBlocking {

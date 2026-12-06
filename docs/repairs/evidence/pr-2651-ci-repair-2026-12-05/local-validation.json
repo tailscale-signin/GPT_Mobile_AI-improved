@@ -1,0 +1,155 @@
+{
+  "schemaVersion": 1,
+  "date": "2026-12-05",
+  "kind": "bounded_local_observations",
+  "sourceManifest": "source-manifest.json",
+  "observations": [
+    {
+      "id": "canonical_fast_baseline",
+      "command": "bash scripts/validate-local.sh fast",
+      "sourceCommit": "64d2c93adf805163430f498b21958f99720ed82f",
+      "passed": 1254,
+      "skipped": 7,
+      "failed": 0,
+      "scope": "Baseline before repairs; integrated run recorded separately.",
+      "tests": 1261
+    },
+    {
+      "id": "benchmark",
+      "tests": 116,
+      "failed": 0,
+      "scope": "Actual portable benchmark runner, case execution and contracts; preparation class and five measurement methods.",
+      "excludedTests": [
+        "GitHubProfileAuditSuiteTest.fullSuiteCoversEveryAdvertisedActionWithUniqueAndValidArguments",
+        "GitHubProfileAuditSuiteTest.copilotUpdateFixtureKeepsExplicitMinimalRepairPermission",
+        "BenchmarkRunnerTest.assistedArithmeticExecutesTheDeterministicCalculatorAndRecordsSeparateRounds",
+        "BenchmarkMeasurementTest.actualRuntimeJoinKeepsUnavailableEngineDriverAndOffloadUnknown"
+      ],
+      "excludedBoundaries": [
+        "Android lifecycle/database/native engine",
+        "HTTP/GitHub/Copilot execution",
+        "catalog lookup",
+        "calculator executor",
+        "GitHubOperationArguments.errors facade",
+        "serialization plugin and APK packaging"
+      ]
+    },
+    {
+      "id": "acceptance",
+      "tests": 94,
+      "failed": 0,
+      "scope": "Portable host JVM only. Android dispatch, Room, durable EvidenceBook methods, initial target admission and current-grant validation remain hosted integration. The selected contract/work/request-completion/criterion evaluator and PR planner owners are actual complete sources. Omitted authority-bearing paths throw if reached; opaque DTO, Compose and unused answer-format ports are declared separately in ports.",
+      "priorHostRun": {
+        "tests": 93,
+        "failed": 2,
+        "note": "Bounded host baseline, distinct from the 46 hosted failures."
+      }
+    },
+    {
+      "id": "caption",
+      "tests": 29,
+      "failed": 0,
+      "scope": "Whole current Kotlin Pocket capture, worker, native gate, source/aligner, wrapper, replay, frame map, caption queue, pause, privacy and focused tests; exact VoicePhraseEngine interface excerpt. Android model-store acquisition and Moonshine/JNI loading defaults are explicit unexercised ports. Separate native suite qualifies real CTC. No full Android or physical playback claim.",
+      "bytecode": "No java.util.List.removeFirst/removeLast invocation."
+    },
+    {
+      "id": "dex_parser",
+      "tests": 28,
+      "failed": 0,
+      "command": "python3 -m unittest scripts.tests.test_chat_method_size scripts.tests.test_combined_dispatch_size -q",
+      "scope": "Parser/guard fixtures; no repaired APK measured."
+    },
+    {
+      "id": "pagination",
+      "tests": 25,
+      "failed": 0,
+      "existingTests": 23,
+      "hostOnlyTests": 2,
+      "scope": "Whole ledger/query/pagination owners; state-store I/O is a throwing unused port. No actual persistence claim."
+    },
+    {
+      "id": "diagnostic",
+      "tests": 3,
+      "failed": 0,
+      "scope": "Three existing memory-cause methods; Android, Room, transport and unexercised dependency ports excluded."
+    },
+    {
+      "id": "diagnostic_negative",
+      "tests": 3,
+      "failed": 1,
+      "expected": true,
+      "scope": "Pre-fix summary reproduces VERIFIED instead of the blocked memory cause."
+    },
+    {
+      "id": "offline_profile",
+      "tests": 15,
+      "failed": 0,
+      "negativeControl": "Existing shell behavior test fails with the old 4096/1024 MiB unit compiler and passes with admitted 6144/768 MiB.",
+      "scope": "gateway/tests/test_gateway_workspace_profiles.py; no actual Docker smoke."
+    },
+    {
+      "id": "kotlin_style",
+      "files": 38,
+      "failed": 0,
+      "scope": "All changed Kotlin files in the integrated candidate, including the regenerated audit inventory."
+    },
+    {
+      "id": "canonical_fast_integrated",
+      "command": "bash scripts/validate-local.sh fast",
+      "tests": 1261,
+      "passed": 1254,
+      "skipped": 7,
+      "failed": 0,
+      "logSha256": "d0a602e6676e15b42678e8bd32b6afe17342115fdbff5e4f7654e841610d62a7",
+      "scope": "Integrated application/source and qualification metadata before recording this result; generated references, package, regex and resources passed. Earlier integrated run found two expected-selector assertion failures; the explicit CI-policy list now includes all 19 added classes."
+    },
+    {
+      "id": "ci_policy",
+      "command": "PYTHONPATH=scripts python3 -m unittest scripts.tests.test_ci_modernization -q",
+      "tests": 25,
+      "failed": 0,
+      "scope": "Includes success/failure execution of the actual early-step shell, separate report retention, exact selectors and unchanged timeout. Overlaps canonical fast checks."
+    }
+  ],
+  "hostedPending": [
+    "Full final-head unit suite",
+    "Android lint",
+    "Room and durable session integration",
+    "Debug/minified APK and post-repair DEX measurement",
+    "Docker development smoke",
+    "Native/device boundaries",
+    "Required verification aggregate"
+  ],
+  "memoryPolicy": {
+    "compilerHeapMiB": 6144,
+    "metaspaceMiB": 768,
+    "reserveMiB": 2048,
+    "requiredAvailableRamMiB": 8960,
+    "swapCountsAsRam": false,
+    "configurationCache": false,
+    "workers": 1,
+    "guardChanged": false
+  },
+  "dexPolicy": {
+    "exclusiveLimit": 16383,
+    "changed": false
+  },
+  "selectorAudit": {
+    "oldScoreboard": "exportedV2RunsRetainTheirExactFixtureAndPublicSubmissionSchema",
+    "newScoreboard": "exportedV3RunsRetainTheirExactFixtureAndPublicV2SubmissionSchema",
+    "oldHeap": "moreThanFortyMiBOfRawHistoryAndAttemptCopiesStreamsWithin256MiBHeap",
+    "newHeap": "moreThanFortyMiBOfCanonicalHistoryAndAttemptReferencesStreamsWithin256MiBHeap",
+    "activeSelectorsUseClassNames": true,
+    "staleActiveMethodSelectors": false
+  },
+  "integratedSourceBindings": {
+    "mismatches": 0,
+    "uniqueFilesByScope": {
+      "benchmark": 96,
+      "caption": 45,
+      "pagination": 13,
+      "acceptance": 110
+    },
+    "note": "Source populations overlap. Whole-source SHA256 values from each host receipt match the integrated candidate."
+  }
+}

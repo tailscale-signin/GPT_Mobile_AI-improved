@@ -1,0 +1,87 @@
+{
+  "schema_version": 1,
+  "task_id": "map-recovery-observation-2026-11-28",
+  "repository": "tailscale-signin/GPT_Mobile_AI-improved",
+  "parent_pr": 2651,
+  "base_branch": "feature/windows-native-benchmark-kit",
+  "base_sha": "8f290264bb7dad3b9a0eb65852e588bd2d215d22",
+  "working_branch": "implementation/map-recovery-observation",
+  "intent": "Close the audit map recovery observation gap through existing mirror and original-operation checkpoints; retain truthful unknowns, source/privacy authority and bounded work.",
+  "authorization": "User approved all audit recommendations; root assigned this source/test scope and retains push, merge, publication and generated metadata ownership.",
+  "status": "IMPLEMENTED_HOST_VALIDATED_AWAITING_INTEGRATED_CI",
+  "changes": [
+    "Read last-good revision only from the previously verified complete mirror manifest. Keep requested target, last-good manifest and pending-transfer revisions separate. Distinguish absent/invalid/unobserved metadata. Source shards are explicitly NOT_RECHECKED and coverage remains NOT_ESTABLISHED.",
+    "Read the retained transfer offset and hash its exact scope, revision, generation and opaque transfer identifier. Neither raw cursor nor repository/account/profile identity enters the recovery observation. Discarded, malformed or missing transfer metadata supplies no resume cursor.",
+    "Remote index acceptance is NOT_OBSERVED unless the existing original checkpoint supplies uncertainty or an acknowledged attempt hash. A successful status response, target revision or retained map cannot manufacture CONFIRMED. A later unresolved operation supersedes an earlier confirmed observation.",
+    "Synchronize retains existing per-scope ownership, limits and admission. Its finally path performs only a250ms bounded local metadata observation after the existing authorization/privacy recheck, including after timeout/cancellation. Failure to observe does not replace the original operation outcome or trigger a network request.",
+    "The background service emits the exact bounded recovery observation with its existing typed deferred failure. No new scheduling framework, request retry, index mutation or automatic replay is introduced.",
+    "Deferred diagnostics use the operation capture epoch taken before synchronization; capture/privacy restarts cannot import the old map details. Selected admission is rechecked after suspended recovery metadata reads before publishing the observation."
+  ],
+  "validation": [
+    {
+      "name": "source_bound_kotlin",
+      "result": "PASS",
+      "tests": 28,
+      "scope": "Whole production repository state store, mirror and original index checkpoint; complete current observation object and exact GraphResponse/exception DTO. Real temporary-file persistence, compression, digest and coroutine transitions. Android context, injection/vault and unused default failure classifier are explicit unavailable ports. Full service/repository/HTTP/Android integration remains CI.",
+      "whole_sources": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubRepositoryStateStore.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GatewayRepositoryIndexMirror.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GatewayGraphIndexCheckpoint.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GatewayGraphAdmissionException.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubRepositoryInput.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GatewayRepositoryIndexMirrorTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GatewayGraphIndexCheckpointTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GatewayIndexSyncObservationTest.kt"
+      ],
+      "manifest_sha256": "183110cdc21892012b012d9da64222a95350a422bbe679dcfebde0fbd5fcd058",
+      "junit_sha256": "d113f06c9b9b9d88020cb341fe5632cc6464a53c0d54a886199fde9ea85c1197",
+      "harness_sha256": "3fab8b51baee896922b294dee6ca2158fc4d3ef529252264108068429af1cb49"
+    },
+    {
+      "name": "ktlint_1_3_1",
+      "result": "PASS",
+      "scope": "All six changed production/test Kotlin files."
+    },
+    {
+      "name": "git_diff_check",
+      "result": "PASS"
+    },
+    {
+      "name": "canonical_fast",
+      "result": "BLOCKED_GENERATED_REFERENCE_STALE",
+      "passed": [
+        "CI policy"
+      ],
+      "detail": "Repository reference is stale after mapped source edits. Root owns final regeneration and combined exact-head validation."
+    }
+  ],
+  "transition_regressions": [
+    "Interrupted transfer keeps old manifest revision, pending new revision, offset and hash; actual file-backed store restart retains the same observation; completion clears pending cursor and advances current manifest.",
+    "Identical opaque cursors in different authority scopes produce different hashes; restart discards only pending transfer and preserves last-good manifest.",
+    "Requested target without retained state cannot become last-good or accepted. Malformed numeric cursor metadata and discarded transfers expose no cursor.",
+    "Only the original checkpoint acknowledgement changes UNKNOWN to CONFIRMED; an unrelated response cannot. A later uncertain operation removes prior confirmation from the emitted outcome."
+  ],
+  "source_sha256": {
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GatewayGraphRepository.kt": "7e80f11a8cc4214833bbd6382eabc65181f043918606543fbc13fb4a6e8ab7ba",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GatewayIndexSyncService.kt": "6e6953299281cddd700200ba3de3f0d1d2d6a022db15e029dc34566203ec85d7",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GatewayRepositoryIndexMirror.kt": "167b5ed36655052a3dce3f690c70f58063656e4c1c888993146c1d8e4f7fcc27",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GatewayGraphRepositoryTest.kt": "a47a35dc3ffddbb4d94c15ca2f1d609b6e92349a5593af66c251937cf6674785",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GatewayIndexSyncObservationTest.kt": "944763fdc9078984151b4e6e86cf4de4cc8f0c43265cfc2bd3fca08e9a3b3a22",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GatewayRepositoryIndexMirrorTest.kt": "f8104409fdb842d9a7c2b373a1e33e0ae9dcf7bcd5173e0c15eede88f6e8e14c"
+  },
+  "limits": [
+    "Host tests run the complete production state store, mirror and checkpoint with real filesystem persistence; Android context/vault/DI and unused failure classifier are explicit ports. They do not qualify Android transport or the whole service/repository.",
+    "A manifest revision proves the last published verified metadata, not present source-shard retention, runtime behavior, or remote mutation acceptance.",
+    "When selected authority cannot be revalidated or the bounded observation expires, recovery metadata remains NOT_OBSERVED; no target-derived last-good claim is emitted.",
+    "Generated references, full integrated Android CI, PR/main green checks and actual publication remain root-owned gates."
+  ],
+  "independent_review": {
+    "reviewer": "diagnostic_forensics",
+    "finding": "Original-epoch diagnostic capture and post-read admission fences were missing. Both were added before commit. No false manifest or remote acceptance claim found."
+  },
+  "integrated_ci_tests": [
+    "GatewayGraphRepositoryTest.cancelledSynchronizationObservesTheVerifiedMirrorWithoutPromotingTheTargetOrAcceptingTheRemoteIndex",
+    "GatewayGraphRepositoryTest.selectionRevokedDuringRecoveryReadCannotPublishTheRetainedCursor"
+  ],
+  "integrated_ci_test_scope": "Actual Ktor MockEngine and full repository path; added, not executed by this scoped host harness."
+}

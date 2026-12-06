@@ -64,6 +64,7 @@ import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.Stop
+import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -206,7 +207,7 @@ fun ChatScreen(
     bottomInteractionContent: (@Composable () -> Unit)? = null
 ) {
     val mediaPreview = rememberChatMediaPreview(chatViewModel.chatRoom, chatViewModel::addSelectedFile, chatViewModel::notifyAttachmentCopyFailed)
-    CompositionLocalProvider(LocalUniversalProgressInHeader provides false, LocalChatMediaPreview provides mediaPreview) {
+    CompositionLocalProvider(LocalUniversalProgressInHeader provides false, LocalChatMediaPreview provides mediaPreview, LocalConversationSearchTarget provides chatViewModel.searchTarget) {
         ConversationViewport { viewportWidth, viewportHeight ->
             ChatScreenContent(
                 chatViewModel = chatViewModel,
@@ -355,7 +356,7 @@ private fun ChatScreenContent(
     val hasOlderHistory by chatViewModel.olderHistoryAvailable.collectAsStateWithLifecycle()
     val hasNewerHistory by chatViewModel.newerHistoryAvailable.collectAsStateWithLifecycle()
     val latestHistoryJump by chatViewModel.latestHistoryJump.collectAsStateWithLifecycle()
-    val groupedMessages by chatViewModel.groupedMessages.collectAsStateWithLifecycle()
+    val groupedMessages by chatViewModel.conversationStructure.collectAsStateWithLifecycle()
     val academicGateways by chatViewModel.academicGateways.collectAsStateWithLifecycle()
     val invocationDiagnostics by chatViewModel.invocationDiagnostics.collectAsStateWithLifecycle()
     val invocationsByRun = remember(invocationDiagnostics) { invocationDiagnostics.groupBy { it.parentRunId } }
@@ -410,21 +411,7 @@ private fun ChatScreenContent(
         }
     }
     var showProfileManagement by rememberSaveable { mutableStateOf(false) }
-    val freeProviderNotice by chatViewModel.freeProviderNotice.collectAsStateWithLifecycle()
-    freeProviderNotice?.let { notice ->
-        AlertDialog(
-            onDismissRequest = chatViewModel::dismissFreeProviderNotice,
-            title = { Text("Provider unavailable") },
-            text = { Text(notice) },
-            confirmButton = {
-                androidx.compose.material3.Button(onClick = {
-                    chatViewModel.dismissFreeProviderNotice()
-                    showProfileManagement = true
-                }) { Text("Choose another provider") }
-            },
-            dismissButton = { TextButton(onClick = chatViewModel::dismissFreeProviderNotice) { Text("Keep draft") } }
-        )
-    }
+    ChatAvailabilityNotices(chatViewModel) { showProfileManagement = true }
     var showStatistics by rememberSaveable(chatRoom.id) { mutableStateOf(false) }
     var showOutline by rememberSaveable { mutableStateOf(false) }
     var pendingJumpKey by rememberSaveable { mutableStateOf<String?>(null) }
@@ -475,7 +462,7 @@ private fun ChatScreenContent(
     val attachmentNotice by chatViewModel.attachmentNotice.collectAsStateWithLifecycle()
     val queuedJobInspection by chatViewModel.queuedJobInspection.collectAsStateWithLifecycle()
     queuedJobInspection?.let { result ->
-        dev.chungjungsoo.gptmobile.presentation.common.FadingAlertDialog(onDismissRequest = chatViewModel::dismissQueuedJobInspection, title = { Text("Saved queued job") }, text = { androidx.compose.foundation.text.selection.SelectionContainer { Text(result) } }, confirmButton = { TextButton(onClick = chatViewModel::dismissQueuedJobInspection) { Text("Close") } })
+        dev.chungjungsoo.gptmobile.presentation.common.FadingAlertDialog(onDismissRequest = chatViewModel::dismissQueuedJobInspection, title = { Text("Saved task details") }, text = { androidx.compose.foundation.text.selection.SelectionContainer { Text(result) } }, confirmButton = { TextButton(onClick = chatViewModel::dismissQueuedJobInspection) { Text("Close") } })
     }
     val needsLocalNetworkAccess by chatViewModel.needsLocalNetworkAccess.collectAsStateWithLifecycle()
     val appEnabledPlatforms by chatViewModel.enabledPlatformsInApp.collectAsStateWithLifecycle()
@@ -497,7 +484,8 @@ private fun ChatScreenContent(
     LaunchedEffect(chatRoom.id, chatToolConfig.github != null) { if (chatToolConfig.github != null) chatViewModel.loadGitHubDecisions() }
     val githubDecisionScope = chatToolConfig.github?.let(dev.chungjungsoo.gptmobile.data.github.GitHubChatDecisions::workspaceKey)
     val scopedGitHubDecisions = remember(githubDecisions, chatRoom.id, githubDecisionScope) { githubDecisions.filter { it.chatId == chatRoom.id && it.workspace == githubDecisionScope } }
-    val visibleGitHubDecisions = remember(scopedGitHubDecisions) { scopedGitHubDecisions.filter { !it.delivered && !it.cancelled } }
+    val visibleGitHubDecisions = remember(scopedGitHubDecisions) { scopedGitHubDecisions.filter { it.requiresAnswer } }
+    val savedGitHubDecisions = remember(scopedGitHubDecisions) { scopedGitHubDecisions.filter { it.awaitingDelivery } }
     val nativeDecisions = LocalGitHubNativeDecisions.current
     val turnDecisions = rememberGitHubTurnDecisions(scopedGitHubDecisions, nativeDecisions, groupedMessages.userMessages, pendingPrompts)
     val showResearchPanels = researchPanelsVisible(allowResearchPanels, chatToolConfig)
@@ -571,7 +559,7 @@ private fun ChatScreenContent(
     var inspectedCombinedTurn by rememberSaveable(chatRoom.id) { mutableStateOf<String?>(null) }
     var inspectedCombinedProfileUid by rememberSaveable(chatRoom.id) { mutableStateOf<String?>(null) }
     LaunchedEffect(activePlatformUids, inspectedCombinedProfileUid) {
-        if (inspectedCombinedProfileUid != null && inspectedCombinedProfileUid !in activePlatformUids) {
+        if (inspectedCombinedProfileUid != null && inspectedCombinedProfileUid !in activePlatformUids && inspectedCombinedProfileUid != chatViewModel.searchTarget.sourceUid) {
             inspectedCombinedProfileUid = null
             inspectedCombinedTurn = null
         }
@@ -586,9 +574,9 @@ private fun ChatScreenContent(
                 val target = groupedMessages.assistantMessages.getOrNull(turnIndex)
                     ?.firstOrNull { it.id == chatViewModel.targetMessageId }
                 val question = groupedMessages.userMessages.getOrNull(turnIndex)
-                if (target != null && !target.isCombinedSynthesis() && question != null) {
+                if (target != null && question != null && (!target.isCombinedSynthesis() || chatViewModel.searchTarget.sourceUid.isNotBlank())) {
                     inspectedCombinedTurn = chatMessagePairKey(question, turnIndex)
-                    inspectedCombinedProfileUid = target.platformType
+                    inspectedCombinedProfileUid = chatViewModel.searchTarget.sourceUid.takeIf(String::isNotBlank) ?: target.platformType
                 }
             }
             combinedTargetSelected = true
@@ -681,51 +669,15 @@ private fun ChatScreenContent(
         pendingJumpKey = null
     }
     if (showExportOptions) {
-        val diagnosticNotice by chatViewModel.diagnosticExportNotice.collectAsStateWithLifecycle()
-        var resumableCapture by remember { mutableStateOf(false) }
-        var resumableForensicCapture by remember { mutableStateOf(false) }
-        LaunchedEffect(chatRoom.id, diagnosticNotice) {
-            resumableCapture = chatViewModel.hasResumableDiagnosticCapture()
-            resumableForensicCapture = chatViewModel.hasResumableDiagnosticCapture(DiagnosticContentMode.FULL_FORENSIC)
-        }
-        ChatExportDialog(
-            onDismiss = { showExportOptions = false },
+        ChatExportOptionsDialog(
+            chatViewModel = chatViewModel,
+            chatId = chatRoom.id,
             debugMode = debugMode,
             includeUserMessages = chatToolConfig.github != null,
-            diagnosticNotice = diagnosticNotice,
-            forensicPreview = chatViewModel::forensicDiagnosticPreview,
-            onForensicDebugExport = {
-                showExportOptions = false
-                scope.launch { exportChat(context, chatViewModel, ChatExportFormat.DEBUG, fullHistory = true, contentMode = DiagnosticContentMode.FULL_FORENSIC) }
-            },
-            onResumeForensicExport = if (resumableForensicCapture) {
-                {
-                    showExportOptions = false
-                    scope.launch { exportChat(context, chatViewModel, ChatExportFormat.DEBUG, resume = true, contentMode = DiagnosticContentMode.FULL_FORENSIC) }
-                }
-            } else {
-                null
-            },
-            onFullDebugExport = {
-                showExportOptions = false
-                scope.launch { exportChat(context, chatViewModel, ChatExportFormat.DEBUG, fullHistory = true) }
-            },
-            onReducedDebugExport = {
-                showExportOptions = false
-                scope.launch { exportChat(context, chatViewModel, ChatExportFormat.DEBUG, reducedMemory = true) }
-            },
-            onResumeDebugExport = if (resumableCapture) {
-                {
-                    showExportOptions = false
-                    scope.launch { exportChat(context, chatViewModel, ChatExportFormat.DEBUG, resume = true) }
-                }
-            } else {
-                null
-            }
-        ) { format ->
-            showExportOptions = false
-            scope.launch { exportChat(context, chatViewModel, format) }
-        }
+            context = context,
+            exportScope = scope,
+            onDismiss = { showExportOptions = false }
+        )
     }
 
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
@@ -807,7 +759,16 @@ private fun ChatScreenContent(
         githubScrollMode = promptAnchor.mode
         promptAnchorRevision++
     }
+    var historyAnchor by remember(chatRoom.id) { mutableStateOf<Triple<String, Int, List<Int>>?>(null) }
+    LaunchedEffect(groupedMessages.userMessages, historyAnchor) {
+        val (key, offset, before) = historyAnchor ?: return@LaunchedEffect
+        if (before == groupedMessages.userMessages.map { it.id }) return@LaunchedEffect
+        val turn = groupedMessages.userMessages.indexOfFirst { "message-${it.id}" == key }
+        listState.scrollToItem((turn - firstVisibleTurn).coerceAtLeast(0) + historyHeaderCount, if (turn >= firstVisibleTurn) (-offset).coerceAtLeast(0) else 0)
+        historyAnchor = null
+    }
     fun browseHistory(load: () -> Unit) {
+        historyAnchor = listState.layoutInfo.visibleItemsInfo.firstOrNull { it.key.toString().startsWith("message-") }?.let { Triple(it.key.toString(), it.offset, groupedMessages.userMessages.map { message -> message.id }) }
         isHoldingEntryCenter = false
         isFollowingBottom = false
         promptAnchor.detach()
@@ -823,9 +784,9 @@ private fun ChatScreenContent(
     }
     val scrollInput = rememberChatScrollInput(
         listState = listState,
-        touchSlop = touchSlop,
+        touchSlop = with(promptDensity) { 48.dp.toPx() },
         roomId = chatRoom.id,
-        bottomTolerancePx = with(promptDensity) { 2.dp.toPx() },
+        bottomTolerancePx = with(promptDensity) { 24.dp.toPx() },
         onDetach = {
             promptAnchor.detach()
             githubScrollMode = promptAnchor.mode
@@ -974,7 +935,9 @@ private fun ChatScreenContent(
                     onExpandedChange = { chatHeaderExpanded = it },
                     progress = {
                         if (githubPromptMode && !isIdle && entryPositioned) {
-                            val latestReply = groupedMessages.assistantMessages.lastOrNull()?.lastOrNull()
+                            val latestRow by remember(newestPromptKey, chatViewModel) { chatViewModel.observeTurnMessages(groupedMessages.userMessages.lastOrNull()?.id ?: 0) }
+                                .collectAsStateWithLifecycle(emptyList())
+                            val latestReply = latestRow.lastOrNull()
                             val events = latestReply?.effectiveRunId()?.let(toolEventsByRun::get).orEmpty()
                             ChatGenerationProgress(
                                 toolEvents = events,
@@ -1081,7 +1044,9 @@ private fun ChatScreenContent(
                     val replyVisible by remember(listState, pairKey) {
                         derivedStateOf { listState.layoutInfo.visibleItemsInfo.any { it.key == pairKey } }
                     }
-                    val rowMessages = remember(pairKey) { ChatValueProjection<List<MessageV2>>() }.retain(groupedMessages.assistantMessages.getOrNull(index).orEmpty())
+                    val liveRow by remember(message.id, chatViewModel) { chatViewModel.observeTurnMessages(message.id) }
+                        .collectAsStateWithLifecycle(groupedMessages.assistantMessages.getOrNull(index).orEmpty())
+                    val rowMessages = remember(pairKey) { ChatValueProjection<List<MessageV2>>() }.retain(liveRow)
                     val turnRuns = runsByTurn[message.id].orEmpty()
                     val rowRunIds = remember(rowMessages, turnRuns) {
                         buildSet {
@@ -1161,6 +1126,12 @@ private fun ChatScreenContent(
                                     dev.chungjungsoo.gptmobile.util.SafeClipboard.copy(context, copiedText)
                                 }
                             },
+                            onCopyResponse = { copiedText, response ->
+                                scope.launch {
+                                    val provenance = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { assistantOutputProvenance(response, copiedText) }
+                                    dev.chungjungsoo.gptmobile.util.SafeClipboard.copy(context, copiedText, provenance.label, provenance.clipboardMetadata())
+                                }
+                            },
                             onPlatformClick = { turn, platform ->
                                 isHoldingEntryCenter = false
                                 isFollowingBottom = false
@@ -1170,6 +1141,7 @@ private fun ChatScreenContent(
                             onPlatformLongPress = chatViewModel::togglePlatformDisabled,
                             onSelectText = chatViewModel::openSelectTextSheet,
                             onRetry = chatViewModel::retryChat,
+                            onDiscardInterruptedRun = chatViewModel::discardInterruptedRun,
                             onContinueWithTime = chatViewModel::continueWithTime,
                             reasoningRecoveries = rowReasoningRecoveries,
                             onRecheckReasoning = chatViewModel::recheckReasoningResponse,
@@ -1184,6 +1156,7 @@ private fun ChatScreenContent(
                             onRegenerateWithSelectedPrimary = chatViewModel::regenerateWithSelectedPrimary,
                             onCheckCombinedQueuedJob = chatViewModel::checkCombinedQueuedJob,
                             onCheckQueuedRun = chatViewModel::checkQueuedJob,
+                            onInspectSavedTask = chatViewModel::inspectSavedTask,
                             onUseCombinedReply = chatViewModel::useCombinedReply,
                             onInspectContext = onInspectContext?.let { inspect ->
                                 { run -> inspect(chatRoom.id, run) }
@@ -1305,12 +1278,6 @@ private fun ChatScreenContent(
                 }
                 if (chatToolConfig.github != null) {
                     chatToolConfig.github?.let { github ->
-                        val ownerTarget = dev.chungjungsoo.gptmobile.data.github.engineeringGatewayProfile(appAllPlatforms, featureSettings.githubProfileOverrides[github.mainProfileUid]?.engineeringGatewayProfileUid ?: github.mainProfileUid)
-                        if (ownerTarget != null) {
-                            item(key = "gateway-owner-control") {
-                                dev.chungjungsoo.gptmobile.presentation.ui.setting.GatewayControlChatEntry(ownerTarget)
-                            }
-                        }
                         item(key = "gateway-engineering-jobs") { GatewayEngineeringPanel(chatRoom.id, github, appAllPlatforms.firstOrNull { it.uid == github.mainProfileUid }, debugMode = debugMode) }
                     }
                 }
@@ -1403,6 +1370,7 @@ private fun ChatScreenContent(
                                     }, { chatViewModel.resumeGitHubDecision(decision.id) }, { chatViewModel.stopGitHubDecision(decision.id) }, runStartedMs = timing.first, observedWorkMs = timing.second, compact = true)
                                 }
                             }
+                            GitHubSavedDecisionActions(savedGitHubDecisions, busy = !isIdle, onContinue = chatViewModel::resumeGitHubDecision, onStop = chatViewModel::stopGitHubDecision)
                             approvals.forEach { approval ->
                                 key(approval.id) {
                                     GitHubPendingPrompt {
@@ -1601,7 +1569,7 @@ private fun ChatScreenContent(
             val combinedSaveState by chatViewModel.combinedSettingsSaveState.collectAsStateWithLifecycle()
             val combinedConversationIdentity by chatViewModel.combinedConversationIdentity.collectAsStateWithLifecycle()
             val githubCopilotPluginOn =
-                featureSettings.pluginExecution[dev.chungjungsoo.gptmobile.data.model.ToolPluginId.GITHUB]?.githubCopilotEnabled == true
+                dev.chungjungsoo.gptmobile.data.github.GitHubCopilotAgentMergePolicy.pluginEnabled(featureSettings)
             ChatModelDialog(
                 conversationMode = chatRoom.conversationMode,
                 conversationIdentity = combinedConversationIdentity,
@@ -1744,6 +1712,93 @@ private fun ChatScreenContent(
     }
 }
 
+/** Notice state belongs to its dialog group rather than the transcript composition. */
+@Composable
+internal fun ChatAvailabilityNotices(chatViewModel: ChatViewModel, onChooseProvider: () -> Unit) {
+    val searchTargetNotice by chatViewModel.searchTargetNotice.collectAsStateWithLifecycle()
+    searchTargetNotice?.let { notice ->
+        AlertDialog(
+            onDismissRequest = chatViewModel::clearSearchTargetNotice,
+            title = { Text("Search result changed") },
+            text = { Text(notice, Modifier.testTag("conversation-search-target-unavailable")) },
+            confirmButton = { TextButton(onClick = chatViewModel::clearSearchTargetNotice) { Text("OK") } }
+        )
+    }
+    val freeProviderNotice by chatViewModel.freeProviderNotice.collectAsStateWithLifecycle()
+    freeProviderNotice?.let { notice ->
+        AlertDialog(
+            onDismissRequest = chatViewModel::dismissFreeProviderNotice,
+            title = { Text("Provider unavailable") },
+            text = { Text(notice) },
+            confirmButton = {
+                androidx.compose.material3.Button(onClick = {
+                    chatViewModel.dismissFreeProviderNotice()
+                    onChooseProvider()
+                }) { Text("Choose another provider") }
+            },
+            dismissButton = { TextButton(onClick = chatViewModel::dismissFreeProviderNotice) { Text("Keep draft") } }
+        )
+    }
+}
+
+/** Dialog-local state stays conditional; exports use the parent scope after dismissal. */
+@Composable
+private fun ChatExportOptionsDialog(
+    chatViewModel: ChatViewModel,
+    chatId: Int,
+    debugMode: Boolean,
+    includeUserMessages: Boolean,
+    context: Context,
+    exportScope: kotlinx.coroutines.CoroutineScope,
+    onDismiss: () -> Unit
+) {
+    val diagnosticNotice by chatViewModel.diagnosticExportNotice.collectAsStateWithLifecycle()
+    var resumableCapture by remember { mutableStateOf(false) }
+    var resumableForensicCapture by remember { mutableStateOf(false) }
+    LaunchedEffect(chatId, diagnosticNotice) {
+        resumableCapture = chatViewModel.hasResumableDiagnosticCapture()
+        resumableForensicCapture = chatViewModel.hasResumableDiagnosticCapture(DiagnosticContentMode.FULL_FORENSIC)
+    }
+    ChatExportDialog(
+        onDismiss = { onDismiss() },
+        debugMode = debugMode,
+        includeUserMessages = includeUserMessages,
+        diagnosticNotice = diagnosticNotice,
+        forensicPreview = chatViewModel::forensicDiagnosticPreview,
+        onForensicDebugExport = {
+            onDismiss()
+            exportScope.launch { exportChat(context, chatViewModel, ChatExportFormat.DEBUG, fullHistory = true, contentMode = DiagnosticContentMode.FULL_FORENSIC) }
+        },
+        onResumeForensicExport = if (resumableForensicCapture) {
+            {
+                onDismiss()
+                exportScope.launch { exportChat(context, chatViewModel, ChatExportFormat.DEBUG, resume = true, contentMode = DiagnosticContentMode.FULL_FORENSIC) }
+            }
+        } else {
+            null
+        },
+        onFullDebugExport = {
+            onDismiss()
+            exportScope.launch { exportChat(context, chatViewModel, ChatExportFormat.DEBUG, fullHistory = true) }
+        },
+        onReducedDebugExport = {
+            onDismiss()
+            exportScope.launch { exportChat(context, chatViewModel, ChatExportFormat.DEBUG, reducedMemory = true) }
+        },
+        onResumeDebugExport = if (resumableCapture) {
+            {
+                onDismiss()
+                exportScope.launch { exportChat(context, chatViewModel, ChatExportFormat.DEBUG, resume = true) }
+            }
+        } else {
+            null
+        }
+    ) { format ->
+        onDismiss()
+        exportScope.launch { exportChat(context, chatViewModel, format) }
+    }
+}
+
 /** Keep dialog composition out of the large transcript method so ART can compile each independently. */
 @Composable
 private fun ChatGatewayReadinessDialog(
@@ -1827,6 +1882,7 @@ private fun ChatCombinedFailuresDialog(
             canContinue = chatViewModel.canCombineAvailable(failureTurn),
             onExclude = chatViewModel::excludeCombinedFailureForTurn,
             onCheckQueuedJob = chatViewModel::checkQueuedJob,
+            onInspectSavedTask = chatViewModel::inspectSavedTask,
             recoveryStates = reasoningRecoveries,
             billingProfiles = combinedFailures.mapNotNull { it.profileUid.takeIf { uid -> chatViewModel.billingUrlForProfile(uid) != null } }.toSet(),
             onChangeSettings = onProfileSettings,
@@ -1938,10 +1994,12 @@ internal fun ChatMessagePair(
     onEditQuestion: (MessageV2) -> Unit,
     onEditAssistant: (Int, Int) -> Unit,
     onCopyText: (String) -> Unit,
+    onCopyResponse: (String, MessageV2?) -> Unit = { text, _ -> onCopyText(text) },
     onPlatformClick: (Int, Int) -> Unit,
     onPlatformLongPress: (String) -> Unit,
     onSelectText: (String) -> Unit,
     onRetry: (Int, Int) -> Unit,
+    onDiscardInterruptedRun: (String) -> Unit = {},
     onContinueWithTime: (Int, String?) -> Unit = { _, _ -> },
     reasoningRecoveries: Map<String, ReasoningRecoveryUiState> = emptyMap(),
     onRecheckReasoning: (Int, Int) -> Unit = { _, _ -> },
@@ -1956,6 +2014,7 @@ internal fun ChatMessagePair(
     onRegenerateWithSelectedPrimary: (Int) -> Unit = {},
     onCheckCombinedQueuedJob: (Int) -> Unit = {},
     onCheckQueuedRun: (String) -> Unit = {},
+    onInspectSavedTask: (String) -> Unit = {},
     onUseCombinedReply: (Int, String) -> Unit = { _, _ -> },
     onInspectContext: ((String) -> Unit)? = null,
     onFavoriteClick: (Int, Int) -> Unit,
@@ -2037,9 +2096,10 @@ internal fun ChatMessagePair(
     val synthesisStarted = isCombinedConversation && combinedSynthesisIndex >= 0
     val selectedRunId = selectedAssistantMessage?.effectiveRunId()
     val agentRun = selectedRunId?.let(agentRunsById::get)
-    val waitingForProvider = agentRun?.status == AgentRunStatus.WAITING_PROVIDER_LIMIT
+    val waitingForProvider = agentRun?.status in setOf(AgentRunStatus.WAITING_PROVIDER_LIMIT, AgentRunStatus.WAITING_MEMORY)
     val waitingForApproval = agentRun?.status == AgentRunStatus.WAITING_FOR_APPROVAL
-    val providerRetryAt = selectedRunId?.let(providerWaitDeadlines::get)?.takeIf { it.runId == selectedRunId && it.fence == agentRun?.ownershipFence }?.effectiveRetryAt
+    val visibleWait = selectedRunId?.let(providerWaitDeadlines::get)?.takeIf { it.runId == selectedRunId && it.fence == agentRun?.ownershipFence }
+    val providerRetryAt = visibleWait?.effectiveRetryAt
     val effectiveAssistantContent = if (selectedSourceReader != null) "" else selectedAssistantMessage?.effectiveContent().orEmpty()
     val rawAssistantContent = remember(effectiveAssistantContent) {
         dev.chungjungsoo.gptmobile.data.conversation.ConversationSubject.withoutMetadata(effectiveAssistantContent)
@@ -2164,6 +2224,7 @@ internal fun ChatMessagePair(
         assistantTimeline.lastOrNull { it.runError == error }?.profileFailure
             ?: dev.chungjungsoo.gptmobile.data.agent.ProfileFailureRecord.classify(error)
     }
+    val interruptedResponse = showsInterruptedResponseControls(agentRun?.status, responseFailureRecord)
     val gatewayAdmission = gatewayAdmissionPresentation(responseFailureRecord)
     val repairGatewayProfile = debugSettings.githubProfileOverrides[selectedPlatformUid]?.engineeringGatewayProfileUid
         ?.let(enabledPlatformLookup::get)
@@ -2303,8 +2364,15 @@ internal fun ChatMessagePair(
                 }
                 if (waitingForProvider) {
                     val formatter = android.text.format.DateFormat.getTimeFormat(androidx.compose.ui.platform.LocalContext.current)
-                    val label = providerRetryAt?.let { stringResource(R.string.provider_wait_retry_at, formatter.format(java.util.Date(it))) }
-                        ?: stringResource(R.string.provider_wait_saved)
+                    val label = if (agentRun?.status == AgentRunStatus.WAITING_MEMORY) {
+                        providerRetryAt?.let { "Work saved. Memory availability will be checked at ${formatter.format(java.util.Date(it))}." } ?: "Work saved while the app waits for available memory."
+                    } else if (visibleWait?.kind == dev.chungjungsoo.gptmobile.data.agent.ProviderWaitKind.GITHUB_TRANSPORT) {
+                        providerRetryAt?.let { "GitHub read saved. Transport retry is scheduled for ${formatter.format(java.util.Date(it))}." } ?: "GitHub read saved while the connection recovers."
+                    } else if (visibleWait?.kind == dev.chungjungsoo.gptmobile.data.agent.ProviderWaitKind.PROVIDER) {
+                        providerRetryAt?.let { stringResource(R.string.provider_wait_retry_at, formatter.format(java.util.Date(it))) } ?: stringResource(R.string.provider_wait_saved)
+                    } else {
+                        "Work saved. Checking its retry schedule."
+                    }
                     Text(
                         label,
                         style = MaterialTheme.typography.labelMedium,
@@ -2312,7 +2380,7 @@ internal fun ChatMessagePair(
                         modifier = Modifier.padding(horizontal = 4.dp, vertical = 8.dp)
                     )
                 }
-                androidx.compose.runtime.CompositionLocalProvider(LocalGitHubAssistantReferences provides receiptScopedGitHubReferences) {
+                androidx.compose.runtime.CompositionLocalProvider(LocalGitHubAssistantReferences provides receiptScopedGitHubReferences, LocalTaskWaitKind provides visibleWait?.kind) {
                     selectedAssistantMessage?.let { response ->
                         dev.chungjungsoo.gptmobile.presentation.ui.voice.VoiceMessageSpeaker(response, assistantContent)
                     }
@@ -2347,6 +2415,8 @@ internal fun ChatMessagePair(
                             "Create revised answer"
                         } else if (isCombinedConversation) {
                             stringResource(if (combinedStatus == CombinedResponseStatus.FAILED) R.string.combined_retry else R.string.combined_regenerate)
+                        } else if (interruptedResponse) {
+                            "Resume"
                         } else {
                             stringResource(R.string.audit_generate_again)
                         },
@@ -2429,7 +2499,7 @@ internal fun ChatMessagePair(
                         canShowPreviousRevision = canShowPreviousRevision,
                         canShowNextRevision = canShowNextRevision,
                         onCopyClick = {
-                            documentScope.launch { onCopyText(readAssistantActionText()) }
+                            documentScope.launch { onCopyResponse(readAssistantActionText(), selectedAssistantMessage) }
                         },
                         onSelectClick = {
                             documentScope.launch { onSelectText(readAssistantActionText()) }
@@ -2491,7 +2561,13 @@ internal fun ChatMessagePair(
                                     TextButton(onClick = { onContinueWithTime(messageIndex, selectedPlatformUid) }, enabled = isIdle && canUseChat) { Text("Continue for 10 minutes") }
                                 }
                             } else if (gatewayAdmission == null && responseRecoveryKind == ProfileRecoveryKind.NONE && approvalRetryBlock == null) {
-                                TextButton(onClick = { onRetry(messageIndex, displayPlatformIndex) }, enabled = isIdle && canUseChat && reviewRetryBlock == null) { Text(if (agentRun?.status in setOf(AgentRunStatus.PARTIAL, AgentRunStatus.EVIDENCE_MISSING) && githubTask != null) "Resume saved task" else stringResource(R.string.audit_generate_again)) }
+                                if (interruptedResponse && agentRun != null) {
+                                    Button(onClick = { onRetry(messageIndex, displayPlatformIndex) }, enabled = isIdle && canUseChat && reviewRetryBlock == null) { Text("Resume") }
+                                    Text(if (agentRun.gatewayJobId != null) "Reconnects to the original remote job." else "Continues from the saved checkpoint. Exact stream recovery depends on provider support.", style = MaterialTheme.typography.bodySmall)
+                                    TextButton(onClick = { onDiscardInterruptedRun(agentRun.runId) }, enabled = isIdle) { Text("Discard task") }
+                                } else {
+                                    TextButton(onClick = { onRetry(messageIndex, displayPlatformIndex) }, enabled = isIdle && canUseChat && reviewRetryBlock == null) { Text(if (agentRun?.status in setOf(AgentRunStatus.PARTIAL, AgentRunStatus.EVIDENCE_MISSING) && githubTask != null) "Resume saved task" else stringResource(R.string.audit_generate_again)) }
+                                }
                             } else if (gatewayAdmission == null && responseRecoveryKind != ProfileRecoveryKind.NONE) {
                                 ProfileRecoveryActions(
                                     kind = responseRecoveryKind,
@@ -2503,7 +2579,9 @@ internal fun ChatMessagePair(
                                     onRecheck = { onRecheckReasoning(messageIndex, displayPlatformIndex) },
                                     onSwitchToAuto = { onSwitchToAuto(selectedPlatformUid) },
                                     onRetry = { onRetry(messageIndex, displayPlatformIndex) },
-                                    enabled = isIdle && canUseChat
+                                    enabled = isIdle && canUseChat,
+                                    failureDetail = error,
+                                    onInspectCheckpoint = selectedRunId?.let { id -> { onInspectSavedTask(id) } }
                                 )
                             }
                         }

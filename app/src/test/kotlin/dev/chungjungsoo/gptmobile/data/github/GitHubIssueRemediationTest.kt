@@ -56,6 +56,13 @@ class GitHubIssueRemediationTest {
         assertFalse(GitHubIssueRemediation.valid(cohort, "Fix all remaining issues", binding, repository))
     }
 
+    @Test fun duplicateTitlesRetainEverySeparateIssueObligation() {
+        val sameTitle = JsonArray(listOf(1, 2).map { JsonObject(issue(it) + ("title" to JsonPrimitive(if (it == 1) "Crash   on open" else "crash on OPEN"))) })
+        val cohort = requireNotNull(freeze(linkedMapOf("issues" to changeResult(inventory(listOf(1, 2)), "items", sameTitle))))
+        assertEquals(2, cohort.getValue("groups").jsonArray.size)
+        assertEquals(JsonArray(listOf(JsonArray(listOf(JsonPrimitive(1), JsonPrimitive(2))))), cohort["duplicate_title_candidates"])
+    }
+
     @Test fun staleUnauthorizedAndPullRequestInventoriesCannotCreateACohort() {
         val source = inventory(listOf(1, 2))
         for (replacement in listOf(
@@ -228,6 +235,7 @@ class GitHubIssueRemediationTest {
         val missingClosure = GitHubRequestCompletion.evaluate(task, claims, answer, receipts - "readback-2", now, issueWork = context)
         assertEquals(JsonPrimitive(false), missingClosure["completion_verified"])
         val rows = missingClosure.getValue("requirements").jsonArray.map { it.jsonObject }
+        assertFalse(rows.single { it["requirement"] == JsonPrimitive(task) }["acceptance_state"] == JsonPrimitive("PASS"))
         assertEquals(JsonPrimitive("PASS"), rows.single { it["issue_number"] == JsonPrimitive(1) }["acceptance_state"])
         assertEquals(JsonPrimitive("NOT_TESTED"), phase(rows.single { it["issue_number"] == JsonPrimitive(2) }, "CLOSURE")["state"])
     }

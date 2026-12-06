@@ -23,7 +23,59 @@ jobs:
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-      - run: python3 scripts/audit_locked_dependencies.py
+        with:
+          persist-credentials: false
+      - name: Scan locked dependencies
+        id: advisory_scan
+        shell: bash
+        run: |
+          set -o pipefail
+          python3 scripts/audit_locked_dependencies.py | tee "$RUNNER_TEMP/locked-dependency-audit.log"
+      # Produce reviewable registry-resolved evidence for this advisory only.
+      # The failing scan remains a failure; this step never commits or publishes.
+      - name: Prepare cross-spawn lockfile repair candidate
+        id: cross_spawn_candidate
+        if: ${{ failure() && steps.advisory_scan.conclusion == 'failure' && github.event_name == 'pull_request' }}
+        shell: bash
+        timeout-minutes: 5
+        env:
+          EXPECTED_PR_HEAD: ${{ github.event.pull_request.head.sha }}
+          NPM_CONFIG_IGNORE_SCRIPTS: 'true'
+        run: |
+          if ! grep -Fq 'GHSA-ghv9-86vm-4v8m' "$RUNNER_TEMP/locked-dependency-audit.log"; then
+            echo 'No matching cross-spawn advisory; no candidate produced.'
+            exit 0
+          fi
+          echo "PR head: $EXPECTED_PR_HEAD"
+          echo "Checked-out revision: $(git rev-parse HEAD)"
+          node --version
+          npm --version
+          for dir in mcp/amazon mcp/research mcp/research/upstream-dependencies/airbnb mcp/research/upstream-dependencies/hn-server; do
+            (cd "$dir" && npm update cross-spawn --package-lock-only --ignore-scripts --no-audit --no-fund --registry=https://registry.npmjs.org)
+          done
+          git diff --binary -- \
+            mcp/amazon/package-lock.json \
+            mcp/research/package-lock.json \
+            mcp/research/upstream-dependencies/airbnb/package-lock.json \
+            mcp/research/upstream-dependencies/hn-server/package-lock.json \
+            > "$RUNNER_TEMP/cross-spawn-lockfile-candidate.patch"
+          if test -s "$RUNNER_TEMP/cross-spawn-lockfile-candidate.patch"; then
+            echo 'changed=true' >> "$GITHUB_OUTPUT"
+            git diff --stat
+            if test "$(wc -c < "$RUNNER_TEMP/cross-spawn-lockfile-candidate.patch")" -le 32768; then
+              cat "$RUNNER_TEMP/cross-spawn-lockfile-candidate.patch"
+            fi
+          fi
+          # Independently audit the candidate, without changing the original
+          # failed step's result or granting release acceptance.
+          python3 scripts/audit_locked_dependencies.py
+      - name: Retain cross-spawn lockfile repair candidate
+        if: ${{ always() && steps.cross_spawn_candidate.outputs.changed == 'true' }}
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        with:
+          name: cross-spawn-lockfile-candidate
+          path: ${{ runner.temp }}/cross-spawn-lockfile-candidate.patch
+          retention-days: 7
 
   generated_cleanup:
     name: Prepare cleanup for stale generated sources

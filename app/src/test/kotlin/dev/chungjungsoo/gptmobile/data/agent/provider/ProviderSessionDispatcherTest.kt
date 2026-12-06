@@ -10,16 +10,20 @@ import dev.chungjungsoo.gptmobile.data.context.ConversationTurn
 import dev.chungjungsoo.gptmobile.data.database.entity.MessageV2
 import dev.chungjungsoo.gptmobile.data.database.entity.PlatformV2
 import dev.chungjungsoo.gptmobile.data.model.ClientType
-import io.mockk.mockk
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.emptyFlow
+import kotlinx.coroutines.flow.toList
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.runCurrent
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
+@OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
 class ProviderSessionDispatcherTest {
     @Test fun everyProviderKeepsItsSelectedRouteAndExactRequest() = runBlocking {
         val routes = mapOf(
@@ -42,7 +46,9 @@ class ProviderSessionDispatcherTest {
             val profile = PlatformV2(name = "Selected", uid = "selected", compatibleType = type, model = "unchanged-model", apiUrl = "http://selected.invalid", token = "fixture")
             val constraints = RequestConstraints(maxOutputTokens = 317, allowTools = false, allowReasoning = false, lockSelectedRoute = true, requestRole = "research-review", permissionRevision = "accepted-authority")
             val returned = dispatcher.openSession(turns, profile, constraints)
-            assertSame(session, returned)
+            if (type == ClientType.LITERT_LM) assertSame(session, returned)
+            assertEquals(session.handlesToolsInternally, returned.handlesToolsInternally)
+            assertTrue(returned.streamRound(emptyList(), emptyList()).toList().isEmpty())
             val invocation = seen.single()
             assertEquals(route, invocation.route)
             assertSame(turns, invocation.turns)
@@ -62,8 +68,12 @@ class ProviderSessionDispatcherTest {
     }
 
     @Test fun localRequestPreservesAuthorizedAndAdvertisedToolsSeparately() = runBlocking {
-        val tools = listOf(mockk<AgentTool>())
-        val advertised = listOf(mockk<AgentToolDefinition>())
+        val toolDefinition = AgentToolDefinition("authorized", "Authorized local tool", kotlinx.serialization.json.JsonObject(emptyMap()))
+        val tools = listOf(object : AgentTool {
+            override val definition = toolDefinition
+            override suspend fun execute(callId: String, arguments: kotlinx.serialization.json.JsonObject): dev.chungjungsoo.gptmobile.data.agent.AgentToolResult = error("Preparation cannot execute the tool")
+        })
+        val advertised = listOf(toolDefinition.copy(name = "advertised"))
         val options = LocalProviderSessionOptions(tools, "fallback", ProgressDeadlineSettings(firstProgressMillis = 1234), advertised, githubMode = true)
         var prepared = 0
         val seen = mutableListOf<Invocation>()
@@ -97,6 +107,35 @@ class ProviderSessionDispatcherTest {
         }.exceptionOrNull()
         assertSame(failure, thrown)
         assertTrue(seen.isEmpty())
+    }
+
+    @Test fun remoteFactorySessionOwnsOnlyEachCollectedRound() = kotlinx.coroutines.test.runTest {
+        val started = kotlinx.coroutines.CompletableDeferred<Unit>()
+        val finishRound = kotlinx.coroutines.CompletableDeferred<Unit>()
+        val delegate = object : AgentProviderSession {
+            override val hasPreparedSearchEvidence = true
+            override fun streamRound(tools: List<AgentToolDefinition>, exchanges: List<AgentToolExchange>) = kotlinx.coroutines.flow.flow<ProviderEvent> {
+                started.complete(Unit)
+                finishRound.await()
+                emit(ProviderEvent.Completed)
+            }
+        }
+        val remote = RemoteProviderSessionFactory { _, _, _ -> delegate }
+        val dispatcher = ProviderSessionDispatcher(remote, remote, remote, remote) { _, _, _, _ -> error("must remain remote") }
+        val selected = dispatcher.openSession(turns, PlatformV2(name = "Selected", compatibleType = ClientType.OPENROUTER, apiUrl = "https://selected.invalid"), RequestConstraints())
+        assertTrue(selected.hasPreparedSearchEvidence)
+        // Opening a retained session alone must not hold inference capacity.
+        dev.chungjungsoo.gptmobile.data.localruntime.InferenceAdmission.benchmark { }
+        val round = async { selected.streamRound(emptyList(), emptyList()).toList() }
+        started.await()
+        var measurementRan = false
+        val benchmark = launch { dev.chungjungsoo.gptmobile.data.localruntime.InferenceAdmission.benchmark { measurementRan = true } }
+        runCurrent()
+        assertEquals(false, measurementRan)
+        finishRound.complete(Unit)
+        assertEquals(listOf(ProviderEvent.Completed), round.await())
+        benchmark.join()
+        assertTrue(measurementRan)
     }
 
     private data class Invocation(val route: String, val turns: List<ConversationTurn>, val profile: PlatformV2, val constraints: RequestConstraints, val options: LocalProviderSessionOptions? = null)

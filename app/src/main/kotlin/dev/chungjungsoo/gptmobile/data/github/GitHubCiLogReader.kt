@@ -27,7 +27,7 @@ internal class GitHubCiLogReader(private val client: HttpClient, private val tok
                 return Log(it.content, it.content.encodeToByteArray().size, true)
             }
         }
-        return scheduler.execute(if (immutable) cacheKey else null, priority = requestPriority) {
+        return scheduler.executeForPath(path, key = if (immutable) cacheKey else null, priority = requestPriority) {
             GitHubReadRetry.run {
                 download(path, immutable, cacheKey, archiveEntry, archiveDigest)
             }
@@ -49,7 +49,7 @@ internal class GitHubCiLogReader(private val client: HttpClient, private val tok
                 val host = target.host.lowercase()
                 require(apiRequest || host.endsWith(".githubusercontent.com") || host.endsWith(".blob.core.windows.net") || host.endsWith(".amazonaws.com")) { "CI log redirect is outside GitHub artifact storage." }
                 scheduler.recordRequest()
-                val observationId = GitHubDispatchAccounting.started(mutation = false, path = path)
+                val observationId = GitHubDispatchAccounting.started(mutation = false, path = path, retryTarget = url)
                 val hopResult = network.prepareGet(url) {
                     header(HttpHeaders.UserAgent, "GPT-Mobile-App")
                     if (apiRequest) {

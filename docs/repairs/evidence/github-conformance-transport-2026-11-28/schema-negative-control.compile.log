@@ -1,0 +1,3 @@
+/workspace/scratch/878f16d8b62d/validation/schema-budget/schema-negative-control/sources/GitHubGraphReadProgressTest.kt:57:36: warning: cast is redundant.
+        val body = (result.content as ToolResultContent.Json).value.jsonObject
+                                   ^^^^^^^^^^^^^^^^^^^^^^^^^

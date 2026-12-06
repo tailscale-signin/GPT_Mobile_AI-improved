@@ -265,6 +265,8 @@ internal object GitHubOperationArguments {
                     "branch" -> {
                         required("branch", "expected_head_sha")
                         unused("stage_id", "message")
+                        if (("fixture_resources" in args || "fixture_workflow" in args) && text("fixture_plan") != dev.chungjungsoo.gptmobile.data.github.GitHubOwnedFixtures.PLAN) errors += "fixture_resources requires the explicit content fixture plan"
+                        if ("fixture_workflow" in args) required("fixture_resources")
                     }
                     "delete_branch" -> {
                         required("branch", "expected_head_sha")
@@ -276,6 +278,7 @@ internal object GitHubOperationArguments {
                     }
                     else -> required("stage_id", "expected_head_sha", "branch", "message")
                 }
+                if (text("action") != "branch") unused("fixture_resources", "fixture_workflow")
                 if ("expected_head_sha" in args && !text("expected_head_sha").matches(Regex("[a-fA-F0-9]{40}"))) errors += "expected_head_sha must be the current 40-character branch head"
             }
             "github_stage_patch" -> {
@@ -340,6 +343,16 @@ internal object GitHubOperationArguments {
                 val action = (dev.chungjungsoo.gptmobile.data.github.GitHubActionIdentity.canonicalArguments(operation, args)["action"] as? JsonPrimitive)?.content.orEmpty().ifBlank { "context" }
                 if (action in dev.chungjungsoo.gptmobile.data.github.GitHubCollaboration.prActions) required("pull_number", "expected_head_sha")
                 positive("pull_number")
+                if ("review_inventory" in args && action != "context") unused("review_inventory")
+                if ("inventory_after_page" in args) {
+                    if (args["review_inventory"] != JsonPrimitive(true)) unused("inventory_after_page")
+                    val cursor = args["inventory_after_page"] as? JsonPrimitive
+                    if (cursor == null || cursor.isString || cursor.content.toIntOrNull() !in 1..59) errors += "inventory_after_page must identify a completed nonterminal review page"
+                }
+                if (args["review_inventory"] == JsonPrimitive(true)) {
+                    required("pull_number", "expected_head_sha", "expected_base_sha")
+                    unused("page", "per_page", "check_page", "include_health", "include_checks", "include_files", "include_patches")
+                }
                 positive("comment_id")
                 if (action != "list") unused("sort", "direction")
                 val copilotFields = arrayOf("request_id", "task_id", "gateway_job_id", "prompt", "base_ref", "head_ref", "model", "custom_agent", "create_pull_request")
@@ -365,7 +378,7 @@ internal object GitHubOperationArguments {
                     "copilot_tasks" -> unused(*copilotFields, "expected_base_sha", "expected_head_sha")
                     "create" -> {
                         required("title", "head", "base")
-                        unused("pull_number", "comment_id", "event", "comments", "state")
+                        unused("pull_number", "comment_id", "event", "comments", "state", "expected_updated_at")
                         if (text("head").isNotBlank() && text("head") == text("base")) errors += "head and base must differ; discover branches and existing pull requests before creating a PR"
                     }
                     "update" -> {

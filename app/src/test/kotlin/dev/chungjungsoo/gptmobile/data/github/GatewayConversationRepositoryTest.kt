@@ -46,6 +46,7 @@ class GatewayConversationRepositoryTest {
     private val client = mockk<GatewayJobClient>()
     private val jobs = mockk<GatewayJobRepository>()
     private val commands = mockk<GatewayConversationCommandClient>()
+    private val gateway = mockk<GatewayAPI>()
     private val config = ProviderRequestConfig("http://192.168.1.9:8090", null, profileUid = "profile").withGatewayIdentity(GatewayScopeIdentity("gateway", "owner"))
     private val route = GatewayJobRoute("profile", config.apiUrl.trimEnd('/'), config)
     private val key = gatewayIdentityKey("gateway", "owner", "conversation")
@@ -57,6 +58,7 @@ class GatewayConversationRepositoryTest {
         db = Room.inMemoryDatabaseBuilder(RuntimeEnvironment.getApplication(), ChatDatabaseV2::class.java).build()
         coEvery { settings.getFeatureSettings() } returns AppFeatureSettings()
         coEvery { settings.fetchPlatformV2s() } returns listOf(PlatformV2(uid = "profile", name = "Original profile", compatibleType = ClientType.LLAMA, apiUrl = route.endpoint, model = "model"))
+        // Mock the member boundary; the identity overload is a real extension over this route.
         coEvery { jobs.originalRoute("profile", route.endpoint) } returns route
         coEvery { jobs.route("profile", useEngineeringGateway = false) } returns route
         coEvery { client.scope(config) } returns GatewayScopeIdentity("gateway", "owner")
@@ -65,7 +67,7 @@ class GatewayConversationRepositoryTest {
         coEvery { client.messages(config, "conversation", any()) } answers {
             GatewayTranscriptPage(gatewayId = "gateway", principalId = "owner", conversationId = "conversation", revision = remote.maxOfOrNull { it.revision } ?: 2, messages = remote, nextCursor = "saved-cursor")
         }
-        repository = GatewayConversationRepository(db, settings, client, jobs, commands)
+        repository = GatewayConversationRepository(db, settings, client, jobs, commands, gateway)
     }
 
     @After fun close() {
@@ -76,6 +78,44 @@ class GatewayConversationRepositoryTest {
     private suspend fun turn(): PersistAgentTurnResult = db.agentPersistenceDao().persistAgentTurn(
         PersistAgentTurnRequest(ChatRoomV2(title = "Original local room", enabledPlatform = listOf("profile")), MessageV2(content = "Saved request", platformType = null), listOf(AgentRunDraft(UUID.randomUUID().toString(), "profile", "LLAMA", "model")), mapOf("profile" to "model"))
     )
+
+    @Test fun pendingOrdinaryHandoffUsesFreshJobAndOriginalLocalOwnerDespiteLaterUnboundFailure() = runBlocking {
+        val turn = turn()
+        associate(turn)
+        val original = turn.runs.single()
+        db.agentRunDao().upsert(original.copy(status = "BLOCKED", gatewayJobId = "pending-job", gatewayBaseUrl = route.endpoint))
+        db.agentRunDao().upsert(original.copy(runId = "later-unbound-failure", status = "FAILED", createdAt = original.createdAt + 1))
+        coEvery { client.conversation(config, "conversation") } returns snapshot.copy(activeJobId = "pending-job", jobState = "waiting_for_client_tool", revision = 3)
+        val handoff = requireNotNull(repository.pendingClientHandoff(turn.chatRoom.id, "profile", route.endpoint, "model"))
+        assertEquals(original.runId, handoff.runId)
+        assertEquals(turn.userMessage.id, handoff.sourceMessageId)
+        assertEquals("pending-job", handoff.jobId)
+        assertEquals(3L, handoff.conversationRevision)
+        assertTrue(handoff.canReturnResults)
+        coEvery { client.conversation(config, "conversation") } returns snapshot.copy(activeJobId = "foreign-job", jobState = "waiting_for_client_tool")
+        assertTrue(runCatching { repository.pendingClientHandoff(turn.chatRoom.id, "profile", route.endpoint, "model") }.isFailure)
+    }
+
+    @Test fun dependentInstructionNeedsExactTerminalJobProofAndCannotTrustIdleConversationAlone() = runBlocking {
+        val turn = turn()
+        associate(turn)
+        val original = turn.runs.single()
+        db.agentRunDao().upsert(original.copy(status = "BLOCKED", gatewayJobId = "pending-job", gatewayBaseUrl = route.endpoint))
+        coEvery { client.conversation(config, "conversation") } returns snapshot.copy(activeJobId = "pending-job", jobState = "waiting_for_client_tool")
+        val handoff = requireNotNull(repository.pendingClientHandoff(turn.chatRoom.id, "profile", route.endpoint, "model"))
+        fun result(status: String, job: String = "pending-job", model: String = "model") = kotlinx.serialization.json.Json { ignoreUnknownKeys = true }.decodeFromString<dev.chungjungsoo.gptmobile.data.network.gateway.GatewayJobResult>(
+            """{"job_id":"$job","status":"$status","job":{"job_id":"$job","model":"$model"}}"""
+        )
+        coEvery { client.conversation(config, "conversation") } returns snapshot
+        coEvery { gateway.getJobResult("pending-job", config) } returns result("waiting_for_client_tool")
+        assertFalse(repository.handoffSettled(handoff))
+        coEvery { gateway.getJobResult("pending-job", config) } returns result("completed")
+        assertTrue(repository.handoffSettled(handoff))
+        coEvery { gateway.getJobResult("pending-job", config) } returns result("completed", job = "foreign")
+        assertTrue(runCatching { repository.handoffSettled(handoff) }.isFailure)
+        coEvery { gateway.getJobResult("pending-job", config) } returns result("completed", model = "changed")
+        assertTrue(runCatching { repository.handoffSettled(handoff) }.isFailure)
+    }
 
     @Test fun privateSavedConversationBlocksAdmissionAndPollingWithoutAnInheritedContext() = runBlocking {
         val chatId = db.chatRoomDao().addChatRoom(ChatRoomV2(title = "Private", privacyModeLocked = true)).toInt()

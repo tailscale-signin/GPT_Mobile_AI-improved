@@ -23,6 +23,123 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class ProgressiveToolCatalogTest {
+    @Test fun productionRunnerReportsRejectedProposalsWithoutInventingPhysicalExecution() = runTest {
+        val definition = AgentToolDefinition(
+            "reader",
+            "Read",
+            buildJsonObject {
+                put("type", "object")
+                put("required", JsonArray(listOf(JsonPrimitive("action"))))
+                put("properties", buildJsonObject { put("action", buildJsonObject { put("enum", JsonArray(listOf(JsonPrimitive("read")))) }) })
+            }
+        )
+        var executions = 0
+        val tool = object : AgentTool {
+            override val definition = definition
+            override suspend fun execute(callId: String, arguments: JsonObject): AgentToolResult {
+                executions++
+                return AgentToolResult(callId, ToolResultContent.Text("source"), false)
+            }
+        }
+        val observed = mutableListOf<Pair<JsonObject, AgentToolResult>>()
+        val catalog = ProgressiveToolCatalog(listOf(definition), "reader", onInvocation = { name, arguments, result ->
+            assertEquals("reader", name)
+            observed += arguments to result
+        })
+        var round = 0
+        val session = object : AgentProviderSession {
+            override fun streamRound(tools: List<AgentToolDefinition>, exchanges: List<AgentToolExchange>) = flow {
+                if (round++ == 0) emit(ProviderEvent.ToolCall("invalid", "reader", JsonObject(emptyMap()))) else emit(ProviderEvent.TextDelta("No read was dispatched."))
+                emit(ProviderEvent.Completed)
+            }
+        }
+        AgentRunner(healthCatalog = catalog).run(session, listOf(tool)).toList()
+        assertEquals(0, executions)
+        assertEquals(JsonObject(emptyMap()), observed.single().first)
+        assertTrue(observed.single().second.isError)
+        assertFalse(observed.single().second.dispatched)
+    }
+
+    @Test fun historicalFailureGuidanceExpiresAndCannotFollowAChangedContractOrGrantAccess() = runTest {
+        val source = GitHubOperationTool.definition("github_pr", "github_pr__selected")
+        val hidden = source.copy(name = "github_pr__hidden", modelVisible = false)
+        val lesson = dev.chungjungsoo.gptmobile.data.agent.tool.ProfileToolFailureKnowledge.Lesson(
+            "bound-contract",
+            "list",
+            dev.chungjungsoo.gptmobile.data.agent.tool.ProfileToolFailureKnowledge.Remedy.REPAIR_ARGUMENTS,
+            2,
+            System.currentTimeMillis()
+        )
+        val catalog = ProgressiveToolCatalog(
+            listOf(source, hidden),
+            "list pull requests",
+            githubMode = true,
+            historicalFailureGuidance = mapOf(source.name to listOf(lesson.receipt(System.currentTimeMillis())), hidden.name to listOf(lesson.receipt(System.currentTimeMillis())))
+        )
+        suspend fun rows(current: ProgressiveToolCatalog = catalog): List<JsonObject> = (
+            current.execute(
+                "lookup",
+                buildJsonObject {
+                    put("query", "github pull requests")
+                    put("catalog_only", true)
+                }
+            ).content as ToolResultContent.Json
+            ).value.jsonObject.getValue("available_next_round").jsonArray.map { it.jsonObject }
+        val before = rows()
+        assertEquals(listOf(source.name), before.map { it.getValue("name").jsonPrimitive.content })
+        assertTrue(before.single().containsKey("recent_failure_guidance"))
+        val properties = source.inputSchema.getValue("properties").jsonObject
+        val changedProperties = JsonObject(properties + ("contract_revision" to buildJsonObject { put("const", 2) }))
+        val changed = source.copy(inputSchema = JsonObject(source.inputSchema + ("properties" to changedProperties)))
+        catalog.bindExecutionContracts(listOf(changed))
+        assertFalse(rows().single().containsKey("recent_failure_guidance"))
+        assertTrue(catalog.selected(emptyList()).isEmpty())
+        val expired = lesson.copy(lastAt = System.currentTimeMillis() - dev.chungjungsoo.gptmobile.data.agent.tool.ProfileToolFailureKnowledge.MAX_AGE_MS)
+        val old = ProgressiveToolCatalog(listOf(source), "list pull requests", githubMode = true, historicalFailureGuidance = mapOf(source.name to listOf(expired.receipt(System.currentTimeMillis()))))
+        assertFalse(rows(old).single().containsKey("recent_failure_guidance"))
+    }
+
+    @Test fun explicitPullDiscoveryCanRepeatTaskTextWithoutOpeningConnections() = runTest {
+        val query = "github pull requests list branches commits diff analysis"
+        val source = GitHubOperationTool.definition("github_pr", "github_pr__selected")
+        val hidden = source.copy(name = "github_pr__hidden", modelVisible = false)
+        val definitions = listOf(source, hidden)
+        for (task in listOf(query, "continue")) {
+            var acquisitions = 0
+            val catalog = ProgressiveToolCatalog(definitions, task, acquireCold = { _, _ ->
+                acquisitions++
+                emptyList()
+            })
+            val result = catalog.execute(
+                "pulls",
+                buildJsonObject {
+                    put("query", query)
+                    put("catalog_only", true)
+                }
+            )
+            assertFalse(result.isError)
+            assertFalse(result.dispatched)
+            val data = (result.content as ToolResultContent.Json).value.jsonObject
+            val available = data.getValue("available_next_round").jsonArray.map { it.jsonObject.getValue("name").jsonPrimitive.content }
+            assertEquals(listOf(source.name), available)
+            assertTrue(catalog.selected(definitions).any { it.name == source.name })
+            assertFalse(catalog.selected(definitions).any { it.name == hidden.name })
+            assertFalse(catalog.selected(emptyList()).any { it.name == source.name })
+            assertEquals(0, acquisitions)
+        }
+    }
+
+    @Test fun exactNameDiscoveryDoesNotActivateSiblingsWithTheSameNameFragment() = runTest {
+        val anchor = AgentToolDefinition("anchor", "Current operation", JsonObject(emptyMap()))
+        val siblings = (1..80).map { AgentToolDefinition("optional_$it", "Optional operation", JsonObject(emptyMap())) }
+        val definitions = listOf(anchor) + siblings
+        val catalog = requireNotNull(ProgressiveToolCatalog.create(definitions, "anchor", setOf(anchor.name)))
+        assertEquals(setOf(anchor.name), catalog.selected(definitions).map { it.name }.toSet())
+        val discovered = catalog.execute("exact", buildJsonObject { put("query", "optional_80") })
+        assertFalse(discovered.isError)
+        assertFalse(discovered.dispatched)
+        assertEquals(setOf(anchor.name, "optional_80"), catalog.selected(definitions).map { it.name }.toSet())
+    }
 
     @Test fun attachmentOnlyRequestPrioritizesItsReaderAndKeepsDeclinedWebOutOfDiscovery() = runTest {
         val schema = buildJsonObject { put("type", "object") }
@@ -219,6 +336,89 @@ class ProgressiveToolCatalogTest {
         assertEquals(0, acquisitions)
     }
 
+    @Test fun scalarNameOnlyRejectionOffersLocalDiscoveryWithoutAcquiringConnections() = runTest {
+        var acquisitions = 0
+        val catalog = ProgressiveToolCatalog(emptyList(), "continue", acquireCold = { _, _ ->
+            acquisitions++
+            emptyList()
+        })
+        val literal = JsonPrimitive("github_context")
+        val arguments = buildJsonObject { put("names", literal) }
+        val rejected = catalog.execute("scalar-name", arguments)
+        assertEquals("INVALID_ARGUMENTS", rejected.errorCode)
+        assertFalse(rejected.dispatched)
+        val body = (rejected.content as ToolResultContent.Json).value.jsonObject
+        val correction = body.getValue("correction_call").jsonObject
+        assertEquals(JsonPrimitive(ProgressiveToolCatalog.NAME), correction["tool"])
+        val corrected = correction.getValue("arguments").jsonObject
+        assertEquals(
+            buildJsonObject {
+                put("names", JsonArray(listOf(literal)))
+                put("catalog_only", true)
+            },
+            corrected
+        )
+        assertTrue(ToolArgumentValidator.errors(corrected, catalog.definition.inputSchema).isEmpty())
+        val lookup = catalog.execute("local-correction", corrected)
+        assertFalse(lookup.isError)
+        assertFalse(lookup.dispatched)
+        assertEquals(JsonArray(listOf(literal)), (lookup.content as ToolResultContent.Json).value.jsonObject["unknown_names"])
+        assertEquals(0, acquisitions)
+
+        for (unsafe in listOf(
+            JsonObject(arguments + ("action" to JsonPrimitive("status"))),
+            JsonObject(arguments + ("catalog_only" to JsonPrimitive(false))),
+            JsonObject(arguments + ("repository_hint" to JsonObject(emptyMap()))),
+            JsonObject(arguments + ("query" to JsonPrimitive(12))),
+            buildJsonObject { put("names", " ") }
+        )) {
+            val result = catalog.execute("unsafe-scalar", unsafe)
+            assertTrue(result.isError)
+            assertFalse(result.dispatched)
+            assertFalse("correction_call" in (result.content as ToolResultContent.Json).value.jsonObject)
+        }
+        assertEquals(0, acquisitions)
+    }
+
+    @Test fun encodedNamesArrayRecoversLocallyAndNeverWrapsTheWholeArrayAsOneName() = runTest {
+        var acquisitions = 0
+        val names = listOf("github_context", "github_decide", "github_read", "github_search")
+        val definitions = names.map { AgentToolDefinition(it, "Local fixture", JsonObject(emptyMap())) }
+        val catalog = ProgressiveToolCatalog(definitions, "Inspect GitHub", acquireCold = { _, _ ->
+            acquisitions++
+            emptyList()
+        })
+        val expectedNames = JsonArray(names.map(::JsonPrimitive))
+        val encoded = buildJsonObject { put("names", expectedNames.toString()) }
+        val expected = buildJsonObject {
+            put("names", expectedNames)
+            put("catalog_only", true)
+        }
+        assertEquals(expected, catalog.canonicalArguments(encoded))
+        assertTrue(ToolArgumentValidator.errors(encoded, catalog.definition.inputSchema).isNotEmpty())
+        assertTrue(ToolArgumentValidator.errors(expected, catalog.definition.inputSchema).isEmpty())
+        val recovered = catalog.execute("encoded-array", encoded)
+        assertFalse(recovered.isError)
+        assertFalse(recovered.dispatched)
+        val emptyCatalog = ProgressiveToolCatalog(emptyList(), "Inspect GitHub")
+        val rejected = emptyCatalog.execute("unknown-array", encoded)
+        assertTrue(rejected.isError)
+        val payload = (rejected.content as ToolResultContent.Json).value.jsonObject
+        assertEquals(expected, payload.getValue("correction_call").jsonObject.getValue("arguments"))
+        assertEquals(JsonPrimitive("string"), rejected.executionReceipt?.get("argument_validation_types")?.jsonObject?.get("names"))
+
+        val nested = buildJsonObject { put("names", JsonArray(listOf(expectedNames)).toString()) }
+        val duplicates = buildJsonObject { put("names", JsonArray(listOf(JsonPrimitive(names.first()), JsonPrimitive(names.first()))).toString()) }
+        for (unsafe in listOf(nested, duplicates, JsonObject(encoded + ("catalog_only" to JsonPrimitive(false))), JsonObject(encoded + ("action" to JsonPrimitive("status"))))) {
+            assertEquals(unsafe, catalog.canonicalArguments(unsafe))
+            val result = catalog.execute("unsafe", unsafe)
+            assertTrue(result.isError)
+            assertFalse(result.dispatched)
+            assertFalse("correction_call" in (result.content as ToolResultContent.Json).value.jsonObject)
+        }
+        assertEquals(0, acquisitions)
+    }
+
     @Test fun oversizedFullContextStillAllowsItsFittingInspectContract() {
         val full = GitHubOperationTool.definition("github_context", "github_context__native").copy(description = "long schema ".repeat(2000))
         val inspect = GitHubOperationTool.definition("github_context_inspect", "github_context_inspect__native")
@@ -266,11 +466,12 @@ class ProgressiveToolCatalogTest {
     }
 
     @Test fun fullFirstGitHubDefinitionsPreferCompactInitialContracts() {
+        val statusPrompt = dev.chungjungsoo.gptmobile.data.github.GitHubQuickWorkflow.defaults.single { it.id == "status" }.prompt
         val requests = mapOf(
             "check repo status" to setOf("github_context_inspect", "github_pr_inspect"),
             "show git branches" to setOf("github_context_inspect", "github_search", "github_read"),
             "inspect commits" to setOf("github_context_inspect", "github_search", "github_read"),
-            dev.chungjungsoo.gptmobile.data.github.GitHubQuickWorkflow.defaults.single { it.id == "status" }.prompt to setOf("github_context_inspect", "github_pr_inspect", "github_ci")
+            statusPrompt to setOf("github_context_inspect", "github_pr_inspect", "github_ci")
         )
         for (suffix in listOf("", "__native")) {
             val definitions = GitHubOperationTool.names.map { GitHubOperationTool.definition(it, it + suffix) }.sortedBy { it.name }
@@ -283,7 +484,12 @@ class ProgressiveToolCatalogTest {
                 assertTrue(selected.sumOf { ProgressiveToolCatalog.schemaTokens(it) } <= ProgressiveToolCatalog.MAX_SCHEMA_TOKEN_ALLOWANCE)
                 selected.filterNot { it.name == ProgressiveToolCatalog.NAME }.forEach { definition ->
                     val source = definitions.single { it.name == definition.name }
-                    if (lookup != null) assertEquals(GitHubActionSchema.project(source, lookup.action), definition) else assertSame(source, definition)
+                    when {
+                        lookup != null -> assertEquals(GitHubActionSchema.project(source, lookup.action), definition)
+                        suffix.isNotEmpty() && task == statusPrompt && definition.name == "github_ci$suffix" ->
+                            assertEquals(GitHubActionSchema.project(source, "runs"), definition)
+                        else -> assertSame(source, definition)
+                    }
                 }
             }
         }
@@ -449,13 +655,25 @@ class ProgressiveToolCatalogTest {
                 val definitions = deferredOperations + readers
                 val catalog = ProgressiveToolCatalog(definitions, task, githubMode = true)
                 val allowed = definitions + catalog.definition
-                assertEquals(readers.map { it.name }.toSet() + ProgressiveToolCatalog.NAME, catalog.selected(allowed).map { it.name }.toSet())
+                val expectedReaders = if (task == "hello") emptySet() else readers.map { it.name }.toSet()
+                assertEquals(expectedReaders + ProgressiveToolCatalog.NAME, catalog.selected(allowed).map { it.name }.toSet())
                 val discovered = catalog.execute("discover-write", buildJsonObject { put("names", JsonArray(listOf(JsonPrimitive("github_write")))) })
                 assertFalse(discovered.isError)
                 assertFalse(discovered.dispatched)
                 assertTrue(catalog.selected(allowed).contains(deferredOperations.first()))
             }
         }
+    }
+
+    @Test fun researchInGitHubChatStartsWithWebSchemasWithoutRepositorySchemas() {
+        val web = AgentToolDefinition("web_search", "Search the web", JsonObject(emptyMap()), setOf(AgentToolCapability.WEB_SEARCH))
+        val reader = AgentToolDefinition("read_url", "Read a web source", JsonObject(emptyMap()), setOf(AgentToolCapability.PAGE_READER))
+        val definitions = GitHubOperationTool.names.map { GitHubOperationTool.definition(it) } + web + reader
+        val catalog = ProgressiveToolCatalog(definitions, "Research the latest Android incremental indexing libraries", githubMode = true)
+        val selected = catalog.selected(definitions + catalog.definition)
+        assertTrue(selected.any { it.name == "web_search" })
+        assertTrue(selected.any { it.name == "read_url" })
+        assertFalse(selected.any { it.name.startsWith("github_") })
     }
 
     @Test fun explicitLargeGithubDiscoveryReachesHardAdmissionInStatusAndIntegrationCatalogs() = runTest {
@@ -601,6 +819,45 @@ class ProgressiveToolCatalogTest {
         assertEquals(1, count)
     }
 
+    @Test fun inventoryCoverageAdvancesWithAnUnchangedSchemaWindowAndRejectsUnissuedJumps() = runTest {
+        val definitions = (1..49).map { AgentToolDefinition("reader_$it", "Read a document", JsonObject(emptyMap())) }
+        val catalog = ProgressiveToolCatalog(definitions, "Inspect tools")
+        val first = catalog.execute("first", JsonObject(emptyMap()))
+        val body = (first.content as ToolResultContent.Json).value.jsonObject
+        assertEquals(JsonPrimitive(12), body["inventory_new_entries"])
+        assertFalse(DiscoveryArgumentProgress.stalled(first))
+        val continuation = body.getValue("continuation_call").jsonObject.getValue("arguments").jsonObject
+        val skipped = JsonObject(continuation + ("inventory_cursor" to JsonPrimitive(24)))
+        val invalid = catalog.execute("skip", skipped)
+        assertTrue(invalid.isError)
+        assertFalse(invalid.dispatched)
+        assertTrue(DiscoveryArgumentProgress.stalled(invalid))
+
+        var arguments = continuation
+        var result = first
+        repeat(4) { index ->
+            result = catalog.execute("page-$index", arguments)
+            assertFalse(result.toString(), result.isError)
+            val page = (result.content as ToolResultContent.Json).value.jsonObject
+            assertEquals(JsonPrimitive(true), page["catalog_unchanged"])
+            assertFalse(DiscoveryArgumentProgress.stalled(result))
+            assertEquals(JsonPrimitive(if (index == 3) 1 else 12), page["inventory_new_entries"])
+            val repeated = catalog.execute("repeated-$index", arguments)
+            assertEquals(JsonPrimitive(0), repeated.executionReceipt?.get("inventory_new_entries"))
+            assertTrue(DiscoveryArgumentProgress.stalled(repeated))
+            assertTrue(DiscoveryArgumentProgress.stalled(result.copy(sharedResult = true)))
+            arguments = (page["continuation_call"] as? JsonObject)?.get("arguments") as? JsonObject ?: JsonObject(emptyMap())
+        }
+        val complete = (result.content as ToolResultContent.Json).value.jsonObject
+        assertEquals(JsonPrimitive(0), complete["inventory_entries_not_yet_listed"])
+        assertEquals(JsonPrimitive(false), complete["has_more"])
+
+        val restored = ProgressiveToolCatalog(definitions, "Inspect tools")
+        val resumed = restored.execute("resumed", continuation)
+        assertFalse(resumed.isError)
+        assertEquals(JsonPrimitive(37), (resumed.content as ToolResultContent.Json).value.jsonObject["inventory_entries_not_yet_listed"])
+    }
+
     @Test fun inventoryContinuationRejectsAChangedCatalogAndCarriesContractFingerprints() = runTest {
         val added = AgentToolDefinition("aaa_new", "New tool", JsonObject(emptyMap()))
         val catalog = ProgressiveToolCatalog(tools.take(20), "tools", acquireCold = { query, _ -> if (query == "aaa_new") listOf(added) else emptyList() })
@@ -613,7 +870,13 @@ class ProgressiveToolCatalogTest {
         val stale = catalog.execute("stale", continuation)
         assertTrue(stale.isError)
         assertEquals("STALE_INVENTORY", stale.errorCode)
-        assertTrue(catalog.execute("unversioned", JsonObject(mapOf("inventory_cursor" to JsonPrimitive(12)))).isError)
+        assertFalse(DiscoveryArgumentProgress.stalled(stale))
+        val repeated = catalog.execute("unversioned", JsonObject(mapOf("inventory_cursor" to JsonPrimitive(12))))
+        assertTrue(repeated.isError)
+        assertTrue(DiscoveryArgumentProgress.stalled(repeated))
+        val restarted = catalog.execute("restart", JsonObject(emptyMap()))
+        assertFalse(restarted.isError)
+        assertFalse(DiscoveryArgumentProgress.stalled(restarted))
     }
 
     @Test fun explicitPrAliasMemoryAndStagingDiscoveryLoadAuthorizedSchemas() = runTest {

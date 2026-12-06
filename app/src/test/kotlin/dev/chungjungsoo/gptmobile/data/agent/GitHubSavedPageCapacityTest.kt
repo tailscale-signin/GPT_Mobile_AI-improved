@@ -5,6 +5,7 @@ import dev.chungjungsoo.gptmobile.data.agent.tool.GitHubResultViews
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.runBlocking
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
@@ -21,6 +22,69 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class GitHubSavedPageCapacityTest {
+    @Test fun unrelatedToolResultsCannotEvictReceiptsForRetainedSavedPageNotes() {
+        val savedDigest = "b".repeat(64)
+        val reading = buildJsonObject {
+            put("schema", "saved_page_reading.v1")
+            put(
+                "reads",
+                JsonArray(
+                    listOf(
+                        buildJsonObject {
+                            put(
+                                "sources",
+                                buildJsonObject {
+                                    put(
+                                        "saved-call",
+                                        buildJsonObject {
+                                            put("invocation_sha256", "a".repeat(64))
+                                            put("body_sha256", savedDigest)
+                                        }
+                                    )
+                                }
+                            )
+                            put("notes", "The saved page contains the relevant source.")
+                        }
+                    )
+                )
+            )
+        }
+        val delivered = linkedMapOf(
+            "saved-call" to savedDigest,
+            "unrelated-old" to "c".repeat(64),
+            "unrelated-new" to "d".repeat(64)
+        )
+
+        val retained = SavedPageReading.retainDeliveryDigests(delivered, reading, maxResults = 2)
+
+        assertEquals(setOf("saved-call", "unrelated-new"), retained.keys)
+        assertEquals(savedDigest, retained["saved-call"])
+        assertEquals("d".repeat(64), retained["unrelated-new"])
+    }
+
+    @Test fun oversizedPrivateReadRetainsWholeUnicodeObservationsOnlyAfterFreshCompletion() = runBlocking {
+        val note = "Retained commit fixé.\n"
+        val verbose = note + "📁".repeat(120)
+        suspend fun read(reply: List<ProviderEvent>, fresh: Boolean, retained: MutableList<String>): List<ProviderEvent> {
+            val session = object : AgentProviderSession {
+                override fun streamRound(tools: List<AgentToolDefinition>, exchanges: List<AgentToolExchange>) = flow {
+                    reply.forEach { emit(it) }
+                }.let { if (fresh) SavedPageDeliveryRound.providerRound(exchanges, it) else it }
+            }
+            return SavedPageDeliveryRound.read(session, emptyList(), 80) { retained += it }.toList()
+        }
+        val retained = mutableListOf<String>()
+        val complete = listOf(ProviderEvent.TextDelta(verbose), ProviderEvent.Completed)
+        assertEquals(listOf(ProviderEvent.Completed), read(complete, true, retained))
+        assertEquals(note.trimEnd() + "…", retained.single())
+        assertTrue(retained.single().encodeToByteArray().size <= 80)
+        for (events in listOf(complete.dropLast(1), listOf(ProviderEvent.TextDelta("A".repeat(120)), ProviderEvent.Completed), listOf(ProviderEvent.TextDelta(verbose), ProviderEvent.ToolCall("x", "tool", JsonObject(emptyMap())), ProviderEvent.Completed))) {
+            assertTrue(read(events, true, retained).last() is ProviderEvent.Failed)
+        }
+        assertTrue(read(complete, false, retained).last() is ProviderEvent.Failed)
+        assertEquals(1, retained.size)
+    }
+
     @Test fun replayDiagnosticsUseCanonicalOperationsWithoutRetainingPrivateToolNames() {
         for ((name, operation) in listOf(
             "github_context" to "github_context",
@@ -50,6 +114,46 @@ class GitHubSavedPageCapacityTest {
         }
     }
 
+    @Test fun prioritizedSavedEvidencePrecedesNewerUnrelatedInventoryWithinMeasuredCapacity() {
+        val views = GitHubResultViews(pageBytes = 8192)
+        val route = "github_context"
+        val tools = listOf(GitHubOperationTool.definition(route))
+        fun retained(callId: String): AgentToolExchange {
+            val arguments = buildJsonObject { put("action", "commits") }
+            val call = ProviderEvent.ToolCall(callId, route, arguments)
+            val source = views.present(
+                "scope",
+                route,
+                route,
+                AgentToolResult(callId, ToolResultContent.Json(buildJsonObject { put("body", "$callId ".repeat(300)) }), false),
+                arguments
+            )
+            val compact = requireNotNull(GitHubReplayRecovery.compact(source.content, 1600))
+            return AgentToolExchange(listOf(call), listOf(source.copy(content = compact)))
+        }
+        val older = retained("required-source")
+        val newer = retained("newer-inventory")
+        val olderCall = requireNotNull(GitHubReplayRecovery.nextSavedRead(listOf(older), tools, 512))
+        val newerCall = requireNotNull(GitHubReplayRecovery.nextSavedRead(listOf(newer), tools, 512))
+        val history = listOf(older, newer)
+        assertEquals(newerCall.arguments, GitHubReplayRecovery.nextSavedRead(history, tools, 512)?.arguments)
+        assertEquals(olderCall.arguments, GitHubReplayRecovery.nextSavedRead(history, tools, 512, priorityCallIds = setOf("required-source"))?.arguments)
+        assertNull(GitHubReplayRecovery.nextSavedRead(listOf(older), tools, 100, admittedReplayTokens = 600))
+        val minimum = requireNotNull(GitHubReplayRecovery.nextSavedRead(listOf(older), tools, 100, admittedReplayTokens = 2000))
+        // The native reader issued a 1536-byte recovery handle, not a 1024-byte
+        // one. The fallback may choose only the issued handle, never invent one.
+        assertEquals(1536, minimum.arguments.getValue("view_cursor").jsonPrimitive.content.substringAfterLast(':').toInt())
+        assertEquals(olderCall.arguments, minimum.arguments)
+        assertEquals(
+            minimum.arguments,
+            GitHubReplayRecovery.nextSavedRead(listOf(older), tools, 400, admittedReplayTokens = 2000)?.arguments
+        )
+        assertNull(GitHubReplayRecovery.nextSavedRead(listOf(older), tools, 100, admittedReplayTokens = 1000))
+        assertNull(GitHubReplayRecovery.nextSavedRead(listOf(older), tools, 100, admittedReplayTokens = 2000, maxOutputBytes = 1535))
+        assertNull(GitHubReplayRecovery.nextSavedRead(listOf(older), tools, 0, admittedReplayTokens = 2000))
+        assertNull(GitHubReplayRecovery.nextSavedRead(listOf(older), tools, 100, admittedReplayTokens = 2000, maxOutputBytes = 1000))
+    }
+
     @Test fun nativeCapacityRefusalStopsIdenticalAutomaticReadsWithoutConsumingThePage() {
         val fixture = Fixture()
         assertNull(fixture.next())
@@ -74,7 +178,8 @@ class GitHubSavedPageCapacityTest {
     @Test fun onlyAnIssuedLargerPageWithinTheChangedAllowanceCanResumeAndKeepRemoteContinuations() {
         val fixture = Fixture()
         assertNull(fixture.next())
-        assertNull(fixture.next(tokens = 1400))
+        val intermediate = requireNotNull(fixture.next(tokens = 1400))
+        assertEquals(4096, requireNotNull(GitHubSavedReadProgress.cursor(intermediate.arguments)).bytes)
         val larger = requireNotNull(fixture.next(tokens = 3000))
         val selected = requireNotNull(GitHubSavedReadProgress.cursor(larger.arguments))
         val refused = requireNotNull(GitHubSavedReadProgress.cursor(fixture.cursor))
@@ -161,7 +266,7 @@ class GitHubSavedPageCapacityTest {
         assertNull(fixture.next(tokens = 3000))
     }
 
-    @Test fun compactedRefusalsKeepTheirNativeCorrectionAndOmittedBodiesCannotInventOne() {
+    @Test fun compactedRefusalsKeepTheirNativeCorrectionAcrossReplayEvictionAndRestart() {
         val fixture = Fixture()
         val compacted = fixture.refused.copy(content = requireNotNull(GitHubReplayRecovery.compact(fixture.refused.content, 1000)))
         assertEquals(JsonPrimitive(true), (compacted.content as ToolResultContent.Json).value.jsonObject["replay_compacted"])
@@ -179,8 +284,26 @@ class GitHubSavedPageCapacityTest {
         assertFalse(fixture.read(requireNotNull(fixture.next(tokens = 3000, exchanges = earlier))).isError)
         val missingRecipeHistory = earlier + AgentToolExchange(listOf(fixture.blocked), listOf(omitted))
         val missingRecipe = GitHubReplayRecovery.State(missingRecipeHistory.flatMap { it.calls }, missingRecipeHistory.flatMap { it.results })
-        assertNull(fixture.next(tokens = 3000, state = missingRecipe, exchanges = missingRecipeHistory))
+        assertFalse(fixture.read(requireNotNull(fixture.next(tokens = 3000, state = missingRecipe, exchanges = missingRecipeHistory))).isError)
         assertFalse(missingRecipe.hasRead(fixture.route, fixture.cursor))
+        val withoutIssuance = omitted.copy(executionReceipt = JsonObject(requireNotNull(omitted.executionReceipt) - "saved_view_recovery_call" - "saved_view_recovery_options"))
+        val unissuedHistory = earlier + AgentToolExchange(listOf(fixture.blocked), listOf(withoutIssuance))
+        val unissued = GitHubReplayRecovery.State(unissuedHistory.flatMap { it.calls }, unissuedHistory.flatMap { it.results })
+        val isolated = unissuedHistory.takeLast(1)
+        val isolatedState = GitHubReplayRecovery.State(isolated.flatMap { it.calls }, isolated.flatMap { it.results })
+        assertNull(fixture.next(tokens = 3000, state = isolatedState, exchanges = isolated))
+        assertNull(fixture.next(tokens = 3000, state = null, exchanges = isolated))
+        // Losing this refusal's recipe does not revoke an independently issued
+        // continuation from an earlier successfully read native page.
+        val earlierState = GitHubReplayRecovery.State(earlier.flatMap { it.calls }, earlier.flatMap { it.results })
+        val previouslyIssued = requireNotNull(fixture.next(tokens = 3000, state = earlierState, exchanges = earlier))
+        val recovered = requireNotNull(fixture.next(tokens = 3000, state = unissued, exchanges = unissuedHistory))
+        assertEquals(previouslyIssued.name, recovered.name)
+        assertEquals(previouslyIssued.arguments, recovered.arguments)
+        val stateless = requireNotNull(fixture.next(tokens = 3000, state = null, exchanges = unissuedHistory))
+        assertEquals(previouslyIssued.arguments, stateless.arguments)
+        assertFalse(fixture.read(stateless).isError)
+        assertFalse(fixture.read(recovered).isError)
     }
 
     @Test fun aCapacityReceiptCannotAuthorizeAnotherViewOffsetRouteOrInventedIntermediateSize() {
@@ -191,17 +314,32 @@ class GitHubSavedPageCapacityTest {
             JsonObject(original + ("tool" to JsonPrimitive("github_ci"))),
             JsonObject(original + ("arguments" to buildJsonObject { put("view_cursor", "foreign:" + cursor.substringAfter(':')) })),
             JsonObject(original + ("arguments" to buildJsonObject { put("view_cursor", cursor.substringBefore(':') + ":999:8192") })),
+            JsonObject(original + ("arguments" to buildJsonObject { put("view_cursor", cursor.substringBeforeLast(':') + ":3072") })),
             JsonObject(original + ("arguments" to fixture.blocked.arguments))
         )
         for (correction in alternatives) {
             val refused = fixture.refused.copy(content = ToolResultContent.Json(JsonObject(fixture.body + ("recovery_call" to correction))))
             val history = fixture.history.dropLast(1) + AgentToolExchange(listOf(fixture.blocked), listOf(refused))
             val state = GitHubReplayRecovery.State(history.flatMap { it.calls }, history.flatMap { it.results })
-            assertNull(fixture.next(tokens = 3000, state = state, exchanges = history))
+            val isolated = history.takeLast(1)
+            val isolatedState = GitHubReplayRecovery.State(isolated.flatMap { it.calls }, isolated.flatMap { it.results })
+            assertNull(fixture.next(tokens = 3000, state = isolatedState, exchanges = isolated))
+            assertNull(fixture.next(tokens = 3000, state = null, exchanges = isolated))
+            val earlier = history.dropLast(1)
+            val earlierState = GitHubReplayRecovery.State(earlier.flatMap { it.calls }, earlier.flatMap { it.results })
+            val previouslyIssued = requireNotNull(fixture.next(tokens = 3000, state = earlierState, exchanges = earlier))
+            val recovered = requireNotNull(fixture.next(tokens = 3000, state = state, exchanges = history))
+            assertEquals(previouslyIssued.name, recovered.name)
+            assertEquals(previouslyIssued.arguments, recovered.arguments)
+            val stateless = requireNotNull(fixture.next(tokens = 3000, state = null, exchanges = history))
+            assertEquals(previouslyIssued.arguments, stateless.arguments)
+            assertFalse(fixture.read(stateless).isError)
+            assertFalse(fixture.read(recovered).isError)
             assertFalse(state.hasRead(fixture.route, fixture.cursor))
         }
-        // A larger allowance does not create an unissued 4096-byte handle at this offset.
-        assertNull(fixture.next(tokens = 1400))
+        val issued = requireNotNull(fixture.next(tokens = 1400))
+        assertEquals(4096, requireNotNull(GitHubSavedReadProgress.cursor(issued.arguments)).bytes)
+        assertTrue((fixture.refused.executionReceipt?.get("saved_view_recovery_options") as JsonArray).any { (it as JsonObject)["arguments"] == issued.arguments })
     }
 
     @Test fun issuedCapacityRecoveryUsesExistingRoundAllowanceAndDeliversTheWholePage() {
@@ -222,8 +360,11 @@ class GitHubSavedPageCapacityTest {
 
     @Test fun capacityAdmissionCannotIncreaseContextOutputOrAttemptBudgets() {
         val fixture = Fixture()
-        assertNull(GitHubReplayRecovery.nextSavedRead(fixture.history, fixture.tools, 512, fixture.state, admittedReplayTokens = 2000, maxOutputBytes = 8192))
-        assertNull(GitHubReplayRecovery.nextSavedRead(fixture.history, fixture.tools, 512, fixture.state, admittedReplayTokens = 4000, maxOutputBytes = 4096))
+        val contextBound = requireNotNull(GitHubReplayRecovery.nextSavedRead(fixture.history, fixture.tools, 512, fixture.state, admittedReplayTokens = 2000, maxOutputBytes = 8192))
+        assertTrue(requireNotNull(GitHubSavedReadProgress.cursor(contextBound.arguments)).bytes <= (2000 - 512) * 3)
+        val outputBound = requireNotNull(GitHubReplayRecovery.nextSavedRead(fixture.history, fixture.tools, 512, fixture.state, admittedReplayTokens = 4000, maxOutputBytes = 4096))
+        assertEquals(4096, requireNotNull(GitHubSavedReadProgress.cursor(outputBound.arguments)).bytes)
+        assertNull(GitHubReplayRecovery.nextSavedRead(fixture.history, fixture.tools, 512, fixture.state, admittedReplayTokens = 1000, maxOutputBytes = 1536))
         assertFalse(fixture.state.hasRead(fixture.route, fixture.cursor))
         val call = requireNotNull(fixture.next(tokens = 3000))
         val refusal = fixture.refused.copy(callId = call.callId)
@@ -237,8 +378,13 @@ class GitHubSavedPageCapacityTest {
         assertFalse(result.isError)
         assertFalse(result.dispatched)
         val exchange = AgentToolExchange(listOf(call), listOf(result))
-        val required = (requireNotNull(GitHubSavedReadProgress.cursor(call.arguments)).bytes + 2) / 3
-        assertTrue(required > 512 && required <= 4000 - 512)
+        val cursorTokens = (requireNotNull(GitHubSavedReadProgress.cursor(call.arguments)).bytes + 2) / 3
+        val required = (ToolHandoffReceipt.payload(result.content).encodeToByteArray().size + 2) / 3
+        assertTrue(required in 513 until cursorTokens)
+        // A native, measured smaller final page can fit even when its cursor maximum cannot.
+        assertEquals(mapOf(call.callId to required), GitHubReplayRecovery.savedPageResultAllowances(listOf(exchange), emptySet(), required + 512, 512))
+        val unmeasured = result.copy(executionReceipt = JsonObject(requireNotNull(result.executionReceipt) - "saved_view_body_bytes"))
+        assertTrue(GitHubReplayRecovery.savedPageResultAllowances(listOf(exchange.copy(results = listOf(unmeasured))), emptySet(), required + 512, 512).isEmpty())
         assertEquals(mapOf(call.callId to required), GitHubReplayRecovery.savedPageResultAllowances(listOf(exchange), emptySet(), 4000, 512))
         assertTrue(GitHubReplayRecovery.savedPageResultAllowances(listOf(exchange), setOf(call.callId), 4000, 512).isEmpty())
         assertTrue(GitHubReplayRecovery.savedPageResultAllowances(listOf(exchange), emptySet(), required + 511, 512).isEmpty())
@@ -276,7 +422,7 @@ class GitHubSavedPageCapacityTest {
         )
         val matching = fixture.read(matchingCall, JsonObject(matchingCall.arguments - "view_cursor"))
         assertFalse(matching.isError)
-        assertEquals(mapOf(matchingCall.callId to required), GitHubReplayRecovery.savedPageResultAllowances(listOf(AgentToolExchange(listOf(matchingCall), listOf(matching))), emptySet(), 4000, 512))
+        assertEquals(mapOf(matchingCall.callId to (ToolHandoffReceipt.payload(matching.content).encodeToByteArray().size + 2) / 3), GitHubReplayRecovery.savedPageResultAllowances(listOf(AgentToolExchange(listOf(matchingCall), listOf(matching))), emptySet(), 4000, 512))
         val conflictingCall = matchingCall.copy(callId = "provider-conflicting-context", arguments = JsonObject(matchingCall.arguments + ("owner" to JsonPrimitive("other"))))
         val conflicting = fixture.read(conflictingCall, JsonObject(conflictingCall.arguments - "view_cursor"))
         assertTrue(conflicting.isError)
@@ -413,6 +559,38 @@ class GitHubSavedPageCapacityTest {
         }
     }
 
+    @Test fun longPrivateNotesFitUtf8AcrossDeltasAndNeverAcknowledgeAnInterruptedOrUnsupportedRead() = runBlocking {
+        val fixture = Fixture()
+        val call = requireNotNull(fixture.next(tokens = 3000))
+        val exchanges = listOf(AgentToolExchange(listOf(call), listOf(fixture.read(call))))
+        var saved: String? = null
+        suspend fun read(limit: Int, vararg events: ProviderEvent): List<ProviderEvent> {
+            saved = null
+            val session = object : AgentProviderSession {
+                override fun streamRound(tools: List<AgentToolDefinition>, exchanges: List<AgentToolExchange>) = SavedPageDeliveryRound.providerRound(
+                    exchanges,
+                    flow {
+                        events.forEach { emit(it) }
+                    }
+                )
+            }
+            return SavedPageDeliveryRound.read(session, exchanges, limit) { saved = it }.toList()
+        }
+        val note = "改😀. Next finding " + "x".repeat(50_000)
+        assertEquals(listOf(ProviderEvent.Completed), read(17, ProviderEvent.TextDelta(note.substring(0, 2)), ProviderEvent.TextDelta(note.substring(2)), ProviderEvent.Completed))
+        assertEquals("改😀.…", saved)
+        assertTrue(requireNotNull(saved).toByteArray(Charsets.UTF_8).size <= 17)
+        assertEquals(listOf(ProviderEvent.Completed), read(7, ProviderEvent.TextDelta("改😀"), ProviderEvent.Completed))
+        assertEquals("改😀", saved)
+        val tool = ProviderEvent.ToolCall("unexpected", call.name, call.arguments)
+        assertTrue(read(17, ProviderEvent.TextDelta(note), tool, ProviderEvent.Completed).single() is ProviderEvent.Failed)
+        assertNull(saved)
+        assertTrue(read(17, ProviderEvent.TextDelta(note)).single() is ProviderEvent.Failed)
+        assertNull(saved)
+        assertTrue(read(3, ProviderEvent.TextDelta(note), ProviderEvent.Completed).single() is ProviderEvent.Failed)
+        assertNull(saved)
+    }
+
     @Test fun twoAdmittedPagesKeepTheirOwnBodiesWhenLaterCallsReturnIdenticalBytes() {
         val admitted = List(2) { index ->
             val fixture = Fixture("delivery-source-$index")
@@ -441,6 +619,34 @@ class GitHubSavedPageCapacityTest {
         assertTrue(required.none { (id, digest) -> ordinary[id] == digest })
         assertTrue(required.none { (id, digest) -> mismatch[id] == digest })
         assertFalse(required.all { (id, digest) -> bounded[id] == digest })
+    }
+
+    @Test fun exactSavedPageUsesMeasuredBudgetWhenAdvisoryHeadroomWouldRejectIt() {
+        val fixture = Fixture()
+        val call = requireNotNull(fixture.next(tokens = 3000))
+        val original = fixture.read(call)
+        assertFalse(original.isError)
+        val history = listOf(AgentToolExchange(listOf(call), listOf(original)))
+        val required = ToolResultDeliveryProof.capture(listOf(original))
+        val allowance = ToolExchangeCompactor.estimateTokens(history) + 16
+        val advisory = GitHubReplayRecovery.savedPageResultAllowances(history, emptySet(), allowance, 64)
+        assertFalse(call.callId in advisory)
+
+        val replay = ToolExchangeCompactor.compact(
+            history,
+            allowance,
+            64,
+            resultTokenAllowances = advisory,
+            requiredSavedPageDigests = required
+        )
+        assertEquals(required, ToolResultDeliveryProof.capture(replay.flatMap { it.results }))
+        assertEquals(history.single().calls, replay.single().calls)
+        assertTrue(ToolExchangeCompactor.estimateTokens(replay) <= allowance)
+
+        val insufficient = ToolExchangeCompactor.compact(history, 128, 64, requiredSavedPageDigests = required)
+        assertFalse(ToolResultDeliveryProof.matches(original, ToolResultDeliveryProof.capture(insufficient.flatMap { it.results })))
+        val mismatched = ToolExchangeCompactor.compact(history, allowance, 64, requiredSavedPageDigests = required.mapValues { "0".repeat(64) })
+        assertFalse(ToolResultDeliveryProof.matches(original, ToolResultDeliveryProof.capture(mismatched.flatMap { it.results })))
     }
 
     @Test fun multipleAdmittedPagesWaitForExactSuccessfulDeliveryBeforeFurtherAutomaticWork() {
@@ -494,7 +700,21 @@ class GitHubSavedPageCapacityTest {
         assertTrue(state.hasRead(call.name, call.arguments.getValue("view_cursor").jsonPrimitive.content))
         val pending = state.pendingSavedPageDeliveries(listOf(exchange), ToolResultDeliveryProof.capture(listOf(projected)))
         assertEquals(setOf(call.callId), pending.keys)
-        assertNull(pending.getValue(call.callId))
+        // Modern receipts retain the canonical native hash even when only the
+        // compacted wrapper survives. Knowing that hash is not proof of delivery.
+        val nativeDigest = requireNotNull(original.executionReceipt).getValue("saved_view_body_sha256").jsonPrimitive.content
+        assertEquals(ToolResultDeliveryProof.digest(original.content), nativeDigest)
+        assertEquals(nativeDigest, pending.getValue(call.callId))
+        assertFalse(ToolResultDeliveryProof.digest(projected.content) == nativeDigest)
+        // Older receipts have no native hash. Their projection must still keep
+        // the obligation pending with an unknown body, even after its delivery.
+        val legacy = projected.copy(executionReceipt = JsonObject(requireNotNull(projected.executionReceipt) - "saved_view_body_sha256"))
+        val legacyExchange = AgentToolExchange(listOf(call), listOf(legacy))
+        val legacyState = GitHubReplayRecovery.State(legacyExchange.calls, legacyExchange.results)
+        val legacyPending = legacyState.pendingSavedPageDeliveries(listOf(legacyExchange), ToolResultDeliveryProof.capture(listOf(legacy)))
+        assertEquals(setOf(call.callId), legacyPending.keys)
+        assertNull(legacyPending.getValue(call.callId))
+        assertEquals(call.arguments, legacyState.restoreMissingPage(legacyPending, listOf(legacyExchange), fixture.tools)?.arguments)
         val measured = requireNotNull(original.executionReceipt).getValue("saved_view_body_bytes").jsonPrimitive.int
         val capacity = requireNotNull(GitHubSavedReadProgress.cursor(call.arguments)).bytes
         assertTrue(measured in 1..capacity)
@@ -514,7 +734,12 @@ class GitHubSavedPageCapacityTest {
         val admitted = fitProviderToolSchemas(listOf(owed, catalog.definition), AgentRunLimits(githubMode = true, contextTokens = 4096, initialContextTokens = 218, finalResponseReserveTokens = 617), 0, 0, owedOperation = owed.name)
         assertEquals(call.arguments, state.restoreMissingPage(pending, listOf(exchange), admitted, sufficient)?.arguments)
         assertEquals(call.arguments, state.restoreMissingPage(pending, listOf(exchange), fixture.tools, sufficient)?.arguments)
-        assertNull(state.restoreMissingPage(pending, listOf(exchange), fixture.tools, sufficient - 1))
+        val resized = requireNotNull(state.restoreMissingPage(pending, listOf(exchange), fixture.tools, sufficient - 1))
+        val resizedCursor = requireNotNull(GitHubSavedReadProgress.cursor(resized.arguments))
+        assertTrue(resizedCursor.bytes < capacity)
+        assertTrue((resizedCursor.bytes + 2) / 3 + 512 <= sufficient - 1)
+        val issued = requireNotNull(GitHubReplayRecovery.envelope(original.content))
+        assertTrue((listOfNotNull(issued["recovery_call"]) + (issued["recovery_options"] as? JsonArray).orEmpty()).any { (it as? JsonObject)?.get("arguments") == resized.arguments })
         assertNull(state.restoreMissingPage(pending, listOf(exchange), emptyList()))
         val restore = requireNotNull(state.restoreMissingPage(pending, listOf(exchange), fixture.tools))
         assertEquals(call.name, restore.name)
@@ -618,6 +843,34 @@ class GitHubSavedPageCapacityTest {
         assertEquals(second.route, state.owedPageSchema(pending, authorized, history.take(1))?.name)
         assertEquals(second.route, state.owedPageSchema(pending, authorized, listOf(history.first(), history.last().copy(results = listOf(stale))))?.name)
         assertNull(state.owedPageSchema(pending, first.tools, history.take(1)))
+    }
+
+    @Test fun exhaustedRecoveryCannotReserveTheSchemaAheadOfAnotherPendingPage() {
+        // Fixture initialization requires a real saved-view capacity refusal.
+        // Use the same long route shape as the neighboring two-page test.
+        val first = Fixture("first", "github_context__" + "a".repeat(140))
+        val second = Fixture("second", "github_context__" + "b".repeat(140))
+        val history = listOf(first, second).mapIndexed { index, fixture ->
+            val call = requireNotNull(fixture.next(tokens = 3000)).copy(callId = "owed-$index")
+            val original = fixture.read(call)
+            val projected = original.copy(content = requireNotNull(GitHubReplayRecovery.compact(original.content, 512)))
+            AgentToolExchange(listOf(call), listOf(projected))
+        }
+        val state = GitHubReplayRecovery.State(history.flatMap { it.calls }, history.flatMap { it.results })
+        val pending = state.pendingSavedPageDeliveries(history, emptyMap())
+        assertEquals(listOf("owed-0", "owed-1"), pending.keys.toList())
+        val authorized = first.tools + second.tools
+        val attempted = requireNotNull(state.restoreMissingPage(pending, history, authorized))
+        assertEquals(first.route, attempted.name)
+        state.record(listOf(attempted))
+
+        // With only one schema slot, the unavailable first page must not starve the second.
+        val selected = requireNotNull(state.owedPageSchema(pending, authorized, history))
+        assertEquals(second.route, selected.name)
+        assertEquals(second.route, state.restoreMissingPage(pending, history, listOf(selected))?.name)
+        assertEquals(second.route, state.owedPageSchema(pending, authorized, history, reopenAvailable = true)?.name)
+        assertNull(state.owedPageSchema(pending, first.tools, history))
+        assertNull(state.owedPageSchema(pending, authorized, history, pageBudget = 512))
     }
 
     internal class Fixture(sourceLabel: String = "", val route: String = "github_context__" + "a".repeat(140)) {

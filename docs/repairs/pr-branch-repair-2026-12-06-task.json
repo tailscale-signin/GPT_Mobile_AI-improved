@@ -1,0 +1,119 @@
+{
+  "schemaVersion": 1,
+  "task": "pr-branch-repair-2026-12-06",
+  "repository": "tailscale-signin/GPT_Mobile_AI-improved",
+  "parentPr": 2651,
+  "baseBranch": "main",
+  "baseCommit": "6435462ac6f306d63b720205a9f2aafc33de1e4d",
+  "startingHead": "3379c65128c4cc7e25c0cc37f7d85c722f01f0e1",
+  "workingBranch": "feature/windows-native-benchmark-kit",
+  "intent": "Repair verified failures on the sole open GPT Mobile PR while preserving concurrent commits, fixed memory admission, complete tests and release checks.",
+  "status": "IMPLEMENTED_LOCAL_CHECKS_PASSED_HOSTED_CHECKS_PENDING",
+  "observations": {
+    "openPullRequests": [
+      2651
+    ],
+    "memoryAdmissionJobs": [
+      145954481564,
+      145962310020,
+      145952529064
+    ],
+    "auditJob": 145951302530,
+    "auditRun": 47608091092,
+    "auditUnitOutcome": "The 30-minute step expired while tests continued to pass; no failed test verdict was observed.",
+    "auditLintOutcome": "The 135-minute job deadline cancelled lint before it finished.",
+    "selectionTestFollowup": {
+      "head": "b9fc2c0fc819777084e4e1cd6c96844ba103c15e",
+      "job": 146092915264,
+      "run": 47652939281,
+      "tests": 18775,
+      "failures": 2,
+      "errors": 0,
+      "skipped": 7,
+      "causes": [
+        "LiteRtLmAdapterTest retained the previous missing-model message in its exact event expectation.",
+        "LocalModelSelectionTest asserted outer cancellation identity, which coroutine stack-trace recovery changes while retaining the original cause."
+      ],
+      "repair": "Correct the exact message expectation and verify the original cancellation in a bounded all-cancellation cause chain; retain no-load, no-send and no-download assertions. Production and coroutine configuration unchanged."
+    },
+    "unitCompileHandoff": {
+      "head": "7df87635b76b509b953025f999b1ab426feb856e",
+      "job": 146081903741,
+      "run": 47649448980,
+      "productionCompilation": "PASSED in 7 minutes 5 seconds",
+      "observationAfterProductionMs": 209,
+      "availableBytes": 8804282368,
+      "requiredBytes": 9395240960,
+      "failure": "Immediate isolated-unit admission refused compilation before the compiler or tests started.",
+      "repair": "Use the existing bounded 30-second admission at equivalent downstream compiler boundaries, retaining immediate initial admission and fixed budgets."
+    },
+    "scopeFollowup": {
+      "head": "7df87635b76b509b953025f999b1ab426feb856e",
+      "job": 146081903797,
+      "run": 47649448980,
+      "failure": "The release manifest omitted 12 exact paths from the published repair.",
+      "repair": "Add only the 12 repair paths and a corresponding change description; retain base, version, qualification, limitations, required workflows and checker behavior."
+    },
+    "runtimeIssueScope": [
+      3293,
+      3294,
+      3312
+    ]
+  },
+  "validation": {
+    "status": "PASSED_WITH_DECLARED_SKIPS_AND_SCOPE_LIMITS",
+    "focusedCiTests": {
+      "compileBoundaries": 10,
+      "deliveryPipeline": 40,
+      "deliveryWorkflowScenarios": 75,
+      "isolatedUnitMemory": 11,
+      "isolatedUnitWorkflowScenarios": 30,
+      "auditBudgets": 2,
+      "processRetryAndTermination": 17
+    },
+    "reportingServiceTests": 230,
+    "scopedJvmTests": {
+      "localSelection": 7,
+      "localSelectionRuntimeModes": ["plain", "assertions", "coroutine_debug", "assertions_with_debug_disabled"],
+      "localSelectionExecutions": 28,
+      "repeatAdmissionHistory": 11,
+      "diagnosticsAndSubmission": {
+        "head": "7df87635b76b509b953025f999b1ab426feb856e",
+        "testsPassed": 11,
+        "scope": "Whole ToolRepeatHistoryDiagnosticsTest plus the two changed IssueReportSubmissionTest methods; actual serializers, validators and submission class with exact vocabulary declarations.",
+        "ports": "Android build metadata, SQLite exception type and unused manual-redaction entry point; separate durable outbox worker excluded."
+      },
+      "fullAndroidIntegration": false
+    },
+    "formatting": "All changed Kotlin sources passed ktlint 1.3.1; generated inventory formatting checked separately.",
+    "localAndroidCompilation": "Not started: the unchanged memory gate cannot establish complete cgroup headroom in this environment.",
+    "independentReview": "CI deadlines, runtime classification, sanitizers and selective service capability negotiation reviewed with no unresolved findings.",
+    "evidence": "docs/repairs/evidence/pr-branch-repair-2026-12-06/",
+    "canonicalHostGate": {
+      "command": "bash scripts/validate-local.sh fast",
+      "testsRun": 1275,
+      "testsPassed": 1268,
+      "testsSkipped": 7,
+      "regexErrors": 0,
+      "resourcePreflight": "PASSED",
+      "generatedReferences": "PASSED"
+    }
+  },
+  "runtimeIssueScope": {
+    "localSelection": 3293,
+    "dnsReportRange": {
+      "from": 3294,
+      "to": 3312
+    },
+    "underlyingDnsCause": "UNDETERMINED_FROM_REDACTED_REPORTS"
+  },
+  "publication": {
+    "checkpoint": "UNIT_HANDOFF_REPAIR_PUBLISHED_SELECTION_TEST_FOLLOWUP",
+    "publishedHead": "b9fc2c0fc819777084e4e1cd6c96844ba103c15e",
+    "target": "existing PR #2651 branch",
+    "hostedQualification": "PENDING",
+    "merged": false,
+    "released": false,
+    "reportingServiceDeployed": false
+  }
+}

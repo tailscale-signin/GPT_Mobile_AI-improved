@@ -11,6 +11,25 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class DelegationPolicyResolverTest {
+    @Test fun automaticFallbackRequiresExplicitPolicyAndPinnedHelperConsent() {
+        val pinned = ModelDelegationSettings(targetProfileUid = "chosen-helper")
+        assertTrue(DelegationPolicyResolver.allowsAutomaticFallback(pinned))
+        assertTrue(DelegationPolicyResolver.allowsAutomaticFallback(pinned.copy(fallbackPolicy = DelegationFallback.APPROVED_ORDER)))
+        for (policy in listOf(DelegationFallback.NONE, DelegationFallback.ASK)) {
+            assertFalse(DelegationPolicyResolver.allowsAutomaticFallback(pinned.copy(fallbackPolicy = policy)))
+            assertFalse(DelegationPolicyResolver.allowsAutomaticFallback(pinned.copy(targetProfileUid = "", fallbackPolicy = policy)))
+        }
+        assertFalse(DelegationPolicyResolver.allowsAutomaticFallback(pinned.copy(fallbackToAnotherProfile = false)))
+        assertFalse(DelegationPolicyResolver.allowsAutomaticFallback(pinned.copy(fallbackToAnotherProfile = false, fallbackPolicy = DelegationFallback.APPROVED_ORDER)))
+        assertTrue(DelegationPolicyResolver.allowsAutomaticFallback(pinned.copy(targetProfileUid = "", fallbackToAnotherProfile = false)))
+    }
+
+    @Test fun conversationPinCannotInheritAnAutomaticSwitchFromGlobalPolicy() {
+        val defaults = ModelDelegationSettings(enabled = true, fallbackPolicy = DelegationFallback.APPROVED_ORDER)
+        val pinned = ConversationDelegationSettings(true, "chosen-helper").applyTo(defaults)
+        assertFalse(DelegationPolicyResolver.allowsAutomaticFallback(pinned))
+    }
+
     @Test fun narrowerScopesNeverEnableAMasterOrGrantCloudPermission() {
         val features = AppFeatureSettings(delegation = ModelDelegationSettings(enabled = false))
         val chat = ConversationDelegationSettings(true, allowRemoteWorker = true, cloudPermission = ScopedPermission.ALLOW)

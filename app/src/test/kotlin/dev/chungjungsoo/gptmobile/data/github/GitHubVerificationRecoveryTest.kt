@@ -44,6 +44,15 @@ class GitHubVerificationRecoveryTest {
         assertFalse(advice.contains("private-secret") || advice.contains("private-value") || advice.contains("private-payload"))
     }
 
+    @Test fun deliveryFailureNamesTheChangedGitHubSettingsWithoutReattachingTools() {
+        val failure = json("""{"tool":"github_watch_checks","error_code":"DISPATCH_POLICY_CHANGED","execution":{"changed_policy_fields":["githubProfileOverride","githubProfileOverride.contextVariant","githubProfileOverride.intelligenceLevel","private-setting-value"]}}""")
+        val advice = GitHubVerificationRecovery.advice(listOf(failure))
+        assertTrue(advice.contains("githubProfileOverride.contextVariant"))
+        assertTrue(advice.contains("githubProfileOverride.intelligenceLevel"))
+        assertFalse(advice.contains("private-setting-value"))
+        assertFalse(GitHubVerificationRecovery.watchPlanningChange(failure))
+    }
+
     @Test fun unknownOutcomeRecoveryTakesPrecedenceOverPolicyRefresh() {
         val policy = json("""{"error_code":"DISPATCH_POLICY_CHANGED","dispatched":false}""")
         for (unknown in listOf(
@@ -61,7 +70,7 @@ class GitHubVerificationRecoveryTest {
         val session = GitHubVerifiedSession(answer("35 operations, 97% success, 12 seconds"), book, "Do a stress test of all tools", { 8192 }, { error("No model formatter for test coverage") }, {}, {}, { 1000 })
         val events = session.streamRound(emptyList(), emptyList()).toList()
         val text = events.filterIsInstance<ProviderEvent.TextDelta>().single().text
-        assertTrue(text.contains("Task outcome: partial acceptance"))
+        assertTrue(text.contains("Task outcome: blocked; partial coverage retained"))
         assertTrue(text.contains("Recorded tool receipts: 0; dispatched tool calls: 0"))
         assertFalse(text.contains("97%") || text.contains("35 operations") || text.contains("12 seconds"))
         val terminal = events.last() as ProviderEvent.Failed
@@ -88,7 +97,8 @@ class GitHubVerificationRecoveryTest {
         val events = gate.streamRound(emptyList(), emptyList()).toList()
         val terminal = events.last() as ProviderEvent.Failed
         assertEquals("PARTIAL", terminal.taskOutcome)
-        assertEquals("GITHUB_EXTRACTION_INVALID_RESPONSE", terminal.errorCode)
+        assertEquals("GITHUB_EXTRACTION_SCHEMA_REPAIR_EXHAUSTED", terminal.errorCode)
+        assertEquals(JsonPrimitive(false), terminal.failureDetails?.get("logical_continuation_allowed"))
         assertEquals(1, events.filterIsInstance<ProviderEvent.TextDelta>().size)
         assertFalse(events.contains(ProviderEvent.Completed))
     }

@@ -100,13 +100,28 @@ gradle.beforeProject { project ->
     }
 }
 """
+# Publisher-verified JARs are atomically installed from owner-only temporary files.
+# The offline runner has a different UID. Only the public Robolectric coordinate
+# and its two parent directories need additional access inside the prepared image.
+ANDROID_RUNTIME_ACCESS = (
+    'sdk=/root/.m2/repository/org/robolectric/android-all-instrumented && '
+    'chmod a+x /root/.m2/repository/org /root/.m2/repository/org/robolectric "$sdk" && '
+    'for version in "$sdk"/*; do [ -d "$version" ] || continue; chmod a+x "$version" || exit 1; '
+    'for suffix in jar pom jar.sha512 pom.sha512; do '
+    'for file in "$version"/android-all-instrumented-*."$suffix"; do '
+    '[ ! -f "$file" ] || chmod a+r "$file" || exit 1; done; done; done'
+)
 ANDROID_WARM = """
 ENV GRADLE_USER_HOME=/opt/gradle-seed GPTMOBILE_PLUGIN_RESOLUTION_RECOVERY=1
+# Seed one public, read-only runtime store for the offline user. Keep an existing
+# Maven repository in a custom base usable during the online preparation.
+RUN mkdir -p /opt/robolectric /root/.m2 && chmod a+rx /opt/robolectric && if [ ! -e /root/.m2/repository ]; then ln -s /opt/robolectric /root/.m2/repository; fi
 RUN if [ -f scripts/install_android_native_dependencies.sh ]; then GITHUB_ENV=/tmp/gateway-android-env bash scripts/install_android_native_dependencies.sh && mkdir -p /opt/gateway-native && cp -R "$(sed -n 's/^VULKAN_SDK=//p' /tmp/gateway-android-env)/." /opt/gateway-native/; fi
 ENV VULKAN_SDK=/opt/gateway-native CMAKE_PREFIX_PATH=/opt/gateway-native
-RUN if [ -f scripts/provision_memory_model.py ]; then python3 scripts/provision_memory_model.py; fi && if [ -f scripts/provision_robolectric_sdks.py ]; then python3 scripts/provision_robolectric_sdks.py; fi
+RUN if [ -f scripts/provision_memory_model.py ]; then python3 scripts/provision_memory_model.py; fi && if [ -f scripts/provision_robolectric_sdks.py ]; then python3 scripts/provision_robolectric_sdks.py && """ + ANDROID_RUNTIME_ACCESS + """; fi
+RUN if [ -f local-kokoro-runtime/src/main/cpp/prepare_streaming_asr_dependencies.py ]; then python3 local-kokoro-runtime/src/main/cpp/prepare_streaming_asr_dependencies.py --output /opt/gateway-kokoro-deps --qnn-manifest docs/audits/qnn-runtime-candidate.json; fi
 RUN gateway-gradle-build prepare :app:assembleDebug :app:gatewayPrepareAndroidDependencies :app:testDebugUnitTest --init-script /opt/gateway-prepare-android.gradle --no-configuration-cache && chmod -R a+rX /opt/gradle-seed
-RUN mkdir -p /opt/robolectric && if [ -d /root/.m2/repository ]; then cp -R /root/.m2/repository/. /opt/robolectric/; fi
+RUN if [ ! /root/.m2/repository -ef /opt/robolectric ]; then cp -a /root/.m2/repository/. /opt/robolectric/ && chmod a+x /opt/robolectric; fi
 """
 # Mirror the trusted host preflight into the installed image wrapper. This is
 # sealed by the prepared recipe and never loaded from a candidate checkout.
@@ -117,18 +132,22 @@ PRODUCTION_MEMORY_CHECK = r'''#!/usr/bin/env python3
 """Verify the fixed production-compiler budget on the hosted Linux cgroup-v2 VM.
 
 Only numeric resource observations leave this check. Swap is recorded, never
-counted as RAM. Unknown headroom fails; no smaller heap or retry is selected.
+counted as RAM. An explicit handoff wait may reobserve known insufficient RAM;
+unknown headroom fails immediately. No smaller heap or compilation retry is selected.
 """
+import argparse
 import json
 from pathlib import Path, PurePosixPath
 import re
 import sys
+import time
 
 MIB = 1024 * 1024
 HEAP_MIB, METASPACE_MIB, RESERVE_MIB = 6144, 768, 2048
 REQUIRED_BYTES = (HEAP_MIB + METASPACE_MIB + RESERVE_MIB) * MIB
 MAX_READ_BYTES = 64 * 1024
 MAX_CGROUP_DEPTH = 32
+MAX_ADMISSION_WAIT_SECONDS = 30
 
 
 def read_text(path):
@@ -227,10 +246,47 @@ def observe(reader=read_text):
     return receipt
 
 
-def main():
-    receipt = observe()
-    print(json.dumps(receipt, sort_keys=True))
-    if receipt['status'] != 'SUFFICIENT':
+def admit(wait_seconds=0, observer=observe, now=time.monotonic, sleep=time.sleep, emit=None):
+    """Wait only for observed resource release, without owning or starting a build.
+
+    The extra observation bound also fails closed if an injected/platform clock
+    cannot advance. Every measurement is retained, including the final refusal.
+    """
+    if type(wait_seconds) is not int or not 0 <= wait_seconds <= MAX_ADMISSION_WAIT_SECONDS:
+        raise ValueError('Admission wait must be an integer between 0 and 30 seconds')
+    if emit is None:
+        emit = lambda receipt: print(json.dumps(receipt, sort_keys=True), flush=True)
+    started = now()
+    deadline = started + wait_seconds
+    for index in range(wait_seconds + 1):
+        receipt = observer()
+        observed = now()
+        expired = wait_seconds > 0 and observed > deadline
+        ready = receipt['status'] == 'SUFFICIENT' and not expired
+        waiting = receipt['status'] == 'INSUFFICIENT' and observed < deadline and index < wait_seconds
+        if wait_seconds:
+            receipt = dict(receipt, admission={
+                'waitLimitMs': wait_seconds * 1000,
+                'elapsedMs': max(0, int((observed - started) * 1000)),
+                'observation': index + 1,
+                'state': ('UNKNOWN' if receipt['status'] == 'UNKNOWN' else 'READY' if ready else
+                          'WAITING' if waiting else 'EXPIRED'),
+            })
+        emit(receipt)
+        if ready or not waiting:
+            return ready
+        sleep(min(1, max(0, deadline - now())))
+    return False
+
+
+def main(argv=None, observer=observe, now=time.monotonic, sleep=time.sleep):
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--wait-seconds', type=int, default=0, metavar='0..30',
+                        help='Bounded admission wait after a successful isolated compiler phase; default is one observation.')
+    args = parser.parse_args(argv)
+    if not 0 <= args.wait_seconds <= MAX_ADMISSION_WAIT_SECONDS:
+        parser.error('--wait-seconds must be between 0 and 30')
+    if not admit(args.wait_seconds, observer=observer, now=now, sleep=sleep):
         print('Production compilation requires 8960 MiB of verified RAM/cgroup headroom; swap is excluded. No compilation or retry was started.', file=sys.stderr)
         return 1
     return 0
@@ -254,13 +310,23 @@ check_production_memory() {
 }
 if [ -f scripts/android_pipeline.py ] && [ -d app/src/main/kotlin/dev/chungjungsoo/gptmobile ]; then
     case " $* " in
-        *:app:assembleDebug*|*:app:testDebugUnitTest*|*:app:compileDebugUnitTestKotlin*|*:app:lintDebug*)
+        *:app:assembleDebug*|*:app:testDebugUnitTest*|*:app:compileDebugUnitTestKotlin*|*:app:compileDebugUnitTestJavaWithJavac*|*:app:lintDebug*)
             heap='-Dorg.gradle.jvmargs=-Xmx4096m -XX:MaxMetaspaceSize=768m -XX:+UseG1GC -XX:+ParallelRefProcEnabled -Dfile.encoding=UTF-8'
             compile_heap='-Dorg.gradle.jvmargs=-Xmx6144m -XX:MaxMetaspaceSize=768m -XX:+UseG1GC -XX:+ParallelRefProcEnabled -Dfile.encoding=UTF-8'
             run_gradle :app:kspDebugKotlin
-            run_gradle :app:kaptDebugKotlin "$heap"
+            check_production_memory
+            run_gradle :app:kaptDebugKotlin "$compile_heap"
             check_production_memory
             run_gradle :app:compileDebugKotlin :app:compileDebugJavaWithJavac "$compile_heap"
+            case " $* " in
+                *:app:testDebugUnitTest*|*:app:compileDebugUnitTestKotlin*|*:app:compileDebugUnitTestJavaWithJavac*)
+                    # Match the isolated unit compiler used by PR validation. Do not
+                    # retain packaging/dependency preparation state in that process.
+                    # Fresh candidate test sources exhaust the old 4096 MiB heap;
+                    # the existing 8960 MiB admission covers this compiler budget.
+                    check_production_memory
+                    run_gradle :app:compileDebugUnitTestKotlin :app:compileDebugUnitTestJavaWithJavac "$compile_heap" ;;
+            esac
             run_gradle "$@" "$heap"
             exit 0 ;;
     esac
@@ -312,19 +378,19 @@ def prepare_image(profile, base, mirror, head, cancel, *, run_build=None, custom
         checkout = materialize_checkout(job, mirror, [], root, cancel or threading.Event())
         # Only this verified archive and our recipe enter the build context.
         # Do not interpret a repository Dockerfile or .dockerignore.
-        archive = root / 'source.tar'
+        archive = root / 'source.tar.gz'
         if profile == ANDROID and not (checkout / 'gradlew').is_file():
             raise ValueError('Android preparation requires the Gradle wrapper in the repository root')
         context = root / 'build'
         context.mkdir()
-        archive.rename(context / 'source.tar')
+        archive.rename(context / 'source.tar.gz')
         recipe = 'FROM ' + base + '\n'
         if profile == ANDROID:
             (context / 'gateway-android-packages').write_bytes(ANDROID_PACKAGES.encode())
             recipe += ANDROID_TOOLS
         if profile == NODE:
             recipe += 'RUN apt-get update && apt-get install -y --no-install-recommends python3 && rm -rf /var/lib/apt/lists/*\nENV COREPACK_HOME=/opt/corepack\nRUN npm install -g typescript-language-server@4.3.4 typescript@5.9.3\n'
-        recipe += 'WORKDIR /seed\nADD source.tar /seed/\n'
+        recipe += 'WORKDIR /seed\nADD source.tar.gz /seed/\n'
         if profile == ANDROID:
             # git archive omits .git. ARG supplies the approved source only while building.
             (context / 'gateway-gradle-build').write_text(GRADLE_BUILD, encoding='utf-8', newline='\n')
@@ -349,7 +415,10 @@ def prepare_image(profile, base, mirror, head, cancel, *, run_build=None, custom
             recipe += 'RUN ["python3","--version"]\n'
         (context / 'Dockerfile').write_bytes((recipe + 'WORKDIR /workspace\n').encode())
         receipt = root / 'image-id'
-        build(['build', '--quiet', '--iidfile', str(receipt), str(context)], cancel=cancel, timeout=3600, label='Prepare local development image')
+        # A hosted cold Android build spent 54 minutes warming Gradle, then hit the
+        # old one-hour limit during Docker layer export. Keep non-Android budgets intact.
+        image_timeout = (90 if profile == ANDROID else 60) * 60
+        build(['build', '--quiet', '--iidfile', str(receipt), str(context)], cancel=cancel, timeout=image_timeout, label='Prepare local development image')
         digest = receipt.read_text().strip()
         if not re.fullmatch(r'sha256:[a-f0-9]{64}', digest):
             raise ValueError('Docker did not attest the prepared image ID')

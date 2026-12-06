@@ -11,7 +11,7 @@ from types import SimpleNamespace
 from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from v14.batch import BatchExecutor, BatchJournal, retry_delay, validate_plan
+from v14.batch import BatchExecutor, BatchJournal, BatchTransportWait, deferred_read, retry_delay, transport_deferred_receipt, validate_plan
 
 
 def node(i, dependencies=()):
@@ -76,6 +76,69 @@ class IntelligentBatchTests(unittest.TestCase):
         error = Exception()
         error.response = SimpleNamespace(status_code=403, headers={})
         self.assertIsNone(retry_delay(error, 0))
+
+    def test_transport_deferral_retries_only_unresolved_reads_after_restart(self):
+        import requests
+        calls = []
+        nodes = [node('good'), node('slow'), node('dependent', ['slow'])]
+        def invoke(call):
+            calls.append(call['id'])
+            if call['id'] == 'slow':
+                response = requests.Response()
+                response.status_code = 503
+                response.headers['Retry-After'] = '600'
+                raise requests.HTTPError(response=response)
+            return {'ok': True}
+        first = BatchExecutor().execute(nodes, invoke, defer_transient_reads=True)
+        self.assertEqual({'good', 'slow'}, set(first))
+        self.assertEqual(1, calls.count('slow'))
+        self.assertTrue(deferred_read(first['slow']))
+        self.assertEqual(503, first['slow']['error']['http_status'])
+        self.assertGreaterEqual(first['slow']['error']['retry_at'], time.time() + 590)
+        self.assertNotIn('dependent', calls)
+        before = list(calls)
+        again = BatchExecutor().execute(nodes, invoke, receipts=first, defer_transient_reads=True)
+        self.assertEqual(before, calls)
+        self.assertEqual(first, again)
+        retained = copy.deepcopy(first)
+        retained['slow']['error']['retry_at'] = 0
+        final = BatchExecutor().execute(nodes, lambda call: calls.append(call['id']) or {'ok': True},
+                                        receipts=retained, defer_transient_reads=True)
+        self.assertEqual({'good', 'slow', 'dependent'}, set(final))
+        self.assertEqual(1, calls.count('good'))
+        self.assertEqual(2, calls.count('slow'))
+        self.assertEqual(1, calls.count('dependent'))
+
+    def test_transport_deferral_never_forges_status_or_retries_security_denials(self):
+        import requests
+        failure = transport_deferred_receipt(requests.Timeout(), 2)
+        self.assertTrue(deferred_read(failure))
+        self.assertNotIn('http_status', failure['error'])
+        self.assertNotIn('dispatched', failure)
+        for error in (PermissionError(), requests.exceptions.SSLError(), requests.exceptions.ProxyError()):
+            self.assertIsNone(transport_deferred_receipt(error, 2))
+        for status in (401, 403, 404, 422, 429):
+            response = requests.Response()
+            response.status_code = status
+            self.assertIsNone(transport_deferred_receipt(requests.HTTPError(response=response), 2))
+        response = requests.Response()
+        response.status_code = 503
+        response.headers['Retry-After'] = 'not-a-deadline'
+        self.assertIsNone(transport_deferred_receipt(requests.HTTPError(response=response), 2))
+
+    def test_admission_cooldown_survives_batch_checkpoint_without_an_inline_retry(self):
+        calls = []
+        def read(call):
+            calls.append(call['id'])
+            wait = BatchTransportWait({}, 180)
+            wait.dispatched = False
+            raise wait
+        with patch('v14.batch.time.time', return_value=1000):
+            result = BatchExecutor().execute([node('a')], read, defer_transient_reads=True)['a']
+        self.assertEqual(['a'], calls)
+        self.assertFalse(result['dispatched'])
+        self.assertEqual(1180, result['error']['retry_at'])
+        self.assertNotIn('http_status', result['error'])
 
     def test_failure_reduces_adaptive_window_and_cancellation_stops_pending(self):
         cancellation, progress = threading.Event(), []

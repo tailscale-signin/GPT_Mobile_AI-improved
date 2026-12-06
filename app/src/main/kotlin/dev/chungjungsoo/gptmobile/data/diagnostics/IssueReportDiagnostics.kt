@@ -4,6 +4,7 @@ import dev.chungjungsoo.gptmobile.data.github.GatewayInputRejectionDetails
 import dev.chungjungsoo.gptmobile.data.github.GitHubAcceptanceExplanation
 import dev.chungjungsoo.gptmobile.data.github.GitHubAcceptancePublicationEvidence
 import dev.chungjungsoo.gptmobile.data.github.GitHubAcceptanceRecoveryEvidence
+import dev.chungjungsoo.gptmobile.data.github.GitHubCapabilityReadiness
 import dev.chungjungsoo.gptmobile.data.github.GitHubCriterionBlocker
 import dev.chungjungsoo.gptmobile.data.github.GitHubExecutionLimits
 import dev.chungjungsoo.gptmobile.data.network.gateway.GatewayCapabilityFailureEvidence
@@ -59,6 +60,35 @@ internal data class IssueReportDiagnostics(
         }
 
     internal fun requiredServiceFeatures(): Set<String> = buildSet {
+        if ((values["acceptance_evaluator_branch"] as? JsonPrimitive)?.contentOrNull in IssueReportIncidentCapsule.acceptanceProofBranches ||
+            (values["acceptance_mismatch"] as? JsonPrimitive)?.contentOrNull in IssueReportIncidentCapsule.acceptanceProofMismatches
+        ) {
+            add(IssueReportIncidentCapsule.ACCEPTANCE_PROOF_FEATURE)
+        }
+        if ((values.keys + omittedFields + unavailableFields).any { it in IssueReportIncidentCapsule.provenanceFields }) add(IssueReportIncidentCapsule.PROVENANCE_FEATURE)
+        if ((values.keys + omittedFields + unavailableFields).any { it in IssueReportIncidentCapsule.argumentValidatorTypeFields }) {
+            add(IssueReportIncidentCapsule.ARGUMENT_VALIDATOR_TYPE_FEATURE)
+        }
+        if ((values.keys + omittedFields + unavailableFields).any { it == "validator_argument_field_hashes" || it == "validator_argument_field_types" }) {
+            add(IssueReportIncidentCapsule.ARGUMENT_VALIDATOR_TYPE_V2_FEATURE)
+        }
+        if (listOf("causal_failure_code", "voice_chat_failure_code", "gateway_preflight_reason").any {
+                (values[it] as? JsonPrimitive)?.contentOrNull in IssueReportCodes.typedAcceptanceCodes
+            } ||
+            (values["gateway_preflight_blocker_codes"] as? JsonArray).orEmpty().any {
+                (it as? JsonPrimitive)?.contentOrNull in IssueReportCodes.typedAcceptanceCodes
+            } ||
+            (values["gateway_preflight_recovery_actions"] as? JsonArray).orEmpty().any {
+                (it as? JsonPrimitive)?.contentOrNull in IssueReportCodes.typedAcceptanceRecoveryActions
+            }
+        ) {
+            add(IssueReportCodes.TYPED_ACCEPTANCE_FEATURE)
+        }
+        if (listOf("causal_failure_code", "voice_chat_failure_code").any { (values[it] as? JsonPrimitive)?.contentOrNull in IssueReportCodes.applicationFailureCauses } ||
+            (values["provider_failure_code"] as? JsonPrimitive)?.contentOrNull in ProviderFailureReceipt.REQUIRED_TOOL_CODES
+        ) {
+            add(IssueReportCodes.APPLICATION_FAILURE_CAUSES_FEATURE)
+        }
         if ((values.keys + omittedFields + unavailableFields).any { it in ExecutionCompletionDiagnostics.providerBudgetFields } ||
             (values["provider_wait_no_wait_reason"] as? JsonPrimitive)?.contentOrNull in ExecutionCompletionDiagnostics.providerLimitRefusals
         ) {
@@ -71,6 +101,12 @@ internal data class IssueReportDiagnostics(
             (values["provider_wait_no_wait_reason"] as? JsonPrimitive)?.contentOrNull in RepositoryOperationReportContract.providerWaitNoWaitReasons
         ) {
             add(RepositoryOperationReportContract.FEATURE)
+        }
+        if (listOf("tool_error_code", "provider_failure_code", "causal_failure_code", "voice_chat_failure_code").any {
+                (values[it] as? JsonPrimitive)?.contentOrNull in RepositoryOperationReportContract.taskSourceErrorCodes
+            }
+        ) {
+            add(RepositoryOperationReportContract.TASK_SOURCE_FEATURE)
         }
         if ((values.keys + omittedFields + unavailableFields).any { it in ExecutionCompletionDiagnostics.newFields || it in ExecutionCompletionDiagnostics.deadlineFields } ||
             (values["provider_wait_decision_state"] as? JsonPrimitive)?.contentOrNull in ExecutionCompletionDiagnostics.newWaitStates ||
@@ -139,8 +175,14 @@ internal data class IssueReportDiagnostics(
         if ((values.keys + omittedFields).any { it in IssueReportIncidentCapsule.toolEventPersistenceFields }) add(IssueReportIncidentCapsule.TOOL_EVENT_PERSISTENCE_FEATURE)
         if ("sqlite_constraint_kind" in values || "sqlite_constraint_kind" in omittedFields) add(IssueReportIncidentCapsule.SQLITE_CONSTRAINT_FEATURE)
         if ((values.keys + omittedFields).any { it in GitHubAcceptancePublicationEvidence.observationFields || it in IssueReportIncidentCapsule.reviewComparisonFields }) add(GitHubAcceptancePublicationEvidence.OBSERVATION_FEATURE)
+        if (values["acceptance_publication_source"] == JsonPrimitive(GitHubAcceptancePublicationEvidence.Source.ISSUE_INTAKE.name) ||
+            values["acceptance_publication_entry"] == JsonPrimitive(GitHubAcceptancePublicationEvidence.Entry.ISSUE_INTAKE.name)
+        ) {
+            add(GitHubAcceptancePublicationEvidence.ISSUE_INTAKE_FEATURE)
+        }
         if ((values.keys + omittedFields).any { it in IssueReportIncidentCapsule.handoffReconciliationFields }) add("HANDOFF_RECONCILIATION_EVIDENCE_V1")
         if ((values.keys + omittedFields).any { it in IssueReportIncidentCapsule.chatDeliveryFields } || values["incident_capture_site"] == JsonPrimitive("CHAT_FLOW_EMPTY_ANSWER")) add("CHAT_DELIVERY_EVIDENCE_V1")
+        if ((values.keys + omittedFields + unavailableFields).any { it in GitHubRunActivity.fields }) add(GitHubRunActivity.FEATURE)
         if ((values.keys + omittedFields).any { it in IssueReportIncidentCapsule.claimFreshnessFields }) add("CLAIM_FRESHNESS_EVIDENCE_V1")
         if ((values["incident_capture_site"] as? JsonPrimitive)?.contentOrNull in setOf("PROVIDER_ADAPTER_STREAM_CATCH", "CHAT_REPOSITORY_ERROR_VALUE")) {
             add("CAPTURE_BOUNDARY_EVIDENCE_V1")
@@ -164,6 +206,11 @@ internal data class IssueReportDiagnostics(
         if ((values.keys + omittedFields).any { it in capacityEvidenceFields }) add("CAPACITY_ADMISSION_EVIDENCE_V1")
         if ((values.keys + omittedFields).any { it in conflictEvidenceFields } || values["conflict_pending_tool_count"] == JsonPrimitive(0)) add("CONVERSATION_CONFLICT_EVIDENCE_V1")
         if ((values.keys + omittedFields).any { it in acceptanceScopeFields }) add("ACCEPTANCE_SCOPE_EVIDENCE_V1")
+        // Older reporters accept only the legacy pagination values. Do not
+        // relabel bounded conformance as smoke sampling to send a report.
+        if (values["acceptance_pagination_mode"] == JsonPrimitive("BOUNDED_CONFORMANCE") || "acceptance_pagination_mode" in omittedFields) {
+            add("ACCEPTANCE_SCOPE_EVIDENCE_V2")
+        }
         if ((values.keys + omittedFields).any { it in githubPrerequisiteFields }) add("GITHUB_PREREQUISITE_EVIDENCE_V1")
         if ("status_missing_observations" in values || "status_missing_observations" in omittedFields) add("STATUS_COVERAGE_EVIDENCE_V1")
         if ((values.keys + omittedFields).any { it in GitHubAcceptanceRecoveryEvidence.fields }) add("ACCEPTANCE_RECOVERY_EVIDENCE_V1")
@@ -175,16 +222,35 @@ internal data class IssueReportDiagnostics(
         ) {
             add("GITHUB_GRAPH_POLICY_EVIDENCE_V1")
         }
-        if ("voice_install_streaming_status" in values || "voice_install_streaming_status" in omittedFields || values["voice_install_pack"] == JsonPrimitive("LITERT_KOKORO")) add(VOICE_STREAMING_INSTALL_FEATURE)
+        if ("voice_install_streaming_status" in values || "voice_install_streaming_status" in omittedFields || values["voice_install_pack"] in setOf(JsonPrimitive("LITERT_KOKORO"), JsonPrimitive("POCKET"), JsonPrimitive("POCKET_MULTILINGUAL"), JsonPrimitive("POCKET_PORTUGAL"), JsonPrimitive("POCKET_FORCED_ALIGNMENT"))) add(VOICE_STREAMING_INSTALL_FEATURE)
+        if ("voice_install_worker_stage" in values || "voice_install_worker_stage" in omittedFields) add(VOICE_INSTALL_WORKER_FEATURE)
         if ((values.keys + omittedFields).any { it in voiceInstallEvidenceFields } || values["voice_install_failure"] == JsonPrimitive("WORK_NOT_FOUND")) add("VOICE_INSTALL_EVIDENCE_V1")
+        if (listOf("voice_install_downloaded_bytes", "voice_install_total_bytes").any { ((values[it] as? JsonPrimitive)?.longOrNull ?: 0L) > 1_000_000_000L }) add(VOICE_LARGE_MODEL_INSTALL_FEATURE)
+        if (values["voice_install_pack"] == JsonPrimitive("POCKET_FORCED_ALIGNMENT")) add(VOICE_ALIGNMENT_INSTALL_FEATURE)
         if ((values.keys + omittedFields).any { it in VoiceExecutionDiagnostics.fields }) add(VoiceExecutionDiagnostics.FEATURE)
+        if ((values.keys + omittedFields).any { it in VoiceExecutionDiagnostics.recognitionLifecycleFields }) add(VoiceExecutionDiagnostics.RECOGNITION_LIFECYCLE_FEATURE)
+        if ("voice_microphone_observation" in values || "voice_microphone_observation" in omittedFields) add(VoiceExecutionDiagnostics.MICROPHONE_OBSERVATION_FEATURE)
+        if ((values.keys + omittedFields).any { it in DispatchStageDiagnostics.fields }) add(DispatchStageDiagnostics.FEATURE)
+        if (VoiceExecutionDiagnostics.requiresFallbackCauseSupport(values, omittedFields)) add(VoiceExecutionDiagnostics.FALLBACK_CAUSES_FEATURE)
         if (VoiceExecutionDiagnostics.requiresStreamingBackendSupport(values)) add(VoiceExecutionDiagnostics.STREAMING_BACKEND_FEATURE)
+        if (VoiceExecutionDiagnostics.requiresPocketCompiledSupport(values)) add(VoiceExecutionDiagnostics.POCKET_COMPILED_FEATURE)
+        if (VoiceExecutionDiagnostics.requiresPortugueseSupport(values)) add(VoiceExecutionDiagnostics.PORTUGUESE_FEATURE)
         if (values["voice_selected_backend"] in setOf(JsonPrimitive("LITERT_KOKORO_GPU_OPTIMIZED"), JsonPrimitive("LITERT_KOKORO_SM8750"))) add(VoiceExecutionDiagnostics.STREAMING_PACK_FEATURE)
         if (values["voice_selected_backend"] == JsonPrimitive("LITERT_KOKORO_NPU")) add(VoiceExecutionDiagnostics.STREAMING_NPU_FEATURE)
-        if ((values.keys + omittedFields + unavailableFields).any { it == "claim_extraction_validation_stage" || it == "github_prerequisite_observation" }) add("GITHUB_VALIDATION_CONTEXT_V1")
+        if ((values.keys + omittedFields + unavailableFields).any { it == "claim_extraction_validation_stage" || it == "github_prerequisite_observation" }) add(GITHUB_VALIDATION_CONTEXT_FEATURE)
+        if ((values["claim_extraction_validation_stage"] as? JsonPrimitive)?.contentOrNull in IssueReportIncidentCapsule.claimRepairStages) {
+            add(IssueReportIncidentCapsule.CLAIM_REPAIR_FEATURE)
+        }
+        if ((values.keys + omittedFields + unavailableFields).any { it in GitHubCapabilityReadiness.countFields } ||
+            (values["github_prerequisite_observation"] as? JsonPrimitive)?.contentOrNull in GitHubCapabilityReadiness.observations
+        ) {
+            add(GitHubCapabilityReadiness.FEATURE)
+        }
+        if ((values.keys + omittedFields + unavailableFields).any { it in dev.chungjungsoo.gptmobile.data.research.ResearchRecoveryEvidence.fields }) add(dev.chungjungsoo.gptmobile.data.research.ResearchRecoveryEvidence.FEATURE)
         if ("voice_playback_audio_mode" in values || "voice_playback_audio_mode" in omittedFields) add("AUDIO_FOCUS_MODE_V1")
         if ((values.keys + omittedFields).any { it in IssueReportIncidentCapsule.failedEventOutputFields }) add(IssueReportIncidentCapsule.FAILED_EVENT_OUTPUT_FEATURE)
         if (values["voice_playback_focus_attempts"] == JsonPrimitive(3)) add(VOICE_FOCUS_RETRIES_FEATURE)
+        if (values["voice_playback_focus_attempts"] == JsonPrimitive(4)) add(VOICE_FOCUS_FOUR_ATTEMPTS_FEATURE)
         if ((values.keys + omittedFields).any { it in voiceCapturePlaybackFields || it in voicePackStateFields }) add("VOICE_CAPTURE_PLAYBACK_EVIDENCE_V1")
         if ((values.keys + omittedFields).any { it in composerEvidenceFields }) add("COMPOSER_IME_EVIDENCE_V1")
         if ((values.keys + omittedFields).any { it in completionEvidenceFields } || values["provider_failure_code"] == JsonPrimitive("TOOL_PROTOCOL_INVALID_FRAME")) add("COMPLETION_EVIDENCE_V1")
@@ -244,6 +310,8 @@ internal data class IssueReportDiagnostics(
         if ((values.keys + omittedFields).any { it in searchFailureFields || it in taskTimingFields }) add("TASK_AND_TOOL_FAILURE_DETAILS_V1")
         if (area == "TOOL" && ((values.keys + omittedFields).any { it in actionOnlyFields } || values["tool_action"] == JsonPrimitive("stage"))) add(ACTION_ONLY_FEATURE)
         if (IssueReportIncidentCapsule.LAST_UNSENT_CODE in values.keys + omittedFields + unavailableFields) add(REPEAT_PRIOR_CAUSE_FEATURE)
+        if (values[IssueReportIncidentCapsule.LAST_UNSENT_CODE] in setOf(JsonPrimitive("DNS_FAILED"), JsonPrimitive("DNS_RECOVERY"))) add(REPEAT_DNS_CAUSE_FEATURE)
+        if (values["local_readiness_failure"] == JsonPrimitive("MISSING_MODEL")) add(LOCAL_MODEL_SELECTION_FEATURE)
         if ((values["changed_policy_fields"] as? JsonArray).orEmpty().any { (it as? JsonPrimitive)?.contentOrNull?.startsWith("profileBehavior.") == true }) add(PROFILE_BEHAVIOR_FEATURE)
         if ((values.keys + omittedFields).any { it in failureDetailFields }) add("INCIDENT_FAILURE_DETAILS_V1")
         if ((values.keys + omittedFields).any { it in IssueReportIncidentCapsule.dispatchPolicyFields }) add("DISPATCH_POLICY_DIAGNOSTICS_V1")
@@ -264,7 +332,11 @@ internal data class IssueReportDiagnostics(
         const val DEVICE_PRIVACY_POLICY_FEATURE = "DEVICE_PRIVACY_POLICY_CHANGE_V1"
         const val POLICY_SELECTION_FEATURE = "GITHUB_POLICY_SELECTION_FIELDS_V1"
         const val VOICE_STREAMING_INSTALL_FEATURE = "VOICE_STREAMING_INSTALL_EVIDENCE_V1"
+        const val VOICE_LARGE_MODEL_INSTALL_FEATURE = "VOICE_LARGE_MODEL_INSTALL_EVIDENCE_V1"
+        const val VOICE_INSTALL_WORKER_FEATURE = "VOICE_INSTALL_WORKER_STAGE_V1"
+        const val VOICE_ALIGNMENT_INSTALL_FEATURE = "VOICE_ALIGNMENT_INSTALL_V1"
         const val VOICE_FOCUS_RETRIES_FEATURE = "VOICE_FOCUS_RETRY_COUNT_V1"
+        const val VOICE_FOCUS_FOUR_ATTEMPTS_FEATURE = "VOICE_FOCUS_RETRY_COUNT_V2"
         private const val LEGACY_POLICY_FIELD_LIMIT = 81
         private const val PRE_DEVICE_PRIVACY_POLICY_FIELD_LIMIT = 84
         private val policySelectionFields = setOf("githubProfileOverride.nextActionPolicy", "githubProfileOverride.evidenceElaboration", "githubProfileOverride.primaryPatchReviewConsent")
@@ -307,7 +379,7 @@ internal data class IssueReportDiagnostics(
 
         // A single retained criterion must not hide the other observed blocker categories.
         private val acceptanceBlockerTotals = setOf("acceptance_approval_blocked_total", "acceptance_input_blocked_total", "acceptance_live_blocked_total", "acceptance_continuation_blocked_total")
-        private val githubPrerequisiteFields = setOf("repository_graph_observation", "graph_input_blocked_count", "workflow_dependency_observation")
+        private val githubPrerequisiteFields = setOf("repository_graph_observation", "graph_input_blocked_count", "workflow_dependency_observation", "acceptance_prerequisite_blockers", "acceptance_blocked_operation_families", "acceptance_additional_blocked_family_count", "acceptance_ready_read_count", "acceptance_additional_ready_read_count", "acceptance_preparation_state", "acceptance_fixture_creation_admissible", "acceptance_acquisition_allowed", "acceptance_cleanup_reserve", "acceptance_fixture_start_minimum")
         private val graphPolicyFields = setOf("branch_protection_http_status", "branch_rules_http_status")
         private val graphPolicyBlockers = setOf("GRAPH_INDEX_REQUIRED", "GRAPH_INDEX_UNCONFIRMED", "GRAPH_INPUT_REQUIRED")
         private val conflictEvidenceFields = setOf(
@@ -327,10 +399,16 @@ internal data class IssueReportDiagnostics(
         private val silencedInputFields = setOf("voice_silenced_system_mic_muted", "voice_silenced_audio_mode")
         const val ACTION_ONLY_FEATURE = "ACTION_ONLY_TOOL_PRECHECK_V1"
         const val REPEAT_PRIOR_CAUSE_FEATURE = "TOOL_REPEAT_PRIOR_CAUSE_V1"
+        const val REPEAT_DNS_CAUSE_FEATURE = "TOOL_REPEAT_PRIOR_CAUSE_V2"
+        const val LOCAL_MODEL_SELECTION_FEATURE = "LOCAL_MODEL_SELECTION_V1"
         const val PROFILE_BEHAVIOR_FEATURE = "PROFILE_BEHAVIOR_CHANGE_V1"
         const val SAVED_PAGE_REPLAY_FEATURE = "SAVED_PAGE_REPLAY_EVIDENCE_V1"
-        private val replayBudgetCounts = setOf("replay_allowance", "replay_tokens", "replay_exchange_count", "pending_saved_page_count", "minimum_page_body_tokens", "source_allowance")
-        internal val replayBudgetFields = replayBudgetCounts + "replay_budget_state"
+        private val replayBudgetCounts = setOf(
+            "replay_allowance", "replay_tokens", "replay_exchange_count", "pending_saved_page_count", "minimum_page_body_tokens", "source_allowance",
+            "authorized_reopen_tool_count", "observed_tool_calls", "observed_tool_call_limit", "execution_calls_remaining"
+        )
+        private val replayBudgetFlags = setOf("reopen_schema_available", "reopen_tool_admitted")
+        internal val replayBudgetFields = replayBudgetCounts + replayBudgetFlags + "replay_budget_state"
         internal val replaySourceFields = setOf("replay_missing_record", "replay_call_hash", "replay_source_hash", "replay_expected_body_hash")
         internal val replayMissingRecords = setOf("EXPECTED_BODY_DIGEST", "SAVED_PAGE_BODY", "BODY_ALLOWANCE", "PROJECTION_MATCH", "FRESH_PROVIDER_COMPLETION", "READING_NOTES", "NOTE_LIMIT", "UNSUPPORTED_OUTPUT", "CHECKPOINT_IDENTITY", "AUTHORIZED_REOPEN", "PRIVATE_RECEIPT_ALLOWANCE", "PRIVATE_SCHEMA_ALLOWANCE", "TERMINAL_FAILURE_DETAILS")
         private val reconciliationEvidenceFields = setOf("reconciliation_source", "reconciliation_tracked_signature_count")
@@ -357,12 +435,13 @@ internal data class IssueReportDiagnostics(
         internal val composerSlotFields = composerEventFields + composerAgeFields
         internal val composerTimelineFields = composerSlotFields + setOf("composer_generation", "composer_events_dropped", "composer_enabled", "composer_window_focused", "composer_lifecycle", "composer_input_mode")
         private val composerEvidenceFields = composerTimelineFields + setOf("composer_focus_transitions", "composer_ime_transitions", "composer_focused", "composer_ime_visible")
-        private val protocolTwoFields = reasoningProbeFields + composerTimelineFields + VoiceExecutionDiagnostics.fields + setOf("tool_budget_bytes_available", "graph_index_attempt_hash")
+        private val protocolTwoFields = reasoningProbeFields + composerTimelineFields + VoiceExecutionDiagnostics.fields + DispatchStageDiagnostics.fields + setOf("tool_budget_bytes_available", "graph_index_attempt_hash")
         private val composerEvents = setOf("ATTACHED", "DETACHED", "EDITOR_FOCUSED", "EDITOR_UNFOCUSED", "IME_VISIBLE", "IME_HIDDEN", "WINDOW_FOCUSED", "WINDOW_UNFOCUSED", "CHAT_ENABLED", "CHAT_DISABLED", "INPUT_TOUCH", "INPUT_KEYBOARD", "LIFECYCLE_CREATE", "LIFECYCLE_START", "LIFECYCLE_RESUME", "LIFECYCLE_PAUSE", "LIFECYCLE_STOP", "LIFECYCLE_DESTROY", "RELEASE_SEND", "RELEASE_SHORTCUT", "RELEASE_BACKGROUND_TAP", "RELEASE_DISABLED", "RELEASE_LIFECYCLE_STOP", "RELEASE_DISPOSE")
         private val completionEvidenceFields = setOf("empty_completion_observed_attempts", "empty_completion_reasoning_only_attempts")
         private val voicePackStateFields = setOf("voice_install_recognition_status", "voice_install_playback_status", "voice_install_streaming_status")
         private val voiceCapturePlaybackFields = silencedInputFields + setOf("voice_playback_audio_mode", "voice_playback_failure", "voice_playback_focus_attempts", "voice_capture_silenced_stage", "voice_caption_alignment", "voice_focus_last_transition", "voice_focus_transition_count", "voice_pronunciation_unknown_words", "voice_pronunciation_unknown_word_length", "voice_pronunciation_initialisms", "voice_pronunciation_failure_kind", "voice_pronunciation_audio_queued", "voice_pronunciation_first_audio_observed")
         private val voiceInstallEvidenceFields = setOf(
+            "voice_install_worker_stage",
             "voice_install_pending_reason",
             "voice_install_elapsed_ms",
             "voice_install_pack",
@@ -396,6 +475,7 @@ internal data class IssueReportDiagnostics(
         const val MAX_CRITERIA = 8
         const val PAGINATION_AND_PROVIDER_LIMIT_FEATURE = "PAGINATION_AND_PROVIDER_LIMIT_EVIDENCE_V1"
         const val GITHUB_READ_REVISION_FEATURE = "GITHUB_READ_REVISION_EVIDENCE_V1"
+        const val GITHUB_VALIDATION_CONTEXT_FEATURE = "GITHUB_VALIDATION_CONTEXT_V1"
         const val MODEL_PREPARATION_FEATURE = "GATEWAY_MODEL_PREPARATION_V1"
         val areas = setOf("PROVIDER", "TOOL", "ACCEPTANCE", "VOICE", "GATEWAY", "APP", "INCIDENT")
         private val captureModes = setOf("INCIDENT", "SELECTED_CAPTURE", "NO_CAPTURE")
@@ -430,6 +510,7 @@ internal data class IssueReportDiagnostics(
             "acceptance_fixture_creation_admissible", "acceptance_acquisition_allowed", "status_branch_protected", "status_policy_complete",
             "provider_wait_eligible", "provider_checkpoint_present", "provider_checkpoint_continuation_allowed",
             "transport_complete", "generation_completed", "request_replay_allowed", "logical_continuation_allowed", "privacy_zdr_required", "privacy_fallbacks_allowed",
+            "reopen_schema_available", "reopen_tool_admitted",
             "composer_enabled", "composer_window_focused", "composer_focused", "composer_ime_visible", "voice_engine_warm", "voice_permission_granted", "voice_foreground", "voice_muted", "voice_input_silenced", "voice_silenced_system_mic_muted", "voice_pronunciation_audio_queued", "voice_pronunciation_first_audio_observed", "gateway_admission_ready", "model_preparation_load_accepted"
         )
         private val attempts = completionEvidenceFields + setOf("backend_attempts", "backend_completed_attempts", "backend_failed_attempt", "repair_attempts", "repair_attempt_limit")
@@ -499,10 +580,11 @@ internal data class IssueReportDiagnostics(
             "catalog_selector_state" to setOf("MIXED_INVENTORY_SELECTORS", "ACTION_NOT_STRING", "ACTION_WITHOUT_NAMES", "NAMES_NOT_ARRAY", "NAMES_NULL", "NAMES_CONTAIN_NON_STRING", "ACTION_REQUIRES_ONE_NAME", "OTHER_SCHEMA_CONSTRAINT"),
             "task_deadline_check" to GitHubExecutionLimits.DeadlineCheck.entries.map { it.name }.toSet(),
             "task_deadline_observation" to GitHubAcceptanceRecoveryEvidence.deadlineObservations,
-            "task_deadline_clock" to setOf("WALL_CLOCK"),
+            "task_deadline_source" to GitHubAcceptanceRecoveryEvidence.deadlineSources,
+            "task_deadline_clock" to setOf("WALL_CLOCK", "ACTIVE_EXCLUDING_USER_CHOICES"),
             "acceptance_preparation_state" to GitHubAcceptanceRecoveryEvidence.preparationStates,
             "status_policy_recovery_hint" to GitHubAcceptanceRecoveryEvidence.policyRecoveryHints,
-            "acceptance_pagination_mode" to setOf("COMPLETE_INVENTORY_REQUESTED", "BOUNDED_SMOKE_SAMPLE"),
+            "acceptance_pagination_mode" to setOf("COMPLETE_INVENTORY_REQUESTED", "BOUNDED_SMOKE_SAMPLE", "BOUNDED_CONFORMANCE"),
             "repository_graph_observation" to setOf("NOT_INDEXED", "OBSERVED", "UNOBSERVED", "REVISION_MISMATCH", "UNAVAILABLE"),
             "workflow_dependency_observation" to setOf("UNOBSERVED", "READ_FAILED", "OBSERVED_EXECUTED_JOB", "RUN_READ_PENDING", "MISSING_EXECUTED_JOB", "RUN_PAGE_AVAILABLE"),
             "gateway_validation_policy_state" to setOf("NOT_CONFIGURED", "MISSING_OR_OVERSIZED", "REPOSITORY_UNCONFIGURED", "INVALID_DOCUMENT", "INVALID_ENTRY", "UNREADABLE", "VALIDATED"),
@@ -513,7 +595,7 @@ internal data class IssueReportDiagnostics(
             "reasoning_model_state" to setOf("UNKNOWN", "UNAVAILABLE", "UNLOADED", "LOADING", "LOADED", "SLEEPING"),
             "reasoning_recovery_action" to setOf("CHOOSE_AUTO_OR_QUALIFIED_MODEL"),
             "queue_blocker" to setOf("ACTIVE_LEASE", "CHAT_BUSY", "DELIVERY_PENDING", "EXTERNAL_WORK", "GATEWAY_NOT_READY", "MODEL_PREPARATION", "CONFIGURATION", "NONE"),
-            "gateway_preflight_reason" to setOf("VALIDATION_POLICY_REQUIRED", "VALIDATION_CHECKS_REQUIRED", "VALIDATION_CHECK_UNSUPPORTED", "VALIDATION_RUNTIME_UNAVAILABLE", "VALIDATION_REVISION_UNAVAILABLE", "SOURCE_REVISION_REQUIRED", "ACCEPTANCE_CONTRACT_REQUIRED", "ACCEPTANCE_PRODUCER_REQUIRED"),
+            "gateway_preflight_reason" to setOf("VALIDATION_POLICY_REQUIRED", "VALIDATION_CHECKS_REQUIRED", "VALIDATION_CHECK_UNSUPPORTED", "VALIDATION_RUNTIME_UNAVAILABLE", "VALIDATION_REVISION_UNAVAILABLE", "SOURCE_REVISION_REQUIRED", "ACCEPTANCE_CONTRACT_REQUIRED", "ACCEPTANCE_PRODUCER_REQUIRED", "TYPED_ACCEPTANCE_PRODUCER_REQUIRED", "VERIFICATION_PR_REQUIRED"),
             "gateway_preflight_discovery_state" to setOf("REVIEW_REQUIRED", "DISCOVERY_UNAVAILABLE"),
 
             "reasoning_route_kind" to setOf("GATEWAY", "DIRECT"),
@@ -522,8 +604,9 @@ internal data class IssueReportDiagnostics(
             "voice_install_scheduler" to setOf("JOB_SCHEDULER", "WORK_MANAGER"),
             "voice_install_failure" to setOf("SCHEDULE_REJECTED", "SCHEDULE_EXCEPTION", "ASSET_FAILURE", "WORKER_EXCEPTION", "WORK_NOT_FOUND"),
             "voice_install_pending_reason" to setOf("UNDEFINED", "APP_STATE", "APP_STANDBY", "BACKGROUND_RESTRICTION", "CONNECTIVITY", "DEVICE_STATE", "SCHEDULER_OPTIMIZATION", "QUOTA", "USER", "OTHER_CONSTRAINT", "EXECUTING", "MISSING", "UNAVAILABLE"),
-            "voice_install_pack" to setOf("MOONSHINE", "KOKORO", "LITERT_KOKORO"),
+            "voice_install_pack" to setOf("MOONSHINE", "NEMOTRON", "ZIPFORMER", "KOKORO", "LITERT_KOKORO", "POCKET", "POCKET_MULTILINGUAL", "POCKET_PORTUGAL", "POCKET_FORCED_ALIGNMENT"),
             "voice_install_transfer_stage" to setOf("CHECKING", "CONNECTING", "TRANSFERRING", "VERIFYING", "EXTRACTING", "READY", "FAILED"),
+            "voice_install_worker_stage" to dev.chungjungsoo.gptmobile.data.voice.VoiceInstallWorkerStage.entries.mapTo(mutableSetOf()) { it.name },
             "voice_install_failure_kind" to setOf("DNS", "TIMEOUT", "TLS", "HTTP", "NETWORK_IO", "INTEGRITY", "STORAGE", "MODEL_IN_USE", "UNKNOWN"),
             "conflict_active_job_kind" to setOf("generation", "engineering"),
             "github_cooldown_stop" to setOf("WAIT_ALREADY_USED", "WAIT_LIMIT", "TASK_DEADLINE"),
@@ -533,7 +616,7 @@ internal data class IssueReportDiagnostics(
 
             "provider_failure_stage" to setOf("ADMISSION", "ENGINEERING_GUARD", "GENERATION", "CONTINUATION", "REVIEW_COMPATIBILITY", "ANSWER_REVIEW", "CLAIM_VERIFICATION", "DELIVERY"),
             "provider_failure_domain" to setOf("PROVIDER", "APPROVAL", "APPLICATION_VERIFICATION", "TOOL_EXECUTION", "UNKNOWN"),
-            "provider_failure_code" to setOf("GITHUB_TASK_IDENTITY_CHANGED", "PRIVACY_SERVICE_UNVERIFIED") + ExecutionCompletionDiagnostics.codes + GatewayCapabilityFailureEvidence.codes + reconciliationCodes + selectedModelFailureCodes + dev.chungjungsoo.gptmobile.data.agent.ProviderRecoveryFailure.CODES + setOf("GITHUB_VERIFICATION_INTERNAL_ERROR", "OUTPUT_CONTINUATION_UNAVAILABLE", "OUTPUT_CONTINUATION_NO_PROGRESS", "PROVIDER_INVOCATION_FAILED", "BUDGET_RESTRICTED", "GITHUB_COOLDOWN_ACTIVE", "GITHUB_PRIMARY_RATE_LIMITED", "GITHUB_SECONDARY_RATE_LIMITED", "GITHUB_PROFILE_LOCKED", "GITHUB_TOOL_CONTEXT_BUDGET", "TOOL_PROTOCOL_INVALID_FRAME", "HTTP_ERROR", "TRANSPORT_ERROR", "UNCLASSIFIED_PROVIDER_FAILURE", "OUTPUT_LIMIT", "REQUEST_BYTES_EXCEEDED", "CAPACITY_UNVERIFIED", "INPUT_CAPACITY_EXCEEDED", "OUTPUT_CAPACITY_EXCEEDED", "CONTEXT_CAPACITY_EXCEEDED", "LOCAL_SERVICE_UNREACHABLE", "GATEWAY_OUTCOME_UNKNOWN", "TIMEOUT_OUTCOME_UNKNOWN", "RUN_DEADLINE_REACHED", "PROVIDER_RATE_LIMITED", "PRIVACY_CONFIGURATION", PrivacyFailureEvidence.CODE, PrivacyFinalRequestFailureEvidence.CODE),
+            "provider_failure_code" to setOf("GITHUB_TASK_IDENTITY_CHANGED", "PRIVACY_SERVICE_UNVERIFIED") + ProviderFailureReceipt.REQUIRED_TOOL_CODES + ExecutionCompletionDiagnostics.codes + GatewayCapabilityFailureEvidence.codes + reconciliationCodes + selectedModelFailureCodes + dev.chungjungsoo.gptmobile.data.agent.ProviderRecoveryFailure.CODES + setOf("GITHUB_VERIFICATION_INTERNAL_ERROR", "OUTPUT_CONTINUATION_UNAVAILABLE", "OUTPUT_CONTINUATION_NO_PROGRESS", "PROVIDER_INVOCATION_FAILED", "BUDGET_RESTRICTED", "GITHUB_COOLDOWN_ACTIVE", "GITHUB_PRIMARY_RATE_LIMITED", "GITHUB_SECONDARY_RATE_LIMITED", "GITHUB_PROFILE_LOCKED", "GITHUB_TOOL_CONTEXT_BUDGET", "TOOL_PROTOCOL_INVALID_FRAME", "HTTP_ERROR", "TRANSPORT_ERROR", "UNCLASSIFIED_PROVIDER_FAILURE", "OUTPUT_LIMIT", "REQUEST_BYTES_EXCEEDED", "CAPACITY_UNVERIFIED", "INPUT_CAPACITY_EXCEEDED", "OUTPUT_CAPACITY_EXCEEDED", "CONTEXT_CAPACITY_EXCEEDED", "LOCAL_SERVICE_UNREACHABLE", "GATEWAY_OUTCOME_UNKNOWN", "TIMEOUT_OUTCOME_UNKNOWN", "RUN_DEADLINE_REACHED", "PROVIDER_RATE_LIMITED", "PRIVACY_CONFIGURATION", PrivacyFailureEvidence.CODE, PrivacyFinalRequestFailureEvidence.CODE),
             GatewayCapabilityFailureEvidence.KIND to GatewayCapabilityFailureEvidence.kinds,
             GatewayCapabilityFailureEvidence.DECODE_REASON to GatewayCapabilityFailureEvidence.decodeReasons,
             "privacy_reason_code" to PrivacyFailureEvidence.reasonCodes,
@@ -568,7 +651,7 @@ internal data class IssueReportDiagnostics(
                 "provider_reported_initial", "provider_reported_interim", "runtime_reported_initial", "runtime_reported_interim", "gateway_reported_initial", "gateway_reported_interim", "mixed_reported_initial", "mixed_reported_interim"
             ),
             "acceptance_evidence_scope" to setOf("CURRENT_VERDICT", "RETAINED_VERDICT"),
-            "voice_engine" to setOf("SYSTEM", "LOCAL", "KOKORO", "MEDIAPIPE"),
+            "voice_engine" to setOf("SYSTEM", "LOCAL", "KOKORO", "MEDIAPIPE", "COMPILED_POCKET", "PORTUGUESE"),
             "voice_phase" to setOf("PAUSED", "STARTING", "LISTENING", "FINALIZING", "REVIEWING", "THINKING", "PREPARING", "SPEAKING", "ERROR", "CLOSED"),
             "voice_playback_failure" to VoiceExecutionDiagnostics.playbackFailures,
             "voice_install_recognition_status" to setOf("CHECKING", "NOT_INSTALLED", "DOWNLOADING", "READY", "FAILED"),
@@ -600,8 +683,8 @@ internal data class IssueReportDiagnostics(
             "acceptance_blocked_operation_families" to GitHubAcceptanceRecoveryEvidence.operationFamilies,
             "acceptance_claim_failure_reasons" to setOf("RECEIPT_NOT_FOUND", "UNTRUSTED_RECEIPT", "AUTHORIZATION_REVALIDATION_REQUIRED", "OPERATION_FAILED", "CLAIM_VALUE_MISSING", "POINTER_NOT_IN_EVIDENCE", "FIELD_SEMANTICS_MISMATCH", "OBSERVATION_TIME_UNKNOWN", "HISTORICAL_OBSERVATION", "MUTABLE_EVIDENCE_EXPIRED_OR_REVISION_CHANGED", "VALUE_MISMATCH", "EXACT_RECEIPT_MATCH"),
             "read_window_rejections" to setOf("BAD_START", "CONFLICTING_LIMITS", "BAD_MAX_LINES", "BAD_END"),
-            "gateway_preflight_blocker_codes" to setOf("VALIDATION_POLICY_REQUIRED", "VALIDATION_CHECKS_REQUIRED", "VALIDATION_CHECK_UNSUPPORTED", "VALIDATION_RUNTIME_UNAVAILABLE", "VALIDATION_REVISION_UNAVAILABLE", "SOURCE_REVISION_REQUIRED", "ACCEPTANCE_CONTRACT_REQUIRED", "ACCEPTANCE_PRODUCER_REQUIRED"),
-            "gateway_preflight_recovery_actions" to setOf("CONFIGURE_VALIDATION_POLICY", "DEFINE_ACCEPTANCE_REQUIREMENTS", "CONFIGURE_CI_CHECK_MAPPING", "CONFIGURE_ACCEPTANCE_MAPPING", "REFRESH_SOURCE_REVISION", "PROVISION_PINNED_MIRROR", "PROVISION_VALIDATION_RUNTIME"),
+            "gateway_preflight_blocker_codes" to setOf("VALIDATION_POLICY_REQUIRED", "VALIDATION_CHECKS_REQUIRED", "VALIDATION_CHECK_UNSUPPORTED", "VALIDATION_RUNTIME_UNAVAILABLE", "VALIDATION_REVISION_UNAVAILABLE", "SOURCE_REVISION_REQUIRED", "ACCEPTANCE_CONTRACT_REQUIRED", "ACCEPTANCE_PRODUCER_REQUIRED", "TYPED_ACCEPTANCE_PRODUCER_REQUIRED", "VERIFICATION_PR_REQUIRED"),
+            "gateway_preflight_recovery_actions" to setOf("CONFIGURE_VALIDATION_POLICY", "DEFINE_ACCEPTANCE_REQUIREMENTS", "CONFIGURE_CI_CHECK_MAPPING", "CONFIGURE_ACCEPTANCE_MAPPING", "CONFIGURE_TYPED_ACCEPTANCE_PRODUCER", "SELECT_EXACT_PULL_REQUEST", "REFRESH_SOURCE_REVISION", "PROVISION_PINNED_MIRROR", "PROVISION_VALIDATION_RUNTIME"),
             "invalid_field_classes" to setOf("MISSING_REQUIRED", "WRONG_TYPE", "EMPTY_STRING", "OUT_OF_RANGE", "INVALID_ENUM", "PATTERN_MISMATCH", "UNKNOWN_FIELD", "COMPOSITE_CONSTRAINT"),
             "unmet_criterion_categories" to setOf("BUILD_REVISION_BINDING", "AUTHORIZED_CATALOG", "FIXTURE_LIFECYCLE", "TOOL_ACTION_COVERAGE", "EVIDENCE_SEPARATION", "DEVICE_EXECUTION", "REPOSITORY_GRAPH", "CI_VERIFICATION", "CI_OBSERVATION", "API_OPERATION", "REPOSITORY_LIFECYCLE", "REQUIREMENT"),
             "unmet_criterion_states" to setOf("PASS", "FAIL", "BLOCKED", "NOT_TESTED"),
@@ -681,7 +764,12 @@ internal data class IssueReportDiagnostics(
             val values = linkedMapOf<String, JsonElement>()
             if (mode != "NO_CAPTURE") {
                 allowed.forEach { key ->
-                    element(fields[key], if (key == "semantic_ci_rules") 9 else MAX_CRITERIA)?.let { validatedValue(key, it) }?.let { values[key] = it }
+                    val maxListItems = when (key) {
+                        "semantic_ci_rules" -> 9
+                        in IssueReportIncidentCapsule.validatorArgumentPairFields -> 16
+                        else -> MAX_CRITERIA
+                    }
+                    element(fields[key], maxListItems)?.let { validatedValue(key, it) }?.let { values[key] = it }
                 }
             }
             val omitted = mutableListOf<String>()
@@ -716,6 +804,10 @@ internal data class IssueReportDiagnostics(
             if (!PrivacyFinalRequestFailureEvidence.valid(values)) {
                 PrivacyFinalRequestFailureEvidence.fields.forEach(values::remove)
             }
+            if (!IssueReportIncidentCapsule.validatorArgumentTypesAligned(values)) {
+                // Never retain one half of generalized validator evidence or an unbound pair.
+                IssueReportIncidentCapsule.validatorArgumentPairFields.forEach(values::remove)
+            }
             if (version == 3 && !IssueReportIncidentCapsule.aligned(values)) {
                 listOf("argument_field_names", "argument_field_types", "resolved_argument_field_names", "resolved_argument_field_types").filter { it in values }.forEach {
                     values.remove(it)
@@ -727,7 +819,12 @@ internal data class IssueReportDiagnostics(
             // Bound before preview/approval, and say exactly which otherwise valid fields did not fit.
             while (IssueReport.json.encodeToString(serializer(), result).encodeToByteArray().size > MAX_BYTES && values.isNotEmpty()) {
                 val retainedCriteria = criterionFields.firstNotNullOfOrNull { (values[it] as? JsonArray)?.size } ?: 0
-                val criterionFloor = if (version == 3 && retainedCriteria > 0) {
+                val acceptancePrerequisiteFloor = if (version == 3 && area == "ACCEPTANCE") {
+                    githubPrerequisiteFields.filter { it in values }.toSet()
+                } else {
+                    emptySet()
+                }
+                val criterionFloor = acceptancePrerequisiteFloor + if (version == 3 && retainedCriteria > 0) {
                     setOf("unmet_criterion_count", "unmet_criterion_omitted_count") + if (retainedCriteria == 1) criterionFields else emptySet()
                 } else {
                     emptySet()
@@ -756,6 +853,8 @@ internal data class IssueReportDiagnostics(
                     key in setOf("composer_generation", "composer_events_dropped") -> listOf(key) + composerSlotFields.filter { it in values }
                     key in criterionFields -> criterionFields.filter { it in values }
                     shapePair != null -> listOf("${shapePair}_field_names", "${shapePair}_field_types").filter { it in values }
+                    key == "validator_schema_hash" || key in IssueReportIncidentCapsule.validatorArgumentPairFields ->
+                        (listOf(key) + IssueReportIncidentCapsule.validatorArgumentPairFields.filter { it in values }).distinct()
                     else -> listOf(key)
                 }
                 val removedFields = if (IssueReportIncidentCapsule.repeatHistoryFields.any { it in values } &&
@@ -835,10 +934,10 @@ internal data class IssueReportDiagnostics(
                 "composer_events_dropped" -> 0L..16_000_000L
                 in composerAgeFields -> 0L..600_000L
                 "composer_focus_transitions", "composer_ime_transitions" -> 0L..255L
-                "voice_playback_focus_attempts" -> 1L..3L
+                "voice_playback_focus_attempts" -> 1L..4L
                 "voice_generation" -> 0..Long.MAX_VALUE
                 "voice_install_progress_percent" -> 0L..100L
-                "voice_install_downloaded_bytes", "voice_install_total_bytes" -> 0L..1_000_000_000L
+                "voice_install_downloaded_bytes", "voice_install_total_bytes" -> 0L..17_179_869_184L
                 "voice_install_http_status", "status_policy_protection_http_status", "status_policy_rules_http_status" -> 100L..599L
                 "task_deadline_window_seconds", "task_deadline_overdue_seconds", "task_deadline_elapsed_seconds", "task_deadline_remaining_seconds", "acceptance_cleanup_reserve", "acceptance_fixture_start_minimum",
                 "acceptance_ready_read_count", "acceptance_additional_ready_read_count", "acceptance_additional_blocked_family_count" -> 0L..16_000_000L

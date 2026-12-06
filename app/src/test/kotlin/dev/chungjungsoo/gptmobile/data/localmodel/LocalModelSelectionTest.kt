@@ -9,7 +9,6 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
-import org.junit.Assert.assertSame
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -43,12 +42,15 @@ class LocalModelSelectionTest {
         val repo = object : LocalModelRepository by delegate {
             override suspend fun resolveDownloadedPath(catalogEntryId: String): String? = throw cancellation
         }
-        assertSame(
-            cancellation,
-            assertThrows(CancellationException::class.java) {
-                runBlocking { repo.resolveLocalModelSelection("missing", "GPU") }
-            }
-        )
+        val propagated = assertThrows(CancellationException::class.java) {
+            runBlocking { repo.resolveLocalModelSelection("missing", "GPU") }
+        }
+        assertEquals(cancellation.javaClass, propagated.javaClass)
+        assertEquals(cancellation.message, propagated.message)
+        // Coroutine stack-trace recovery can copy cancellation across withContext.
+        val causes = generateSequence<Throwable>(propagated) { it.cause }.take(8).toList()
+        assertTrue(causes.any { it === cancellation })
+        assertTrue(causes.all { it is CancellationException })
         assertTrue(delegate.startDownloadCalls.isEmpty())
     }
 

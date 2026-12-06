@@ -21,8 +21,8 @@
     },
     {
       "path": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/localmodel/LocalModelSelectionTest.kt",
-      "sha256": "41652f51d409aed2300e4d04203d0e2ad2120ca722c72068633504fe6e463f46",
-      "compiled_sha256": "41652f51d409aed2300e4d04203d0e2ad2120ca722c72068633504fe6e463f46",
+      "sha256": "33f411f10d5f7462267fd09e75518297f2202c52336690197e411188e8310b49",
+      "compiled_sha256": "33f411f10d5f7462267fd09e75518297f2202c52336690197e411188e8310b49",
       "scope": "Whole source"
     },
     {
@@ -47,27 +47,98 @@
   "ports": [
     {
       "name": "LocalModelPort.kt",
-      "sha256": "110efd6792bdc63ba01dab30d1457027dd51f209a5b0cd68e817521cf75991a2"
+      "sha256": "110efd6792bdc63ba01dab30d1457027dd51f209a5b0cd68e817521cf75991a2",
+      "source": "package dev.chungjungsoo.gptmobile.data.database.entity\ndata class LocalModel(val fileName: String)\n"
     },
     {
       "name": "CatalogEntryPort.kt",
-      "sha256": "6a218b3009c7467519d2d953ba0de450e05b4fa495c5a9fce36e64ca9b216889"
+      "sha256": "6a218b3009c7467519d2d953ba0de450e05b4fa495c5a9fce36e64ca9b216889",
+      "source": "package dev.chungjungsoo.gptmobile.data.catalog\ndata class CatalogEntry(val id: String, val displayName: String, val variantLabel: String)\n"
     },
     {
       "name": "MetadataPort.kt",
-      "sha256": "fcf65b6268bcf5743dd82af73fd1ecab555e5bf1b4696afe501c677e4af413d1"
+      "sha256": "fcf65b6268bcf5743dd82af73fd1ecab555e5bf1b4696afe501c677e4af413d1",
+      "source": "package dev.chungjungsoo.gptmobile.data.localmodel\nimport java.io.File\nimport dev.chungjungsoo.gptmobile.data.catalog.CatalogEntry\ninternal object LocalModelMetadata {\n    private val entries = mutableMapOf<String, CatalogEntry>()\n    fun save(directory: File, entry: CatalogEntry) { entries[directory.absolutePath] = entry }\n    fun readFromDirectory(directory: File): CatalogEntry? = entries[directory.absolutePath]\n}\n"
     },
     {
       "name": "RepositoryPort.kt",
-      "sha256": "6ad24a189ba71036ae8e40c2258749bfa506f6855f211f82614f63fd734296e9"
+      "sha256": "6ad24a189ba71036ae8e40c2258749bfa506f6855f211f82614f63fd734296e9",
+      "source": "package dev.chungjungsoo.gptmobile.data.repository\nimport dev.chungjungsoo.gptmobile.data.database.entity.LocalModel\nimport dev.chungjungsoo.gptmobile.data.catalog.CatalogEntry\ninterface LocalModelRepository {\n    suspend fun getById(catalogEntryId: String): LocalModel?\n    suspend fun resolveDownloadedPath(catalogEntryId: String): String?\n    suspend fun startDownload(entry: CatalogEntry)\n}\nclass FakeLocalModelRepository(private val downloadedPaths: Map<String, String> = emptyMap()) : LocalModelRepository {\n    val startDownloadCalls = mutableListOf<String>()\n    override suspend fun getById(catalogEntryId: String): LocalModel? = null\n    override suspend fun resolveDownloadedPath(catalogEntryId: String): String? = downloadedPaths[catalogEntryId]\n    override suspend fun startDownload(entry: CatalogEntry) { startDownloadCalls += entry.id }\n}\n"
     },
     {
       "name": "MemoryExceptionPort.kt",
-      "sha256": "332aa0a376078dd71aea5925d0654b2bfaf3e2aadc5b94bf1b8a2da6cc0d272c"
+      "sha256": "332aa0a376078dd71aea5925d0654b2bfaf3e2aadc5b94bf1b8a2da6cc0d272c",
+      "source": "package dev.chungjungsoo.gptmobile.data.localruntime\ninternal class LocalMemoryAdmissionException(message: String) : IllegalStateException(message)\n"
     }
   ],
   "compile_exit": 0,
   "test_exit": 0,
-  "test_count": 7,
-  "evidence_type": "SCOPED_HOST_JVM_TESTS_WITH_DECLARED_PORTS"
+  "cancellationRegression": {
+    "before": [
+      {
+        "name": "plain",
+        "flags": [],
+        "exit": 0
+      },
+      {
+        "name": "assertions",
+        "flags": [
+          "-ea"
+        ],
+        "exit": 1
+      },
+      {
+        "name": "debug",
+        "flags": [
+          "-Dkotlinx.coroutines.debug=on"
+        ],
+        "exit": 1
+      },
+      {
+        "name": "assertions_debug_off",
+        "flags": [
+          "-ea",
+          "-Dkotlinx.coroutines.debug=off"
+        ],
+        "exit": 0
+      }
+    ],
+    "after": {
+      "test_sha256": "33f411f10d5f7462267fd09e75518297f2202c52336690197e411188e8310b49",
+      "coroutines_jar_sha256": "d1d75aa01dffbb4d1c520e67e4c4e7f5f6174718e7cb4632412503f2f0e604fa",
+      "runs": [
+        {
+          "name": "plain",
+          "flags": [],
+          "exit": 0,
+          "output": "JUnit version 4.13.2\n.......\nTime: 0.168\n\nOK (7 tests)\n\n"
+        },
+        {
+          "name": "assertions",
+          "flags": [
+            "-ea"
+          ],
+          "exit": 0,
+          "output": "JUnit version 4.13.2\n.......\nTime: 0.149\n\nOK (7 tests)\n\n"
+        },
+        {
+          "name": "debug",
+          "flags": [
+            "-Dkotlinx.coroutines.debug=on"
+          ],
+          "exit": 0,
+          "output": "JUnit version 4.13.2\n.......\nTime: 0.206\n\nOK (7 tests)\n\n"
+        },
+        {
+          "name": "assertions_debug_off",
+          "flags": [
+            "-ea",
+            "-Dkotlinx.coroutines.debug=off"
+          ],
+          "exit": 0,
+          "output": "JUnit version 4.13.2\n.......\nTime: 0.136\n\nOK (7 tests)\n\n"
+        }
+      ]
+    }
+  }
 }

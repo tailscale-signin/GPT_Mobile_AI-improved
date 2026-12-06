@@ -1660,7 +1660,7 @@ class LiteRtLmAdapterTest {
         val events = adapter.openSession(turns("hello"), localPlatform()).streamRound(emptyList(), emptyList()).toList()
 
         assertEquals(
-            listOf(ProviderEvent.Failed("This Local Model is not downloaded. Download it from Settings → Local Models.")),
+            listOf(ProviderEvent.Failed("This local model is not downloaded. Download it from Settings → Local Models, then retry.")),
             events
         )
         assertTrue(runtime.loadEngineCalls.isEmpty())

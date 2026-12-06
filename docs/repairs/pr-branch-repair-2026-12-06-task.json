@@ -22,6 +22,20 @@
     "auditRun": 47608091092,
     "auditUnitOutcome": "The 30-minute step expired while tests continued to pass; no failed test verdict was observed.",
     "auditLintOutcome": "The 135-minute job deadline cancelled lint before it finished.",
+    "selectionTestFollowup": {
+      "head": "b9fc2c0fc819777084e4e1cd6c96844ba103c15e",
+      "job": 146092915264,
+      "run": 47652939281,
+      "tests": 18775,
+      "failures": 2,
+      "errors": 0,
+      "skipped": 7,
+      "causes": [
+        "LiteRtLmAdapterTest retained the previous missing-model message in its exact event expectation.",
+        "LocalModelSelectionTest asserted outer cancellation identity, which coroutine stack-trace recovery changes while retaining the original cause."
+      ],
+      "repair": "Correct the exact message expectation and verify the original cancellation in a bounded all-cancellation cause chain; retain no-load, no-send and no-download assertions. Production and coroutine configuration unchanged."
+    },
     "unitCompileHandoff": {
       "head": "7df87635b76b509b953025f999b1ab426feb856e",
       "job": 146081903741,
@@ -60,6 +74,8 @@
     "reportingServiceTests": 230,
     "scopedJvmTests": {
       "localSelection": 7,
+      "localSelectionRuntimeModes": ["plain", "assertions", "coroutine_debug", "assertions_with_debug_disabled"],
+      "localSelectionExecutions": 28,
       "repeatAdmissionHistory": 11,
       "diagnosticsAndSubmission": {
         "head": "7df87635b76b509b953025f999b1ab426feb856e",
@@ -92,8 +108,8 @@
     "underlyingDnsCause": "UNDETERMINED_FROM_REDACTED_REPORTS"
   },
   "publication": {
-    "checkpoint": "SCOPE_REPAIR_PUBLISHED_UNIT_HANDOFF_FOLLOWUP",
-    "publishedHead": "bab440a3ed71d0f284755213a8db6f8a759098f1",
+    "checkpoint": "UNIT_HANDOFF_REPAIR_PUBLISHED_SELECTION_TEST_FOLLOWUP",
+    "publishedHead": "b9fc2c0fc819777084e4e1cd6c96844ba103c15e",
     "target": "existing PR #2651 branch",
     "hostedQualification": "PENDING",
     "merged": false,

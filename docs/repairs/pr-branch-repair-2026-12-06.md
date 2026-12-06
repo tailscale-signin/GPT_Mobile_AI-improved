@@ -51,6 +51,18 @@ Equivalent downstream production checks and the APK catalog's isolated unit
 check also use that wait. Initial heavy-stage admission remains immediate,
 and unavailable observations or persistent shortages still refuse compilation.
 
+The [full preview suite at `b9fc2c0f`](https://github.com/tailscale-signin/GPT_Mobile_AI-improved/actions/runs/47652939281/job/146092915264)
+completed 18,775 tests with two failures and seven skips after both compilers
+passed. The adapter test still expected the former missing-model wording; its
+exact event expectation now matches the intended fixed guidance, retaining the
+no-engine-load and no-send checks. The selection cancellation test assumed outer
+exception identity, which coroutine stack-trace recovery legitimately changes.
+The failure reproduced with assertions or coroutine debug mode enabled. The test
+now requires the exact exception class and message, original cancellation identity
+within a bounded cause chain containing only cancellations, and no download.
+All seven selection tests pass in each of four assertion/debug modes. These are
+test corrections; production behavior and coroutine configuration are unchanged.
+
 ## Runtime report repairs
 
 Issue #3293 identified a generic local-selection exception whose specific
@@ -88,6 +100,8 @@ Android build metadata, SQLite exception types and an unused manual-redaction
 entry point were explicit host ports; the separate durable outbox worker was
 excluded. These results verify selective capability negotiation and submission
 ordering within that scope, without claiming Android or outbox integration.
+The completed hosted preview also passed all 75 `IssueReportSubmissionTest`, nine
+`ToolRepeatHistoryDiagnosticsTest` and 11 `ToolRepeatAdmissionHistoryTest` cases.
 
 Full Android compilation is not run in this workspace because the unchanged
 memory gate cannot establish complete cgroup headroom. New hosted checks must

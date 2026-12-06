@@ -464,7 +464,8 @@
     "Closed interrupted-run activity, capture-time microphone ownership and task-source errors negotiate distinct receiver capabilities without altering retry, memory, authority, freshness or signed-publication gates.",
     "Preserve evaluated subordinate acceptance proof and the derived latest-PR source observation through encrypted checklist checkpoints, with exact child identity, dependency and receipt validation. Negotiate the five closed proof-specific report labels only when emitted; retain legacy compatibility, privacy limits and the current-head Android/publication gates.",
     "Preserve all pinned repository source during managed Gateway validation using bounded compressed archive transport; retain transport, expanded-content, member, path, cancellation and command-output limits, and refresh the package integrity manifest.",
-    "Repair the latest PR validation failures: preserve observed subordinate failures and extraction-owned recovery, explicit incomplete pagination, current blocked memory causes, unique provider timing, native output-limit results and sanitized backup validation; align fixtures with retained contracts, split oversized suspend methods without changing their behavior, and run affected classes in the existing early regression gate. Record all 46 baseline failures and the zero-open-issue audit; preserve full Android, minified size, release and memory gates. Align the offline development profile unit compiler with the already-admitted 6144/768 MiB compiler budget after the measured 4096 MiB heap failure; preserve the 8960 MiB admission and broken-candidate assertion."
+    "Repair the latest PR validation failures: preserve observed subordinate failures and extraction-owned recovery, explicit incomplete pagination, current blocked memory causes, unique provider timing, native output-limit results and sanitized backup validation; align fixtures with retained contracts, split oversized suspend methods without changing their behavior, and run affected classes in the existing early regression gate. Record all 46 baseline failures and the zero-open-issue audit; preserve full Android, minified size, release and memory gates. Align the offline development profile unit compiler with the already-admitted 6144/768 MiB compiler budget after the measured 4096 MiB heap failure; preserve the 8960 MiB admission and broken-candidate assertion.",
+    "Correct the shared local-adapter receipt fixture to use the production ToolExecutionMode enum; retain strict runtime assertions. Confirm prior debug/minified DEX repairs from packaged CI evidence. Require an actual speaking-phase acknowledgement during voice profile collection, retain all rendering samples and performance timeouts, and add bounded failed-collection diagnostics with a longer completion wait only for uncompiled baseline collection."
   ],
   "limitations": [
     "Fourth-attempt audio-focus diagnostics require the updated receiver advertising VOICE_FOCUS_RETRY_COUNT_V2. Older receivers retain the approved report without dispatch; no fourth-attempt count is truncated. Playback policy and physical handset qualification remain independent.",
@@ -4030,7 +4031,10 @@
     "docs/repairs/evidence/pr-2651-ci-repair-2026-12-05/failure-disposition.json",
     "docs/repairs/evidence/pr-2651-ci-repair-2026-12-05/local-validation.json",
     "docs/repairs/evidence/pr-2651-ci-repair-2026-12-05/source-manifest.json",
-    "docs/repairs/pr-2651-ci-repair-2026-12-05.md"
+    "docs/repairs/pr-2651-ci-repair-2026-12-05.md",
+    "app/src/benchmark/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/benchmark/VoiceRenderingBenchmarkFixture.kt",
+    "docs/repairs/evidence/pr-2651-ci-followup-2026-12-05.json",
+    "docs/repairs/pr-2651-ci-followup-2026-12-05.md"
   ],
   "publicationRequest": {
     "android": "0.9.66.19",

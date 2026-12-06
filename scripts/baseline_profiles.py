@@ -13,6 +13,7 @@ import os
 from pathlib import Path
 import re
 import subprocess
+import tempfile
 import time
 import uuid
 import zipfile
@@ -33,6 +34,7 @@ OPTIMIZED_TESTS = ('coldStartWithoutProfile', 'coldStartWithProfile', 'longChatW
 APP_PREFIX = 'Ldev/chungjungsoo/gptmobile/'
 FIXTURE_PREFIX = APP_PREFIX + 'presentation/ui/benchmark/'
 MAX_PROFILE_BYTES = 8 * 1024 * 1024
+MAX_FAILURE_DIAGNOSTIC_BYTES = 256 * 1024
 
 
 def digest(data):
@@ -241,6 +243,46 @@ def optimized_observations(reports, device):
     return observations
 
 
+def retain_collection_failure(output):
+    """Retain bounded diagnostics without changing the instrumentation verdict."""
+    observations = {}
+    probes = {
+        'window-hierarchy.txt': ['adb', 'shell', 'uiautomator', 'dump', '--compressed', '/dev/tty'],
+        'android-crashes.txt': ['adb', 'logcat', '-d', '-b', 'crash', '-t', '100'],
+    }
+    for name, command in probes.items():
+        with tempfile.TemporaryFile() as log:
+            try:
+                process = subprocess.run(command, stdout=log, stderr=subprocess.STDOUT, timeout=10)
+                observation = {'status': 'CAPTURED' if process.returncode == 0 else 'FAILED', 'exitCode': process.returncode}
+            except (OSError, subprocess.SubprocessError) as error:
+                observation = {'status': 'UNAVAILABLE', 'errorType': type(error).__name__}
+            length = log.tell()
+            log.seek(max(0, length - MAX_FAILURE_DIAGNOSTIC_BYTES))
+            data = log.read(MAX_FAILURE_DIAGNOSTIC_BYTES)
+            (output / name).write_bytes(data)
+            observations[name] = dict(observation, retainedBytes=len(data), truncated=length > len(data))
+    write_json(output / 'failure-diagnostics.json', observations)
+
+
+def run_instrumentation(output, test_class, methods, command):
+    try:
+        with (output / 'instrumentation.txt').open('w') as log:
+            process = subprocess.run(command, stdout=log, stderr=subprocess.STDOUT, timeout=2400)
+        for method in methods:
+            check_instrumentation(output / 'instrumentation.txt', test_class, method)
+        if process.returncode:
+            raise ValueError('Instrumentation command failed')
+    except (ValueError, subprocess.TimeoutExpired):
+        # An unavailable diagnostic must never replace the actual test failure
+        # or let a partial set of generated profiles reach delivery.
+        try:
+            retain_collection_failure(output)
+        except (OSError, subprocess.SubprocessError):
+            pass
+        raise
+
+
 def instrument(root, output, runtime, *, optimized=False):
     source = source_identity(root)
     variant = 'benchmarkOptimized' if optimized else 'benchmark'
@@ -264,15 +306,11 @@ def instrument(root, output, runtime, *, optimized=False):
     subprocess.run(['adb', 'shell', 'test', '!', '-e', remote], check=True, timeout=30)
     subprocess.run(['adb', 'shell', 'mkdir', '-p', remote], check=True, timeout=30)
     test_class = OPTIMIZED if optimized else GENERATOR
-    with (output / 'instrumentation.txt').open('w') as log:
-        process = subprocess.run(['adb', 'shell', 'am', 'instrument', '-w', '-r', '-e', 'class', test_class,
-                                  '-e', 'targetAppPackage', package, '-e', 'additionalTestOutputDir', remote,
-                                  runner_package + '/androidx.test.runner.AndroidJUnitRunner'], stdout=log, stderr=subprocess.STDOUT, timeout=2400)
     methods = OPTIMIZED_TESTS if optimized else GENERATOR_TESTS
-    for method in methods:
-        check_instrumentation(output / 'instrumentation.txt', test_class, method)
-    if process.returncode:
-        raise ValueError('Instrumentation command failed')
+    run_instrumentation(output, test_class, methods,
+                        ['adb', 'shell', 'am', 'instrument', '-w', '-r', '-e', 'class', test_class,
+                         '-e', 'targetAppPackage', package, '-e', 'additionalTestOutputDir', remote,
+                         runner_package + '/androidx.test.runner.AndroidJUnitRunner'])
     after = installed_identity(package, target, runner_package, runner)
     write_json(output / 'installed-after.json', after)
     if before != after or source_identity(root) != source:

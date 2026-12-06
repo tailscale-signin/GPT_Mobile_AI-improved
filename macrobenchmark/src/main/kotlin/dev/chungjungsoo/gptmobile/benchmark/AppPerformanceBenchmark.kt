@@ -302,6 +302,9 @@ class BaselineProfileGenerator {
             device.waitForIdle()
         }
         startActivityAndWait(voiceFixture())
-        voiceRenderingJourney()
+        // Uncompiled collection must observe every reply update, whose main-thread
+        // rendering can extend the nominal 25 ms schedule. This is a bounded
+        // completion wait, not a change to the separate performance measurements.
+        voiceRenderingJourney(completionTimeoutMillis = 30_000)
     }
 }

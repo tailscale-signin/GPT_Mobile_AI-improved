@@ -15,13 +15,17 @@ internal fun voiceFixture() = Intent().setComponent(ComponentName(benchmarkTarge
     .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK).putExtra("screen", "voice")
 
 /** Native speech latency is measured in the app; this journey measures real UI rendering only. */
-internal fun MacrobenchmarkScope.voiceRenderingJourney() {
+internal fun MacrobenchmarkScope.voiceRenderingJourney(completionTimeoutMillis: Long = 10_000) {
+    require(completionTimeoutMillis in 10_000L..30_000L)
     check(device.wait(Until.hasObject(By.res("voice_benchmark_listen")), 10_000))
     device.findObject(By.res("voice_benchmark_listen")).click()
     check(device.wait(Until.hasObject(By.res("voice_benchmark_listening")), 10_000))
     check(device.wait(Until.hasObject(By.res("voice_benchmark_listening_sampled")), 10_000))
     device.findObject(By.res("voice_benchmark_reply")).click()
-    check(device.wait(Until.hasObject(By.res("voice_benchmark_complete")), 10_000))
+    check(device.wait(Until.hasObject(By.res("voice_benchmark_speaking")), 10_000)) { "Reply did not enter the speaking phase" }
+    check(device.wait(Until.hasObject(By.res("voice_benchmark_complete")), completionTimeoutMillis)) {
+        "Speaking did not finish all 100 reply updates within $completionTimeoutMillis ms"
+    }
     device.findObject(By.res("voice_benchmark_transcript")).click()
     check(device.wait(Until.hasObject(By.res("voice_benchmark_document")), 10_000))
     val document = device.findObject(By.res("voice_benchmark_document"))

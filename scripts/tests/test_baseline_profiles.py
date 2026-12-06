@@ -190,6 +190,86 @@ class BaselineProfilesTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             profiles.optimized_observations([report], device)
 
+    def instrumentation(self, critical_status=0):
+        packets = []
+        for method, status in (('startup', 0), ('criticalJourneys', critical_status)):
+            identity = f'INSTRUMENTATION_STATUS: class={profiles.GENERATOR}\nINSTRUMENTATION_STATUS: test={method}\n'
+            packets.append(identity + 'INSTRUMENTATION_STATUS_CODE: 1\n')
+            if status is not None:
+                packets.append(identity + f'INSTRUMENTATION_STATUS_CODE: {status}\n')
+        return ''.join(packets) + 'INSTRUMENTATION_CODE: -1\n'
+
+    def test_collection_failure_retains_diagnostics_but_failed_skipped_and_missing_journeys_still_raise(self):
+        command = ['adb', 'shell', 'am', 'instrument', '-w', 'fixture/runner']
+        for status in (-2, -3, -4, None):
+            with self.subTest(status=status):
+                def instrument(arguments, **options):
+                    self.assertEqual(command, arguments)
+                    options['stdout'].write(self.instrumentation(status))
+                    return subprocess.CompletedProcess(arguments, 0)
+                with patch.object(profiles.subprocess, 'run', side_effect=instrument), \
+                        patch.object(profiles, 'retain_collection_failure') as diagnostic:
+                    with self.assertRaises(ValueError):
+                        profiles.run_instrumentation(self.root, profiles.GENERATOR, profiles.GENERATOR_TESTS, command)
+                    diagnostic.assert_called_once_with(self.root)
+
+    def test_successful_collection_has_no_failure_probe_and_requires_both_named_tests(self):
+        def instrument(arguments, **options):
+            options['stdout'].write(self.instrumentation())
+            return subprocess.CompletedProcess(arguments, 0)
+        with patch.object(profiles.subprocess, 'run', side_effect=instrument), \
+                patch.object(profiles, 'retain_collection_failure') as diagnostic:
+            profiles.run_instrumentation(self.root, profiles.GENERATOR, profiles.GENERATOR_TESTS, ['adb', 'instrument'])
+            diagnostic.assert_not_called()
+
+    def test_successful_test_packets_cannot_mask_a_failed_instrumentation_command(self):
+        def instrument(arguments, **options):
+            options['stdout'].write(self.instrumentation())
+            return subprocess.CompletedProcess(arguments, 7)
+        with patch.object(profiles.subprocess, 'run', side_effect=instrument), \
+                patch.object(profiles, 'retain_collection_failure') as diagnostic:
+            with self.assertRaisesRegex(ValueError, 'Instrumentation command failed'):
+                profiles.run_instrumentation(self.root, profiles.GENERATOR, profiles.GENERATOR_TESTS, ['adb', 'instrument'])
+            diagnostic.assert_called_once_with(self.root)
+
+    def test_diagnostic_failure_cannot_replace_an_instrumentation_timeout_or_test_failure(self):
+        timeout = subprocess.TimeoutExpired(['adb', 'instrument'], 2400)
+        with patch.object(profiles.subprocess, 'run', side_effect=timeout), \
+                patch.object(profiles, 'retain_collection_failure', side_effect=OSError('unavailable')):
+            with self.assertRaises(subprocess.TimeoutExpired) as raised:
+                profiles.run_instrumentation(self.root, profiles.GENERATOR, profiles.GENERATOR_TESTS, ['adb', 'instrument'])
+            self.assertIs(timeout, raised.exception)
+        def instrument(arguments, **options):
+            options['stdout'].write(self.instrumentation(-2))
+            return subprocess.CompletedProcess(arguments, 0)
+        with patch.object(profiles.subprocess, 'run', side_effect=instrument), \
+                patch.object(profiles, 'retain_collection_failure', side_effect=OSError('unavailable')):
+            with self.assertRaisesRegex(ValueError, 'Native smoke failed'):
+                profiles.run_instrumentation(self.root, profiles.GENERATOR, profiles.GENERATOR_TESTS, ['adb', 'instrument'])
+
+    def test_failure_probes_bound_retained_bytes_and_time_and_record_unavailable_capture(self):
+        calls = []
+        def probe(command, **options):
+            calls.append(command)
+            self.assertEqual(10, options['timeout'])
+            if 'uiautomator' in command:
+                options['stdout'].write(b'x' * (profiles.MAX_FAILURE_DIAGNOSTIC_BYTES + 1))
+                return subprocess.CompletedProcess(command, 1)
+            options['stdout'].write(b'partial crash evidence')
+            raise subprocess.TimeoutExpired(command, options['timeout'])
+        with patch.object(profiles.subprocess, 'run', side_effect=probe):
+            profiles.retain_collection_failure(self.root)
+        self.assertEqual(2, len(calls))
+        self.assertEqual(['adb', 'logcat', '-d', '-b', 'crash', '-t', '100'], calls[1])
+        recorded = json.loads((self.root / 'failure-diagnostics.json').read_text())
+        hierarchy = recorded['window-hierarchy.txt']
+        self.assertEqual('FAILED', hierarchy['status'])
+        self.assertTrue(hierarchy['truncated'])
+        self.assertEqual(profiles.MAX_FAILURE_DIAGNOSTIC_BYTES, (self.root / 'window-hierarchy.txt').stat().st_size)
+        self.assertEqual('UNAVAILABLE', recorded['android-crashes.txt']['status'])
+        self.assertEqual('TimeoutExpired', recorded['android-crashes.txt']['errorType'])
+        self.assertEqual(b'partial crash evidence', (self.root / 'android-crashes.txt').read_bytes())
+
 
 if __name__ == '__main__':
     unittest.main()

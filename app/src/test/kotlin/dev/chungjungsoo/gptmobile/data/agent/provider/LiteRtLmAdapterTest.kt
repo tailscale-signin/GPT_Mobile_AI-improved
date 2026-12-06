@@ -10,6 +10,7 @@ import dev.chungjungsoo.gptmobile.data.catalog.CatalogCapabilities
 import dev.chungjungsoo.gptmobile.data.catalog.CatalogEntry
 import dev.chungjungsoo.gptmobile.data.catalog.SocVariant
 import dev.chungjungsoo.gptmobile.data.context.ConversationTurn
+import dev.chungjungsoo.gptmobile.data.context.ToolExecutionMode
 import dev.chungjungsoo.gptmobile.data.database.entity.LocalModel
 import dev.chungjungsoo.gptmobile.data.database.entity.MessageV2
 import dev.chungjungsoo.gptmobile.data.database.entity.PlatformV2
@@ -3429,7 +3430,7 @@ class LiteRtLmAdapterTest {
         languageBackend = LocalAccelerators.GPU,
         visionBackend = LocalAccelerators.GPU.takeIf { images > 0 },
         finalResponseFormat = "unconstrained",
-        toolExecutionMode = "NONE"
+        toolExecutionMode = ToolExecutionMode.NONE
     )
 
     private fun visionPlatform() = localPlatform(model = "gemma-3n-e2b-it")

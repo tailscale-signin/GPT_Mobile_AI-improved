@@ -1,0 +1,251 @@
+{
+  "schemaVersion": 1,
+  "pr": 2651,
+  "branch": "feature/windows-native-benchmark-kit",
+  "observedHead": "f04ed2ebe5f2d6dc69cf0647705257f49be1838d",
+  "date": "2026-12-05",
+  "sharedUnitCompilerFailure": {
+    "url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/actions/runs/47582602054/job/145870324692",
+    "artifact": 15959124225,
+    "artifactSha256": "2f850888e301f647a47b44bcf55f98504c967aded232bc10065e30815ea099da",
+    "stage": ":app:compileDebugUnitTestKotlin during Docker image preparation",
+    "source": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/provider/LiteRtLmAdapterTest.kt",
+    "lineAtFailure": 3432,
+    "cause": "Our prior fixture change supplied String NONE instead of ToolExecutionMode.NONE.",
+    "sourceDiagnostics": 1,
+    "fixOriginCommit": "deab759c8745022e8d7080bb97725bc91cda9d19",
+    "integratedCommit": "8602a8ea77ec877eff39a322be57fff3360d47ac",
+    "change": "Import production ToolExecutionMode and use its NONE enum value.",
+    "priorMemoryFixObserved": {
+      "heapMiB": 6144,
+      "metaspaceMiB": 768,
+      "reserveMiB": 2048,
+      "requiredRamBytes": 9395240960,
+      "availableRamBytes": 12846526464,
+      "status": "SUFFICIENT",
+      "swapCountedAsRam": false
+    },
+    "smokeCommandsExecuted": 0
+  },
+  "focusedTypeQualification": {
+    "base": "f04ed2ebe5f2d6dc69cf0647705257f49be1838d",
+    "scope": "Exact configuredLocalRequest helper, exact complete ProviderEvent declaration slice, whole production ExecutionRequestDetails and ClientType. Existing hash-matched host dependency classes supply unused DTOs/constants; no Android adapter dispatch or full Gradle qualification.",
+    "sourceSha256": {
+      "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/provider/LiteRtLmAdapterTest.kt": "30f26b54b448b8ac913b6c80b3f4ec8ce034c15e046b5ce59fb06132f9e1e973",
+      "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/AgentContracts.kt": "257b2a96a2de1255d1531df4609c0e879f984b6220b8ac4ed1be7a6e9ca8449a",
+      "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/context/ExecutionRequestDetails.kt": "ee4c399815d138075133da2fa915613c2ce346924788f3e013c1a3f9b1a9b504",
+      "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/model/ClientType.kt": "fc83ec0094968843a954d7306a9b3992b2d0d81b0e353a37ee9769b7ee63a114"
+    },
+    "results": {
+      "baseline": {
+        "compileExit": 1,
+        "helperSha256": "fa43ee7076bae5c162608e6d22b5acb8c6d7e2c53f3c165d82de30f66a965df3",
+        "sourceSha256": "bb9768d2cad7dd3973b830375495252ad963b93f5aad91ac69332c56aae00722"
+      },
+      "fixed": {
+        "compileExit": 0,
+        "helperSha256": "de659da031f021f86a24021496ec028b3fdfddec1de47c8ad1b11dc3c0be4e6c",
+        "sourceSha256": "30f26b54b448b8ac913b6c80b3f4ec8ce034c15e046b5ce59fb06132f9e1e973",
+        "runExit": 0,
+        "configurations": 3
+      }
+    }
+  },
+  "original46RuntimeAssertions": {
+    "status": "not_executed_by_blocked_hosted_reruns",
+    "reason": "Test compilation stopped before JUnit; no runtime pass claim is available from these f04 runs.",
+    "priorDisposition": "docs/repairs/evidence/pr-2651-ci-repair-2026-12-05/failure-disposition.json"
+  },
+  "packagedDex": {
+    "sourceCommit": "781f0080942fa6dca41c9c13fd26f7d5903f8e12",
+    "debugJob": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/actions/runs/47582602062/job/145870294206",
+    "minifiedJob": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/actions/runs/47582602030/job/145879380540",
+    "exclusiveLimit": 16383,
+    "limitChanged": false,
+    "debug": {
+      "scope": "Debug packaged guarded dispatch methods; extracted from successful check_research_dispatch_size.py output.",
+      "abiArtifacts": [
+        "app/build/outputs/apk/debug/app-arm64-v8a-debug.apk",
+        "app/build/outputs/apk/debug/app-universal-debug.apk",
+        "app/build/outputs/apk/debug/app-x86_64-debug.apk"
+      ],
+      "guardedMethodCount": 4344,
+      "maximum": {
+        "dex": "classes8.dex",
+        "class": "Ldev/chungjungsoo/gptmobile/data/agent/AgentRunner;",
+        "method": "processToolCalls",
+        "code_units": 16366,
+        "dex_instruction_bytes": 32732
+      },
+      "resolverBefore": 16564,
+      "resolverAfter": 13706
+    },
+    "minified": {
+      "head": "f04ed2ebe5f2d6dc69cf0647705257f49be1838d",
+      "source_commit": "781f0080942fa6dca41c9c13fd26f7d5903f8e12",
+      "apk_sha256": "6ff1dfbe0936af16317e813e798c3ae53e29734f6b0a6044ff30226a32ff5636",
+      "apk_bytes": 107360086,
+      "method_count": 178949,
+      "exclusive_max_code_units": 16383,
+      "status": "PASS",
+      "oversized_methods": [],
+      "maximum": {
+        "dex": "classes2.dex",
+        "class": "Lty3;",
+        "method": "invokeSuspend",
+        "code_units": 16146,
+        "dex_instruction_bytes": 32292,
+        "source_class": "dev.chungjungsoo.gptmobile.data.agent.CombinedDeliverySession$streamRound$1"
+      },
+      "repaired_methods_and_helpers": [
+        {
+          "dex": "classes2.dex",
+          "class": "Lq8a;",
+          "method": "P",
+          "code_units": 12016,
+          "dex_instruction_bytes": 24032,
+          "source_class": "dev.chungjungsoo.gptmobile.data.github.GitHubVerifiedSession",
+          "source_method": "runEvidenceRound",
+          "previous_code_units": 17746
+        },
+        {
+          "dex": "classes2.dex",
+          "class": "Lq8a;",
+          "method": "m",
+          "code_units": 6074,
+          "dex_instruction_bytes": 12148,
+          "source_class": "dev.chungjungsoo.gptmobile.data.github.GitHubVerifiedSession",
+          "source_method": "deliverPublication",
+          "previous_code_units": 17356
+        },
+        {
+          "dex": "classes2.dex",
+          "class": "Ljd9;",
+          "method": "invokeSuspend",
+          "code_units": 12354,
+          "dex_instruction_bytes": 24708,
+          "source_class": "dev.chungjungsoo.gptmobile.data.agent.GitHubOutputContinuationSession$streamRound$1",
+          "source_method": "invokeSuspend",
+          "previous_code_units": 17510
+        },
+        {
+          "dex": "classes2.dex",
+          "class": "Lq8a;",
+          "method": "S",
+          "code_units": 4834,
+          "dex_instruction_bytes": 9668,
+          "source_class": "dev.chungjungsoo.gptmobile.data.github.GitHubVerifiedSession",
+          "source_method": "selectEvidenceRoute",
+          "previous_code_units": null
+        },
+        {
+          "dex": "classes2.dex",
+          "class": "Lq8a;",
+          "method": "K",
+          "code_units": 7710,
+          "dex_instruction_bytes": 15420,
+          "source_class": "dev.chungjungsoo.gptmobile.data.github.GitHubVerifiedSession",
+          "source_method": "resumeBeforePublication",
+          "previous_code_units": null
+        },
+        {
+          "dex": "classes2.dex",
+          "class": "Lkd9;",
+          "method": "q",
+          "code_units": 1949,
+          "dex_instruction_bytes": 3898,
+          "source_class": "dev.chungjungsoo.gptmobile.data.agent.GitHubOutputContinuationSession",
+          "source_method": "prepareContinuationRound",
+          "previous_code_units": null
+        }
+      ],
+      "mapping_source_artifact": 15959609956,
+      "apk_source_artifact": 15959749319,
+      "ci_measurement_artifact": 15960152311,
+      "note": "Independent remeasurement of the exact hash-verified CI APK using repository DEX parser; source names from same-run R8 mapping.",
+      "measurement_parser": {
+        "path": "scripts/check_chat_method_size.py",
+        "source_sha256": "9db9150d56f7498c2a674566b0a6b11c8f4335777fd49d4a96baa389adef439c",
+        "matches_published_head": true
+      },
+      "artifact_zip_sha256": {
+        "15959609956": "54f0f82e29eac0a881726606a8034c77b6d135faa811fb3c4f900e38d3672b86",
+        "15959749319": "1fe13eec8ff2d25ace4f8941b7afa674601cbb55ea7c8a6c362d62cf09936b4d",
+        "15960152311": "6984d095bc932dc0a9189177301ced2926f0722c4de7b81f209efe3779eb349b"
+      },
+      "independent_method_count_matches_ci": true
+    },
+    "qualification": "Exact f04 pull-request merge artifact only; future heads require their own required checks."
+  },
+  "baselineProfile": {
+    "url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/actions/runs/47582602060/job/145870861193",
+    "artifact": 15961188194,
+    "job": "profiles / Capture unminified startup and critical journeys",
+    "startup": "passed",
+    "criticalJourneys": "failed",
+    "observedFailure": "VoiceBenchmarkJourney.kt:24 timed out after 10 seconds waiting for voice_benchmark_complete after Reply.",
+    "listeningEvidence": "120 samples acknowledged",
+    "uncertainty": "No separate reply-phase acknowledgment and no retained logcat/UI artifact establish whether completion was slow or SPEAKING was never entered.",
+    "candidate": {
+      "status": "committed_locally_device_qualification_pending",
+      "commit": "a89bf74c74a286b7d2e33a2531bbc14c4e27c6d9",
+      "changes": [
+        "Expose actual phase semantics acknowledgment",
+        "Retain 100/120 sample requirements and default 10-second performance completion wait",
+        "Use 30-second completion wait only for uncompiled BaselineProfileGenerator",
+        "Retain strict instrumentation failure gate and bounded UI/crash diagnostics"
+      ],
+      "localValidation": {
+        "tests": 16,
+        "failed": 0,
+        "suite": "scripts/tests/test_baseline_profiles.py",
+        "checks": [
+          "Failure, skip and missing-test rejection",
+          "Nonzero instrumentation exit handling",
+          "Original timeout/error preserved when diagnostics fail",
+          "Diagnostic probes bounded to 256 KiB and 10 seconds"
+        ],
+        "ktlint": "pass",
+        "diffCheck": "pass",
+        "excluded": "No local Android/emulator execution; physical collection and actual phase/timing cause remain unverified."
+      }
+    },
+    "onDeviceQualification": "pending"
+  },
+  "pending": [
+    "Full unit compilation and original 46 runtime assertions on follow-up head",
+    "Actual offline Android image/smoke",
+    "Baseline-profile candidate device rerun",
+    "Final exact-head Required verification"
+  ],
+  "unchangedGuards": [
+    "Memory admission and swap exclusion",
+    "Broken-candidate smoke assertions",
+    "DEX exclusive threshold",
+    "Strict instrumentation failure gate"
+  ],
+  "integratedLocalValidation": {
+    "baseHead": "f04ed2ebe5f2d6dc69cf0647705257f49be1838d",
+    "localImplementationCheckpoints": [
+      "8602a8ea77ec877eff39a322be57fff3360d47ac",
+      "185806fdea"
+    ],
+    "canonicalFast": {
+      "tests": 1266,
+      "passed": 1259,
+      "skipped": 7,
+      "failed": 0,
+      "logSha256": "05b26813529ea874042742f1b02c1cabd60c455ecd156188fe9f08db1056f24e"
+    },
+    "kotlinFormatting": {
+      "files": 4,
+      "failed": 0
+    },
+    "profileIndependentReview": {
+      "tests": 16,
+      "failed": 0,
+      "receiptSha256": "f2d8fd8780277d4a4cac93768abbfdd11176dfb04d3025b8e6a51c1038bf4f14"
+    },
+    "scope": "Integrated source and metadata before recording this observation. Local checkpoint SHAs describe development provenance; the published containing revision binds delivered bytes. Full Android/Gradle, runtime assertions and emulator collection remain hosted gates."
+  }
+}

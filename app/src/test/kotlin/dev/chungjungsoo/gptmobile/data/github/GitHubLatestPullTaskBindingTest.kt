@@ -167,4 +167,56 @@ class GitHubLatestPullTaskBindingTest {
         assertNull(scope.sourceBinding(request, retained, tools))
         rejected("GITHUB_TASK_SOURCE_REQUIRED") { bind("github_read", json("""{"ranges":[]}"""), retained) }
     }
+
+    @Test fun interactionComparisonReadsItsObservedRuntimeWithoutChangingTheImplementationHead() {
+        val task = "Analyze all issues in this current GitHub interaction compared to the latest PR branch. Implement the repairs."
+        val installed = "d".repeat(40)
+        val retained = rows()
+        retained["pr-head"] = JsonObject(metadata() + ("runtime_identity" to json("""{"identity_source":"RUNNING_PROCESS_BUILD_CONFIG","app_source_repository":"owner/repo","app_source_sha":"$installed"}""")))
+        val next = requireNotNull(GitHubReviewComparison.plan(task, tools, retained)?.nextCall)
+        assertEquals(tool("github_context").name, next.name)
+        assertEquals(JsonPrimitive(installed), next.arguments["base_sha"])
+        assertEquals(next.arguments, bind("github_context", next.arguments, retained, task))
+        assertEquals(JsonPrimitive(installed), bind("github_read", json("""{"commit_sha":"$installed","ranges":[{"path":"app.kt","start_line":1,"end_line":3}]}"""), retained, task)["commit_sha"])
+
+        val write = bind("github_write", json("""{"files":[{"path":"app.kt","content":"fixed"}],"message":"Repair observed behavior"}"""), retained, task)
+        assertEquals(JsonPrimitive("feature/repair"), write["branch"])
+        assertEquals(JsonPrimitive(head), write["expected_head_sha"])
+        rejected("GITHUB_TASK_SOURCE_MISMATCH") { bind("github_write", json("""{"branch":"$installed","files":[],"message":"Wrong branch"}"""), retained, task) }
+        rejected("GITHUB_TASK_SOURCE_MISMATCH") { bind("github_context", JsonObject(next.arguments + ("base_sha" to JsonPrimitive(newer))), retained, task) }
+        rejected("GITHUB_TASK_SOURCE_MISMATCH") { bind("github_context", JsonObject(next.arguments + ("commit_sha" to JsonPrimitive(installed))), retained, task) }
+
+        val restored = Json.parseToJsonElement(JsonObject(retained).toString()).jsonObject.mapValues { it.value.jsonObject }
+        assertEquals(scope.sourceBinding(task, retained, tools), scope.sourceBinding(task, restored, tools))
+        retained["pr-head"] = JsonObject(metadata() + ("runtime_identity" to json("""{"identity_source":"RUNNING_PROCESS_BUILD_CONFIG","app_source_repository":"other/repo","app_source_sha":"$installed"}""")))
+        rejected("GITHUB_TASK_SOURCE_MISMATCH") { bind("github_context", next.arguments, retained, task) }
+    }
+
+    @Test fun interactionComparisonAllowsOnlyAnObservedEarlierHeadOfItsSelectedPr() {
+        val task = "Analyze the issues in this current interaction compared to the latest PR branch. Implement repairs."
+        val retained = rows()
+        retained["new-head"] = metadata(newer)
+        val next = requireNotNull(GitHubReviewComparison.plan(task, tools, retained)?.nextCall)
+        assertEquals(JsonPrimitive(head), next.arguments["base_sha"])
+        assertEquals(JsonPrimitive(newer), next.arguments["commit_sha"])
+        assertEquals(next.arguments, bind("github_context", next.arguments, retained, task))
+        assertEquals(JsonPrimitive(head), bind("github_read", json("""{"commit_sha":"$head","ranges":[{"path":"app.kt","start_line":1,"end_line":3}]}"""), retained, task)["commit_sha"])
+        assertEquals(JsonPrimitive(newer), bind("github_write", json("""{"files":[{"path":"app.kt","content":"fixed"}],"message":"Repair current head"}"""), retained, task)["expected_head_sha"])
+
+        val unrelated = linkedMapOf("selected-pr" to inventory(), "other-pr-head" to metadata(number = 13), "new-head" to metadata(newer))
+        rejected("GITHUB_TASK_SOURCE_MISMATCH") { bind("github_read", json("""{"commit_sha":"$head","ranges":[]}"""), unrelated, task) }
+    }
+
+    @Test fun sourceBindingDoesNotRequireOptionalReviewToolsOrDistinctBaseline() {
+        val task = "Analyze all issues in this current GitHub interaction compared to the latest PR branch. Implement repairs."
+        val readOnlyTools = listOf(tool("github_pr"), tool("github_read"))
+        val retained = rows()
+        assertEquals(JsonPrimitive(head), scope.sourceBinding(task, retained, readOnlyTools)?.get("head_sha"))
+        assertEquals(JsonPrimitive(head), scope.sourceArguments(task, tool("github_read"), json("""{"ranges":[{"path":"app.kt","start_line":1,"end_line":3}]}"""), retained, readOnlyTools)["commit_sha"])
+
+        retained["pr-head"] = metadata(base)
+        assertEquals(JsonPrimitive("BASELINE_REQUIRED"), GitHubReviewComparison.plan(request, tools, retained)?.checkpoint?.get("state"))
+        assertEquals(JsonPrimitive(base), scope.sourceBinding(request, retained, tools)?.get("head_sha"))
+        assertEquals(JsonPrimitive(base), bind("github_write", json("""{"files":[{"path":"app.kt","content":"fixed"}],"message":"Repair on selected PR"}"""), retained)["expected_head_sha"])
+    }
 }

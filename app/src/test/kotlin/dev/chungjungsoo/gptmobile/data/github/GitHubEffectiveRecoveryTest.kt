@@ -11,6 +11,26 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class GitHubEffectiveRecoveryTest {
+    @Test fun invalidatedRevisionCannotResumeThroughAnOlderGenericAcceptanceFailure() {
+        val report = json("""{"task_outcome":"PARTIAL","original_failure":{"code":"GITHUB_TASK_INCOMPLETE","recovery_action":"RESUME_UNFINISHED_WORK","resume_allowed":true},"recovery_action":"RESUME_UNFINISHED_WORK","execution_ledger":{"recovery":"RESUME_UNFINISHED_WORK","remaining_criteria":1},"stop_reason":{"code":"REVISION_CONTEXT_INVALIDATED","recovery_action":"CLEANUP_THEN_START_NEW_REVISION_LOCKED_SUITE"},"evidence_retention_complete":true}""")
+        val decision = GitHubEffectiveRecovery.resolve(report)
+        assertEquals(GitHubEffectiveRecovery.Kind.INSPECT_FAILURE, decision.kind)
+        assertEquals("CLEANUP_THEN_START_NEW_REVISION_LOCKED_SUITE", decision.action)
+        assertFalse(decision.continueWork)
+        assertFalse(decision.verificationOnly)
+        val retained = GitHubEffectiveRecovery.attach(report)
+        assertEquals(report["original_failure"], retained["original_failure"])
+        assertEquals(report["stop_reason"], retained["stop_reason"])
+        assertEquals(JsonPrimitive("PARTIAL"), retained["task_outcome"])
+        assertEquals(JsonPrimitive(false), retained["resume_allowed"])
+        assertEquals(JsonPrimitive(false), retained["request_replay_allowed"])
+        assertFalse(GitHubExecutionContinuation.canResume(retained, emptyMap(), 100, 60000))
+        assertEquals(JsonPrimitive(decision.action), GitHubTaskLifecycle.acceptanceFailureDetails(report)["recovery_action"])
+        assertEquals(GitHubEffectiveRecovery.Kind.RECONCILE_REMOTE_OUTCOME, GitHubEffectiveRecovery.resolve(JsonObject(report + ("requires_reconciliation" to JsonPrimitive(true)))).kind)
+        assertEquals(GitHubEffectiveRecovery.Kind.REVIEW_APPROVAL, GitHubEffectiveRecovery.resolve(JsonObject(report + json("""{"pending_approvals":[{"stage_id":"owned"}]}"""))).kind)
+        assertEquals(GitHubEffectiveRecovery.Kind.REFRESH_AUTHORITY, GitHubEffectiveRecovery.resolve(JsonObject(report + ("task_outcome" to JsonPrimitive("CONFIGURATION_INVALIDATED")))).kind)
+    }
+
     @Test fun claimExtractionDeadlinePreservesItsOwnedCheckpointAndNeverReplaysPrimaryWork() {
         val action = "RESUME_UNFINISHED_EXTRACTION_BATCHES_AFTER_RETRY_AT"
         val failure = json("""{"code":"429","failed_stage":"claim_extraction","review_stage":"claim_extraction","recovery_action":"$action","retry_not_before_ms":5000,"provider_wait_no_wait_reason":"CLAIM_EXTRACTION_CHECKPOINT_REQUIRED","provider_wait_decision_state":"NOT_SCHEDULED","provider_wait_scheduler_state":"NOT_SCHEDULED","provider_wait_persisted":false,"automatic_retry_allowed":false}""")

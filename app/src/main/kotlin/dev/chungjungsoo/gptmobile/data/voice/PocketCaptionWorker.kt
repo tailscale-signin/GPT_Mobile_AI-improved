@@ -20,9 +20,11 @@ internal class PocketCaptionWorker(
         val warmOnly: Boolean = false,
         val leadingContextFrames: Int = 0,
         val trailingContextFrames: Int = 0,
-        val neighborhood: PocketCaptionNeighborhood? = null
+        val neighborhood: PocketCaptionNeighborhood? = null,
+        val retryAfterSpeechYield: Boolean = false
     ) {
         val privacy = ConversationPrivacyContext.capture()
+        var retriedAfterSpeechYield = false
     }
 
     private val state = Object()
@@ -185,6 +187,7 @@ internal class PocketCaptionWorker(
         var working = false
         var openingMs = 0L
         var opened = false
+        var retainedForRetry = false
         val guard = nativeGuard(request)
         try {
             // Cold ORT construction cannot be interrupted. Admit it on the caption thread
@@ -248,9 +251,32 @@ internal class PocketCaptionWorker(
             if (opened && !currentYield && !retireAligner()) return false
             // Cancelled attempts cannot publish into the current or a later reply.
             if (currentYield) {
-                runCatching {
-                    request.checkActive()
-                    request.discarded()
+                // The terminal window has no later PCM callback to resubmit it. A
+                // transient reserve dip must not permanently lose its only chance
+                // to finish. Retry once, behind the same live speech-reserve gate,
+                // only when no fresher window exists. Keep its copied PCM and privacy
+                // ownership until this retry finishes or is explicitly cancelled.
+                retainedForRetry = synchronized(state) {
+                    if (request.retryAfterSpeechYield &&
+                        !request.retriedAfterSpeechYield &&
+                        pending.isEmpty() &&
+                        !interrupted &&
+                        !stopping &&
+                        runCatching { request.checkActive() }.isSuccess
+                    ) {
+                        request.retriedAfterSpeechYield = true
+                        pending.addLast(request)
+                        state.notifyAll()
+                        true
+                    } else {
+                        false
+                    }
+                }
+                if (!retainedForRetry) {
+                    runCatching {
+                        request.checkActive()
+                        request.discarded()
+                    }
                 }
             }
         } catch (failure: PocketCaptionCleanupFailure) {
@@ -270,7 +296,7 @@ internal class PocketCaptionWorker(
             completeFailure(request, PocketCaptionStatus.NATIVE_ERROR, started)
         } finally {
             if (working) recordWork(started, sequence)
-            request.samples.fill(0f)
+            if (!retainedForRetry) request.samples.fill(0f)
             synchronized(state) {
                 running = null
                 if (cleanupFailure == null) {

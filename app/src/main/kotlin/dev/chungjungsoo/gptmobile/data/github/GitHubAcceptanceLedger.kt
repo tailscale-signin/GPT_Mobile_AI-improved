@@ -180,7 +180,17 @@ internal object GitHubAcceptanceLedger {
         ) {
             return null
         }
-        return JsonObject(source.filterKeys { it in setOf("schema", "selector", "request_digest", "repository", "binding", "tool_connection", "pull_number", "branch", "head_sha", "base_sha", "head_observation_receipt_id", "selection_receipt_id", "authorization_source", "changes_saved_workspace") })
+        source["read_base_shas"]?.let { value ->
+            val revisions = value as? JsonArray ?: return null
+            if (revisions.size !in 1..3 ||
+                revisions.first() != source["base_sha"] ||
+                revisions.distinct().size != revisions.size ||
+                revisions.any { it !is JsonPrimitive || !it.isString || !it.content.matches(Regex("[a-f0-9]{40}")) }
+            ) {
+                return null
+            }
+        }
+        return JsonObject(source.filterKeys { it in setOf("schema", "selector", "request_digest", "repository", "binding", "tool_connection", "pull_number", "branch", "head_sha", "base_sha", "read_base_shas", "head_observation_receipt_id", "selection_receipt_id", "authorization_source", "changes_saved_workspace") })
     }
 
     fun counts(rows: List<JsonObject>): JsonObject = buildJsonObject {

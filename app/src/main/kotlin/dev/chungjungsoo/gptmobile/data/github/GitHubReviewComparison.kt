@@ -157,7 +157,7 @@ internal object GitHubReviewComparison {
     /** The immutable accepted selector is rehydrated from its existing durable receipt chain. */
     fun taskSourceBinding(task: String, receipts: Map<String, JsonObject>, tools: List<AgentToolDefinition> = emptyList(), repository: String? = null, binding: String? = null): JsonObject? {
         if (!latestPullRequested(task)) return null
-        val source = plan(task, tools, receipts, acquireSource = false)?.checkpoint?.get("task_source_binding") as? JsonObject ?: return null
+        val source = plan(task, tools, receipts, acquireSource = false, bindSourceOnly = true)?.checkpoint?.get("task_source_binding") as? JsonObject ?: return null
         return source.takeIf {
             it["request_digest"] == JsonPrimitive(GitHubEvidenceBook.digest(GitHubTaskContinuity.request(task))) &&
                 (repository == null || it.text("repository").equals(repository, true)) &&
@@ -317,7 +317,7 @@ internal object GitHubReviewComparison {
         return if (sourceRead) null else "The exact comparison is retained, but no relevant changed-source read at the pinned base/head is recorded. Checks and inventories cannot verify a source review."
     }
 
-    fun plan(task: String, tools: List<AgentToolDefinition>, receipts: Map<String, JsonObject>, authorizedTools: List<AgentToolDefinition> = tools, acquireSource: Boolean = true, resumeTurn: String? = null, nowMillis: Long = System.currentTimeMillis(), sourceCallLimit: Int = GitHubReviewWave.MAX_CALLS, sourceRangesPerCall: Int = 4): Plan? {
+    fun plan(task: String, tools: List<AgentToolDefinition>, receipts: Map<String, JsonObject>, authorizedTools: List<AgentToolDefinition> = tools, acquireSource: Boolean = true, resumeTurn: String? = null, nowMillis: Long = System.currentTimeMillis(), sourceCallLimit: Int = GitHubReviewWave.MAX_CALLS, sourceRangesPerCall: Int = 4, bindSourceOnly: Boolean = false): Plan? {
         if (!matches(task)) return null
         val explicitPull = pullReview(task)
         val latestPull = explicitPull == null && latestPullRequested(task)
@@ -484,7 +484,7 @@ internal object GitHubReviewComparison {
                     headReceiptId != null &&
                     sha.matches(head) &&
                     sha.matches(base) &&
-                    code in setOf("COMPARE_REQUIRED", "COMPARISON_PAGES_PENDING", "READ_CHANGED_SOURCE", "PR_INVENTORY_PENDING", "PR_INVENTORY_INTERRUPTED")
+                    code in setOf("SOURCE_BOUND", "COMPARE_REQUIRED", "COMPARISON_PAGES_PENDING", "READ_CHANGED_SOURCE", "PR_INVENTORY_PENDING", "PR_INVENTORY_INTERRUPTED", "INTERACTION_DELTA_REQUIRED", "INTERACTION_SOURCE_REQUIRED")
                 ) {
                     put(
                         "task_source_binding",
@@ -499,6 +499,10 @@ internal object GitHubReviewComparison {
                             headBranch?.let { put("branch", it) }
                             put("head_sha", head)
                             put("base_sha", base)
+                            // These observations originate from this task's runtime identity or
+                            // an earlier verified head of the same PR. They authorize only
+                            // immutable comparison/source reads; implementation stays on head.
+                            put("read_base_shas", JsonArray((listOf(base) + auditDeltas.map { it.text("base_sha") }.filter(sha::matches)).distinct().map(::JsonPrimitive)))
                             put("head_observation_receipt_id", requireNotNull(headReceiptId))
                             pullSelectionReceiptId?.let { put("selection_receipt_id", it) }
                             put("authorization_source", "CURRENT_ACCEPTED_TASK_AND_DISPATCH_POLICY")
@@ -928,10 +932,16 @@ internal object GitHubReviewComparison {
                 }
                 return state("HEAD_REQUIRED", "The PR moved during inventory collection. Refresh its metadata before interpreting the remaining evidence.", call("github_pr", refresh))
             }
+            // Source ownership is known before optional comparison/source work. A
+            // guard must not re-enter acquisition to discover the identity needed
+            // to dispatch that acquisition in the first place.
+            base = baseRef.text("sha").lowercase(java.util.Locale.ROOT)
+            policy = if (latestPull) "LATEST_OPEN_PR_BASE" else "EXPLICIT_PR_BASE"
             if (GitHubRequestCompletion.interactionReview(task)) {
                 val revisionWork = GitHubInteractionComparison.plan(task, observed, prior, head, baseRef.text("sha"), observedRepo, targetBinding, receipts, acquireSource, ::targetReceipt, ::call)
                 auditDeltas += revisionWork.observations
                 revisionWork.work?.let { sourceWork = it }
+                if (bindSourceOnly) return state("SOURCE_BOUND", "The latest PR source and observed comparison baselines are bound to this task.")
                 revisionWork.next?.let { return state(revisionWork.state, revisionWork.detail, it) }
                 // A request about this interaction compares deployed behavior with
                 // the candidate. The independent main-to-PR inventory cannot gate
@@ -979,6 +989,7 @@ internal object GitHubReviewComparison {
                 }
                 base = data(observedBaseline).text("commit_sha")
             }
+            if (bindSourceOnly) return state("SOURCE_BOUND", "The latest PR source is bound independently of comparison progress.")
             if (base.equals(head, true)) return state("BASELINE_REQUIRED", "The requested PR comparison resolved to the same base and head. Select a distinct baseline before reviewing.")
             return comparePinned()
         }

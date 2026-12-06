@@ -421,7 +421,7 @@ class GitHubWorkspaceClient(
         val refQuery = ref.takeIf { it.isNotBlank() }?.let { "?ref=${segment(it)}" }.orEmpty()
 
         return when (action) {
-            "list_open_pull_requests" -> pageResult(request("$root/pulls?state=open&sort=updated&direction=desc&$pagination"), page, perPage, "number", "title", "state", "draft", "head", "base", "html_url", "updated_at")
+            "list_open_pull_requests" -> pageResult(request("$root/pulls?state=open&sort=updated&direction=desc&$pagination"), page, perPage, "number", "title", "state", "draft", "head", "base", "html_url", "created_at", "updated_at")
             "list_commits" -> {
                 val pinned = request("$root/commits/${segment(ref.ifBlank { "HEAD" })}").jsonObject["sha"]!!.jsonPrimitive.content
                 val items = request("$root/commits?sha=${segment(pinned)}&$pagination")

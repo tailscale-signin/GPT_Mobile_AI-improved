@@ -205,6 +205,7 @@ internal class MoonshineVoiceRecognizer internal constructor(
         val cancelled = AtomicBoolean()
         val ending = AtomicBoolean()
         val speechDetected = AtomicBoolean()
+        val silenceDeadlineReached = AtomicBoolean()
         val partialDetected = AtomicBoolean()
         val acceptedChunks = AtomicInteger()
         val capturedChunks = AtomicInteger()
@@ -485,6 +486,9 @@ internal class MoonshineVoiceRecognizer internal constructor(
                 decoder.finish()
                 observeExecution(decoder.executionEvidence().toMap())
                 engineEvent(run, "decoder_finish_complete")
+                if (run.silenceDeadlineReached.get() && run.transcript.isBlank() && run.failure.get() == null) {
+                    recordFailure(run, "NO_SPEECH", "No speech was detected. Tap the microphone and try again.")
+                }
                 // Only finalized text may start the AI request. Microphone ownership
                 // ends first; native stream cleanup remains serialized behind this gate.
                 if (run.transcript.isNotBlank() && run.failure.get() == null) {
@@ -681,6 +685,7 @@ internal class MoonshineVoiceRecognizer internal constructor(
             "ending" to run.ending.get(), "acceptedChunks" to run.acceptedChunks.get(),
             "capturedChunks" to run.capturedChunks.get(), "captureAttempts" to run.captureAttempts.get(),
             "decoderFailureObserved" to run.decoderFailureObserved.get(),
+            "silenceDeadlineReached" to run.silenceDeadlineReached.get(),
             "queuedChunks" to run.audio.size, "transcriptChars" to run.transcript.length,
             "captureRecoveryCode" to run.pendingCaptureRecovery.get()?.code,
             "failureCode" to (failure?.code ?: "none"), "permissionGranted" to hasPermission()
@@ -861,8 +866,12 @@ internal class MoonshineVoiceRecognizer internal constructor(
         val attempt = run.captureAttempts.get()
         if (run.captureReadyAttempt.get() != attempt || run.silenceDeadlineAttempt.getAndUpdate { maxOf(it, attempt) } >= attempt) return
         run.cancelSilenceDeadline = schedule(12_000) {
-            if (run.capture === capture && run.captureAttempts.get() == attempt && !run.cancelled.get() && !run.ending.get() && !run.speechDetected.get()) {
-                recordFailure(run, "NO_SPEECH", "No speech was detected. Tap the microphone and try again.")
+            if (run.capture === capture && run.captureAttempts.get() == attempt && !run.cancelled.get() && !run.ending.get() && !run.speechDetected.get() && run.transcript.isBlank()) {
+                // A streaming recognizer may return its first words only when its
+                // buffered tail is finalized. End capture, drain accepted PCM and
+                // flush the healthy decoder before deciding this was silence.
+                run.silenceDeadlineReached.set(true)
+                engineEvent(run, "silence_deadline", mapOf("finalizationPending" to true))
                 requestEnd(run)
             }
         }

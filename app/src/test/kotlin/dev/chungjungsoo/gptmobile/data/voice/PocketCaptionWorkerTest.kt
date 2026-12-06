@@ -17,6 +17,100 @@ import org.junit.Test
 /** Background ownership and request policy with controlled, bounded native callbacks. */
 class PocketCaptionWorkerTest {
     @Test
+    fun terminalWindowRetriesOnceAfterSpeechReserveRecoversWithoutLosingItsAudio() {
+        val entered = CountDownLatch(1)
+        val cancelled = CountDownLatch(1)
+        val completed = CountDownLatch(1)
+        val calls = AtomicInteger()
+        val discarded = AtomicInteger()
+        val pcm = FloatArray(4_000) { .25f }
+        val worker = PocketCaptionWorker({
+            object : PocketCaptionAlignmentEngine {
+                override fun align(text: String, samples: FloatArray, checkActive: () -> Unit): PocketCaptionAlignment {
+                    assertTrue(samples.all { it == .25f })
+                    if (calls.incrementAndGet() == 1) {
+                        entered.countDown()
+                        check(cancelled.await(3, TimeUnit.SECONDS))
+                        checkActive()
+                    }
+                    return PocketCaptionAlignment(PocketCaptionStatus.ALIGNED)
+                }
+                override fun cancel() {
+                    cancelled.countDown()
+                }
+                override fun close() = Unit
+            }
+        }, { error("Unexpected cleanup failure") })
+        worker.use {
+            it.updatePlayback(VoiceCaptionPlaybackState(4_000, 400, true))
+            it.submit(
+                PocketCaptionWorker.Request("hello", "en-US", pcm, {}, { _, _ -> completed.countDown() }, { discarded.incrementAndGet() }, retryAfterSpeechYield = true)
+            )
+            assertTrue(entered.await(3, TimeUnit.SECONDS))
+            it.updatePlayback(VoiceCaptionPlaybackState(100, 400, true))
+            assertTrue(cancelled.await(3, TimeUnit.SECONDS))
+            assertFalse(completed.await(100, TimeUnit.MILLISECONDS))
+            assertEquals(1, calls.get())
+            assertTrue(pcm.all { value -> value == .25f })
+            // Synthesis completion leaves no new packet to request the last words again.
+            it.updatePlayback(VoiceCaptionPlaybackState(100, 400, false, replyPending = false))
+            assertTrue(completed.await(3, TimeUnit.SECONDS))
+            assertEquals(2, calls.get())
+            assertEquals(0, discarded.get())
+        }
+        assertTrue(pcm.all { it == 0f })
+    }
+
+    @Test
+    fun terminalWindowCannotRetryIndefinitelyOrAheadOfFresherWork() {
+        for (superseded in listOf(false, true)) {
+            val entered = listOf(CountDownLatch(1), CountDownLatch(1))
+            val cancelled = listOf(CountDownLatch(1), CountDownLatch(1))
+            val discarded = CountDownLatch(1)
+            val freshCompleted = CountDownLatch(1)
+            val calls = AtomicInteger()
+            val pcm = FloatArray(4_000) { .25f }
+            val worker = PocketCaptionWorker({
+                object : PocketCaptionAlignmentEngine {
+                    override fun align(text: String, samples: FloatArray, checkActive: () -> Unit): PocketCaptionAlignment {
+                        if (samples.first() == .5f) return PocketCaptionAlignment(PocketCaptionStatus.ALIGNED)
+                        val index = calls.getAndIncrement()
+                        check(index < 2) { "Terminal work exceeded its single retry" }
+                        entered[index].countDown()
+                        check(cancelled[index].await(3, TimeUnit.SECONDS))
+                        checkActive()
+                        error("Yielded native result escaped")
+                    }
+                    override fun cancel() {
+                        cancelled.getOrNull(calls.get() - 1)?.countDown()
+                    }
+                    override fun close() = Unit
+                }
+            }, { error("Unexpected cleanup failure") })
+            worker.use {
+                it.updatePlayback(VoiceCaptionPlaybackState(4_000, 400, true))
+                it.submit(
+                    PocketCaptionWorker.Request("hello", "en-US", pcm, {}, { _, _ -> error("Cancelled metadata escaped") }, { discarded.countDown() }, retryAfterSpeechYield = true)
+                )
+                assertTrue(entered[0].await(3, TimeUnit.SECONDS))
+                if (superseded) it.submit(request(FloatArray(4_000) { .5f }) { freshCompleted.countDown() })
+                it.updatePlayback(VoiceCaptionPlaybackState(100, 400, true))
+                assertTrue(cancelled[0].await(3, TimeUnit.SECONDS))
+                if (!superseded) {
+                    it.updatePlayback(VoiceCaptionPlaybackState(4_000, 400, true))
+                    assertTrue(entered[1].await(3, TimeUnit.SECONDS))
+                    it.updatePlayback(VoiceCaptionPlaybackState(100, 400, true))
+                }
+                assertTrue(discarded.await(3, TimeUnit.SECONDS))
+                it.updatePlayback(VoiceCaptionPlaybackState(4_000, 400, false))
+                if (superseded) assertTrue(freshCompleted.await(3, TimeUnit.SECONDS))
+                assertEquals(if (superseded) 1 else 2, calls.get())
+            }
+            assertTrue(pcm.all { it == 0f })
+        }
+    }
+
+    @Test
     fun samePlaybackBacklogRetainsACompletedColdLoadForTheNextWindow() {
         for (capacity in listOf(1, 3)) {
             val constructing = CountDownLatch(1)

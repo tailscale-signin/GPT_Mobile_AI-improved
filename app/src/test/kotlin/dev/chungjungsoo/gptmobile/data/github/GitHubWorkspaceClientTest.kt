@@ -29,6 +29,59 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class GitHubWorkspaceClientTest {
+    @Test fun openPullInventoryPreservesCreationOrderIdentityForLatestBranchSelection() = runTest {
+        val http = HttpClient(
+            MockEngine { request ->
+                assertEquals(HttpMethod.Get, request.method)
+                assertEquals("/repos/o/r/pulls", request.url.encodedPath)
+                respond("""[{"number":11,"state":"open","created_at":"2026-12-01T10:00:00Z","updated_at":"2026-12-06T10:00:00Z"},{"number":12,"state":"open","created_at":"2026-12-05T10:00:00Z","updated_at":"2026-12-05T10:00:00Z"}]""")
+            }
+        )
+        try {
+            val result = GitHubWorkspaceClient("token", http, conditionalReads = false).execute(
+                "list_open_pull_requests",
+                buildJsonObject {
+                    put("owner", "o")
+                    put("repo", "r")
+                    put("per_page", 100)
+                    put("page", 1)
+                }
+            )
+            val items = result.getValue("items").jsonArray
+            assertEquals(JsonPrimitive("2026-12-01T10:00:00Z"), items[0].jsonObject["created_at"])
+            assertEquals(JsonPrimitive("2026-12-05T10:00:00Z"), items[1].jsonObject["created_at"])
+            assertEquals(JsonPrimitive(false), result["has_more"])
+            val tool = dev.chungjungsoo.gptmobile.data.agent.tool.GitHubOperationTool.definition("github_pr").copy(
+                name = "github_pr__connection",
+                githubSelectedRepository = "o/r",
+                githubSelectedRef = "main"
+            )
+            val receipt = buildJsonObject {
+                put("tool", tool.name)
+                put("repository", "o/r")
+                put("binding", "accepted-task")
+                put("trusted", true)
+                put("success", true)
+                put("verification_eligible", true)
+                put(
+                    "arguments",
+                    buildJsonObject {
+                        put("action", "list")
+                        put("state", "open")
+                        put("per_page", 100)
+                        put("page", 1)
+                        put("verify_live", true)
+                    }
+                )
+                put("result", result)
+            }
+            val plan = requireNotNull(GitHubReviewComparison.plan("Review the latest PR", listOf(tool), mapOf("inventory" to receipt)))
+            assertEquals(JsonPrimitive(12), plan.nextCall?.arguments?.get("pull_number"))
+        } finally {
+            http.close()
+        }
+    }
+
     @Test fun fixtureAdmissionRechecksTopicAndLeavesOrdinaryBranchesIndependent() = runTest {
         var marked = true
         var reads = 0

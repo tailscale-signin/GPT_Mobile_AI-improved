@@ -9,6 +9,24 @@ import org.junit.Test
 class VoiceLiveCaptionHealthTest {
     private fun key(word: Int) = VoiceCaptionCueIdentity(0, 0, word * 4, word * 4 + 3)
 
+    @Test fun visibleFallbackIsIdentifiedSeparatelyFromOptionalAcousticQualification() {
+        val health = VoiceLiveCaptionHealth()
+        health.presented(key(0), VoiceWordCueProvenance.ESTIMATED, 100, 200, 150, 0, true)
+        assertEquals("Estimated word timing · refining", health.snapshot(true).timingLabel)
+        health.alignmentStatus(0, PocketCaptionStatus.PACK_UNAVAILABLE)
+        assertEquals("Estimated word timing · alignment unavailable", health.snapshot(true).timingLabel)
+        health.alignmentStatus(0, PocketCaptionStatus.ACOUSTIC_REJECTION)
+        assertEquals("Estimated word timing · refinement incomplete", health.snapshot(true).timingLabel)
+        health.alignmentStatus(0, PocketCaptionStatus.ALIGNED)
+        health.aligned(key(0), 100, 200, 300, 0)
+        assertEquals("Estimated word timing · alignment arrived late", health.snapshot(true).timingLabel)
+        health.aligned(key(1), 300, 400, 300, 0)
+        health.presented(key(1), VoiceWordCueProvenance.FORCED_ALIGNMENT, 300, 400, 350, 0, true)
+        assertEquals("Acoustic word timing observed", health.snapshot(true).timingLabel)
+        assertEquals(1, health.snapshot(true).presentedEstimatedSpans)
+        assertEquals(1, health.snapshot(true).presentedAlignedWords)
+    }
+
     @Test fun arrivalUsesPresentedAudioAndCountsRepeatedCorrectionsOnlyOnce() {
         val health = VoiceLiveCaptionHealth()
         health.aligned(key(0), 100, 200, 50, 0)

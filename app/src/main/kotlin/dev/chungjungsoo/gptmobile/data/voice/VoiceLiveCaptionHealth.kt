@@ -17,6 +17,12 @@ internal data class VoiceLiveCaptionHealthSnapshot(
 ) {
     val analyzedWords: Int get() = beforeOnsetWords + duringWordWords + expiredWords
     val timingLabel: String get() = when {
+        alignmentRequested && presentedEstimatedSpans > 0 && presentedAlignedWords == 0 -> when {
+            alignmentStatus in setOf(PocketCaptionStatus.PACK_UNAVAILABLE, PocketCaptionStatus.NATIVE_ERROR, PocketCaptionStatus.UNSUPPORTED_LANGUAGE, PocketCaptionStatus.UNSUPPORTED_TEXT, PocketCaptionStatus.MEMORY_NOT_ADMITTED) -> "Estimated word timing · alignment unavailable"
+            analyzedWords > 0 && beforeOnsetWords + duringWordWords == 0 -> "Estimated word timing · alignment arrived late"
+            alignmentStatus in setOf(PocketCaptionStatus.ACOUSTIC_REJECTION, PocketCaptionStatus.TEXT_MISMATCH, PocketCaptionStatus.INVALID_TIMING, PocketCaptionStatus.BACKLOG) -> "Estimated word timing · refinement incomplete"
+            else -> "Estimated word timing · refining"
+        }
         alignmentRequested && alignmentStatus in setOf(PocketCaptionStatus.PACK_UNAVAILABLE, PocketCaptionStatus.NATIVE_ERROR, PocketCaptionStatus.UNSUPPORTED_LANGUAGE, PocketCaptionStatus.UNSUPPORTED_TEXT, PocketCaptionStatus.MEMORY_NOT_ADMITTED) -> "Word alignment unavailable"
         alignmentRequested && analyzedWords > 0 && beforeOnsetWords + duringWordWords == 0 -> "Word alignment arrived after speech"
         alignmentRequested && presentedAlignedWords > 0 -> "Acoustic word timing observed"

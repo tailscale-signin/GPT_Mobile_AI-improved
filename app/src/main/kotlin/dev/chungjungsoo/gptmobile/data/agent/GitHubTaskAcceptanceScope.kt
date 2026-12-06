@@ -13,6 +13,7 @@ import dev.chungjungsoo.gptmobile.data.github.GitHubRequestCompletion
 import dev.chungjungsoo.gptmobile.data.github.GitHubReviewComparison
 import dev.chungjungsoo.gptmobile.data.github.GitHubTaskContinuity
 import dev.chungjungsoo.gptmobile.data.github.githubOperationFamily
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 
@@ -84,6 +85,7 @@ internal data class GitHubTaskScope(
         }
         val head = text("head_sha")
         val base = text("base_sha")
+        val readBases = ((binding["read_base_shas"] as? JsonArray).orEmpty().mapNotNull { (it as? JsonPrimitive)?.takeIf(JsonPrimitive::isString)?.content } + base).toSet()
         val branch = text("branch")
         if ((change || stage && arguments["commit_immediately"] == JsonPrimitive(true)) && branch.isBlank()) {
             throw GitHubTaskSourceRejected("GITHUB_TASK_SOURCE_REQUIRED", "Read the selected PR's branch identity before implementation; a pinned SHA alone does not select a writable branch.")
@@ -98,19 +100,19 @@ internal data class GitHubTaskScope(
         }
         if (nativeAction == "compare_refs") {
             select("head", head)
-            select("base", base)
+            select("base", base, readBases)
         } else if (source || stage) {
             val revisions = arguments.filterKeys { it in setOf("commit_sha", "ref", "branch") }.values.map { value ->
                 if (value !is JsonPrimitive || !value.isString) throw GitHubTaskSourceRejected("GITHUB_TASK_SOURCE_MISMATCH", "Every explicit source selector must identify the accepted PR revision.")
                 when (value.content) {
                     head, branch.takeIf(String::isNotBlank) -> head
-                    base -> if (source && nativeAction != "changed_since") base else throw GitHubTaskSourceRejected("GITHUB_TASK_SOURCE_MISMATCH", "Implementation and comparison-head reads require the accepted PR head.")
+                    in readBases -> if (source && nativeAction != "changed_since") value.content else throw GitHubTaskSourceRejected("GITHUB_TASK_SOURCE_MISMATCH", "Implementation and comparison-head reads require the accepted PR head.")
                     else -> throw GitHubTaskSourceRejected("GITHUB_TASK_SOURCE_MISMATCH", "An explicit source selector is outside the accepted PR comparison; no selector was replaced.")
                 }
             }.distinct()
             if (revisions.size > 1) throw GitHubTaskSourceRejected("GITHUB_TASK_SOURCE_MISMATCH", "The explicit source selectors identify conflicting revisions; commit_sha precedence cannot replace the requested base.")
             select("commit_sha", revisions.singleOrNull() ?: head)
-            if (nativeAction == "changed_since") select(if (family == "github") "base" else "base_sha", base)
+            if (nativeAction == "changed_since") select(if (family == "github") "base" else "base_sha", base, readBases)
             if (stage && "expected_head_sha" in arguments) select("expected_head_sha", head)
         }
         if (change || stage && arguments["commit_immediately"] == JsonPrimitive(true)) {

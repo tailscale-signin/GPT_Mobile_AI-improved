@@ -94,6 +94,25 @@ class GitHubIntegrationStopReasonTest {
         assertEquals(JsonPrimitive("AUTHORIZED_CATALOG_INCOMPLETE"), GitHubIntegrationReport.stopReason("Inspect catalog", emptyMap(), tools, 510, explicit)["code"])
     }
 
+    @Test fun invalidatedSuitePublishesItsConcreteConflictBeforeGenericMissingCapabilities() {
+        val receipts = qualifiedSampled().toMutableMap()
+        val original = receipts.getValue("selected-live-status")
+        receipts["moved-head"] = JsonObject(original + mapOf("receipt_id" to JsonPrimitive("moved-head"), "result" to json("""{"branch":"main","commit_sha":"${"b".repeat(40)}"}""")))
+        val revision = GitHubIntegrationRunContext.snapshot(receipts)
+        val checkpoint = buildJsonObject {
+            put("authorized_catalog", json("""{"complete":true}"""))
+            put("conformance_report", buildJsonObject { put("revision_state", revision) })
+        }
+        val stop = GitHubIntegrationReport.stopReason("Test all tools read only", receipts, listOf(statusAndBranches), 100, checkpoint)
+        assertEquals(JsonPrimitive("REVISION_CONTEXT_INVALIDATED"), stop["code"])
+        assertEquals(JsonPrimitive("CLEANUP_THEN_START_NEW_REVISION_LOCKED_SUITE"), stop["recovery_action"])
+        assertEquals(JsonArray(listOf(JsonPrimitive("BRANCH_REVISION_CHANGED"))), stop["revision_conflict_reason_codes"])
+        assertEquals(JsonPrimitive(1), stop["revision_conflict_count"])
+        assertTrue(stop["detail"].toString().contains("BRANCH_REVISION_CHANGED"))
+        assertEquals(JsonPrimitive(false), revision["acquisition_allowed"])
+        assertEquals(original, receipts["selected-live-status"])
+    }
+
     @Test fun preparedReadsAreVisibleWithObservedErrorsAndUsableBudget() {
         val checkpoint = json("""{"authorized_catalog":{"complete":true},"capabilities":[{"id":"github_ci","status":"PREFLIGHT_REJECTED"}],"preparation":{"schema":"github.integration-preparation.v1","status":"BOUNDED_READS_PREPARED","ready_read_count":11,"ready_reads":[{"tool":"github_read","plan_only":true}]}}""")
         val stop = GitHubIntegrationReport.stopReason("Test all tools", emptyMap(), emptyList(), 100, checkpoint)

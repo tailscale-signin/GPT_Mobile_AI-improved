@@ -1,0 +1,36 @@
+JUnit version 4.13.2
+...............................E..E.E.......E.............
+Time: 4.212
+There were 4 failures:
+1) silenceDeadlineDrainsQueuedPcmBeforeFinalizing(dev.chungjungsoo.gptmobile.data.voice.MoonshineVoiceRecognizerTest)
+java.lang.AssertionError: expected:<[0.1, 0.2]> but was:<[0.1]>
+	at org.junit.Assert.fail(Assert.java:89)
+	at org.junit.Assert.failNotEquals(Assert.java:835)
+	at org.junit.Assert.assertEquals(Assert.java:120)
+	at org.junit.Assert.assertEquals(Assert.java:146)
+	at dev.chungjungsoo.gptmobile.data.voice.MoonshineVoiceRecognizerTest.silenceDeadlineDrainsQueuedPcmBeforeFinalizing(MoonshineVoiceRecognizerTest.kt:1005)
+2) silenceDeadlineFinalizesBufferedSpeechBeforeDeclaringNoSpeech(dev.chungjungsoo.gptmobile.data.voice.MoonshineVoiceRecognizerTest)
+java.lang.AssertionError: expected:<1> but was:<0>
+	at org.junit.Assert.fail(Assert.java:89)
+	at org.junit.Assert.failNotEquals(Assert.java:835)
+	at org.junit.Assert.assertEquals(Assert.java:120)
+	at org.junit.Assert.assertEquals(Assert.java:146)
+	at dev.chungjungsoo.gptmobile.data.voice.MoonshineVoiceRecognizerTest.silenceDeadlineFinalizesBufferedSpeechBeforeDeclaringNoSpeech(MoonshineVoiceRecognizerTest.kt:971)
+3) nativeFinalizeFailureAfterSilenceDeadlineRemainsAnExecutionFailure(dev.chungjungsoo.gptmobile.data.voice.MoonshineVoiceRecognizerTest)
+java.lang.AssertionError: expected:<1> but was:<0>
+	at org.junit.Assert.fail(Assert.java:89)
+	at org.junit.Assert.failNotEquals(Assert.java:835)
+	at org.junit.Assert.assertEquals(Assert.java:120)
+	at org.junit.Assert.assertEquals(Assert.java:146)
+	at dev.chungjungsoo.gptmobile.data.voice.MoonshineVoiceRecognizerTest.nativeFinalizeFailureAfterSilenceDeadlineRemainsAnExecutionFailure(MoonshineVoiceRecognizerTest.kt:1026)
+4) silenceDeadlineStopsCaptureAndNeverSendsAnEmptyTurn(dev.chungjungsoo.gptmobile.data.voice.MoonshineVoiceRecognizerTest)
+java.lang.AssertionError: expected:<1> but was:<0>
+	at org.junit.Assert.fail(Assert.java:89)
+	at org.junit.Assert.failNotEquals(Assert.java:835)
+	at org.junit.Assert.assertEquals(Assert.java:120)
+	at org.junit.Assert.assertEquals(Assert.java:146)
+	at dev.chungjungsoo.gptmobile.data.voice.MoonshineVoiceRecognizerTest.silenceDeadlineStopsCaptureAndNeverSendsAnEmptyTurn(MoonshineVoiceRecognizerTest.kt:950)
+
+FAILURES!!!
+Tests run: 54,  Failures: 4
+

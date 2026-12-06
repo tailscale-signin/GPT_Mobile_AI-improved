@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Measure packaged chat/voice/coordinator/OpenAI DEX against ART's fixed code-unit limit.
+"""Measure packaged chat/voice/coordinator/tool-budget/OpenAI DEX against ART's fixed code-unit limit.
 
 Like check_research_dispatch_size.py, read code_item.insns_size, which counts
 16-bit code units including instruction payloads, not decoded opcodes. ART warns
@@ -22,6 +22,7 @@ CHAT = 'Ldev/chungjungsoo/gptmobile/presentation/ui/chat/'
 VOICE = 'Ldev/chungjungsoo/gptmobile/presentation/ui/voice/'
 SCREEN = CHAT + 'ChatScreenKt;'
 GATEWAY_COORDINATOR = 'Ldev/chungjungsoo/gptmobile/data/agent/AgentRunCoordinator'
+TOOL_EXECUTION_BUDGET = 'Ldev/chungjungsoo/gptmobile/data/agent/ToolExecutionBudget'
 PROVIDER_TRANSPORT = 'Ldev/chungjungsoo/gptmobile/data/network/OpenAI'
 PROVIDER_API = PROVIDER_TRANSPORT + 'APIImpl;'
 GATEWAY_RECOVERY_METHODS = (
@@ -35,7 +36,7 @@ def measured_method(owner, method):
     # Capture every execution phase and generated continuation, even when a
     # refactor renames it. The original oversized execute body was outside the
     # narrower Gateway-recovery allowlist.
-    return owner.startswith((CHAT, VOICE, GATEWAY_COORDINATOR, PROVIDER_TRANSPORT))
+    return owner.startswith((CHAT, VOICE, GATEWAY_COORDINATOR, TOOL_EXECUTION_BUDGET, PROVIDER_TRANSPORT))
 
 
 def gateway_recovery_method(owner, method):
@@ -128,7 +129,7 @@ def dex_methods(data, dex_name, all_methods=False):
     for index in range(word(96)):
         entry = word(100) + index * 32
         owner = type_name(word(entry))
-        if not all_methods and not owner.startswith((CHAT, VOICE, GATEWAY_COORDINATOR, PROVIDER_TRANSPORT)):
+        if not all_methods and not owner.startswith((CHAT, VOICE, GATEWAY_COORDINATOR, TOOL_EXECUTION_BUDGET, PROVIDER_TRANSPORT)):
             continue
         if owner in owners:
             raise ValueError('Duplicate chat/voice class definition')
@@ -239,7 +240,7 @@ def report_apk(apk, source_commit=None, require_gateway_recovery=False, require_
         'exclusive_max_code_units': ART_CODE_UNIT_LIMIT,
         'art_warning_condition': 'code_item.insns_size >= UINT16_MAX / 4',
         'measurement': '16-bit DEX code units, including variable-width instructions and payloads',
-        'scope': ['chat UI and generated classes', 'voice UI and generated classes', 'Agent coordinator, execution, Gateway recovery and generated classes', 'OpenAI provider transport, extracted phases and generated classes'],
+        'scope': ['chat UI and generated classes', 'voice UI and generated classes', 'Agent coordinator, execution, Gateway recovery and generated classes', 'Tool execution budget, prepared-call phases and generated classes', 'OpenAI provider transport, extracted phases and generated classes'],
         'limitation': 'Static packaged size; not evidence of device ART compilation or frame-time performance',
     }
     try:

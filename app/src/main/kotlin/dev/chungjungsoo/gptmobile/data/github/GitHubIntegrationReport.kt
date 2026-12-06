@@ -93,6 +93,10 @@ internal object GitHubIntegrationReport {
             }?.number("ready_read_count") ?: 0
             val actionable = schedule == null && reason.first == "RECORDED_OPERATION_BLOCKERS" && readyReads > 0 && remaining != null && remaining > verificationReserve + cleanupReserve
             put("detail", if (actionable) "${reason.second} The retained preparation lists $readyReads candidate reads. Resume from its issued read recipes after rechecking current permissions and remaining allowance." else reason.second)
+            if (reason.first == "REVISION_CONTEXT_INVALIDATED") {
+                revision?.get("conflict_reason_codes")?.let { put("revision_conflict_reason_codes", it) }
+                (revision?.get("conflicts") as? JsonArray)?.let { put("revision_conflict_count", it.size) }
+            }
             if (reason.first == "AUTHORIZED_CATALOG_INCOMPLETE") {
                 put("blocker", catalog["blocker"] ?: JsonPrimitive("CATALOG_INCOMPLETE"))
                 put("affected_contracts", catalog["requested_contract_changes"] ?: JsonArray(emptyList()))

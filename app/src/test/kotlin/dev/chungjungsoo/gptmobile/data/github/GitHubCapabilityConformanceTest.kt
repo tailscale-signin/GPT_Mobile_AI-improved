@@ -9,6 +9,7 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -240,7 +241,9 @@ class GitHubCapabilityConformanceTest {
         assertEquals(JsonPrimitive("INVALIDATED"), state["state"])
         assertEquals(JsonPrimitive(sha), state.getValue("context").jsonObject["commit_sha"])
         assertEquals(JsonPrimitive(false), state["acquisition_allowed"])
-        assertTrue(state.toString().contains("BRANCH_REVISION_CHANGED"))
+        assertEquals(JsonArray(listOf(JsonPrimitive("BRANCH_REVISION_CHANGED"))), state["conflict_reason_codes"])
+        assertTrue(state.getValue("reason").jsonPrimitive.content.startsWith("Revision context invalidated: BRANCH_REVISION_CHANGED."))
+        assertEquals(state, GitHubIntegrationRunContext.snapshot(Json.parseToJsonElement(JsonObject(records).toString()).jsonObject.mapValues { it.value.jsonObject }))
     }
 
     @Test fun ownedFixtureAndExplicitReadSourceDoNotRebaseSelectedHead() {
@@ -255,7 +258,7 @@ class GitHubCapabilityConformanceTest {
         val changed = JsonObject(source("changed") + (GitHubPolicyReadRecovery.AUTHORITY to JsonPrimitive("f".repeat(64))))
         val state = GitHubIntegrationRunContext.snapshot(linkedMapOf("source" to source(), "changed" to changed))
         assertEquals(JsonPrimitive("INVALIDATED"), state["state"])
-        assertTrue(state.toString().contains("AUTHORIZATION_IDENTITY_CHANGED"))
+        assertEquals(JsonArray(listOf(JsonPrimitive("AUTHORIZATION_IDENTITY_CHANGED"))), state["conflict_reason_codes"])
     }
 
     @Test fun initialStatusFromAnotherBranchCannotLockTheRequestedTarget() {

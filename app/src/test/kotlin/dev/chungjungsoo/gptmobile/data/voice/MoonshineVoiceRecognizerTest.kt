@@ -947,8 +947,87 @@ class MoonshineVoiceRecognizerTest {
             assertTrue(fixture.finals.isEmpty())
             assertTrue(fixture.errors.isEmpty())
             assertTrue(fixture.retryableErrors.single().contains("No speech"))
+            assertEquals(1, decoder.finishCount.get())
             assertEquals(listOf("VOICE_NO_SPEECH"), fixture.codes)
             assertTrue(fixture.capture.closed)
+        } finally {
+            fixture.close()
+        }
+    }
+
+    @Test fun silenceDeadlineFinalizesBufferedSpeechBeforeDeclaringNoSpeech() {
+        val accepted = CountDownLatch(1)
+        val decoder = FakeDecoder { accepted.countDown() }.apply { finalOnFinish = "Buffered final words" }
+        val fixture = Fixture(decoder)
+        try {
+            fixture.audio.listen(fixture.listener)
+            assertTrue(fixture.timersReady.await(3, TimeUnit.SECONDS))
+            fixture.capture.chunks.add(FloatArray(1600) { .1f })
+            assertTrue(accepted.await(3, TimeUnit.SECONDS))
+            fixture.deadlines.first { it.first == 12_000L }.second.invoke()
+            assertTrue(decoder.closed.await(3, TimeUnit.SECONDS))
+            fixture.worker.submit {}.get(3, TimeUnit.SECONDS)
+            fixture.drain()
+            assertEquals(1, decoder.finishCount.get())
+            assertEquals(listOf("Buffered final words"), fixture.finals)
+            assertTrue(fixture.codes.isEmpty())
+            assertTrue(fixture.capture.closed)
+        } finally {
+            fixture.close()
+        }
+    }
+
+    @Test fun silenceDeadlineDrainsQueuedPcmBeforeFinalizing() {
+        val entered = CountDownLatch(1)
+        val resume = CountDownLatch(1)
+        val captured = CountDownLatch(1)
+        val capture = FakeCapture(beforeRead = { captured.countDown() }).apply {
+            chunks.add(FloatArray(1600) { .1f })
+            chunks.add(FloatArray(1600) { .2f })
+        }
+        val decoder = FakeDecoder {
+            if (firstSamples.size == 1) {
+                entered.countDown()
+                assertTrue(resume.await(3, TimeUnit.SECONDS))
+            }
+        }.apply { finalOnFinish = "Both audio chunks" }
+        val fixture = Fixture(decoder, capture = capture)
+        try {
+            fixture.audio.listen(fixture.listener)
+            assertTrue(fixture.timersReady.await(3, TimeUnit.SECONDS))
+            assertTrue(entered.await(3, TimeUnit.SECONDS))
+            assertTrue(captured.await(3, TimeUnit.SECONDS))
+            fixture.deadlines.first { it.first == 12_000L }.second.invoke()
+            resume.countDown()
+            assertTrue(decoder.closed.await(3, TimeUnit.SECONDS))
+            fixture.worker.submit {}.get(3, TimeUnit.SECONDS)
+            fixture.drain()
+            assertEquals(listOf(.1f, .2f), decoder.firstSamples.toList())
+            assertEquals(1, decoder.finishCount.get())
+            assertEquals(listOf("Both audio chunks"), fixture.finals)
+            assertTrue(fixture.codes.isEmpty())
+        } finally {
+            resume.countDown()
+            fixture.close()
+        }
+    }
+
+    @Test fun nativeFinalizeFailureAfterSilenceDeadlineRemainsAnExecutionFailure() {
+        val failure = IllegalStateException("Native finalization failed")
+        val decoder = FakeDecoder(finishFailure = failure)
+        val fixture = Fixture(decoder)
+        try {
+            fixture.audio.listen(fixture.listener)
+            assertTrue(fixture.timersReady.await(3, TimeUnit.SECONDS))
+            fixture.deadlines.first { it.first == 12_000L }.second.invoke()
+            assertTrue(decoder.closed.await(3, TimeUnit.SECONDS))
+            fixture.worker.submit {}.get(3, TimeUnit.SECONDS)
+            fixture.drain()
+            assertEquals(1, decoder.finishCount.get())
+            assertEquals(listOf("VOICE_RECOGNIZER_FAILED"), fixture.codes)
+            assertSame(failure, fixture.causes.single())
+            assertTrue(fixture.retryableErrors.isEmpty())
+            assertTrue(fixture.finals.isEmpty())
         } finally {
             fixture.close()
         }
@@ -1600,6 +1679,7 @@ class MoonshineVoiceRecognizerTest {
     ) : LocalSpeechDecoder {
         override val supportsReuse: Boolean get() = reusable
         val closeCount = AtomicInteger()
+        val finishCount = AtomicInteger()
         val streamReleases = AtomicInteger()
         val recognitionConfigurations = ConcurrentLinkedQueue<Pair<String, List<String>>>()
         val automaticConfigurations = ConcurrentLinkedQueue<List<String>>()
@@ -1632,6 +1712,7 @@ class MoonshineVoiceRecognizerTest {
             accept.invoke(this)
         }
         override fun finish() {
+            finishCount.incrementAndGet()
             threads.add(Thread.currentThread())
             finishFailure?.let { throw it }
             finalOnFinish?.let { events(LocalSpeechEvent.Final(it)) }

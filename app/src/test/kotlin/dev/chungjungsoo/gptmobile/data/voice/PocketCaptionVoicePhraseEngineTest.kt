@@ -178,7 +178,7 @@ class PocketCaptionVoicePhraseEngineTest {
         }
     }
 
-    @Test fun multilingualPhraseUsesItsOwnPcmAndSuppressesPrematureSdkWords() {
+    @Test fun multilingualPhrasePreservesSdkFallbackUntilItsOwnAcousticPcmCanRefineIt() {
         val text = "São Miguel"
         val pcm = FloatArray(8_000) { .2f }
         val source = Source { _, emit ->
@@ -199,12 +199,40 @@ class PocketCaptionVoicePhraseEngineTest {
             it.streamCaptioned(text, 0, 1f, updates::add) { chunk -> chunks.add(chunk) }
             assertEquals(listOf(text), source.texts)
             assertArrayEquals(pcm, chunks.flatMap { chunk -> chunk.samples.toList() }.toFloatArray(), 0f)
-            assertTrue(
-                chunks.flatMap { chunk -> chunk.wordCues }.all { cue ->
-                    cue.startByte == 0 && cue.endByte == 11 && cue.provenance == VoiceWordCueProvenance.SYNTHESIS_SEGMENT
-                }
-            )
+            assertEquals(listOf(VoiceWordCue(5, 11, 0, 400)), chunks.flatMap { chunk -> chunk.wordCues })
             assertEquals(listOf(measured), updates.poll(3, TimeUnit.SECONDS)?.wordCues)
+        }
+    }
+
+    @Test fun cueLessPhraseMetadataSurvivesDisabledAcousticWorkAndReplay() {
+        val source = Source { _, emit ->
+            emit(VoicePcmChunk(FloatArray(4_000) { .25f }))
+            emit(VoicePcmChunk(FloatArray(4_000) { .5f }))
+        }
+        PocketCaptionVoicePhraseEngine(source, { error("Disabled alignment must not load a pack") }, sourceWordTiming = false).use { engine ->
+            repeat(3) {
+                engine.resetCancellation()
+                engine.setCaptionAlignmentEnabled(false)
+                val timeline = VoiceStreamPause(VoiceStreamFrames("Hello world"), null)
+                val captions = VoicePcmCaptions(preferAcousticCorrections = true)
+                var samples = 0
+                engine.streamCaptioned("Hello world", 0, 1f, { error("Disabled acoustic work must not publish") }) { chunk ->
+                    val mapped = timeline.accept(chunk)
+                    captions.appendStream(0, "Hello world", 0, mapped.cues, mapped.samples.size)
+                    samples += mapped.samples.size
+                    true
+                }
+                timeline.finish()
+                assertEquals(8_000, samples)
+                val cue = requireNotNull(captions.consumed(2_000))
+                assertEquals("Hello world", cue.text)
+                assertEquals(0..10, cue.range)
+                assertEquals(VoiceWordCueProvenance.SYNTHESIS_SEGMENT, cue.provenance)
+                assertNull(captions.consumed(3_000, advancing = false))
+                assertEquals(cue.range, captions.active()?.range)
+                assertEquals(IntRange.EMPTY, captions.consumed(8_000)?.range)
+                assertEquals(PocketCaptionStatus.DISABLED, engine.captionStatus)
+            }
         }
     }
 

@@ -118,6 +118,7 @@ internal object GitHubIntegrationRunContext {
                 }
             }
         }
+        val conflictReasons = conflicts.flatMap { (it["reasons"] as? JsonArray).orEmpty() }.distinct()
         return buildJsonObject {
             put("schema", "github.integration-revision-state.v1")
             put(
@@ -136,10 +137,11 @@ internal object GitHubIntegrationRunContext {
             put("context", context ?: JsonNull)
             put("missing_prerequisites", JsonArray(missing.map(::JsonPrimitive)))
             put("conflicts", JsonArray(conflicts))
+            put("conflict_reason_codes", JsonArray(conflictReasons))
             put(
                 "reason",
                 when {
-                    conflicts.isNotEmpty() -> "The selected revision or execution identity changed. Retain the original receipts, reconcile and clean owned fixtures, then start a new suite at one exact revision."
+                    conflicts.isNotEmpty() -> "Revision context invalidated: ${conflictReasons.joinToString { (it as JsonPrimitive).content }}. Retain the original receipts, reconcile and clean owned fixtures, then start a new suite at one exact revision."
                     missing.isNotEmpty() -> "Qualification requires ${missing.joinToString()}. Historical receipts are retained without inventing missing metadata."
                     else -> "Every suite observation retains the first verified repository, revision, authentication and tool/API context."
                 }

@@ -67,6 +67,7 @@ internal object GitHubEffectiveRecovery {
             null
         }
         val stop = report["stop_reason"] as? JsonObject
+        val revisionInvalidated = stop.text("code") == "REVISION_CONTEXT_INVALIDATED"
         val primaryFailure = GitHubExecutionLedger.hasPrimaryFailure(report)
         val action = sequenceOf(
             original.text("recovery_action"),
@@ -129,10 +130,14 @@ internal object GitHubEffectiveRecovery {
                 action in setOf("RESTORE_AUTHORIZED_CONFIGURATION", "REFRESH_CHANGED_AUTHORITY") ->
                 Decision(Kind.REFRESH_AUTHORITY, "RESTORE_AUTHORIZED_CONFIGURATION", "Review changed authority")
             original.text("stop_reason") == "ACCEPTED_TASK_DEADLINE_REACHED" -> inspection("AUTHORIZE_NEW_TIME_WINDOW")
-            pendingApproval && !primaryFailure -> Decision(Kind.REVIEW_APPROVAL, "WAITING_FOR_APPROVAL", "Review approval")
+            pendingApproval && (!primaryFailure || revisionInvalidated) -> Decision(Kind.REVIEW_APPROVAL, "WAITING_FOR_APPROVAL", "Review approval")
             currentRecoveryCode != null && !completedClaimExtractionRepair ->
                 if (currentRecoveryCode == "PROVIDER_WAIT_OUTCOME_UNKNOWN") Decision(Kind.RECONCILE_REMOTE_OUTCOME, "RECONCILE_REMOTE_OUTCOME", "Review uncertain write") else inspection(recoveryAttempt.text("next_action").ifBlank { "REVIEW_SAVED_RECOVERY" })
             capacityBlocked -> inspection("CHANGE_CONTEXT_PLAN")
+            // An immutable suite cannot resume against a new revision. A generic
+            // original acceptance failure must not override its cleanup/restart
+            // boundary or promote saved observations into current qualification.
+            revisionInvalidated -> Decision(Kind.INSPECT_FAILURE, "CLEANUP_THEN_START_NEW_REVISION_LOCKED_SUITE", "Clean up owned fixtures and start a new suite at the current revision")
             // Durable completion supersedes a retained provider cooldown. Current
             // authority, approval and uncertain-outcome blockers above still win.
             verifiedCompletion -> Decision(Kind.NONE, "NONE", "Completed")

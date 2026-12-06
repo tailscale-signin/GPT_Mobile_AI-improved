@@ -3295,6 +3295,11 @@ class AgentRunner(
             }
         }.flowOn(replayDelivery).catch { error ->
             if (error is CancellationException || error is VirtualMachineError || error is ThreadDeath) throw error
+            // Local replay preparation has not invoked the provider. Preserve its
+            // typed resource pause for the existing durable memory-wait owner;
+            // converting it to APP_ERROR would permanently stop resumable work.
+            // Once invocation starts, retain the ordinary remote-outcome boundary.
+            if (!invocationStarted && memoryDeferred(error) != null) throw error
             // Preparation may rebuild before any work. Once an earlier operation
             // is uncertain, retain this upstream failure for reconciliation instead
             // of losing the journal context at an outer preparation boundary.

@@ -1,5 +1,16 @@
 # Android 0.9.66.19 — GitHub intelligence, voice and Windows Gateway
 
+## Pocket streaming captions and recognition recovery
+
+- Keep available Pocket SDK word highlights visible while optional acoustic timing is cold, missing, late or failing. Preserve multilingual/replay word cues and exact phrase fallback for cue-less output, with explicit estimated-versus-acoustic status.
+- Retry the final acoustic window once after a speech-reserve yield under its original playback and privacy ownership; keep speech uninterrupted and cancelled/superseded PCM cleared.
+- Drain and finalize healthy recognition before declaring no speech, retaining native/capture errors and cancellation. Split prepared tool execution into bounded methods with one-shot dispatch and unchanged authority, reconciliation and settlement rules; include its continuations in the packaged ART size gate.
+- Bind latest-PR source reads independently of optional review work, preserve observed immutable comparison baselines and PR creation times, and retain cleanup/new-suite recovery after revision invalidation.
+- Preserve temporary replay-memory admission pauses for the durable wait owner before any provider dispatch. Retain the existing no-replay boundary once invocation has started.
+- Separate exact native model/debug-logging metadata from app failures without dropping raw evidence or hiding runtime permission, fatal or unconfirmed-cleanup problems.
+
+Implementation, issue actions and test limits: [Pocket full repair](docs/repairs/pocket-full-repair-2026-12-06.md). Host regression tests do not establish physical handset synchronization or complete live capability qualification. Existing Android, main and release gates remain required; Unified Reliability v2 is not complete.
+
 ## PR branch validation and runtime diagnostics
 
 - Reuse the existing bounded memory-admission wait after successful source generation or production compilation before starting the next production or unit compiler. Preserve initial admission, heap limits, physical-memory requirements and refusal of unknown observations.

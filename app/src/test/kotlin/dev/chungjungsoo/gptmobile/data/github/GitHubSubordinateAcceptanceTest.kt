@@ -223,6 +223,10 @@ class GitHubSubordinateAcceptanceTest {
         assertEquals(JsonPrimitive(false), source["changes_saved_workspace"])
         val forged = JsonObject(original + ("task_source_binding" to JsonObject(source + ("changes_saved_workspace" to JsonPrimitive(true)))))
         assertFalse("task_source_binding" in GitHubAcceptanceLedger.snapshot(JsonArray(listOf(forged))).getValue("requirements").jsonArray.single().jsonObject)
+        for (invalid in listOf(JsonArray(emptyList()), JsonArray(listOf(JsonPrimitive(head))), JsonArray(listOf(JsonPrimitive(previous), JsonPrimitive("main"))), JsonArray(List(4) { JsonPrimitive(previous) }))) {
+            val malformed = JsonObject(original + ("task_source_binding" to JsonObject(source + ("read_base_shas" to invalid))))
+            assertFalse("task_source_binding" in GitHubAcceptanceLedger.snapshot(JsonArray(listOf(malformed))).getValue("requirements").jsonArray.single().jsonObject)
+        }
     }
 
     @Test fun conditionsAndClosureRemainUnresolvedUntilTheirOwnProofExists() {

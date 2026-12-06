@@ -51,6 +51,12 @@ internal fun classifyDiagnostic(level: String?, tag: String?, message: String): 
         transcriptionCode != null -> DiagnosticClassification("native_operation_failure", "error", true, "inspect_operation_receipt", transcriptionCode)
         tag == "Android" && capturedTag == "sherpa-onnx" && isSherpaConfigurationRecord(text) ->
             DiagnosticClassification("native_voice_configuration", "info", false)
+        tag == "Android" && capturedTag == "sherpa-onnx" && level in setOf("I", "W") && sherpaModelVersion.matches(text.trim()) ->
+            DiagnosticClassification("native_voice_configuration", "info", false)
+        tag == "Android" && capturedTag in fastRpcApplicationTags && fastRpcOptionalLogging.matches(text.trim()) ->
+            DiagnosticClassification("native_optional_logging", "info", false, "native_execution_outcome_remains_separate")
+        tag == "Android" && capturedTag in fastRpcApplicationTags && fastRpcNotificationCleanup.matches(text.trim()) ->
+            DiagnosticClassification("native_driver_cleanup", "warning", true, "confirm_same_operation_native_retirement_before_attributing_execution_failure")
         tag == "VoiceTiming" && text.startsWith("kokoro_terminal") && Regex("(?:^| · )reason=(?:timeout|engine_failed|synthesis_failed|audio_failed|text_queue_full|memory_pressure|pronunciation_unavailable|lexicon_unavailable)(?: · |$)").containsMatchIn(text) ->
             DiagnosticClassification("voice_playback_failure", "warning", true, "review_playback_timing_and_selected_voice")
         tag == "Android" && capturedTag == "androidruntime" && text.startsWith("process:") -> DiagnosticClassification("crash_context", "info", false)
@@ -243,6 +249,14 @@ private fun diagnosticRecorderPayload(message: String): String = message.replace
 private val capturedAndroidPrefix = Regex("^[VDIWEF]/([^(:]+)(?:\\(\\s*([0-9]+)\\))?:\\s*")
 private val moonshineTranscriptionCode = Regex("\\btranscription error:\\s*(-?[0-9]+)\\s*$")
 private val sherpaConfigurationRoot = Regex("^(?:config:\\s*)?(?:offlinettsconfig|offlinettsmodelconfig|offlinettskokoromodelconfig)\\(")
+private val sherpaModelVersion = Regex("version:\\s*[0-9]+")
+private val fastRpcApplicationTags = setOf("dev.melo.gptmobile.improved", "mobile.improved")
+private val fastRpcOptionalLogging = Regex(
+    "vendor/qcom/proprietary/adsprpc/src/log_config\\.c:[0-9]+:(?:file_watcher_thread: couldn't find file [a-z0-9_.-]+\\.farf, errno \\(no such file or directory\\) at [^\\r\\n]*|warning: file_watcher_thread received exit for domain [0-9]+, file [a-z0-9_.-]+\\.farf)"
+)
+private val fastRpcNotificationCleanup = Regex(
+    "vendor/qcom/proprietary/adsprpc/src/(?:fastrpc_notif\\.c:[0-9]+:error 0xc: notif_fastrpc_thread fastrpc notification worker thread exited for domain [0-9]+ \\(errno success\\), notif_domain_deinit started [01]|fastrpc_apps_user\\.c:[0-9]+: error 0xffffffff: fastrpc_exit_notif_thread failed for domain [0-9]+ \\(errno: invalid request code\\), ignore if ioctl not supported, try pthread kill)"
+)
 
 /** Sherpa's JNI writes config headers/dumps at ERROR level; mentions in actual failures are not dumps. */
 private fun isSherpaConfigurationRecord(text: String): Boolean {

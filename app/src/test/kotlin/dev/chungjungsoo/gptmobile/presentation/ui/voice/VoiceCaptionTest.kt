@@ -87,10 +87,10 @@ class VoiceCaptionTest {
         assertEquals(4..5, caption.playbackWord(4..5, words, cue.copy(playing = false)))
         assertEquals(7..8, caption.playbackWord(7..8, words, cue.copy(wordStartFrame = 200, wordEndFrame = 220, presentedFrame = 200)))
         assertNull(caption.playbackWord(0..8, words, cue.copy(cueProvenance = VoiceWordCueProvenance.SYNTHESIS_SEGMENT)))
-        val earlyGuess = cue.copy(cueProvenance = VoiceWordCueProvenance.ESTIMATED, acousticWordTimingSelected = true)
-        assertNull(caption.playbackWord(7..8, words, earlyGuess))
-        assertEquals(4..5, caption.playbackWord(4..5, words, earlyGuess.copy(cueProvenance = VoiceWordCueProvenance.FORCED_ALIGNMENT)))
-        assertEquals(7..8, caption.playbackWord(7..8, words, earlyGuess.copy(acousticWordTimingSelected = false)))
+        val estimated = cue.copy(cueProvenance = VoiceWordCueProvenance.ESTIMATED, acousticWordTimingSelected = true)
+        assertEquals(7..8, caption.playbackWord(7..8, words, estimated))
+        assertEquals(4..5, caption.playbackWord(4..5, words, estimated.copy(cueProvenance = VoiceWordCueProvenance.FORCED_ALIGNMENT)))
+        assertEquals(7..8, caption.playbackWord(7..8, words, estimated.copy(acousticWordTimingSelected = false)))
         assertEquals(4..5, caption.playbackWord(4..5, words, null))
     }
 

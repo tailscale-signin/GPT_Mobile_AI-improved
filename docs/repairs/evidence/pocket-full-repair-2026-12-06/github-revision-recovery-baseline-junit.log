@@ -1,0 +1,29 @@
+JUnit version 4.13.2
+.E.E.E..
+Time: 0.113
+There were 3 failures:
+1) invalidatedRevisionCannotResumeThroughAnOlderGenericAcceptanceFailure(dev.chungjungsoo.gptmobile.data.github.GitHubRevisionRecoveryHostTest)
+java.lang.AssertionError: expected:<INSPECT_FAILURE> but was:<CONTINUE_WORK>
+	at org.junit.Assert.fail(Assert.java:89)
+	at org.junit.Assert.failNotEquals(Assert.java:835)
+	at org.junit.Assert.assertEquals(Assert.java:120)
+	at org.junit.Assert.assertEquals(Assert.java:146)
+	at dev.chungjungsoo.gptmobile.data.github.GitHubRevisionRecoveryHostTest.invalidatedRevisionCannotResumeThroughAnOlderGenericAcceptanceFailure(GitHubRevisionRecoveryHostTest.kt:9)
+2) changedHeadInvalidatesInsteadOfRebindingEvenIfItLaterReturns(dev.chungjungsoo.gptmobile.data.github.GitHubRevisionContextHostTest)
+java.lang.AssertionError: expected:<["BRANCH_REVISION_CHANGED"]> but was:<null>
+	at org.junit.Assert.fail(Assert.java:89)
+	at org.junit.Assert.failNotEquals(Assert.java:835)
+	at org.junit.Assert.assertEquals(Assert.java:120)
+	at org.junit.Assert.assertEquals(Assert.java:146)
+	at dev.chungjungsoo.gptmobile.data.github.GitHubRevisionContextHostTest.changedHeadInvalidatesInsteadOfRebindingEvenIfItLaterReturns(GitHubRevisionContextHostTest.kt:36)
+3) authorizationChangeInvalidatesTheOriginalRun(dev.chungjungsoo.gptmobile.data.github.GitHubRevisionContextHostTest)
+java.lang.AssertionError: expected:<["AUTHORIZATION_IDENTITY_CHANGED"]> but was:<null>
+	at org.junit.Assert.fail(Assert.java:89)
+	at org.junit.Assert.failNotEquals(Assert.java:835)
+	at org.junit.Assert.assertEquals(Assert.java:120)
+	at org.junit.Assert.assertEquals(Assert.java:146)
+	at dev.chungjungsoo.gptmobile.data.github.GitHubRevisionContextHostTest.authorizationChangeInvalidatesTheOriginalRun(GitHubRevisionContextHostTest.kt:51)
+
+FAILURES!!!
+Tests run: 5,  Failures: 3
+

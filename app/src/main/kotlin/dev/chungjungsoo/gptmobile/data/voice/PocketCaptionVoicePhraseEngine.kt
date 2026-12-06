@@ -162,7 +162,8 @@ internal class PocketCaptionVoicePhraseEngine internal constructor(
                         },
                         leadingContextFrames = window.leadingContextFrames,
                         trailingContextFrames = window.trailingContextFrames,
-                        neighborhood = window.neighborhood
+                        neighborhood = window.neighborhood,
+                        retryAfterSpeechYield = capture.sourceFinished
                     )
                 )
             }
@@ -201,15 +202,19 @@ internal class PocketCaptionVoicePhraseEngine internal constructor(
         }
         if (text != null) observe { it.appendText(text) }
         var frames = 0L
+        var sourceCuesSeen = false
         // Cue-less compiled Pocket still has exact ownership of its complete input phrase.
-        // This fallback does not invent individual word boundaries or change native prosody.
-        val fallback = if (text != null && enabled && (phraseClock && onCaptionUpdate != null || !sourceWordTiming)) PocketCaptionPart(text, 0) else null
+        // This inexpensive caption metadata is independent of optional acoustic work.
+        // SDK word cues must remain intact, including multilingual sealed/replayed text.
+        val needsCaptionMetadata = enabled || onCaptionUpdate != null
+        val fallback = if (text != null && !sourceWordTiming && needsCaptionMetadata) PocketCaptionPart(text, 0) else null
         fun forward(chunk: VoicePcmChunk): Boolean {
             checkActive()
             require(chunk.sampleRate == VOICE_PCM_SAMPLE_RATE) { "POCKET_CAPTION_SAMPLE_RATE" }
             require(chunk.samples.all(Float::isFinite)) { "STREAM_PCM_INVALID" }
             val start = frames
             val end = start + chunk.samples.size
+            sourceCuesSeen = sourceCuesSeen || chunk.wordCues.isNotEmpty()
             val captured = AtomicBoolean()
             fun acceptCaptionAudio() {
                 if (!captured.compareAndSet(false, true)) return
@@ -264,8 +269,11 @@ internal class PocketCaptionVoicePhraseEngine internal constructor(
                 }, speaker, speed, ::forward)
             }
             checkActive()
-            if (fallback != null) {
-                PocketCaptionPolicy.segment(fallback, 0, frames)?.let { cue ->
+            // A completed source with no SDK timing can still expose its exact phrase.
+            // Do not introduce an overlapping phrase prefix before a delayed SDK word.
+            val finalFallback = fallback ?: text?.takeIf { needsCaptionMetadata && !sourceCuesSeen }?.let { PocketCaptionPart(it, 0) }
+            if (finalFallback != null) {
+                PocketCaptionPolicy.segment(finalFallback, 0, frames)?.let { cue ->
                     current.segment()
                     if (!emit(VoicePcmChunk(FloatArray(0), wordCues = listOf(cue)))) {
                         cancel()

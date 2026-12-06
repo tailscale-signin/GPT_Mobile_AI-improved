@@ -23,10 +23,13 @@ data class VoiceCaptionTiming(
         require(sampleRate > 0 && wordStartFrame >= 0 && wordEndFrame >= wordStartFrame && presentedFrame >= 0)
     }
 
-    /** The reader uses the observed audio frame. Queued PCM and animation time cannot select a word. */
+    /**
+     * The reader uses the observed audio frame. Selecting an optional acoustic pack
+     * does not remove the SDK's usable live fallback while refinement is pending,
+     * unavailable or late. Provenance remains estimated until a measured cue replaces it.
+     */
     internal fun showsSpokenWord(): Boolean = presentedFrame in wordStartFrame until wordEndFrame &&
-        cueProvenance != VoiceWordCueProvenance.SYNTHESIS_SEGMENT &&
-        !(acousticWordTimingSelected && cueProvenance == VoiceWordCueProvenance.ESTIMATED)
+        cueProvenance != VoiceWordCueProvenance.SYNTHESIS_SEGMENT
 
     /** A source correction must describe the word at the observed presentation position. */
     internal fun authorizesSourceCorrection(): Boolean = reconcilesEstimate &&

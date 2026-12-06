@@ -206,7 +206,8 @@
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/voice/KokoroStreamingOutputTest.kt",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoiceStreamDeliveryCadenceTest.kt",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/voice/PocketCaptionSynchronizationTest.kt",
-        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoiceCueRevisionTest.kt"
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoiceCueRevisionTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/voice/PocketCaptionAvailabilityTest.kt"
       ],
       "commands": [],
       "documents": [],
@@ -223,7 +224,8 @@
         "Learn reserves from retained-PCM gaps before completion, excluding callback/queue waits: one active/eight completed maxima; separate phrase/word costs. Keep queue/caption/pause/cancel bounds; no host acoustic proof.",
         "Preserve source/heard onsets; order original/correction/dependent cues through tempo/pause. Expire intervals, freeze pauses; never reopen words or restart same-word emphasis.",
         "Phrase cues follow accepted PCM; separate counts/provenance. Phrase coverage cannot qualify word timing.",
-        "Repository warmup yields through active playback, capture and native work, including cancelled workers awaiting retirement."
+        "Repository warmup yields through active playback, capture and native work, including cancelled workers awaiting retirement.",
+        "Acoustic refinement preserves SDK estimates during cold/missing/failed/late alignment; estimates cannot qualify acoustic accuracy."
       ],
       "routing": {
         "role": "presentation",
@@ -597,7 +599,8 @@
         "Async processor results configure/install only for current selection/session/foreground owner; cancel/navigation invalidate.",
         "Before capture choose exact supported NPU device/runtime, CPU otherwise, never automatic GPU. Missing selected files require install, not processor change.",
         "Install one selected pack; preserve accepted setup across restart. NPU initialization/execution failure cannot recover on CPU, replay elsewhere or download another pack.",
-        "Explicit voice capture requests Android privacy-sensitive input. Initial route settling retains its bounded wait only on normal audio or the app-selected communication route; system mute and unrelated calls remain authoritative."
+        "Explicit voice capture requests Android privacy-sensitive input. Initial route settling retains its bounded wait only on normal audio or the app-selected communication route; system mute and unrelated calls remain authoritative.",
+        "Silence ends capture and drains/finalizes healthy decoding before NO_SPEECH; cancellation and capture/native failures win."
       ],
       "routing": {
         "role": "executor",
@@ -688,7 +691,8 @@
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/GitHubAssistantPresentationTest.kt",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/SavedPageDeterministicRecoveryTest.kt",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/GitHubOutputContinuationSessionTest.kt",
-        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/SavedPageNativeExtractionTest.kt"
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/SavedPageNativeExtractionTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolPreparedExecutionLifecycleTest.kt"
       ],
       "commands": [
         "bash scripts/validate-local.sh full",
@@ -706,26 +710,28 @@
         "Reconcile uncertain writes before replaying a mutation.",
         "Publication requires current source and applicable verification.",
         "Workers cannot grant controller or mutation authority.",
-        "Settle interrupted phone-index work only after exact local ownership and unwind evidence; preserve unrelated unknown remote operations.",
+        "Settle interrupted phone-index work only with exact local ownership/unwind proof; preserve unrelated unknown remote operations.",
         "Argument canonicalization is separate from semantic repair and its observed execution outcome.",
-        "A native saved-page read and proven provider delivery are separate facts; continuation retains original context, output and attempt limits.",
+        "Native page reads do not prove provider delivery; continuation retains context/output/attempt limits.",
         "Fixture mutation authority comes from the accepted task policy; general tool auto approval does not grant it.",
-        "Reserve bounded final-body replay for every admitted unconsumed native page regardless of call ID. Validate context natively; unknown or projected bodies cannot prove delivery.",
-        "Use retained local diagnostics for bounded explicit conversation questions. Other actions keep their own request; history cannot replace the active task or grant dispatch.",
-        "PR/main gates run the pinned scanner on intact, missing-object and restored controls before real reachable history. Missing objects, failed controls or malformed modes cannot qualify.",
-        "Credential-history reports contain bounded validated rule/commit/path/line identities only. Detection or absent/invalid evidence cannot qualify; omit raw matches, secrets and authors.",
-        "Checksum exemptions require exact reviewed paths, complete declarations and frozen literal receipts. Pinned controls detect changes to values, fields, paths, surroundings and adjacent credentials; real history must still qualify.",
+        "Reserve bounded final-body replay for every admitted unconsumed native page, independent of call ID. Validate context natively; unknown/projected bodies prove no delivery.",
+        "Use retained diagnostics only for bounded explicit conversation queries; history cannot replace other active requests or grant dispatch.",
+        "PR/main gates run the pinned scanner on intact/missing-object/restored controls before real reachable history. Missing objects, failed controls or malformed modes fail qualification.",
+        "Credential-history reports contain bounded valid rule/commit/path/line IDs only; omit raw matches, secrets and authors. Detection or missing/invalid evidence cannot qualify.",
+        "Checksum exemptions require exact reviewed paths/declarations and frozen literals. Pinned controls cover value/field/path/context changes and adjacent credentials; real history must qualify.",
         "Both constrained-heap CI runs retain worker lifecycle and actual heap commands; exact selectors, memory, retries and timeouts remain unchanged.",
         "Cursor restore requires exact issued selectors and valid current schemas; local restoration does not imply dispatch.",
-        "Private page completion requires a fresh response for the exact projection and atomic bounded source-bound notes with delivery acknowledgements. Restored notes stay untrusted, never raw source or verified claims. Legacy receipts replay bodies within original budgets. Gate private transport; notes cannot emit public progress.",
-        "Cooldowns and successful handoffs do not spend transport-recovery allowance. Resumed retries preserve original causes, deadlines and uncertain-write reconciliation.",
-        "Complete-frame and streamed-slot count rejection permits only existing bounded correction. Charge every observed call; never dispatch a rejected prefix.",
-        "Preserve structural source and issued continuations within remaining bytes. Charge admitted bytes only; partial data cannot prove complete source.",
-        "Only host-declared coordinators whose children re-enter the batch scheduler leave physical capacity to those children; nested writes and unknown tools retain the global limit, and caller arguments cannot grant exemption.",
+        "Private completion needs a fresh exact-projection response and atomic bounded source-bound notes with delivery acknowledgements. Restored notes stay untrusted, never source/proof. Legacy replay retains budgets. Gate private transport; notes cannot emit public progress.",
+        "Cooldowns/successful handoffs spend no transport-recovery allowance. Retries retain causes/deadlines and reconcile uncertain writes.",
+        "Frame/slot count rejection allows only existing bounded correction. Charge all observed calls; dispatch no rejected prefix.",
+        "Retain structural source/issued continuations within remaining bytes; charge admitted bytes only. Partial data proves no completeness.",
+        "Only host-declared coordinators with batch-scheduled children yield physical capacity to children. Nested writes/unknown tools keep global limits; arguments cannot grant exemption.",
         "An orphan journal or committed head requires snapshot recovery; it cannot reset dispatch or round debt.",
         "Published and warm tool declarations own the exact persisted bytes independently of mutable discovery inputs.",
-        "A native capacity refusal suppresses equally small reads without revoking independently issued larger cursors; malformed refusal recipes cannot grant a new cursor, and every read retains original scope, byte and attempt limits.",
-        "Issued resized children retain original source identity and count only after exact delivery; expired children restore their exact pinned source once. Completed qualified claim batches remain visible without declaring an incomplete task complete."
+        "Native capacity refusal blocks equally small reads, preserving independently issued larger cursors. Malformed recipes grant no cursor; all reads retain scope/byte/attempt bounds.",
+        "Resized children retain source identity and count only on exact delivery. Expired children restore that pinned source once. Keep completed qualified batches visible without declaring incomplete tasks complete.",
+        "Prepared calls independently own one-shot dispatch, cancellation, outcomes and settlement in bounded methods.",
+        "Pre-dispatch replay-memory pauses reach durable waits; post-invocation memory errors grant no replay or uncertain-outcome reset."
       ],
       "routing": {
         "role": "executor",
@@ -1050,7 +1056,8 @@
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/ChatDebugRedactor.kt",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/GitHubRunActivity.kt",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoiceMicrophoneLease.kt",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoiceCaptureFailure.kt"
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoiceCaptureFailure.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/DiagnosticClassification.kt"
       ],
       "tests": [
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/FrameTimingWindowTest.kt",
@@ -1071,7 +1078,8 @@
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/DiagnosticMemoryWaitTest.kt",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/DiagnosticStoredValueTest.kt",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/GitHubRunActivityTest.kt",
-        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoiceMicrophoneLeaseTest.kt"
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoiceMicrophoneLeaseTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/NativeRuntimeDiagnosticClassificationTest.kt"
       ],
       "commands": [],
       "documents": [
@@ -1084,27 +1092,28 @@
       "invariants": [
         "Keep diagnostic values within the shared closed vocabulary and exclude raw source/provider text.",
         "Negotiate capabilities for newly introduced report fields while retaining compatible legacy payloads.",
-        "Require VOICE_STREAMING_BACKEND_EVIDENCE_V1 only for emitted new streaming voice enum values; retain ordinary voice V1 payloads and the bounded plain readiness response.",
+        "Require VOICE_STREAMING_BACKEND_EVIDENCE_V1 only for emitted new voice enums; retain ordinary V1 payloads and bounded plain readiness.",
         "Do not combine observations across recording epochs or infer a historical crash cause without evidence.",
-        "Keep one valid aligned unmet-criterion sample and observed total/omission counts ahead of other summaries inside the unchanged diagnostic byte bound; malformed or unknown evidence gains no authority.",
-        "Protected payload reuse requires fresh row authority before and after redaction, complete digest/UTF-8 validation and unchanged privacy context.",
+        "Prioritize one valid aligned unmet-criterion sample and observed total/omission counts within the unchanged byte cap; invalid/unknown proof grants no authority.",
+        "Payload reuse needs fresh row authority before/after redaction, complete digest/UTF-8 validation and unchanged privacy.",
         "Memory-pressure recovery preserves all source limits and headroom guards; complete export needs every bounded continuation part.",
-        "Require the shipped saved-page replay, local graph failure and provider-limit capabilities in hosted readiness probes, retaining the4096-byte bound and native-only no-probe routing.",
-        "Public final-request privacy evidence requires the exact typed code, admission/domain tuple, closed four-outcome vocabulary and negotiated capability. Keep raw private receipts out of approved reports, preserve prior unknown/accepted work against a later negative observation, and never infer an omitted historical reason.",
-        "Select the bounded extended readiness catalogue for saved-page replay, graph-local, provider-limit, replay-budget, graph-transport, task/tool and reader/run failure evidence before posting the exact approved report bytes; missing support never authorizes dispatch.",
-        "Incident policy-change field names exactly match the fixed production producers across Android and the receiver; names alone never expose setting values or grant dispatch or replay authority.",
-        "Require CATALOG_MISSING_TOOL_IDENTITY_V1 only for a present or omitted missing_tool_hash; legacy recovery support does not establish receiver support for that new identity. Preserve approved bytes, current dispatch permission and readiness size bounds.",
-        "Reports containing the new GitHub policy-selection fields require their distinct receiver capability before exact approved bytes are dispatched; older reports retain their existing delivery requirements.",
-        "Android recognition incidents retain the owning capture attempt, observed dispatch and failure phase; local retry pacing is not a measured platform quota reset, and raw attempt identity never leaves the approved diagnostic projection.",
-        "Compact acceptance reports prioritize observed blocker totals alongside deadline evidence; omitted criterion rows do not hide recorded blocker counts, and absent counts remain unknown.",
-        "Report dialogs use standard Compose modal ownership. Every close event advances ownership immediately; late outbox completions cannot reopen dismissed controls or replace a later selection. Newly delivered submissions close to the conversation, while deliberately opened historical receipts remain inspectable.",
-        "Only the complete application-owned unknown-append recovery tuple maps to REMOTE_OUTCOME_UNKNOWN; preserve the original code hash and review/no-replay boundaries without inventing transport evidence.",
-        "Known explicitly undispatched tool admission failures retain their exact code and application-verification domain without borrowing earlier provider usage; uncertain remote outcomes and private payload boundaries remain intact.",
-        "New application failure causes and required-tool provider-code projections require APPLICATION_FAILURE_CAUSES_V1 from extended readiness before exact approved bytes are submitted; legacy code positions do not gain an unnecessary capability requirement.",
-        "Small heaps hydrate capture records cooperatively; frozen log snapshots retain content-mode identity, hashes, redaction and guard enforcement without repeated payload parsing.",
+        "Hosted readiness requires shipped saved-page replay, local-graph and provider-limit capabilities; retain 4096-byte cap and native-only no-probe routing.",
+        "Public final-request privacy proof needs exact typed code, admission/domain tuple, closed four-outcome vocabulary and negotiated capability. Exclude private receipts; later negative observations cannot erase unknown/accepted work or invent omitted historical reasons.",
+        "Before exact approved report dispatch, select the bounded extended catalogue for saved-page replay, graph-local/transport, provider/replay limits, task/tool and reader/run failures. Missing support grants no dispatch.",
+        "Incident policy-field names must match fixed Android/receiver producers; names expose no values and grant no dispatch/replay.",
+        "Present/omitted missing_tool_hash needs CATALOG_MISSING_TOOL_IDENTITY_V1; legacy recovery support is insufficient. Retain approved bytes, dispatch consent and readiness bounds.",
+        "New GitHub policy-selection fields need their distinct receiver capability before exact approved-byte dispatch; preserve older delivery requirements.",
+        "Recognition incidents retain capture owner, observed dispatch and failure phase. Local retry pacing proves no platform quota reset; raw attempt IDs stay inside approved projection.",
+        "Compact acceptance reports prioritize observed blocker totals and deadline proof. Omitted rows cannot hide counts; absent counts stay unknown.",
+        "Report dialogs use Compose modal ownership. Every close immediately advances ownership; late outbox completions cannot reopen controls or replace later selections. New submissions return to conversation; explicitly opened historical receipts remain inspectable.",
+        "Only the full app-owned unknown-append tuple maps to REMOTE_OUTCOME_UNKNOWN. Retain original code hash and review/no-replay rules; invent no transport proof.",
+        "Known undispatched admission failures keep exact code/application-verification domain, borrowing no provider usage. Preserve uncertain outcomes and private payloads.",
+        "New application causes and required-tool provider codes need APPLICATION_FAILURE_CAUSES_V1 in extended readiness before exact approved-byte dispatch. Legacy code positions need no extra capability.",
+        "Small heaps hydrate records cooperatively; frozen snapshots retain mode/hashes/redaction/guards without repeated payload parsing.",
         "Network header detail and compact exchange records retain their original capture epoch across privacy, tracking and setting transitions.",
-        "Bounded criterion/reference child records retain authenticated source identity; overflow has a paged diagnostic-only continuation. Reauthorize every page, redact current credentials before slicing, and reject changed sources or redacted representations.",
-        "Only emitted proof-specific acceptance labels require GITHUB_ACCEPTANCE_PROOF_EVIDENCE_V1 from extended readiness; legacy labels remain compatible, and raw proof bodies and task bindings stay private."
+        "Bounded criterion/reference children retain authenticated source identity; overflow uses diagnostic-only pages. Reauthorize each page, redact current credentials before slicing, reject changed source/redaction.",
+        "Only emitted proof labels need GITHUB_ACCEPTANCE_PROOF_EVIDENCE_V1 in extended readiness; legacy labels remain compatible and raw proof/task bindings private.",
+        "Retain raw native evidence. Strict version/FARF metadata is nonfatal; notification cleanup stays actionable pending same-operation retirement."
       ],
       "routing": {
         "role": "user_control",
@@ -1990,7 +1999,7 @@
         "A recoverable rejection can shrink the next request only within its original permissions and resource budget.",
         "Score comparisons require independently measured work under matching task, policy, environment and budget identities.",
         "Production comparisons require SESSION_ONLY memory and versioned digests of exact admitted conversation and follow-ups. Unbound historical memory stays unknown; never export raw private inputs.",
-        "Only leading unquoted read requests retain the selected repo; quoted or creative text does not activate routing. Respect multiline escape parity, in-word apostrophes, complete inline code and whole-line fences. Prompt is a technical subject. Observe raw owned output before markup; retain mixed lineage, application-report finality, session-owned recovery and earlier failed-round corrections.",
+        "Only leading unquoted read requests retain the repo; quoted/creative text cannot route. Respect multiline escapes, in-word apostrophes, complete inline code and line fences; prompt is technical. Observe raw owned output before markup; preserve mixed lineage, report finality, session recovery and earlier failed-round corrections.",
         "LiteRT-LM cannot execute helper-selected recovery reads. Saved execution consent stays inactive without advice fallthrough; preserve advice eligibility and internal-tool ownership.",
         "Qualification scope follows the accepted task; required capability outcomes and independent task criteria retain separate denominators and never expand permissions.",
         "Evidence-capacity failures pause under the original lease and retain checkpoints and mutation receipts; never replay uncertain mutations or revive cancellation.",
@@ -2001,10 +2010,11 @@
         "Pasted reports are review data, not criteria or write/release authority; only explicit user adoption can authorize their instructions.",
         "Read-only implementation-coverage assessments require relevant pinned source evidence; workflow definition inventory does not establish implementation or test execution.",
         "Claim repair preserves exact payload/schema and bounded attempts across restart. Unsettled or exhausted attempts cannot authorize unchanged replay or erase completed batches.",
-        "Learned saved-page success requires exact provider delivery. Bounded encrypted cases expire after seven days and match provider/credential, source, schema, API and authority identity; they can reorder only currently issued valid choices and cannot replenish execution allowance.",
-        "Incident/source work packages and independent verification retain exact receipt/revision identity, current profile consent and live user controls. Atomic reservations share the normal durable model/worker ledger and physical request deadline; advisory claims cannot grant evidence or completion authority.",
-        "Proof-directed recovery derives predicates from accepted criteria, retains compact durable references and complete selected contracts, and uses one explicitly configured authorized helper generation within the original request budget.",
-        "Retain evaluated subordinate proof and derived task-source evidence across checklist snapshots only after bounded shape and accepted-child validation; original conditions and dispatch authority stay unchanged."
+        "Saved-page learning needs exact provider delivery. Bounded encrypted cases expire in seven days and match provider/credential, source, schema, API and authority. Reorder only issued valid choices; never replenish allowance.",
+        "Incident/source packages and independent proof retain exact receipt/revision, profile consent and live controls. Atomic reservations use the durable model/worker ledger and physical deadline; advice grants no evidence/completion authority.",
+        "Proof recovery derives accepted predicates, keeps compact durable references and full selected contracts, and uses one explicitly configured authorized helper within original budget.",
+        "Checklist snapshots retain evaluated subordinate proof/task-source evidence only after bounded shape/accepted-child validation; conditions and dispatch authority stay unchanged.",
+        "Bind latest PR before optional review; observed historical baselines permit immutable reads, while changes remain on current head/branch."
       ],
       "routing": {
         "role": "executor",
@@ -3935,7 +3945,8 @@
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/voice/PocketCaptionVoicePhraseEngineTest.kt",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/voice/PocketCaptionRecoveryTest.kt",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/voice/PocketCaptionConfigurationTest.kt",
-        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/voice/PocketCaptionCompletionTest.kt"
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/voice/PocketCaptionCompletionTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/voice/PocketCaptionAvailabilityTest.kt"
       ],
       "commands": [],
       "documents": [
@@ -3954,9 +3965,10 @@
         "Immediate PCM; one running/one pending analysis window cannot pause/re-segment/backpressure synthesis.",
         "Per-job privacy/attempt identity; late cues refine current/future highlights, never rewind heard words/revive cancelled replies.",
         "Separate source-domain conversion from cross-waveform acoustics; retain paired float32 PCM/exact token-word projection/negative controls.",
-        "No idle ORT spin; live reserves preempt warm alignment, cold load requires measured speech reserve, callbacks leave the PCM monitor. Protocol 10/capture v11-complete-source invalidate older qualification.",
+        "No idle ORT spin; live reserves preempt warm alignment, cold load requires measured speech reserve, callbacks leave the PCM monitor. Protocol 10/capture v12-live-fallback invalidate older qualification.",
         "Shared English CPU/compiled and multilingual CTC retain bounded known neighbors; complete central words alone produce cues. Accepted anchors correct only search windows; wrong/ambiguous/clipped targets stay rejected.",
-        "Final complete-source refinement requires confirmed untruncated input and retained true PCM endpoints within eight words, 128 UTF-16 characters and eight seconds. One bounded request; a rejected final keeps verified partial cues, and an accepted final cannot be downgraded by older results."
+        "Final refinement needs confirmed untruncated source and true PCM endpoints within eight words/128 UTF-16 characters/eight seconds. One bounded request; rejected final retains verified partial cues, accepted final cannot be downgraded by older results.",
+        "Terminal reserve-yield retry runs once on the original playback/privacy owner with no fresher window; cancel/supersession zero PCM."
       ],
       "routing": {
         "role": "presentation",

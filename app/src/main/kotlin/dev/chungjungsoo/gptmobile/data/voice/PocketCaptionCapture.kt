@@ -24,6 +24,8 @@ internal class PocketCaptionCapture(
 
     @Volatile private var finished = false
 
+    internal val sourceFinished: Boolean get() = finished
+
     @Volatile private var closed = false
     private var completeMandatoryWindow: Pair<Int, Long>? = null
 

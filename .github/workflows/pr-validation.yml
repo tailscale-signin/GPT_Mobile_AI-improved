@@ -229,6 +229,23 @@ jobs:
             --tests 'dev.chungjungsoo.gptmobile.data.github.GitHubTaskFailureMetadataTest.retainedPrimaryFailureKeepsItsStageAndCannotAcquireMissingDispatchFacts' \
             --tests 'dev.chungjungsoo.gptmobile.data.github.GitHubReceiptLedgerTest' \
             --tests 'dev.chungjungsoo.gptmobile.data.voice.PocketCaptionCompletionTest' \
+            --tests 'dev.chungjungsoo.gptmobile.data.agent.AgentRunnerFailureBoundaryTest' \
+            --tests 'dev.chungjungsoo.gptmobile.data.agent.AgentRunProviderWaitTest' \
+            --tests 'dev.chungjungsoo.gptmobile.data.agent.ProviderWaitRecoveryTest' \
+            --tests 'dev.chungjungsoo.gptmobile.data.agent.LocalMemoryWaitTest' \
+            --tests 'dev.chungjungsoo.gptmobile.data.github.GitHubWorkspaceClientTest' \
+            --tests 'dev.chungjungsoo.gptmobile.data.agent.ToolPreparedExecutionLifecycleTest' \
+            --tests 'dev.chungjungsoo.gptmobile.data.agent.ToolExecutionContractIdentityTest' \
+            --tests 'dev.chungjungsoo.gptmobile.data.agent.ToolAuthorizationOutcomeTest' \
+            --tests 'dev.chungjungsoo.gptmobile.data.agent.CombinedToolExecutionBudgetTest' \
+            --tests 'dev.chungjungsoo.gptmobile.data.diagnostics.NativeRuntimeDiagnosticClassificationTest' \
+            --tests 'dev.chungjungsoo.gptmobile.data.voice.PocketCaptionAvailabilityTest' \
+            --tests 'dev.chungjungsoo.gptmobile.data.voice.PocketCaptionWorkerTest' \
+            --tests 'dev.chungjungsoo.gptmobile.data.voice.PocketCaptionVoicePhraseEngineTest' \
+            --tests 'dev.chungjungsoo.gptmobile.data.voice.PocketCaptionFactoryTest' \
+            --tests 'dev.chungjungsoo.gptmobile.data.voice.VoiceCaptionTimingTest' \
+            --tests 'dev.chungjungsoo.gptmobile.data.voice.VoiceLiveCaptionHealthTest' \
+            --tests 'dev.chungjungsoo.gptmobile.presentation.ui.voice.VoiceCaptionTest' \
             --tests 'dev.chungjungsoo.gptmobile.data.network.CalibratedModelOutputPreparationTest' \
             --tests 'dev.chungjungsoo.gptmobile.data.network.ToolResultReservationPreparationTest' \
             --tests 'dev.chungjungsoo.gptmobile.data.network.ToolResultReservationDispatchTest' \

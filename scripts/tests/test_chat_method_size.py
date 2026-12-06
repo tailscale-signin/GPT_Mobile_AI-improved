@@ -141,6 +141,26 @@ class ChatMethodSizeTest(unittest.TestCase):
                                          require_provider_transport=True)
                 self.assertEqual('PASS', report['status'], report)
 
+    def test_tool_budget_and_every_prepared_execution_phase_are_measured(self):
+        for owner, method in (
+            (SIZE.TOOL_EXECUTION_BUDGET + ';', 'bindPrepared'),
+            (SIZE.TOOL_EXECUTION_BUDGET + '$bindPrepared$3$prepareExecution$19;', 'invokeSuspend'),
+            (SIZE.TOOL_EXECUTION_BUDGET + '$BoundTool;', 'prepareExecution'),
+            (SIZE.TOOL_EXECUTION_BUDGET + '$BoundTool$PreparedCall;', 'execute'),
+            (SIZE.TOOL_EXECUTION_BUDGET + '$BoundTool$PreparedCall$finish$2;', 'invokeSuspend'),
+        ):
+            with self.subTest(owner=owner, method=method):
+                definitions = primary_definitions()
+                definitions[owner] = {method: 18648}
+                report = self.report(executable_fixture(definitions))
+                self.assertEqual('FAIL', report['status'])
+                self.assertEqual([(owner, method, 18648)], [
+                    (row['class'], row['method'], row['code_units'])
+                    for row in report['oversized_methods']
+                ])
+                definitions[owner][method] = SIZE.ART_CODE_UNIT_LIMIT - 1
+                self.assertEqual('PASS', self.report(executable_fixture(definitions))['status'])
+
     def test_provider_gate_requires_actual_api_definitions_instead_of_only_wrappers(self):
         definitions = primary_definitions()
         definitions[SIZE.PROVIDER_TRANSPORT + 'APIImpl$streamChatCompletion$1;'] = {'invokeSuspend': 20}

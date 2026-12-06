@@ -15,6 +15,16 @@ class IsolatedProductionCompileTest(unittest.TestCase):
         self.memory = patch.object(pipeline.compile_memory, 'observe', return_value={'status': 'SUFFICIENT'})
         self.observe = self.memory.start()
         self.addCleanup(self.memory.stop)
+        self.elapsed = 0
+        self.clock = patch.object(pipeline.time, 'monotonic', side_effect=lambda: self.elapsed)
+        self.clock.start()
+        self.addCleanup(self.clock.stop)
+        self.wait = patch.object(pipeline.time, 'sleep', side_effect=self.advance_clock)
+        self.sleep = self.wait.start()
+        self.addCleanup(self.wait.stop)
+
+    def advance_clock(self, seconds):
+        self.elapsed += seconds
 
     def test_every_runtime_and_variant_releases_both_generator_processes_before_compilation(self):
         for runtime in ('legacy', 'geniex'):
@@ -121,7 +131,8 @@ class IsolatedProductionCompileTest(unittest.TestCase):
             with self.subTest(status=status), tempfile.TemporaryDirectory() as directory:
                 output = Path(directory) / 'compile.json'
                 insufficient = {'status': status, 'swapCountsAsHeadroom': False}
-                self.observe.side_effect = [{'status': 'SUFFICIENT'}, insufficient]
+                expected_count = 31 if status == 'INSUFFICIENT' else 1
+                self.observe.side_effect = [{'status': 'SUFFICIENT'}] + [insufficient] * expected_count
                 run = Mock(return_value=subprocess.CompletedProcess([], 0))
                 self.assertEqual(1, pipeline.execute('legacy', 'release', 'compile', output, run))
                 self.assertEqual(2, run.call_count)
@@ -129,9 +140,60 @@ class IsolatedProductionCompileTest(unittest.TestCase):
                 self.assertEqual('FAILED', state['status'])
                 self.assertEqual('memory_preflight', state['failed_phase'])
                 self.assertEqual(1, state['exit_code'])
-                self.assertEqual(insufficient, json.loads(Path(state['memory_preflight']).read_text()))
+                memory = json.loads(Path(state['memory_preflight']).read_text())
+                self.assertEqual(insufficient, {key: value for key, value in memory.items() if key != 'admission'})
+                self.assertEqual('EXPIRED' if status == 'INSUFFICIENT' else 'UNKNOWN', memory['admission']['state'])
+                observations = json.loads(Path(state['memory_observations']).read_text())['observations']
+                self.assertEqual(expected_count, len(observations))
+                self.assertEqual(memory, observations[-1])
                 self.assertFalse(state['remote_state_changed'])
                 self.assertNotIn('gc_log', state)
+
+    def test_completed_generator_handoff_reobserves_headroom_and_retains_every_measurement(self):
+        with tempfile.TemporaryDirectory() as directory:
+            output = Path(directory) / 'compile.json'
+            required = pipeline.compile_memory.REQUIRED_BYTES
+            # Captured PR profile failure, followed by the unchanged measured budget.
+            insufficient = {'status': 'INSUFFICIENT', 'availableBytes': 9_063_571_456,
+                            'requiredBytes': required, 'swapCountsAsHeadroom': False}
+            sufficient = dict(insufficient, status='SUFFICIENT', availableBytes=required)
+            self.observe.side_effect = [sufficient, insufficient, sufficient]
+            run = Mock(return_value=subprocess.CompletedProcess([], 0))
+            self.assertEqual(0, pipeline.execute('legacy', 'benchmark', 'compile', output, run))
+            self.assertEqual(3, run.call_count)
+            self.sleep.assert_called_once_with(1)
+            state = json.loads(output.read_text())
+            self.assertEqual('COMPLETED', state['status'])
+            self.assertFalse(state['remote_state_changed'])
+            observations = json.loads(Path(state['memory_observations']).read_text())['observations']
+            self.assertEqual(['INSUFFICIENT', 'SUFFICIENT'], [row['status'] for row in observations])
+            self.assertEqual(['WAITING', 'READY'], [row['admission']['state'] for row in observations])
+            self.assertEqual(observations[-1], json.loads(Path(state['memory_preflight']).read_text()))
+            for row in observations:
+                self.assertEqual(9_395_240_960, row['requiredBytes'])
+                self.assertFalse(row['swapCountsAsHeadroom'])
+                self.assertEqual(30_000, row['admission']['waitLimitMs'])
+            commands = [[arg for arg in call.args[0] if arg.startswith(':app:')] for call in run.call_args_list]
+            self.assertEqual([[':app:kspBenchmarkKotlin'], [':app:kaptBenchmarkKotlin'],
+                              [':app:compileBenchmarkKotlin', ':app:compileBenchmarkJavaWithJavac']], commands)
+
+    def test_interrupted_handoff_retains_waiting_receipt_without_starting_compiler(self):
+        with tempfile.TemporaryDirectory() as directory:
+            output = Path(directory) / 'compile.json'
+            self.observe.side_effect = [{'status': 'SUFFICIENT'}, {'status': 'INSUFFICIENT'}]
+            self.sleep.side_effect = KeyboardInterrupt
+            run = Mock(return_value=subprocess.CompletedProcess([], 0))
+            with self.assertRaises(KeyboardInterrupt):
+                pipeline.execute('legacy', 'benchmark', 'compile', output, run)
+            self.assertEqual(2, run.call_count)
+            state = json.loads(output.read_text())
+            self.assertEqual('INTERRUPTED', state['status'])
+            self.assertNotIn('exit_code', state)
+            self.assertNotIn('gc_log', state)
+            observations = json.loads(Path(state['memory_observations']).read_text())['observations']
+            self.assertEqual(1, len(observations))
+            self.assertEqual('WAITING', observations[0]['admission']['state'])
+            self.assertEqual(observations[0], json.loads(Path(state['memory_preflight']).read_text()))
 
     def test_kapt_refuses_a_large_heap_without_admission_and_preserves_its_own_receipt(self):
         with tempfile.TemporaryDirectory() as directory:

@@ -79,14 +79,27 @@ def execute(runtime, variant, phase, output, run=subprocess.run):
                     checkpoint.update(status='FAILED', exit_code=code, failed_phase=generation)
                     return code
         if phase in GUARDED_PHASES:
-            # Repeat admission for each fresh JVM immediately before launching it.
+            # A successful no-daemon generator can return just before its JVM
+            # releases memory. Reobserve that handoff for a bounded interval;
+            # the fixed budget and immediate UNKNOWN refusal remain unchanged.
             memory_output = output.with_name(output.stem + '-memory.json')
-            memory = compile_memory.observe()
-            atomic_json(memory_output, memory)
+            memory_history = output.with_name(output.stem + '-memory-observations.json')
+            observations = []
             checkpoint['memory_preflight'] = str(memory_output)
+            checkpoint['memory_observations'] = str(memory_history)
             atomic_json(output, checkpoint)
-            print(json.dumps(memory, sort_keys=True), flush=True)
-            if memory['status'] != 'SUFFICIENT':
+
+            def retain_memory(memory):
+                observations.append(memory)
+                atomic_json(memory_output, memory)
+                atomic_json(memory_history, {'schema_version': 1, 'observations': observations})
+                print(json.dumps(memory, sort_keys=True), flush=True)
+
+            admitted = compile_memory.admit(
+                30 if phase == 'compile' else 0, observer=compile_memory.observe,
+                now=time.monotonic, sleep=time.sleep, emit=retain_memory,
+            )
+            if not admitted:
                 checkpoint.update(status='FAILED', exit_code=1, failed_phase='memory_preflight')
                 return 1
             gc_log = output.with_name(output.stem + '-gc.log').resolve()

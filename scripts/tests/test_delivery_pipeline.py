@@ -201,44 +201,58 @@ class AndroidCompileAdmissionTest(unittest.TestCase):
             with self.subTest(wait=wait), self.assertRaises(ValueError):
                 compile_memory.admit(wait, observer=Mock(side_effect=AssertionError('No observation before valid admission bounds')))
 
-    def test_native_workflow_dispatches_once_only_after_the_guard_reports_ready(self):
+    def test_compiler_handoff_workflows_dispatch_once_only_after_the_guard_reports_ready(self):
         root = Path(__file__).resolve().parents[2]
-        workflow = (root / '.github/workflows/native-memory-smoke.yml').read_text()
-        steps = re.split(r'(?m)^      - ', workflow)
-        step = next(row for row in steps if row.startswith('name: Compile native test app sources in a fresh process\n'))
-        command = textwrap.dedent(step.split('        run: |\n', 1)[1])
-        self.assertIn('check_android_compile_memory.py --wait-seconds 30', command)
-        self.assertEqual(1, workflow.count('--wait-seconds'))
-        for outcome, expected_count in (('recovered', 2), ('insufficient', 31), ('unknown', 1)):
-            with self.subTest(outcome=outcome), tempfile.TemporaryDirectory() as directory:
-                workspace = Path(directory)
-                guard = workspace / 'guard.py'
-                guard.write_text(textwrap.dedent(f'''\
-                    import sys
-                    sys.path.insert(0, {str(root / 'scripts')!r})
-                    import check_android_compile_memory as memory
-                    clock = [0]
-                    insufficient = {self.files(self.captured_available)!r}
-                    sufficient = {self.files(compile_memory.REQUIRED_BYTES)!r}
-                    def observe():
-                        files = sufficient if {outcome!r} == 'recovered' and clock[0] >= 1 else dict(insufficient)
-                        if {outcome!r} == 'unknown':
-                            files.pop('/proc/meminfo')
-                        return memory.observe(files.get)
-                    def sleep(seconds):
-                        clock[0] += seconds
-                    raise SystemExit(memory.main(sys.argv[1:], observer=observe, now=lambda: clock[0], sleep=sleep))
-                '''))
-                compiler = workspace / 'compiler.py'
-                compiler.write_text("from pathlib import Path\nPath('compiler-dispatch').write_text('once')\n")
-                run = command.replace('python3 scripts/check_android_compile_memory.py', f'{shlex.quote(sys.executable)} {shlex.quote(str(guard))}')
-                run = run.replace('python3 scripts/gradle_retry.py', f'{shlex.quote(sys.executable)} {shlex.quote(str(compiler))}')
-                result = subprocess.run(['bash', '-e', '-o', 'pipefail', '-c', run], cwd=workspace, capture_output=True, text=True, timeout=10)
-                self.assertEqual(0 if outcome == 'recovered' else 1, result.returncode, result.stderr)
-                self.assertEqual(outcome == 'recovered', (workspace / 'compiler-dispatch').exists())
-                receipts = [json.loads(row) for row in (workspace / 'native-smoke-production-memory.log').read_text().splitlines()]
-                self.assertEqual(expected_count, len(receipts))
-                self.assertEqual('READY' if outcome == 'recovered' else 'UNKNOWN' if outcome == 'unknown' else 'EXPIRED', receipts[-1]['admission']['state'])
+        candidates = (
+            ('native-memory-smoke.yml', 'Compile native test app sources in a fresh process', 'native-smoke-production-memory.log', self.captured_available),
+            ('pr-validation.yml', 'Compile unit-test production sources', 'unit-production-memory.log', 8_760_926_208),
+            ('ui-review-apk.yml', 'Compile review application', 'review-production-memory.log', 8_039_464_960),
+            ('ui-review-apk.yml', 'Compile benchmark app', 'review-benchmark-production-memory.log', 8_039_464_960),
+        )
+        for filename, title, memory_log, captured_available in candidates:
+            workflow = (root / '.github/workflows' / filename).read_text()
+            steps = re.split(r'(?m)^      - ', workflow)
+            step, = [row for row in steps if row.startswith('name: ' + title + '\n')]
+            command = textwrap.dedent(step.split('        run: |\n', 1)[1])
+            self.assertIn('check_android_compile_memory.py --wait-seconds 30', command)
+            for outcome, expected_count, compiler_exit in (('recovered', 2, 0), ('insufficient', 31, 0), ('unknown', 1, 0), ('recovered', 2, 7)):
+                with self.subTest(workflow=filename, step=title, outcome=outcome, compiler_exit=compiler_exit), tempfile.TemporaryDirectory() as directory:
+                    workspace = Path(directory)
+                    guard = workspace / 'guard.py'
+                    guard.write_text(textwrap.dedent(f'''\
+                        import sys
+                        sys.path.insert(0, {str(root / 'scripts')!r})
+                        import check_android_compile_memory as memory
+                        clock = [0]
+                        insufficient = {self.files(captured_available)!r}
+                        sufficient = {self.files(compile_memory.REQUIRED_BYTES)!r}
+                        def observe():
+                            files = sufficient if {outcome!r} == 'recovered' and clock[0] >= 1 else dict(insufficient)
+                            if {outcome!r} == 'unknown':
+                                files.pop('/proc/meminfo')
+                            return memory.observe(files.get)
+                        def sleep(seconds):
+                            clock[0] += seconds
+                        raise SystemExit(memory.main(sys.argv[1:], observer=observe, now=lambda: clock[0], sleep=sleep))
+                    '''))
+                    compiler = workspace / 'compiler.py'
+                    compiler.write_text("from pathlib import Path\nwith Path('compiler-dispatch').open('a') as stream:\n    stream.write('once\\n')\n" + f'raise SystemExit({compiler_exit})\n')
+                    run = command.replace('python3 scripts/check_android_compile_memory.py', f'{shlex.quote(sys.executable)} {shlex.quote(str(guard))}')
+                    run = run.replace('python3 scripts/gradle_retry.py', f'{shlex.quote(sys.executable)} {shlex.quote(str(compiler))}')
+                    # Preserve the workflow's own pipefail rather than silently
+                    # fixing broken pipeline handling in the test invocation.
+                    result = subprocess.run(['bash', '-e', '-c', run], cwd=workspace, capture_output=True, text=True, timeout=10)
+                    self.assertEqual(compiler_exit if outcome == 'recovered' else 1, result.returncode, result.stdout + result.stderr)
+                    dispatch = workspace / 'compiler-dispatch'
+                    self.assertEqual(outcome == 'recovered', dispatch.exists())
+                    if dispatch.exists():
+                        self.assertEqual(['once'], dispatch.read_text().splitlines())
+                    receipts = [json.loads(row) for row in (workspace / memory_log).read_text().splitlines()]
+                    self.assertEqual(expected_count, len(receipts))
+                    self.assertEqual('READY' if outcome == 'recovered' else 'UNKNOWN' if outcome == 'unknown' else 'EXPIRED', receipts[-1]['admission']['state'])
+                    for receipt in receipts:
+                        self.assertEqual(8960 * compile_memory.MIB, receipt['requiredBytes'])
+                        self.assertFalse(receipt['swapCountsAsHeadroom'])
 
     def test_apk_download_unit_compilation_refusal_blocks_both_fresh_processes(self):
         root = Path(__file__).resolve().parents[2]
@@ -405,7 +419,7 @@ class PipelineTest(unittest.TestCase):
                 self.assertTrue(any(f'{prefix}-production-memory.log' in candidate or f'{prefix}-*.log' in candidate for candidate in uploads))
         audit = (root / '.github/workflows/audit-workspace.yml').read_text()
         self.assertEqual(['6144', '6144', '6144', '4096', '4096'], re.findall(r'-Xmx(\d+)m', audit))
-        for required in ('timeout-minutes: 135', ':app:compileDebugUnitTestKotlin', ':app:testDebugUnitTest', ':app:assembleDebug', ':app:lintDebug'):
+        for required in ('timeout-minutes: 245', ':app:compileDebugUnitTestKotlin', ':app:testDebugUnitTest', ':app:assembleDebug', ':app:lintDebug'):
             self.assertIn(required, audit)
 
     def test_distribution_apk_build_preserves_native_and_size_gates_after_staged_compilation(self):

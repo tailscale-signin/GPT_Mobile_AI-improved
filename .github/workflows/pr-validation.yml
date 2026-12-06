@@ -131,7 +131,8 @@ jobs:
           set -o pipefail
           # Application compilation exhausts 4 GiB even after separate KSP/KAPT.
           # Keep the increased heap confined to this production compiler process.
-          python3 scripts/check_android_compile_memory.py | tee unit-production-memory.log
+          # Allow the completed KAPT JVM to release RAM before admitting this JVM.
+          python3 scripts/check_android_compile_memory.py --wait-seconds 30 | tee unit-production-memory.log
           python3 scripts/gradle_retry.py -- :app:compileDebugKotlin :app:compileDebugJavaWithJavac --no-daemon --console=plain --max-workers=1 "-Dorg.gradle.jvmargs=-Xmx6144m -XX:MaxMetaspaceSize=768m -XX:+UseG1GC -XX:+ParallelRefProcEnabled -Dfile.encoding=UTF-8 -Xlog:gc:file=${RUNNER_TEMP}/unit-production-gc.log:time,level,tags:filecount=2,filesize=8M" 2>&1 | tee unit-production.log
 
       - name: Compile unit tests in a separate process

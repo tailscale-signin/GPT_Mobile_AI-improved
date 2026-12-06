@@ -12,6 +12,9 @@ import androidx.compose.runtime.setValue
 import dev.chungjungsoo.gptmobile.data.diagnostics.RunDiagnosticEvent
 import dev.chungjungsoo.gptmobile.data.diagnostics.RunDiagnosticKind
 import dev.chungjungsoo.gptmobile.data.diagnostics.RunDiagnostics
+import dev.chungjungsoo.gptmobile.data.diagnostics.TaskProgressLatency
+import dev.chungjungsoo.gptmobile.data.diagnostics.TaskProgressTiming
+import dev.chungjungsoo.gptmobile.data.diagnostics.TaskProgressTimingState
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -31,7 +34,7 @@ internal fun ReadinessDiagnosticsCard(runId: String?, running: Boolean) {
             emptyList()
         }
     }
-    if (events.isEmpty()) return
+    if (runId == null) return
     Column {
         Text("Preparation & Readiness", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
         events.firstOrNull { it.kind in setOf(RunDiagnosticKind.PREPARATION_DIRECT, RunDiagnosticKind.PREPARATION_CONTEXTUAL, RunDiagnosticKind.PREPARATION_REQUIRED) }?.let {
@@ -44,6 +47,19 @@ internal fun ReadinessDiagnosticsCard(runId: String?, running: Boolean) {
         }
         events.firstOrNull { it.kind == RunDiagnosticKind.FIRST_PROGRESS && it.outputOrigin == dev.chungjungsoo.gptmobile.data.diagnostics.OutputOrigin.PROGRESS_NOTICE }?.elapsedMillis?.let {
             Text("First progress published: $it ms from run execution start · draw unmeasured", style = MaterialTheme.typography.bodySmall)
+        }
+        val finding = TaskProgressTiming.firstFinding(events, runId)
+        Text("First recorded source-backed finding: ${taskProgressTimingText(finding)}", style = MaterialTheme.typography.bodySmall)
+        val criteria = TaskProgressTiming.criteria(events, runId)
+        if (criteria.isEmpty()) {
+            Text("Criterion progress: not observed in this capture", style = MaterialTheme.typography.bodySmall)
+        } else {
+            criteria.takeLast(8).forEach { progress ->
+                val observation = progress.observation
+                val transition = observation.previousCriterionState?.let { "${it.name} → " }.orEmpty() + observation.criterionState?.name.orEmpty()
+                Text("Criterion ${observation.subjectDigest.take(8)}: $transition · ${taskProgressTimingText(progress.latency)}", style = MaterialTheme.typography.bodySmall)
+            }
+            if (criteria.size > 8) Text("${criteria.size - 8} earlier criterion observations remain in the diagnostic capture.", style = MaterialTheme.typography.bodySmall)
         }
         dev.chungjungsoo.gptmobile.data.diagnostics.linkedInvocationToFirstTextMillis(events)?.let {
             Text("First model text received: $it ms from its invocation start", style = MaterialTheme.typography.bodySmall)
@@ -76,4 +92,10 @@ internal fun ReadinessDiagnosticsCard(runId: String?, running: Boolean) {
         Text("${events.count { it.kind == RunDiagnosticKind.HTTP_CALL_START }} observed HTTP attempts · ${events.count { it.kind == RunDiagnosticKind.REQUEST_BODY_END }} body writes completed · ${events.count { it.kind == RunDiagnosticKind.RESPONSE_HEADERS }} response headers", style = MaterialTheme.typography.bodySmall)
         events.lastOrNull { it.kind == RunDiagnosticKind.PROVIDER_COOLDOWN }?.let { Text("Provider cooldown observed: ${it.elapsedMillis ?: 0} ms", style = MaterialTheme.typography.bodySmall) }
     }
+}
+
+private fun taskProgressTimingText(value: TaskProgressLatency): String = when (value.state) {
+    TaskProgressTimingState.UNOBSERVED -> "not observed in this capture"
+    TaskProgressTimingState.CLOCK_UNAVAILABLE -> "observed; elapsed time unavailable without a matching run clock"
+    TaskProgressTimingState.OBSERVED -> "${value.elapsedMillis} ms from " + if (value.anchor == RunDiagnosticKind.INPUT_PERSISTED) "retained run input" else "dispatch eligibility"
 }

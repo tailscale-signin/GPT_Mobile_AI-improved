@@ -950,6 +950,108 @@ class ChatRepositoryImplTest {
         }
     }
 
+    @Test fun connectedOnlyRecallRejectsConsentChangesAfterPreparationBeforePhysicalDispatch() = runBlocking {
+        for (mode in listOf("allowed", "revoked", "regranted", "scope_changed", "connection_removed", "connector_revoked", "regranted_during_connector_validation", "profile_revoked_during_final_connector_validation")) {
+            val storage = object : SecretVault {
+                val values = mutableMapOf<String, ByteArray>()
+                override suspend fun put(secretRef: String, secret: ByteArray) {
+                    values[secretRef] = secret.copyOf()
+                }
+                override suspend fun read(secretRef: String) = values[secretRef]?.copyOf()
+                override suspend fun delete(secretRef: String) {
+                    values.remove(secretRef)
+                }
+            }
+            val facts = FactVaultRepository(storage, dev.chungjungsoo.gptmobile.data.rag.KnowledgeGraphEngine())
+            facts.setEnabled(true)
+            facts.updateSettings(facts.state.value.settings.copy(allowCloudRecall = true, externalRecallEnabled = true, externalMemoryConnections = setOf("memory"), externalMemoryScopes = mapOf("memory" to "project")))
+            assertTrue(facts.state.value.facts.isEmpty())
+            val evidence = "Connected-only confidential preference."
+            var reads = 0
+            var physicalBoundaryReached = false
+            var connectorAllowed = true
+            var validationChanges = 0
+            var physicalConnectorValidations = 0
+            val platform = groqPlatform(false, "model")
+            var selectedPlatform = platform
+            val search = object : AgentTool {
+                override val definition = AgentToolDefinition(
+                    "memory_search",
+                    "Read selected memory",
+                    buildJsonObject {
+                        put("type", "object")
+                        put(
+                            "properties",
+                            buildJsonObject {
+                                put("query", buildJsonObject { put("type", "string") })
+                                put("user_id", buildJsonObject { put("type", "string") })
+                            }
+                        )
+                        put("required", JsonArray(listOf(JsonPrimitive("query"))))
+                    }
+                )
+                override suspend fun execute(callId: String, arguments: JsonObject): AgentToolResult {
+                    reads++
+                    assertEquals("project", arguments["user_id"]?.jsonPrimitive?.content)
+                    return AgentToolResult(callId, ToolResultContent.Text(evidence), false)
+                }
+            }
+            val tool = ResolvedAgentTool(search, "memory", "Memory", "search_memories", search.definition.name, shareableReadOnly = true, canReuseResult = {
+                if (physicalBoundaryReached) physicalConnectorValidations++
+                if (mode == "regranted_during_connector_validation" && physicalBoundaryReached && validationChanges == 0) {
+                    kotlinx.coroutines.yield()
+                    facts.setEnabled(false)
+                    facts.setEnabled(true)
+                    validationChanges++
+                }
+                if (mode == "profile_revoked_during_final_connector_validation" && physicalConnectorValidations == 2 && validationChanges == 0) {
+                    kotlinx.coroutines.yield()
+                    selectedPlatform = selectedPlatform.copy(enabled = false)
+                    validationChanges++
+                }
+                connectorAllowed
+            })
+            val resolver = mockk<AgentToolResolver>()
+            coEvery { resolver.resolve(any(), any(), any(), any(), any(), any(), any(), any()) } returns listOf(tool)
+            val settings = mockk<SettingRepository>(relaxed = true)
+            coEvery { settings.fetchPlatformV2s() } answers { listOf(selectedPlatform) }
+            coEvery { settings.getFeatureSettings() } returns dev.chungjungsoo.gptmobile.data.model.AppFeatureSettings()
+            val persistence = persistenceFixture()
+            coEvery { persistence.getChatRoom(1) } returns ChatRoomV2(id = 1, title = "Connected memory fixture")
+            val api = FakeGroqAPI(
+                flowOf(GroqChatCompletionChunk(choices = listOf(GroqChoice(0, GroqDelta(content = "Your saved report preference is available."), finishReason = "stop")))),
+                enforcePhysicalBoundary = true,
+                beforePhysicalBoundary = {
+                    physicalBoundaryReached = true
+                    when (mode) {
+                        "revoked" -> facts.updateSettings(facts.state.value.settings.copy(allowCloudRecall = false))
+                        "regranted" -> {
+                            facts.setEnabled(false)
+                            facts.setEnabled(true)
+                        }
+                        "scope_changed" -> facts.updateSettings(facts.state.value.settings.copy(externalMemoryScopes = mapOf("memory" to "another-project")))
+                        "connection_removed" -> facts.updateSettings(facts.state.value.settings.copy(externalMemoryConnections = emptySet()))
+                        "connector_revoked" -> connectorAllowed = false
+                    }
+                }
+            )
+            val repository = createRepository(groqAPI = api, agentToolResolver = resolver, factVault = facts, settingsOverride = settings, persistenceOverride = persistence, toolEventRecorder = ToolEventRecorder(RecordingToolEventDao().asDao(), proxy()))
+            val states = repository.completeChat(listOf(MessageV2(id = 2, chatId = 1, content = "Recall my saved report preferences", platformType = null)), emptyList(), platform, runId = "connected-memory-$mode").toList()
+            assertEquals("mode=$mode states=$states", 1, reads)
+            assertTrue("mode=$mode states=$states", physicalBoundaryReached)
+            if (mode == "allowed") {
+                assertEquals("mode=$mode states=$states", 1, api.streamCalls)
+                assertTrue("mode=$mode states=$states", states.none { it is ApiState.Error })
+                assertTrue(api.lastRequest.toString().contains(evidence))
+            } else {
+                assertEquals("mode=$mode states=$states", 0, api.streamCalls)
+                assertTrue("mode=$mode states=$states", states.filterIsInstance<ApiState.Error>().any { mode == "profile_revoked_during_final_connector_validation" || it.message.contains("Connected memory consent or selection changed") })
+                if (mode in setOf("regranted_during_connector_validation", "profile_revoked_during_final_connector_validation")) assertEquals(1, validationChanges)
+                if (mode == "profile_revoked_during_final_connector_validation") assertEquals(2, physicalConnectorValidations)
+            }
+        }
+    }
+
     @Test fun documentOnlyRecallIsRevalidatedAtPhysicalDispatchAfterDeletionOrConsentRevocation() = runBlocking {
         for (mode in listOf("allowed", "deleted", "revoked", "regranted_during_preparation", "privacy_changed_during_validation", "profile_revoked_during_validation", "consent_revoked_during_final_validation", "consent_regranted_during_final_validation")) {
             val storage = object : SecretVault {

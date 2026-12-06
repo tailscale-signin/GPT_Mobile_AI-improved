@@ -96,5 +96,59 @@ class GitleaksMethodLabelTest(unittest.TestCase):
                                  and any(re.search(pattern, case[2]) for pattern in entry["regexes"]))
 
 
+class GitleaksCurrentArchitecturePinTest(unittest.TestCase):
+    def setUp(self):
+        self.pins = PINS._architecture_pins
+        self.alternate = hashlib.sha256(b"unapproved current architecture fixture").hexdigest()
+
+    def test_current_pin_supplies_exact_and_six_adversarial_controls(self):
+        cases = self.pins.current_evidence_declaration_cases(PINS.verified_public_object, self.alternate)
+        self.assertEqual(7, len(cases))
+        self.assertEqual(7, len({case[0] for case in cases}))
+        self.assertEqual([0, 1, 1, 1, 1, 1, 1], [case[3] for case in cases])
+        self.assertEqual(3, next(case for case in cases if case[0].endswith("_next_line"))[4])
+        self.assertEqual({"exact", "path", "value", "field", "same_line", "next_line", "previous_line"},
+                         {case[0].removeprefix("architecture_current_evidence_0_") for case in cases})
+
+    def test_changed_or_unavailable_immutable_preimage_cannot_generate_controls(self):
+        _path, blob, _digest = self.pins.CURRENT_EVIDENCE_PINS[0]
+        original = PINS.verified_public_object(blob, "blob")
+        with self.assertRaisesRegex(ValueError, "architecture_current_source_checksum_provenance"):
+            self.pins.current_evidence_declaration_cases(lambda identity, kind: original + b"\n", self.alternate)
+        unavailable = mock.Mock(side_effect=FileNotFoundError("immutable source unavailable"))
+        with self.assertRaises(FileNotFoundError):
+            self.pins.current_evidence_declaration_cases(unavailable, self.alternate)
+        unavailable.assert_called_once_with(blob, "blob")
+
+    def test_current_exception_requires_exact_inventory_match_field_and_value(self):
+        config = tomllib.loads((ROOT / ".gitleaks.toml").read_text(encoding="utf-8"))
+        self.assertIs(config["extend"]["useDefault"], True)
+        rule = next(rule for rule in config["rules"] if rule["id"] == "generic-api-key")
+        path, _blob, digest = self.pins.CURRENT_EVIDENCE_PINS[0]
+        field = Path(path).name
+        exact_match = field + '\": \"' + digest + '\"'
+        matching = [entry for entry in rule["allowlists"]
+                    if any(re.search(pattern, self.pins.EVIDENCE) for pattern in entry.get("paths", []))
+                    and any(re.search(pattern, exact_match) for pattern in entry.get("regexes", []))]
+        self.assertEqual(1, len(matching))
+        entry = matching[0]
+        self.assertEqual("AND", entry["condition"])
+        self.assertEqual("match", entry["regexTarget"])
+        self.assertEqual([r"^docs/architecture/intelligence\-upgrade\.json$"], entry["paths"])
+        pattern = next(pattern for pattern in entry["regexes"] if re.search(pattern, exact_match))
+        for changed in (exact_match.replace(digest, self.alternate), exact_match.replace(field, "api_key"),
+                        "other_" + exact_match, exact_match + "_other"):
+            self.assertIsNone(re.search(pattern, changed))
+        for changed_path in ("other/intelligence-upgrade.json", self.pins.EVIDENCE + ".other"):
+            self.assertFalse(any(re.search(pattern, changed_path) for pattern in entry["paths"]))
+
+    def test_integrity_fixture_retains_original_provenance_and_imports_new_source(self):
+        objects = PINS.architecture_history_fixture_objects()
+        _path, blob, digest = self.pins.CURRENT_EVIDENCE_PINS[0]
+        self.assertIn(blob, objects)
+        self.assertEqual(digest, hashlib.sha256(objects[blob]).hexdigest())
+        self.assertEqual(13, len(self.pins.MANIFEST_PINS) + len(self.pins.EVIDENCE_PINS))
+
+
 if __name__ == "__main__":
     unittest.main()

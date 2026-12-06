@@ -16,6 +16,11 @@ class TaskArtifactQueryTests(unittest.TestCase):
         self.queries = {name: json.loads('"' + value + '"') for name, value in
                         re.findall(r'private const val (ARTIFACT_RECORDS|ARTIFACT_MESSAGES) = "([^\n]+)"', text)}
         self.assertEqual(2, len(self.queries))
+        self.pages = {}
+        for constant, suffix, method in re.findall(r'@Query\((ARTIFACT_RECORDS|ARTIFACT_MESSAGES) \+ "([^\n]+)"\)\s+suspend fun (artifactRecordPage|artifactMessagePage)', text):
+            self.pages[method] = self.queries[constant] + json.loads('"' + suffix + '"')
+        self.assertEqual(2, len(self.pages))
+        self.task_query = re.search(r'@Query\("([^\n]+)"\)\s+suspend fun artifactTaskIds', text).group(1)
         self.db = sqlite3.connect(':memory:')
         self.addCleanup(self.db.close)
         self.db.row_factory = sqlite3.Row
@@ -92,6 +97,53 @@ class TaskArtifactQueryTests(unittest.TestCase):
         row = dict(self.db.execute(lookup, {'chatId': 3, 'id': 'correct'}).fetchone())
         self.assertEqual((3, 2000), (row['version'], row['updatedAt']))
         self.assertIsNone(self.db.execute(lookup, {'chatId': 4, 'id': 'correct'}).fetchone())
+
+    def test_record_seek_pages_preserve_tied_order_and_do_not_shift_for_newer_inserts(self):
+        for number in range(11):
+            self.db.execute("INSERT INTO workspace_records VALUES(?,'evidence','Reference',3,NULL,?,1,'PRIVATE_BODY')", (f'page-{number:02}', 2000 - number // 4))
+        query = self.pages['artifactRecordPage']
+        arguments = {'chatId': 3, 'beforeUpdatedAt': None, 'beforeId': None, 'limit': 4}
+        actual = []
+        while True:
+            rows = list(self.db.execute(query, arguments))
+            if not rows:
+                break
+            actual.extend(row['id'] for row in rows)
+            last = rows[-1]
+            arguments.update(beforeUpdatedAt=last['updatedAt'], beforeId=last['id'])
+            if len(actual) == 4:
+                self.db.execute("INSERT INTO workspace_records VALUES('newer','evidence','New',3,NULL,3000,1,'SECRET')")
+        expected = [f'page-{number:02}' for number in range(11)] + ['correct', 'unassigned']
+        self.assertEqual(expected, actual)
+        self.assertEqual(len(actual), len(set(actual)))
+        self.assertNotIn('foreign', actual)
+
+    def test_message_seek_pages_preserve_descending_ties_and_independent_chat_scope(self):
+        for number in range(30, 44):
+            self.db.execute("INSERT INTO messages_v2(message_id,chat_id,platform_type,created_at,content) VALUES(?,3,NULL,?,'PRIVATE_BODY')", (number, 100 - number // 4))
+        query = self.pages['artifactMessagePage']
+        arguments = {'chatId': 3, 'beforeCreatedAt': None, 'beforeMessageId': None, 'limit': 3}
+        actual = []
+        while True:
+            rows = list(self.db.execute(query, arguments))
+            if not rows:
+                break
+            actual.extend(row['messageId'] for row in rows)
+            last = rows[-1]
+            arguments.update(beforeCreatedAt=last['createdAt'], beforeMessageId=last['messageId'])
+        expected = sorted(range(30, 44), key=lambda number: (-(100 - number // 4), -number)) + [11, 10]
+        self.assertEqual(expected, actual)
+        self.assertNotIn(20, actual)
+        self.db.execute('UPDATE chats_v2 SET is_temporary=1 WHERE chat_id=3')
+        self.assertEqual([], list(self.db.execute(query, {**arguments, 'beforeCreatedAt': None, 'beforeMessageId': None})))
+
+    def test_historical_research_tasks_are_verified_outside_current_page(self):
+        # Room expands the parameter list; execute the exact SQL with equivalent bindings.
+        query = self.task_query.replace('(:ids)', '(:id0,:id1,:id2)')
+        arguments = {'chatId': 3, 'id0': 10, 'id1': 11, 'id2': 20}
+        self.assertEqual([10], [row[0] for row in self.db.execute(query, arguments)])
+        self.db.execute('UPDATE chats_v2 SET privacy_mode_locked=1 WHERE chat_id=3')
+        self.assertEqual([], list(self.db.execute(query, arguments)))
 
 
 if __name__ == '__main__':

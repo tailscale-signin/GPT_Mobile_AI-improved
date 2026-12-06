@@ -48,6 +48,9 @@ internal class GitHubEvidenceBook(
     private val chooseNextAction: ((JsonObject) -> dev.chungjungsoo.gptmobile.data.agent.GitHubNextActionPolicy.Decision)? = null,
     private val toolWebOrigins: Map<String, String> = emptyMap(),
     private val retainedRecordExists: suspend (String) -> Boolean = { false },
+    private val observeCriterion: (dev.chungjungsoo.gptmobile.data.diagnostics.TaskProgressObservation) -> Unit = { observation ->
+        sourceRunId?.let { dev.chungjungsoo.gptmobile.data.diagnostics.RunDiagnostics.journal?.record(it, dev.chungjungsoo.gptmobile.data.diagnostics.RunDiagnosticKind.CRITERION_PROGRESS, taskProgress = observation) }
+    },
     private val claimDeadlineWindow: suspend (Int, Int) -> Boolean = { _, _ -> true }
 ) {
     init {
@@ -1625,6 +1628,19 @@ internal class GitHubEvidenceBook(
         }
         val event = summary(value)
         save(id, value)
+        if (kind == "verification") {
+            // This exact-epoch checkpoint is already committed. Observation failures
+            // cannot roll it back, create acceptance evidence or alter its state.
+            GitHubCriterionTelemetry.transitions(previous, value, records).forEach { observation ->
+                try {
+                    observeCriterion(observation)
+                } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                    throw cancelled
+                } catch (_: Exception) {
+                    // The journal reports its own capture gaps; task execution is independent.
+                }
+            }
+        }
         if (previous == null || summary(previous) != event) {
             val observed = now()
             val delta = JsonObject(

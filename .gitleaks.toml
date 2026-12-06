@@ -312,5 +312,6 @@ paths = ['''^docs/architecture/intelligence\-upgrade\.json$''']
 regexTarget = "match"
 regexes = [
     '''^MemoryTokenWindow\.kt":\s*"b815c95c03247c438462e6212a5973a69fe16f1b4843a2c01c18202a53b7b35c"$''',
-    '''^TextTokenEstimate\.kt":\s*"2885736816fd1d88f7f0044961c4d7220b28defb17b6325bc5abd1e7628e0d69"$'''
+    '''^TextTokenEstimate\.kt":\s*"2885736816fd1d88f7f0044961c4d7220b28defb17b6325bc5abd1e7628e0d69"$''',
+    '''^SecretVault\.kt":\s*"ce5692a56e43fdf80f92e3a25d379ef981bf32f4aa28152a17055a1b44b5ca63"$'''
 ]

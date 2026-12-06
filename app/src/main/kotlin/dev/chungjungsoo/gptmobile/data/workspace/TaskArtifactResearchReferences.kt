@@ -4,6 +4,14 @@ import dev.chungjungsoo.gptmobile.data.research.ResearchSession
 import dev.chungjungsoo.gptmobile.data.research.capturedResearchVersion
 import dev.chungjungsoo.gptmobile.data.research.researchHash
 
+/** Historical pages expose the retained manifest, whose original task owns all source details. */
+fun researchArtifactReference(metadata: dev.chungjungsoo.gptmobile.data.research.ResearchArtifactMetadata): WorkspaceResearchArtifactRow =
+    WorkspaceResearchArtifactRow(
+        "research:${metadata.runId}", metadata.title.ifBlank { "Saved research" }, "Research findings", metadata.chatId,
+        metadata.taskMessageId, metadata.runId, metadata.rootWorkId, researchHash(metadata.authority), metadata.sourceVersion,
+        metadata.updatedAt
+    )
+
 /** Uses already retained session metadata; listing never fetches or rereads a source. */
 fun researchArtifactReferences(sessions: Collection<ResearchSession>, chatId: Int): List<WorkspaceResearchArtifactRow> = buildList {
     val selected = sessions.filter { it.chatId == chatId && it.snapshot.taskChatId in setOf(0, chatId) }.sortedByDescending { it.snapshot.updatedAt }

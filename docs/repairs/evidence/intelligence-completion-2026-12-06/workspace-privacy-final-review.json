@@ -1,0 +1,13 @@
+{
+  "production_edits_frozen": true,
+  "scope": "Authorized final owner/request-generation recheck before Workspace artifact publication plus delayed Room invalidation regression only.",
+  "source_sha256": {
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/workspace/WorkspaceViewModel.kt": "e29988387ba17d261509683e07bd9ccfb7217a22d86a178c7de0ca9822d3e925",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/workspace/TaskArtifactWorkspaceViewModelTest.kt": "45fefa1365a246e5f1034b02de48832e5febbca511df2ea0631ef8148e9c0857"
+  },
+  "ktlint": "PASS pinned ktlint 1.3.1 --format on these two files",
+  "native_test": "TaskArtifactWorkspaceViewModelTest.canonicalOwnerChangeDuringReadClearsMetadataBeforeTheAccessNotificationArrives; temporary/private/deleted owner variants",
+  "native_execution": "Pending hosted Android; not run locally.",
+  "native_review": "Home state/card API signatures, Compose assertion usage, workspace constructor/DAO signatures, MockK chained returns, nullable cursors, coroutine cancellation and real-time fixture wait setup reviewed. No additional concrete compile/API defect found in that pass.",
+  "changes": "Final Room owner lookup after all metadata reads; suppress publication for changed selected chat/request generation; publish an empty page for canonical private/temporary/deleted owners while access-flow invalidation is queued. Existing flatMapLatest/cancellation behavior retained."
+}

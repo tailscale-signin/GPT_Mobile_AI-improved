@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "scope": "Static Kotlin ownership and import boundaries. Dynamic calls, generated code, native code and empirical qualification are independent checks.",
+  "scope": "Static Kotlin ownership, import and explicit qualified-reference boundaries. Compiler symbol resolution, dynamic calls, generated code, native code and empirical qualification are independent checks.",
   "owners": [
     {
       "symbol": "AgentPersistenceDao",
@@ -275,6 +275,82 @@
     {
       "class": "dev.chungjungsoo.gptmobile.data.agent.CombinedRecoverySnapshotTest",
       "path": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/CombinedRecoverySnapshotTest.kt"
+    },
+    {
+      "class": "dev.chungjungsoo.gptmobile.data.github.GitHubEvidenceElaborationTest",
+      "path": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubEvidenceElaborationTest.kt"
+    },
+    {
+      "class": "dev.chungjungsoo.gptmobile.data.github.GitHubCriterionProgressCheckpointTest",
+      "path": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubCriterionProgressCheckpointTest.kt"
+    },
+    {
+      "class": "dev.chungjungsoo.gptmobile.data.diagnostics.RunDiagnosticJournalTest",
+      "path": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/RunDiagnosticJournalTest.kt"
+    },
+    {
+      "class": "dev.chungjungsoo.gptmobile.data.diagnostics.DiagnosticTimelineTest",
+      "path": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/DiagnosticTimelineTest.kt"
+    },
+    {
+      "class": "dev.chungjungsoo.gptmobile.data.diagnostics.TaskProgressTimingTest",
+      "path": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/TaskProgressTimingTest.kt"
+    },
+    {
+      "class": "dev.chungjungsoo.gptmobile.data.github.GitHubCriterionTelemetryTest",
+      "path": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubCriterionTelemetryTest.kt"
+    },
+    {
+      "class": "dev.chungjungsoo.gptmobile.data.agent.tool.ConnectedMemoryRecallConsentTest",
+      "path": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/ConnectedMemoryRecallConsentTest.kt"
+    },
+    {
+      "class": "dev.chungjungsoo.gptmobile.data.repository.ChatRepositoryImplTest",
+      "path": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/repository/ChatRepositoryImplTest.kt"
+    },
+    {
+      "class": "dev.chungjungsoo.gptmobile.data.research.ResearchTaskIndexTest",
+      "path": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/research/ResearchTaskIndexTest.kt"
+    },
+    {
+      "class": "dev.chungjungsoo.gptmobile.presentation.ui.home.HomeResearchRecoveryTest",
+      "path": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/home/HomeResearchRecoveryTest.kt"
+    },
+    {
+      "class": "dev.chungjungsoo.gptmobile.presentation.ui.chat.ResearchStorageRecoveryCardTest",
+      "path": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/ResearchStorageRecoveryCardTest.kt"
+    },
+    {
+      "class": "dev.chungjungsoo.gptmobile.data.github.GatewayOutputDownloadStoreTest",
+      "path": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GatewayOutputDownloadStoreTest.kt"
+    },
+    {
+      "class": "dev.chungjungsoo.gptmobile.data.github.GatewayEngineeringOutputTest",
+      "path": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GatewayEngineeringOutputTest.kt"
+    },
+    {
+      "class": "dev.chungjungsoo.gptmobile.data.github.GatewayWorkspaceClientTest",
+      "path": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GatewayWorkspaceClientTest.kt"
+    },
+    {
+      "class": "dev.chungjungsoo.gptmobile.presentation.ui.chat.GatewayEngineeringViewModelTest",
+      "path": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/GatewayEngineeringViewModelTest.kt"
+    },
+    {
+      "class": "dev.chungjungsoo.gptmobile.presentation.ui.chat.GatewayAgentWorkspaceViewModelTest",
+      "path": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/GatewayAgentWorkspaceViewModelTest.kt"
+    },
+    {
+      "class": "dev.chungjungsoo.gptmobile.data.workspace.TaskArtifactPagingTest",
+      "path": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/workspace/TaskArtifactPagingTest.kt"
+    },
+    {
+      "class": "dev.chungjungsoo.gptmobile.data.research.ResearchArtifactIndexTest",
+      "path": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/research/ResearchArtifactIndexTest.kt"
+    },
+    {
+      "class": "dev.chungjungsoo.gptmobile.presentation.ui.workspace.TaskArtifactWorkspaceViewModelTest",
+      "path": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/workspace/TaskArtifactWorkspaceViewModelTest.kt"
     }
   ],
   "observer_boundaries": [
@@ -301,6 +377,167 @@
         "resumeExecution",
         "resumeGeneration"
       ]
+    }
+  ],
+  "legacy_reference_baseline": {
+    "revision": "fa4fbcab32c77da60d5ce806c8b6a0fa54512de1",
+    "reason": "Previously unscanned fully qualified reverse dependencies, verified against this immutable pre-change commit. These are existing migration debt; no new call site is admitted implicitly."
+  },
+  "legacy_reverse_references": [
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/AgentRunCoordinator.kt",
+      "target": "dev.chungjungsoo.gptmobile.presentation.AppForegroundTracker.isBackgrounded",
+      "retirement_condition": "Move the shared lifecycle, parsing, service or rendering contract to its canonical data/domain owner, migrate callers, preserve supported stored tasks, and remove this exact qualified reference."
+    },
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/AgentRunCoordinator.kt",
+      "target": "dev.chungjungsoo.gptmobile.presentation.AppForegroundTracker.visibility.first",
+      "retirement_condition": "Move the shared lifecycle, parsing, service or rendering contract to its canonical data/domain owner, migrate callers, preserve supported stored tasks, and remove this exact qualified reference."
+    },
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/AgentRunCoordinator.kt",
+      "target": "dev.chungjungsoo.gptmobile.presentation.StartupRecoveryGate.await",
+      "retirement_condition": "Move the shared lifecycle, parsing, service or rendering contract to its canonical data/domain owner, migrate callers, preserve supported stored tasks, and remove this exact qualified reference."
+    },
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/CombinedRetrySelection.kt",
+      "target": "dev.chungjungsoo.gptmobile.presentation.ui.chat.CombinedContributionUsability.assess",
+      "retirement_condition": "Move the shared lifecycle, parsing, service or rendering contract to its canonical data/domain owner, migrate callers, preserve supported stored tasks, and remove this exact qualified reference."
+    },
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/CombinedSynthesisPlanner.kt",
+      "target": "dev.chungjungsoo.gptmobile.presentation.ui.chat.combinedProfileFailures",
+      "retirement_condition": "Move the shared lifecycle, parsing, service or rendering contract to its canonical data/domain owner, migrate callers, preserve supported stored tasks, and remove this exact qualified reference."
+    },
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ProviderLimitResumeWorker.kt",
+      "target": "dev.chungjungsoo.gptmobile.presentation.service.AgentRunForegroundService.canStartNow",
+      "retirement_condition": "Move the shared lifecycle, parsing, service or rendering contract to its canonical data/domain owner, migrate callers, preserve supported stored tasks, and remove this exact qualified reference."
+    },
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ProviderWaitStore.kt",
+      "target": "dev.chungjungsoo.gptmobile.presentation.StartupRecoveryGate.await",
+      "retirement_condition": "Move the shared lifecycle, parsing, service or rendering contract to its canonical data/domain owner, migrate callers, preserve supported stored tasks, and remove this exact qualified reference."
+    },
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/GitHubEngineeringCiWorker.kt",
+      "target": "dev.chungjungsoo.gptmobile.presentation.StartupRecoveryGate.await",
+      "retirement_condition": "Move the shared lifecycle, parsing, service or rendering contract to its canonical data/domain owner, migrate callers, preserve supported stored tasks, and remove this exact qualified reference."
+    },
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/chat/GenerationCompletionStore.kt",
+      "target": "dev.chungjungsoo.gptmobile.presentation.StartupRecoveryGate.await",
+      "retirement_condition": "Move the shared lifecycle, parsing, service or rendering contract to its canonical data/domain owner, migrate callers, preserve supported stored tasks, and remove this exact qualified reference."
+    },
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/context/ConfiguredDispatchAuthority.kt",
+      "target": "dev.chungjungsoo.gptmobile.presentation.StartupRecoveryGate.await",
+      "retirement_condition": "Move the shared lifecycle, parsing, service or rendering contract to its canonical data/domain owner, migrate callers, preserve supported stored tasks, and remove this exact qualified reference."
+    },
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/AppLogRecorder.kt",
+      "target": "dev.chungjungsoo.gptmobile.presentation.ui.chat.clearChatRenderingCaches",
+      "retirement_condition": "Move the shared lifecycle, parsing, service or rendering contract to its canonical data/domain owner, migrate callers, preserve supported stored tasks, and remove this exact qualified reference."
+    },
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/LocalDiagnosticsPolicy.kt",
+      "target": "dev.chungjungsoo.gptmobile.presentation.ui.chat.clearChatRenderingCaches",
+      "retirement_condition": "Move the shared lifecycle, parsing, service or rendering contract to its canonical data/domain owner, migrate callers, preserve supported stored tasks, and remove this exact qualified reference."
+    },
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GatewayEngineeringSyncWorker.kt",
+      "target": "dev.chungjungsoo.gptmobile.presentation.StartupRecoveryGate.await",
+      "retirement_condition": "Move the shared lifecycle, parsing, service or rendering contract to its canonical data/domain owner, migrate callers, preserve supported stored tasks, and remove this exact qualified reference."
+    },
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubDecisionActionWorker.kt",
+      "target": "dev.chungjungsoo.gptmobile.presentation.StartupRecoveryGate.await",
+      "retirement_condition": "Move the shared lifecycle, parsing, service or rendering contract to its canonical data/domain owner, migrate callers, preserve supported stored tasks, and remove this exact qualified reference."
+    },
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/PhoneRepositoryWarmupWorker.kt",
+      "target": "dev.chungjungsoo.gptmobile.presentation.StartupRecoveryGate.await",
+      "retirement_condition": "Move the shared lifecycle, parsing, service or rendering contract to its canonical data/domain owner, migrate callers, preserve supported stored tasks, and remove this exact qualified reference."
+    },
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/localruntime/LocalRuntimeRouter.kt",
+      "target": "dev.chungjungsoo.gptmobile.presentation.FeaturePreparation.await",
+      "retirement_condition": "Move the shared lifecycle, parsing, service or rendering contract to its canonical data/domain owner, migrate callers, preserve supported stored tasks, and remove this exact qualified reference."
+    },
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/localruntime/LocalRuntimeRouter.kt",
+      "target": "dev.chungjungsoo.gptmobile.presentation.StartupFeature.LOCAL_MODELS",
+      "retirement_condition": "Move the shared lifecycle, parsing, service or rendering contract to its canonical data/domain owner, migrate callers, preserve supported stored tasks, and remove this exact qualified reference."
+    },
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/memory/MemoryEnrichmentWorker.kt",
+      "target": "dev.chungjungsoo.gptmobile.presentation.StartupRecoveryGate.await",
+      "retirement_condition": "Move the shared lifecycle, parsing, service or rendering contract to its canonical data/domain owner, migrate callers, preserve supported stored tasks, and remove this exact qualified reference."
+    },
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/network/FreeQueuedTransport.kt",
+      "target": "dev.chungjungsoo.gptmobile.presentation.ui.thinking.ThinkingParser.parse",
+      "retirement_condition": "Move the shared lifecycle, parsing, service or rendering contract to its canonical data/domain owner, migrate callers, preserve supported stored tasks, and remove this exact qualified reference."
+    },
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/parser/ThinkingParser.kt",
+      "target": "dev.chungjungsoo.gptmobile.presentation.ui.thinking.ThinkingParser.parse",
+      "retirement_condition": "Move the shared lifecycle, parsing, service or rendering contract to its canonical data/domain owner, migrate callers, preserve supported stored tasks, and remove this exact qualified reference."
+    },
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/pricing/PricingRefreshWorker.kt",
+      "target": "dev.chungjungsoo.gptmobile.presentation.StartupRecoveryGate.await",
+      "retirement_condition": "Move the shared lifecycle, parsing, service or rendering contract to its canonical data/domain owner, migrate callers, preserve supported stored tasks, and remove this exact qualified reference."
+    },
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/queue/DurablePromptQueue.kt",
+      "target": "dev.chungjungsoo.gptmobile.presentation.StartupRecoveryGate.await",
+      "retirement_condition": "Move the shared lifecycle, parsing, service or rendering contract to its canonical data/domain owner, migrate callers, preserve supported stored tasks, and remove this exact qualified reference."
+    },
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/queue/GatewayQueueWakeWorker.kt",
+      "target": "dev.chungjungsoo.gptmobile.presentation.StartupRecoveryGate.await",
+      "retirement_condition": "Move the shared lifecycle, parsing, service or rendering contract to its canonical data/domain owner, migrate callers, preserve supported stored tasks, and remove this exact qualified reference."
+    },
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/repository/ChatRepositoryImpl.kt",
+      "target": "dev.chungjungsoo.gptmobile.presentation.ui.chat.combinedSynthesisPrompt",
+      "retirement_condition": "Move the shared lifecycle, parsing, service or rendering contract to its canonical data/domain owner, migrate callers, preserve supported stored tasks, and remove this exact qualified reference."
+    },
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/repository/LocalModelRepositoryImpl.kt",
+      "target": "dev.chungjungsoo.gptmobile.presentation.FeaturePreparation.await",
+      "retirement_condition": "Move the shared lifecycle, parsing, service or rendering contract to its canonical data/domain owner, migrate callers, preserve supported stored tasks, and remove this exact qualified reference."
+    },
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/repository/LocalModelRepositoryImpl.kt",
+      "target": "dev.chungjungsoo.gptmobile.presentation.StartupFeature.LOCAL_MODELS",
+      "retirement_condition": "Move the shared lifecycle, parsing, service or rendering contract to its canonical data/domain owner, migrate callers, preserve supported stored tasks, and remove this exact qualified reference."
+    },
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/worker/GitHubApkDownloadWorker.kt",
+      "target": "dev.chungjungsoo.gptmobile.presentation.StartupRecoveryGate.await",
+      "retirement_condition": "Move the shared lifecycle, parsing, service or rendering contract to its canonical data/domain owner, migrate callers, preserve supported stored tasks, and remove this exact qualified reference."
+    },
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/worker/LocalModelDownloadWorker.kt",
+      "target": "dev.chungjungsoo.gptmobile.presentation.StartupRecoveryGate.await",
+      "retirement_condition": "Move the shared lifecycle, parsing, service or rendering contract to its canonical data/domain owner, migrate callers, preserve supported stored tasks, and remove this exact qualified reference."
+    },
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/worker/LocalModelImportWorker.kt",
+      "target": "dev.chungjungsoo.gptmobile.presentation.StartupRecoveryGate.await",
+      "retirement_condition": "Move the shared lifecycle, parsing, service or rendering contract to its canonical data/domain owner, migrate callers, preserve supported stored tasks, and remove this exact qualified reference."
+    },
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/worker/OpenRouterBatchWorker.kt",
+      "target": "dev.chungjungsoo.gptmobile.presentation.StartupRecoveryGate.await",
+      "retirement_condition": "Move the shared lifecycle, parsing, service or rendering contract to its canonical data/domain owner, migrate callers, preserve supported stored tasks, and remove this exact qualified reference."
+    },
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/workspace/RecipeScheduler.kt",
+      "target": "dev.chungjungsoo.gptmobile.presentation.StartupRecoveryGate.await",
+      "retirement_condition": "Move the shared lifecycle, parsing, service or rendering contract to its canonical data/domain owner, migrate callers, preserve supported stored tasks, and remove this exact qualified reference."
     }
   ]
 }

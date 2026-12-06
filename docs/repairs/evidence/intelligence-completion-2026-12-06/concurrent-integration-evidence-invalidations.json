@@ -1,0 +1,603 @@
+{
+  "schema_version": 1,
+  "previous_head": "fa4fbcab32c77da60d5ce806c8b6a0fa54512de1",
+  "integrated_head": "93a8521c326a53add193df9f4d95d9ba7ba384d5",
+  "records": [
+    {
+      "origin": "pre_merge_extension",
+      "key": "inventory-reference-contracts",
+      "changed_paths": [
+        "scripts/generate_repository_reference.py",
+        "scripts/tests/test_repository_reference.py"
+      ],
+      "previous_evidence": {
+        "stage": "host",
+        "result": "PASS",
+        "scope": "10 inventory/evidence-stage gate regressions and 15 repository reference tests, including exact compact source bindings and unchanged byte admission limit.",
+        "limitations": "Host-only deterministic contract checks; code/test existence and synthetic expected answers do not establish full product, provider, device or release qualification.",
+        "receipt": "docs/repairs/evidence/intelligence-upgrade-2026-12-06/inventory-reference-contracts.json",
+        "source_binding": {
+          "scripts/check_intelligence_architecture.py": "57f843bc8d0fdada23ca213f762a3b62d2e2bc9caa6e7e900db8e57cd471957e",
+          "scripts/tests/test_intelligence_architecture.py": "680f6921e6089dcf1f8fe2a50fbba056c12f0c61cb7a0ae48efcf5be183298e8",
+          "scripts/generate_repository_reference.py": "fb5f275cb54a2baed7b8f2d5e036d71352c93a75bd5b4b53cf2be842b4ad37c2",
+          "scripts/tests/test_repository_reference.py": "2f4c315c2205ded31d1aac16028417f4fb1f1ad5308e7a5ef03ffb5f78a7738e"
+        }
+      },
+      "current_receipt": "docs/repairs/evidence/intelligence-engine-8-2026-12-06/repository-references/receipt.json",
+      "reason": "Inputs changed during branch integration. Old source fingerprints remain historical; only actual merged-source reruns can restore current passing evidence."
+    },
+    {
+      "origin": "pre_merge_extension",
+      "key": "continuation-objective-policy",
+      "changed_paths": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubFailurePresentation.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/research/ResearchEvidence.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubFailurePresentationTest.kt"
+      ],
+      "previous_evidence": {
+        "stage": "host",
+        "result": "PASS",
+        "receipt": "docs/repairs/evidence/intelligence-completion-2026-12-06/objective/receipt.json",
+        "scope": "Whole objective, response detail, answer/request policy and conversation coverage sources. Exact DTO/hash/prose lexer slices. MessageV2 Room entity and Compose Immutable are environment ports. Does not execute AgentRunner/ModelDelegationTool/InvocationLedger Android production wiring, persistence or live provider qualification.",
+        "limitations": "Scoped host execution only. Whole objective, response detail, answer/request policy and conversation coverage sources. Exact DTO/hash/prose lexer slices. MessageV2 Room entity and Compose Immutable are environment ports. Does not execute AgentRunner/ModelDelegationTool/InvocationLedger Android production wiring, persistence or live provider qualification.",
+        "source_binding": {
+          "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/TaskObjectiveLineage.kt": "def9b09d59878553d38252628f4690189f8cc3a63eadfb454164221d8912a723",
+          "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/PolicyShadowObservation.kt": "6e13adda3a69ffc16c286338b7593d9a2267a95ad500aee77f255d1a03e68b21",
+          "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ResponseDetail.kt": "5af1c6bb5b8362bbfabbda2bb94a591768a3c4eaac52cccf4d10552d5c749e84",
+          "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/CombinedAnswerPolicy.kt": "4cfb38089306e4760254fd09df06b70f129ad219ed84db988af80f223af973e3",
+          "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/CombinedTaskContract.kt": "9d31993ad300769609cd3cc870ff4373cb291b7b477222ad6961f971e7e2a168",
+          "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/CombinedRequestScope.kt": "adc5d8dab2dc921e55ed7e790a55eb37d111a2afe14fea2809f399958b5efad2",
+          "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/RoutineTaskPolicy.kt": "3d4bc1e18102faefb7188d35ca941baddc11b2334342bd0e53fb4f23af319b98",
+          "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/CurrentRequestContract.kt": "ee4d2da7fda57503fd5fe078519d66bd3dcf8b4cd530f8756bbefd0af58a5fd2",
+          "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/context/ConversationTurn.kt": "fbe16e9038fb851d3613cda9ded2648ac6a1a4a70907da52d807cfe7c6dd3bd6",
+          "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/context/ConversationContextCoverage.kt": "9c7478f58071a04e16bfb2b6780f96deabd8e7d3536fcdae04f8f360a83a45a7",
+          "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubRequestMaterial.kt": "2c3a8ee0ecf3eeaa5af6de1665d0fc72ba4c90a4c63225d092515304830f9a67",
+          "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubFailurePresentation.kt": "5756bebb0385ea9758d45103a7f5e18f8c924cc8a5c1689340331a84f3ba75db",
+          "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/research/ResearchIntent.kt": "c8064b057871acaf9c0d5b9dd3e577d94a681eb5c9e3dd3fb1860ba51813769d",
+          "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/model/ChatAttachment.kt": "a691f1f4f9039a22083e6f055520b0a84f041e6cc45c6d32062bb00a35deb479",
+          "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/AgentContracts.kt": "257b2a96a2de1255d1531df4609c0e879f984b6220b8ac4ed1be7a6e9ca8449a",
+          "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/AgentContractValidation.kt": "8b445e03781a6ebb533e294af06920abdaabc5f5be4a012ea4b8aa5f0dc5c9fe",
+          "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/CombinedContentCoverage.kt": "af697304644d64773b92f2e0d8aa9f1ac2cf656c919d345ca0f6711e6c843614",
+          "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/CombinedFallbackAppendix.kt": "522e480d28772900b78e28572c7f0fdb34a79ed6c4b39d2e4824883f2f3a1859",
+          "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/research/ResearchEvidence.kt": "f3c2aeffaa3b5481dd83f6eb76942d0c49d1ed186ca6b0097d757d756b7e687f",
+          "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/TaskObjectiveLineageTest.kt": "ea6d84cb5dfb9a95d9cc58c74c83ec266eb453184f5a697036330025f9600a20",
+          "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/ResponseDetailTest.kt": "bf6d42257c0e99c748686d4b305c57f067a2cc9a4ee85e3fff4ca6ea31915444",
+          "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/PolicyShadowObservationTest.kt": "5c41b9955e0255b195a13bebfcaab8c25692fff6c9555f11e69925d6545f4693",
+          "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/context/ConversationContextCoverageTest.kt": "5b710c06ef4b23aaae1196437fa6b4ce00a9c82fa7288ddf9132078ea25ae7d4",
+          "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubFailurePresentationTest.kt": "394d03c28a87c36626869c7af5682b74115201566aed2c682a35b44f9984eefd"
+        }
+      },
+      "current_receipt": "docs/repairs/evidence/intelligence-engine-8-2026-12-06/continuation-objective/receipt.json",
+      "reason": "Inputs changed during branch integration. Old source fingerprints remain historical; only actual merged-source reruns can restore current passing evidence."
+    },
+    {
+      "origin": "pre_merge_extension",
+      "key": "continuation-provider-exclusions",
+      "changed_paths": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/research/ResearchEvidence.kt"
+      ],
+      "previous_evidence": {
+        "stage": "host",
+        "result": "PASS",
+        "receipt": "docs/repairs/evidence/intelligence-completion-2026-12-06/provider-exclusions/receipt.json",
+        "scope": "Whole ProviderSessionDispatcher, RequestConstraints, RemoteInferenceAdmissionSession, InferenceAdmission, TaskObjectiveLineage and PolicyShadowObservation production sources with unchanged native dispatcher tests and objective tests. Exact agent DTO/interface/enum/hash slices. Platform/Message Android entities and unused Combined/provider event DTOs are environment ports; no actual provider, Android native engine, full AgentRunner or ChatRepository execution is claimed.",
+        "limitations": "Scoped host execution only. Whole ProviderSessionDispatcher, RequestConstraints, RemoteInferenceAdmissionSession, InferenceAdmission, TaskObjectiveLineage and PolicyShadowObservation production sources with unchanged native dispatcher tests and objective tests. Exact agent DTO/interface/enum/hash slices. Platform/Message Android entities and unused Combined/provider event DTOs are environment ports; no actual provider, Android native engine, full AgentRunner or ChatRepository execution is claimed.",
+        "source_binding": {
+          "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/TaskObjectiveLineage.kt": "def9b09d59878553d38252628f4690189f8cc3a63eadfb454164221d8912a723",
+          "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/PolicyShadowObservation.kt": "6e13adda3a69ffc16c286338b7593d9a2267a95ad500aee77f255d1a03e68b21",
+          "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/provider/RequestConstraints.kt": "83651d64c1d562c6142daf6d5676bb291e0fe8a52b47e97133558ad92bf1278e",
+          "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/provider/ProviderSessionDispatcher.kt": "1d7144a7f20c93ecaef1797f81256b1a841ce191033fc76c37440cbc1c7bdb3b",
+          "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/provider/RemoteInferenceAdmissionSession.kt": "563fccc309a03354a1d2a2074ff272331532f9afb938d2d3893c9eef9dcc128b",
+          "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubRequestMaterial.kt": "2c3a8ee0ecf3eeaa5af6de1665d0fc72ba4c90a4c63225d092515304830f9a67",
+          "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/localruntime/InferenceAdmission.kt": "5ea17d97923677d6128f12a6a5e40b34126313822b2b68fddcd70db6e5855ebd",
+          "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/context/ResolvedRequestLimits.kt": "f50f74763a0ce58681de479225319aa1d962a8ef8f214439fbe2654026d28ff2",
+          "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/context/ConversationTurn.kt": "fbe16e9038fb851d3613cda9ded2648ac6a1a4a70907da52d807cfe7c6dd3bd6",
+          "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/model/ClientType.kt": "fc83ec0094968843a954d7306a9b3992b2d0d81b0e353a37ee9769b7ee63a114",
+          "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/model/ChatAttachment.kt": "a691f1f4f9039a22083e6f055520b0a84f041e6cc45c6d32062bb00a35deb479",
+          "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/AgentContracts.kt": "257b2a96a2de1255d1531df4609c0e879f984b6220b8ac4ed1be7a6e9ca8449a",
+          "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/AgentContractValidation.kt": "8b445e03781a6ebb533e294af06920abdaabc5f5be4a012ea4b8aa5f0dc5c9fe",
+          "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/AdaptiveProgressPolicy.kt": "9d078d248dfc8e796b7cb70df794f6fbfac02d63e946d0c32744cb48f9b7b559",
+          "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/research/ResearchEvidence.kt": "f3c2aeffaa3b5481dd83f6eb76942d0c49d1ed186ca6b0097d757d756b7e687f",
+          "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubIntelligenceLevel.kt": "c84cb3e9ffba16d6de4089014645b02653a0fd1b7c8818efab04b63731074e43",
+          "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubStageBudget.kt": "a3ea0be13cc68110c4af0ef18c3b226c010406ad678517674700bb8ff1a37d58",
+          "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubReviewCompatibility.kt": "0f0794a71cb9217d7def4d55093760095a432a46634ae49537e3940e5c7c9705",
+          "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/context/ReasoningPolicy.kt": "c71f55d9831d60c0a7ca89c44d3f4d5cbd950d26125ccccbbe4ec0249c1dfc17",
+          "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/localruntime/LocalStructuredOutput.kt": "b09cae0fabc6ecfd9a36defae9371955bbbbc6afd134ded36241884c1e9cd5ac",
+          "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/provider/ProviderSessionDispatcherTest.kt": "44a6be4a88a9f69a53bd8a180d4c4710175a9282fbc873b5970dbbccf5077e8b",
+          "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/TaskObjectiveLineageTest.kt": "ea6d84cb5dfb9a95d9cc58c74c83ec266eb453184f5a697036330025f9600a20"
+        }
+      },
+      "current_receipt": "docs/repairs/evidence/intelligence-engine-8-2026-12-06/continuation-provider-exclusions/receipt.json",
+      "reason": "Inputs changed during branch integration. Old source fingerprints remain historical; only actual merged-source reruns can restore current passing evidence."
+    },
+    {
+      "origin": "pre_merge_extension",
+      "key": "continuation-saved-query",
+      "changed_paths": [
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/GitHubSavedEvidenceQuerySchemaTest.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/GitHubActionSchema.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/GitHubOperationTool.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ProgressiveToolCatalog.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolCatalogAdmission.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolCatalogAdmissionTest.kt"
+      ],
+      "previous_evidence": {
+        "stage": "host",
+        "result": "PASS",
+        "receipt": "docs/repairs/evidence/intelligence-completion-2026-12-06/saved-query/receipt.json",
+        "scope": "Whole current saved query/view/source-page helpers and root-array/string source regressions; exact DTO/canonical/digest declarations. Complete current operation definitions and action-level projections plus compiled schema validation are exercised. Full facade authorization/budget execution, Room, Android/Gateway and ordinary object semantic summaries are not executed. Unused ports throw.",
+        "limitations": "Scoped host execution only. Whole current saved query/view/source-page helpers and root-array/string source regressions; exact DTO/canonical/digest declarations. Complete current operation definitions and action-level projections plus compiled schema validation are exercised. Full facade authorization/budget execution, Room, Android/Gateway and ordinary object semantic summaries are not executed. Unused ports throw.",
+        "source_binding": {
+          "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/GitHubSavedEvidenceQuery.kt": "1117755a26c584aa42a8fe5e97409b0f496952f163a7fcbbfacbac1b90e33481",
+          "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/GitHubResultViews.kt": "0a871c62c123894d980430edffef5b0d6049af138041195891937205c7a6616e",
+          "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/GitHubSourcePages.kt": "a8c62332e69186cff9e42fab4bfedfe228b1899f0e6804eaa83d03ca6f176e71",
+          "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/GitHubSavedFragments.kt": "3b47916c2d70536fedfe1f0363cf6e651ebaf652e2ea4c23f44c2424d37a843c",
+          "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/GitHubSavedPageRange.kt": "10781ca694a24da370d64d1414440053d70102c273a6609f1da794b0574cf51b",
+          "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/GitHubSavedEvidenceQueryTest.kt": "c1aba0d7be432cadc95057ae13fa3ba83fb8a9b6e039dd870dc41fa118e0c9be",
+          "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/GitHubResultViewsQueryTest.kt": "2e7d2928bb83b60f30ec7bfe57feabf9294e1c91a71cab7c34a1296382f81563",
+          "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/GitHubResultViewsContinuationTest.kt": "92db6bdce2f4cbfd602be2537d65427a393f70545319d97e7e2c3f24a2d128ea",
+          "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/GitHubSavedEvidenceQuerySchemaTest.kt": "8108bb0cdcc7512e49ee238c8041d5427aaf1d7430301ccb1b3f8e6615bc642e",
+          "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/AgentContracts.kt": "257b2a96a2de1255d1531df4609c0e879f984b6220b8ac4ed1be7a6e9ca8449a",
+          "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/AgentContractValidation.kt": "8b445e03781a6ebb533e294af06920abdaabc5f5be4a012ea4b8aa5f0dc5c9fe",
+          "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubRepositoryStateStore.kt": "25788261c9924a164169594420f7874c84447672c896fb75efee0045da266e05",
+          "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubExecutionJournal.kt": "a0171382123658333f548029dde0b24395ce42f5b9be992939cd7f49094e7bc1",
+          "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubTransportRecovery.kt": "ed8ba03922f6aba0ef42874ab99adc3e9c99975bb3322b7a5b2f3964e378abdc",
+          "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/CompiledToolContract.kt": "d771d5ba86fa43c6910f34907c2e7f552859933a3aaef3081514dd643b2e7473",
+          "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/GitHubActionSchema.kt": "1d32b9102214347f60aef31e2d5d9a9dd0bf1f6351ccd575498e6e59b50a28b8",
+          "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolArgumentValidator.kt": "93b85f16f992dbd120c9f12e2ea5fe8a292b864404a36bbd9f60281bae935171",
+          "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/GitHubOperationTool.kt": "e55d4e6ceb92f757abadafecd40000ad05d1ab8f0bcc60934b788c4521a8bfef",
+          "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/GitHubOperationArguments.kt": "e41b432bdc464f1d55df8f81b4a3d79f89b33885e14151421996a9e9bc3ff177",
+          "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubActionIdentity.kt": "d2508288da7207a085e812ab6c105d505d907275d1b3616d7939cf2a13258b6c",
+          "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubOperationFamily.kt": "55375edb50971e6713aab7d6b8c17c3a3ff5bb3505d5403d938a0e310f4d3525",
+          "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubCollaboration.kt": "f47a41c47e2c54bb73b0e93def953981c921dc316789be81c998104b2e44994a",
+          "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubInspection.kt": "e6c09b9c4523bf583668947b465502cd07d1e7466617863c53fa6fe84cd974ec",
+          "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubOwnedFixtures.kt": "eefbc691e8582e993b0081d2614d6c5f3848db074fa264fd2a85d28c7e29ea71",
+          "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubCiFixture.kt": "f69e91f2354a43c6fcf23ae9b199b82684940c8f8c043e171ce9caecff8d6554",
+          "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/context/ToolSchemaDocumentation.kt": "7162f92424af4d39969f6b42c899cbea2f25b825f925c4e7f6b272a2938f6d85",
+          "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/RepositoryToolHint.kt": "95ab337fb95d42cb1f96c64b653caf099ed86a6539fb50514850d64412172d10",
+          "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/context/TextTokenEstimate.kt": "2885736816fd1d88f7f0044961c4d7220b28defb17b6325bc5abd1e7628e0d69",
+          "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/context/ContextBudgetService.kt": "bdb3eb61e898a1308de8ac5de1fc3e02a9bc6c51423501a2c9de618c700f7e9b",
+          "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ProgressiveToolCatalog.kt": "d0c23565f95e19259dbc46e81a72561eef52ff6b6698d9abb1f19bb597aaa976",
+          "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolCatalogAdmission.kt": "34722cf8b83350603e6f66e61a89bcfae2f5adab1c8df50d9632b60a66e9f7eb",
+          "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolCatalogAdmissionTest.kt": "c220b6a0711992b3c5a7c05bb5da36c8abcad186b6dfcd00588908262568842d"
+        }
+      },
+      "current_receipt": "docs/repairs/evidence/intelligence-engine-8-2026-12-06/continuation-saved-query/receipt.json",
+      "reason": "Inputs changed during branch integration. Old source fingerprints remain historical; only actual merged-source reruns can restore current passing evidence."
+    },
+    {
+      "origin": "pre_merge_extension",
+      "key": "continuation-research",
+      "changed_paths": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/research/ResearchEvidence.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/research/ResearchSourceDiversity.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/research/ResearchSourceDiversityTest.kt"
+      ],
+      "previous_evidence": {
+        "stage": "host",
+        "result": "PASS",
+        "receipt": "docs/repairs/evidence/intelligence-completion-2026-12-06/research/receipt.json",
+        "scope": "Whole production research evidence, coverage, plan, temporary TaskStore, serialization, mutex, selection and delivery-packet paths. Slices of event/session/provider-limit schema and challenge classifier. Android AtomicFile is fail-fast; real disk persistence, UI, provider workflow and dispatch are not qualified. Unused provider/delivery schema ports are not evidence of those routes.",
+        "limitations": "Scoped host execution only. Whole production research evidence, coverage, plan, temporary TaskStore, serialization, mutex, selection and delivery-packet paths. Slices of event/session/provider-limit schema and challenge classifier. Android AtomicFile is fail-fast; real disk persistence, UI, provider workflow and dispatch are not qualified. Unused provider/delivery schema ports are not evidence of those routes.",
+        "source_binding": {
+          "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/research/ResearchEvidence.kt": "f3c2aeffaa3b5481dd83f6eb76942d0c49d1ed186ca6b0097d757d756b7e687f",
+          "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/research/ResearchEvidenceRequirement.kt": "4d78f8784248d3a089b470ae3c500286fdf993a218de2068bba18e59f01dfaa7",
+          "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/research/ResearchPlanContract.kt": "ed17b2bdf7c534ed28ae06c24f42d0d32a32312fe7b89703f60f67a4caf5456d",
+          "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/research/ResearchPlanSteering.kt": "851e15aca4642edbf600dc968c618d1f76ac5018daeb29b98f677dd18fa9992e",
+          "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/research/ResearchSourcePolicy.kt": "ec9b97d962e18583e68cf050c4115b6cbc5c74cc74cccb48b50b9c515028448a",
+          "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/research/ResearchSourceMetadata.kt": "9f6b69e30384276be404c455f83bfffad5170f882d1c44f36f81931cb72d049a",
+          "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/research/ResearchReplayManifest.kt": "fae27f9fcc8812bf862b91a2894c5fb3bcc3ba39577cde981c0764f9bb117f5e",
+          "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/research/ResearchAcquisitionPlanning.kt": "58643c87df0c3479ec69096b6b84f73ac4ffed4388017bb771fd883f7090e7cd",
+          "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/research/ResearchCoverageAssessment.kt": "7807696fcd3d043d8ad6020b5a36b4bb58177509d90c82120d5d7cb748caf749",
+          "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/research/ResearchSourceDiversity.kt": "3c30c5db886fea9376f7bbfce41af111c080e75fcdae4b6f6431a40151bac310",
+          "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/research/SourceIdentity.kt": "bd8262a9957b23cc3e40abc31bf3bf38b10b0f753067cc26711294a951b343d9",
+          "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/research/SourceContentValidator.kt": "01bbc3f86a8b5eb490f780e93a61971cdeb7b0f35b4a32c2b23266c51c4e180a",
+          "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/research/ResearchBibliographyIdentity.kt": "2a1b34a69f0472ef7c4ea52c11b14f4c6ac153274aa4ad09ae6f047fe80ae45c",
+          "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/research/ResearchClaimFact.kt": "8261adef640fc3a7e56d6ee4bf1cbf7985a656d2d1ec62f2d8e63cf2a6255c0f",
+          "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/research/ResearchIntent.kt": "c8064b057871acaf9c0d5b9dd3e577d94a681eb5c9e3dd3fb1860ba51813769d",
+          "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/research/ResearchProviderDeferred.kt": "78deaee6131cac20455532a70fe65c629d3eff1320b1be9a445c82cf0f193528",
+          "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/research/ResearchStageTrace.kt": "38f08e0f066c5b863e69a78550d1a7ae91be92d79779e2902f7ab549b30c9f72",
+          "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/research/ResearchAttempt.kt": "12e6ec0274339519a090baaded809ad8ba4dc63cb39ddd72970c2505e7f168b6",
+          "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/research/ResearchSchemaCompatibility.kt": "b97774bf76dcc77543364e5a3448d8110c00c1faa4ccb3ab060eebefd23c6cc2",
+          "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/research/ResearchTaskStore.kt": "8a021845d5e12f81579b0783a91c61cf868006d0027813c88764abea1baa711c",
+          "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/research/ResearchTaskIndex.kt": "33b73df956cb480987f7c72db06435ebcabc182aba3f0b0f2352359949063626",
+          "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/research/ResearchStorageGate.kt": "0f162ee6cf63d34b02005c0a5c7d0356cf808f78c8ee76cc638972ad15e08c77",
+          "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/research/ResearchAtomicFiles.kt": "f297e226fe6a3c3b7d35fae9f8f5e2d89638baf8f66378e81cba91e1fcf47535",
+          "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/research/ResearchEvidenceManifest.kt": "52a74549e64b7a01343fd4631dd3bd788138aae3ed20b1af0a56a6b0bedb240c",
+          "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/research/ResearchResumePolicy.kt": "c4085343ea99d8f6c76bbb4aee281195dc807b8e353ab586223462f73e55ba50",
+          "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/research/ResearchRecoveryEvidence.kt": "c4103296a2a562bd4fc35c7b7b8b6dbad985c25b565907f93253d8ca3085e453",
+          "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/research/SharedResearchSources.kt": "583e7499e8b2586bfd0a573c5000e9837f92215c09b2120d1435e11b62567c43",
+          "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/research/ResearchCorpus.kt": "077008c0f02614c44152200eddeb374713a07483bcc8ea6b73a3563c5d5a656e",
+          "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/research/ResearchSourcePlanningTest.kt": "eb86725ab4e9a1ae22823b1d157762c3f5153b2182ebec641400244fb9897306",
+          "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/research/ResearchPlanSteeringStoreTest.kt": "d2f5489cd1b700f3e20a1a4b81b7d4dbaa59902fb6c227e3a77e81548a3ee3f9",
+          "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/research/ResearchSourceDiversityTest.kt": "7c2bcb7dc574bd17d852b6d8823381565f1085038f11d386e9fdef989e7567d9",
+          "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/research/ResearchReplayManifestTest.kt": "5641e266b079f44d9b2fcdfa38a8386b2b6388263aa764c5929bf4446d73e43d",
+          "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/research/ResearchSchemaCompatibilityTest.kt": "76ed0660b8f59b5af02127abad1f1b2d66842ba0f9fe33145b335838a1c11d86",
+          "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/model/ResearchReportDetail.kt": "27831e881978fd1a7487645401ec9ca83624137de4f00a8c7bfcd9f8703602cd",
+          "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/research/delivery/ResearchDeliveryPacket.kt": "0be945db9590871a769d46f575dfbeaebe6f3513979d765fe67f097d963f2290",
+          "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/research/delivery/ResearchReportContract.kt": "a8d8f6f6147dd5e0a2214b68285f9901870bd943590eef3f58fddbc55c3a8b31"
+        }
+      },
+      "current_receipt": "docs/repairs/evidence/intelligence-engine-8-2026-12-06/continuation-research/receipt.json",
+      "reason": "Inputs changed during branch integration. Old source fingerprints remain historical; only actual merged-source reruns can restore current passing evidence."
+    },
+    {
+      "origin": "pre_merge_extension",
+      "key": "continuation-voice-receipts",
+      "changed_paths": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoiceSpeechText.kt"
+      ],
+      "previous_evidence": {
+        "stage": "host",
+        "result": "PASS",
+        "receipt": "docs/repairs/evidence/intelligence-completion-2026-12-06/voice/receipt.json",
+        "scope": "Full current VoiceSession, receipt/progress/revision helpers, ContextBuilder/canonical history and actual MessageV2/AssistantTimelineItem with boundary-only Android annotations and unrelated metadata/diagnostic/native ports. No Room DAO, Compose, native inference, AudioTrack, actual device, service or human-hearing qualification.",
+        "limitations": "Scoped host execution only. Full current VoiceSession, receipt/progress/revision helpers, ContextBuilder/canonical history and actual MessageV2/AssistantTimelineItem with boundary-only Android annotations and unrelated metadata/diagnostic/native ports. No Room DAO, Compose, native inference, AudioTrack, actual device, service or human-hearing qualification.",
+        "source_binding": {
+          "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoiceSession.kt": "befe137247a710165a49a4c686f38994d76afb5d37aacd2de7acb68b011ebc3b",
+          "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoiceSpeechBuffer.kt": "3eed4d9175d2bb1b6d39b9b5a4f33b41740a41201c1b12f25c4719b327f6fa27",
+          "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoiceSpeechText.kt": "2f37985efd921db7640ee3acc12009b0d697bdd83f4656dbf3bc94108324a18a",
+          "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/ReasoningTagScanner.kt": "c4e398159fbe183935089dc7b82ac3ded7db1c71c72cd9a92147f94de47f8c12",
+          "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoiceSpokenLead.kt": "7152bd7516382ca313488316e273c08b8daa33abe5744e70a58408fdf47eddea",
+          "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoicePhraseBoundaries.kt": "7a3fd7fcf7ff96ce62c225351c4093677ef894a1bd93a2d49bb0a12a5fa52e6e",
+          "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoicePronunciationOverrides.kt": "780e1a223e9c22a68241681c4a58480ef5f1debe21e3cc3cc234e0115deb75d8",
+          "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/LocalizedVoiceReadings.kt": "ca0f2409c6b2258c6f07baa6453058c78532c6e38cd5686636e003baf85ef319",
+          "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoicePronunciationLocales.kt": "fcbe22be51e2b260d8df714015b6d0a67a119fcc6a4cf85b20db88b4b2cb543d",
+          "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoiceCaptionTiming.kt": "c95c80ebb97824b073a44e5ba4789dd0092799f8c278c0cfc1d11b5222059369",
+          "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoicePresentationSignals.kt": "07452e838d73ca758348da9600d6d209c5aa889241de4c148527addcdac3d274",
+          "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoicePlaybackFailure.kt": "bcbd80161e71eed583f4a692c5baaadc00cf69ddc2e8495bf6e7992463868269",
+          "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoiceCaptureFailure.kt": "e6c5471e036e97b84b9a52d0c76c61173520be2ae89aa45fe5fabc68e4e64f35",
+          "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/AndroidRecognitionFailure.kt": "52924de75dd3b350c3e00528fa32e3fcacf164e70bdcc9a86bcf2497bd758192",
+          "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoiceTurnAdmission.kt": "852adfd400641c428c817e5ad6be2cae40782d1a2e2bdd88141915268e9661f9",
+          "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoiceSynthesisFeedback.kt": "040b699117d7cd1ac645628c29dda2d09c502560f3d7f71c3732b2a613b44e51",
+          "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoiceStreamDeliveryCadence.kt": "61cc04567e272b28bf5cd315245fe92b02e22bbc51dd9389cf93bc39d97792e4",
+          "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/KokoroPcmBatches.kt": "061aaead6be479548530bed39b53a352ab1de644dc52029ad7faf14985fded12",
+          "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoiceCpuSchedulingPolicy.kt": "3d772e084f5200f1de730a57a82798095a0b606c14e1d1c145f9429b57d34927",
+          "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoicePerformanceHistory.kt": "7e1e144c4c2ba9a44414f00783bca0387052b5317a13a40c901d8b50659b63ca",
+          "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoiceReplyFailureDiagnostics.kt": "c65b464e2ae4d867f900149fd28c58e9513b6d49498c4307733607b20f9f308f",
+          "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoiceAdmissionFailureDiagnostics.kt": "e668e17938ae70cfd5a58f10cedd550f5033f71faae9d4de4c17290d814d680c",
+          "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoiceSpeechJoinTracker.kt": "6ee7193efa048a2b8ffd71f16e81821cca1328a96b9342d826176af1d0ec43d0",
+          "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoicePluginAudio.kt": "c33b3741e9a98acc12d20c82540faea2b7e4aaad2e0971c0d7bf127968b5e810",
+          "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoiceRecognitionInput.kt": "cbd1447e30bb4d0816401a38111a3298193ce04c707ab8023138da00546d7d00",
+          "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoiceRecognitionBackend.kt": "6ada878d7fee9614157dc0a78eea2e20f854a90694bb322c6934917d591d4f88",
+          "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/KokoroVoice.kt": "5beef69fc7913b0478cbb174098dba3ff2abb133cd095312e896a48a22ba9989",
+          "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoiceListeningPolicy.kt": "4021997d470f894b14ad6efdf257e519aee8bb3b27393cc3eed73f1c3c683b8d",
+          "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoiceCaptureFeedback.kt": "444d13dc8b5fbb190a27b8c0eb70af178fe81c46b4fcc1f52a7acd3ac15acb42",
+          "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoiceTranslationPair.kt": "32bc0dbf29a1d7341dcdefe9022ad50018ce81e92ad34f5eac9a8c407e4c421c",
+          "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoiceResponsePolicy.kt": "562383c560da155ebde79795e6ed125c3c342cf193d93567264247fb8bbc6977",
+          "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoiceTranslationSource.kt": "cc91ba1f89b5da1fd9a915e38ce9d46d2ae0e4076651979994cb6796da526563",
+          "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/SpeechLanguages.kt": "9bc6cab17657b6158e13ac83268a7192dde8ef9f26c15828e39f3a2fc89f0fb6",
+          "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/MediaPipeSpeechVoices.kt": "67daac74c5f730c68b6ff79b0e62c6343436a513b16a55d105f755fbe5f19ea6",
+          "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/MediaPipeSpeechCatalog.kt": "767be5bf9a4ec057012b5870adbb340c1a154fe3522988684aadbacd9b5b92e4",
+          "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoiceMessagePlayback.kt": "7c884dd6b44e4076a602c7e73cfb816fc6167ff2532b2a0e51fb38788f9a4825",
+          "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoiceTranslationPlaybackPolicy.kt": "203af5fce9ebbdbe0b9ea0300bc3684687c634b716c63cf9ac4e2f724fc6edc8",
+          "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoiceRecognitionTranscript.kt": "090339b833b47cc25fe9a0bacc7d16ed100dba17b8fe912404f7cbe38f3cbae5",
+          "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoiceLanguageIdentity.kt": "c145e8dda6416f64bc156771a80b5a6f9816a24054f4a20b9d552cc2ea1f5163",
+          "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoicePortugueseProfile.kt": "bc1b68dbe23d304552cd4b4aedee92b31cf6150ecb40f98b3e7a44491a5551dc",
+          "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoicePortuguesePlayback.kt": "0c1166f2213bc6c761151b8328ce2f3e9f913913f6a6de2bc04c781dcf3b51c4",
+          "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoicePlaybackReceipt.kt": "ca7a19e76766337a6425d588b303eab849de88b22f9fbe92432216d5e91adbee",
+          "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoicePlaybackProgress.kt": "2769aa13c381f7dd00e3d141820cddae5c5db919e9e6b46fe54b25d7be212c75",
+          "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoicePlaybackReceipts.kt": "37c6d0056ec514030015bd8f7e1d2cf5cde7e3fa7337f1b976217187a1fc5ba9",
+          "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoiceMicrophoneLease.kt": "9468c9d209aea753e6c512dfa84425e386a83f6c9efd72c3920da42c9adc4a5a",
+          "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/PocketPortugal.kt": "3144f22a6a27f92d2a81634af3e06c7c6af37b69bf1f61e33125dc6fafa839ce",
+          "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/PortugueseSpeechCatalog.kt": "587d05dce4620602b74db514c866495a867685c788b423706786687b0ec5433c",
+          "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoiceSpeechVolume.kt": "e23439b00bb0f8c00750cb649a1bc5a6bc7ac1d03d90f37d2b50654fbca776bb",
+          "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/conversation/ConversationSubject.kt": "cb9b93a4a6d3a3c914ffeff50c09b34000763dddb7ecf331cbe0290b2ac19088",
+          "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/database/entity/MessageV2.kt": "4e9a4d96d456a83a058eb1f5d5d653c47a45fd26159296f03881fce31bea1b04",
+          "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/database/entity/AssistantTimelineItem.kt": "b27b8d4149a8551c6cf422ce460350e6580d2022b0abecf088b22ce224e41c5b",
+          "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/database/entity/CombinedFinalManifest.kt": "b5f82014c22b0bea8725832af41f0b579e84ae04dd0453a0ec357a3236cb02ca",
+          "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/BackgroundPreparationSignal.kt": "958a54ccd61bc7108f84b2f248eb55ec4a9b7cba321d9d945cc7d3c51f28ed46",
+          "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoicePlaybackReceiptTest.kt": "5e0f16aadeb7fdbb37d801699fd6acf71ebf894e7320463db5fb03175f967948",
+          "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoicePlaybackProgressTest.kt": "cca252b13cfcbc15a718d16fd382b47027b3e1534edb447d49f3bc9f590116b7",
+          "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoicePlaybackReceiptsTest.kt": "e54ac8b4fa86dd0a61362846f5ecfc336eda69a2b1bc828336c491f2e8d6b8f0",
+          "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoiceSessionPlaybackReceiptTest.kt": "4593a68d2b6d32d2c297179e17f1a1cd7c12be6eddbf8c03ae4c9dcf51b83589",
+          "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoiceSessionCaptionValidationTest.kt": "1b8665fd2dfe956960bf40ff6cb5ae0404e0f843777d1be5466af357c912eee1",
+          "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/context/ContextBuilder.kt": "9f3d63b7c094a334b460b7d43b65c28bf65c48f90f0867866b937fc2dee2a861",
+          "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/context/CanonicalCombinedHistory.kt": "cd2ae9925aa533cbe8cd8f9e00995134314c6172364ee4240385cc5fd4477753",
+          "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/context/ProviderContextPolicy.kt": "13f5c1b0412c5ac54d779d3ca178515a3e3fdfd6bde0d1ef73268f0fbd43e24a",
+          "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/context/ConversationTurn.kt": "fbe16e9038fb851d3613cda9ded2648ac6a1a4a70907da52d807cfe7c6dd3bd6",
+          "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/context/ConversationContextCoverage.kt": "9c7478f58071a04e16bfb2b6780f96deabd8e7d3536fcdae04f8f360a83a45a7",
+          "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubRequestMaterial.kt": "2c3a8ee0ecf3eeaa5af6de1665d0fc72ba4c90a4c63225d092515304830f9a67",
+          "app/src/main/kotlin/dev/chungjungsoo/gptmobile/util/AssistantMessageUtils.kt": "7470c3960a33f3f57d96e656462df21093b98e547aa4b5a8c32716514047ac96",
+          "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/context/VoicePlaybackContextTest.kt": "fb7345416d5846550d0d5425a9a4d418638ac9e441280eaa403d33eff41218fd"
+        }
+      },
+      "current_receipt": "docs/repairs/evidence/intelligence-completion-2026-12-06/voice/packaged-rerun/receipt.json",
+      "reason": "Inputs changed during branch integration. Old source fingerprints remain historical; only actual merged-source reruns can restore current passing evidence."
+    },
+    {
+      "origin": "pre_merge_extension",
+      "key": "continuation-task-artifact-projector",
+      "changed_paths": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/research/ResearchEvidence.kt"
+      ],
+      "previous_evidence": {
+        "stage": "host",
+        "result": "PASS",
+        "receipt": "docs/repairs/evidence/intelligence-completion-2026-12-06/artifact-history/receipt.json",
+        "scope": "Whole TaskArtifactWorkspace, TaskArtifactPaging, ResearchSessionIndex and ResearchAtomicFiles with unchanged native regression bodies. Exact JsonObject text/number functions. Index parsing uses the Gson stream reader at the Android JsonReader boundary; AtomicFile is a declared Java atomic-rename/fsync port and Robolectric is a JUnit runner adapter. ResearchSession DTO is compile-only; its record(session) path is not exercised.",
+        "limitations": "No Android AtomicFile/JsonReader, Room/KSP, Compose, ResearchSessionStore or WorkspaceViewModel runtime execution. Source review and SQL tests qualify their own narrower boundaries only.",
+        "source_binding": {
+          "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/workspace/TaskArtifactWorkspace.kt": "88561d2281e0cb02af8fc1eb375b5f92f2ef5ccfe83b292ac7d60eb05b179c6a",
+          "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/workspace/TaskArtifactPaging.kt": "905a1a437a8d4d5071d30df930c6b96cb26718b702016f4be87d80d9839a1117",
+          "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/research/ResearchSessionIndex.kt": "b98b165b72e58e7ace1b7a58563997888ab74beefda67134e5a8657ef81939ba",
+          "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/research/ResearchAtomicFiles.kt": "f297e226fe6a3c3b7d35fae9f8f5e2d89638baf8f66378e81cba91e1fcf47535",
+          "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/workspace/TaskArtifactWorkspaceTest.kt": "337bdcf15e2cc6a2a8afb3fac90c85d5e52258b3fc61b5dd56fe8a4d95d9951e",
+          "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/workspace/TaskArtifactPagingTest.kt": "1efeabbd57ad69b0e847e9fda696ff2a64f7aaaab12df71d25ff75fc8dee4802",
+          "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/research/ResearchArtifactIndexTest.kt": "c3a3c9d57f1c504f7ff15c331e119c10f4ce6a56c4332378f9791e02a5e946d8",
+          "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/research/ResearchEvidence.kt": "f3c2aeffaa3b5481dd83f6eb76942d0c49d1ed186ca6b0097d757d756b7e687f"
+        }
+      },
+      "current_receipt": "docs/repairs/evidence/intelligence-completion-2026-12-06/artifact-history/receipt.json",
+      "reason": "Inputs changed during branch integration. Old source fingerprints remain historical; only actual merged-source reruns can restore current passing evidence."
+    },
+    {
+      "origin": "pre_merge_extension",
+      "key": "continuation-gateway-full",
+      "changed_paths": [
+        "gateway/manifest-v14.json"
+      ],
+      "previous_evidence": {
+        "stage": "host",
+        "result": "PASS",
+        "receipt": "docs/repairs/evidence/intelligence-completion-2026-12-06/gateway-full-receipt.json",
+        "scope": "Complete Linux Gateway gate: every isolated Python suite selected by check_gateway.py, fault/stress checks and Node browser bridge. Package validation verifies all source hashes in the bound manifest.",
+        "limitations": "Platform-dependent skips remain visible; this does not execute native Windows packaging/UI, Android clients, physical devices, live providers or held-out quality. Host timezone data was available; bundled Windows tzdata is not a Windows execution result.",
+        "source_binding": {
+          "gateway/manifest-v14.json": "6afe8b48eec82688bb0f8f594ee16354644ad9394c42fed1873b34166311fdef",
+          "gateway/check_gateway.py": "9f7e3708c2ec3b2a4f2a966e197ff6693c455a6f59b78aa5676cc5b7253e72e8",
+          "gateway/requirements.txt": "c1208f10ee80b030bdf9926124e215da565d178246231b19a90f84f22406849a",
+          "gateway/desktop/build_windows.py": "7a12fc47b6ec101ad53e236158990a0c7827262ff614a23fa0e5251765a614fb",
+          "gateway/tests/test_gateway_schedule_recovery.py": "e5f0fd3ddce5a8420f5e5ac7b6b2efc1d9d4992d2a762c6b56320cdbcb95236f"
+        }
+      },
+      "current_receipt": "docs/repairs/evidence/intelligence-completion-2026-12-06/gateway-full-receipt.json",
+      "reason": "Inputs changed during branch integration. Old source fingerprints remain historical; only actual merged-source reruns can restore current passing evidence."
+    },
+    {
+      "origin": "pre_merge_extension",
+      "key": "continuation-policy-v4-recovery",
+      "changed_paths": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubFailurePresentation.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/research/ResearchEvidence.kt"
+      ],
+      "previous_evidence": {
+        "stage": "host",
+        "result": "PASS",
+        "receipt": "docs/repairs/evidence/intelligence-completion-2026-12-06/policy-compatibility/fixed/receipt.json",
+        "scope": "Actual legacy v4 policy class and current policy/task/request/response-detail sources compiled with real serialization plugin. Exact CombinedRecoverySnapshot contract-comparison block; only snapshot/message holders for that block are ports. Three unchanged answer-policy tests and three unchanged task-contract tests are source slices. This does not execute full CombinedRecoverySnapshot owner, sealed snapshot/Room recovery, Android or provider routes; those three new native regression tests require hosted Android.",
+        "limitations": "Exact production comparison and legacy serialization probe; full snapshot owner, Room and Android execution remain unqualified. The identical baseline has one reproducible failure.",
+        "source_binding": {
+          "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/TaskObjectiveLineage.kt": "def9b09d59878553d38252628f4690189f8cc3a63eadfb454164221d8912a723",
+          "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/PolicyShadowObservation.kt": "6e13adda3a69ffc16c286338b7593d9a2267a95ad500aee77f255d1a03e68b21",
+          "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ResponseDetail.kt": "5af1c6bb5b8362bbfabbda2bb94a591768a3c4eaac52cccf4d10552d5c749e84",
+          "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/CombinedAnswerPolicy.kt": "4cfb38089306e4760254fd09df06b70f129ad219ed84db988af80f223af973e3",
+          "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/CombinedTaskContract.kt": "9d31993ad300769609cd3cc870ff4373cb291b7b477222ad6961f971e7e2a168",
+          "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/CombinedRequestScope.kt": "adc5d8dab2dc921e55ed7e790a55eb37d111a2afe14fea2809f399958b5efad2",
+          "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/RoutineTaskPolicy.kt": "3d4bc1e18102faefb7188d35ca941baddc11b2334342bd0e53fb4f23af319b98",
+          "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/CurrentRequestContract.kt": "ee4d2da7fda57503fd5fe078519d66bd3dcf8b4cd530f8756bbefd0af58a5fd2",
+          "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/context/ConversationTurn.kt": "fbe16e9038fb851d3613cda9ded2648ac6a1a4a70907da52d807cfe7c6dd3bd6",
+          "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/context/ConversationContextCoverage.kt": "9c7478f58071a04e16bfb2b6780f96deabd8e7d3536fcdae04f8f360a83a45a7",
+          "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubRequestMaterial.kt": "2c3a8ee0ecf3eeaa5af6de1665d0fc72ba4c90a4c63225d092515304830f9a67",
+          "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubFailurePresentation.kt": "5756bebb0385ea9758d45103a7f5e18f8c924cc8a5c1689340331a84f3ba75db",
+          "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/research/ResearchIntent.kt": "c8064b057871acaf9c0d5b9dd3e577d94a681eb5c9e3dd3fb1860ba51813769d",
+          "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/model/ChatAttachment.kt": "a691f1f4f9039a22083e6f055520b0a84f041e6cc45c6d32062bb00a35deb479",
+          "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/AgentContracts.kt": "257b2a96a2de1255d1531df4609c0e879f984b6220b8ac4ed1be7a6e9ca8449a",
+          "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/AgentContractValidation.kt": "8b445e03781a6ebb533e294af06920abdaabc5f5be4a012ea4b8aa5f0dc5c9fe",
+          "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/CombinedContentCoverage.kt": "af697304644d64773b92f2e0d8aa9f1ac2cf656c919d345ca0f6711e6c843614",
+          "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/CombinedFallbackAppendix.kt": "522e480d28772900b78e28572c7f0fdb34a79ed6c4b39d2e4824883f2f3a1859",
+          "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/research/ResearchEvidence.kt": "f3c2aeffaa3b5481dd83f6eb76942d0c49d1ed186ca6b0097d757d756b7e687f",
+          "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/CombinedRecoverySnapshot.kt": "2237f98cd0139da2f5d5b175d0a71009cd3fb24d2a01383f92b05c8971debc59",
+          "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/CombinedAnswerPolicyTest.kt": "d05015af478337fa98169e5eec6f427af855d8733e56145eff75015cbc3ba8a5",
+          "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/CombinedTaskRegressionTest.kt": "88c6912c20dc2afb20dd57328c8c22f5ecf1b1e3d62d2887e9ed72564dc3280e"
+        }
+      },
+      "current_receipt": "docs/repairs/evidence/intelligence-engine-8-2026-12-06/continuation-policy-compatibility/receipt.json",
+      "reason": "Inputs changed during branch integration. Old source fingerprints remain historical; only actual merged-source reruns can restore current passing evidence."
+    },
+    {
+      "origin": "pre_merge_extension",
+      "key": "continuation-orphan-research-recovery",
+      "changed_paths": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/research/ResearchEvidence.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/research/ResearchSourceDiversity.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/research/ResearchSourceDiversityTest.kt"
+      ],
+      "previous_evidence": {
+        "stage": "host",
+        "result": "PASS",
+        "receipt": "docs/repairs/evidence/intelligence-completion-2026-12-06/orphan-recovery/receipt.json",
+        "scope": "Whole production research evidence, coverage, plan, temporary TaskStore, serialization, mutex, selection and delivery-packet paths. Slices of event/session/provider-limit schema and challenge classifier. The added orphan regression exercises real filesystem bytes through a portable AtomicFile adapter, not Android AtomicFile; Android persistence, UI, provider workflow and dispatch remain unqualified. Unused provider/delivery schema ports are not evidence of those routes.",
+        "limitations": "Scoped host execution only. Whole production research evidence, coverage, plan, temporary TaskStore, serialization, mutex, selection and delivery-packet paths. Slices of event/session/provider-limit schema and challenge classifier. The added orphan regression exercises real filesystem bytes through a portable AtomicFile adapter, not Android AtomicFile; Android persistence, UI, provider workflow and dispatch remain unqualified. Unused provider/delivery schema ports are not evidence of those routes.",
+        "source_binding": {
+          "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/research/ResearchEvidence.kt": "f3c2aeffaa3b5481dd83f6eb76942d0c49d1ed186ca6b0097d757d756b7e687f",
+          "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/research/ResearchEvidenceRequirement.kt": "4d78f8784248d3a089b470ae3c500286fdf993a218de2068bba18e59f01dfaa7",
+          "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/research/ResearchPlanContract.kt": "ed17b2bdf7c534ed28ae06c24f42d0d32a32312fe7b89703f60f67a4caf5456d",
+          "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/research/ResearchPlanSteering.kt": "851e15aca4642edbf600dc968c618d1f76ac5018daeb29b98f677dd18fa9992e",
+          "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/research/ResearchSourcePolicy.kt": "ec9b97d962e18583e68cf050c4115b6cbc5c74cc74cccb48b50b9c515028448a",
+          "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/research/ResearchSourceMetadata.kt": "9f6b69e30384276be404c455f83bfffad5170f882d1c44f36f81931cb72d049a",
+          "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/research/ResearchReplayManifest.kt": "fae27f9fcc8812bf862b91a2894c5fb3bcc3ba39577cde981c0764f9bb117f5e",
+          "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/research/ResearchAcquisitionPlanning.kt": "58643c87df0c3479ec69096b6b84f73ac4ffed4388017bb771fd883f7090e7cd",
+          "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/research/ResearchCoverageAssessment.kt": "7807696fcd3d043d8ad6020b5a36b4bb58177509d90c82120d5d7cb748caf749",
+          "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/research/ResearchSourceDiversity.kt": "3c30c5db886fea9376f7bbfce41af111c080e75fcdae4b6f6431a40151bac310",
+          "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/research/SourceIdentity.kt": "bd8262a9957b23cc3e40abc31bf3bf38b10b0f753067cc26711294a951b343d9",
+          "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/research/SourceContentValidator.kt": "01bbc3f86a8b5eb490f780e93a61971cdeb7b0f35b4a32c2b23266c51c4e180a",
+          "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/research/ResearchBibliographyIdentity.kt": "2a1b34a69f0472ef7c4ea52c11b14f4c6ac153274aa4ad09ae6f047fe80ae45c",
+          "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/research/ResearchClaimFact.kt": "8261adef640fc3a7e56d6ee4bf1cbf7985a656d2d1ec62f2d8e63cf2a6255c0f",
+          "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/research/ResearchIntent.kt": "c8064b057871acaf9c0d5b9dd3e577d94a681eb5c9e3dd3fb1860ba51813769d",
+          "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/research/ResearchProviderDeferred.kt": "78deaee6131cac20455532a70fe65c629d3eff1320b1be9a445c82cf0f193528",
+          "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/research/ResearchStageTrace.kt": "38f08e0f066c5b863e69a78550d1a7ae91be92d79779e2902f7ab549b30c9f72",
+          "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/research/ResearchAttempt.kt": "12e6ec0274339519a090baaded809ad8ba4dc63cb39ddd72970c2505e7f168b6",
+          "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/research/ResearchSchemaCompatibility.kt": "b97774bf76dcc77543364e5a3448d8110c00c1faa4ccb3ab060eebefd23c6cc2",
+          "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/research/ResearchTaskStore.kt": "8a021845d5e12f81579b0783a91c61cf868006d0027813c88764abea1baa711c",
+          "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/research/ResearchTaskIndex.kt": "33b73df956cb480987f7c72db06435ebcabc182aba3f0b0f2352359949063626",
+          "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/research/ResearchStorageGate.kt": "0f162ee6cf63d34b02005c0a5c7d0356cf808f78c8ee76cc638972ad15e08c77",
+          "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/research/ResearchAtomicFiles.kt": "f297e226fe6a3c3b7d35fae9f8f5e2d89638baf8f66378e81cba91e1fcf47535",
+          "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/research/ResearchEvidenceManifest.kt": "52a74549e64b7a01343fd4631dd3bd788138aae3ed20b1af0a56a6b0bedb240c",
+          "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/research/ResearchResumePolicy.kt": "c4085343ea99d8f6c76bbb4aee281195dc807b8e353ab586223462f73e55ba50",
+          "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/research/ResearchRecoveryEvidence.kt": "c4103296a2a562bd4fc35c7b7b8b6dbad985c25b565907f93253d8ca3085e453",
+          "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/research/SharedResearchSources.kt": "583e7499e8b2586bfd0a573c5000e9837f92215c09b2120d1435e11b62567c43",
+          "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/research/ResearchCorpus.kt": "077008c0f02614c44152200eddeb374713a07483bcc8ea6b73a3563c5d5a656e",
+          "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/research/ResearchSourcePlanningTest.kt": "eb86725ab4e9a1ae22823b1d157762c3f5153b2182ebec641400244fb9897306",
+          "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/research/ResearchPlanSteeringStoreTest.kt": "d2f5489cd1b700f3e20a1a4b81b7d4dbaa59902fb6c227e3a77e81548a3ee3f9",
+          "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/research/ResearchSourceDiversityTest.kt": "7c2bcb7dc574bd17d852b6d8823381565f1085038f11d386e9fdef989e7567d9",
+          "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/research/ResearchReplayManifestTest.kt": "5641e266b079f44d9b2fcdfa38a8386b2b6388263aa764c5929bf4446d73e43d",
+          "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/research/ResearchSchemaCompatibilityTest.kt": "76ed0660b8f59b5af02127abad1f1b2d66842ba0f9fe33145b335838a1c11d86",
+          "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/model/ResearchReportDetail.kt": "27831e881978fd1a7487645401ec9ca83624137de4f00a8c7bfcd9f8703602cd",
+          "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/research/delivery/ResearchDeliveryPacket.kt": "0be945db9590871a769d46f575dfbeaebe6f3513979d765fe67f097d963f2290",
+          "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/research/delivery/ResearchReportContract.kt": "a8d8f6f6147dd5e0a2214b68285f9901870bd943590eef3f58fddbc55c3a8b31"
+        }
+      },
+      "current_receipt": "docs/repairs/evidence/intelligence-completion-2026-12-06/orphan-recovery/receipt.json",
+      "reason": "Inputs changed during branch integration. Old source fingerprints remain historical; only actual merged-source reruns can restore current passing evidence."
+    },
+    {
+      "origin": "concurrent_93a",
+      "key": "criterion-continuity",
+      "changed_paths": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubCriterionContinuity.kt"
+      ],
+      "previous_evidence": {
+        "stage": "host",
+        "result": "PASS",
+        "scope": "Portable host: actual whole GitHubCriterionContinuity and GitHubReceiptLedger, actual immutable receipt-policy function extracted verbatim; native operation classifier port asserts unused empty arguments only. Does not qualify full EvidenceBook, Android persistence or live mutable provider behavior.",
+        "limitations": "Portable host compilation/test execution only; declared boundary ports and source slices remain outside full Android, Room, device, live-provider and release qualification. Portable host: actual whole GitHubCriterionContinuity and GitHubReceiptLedger, actual immutable receipt-policy function extracted verbatim; native operation classifier port asserts unused empty arguments only. Does not qualify full EvidenceBook, Android persistence or live mutable provider behavior.",
+        "receipt": "docs/repairs/evidence/intelligence-upgrade-2026-12-06/criterion-continuity.json",
+        "source_binding": {
+          "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubCriterionContinuity.kt": "00b8818a1a6f67164517189f71494afa181dbc8e8f78ad693dda867ae3c05ab1",
+          "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubReceiptLedger.kt": "fa0aeebaa7f7b199845b6f3e1027be3115091828aa85e7a4c5f814d340dd5534",
+          "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubCriterionContinuityTest.kt": "c710cbf1b02f71050b35a9b8f96629cc0836e049e3f5b0d967bb49ac3a51b79e"
+        }
+      },
+      "current_receipt": "docs/repairs/evidence/intelligence-completion-2026-12-06/task-progress/receipt.json",
+      "reason": "Inputs changed during branch integration. Old source fingerprints remain historical; only actual merged-source reruns can restore current passing evidence."
+    },
+    {
+      "origin": "concurrent_93a",
+      "key": "criterion-incremental",
+      "changed_paths": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubCriterionContinuity.kt"
+      ],
+      "previous_evidence": {
+        "stage": "host",
+        "result": "PASS",
+        "scope": "Portable host: actual whole incremental/continuity helpers, CriterionAcceptance, OperationAcceptance, AcceptanceContract, request material, receipt ledger, repository normalization, evidence origin, operation outcome and pending approval projection. Exact intent-classification, immutable-policy and execution receipt-state slices. Native source-window and issue-write/readback paths are executed. Ports cover unused comparison traversal, semantic implementation proof, repository lifecycle, native alias translation, approval UI/agent envelopes and reconciliation recovery; those paths and full EvidenceBook/Android/GitHub transport are not qualified.",
+        "limitations": "Portable host compilation/test execution only; declared boundary ports and source slices remain outside full Android, Room, device, live-provider and release qualification. Portable host: actual whole incremental/continuity helpers, CriterionAcceptance, OperationAcceptance, AcceptanceContract, request material, receipt ledger, repository normalization, evidence origin, operation outcome and pending approval projection. Exact intent-classification, immutable-policy and execution receipt-state slices. Native source-window and issue-write/readback paths are executed. Ports cover unused comparison traversal, semantic implementation proof, repository lifecycle, native alias translation, approval UI/agent envelopes and reconciliation recovery; those paths and full EvidenceBook/Android/GitHub transport are not qualified.",
+        "receipt": "docs/repairs/evidence/intelligence-upgrade-2026-12-06/criterion-incremental.json",
+        "source_binding": {
+          "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubCriterionIncremental.kt": "be9981cc3d74ba960883240454b094d1611ce370e77188a185ea20330d8fbbb6",
+          "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubCriterionContinuity.kt": "00b8818a1a6f67164517189f71494afa181dbc8e8f78ad693dda867ae3c05ab1",
+          "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubCriterionAcceptance.kt": "e47278b4200082263e725febfdbb5d446a683bd478b024cf59b062860c8f8705",
+          "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubOperationAcceptance.kt": "f5c6db52ae8c89ba300440ed4389b2cc4c0ac41e5ffea8e5026127a4dd400fd9",
+          "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubAcceptanceContract.kt": "69b53d615824933c434bc1c6de7bfcb190ff2c40e23517a75fcbe2beeb6e0db0",
+          "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubRequestMaterial.kt": "2c3a8ee0ecf3eeaa5af6de1665d0fc72ba4c90a4c63225d092515304830f9a67",
+          "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubReceiptLedger.kt": "fa0aeebaa7f7b199845b6f3e1027be3115091828aa85e7a4c5f814d340dd5534",
+          "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubRepositoryInput.kt": "2b3e63c70b649c77ccd7be4670e78ec0d8c92d1df28bf49f963d749892570218",
+          "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubEvidenceOrigin.kt": "e9e5ad860e77163224d3a81378a8e93d97d80ba20a91bcee8062421aa09f643b",
+          "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubOperationOutcome.kt": "ffa781cbcd02a411fdd5e89a6e179b510b43ad6cb253b231ab722f33bc9d617e",
+          "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubPendingApproval.kt": "e4b3e9852e225e9d44dfad52d3abb8a85088f264f1576945be6023f8e682250c",
+          "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubCriterionIncrementalTest.kt": "b7578638ab785f528defa34f5297b7258bb8a4e9ff150a4f6461bfdea298be75"
+        }
+      },
+      "current_receipt": "docs/repairs/evidence/intelligence-completion-2026-12-06/criterion-incremental-current/receipt.json",
+      "reason": "Inputs changed during branch integration. Old source fingerprints remain historical; only actual merged-source reruns can restore current passing evidence."
+    },
+    {
+      "origin": "concurrent_93a",
+      "key": "public-diagnosis",
+      "changed_paths": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubEvidenceBook.kt"
+      ],
+      "previous_evidence": {
+        "stage": "host",
+        "result": "PASS",
+        "scope": "Whole current production public diagnosis ledger and regressions, exact evidence digest declaration. Existing EvidenceBook/Room/UI persistence and full Android execution are not compiled or qualified in this subset. No alternate persistence implementation.",
+        "limitations": "Portable host compilation/test execution only; declared boundary ports and source slices remain outside full Android, Room, device, live-provider and release qualification. Whole current production public diagnosis ledger and regressions, exact evidence digest declaration. Existing EvidenceBook/Room/UI persistence and full Android execution are not compiled or qualified in this subset. No alternate persistence implementation.",
+        "receipt": "docs/repairs/evidence/intelligence-upgrade-2026-12-06/public-diagnosis.json",
+        "source_binding": {
+          "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubDiagnosisLedger.kt": "b89d8484a7504b15b4cbbec192f07180bf7beec30fa6d96a6d547de654442aeb",
+          "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubDiagnosisLedgerTest.kt": "e34f63f64b264453709d755466340455909efe81a060e589df6c46f836e70a6d",
+          "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubEvidenceBook.kt": "ff1e3739aa82f29509025b4eb781335bf50404823f2100921e8a64f3ca51f5cc"
+        }
+      },
+      "current_receipt": "docs/repairs/evidence/intelligence-completion-2026-12-06/public-diagnosis-current/receipt.json",
+      "reason": "Inputs changed during branch integration. Old source fingerprints remain historical; only actual merged-source reruns can restore current passing evidence."
+    },
+    {
+      "origin": "concurrent_93a",
+      "key": "continuation-task-artifact-projector",
+      "changed_paths": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/workspace/TaskArtifactWorkspace.kt"
+      ],
+      "previous_evidence": {
+        "stage": "host",
+        "result": "PASS",
+        "receipt": "docs/repairs/evidence/intelligence-completion-2026-12-06/task-artifact-projector/receipt.json",
+        "scope": "Whole TaskArtifactWorkspace production projection and actual tests; no project ports. Does not qualify Room/Compose, navigation or filesystem open operations.",
+        "limitations": "Scoped host execution only. Whole TaskArtifactWorkspace production projection and actual tests; no project ports. Does not qualify Room/Compose, navigation or filesystem open operations.",
+        "source_binding": {
+          "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/workspace/TaskArtifactWorkspace.kt": "f278009af29199c690e5086bfaf67092494abe9d1485e3e43ad8743b7941b797",
+          "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/workspace/TaskArtifactWorkspaceTest.kt": "337bdcf15e2cc6a2a8afb3fac90c85d5e52258b3fc61b5dd56fe8a4d95d9951e"
+        }
+      },
+      "current_receipt": "docs/repairs/evidence/intelligence-completion-2026-12-06/artifact-history/receipt.json",
+      "reason": "Inputs changed during branch integration. Old source fingerprints remain historical; only actual merged-source reruns can restore current passing evidence."
+    },
+    {
+      "origin": "concurrent_93a",
+      "key": "continuation-gateway-full",
+      "changed_paths": [
+        "gateway/manifest-v14.json"
+      ],
+      "previous_evidence": {
+        "stage": "host",
+        "result": "PASS",
+        "receipt": "docs/repairs/evidence/intelligence-engine-8-2026-12-06/integration/merged-gateway-receipt.json",
+        "scope": "Complete Linux Gateway gate: every isolated Python suite selected by check_gateway.py, fault/stress checks and Node browser bridge. Package validation verifies all source hashes in the bound manifest.",
+        "limitations": "Platform-dependent skips remain visible; this does not execute native Windows packaging/UI, Android clients, physical devices, live providers or held-out quality. Host timezone data was available; bundled Windows tzdata is not a Windows execution result.",
+        "source_binding": {
+          "gateway/manifest-v14.json": "6eeb9effdbb92aa6cf277cd7ee65962d31b657b4d48f29eaf40b6d97349cfac5",
+          "gateway/check_gateway.py": "9f7e3708c2ec3b2a4f2a966e197ff6693c455a6f59b78aa5676cc5b7253e72e8",
+          "gateway/requirements.txt": "c1208f10ee80b030bdf9926124e215da565d178246231b19a90f84f22406849a",
+          "gateway/desktop/build_windows.py": "7a12fc47b6ec101ad53e236158990a0c7827262ff614a23fa0e5251765a614fb"
+        }
+      },
+      "current_receipt": "docs/repairs/evidence/intelligence-completion-2026-12-06/gateway-full-receipt.json",
+      "reason": "Inputs changed during branch integration. Old source fingerprints remain historical; only actual merged-source reruns can restore current passing evidence."
+    },
+    {
+      "origin": "concurrent_93a",
+      "key": "continuation-fast-contracts",
+      "changed_paths": [
+        "scripts/check_architecture_owners.py",
+        "scripts/tests/test_architecture_owners.py",
+        "scripts/tests/test_task_artifact_queries.py",
+        "scripts/tests/test_ci_modernization.py",
+        "docs/architecture/authority-boundaries.json",
+        ".github/workflows/pr-validation.yml",
+        "app/src/main/assets/diagnostics/app-code-inventory.json",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/workspace/WorkspaceRecords.kt"
+      ],
+      "previous_evidence": {
+        "stage": "host",
+        "result": "PASS",
+        "receipt": "docs/repairs/evidence/intelligence-engine-8-2026-12-06/integration/merged-fast-receipt.json",
+        "scope": "Complete canonical fast gate on the merged sources: inventory and ownership, CI, dependency, package, secret-pattern, Python, Android regex/resource and whitespace contracts.",
+        "limitations": "Source/host checks only. Expected failure and download-retry text comes from negative-control fixtures, not real Android compilation. No Android/Room/Compose/device/provider/release execution is implied.",
+        "source_binding": {
+          "scripts/validate-local.sh": "3ca38392c3a40e54f1e422d9f12eee997c07a65848beae2e3d6e893fccfdc57d",
+          "scripts/check_architecture_owners.py": "649ea95dee9c89d63e995990bfc2bf3beb4c870918259698acdb80997460c2c3",
+          "scripts/tests/test_architecture_owners.py": "1b10bd1e3c63d5fdc649486f1114c11c9d65c3724387d3aefef61f0141098600",
+          "scripts/tests/test_task_artifact_queries.py": "975d57c1bb9c9d3935cfd5752fa37fe8977f688ab2f5f715718aa8ea7d48e49a",
+          "scripts/tests/test_ci_modernization.py": "47d889826d5f736b1a44d5a09d6bf672a86ad7945cacacc380e92aaa2b35f11b",
+          "docs/architecture/authority-boundaries.json": "6589bca0d53ae036a8134b1383d116cf09a18358cdab4b621959548f6c463490",
+          ".github/workflows/pr-validation.yml": "2eecb68a50ff4a0f4fd84bb7e0dd1d0f6ba97dcb0a51df79a93db689238cae77",
+          "app/src/main/assets/diagnostics/app-code-inventory.json": "82053067aee1d208768b29b816203bafcf251b347f8fd5b9888f881988a5134f",
+          "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/workspace/WorkspaceRecords.kt": "740daf49c95ec6f885c7d0fe9ee637d3ba907c00bed73ca0e0e1a2767c8c78ef"
+        }
+      },
+      "current_receipt": "docs/repairs/evidence/intelligence-completion-2026-12-06/fast-receipt.json",
+      "reason": "Inputs changed during branch integration. Old source fingerprints remain historical; only actual merged-source reruns can restore current passing evidence."
+    }
+  ]
+}

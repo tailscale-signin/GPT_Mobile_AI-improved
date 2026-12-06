@@ -4,6 +4,8 @@ import dev.chungjungsoo.gptmobile.data.agent.AgentToolResult
 import dev.chungjungsoo.gptmobile.data.agent.ProviderEvent
 import dev.chungjungsoo.gptmobile.data.agent.ToolResultContent
 import dev.chungjungsoo.gptmobile.data.agent.tool.GitHubResultViews
+import dev.chungjungsoo.gptmobile.data.diagnostics.TaskProgressObservation
+import dev.chungjungsoo.gptmobile.data.diagnostics.TaskProgressSource
 import dev.chungjungsoo.gptmobile.data.dto.ApiState
 import dev.chungjungsoo.gptmobile.data.dto.openai.response.GatewayProgress
 import java.io.File
@@ -23,7 +25,8 @@ class GitHubEvidenceElaborationTest {
     private val next = "b".repeat(40)
     private val context = GitHubConversationContext("connection", "owner", "repo", "main", head, "profile")
     private var clock = 0L
-    private val progress = GitHubChatProgress("Summarize how voice capture resumes after interruption", context, "turn-19") { clock }
+    private val findings = mutableListOf<TaskProgressObservation>()
+    private val progress = GitHubChatProgress("Summarize how voice capture resumes after interruption", context, "turn-19", observeFinding = findings::add) { clock }
 
     @Test fun subjectAndSourceActivityRemainDistinctFromProvenFindings() {
         assertEquals("I’ll follow the audio path from generation to playback and check the behavior you described.", summaries().single())
@@ -38,13 +41,20 @@ class GitHubEvidenceElaborationTest {
         )
         clock = 45_000
         assertTrue(summaries().isEmpty())
+        assertTrue(findings.isEmpty())
         assertNull(progress.forward(ApiState.ActivitySummary("Voice.kt resumes playback and all checks passed.", modelAuthored = true)))
         capture("issue", "github_issue", """{"issue_number":74}""", """{"number":74,"state":"open","title":"Playback after interruption"}""")
+        val finding = findings.single()
+        assertEquals(TaskProgressSource.GITHUB_SOURCE_OBSERVATION, finding.source)
+        assertTrue(finding.valid())
+        assertEquals(null, finding.criterionState)
+        assertFalse(finding.json().toString().contains("Playback") || finding.json().toString().contains("voice"))
         val supported = progress.summarySnapshot().recentSteps.single()
         assertNull(progress.forward(ApiState.ActivitySummary("$supported This passed testing.", modelAuthored = true)))
         val accepted = progress.forward(ApiState.ActivitySummary(supported, modelAuthored = true))
         assertEquals(supported, (accepted as ApiState.ActivitySummary).text)
         capture("issue-other-worker", "github_issue", """{"issue_number":74}""", """{"number":74,"state":"open","title":"Playback after interruption"}""")
+        assertEquals(listOf(finding), findings)
         clock = 180_000
         assertTrue(summaries().isEmpty())
     }
@@ -53,18 +63,44 @@ class GitHubEvidenceElaborationTest {
         summaries()
         val job = """{"id":14,"run_id":3,"head_sha":"$head","status":"completed","conclusion":"failure","steps":[{"name":"Compile Kotlin","status":"completed","conclusion":"failure"}]}"""
         capture("ci", "github_ci", """{"action":"jobs","run_id":3}""", """{"jobs":[$job]}""")
+        assertTrue(findings.isNotEmpty())
         val failure = summaries().single()
         assertTrue(failure.contains("Job 14") && failure.contains("Compile Kotlin") && failure.contains(head.take(8)))
         capture("head", "github_context", """{"action":"resolve","ref":"main"}""", """{"owner":"owner","repo":"repo","ref":"main","commit_sha":"$next","tree_sha":"${"d".repeat(40)}"}""")
         val corrected = summaries().single()
         assertTrue(corrected.contains(head.take(8)) && corrected.contains(next.take(8)) && corrected.contains("verification"))
         assertFalse(progress.summarySnapshot().recentSteps.any { it.contains("Compile Kotlin") })
+        val beforeStale = findings.toList()
         capture("stale-ci", "github_ci", """{"action":"jobs","run_id":3}""", """{"jobs":[$job]}""")
+        assertEquals(beforeStale, findings)
         assertFalse(progress.summarySnapshot().recentSteps.any { it.contains("Compile Kotlin") })
         progress.forward(ApiState.Success("Here is the result."))
         progress.forward(ApiState.GitHubRoundStarted)
         clock = 180_000
         assertTrue(progress.tick().isEmpty())
+    }
+
+    @Test fun diagnosticSinkFailureCannotSuppressAnAdmittedFindingAndForeignSourcesStayUnobserved() {
+        var observed = 0
+        val controller = GitHubChatProgress("Review the issue", context, "turn-19", observeFinding = {
+            observed++
+            error("Diagnostic sink unavailable")
+        }) { clock }
+        fun deliver(id: String, owner: String) {
+            val args = Json.parseToJsonElement("""{"owner":"$owner","repo":"repo","issue_number":74}""").jsonObject
+            fun event(type: String) = ApiState.GatewayProgressChanged(GatewayProgress(event = type, toolName = "github_issue", toolCallId = id, toolArgs = args))
+            controller.forward(event("tool_started"))
+            val original = AgentToolResult(id, ToolResultContent.Json(Json.parseToJsonElement("""{"number":74,"state":"open","title":"Observed issue"}""")), false)
+            val result = GitHubResultViews().present("turn-19", "github_issue", "github_issue", original, args)
+            controller.observeResult(ProviderEvent.ToolCall(id, "github_issue", args), result)
+            controller.forward(event("tool_completed"))
+        }
+        deliver("foreign", "another-owner")
+        assertEquals(0, observed)
+        assertTrue(controller.summarySnapshot().recentSteps.isEmpty())
+        deliver("owned", "owner")
+        assertEquals(1, observed)
+        assertTrue(controller.summarySnapshot().recentSteps.any { it.contains("Observed issue") })
     }
 
     @Test fun nativeBranchDetailCanAdvanceOnlyTheSelectedBranch() {

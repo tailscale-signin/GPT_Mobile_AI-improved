@@ -189,6 +189,7 @@ fun HomeScreen(
     val listState = rememberLazyListState()
     val scrollBehavior = TopAppBarDefaults.pinnedScrollBehavior()
     val homeFeatures by homeViewModel.featureSettings.collectAsStateWithLifecycle()
+    val unassignedResearchRecovery by homeViewModel.unassignedResearchRecovery.collectAsStateWithLifecycle()
     val openExistingChat: (ChatRoomV2, Int?) -> Unit = { room, target ->
         val match = homeViewModel.searchState.value.page.matches.firstOrNull { it.room.id == room.id && it.messageId == target }
         if (match != null && onSearchMatchClick != null && homeViewModel.searchQuery.value.isNotBlank()) onSearchMatchClick(match) else onExistingChatClick(room, target)
@@ -466,6 +467,11 @@ fun HomeScreen(
                             contentPadding = PaddingValues(top = 12.dp, bottom = if (completedGenerations.isEmpty() || chatListState.isSearchMode || chatListState.isSelectionMode) 104.dp else 156.dp),
                             state = listState
                         ) {
+                            if (unassignedResearchRecovery.isNotEmpty()) {
+                                item(key = "home-unassigned-research-recovery", contentType = "recovery-notice") {
+                                    dev.chungjungsoo.gptmobile.presentation.ui.chat.ResearchStorageRecoveryCard(unassignedResearchRecovery)
+                                }
+                            }
                             if (chatListState.isSearchMode && chatListState.chats.isEmpty() && searchQuery.isNotEmpty() && !searchState.loading) {
                                 item(key = "home-chats-empty", contentType = "empty-notice") {
                                     Text(

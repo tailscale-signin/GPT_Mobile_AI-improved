@@ -72,35 +72,99 @@ class WorkspaceViewModel @Inject constructor(
     }
     val chatId = MutableStateFlow<Int?>(null)
 
-    @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
-    val artifacts = chatId.flatMapLatest { id ->
-        if (id == null) {
-            flowOf(dev.chungjungsoo.gptmobile.data.workspace.TaskArtifactCatalog())
-        } else {
-            combine(
-                workspace.dao.observeArtifactRecords(id),
-                workspace.dao.observeArtifactMessages(id),
-                researchSessions.sessions,
-                workspace.dao.observeArtifactAccess(id)
-            ) { records, messages, sessions, allowed ->
-                if (allowed) {
-                    dev.chungjungsoo.gptmobile.data.workspace.TaskArtifactWorkspace.project(
-                        id,
-                        records,
-                        messages,
-                        dev.chungjungsoo.gptmobile.data.workspace.researchArtifactReferences(sessions.values, id)
-                    )
-                } else {
-                    dev.chungjungsoo.gptmobile.data.workspace.TaskArtifactCatalog()
-                }
-            }.flowOn(kotlinx.coroutines.Dispatchers.Default)
-        }
-    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), dev.chungjungsoo.gptmobile.data.workspace.TaskArtifactCatalog())
+    private data class ArtifactRequest(
+        val chatId: Int? = null,
+        val cursor: dev.chungjungsoo.gptmobile.data.workspace.TaskArtifactPageCursor = dev.chungjungsoo.gptmobile.data.workspace.TaskArtifactPageCursor(),
+        val history: List<dev.chungjungsoo.gptmobile.data.workspace.TaskArtifactPageCursor> = emptyList(),
+        val pageNumber: Int = 1,
+        val generation: Long = 0
+    )
+    private val artifactRequest = MutableStateFlow(ArtifactRequest())
 
-    fun loadArtifacts() = action {
-        val id = chatId.value ?: return@action
-        val room = workspace.database.chatRoomDao().getChatRoomsByIds(listOf(id)).singleOrNull() ?: return@action
-        if (!room.isTemporary && !room.privacyModeLocked) researchSessions.loadChat(id)
+    @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
+    val artifactPage = combine(chatId, artifactRequest) { id, request ->
+        if (id == request.chatId) request else ArtifactRequest(chatId = id, generation = request.generation)
+    }.flatMapLatest { request ->
+        val id = request.chatId
+        if (id == null) {
+            flowOf(dev.chungjungsoo.gptmobile.data.workspace.TaskArtifactPageState())
+        } else {
+            workspace.dao.observeArtifactAccess(id).flatMapLatest { allowed ->
+                if (!allowed) {
+                    flowOf(dev.chungjungsoo.gptmobile.data.workspace.TaskArtifactPageState(chatId = id, generation = request.generation))
+                } else {
+                    kotlinx.coroutines.flow.flow {
+                        emit(dev.chungjungsoo.gptmobile.data.workspace.TaskArtifactPageState(chatId = id, generation = request.generation, pageNumber = request.pageNumber, loading = true))
+                        try {
+                            val room = workspace.database.chatRoomDao().getChatRoomsByIds(listOf(id)).singleOrNull()
+                            require(room != null && !room.isTemporary && !room.privacyModeLocked) { "Artifact access changed" }
+                            val cursor = request.cursor
+                            val paging = dev.chungjungsoo.gptmobile.data.workspace.TaskArtifactPaging
+                            val records = if (cursor.recordsFinished) emptyList() else workspace.dao.artifactRecordPage(id, cursor.records?.updatedAt, cursor.records?.id, paging.RECORD_PAGE + 1)
+                            val messages = if (cursor.messagesFinished) emptyList() else workspace.dao.artifactMessagePage(id, cursor.messages?.createdAt, cursor.messages?.messageId, paging.MESSAGE_PAGE + 1)
+                            val research = if (cursor.researchFinished) dev.chungjungsoo.gptmobile.data.research.ResearchArtifactPage() else researchSessions.artifactPage(id, cursor.research, paging.RESEARCH_PAGE)
+                            val taskIds = research.entries.mapNotNull { it.taskMessageId }.distinct()
+                            val knownTasks = if (taskIds.isEmpty()) emptySet() else workspace.dao.artifactTaskIds(id, taskIds).toSet()
+                            val catalog = dev.chungjungsoo.gptmobile.data.workspace.TaskArtifactWorkspace.project(
+                                id,
+                                records.take(paging.RECORD_PAGE),
+                                messages.take(paging.MESSAGE_PAGE),
+                                research.entries.map { dev.chungjungsoo.gptmobile.data.workspace.researchArtifactReference(it) },
+                                knownTasks
+                            )
+                            val stillOwned = workspace.database.chatRoomDao().getChatRoomsByIds(listOf(id)).singleOrNull()
+                            if (chatId.value != id || artifactRequest.value.generation != request.generation) return@flow
+                            if (stillOwned == null || stillOwned.isTemporary || stillOwned.privacyModeLocked) {
+                                emit(dev.chungjungsoo.gptmobile.data.workspace.TaskArtifactPageState(chatId = id, generation = request.generation))
+                                return@flow
+                            }
+                            emit(
+                                dev.chungjungsoo.gptmobile.data.workspace.TaskArtifactPageState(
+                                    id,
+                                    catalog,
+                                    request.generation,
+                                    request.pageNumber,
+                                    request.history.isNotEmpty(),
+                                    paging.next(cursor, records, messages, research.next)
+                                )
+                            )
+                        } catch (cancelled: CancellationException) {
+                            throw cancelled
+                        } catch (_: Exception) {
+                            emit(dev.chungjungsoo.gptmobile.data.workspace.TaskArtifactPageState(chatId = id, generation = request.generation, pageNumber = request.pageNumber, hasPrevious = request.history.isNotEmpty(), error = "Saved references could not be loaded. Refresh to try again."))
+                        }
+                    }
+                }
+            }.flowOn(kotlinx.coroutines.Dispatchers.IO)
+        }
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), dev.chungjungsoo.gptmobile.data.workspace.TaskArtifactPageState())
+
+    fun loadArtifacts() {
+        artifactRequest.update { ArtifactRequest(chatId = chatId.value, generation = it.generation + 1) }
+    }
+
+    fun nextArtifactPage() {
+        val page = artifactPage.value
+        val next = page.next ?: return
+        artifactRequest.update { request ->
+            if (page.loading || page.chatId != chatId.value || request.chatId != page.chatId || request.generation != page.generation) {
+                request
+            } else {
+                request.copy(
+                    cursor = next,
+                    history = (request.history + request.cursor).takeLast(dev.chungjungsoo.gptmobile.data.workspace.TaskArtifactPaging.HISTORY_LIMIT),
+                    pageNumber = request.pageNumber + 1,
+                    generation = request.generation + 1
+                )
+            }
+        }
+    }
+
+    fun previousArtifactPage() {
+        artifactRequest.update { request ->
+            val previous = request.history.lastOrNull()
+            if (previous == null || request.chatId != chatId.value) request else request.copy(cursor = previous, history = request.history.dropLast(1), pageNumber = (request.pageNumber - 1).coerceAtLeast(1), generation = request.generation + 1)
+        }
     }
 
     /** Re-resolve the original owner before navigating; listing cannot grant execution or export. */
@@ -119,8 +183,10 @@ class WorkspaceViewModel @Inject constructor(
             dev.chungjungsoo.gptmobile.data.workspace.TaskArtifactOwner.RESEARCH -> {
                 val task = reference.taskMessageId?.let { workspace.dao.artifactMessage(id, it) }
                 val known = if (task?.messageId == reference.taskMessageId && task?.taskMessageId == reference.taskMessageId) setOfNotNull(reference.taskMessageId) else emptySet()
-                dev.chungjungsoo.gptmobile.data.workspace.researchArtifactReferences(researchSessions.sessions.value.values, id)
-                    .firstOrNull { it.locator == reference.locator }?.let { dev.chungjungsoo.gptmobile.data.workspace.TaskArtifactWorkspace.research(id, it, known) }
+                reference.runId?.let { researchSessions.artifactMetadata(id, it) }
+                    ?.let { dev.chungjungsoo.gptmobile.data.workspace.researchArtifactReference(it) }
+                    ?.takeIf { it.locator == reference.locator }
+                    ?.let { dev.chungjungsoo.gptmobile.data.workspace.TaskArtifactWorkspace.research(id, it, known) }
             }
         }
         require(dev.chungjungsoo.gptmobile.data.workspace.TaskArtifactWorkspace.unchanged(reference, current, chatId.value ?: -1)) { "This artifact revision changed. Refresh its original task before opening it." }

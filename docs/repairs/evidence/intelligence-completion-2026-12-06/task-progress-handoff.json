@@ -1,0 +1,59 @@
+{
+  "base_head": "fa4fbcab32c77da60d5ce806c8b6a0fa54512de1",
+  "requirement": "IE-269",
+  "acceptance_satisfied": false,
+  "source_sha256": {
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/TaskProgressObservation.kt": "98cb3cb7458bd7fea54cdcc8d1b07675d0d47c9ee14a2fa72672786e181542bf",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/TaskProgressTiming.kt": "ea13ce523ae8fc36530abb877e9cc5c15b47af90ae5c72b7ee8da5575f71aa5b",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/RunDiagnosticJournal.kt": "f967c3056f476668954c2f4ee1994f3fe25d15dee73bde08141a41c1489869f0",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/DiagnosticTimeline.kt": "35fc12e58bffa8545458e9c160551af15f191ab7d1fc24f194bc80ab94beec71",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubCriterionTelemetry.kt": "6f9718a2ed3c64e8bb977d737ba39f598cef5156932062c364ee6e32df1b6da7",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubCriterionContinuity.kt": "00de27746ac24d1a14d592926c5baac2d8af0aa4888ab69382cac54492d0f1f6",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubChatProgress.kt": "0efb37268fd7fe41507dcb456685eed2da79b176758ef4d47549f999cc9ca20d",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubEvidenceBook.kt": "0dc81c7c1b4b1ed4c6bb3216094bfa7e82be1b989797aa75d0f3905b7dc0bff0",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/repository/ChatRepositoryImpl.kt": "0c04d414cec99486bf443bcd463d61572f2bcc7a9c9a4310ebec4a4552768d15",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/ReadinessDiagnosticsCard.kt": "4f336da4f469b9d09d37bb99c787245dfc32428fca8ec27b5ba2f582f9dbe253",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/TaskProgressTimingTest.kt": "1ab3b694e6564fe9e684d623dad30027cbc803cdf4a62d911cebdaaaf1af9590",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/RunDiagnosticJournalTest.kt": "22aca3e9a55b7341bfceefc1049f9636f24001c3ac48d9a9308c5c2df1e6616b",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/DiagnosticTimelineTest.kt": "09e1dbe01af13e1f86c5c265e428d92fa90ba08fd1592fb8d1a622ad69d6b323",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubCriterionTelemetryTest.kt": "0578a213000ed7e8b3b0e5c762467fc891a5c169f85b6504346866c3552d05cd",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubCriterionProgressCheckpointTest.kt": "208db7853c20031dda3d09a1c4ab9c18bda73b8c0d4b4352fb543a58ba2c48db",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubEvidenceElaborationTest.kt": "f1c7db571ff9f93d6c43330c4fca5531a300e9e80390329144034e13e8cda765"
+  },
+  "shared_source_note": "ChatRepositoryImpl ownership is only the observeFinding callback at the GitHubChatProgress constructor; its full file includes concurrently owned memory/Gateway changes. Do not bind portable execution evidence to this full integration file.",
+  "checks": [
+    {
+      "receipt": "task-progress-host/receipt.json",
+      "compile_exit": 0,
+      "test_exit": 0,
+      "stale_source_paths": []
+    },
+    {
+      "receipt": "task-progress-incremental/receipt.json",
+      "compile_exit": 0,
+      "test_exit": 0,
+      "stale_source_paths": []
+    },
+    {
+      "receipt": "task-progress-diagnosis/receipt.json",
+      "compile_exit": 0,
+      "test_exit": 0,
+      "stale_source_paths": []
+    }
+  ],
+  "native_required": [
+    "dev.chungjungsoo.gptmobile.data.github.GitHubEvidenceElaborationTest",
+    "dev.chungjungsoo.gptmobile.data.github.GitHubCriterionProgressCheckpointTest",
+    "dev.chungjungsoo.gptmobile.data.diagnostics.RunDiagnosticJournalTest",
+    "dev.chungjungsoo.gptmobile.data.diagnostics.DiagnosticTimelineTest",
+    "dev.chungjungsoo.gptmobile.data.diagnostics.TaskProgressTimingTest",
+    "dev.chungjungsoo.gptmobile.data.github.GitHubCriterionTelemetryTest"
+  ],
+  "residual_adapters": [
+    "Ordinary answer and semantic analysis routes have no trustworthy typed usefulness producer in this change.",
+    "Research and Gateway worker/engineering paths require their own canonical source-backed progress adapters and explicit task/attempt joins.",
+    "Cross-process or cross-device latency remains unavailable without a matching same-run/session/stream/fence anchor.",
+    "Physical device, Compose actual draw and hosted full Android existing-owner tests remain required."
+  ],
+  "proof_boundaries": "70 portable tests execute full journal/timing/timeline/draw/criterion helper sources with explicit inactive unrelated DTO/BuildConfig ports; the original continuity class is included. 13 original incremental and 7 original diagnosis regressions rerun independently. Full EvidenceBook, GitHubChatProgress/ResultViews and Compose runtime are not part of these portable receipts."
+}

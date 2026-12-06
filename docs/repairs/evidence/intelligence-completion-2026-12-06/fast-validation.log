@@ -1,7 +1,7 @@
 CI policy passed
-Authority boundaries: 6 canonical owners; 23 explicit legacy edges; 29 mandatory early Android test classes.
+Authority boundaries: 6 canonical owners; 23 legacy imports and 31 legacy qualified references; 48 mandatory early Android test classes.
 Intelligence inventory: 300 unique requirements; paths, dependencies, evidence stages and generated views valid. Full acceptance remains unqualified.
-App audit inventory: 3676 files, 26 areas; executed-line coverage unavailable.
+App audit inventory: 3691 files, 26 areas; executed-line coverage unavailable.
 Dependency declarations use the shared version catalog.
 .{"status": "SUFFICIENT"}
 {"admission": {"elapsedMs": 0, "observation": 1, "state": "READY", "waitLimitMs": 30000}, "status": "SUFFICIENT"}
@@ -61,8 +61,8 @@ Dependency declarations use the shared version catalog.
 {"status": "SUFFICIENT"}
 {"admission": {"elapsedMs": 0, "observation": 1, "state": "READY", "waitLimitMs": 30000}, "status": "SUFFICIENT"}
 .{"status": "INSUFFICIENT"}
-.....................................................................................................................................................................................................................................................{"output": "/tmp/tmp8vs0dhrq/qualification.json", "source_areas": 2, "reports": 2, "report_errors": 0}
-{"output": "/tmp/tmp8vs0dhrq/qualification.json", "source_areas": 2, "reports": 2, "report_errors": 0}
+....................................................................................................................................................................................................................................................................{"output": "/tmp/tmp98ayn4jr/qualification.json", "source_areas": 2, "reports": 2, "report_errors": 0}
+{"output": "/tmp/tmp98ayn4jr/qualification.json", "source_areas": 2, "reports": 2, "report_errors": 0}
 Instrumentation: dev.chungjungsoo.gptmobile.benchmark.BaselineProfileGenerator.startup executed and passed
 Instrumentation: dev.chungjungsoo.gptmobile.benchmark.BaselineProfileGenerator.startup executed and passed
 Instrumentation: dev.chungjungsoo.gptmobile.benchmark.BaselineProfileGenerator.criticalJourneys executed and passed
@@ -71,7 +71,7 @@ Instrumentation: dev.chungjungsoo.gptmobile.benchmark.BaselineProfileGenerator.c
 Dependency comparison returned HTTP 502 on attempt 1/3. Retrying in 2s.
 Dependency comparison returned HTTP 502 on attempt 2/3. Retrying in 4s.
 ..Dependency comparison returned HTTP 502 on attempt 1/3. Retrying in 2s.
-...................................................................................................................................................................................................................................................................{"qualification": "NOT_QUALIFIED", "reason": "BEFORE_MEASUREMENT_IDENTITY_MISSING", "candidateCommit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}
+.......................................................................................................................................................................................................................................................................{"qualification": "NOT_QUALIFIED", "reason": "BEFORE_MEASUREMENT_IDENTITY_MISSING", "candidateCommit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}
 Warning: An error occurred while preparing SDK package CMake 3.22.1: Error reading Zip content from a SeekableByteChannel.:
 Caused by: java.util.zip.ZipException: Archive is not a ZIP archive
 "Install CMake 3.22.1 v.3.22.1" failed.
@@ -115,7 +115,7 @@ Retry 2/4 after 0s. Gradle cache is retained.
 ..Could not resolve dependency. HTTP 503
 Build process deadline expired; terminating its process group. No automatic retry.
 .Could not GET resource. HTTP 429
-Retry 2/4 after 0.09845999199751532s. Gradle cache is retained.
+Retry 2/4 after 0.09713206400192576s. Gradle cache is retained.
 ..Downloading https://services.gradle.org/distributions/gradle-9.8.0-bin.zip
 Server returned HTTP response code: 500 for URL: https://github.com/gradle/gradle-distributions/releases/download/v9.8.0/gradle-9.8.0-bin.zip
 Retry 2/4 after 0s. Gradle cache is retained.
@@ -245,9 +245,9 @@ Robolectric source cooldowns exceed the remaining provisioning deadline
 ......................................................arm64.apk: v2 and v3 signatures verified
 .arm64.apk: v2 and v3 signatures verified
 universal.apk: v2 and v3 signatures verified
-................................................................................................................................................................
+...................................................................................................................................................................
 ----------------------------------------------------------------------
-Ran 1307 tests in 70.127s
+Ran 1329 tests in 72.054s
 
 OK (skipped=7)
 Prepared pinned Kokoro and streaming ASR JNI inputs; the required model execution gates have not run.
@@ -258,7 +258,7 @@ Unified Reliability v2:  {'IN_PROGRESS': 48} {'NOT_RUN': 110} partial-component-
 Formal promotions: 0. Receipt review and complete case qualification still required.
 Unified Reliability v2:  {'IN_PROGRESS': 48} {'NOT_RUN': 110} partial-component-only cases: 1
 Formal promotions: 0. Receipt review and complete case qualification still required.
-Android regex check: 2739 literal patterns, 182 dynamic patterns skipped, 0 errors.
+Android regex check: 2749 literal patterns, 182 dynamic patterns skipped, 0 errors.
 Resource preflight passed (38 XML files checked).
 Icon resources match the reference SVG.
 QNN provenance matches LiteRT-LM 0.18.0 / QAIRT 2.52.0 / QNN EP 2.8.0; device execution remains unverified.

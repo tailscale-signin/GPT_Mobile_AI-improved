@@ -1,0 +1,200 @@
+{
+  "scope": "Actual complete typed observation/timing, diagnostic journal retention/privacy/compaction, timeline/draw helpers and criterion telemetry/continuity sources. Whole timing/timeline/draw/criterion tests, and every RunDiagnosticJournalTest method except its three unrelated ProviderFailureReceipt fixtures execute unchanged. SecretVault interface, observed-stage enum, digest declaration and immutable-policy body are exact source slices. Inactive provider/rejection/local-admission DTOs and BuildConfig are explicit ports; actual Android encryption, Room, Compose, full EvidenceBook and GitHubChatProgress wiring are not exercised here. Their native existing-owner regressions remain hosted gates.",
+  "source_sha256": {
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/TaskProgressObservation.kt": "98cb3cb7458bd7fea54cdcc8d1b07675d0d47c9ee14a2fa72672786e181542bf",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/TaskProgressTiming.kt": "ea13ce523ae8fc36530abb877e9cc5c15b47af90ae5c72b7ee8da5575f71aa5b",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/RunDiagnosticJournal.kt": "f967c3056f476668954c2f4ee1994f3fe25d15dee73bde08141a41c1489869f0",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/RunJournalCompaction.kt": "ddd6bd38970b25276d4ddd36ef5ba19bc379c9fe6800fb39211f3011dcbc1655",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/RunJournalCoverage.kt": "30b956bf60da5ca479b5d1488236f5cf5db40bdf2cc77f07c15b0babfa8f4925",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/DiagnosticRecordChunks.kt": "754765b458f82ce11fb449928b46218a0da67dedf06d92f23cf60fa9692fbd67",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/OutputFingerprint.kt": "d1ec150f8786c4d96e393927bb7bac3ad08fba997b6095bf9c582a1db6bd2ccc",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/OutputLineageRegistry.kt": "b1e22379228f45be527289085085a1a01297faa174c45a2495f3a5d4c5ccd9bd",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/PreparationTiming.kt": "bd049e0cef257ab4fbc054882ed7997858cd9e9fb9654cc7ac8be5d51b2624fe",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/DiagnosticTimeline.kt": "35fc12e58bffa8545458e9c160551af15f191ab7d1fc24f194bc80ab94beec71",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/DiagnosticDrawTiming.kt": "e1a6693dfadb61d8680d9ae490c925dc8198d19c50eb37ab0776ef096dea70de",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubCriterionTelemetry.kt": "6f9718a2ed3c64e8bb977d737ba39f598cef5156932062c364ee6e32df1b6da7",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubCriterionContinuity.kt": "00de27746ac24d1a14d592926c5baac2d8af0aa4888ab69382cac54492d0f1f6",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubReceiptLedger.kt": "fa0aeebaa7f7b199845b6f3e1027be3115091828aa85e7a4c5f814d340dd5534",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/TaskProgressTimingTest.kt": "1ab3b694e6564fe9e684d623dad30027cbc803cdf4a62d911cebdaaaf1af9590",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/DiagnosticTimelineTest.kt": "09e1dbe01af13e1f86c5c265e428d92fa90ba08fd1592fb8d1a622ad69d6b323",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/DiagnosticDrawTimingTest.kt": "6ee050d03365a5c5c7a7b04373f61ced67cdd2216910e67068730e4984a02caf",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubCriterionTelemetryTest.kt": "0578a213000ed7e8b3b0e5c762467fc891a5c169f85b6504346866c3552d05cd",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubCriterionContinuityTest.kt": "c710cbf1b02f71050b35a9b8f96629cc0836e049e3f5b0d967bb49ac3a51b79e",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/RunDiagnosticJournalTest.kt": "22aca3e9a55b7341bfceefc1049f9636f24001c3ac48d9a9308c5c2df1e6616b",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/security/SecretVault.kt": "ce5692a56e43fdf80f92e3a25d379ef981bf32f4aa28152a17055a1b44b5ca63",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/AdaptiveProgressPolicy.kt": "9d078d248dfc8e796b7cb70df794f6fbfac02d63e946d0c32744cb48f9b7b559",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubEvidenceBook.kt": "0dc81c7c1b4b1ed4c6bb3216094bfa7e82be1b989797aa75d0f3905b7dc0bff0",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubEvidencePolicy.kt": "ab48c53a155b4f0a3a054bff0f7867549c018e2a67ec8ce870a19eb2421b6e5c"
+  },
+  "whole_sources": [
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/TaskProgressObservation.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/TaskProgressTiming.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/RunDiagnosticJournal.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/RunJournalCompaction.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/RunJournalCoverage.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/DiagnosticRecordChunks.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/OutputFingerprint.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/OutputLineageRegistry.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/PreparationTiming.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/DiagnosticTimeline.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/DiagnosticDrawTiming.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubCriterionTelemetry.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubCriterionContinuity.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubReceiptLedger.kt",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/TaskProgressTimingTest.kt",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/DiagnosticTimelineTest.kt",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/DiagnosticDrawTimingTest.kt",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubCriterionTelemetryTest.kt",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubCriterionContinuityTest.kt"
+  ],
+  "slices": [
+    {
+      "source": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/RunDiagnosticJournalTest.kt",
+      "compiled": "RunDiagnosticJournalHostTest.kt",
+      "sha256": "6cf05531eb2c3c330d2201752b64d892769089c0fcd3f8d7c65f07abbf5b8f17"
+    },
+    {
+      "source": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/security/SecretVault.kt",
+      "compiled": "SecretVault.kt",
+      "sha256": "51db0ff52be8ea1ed0ff8a3212a8f8295641df2067304fcae8d66492d3675da2"
+    },
+    {
+      "source": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/AdaptiveProgressPolicy.kt",
+      "compiled": "ObservedProgressStage.kt",
+      "sha256": "9a9df6a271161cc49999fdf5122015f77bdbadcf2e62a0f8366563a75721eb80"
+    },
+    {
+      "source": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubEvidenceBook.kt",
+      "compiled": "GitHubEvidenceBook.kt",
+      "sha256": "361e6fe119b033b9f5f938d11556b43dfc524c5e0c3212dbac8a8bf0c5ec2e64"
+    }
+  ],
+  "immutable_policy_sha256": "f1d0522fecf1ddfd250462c9c89766c8b60c8e9f097d349f269bbbb9fddbb847",
+  "ports": {
+    "PolicyBoundary.kt": "982d718120d7d9fff7f25451d7128fdfeb8c2252f69dc1759226d30cac296d8a",
+    "BuildConfig.kt": "549155624f0006b698b3167e520293314f1ba10adf3fdf295aa3d5a8ad1bf9fd",
+    "ProviderFailureReceipt.kt": "82f82baed822ec2893d367d5029027b48208078926ba4143163fa75b9c2352ce",
+    "RequestRejectionReceipt.kt": "63c3ce6c8cfae9aeff81f923831ab746c0d1b7a3fb898ca5e3a53310e4e8f222",
+    "LocalAdmissionReceipt.kt": "0d2584e9f61f8e6c01b1da9e21c980d1800cf2681a47f1dccd0f643b43b78713"
+  },
+  "dependencies": [
+    {
+      "artifact": "annotations-13.0.jar",
+      "sha256": "ace2a10dc8e2d5fd34925ecac03e4988b2c0f851650c94b8cef49ba1bd111478"
+    },
+    {
+      "artifact": "hamcrest-core-1.3.jar",
+      "sha256": "66fdef91e9739348df7a096aa384a5685f4e875584cce89386a7a47251c4d8e9"
+    },
+    {
+      "artifact": "junit-4.13.2.jar",
+      "sha256": "8e495b634469d64fb8acfa3495a065cbacc8a0fff55ce1e31007be4c16dc57d3"
+    },
+    {
+      "artifact": "kotlin-build-tools-api-2.4.20.jar",
+      "sha256": "47a622dce7231b1916334b69a00bc1094adf6577e6492f9f06b3d9c2450fe459"
+    },
+    {
+      "artifact": "kotlin-compiler-embeddable-2.4.20.jar",
+      "sha256": "cf97161430683fb9af96dc6a7017ffae1fe8737b80d12eee11f2fe3e76f8ded8"
+    },
+    {
+      "artifact": "kotlin-daemon-embeddable-2.4.20.jar",
+      "sha256": "eef72cf8f17e6d98d33e5b7c7e1cab31a1cf5fc34084dd5e563e7b1f3ef53435"
+    },
+    {
+      "artifact": "kotlin-reflect-1.6.10.jar",
+      "sha256": "3277ac102ae17aad10a55abec75ff5696c8d109790396434b496e75087854203"
+    },
+    {
+      "artifact": "kotlin-script-runtime-2.4.20.jar",
+      "sha256": "fc5a19df78be445d84e8352e0d01098a6a8181324aa50c6f7bf850338e81e1b4"
+    },
+    {
+      "artifact": "kotlin-serialization-compiler-plugin-embeddable-2.4.20.jar",
+      "sha256": "2221ec78c4f8d7367df9a9bd4310c916c5ef70150fb49eeacf238f074f368b52"
+    },
+    {
+      "artifact": "kotlin-stdlib-2.4.20.jar",
+      "sha256": "2226de463d309d4a5500a481320b3dea515a6981dcae1def531fbc158884e25f"
+    },
+    {
+      "artifact": "kotlinx-coroutines-core-jvm-1.11.0.jar",
+      "sha256": "d1d75aa01dffbb4d1c520e67e4c4e7f5f6174718e7cb4632412503f2f0e604fa"
+    },
+    {
+      "artifact": "kotlinx-serialization-core-jvm-1.11.0.jar",
+      "sha256": "f4a801c647d4351327cd9e1ac4113e2be9ea37a64ab0abae269c25a52e28f35d"
+    },
+    {
+      "artifact": "kotlinx-serialization-json-jvm-1.11.0.jar",
+      "sha256": "563a25b4eb5c9128ae9c2479f3d1a5c44dcd176112b91cf03682e906eba5c935"
+    },
+    {
+      "artifact": "kotlinx-coroutines-test-jvm-1.11.0.jar",
+      "sha256": "d4f7ee71da708af4719dceb6d3200c8f9dc5146ea1a812cb628ed53c64196f96"
+    }
+  ],
+  "compile_command": [
+    "java",
+    "-Xmx768m",
+    "-cp",
+    "/workspace/scratch/9c85f625932e/intake/hostdeps/annotations-13.0.jar:/workspace/scratch/9c85f625932e/intake/hostdeps/hamcrest-core-1.3.jar:/workspace/scratch/9c85f625932e/intake/hostdeps/junit-4.13.2.jar:/workspace/scratch/9c85f625932e/intake/hostdeps/kotlin-build-tools-api-2.4.20.jar:/workspace/scratch/9c85f625932e/intake/hostdeps/kotlin-compiler-embeddable-2.4.20.jar:/workspace/scratch/9c85f625932e/intake/hostdeps/kotlin-daemon-embeddable-2.4.20.jar:/workspace/scratch/9c85f625932e/intake/hostdeps/kotlin-reflect-1.6.10.jar:/workspace/scratch/9c85f625932e/intake/hostdeps/kotlin-script-runtime-2.4.20.jar:/workspace/scratch/9c85f625932e/intake/hostdeps/kotlin-serialization-compiler-plugin-embeddable-2.4.20.jar:/workspace/scratch/9c85f625932e/intake/hostdeps/kotlin-stdlib-2.4.20.jar:/workspace/scratch/9c85f625932e/intake/hostdeps/kotlinx-coroutines-core-jvm-1.11.0.jar:/workspace/scratch/9c85f625932e/intake/hostdeps/kotlinx-serialization-core-jvm-1.11.0.jar:/workspace/scratch/9c85f625932e/intake/hostdeps/kotlinx-serialization-json-jvm-1.11.0.jar:/workspace/scratch/a9904276a0fc/verification-tools/kotlinx-coroutines-test-jvm-1.11.0.jar",
+    "org.jetbrains.kotlin.cli.jvm.K2JVMCompiler",
+    "-no-stdlib",
+    "-no-reflect",
+    "-jvm-target",
+    "17",
+    "-Xplugin=/workspace/scratch/9c85f625932e/intake/hostdeps/kotlin-serialization-compiler-plugin-embeddable-2.4.20.jar",
+    "-classpath",
+    "/workspace/scratch/9c85f625932e/intake/hostdeps/annotations-13.0.jar:/workspace/scratch/9c85f625932e/intake/hostdeps/hamcrest-core-1.3.jar:/workspace/scratch/9c85f625932e/intake/hostdeps/junit-4.13.2.jar:/workspace/scratch/9c85f625932e/intake/hostdeps/kotlin-build-tools-api-2.4.20.jar:/workspace/scratch/9c85f625932e/intake/hostdeps/kotlin-compiler-embeddable-2.4.20.jar:/workspace/scratch/9c85f625932e/intake/hostdeps/kotlin-daemon-embeddable-2.4.20.jar:/workspace/scratch/9c85f625932e/intake/hostdeps/kotlin-reflect-1.6.10.jar:/workspace/scratch/9c85f625932e/intake/hostdeps/kotlin-script-runtime-2.4.20.jar:/workspace/scratch/9c85f625932e/intake/hostdeps/kotlin-serialization-compiler-plugin-embeddable-2.4.20.jar:/workspace/scratch/9c85f625932e/intake/hostdeps/kotlin-stdlib-2.4.20.jar:/workspace/scratch/9c85f625932e/intake/hostdeps/kotlinx-coroutines-core-jvm-1.11.0.jar:/workspace/scratch/9c85f625932e/intake/hostdeps/kotlinx-serialization-core-jvm-1.11.0.jar:/workspace/scratch/9c85f625932e/intake/hostdeps/kotlinx-serialization-json-jvm-1.11.0.jar:/workspace/scratch/a9904276a0fc/verification-tools/kotlinx-coroutines-test-jvm-1.11.0.jar",
+    "-d",
+    "/workspace/scratch/8d9a3890e6da/backlog-validation/task-progress-host/tests.jar",
+    "/workspace/scratch/8d9a3890e6da/backlog-validation/task-progress-host/sources/BuildConfig.kt",
+    "/workspace/scratch/8d9a3890e6da/backlog-validation/task-progress-host/sources/DiagnosticDrawTiming.kt",
+    "/workspace/scratch/8d9a3890e6da/backlog-validation/task-progress-host/sources/DiagnosticDrawTimingTest.kt",
+    "/workspace/scratch/8d9a3890e6da/backlog-validation/task-progress-host/sources/DiagnosticRecordChunks.kt",
+    "/workspace/scratch/8d9a3890e6da/backlog-validation/task-progress-host/sources/DiagnosticTimeline.kt",
+    "/workspace/scratch/8d9a3890e6da/backlog-validation/task-progress-host/sources/DiagnosticTimelineTest.kt",
+    "/workspace/scratch/8d9a3890e6da/backlog-validation/task-progress-host/sources/GitHubCriterionContinuity.kt",
+    "/workspace/scratch/8d9a3890e6da/backlog-validation/task-progress-host/sources/GitHubCriterionContinuityTest.kt",
+    "/workspace/scratch/8d9a3890e6da/backlog-validation/task-progress-host/sources/GitHubCriterionTelemetry.kt",
+    "/workspace/scratch/8d9a3890e6da/backlog-validation/task-progress-host/sources/GitHubCriterionTelemetryTest.kt",
+    "/workspace/scratch/8d9a3890e6da/backlog-validation/task-progress-host/sources/GitHubEvidenceBook.kt",
+    "/workspace/scratch/8d9a3890e6da/backlog-validation/task-progress-host/sources/GitHubReceiptLedger.kt",
+    "/workspace/scratch/8d9a3890e6da/backlog-validation/task-progress-host/sources/LocalAdmissionReceipt.kt",
+    "/workspace/scratch/8d9a3890e6da/backlog-validation/task-progress-host/sources/ObservedProgressStage.kt",
+    "/workspace/scratch/8d9a3890e6da/backlog-validation/task-progress-host/sources/OutputFingerprint.kt",
+    "/workspace/scratch/8d9a3890e6da/backlog-validation/task-progress-host/sources/OutputLineageRegistry.kt",
+    "/workspace/scratch/8d9a3890e6da/backlog-validation/task-progress-host/sources/PolicyBoundary.kt",
+    "/workspace/scratch/8d9a3890e6da/backlog-validation/task-progress-host/sources/PreparationTiming.kt",
+    "/workspace/scratch/8d9a3890e6da/backlog-validation/task-progress-host/sources/ProviderFailureReceipt.kt",
+    "/workspace/scratch/8d9a3890e6da/backlog-validation/task-progress-host/sources/RequestRejectionReceipt.kt",
+    "/workspace/scratch/8d9a3890e6da/backlog-validation/task-progress-host/sources/RunDiagnosticJournal.kt",
+    "/workspace/scratch/8d9a3890e6da/backlog-validation/task-progress-host/sources/RunDiagnosticJournalHostTest.kt",
+    "/workspace/scratch/8d9a3890e6da/backlog-validation/task-progress-host/sources/RunJournalCompaction.kt",
+    "/workspace/scratch/8d9a3890e6da/backlog-validation/task-progress-host/sources/RunJournalCoverage.kt",
+    "/workspace/scratch/8d9a3890e6da/backlog-validation/task-progress-host/sources/SecretVault.kt",
+    "/workspace/scratch/8d9a3890e6da/backlog-validation/task-progress-host/sources/TaskProgressObservation.kt",
+    "/workspace/scratch/8d9a3890e6da/backlog-validation/task-progress-host/sources/TaskProgressTiming.kt",
+    "/workspace/scratch/8d9a3890e6da/backlog-validation/task-progress-host/sources/TaskProgressTimingTest.kt"
+  ],
+  "test_command": [
+    "java",
+    "-ea",
+    "-Xmx256m",
+    "-cp",
+    "/workspace/scratch/8d9a3890e6da/backlog-validation/task-progress-host/tests.jar:/workspace/scratch/9c85f625932e/intake/hostdeps/annotations-13.0.jar:/workspace/scratch/9c85f625932e/intake/hostdeps/hamcrest-core-1.3.jar:/workspace/scratch/9c85f625932e/intake/hostdeps/junit-4.13.2.jar:/workspace/scratch/9c85f625932e/intake/hostdeps/kotlin-build-tools-api-2.4.20.jar:/workspace/scratch/9c85f625932e/intake/hostdeps/kotlin-compiler-embeddable-2.4.20.jar:/workspace/scratch/9c85f625932e/intake/hostdeps/kotlin-daemon-embeddable-2.4.20.jar:/workspace/scratch/9c85f625932e/intake/hostdeps/kotlin-reflect-1.6.10.jar:/workspace/scratch/9c85f625932e/intake/hostdeps/kotlin-script-runtime-2.4.20.jar:/workspace/scratch/9c85f625932e/intake/hostdeps/kotlin-serialization-compiler-plugin-embeddable-2.4.20.jar:/workspace/scratch/9c85f625932e/intake/hostdeps/kotlin-stdlib-2.4.20.jar:/workspace/scratch/9c85f625932e/intake/hostdeps/kotlinx-coroutines-core-jvm-1.11.0.jar:/workspace/scratch/9c85f625932e/intake/hostdeps/kotlinx-serialization-core-jvm-1.11.0.jar:/workspace/scratch/9c85f625932e/intake/hostdeps/kotlinx-serialization-json-jvm-1.11.0.jar:/workspace/scratch/a9904276a0fc/verification-tools/kotlinx-coroutines-test-jvm-1.11.0.jar",
+    "org.junit.runner.JUnitCore",
+    "dev.chungjungsoo.gptmobile.data.diagnostics.TaskProgressTimingTest",
+    "dev.chungjungsoo.gptmobile.data.diagnostics.DiagnosticTimelineTest",
+    "dev.chungjungsoo.gptmobile.data.diagnostics.DiagnosticDrawTimingTest",
+    "dev.chungjungsoo.gptmobile.data.github.GitHubCriterionTelemetryTest",
+    "dev.chungjungsoo.gptmobile.data.github.GitHubCriterionContinuityTest",
+    "dev.chungjungsoo.gptmobile.data.diagnostics.RunDiagnosticJournalHostTest"
+  ],
+  "compile_exit": 0,
+  "test_exit": 0,
+  "junit": "JUnit version 4.13.2\n......................................................................\nTime: 0.649\n\nOK (70 tests)\n\n",
+  "dependency_metadata_format": "Explicit artifact/SHA256 rows; dependency identities and hashes are unchanged from the execution receipt."
+}

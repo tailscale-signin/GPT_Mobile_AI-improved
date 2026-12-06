@@ -100,6 +100,10 @@ class HomeViewModel @Inject constructor(
 
     val featureSettings = settingRepository.observeFeatureSettings().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), dev.chungjungsoo.gptmobile.data.model.AppFeatureSettings())
 
+    val unassignedResearchRecovery = (researchSessions?.storageRecoveryState ?: flowOf(emptyMap()))
+        .map { problems -> problems.values.filter { it.chatId == null }.sortedBy { it.recordId } }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
     private val _currentTab = MutableStateFlow(HomeTab.CHATS)
     val currentTab = _currentTab.asStateFlow()
 

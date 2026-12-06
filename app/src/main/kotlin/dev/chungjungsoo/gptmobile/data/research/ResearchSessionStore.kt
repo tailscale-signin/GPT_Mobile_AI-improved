@@ -730,6 +730,21 @@ class ResearchSessionStore @Inject constructor(@ApplicationContext context: Cont
         }
     }
 
+    /** Read-only historical pages never hydrate source bodies or populate the session cache. */
+    suspend fun artifactPage(chatId: Int, before: ResearchArtifactCursor? = null, limit: Int = 16): ResearchArtifactPage = withContext(Dispatchers.IO) {
+        if (!sharedSourceIndexAllowed(chatId)) return@withContext ResearchArtifactPage()
+        lock.withReadLock {
+            if (chatId in deletedChats) ResearchArtifactPage() else sessionIndex.artifactPage(chatId, before, limit)
+        }
+    }
+
+    suspend fun artifactMetadata(chatId: Int, runId: String): ResearchArtifactMetadata? = withContext(Dispatchers.IO) {
+        if (!sharedSourceIndexAllowed(chatId)) return@withContext null
+        lock.withReadLock {
+            if (chatId in deletedChats) null else sessionIndex.metadata(file(runId), verifyContent = true)?.takeIf { it.chatId == chatId && it.runId == runId }?.artifact()
+        }
+    }
+
     /** Reuse the most recent completed public findings within this conversation only. */
     internal suspend fun implementationArtifact(chatId: Int, request: String, sourceMessageId: Int, expectedRunId: String? = null): ResearchImplementationArtifact? = withContext(Dispatchers.IO) {
         if (!ResearchImplementationArtifact.requested(request)) return@withContext null

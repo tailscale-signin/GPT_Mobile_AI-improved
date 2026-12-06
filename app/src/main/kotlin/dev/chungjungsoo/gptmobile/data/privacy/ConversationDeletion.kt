@@ -15,7 +15,7 @@ import kotlinx.serialization.json.Json
 
 /** Deletes dependent records before their run IDs disappear; only removes unreferenced app-owned files. */
 @Singleton
-class ConversationDeletion @Inject constructor(private val database: ChatDatabaseV2, @ApplicationContext private val context: Context, private val vault: dev.chungjungsoo.gptmobile.data.security.SecretVault? = null, private val semantic: dev.chungjungsoo.gptmobile.data.memory.LocalSemanticMemory? = null, private val facts: dev.chungjungsoo.gptmobile.data.rag.FactVaultRepository? = null, private val amazonMedia: dev.chungjungsoo.gptmobile.data.amazon.AmazonProductMediaCache? = null, private val researchSessions: dev.chungjungsoo.gptmobile.data.research.ResearchSessionStore? = null, private val delegationActivity: dev.chungjungsoo.gptmobile.data.delegation.DelegationActivityStore? = null, private val settings: dev.chungjungsoo.gptmobile.data.repository.SettingRepository? = null, private val combinedBudgetStore: dev.chungjungsoo.gptmobile.data.agent.CombinedTurnBudgetStore? = null) {
+class ConversationDeletion @Inject constructor(private val database: ChatDatabaseV2, @ApplicationContext private val context: Context, private val vault: dev.chungjungsoo.gptmobile.data.security.SecretVault? = null, private val semantic: dev.chungjungsoo.gptmobile.data.memory.LocalSemanticMemory? = null, private val facts: dev.chungjungsoo.gptmobile.data.rag.FactVaultRepository? = null, private val amazonMedia: dev.chungjungsoo.gptmobile.data.amazon.AmazonProductMediaCache? = null, private val researchSessions: dev.chungjungsoo.gptmobile.data.research.ResearchSessionStore? = null, private val delegationActivity: dev.chungjungsoo.gptmobile.data.delegation.DelegationActivityStore? = null, private val settings: dev.chungjungsoo.gptmobile.data.repository.SettingRepository? = null, private val combinedBudgetStore: dev.chungjungsoo.gptmobile.data.agent.CombinedTurnBudgetStore? = null, private val gatewayDownloads: dev.chungjungsoo.gptmobile.data.github.GatewayOutputDownloadStore? = null) {
     suspend fun delete(rooms: List<ChatRoomV2>): ConversationDeletionReceipt = withContext(Dispatchers.IO) {
         dev.chungjungsoo.gptmobile.data.repository.CombinedSettingsSaveJournal.withExclusiveMutation {
             val files = mutableSetOf<String>()
@@ -51,6 +51,7 @@ class ConversationDeletion @Inject constructor(private val database: ChatDatabas
                 }
             }
             rooms.forEach {
+                gatewayDownloads?.deleteChat(it.id)
                 settings?.deleteConversationCombinedSettings(it.id)
                 amazonMedia?.clearConversation(it.id)
                 researchSessions?.deleteChat(it.id)

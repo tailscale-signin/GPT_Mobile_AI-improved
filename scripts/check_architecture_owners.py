@@ -11,6 +11,28 @@ POLICY = Path('docs/architecture/authority-boundaries.json')
 APP = 'app/src/main/kotlin'
 DOMAIN = 'core-domain/src/commonMain'
 UI = 'dev.chungjungsoo.gptmobile.presentation.'
+IDENTIFIER = r'(?:[A-Za-z_][A-Za-z0-9_]*|`[^`\r\n]+`)'
+QUALIFIED_NAME = IDENTIFIER + r'(?:\s*\.\s*(?:' + IDENTIFIER + r'|\*))+'
+QUALIFIED_REFERENCE = re.compile(r'(?<![\w`])' + QUALIFIED_NAME)
+IMPORT = re.compile(r'^[^\S\r\n]*import\s+(' + QUALIFIED_NAME + r')(?:\s+as\s+' + IDENTIFIER + r')?', re.M)
+
+
+def qualified_dependencies(source: str) -> tuple[set[str], set[str]]:
+    """Return imports and explicit qualified references from already-masked code.
+
+    Normalize Kotlin whitespace and quoted identifiers without hiding executable
+    template expressions. The second set excludes import declarations, so an
+    existing import allowance cannot silently allow a new qualified call site.
+    This is lexical source accounting, not compiler symbol resolution.
+    """
+    def normalize(value: str) -> str:
+        return '.'.join(segment.strip().removeprefix('`').removesuffix('`')
+                        for segment in re.split(r'\s*\.\s*', value))
+
+    imports = {normalize(match.group(1)) for match in IMPORT.finditer(source)}
+    executable = IMPORT.sub(lambda match: ''.join('\n' if char == '\n' else ' ' for char in match.group()), source)
+    references = {normalize(match.group()) for match in QUALIFIED_REFERENCE.finditer(executable)}
+    return imports, references
 
 
 def code_only(source: str) -> str:
@@ -41,6 +63,13 @@ def code_only(source: str) -> str:
                 # Keep braces and their executable contents; nested strings and comments
                 # are scanned in their own context instead of ending the outer literal.
                 cursor = code(cursor + 2, template=True)
+            elif templates and source.startswith('$`', cursor):
+                mask(cursor, cursor + 1)
+                start = cursor + 1
+                end = source.find('`', start + 1)
+                cursor = size if end < 0 else end + 1
+                if end < 0 or not re.fullmatch(r'[A-Za-z_][A-Za-z0-9_]*', source[start + 1:end]):
+                    mask(start, cursor)
             elif templates and source[cursor] == '$' and cursor + 1 < size and (source[cursor + 1].isalpha() or source[cursor + 1] == '_'):
                 mask(cursor, cursor + 1)
                 cursor += 2
@@ -72,6 +101,14 @@ def code_only(source: str) -> str:
                     else:
                         cursor += 1
                 mask(start, cursor)
+            elif source[cursor] == '`':
+                end = source.find('`', cursor + 1)
+                cursor = size if end < 0 else end + 1
+                # Quotes, comment markers and braces are ordinary identifier
+                # characters here. Preserve exact canonical names; opaque names
+                # cannot name one of this policy's ASCII owners/package segments.
+                if end < 0 or not re.fullmatch(r'[A-Za-z_][A-Za-z0-9_]*', source[start + 1:end]):
+                    mask(start, cursor)
             elif source[cursor] in ('"', "'"):
                 cursor = quoted(cursor)
             elif template and source[cursor] == '}' and braces == 0:
@@ -111,25 +148,30 @@ def validate(policy: dict, root: Path = ROOT) -> None:
         symbol = owner['symbol']
         if not re.fullmatch(r'[A-Za-z][A-Za-z0-9_]*', symbol) or not owner.get('authority'):
             raise ValueError('Invalid authoritative symbol')
-        definition = re.compile(r'\b(?:class|interface|object)\s+' + re.escape(symbol) + r'\b')
+        identifier = r'(?:' + re.escape(symbol) + r'|`' + re.escape(symbol) + r'`)'
+        definition = re.compile(r'\b(?:class|interface|object)\s+' + identifier + r'(?![\w`])')
         matches = [path for path, source in sources.items() if definition.search(source)]
         if matches != [owner['path']]:
             raise ValueError(f'{symbol}: expected one definition in {owner["path"]}, found {matches}')
         for call in owner.get('exclusive_mutations', []):
             if not re.fullmatch(r'[A-Za-z][A-Za-z0-9_]*', call):
                 raise ValueError('Invalid exclusive mutation name')
+            # A callable reference can dispatch later; restricting only name(...)
+            # would miss dao::rawWrite and quoted Kotlin identifiers.
+            reference = re.compile(r'(?<![\w`])(?:' + re.escape(call) + r'|`' + re.escape(call) + r'`)(?![\w`])')
             forbidden = [path for path, source in sources.items() if path != owner['path']
-                         and re.search(r'\b' + re.escape(call) + r'\s*\(', source)]
+                         and reference.search(source)]
             if forbidden:
                 raise ValueError(f'{call}: mutation bypasses {symbol}: {forbidden}')
-    observed = set()
+    observed, observed_qualified = set(), set()
     for path, source in sources.items():
-        imports = re.findall(r'^\s*import\s+([\w.*]+)', source, re.M)
+        imports, references = qualified_dependencies(source)
         if path.startswith(DOMAIN + '/'):
-            if any(item.startswith(('android.', 'androidx.', 'dagger.', 'dev.chungjungsoo.gptmobile.data.', UI)) for item in imports):
-                raise ValueError('Portable domain imports a platform or application layer: ' + path)
+            if any(item.startswith(('android.', 'androidx.', 'dagger.', 'dev.chungjungsoo.gptmobile.data.', UI)) for item in imports | references):
+                raise ValueError('Portable domain references a platform or application layer: ' + path)
         if '/gptmobile/data/' in path:
             observed.update((path, target) for target in imports if target.startswith(UI))
+            observed_qualified.update((path, target) for target in references if target.startswith(UI))
     permitted = policy.get('legacy_reverse_imports', [])
     allowed = {(item['path'], item['target']) for item in permitted}
     if len(allowed) != len(permitted) or any(not item.get('retirement_condition') for item in permitted):
@@ -138,6 +180,14 @@ def validate(policy: dict, root: Path = ROOT) -> None:
         raise ValueError('New data-to-presentation dependencies: ' + str(sorted(observed - allowed)))
     if allowed - observed:
         raise ValueError('Remove retired dependencies from the inventory: ' + str(sorted(allowed - observed)))
+    permitted_qualified = policy.get('legacy_reverse_references', [])
+    allowed_qualified = {(item['path'], item['target']) for item in permitted_qualified}
+    if len(allowed_qualified) != len(permitted_qualified) or any(not item.get('retirement_condition') for item in permitted_qualified):
+        raise ValueError('Legacy qualified dependencies need unique entries and retirement conditions')
+    if observed_qualified - allowed_qualified:
+        raise ValueError('New fully-qualified data-to-presentation dependencies: ' + str(sorted(observed_qualified - allowed_qualified)))
+    if allowed_qualified - observed_qualified:
+        raise ValueError('Remove retired qualified dependencies from the inventory: ' + str(sorted(allowed_qualified - observed_qualified)))
     for boundary in policy.get('observer_boundaries', []):
         path = boundary['path']
         repository_file(root, path)
@@ -163,7 +213,7 @@ def validate(policy: dict, root: Path = ROOT) -> None:
 def main() -> int:
     policy = json.loads((ROOT / POLICY).read_text())
     validate(policy)
-    print(f'Authority boundaries: {len(policy["owners"])} canonical owners; {len(policy["legacy_reverse_imports"])} explicit legacy edges; {len(policy["critical_journey_tests"])} mandatory early Android test classes.')
+    print(f'Authority boundaries: {len(policy["owners"])} canonical owners; {len(policy["legacy_reverse_imports"])} legacy imports and {len(policy.get("legacy_reverse_references", []))} legacy qualified references; {len(policy["critical_journey_tests"])} mandatory early Android test classes.')
     return 0
 
 

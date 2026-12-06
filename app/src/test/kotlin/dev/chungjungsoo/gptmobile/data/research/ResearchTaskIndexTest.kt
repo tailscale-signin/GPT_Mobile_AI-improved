@@ -18,6 +18,46 @@ class ResearchTaskIndexTest {
     private fun task(chat: Int) = AcceptedResearchTask(taskId = researchHash("task:$chat:10"), rootWorkId = "$chat:10", chatId = chat, originatingUserMessageId = 10, taskText = "Inspect the original evidence for task $chat", intent = "RESEARCH", participantUids = listOf("profile"), primaryUid = "profile", settingsRevision = "settings", sourceAuthorityRevision = "authority", acceptedAt = 100)
     private fun execution(directory: File, task: AcceptedResearchTask) = File(directory, researchHash("execution:${task.rootWorkId}") + ".execution")
 
+    @Test fun futureRecordsWithoutAnIndexRemainUnassignedVisibleAndUndispatched() = runBlocking {
+        for (retainLegacy in listOf(false, true)) {
+            val fixture = Files.createTempDirectory("orphan-research-fixture").toFile()
+            val directory = Files.createTempDirectory("orphan-research-restart").toFile()
+            try {
+                val original = ResearchTaskStore(fixture)
+                val accepted = original.accept(task(1), true)
+                val snapshot = ResearchSnapshot(accepted.taskText, sources = listOf(ResearchSource("S1", "https://example.org/study", "Study", "Read", "Evidence retained before the format upgrade.")))
+                original.checkpoint(accepted, "original-run", "public", 0, snapshot, true)
+                val active = requireNotNull(original.execution(accepted.rootWorkId, true)).attempt
+                original.transition(accepted.rootWorkId, active.attemptId, active.generation, ResearchAttemptState.SEARCHING, true, runId = "original-run", dispatched = true)
+                fixture.copyRecursively(directory, overwrite = true)
+                assertTrue(File(directory, "task-index").deleteRecursively())
+                val legacy = File(directory, researchHash("task:${accepted.rootWorkId}") + ".task")
+                if (!retainLegacy) assertTrue(legacy.delete())
+                listOfNotNull(execution(directory, accepted), legacy.takeIf { retainLegacy }).forEach { path ->
+                    path.writeText(path.readText().replaceFirst("\"schemaVersion\":1", "\"schemaVersion\":2"))
+                }
+                val retained = directory.listFiles().orEmpty().filter { it.isFile }.associate { it.name to researchHash(it.readText()) }
+                val reopened = ResearchTaskStore(directory)
+
+                assertTrue(reopened.reconcile().isEmpty())
+                assertTrue(reopened.executions.value.isEmpty())
+                val problems = reopened.recoveryProblems.value.values
+                assertEquals(if (retainLegacy) 2 else 1, problems.size)
+                assertTrue(problems.all { it.chatId == null && it.taskId == null })
+                assertTrue(problems.all { it.code == "RESEARCH_SCHEMA_UPGRADE_REQUIRED" && it.observedSchemaVersion == 2 && it.supportedSchemaVersion == 1 })
+                assertTrue(reopened.reconcile(setOf(2)).isEmpty())
+                assertTrue(reopened.recoveryProblems.value.values.all { it.chatId == null })
+                assertTrue(runCatching { reopened.resumeAttempt(accepted.rootWorkId, "retry", true) }.exceptionOrNull() is ResearchSchemaIncompatible)
+                assertTrue(reopened.executions.value.isEmpty())
+                assertEquals(retained, directory.listFiles().orEmpty().filter { it.isFile }.associate { it.name to researchHash(it.readText()) })
+                assertEquals(retainLegacy, legacy.exists())
+            } finally {
+                fixture.deleteRecursively()
+                directory.deleteRecursively()
+            }
+        }
+    }
+
     @Test fun selectedChatRecoveryDecodesOnlyItsAuthorityAfterOneIndexMigration() = runBlocking {
         val directory = Files.createTempDirectory("indexed-research").toFile()
         try {

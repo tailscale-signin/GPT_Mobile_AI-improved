@@ -590,9 +590,9 @@ class GatewayEngineeringClient internal constructor(
         return json.decodeFromString<GatewayWorkspaceSource>(request(config, path)).also { it.requirePage(jobId, headSha, file, startLine) }
     }
 
-    suspend fun artifactPage(config: ProviderRequestConfig, jobId: String, artifactId: String, offset: Int): JsonObject {
-        require(jobId.matches(Regex("[A-Za-z0-9_-]+")) && artifactId.matches(Regex("artifact_[a-f0-9]{40}")) && offset >= 0)
-        return json.parseToJsonElement(request(config, "jobs/$jobId/artifacts/$artifactId?offset=$offset&length=65536")).jsonObject
+    suspend fun artifactPage(config: ProviderRequestConfig, jobId: String, artifactId: String, offset: Int, expectedSha256: String): JsonObject {
+        require(jobId.matches(Regex("[A-Za-z0-9_-]+")) && artifactId.matches(Regex("artifact_[a-f0-9]{40}")) && offset >= 0 && expectedSha256.matches(Regex("[a-f0-9]{64}")))
+        return json.parseToJsonElement(request(config, "jobs/$jobId/artifacts/$artifactId?offset=$offset&length=65536&expected_sha256=$expectedSha256")).jsonObject
     }
 
     suspend fun candidateDetails(config: ProviderRequestConfig, jobId: String, checkId: String): String = candidatePage(config, jobId, checkId, 0).first

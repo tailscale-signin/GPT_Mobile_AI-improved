@@ -882,12 +882,12 @@
         "gateway/v14/code_graph/maintenance.py",
         "gateway/v14/code_graph/sync.py",
         "gateway/v14/job_catalog.py",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/workspace/TaskArtifactResearchReferences.kt",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/workspace/TaskArtifactWorkspace.kt",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/workspace/WorkspaceRecords.kt",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/workspace/TaskArtifactsPanel.kt",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/workspace/WorkspaceScreen.kt",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/workspace/WorkspaceViewModel.kt"
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GatewayOutputDownloadStore.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GatewayEngineeringClient.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GatewayEngineeringStore.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/privacy/ConversationDeletion.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/GatewayEngineeringPanel.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/GatewayEngineeringViewModel.kt"
       ],
       "tests": [
         "gateway/tests/test_gateway_workspace_guidance.py",
@@ -900,8 +900,11 @@
         "gateway/tests/test_gateway_queue_controls.py",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/setting/GatewayEngineeringSettingsTest.kt",
         "gateway/tests/test_gateway_repository_index_sync.py",
-        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/workspace/TaskArtifactWorkspaceTest.kt",
-        "scripts/tests/test_task_artifact_queries.py"
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GatewayOutputDownloadStoreTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GatewayEngineeringOutputTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GatewayWorkspaceClientTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/GatewayEngineeringViewModelTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/GatewayAgentWorkspaceViewModelTest.kt"
       ],
       "commands": [
         "python3 gateway/check_gateway.py"
@@ -921,7 +924,7 @@
         "Android connection reconciliation stages compressed content-verified structural deltas and publishes only a complete validated generation. A corrupt or interrupted transfer preserves the previous valid snapshot.",
         "A synchronized structural snapshot reports actual source coverage and observed branch freshness; transport completion is not exhaustive semantic or runtime verification.",
         "Typed verification, remote, device and publication criteria require their own trusted evidence; merge readiness does not mark deferred post-merge evidence passed.",
-        "Task artifacts project existing conversation/task owners and source versions without copying file bodies or assigning global evidence to an invented task."
+        "Interrupted output exports retain bounded encrypted digest-bound pages. Every destination copy rechecks source/account/privacy authority; bounded owner reconciliation retires ineligible staging."
       ],
       "routing": {
         "role": "executor",
@@ -2433,19 +2436,25 @@
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/rag/MemoryInstructionPrecedence.kt",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/rag/MemoryModels.kt",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/rag/MemoryRecallPolicy.kt",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/rag/MemorySimilarityFallback.kt"
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/rag/MemorySimilarityFallback.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/ConnectedMemoryRecallConsent.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/ConnectedMemoryRecall.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/repository/ChatRepositoryImpl.kt"
       ],
       "tests": [
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/UnifiedMemoryToolTest.kt",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/knowledge/DocumentSearchRecoveryTest.kt",
-        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/rag/MemoryRecallSafetyTest.kt"
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/rag/MemoryRecallSafetyTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/ConnectedMemoryRecallConsentTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/repository/ChatRepositoryImplTest.kt"
       ],
       "commands": [],
       "documents": [
         "docs/repairs/diagnostic-d83-intelligence-2026-12-05.md"
       ],
       "invariants": [
-        "Explicit current response-detail instructions exclude conflicting recalled defaults before ranking; optional semantic failures retain ordinary local retrieval and propagate cancellation."
+        "Explicit current response-detail instructions exclude conflicting recalled defaults before ranking; optional semantic failures retain ordinary local retrieval and propagate cancellation.",
+        "Connected recall carries its captured consent generation, settings and tool identities through the existing final dispatch guards. Revocation or regrant never revives an already prepared brief."
       ],
       "routing": {
         "role": "evidence",
@@ -2616,7 +2625,10 @@
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/research/ResearchCorpus.kt",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/research/delivery/ResearchDeliveryPacket.kt",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/CombinedSynthesisPrompt.kt",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/CombinedSynthesisPlanner.kt"
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/CombinedSynthesisPlanner.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/research/ResearchSessionIndex.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/home/HomeViewModel.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/home/HomeScreen.kt"
       ],
       "tests": [
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/DeepResearchAcquisitionTest.kt",
@@ -2631,7 +2643,11 @@
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/research/ResearchSchemaCompatibilityTest.kt",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/research/ResearchSourcePlanningTest.kt",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/research/ResearchTaskStoreTest.kt",
-        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/CombinedSynthesisPromptTest.kt"
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/CombinedSynthesisPromptTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/research/ResearchArtifactIndexTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/research/ResearchTaskIndexTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/home/HomeResearchRecoveryTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/ResearchStorageRecoveryCardTest.kt"
       ],
       "commands": [],
       "documents": [],
@@ -2639,7 +2655,8 @@
         "A research follow-up reuses a bounded projection of the existing same-conversation research session only when captured source versions, passages and exact quotes still verify.",
         "Historical research remains untrusted evidence. Its finding IDs do not replace the numbered recommendations in the actual conversation, and it cannot authorize repository changes.",
         "An authoritative shared Combined-work refusal stops optional page opening while retaining prior search summaries; unread pages cannot become inspected evidence.",
-        "Paused question narrowing requires the reviewed attempt and plan digest. Newer schemas preserve original bytes and cannot resume through legacy fallback. Live-source freshness is revalidated before completion."
+        "Paused question narrowing requires the reviewed attempt and plan digest. Newer schemas preserve original bytes and cannot resume through legacy fallback. Live-source freshness is revalidated before completion.",
+        "Preserved newer-format records without a known conversation appear on Home without acquiring a guessed owner or execution control. Historical metadata pages retain source-owner and manifest-digest checks."
       ],
       "routing": {
         "role": "evidence",
@@ -4126,21 +4143,37 @@
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/DiagnosticOperationCounts.kt",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubAcceptanceDependencies.kt",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubAcceptanceDiagnostics.kt",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/context/RequestDispatchContext.kt"
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/context/RequestDispatchContext.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/TaskProgressObservation.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/TaskProgressTiming.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/RunDiagnosticJournal.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/DiagnosticTimeline.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubCriterionTelemetry.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubCriterionContinuity.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubChatProgress.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubEvidenceBook.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/ReadinessDiagnosticsCard.kt"
       ],
       "tests": [
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/DiagnosticExportSummaryTest.kt",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/DiagnosticOperationCountsTest.kt",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubAcceptanceDependenciesTest.kt",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubAcceptanceDiagnosticsTest.kt",
-        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/ProviderTransportCaptureOwnershipTest.kt"
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/ProviderTransportCaptureOwnershipTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/TaskProgressTimingTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/RunDiagnosticJournalTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/DiagnosticTimelineTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubCriterionTelemetryTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubCriterionProgressCheckpointTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubEvidenceElaborationTest.kt"
       ],
       "commands": [],
       "documents": [
         "docs/repairs/diagnostic-d83-intelligence-2026-12-05.md"
       ],
       "invariants": [
-        "Physical attempts require retained transport boundaries; preparation and invocation identities do not prove dispatch. Dependency counts use current retained task snapshots and explicit hashed identities, preserving unknown coverage."
+        "Physical attempts require retained transport boundaries; preparation and invocation identities do not prove dispatch. Dependency counts use current retained task snapshots and explicit hashed identities, preserving unknown coverage.",
+        "Useful-finding and persisted criterion observations require admitted source evidence. They remain distinct from progress text, final persistence and visible delivery; missing or cross-session clocks are unavailable."
       ],
       "routing": {
         "role": "evidence",
@@ -4711,6 +4744,61 @@
         "decline": "Block packaging on stale or incomplete capture; report absent physical performance qualification explicitly",
         "positive_fixture": "scripts/tests/test_baseline_profiles.py#test_exact_source_stages_both_agp_inputs_and_matching_packaged_manifest",
         "negative_fixture": "scripts/tests/test_baseline_profiles.py#test_stale_source_wrong_runtime_changed_profile_and_missing_startup_fail",
+        "plugins": [],
+        "tools": [],
+        "decline_terms": []
+      }
+    },
+    {
+      "id": "task-artifact-history",
+      "title": "Task artifacts and saved research history",
+      "terms": [
+        "task artifacts",
+        "artifact history",
+        "saved references",
+        "older artifacts",
+        "saved research"
+      ],
+      "paths": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/workspace/TaskArtifactResearchReferences.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/workspace/TaskArtifactWorkspace.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/workspace/WorkspaceRecords.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/workspace/TaskArtifactsPanel.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/workspace/WorkspaceScreen.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/workspace/WorkspaceViewModel.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/workspace/TaskArtifactPaging.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/research/ResearchSessionIndex.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/research/ResearchSessionStore.kt"
+      ],
+      "tests": [
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/workspace/TaskArtifactWorkspaceTest.kt",
+        "scripts/tests/test_task_artifact_queries.py",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/workspace/TaskArtifactPagingTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/research/ResearchArtifactIndexTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/workspace/TaskArtifactWorkspaceViewModelTest.kt"
+      ],
+      "commands": [
+        "bash scripts/validate-local.sh fast"
+      ],
+      "documents": [
+        "docs/architecture/intelligence-upgrade.md",
+        "docs/architecture/authority-boundaries.md"
+      ],
+      "invariants": [
+        "Artifact pages project existing conversation/task owners and source versions without copying file bodies or inventing task ownership.",
+        "Bounded metadata seek pages retain each source continuation independently; lookahead rows are not consumed.",
+        "Original owner and current privacy authority are rechecked when a reference opens. Revocation clears the projection; regrant reads current sources.",
+        "Saved research metadata retains the manifest digest and original snapshot owner; direct opens rehash the saved manifest without hydrating all sessions.",
+        "Artifact presentation grants no dispatch, mutation, publication or research-resume authority."
+      ],
+      "routing": {
+        "role": "presentation",
+        "entry": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/workspace/TaskArtifactsPanel.kt",
+        "proof": "Original owner, source version and current saved reference",
+        "admission": "Eligible current conversation and independently verified task ownership",
+        "decline": "Keep unavailable or foreign references closed and preserve the original saved bytes",
+        "positive_fixture": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/workspace/TaskArtifactPagingTest.kt#everySelectedReferenceFitsTheCatalogEvenWithMaximumAttachmentFanout",
+        "negative_fixture": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/research/ResearchArtifactIndexTest.kt#nonzeroForeignSnapshotOwnerCannotEnterThePageOrOpenMetadata",
         "plugins": [],
         "tools": [],
         "decline_terms": []

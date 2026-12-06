@@ -6,24 +6,45 @@
     "criterion-continuity": {
       "stage": "host",
       "result": "PASS",
-      "scope": "Portable host: actual whole GitHubCriterionContinuity and GitHubReceiptLedger, actual immutable receipt-policy function extracted verbatim; native operation classifier port asserts unused empty arguments only. Does not qualify full EvidenceBook, Android persistence or live mutable provider behavior.",
-      "limitations": "Portable host compilation/test execution only; declared boundary ports and source slices remain outside full Android, Room, device, live-provider and release qualification. Portable host: actual whole GitHubCriterionContinuity and GitHubReceiptLedger, actual immutable receipt-policy function extracted verbatim; native operation classifier port asserts unused empty arguments only. Does not qualify full EvidenceBook, Android persistence or live mutable provider behavior.",
-      "receipt": "docs/repairs/evidence/intelligence-upgrade-2026-12-06/criterion-continuity.json",
+      "receipt": "docs/repairs/evidence/intelligence-completion-2026-12-06/task-progress/receipt.json",
+      "scope": "Actual complete typed observation/timing, diagnostic journal retention/privacy/compaction, timeline/draw helpers and criterion telemetry/continuity sources. Whole timing/timeline/draw/criterion tests, and every RunDiagnosticJournalTest method except its three unrelated ProviderFailureReceipt fixtures execute unchanged. SecretVault interface, observed-stage enum, digest declaration and immutable-policy body are exact source slices. Inactive provider/rejection/local-admission DTOs and BuildConfig are explicit ports; actual Android encryption, Room, Compose, full EvidenceBook and GitHubChatProgress wiring are not exercised here. Their native existing-owner regressions remain hosted gates.",
+      "limitations": "Scoped host execution only. Actual complete typed observation/timing, diagnostic journal retention/privacy/compaction, timeline/draw helpers and criterion telemetry/continuity sources. Whole timing/timeline/draw/criterion tests, and every RunDiagnosticJournalTest method except its three unrelated ProviderFailureReceipt fixtures execute unchanged. SecretVault interface, observed-stage enum, digest declaration and immutable-policy body are exact source slices. Inactive provider/rejection/local-admission DTOs and BuildConfig are explicit ports; actual Android encryption, Room, Compose, full EvidenceBook and GitHubChatProgress wiring are not exercised here. Their native existing-owner regressions remain hosted gates.",
       "source_binding": {
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubCriterionContinuity.kt": "00b8818a1a6f67164517189f71494afa181dbc8e8f78ad693dda867ae3c05ab1",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/TaskProgressObservation.kt": "98cb3cb7458bd7fea54cdcc8d1b07675d0d47c9ee14a2fa72672786e181542bf",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/TaskProgressTiming.kt": "ea13ce523ae8fc36530abb877e9cc5c15b47af90ae5c72b7ee8da5575f71aa5b",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/RunDiagnosticJournal.kt": "f967c3056f476668954c2f4ee1994f3fe25d15dee73bde08141a41c1489869f0",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/RunJournalCompaction.kt": "ddd6bd38970b25276d4ddd36ef5ba19bc379c9fe6800fb39211f3011dcbc1655",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/RunJournalCoverage.kt": "30b956bf60da5ca479b5d1488236f5cf5db40bdf2cc77f07c15b0babfa8f4925",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/DiagnosticRecordChunks.kt": "754765b458f82ce11fb449928b46218a0da67dedf06d92f23cf60fa9692fbd67",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/OutputFingerprint.kt": "d1ec150f8786c4d96e393927bb7bac3ad08fba997b6095bf9c582a1db6bd2ccc",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/OutputLineageRegistry.kt": "b1e22379228f45be527289085085a1a01297faa174c45a2495f3a5d4c5ccd9bd",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/PreparationTiming.kt": "bd049e0cef257ab4fbc054882ed7997858cd9e9fb9654cc7ac8be5d51b2624fe",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/DiagnosticTimeline.kt": "35fc12e58bffa8545458e9c160551af15f191ab7d1fc24f194bc80ab94beec71",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/DiagnosticDrawTiming.kt": "e1a6693dfadb61d8680d9ae490c925dc8198d19c50eb37ab0776ef096dea70de",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubCriterionTelemetry.kt": "6f9718a2ed3c64e8bb977d737ba39f598cef5156932062c364ee6e32df1b6da7",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubCriterionContinuity.kt": "00de27746ac24d1a14d592926c5baac2d8af0aa4888ab69382cac54492d0f1f6",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubReceiptLedger.kt": "fa0aeebaa7f7b199845b6f3e1027be3115091828aa85e7a4c5f814d340dd5534",
-        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubCriterionContinuityTest.kt": "c710cbf1b02f71050b35a9b8f96629cc0836e049e3f5b0d967bb49ac3a51b79e"
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/TaskProgressTimingTest.kt": "1ab3b694e6564fe9e684d623dad30027cbc803cdf4a62d911cebdaaaf1af9590",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/DiagnosticTimelineTest.kt": "09e1dbe01af13e1f86c5c265e428d92fa90ba08fd1592fb8d1a622ad69d6b323",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/DiagnosticDrawTimingTest.kt": "6ee050d03365a5c5c7a7b04373f61ced67cdd2216910e67068730e4984a02caf",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubCriterionTelemetryTest.kt": "0578a213000ed7e8b3b0e5c762467fc891a5c169f85b6504346866c3552d05cd",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubCriterionContinuityTest.kt": "c710cbf1b02f71050b35a9b8f96629cc0836e049e3f5b0d967bb49ac3a51b79e",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/RunDiagnosticJournalTest.kt": "22aca3e9a55b7341bfceefc1049f9636f24001c3ac48d9a9308c5c2df1e6616b",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/security/SecretVault.kt": "ce5692a56e43fdf80f92e3a25d379ef981bf32f4aa28152a17055a1b44b5ca63",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/AdaptiveProgressPolicy.kt": "9d078d248dfc8e796b7cb70df794f6fbfac02d63e946d0c32744cb48f9b7b559",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubEvidenceBook.kt": "0dc81c7c1b4b1ed4c6bb3216094bfa7e82be1b989797aa75d0f3905b7dc0bff0",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubEvidencePolicy.kt": "ab48c53a155b4f0a3a054bff0f7867549c018e2a67ec8ce870a19eb2421b6e5c"
       }
     },
     "criterion-incremental": {
       "stage": "host",
       "result": "PASS",
+      "receipt": "docs/repairs/evidence/intelligence-completion-2026-12-06/criterion-incremental-current/receipt.json",
       "scope": "Portable host: actual whole incremental/continuity helpers, CriterionAcceptance, OperationAcceptance, AcceptanceContract, request material, receipt ledger, repository normalization, evidence origin, operation outcome and pending approval projection. Exact intent-classification, immutable-policy and execution receipt-state slices. Native source-window and issue-write/readback paths are executed. Ports cover unused comparison traversal, semantic implementation proof, repository lifecycle, native alias translation, approval UI/agent envelopes and reconciliation recovery; those paths and full EvidenceBook/Android/GitHub transport are not qualified.",
-      "limitations": "Portable host compilation/test execution only; declared boundary ports and source slices remain outside full Android, Room, device, live-provider and release qualification. Portable host: actual whole incremental/continuity helpers, CriterionAcceptance, OperationAcceptance, AcceptanceContract, request material, receipt ledger, repository normalization, evidence origin, operation outcome and pending approval projection. Exact intent-classification, immutable-policy and execution receipt-state slices. Native source-window and issue-write/readback paths are executed. Ports cover unused comparison traversal, semantic implementation proof, repository lifecycle, native alias translation, approval UI/agent envelopes and reconciliation recovery; those paths and full EvidenceBook/Android/GitHub transport are not qualified.",
-      "receipt": "docs/repairs/evidence/intelligence-upgrade-2026-12-06/criterion-incremental.json",
+      "limitations": "Scoped host execution only. Portable host: actual whole incremental/continuity helpers, CriterionAcceptance, OperationAcceptance, AcceptanceContract, request material, receipt ledger, repository normalization, evidence origin, operation outcome and pending approval projection. Exact intent-classification, immutable-policy and execution receipt-state slices. Native source-window and issue-write/readback paths are executed. Ports cover unused comparison traversal, semantic implementation proof, repository lifecycle, native alias translation, approval UI/agent envelopes and reconciliation recovery; those paths and full EvidenceBook/Android/GitHub transport are not qualified.",
       "source_binding": {
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubCriterionIncremental.kt": "be9981cc3d74ba960883240454b094d1611ce370e77188a185ea20330d8fbbb6",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubCriterionContinuity.kt": "00b8818a1a6f67164517189f71494afa181dbc8e8f78ad693dda867ae3c05ab1",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubCriterionContinuity.kt": "00de27746ac24d1a14d592926c5baac2d8af0aa4888ab69382cac54492d0f1f6",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubCriterionAcceptance.kt": "e47278b4200082263e725febfdbb5d446a683bd478b024cf59b062860c8f8705",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubOperationAcceptance.kt": "f5c6db52ae8c89ba300440ed4389b2cc4c0ac41e5ffea8e5026127a4dd400fd9",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubAcceptanceContract.kt": "69b53d615824933c434bc1c6de7bfcb190ff2c40e23517a75fcbe2beeb6e0db0",
@@ -50,13 +71,13 @@
     "public-diagnosis": {
       "stage": "host",
       "result": "PASS",
+      "receipt": "docs/repairs/evidence/intelligence-completion-2026-12-06/public-diagnosis-current/receipt.json",
       "scope": "Whole current production public diagnosis ledger and regressions, exact evidence digest declaration. Existing EvidenceBook/Room/UI persistence and full Android execution are not compiled or qualified in this subset. No alternate persistence implementation.",
-      "limitations": "Portable host compilation/test execution only; declared boundary ports and source slices remain outside full Android, Room, device, live-provider and release qualification. Whole current production public diagnosis ledger and regressions, exact evidence digest declaration. Existing EvidenceBook/Room/UI persistence and full Android execution are not compiled or qualified in this subset. No alternate persistence implementation.",
-      "receipt": "docs/repairs/evidence/intelligence-upgrade-2026-12-06/public-diagnosis.json",
+      "limitations": "Scoped host execution only. Whole current production public diagnosis ledger and regressions, exact evidence digest declaration. Existing EvidenceBook/Room/UI persistence and full Android execution are not compiled or qualified in this subset. No alternate persistence implementation.",
       "source_binding": {
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubDiagnosisLedger.kt": "b89d8484a7504b15b4cbbec192f07180bf7beec30fa6d96a6d547de654442aeb",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubDiagnosisLedgerTest.kt": "e34f63f64b264453709d755466340455909efe81a060e589df6c46f836e70a6d",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubEvidenceBook.kt": "ff1e3739aa82f29509025b4eb781335bf50404823f2100921e8a64f3ca51f5cc"
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubEvidenceBook.kt": "0dc81c7c1b4b1ed4c6bb3216094bfa7e82be1b989797aa75d0f3905b7dc0bff0"
       }
     },
     "architecture-evaluation": {
@@ -351,17 +372,6 @@
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/delegation/DelegationStepContractTest.kt": "2e1317035a887ed06079f01fde928f2379f29dc0c5f7dab87fc54bf6eb108312"
       }
     },
-    "continuation-task-artifact-projector": {
-      "stage": "host",
-      "result": "PASS",
-      "receipt": "docs/repairs/evidence/intelligence-completion-2026-12-06/task-artifact-projector/receipt.json",
-      "scope": "Whole TaskArtifactWorkspace production projection and actual tests; no project ports. Does not qualify Room/Compose, navigation or filesystem open operations.",
-      "limitations": "Scoped host execution only. Whole TaskArtifactWorkspace production projection and actual tests; no project ports. Does not qualify Room/Compose, navigation or filesystem open operations.",
-      "source_binding": {
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/workspace/TaskArtifactWorkspace.kt": "f278009af29199c690e5086bfaf67092494abe9d1485e3e43ad8743b7941b797",
-        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/workspace/TaskArtifactWorkspaceTest.kt": "337bdcf15e2cc6a2a8afb3fac90c85d5e52258b3fc61b5dd56fe8a4d95d9951e"
-      }
-    },
     "continuation-deletion-sql": {
       "stage": "host",
       "result": "PASS",
@@ -520,35 +530,189 @@
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/CombinedTaskRegressionTest.kt": "88c6912c20dc2afb20dd57328c8c22f5ecf1b1e3d62d2887e9ed72564dc3280e"
       }
     },
+    "continuation-task-progress": {
+      "stage": "host",
+      "result": "PASS",
+      "receipt": "docs/repairs/evidence/intelligence-completion-2026-12-06/task-progress/receipt.json",
+      "scope": "Actual complete typed observation/timing, diagnostic journal retention/privacy/compaction, timeline/draw helpers and criterion telemetry/continuity sources. Whole timing/timeline/draw/criterion tests, and every RunDiagnosticJournalTest method except its three unrelated ProviderFailureReceipt fixtures execute unchanged. SecretVault interface, observed-stage enum, digest declaration and immutable-policy body are exact source slices. Inactive provider/rejection/local-admission DTOs and BuildConfig are explicit ports; actual Android encryption, Room, Compose, full EvidenceBook and GitHubChatProgress wiring are not exercised here. Their native existing-owner regressions remain hosted gates.",
+      "limitations": "Scoped host execution only. Actual complete typed observation/timing, diagnostic journal retention/privacy/compaction, timeline/draw helpers and criterion telemetry/continuity sources. Whole timing/timeline/draw/criterion tests, and every RunDiagnosticJournalTest method except its three unrelated ProviderFailureReceipt fixtures execute unchanged. SecretVault interface, observed-stage enum, digest declaration and immutable-policy body are exact source slices. Inactive provider/rejection/local-admission DTOs and BuildConfig are explicit ports; actual Android encryption, Room, Compose, full EvidenceBook and GitHubChatProgress wiring are not exercised here. Their native existing-owner regressions remain hosted gates.",
+      "source_binding": {
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/TaskProgressObservation.kt": "98cb3cb7458bd7fea54cdcc8d1b07675d0d47c9ee14a2fa72672786e181542bf",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/TaskProgressTiming.kt": "ea13ce523ae8fc36530abb877e9cc5c15b47af90ae5c72b7ee8da5575f71aa5b",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/RunDiagnosticJournal.kt": "f967c3056f476668954c2f4ee1994f3fe25d15dee73bde08141a41c1489869f0",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/RunJournalCompaction.kt": "ddd6bd38970b25276d4ddd36ef5ba19bc379c9fe6800fb39211f3011dcbc1655",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/RunJournalCoverage.kt": "30b956bf60da5ca479b5d1488236f5cf5db40bdf2cc77f07c15b0babfa8f4925",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/DiagnosticRecordChunks.kt": "754765b458f82ce11fb449928b46218a0da67dedf06d92f23cf60fa9692fbd67",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/OutputFingerprint.kt": "d1ec150f8786c4d96e393927bb7bac3ad08fba997b6095bf9c582a1db6bd2ccc",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/OutputLineageRegistry.kt": "b1e22379228f45be527289085085a1a01297faa174c45a2495f3a5d4c5ccd9bd",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/PreparationTiming.kt": "bd049e0cef257ab4fbc054882ed7997858cd9e9fb9654cc7ac8be5d51b2624fe",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/DiagnosticTimeline.kt": "35fc12e58bffa8545458e9c160551af15f191ab7d1fc24f194bc80ab94beec71",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/DiagnosticDrawTiming.kt": "e1a6693dfadb61d8680d9ae490c925dc8198d19c50eb37ab0776ef096dea70de",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubCriterionTelemetry.kt": "6f9718a2ed3c64e8bb977d737ba39f598cef5156932062c364ee6e32df1b6da7",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubCriterionContinuity.kt": "00de27746ac24d1a14d592926c5baac2d8af0aa4888ab69382cac54492d0f1f6",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubReceiptLedger.kt": "fa0aeebaa7f7b199845b6f3e1027be3115091828aa85e7a4c5f814d340dd5534",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/TaskProgressTimingTest.kt": "1ab3b694e6564fe9e684d623dad30027cbc803cdf4a62d911cebdaaaf1af9590",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/DiagnosticTimelineTest.kt": "09e1dbe01af13e1f86c5c265e428d92fa90ba08fd1592fb8d1a622ad69d6b323",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/DiagnosticDrawTimingTest.kt": "6ee050d03365a5c5c7a7b04373f61ced67cdd2216910e67068730e4984a02caf",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubCriterionTelemetryTest.kt": "0578a213000ed7e8b3b0e5c762467fc891a5c169f85b6504346866c3552d05cd",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubCriterionContinuityTest.kt": "c710cbf1b02f71050b35a9b8f96629cc0836e049e3f5b0d967bb49ac3a51b79e",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/RunDiagnosticJournalTest.kt": "22aca3e9a55b7341bfceefc1049f9636f24001c3ac48d9a9308c5c2df1e6616b",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/security/SecretVault.kt": "ce5692a56e43fdf80f92e3a25d379ef981bf32f4aa28152a17055a1b44b5ca63",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/AdaptiveProgressPolicy.kt": "9d078d248dfc8e796b7cb70df794f6fbfac02d63e946d0c32744cb48f9b7b559",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubEvidenceBook.kt": "0dc81c7c1b4b1ed4c6bb3216094bfa7e82be1b989797aa75d0f3905b7dc0bff0",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubEvidencePolicy.kt": "ab48c53a155b4f0a3a054bff0f7867549c018e2a67ec8ce870a19eb2421b6e5c"
+      }
+    },
+    "continuation-connected-memory-consent": {
+      "stage": "host",
+      "result": "PASS",
+      "receipt": "docs/repairs/evidence/intelligence-completion-2026-12-06/connected-memory-consent/receipt.json",
+      "scope": "Whole production connected recall, consent receipt, and RequestAuthorizationGuard. Uses real compiled FactVaultSettings/Snapshot after source fingerprint verification, source-exact AgentProviderSession/truncation/researchText slices, and minimal unexercised tool/provider contract ports. Exercises real guard/Flow dispatch gating with fake provider, not Android ChatRepositoryImpl, actual FactVault durable mutation, provider SDK or remote service. The actual prepared-authority lambda and saved-evidence validation prefix are source-exact compiled slices exercised for profile revocation during the first and final connector checks. Full repository physical-dispatch regression is added separately and awaits hosted execution.",
+      "limitations": "Scoped host execution only. Whole production connected recall, consent receipt, and RequestAuthorizationGuard. Uses real compiled FactVaultSettings/Snapshot after source fingerprint verification, source-exact AgentProviderSession/truncation/researchText slices, and minimal unexercised tool/provider contract ports. Exercises real guard/Flow dispatch gating with fake provider, not Android ChatRepositoryImpl, actual FactVault durable mutation, provider SDK or remote service. The actual prepared-authority lambda and saved-evidence validation prefix are source-exact compiled slices exercised for profile revocation during the first and final connector checks. Full repository physical-dispatch regression is added separately and awaits hosted execution.",
+      "source_binding": {
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/ConnectedMemoryRecall.kt": "f98fc66ce0c73265bd4369f7790fa7757e4d900579bdea9698ee945d365b6135",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/ConnectedMemoryRecallConsent.kt": "96ee95439ece67691d9b94ffccceba6a56d5ed43a3592dffca069d94b2b3c713",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/context/RequestAuthorizationGuard.kt": "db8ab736ad099638a2049dafedc537b8f4dd61427c1a0a8c7d1813d992c6ad39",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/ConnectedMemoryRecallConsentTest.kt": "eb9b618a05c1a25dda4fbd55e6e5236484ab7ed35e325a039f5e63d5720b1d62"
+      }
+    },
+    "continuation-android-output-resume": {
+      "stage": "host",
+      "result": "PASS",
+      "receipt": "docs/repairs/evidence/intelligence-completion-2026-12-06/android-output-resume/receipt.json",
+      "scope": "Whole current GatewayOutputDownloadStore and canonical behavioral test. Exact SecretVault interface and javax.inject annotation ports only. In-memory test vault exercises atomic-record contract/failure order, not Android Keystore encryption or physical disk fsync. Real GatewayEngineeringRepository, ContentResolver, Room/Hilt and device process death remain Android CI/device qualification.",
+      "limitations": "Scoped host execution only. Whole current GatewayOutputDownloadStore and canonical behavioral test. Exact SecretVault interface and javax.inject annotation ports only. In-memory test vault exercises atomic-record contract/failure order, not Android Keystore encryption or physical disk fsync. Real GatewayEngineeringRepository, ContentResolver, Room/Hilt and device process death remain Android CI/device qualification.",
+      "source_binding": {
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GatewayOutputDownloadStore.kt": "25118782b757a9cdc23f39837a3181235714f956996c05a9547ade5ac67b3ee6",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GatewayOutputDownloadStoreTest.kt": "df9a4263c5ce44f2990b842e2c2fbf3bf99c39454b6611ec16e6a91fc96150f2",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/security/SecretVault.kt": "ce5692a56e43fdf80f92e3a25d379ef981bf32f4aa28152a17055a1b44b5ca63"
+      }
+    },
+    "continuation-qualified-dependencies": {
+      "stage": "host",
+      "result": "PASS",
+      "receipt": "docs/repairs/evidence/intelligence-completion-2026-12-06/architecture-qualified-receipt.json",
+      "scope": "28 ownership/dependency lexical controls, plus the production checker over current Kotlin sources. Independent review verified every grandfathered qualified reference at immutable fa4fbcab; compiler-confirmed quote/template bypasses now have negative controls.",
+      "limitations": "Finite lexical owners and explicit imports/references only; no compiler-resolved symbol, generated/native/reflection/runtime or universal authority proof.",
+      "source_binding": {
+        "scripts/check_architecture_owners.py": "33d191f8146aa82a340947cbb504420aae91551998c083831c4ee00793b759c3",
+        "scripts/tests/test_architecture_owners.py": "78cc302e9547e04d6ba09e9ac54e806a8a2c9f367a473615650dc4d1185ffdb3",
+        "docs/architecture/authority-boundaries.json": "6fa8dc2d7dd72ab4867fbc128c21fc10d71305ad35b4f1bec0d82985d7179e37"
+      }
+    },
+    "continuation-artifact-seek-sql": {
+      "stage": "host",
+      "result": "PASS",
+      "receipt": "docs/repairs/evidence/intelligence-completion-2026-12-06/artifact-history/sql-receipt.json",
+      "scope": "Nine exact production SQLite metadata/ownership/seek-query cases, including tied dates, concurrent newer inserts, privacy removal and independent historical task lookup.",
+      "limitations": "SQLite SQL semantics only; not Room code generation or ViewModel/Compose execution.",
+      "source_binding": {
+        "scripts/tests/test_task_artifact_queries.py": "ee8ab35899c9de55490d55215d2cc572df3f8e19179069b6b21dee053570bd52",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/workspace/WorkspaceRecords.kt": "7aeef6a560316be24461d3216832000fe717df65f0259621f0998356596f7b76"
+      }
+    },
+    "continuation-task-artifact-projector": {
+      "stage": "host",
+      "result": "PASS",
+      "receipt": "docs/repairs/evidence/intelligence-completion-2026-12-06/artifact-history/receipt.json",
+      "scope": "Whole TaskArtifactWorkspace, TaskArtifactPaging, ResearchSessionIndex and ResearchAtomicFiles with unchanged native regression bodies. Exact JsonObject text/number functions. Index parsing uses the Gson stream reader at the Android JsonReader boundary; AtomicFile is a declared Java atomic-rename/fsync port and Robolectric is a JUnit runner adapter. ResearchSession DTO is compile-only; its record(session) path is not exercised.",
+      "limitations": "No Android AtomicFile/JsonReader, Room/KSP, Compose, ResearchSessionStore or WorkspaceViewModel runtime execution. Source review and SQL tests qualify their own narrower boundaries only.",
+      "source_binding": {
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/workspace/TaskArtifactWorkspace.kt": "88561d2281e0cb02af8fc1eb375b5f92f2ef5ccfe83b292ac7d60eb05b179c6a",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/workspace/TaskArtifactPaging.kt": "905a1a437a8d4d5071d30df930c6b96cb26718b702016f4be87d80d9839a1117",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/research/ResearchSessionIndex.kt": "b98b165b72e58e7ace1b7a58563997888ab74beefda67134e5a8657ef81939ba",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/research/ResearchAtomicFiles.kt": "f297e226fe6a3c3b7d35fae9f8f5e2d89638baf8f66378e81cba91e1fcf47535",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/workspace/TaskArtifactWorkspaceTest.kt": "337bdcf15e2cc6a2a8afb3fac90c85d5e52258b3fc61b5dd56fe8a4d95d9951e",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/workspace/TaskArtifactPagingTest.kt": "1efeabbd57ad69b0e847e9fda696ff2a64f7aaaab12df71d25ff75fc8dee4802",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/research/ResearchArtifactIndexTest.kt": "c3a3c9d57f1c504f7ff15c331e119c10f4ce6a56c4332378f9791e02a5e946d8",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/research/ResearchEvidence.kt": "cfff8aacc85e8f34abcfe0fc913f51ddaa3bf22e4d5c81dbcb8a2f0f0e452c14"
+      }
+    },
+    "continuation-orphan-research-recovery": {
+      "stage": "host",
+      "result": "PASS",
+      "receipt": "docs/repairs/evidence/intelligence-completion-2026-12-06/orphan-recovery/receipt.json",
+      "scope": "Whole production research evidence, coverage, plan, temporary TaskStore, serialization, mutex, selection and delivery-packet paths. Slices of event/session/provider-limit schema and challenge classifier. The added orphan regression exercises real filesystem bytes through a portable AtomicFile adapter, not Android AtomicFile; Android persistence, UI, provider workflow and dispatch remain unqualified. Unused provider/delivery schema ports are not evidence of those routes.",
+      "limitations": "Scoped host execution only. Whole production research evidence, coverage, plan, temporary TaskStore, serialization, mutex, selection and delivery-packet paths. Slices of event/session/provider-limit schema and challenge classifier. The added orphan regression exercises real filesystem bytes through a portable AtomicFile adapter, not Android AtomicFile; Android persistence, UI, provider workflow and dispatch remain unqualified. Unused provider/delivery schema ports are not evidence of those routes.",
+      "source_binding": {
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/research/ResearchEvidence.kt": "cfff8aacc85e8f34abcfe0fc913f51ddaa3bf22e4d5c81dbcb8a2f0f0e452c14",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/research/ResearchEvidenceRequirement.kt": "4d78f8784248d3a089b470ae3c500286fdf993a218de2068bba18e59f01dfaa7",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/research/ResearchPlanContract.kt": "ed17b2bdf7c534ed28ae06c24f42d0d32a32312fe7b89703f60f67a4caf5456d",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/research/ResearchPlanSteering.kt": "851e15aca4642edbf600dc968c618d1f76ac5018daeb29b98f677dd18fa9992e",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/research/ResearchSourcePolicy.kt": "ec9b97d962e18583e68cf050c4115b6cbc5c74cc74cccb48b50b9c515028448a",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/research/ResearchSourceMetadata.kt": "9f6b69e30384276be404c455f83bfffad5170f882d1c44f36f81931cb72d049a",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/research/ResearchReplayManifest.kt": "fae27f9fcc8812bf862b91a2894c5fb3bcc3ba39577cde981c0764f9bb117f5e",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/research/ResearchAcquisitionPlanning.kt": "58643c87df0c3479ec69096b6b84f73ac4ffed4388017bb771fd883f7090e7cd",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/research/ResearchCoverageAssessment.kt": "7807696fcd3d043d8ad6020b5a36b4bb58177509d90c82120d5d7cb748caf749",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/research/ResearchSourceDiversity.kt": "1adc7cda8a4304b5ea17ada954205c2b784b036ca69a2d9b697b63a929b91ab2",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/research/SourceIdentity.kt": "bd8262a9957b23cc3e40abc31bf3bf38b10b0f753067cc26711294a951b343d9",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/research/SourceContentValidator.kt": "01bbc3f86a8b5eb490f780e93a61971cdeb7b0f35b4a32c2b23266c51c4e180a",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/research/ResearchBibliographyIdentity.kt": "2a1b34a69f0472ef7c4ea52c11b14f4c6ac153274aa4ad09ae6f047fe80ae45c",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/research/ResearchClaimFact.kt": "8261adef640fc3a7e56d6ee4bf1cbf7985a656d2d1ec62f2d8e63cf2a6255c0f",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/research/ResearchIntent.kt": "c8064b057871acaf9c0d5b9dd3e577d94a681eb5c9e3dd3fb1860ba51813769d",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/research/ResearchProviderDeferred.kt": "78deaee6131cac20455532a70fe65c629d3eff1320b1be9a445c82cf0f193528",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/research/ResearchStageTrace.kt": "38f08e0f066c5b863e69a78550d1a7ae91be92d79779e2902f7ab549b30c9f72",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/research/ResearchAttempt.kt": "12e6ec0274339519a090baaded809ad8ba4dc63cb39ddd72970c2505e7f168b6",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/research/ResearchSchemaCompatibility.kt": "b97774bf76dcc77543364e5a3448d8110c00c1faa4ccb3ab060eebefd23c6cc2",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/research/ResearchTaskStore.kt": "8a021845d5e12f81579b0783a91c61cf868006d0027813c88764abea1baa711c",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/research/ResearchTaskIndex.kt": "33b73df956cb480987f7c72db06435ebcabc182aba3f0b0f2352359949063626",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/research/ResearchStorageGate.kt": "0f162ee6cf63d34b02005c0a5c7d0356cf808f78c8ee76cc638972ad15e08c77",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/research/ResearchAtomicFiles.kt": "f297e226fe6a3c3b7d35fae9f8f5e2d89638baf8f66378e81cba91e1fcf47535",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/research/ResearchEvidenceManifest.kt": "52a74549e64b7a01343fd4631dd3bd788138aae3ed20b1af0a56a6b0bedb240c",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/research/ResearchResumePolicy.kt": "c4085343ea99d8f6c76bbb4aee281195dc807b8e353ab586223462f73e55ba50",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/research/ResearchRecoveryEvidence.kt": "c4103296a2a562bd4fc35c7b7b8b6dbad985c25b565907f93253d8ca3085e453",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/research/SharedResearchSources.kt": "583e7499e8b2586bfd0a573c5000e9837f92215c09b2120d1435e11b62567c43",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/research/ResearchCorpus.kt": "077008c0f02614c44152200eddeb374713a07483bcc8ea6b73a3563c5d5a656e",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/research/ResearchSourcePlanningTest.kt": "eb86725ab4e9a1ae22823b1d157762c3f5153b2182ebec641400244fb9897306",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/research/ResearchPlanSteeringStoreTest.kt": "d2f5489cd1b700f3e20a1a4b81b7d4dbaa59902fb6c227e3a77e81548a3ee3f9",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/research/ResearchSourceDiversityTest.kt": "600e5c166cf4c5a4a6499a55e379e4c7d4fb9beff004e4103f94977187c7e41e",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/research/ResearchReplayManifestTest.kt": "5641e266b079f44d9b2fcdfa38a8386b2b6388263aa764c5929bf4446d73e43d",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/research/ResearchSchemaCompatibilityTest.kt": "76ed0660b8f59b5af02127abad1f1b2d66842ba0f9fe33145b335838a1c11d86",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/model/ResearchReportDetail.kt": "27831e881978fd1a7487645401ec9ca83624137de4f00a8c7bfcd9f8703602cd",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/research/delivery/ResearchDeliveryPacket.kt": "0be945db9590871a769d46f575dfbeaebe6f3513979d765fe67f097d963f2290",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/research/delivery/ResearchReportContract.kt": "a8d8f6f6147dd5e0a2214b68285f9901870bd943590eef3f58fddbc55c3a8b31"
+      }
+    },
     "continuation-fast-contracts": {
       "stage": "host",
       "result": "PASS",
-      "receipt": "docs/repairs/evidence/intelligence-engine-8-2026-12-06/integration/merged-fast-receipt.json",
-      "scope": "Complete canonical fast gate on the merged sources: inventory and ownership, CI, dependency, package, secret-pattern, Python, Android regex/resource and whitespace contracts.",
-      "limitations": "Source/host checks only. Expected failure and download-retry text comes from negative-control fixtures, not real Android compilation. No Android/Room/Compose/device/provider/release execution is implied.",
+      "receipt": "docs/repairs/evidence/intelligence-completion-2026-12-06/fast-receipt.json",
+      "scope": "Complete canonical fast gate after concurrent93a integration and the exact public-digest scanner correction:1329 host cases (1322 passed,7 skipped), inventory/ownership/CI/dependency/package/security contracts, Android regex/resource and whitespace checks. Includes28 architecture-owner controls,9 exact task-artifact SQL cases and28 scanner unit cases.",
+      "limitations": "Source/host checks only. Expected failure and download-retry text comes from negative-control fixtures, not real Android compilation. No Android/Room/Compose/device/provider/release execution is implied. Final evidence metadata is inserted afterward and its generated manifests are rechecked separately. No production source is changed by that metadata update.",
       "source_binding": {
         "scripts/validate-local.sh": "3ca38392c3a40e54f1e422d9f12eee997c07a65848beae2e3d6e893fccfdc57d",
-        "scripts/check_architecture_owners.py": "649ea95dee9c89d63e995990bfc2bf3beb4c870918259698acdb80997460c2c3",
-        "scripts/tests/test_architecture_owners.py": "1b10bd1e3c63d5fdc649486f1114c11c9d65c3724387d3aefef61f0141098600",
-        "scripts/tests/test_task_artifact_queries.py": "975d57c1bb9c9d3935cfd5752fa37fe8977f688ab2f5f715718aa8ea7d48e49a",
-        "scripts/tests/test_ci_modernization.py": "47d889826d5f736b1a44d5a09d6bf672a86ad7945cacacc380e92aaa2b35f11b",
-        "docs/architecture/authority-boundaries.json": "6589bca0d53ae036a8134b1383d116cf09a18358cdab4b621959548f6c463490",
-        ".github/workflows/pr-validation.yml": "2eecb68a50ff4a0f4fd84bb7e0dd1d0f6ba97dcb0a51df79a93db689238cae77",
-        "app/src/main/assets/diagnostics/app-code-inventory.json": "82053067aee1d208768b29b816203bafcf251b347f8fd5b9888f881988a5134f",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/workspace/WorkspaceRecords.kt": "740daf49c95ec6f885c7d0fe9ee637d3ba907c00bed73ca0e0e1a2767c8c78ef"
+        "scripts/check_architecture_owners.py": "33d191f8146aa82a340947cbb504420aae91551998c083831c4ee00793b759c3",
+        "scripts/tests/test_architecture_owners.py": "78cc302e9547e04d6ba09e9ac54e806a8a2c9f367a473615650dc4d1185ffdb3",
+        "scripts/tests/test_task_artifact_queries.py": "ee8ab35899c9de55490d55215d2cc572df3f8e19179069b6b21dee053570bd52",
+        "scripts/tests/test_ci_modernization.py": "dd104500e5919542ff1cba03170d50e20badb57f13a2b9c6eaf677865ae6e462",
+        "docs/architecture/authority-boundaries.json": "6fa8dc2d7dd72ab4867fbc128c21fc10d71305ad35b4f1bec0d82985d7179e37",
+        ".github/workflows/pr-validation.yml": "c8a2fc57f2c43473cecb347811e116536e20ce5c8107ca5baed3f9fb797d263e",
+        "app/src/main/assets/diagnostics/app-code-inventory.json": "0e4e20cd356fcab32bc11c88a6be435b0172214d8b4c3124f9065953f81892ae",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/workspace/WorkspaceRecords.kt": "7aeef6a560316be24461d3216832000fe717df65f0259621f0998356596f7b76",
+        ".gitleaks.toml": "4c945eda7a069324def5d66c170c7f1af2587eb9103b11c30e9ad8086a768692",
+        "scripts/architecture_public_pins.py": "ae23614fd0aa391ef41713ad4bfbcc3bcf4e0314055b8c6616f05e590d0b377b",
+        "scripts/test_gitleaks_model_pin.py": "cc94bc51dcea7e6907835191a0488cf80d642442c260bc14e280e81e51da5b0f",
+        "scripts/tests/test_gitleaks_method_label.py": "1bafa3419a77bdf7353ac91121aada3ee5096d53eb23a9f0f16b330d89c2dfa0",
+        "scripts/generate_repository_reference.py": "9257eee137a0d46c0665c3aa228fea59da0ac8cfb4a38ac5b2e4ba7eab6a2a39",
+        "scripts/tests/test_repository_reference.py": "05c2309a529f6742ff5e9b6dde45065bfe562c696e86bf8bca6adc1d78c007ab",
+        "docs/architecture/feature-map.source.json": "653a660009b3597bb3409c6a626813037c0008346f8d9237b8595579a1e3118a"
       }
     },
     "continuation-gateway-full": {
       "stage": "host",
       "result": "PASS",
-      "receipt": "docs/repairs/evidence/intelligence-engine-8-2026-12-06/integration/merged-gateway-receipt.json",
-      "scope": "Complete Linux Gateway gate: every isolated Python suite selected by check_gateway.py, fault/stress checks and Node browser bridge. Package validation verifies all source hashes in the bound manifest.",
-      "limitations": "Platform-dependent skips remain visible; this does not execute native Windows packaging/UI, Android clients, physical devices, live providers or held-out quality. Host timezone data was available; bundled Windows tzdata is not a Windows execution result.",
+      "receipt": "docs/repairs/evidence/intelligence-completion-2026-12-06/gateway-full-receipt.json",
+      "scope": "Complete canonical Linux Gateway gate on merged93a plus this extension:189 Python suites,2625 test cases (2581 passed,44 skipped),7 Node browser tests passed. All621 captured source hashes and manifest entries remained unchanged during execution.",
+      "limitations": "Linux host/API/storage/scheduler/export coverage only. Native Windows packaging/UI, Android clients and actual Keystore/ContentResolver, devices, live providers and held-out quality remain separate qualification. The Node reporter summary was parsed from its actual Unicode lines; the unchanged full log records the successful command.",
       "source_binding": {
         "gateway/manifest-v14.json": "3ae18a8a4dbd4c159ea9edb3bcf59c7d683ceb4a1d624a69c836f96b8edaf153",
         "gateway/check_gateway.py": "9f7e3708c2ec3b2a4f2a966e197ff6693c455a6f59b78aa5676cc5b7253e72e8",
+        "gateway/requirements.in": "b92267a84c7afc19b3e5f8ae19d10f78aa97a6cc8825410c1bb5230377e55ce8",
         "gateway/requirements.txt": "c1208f10ee80b030bdf9926124e215da565d178246231b19a90f84f22406849a",
-        "gateway/desktop/build_windows.py": "7a12fc47b6ec101ad53e236158990a0c7827262ff614a23fa0e5251765a614fb"
+        "gateway/desktop/build_windows.py": "7a12fc47b6ec101ad53e236158990a0c7827262ff614a23fa0e5251765a614fb",
+        "gateway/v14/code_graph/sync.py": "c8945f8eedbfdb3932873dfafcf59d6d2980ec46d5545c5884ee6d4596fef906",
+        "gateway/tests/test_gateway_repository_index_sync.py": "6fe57195a4f72bc51bf93dc9a3fd98c1e562151303d59f174065ac7000b053c9",
+        "gateway/tests/test_gateway_schedule_recovery.py": "e5f0fd3ddce5a8420f5e5ac7b6b2efc1d9d4992d2a762c6b56320cdbcb95236f"
       }
     }
   },
@@ -9217,19 +9381,25 @@
       "production_paths": [
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/memory/MemoryEnrichmentQueue.kt",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/memory/v2/MemoryRepository.kt",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/rag/FactVaultRepository.kt"
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/rag/FactVaultRepository.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/ConnectedMemoryRecallConsent.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/repository/ChatRepositoryImpl.kt"
       ],
       "test_paths": [
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/rag/FactVaultRepositoryTest.kt",
-        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/rag/MemoryCorrectionLifecycleTest.kt"
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/rag/MemoryCorrectionLifecycleTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/ConnectedMemoryRecallConsentTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/repository/ChatRepositoryImplTest.kt"
       ],
-      "concrete_gap": "Production: Cross-device or remote-memory deletion propagation is not implemented as one universal sync protocol. Qualification: Full local deletion/cache/rebuild journeys and connector/device propagation.",
+      "concrete_gap": "Connected-only prepared recall now binds the captured consent generation, canonical settings and selected search connections through final dispatch and saved-evidence guards. Remote correction/deletion propagation remains separate production work.",
       "next_action": "Complete the acceptance check against the identified production path; implement the remaining gap and retain separate actual-route qualification.",
       "qualification_limit": "Source and test ownership reconciliation only unless an attached run receipt says otherwise. File/test presence is not a passing result. No full Android build, device run, Windows deployment, provider live roundtrip, or held-out quality campaign is established here.",
       "qualification": {
         "host": {
-          "state": "NOT_RUN",
-          "evidence": []
+          "state": "SCOPED_PASS",
+          "evidence": [
+            "continuation-connected-memory-consent"
+          ]
         },
         "android": {
           "state": "NOT_RUN",
@@ -9253,7 +9423,8 @@
         }
       },
       "acceptance_satisfied": false,
-      "reviewed_residual_kind": "PRODUCTION_EXTENSION_AND_QUALIFICATION"
+      "reviewed_residual_kind": "PRODUCTION_EXTENSION_AND_QUALIFICATION",
+      "continuation_change": "Connected-only prepared recall now binds the captured consent generation, canonical settings and selected search connections through final dispatch and saved-evidence guards. Remote correction/deletion propagation remains separate production work."
     },
     {
       "number": 148,
@@ -9392,19 +9563,25 @@
       "state": "PARTIAL",
       "production_paths": [
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/knowledge/MemoryPrivacyPolicy.kt",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/UnifiedMemoryTool.kt"
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/UnifiedMemoryTool.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/ConnectedMemoryRecallConsent.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/repository/ChatRepositoryImpl.kt"
       ],
       "test_paths": [
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/knowledge/MemoryPrivacyPolicyTest.kt",
-        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/UnifiedMemoryToolTest.kt"
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/UnifiedMemoryToolTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/ConnectedMemoryRecallConsentTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/repository/ChatRepositoryImplTest.kt"
       ],
-      "concrete_gap": "Production: No new missing guard established for existing selected-chat paths; complete project/account isolation across all connected backends remains unqualified. Qualification: Cross-project/account leakage fault injection for every backend.",
+      "concrete_gap": "Connected recall rechecks exact selected connections and their reuse permission, captured settings and revoke/regrant generation at the physical-dispatch guard. Cross-backend namespace/provenance and live remote-account journeys remain independently unqualified.",
       "next_action": "Complete the acceptance check against the identified production path; implement the remaining gap and retain separate actual-route qualification.",
       "qualification_limit": "Source and test ownership reconciliation only unless an attached run receipt says otherwise. File/test presence is not a passing result. No full Android build, device run, Windows deployment, provider live roundtrip, or held-out quality campaign is established here.",
       "qualification": {
         "host": {
-          "state": "NOT_RUN",
-          "evidence": []
+          "state": "SCOPED_PASS",
+          "evidence": [
+            "continuation-connected-memory-consent"
+          ]
         },
         "android": {
           "state": "NOT_RUN",
@@ -9428,7 +9605,8 @@
         }
       },
       "acceptance_satisfied": false,
-      "reviewed_residual_kind": "PRODUCTION_EXTENSION_AND_QUALIFICATION"
+      "reviewed_residual_kind": "PRODUCTION_EXTENSION_AND_QUALIFICATION",
+      "continuation_change": "Connected recall rechecks exact selected connections and their reuse permission, captured settings and revoke/regrant generation at the physical-dispatch guard. Cross-backend namespace/provenance and live remote-account journeys remain independently unqualified."
     },
     {
       "number": 151,
@@ -10939,18 +11117,31 @@
         "gateway/v14/engineering_artifacts.py",
         "gateway/v14/engineering.py",
         "gateway/v14/engineering_routes.py",
-        "gateway/export_workspace_output.py"
+        "gateway/export_workspace_output.py",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GatewayOutputDownloadStore.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GatewayEngineeringClient.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GatewayEngineeringRepository.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GatewayEngineeringStore.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/privacy/ConversationDeletion.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/GatewayEngineeringViewModel.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/GatewayEngineeringPanel.kt"
       ],
       "test_paths": [
-        "gateway/tests/test_gateway_artifact_resume.py"
+        "gateway/tests/test_gateway_artifact_resume.py",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GatewayOutputDownloadStoreTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GatewayEngineeringOutputTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GatewayWorkspaceClientTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/GatewayEngineeringViewModelTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/GatewayAgentWorkspaceViewModelTest.kt"
       ],
-      "concrete_gap": "This continuation: Gateway pages and shipped CLI export provide authenticated, digest-bound durable transfer resume and atomic complete-file replacement. Remaining: Production: Android native exporter still lacks durable partial-download resume; the legacy cold archive path retains its existing bounded archive materialization. Qualification: Actual large-file network interruption, Windows filesystem and mobile exporter qualification.",
+      "concrete_gap": "Android output exports now retain bounded encrypted digest-bound pages, rehash resumed prefixes, validate part/full manifests and current account/job/privacy binding, and open the destination only after verification. Failed document-provider delivery preserves the verified copy for retry/discard. Deletion/temporary cleanup retires active transfers, with retained-owner reconciliation after interrupted cleanup. Remaining production scope: the legacy cold archive path retains its bounded archive materialization. Qualification: actual Android KeyStore/ContentResolver/process death, large-file network interruption and platform filesystem behavior remain separate; an already executing synchronous destination write cannot be atomically recalled.",
       "next_action": "Complete the acceptance check against the identified production path; implement the remaining gap and retain separate actual-route qualification.",
       "qualification_limit": "Source and test ownership reconciliation only unless an attached run receipt says otherwise. File/test presence is not a passing result. No full Android build, device run, Windows deployment, provider live roundtrip, or held-out quality campaign is established here.",
       "qualification": {
         "host": {
           "state": "SCOPED_PASS",
           "evidence": [
+            "continuation-android-output-resume",
             "continuation-gateway-full"
           ]
         },
@@ -10976,7 +11167,7 @@
         }
       },
       "acceptance_satisfied": false,
-      "continuation_change": "Gateway pages and shipped CLI export provide authenticated, digest-bound durable transfer resume and atomic complete-file replacement.",
+      "continuation_change": "Android output exports now retain bounded encrypted digest-bound pages, rehash resumed prefixes, validate part/full manifests and current account/job/privacy binding, and open the destination only after verification. Failed document-provider delivery preserves the verified copy for retry/discard. Deletion/temporary cleanup retires active transfers, with retained-owner reconciliation after interrupted cleanup. Remaining production scope: the legacy cold archive path retains its bounded archive materialization. Qualification: actual Android KeyStore/ContentResolver/process death, large-file network interruption and platform filesystem behavior remain separate; an already executing synchronous destination write cannot be atomically recalled.",
       "reviewed_residual_kind": "PRODUCTION_EXTENSION_AND_QUALIFICATION"
     },
     {
@@ -14044,21 +14235,28 @@
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/workspace/WorkspaceRecords.kt",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/workspace/WorkspaceViewModel.kt",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/workspace/WorkspaceScreen.kt",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/workspace/TaskArtifactsPanel.kt"
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/workspace/TaskArtifactsPanel.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/workspace/TaskArtifactPaging.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/research/ResearchSessionIndex.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/research/ResearchSessionStore.kt"
       ],
       "test_paths": [
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/research/feature/ResearchArchiveTest.kt",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/setting/BenchmarkExportArtifactStoreTest.kt",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/workspace/TaskArtifactWorkspaceTest.kt",
-        "scripts/tests/test_task_artifact_queries.py"
+        "scripts/tests/test_task_artifact_queries.py",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/workspace/TaskArtifactPagingTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/research/ResearchArtifactIndexTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/workspace/TaskArtifactWorkspaceViewModelTest.kt"
       ],
-      "concrete_gap": "This continuation: Existing Workspaces UI now discovers bounded task-linked original files, response documents, research sources/findings, checks and saved work, and rechecks original ownership/revision on open. Remaining: Production: Bounded recent metadata page has no historical pagination; app-global benchmarks remain explicitly unassigned. Opening uses original conversation navigation rather than a new artifact-specific content viewer. Catalog version is a metadata fingerprint, not a content-integrity claim. Qualification: Room/KSP/Hilt/Compose compile, persistence/reopen and actual device artifact navigation require hosted Android/device validation.",
+      "concrete_gap": "Artifact history now uses tuple-seek pages over original record/message owners and bounded historical research manifest metadata. Every selected reference fits the projection cap; historical research validates its task independently of the current message page. Privacy regrant rereads owners, and open-time research metadata rehashes the manifest and rejects conflicting snapshot owners. Remaining: navigation opens the original conversation rather than a specialized artifact viewer, global benchmark exports remain unassigned, and oversized attachment details remain with the original message. Record/message versions are metadata fingerprints; only research manifest metadata adds a source-file digest. Room/Compose/device paging and reopen qualification remains pending.",
       "next_action": "Connect existing stores through a task artifact index rather than creating another content owner.",
       "qualification_limit": "Source and existing test contracts were reviewed; this row does not claim those tests were rerun or that Android, device, service, human-review or release qualification has occurred in this feature pass.",
       "qualification": {
         "host": {
           "state": "SCOPED_PASS",
           "evidence": [
+            "continuation-artifact-seek-sql",
             "continuation-task-artifact-projector",
             "continuation-fast-contracts"
           ]
@@ -14085,7 +14283,7 @@
         }
       },
       "acceptance_satisfied": false,
-      "continuation_change": "Existing Workspaces UI now discovers bounded task-linked original files, response documents, research sources/findings, checks and saved work, and rechecks original ownership/revision on open.",
+      "continuation_change": "Artifact history now uses tuple-seek pages over original record/message owners and bounded historical research manifest metadata. Every selected reference fits the projection cap; historical research validates its task independently of the current message page. Privacy regrant rereads owners, and open-time research metadata rehashes the manifest and rejects conflicting snapshot owners. Remaining: navigation opens the original conversation rather than a specialized artifact viewer, global benchmark exports remain unassigned, and oversized attachment details remain with the original message. Record/message versions are metadata fingerprints; only research manifest metadata adds a source-file digest. Room/Compose/device paging and reopen qualification remains pending.",
       "reviewed_residual_kind": "PRODUCTION_EXTENSION_AND_QUALIFICATION"
     },
     {
@@ -15837,20 +16035,35 @@
       "production_paths": [
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/backup/CompleteBackupManager.kt",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/security/SecretVault.kt",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/workspace/WorkspaceRepository.kt"
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/workspace/WorkspaceRepository.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GatewayOutputDownloadStore.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GatewayEngineeringClient.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GatewayEngineeringRepository.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GatewayEngineeringStore.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/GatewayEngineeringViewModel.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/GatewayEngineeringPanel.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/privacy/ConversationDeletion.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/repository/ChatRepositoryImpl.kt"
       ],
       "test_paths": [
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/backup/CompleteBackupManagerTest.kt",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/security/SecretVaultThreadTest.kt",
-        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/workspace/ProtectedSynthesisCheckpointTest.kt"
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/workspace/ProtectedSynthesisCheckpointTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GatewayOutputDownloadStoreTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GatewayEngineeringOutputTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GatewayWorkspaceClientTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/GatewayEngineeringViewModelTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/GatewayAgentWorkspaceViewModelTest.kt"
       ],
-      "concrete_gap": "Production: This does not mean every ordinary conversation or user-chosen export is encrypted. Cross-profile archive selection and every persisted-domain key boundary require continued owner-specific coverage. Qualification: Backups/restores/diagnostics inspection with seeded credentials and cross-profile records; Android Keystore and portable-key journeys.",
+      "concrete_gap": "Production: This does not mean every ordinary conversation or user-chosen export is encrypted. Cross-profile archive selection and every persisted-domain key boundary require continued owner-specific coverage. Qualification: Backups/restores/diagnostics inspection with seeded credentials and cross-profile records; Android Keystore and portable-key journeys. Android output-staging follow-up: Reuses SecretVault encrypted atomic records for all durable downloaded bytes and progress receipts; no persistent plaintext artifact cache or tokens added. Remaining: Actual Android Keystore and backup/export inspection, not established by a fake-vault host test.",
       "next_action": "Run encrypted storage and backup round trips with synthetic secrets and separated keys.",
       "qualification_limit": "Source and existing test contracts were reviewed; this row does not claim those tests were rerun or that Android, device, service, human-review or release qualification has occurred in this feature pass.",
       "qualification": {
         "host": {
-          "state": "NOT_RUN",
-          "evidence": []
+          "state": "SCOPED_PASS",
+          "evidence": [
+            "continuation-android-output-resume"
+          ]
         },
         "android": {
           "state": "NOT_RUN",
@@ -15873,7 +16086,8 @@
           "evidence": []
         }
       },
-      "acceptance_satisfied": false
+      "acceptance_satisfied": false,
+      "continuation_change": "Reuses SecretVault encrypted atomic records for all durable downloaded bytes and progress receipts; no persistent plaintext artifact cache or tokens added."
     },
     {
       "number": 257,
@@ -16181,14 +16395,25 @@
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/privacy/ConversationInvocationDeletionSql.kt",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/home/HomeViewModel.kt",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/home/HomeScreen.kt",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/repository/ChatRepositoryImpl.kt"
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/repository/ChatRepositoryImpl.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GatewayOutputDownloadStore.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GatewayEngineeringClient.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GatewayEngineeringRepository.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GatewayEngineeringStore.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/GatewayEngineeringViewModel.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/GatewayEngineeringPanel.kt"
       ],
       "test_paths": [
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/backup/CompleteBackupManagerTest.kt",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/privacy/ConversationDeletionReceiptTest.kt",
-        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/privacy/ConversationInvocationDeletionSqlTest.kt"
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/privacy/ConversationInvocationDeletionSqlTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GatewayOutputDownloadStoreTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GatewayEngineeringOutputTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GatewayWorkspaceClientTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/GatewayEngineeringViewModelTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/GatewayAgentWorkspaceViewModelTest.kt"
       ],
-      "concrete_gap": "This continuation: Deletion exposes observed file cleanup and separate retention. Paid invocation records lose request/usage/policy payloads and original identifiers; ordinary chat-bound rows are covered even without an agent run. Remaining: Production: Research/diagnostic cleanup is reported as requested, not independently proven complete. Exports, backups and remote provider/Gateway records remain separately owned and are explicitly disclosed; this action does not delete those destinations. Qualification: Full Android database/filesystem/deletion-with-shared-drafts/research/restore journeys, failure reporting and user-visible scope confirmation.",
+      "concrete_gap": "This continuation: Deletion exposes observed file cleanup and separate retention. Paid invocation records lose request/usage/policy payloads and original identifiers; ordinary chat-bound rows are covered even without an agent run. Remaining: Production: Research/diagnostic cleanup is reported as requested, not independently proven complete. Exports, backups and remote provider/Gateway records remain separately owned and are explicitly disclosed; this action does not delete those destinations. Qualification: Full Android database/filesystem/deletion-with-shared-drafts/research/restore journeys, failure reporting and user-visible scope confirmation. Android output-staging follow-up: Successful export/discard deletes staged pages; ConversationDeletion and updateTemporary retire active leases and delete exact scoped page/receipt names after canonical owner mutation. Before subsequent export/status listing, bounded reconciliation queries the existing Room retention policy for at most eight staged owners, retires missing/private/temporary owners, preserves eligible owners/unrelated vault keys, and propagates cancellation/unavailable reads without inferring denial. Repository rejects unsupported owners before storage and after configuration reads; final-copy reauthorization occurs after vault reads and before outward writes. Remaining: A process death after canonical owner mutation can leave encrypted staging until the next reconciliation. This is not an atomic Room+vault deletion transaction. Actual Android lifecycle/Keystore/ContentResolver qualification remains pending.",
       "next_action": "Add deletion receipt reporting canonical, derived, export and backup scope explicitly.",
       "qualification_limit": "Source and existing test contracts were reviewed; this row does not claim those tests were rerun or that Android, device, service, human-review or release qualification has occurred in this feature pass.",
       "qualification": {
@@ -16196,7 +16421,8 @@
           "state": "SCOPED_PASS",
           "evidence": [
             "continuation-deletion-sql",
-            "continuation-interval-accounting"
+            "continuation-interval-accounting",
+            "continuation-android-output-resume"
           ]
         },
         "android": {
@@ -16221,7 +16447,7 @@
         }
       },
       "acceptance_satisfied": false,
-      "continuation_change": "Deletion exposes observed file cleanup and separate retention. Paid invocation records lose request/usage/policy payloads and original identifiers; ordinary chat-bound rows are covered even without an agent run."
+      "continuation_change": "Deletion exposes observed file cleanup and separate retention. Paid invocation records lose request/usage/policy payloads and original identifiers; ordinary chat-bound rows are covered even without an agent run. Successful export/discard deletes staged pages; ConversationDeletion and updateTemporary retire active leases and delete exact scoped page/receipt names after canonical owner mutation. Before subsequent export/status listing, bounded reconciliation queries the existing Room retention policy for at most eight staged owners, retires missing/private/temporary owners, preserves eligible owners/unrelated vault keys, and propagates cancellation/unavailable reads without inferring denial. Repository rejects unsupported owners before storage and after configuration reads; final-copy reauthorization occurs after vault reads and before outward writes."
     },
     {
       "number": 263,
@@ -16616,19 +16842,35 @@
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoiceSpeechPlaybackBenchmark.kt",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoicePlaybackReceipt.kt",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoicePlaybackProgress.kt",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoicePlaybackReceipts.kt"
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoicePlaybackReceipts.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/TaskProgressObservation.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/TaskProgressTiming.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/RunDiagnosticJournal.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/DiagnosticTimeline.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubCriterionTelemetry.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubChatProgress.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubEvidenceBook.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/ReadinessDiagnosticsCard.kt"
       ],
       "test_paths": [
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/DiagnosticDrawTimingTest.kt",
-        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoiceSpeechPlaybackMeasurementTest.kt"
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoiceSpeechPlaybackMeasurementTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/TaskProgressTimingTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/RunDiagnosticJournalTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/DiagnosticTimelineTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubCriterionTelemetryTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubEvidenceElaborationTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubCriterionProgressCheckpointTest.kt"
       ],
-      "concrete_gap": "Production: The named diagnostic projections do not yet establish a distinct typed first-useful-finding event or per-criterion progress latency. Add those observations to the existing run diagnostic/evidence owners and expose their absent state separately from first text, committed final answer and visible final answer. Qualification: Verify the first useful result, criterion progress, final database commit, first measured final draw and presented speech independently on a device. Progress notices and generated audio cannot satisfy final-delivery observations.",
+      "concrete_gap": "Typed source-backed useful-finding and persisted criterion-transition observations now originate after GitHub admission/current-epoch checkpoint persistence. Digest-only journal metadata and same-session timing remain separate from progress text, final commit and visible delivery, with explicit absent/incomparable clocks. Remaining production: ordinary-answer, research and Gateway useful-output adapters require their own canonical evidence hooks. Hosted complete EvidenceBook/ChatProgress/journal tests, Compose actual draw and device delivery qualification remain pending.",
       "next_action": "Test first useful finding, persisted final and actual visible final separately.",
       "qualification_limit": "Source and existing test contracts were reviewed; this row does not claim those tests were rerun or that Android, device, service, human-review or release qualification has occurred in this feature pass.",
       "qualification": {
         "host": {
-          "state": "NOT_RUN",
-          "evidence": []
+          "state": "SCOPED_PASS",
+          "evidence": [
+            "continuation-task-progress"
+          ]
         },
         "android": {
           "state": "NOT_RUN",
@@ -16651,7 +16893,8 @@
           "evidence": []
         }
       },
-      "acceptance_satisfied": false
+      "acceptance_satisfied": false,
+      "continuation_change": "Typed source-backed useful-finding and persisted criterion-transition observations now originate after GitHub admission/current-epoch checkpoint persistence. Digest-only journal metadata and same-session timing remain separate from progress text, final commit and visible delivery, with explicit absent/incomparable clocks. Remaining production: ordinary-answer, research and Gateway useful-output adapters require their own canonical evidence hooks. Hosted complete EvidenceBook/ChatProgress/journal tests, Compose actual draw and device delivery qualification remain pending."
     },
     {
       "number": 270,
@@ -18137,15 +18380,20 @@
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/research/ResearchTaskStore.kt",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/research/ResearchTaskIndex.kt",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/ResearchStorageRecoveryCard.kt",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/CombinedRecoverySnapshot.kt"
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/CombinedRecoverySnapshot.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/home/HomeViewModel.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/home/HomeScreen.kt"
       ],
       "test_paths": [
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubRecoveryCheckpointProjectionTest.kt",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/research/ResearchTaskStoreTest.kt",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/research/ResearchSchemaCompatibilityTest.kt",
-        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/CombinedRecoverySnapshotTest.kt"
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/CombinedRecoverySnapshotTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/research/ResearchTaskIndexTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/home/HomeResearchRecoveryTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/ResearchStorageRecoveryCardTest.kt"
       ],
-      "concrete_gap": "Compatibility follow-up: valid historical version4 Combined policies resume without changing saved policy, snapshot bytes or digest; modified constraints, version5 detail mismatches and unknown newer contracts remain rejected. This continuation: Accepted task and execution schema preflight now rejects newer versions before decoding future fields/states. Incompatible records are parked under RESEARCH_SCHEMA_UPGRADE_REQUIRED with observed/supported versions; original authority/evidence stays in place and no fallback attempt/resume is created. Remaining: Production: This guard covers accepted/legacy/execution records. Other persisted-domain schemas are separate owners; no universal downgrade migration is claimed. Qualification: Persistent AtomicFile restart/quarantine-vs-upgrade Robolectric tests added but not executed locally.",
+      "concrete_gap": "Newer task/execution schemas preserve original bytes and cannot resume through legacy fallback. Unassigned preserved records now appear on Home with version/recovery details and no invented conversation or execution controls. Frozen version-four Combined contracts remain byte/digest-preserving. Remaining production: other persisted-domain schemas are separate owners; no universal downgrade migration. Host filesystem tests use a declared AtomicFile port; actual Android AtomicFile and Home/Compose recovery journeys require hosted/device evidence.",
       "next_action": "Reject destructive downgrade and retain newer tasks with explicit compatible recovery.",
       "qualification_limit": "Source and existing test contracts were reviewed; this row does not claim those tests were rerun or that Android, device, service, human-review or release qualification has occurred in this feature pass.",
       "qualification": {
@@ -18153,7 +18401,8 @@
           "state": "SCOPED_PASS",
           "evidence": [
             "continuation-research",
-            "continuation-policy-v4-recovery"
+            "continuation-policy-v4-recovery",
+            "continuation-orphan-research-recovery"
           ]
         },
         "android": {
@@ -18178,7 +18427,7 @@
         }
       },
       "acceptance_satisfied": false,
-      "continuation_change": "Accepted task and execution schema preflight now rejects newer versions before decoding future fields/states. Incompatible records are parked under RESEARCH_SCHEMA_UPGRADE_REQUIRED with observed/supported versions; original authority/evidence stays in place and no fallback attempt/resume is created.",
+      "continuation_change": "Newer task/execution schemas preserve original bytes and cannot resume through legacy fallback. Unassigned preserved records now appear on Home with version/recovery details and no invented conversation or execution controls. Frozen version-four Combined contracts remain byte/digest-preserving. Remaining production: other persisted-domain schemas are separate owners; no universal downgrade migration. Host filesystem tests use a declared AtomicFile port; actual Android AtomicFile and Home/Compose recovery journeys require hosted/device evidence.",
       "reviewed_residual_kind": "PRODUCTION_EXTENSION_AND_QUALIFICATION"
     },
     {
@@ -18271,13 +18520,14 @@
         "scripts/tests/test_architecture_owners.py",
         "scripts/tests/test_ci_modernization.py"
       ],
-      "concrete_gap": "This continuation: Static ownership checks enforce six canonical owners, selected exclusive mutations, portable-domain imports, an explicit shrinking reverse-dependency list, observer-only research storage and mandatory early Android journey classes. Remaining: Production: Inventory live callers, stored schema versions, migrations and in-flight task dependencies; then move the documented reverse edges/shared contracts and remove only proven obsolete branches. The23 declared legacy reverse imports remain explicit technical debt, not retired code. Qualification: Demonstrate parity, upgrade/rollback continuity and no remaining supported caller before deleting each legacy path. Static absence from one import list is not proof of retirement.",
+      "concrete_gap": "The finite owner checker now covers imports, explicit qualified references, quoted Kotlin identifiers/templates and deferred raw-mutation references, with 48 early Android classes. Existing migration debt is 23 imports plus 31 qualified references verified at immutable fa4fbcab. Remaining production: migrate those contracts and prove caller/persisted-task parity before retirement; compiler-resolved aliases, generated/native/reflection paths and unlisted authorities are not certified. Qualification remains current compiler/runtime/device evidence beyond these lexical controls.",
       "next_action": "Inventory callers and persisted versions before removing any compatibility route.",
       "qualification_limit": "Source and existing test contracts were reviewed; this row does not claim those tests were rerun or that Android, device, service, human-review or release qualification has occurred in this feature pass.",
       "qualification": {
         "host": {
           "state": "SCOPED_PASS",
           "evidence": [
+            "continuation-qualified-dependencies",
             "continuation-fast-contracts"
           ]
         },
@@ -18339,7 +18589,7 @@
         "scripts/tests/test_architecture_owners.py",
         "scripts/tests/test_ci_modernization.py"
       ],
-      "concrete_gap": "This continuation: Static ownership checks enforce six canonical owners, selected exclusive mutations, portable-domain imports, an explicit shrinking reverse-dependency list, observer-only research storage and mandatory early Android journey classes. Remaining: Production: Current layer checks inspect import declarations and a finite owner/mutation inventory. Fully qualified layer references, compiler-resolved symbols, generated/native/reflection paths, arbitrary dispatch and all unlisted mutations need stronger module/compiler checks or additional precise boundaries; documented legacy edges still require migration. Qualification: Run the checker and its adversarial lexical/template/mutation tests on current sources, then actual compiler/runtime gates. Passing this bounded static checker is not a universal authority or cycle proof.",
+      "concrete_gap": "The finite owner checker now covers imports, explicit qualified references, quoted Kotlin identifiers/templates and deferred raw-mutation references, with 48 early Android classes. Existing migration debt is 23 imports plus 31 qualified references verified at immutable fa4fbcab. Remaining production: migrate those contracts and prove caller/persisted-task parity before retirement; compiler-resolved aliases, generated/native/reflection paths and unlisted authorities are not certified. Qualification remains current compiler/runtime/device evidence beyond these lexical controls.",
       "next_action": "Add explicit layer/owner checks to root-owned architecture validation.",
       "qualification_limit": "Source and existing test contracts were reviewed; this row does not claim those tests were rerun or that Android, device, service, human-review or release qualification has occurred in this feature pass.",
       "qualification": {
@@ -18347,6 +18597,7 @@
           "state": "SCOPED_PASS",
           "evidence": [
             "inventory-reference-contracts",
+            "continuation-qualified-dependencies",
             "continuation-fast-contracts"
           ]
         },
@@ -18502,8 +18753,17 @@
     "all_requirements_accepted": false,
     "draft_pr": 2651,
     "integrated_rerun_evidence": {
-      "continuation-fast-contracts": "docs/repairs/evidence/intelligence-engine-8-2026-12-06/integration/merged-fast-receipt.json",
-      "continuation-gateway-full": "docs/repairs/evidence/intelligence-engine-8-2026-12-06/integration/merged-gateway-receipt.json"
-    }
+      "continuation-fast-contracts": "docs/repairs/evidence/intelligence-completion-2026-12-06/fast-receipt.json",
+      "continuation-gateway-full": "docs/repairs/evidence/intelligence-completion-2026-12-06/gateway-full-receipt.json"
+    },
+    "latest_extension": {
+      "parent_sha": "6d415af7c9b59d26067f019ce482bf41c0d4889e",
+      "scope": "Android resumed exports, historical artifact pages, connected recall consent, orphan research visibility, typed useful output, qualified dependency guards and exact release-scope disclosure.",
+      "full_acceptance": false
+    },
+    "preserved_concurrent_heads": [
+      "93a8521c326a53add193df9f4d95d9ba7ba384d5",
+      "6d415af7c9b59d26067f019ce482bf41c0d4889e"
+    ]
   }
 }

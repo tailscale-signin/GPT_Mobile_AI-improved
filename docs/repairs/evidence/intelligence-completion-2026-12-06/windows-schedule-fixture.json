@@ -1,0 +1,28 @@
+{
+  "schema_version": 1,
+  "base_revision": "fa4fbcab32c77da60d5ce806c8b6a0fa54512de1",
+  "first_head_failure_revision": "3d898725c214f9ab6c0e33634434d4fffbd2a31d",
+  "failure_workflow_run": 47709425252,
+  "failure_jobs": [
+    146271397236,
+    146271397395
+  ],
+  "failure": "Windows temporary-directory cleanup failed with WinError32 because the legacy SQLite fixture connection context committed but did not close the connection.",
+  "change": "Wrap the fixture connection in contextlib.closing while retaining its transaction context. Production schedule code is unchanged.",
+  "files": [
+    "gateway/tests/test_gateway_schedule_recovery.py"
+  ],
+  "source_sha256": {
+    "gateway/tests/test_gateway_schedule_recovery.py": "e5f0fd3ddce5a8420f5e5ac7b6b2efc1d9d4992d2a762c6b56320cdbcb95236f"
+  },
+  "validation": {
+    "command": "PYTHONPATH=gateway /workspace/scratch/9c85f625932e/intake/gateway-test-venv/bin/python -m unittest discover -s gateway/tests -p test_gateway_schedule_recovery.py -v",
+    "exit_code": 0,
+    "tests": 11,
+    "result": "PASS",
+    "observed_summary": "Ran 11 tests in 0.066s; OK",
+    "tool_output_chunk": "ff9580",
+    "scope": "Targeted local Linux host regression. Updated Windows hosted result is pending a push/run."
+  },
+  "no_commit_or_push": true
+}

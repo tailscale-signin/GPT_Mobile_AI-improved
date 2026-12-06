@@ -75,11 +75,11 @@ object TaskArtifactWorkspace {
     const val REFERENCE_LIMIT = 500
     private val recordKinds = setOf("context", "evidence", "github_evidence", "github_checks", "synthesis_checkpoint", "remote")
 
-    fun project(chatId: Int, records: List<WorkspaceArtifactRecordRow>, messages: List<WorkspaceArtifactMessageRow>, researchRows: List<WorkspaceResearchArtifactRow>): TaskArtifactCatalog {
+    fun project(chatId: Int, records: List<WorkspaceArtifactRecordRow>, messages: List<WorkspaceArtifactMessageRow>, researchRows: List<WorkspaceResearchArtifactRow>, verifiedResearchTasks: Set<Int> = emptySet()): TaskArtifactCatalog {
         if (chatId <= 0) return TaskArtifactCatalog()
         val knownTasks = (
             records.filter { it.chatId == chatId }.mapNotNull { it.taskMessageId } +
-                messages.filter { it.chatId == chatId }.mapNotNull { it.taskMessageId }
+                messages.filter { it.chatId == chatId }.mapNotNull { it.taskMessageId } + verifiedResearchTasks
             ).filter { it > 0 }.toSet()
         val rows = records.take(RECORD_LIMIT).mapNotNull { record(chatId, it) } +
             messages.take(MESSAGE_LIMIT).flatMap { message(chatId, it) } +

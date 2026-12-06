@@ -170,7 +170,7 @@ internal object GitHubCriterionContinuity {
         return retained
     }
 
-    private fun criterionDigest(row: JsonObject) = GitHubReceiptLedger.fingerprint(JsonObject(row.filterKeys { it in setOf("id", "requirement", "criterion_contract") }))
+    fun criterionDigest(row: JsonObject) = GitHubReceiptLedger.fingerprint(JsonObject(row.filterKeys { it in setOf("id", "requirement", "criterion_contract") }))
     private fun taskIdentity(report: JsonObject) = report.text("binding").isNotBlank() && report.text("request_digest").matches(Regex("[a-f0-9]{64}"))
     private fun state(row: JsonObject) = row.text("acceptance_state").ifBlank { row.text("status") }
     private fun JsonObject.text(key: String) = (get(key) as? JsonPrimitive)?.takeIf { it.isString }?.contentOrNull.orEmpty()

@@ -23,9 +23,11 @@ internal class GitHubChatProgress(
     task: String = "",
     private val context: GitHubConversationContext? = null,
     scopeId: String = "",
+    private val observeFinding: (dev.chungjungsoo.gptmobile.data.diagnostics.TaskProgressObservation) -> Unit = {},
     private val now: () -> Long = { System.nanoTime() / 1_000_000 }
 ) {
     private val evidence = context?.let { GitHubPublicFindingLedger(scopeId) }
+    private val requestDigest = GitHubEvidenceBook.digest(task)
     private var currentHead = context?.commitSha?.lowercase(java.util.Locale.ROOT)
     private val retiredHeads = linkedSetOf<String>()
     private val freshPublicText = linkedMapOf<String, String>()
@@ -656,6 +658,24 @@ internal class GitHubChatProgress(
             val fact = GitHubPublicFinding(ledger.scopeId, criterion, subject, proof.revision, value, proof.digest)
             val change = ledger.observe(fact)
             if (change == GitHubFindingChange.SUPPRESSED) continue
+            // The same admitted immutable observation drives public findings and telemetry.
+            // A diagnostic sink cannot change admission or interrupt answer delivery.
+            try {
+                observeFinding(
+                    dev.chungjungsoo.gptmobile.data.diagnostics.TaskProgressObservation(
+                        source = dev.chungjungsoo.gptmobile.data.diagnostics.TaskProgressSource.GITHUB_SOURCE_OBSERVATION,
+                        scopeDigest = GitHubEvidenceBook.digest(fact.scopeId),
+                        requestDigest = requestDigest,
+                        subjectDigest = GitHubEvidenceBook.digest(JsonArray(listOf(criterion, subject, proof.revision).map(::JsonPrimitive)).toString()),
+                        evidenceDigest = proof.digest.lowercase(java.util.Locale.ROOT),
+                        correction = change == GitHubFindingChange.CORRECTION
+                    )
+                )
+            } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                // Missing telemetry is not an execution failure or an alternative finding.
+            }
             val semanticKey = JsonArray(listOf(fact.scopeId, criterion, subject, proof.revision, value).map(::JsonPrimitive)).toString()
             val observationKey = GitHubProgressPresentation.lineKey(text)
             // Reopening a closed issue is a new transition, even if its public state is "open" again.

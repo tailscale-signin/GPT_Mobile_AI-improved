@@ -1,0 +1,18 @@
+/workspace/scratch/8d9a3890e6da/backlog-validation/task-progress-incremental/ports/Completion.kt:32:13: warning: condition is always 'false'.
+        if (GitHubCapabilityRequest.from(request) != null) return request
+            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/workspace/scratch/8d9a3890e6da/backlog-validation/task-progress-incremental/ports/Execution.kt:27:26: warning: unnecessary safe call on a non-null receiver of type 'JsonObject'.
+                execution?.text("upstream_execution_state") == "COMPLETED" -> ReceiptState.COMPLETED
+                         ^^
+app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubCriterionIncremental.kt:92:54: warning: unnecessary non-null assertion (!!) on a non-null receiver of type 'GitHubAcceptanceContract.Criterion'.
+            val sourceClause = supported && criterion!!.producer == GitHubAcceptanceContract.Producer.SOURCE_OBSERVATION && inspection.matches(criterion.text.trim())
+                                                     ^^
+app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubCriterionIncremental.kt:94:26: warning: unnecessary non-null assertion (!!) on a non-null receiver of type 'GitHubAcceptanceContract.Criterion'.
+                criterion!!.producer == GitHubAcceptanceContract.Producer.COMPARISON_OBSERVATION &&
+                         ^^
+app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubCriterionIncremental.kt:98:26: warning: unnecessary non-null assertion (!!) on a non-null receiver of type 'GitHubAcceptanceContract.Criterion'.
+                criterion!!.producer == GitHubAcceptanceContract.Producer.REQUEST_SPECIFIC &&
+                         ^^
+app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubOperationAcceptance.kt:61:82: warning: condition is always 'false'.
+    fun supports(requirement: String): Boolean = request(requirement) != null || GitHubRepositoryLifecycle.intent(requirement) != null
+                                                                                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^

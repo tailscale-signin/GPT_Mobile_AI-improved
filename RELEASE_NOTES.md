@@ -1,5 +1,19 @@
 # Android 0.9.66.19 — GitHub intelligence, voice and Windows Gateway
 
+## Task continuity, recovery and retained artifacts
+
+- Bind accepted objectives, descendant requests and invocation accounting to their original task. Apply explicit tool, search and browsing exclusions at provider preparation and native tool admission, and carry the current requested response detail into supported answer policies.
+- Preserve historical Combined v4 policies and frozen input bytes during recovery while checking newly prepared v5 policies exactly. Retain archived response bodies when playback metadata changes and keep current instructions stronger than retrieved memory.
+- Add research source requirements, replay metadata, source-diversity planning and bounded plan narrowing. Project the accepted scope into new delivery preparation while preserving frozen writers, and expose recovery guidance for newer stored schemas without rewriting those records.
+- Revalidate selected connected-memory consent, scope, connector access and provider authority at physical dispatch, including revoke/regrant changes while queued. Add paged artifact history with original task attribution, current privacy checks and manifest-digest verification before opening a saved reference.
+- Retain observed voice playback progress on the original message and report conversation-deletion outcomes by cleanup owner. Keep generation completion, playback acknowledgement and incomplete cleanup distinguishable.
+- Add delegated-worker input, evidence, stopping and disagreement contracts, recoverable scheduled publications, and resumable Gateway output downloads. Keep partial exports bound to the original job, artifact, account and conversation, and revalidate access before destination writing.
+- Record the first admitted GitHub source finding and changed persisted criterion states as separate typed diagnostic observations. Use monotonic clocks within the matching process and run; show absent or unavailable timing explicitly. Add observer-only policy comparisons and lexical architecture checks while retaining the finite inventory of existing reverse dependencies.
+
+Implementation, source-bound regressions and remaining work: [Intelligence continuation record](docs/repairs/intelligence-completion-2026-12-06-task.json). The IE-001 through IE-300 reconciliation retains concrete production gaps as well as independent qualification stages. This draft continuation does not establish completion of every requirement, comparative model quality, or full acceptance. Useful-finding and criterion telemetry currently covers the GitHub owners; other adapters require their own admitted observations.
+
+Current-head Android compilation, Room and Compose regressions, device behavior, live-provider quality, Windows-to-phone operation and signed publication retain their existing gates. Portable fixtures establish only their recorded source and boundary coverage. Unified Reliability v2 is not complete; the release remains scoped, with its version, release base, required workflows and qualification limitations preserved.
+
 ## Reviewed intelligence continuation and native conversation visuals
 
 - Integrate accepted objective and attempt lineage, current response-detail precedence, local-memory fallback, reviewed research-question narrowing and schema recovery, Gateway artifact/schedule/worker contracts, bound voice playback receipts, privacy deletion outcomes and diagnostic interval coverage.

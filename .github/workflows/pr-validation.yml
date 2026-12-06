@@ -192,6 +192,24 @@ jobs:
             --tests 'dev.chungjungsoo.gptmobile.data.agent.tool.LocalDelegationCoordinatorTest' \
             --tests 'dev.chungjungsoo.gptmobile.data.delegation.DelegationStepContractTest' \
             --tests 'dev.chungjungsoo.gptmobile.data.agent.CombinedRecoverySnapshotTest' \
+            --tests 'dev.chungjungsoo.gptmobile.data.github.GitHubEvidenceElaborationTest' \
+            --tests 'dev.chungjungsoo.gptmobile.data.github.GitHubCriterionProgressCheckpointTest' \
+            --tests 'dev.chungjungsoo.gptmobile.data.diagnostics.RunDiagnosticJournalTest' \
+            --tests 'dev.chungjungsoo.gptmobile.data.diagnostics.DiagnosticTimelineTest' \
+            --tests 'dev.chungjungsoo.gptmobile.data.diagnostics.TaskProgressTimingTest' \
+            --tests 'dev.chungjungsoo.gptmobile.data.github.GitHubCriterionTelemetryTest' \
+            --tests 'dev.chungjungsoo.gptmobile.data.agent.tool.ConnectedMemoryRecallConsentTest' \
+            --tests 'dev.chungjungsoo.gptmobile.data.repository.ChatRepositoryImplTest' \
+            --tests 'dev.chungjungsoo.gptmobile.presentation.ui.home.HomeResearchRecoveryTest' \
+            --tests 'dev.chungjungsoo.gptmobile.presentation.ui.chat.ResearchStorageRecoveryCardTest' \
+            --tests 'dev.chungjungsoo.gptmobile.data.github.GatewayOutputDownloadStoreTest' \
+            --tests 'dev.chungjungsoo.gptmobile.data.github.GatewayEngineeringOutputTest' \
+            --tests 'dev.chungjungsoo.gptmobile.data.github.GatewayWorkspaceClientTest' \
+            --tests 'dev.chungjungsoo.gptmobile.presentation.ui.chat.GatewayEngineeringViewModelTest' \
+            --tests 'dev.chungjungsoo.gptmobile.presentation.ui.chat.GatewayAgentWorkspaceViewModelTest' \
+            --tests 'dev.chungjungsoo.gptmobile.data.workspace.TaskArtifactPagingTest' \
+            --tests 'dev.chungjungsoo.gptmobile.data.research.ResearchArtifactIndexTest' \
+            --tests 'dev.chungjungsoo.gptmobile.presentation.ui.workspace.TaskArtifactWorkspaceViewModelTest' \
             --tests 'dev.chungjungsoo.gptmobile.presentation.ui.chat.CombinedSynthesisPromptTest' \
             --tests 'dev.chungjungsoo.gptmobile.data.agent.provider.ProviderSessionDispatcherTest' \
             --tests 'dev.chungjungsoo.gptmobile.data.delegation.DelegationPlanTest' \

@@ -11,6 +11,58 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class RunDiagnosticJournalTest {
+    @Test fun usefulAndCriterionMetadataRetainsItsOwnKindWithoutVerboseCaptureOrPrivatePayloads() = runTest {
+        val vault = MemoryVault()
+        val journal = RunDiagnosticJournal(vault, backgroundScope, coalesceMillis = 0).apply { setRunPrivacy("run", false) }
+        val finding = TaskProgressObservation(TaskProgressSource.GITHUB_SOURCE_OBSERVATION, "a".repeat(64), "b".repeat(64), "c".repeat(64), "d".repeat(64))
+        val criterion = finding.copy(source = TaskProgressSource.GITHUB_ACCEPTANCE_CHECKPOINT, criterionState = TaskCriterionState.PASS, previousCriterionState = TaskCriterionState.NOT_TESTED)
+        assertTrue(journal.record("run", RunDiagnosticKind.INPUT_PERSISTED) != null)
+        assertTrue(journal.record("run", RunDiagnosticKind.USEFUL_FINDING, taskProgress = finding) != null)
+        assertTrue(journal.record("run", RunDiagnosticKind.CRITERION_PROGRESS, taskProgress = criterion) != null)
+        runCurrent()
+        val events = mutableListOf<RunDiagnosticEvent>()
+        journal.stream("run", {}) { events += it }
+        assertEquals(listOf(RunDiagnosticKind.INPUT_PERSISTED, RunDiagnosticKind.USEFUL_FINDING, RunDiagnosticKind.CRITERION_PROGRESS), events.map { it.kind })
+        assertEquals(listOf(finding, criterion), events.mapNotNull { it.taskProgress })
+        assertEquals(TaskProgressTimingState.OBSERVED, TaskProgressTiming.firstFinding(events, "run").state)
+        assertEquals(1, TaskProgressTiming.criteria(events, "run").size)
+        assertTrue(finding.json().toString().length < 700)
+        val old = kotlinx.serialization.json.JsonObject(kotlinx.serialization.json.Json.parseToJsonElement(kotlinx.serialization.json.Json.encodeToString(RunDiagnosticEvent.serializer(), events.first())) as kotlinx.serialization.json.JsonObject)
+        val historical = kotlinx.serialization.json.JsonObject(old - "taskProgress" + ("schema" to kotlinx.serialization.json.JsonPrimitive(9)))
+        assertEquals(null, kotlinx.serialization.json.Json.decodeFromString(RunDiagnosticEvent.serializer(), historical.toString()).taskProgress)
+    }
+
+    @Test fun taskProgressRejectsMissingMismatchedAndUnboundedMetadataAtJournalAdmission() = runTest {
+        val journal = RunDiagnosticJournal(MemoryVault(), backgroundScope).apply {
+            enabled = true
+            setRunPrivacy("run", false)
+        }
+        val finding = TaskProgressObservation(TaskProgressSource.GITHUB_SOURCE_OBSERVATION, "a".repeat(64), "b".repeat(64), "c".repeat(64), "d".repeat(64))
+        assertEquals(null, journal.record("run", RunDiagnosticKind.USEFUL_FINDING))
+        assertEquals(null, journal.record("run", RunDiagnosticKind.CRITERION_PROGRESS, taskProgress = finding))
+        assertEquals(null, journal.record("run", RunDiagnosticKind.FIRST_PROGRESS, taskProgress = finding))
+        assertEquals(null, journal.record("run", RunDiagnosticKind.USEFUL_FINDING, taskProgress = finding.copy(evidenceDigest = "private request")))
+        assertEquals(null, journal.record("run", RunDiagnosticKind.USEFUL_FINDING, taskProgress = finding.copy(scopeDigest = "a".repeat(65))))
+        assertEquals(null, journal.record("run", RunDiagnosticKind.USEFUL_FINDING, taskProgress = finding.copy(schema = 2)))
+        assertTrue(journal.snapshot(setOf("run")).events.isEmpty())
+    }
+
+    @Test fun typedTaskProgressUsesTheExistingPrivacyAndDeletionBoundary() = runTest {
+        val journal = RunDiagnosticJournal(MemoryVault(), backgroundScope, coalesceMillis = 0).apply { enabled = true }
+        val finding = TaskProgressObservation(TaskProgressSource.GITHUB_SOURCE_OBSERVATION, "a".repeat(64), "b".repeat(64), "c".repeat(64), "d".repeat(64))
+        journal.setRunPrivacy("private", true)
+        assertEquals(null, journal.record("private", RunDiagnosticKind.USEFUL_FINDING, taskProgress = finding))
+        journal.setRunPrivacy("run", false)
+        journal.privateSession = true
+        assertEquals(null, journal.record("run", RunDiagnosticKind.USEFUL_FINDING, taskProgress = finding))
+        journal.privateSession = false
+        assertTrue(journal.record("run", RunDiagnosticKind.USEFUL_FINDING, taskProgress = finding) != null)
+        runCurrent()
+        journal.revokeRun("run")
+        assertEquals(null, journal.record("run", RunDiagnosticKind.USEFUL_FINDING, taskProgress = finding))
+        assertTrue(journal.snapshot(setOf("run", "private")).events.isEmpty())
+    }
+
     @Test fun currentEventsCaptureTheirOwnAppRevisionAndLegacyEventsRemainUnknown() = runTest {
         val commit = "a".repeat(40)
         val journal = RunDiagnosticJournal(MemoryVault(), backgroundScope, sourceCommit = { commit }).apply { setRunPrivacy("run", false) }

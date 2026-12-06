@@ -1,0 +1,11 @@
+{
+  "result": "PASS",
+  "scope": "28 ownership/dependency lexical controls, plus the production checker over current Kotlin sources. Independent review verified every grandfathered qualified reference at immutable fa4fbcab; compiler-confirmed quote/template bypasses now have negative controls.",
+  "limitations": "Finite lexical owners and explicit imports/references only; no compiler-resolved symbol, generated/native/reflection/runtime or universal authority proof.",
+  "source_binding": {
+    "scripts/check_architecture_owners.py": "33d191f8146aa82a340947cbb504420aae91551998c083831c4ee00793b759c3",
+    "scripts/tests/test_architecture_owners.py": "78cc302e9547e04d6ba09e9ac54e806a8a2c9f367a473615650dc4d1185ffdb3",
+    "docs/architecture/authority-boundaries.json": "6fa8dc2d7dd72ab4867fbc128c21fc10d71305ad35b4f1bec0d82985d7179e37"
+  },
+  "test_cases": 28
+}

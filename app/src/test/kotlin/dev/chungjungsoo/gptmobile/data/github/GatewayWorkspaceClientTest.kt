@@ -143,4 +143,25 @@ class GatewayWorkspaceClientTest {
             assertEquals(candidate.checkId, observed.checkId)
         }
     }
+
+    @Test fun artifactRangesCarryTheOriginalDigestAndRejectInvalidResumeBindings() = runTest {
+        val artifact = "artifact_" + "c".repeat(40)
+        val digest = "d".repeat(64)
+        var calls = 0
+        HttpClient(
+            MockEngine { request ->
+                calls++
+                assertEquals("GET", request.method.value)
+                assertEquals("65536", request.url.parameters["offset"])
+                assertEquals("65536", request.url.parameters["length"])
+                assertEquals(digest, request.url.parameters["expected_sha256"])
+                respond("{}")
+            }
+        ) { install(HttpTimeout) }.use { http ->
+            val client = GatewayEngineeringClient(http)
+            client.artifactPage(config, command.jobId, artifact, 65536, digest)
+            assertTrue(runCatching { client.artifactPage(config, command.jobId, artifact, 65536, "changed/../digest") }.isFailure)
+            assertEquals(1, calls)
+        }
+    }
 }

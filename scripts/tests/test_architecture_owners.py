@@ -42,6 +42,56 @@ class ArchitectureOwnerTests(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, message):
                     self.check()
 
+    def test_quoted_owner_name_cannot_hide_duplicate_authority(self):
+        self.write(CHECK.APP + '/Other.kt', 'class `Owner` {}')
+        with self.assertRaisesRegex(ValueError, 'one definition'):
+            self.check()
+
+    def test_exclusive_mutation_cannot_escape_through_callable_reference_or_quoted_name(self):
+        for source in ('val deferred = dao::rawWrite', 'val deferred = dao::`rawWrite`', 'fun bypass() = dao.`rawWrite`()'):
+            with self.subTest(source=source):
+                self.write(CHECK.APP + '/Other.kt', source)
+                with self.assertRaisesRegex(ValueError, 'mutation bypasses'):
+                    self.check()
+
+    def test_unrelated_identifier_prefix_is_not_an_owner_or_mutation(self):
+        self.write(CHECK.APP + '/Other.kt', 'class OwnerProjection { fun rawWriteProjection() {} }')
+        self.check()
+
+    def test_punctuation_in_quoted_identifier_cannot_hide_later_mutation(self):
+        for name in ('"', '/*', '//', '}', '${'):
+            with self.subTest(name=name):
+                self.write(CHECK.APP + '/Other.kt', 'fun bypass(dao: Owner) { val `' + name + '` = 0; dao.rawWrite() }')
+                with self.assertRaisesRegex(ValueError, 'mutation bypasses'):
+                    self.check()
+
+    def test_punctuation_in_quoted_identifier_cannot_hide_later_domain_dependency(self):
+        self.write(CHECK.DOMAIN + '/Domain.kt', 'fun context() { val `"` = 0; val context: android.content.Context? = null }')
+        with self.assertRaisesRegex(ValueError, 'Portable domain'):
+            self.check()
+
+    def test_quoted_identifier_in_template_cannot_end_its_code_context(self):
+        self.write(CHECK.APP + '/Other.kt', 'fun bypass(dao: Owner) = "${run { val `"` = 0; dao.rawWrite() }}"')
+        with self.assertRaisesRegex(ValueError, 'mutation bypasses'):
+            self.check()
+
+    def test_opaque_quoted_identifier_cannot_forge_a_different_owner_or_call(self):
+        self.write(CHECK.APP + '/Other.kt', 'val `class Owner rawWrite android.content.Context` = 1')
+        self.check()
+
+    def test_simple_quoted_template_identifier_remains_executable_for_observer_checks(self):
+        self.policy['observer_boundaries'] = [{'path': self.path, 'purpose': 'Observation only', 'forbidden_symbols': ['AgentRunCoordinator']}]
+        original = (self.root / self.path).read_text()
+        for expression in ('"$`AgentRunCoordinator`"', '"""$`AgentRunCoordinator`"""'):
+            with self.subTest(expression=expression):
+                self.write(self.path, original + '\nfun preview() = ' + expression)
+                with self.assertRaisesRegex(ValueError, 'acquired dispatch authority'):
+                    self.check()
+
+    def test_escaped_quoted_template_is_literal_data(self):
+        self.write(CHECK.APP + '/Other.kt', r'val text = "\$`rawWrite`"')
+        self.check()
+
     def test_platform_and_app_dependencies_cannot_enter_portable_domain(self):
         for imported in ('android.content.Context', 'androidx.room.Room', 'dev.chungjungsoo.gptmobile.data.Owner'):
             self.write(CHECK.DOMAIN + '/Domain.kt', 'import ' + imported + '\nclass Portable {}')
@@ -59,6 +109,75 @@ class ArchitectureOwnerTests(unittest.TestCase):
         self.write(self.path, original)
         with self.assertRaisesRegex(ValueError, 'Remove retired'):
             self.check()
+
+    def test_qualified_platform_references_cannot_bypass_portable_domain_boundary(self):
+        for source in (
+            'fun context(): android.content.Context = error("none")',
+            '@androidx.room.Entity class Portable',
+            'class Portable : dagger.Lazy<String>',
+            'val owner = dev.chungjungsoo.gptmobile.data.Owner()',
+            'val screen = dev.chungjungsoo.gptmobile.presentation.Screen()',
+            'val value = "${android.os.Build.VERSION.SDK_INT}"',
+            'val owner = dev . chungjungsoo . gptmobile\n . data . Owner()',
+            'val owner = `dev`.`chungjungsoo`.`gptmobile`.`data`.`Owner`()',
+            'val owner = dev /* comment */ . chungjungsoo.gptmobile.data.Owner()',
+        ):
+            with self.subTest(source=source):
+                self.write(CHECK.DOMAIN + '/Domain.kt', source)
+                with self.assertRaisesRegex(ValueError, 'Portable domain'):
+                    self.check()
+
+    def test_qualified_reverse_reference_is_reviewed_separately_from_import(self):
+        target = 'dev.chungjungsoo.gptmobile.presentation.ui.OwnerView'
+        original = (self.root / self.path).read_text()
+        self.policy['legacy_reverse_imports'] = [{'path': self.path, 'target': target, 'retirement_condition': 'Move shared type'}]
+        self.write(self.path, 'import ' + target + '\n' + original + '\nval value = ' + target + '.render()')
+        with self.assertRaisesRegex(ValueError, 'New fully-qualified'):
+            self.check()
+        self.policy['legacy_reverse_references'] = [{'path': self.path, 'target': target + '.render', 'retirement_condition': 'Move rendering adapter'}]
+        self.check()
+        self.write(self.path, 'import ' + target + '\n' + original)
+        with self.assertRaisesRegex(ValueError, 'Remove retired qualified'):
+            self.check()
+
+    def test_quoted_and_multiline_imports_still_obey_layer_boundary(self):
+        for source in (
+            'import `android`.`content`.`Context` as LocalContext',
+            'import android /* qualification */ .\n content . Context',
+            'import dev.chungjungsoo.gptmobile.data.*',
+        ):
+            with self.subTest(source=source):
+                self.write(CHECK.DOMAIN + '/Domain.kt', source)
+                with self.assertRaisesRegex(ValueError, 'Portable domain'):
+                    self.check()
+
+    def test_qualified_literals_do_not_create_dependencies_but_templates_do(self):
+        self.write(CHECK.DOMAIN + '/Domain.kt', r'''
+// android.content.Context
+val ordinary = "android.content.Context"
+val raw = """dev.chungjungsoo.gptmobile.data.Owner"""
+val nested = "${"android.content.Context"}"
+val escaped = "\${android.content.Context}"
+''')
+        self.check()
+        self.write(CHECK.DOMAIN + '/Domain.kt', 'val raw = """${android.os.Build.VERSION.SDK_INT}"""')
+        with self.assertRaisesRegex(ValueError, 'Portable domain'):
+            self.check()
+
+    def test_import_removal_cannot_mask_same_line_qualified_executable_code(self):
+        self.write(CHECK.DOMAIN + '/Domain.kt', 'import kotlin.collections.List; val owner = dev.chungjungsoo.gptmobile.data.Owner()')
+        with self.assertRaisesRegex(ValueError, 'Portable domain'):
+            self.check()
+
+    def test_qualified_allowance_requires_unique_entry_and_retirement_condition(self):
+        target = 'dev.chungjungsoo.gptmobile.presentation.ui.OwnerView.render'
+        self.write(self.path, (self.root / self.path).read_text() + '\nval view = ' + target + '()')
+        entry = {'path': self.path, 'target': target, 'retirement_condition': 'Move adapter'}
+        for entries in ([entry, entry], [{'path': self.path, 'target': target}]):
+            with self.subTest(entries=entries):
+                self.policy['legacy_reverse_references'] = entries
+                with self.assertRaisesRegex(ValueError, 'unique entries and retirement'):
+                    self.check()
 
     def test_comments_nested_comments_and_strings_cannot_forge_owners_or_imports(self):
         self.write(CHECK.APP + '/Literals.kt', '/* class Owner { /* nested */ } */\nval source = """\nimport dev.chungjungsoo.gptmobile.presentation.Bad\nrawWrite()\nclass Owner\n"""\n// class Owner\n')

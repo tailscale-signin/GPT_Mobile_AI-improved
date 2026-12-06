@@ -41,7 +41,8 @@ class GatewayEngineeringRepository @Inject constructor(
     private val conversations: GatewayConversationRepository,
     private val history: GatewayJobClient,
     private val modelPreparation: GatewayModelPreparationRepository,
-    private val workspaceCommands: GatewayWorkspaceCommandStore? = null
+    private val workspaceCommands: GatewayWorkspaceCommandStore? = null,
+    private val outputDownloads: GatewayOutputDownloadStore? = null
 ) {
     private val synchronization = Mutex()
     private val scheduling = Mutex()
@@ -223,45 +224,71 @@ class GatewayEngineeringRepository @Inject constructor(
         return route
     }
 
-    suspend fun exportOutput(requestId: String, selected: JsonObject, stream: java.io.OutputStream) {
-        val binding = bindings().single { it.request.requestId == requestId }
+    suspend fun exportOutput(requestId: String, selected: JsonObject, openDestination: suspend () -> java.io.OutputStream, progress: suspend (GatewayOutputDownloadStatus?) -> Unit = {}) {
+        val downloads = requireNotNull(outputDownloads)
+        downloads.reconcileOwners(store::permitsOutputRetention)
+        val binding = requireNotNull(store.bindingHeader(requestId)) { "The original Gateway output owner is unavailable." }
         val job = requireNotNull(binding.job)
         require(job.workspaceOutputs.contains(selected) && selected["state"]?.jsonPrimitive?.content == "RETAINED")
-        val config = config(binding)
-        val gateway = requireNotNull(binding.gatewayId)
-        val principal = requireNotNull(binding.principalId)
-        val frozen = config.withGatewayIdentity(GatewayScopeIdentity(gateway, principal))
-        check(principal == client.principal(frozen, requireReady = false))
-        val total = selected.getValue("bytes").jsonPrimitive.content.toInt()
-        require(total in 1..192 * 1024 * 1024)
-        val full = java.security.MessageDigest.getInstance("SHA-256")
-        fun hash(bytes: ByteArray): String = bytes.joinToString("") { "%02x".format(it) }
-        var written = 0
-        val parts = selected.getValue("parts") as kotlinx.serialization.json.JsonArray
-        require(parts.size in 1..12)
-        for (entry in parts) {
-            val part = entry as JsonObject
-            val artifact = part.getValue("result_ref").jsonPrimitive.content
-            val length = part.getValue("byte_length").jsonPrimitive.content.toInt()
-            require(length in 1..16 * 1024 * 1024 && part["job_id"]?.jsonPrimitive?.content == job.id && length <= total - written)
-            val digest = java.security.MessageDigest.getInstance("SHA-256")
-            var offset = 0
-            while (offset < length) {
-                val page = client.artifactPage(frozen, job.id, artifact, offset)
-                val bytes = java.util.Base64.getDecoder().decode(page.getValue("content_base64").jsonPrimitive.content)
-                require(page["reference"] == part && bytes.size in 1..minOf(65536, length - offset))
-                require(page["offset"]?.jsonPrimitive?.content?.toIntOrNull() == offset && page["next_offset"]?.jsonPrimitive?.content?.toIntOrNull() == offset + bytes.size)
-                require(hash(java.security.MessageDigest.getInstance("SHA-256").digest(bytes)) == page["page_sha256"]?.jsonPrimitive?.content)
-                stream.write(bytes)
-                digest.update(bytes)
-                full.update(bytes)
-                written += bytes.size
-                offset += bytes.size
-            }
-            require(hash(digest.digest()) == part["sha256"]?.jsonPrimitive?.content)
+        if (!store.permitsOutputRetention(binding.chatId)) {
+            downloads.deleteChat(binding.chatId)
+            error("Temporary, private or deleted conversations do not retain Gateway downloads.")
         }
-        require(written == total && hash(full.digest()) == selected["sha256"]?.jsonPrimitive?.content)
+        val download = outputDownload(binding, selected)
+        val frozen = workspaceRoute(binding)
+        suspend fun authorize() {
+            check(store.permitsOutputRetention(binding.chatId)) { "The original conversation no longer permits a retained download." }
+            val current = store.bindingHeader(requestId)
+            check(current != null && current.job?.id == job.id && current.job.workspaceOutputs.contains(selected) && outputDownload(current, selected).key == download.key) { "The original output or its Gateway binding changed. Choose the current output before retrying." }
+            check(config(current) == frozen) { "The Gateway connection changed. Restore the original account before retrying this download." }
+            check(store.permitsOutputRetention(binding.chatId)) { "The original conversation no longer permits a retained download." }
+        }
+        try {
+            downloads.export(
+                download,
+                authorize = ::authorize,
+                fetch = { part, offset -> client.artifactPage(frozen, job.id, part.getValue("result_ref").jsonPrimitive.content, offset, part.getValue("sha256").jsonPrimitive.content) },
+                openDestination = {
+                    authorize()
+                    check(workspaceRoute(binding) == frozen) { "The original Gateway or account changed." }
+                    authorize()
+                    openDestination()
+                },
+                progress = progress
+            )
+        } finally {
+            withContext(NonCancellable) {
+                if (!store.permitsOutputRetention(binding.chatId)) downloads.deleteChat(binding.chatId)
+            }
+        }
     }
+
+    suspend fun retainedOutputDownloads(chatId: Int): Map<String, GatewayOutputDownloadStatus> {
+        val downloads = outputDownloads ?: return emptyMap()
+        downloads.reconcileOwners(store::permitsOutputRetention)
+        if (!store.permitsOutputRetention(chatId)) {
+            downloads.deleteChat(chatId)
+            return emptyMap()
+        }
+        val states = linkedMapOf<String, GatewayOutputDownloadStatus>()
+        for (binding in bindingHeaders(chatId)) {
+            for (output in binding.job?.workspaceOutputs.orEmpty()) {
+                val download = runCatching { outputDownload(binding, output) }.getOrNull() ?: continue
+                downloads.status(download)?.let { states[download.key] = it }
+            }
+        }
+        return states
+    }
+
+    suspend fun discardOutputDownload(requestId: String, selected: JsonObject) {
+        val binding = bindings().single { it.request.requestId == requestId }
+        require(binding.job?.workspaceOutputs?.contains(selected) == true)
+        outputDownloads?.discard(outputDownload(binding, selected))
+    }
+
+    suspend fun discardOutputDownloadsForChat(chatId: Int) = outputDownloads?.deleteChat(chatId)
+
+    internal fun outputDownload(binding: GatewayEngineeringBinding, selected: JsonObject) = GatewayOutputDownload(binding.chatId, binding.request.requestId, binding.profileUid, binding.endpoint, requireNotNull(binding.gatewayId), requireNotNull(binding.principalId), requireNotNull(binding.job).id, selected)
 
     suspend fun candidateDetails(requestId: String, checkId: String): String = candidatePage(requestId, checkId, 0).first
 

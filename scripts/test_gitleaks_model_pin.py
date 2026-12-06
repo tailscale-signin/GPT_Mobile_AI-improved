@@ -783,6 +783,7 @@ def architecture_history_fixture_objects():
             raise ValueError("architecture_declaration_algorithm")
         if item["value"] != actual or retained != actual:
             raise ValueError("architecture_source_fingerprint_mismatch")
+    objects.update(_architecture_pins.current_evidence_objects(verified_public_object))
     return objects
 
 
@@ -1159,7 +1160,9 @@ def main():
         cases.extend(pr_repair_log_label_cases(alternate_digest))
         summary["prRepairLogLabelSourceVerified"] = True
         cases.extend(retained_architecture_declaration_cases(ROOT, verified_public_object, alternate_digest))
-        summary["architectureSourcePinsVerified"] = 13
+        summary["architectureSourcePinsVerified"] = (
+            len(_architecture_pins.MANIFEST_PINS) + len(_architecture_pins.EVIDENCE_PINS)
+            + len(_architecture_pins.CURRENT_EVIDENCE_PINS))
         cases.extend(outer_evidence_cases(alternate_digest))
         cases.extend(estimate_declaration_cases(alternate_digest))
         cases.extend(context_estimate_declaration_cases(alternate_digest))

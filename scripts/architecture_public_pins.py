@@ -67,6 +67,47 @@ EVIDENCE_PINS = tuple((row["path"], row["blob"], row["checksum"]) for row in [
     }
 ])
 
+# Additional current declarations retain their own immutable source preimages.
+# The original thirteen inventory/provenance declarations above stay unchanged.
+# This blob is SecretVault.kt in commit 93a8521c326a53add193df9f4d95d9ba7ba384d5.
+CURRENT_EVIDENCE_PINS = tuple((row["path"], row["blob"], row["checksum"]) for row in [
+    {
+        "blob": "a41ceabfba2c1a4076d679b99a12244ebf26eb64",
+        "checksum": "ce5692a56e43fdf80f92e3a25d379ef981bf32f4aa28152a17055a1b44b5ca63",
+        "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/security/SecretVault.kt"
+    }
+])
+
+
+def current_evidence_objects(read_object):
+    objects = {}
+    for _path, blob, expected in CURRENT_EVIDENCE_PINS:
+        raw = read_object(blob, "blob")
+        identity = hashlib.sha1(b"blob " + str(len(raw)).encode() + b"\0" + raw).hexdigest()
+        if identity != blob or hashlib.sha256(raw).hexdigest() != expected:
+            raise ValueError("architecture_current_source_checksum_provenance")
+        objects[blob] = raw
+    return objects
+
+
+def current_evidence_declaration_cases(read_object, alternate):
+    current_evidence_objects(read_object)
+    cases = []
+    for index, (path, _blob, expected) in enumerate(CURRENT_EVIDENCE_PINS):
+        exact = "    " + json.dumps(path) + ": " + json.dumps(expected) + ","
+        prefix = "architecture_current_evidence_" + str(index)
+        nearby = '"api_key":"' + alternate + '",'
+        cases.extend([
+            (prefix + "_exact", EVIDENCE, exact, 0),
+            (prefix + "_path", "other/intelligence-upgrade.json", exact, 1),
+            (prefix + "_value", EVIDENCE, exact.replace(expected, alternate), 1),
+            (prefix + "_field", EVIDENCE, exact.replace(path, "api_key"), 1),
+            (prefix + "_same_line", EVIDENCE, exact + nearby, 1),
+            (prefix + "_next_line", EVIDENCE, exact + "\n" + nearby, 1, 3),
+            (prefix + "_previous_line", EVIDENCE, nearby + "\n" + exact, 1),
+        ])
+    return cases
+
 
 def declaration_cases(root, read_object, alternate):
     # These exceptions cover historical declarations. A later verified source
@@ -125,4 +166,5 @@ def declaration_cases(root, read_object, alternate):
             (prefix + "_same_line", EVIDENCE, exact + nearby, 1),
             (prefix + "_next_line", EVIDENCE, exact + "\n" + nearby, 1, 3),
         ])
+    cases.extend(current_evidence_declaration_cases(read_object, alternate))
     return cases

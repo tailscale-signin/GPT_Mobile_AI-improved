@@ -1,0 +1,71 @@
+{
+  "scope": "Pinned scanner controls and isolated synthetic history only; no complete product-history claim.",
+  "source_head": "93a8521c326a53add193df9f4d95d9ba7ba384d5",
+  "command": [
+    "python3",
+    "scripts/test_gitleaks_model_pin.py",
+    "--scanner",
+    "/workspace/scratch/a9904276a0fc/verification-tools/gitleaks",
+    "--report",
+    "/workspace/scratch/8d9a3890e6da/backlog-validation/scanner-merged93-currentpin/controls.json"
+  ],
+  "exit_code": 0,
+  "scanner_version": "8.30.1",
+  "scanner_archive_sha256": "551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb",
+  "scanner_binary_sha256": "88f91962aa2f93ac6ab281d553b9e125f5197bbbce38f9f2437f7299c32e5509",
+  "inputs": [
+    {
+      "path": ".gitleaks.toml",
+      "sha256": "4c945eda7a069324def5d66c170c7f1af2587eb9103b11c30e9ad8086a768692"
+    },
+    {
+      "path": ".gitleaksignore",
+      "sha256": "0c416dea2ec20fd56d7bc192c6f06eedb60a95f9e7236ba199fe094784484fd4"
+    },
+    {
+      "path": "scripts/architecture_public_pins.py",
+      "sha256": "ae23614fd0aa391ef41713ad4bfbcc3bcf4e0314055b8c6616f05e590d0b377b"
+    },
+    {
+      "path": "scripts/test_gitleaks_model_pin.py",
+      "sha256": "cc94bc51dcea7e6907835191a0488cf80d642442c260bc14e280e81e51da5b0f"
+    },
+    {
+      "path": "scripts/test_secret_history_integrity.py",
+      "sha256": "37c594bfed3552f92e1ece6e545ff6b4742cea47da7e58d99209f60ab77bbb36"
+    },
+    {
+      "path": "scripts/scan_secret_history.sh",
+      "sha256": "d3c62151d7cf40467999121e949ab5bdaf9195635b075b8d6b4d97b4f5744074"
+    },
+    {
+      "path": "scripts/scan_secrets.py",
+      "sha256": "7bc36f594e4b12b4f3e26b9aa78e06a6fd3af6c5cfa26f6c987fbd57c63431db"
+    },
+    {
+      "path": "scripts/report_secret_history.py",
+      "sha256": "4bae92d11ea7f1fc7bc86d4eeb0bb344b364a70659f55046702f33c6210e9fb8"
+    },
+    {
+      "path": "scripts/tests/test_gitleaks_method_label.py",
+      "sha256": "1bafa3419a77bdf7353ac91121aada3ee5096d53eb23a9f0f16b330d89c2dfa0"
+    },
+    {
+      "path": "scripts/tests/test_secret_history_integrity_inputs.py",
+      "sha256": "ec32f16cab0302beb18ea63f69098d75a88bd79fa20fda876483006f89586b0a"
+    },
+    {
+      "path": "scripts/tests/test_secret_history_reporting.py",
+      "sha256": "52d5eae5743ec408730bffd54d9ead76b59632d418c6168dc95bff376e32c142"
+    },
+    {
+      "path": "docs/repairs/architecture-digest-scanner-provenance-2026-12-06.json",
+      "sha256": "ad46d84ff8a8430e90814785a0e695377b38c1d0c05c0dfec98c054f5291abcc"
+    }
+  ],
+  "inputs_unchanged": true,
+  "passed": true,
+  "cases": 648,
+  "failed_cases": [],
+  "error": null
+}

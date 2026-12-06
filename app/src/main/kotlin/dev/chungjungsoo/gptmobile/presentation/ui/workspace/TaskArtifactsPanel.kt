@@ -3,6 +3,7 @@ package dev.chungjungsoo.gptmobile.presentation.ui.workspace
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -27,8 +28,9 @@ import java.util.Date
 
 @Composable
 internal fun TaskArtifactsPanel(chatId: Int?, model: WorkspaceViewModel, onChat: (Int) -> Unit) {
-    val catalog by model.artifacts.collectAsStateWithLifecycle()
-    var selectedTask by rememberSaveable(chatId) { mutableStateOf<Int?>(null) }
+    val page by model.artifactPage.collectAsStateWithLifecycle()
+    val catalog = page.catalog
+    var selectedTask by rememberSaveable(chatId, page.pageNumber) { mutableStateOf<Int?>(null) }
     LaunchedEffect(chatId) { model.loadArtifacts() }
     val scoped = catalog.references.filter { it.chatId == chatId }
     val tasks = scoped.mapNotNull { it.taskMessageId }.distinct().sortedDescending()
@@ -38,6 +40,13 @@ internal fun TaskArtifactsPanel(chatId: Int?, model: WorkspaceViewModel, onChat:
             Text("Task artifacts", style = MaterialTheme.typography.titleLarge)
             Text("Files, response documents, research sources, checks and saved work stay linked to their original conversation and task.", style = MaterialTheme.typography.bodyMedium)
             TextButton(onClick = { model.loadArtifacts() }) { Text("Refresh saved references") }
+            Text("Page ${page.pageNumber} · Task filters apply to this page. Research entries open their original saved findings and sources.", style = MaterialTheme.typography.bodySmall)
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                TextButton(onClick = model::previousArtifactPage, enabled = !page.loading && page.hasPrevious) { Text("Newer page") }
+                TextButton(onClick = model::nextArtifactPage, enabled = !page.loading && page.next != null) { Text("Older page") }
+            }
+            if (page.loading) Text("Loading saved references…")
+            page.error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
         }
         item {
             LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -50,10 +59,10 @@ internal fun TaskArtifactsPanel(chatId: Int?, model: WorkspaceViewModel, onChat:
         }
         if (!catalog.complete) {
             item {
-                Text("This view contains a bounded page of recent saved references. Older artifacts and full attachment details remain in their original conversations.", style = MaterialTheme.typography.bodySmall)
+                Text("Some attachment details exceed this metadata page. Open the original task to inspect those files.", style = MaterialTheme.typography.bodySmall)
             }
         }
-        if (visible.isEmpty()) {
+        if (visible.isEmpty() && !page.loading && page.error == null) {
             item {
                 Text(if (chatId == null) "Choose a conversation to inspect its artifacts." else "No retained artifact references are available for this selection.")
             }

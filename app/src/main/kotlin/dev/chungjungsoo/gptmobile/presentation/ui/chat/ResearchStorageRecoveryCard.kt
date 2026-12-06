@@ -20,13 +20,23 @@ import dev.chungjungsoo.gptmobile.data.research.ResearchStorageProblem
 /** Recovery status has no retry or reset action that could overwrite an unreadable record. */
 @Composable
 internal fun ResearchStorageRecoveryCard(problems: List<ResearchStorageProblem>) {
+    if (problems.isEmpty()) return
     val newer = problems.filter { it.code == "RESEARCH_SCHEMA_UPGRADE_REQUIRED" }
+    val unassigned = problems.any { it.chatId == null }
     var details by remember(problems) { mutableStateOf(false) }
     Card(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(if (newer.isNotEmpty()) "Saved research needs a newer app" else "Saved research needs recovery", style = MaterialTheme.typography.titleSmall)
+            Text("Retained recovery records: ${problems.size}", style = MaterialTheme.typography.bodySmall)
+            if (unassigned) {
+                Text("The conversation for these records could not be identified.", style = MaterialTheme.typography.bodySmall)
+            }
             Text(
-                if (newer.isNotEmpty()) "The original records are preserved. Open this conversation with an app version that supports their format before continuing the affected research." else "The original records are preserved. Review diagnostic recovery details before continuing the affected research.",
+                when {
+                    newer.isNotEmpty() && unassigned -> "The original records are preserved. Use an app version that supports their format to review the retained research."
+                    newer.isNotEmpty() -> "The original records are preserved. Open this conversation with an app version that supports their format before continuing the affected research."
+                    else -> "The original records are preserved. Review diagnostic recovery details before continuing the affected research."
+                },
                 style = MaterialTheme.typography.bodySmall
             )
             TextButton(onClick = { details = !details }) { Text(if (details) "Hide details" else "Show details") }

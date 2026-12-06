@@ -3,6 +3,8 @@ package dev.chungjungsoo.gptmobile.data.github
 import dev.chungjungsoo.gptmobile.data.agent.AgentToolResult
 import dev.chungjungsoo.gptmobile.data.agent.ProviderEvent
 import dev.chungjungsoo.gptmobile.data.agent.ToolResultContent
+import dev.chungjungsoo.gptmobile.data.diagnostics.TaskCriterionState
+import dev.chungjungsoo.gptmobile.data.diagnostics.TaskProgressObservation
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
@@ -21,6 +23,8 @@ class GitHubCriterionProgressCheckpointTest {
         val saved = linkedMapOf<String, JsonObject>()
         val head = "a".repeat(40)
         val task = "Inspect repository instructions"
+        val observations = mutableListOf<TaskProgressObservation>()
+        fun current() = saved.entries.firstOrNull { it.key.startsWith("verification_current_") }?.value
         val book = GitHubEvidenceBook(
             "task",
             "owner/repo",
@@ -29,7 +33,11 @@ class GitHubCriterionProgressCheckpointTest {
             now = { 10_000L },
             load = { saved[it] },
             save = { id, value -> saved[id] = value },
-            authorizationRevision = "policy"
+            authorizationRevision = "policy",
+            observeCriterion = { observation ->
+                assertEquals(JsonPrimitive(observation.criterionState!!.name), requireNotNull(current()).getValue("requirements").jsonArray.single().jsonObject["acceptance_state"])
+                observations += observation
+            }
         )
         suspend fun observe(id: String, tool: String, args: JsonObject, result: JsonObject) {
             val call = ProviderEvent.ToolCall(id, tool, args)
@@ -45,7 +53,6 @@ class GitHubCriterionProgressCheckpointTest {
                 put("repository", buildJsonObject { put("default_branch", "main") })
             }
         )
-        fun current() = saved.entries.firstOrNull { it.key.startsWith("verification_current_") }?.value
         suspend fun source(id: String, start: Int, end: Int) {
             observe(
                 id,
@@ -90,6 +97,7 @@ class GitHubCriterionProgressCheckpointTest {
             book.retainProgress(task, emptyList())
         }
         source("first", 1, 2)
+        assertTrue(observations.isEmpty())
         assertEquals(JsonPrimitive("NOT_TESTED"), requireNotNull(current()).getValue("requirements").jsonArray.single().jsonObject["acceptance_state"])
         source("last", 3, 4)
         val completeProof = requireNotNull(current())
@@ -100,17 +108,24 @@ class GitHubCriterionProgressCheckpointTest {
         assertEquals(JsonPrimitive(false), completeProof["completion_verified"])
         assertEquals(JsonPrimitive(false), completeProof["response_prepared"])
         assertEquals(JsonPrimitive(false), completeProof["response_delivered"])
+        assertEquals(TaskCriterionState.PASS, observations.single().criterionState)
+        assertEquals(TaskCriterionState.NOT_TESTED, observations.single().previousCriterionState)
+        assertTrue(observations.single().valid())
+        book.retainProgress(task, emptyList())
+        assertEquals(1, observations.size)
     }
 
     @Test fun evidenceBookPersistsQualifiedCriteriaAcrossInterruptedProgressAndRestart() = runBlocking {
         val saved = linkedMapOf<String, JsonObject>()
         val task = "Explain the selected repository."
+        val observations = mutableListOf<TaskProgressObservation>()
         fun current() = saved.entries.firstOrNull { it.key.startsWith("verification_current_") }?.value
         fun book(policy: String = "policy") = GitHubEvidenceBook(
             "task", "owner/repo", "main", setOf("github_context"), now = { 10_000L },
             load = { saved[it] }, save = { id, value -> saved[id] = value },
             retainedIds = { saved.keys.filter { it.startsWith("ev_") } }, latestVerdict = ::current,
-            authorizationRevision = policy
+            authorizationRevision = policy,
+            observeCriterion = observations::add
         )
         val original = book()
         val call = ProviderEvent.ToolCall("status", "github_context", buildJsonObject { put("action", "status") })
@@ -142,10 +157,13 @@ class GitHubCriterionProgressCheckpointTest {
             )
         }
         original.retainVerdict(JsonObject(pending + ("requirements" to JsonArray(rows))))
+        assertEquals(rows.size, observations.size)
+        assertTrue(observations.all { it.criterionState == TaskCriterionState.PASS })
         assertTrue(requireNotNull(current()).getValue("requirements").jsonArray.all { GitHubCriterionContinuity.KEY in it.jsonObject })
         val restarted = book()
         restarted.restore()
         restarted.retainProgress(task, emptyList(), "GITHUB_EXTRACTION_UNAVAILABLE")
+        assertEquals(rows.size, observations.size)
         val preserved = requireNotNull(current())
         assertTrue(preserved.getValue("requirements").jsonArray.all { it.jsonObject["acceptance_state"] == JsonPrimitive("PASS") })
         assertTrue(preserved.getValue("requirements").jsonArray.all { it.jsonObject["evaluation_state"] == JsonPrimitive("NOT_REEVALUATED") })
@@ -156,5 +174,67 @@ class GitHubCriterionProgressCheckpointTest {
         changedPolicy.restore()
         changedPolicy.retainProgress(task, emptyList(), "GITHUB_EXTRACTION_UNAVAILABLE")
         assertFalse(requireNotNull(current()).getValue("requirements").jsonArray.any { it.jsonObject["acceptance_state"] == JsonPrimitive("PASS") })
+        assertTrue(observations.drop(rows.size).all { it.previousCriterionState == TaskCriterionState.PASS && it.criterionState != TaskCriterionState.PASS })
+    }
+
+    @Test fun rejectedEpochAndFailedCheckpointCannotEmitProgressWhileSinkFailureCannotChangeCommittedState() = runBlocking {
+        val saved = linkedMapOf<String, JsonObject>()
+        val observations = mutableListOf<TaskProgressObservation>()
+        var failCommit = false
+        val task = "Explain the selected repository."
+        val book = GitHubEvidenceBook(
+            "task", "owner/repo", "main", setOf("github_context"), now = { 10_000L },
+            load = { saved[it] },
+            save = { id, value ->
+                if (failCommit && id.startsWith("verification_current_")) error("Checkpoint unavailable")
+                saved[id] = value
+            },
+            authorizationRevision = "policy",
+            observeCriterion = {
+                observations += it
+                error("Diagnostic sink unavailable")
+            }
+        )
+        val call = ProviderEvent.ToolCall("status", "github_context", buildJsonObject { put("action", "status") })
+        book.observe(
+            call,
+            AgentToolResult(
+                call.callId,
+                ToolResultContent.Json(
+                    buildJsonObject {
+                        put("branch", "main")
+                        put("commit_sha", "a".repeat(40))
+                        put("repository", buildJsonObject { put("default_branch", "main") })
+                    }
+                ),
+                false
+            )
+        )
+        book.retainProgress(task, emptyList())
+        fun current() = saved.entries.single { it.key.startsWith("verification_current_") }.value
+        val pending = current()
+        val (receipts, epoch) = book.snapshot()
+        val rows = pending.getValue("requirements").jsonArray.map { row ->
+            JsonObject(
+                row.jsonObject + buildJsonObject {
+                    put("status", "PASS")
+                    put("acceptance_state", "PASS")
+                    put("receipt_ids", JsonArray(receipts.keys.map(::JsonPrimitive)))
+                }
+            )
+        }
+        val verdict = JsonObject(pending + ("requirements" to JsonArray(rows)))
+        assertEquals(null, book.retainVerdictIfCurrent(verdict, epoch + 1, receipts.keys))
+        assertTrue(observations.isEmpty())
+        failCommit = true
+        assertTrue(runCatching { book.retainVerdictIfCurrent(verdict, epoch, receipts.keys) }.isFailure)
+        assertEquals(pending, current())
+        assertTrue(observations.isEmpty())
+        failCommit = false
+        assertTrue(book.retainVerdictIfCurrent(verdict, epoch, receipts.keys) != null)
+        assertEquals(rows.size, observations.size)
+        assertTrue(current().getValue("requirements").jsonArray.all { it.jsonObject["acceptance_state"] == JsonPrimitive("PASS") })
+        book.retainVerdictIfCurrent(verdict, epoch, receipts.keys)
+        assertEquals(rows.size, observations.size)
     }
 }

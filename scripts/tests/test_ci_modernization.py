@@ -440,6 +440,27 @@ class WorkflowPolicyTest(unittest.TestCase):
         expected.add('dev.chungjungsoo.gptmobile.data.agent.provider.ProviderSessionDispatcherTest')
         expected.add('dev.chungjungsoo.gptmobile.presentation.ui.chat.CombinedSynthesisPromptTest')
         expected.add('dev.chungjungsoo.gptmobile.data.agent.CombinedRecoverySnapshotTest')
+        expected.update({
+            'dev.chungjungsoo.gptmobile.data.github.GitHubEvidenceElaborationTest',
+            'dev.chungjungsoo.gptmobile.data.github.GitHubCriterionProgressCheckpointTest',
+            'dev.chungjungsoo.gptmobile.data.diagnostics.RunDiagnosticJournalTest',
+            'dev.chungjungsoo.gptmobile.data.diagnostics.DiagnosticTimelineTest',
+            'dev.chungjungsoo.gptmobile.data.diagnostics.TaskProgressTimingTest',
+            'dev.chungjungsoo.gptmobile.data.github.GitHubCriterionTelemetryTest',
+            'dev.chungjungsoo.gptmobile.data.agent.tool.ConnectedMemoryRecallConsentTest',
+            'dev.chungjungsoo.gptmobile.data.repository.ChatRepositoryImplTest',
+            'dev.chungjungsoo.gptmobile.data.research.ResearchTaskIndexTest',
+            'dev.chungjungsoo.gptmobile.presentation.ui.home.HomeResearchRecoveryTest',
+            'dev.chungjungsoo.gptmobile.presentation.ui.chat.ResearchStorageRecoveryCardTest',
+            'dev.chungjungsoo.gptmobile.data.github.GatewayOutputDownloadStoreTest',
+            'dev.chungjungsoo.gptmobile.data.github.GatewayEngineeringOutputTest',
+            'dev.chungjungsoo.gptmobile.data.github.GatewayWorkspaceClientTest',
+            'dev.chungjungsoo.gptmobile.presentation.ui.chat.GatewayEngineeringViewModelTest',
+            'dev.chungjungsoo.gptmobile.presentation.ui.chat.GatewayAgentWorkspaceViewModelTest',
+            'dev.chungjungsoo.gptmobile.data.workspace.TaskArtifactPagingTest',
+            'dev.chungjungsoo.gptmobile.data.research.ResearchArtifactIndexTest',
+            'dev.chungjungsoo.gptmobile.presentation.ui.workspace.TaskArtifactWorkspaceViewModelTest',
+        })
         for exit_code in (0, 1):
             with self.subTest(exit_code=exit_code), tempfile.TemporaryDirectory() as directory:
                 root = Path(directory)

@@ -45,11 +45,20 @@ interface WorkspaceDao {
     @Query(ARTIFACT_RECORDS + " ORDER BY w.updatedAt DESC,w.id LIMIT 201")
     fun observeArtifactRecords(chatId: Int): Flow<List<WorkspaceArtifactRecordRow>>
 
+    @Query(ARTIFACT_RECORDS + " AND (:beforeUpdatedAt IS NULL OR w.updatedAt<:beforeUpdatedAt OR (w.updatedAt=:beforeUpdatedAt AND w.id>:beforeId)) ORDER BY w.updatedAt DESC,w.id ASC LIMIT :limit")
+    suspend fun artifactRecordPage(chatId: Int, beforeUpdatedAt: Long?, beforeId: String?, limit: Int): List<WorkspaceArtifactRecordRow>
+
     @Query(ARTIFACT_RECORDS + " AND w.id=:id LIMIT 1")
     suspend fun artifactRecord(chatId: Int, id: String): WorkspaceArtifactRecordRow?
 
     @Query(ARTIFACT_MESSAGES + " ORDER BY m.created_at DESC,m.message_id DESC LIMIT 121")
     fun observeArtifactMessages(chatId: Int): Flow<List<WorkspaceArtifactMessageRow>>
+
+    @Query(ARTIFACT_MESSAGES + " AND (:beforeCreatedAt IS NULL OR m.created_at<:beforeCreatedAt OR (m.created_at=:beforeCreatedAt AND m.message_id<:beforeMessageId)) ORDER BY m.created_at DESC,m.message_id DESC LIMIT :limit")
+    suspend fun artifactMessagePage(chatId: Int, beforeCreatedAt: Long?, beforeMessageId: Int?, limit: Int): List<WorkspaceArtifactMessageRow>
+
+    @Query("SELECT m.message_id FROM messages_v2 m JOIN chats_v2 c ON c.chat_id=m.chat_id WHERE m.chat_id=:chatId AND m.platform_type IS NULL AND m.message_id IN (:ids) AND c.is_temporary=0 AND c.privacy_mode_locked=0")
+    suspend fun artifactTaskIds(chatId: Int, ids: List<Int>): List<Int>
 
     @Query(ARTIFACT_MESSAGES + " AND m.message_id=:id LIMIT 1")
     suspend fun artifactMessage(chatId: Int, id: Int): WorkspaceArtifactMessageRow?

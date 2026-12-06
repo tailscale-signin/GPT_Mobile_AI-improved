@@ -10,9 +10,9 @@ object AppAuditSourceInventory {
     val schemaVersion: Int = 1
     const val VALIDATOR_SOURCE_DIGEST: String = "dae3c09ac5a3608e6d71411076939b7b26f42be42f862f52f5a9159722bb9ec5"
     val assetPath: String = "diagnostics/app-code-inventory.json"
-    val sourceDigest: String = "c2df9c103ea5a2f04d385e6f6f72910cf80e89b0bcaf59e2305626f4e9615ce2"
-    val fileCount: Int = 3685
-    val lineCount: Int = 640950
+    val sourceDigest: String = "d1ad664e9f9cbba296ffab18ff6427bf093dea18126d8dbf342869ff28454152"
+    val fileCount: Int = 3691
+    val lineCount: Int = 641960
     val lineCoverageAvailable: Boolean = false
     internal val sourceRootPrefixes: List<String> = listOf(
         "app/src/main/",
@@ -26,10 +26,10 @@ object AppAuditSourceInventory {
     )
     val areas: List<AppAuditSourceArea> = listOf(
         AppAuditSourceArea("android_shell", "Android application and lifecycle", 76, 9043),
-        AppAuditSourceArea("chat_ui", "Chat, rendering and interaction", 694, 119786),
+        AppAuditSourceArea("chat_ui", "Chat, rendering and interaction", 694, 119863),
         AppAuditSourceArea("accessibility_and_localization", "Accessibility, themes and UI resources", 202, 9312),
-        AppAuditSourceArea("agent_execution", "Agent execution and recovery", 312, 59373),
-        AppAuditSourceArea("agent_tools", "Built-in tool routing and execution", 115, 27934),
+        AppAuditSourceArea("agent_execution", "Agent execution and recovery", 312, 59399),
+        AppAuditSourceArea("agent_tools", "Built-in tool routing and execution", 116, 27986),
         AppAuditSourceArea("mcp_plugins", "MCP connections and tool catalogues", 31, 5045),
         AppAuditSourceArea("marketplace_plugins", "Plugin marketplace", 13, 1733),
         AppAuditSourceArea("model_providers", "Model providers and adapters", 74, 10550),
@@ -37,13 +37,13 @@ object AppAuditSourceInventory {
         AppAuditSourceArea("local_inference", "Local inference and admission", 116, 15238),
         AppAuditSourceArea("gateway_client", "Android gateway client", 40, 7518),
         AppAuditSourceArea("network", "Networking and readiness", 121, 12576),
-        AppAuditSourceArea("github", "GitHub and engineering workspace", 432, 83176),
-        AppAuditSourceArea("research", "Research and source acquisition", 122, 15062),
+        AppAuditSourceArea("github", "GitHub and engineering workspace", 435, 83797),
+        AppAuditSourceArea("research", "Research and source acquisition", 122, 15153),
         AppAuditSourceArea("memory_and_rag", "Memory, retrieval and indexing", 50, 5291),
         AppAuditSourceArea("persistence", "Databases, backup and storage", 112, 15535),
-        AppAuditSourceArea("diagnostics_and_export", "Diagnostics, statistics and sharing", 124, 19811),
+        AppAuditSourceArea("diagnostics_and_export", "Diagnostics, statistics and sharing", 126, 19953),
         AppAuditSourceArea("benchmark", "Benchmarks and app audit", 179, 30375),
-        AppAuditSourceArea("auth_and_security", "Permissions, privacy and credentials", 58, 8427),
+        AppAuditSourceArea("auth_and_security", "Permissions, privacy and credentials", 58, 8428),
         AppAuditSourceArea("voice_and_media", "Voice and media", 278, 47747),
         AppAuditSourceArea("portable_domain", "Portable domain contracts", 3, 100),
         AppAuditSourceArea("native_bridge", "Native runtime bridge and policies", 40, 5288),

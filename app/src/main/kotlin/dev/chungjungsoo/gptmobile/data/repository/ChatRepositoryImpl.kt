@@ -2679,7 +2679,10 @@ class ChatRepositoryImpl(
                                 (acceptedSourceMessageId ?: effectiveUserMessages.lastOrNull()?.id)?.toString() ?: runId
                             ).map { kotlinx.serialization.json.JsonPrimitive(it) }
                         ).toString()
-                    )
+                    ),
+                    observeFinding = { observation ->
+                        dev.chungjungsoo.gptmobile.data.diagnostics.RunDiagnostics.journal?.record(runId, dev.chungjungsoo.gptmobile.data.diagnostics.RunDiagnosticKind.USEFUL_FINDING, taskProgress = observation)
+                    }
                 )
             }
             suspend fun sendPublicState(state: ApiState) {
@@ -2946,6 +2949,7 @@ class ChatRepositoryImpl(
                     )
                     val memorySettings = dispatchPreparation.memory.memorySettings
                     val connectedMemoryTools = dispatchPreparation.memory.connectedMemoryTools
+                    val connectedMemoryConsent = dispatchPreparation.memory.connectedMemoryConsent
                     val researchMemory = dispatchPreparation.memory.researchMemory
                     val documentConsentGeneration = dispatchPreparation.memory.documentConsentGeneration
                     val documentContext = dispatchPreparation.memory.documentContext
@@ -2961,9 +2965,10 @@ class ChatRepositoryImpl(
                     val acquisitionBudget = dispatchPreparation.budgets.acquisitionBudget
 
                     runPreparedDispatch(
-                        dev.chungjungsoo.gptmobile.data.context.RequestAuthorizationGuard("${dispatchAuthority.revision}:documents:${documentConsentGeneration.orEmpty()}", dispatchAuthority.authority) {
+                        dev.chungjungsoo.gptmobile.data.context.RequestAuthorizationGuard("${dispatchAuthority.revision}:documents:${documentConsentGeneration.orEmpty()}:connected:${connectedMemoryConsent?.revision.orEmpty()}", dispatchAuthority.authority) {
                             dispatchAuthority.validate()
                             validateDocuments()
+                            connectedMemoryConsent?.validatePrepared()
                             dispatchAuthority.validate()
                         }
                     ) preparedDispatch@{
@@ -3050,12 +3055,14 @@ class ChatRepositoryImpl(
                         }
                         suspend fun prepareConnectedMemory() {
                             if (connectedMemoryTools.isNotEmpty() && latestUser != null && memorySettings != null) {
+                                val consent = requireNotNull(connectedMemoryConsent)
+                                consent.beginRecall()
                                 val brief = ConnectedMemoryRecall.recall(
                                     boundedTools.filter { bounded -> connectedMemoryTools.any { it.modelToolName == bounded.modelToolName } },
                                     latestUser.content,
                                     memorySettings.settings,
                                     "$runId:memory",
-                                    stillEnabled = { factVault?.state?.value?.let { it.enabled && it.settings == memorySettings.settings } == true }
+                                    stillEnabled = consent::isCurrent
                                 ) { tool, id, arguments ->
                                     val call = ProviderEvent.ToolCall(id, tool.modelToolName, arguments)
                                     val event = trace.start(call)
@@ -3070,7 +3077,10 @@ class ChatRepositoryImpl(
                                         throw cancelled
                                     }
                                 }
-                                if (brief.isNotBlank()) appendPreparedEvidence(brief)
+                                if (brief.isNotBlank()) {
+                                    consent.validatePrepared()
+                                    appendPreparedEvidence(brief)
+                                }
                             }
                         }
                         if (!verificationOnlyRequested && AppAssistedSearch.inventoryRequest(latestUser?.content.orEmpty()) && !synthesisRun) {
@@ -3315,6 +3325,8 @@ class ChatRepositoryImpl(
                                 validateSavedEvidence = {
                                     validateDocuments()
                                     val allowed = recovery?.isAuthorized() != false && researchMemory.validate()
+                                    connectedMemoryConsent?.validatePrepared()
+                                    dispatchAuthority.validate()
                                     if (!allowed) dispatchDenial.set(recovery?.blocked() ?: dev.chungjungsoo.gptmobile.data.agent.recoveryBlock(turnKey, runId, dev.chungjungsoo.gptmobile.data.agent.recoveryDestinationIdentity(platform), dispatchAuthority.revision, researchMemory.evidenceIds, assistantMessages.flatten(), taskRecovery?.action?.name ?: "CONTINUE_RUN"))
                                     allowed
                                 }
@@ -3899,6 +3911,7 @@ class ChatRepositoryImpl(
     private data class PrimaryDispatchMemory(
         val memorySettings: dev.chungjungsoo.gptmobile.data.rag.FactVaultSnapshot?,
         val connectedMemoryTools: List<ResolvedAgentTool>,
+        val connectedMemoryConsent: dev.chungjungsoo.gptmobile.data.agent.tool.ConnectedMemoryRecallConsent?,
         val researchMemory: AuthorizedResearchMemory,
         val documentConsentGeneration: String?,
         val documentContext: String,
@@ -4178,6 +4191,17 @@ class ChatRepositoryImpl(
         val connectedMemoryTools = if (canRecallDocuments && memorySettings != null && !platform.excludesMemory()) ConnectedMemoryRecall.select(taskRoutedTools, memorySettings.settings) else emptyList()
         val researchMemory = prepareResearchMemory(platform, researchTask, latestUser?.chatId, !input.verificationOnlyRequested && preparationPlan.kind == dev.chungjungsoo.gptmobile.data.readiness.PreparationKind.REQUIRED_WORK && !synthesisRun && !privateConversation, latestUser?.id ?: 0, input.chatToolConfig)
         val documentConsentGeneration = factVault?.recallGeneration()
+        val connectedMemoryConsent = if (connectedMemoryTools.isNotEmpty() && memorySettings != null && documentConsentGeneration != null) {
+            dev.chungjungsoo.gptmobile.data.agent.tool.ConnectedMemoryRecallConsent(
+                documentConsentGeneration,
+                memorySettings.settings,
+                connectedMemoryTools,
+                readConsent = { factVault?.recallConsent() },
+                readGeneration = { factVault?.recallGeneration() }
+            )
+        } else {
+            null
+        }
         val documentRecall = measurePreparation(runId, PreparationPhase.SOURCE_COLLECTION) {
             if (exclusions.documents || platform.excludesMemory() || !canRecallDocuments) null else latestUser?.let { knowledge?.recall(it.chatId, it.content) }
         }
@@ -4199,7 +4223,7 @@ class ChatRepositoryImpl(
             // Revoking and regranting consent still invalidates the prepared bytes.
             validateDocumentConsent()
         }
-        return PrimaryDispatchMemory(memorySettings, connectedMemoryTools, researchMemory, documentConsentGeneration, documentContext, ::validateDocuments)
+        return PrimaryDispatchMemory(memorySettings, connectedMemoryTools, connectedMemoryConsent, researchMemory, documentConsentGeneration, documentContext, ::validateDocuments)
     }
 
     private suspend fun preparePrimaryDispatchBudgets(
@@ -9763,6 +9787,7 @@ class ChatRepositoryImpl(
             combinedDecisions?.setPersistent(decisionRoots, !enabled)
             gitHubDecisions?.setPersistent(updated.id, !enabled)
             if (enabled) {
+                gatewayEngineering?.discardOutputDownloadsForChat(updated.id)
                 withContext(Dispatchers.IO) {
                     val filesDir = context.filesDir
                     dev.chungjungsoo.gptmobile.data.agent.ToolBatchCheckpoint.deleteChat(filesDir, updated.id)

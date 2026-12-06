@@ -3,9 +3,15 @@ package dev.chungjungsoo.gptmobile.data.github
 import dev.chungjungsoo.gptmobile.data.research.researchHash
 import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
@@ -125,7 +131,9 @@ class GitHubSpecialistWorkTest {
         assertFalse(GitHubSpecialistWork.VERIFIER_ROLE in roles)
     }
 
-    @Test fun exhaustedAggregateBudgetsAndTimeoutCannotRenewWorkerAttempts() = runBlocking {
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun exhaustedAggregateBudgetsAndTimeoutCannotRenewWorkerAttempts() = runTest(UnconfinedTestDispatcher()) {
         var calls = 0
         for (limited in listOf(limits.copy(calls = 2), limits.copy(inputTokens = 256), limits.copy(workerOutputTokens = 128), limits.copy(inputCharactersPerRequest = 100))) {
             assertNull(
@@ -136,12 +144,38 @@ class GitHubSpecialistWorkTest {
             )
         }
         assertEquals(0, calls)
-        val result = GitHubSpecialistWork.run(case, limits.copy(runtimeMillis = 20), "worker", "verifier", {
+        val roles = mutableListOf<String>()
+        val result = GitHubSpecialistWork.run(case, limits.copy(runtimeMillis = 20), "worker", "verifier", { request ->
             calls++
+            roles += request.role
             awaitCancellation()
         }, {})
         assertNull(result)
         assertEquals(1, calls)
+        assertEquals(listOf(GitHubSpecialistWork.INCIDENT_ROLE), roles)
+        assertEquals(20L, testScheduler.currentTime)
+    }
+
+    @Test fun cancellationDuringValidationCannotDispatchWorkersOrVerifier() = runTest {
+        for (cancelAt in listOf(2, 6)) {
+            var validations = 0
+            val roles = mutableListOf<String>()
+            val execution = launch {
+                val ownerContext = currentCoroutineContext()
+                GitHubSpecialistWork.run(case, limits, "worker", "verifier", { request ->
+                    roles += request.role
+                    response(request)
+                }, {
+                    if (++validations == cancelAt) ownerContext.cancel()
+                })
+            }
+            execution.join()
+            assertTrue(execution.isCancelled)
+            assertEquals(
+                if (cancelAt == 2) emptyList() else listOf(GitHubSpecialistWork.INCIDENT_ROLE, GitHubSpecialistWork.SOURCE_ROLE),
+                roles
+            )
+        }
     }
 
     @Test fun configuredConcurrencyBoundsWorkersAndVerificationRunsAfterTheySettle() = runBlocking {

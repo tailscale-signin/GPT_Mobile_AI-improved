@@ -2,10 +2,13 @@ package dev.chungjungsoo.gptmobile.data.github
 
 import dev.chungjungsoo.gptmobile.data.context.TextTokenEstimate
 import dev.chungjungsoo.gptmobile.data.research.researchHash
+import kotlin.coroutines.CoroutineContext
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withTimeoutOrNull
@@ -187,12 +190,13 @@ internal object GitHubSpecialistWork {
         validate()
         if (!admit(requests.size)) return null
         return withTimeoutOrNull(limits.runtimeMillis) {
+            val timeoutContext = currentCoroutineContext()
             val permits = Semaphore(limits.concurrentWorkers)
             val packets = coroutineScope {
                 requests.map { request ->
                     async {
                         permits.withPermit {
-                            validate()
+                            validateActive(timeoutContext, validate)
                             val response = try {
                                 generate(request)
                             } catch (cancelled: CancellationException) {
@@ -200,7 +204,7 @@ internal object GitHubSpecialistWork {
                             } catch (_: Exception) {
                                 null
                             }
-                            validate()
+                            validateActive(timeoutContext, validate)
                             response?.let { packet(it, case, request) }
                         }
                     }
@@ -213,7 +217,7 @@ internal object GitHubSpecialistWork {
             val verify = (verificationSources.size downTo 0).firstNotNullOfOrNull { count ->
                 request(case, VERIFIER_ROLE, sourceEvidence + verificationSources.take(count), verifierInputCap, minOf(512, limits.verifierOutputTokens), limits.inputCharactersPerRequest, packets.map { it.claim })
             } ?: return@withTimeoutOrNull null
-            validate()
+            validateActive(timeoutContext, validate)
             val response = try {
                 generate(verify)
             } catch (cancelled: CancellationException) {
@@ -221,7 +225,7 @@ internal object GitHubSpecialistWork {
             } catch (_: Exception) {
                 return@withTimeoutOrNull null
             }
-            validate()
+            validateActive(timeoutContext, validate)
             val challenged = decisions(response, packets) ?: return@withTimeoutOrNull null
             val supported = challenged.filter { text(it, "verdict") == "SUPPORTED" }.map { text(it, "claim_id") }.toSet()
             buildJsonObject {
@@ -251,6 +255,15 @@ internal object GitHubSpecialistWork {
                 )
             }
         }
+    }
+
+    private suspend fun validateActive(timeoutContext: CoroutineContext, validate: suspend () -> Unit) {
+        // Releasing a canceled worker's permit can resume its sibling before cancellation reaches that child.
+        timeoutContext.ensureActive()
+        currentCoroutineContext().ensureActive()
+        validate()
+        timeoutContext.ensureActive()
+        currentCoroutineContext().ensureActive()
     }
 
     /** Stored advice is usable only for precisely the same current, authorized source set. */

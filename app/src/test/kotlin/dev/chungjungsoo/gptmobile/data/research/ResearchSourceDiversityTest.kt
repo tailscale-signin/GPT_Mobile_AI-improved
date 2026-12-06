@@ -1,0 +1,63 @@
+package dev.chungjungsoo.gptmobile.data.research
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class ResearchSourceDiversityTest {
+    private val article = "Researchers examined the relationship between measured temperature, rainfall, soil composition, seasonal changes, and plant growth across several independently monitored locations. " +
+        "The investigation recorded observations every morning, preserved instrument calibration records, and compared each experimental plot with a separately maintained control area. " +
+        "Participants documented missing measurements, unexpected weather events, equipment failures, and changes to the original collection protocol. " +
+        "The authors reported uncertainty intervals alongside the estimated differences and identified limitations affecting interpretation. " +
+        "They released the underlying tables, described their analysis procedure, retained contrary observations, and recommended additional replication before applying these findings to other environments."
+    private fun source(id: String, url: String, text: String = article, doi: String = "") = ResearchSource(id, url, "Field observations", status = "Read", passage = text, retrievalQuality = "FULL_TEXT", doi = doi)
+
+    @Test fun syndicatedCaptureAcrossDifferentHostsDoesNotInflateEvidenceCoverage() {
+        val sources = listOf(source("S1", "https://original.example/report"), source("S2", "https://syndicated.example/copy", article.uppercase().replace(" ", "  ")))
+        assertTrue(sources.all { it.readable })
+        val observation = ResearchSourceDiversity.observe(sources)
+        assertEquals(2, observation.captureCount)
+        assertEquals(1, observation.distinctEvidenceCount)
+        assertEquals(setOf("SHARED_CAPTURED_TEXT"), observation.groups.single().reasons)
+        assertEquals(listOf("S1", "S2"), observation.groups.single().sourceIds)
+        assertFalse(observation.publisherIndependenceVerified)
+        assertEquals(1, sources.readableWorkCount())
+        assertEquals(2, sources.size)
+    }
+
+    @Test fun differentMiddleEvidenceIsNotCollapsedByMatchingLeadAndFooter() {
+        val changed = article.replace("compared each experimental plot", "did not compare the experimental plots")
+        val observation = ResearchSourceDiversity.observe(listOf(source("S1", "https://one.example/a"), source("S2", "https://two.example/b", changed)))
+        assertEquals(2, observation.distinctEvidenceCount)
+    }
+
+    @Test fun shortSharedQuotesAndRepeatedBoilerplateCannotEstablishSyndication() {
+        for (passage in listOf("A short quotation shared by two independent reports.", "The standard terms and conditions apply to this page. ".repeat(40))) {
+            val sources = listOf(source("S1", "https://one.example/a", passage), source("S2", "https://two.example/b", passage))
+            assertEquals(sources.count { it.readable }, ResearchSourceDiversity.observe(sources).distinctEvidenceCount)
+        }
+    }
+
+    @Test fun normalizedDoiStillGroupsDifferentCapturedVersionsOfOneWork() {
+        val sources = listOf(source("S1", "https://one.example/a", doi = "10.1234/ARTICLE"), source("S2", "https://two.example/b", article + " A later version corrected the final table.", doi = "https://doi.org/10.1234/article"))
+        val observation = ResearchSourceDiversity.observe(sources)
+        assertEquals(1, observation.distinctEvidenceCount)
+        assertTrue("SAME_IDENTIFIED_WORK" in observation.groups.single().reasons)
+    }
+
+    @Test fun unreadLeadsDoNotSupplyIndependenceOrCapturedWorkCoverage() {
+        val lead = source("S2", "https://two.example/b").copy(status = "Discovered", retrievalQuality = "LEAD")
+        assertEquals(1, ResearchSourceDiversity.observe(listOf(source("S1", "https://one.example/a"), lead)).distinctEvidenceCount)
+    }
+
+    @Test fun newWorkAndNewPublisherArePrioritizedWithoutDiscardingCandidates() {
+        val observed = source("S1", "https://one.example/a", doi = "10.1234/original")
+        val duplicate = source("S2", "https://mirror.example/copy", doi = "10.1234/original")
+        val samePublisher = source("S3", "https://one.example/new", doi = "10.1234/new")
+        val novel = source("S4", "https://other.example/new", doi = "10.1234/other")
+        val ranked = ResearchSourceDiversity.prioritize(listOf(duplicate, samePublisher, novel), listOf(observed))
+        assertEquals(listOf(novel, samePublisher, duplicate), ranked)
+        assertEquals(3, ranked.toSet().size)
+    }
+}

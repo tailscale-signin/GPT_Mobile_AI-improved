@@ -1321,7 +1321,7 @@ internal class GitHubEvidenceBook(
     }
 
     suspend fun retainProgress(task: String, tools: List<dev.chungjungsoo.gptmobile.data.agent.AgentToolDefinition>, failureCode: String? = null, failure: ProviderEvent.Failed? = null, remainingToolCalls: Int? = null) {
-        val (receipts, _) = snapshot()
+        val (receipts, progressEpoch) = snapshot()
         val issueWork = issueRemediation(task)
         val fixturePreflight = if (GitHubTestChecklist.integration(task)) fixtureApprovalPreflight() else null
         val budget = stageBudget(receipts, remainingToolCalls, GitHubSelfTestFixtures.minimumCalls(tools))
@@ -1394,10 +1394,20 @@ internal class GitHubEvidenceBook(
         )
         // The existing latest-verification query can recover this status even if
         // the process dies before a final response or a final verifier exists.
-        val prepared = GitHubVerificationCheckpoint.prepare(progress, taskContract ?: taskJournal.read(), binding, receipts)
-        val durable = withNextAction(GitHubExecutionLedger.attach(prepared, receipts))
+        val qualificationContext = criterionContinuityContext(receipts)
+        val observedAt = now()
+        val continued = GitHubCriterionContinuity.preserve(previous, progress, receipts, qualificationContext, observedAt, progressEpoch)
+        val evaluated = if (GitHubTestChecklist.integration(task)) continued else GitHubCriterionIncremental.evaluate(task, continued, criterionContracts.values.toList(), receipts, qualificationContext, observedAt, progressEpoch)
+        val prepared = GitHubVerificationCheckpoint.prepare(evaluated, taskContract ?: taskJournal.read(), binding, receipts)
+        val qualified = GitHubCriterionContinuity.record(prepared, receipts, qualificationContext, observedAt, progressEpoch)
+        val indexed = GitHubAcceptanceLedger.attach(qualified, receipts)
+        val durable = withNextAction(GitHubExecutionLedger.attach(indexed, receipts))
         val cause = GitHubCausalFailure.capture(durable)
-        saveCurrent("verification", JsonObject(durable + listOfNotNull(cause?.let { GitHubCausalFailure.KEY to it })))
+        mutex.withLock {
+            // A late receipt or mutation cannot be replaced by a progress view of an older epoch.
+            if (epoch != progressEpoch || records.snapshot().digest != GitHubReceiptLedger.digest(receipts)) return@withLock
+            saveCurrent("verification", JsonObject(durable + listOfNotNull(cause?.let { GitHubCausalFailure.KEY to it })))
+        }
     }
 
     suspend fun retainChecklist(value: JsonObject) {
@@ -1455,7 +1465,8 @@ internal class GitHubEvidenceBook(
             }
         }
         val prepared = GitHubVerificationCheckpoint.prepare(value, taskContract ?: taskJournal.read(), binding, receipts)
-        val retained = GitHubAcceptanceLedger.attach(JsonObject(prepared + retention + limitation + listOfNotNull(provenance?.let { "verdict_evidence_provenance" to it })), receipts)
+        val qualified = GitHubCriterionContinuity.record(prepared, receipts, criterionContinuityContext(receipts), now(), epoch)
+        val retained = GitHubAcceptanceLedger.attach(JsonObject(qualified + retention + limitation + listOfNotNull(provenance?.let { "verdict_evidence_provenance" to it })), receipts)
         val checklistComplete = (retained["acceptance_ledger"] as? JsonObject)?.get("completion_verified") == JsonPrimitive(true)
         val checked = if (retained["task_outcome"] == JsonPrimitive("COMPLETED") && !checklistComplete) {
             JsonObject(
@@ -1530,6 +1541,31 @@ internal class GitHubEvidenceBook(
         return JsonObject(prior + ("next_action_decision" to decision.snapshot(nextActionMode, legacy)))
     }
 
+    /** Qualification binds the active route, authority and exact accepted source, not its display label. */
+    private suspend fun criterionContinuityContext(receipts: Map<String, JsonObject>): JsonObject {
+        val accepted = taskContract ?: taskJournal.read()
+        val request = (accepted?.get("requested_actions") as? JsonPrimitive)?.contentOrNull.orEmpty()
+        val selected = if (GitHubReviewComparison.latestPullRequested(request)) {
+            GitHubReviewComparison.taskSourceBinding(request, receipts, repository = repository, binding = binding)
+        } else {
+            null
+        }
+        return buildJsonObject {
+            put("binding", binding)
+            put("repository", repository)
+            put("branch", branch)
+            put("authorization_sha256", authorizationDigest)
+            put("runtime", runtimeIdentity())
+            put("tool_contracts", JsonObject(currentToolContracts))
+            put("provider_route_sha256", inferenceProfile?.let { dev.chungjungsoo.gptmobile.data.context.CapturedProviderAuthority.routeRevision(it) })
+            accepted?.get("accepted_head_sha")?.let { put("accepted_head_sha", it) }
+            observedHead?.let { put("observed_head_sha", it) }
+            if (GitHubReviewComparison.latestPullRequested(request)) {
+                put("latest_pull_source", selected?.let { JsonObject(it.filterKeys { key -> key in setOf("selector", "repository", "binding", "request_digest", "pull_number", "branch", "head_sha", "base_sha") }) } ?: JsonNull)
+            }
+        }
+    }
+
     /** Full projections replace only their task-current slot; immutable operation evidence is never rewritten. */
     private suspend fun saveCurrent(kind: String, snapshot: JsonObject) {
         val id = "${kind}_current_" + digest(binding).take(24)
@@ -1540,6 +1576,7 @@ internal class GitHubEvidenceBook(
                 snapshot + mapOf(
                     "work_measurement" to GitHubWorkMeasurement.from(snapshot).json(),
                     "interaction_measurement" to GitHubInteractionMeasurement.project(snapshot, records, contract, previous?.get("interaction_measurement") as? JsonObject, now()),
+                    GitHubDiagnosisLedger.KEY to GitHubDiagnosisLedger.project(snapshot, records, contract, previous?.get(GitHubDiagnosisLedger.KEY) as? JsonObject, now()),
                     GitHubAcceptanceExplanation.KEY to GitHubAcceptanceExplanation.record(snapshot, contract)
                 )
             )

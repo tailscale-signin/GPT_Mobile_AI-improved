@@ -38,6 +38,13 @@ internal object GitHubAcceptanceLedger {
                 if (kind == "REQUIREMENT") put("category", GitHubAcceptanceDiagnostics.category(row.text("requirement")))
                 put("required", !excluded)
                 put("state", state(row.text("acceptance_state").ifBlank { row.text("status") }).name)
+                row.text("evaluation_state").takeIf { it in setOf("EVALUATED", "NOT_REEVALUATED", "INVALIDATED") }?.let { put("evaluation_state", it) }
+                if (row["retained_assessment"] == JsonPrimitive(true)) put("retained_assessment", true)
+                row.text("invalidation_reason").takeIf { it in setOf("TASK_SCOPE_CHANGED", "CRITERION_CHANGED", "QUALIFICATION_BASIS_UNAVAILABLE", "QUALIFICATION_BASIS_MISMATCH", "SOURCE_OR_POLICY_CHANGED", "QUALIFICATION_TIME_INVALID", "SUPPORT_LINKS_CHANGED", "SUPPORT_RECEIPT_MISSING", "SUPPORT_RECEIPT_INELIGIBLE", "SUPPORT_SCOPE_CHANGED", "SUPPORT_RECEIPT_CHANGED", "OBSERVATION_TIME_INVALID", "MUTABLE_EVIDENCE_EXPIRED_OR_REVISION_CHANGED") }?.let { put("invalidation_reason", it) }
+                (row[GitHubCriterionContinuity.KEY] as? JsonObject)?.takeIf { it["schema"] == JsonPrimitive("github.criterion-continuity.v1") && it["authorization"] == JsonPrimitive("EVIDENCE_ONLY") }?.let { basis ->
+                    put("qualification_basis_sha256", GitHubReceiptLedger.fingerprint(basis))
+                    (basis["assessed_at_ms"] as? JsonPrimitive)?.takeUnless { it.isString }?.let { put("last_assessed_at_ms", it) }
+                }
                 row.text("acceptance_evaluator_branch").takeIf { it in setOf("STATUS_OBSERVATION", "STATUS_UNCERTAINTY_REPORT", "INFORMATIONAL_CLAIMS", "OPERATION_ACCEPTANCE", "REVISION_TEST_ACCEPTANCE", "ACCEPTANCE_MAPPING_REQUIRED", "CRITERION_SPECIFIC_ACCEPTANCE", "SUBORDINATE_PROOF_ACCEPTANCE") }?.let { put("acceptance_evaluator_branch", it) }
                 row.text("acceptance_mismatch").takeIf { it in setOf("MATCHING_OBSERVATION_INCOMPLETE", "UNSUPPORTED_CRITERION", "UNRESOLVED_USER_DECISION", "COMPARISON_REQUIRED", "NO_MATCHING_CLAIMS", "LINKED_RECEIPT_INELIGIBLE", "UNSUPPORTED_CLAIMS", "PINNED_SOURCE_ASSESSMENT_REQUIRED", "ACCEPTANCE_EVIDENCE_MISSING", "ACCEPTANCE_MAPPING_REQUIRED", "NO_EXECUTION_PROOF", "DEPENDENCIES_INCOMPLETE", "SUBORDINATE_PROOF_REQUIRED") }?.let { put("acceptance_mismatch", it) }
                 for (key in listOf("eligible_receipt_count", "excluded_receipt_count")) {

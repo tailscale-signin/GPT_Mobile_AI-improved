@@ -412,14 +412,8 @@ fun relatedResearchPassages(left: String, right: String): Boolean {
     return a.intersect(b).size.toDouble() / minOf(a.size, b.size) >= 0.85
 }
 
-/** Captured versions stay distinct; known versions of one work share one target slot. */
-fun Collection<ResearchSource>.readableWorkCount(): Int = filter { it.readable }.distinctBy { source ->
-    when {
-        source.doi.isNotBlank() -> "doi:${source.doi}"
-        source.paperId.startsWith("arxiv:") -> source.paperId.replace(Regex("v[0-9]+$"), "")
-        else -> source.equivalenceGroup.ifBlank { source.canonicalUrl }
-    }
-}.size
+/** Captures stay distinct; known shared work/text cannot inflate the distinct evidence target. */
+fun Collection<ResearchSource>.readableWorkCount(): Int = ResearchSourceDiversity.observe(this).distinctEvidenceCount
 
 /** Expiration invalidates dependent verification, never the entire saved corpus. */
 internal fun ResearchSnapshot.withFreshEvidence(nowMillis: Long, maxAgeMillis: Long = 86_400_000): ResearchSnapshot {

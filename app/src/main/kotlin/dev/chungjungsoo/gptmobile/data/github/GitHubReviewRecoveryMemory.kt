@@ -139,12 +139,27 @@ internal object GitHubReviewRecoveryMemory {
         return pairs.groupBy { it.text("comparison") }.mapNotNull { (comparison, repeats) ->
             val runs = repeats.distinctBy { it.text("run") }
             if (runs.size < 2) return@mapNotNull null
+            val lastQualified = runs.maxOf { it.number("observed_at_ms") ?: 0L }
+            // A subsequent unresolved failure revokes this recipe's historical qualification.
+            // Another directly linked successful replay can qualify it again; old successes
+            // alone cannot outweigh contrary evidence from the same compatible environment.
+            if (unique.values.any {
+                    it.text("comparison") == comparison &&
+                        it.text("phase") == "READ_DEADLINE" &&
+                        (it.number("observed_at_ms") ?: 0L) >= lastQualified
+                }
+            ) {
+                return@mapNotNull null
+            }
             comparison to buildJsonObject {
                 put("scope", "INDEPENDENT_HISTORICAL_READ_REPLAYS")
                 put("candidate_action", "RESUME_PINNED_PR_FILE_INVENTORY")
                 put("compatibility", runs.first().getValue("compatibility"))
                 put("head_sha", runs.first().text("head"))
                 put("independent_runs", runs.size)
+                put("qualification_state", "COMPATIBLE_REPLAY_CONFIRMED")
+                put("last_qualified_at_ms", lastQualified)
+                put("execution_authority", false)
                 put("expires_at_ms", runs.minOf { requireNotNull(unique[it.text("predecessor")]?.number("observed_at_ms")) } + MAXIMUM_AGE_MILLIS)
                 put("verification_receipts", JsonArray(runs.take(2).map { it.getValue("receipt") }))
             }

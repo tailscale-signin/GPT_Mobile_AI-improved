@@ -393,6 +393,7 @@ class DiagnosticDatabaseSource @Inject constructor(
                 captureTable(source, table, chatId, maximumSourceBytes, beforeRead, consume, omitted, metadata, state, { save(table.name, it) }, sourceRecord, sourcePageSize, timings, currentPageSize, protectedReuse)
             } catch (_: SQLException) {
                 omitted("DIAGNOSTIC_TABLE_READ_FAILED")
+                if (table.name == "model_invocations") metadata(invocationUnavailable("DIAGNOSTIC_TABLE_READ_FAILED"))
                 consume(
                     buildJsonObject {
                         put("table", table.name)
@@ -436,6 +437,7 @@ class DiagnosticDatabaseSource @Inject constructor(
         val columns = table.columns ?: schemaColumns
         if (columns.isEmpty() || !schemaColumns.containsAll(columns)) {
             recordOmission("DIAGNOSTIC_TABLE_UNAVAILABLE")
+            if (table.name == "model_invocations") metadata(invocationUnavailable("DIAGNOSTIC_TABLE_UNAVAILABLE"))
             return
         }
         // Table/column identifiers come only from the static allow-list and SQLite schema.
@@ -667,9 +669,20 @@ class DiagnosticDatabaseSource @Inject constructor(
                 put("startedAtMillis", startedAt)
                 put("completedAtMillis", System.currentTimeMillis())
                 put("consistency", "Frozen row-id boundary; values observed during this table capture. Changes and resumed stages are not a transaction snapshot.")
+                if (table.name == "model_invocations") {
+                    put("invocationCoverage", DiagnosticInvocationCoverage.table(expectedRows, inspectedRows, emittedRows, omissionCount, LocalDiagnosticsPolicy.enabled))
+                }
             }
         )
         save(completed = true)
+    }
+
+    private fun invocationUnavailable(reason: String): JsonObject = buildJsonObject {
+        put("kind", "database_capture_coverage")
+        put("table", "model_invocations")
+        put("availability", "UNAVAILABLE")
+        put("reason", reason)
+        put("invocationCoverage", DiagnosticInvocationCoverage.table(null, null, null, 1, LocalDiagnosticsPolicy.enabled))
     }
 
     private fun cell(cursor: Cursor, index: Int, projector: DiagnosticValueProjector, omitted: (String) -> Unit): JsonElement = when (cursor.getType(index)) {

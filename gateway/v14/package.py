@@ -16,6 +16,8 @@ REQUIRED.update({'v14/conversation_metadata.py', 'benchmarks/__init__.py', 'benc
 REQUIRED.update({'benchmarks/github_intelligence.py', 'benchmarks/github_intelligence_targets.py', 'benchmarks/product_cli.py',
                  'benchmarks/product_trials.py', 'benchmarks/preview_study.py', 'benchmarks/target_review.py', 'grade_external_reference.py'})
 REQUIRED.update({'benchmarks/context_experiment.py', 'benchmarks/context_fixture.py', 'benchmarks/context_semantic.py'})
+REQUIRED.update({'benchmarks/architecture_corpus.py', 'benchmarks/architecture-corpus-v1.json',
+                 'benchmarks/architecture_quality.py'})
 REQUIRED.update({'benchmarks/campaign.py', 'benchmarks/campaign_gateway.py', 'benchmarks/campaign_synthetic.py',
                  'benchmarks/campaign_assets/config/lab.example.json', 'benchmarks/campaign_assets/config/quick.json',
                  'benchmarks/campaign_assets/config/comprehensive.json', 'benchmarks/campaign_assets/scripts/Invoke-NativeCampaign.ps1',

@@ -1,0 +1,15 @@
+{
+  "schema": "intelligence.scoped-host-evidence.v1",
+  "scope": "Portable host: actual whole GitHubCriterionContinuity and GitHubReceiptLedger, actual immutable receipt-policy function extracted verbatim; native operation classifier port asserts unused empty arguments only. Does not qualify full EvidenceBook, Android persistence or live mutable provider behavior.",
+  "limitations": "Portable host compilation/test execution only; declared boundary ports and source slices remain outside full Android, Room, device, live-provider and release qualification. Portable host: actual whole GitHubCriterionContinuity and GitHubReceiptLedger, actual immutable receipt-policy function extracted verbatim; native operation classifier port asserts unused empty arguments only. Does not qualify full EvidenceBook, Android persistence or live mutable provider behavior.",
+  "tests_passed": 12,
+  "compile_exit": 0,
+  "test_exit": 0,
+  "source_sha256": {
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubCriterionContinuity.kt": "00b8818a1a6f67164517189f71494afa181dbc8e8f78ad693dda867ae3c05ab1",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubReceiptLedger.kt": "fa0aeebaa7f7b199845b6f3e1027be3115091828aa85e7a4c5f814d340dd5534",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubCriterionContinuityTest.kt": "c710cbf1b02f71050b35a9b8f96629cc0836e049e3f5b0d967bb49ac3a51b79e"
+  },
+  "producer_receipt_sha256": "bec99da1f1038dd7cac2fad62d74cd71171939b989ca6dc867a9f7d845b471e3",
+  "source_review_base": "bd24de08157b4b75c20be42eb48c01465e0023f6"
+}

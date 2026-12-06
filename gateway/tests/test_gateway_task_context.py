@@ -64,6 +64,29 @@ class TaskContextTests(unittest.TestCase):
         self.feature['file_blobs']['src/profile.py']['blob_sha'] = 'b' * 40
         self.assertNotIn('routing', evaluate()['features'][0])
 
+    def test_compact_and_legacy_blob_bindings_preserve_source_selection_and_stale_rejection(self):
+        bindings = {path: row['sha'] for path, row in self.tree.items() if path != FEATURE_MAP}
+        self.feature['features'][0]['routing'] = dict(role='evidence', entry='src/profile.py',
+            proof='Profile identity', admission='Current selection', decline='Unbound profile')
+        def evaluate(values):
+            self.feature['file_blobs'] = values
+            self.sources[FEATURE_MAP] = json.dumps(self.feature)
+            self.tree[FEATURE_MAP]['sha'] = blob_sha(self.sources[FEATURE_MAP])
+            return self.build(paths=[], query='conversation masking')
+        legacy = evaluate({path: {'blob_sha': digest, 'bytes': len(self.sources[path].encode())}
+                           for path, digest in bindings.items()})
+        compact = evaluate(bindings)
+        self.assertEqual(legacy['features'], compact['features'])
+        self.assertEqual([(row['path'], row['blob_sha'], row['start_line'], row['end_line'], row['content'])
+                          for row in legacy['selected_ranges']],
+                         [(row['path'], row['blob_sha'], row['start_line'], row['end_line'], row['content'])
+                          for row in compact['selected_ranges']])
+        self.assertFalse(compact['features'][0]['routing']['execution_authority'])
+        stale = evaluate(dict(bindings, **{'src/profile.py': 'b' * 40}))
+        self.assertEqual('STALE_REFERENCES', stale['features'][0]['freshness'])
+        self.assertEqual([], stale['features'][0]['invariants'])
+        self.assertNotIn('routing', stale['features'][0])
+
     def test_task_finds_deep_exact_range_reference_section_and_test(self):
         result = self.build()
         code = [row for row in result['selected_ranges'] if row['path'] == 'src/privacy.py']

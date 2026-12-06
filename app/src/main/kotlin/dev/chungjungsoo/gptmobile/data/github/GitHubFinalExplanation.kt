@@ -24,7 +24,14 @@ internal object GitHubFinalExplanation {
     const val MINIMUM_OUTPUT_TOKENS = 256
     const val MAXIMUM_OUTPUT_BYTES = 6144
 
-    data class Input(val prompt: String, val digest: String, val statements: Map<String, String>, val complete: Boolean)
+    data class Input(
+        val prompt: String,
+        val digest: String,
+        val statements: Map<String, String>,
+        val complete: Boolean,
+        val sourceBasis: String = "LEGACY_CODE_RENDERED_REPORT",
+        val sourceKinds: Map<String, GitHubExplanationSources.Kind> = emptyMap()
+    )
     data class Result(val paragraphs: List<String>, val sourceIds: List<List<String>>) {
         val text: String get() = paragraphs.joinToString("\n\n")
     }
@@ -38,27 +45,39 @@ internal object GitHubFinalExplanation {
         val outcome = (report["task_outcome"] as? JsonPrimitive)?.contentOrNull ?: if (complete) "COMPLETED" else "PARTIAL"
         val mandatory = "Task outcome: $outcome. Completion verified: $complete."
         val sources = linkedMapOf("verdict" to mandatory)
+        val typed = GitHubExplanationSources.from(report)
+        if (typed?.valid == false) return null
+        val sourceBasis = if (typed == null) "LEGACY_CODE_RENDERED_REPORT" else "TYPED_VERIFICATION_FINDINGS"
+        val metadata = linkedMapOf<String, JsonObject>()
+        val kinds = typed?.findings?.associate { it.id to it.kind }.orEmpty()
         fun prompt() = buildJsonObject {
             // Bind retained interpretations to the stricter grounding policy, so a
             // previously accepted v1 response cannot occupy this policy's attempt.
-            put("schema", "github.final-explanation-input.v2")
+            put("schema", "github.final-explanation-input.v3")
+            put("source_basis", sourceBasis)
             put("task_outcome", outcome)
             put("completion_verified", complete)
             put("sources", JsonObject(sources.mapValues { JsonPrimitive(it.value) }))
+            if (metadata.isNotEmpty()) put("findings", JsonObject(metadata))
         }.toString()
         fun tokens() = TextTokenEstimate.estimate(JsonPrimitive(prompt()).toString())
         if (tokens() > inputLimit) return null
-        // Code-rendered report statements include their original qualifications and labels.
-        // Raw tool payloads and user instructions are not added to this no-tools stage.
-        for (statement in statements(text)) {
-            val id = "statement_${sources.size}"
+        // Current reports supply typed observations and limits directly. Older report
+        // contracts retain their bounded code-rendered compatibility path explicitly.
+        val candidates = typed?.findings?.map { Triple(it.id, it.statement, it.json()) }
+            ?: statements(text).mapIndexed { index, statement -> Triple("statement_${index + 1}", statement, null) }
+        for ((id, statement, finding) in candidates) {
             sources[id] = statement
-            if (tokens() > inputLimit) sources.remove(id)
+            finding?.let { metadata[id] = JsonObject(it - "statement") }
+            if (tokens() > inputLimit) {
+                sources.remove(id)
+                metadata.remove(id)
+            }
             if (sources.size >= 17) break
         }
         if (sources.size == 1) return null
         val prompt = prompt()
-        return Input(prompt, GitHubEvidenceBook.digest(prompt), sources.toMap(), complete)
+        return Input(prompt, GitHubEvidenceBook.digest(prompt), sources.toMap(), complete, sourceBasis, kinds.filterKeys(sources::containsKey))
     }
 
     /** Prefer findings and their limits over an earlier, potentially long inventory of paths. */
@@ -116,9 +135,10 @@ internal object GitHubFinalExplanation {
             val ids = (row["source_ids"] as? JsonArray)?.map { (it as? JsonPrimitive)?.takeIf { id -> id.isString }?.content ?: return null } ?: return null
             if (ids.size !in 1..4 || ids.distinct().size != ids.size || ids.any { it !in input.statements }) return null
             val source = ids.joinToString("\n") { input.statements.getValue(it) }
-            if ("**Recommendation (inference):" in source) {
+            val kinds = ids.mapNotNull(input.sourceKinds::get)
+            if (GitHubExplanationSources.Kind.RECOMMENDATION in kinds || "**Recommendation (inference):" in source) {
                 if (!text.startsWith("Recommendation (inference): ")) return null
-            } else if ("**Interpretation:" in source && !text.startsWith("Interpretation: ")) {
+            } else if ((GitHubExplanationSources.Kind.INTERPRETATION in kinds || "**Interpretation:" in source) && !text.startsWith("Interpretation: ")) {
                 return null
             }
             val sourceIdentifiers = identifiers(source)
@@ -141,6 +161,7 @@ internal object GitHubFinalExplanation {
         put("status", status)
         put("authority", "INTERPRETATION_ONLY")
         input?.let { put("verdict_input_sha256", it.digest) }
+        input?.let { put("source_basis", it.sourceBasis) }
         invocationId?.let { put("invocation_id", it) }
         result?.let {
             put("text_sha256", GitHubEvidenceBook.digest(it.text))

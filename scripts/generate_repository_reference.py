@@ -252,9 +252,12 @@ def document(root=ROOT):
 
 def synchronize(root=ROOT, check=False):
     manifest = document(root)
-    # The runtime consumes this machine-generated map; keep the reviewed source
-    # readable while removing transport whitespace without relaxing its byte cap.
-    serialized = json.dumps(manifest, separators=(',', ':'), ensure_ascii=False) + '\n'
+    # Both native readers already accept the exact Git-blob string form. Keep
+    # full byte/SHA-256 metadata in the validated source projection, but avoid
+    # transporting unused duplicate metadata for every referenced file. The
+    # revision binding, feature coverage and existing reader byte cap stay intact.
+    wire = dict(manifest, file_blobs={path: row['blob_sha'] for path, row in manifest['file_blobs'].items()})
+    serialized = json.dumps(wire, separators=(',', ':'), ensure_ascii=False) + '\n'
     if len(serialized.encode('utf-8')) > MAX_MANIFEST_BYTES:
         raise ValueError('Feature map exceeds the bounded runtime reader')
     changed = False

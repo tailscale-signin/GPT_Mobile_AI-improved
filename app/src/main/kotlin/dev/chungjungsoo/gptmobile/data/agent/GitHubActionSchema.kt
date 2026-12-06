@@ -34,7 +34,7 @@ internal object GitHubActionSchema {
             if (name == "view_cursor" || value !is JsonObject) value else JsonObject(value - "description")
         }
         return tool.copy(
-            description = "$help Use an issued view_cursor alone to read a saved page.",
+            description = "$help Use an issued view_cursor alone for a saved page, or with the declared view_query for captured-record queries.",
             inputSchema = JsonObject(tool.inputSchema + ("properties" to JsonObject(compact)))
         )
     }
@@ -130,7 +130,7 @@ internal object GitHubActionSchema {
             JsonObject(branch + ("required" to JsonArray(((branch["required"] as? JsonArray).orEmpty() + JsonPrimitive("action")).distinct())))
         }
         val required = alternatives.flatMap { (it["required"] as? JsonArray).orEmpty() }.mapNotNull { (it as? JsonPrimitive)?.content }.toSet()
-        val keep = names + required + setOf("owner", "repo", "action", "verify_live", "view_cursor", "response_detail")
+        val keep = names + required + setOf("owner", "repo", "action", "verify_live", "view_cursor", "view_query", "response_detail")
         val properties = original.filterKeys { it in keep }.mapValues { (field, value) ->
             (value as? JsonObject)?.let { JsonObject(it.filterKeys { key -> key != "description" || field == "view_cursor" }) } ?: value
         }.toMutableMap()
@@ -142,7 +142,7 @@ internal object GitHubActionSchema {
             else -> ""
         }
         return tool.copy(
-            description = "$operation action=$action. Use only this selected action, or discover another action. Current revision guards and approvals still apply. Follow exact continuation_call. For a saved-view continuation containing view_cursor, send that field alone and do not carry over action, owner, repo, page, ref, branch or search_id.$guidance",
+            description = "$operation action=$action. Use only this selected action, or discover another action. Current revision guards and approvals still apply. Follow exact continuation_call. A saved page uses view_cursor alone; a captured-record query uses view_cursor plus the declared view_query. Omit remote selectors action, owner, repo, page, ref, branch and search_id.$guidance",
             inputSchema = buildJsonObject {
                 put("type", "object")
                 put("properties", JsonObject(properties))

@@ -6,6 +6,19 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class ProfileFailureRecordTest {
+    @Test fun missingConversationRequiresSourceCorrectionWithoutAutomaticReplay() {
+        val details = kotlinx.serialization.json.Json.parseToJsonElement("""{"failed_stage":"planning","attempt_dispatch_state":"NOT_DISPATCHED","retryable":false,"request_replay_allowed":false,"recovery_action":"RESTORE_REQUESTED_CONVERSATION"}""") as kotlinx.serialization.json.JsonObject
+        val observed = ProfileFailureRecord.fromProvider("The requested conversation is absent from the prepared input.", "CONTEXT_SUBJECT_INCOMPLETE", details)
+        val restored = kotlinx.serialization.json.Json.decodeFromString<ProfileFailureRecord>(kotlinx.serialization.json.Json.encodeToString(ProfileFailureRecord.serializer(), observed))
+        assertEquals("CONTEXT_SUBJECT_INCOMPLETE", restored.category)
+        assertEquals("planning", restored.phase)
+        assertEquals(listOf("RESTORE_REQUESTED_CONVERSATION"), restored.recoveryActions)
+        assertFalse(restored.retryAllowed)
+        assertEquals(false, restored.requestReplayAllowed)
+        assertEquals(null, restored.dispatched)
+        assertFalse(ProfileFailureRecord.classify("CONTEXT_SUBJECT_INCOMPLETE").retryAllowed)
+    }
+
     @Test fun providerPayloadRejectionIsTypedAndDoesNotAuthorizeRetry() {
         val details = kotlinx.serialization.json.Json.parseToJsonElement("""{"failed_stage":"response_stream","provider_tool_rejection":"TOOL_USE_FAILED","remote_acceptance":"YES","generation_completed":false,"retryable":true,"request_replay_allowed":false}""") as kotlinx.serialization.json.JsonObject
         val failure = ProfileFailureRecord.fromProvider("Tool use failed", "PROVIDER_PAYLOAD_ERROR", details)

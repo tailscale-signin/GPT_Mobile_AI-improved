@@ -1,5 +1,15 @@
 # Android 0.9.66.19 — GitHub intelligence, voice and Windows Gateway
 
+## Intelligence architecture continuation
+
+- Preserve requested conversation and attachment sources through visible-message selection, context admission and writer preparation; expose missing-source recovery and retain quoted delivery diagnostics.
+- Carry conversation diagnosis and repository work as independent deliverables. Add bounded local saved-evidence queries, typed findings and public diagnosis records, independent CI check identities, incremental criterion proofs and revocable recovery procedures.
+- Diversify research reads and distinguish missing, omitted, empty and retained invocation evidence. Preserve privacy, authority, output ownership and existing resource limits.
+- Add a versioned 240-case architecture corpus, strict matched-packet comparisons and per-family coverage/confidence reports. Maintain the complete numbered 300-requirement implementation and qualification ledger with exact-source evidence checks.
+- Compact repository reference metadata using existing exact blob bindings while preserving its 512 KiB admission limit.
+
+Implementation and validation scope: [Intelligence architecture continuation](docs/repairs/intelligence-architecture-upgrade-2026-12-06.md). The IE-001 through IE-300 ledger records implementation separately from host, Android, device, live-provider, quality and release qualification. Synthetic architecture corpus controls and source-bound portable harnesses do not establish ChatGPT equivalence or full acceptance.
+
 ## Pocket caption continuity and bounded repository-health planning
 
 - Validate caption source and ranges before changing the visible word. Keep valid captions through malformed callbacks, preserve Unicode boundaries, and fence retired output callbacks across replay.

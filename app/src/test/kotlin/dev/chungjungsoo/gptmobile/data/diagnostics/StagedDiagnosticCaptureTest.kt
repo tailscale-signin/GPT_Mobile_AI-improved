@@ -462,6 +462,17 @@ class StagedDiagnosticCaptureTest {
         }
     }
 
+    @Test fun metadataOnlyInvocationSectionExplainsMissingHistoryWithoutInflatingCallCounts() = temporary { directory ->
+        runBlocking {
+            val result = StagedDiagnosticCapture.capture(directory, "empty-invocations", listOf(stage("invocations") { it.note("retained table has no rows") }), available)
+            val coverage = result.manifest.getValue("invocationCoverage").jsonObject
+            assertEquals(JsonPrimitive("NO_RETAINED_EVIDENCE"), coverage["availability"])
+            assertEquals(JsonPrimitive(0L), coverage["exportEvidenceRecords"])
+            assertEquals(kotlinx.serialization.json.JsonNull, coverage["totalModelCalls"])
+            assertEquals(JsonPrimitive(0L), result.manifest["usefulRecords"])
+        }
+    }
+
     @Test fun mixedCriticalAvailabilityNamesTheMissingSourceInsteadOfImplyingAllEvidenceIsEmpty() = temporary { directory ->
         runBlocking {
             val result = StagedDiagnosticCapture.capture(

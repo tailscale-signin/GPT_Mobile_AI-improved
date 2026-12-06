@@ -558,6 +558,7 @@ object StagedDiagnosticCapture {
             put("criticalEvidenceAvailable", receipts.any { it["critical"] == JsonPrimitive(true) && (it.long("evidenceRecords") ?: 0) > 0 })
             put("emptyCriticalEvidence", emptyCritical)
             put("evidenceAvailability", evidenceAvailability(receipts))
+            put("invocationCoverage", DiagnosticInvocationCoverage.stage(receipts.firstOrNull { it.text("id") == "invocations" }))
             put("retryRecommended", retry)
             val canResume = continuationAvailable || retryableCollectionFailure
             put("resumable", canResume)
@@ -1002,6 +1003,9 @@ object StagedDiagnosticCapture {
         require(saved["captureCompleted"] == JsonPrimitive(complete) && saved["capturedFully"] == JsonPrimitive(false))
         require(saved["criticalEvidenceAvailable"] == JsonPrimitive(criticalAvailable) && saved["emptyCriticalEvidence"] == JsonPrimitive(emptyCritical))
         saved["evidenceAvailability"]?.let { require(it == evidenceAvailability(rows)) { "DIAGNOSTIC_EVIDENCE_AVAILABILITY_MISMATCH" } }
+        // Archives written before this additive field remain readable. When present,
+        // its counts and availability must match the immutable section receipts.
+        saved["invocationCoverage"]?.let { require(it == DiagnosticInvocationCoverage.stage(rows.firstOrNull { row -> row.text("id") == "invocations" })) { "DIAGNOSTIC_INVOCATION_COVERAGE_MISMATCH" } }
         require(saved["retryRecommended"] == JsonPrimitive(!complete || emptyCritical || count == 0L))
         return saved
     }

@@ -11,7 +11,7 @@ data class TokenBudgetSettings(val contextTokens: Int = Int.MAX_VALUE, val outpu
     fun normalized() = copy(contextTokens = if (contextTokens == 0 || contextTokens == Int.MAX_VALUE) Int.MAX_VALUE else contextTokens.coerceIn(256, 1048576), outputTokens = outputTokens.coerceAtLeast(0), totalRunTokens = if (totalRunTokens == 0 || totalRunTokens == Int.MAX_VALUE) Int.MAX_VALUE else totalRunTokens.coerceIn(4096, 2097152), generationTimeoutMinutes = generationTimeoutMinutes.coerceIn(0, 1440), responseCharacterLimit = if (responseCharacterLimit == 0) 0 else responseCharacterLimit.coerceIn(4096, 16_777_216))
 }
 
-data class ContextPlan(val turns: List<ConversationTurn>, val system: String, val tools: List<AgentToolDefinition>, val toolResultBytes: Int, val outputTokens: Int?, val notice: String, val promptTokens: Int = 0, val multipass: CombinedCorpusMultipassPlan? = null, val authorizedTools: List<AgentToolDefinition> = tools, val toolOmissions: Map<String, ToolOmissionReason> = emptyMap(), val stagedGitHubOperations: List<String> = emptyList(), val capacity: PlannedContextCapacity? = null)
+data class ContextPlan(val turns: List<ConversationTurn>, val system: String, val tools: List<AgentToolDefinition>, val toolResultBytes: Int, val outputTokens: Int?, val notice: String, val promptTokens: Int = 0, val multipass: CombinedCorpusMultipassPlan? = null, val authorizedTools: List<AgentToolDefinition> = tools, val toolOmissions: Map<String, ToolOmissionReason> = emptyMap(), val stagedGitHubOperations: List<String> = emptyList(), val capacity: PlannedContextCapacity? = null, val conversationCoverage: ConversationContextManifest? = null)
 
 enum class ToolOmissionReason { NOT_NEEDED, USER_DISABLED, UNSUPPORTED, CONTEXT_BUDGET, REQUIRED_UNAVAILABLE }
 
@@ -84,9 +84,13 @@ object ContextBudgetService {
         history = turns.filterNot { it.isCurrentTurn }.sumOf { estimate(it.userMessage.content).toLong() + estimate(it.assistantMessage?.content.orEmpty()) + 16 }.coerceAtMost(Int.MAX_VALUE.toLong()).toInt(),
         attachments = turns.sumOf { (it.userMessage.attachments.size.toLong() + (it.assistantMessage?.attachments?.size ?: 0)) * 2048 }.coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
     )
-    fun plan(turns: List<ConversationTurn>, system: String, tools: List<AgentToolDefinition>, settings: TokenBudgetSettings, toolResultReserveCap: Int? = null, planningProvenance: CapacityProvenance = CapacityProvenance.UNKNOWN, safetyReserveTokens: Int? = null, reserveEstimatedSafety: Boolean = false, continuityRequiredSchemas: Set<String>? = null, allowOutputReduction: Boolean = false, requiredSchemaNames: Set<String> = emptySet()): ContextPlan {
+    fun plan(turns: List<ConversationTurn>, system: String, tools: List<AgentToolDefinition>, settings: TokenBudgetSettings, toolResultReserveCap: Int? = null, planningProvenance: CapacityProvenance = CapacityProvenance.UNKNOWN, safetyReserveTokens: Int? = null, reserveEstimatedSafety: Boolean = false, continuityRequiredSchemas: Set<String>? = null, allowOutputReduction: Boolean = false, requiredSchemaNames: Set<String> = emptySet(), requestedTask: String? = null): ContextPlan {
         val config = settings.normalized()
         val outputLimit = config.outputTokens.takeIf { it > 0 }
+        val question = requestedTask ?: turns.lastOrNull { it.isCurrentTurn }?.userMessage?.content.orEmpty()
+        val historical = turns.filterNot { it.isCurrentTurn }
+        val protectedHistory = ConversationContextCoverage.protectedHistory(historical, question)
+        val initialCoverage = ConversationContextCoverage.requireComplete(turns, turns, question)
         if (config.contextTokens == Int.MAX_VALUE) {
             return ContextPlan(
                 turns,
@@ -96,7 +100,8 @@ object ContextBudgetService {
                 outputLimit,
                 "Context: no app-imposed limit. The provider or local model's actual context capacity still applies.",
                 promptTokens = breakdown(turns, system, tools).total,
-                capacity = PlannedContextCapacity(config.contextTokens, planningProvenance)
+                capacity = PlannedContextCapacity(config.contextTokens, planningProvenance),
+                conversationCoverage = initialCoverage
             )
         }
         val requestedOutput = outputLimit ?: minOf(4096, config.contextTokens / 4)
@@ -113,7 +118,8 @@ object ContextBudgetService {
         // target share capacity with exact required schemas and newly read evidence.
         val requiredSchemas = tools.filter { it.name in requiredSchemaNames }
         val requiredSchemaTokens = if (allowOutputReduction) requiredSchemas.sumOf { toolSchemaTokens(it).toLong() + 16 } else 0L
-        val requiredInput = currentTokens + requiredSchemaTokens
+        val protectedHistoryTokens = protectedHistory.sumOf { cost(it).toLong() }
+        val requiredInput = currentTokens + requiredSchemaTokens + protectedHistoryTokens
         fun inputSafety() = if (reserveEstimatedSafety) maxOf(RequestAdmission.estimateSafety(requiredInput + resultReserve), safetyReserveTokens?.toLong() ?: 0L) else safety.toLong()
         val minimumOutput = minOf(requestedOutput, 512)
         if (allowOutputReduction && config.contextTokens.toLong() - requiredInput - resultReserve - inputSafety() < minimumOutput) {
@@ -133,6 +139,9 @@ object ContextBudgetService {
             requestedOutput
         }
         if (output > headroom) {
+            if (protectedHistory.isNotEmpty() && currentTokens + requiredSchemaTokens + resultReserve + inputSafety + output <= config.contextTokens) {
+                throw ConversationContextIncompleteException(ConversationContextCoverage.inspect(turns, current, question))
+            }
             throw RequestCapacityException(
                 "CONTEXT_CAPACITY_EXCEEDED",
                 "The current message, system instructions, required schemas and reserved output exceed the planning context.",
@@ -153,12 +162,10 @@ object ContextBudgetService {
         } else {
             config.contextTokens - output - resultReserve - safety
         }
-        var used = currentTokens.toInt()
-        val historical = turns.filterNot { it.isCurrentTurn }
-        val question = current.lastOrNull()?.userMessage?.content.orEmpty()
+        var used = (currentTokens + protectedHistoryTokens).coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
         val requiredSchemaCost = tools.filter { it.name in continuityRequiredSchemas.orEmpty() }
             .sumOf { toolSchemaTokens(it).toLong() + 16 }
-        val continuity = if (continuityRequiredSchemas == null) {
+        val continuity = if (continuityRequiredSchemas == null || historical.lastOrNull() in protectedHistory) {
             null
         } else {
             MemoryTokenWindow.continuityTurn(
@@ -174,8 +181,10 @@ object ContextBudgetService {
             (size <= promptLimit - used - continuityReserve).also { if (it) used += size }
         }
         val historyCandidates = historical.mapIndexed { index, turn -> if (index == historical.lastIndex) continuity ?: turn else turn }
-        val history = MemoryTokenWindow.forQuestion(historyCandidates, promptLimit - used, question, ::cost)
-        used += history.sumOf(::cost)
+        val optionalHistory = MemoryTokenWindow.forQuestion(historyCandidates.filterNot { it in protectedHistory }, promptLimit - used, question, ::cost)
+        val history = historyCandidates.filter { it in protectedHistory || it in optionalHistory }
+        used += optionalHistory.sumOf(::cost)
+        val coverage = ConversationContextCoverage.requireComplete(turns, history + current, question)
         val omitted = turns.size - current.size - history.size
         return ContextPlan(
             history + current,
@@ -187,7 +196,8 @@ object ContextBudgetService {
                 if (continuity != null && continuity !== historical.lastOrNull() && continuity in history) " The previous response is a labelled partial excerpt; its saved original is unchanged." else "",
             promptTokens = used,
             toolOmissions = tools.filterNot { it in selectedTools }.associate { it.name to ToolOmissionReason.CONTEXT_BUDGET },
-            capacity = PlannedContextCapacity(config.contextTokens, planningProvenance)
+            capacity = PlannedContextCapacity(config.contextTokens, planningProvenance),
+            conversationCoverage = coverage
         )
     }
 }

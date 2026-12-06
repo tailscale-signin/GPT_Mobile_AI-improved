@@ -2223,20 +2223,47 @@ class ChatRepositoryImpl(
         retainToolAdmission(runId, platform, userMessages.lastOrNull()?.chatId, dev.chungjungsoo.gptmobile.data.agent.RunToolAdmissionStage.STAGE_NOT_REACHED)
         val auditUser = userMessages.lastOrNull()
         val auditTopic = dev.chungjungsoo.gptmobile.data.github.GitHubTaskContinuity.localAuditTopic(userMessages, chatToolConfig, platform.uid, staged = stage != null)
-        if (auditTopic != null && auditUser != null) {
-            emit(ApiState.ActivitySummary(dev.chungjungsoo.gptmobile.data.github.GitHubProgressPresentation.introduction(auditTopic)))
-            val report = withContext(Dispatchers.IO) {
-                val runs = agentRunDao.sessionAuditRuns(auditUser.chatId, runId, auditUser.id)
-                val ids = runs.map { it.runId }
-                val failures = if (ids.isEmpty()) emptyList() else agentPersistenceDao.sessionAuditToolFailures(ids)
-                val journal = if (ids.isEmpty()) null else dev.chungjungsoo.gptmobile.data.diagnostics.RunDiagnostics.journal?.snapshot(ids.toSet(), byteLimit = 512 * 1024, eventLimit = 500)
-                val longest = dev.chungjungsoo.gptmobile.data.github.GitHubSessionAudit.longestInterruptedRun(runs)
-                val counts = longest?.let { agentPersistenceDao.sessionAuditToolCounts(it.runId) }.orEmpty()
-                dev.chungjungsoo.gptmobile.data.github.GitHubSessionAudit.render(runs, failures, journal, suggestChanges = dev.chungjungsoo.gptmobile.data.github.GitHubTaskContinuity.sessionAdvice(auditTopic), longestRunTools = counts)
+        val compoundAudit = stage == null &&
+            chatToolConfig?.github != null &&
+            auditUser?.let { dev.chungjungsoo.gptmobile.data.github.GitHubCompoundAnalysis.requested(it.effectiveContent()) } == true
+        val capturedAudit = if ((auditTopic != null || compoundAudit) && auditUser != null) {
+            emit(ApiState.ActivitySummary(dev.chungjungsoo.gptmobile.data.github.GitHubProgressPresentation.introduction(auditTopic ?: auditUser.content)))
+            try {
+                withContext(Dispatchers.IO) {
+                    val runs = agentRunDao.sessionAuditRuns(auditUser.chatId, runId, auditUser.id)
+                    val ids = runs.map { it.runId }
+                    val failures = if (ids.isEmpty()) emptyList() else agentPersistenceDao.sessionAuditToolFailures(ids)
+                    val journal = if (ids.isEmpty()) null else dev.chungjungsoo.gptmobile.data.diagnostics.RunDiagnostics.journal?.snapshot(ids.toSet(), byteLimit = 512 * 1024, eventLimit = 500)
+                    val longest = dev.chungjungsoo.gptmobile.data.github.GitHubSessionAudit.longestInterruptedRun(runs)
+                    val counts = longest?.let { agentPersistenceDao.sessionAuditToolCounts(it.runId) }.orEmpty()
+                    Triple(
+                        dev.chungjungsoo.gptmobile.data.github.GitHubSessionAudit.render(runs, failures, journal, suggestChanges = dev.chungjungsoo.gptmobile.data.github.GitHubTaskContinuity.sessionAdvice(auditTopic ?: auditUser.content), longestRunTools = counts),
+                        ids,
+                        if (ids.isEmpty()) dev.chungjungsoo.gptmobile.data.github.GitHubCompoundAnalysis.SourceAvailability.EMPTY else dev.chungjungsoo.gptmobile.data.github.GitHubCompoundAnalysis.SourceAvailability.AVAILABLE
+                    )
+                }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (failure: Exception) {
+                if (!compoundAudit) throw failure
+                Triple(
+                    "Retained session records could not be read for this run. No run count, failure rate or timing is inferred. The repository comparison can continue independently.",
+                    emptyList<String>(),
+                    dev.chungjungsoo.gptmobile.data.github.GitHubCompoundAnalysis.SourceAvailability.UNAVAILABLE
+                )
             }
-            emit(ApiState.Success(report, dev.chungjungsoo.gptmobile.data.diagnostics.OutputLineage(dev.chungjungsoo.gptmobile.data.diagnostics.OutputOrigin.APPLICATION_REPORT)))
+        } else {
+            null
+        }
+        if (auditTopic != null && !compoundAudit && capturedAudit != null) {
+            emit(ApiState.Success(capturedAudit.first, dev.chungjungsoo.gptmobile.data.diagnostics.OutputLineage(dev.chungjungsoo.gptmobile.data.diagnostics.OutputOrigin.APPLICATION_REPORT)))
             emit(ApiState.Done)
             return@privateChat
+        }
+        val compoundReport = if (compoundAudit && capturedAudit != null && auditUser != null) {
+            dev.chungjungsoo.gptmobile.data.github.GitHubCompoundAnalysis.capture(runId, auditUser.chatId, auditUser.effectiveContent(), capturedAudit.first, capturedAudit.second, capturedAudit.third)
+        } else {
+            null
         }
         val boundStage = try {
             bindStageRequest(userMessages, platform, runId, chatToolConfig, stage)
@@ -2312,7 +2339,8 @@ class ChatRepositoryImpl(
             }.distinctBy { it.id }.forEach { message ->
                 agentPersistenceDao.recordPrivacyProtection(message, dev.chungjungsoo.gptmobile.data.privacy.PrivacyProtectionReceipt.create(message.content, emptyList()))
             }
-            emitAll(preparedCompleteChat(userMessages, completeHistory, githubProfile, runId, githubTools, fence, boundStage))
+            val prepared = preparedCompleteChat(userMessages, completeHistory, githubProfile, runId, githubTools, fence, boundStage)
+            emitAll(compoundReport?.let { prepared.flowOn(dev.chungjungsoo.gptmobile.data.github.GitHubCompoundAnalysisContext(it)) } ?: prepared)
         } else {
             val privateTools = (githubTools ?: ChatMcpToolConfig()).copy(delegation = dev.chungjungsoo.gptmobile.data.model.ConversationDelegationSettings(enabled = false))
             val protection = dev.chungjungsoo.gptmobile.data.privacy.PrivateProtectionContext(agentPersistenceDao::recordPrivacyProtection)
@@ -4306,7 +4334,7 @@ class ChatRepositoryImpl(
         val requestedOutput = listOfNotNull(settings.outputTokens.takeIf { it > 0 }, combined?.plan?.outputTokens(combined.role)).minOrNull()
         val routeOutput = dev.chungjungsoo.gptmobile.data.agent.provider.ProviderRouteCapacity.output(platform, requestedOutput)
         val admittedSettings = settings.copy(outputTokens = frozenOutput ?: dev.chungjungsoo.gptmobile.data.agent.responseOutputAllowance(settings, routeOutput))
-        return dev.chungjungsoo.gptmobile.data.agent.withGitHubSchemaAdmissionEvidence(platform.uid, platform.model, platform.maxTokens, capacityDecision, admittedSettings.contextTokens) {
+        val plan = dev.chungjungsoo.gptmobile.data.agent.withGitHubSchemaAdmissionEvidence(platform.uid, platform.model, platform.maxTokens, capacityDecision, admittedSettings.contextTokens) {
             if (synthesisRun) {
                 dev.chungjungsoo.gptmobile.data.context.ContextBudgetService.planFullInputOrMultipass(turns, prompt, admittedSettings, combined)
             } else {
@@ -4324,6 +4352,8 @@ class ChatRepositoryImpl(
                 }
             }
         }
+        val coverage = dev.chungjungsoo.gptmobile.data.context.ConversationContextCoverage.requireComplete(turns, plan.turns, requestedTask)
+        return plan.copy(conversationCoverage = coverage)
     }
 
     private data class AuthorizedResearchMemory(val text: String, val evidenceIds: List<String>, val validate: suspend () -> Boolean)
@@ -5120,7 +5150,7 @@ class ChatRepositoryImpl(
             } else {
                 val frozen = stage?.writerContext
                 require(frozen?.attachmentPaths.orEmpty().none { it in exclusions.attachments }) { "COMBINED_WRITER_DOCUMENT_SCOPE_CHANGED: An accepted attachment was excluded after the final input was frozen. No writer request was sent." }
-                frozen?.turns(requireNotNull(stage).stagePrompt) ?: buildContextTurns(withoutExcludedAttachments(effectiveUserMessages, exclusions.attachments), assistantMessages.map { withoutExcludedAttachments(it, exclusions.attachments) }, platform, preserveAttachments = runId.startsWith("combined-synthesis:"))
+                frozen?.turns(requireNotNull(stage).stagePrompt) ?: buildContextTurns(withoutExcludedAttachments(effectiveUserMessages, exclusions.attachments), assistantMessages.map { withoutExcludedAttachments(it, exclusions.attachments) }, platform, preserveAttachments = runId.startsWith("combined-synthesis:"), requestedTask = taskRecovery?.originalRequest)
             }
             turns.also { turns ->
                 validateInlineBudgetIfNeeded(turns, platform)
@@ -7805,6 +7835,7 @@ class ChatRepositoryImpl(
                             )
                         },
                         finalAnswerPolicy = settingRepository.getFeatureSettings().githubProfileOverrides[platform.uid]?.finalAnswerPolicy ?: dev.chungjungsoo.gptmobile.data.github.FinalGitHubAnswerPolicy.APPLICATION_REPORT,
+                        conversationDiagnostic = kotlinx.coroutines.currentCoroutineContext()[dev.chungjungsoo.gptmobile.data.github.GitHubCompoundAnalysisContext]?.forTask(runId, user.chatId, originalUserRequest),
                         finalExplanationInputLimit = {
                             val overhead = dev.chungjungsoo.gptmobile.data.context.TextTokenEstimate.estimate(dev.chungjungsoo.gptmobile.data.github.GitHubFinalExplanation.INSTRUCTION + dev.chungjungsoo.gptmobile.data.github.GitHubFinalExplanation.responseSchemaJson())
                             (githubStageBudget("github-final-explanation").input - overhead).coerceAtLeast(0)
@@ -8589,16 +8620,19 @@ class ChatRepositoryImpl(
         userMessages: List<MessageV2>,
         assistantMessages: List<List<MessageV2>>,
         platform: PlatformV2,
-        preserveAttachments: Boolean = false
+        preserveAttachments: Boolean = false,
+        requestedTask: String? = null
     ): List<ConversationTurn> {
+        val request = requestedTask ?: userMessages.lastOrNull()?.effectiveContent().orEmpty()
+        val diagnosticHistory = dev.chungjungsoo.gptmobile.data.context.ConversationContextCoverage.requiresHistoryDiagnostics(request)
         val policy = ProviderContextPolicy.forClientType(platform.compatibleType).copy(
             recentTurnWindow = Int.MAX_VALUE,
-            historicalImageTurnWindow = if (preserveAttachments) Int.MAX_VALUE else ProviderContextPolicy.forClientType(platform.compatibleType).historicalImageTurnWindow,
+            historicalImageTurnWindow = if (preserveAttachments || diagnosticHistory) Int.MAX_VALUE else ProviderContextPolicy.forClientType(platform.compatibleType).historicalImageTurnWindow,
             maxHistoryCharBudget = Int.MAX_VALUE
         )
-        val preparedUsers = userMessages.map { withDocumentContext(it, platform) }
-        val preparedAssistants = assistantMessages.map { row -> row.map { withDocumentContext(it, platform) } }
-        val contextTurns = contextBuilder.build(preparedUsers, preparedAssistants, platform, policy)
+        val contextTurns = contextBuilder.prepare(userMessages, assistantMessages, platform, policy, request) { message ->
+            withDocumentContext(message, platform, requiredAnalysisRequest = request.takeIf { diagnosticHistory })
+        }
         if (!policy.preferProviderFileRefs || contextTurns.isEmpty()) {
             return contextTurns
         }
@@ -8606,20 +8640,46 @@ class ChatRepositoryImpl(
         return ensureProviderReferencesForTurns(contextTurns, platform, userMessages.associateBy { it.id })
     }
 
-    private suspend fun withDocumentContext(message: MessageV2, platform: PlatformV2): MessageV2 {
+    private suspend fun withDocumentContext(message: MessageV2, platform: PlatformV2, requiredAnalysisRequest: String? = null): dev.chungjungsoo.gptmobile.data.context.PreparedConversationMessage {
         require(platform.compatibleType == ClientType.GOOGLE || message.attachments.none { FileUtils.isAudioUpload(it.mimeType) }) {
             "This conversation includes an audio attachment. Choose an audio-capable Google model to transcribe or analyze it."
         }
-        if (platform.compatibleType == ClientType.FREE) return message
+        if (platform.compatibleType == ClientType.FREE) return dev.chungjungsoo.gptmobile.data.context.PreparedConversationMessage(message)
         val nativePdf = platform.compatibleType in setOf(ClientType.OPENAI, ClientType.ANTHROPIC, ClientType.GOOGLE)
         val documents = message.attachments.filterNot { FileUtils.isImage(it.mimeType) || FileUtils.isAudioUpload(it.mimeType) }
-        if (documents.isEmpty()) return message
+        if (documents.isEmpty()) return dev.chungjungsoo.gptmobile.data.context.PreparedConversationMessage(message)
         val textOnlyDocuments = documents.filterNot { nativePdf && it.mimeType == "application/pdf" }
+        val sourceDigests = linkedSetOf<String>()
         val excerpts = withContext(Dispatchers.IO) {
             documents.mapNotNull { document ->
                 val extracted = document.extractedText?.let { DocumentTextExtractor.Result(it, document.extractionNote) }
-                    ?: DocumentTextExtractor.forChatAttachment(context, java.io.File(document.filePathForDisplay), document.mimeType, nativePdf)
-                    ?: return@mapNotNull null
+                    ?: try {
+                        DocumentTextExtractor.forChatAttachment(context, java.io.File(document.filePathForDisplay), document.mimeType, nativePdf)
+                    } catch (cancelled: CancellationException) {
+                        throw cancelled
+                    } catch (interrupted: InterruptedException) {
+                        Thread.currentThread().interrupt()
+                        throw interrupted
+                    } catch (interrupted: java.io.InterruptedIOException) {
+                        throw interrupted
+                    } catch (_: Exception) {
+                        null
+                    }
+                if (extracted == null || extracted.text.isBlank()) {
+                    // A native PDF still reaches the provider as an attachment. A
+                    // text-only source cannot disappear behind another fitting turn.
+                    if (document !in textOnlyDocuments) return@mapNotNull null
+                    val label = kotlinx.serialization.json.JsonPrimitive(document.resolvedDisplayName.take(160)).toString()
+                    if (requiredAnalysisRequest != null) {
+                        val source = ConversationTurn(message, null, true)
+                        val manifest = dev.chungjungsoo.gptmobile.data.context.ConversationContextCoverage.inspect(listOf(source), emptyList(), requiredAnalysisRequest)
+                        throw dev.chungjungsoo.gptmobile.data.context.ConversationContextIncompleteException(
+                            manifest,
+                            "The attached source $label has no readable extracted text. Reattach a readable text copy or explicitly exclude this source before requesting complete conversation analysis."
+                        )
+                    }
+                    return@mapNotNull "Attachment: ${document.resolvedDisplayName}\nSource text unavailable: this attachment was not read and cannot support claims about its contents."
+                }
                 if (!platform.excludesMemory() && !platform.disableAllTools && !platform.disableLocalTools && factVault?.state?.value?.enabled == true && factVault.state.value.settings.learningEnabled && knowledge != null && message.chatId > 0 && extracted.text.isNotBlank()) {
                     try {
                         knowledge.index(document.resolvedDisplayName, extracted.text.take(1_000_000), chatId = message.chatId, sourceKey = java.io.File(document.filePathForDisplay).name)
@@ -8629,12 +8689,35 @@ class ChatRepositoryImpl(
                         dev.chungjungsoo.gptmobile.data.diagnostics.AppLogRecorder.record("Memory", "Attachment indexing failed for chat ${message.chatId}", "E")
                     }
                 }
-                if (document in textOnlyDocuments) "Attachment: ${document.resolvedDisplayName}\n${extracted.note.orEmpty()}\n${if (platform.compatibleType == ClientType.LLAMA) extracted.text else extracted.text.take(12000)}" else null
+                if (document in textOnlyDocuments) {
+                    val retainedText = if (requiredAnalysisRequest != null || platform.compatibleType == ClientType.LLAMA) extracted.text else extracted.text.take(12000)
+                    val clipping = if (retainedText.length < extracted.text.length) {
+                        "Partial attachment context: ${retainedText.length} of ${extracted.text.length} extracted characters are included. The remaining extracted text is not part of this request."
+                    } else {
+                        ""
+                    }
+                    val notes = listOfNotNull(extracted.note?.takeIf { it.isNotBlank() }, clipping.takeIf { it.isNotEmpty() }).joinToString("\n")
+                    val excerpt = "Attachment: ${document.resolvedDisplayName}\n$notes\n$retainedText"
+                    if (extracted.text.isNotBlank()) {
+                        // Bind native source presence to the exact admitted excerpt. This
+                        // does not attest complete extraction of the original attachment.
+                        val material = listOf(message.id.toString(), message.chatId.toString(), document.filePathForDisplay, document.mimeType, document.sizeBytes.toString(), excerpt)
+                            .joinToString("") { "${it.length}:$it" }
+                        sourceDigests += dev.chungjungsoo.gptmobile.data.research.researchHash(material)
+                    }
+                    excerpt
+                } else {
+                    null
+                }
             }
         }
-        return message.copy(
-            content = message.content + if (excerpts.isEmpty()) "" else "\n\n" + excerpts.joinToString("\n\n"),
-            attachments = message.attachments - textOnlyDocuments.toSet()
+        return dev.chungjungsoo.gptmobile.data.context.PreparedConversationMessage(
+            message.copy(
+                content = message.content + if (excerpts.isEmpty()) "" else "\n\n" + excerpts.joinToString("\n\n"),
+                attachments = message.attachments - textOnlyDocuments.toSet()
+            ),
+            sourceDigests.toSet(),
+            excerpts.joinToString("\n\n").takeIf { sourceDigests.isNotEmpty() }?.let { dev.chungjungsoo.gptmobile.data.research.researchHash(it) }
         )
     }
 

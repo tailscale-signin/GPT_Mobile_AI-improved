@@ -62,7 +62,7 @@ internal object ToolArgumentValidator {
                 "Use github_ci action=runs with head_sha to discover a run_id, or github_pr action=list to discover a pr_number. " +
                     "For all checks on an observed commit, pass all_checks=true and its exact commit_sha. "
             "github_context" ->
-                "For saved content use only the exact view_cursor from continuation_call. " +
+                "For saved content use the exact view_cursor from continuation_call, optionally with the declared view_query to query captured records. " +
                     "For a fresh page use per_page=1..100. Do not copy an action from a different request. "
             "github_search" ->
                 "Use action=search, search_repository or search_code with query. Do not send per_page: " +
@@ -86,7 +86,7 @@ internal object ToolArgumentValidator {
         val cursorGuidance = if (arguments != null && jobsReadWithoutCursor(toolName, arguments) != null) {
             "For a fresh jobs list, use action=jobs and the observed run_id. For a saved page, copy the exact cursor-only call from that run's jobs result. "
         } else if (arguments?.containsKey("view_cursor") == true) {
-            "A saved view accepts only the issued view_cursor by itself. Copy the exact continuation_call.arguments; never invent a cursor or combine it with action, owner, repo, page, branch or query. "
+            "A saved view accepts the issued view_cursor by itself, or with the declared view_query for a local captured-record query. Copy the exact continuation_call.arguments; never invent a cursor or combine it with remote selectors such as action, owner, repo, page, branch or query. "
         } else {
             ""
         }

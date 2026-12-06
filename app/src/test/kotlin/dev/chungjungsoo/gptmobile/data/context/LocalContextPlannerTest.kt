@@ -14,6 +14,34 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class LocalContextPlannerTest {
+    @Test fun explicitConversationAnalysisKeepsEverySourceTurnUnderOptionalToolPressure() {
+        val history = (1..5).map { turn("Source turn $it " + "evidence ".repeat(80)) }
+        val tools = (1..12).map { AgentToolDefinition("tool$it", "Optional capability ".repeat(100), buildJsonObject {}) }
+        val plan = LocalContextPlanner.plan(history, "Analyze this conversation and describe available tools", "Instructions", tools, 8192, 1024)
+        assertEquals(history, plan.priorTurns)
+        assertEquals(0, plan.omittedTurns)
+        assertTrue(plan.tools.size < tools.size)
+        assertTrue(plan.estimatedPromptTokens + LocalContextPlanner.preflightSafetyReserve(plan.estimatedPromptTokens) + plan.outputReserveTokens + plan.toolResultBytes / 2 < 8192)
+    }
+
+    @Test fun oversizedConversationAnalysisRejectsWithoutSubstitutingRecentTurns() {
+        val history = listOf(turn("Required older evidence ".repeat(700)), turn("Recent response"))
+        val error = assertThrows(IllegalArgumentException::class.java) {
+            LocalContextPlanner.plan(history, "Review the entire conversation", "", emptyList(), 1024, 128)
+        }
+        assertTrue(error.message.orEmpty().contains("LOCAL_CONTEXT_EXHAUSTED"))
+        val ordinary = LocalContextPlanner.plan(history, "Write a short greeting", "", emptyList(), 1024, 128)
+        assertTrue(ordinary.omittedTurns > 0)
+    }
+
+    @Test fun previousResponseAnalysisProtectsOnlyTheNamedTurn() {
+        val recent = turn("Relevant previous reply " + "source ".repeat(30))
+        val history = listOf(turn("Unrelated older material ".repeat(1000)), recent)
+        val plan = LocalContextPlanner.plan(history, "Summarize the previous response", "", emptyList(), 1024, 128)
+        assertEquals(listOf(recent), plan.priorTurns)
+        assertEquals(1, plan.omittedTurns)
+    }
+
     @Test fun requiredGithubSchemaDocumentationCanYieldToAUsefulReplyWithoutDroppingItsContract() {
         val tool = AgentToolDefinition(
             "github_context",

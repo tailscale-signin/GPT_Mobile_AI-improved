@@ -23,13 +23,19 @@ internal object GitHubOperationArguments {
             listOf(
                 buildJsonObject {
                     put("type", "object")
-                    put("properties", buildJsonObject { put("view_cursor", presence) })
+                    put(
+                        "properties",
+                        buildJsonObject {
+                            put("view_cursor", presence)
+                            if ("view_query" in properties) put("view_query", presence)
+                        }
+                    )
                     put("required", JsonArray(listOf(JsonPrimitive("view_cursor"))))
                     put("additionalProperties", false)
                 },
                 buildJsonObject {
                     put("type", "object")
-                    put("properties", JsonObject((properties - "view_cursor").mapValues { presence }))
+                    put("properties", JsonObject((properties - setOf("view_cursor", "view_query")).mapValues { presence }))
                     put("additionalProperties", false)
                 }
             )

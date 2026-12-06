@@ -90,11 +90,16 @@ internal fun Flow<AgentRunEvent>.withGitHubTerminalDelivery(enabled: Boolean, re
                     val progress = established.ifEmpty { if (restoredResults > 0 || receipts.isNotEmpty()) evidence else "" }
                     rateLimitMessage + progress.takeIf(String::isNotEmpty)?.let { "\n\n$it" }.orEmpty()
                 } else {
-                    "The GitHub task stopped before a verified final result was available.\n\n" +
+                    val explanation = dev.chungjungsoo.gptmobile.data.github.GitHubFailurePresentation.explain(
+                        reason,
+                        failure.failureDetails,
+                        authorityChanged = failure.blocksPublication(),
+                        uncertainOutcome = failure.hasUncertainOutcome()
+                    )
+                    explanation.text() + "\n\n" +
                         (if (established.isEmpty()) "$evidence\n\n" else "$established\n\n") +
-                        "Status: $executionStatus. Recorded failure: `$reason`. " +
-                        stage?.let { "Stopped during `$it`. " }.orEmpty() + nextAction?.let { "Next required step: `$it`. " }.orEmpty() +
-                        "Review the failure details before resuming. Completed actions must be reconciled, and uncertain writes must not be repeated."
+                        "Details · Status: $executionStatus. Recorded failure: `$reason`. " +
+                        stage?.let { "Stopped during `$it`. " }.orEmpty() + nextAction?.let { "Recorded next step: `$it`." }.orEmpty()
                 }
                 emit(
                     AgentRunEvent.Provider(
@@ -209,10 +214,14 @@ private fun ProviderEvent.Failed.blocksPublication(): Boolean =
 private fun ProviderEvent.Failed.mayRequestRetainedReport(): Boolean =
     providerLimit?.mayWait != true &&
         !blocksPublication() &&
-        errorCode !in ToolResultEnvelope.unknownOutcomeCodes &&
-        errorCode !in setOf("OUTPUT_CONTINUATION_PENDING_TOOLS", "EXECUTION_OPERATION_UNKNOWN_OUTCOME") &&
-        !GatewayOutcomeRecovery.requiresReconciliation(message, errorCode) &&
-        listOf("requires_reconciliation", "unknown_outcome", "command_outcome_unknown", "remote_outcome_unknown").none { failureDetails?.get(it) == JsonPrimitive(true) }
+        errorCode != "OUTPUT_CONTINUATION_PENDING_TOOLS" &&
+        !hasUncertainOutcome()
+
+private fun ProviderEvent.Failed.hasUncertainOutcome(): Boolean =
+    errorCode in ToolResultEnvelope.unknownOutcomeCodes ||
+        errorCode == "EXECUTION_OPERATION_UNKNOWN_OUTCOME" ||
+        GatewayOutcomeRecovery.requiresReconciliation(message, errorCode) ||
+        listOf("requires_reconciliation", "unknown_outcome", "command_outcome_unknown", "remote_outcome_unknown").any { failureDetails?.get(it) == JsonPrimitive(true) }
 
 private fun ProviderEvent.Failed.rateLimitDeliveryMessage(): String? {
     val classified = ProfileFailureRecord.fromProvider(message, errorCode, failureDetails)

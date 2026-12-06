@@ -154,7 +154,16 @@ internal class GitHubOperationTool(
             put("dispatched", result.dispatched)
             put("reused_receipt", result.sharedResult)
             put("pages_returned", if (result.isError) 0 else 1)
-            put("page_kind", if ("view_cursor" in arguments) "LOCAL_FRAGMENT" else "OPERATION_RESULT")
+            put(
+                "page_kind",
+                if ("view_query" in arguments) {
+                    "LOCAL_QUERY"
+                } else if ("view_cursor" in arguments) {
+                    "LOCAL_FRAGMENT"
+                } else {
+                    "OPERATION_RESULT"
+                }
+            )
             put("remote_read_requests", result.executionReceipt?.get("read_requests") ?: JsonPrimitive(0))
             put("arguments_fingerprint", dev.chungjungsoo.gptmobile.data.github.GitHubRepositoryStateStore.digest(scope + "|" + JsonObject(arguments.toSortedMap())))
             put("result_fingerprint", dev.chungjungsoo.gptmobile.data.github.GitHubRepositoryStateStore.digest(scope + "|" + result.content.toString()))
@@ -274,7 +283,7 @@ internal class GitHubOperationTool(
             savedViewAuthorizationFailure(callId)?.let { return it }
             // Providers often carry repository/action defaults into a saved-page call.
             // Validate those against the retained read instead of forcing a model repair loop.
-            if (arguments.keys.any { it != "view_cursor" && it !in GitHubResultViews.SAVED_CONTEXT_KEYS }) {
+            if (arguments.keys.any { it !in setOf("view_cursor", "view_query") && it !in GitHubResultViews.SAVED_CONTEXT_KEYS }) {
                 val evidence = (arguments["evidence_id"] as? JsonPrimitive)?.takeIf { it.isString && it.content.isNotBlank() }
                 val restoreEvidence = operation == "github_read" && evidence != null && (arguments["view_cursor"] as? JsonPrimitive)?.content?.contains(':') != true
                 val corrected = if (restoreEvidence) {
@@ -291,7 +300,7 @@ internal class GitHubOperationTool(
                         buildJsonObject {
                             put("schema", "github.arguments.v1")
                             put("operation", operation)
-                            put("message", if (restoreEvidence) "evidence_id and view_cursor are different handles. Reopen source evidence with evidence_id alone, without an invented cursor. Nothing was dispatched." else "Use only view_cursor. Repository, commit and range fields belong to a new read, not a saved page. Nothing was dispatched.")
+                            put("message", if (restoreEvidence) "evidence_id and view_cursor are different handles. Reopen source evidence with evidence_id alone, without an invented cursor. Nothing was dispatched." else "Use the issued view_cursor, with only the optional view_query where the tool declares it. Repository, commit and range fields belong to a new read. Nothing was dispatched.")
                             // A proposed repair must satisfy the same schema as a new call.
                             // Never echo a malformed cursor as an actionable correction.
                             val validSelector = if (restoreEvidence) {
@@ -324,9 +333,16 @@ internal class GitHubOperationTool(
             if (!cursor.contains(':')) {
                 return argumentPrecheck(callId, "Invalid saved-view cursor. Use the exact continuation_call arguments returned by the previous result. To read an evidence_id, omit view_cursor and provide evidence_id alone with the repository context.", "SAVED_VIEW_CURSOR_MALFORMED")
             }
-            val context = JsonObject(arguments - "view_cursor")
+            val query = if ("view_query" in arguments) {
+                if ("view_query" !in (definition.inputSchema["properties"] as JsonObject)) return argumentPrecheck(callId, "This tool does not expose saved evidence queries.", "SAVED_QUERY_UNAVAILABLE")
+                arguments["view_query"] as? JsonObject ?: return argumentPrecheck(callId, "view_query must be a structured query object.", "SAVED_QUERY_FIELDS_INVALID")
+            } else {
+                null
+            }
+            if (query != null && arguments.keys != setOf("view_cursor", "view_query")) return argumentPrecheck(callId, "A saved evidence query uses only view_cursor and view_query, without remote selectors.", "SAVED_VIEW_CONTEXT_MISMATCH")
+            val context = JsonObject(arguments - setOf("view_cursor", "view_query"))
             var checkpoint: Pair<String, JsonObject>? = null
-            fun readPage() = views.read(scope, operation, definition.name, cursor, callId, context).also { checkpoint = views.checkpoint(scope, it) }
+            fun readPage() = views.read(scope, operation, definition.name, cursor, callId, context, query).also { checkpoint = views.checkpoint(scope, it) }
             var saved = synchronized(views) { readPage() }
             if (saved.errorCode == "SAVED_VIEW_UNAVAILABLE") {
                 var restoreState = "NOT_FOUND"
@@ -1317,9 +1333,9 @@ internal class GitHubOperationTool(
                 val canonical = operation.removeSuffix("_inspect")
                 val full = definition(canonical, modelName)
                 val fields = if (canonical == "github_pr") {
-                    setOf("owner", "repo", "action", "pull_number", "state", "head", "base", "sort", "direction", "page", "per_page", "include_health", "expected_head_sha", "expected_base_sha", "include_files", "include_checks", "include_patches", "review_inventory", "inventory_after_page", "check_page", "verify_live", "view_cursor", "response_detail")
+                    setOf("owner", "repo", "action", "pull_number", "state", "head", "base", "sort", "direction", "page", "per_page", "include_health", "expected_head_sha", "expected_base_sha", "include_files", "include_checks", "include_patches", "review_inventory", "inventory_after_page", "check_page", "verify_live", "view_cursor", "view_query", "response_detail")
                 } else {
-                    setOf("owner", "repo", "action", "ref", "branch", "commit_sha", "page", "per_page", "include_patches", "verify_live", "view_cursor", "response_detail")
+                    setOf("owner", "repo", "action", "ref", "branch", "commit_sha", "page", "per_page", "include_patches", "verify_live", "view_cursor", "view_query", "response_detail")
                 }
                 val actions = if (canonical == "github_pr") listOf("list", "headers", "context") else listOf("resolve", "status", "branches", "branch", "commits", "commit", "checks", "repository")
                 val properties = (full.inputSchema["properties"] as JsonObject).filterKeys { it in fields }.mapValues { (field, value) ->
@@ -1383,10 +1399,13 @@ internal class GitHubOperationTool(
                     put("type", "string")
                     put(
                         "description",
-                        "Use exact issued cursor (ONLY field)."
+                        "Use exact issued cursor alone for the original page, or with view_query to query its captured records."
                     )
                 }
             )
+            if (operation in GitHubResultViews.QUERY_OPERATIONS) {
+                properties["view_query"] = GitHubSavedEvidenceQuery.schema()
+            }
             // Snapshot-backed search/read do not qualify remote transport. Keep
             // the cache-bypass control on remote facades without repeated prose.
             if (operation in setOf("github_context", "github_pr", "github_ci", "github_issue", "github_release")) {
@@ -1837,10 +1856,10 @@ internal class GitHubOperationTool(
                 "github_read", "github_search" ->
                     " Pair owner and repo or omit both."
                 "github_context", "github_ci", "github_pr", "github_issue" ->
-                    " Saved-view continuation: copy the returned continuation_call with only view_cursor; do not carry over action, owner, repo, branch, ref, page, per_page, search_id or other fields. For a new remote read, owner and repo must be supplied together or both omitted."
+                    " Saved-view continuation: copy the returned continuation_call exactly. A local captured-record query uses view_cursor and the declared view_query; do not carry over action, owner, repo, branch, ref, page, per_page, search_id or other remote fields. For a new remote read, owner and repo must be supplied together or both omitted."
                 else -> " Follow the exact continuation_call. For new calls, supply owner and repo together."
             } + if (operation in setOf("github_read", "github_search", "github_context", "github_ci", "github_pr", "github_issue")) {
-                " Next: continuation_call. Use recovery_call/recovery_options only for missed pages or explicit rereads."
+                " Next: continuation_call. Use recovery_call/recovery_options only for missed pages or explicit rereads. For a specific captured record, pair an issued view_cursor with view_query; its local query cursor never replaces remote pagination."
             } else {
                 ""
             }

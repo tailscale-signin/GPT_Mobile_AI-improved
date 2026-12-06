@@ -129,8 +129,14 @@ internal object GitHubReviewComparison {
         val selector = "(?:(?:the|my|our|this|selected)\\s+)?(?:repo(?:sitory)?['’]s\\s+)?(?:latest|newest|most recent)\\s+(?:open\\s+)?(?:pr|pull request)(?:\\s+branch)?\\b"
         val review = "(?:review|inspect|compare|analy[sz]e|audit|investigate|examine|assess)"
         val implementation = "(?:implement|fix|repair|update|upgrade|apply|make changes)"
-        return Regex("(?i)^(?:$review|$implementation)\\s+$selector").containsMatchIn(text) ||
-            Regex("(?i)\\b(?:$review|analysis|improvements?|upgrades?|recommendations?)\\b").containsMatchIn(text) &&
+        // Independent imperative clauses can request a comparison after conversation
+        // analysis. Quoted material is already masked; a later explicit refusal wins.
+        // A retrospective question's 'and compare' phrase is not a new directive.
+        val conjunction = if (Regex("(?i)^(?:$review|$implementation)\\b").containsMatchIn(text)) "|\\b(?:and(?:\\s+then)?|then|also|but)\\s+" else ""
+        val direct = Regex("(?i)(?:^|[.!?;\\r\\n]\\s*$conjunction)(?:please\\s+)?(?:(do\\s+not|don['’]t|never)\\s+)?(?:$review|$implementation)\\s+$selector")
+            .findAll(text).lastOrNull()
+        if (direct != null) return direct.groupValues[1].isEmpty()
+        return Regex("(?i)\\b(?:$review|analysis|improvements?|upgrades?|recommendations?)\\b").containsMatchIn(text) &&
             Regex("(?i)\\b(?:based\\s*(?:off|on)|compared?\\s+(?:to|with|against)|compare.{1,180}?\\s+(?:to|with|against)|against|versus|vs\\.?)\\s+$selector").containsMatchIn(text) ||
             Regex("(?i)^$implementation\\b[^\\r\\n]{0,240}\\b(?:on|in|to|based\\s+(?:on|off))\\s+$selector").containsMatchIn(text)
     }

@@ -37,6 +37,43 @@ Native products**. See [Native product campaigns](NATIVE_CAMPAIGNS.md) for Quick
 and Comprehensive setup, native capture imports, independent supplied-answer
 grading, original-request recovery and unknown-preserving scoreboards.
 
+## Authored architecture contract corpus
+
+The `architecture-corpus` command lists 240 original synthetic tasks: 20 each for
+ordinary dialogue, multi-turn steering, grounded file analysis, web research,
+repository inspection, code repair, issue/release workflows, checkpoint recovery,
+tool schemas/protocols, long-context retrieval, voice/translation/captions, and
+privacy/authorization. Every case records existing production owners and design
+requirement IDs. Each family has 10 development, 5 held-out, and 5 adversarial
+cases. The corpus is public: its held-out split is separated from default
+development packets, but is not a secret or uncontaminated benchmark.
+
+```bash
+python gateway/grade_external_reference.py architecture-corpus
+python gateway/grade_external_reference.py architecture-packet --split development
+python gateway/grade_external_reference.py architecture-grade --split development --responses supplied.json
+```
+
+A packet contains the authored request, synthetic context, exact task digest and
+response schema; it excludes expected answers. Supply an object with
+`packet_digest` and `responses`, where each response contains `id`, `task_digest`
+and its requested `result` object. An optional `candidate_label` is unverified
+operator metadata. Optional response `confidence` must be a finite probability
+from 0 to 1; omitted confidence stays unknown. An explicit abstention uses
+`abstained: true`, `result: null`, and absent/null confidence. Missing responses and
+abstentions retain their planned denominator. Reports show every family, and an
+incomplete split has no complete accuracy value. Duplicate, stale and cross-split
+answers are rejected. JSON types matter: a boolean, numeric string or floating
+value cannot substitute for a requested integer.
+
+This path grades supplied structured responses and never starts a model, executes
+candidate code, or contacts a Gateway. Its scores concern these synthetic
+contracts only. They do not establish actual production behavior, provider
+identity, speech quality, physical-device performance, human usefulness, or
+superiority over ChatGPT. Missing original conversation attachments have not been
+recreated as captured evidence. Use the separately signed native-product and
+blind-review protocols below for those distinct qualification needs.
+
 ## Task packs and evaluation boundaries
 
 | Pack | Quick / Standard / Deep | Measured contract |
@@ -397,3 +434,15 @@ Before signing the inventory, the observer fills the relevant job and target lis
 | Preventable provider payload failures | Every physical provider dispatch, including retries | The dispatch encountered a preventable payload rejection |
 
 Before signing the grades, the independent grader replaces each reviewed event's null with an object containing a boolean `positive` and the SHA-256 `evidenceDigest` of the supporting judgment. Leave an ungraded event null. The final command verifies both signatures, the exact report, the complete case and event inventory, and any available provider receipts. It produces a numeric reviewed value only with complete case coverage and at least one graded event. Percentages use event counts across cases. These labels supplement the target report and preserve the existing 100-point score.
+
+
+### Per-family quality and confidence reports
+
+The architecture quality reporter regrades supplied responses against the exact frozen corpus packet before computing metrics. It keeps all planned cases, abstentions, omitted responses, missing probabilities and unverified candidate labels separate. Reliability bins, squared probability error and paired accuracy differences are descriptive results on public synthetic contracts; they do not establish calibrated real-world confidence or live product equivalence.
+
+```bash
+PYTHONPATH=gateway python3 -m benchmarks.architecture_quality report --split held_out --submission candidate-responses.json
+PYTHONPATH=gateway python3 -m benchmarks.architecture_quality compare --split held_out --baseline reference-responses.json --candidate candidate-responses.json
+```
+
+Both submissions must carry the same current packet digest and case task digests. The commands read bounded local JSON and do not invoke a provider or execute candidate code. A candidate label such as a product or model name remains unverified. Unknown metrics are emitted as null, and a family with no supplied evidence is never assigned zero error. Development, public held-out and adversarial reports remain separate.

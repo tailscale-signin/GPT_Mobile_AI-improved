@@ -75,7 +75,8 @@ internal class GitHubVerifiedSession(
     private val openReviewSynthesis: (suspend (String) -> AgentProviderSession)? = null,
     private val reviewSynthesisBudget: (() -> GitHubContinuationBudget)? = null,
     private val independentSpecialistReview: (suspend (Map<String, JsonObject>, Long) -> JsonObject?)? = null,
-    private val toolsExplicitlyDisabled: Boolean = false
+    private val toolsExplicitlyDisabled: Boolean = false,
+    private val conversationDiagnostic: GitHubCompoundAnalysis.Report? = null
 ) : AgentProviderSession by delegate {
     override val handlesToolResultRecovery: Boolean = GitHubTestChecklist.integration(task) ||
         GitHubTaskContinuity.reportOnly(currentRequest) ||
@@ -962,6 +963,8 @@ internal class GitHubVerifiedSession(
                 // A missing baseline is a prerequisite, not permission for the model
                 // to choose an arbitrary branch. Keep this gate outside the reviewed
                 // provider so neither its compatibility probe nor source work starts.
+                // deliverPublication still includes an independently captured native
+                // conversation audit; this repository blocker cannot erase that work.
                 val blocked = GitHubReviewComparison.blockedFailure(comparison)
                 if (blocked.errorCode in GitHubTransportRecovery.codes || blocked.errorCode == "GITHUB_OPERATION_FAILED") {
                     deferTransportRecovery(emptyList())?.let { deferred ->
@@ -2530,7 +2533,10 @@ internal class GitHubVerifiedSession(
         }
         if (resumeBeforePublication(publication, report, retained, internalFault, draft, entry, originalFailure, continuationTools, continuationExchanges, resumeAcceptance)) return
         val explanation = finalExplanation(publication, report)
-        val text = canonicalText + explanation.suffix
+        val composed = GitHubCompoundAnalysis.compose(canonicalText, report, conversationDiagnostic, explanation.suffix.length)
+        val displayedCanonical = composed.text
+        report = composed.report
+        val text = displayedCanonical + explanation.suffix
         if (explanation.diagnostic != null) report = JsonObject(report + ("final_explanation" to explanation.diagnostic))
         val prepared = try {
             evidence.retainAnswerIfCurrent(text, report, publication.epoch, publication.receiptIds)
@@ -2556,7 +2562,7 @@ internal class GitHubVerifiedSession(
             )
             return
         }
-        emit(ProviderEvent.TextDelta(canonicalText, dev.chungjungsoo.gptmobile.data.diagnostics.OutputLineage(dev.chungjungsoo.gptmobile.data.diagnostics.OutputOrigin.APPLICATION_REPORT)))
+        emit(ProviderEvent.TextDelta(displayedCanonical, dev.chungjungsoo.gptmobile.data.diagnostics.OutputLineage(dev.chungjungsoo.gptmobile.data.diagnostics.OutputOrigin.APPLICATION_REPORT)))
         if (explanation.suffix.isNotEmpty()) {
             emit(ProviderEvent.TextDelta(explanation.heading, dev.chungjungsoo.gptmobile.data.diagnostics.OutputLineage(dev.chungjungsoo.gptmobile.data.diagnostics.OutputOrigin.APPLICATION_REPORT)))
             emit(ProviderEvent.TextDelta(explanation.body, explanation.lineage))

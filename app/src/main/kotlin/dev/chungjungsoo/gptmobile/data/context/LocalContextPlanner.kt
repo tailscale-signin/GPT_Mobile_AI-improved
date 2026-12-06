@@ -113,6 +113,12 @@ internal object LocalContextPlanner {
             estimate(turn.assistantMessage?.effectiveContent().orEmpty()) + 32 +
             historyImageCount(turn).toLong() * IMAGE_TOKEN_ESTIMATE
 
+        val protectedHistory = ConversationContextCoverage.protectedHistory(priorTurns, currentUserPrompt)
+        val protectedIndices = priorTurns.indices.filterTo(linkedSetOf()) { priorTurns[it] in protectedHistory }
+        // An explicit analysis subject is required input at the final local planner too.
+        // Reserve it before optional tools so this later gate cannot silently evict it.
+        used += protectedIndices.sumOf { cost(priorTurns[it]) }
+
         val requiredSchemaTokens = schemaCost(requiredTools)
         // Result space is an allowance, not fixed input. On small contexts the
         // quarter-context target can reject an otherwise usable required catalog.
@@ -164,7 +170,7 @@ internal object LocalContextPlanner {
         // Keep the history anchors that fit before optional schemas are considered.
         // Reserving a capability must borrow reply space rather than evict documents.
         val anchorIndices = (listOfNotNull(intentIndex.takeIf { requiresIntentAnchor }) + listOf(0, priorTurns.lastIndex)).distinct()
-        anchorIndices.filter { it in priorTurns.indices }.forEach { index ->
+        anchorIndices.filter { it in priorTurns.indices && it !in protectedIndices }.forEach { index ->
             val tokens = cost(priorTurns[index])
             if (used + requiredSchemaTokens + anchorTokens + tokens < baselinePromptLimit) anchorTokens += tokens
         }
@@ -224,7 +230,7 @@ internal object LocalContextPlanner {
         }
         // Required capabilities take precedence, but optional schemas must not starve
         // the original goal or the most recent exchange (including extracted documents).
-        val retainedIndices = mutableSetOf<Int>()
+        val retainedIndices = protectedIndices.toMutableSet()
         fun admitTurn(index: Int) {
             if (index !in priorTurns.indices || index in retainedIndices) return
             val tokens = cost(priorTurns[index])

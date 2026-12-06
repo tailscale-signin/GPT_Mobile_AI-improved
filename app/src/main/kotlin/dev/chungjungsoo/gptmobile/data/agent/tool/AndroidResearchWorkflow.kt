@@ -950,9 +950,11 @@ internal class AndroidResearchWorkflow(
                 break
             }
             val remaining = sourceTarget - collectionWorkCount()
-            val batch = reachable.sortedByDescending { source ->
+            val relevant = reachable.sortedByDescending { source ->
                 researchTerms(source.title + " " + source.url).count { it in questionTerms }
-            }.distinctBy { runCatching { URI(it.url).host }.getOrNull() }.take(remaining)
+            }
+            val batch = dev.chungjungsoo.gptmobile.data.research.ResearchSourceDiversity.prioritize(relevant, sources.values)
+                .distinctBy { runCatching { URI(it.url).host }.getOrNull() }.take(remaining)
             val claimed = batch.filter { journal?.claimWork(it.equivalenceGroup.ifBlank { it.url }, (options.pageTimeoutSeconds * 2L + 5) * 1000) != false }
             if (claimed.isEmpty()) break
             checkpoint("Reading")

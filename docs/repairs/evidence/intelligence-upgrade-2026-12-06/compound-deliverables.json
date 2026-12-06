@@ -1,0 +1,24 @@
+{
+  "schema": "intelligence.scoped-host-evidence.v1",
+  "scope": "Whole compound-deliverable helper, request-material parser, capability parser and regressions; exact production declarations for shared conversation intent, latest-PR selection, task projection and digest. No replaced routing logic or fake outcome port. Does not compile or qualify ChatRepositoryImpl acquisition, VerifiedSession publication, Android/Room/provider execution.",
+  "limitations": "Portable host compilation/test execution only; declared boundary ports and source slices remain outside full Android, Room, device, live-provider and release qualification. Whole compound-deliverable helper, request-material parser, capability parser and regressions; exact production declarations for shared conversation intent, latest-PR selection, task projection and digest. No replaced routing logic or fake outcome port. Does not compile or qualify ChatRepositoryImpl acquisition, VerifiedSession publication, Android/Room/provider execution.",
+  "tests_passed": 12,
+  "compile_exit": 0,
+  "test_exit": 0,
+  "source_sha256": {
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubCompoundAnalysis.kt": "c6e21c055acbfcefa5e2c751fa6eae5d52263881373c17be8e81f2c91052e988",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubRequestMaterial.kt": "2c3a8ee0ecf3eeaa5af6de1665d0fc72ba4c90a4c63225d092515304830f9a67",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubCapabilityRequest.kt": "c7f6207c78608c97698d143002883eb4c5c91cfe2dab9ece31002af1b4e91bf0",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubCompoundAnalysisTest.kt": "7df921e24d5bb15dec1ad1af265af46fd6f489c6fa4a2c41f4deb9392d1a5358",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubCompoundComparisonIntentTest.kt": "2f2f63e8c4b8775058264a9bc16d994efe15cc75720ebb5de5c34e8ed5558c9e",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/context/ConversationContextCoverage.kt": "568622004e0e74be9b010aa5b04b5bc37bfa1a676037399f6a7eab84b62e5d2d",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubTaskContinuity.kt": "e5ebff6071e67ab7b281a8a9a54909927594f08121e3d4dc4fece6fdb71d3f7c",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubRequestCompletion.kt": "5f0c318bb466e239d7476780cb582cb0111bbcb4972ccc5b2122e8a7804c0bb9",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubIntegrationTestMode.kt": "f8f877cbd68bef6db885aaf11ca06689b797f193d7ef33640e76d7de7d24ac76",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubChecklistScope.kt": "d887671bf37ac9e7f6c5adf2e85825817ef0935077b6825cd89a1c874a07273f",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubReviewComparison.kt": "a5cafe374783d677462c576bf172a55ba34c05ccfd681422719157be559c19ee",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubEvidenceBook.kt": "ff1e3739aa82f29509025b4eb781335bf50404823f2100921e8a64f3ca51f5cc"
+  },
+  "producer_receipt_sha256": "85a8231ece145e02a2997aa5a939f3b745a7038fa39347204ac6030c11ed6682",
+  "source_review_base": "bd24de08157b4b75c20be42eb48c01465e0023f6"
+}

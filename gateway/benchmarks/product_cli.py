@@ -14,11 +14,18 @@ TARGET_COMMANDS = {'prepare-target-review': 'Prepare a case-bound target observa
                    'grade-targets': 'Prepare a label sheet or sign independent judgments',
                    'score-targets': 'Score independently reviewed production targets'}
 COMMANDS = ('freeze-native', 'schedule-native', 'observe-native', 'grade-native', 'compare-native',
-            'blind-previews', 'score-previews', *TARGET_COMMANDS)
+            'blind-previews', 'score-previews', 'architecture-corpus', 'architecture-packet', 'architecture-grade', *TARGET_COMMANDS)
 
 
 def configure(commands):
     for name in COMMANDS:
+        if name.startswith('architecture-'):
+            cmd = commands.add_parser(name, help='Inspect, export or grade the authored synthetic architecture corpus')
+            if name != 'architecture-corpus':
+                cmd.add_argument('--split', choices=('development', 'held_out', 'adversarial'), default='development')
+            if name == 'architecture-grade':
+                cmd.add_argument('--responses', type=Path, required=True)
+            continue
         if name in TARGET_COMMANDS:
             cmd = commands.add_parser(name, help=TARGET_COMMANDS[name])
             cmd.add_argument('--qualification', type=Path, required=True)
@@ -82,6 +89,16 @@ def execute(args, client_factory, grade_trial, read_file):
 
     def attest(payload, private):
         return {'payload': payload, 'signature': private.sign(trials.signed_bytes(payload)).hex()}
+
+    if args.command.startswith('architecture-'):
+        from benchmarks import architecture_corpus
+        if args.command == 'architecture-corpus':
+            return architecture_corpus.catalog()
+        if args.command == 'architecture-packet':
+            return architecture_corpus.packet(args.split)
+        if args.command == 'architecture-grade':
+            return architecture_corpus.grade(architecture_corpus.parse_json(read_file(args.responses, 8 * 1024 * 1024)), args.split)
+        raise ValueError('Unknown architecture corpus command')
 
     if args.command in TARGET_COMMANDS:
         from benchmarks import target_review

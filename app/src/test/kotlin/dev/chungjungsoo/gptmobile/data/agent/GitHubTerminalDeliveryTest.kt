@@ -18,6 +18,37 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class GitHubTerminalDeliveryTest {
+    @Test fun fallbackExplainsExpiredAllowanceBeforeShowingItsTechnicalDetails() = runTest {
+        val failure = ProviderEvent.Failed(
+            "Execution limit",
+            errorCode = "GITHUB_EXECUTION_LIMIT",
+            failureDetails = buildJsonObject {
+                put("stop_reason", "ACCEPTED_TASK_DEADLINE_REACHED")
+                put("next_action", "AUTHORIZE_NEW_TIME_WINDOW")
+            }
+        )
+        val events = flowOf(provider(failure)).withGitHubTerminalDelivery(true).toList().filterIsInstance<AgentRunEvent.Provider>().map { it.event }
+        val text = events.filterIsInstance<ProviderEvent.TextDelta>().single().text
+        assertTrue(text.startsWith("The task's accepted time window has expired."))
+        assertTrue(text.indexOf("Extend the saved task") < text.indexOf("GITHUB_EXECUTION_LIMIT"))
+        assertEquals(failure, events.last())
+        assertFalse(events.any { it is ProviderEvent.Completed })
+    }
+
+    @Test fun fallbackExplainsExtractionRecoveryWithoutReenteringTheModelOrReplacingFailure() = runTest {
+        val failure = ProviderEvent.Failed("Private provider detail", errorCode = "GITHUB_EXTRACTION_SCHEMA_REPAIR_EXHAUSTED")
+        var requests = 0
+        val events = flowOf(provider(failure)).withGitHubTerminalDelivery(true) {
+            requests++
+            flowOf(it)
+        }.toList().filterIsInstance<AgentRunEvent.Provider>().map { it.event }
+        val text = events.filterIsInstance<ProviderEvent.TextDelta>().single().text
+        assertEquals(1, requests)
+        assertTrue(text.contains("Correct that prerequisite before continuing the unfinished batch"))
+        assertFalse(text.contains("Private provider detail"))
+        assertSame(failure, events.last())
+    }
+
     @Test fun localMemoryWaitReachesTheCoordinatorWithoutTerminalTextOrRetainedModelDispatch() = runTest {
         val failure = dev.chungjungsoo.gptmobile.data.diagnostics.JavaHeapWorkDeferred(operation = "tool_replay", requiredHeadroomBytes = 32, estimatedAllocationBytes = 16, observedHeadroomBytes = 8)
         val delivered = mutableListOf<AgentRunEvent>()

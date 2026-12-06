@@ -76,6 +76,19 @@ class DiagnosticDatabaseSourceTest {
         research.close()
     }
 
+    @Test fun emptyInvocationSourceReportsRetainedScopeWithoutClaimingNoModelRequests() = runBlocking {
+        val chat = createRun("empty-invocations", null)
+        val rows = mutableListOf<JsonObject>()
+        val metadata = mutableListOf<JsonObject>()
+        source.capture(chat, "invocations", 4096, {}, { rows += it }, {}, metadata = { metadata += it })
+        assertTrue(rows.isEmpty())
+        val coverage = metadata.single().getValue("invocationCoverage").jsonObject
+        assertEquals(JsonPrimitive("NO_RETAINED_ROWS"), coverage["availability"])
+        assertEquals(JsonPrimitive(0L), coverage["expectedRetainedRows"])
+        assertEquals(JsonNull, coverage["totalModelCalls"])
+        assertEquals(JsonPrimitive("NOT_ESTABLISHED_BY_EXPORT"), coverage["recordingAtExecution"])
+    }
+
     @Test fun recoveryPagesRetainEveryRowAndReportOnlyMeasuredSourceLocation() = runBlocking {
         val chat = createRun("bounded-recovery", null)
         repeat(3) { index -> workspace.saveSynthesisCheckpoint("recovery-$index", chat, "bounded-recovery", buildJsonObject { put("value", "private fixture $index") }) }

@@ -1042,7 +1042,7 @@ class DiagnosticDatabaseSourceTest {
                 )
             )
         }.toString()
-        database.openHelper.writableDatabase.execSQL("UPDATE agent_runs SET synthesis_snapshot = ? WHERE chat_id IN (?, ?)", arrayOf(snapshot, chat, other))
+        database.openHelper.writableDatabase.execSQL("UPDATE agent_runs SET synthesis_snapshot = ? WHERE chat_id IN (?, ?)", arrayOf<Any>(snapshot, chat, other))
         val rows = mutableListOf<JsonObject>()
         val omissions = mutableListOf<String>()
         val coverage = mutableListOf<JsonObject>()
@@ -1075,7 +1075,7 @@ class DiagnosticDatabaseSourceTest {
 
     @Test fun redactedAndOpaqueOversizedSnapshotsDoNotEraseRunMetadataOrClaimCompleteFields() = runBlocking {
         val chat = createRun("oversized-private-run", "WRITER_FAILURE")
-        database.openHelper.writableDatabase.execSQL("UPDATE agent_runs SET synthesis_snapshot = ? WHERE chat_id = ?", arrayOf("private opaque snapshot ".repeat(1000), chat))
+        database.openHelper.writableDatabase.execSQL("UPDATE agent_runs SET synthesis_snapshot = ? WHERE chat_id = ?", arrayOf<Any>("private opaque snapshot ".repeat(1000), chat))
         for (mode in DiagnosticContentMode.entries) {
             val rows = mutableListOf<JsonObject>()
             val omissions = mutableListOf<String>()
@@ -1092,7 +1092,7 @@ class DiagnosticDatabaseSourceTest {
     @Test fun interruptedFieldCaptureDoesNotAdvanceItsRunCursor() = runBlocking {
         val chat = createRun("interrupted-field", null)
         val snapshot = buildJsonObject { put("sources", JsonArray((0 until 100).map { JsonPrimitive("value-$it".repeat(30)) })) }.toString()
-        database.openHelper.writableDatabase.execSQL("UPDATE agent_runs SET synthesis_snapshot = ? WHERE chat_id = ?", arrayOf(snapshot, chat))
+        database.openHelper.writableDatabase.execSQL("UPDATE agent_runs SET synthesis_snapshot = ? WHERE chat_id = ?", arrayOf<Any>(snapshot, chat))
         var cursor: JsonObject? = null
         var seen = 0
         try {

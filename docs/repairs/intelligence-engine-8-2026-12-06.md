@@ -46,6 +46,8 @@ The concurrent update exposed a whole-Android compiler error: database playback 
 
 After the first publication at `93a8521c326a53add193df9f4d95d9ba7ba384d5`, completed predecessor CI revealed two further fixture defects still present in the integrated tree. The tool-event recorder's database fixture now accepts the playback-revision insertion argument required by the current DAO interface; its existing fail-fast behavior is retained. The legacy-schedule migration fixture now explicitly closes its SQLite connection after committing, preventing Windows cleanup from failing with a locked database file. The 11 schedule-recovery tests pass locally. These fixes do not waive or skip either hosted check.
 
+Concurrent extension `6bb82b86e1496f7947ed23767f67f30624557ba4` retains this implementation and adds artifact, privacy and progress features. Its hosted preview passed production compilation, then found three Kotlin inference errors in the oversized-diagnostic SQL fixtures. The follow-up gives those mixed String/Int argument arrays an explicit `Any` element type, preserving their SQL, values and assertions. It also corrects a historical scanner-receipt link to the retained 641-control evidence. Full unit execution remains a hosted gate; a compiler repair is not an execution pass.
+
 ## Verification
 
 Focused suites execute actual production sources with documented external/platform boundary ports. They do not substitute for the complete Android dependency graph, Room transactions, Compose runtime, live providers or physical accelerators. Counts below overlap and must not be summed as distinct end-to-end tests.
@@ -65,9 +67,9 @@ Focused suites execute actual production sources with documented external/platfo
 | Gateway repository-index synchronization | 46 passed |
 | Complete Linux Gateway gate | 189 suites; 2,625 Python cases (44 skipped), plus 7 browser-bridge tests |
 | Merged scanner provenance/adversarial controls | 641 passed; 24 scanner unit tests and 15 repository-reference tests also passed |
-| Canonical repository fast checks | Passed on the final merged sources; 1,307 Python cases (7 skipped), metadata, resources and regex checks |
+| Canonical repository fast checks | Passed after the concurrent extension and diagnostic fixture repair; 1,329 Python cases (7 skipped), metadata, resources and regex checks |
 | Kotlin formatting for the integrated changes | Passed; 192 integrated application, test and evidence-port files, plus the follow-up DAO fixture (193 current files in total) |
-| Hosted production Android compilation | Passed Kotlin/Java compilation, KSP and KAPT on feature commit `93a8521c326a`; [Build APK job](https://github.com/tailscale-signin/GPT_Mobile_AI-improved/actions/runs/47714678110/job/146288173321). Follow-up fixture changes still require updated-head CI |
+| Hosted production Android compilation | Passed Kotlin/Java compilation, KSP and KAPT on feature commit `93a8521c326a` and extension `6bb82b86e149`; [latest preview job](https://github.com/tailscale-signin/GPT_Mobile_AI-improved/actions/runs/47717591172/job/146297520870). Its three unit-fixture inference errors are repaired; unit compilation/execution still require updated-head CI |
 | Full Android/Room/Compose and nine original failing classes | Pending exact-head hosted CI |
 | CPU/GPU/NPU and audio device qualification | Not run on this host |
 

@@ -112,6 +112,6 @@
   "original_13_historical_provenance_declarations_unchanged": true,
   "diff_check_passed": true,
   "complete_product_history_scan": "NOT_RUN_PARTIAL_CHECKOUT",
-  "previous_641_control_receipts_retained": "../scanner-merged93",
+  "previous_641_control_receipts_retained": "../../intelligence-engine-8-2026-12-06/scanner/rebase-validation.json",
   "reproduction": "run_check.py controls; run_check.py integrity; run_check.py units"
 }

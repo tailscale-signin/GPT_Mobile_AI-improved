@@ -37,7 +37,7 @@
   "integrated_parent": "fa4fbcab32c77da60d5ce806c8b6a0fa54512de1",
   "merged_canonical_fast": {
     "exit": 0,
-    "test_cases": 1307,
+    "test_cases": 1329,
     "skipped": 7,
     "receipt": "merged-fast-receipt.json"
   },
@@ -88,5 +88,26 @@
     "findings": 0,
     "base": "fa4fbcab32c77da60d5ce806c8b6a0fa54512de1",
     "scope": "All current implementation and follow-up changed files copied at repository-relative paths and scanned with unchanged repository configuration. Full ancestry is a separate hosted gate."
+  },
+  "latest_extension_parent": "6bb82b86e1496f7947ed23767f67f30624557ba4",
+  "diagnostic_fixture_type_repair": {
+    "path": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/DiagnosticDatabaseSourceTest.kt",
+    "sha256": "cff2ac04a73531fe5862e0aec39b621a5c9787defb244edc8210d884dd810731",
+    "ktlint_exit": 0,
+    "compiler_errors_before_fix": 3,
+    "change": "Explicit Any element type at the three mixed SQL bind arrays; identical SQL, values and assertions.",
+    "hosted_run": 47717591172,
+    "hosted_job": 146297520870,
+    "hosted_production_compile": "PASS",
+    "hosted_unit_compile_before_fix": "FAIL",
+    "hosted_unit_execution_before_fix": "SKIPPED",
+    "updated_head_unit_verification": "PENDING"
+  },
+  "latest_extension_changed_files_gitleaks": {
+    "exit": 0,
+    "files": 358,
+    "findings": 0,
+    "base": "fa4fbcab32c77da60d5ce806c8b6a0fa54512de1",
+    "scope": "All current implementation, concurrent extension and follow-up changed files; full ancestry remains a hosted gate."
   }
 }

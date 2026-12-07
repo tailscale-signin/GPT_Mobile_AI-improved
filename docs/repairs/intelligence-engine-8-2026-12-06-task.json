@@ -18,7 +18,7 @@
     {
       "name": "canonical_fast",
       "state": "PASS",
-      "pythonTests": 1307,
+      "pythonTests": 1329,
       "skipped": 7,
       "receipt": "docs/repairs/evidence/intelligence-engine-8-2026-12-06/integration/merged-fast-receipt.json"
     },
@@ -82,5 +82,17 @@
         "verification": "All 11 schedule-recovery tests passed on Linux; Windows lane awaits updated-head CI."
       }
     ]
+  },
+  "latestIntegratedExtension": "6bb82b86e1496f7947ed23767f67f30624557ba4",
+  "diagnosticFixtureFollowup": {
+    "parent": "6bb82b86e1496f7947ed23767f67f30624557ba4",
+    "run": 47717591172,
+    "job": 146297520870,
+    "productionCompilation": "PASS",
+    "unitCompilationBeforeFix": "FAIL",
+    "compilerErrors": 3,
+    "repair": "Explicit arrayOf<Any> for the three mixed String/Int SQLite bind arrays in DiagnosticDatabaseSourceTest; SQL, values and assertions retained.",
+    "unitExecution": "NOT_RUN_BEFORE_REPAIR",
+    "referenceCorrection": "Resolve the retained641-control scanner receipt to its actual existing path."
   }
 }

@@ -479,7 +479,8 @@
     "Continue accepted task lineage and tool exclusions, current response detail with historical Combined v4 recovery, research source requirements and plan steering, connected-memory consent and provider revalidation, observed voice playback and deletion receipts, paged task artifacts, delegated-worker contracts, scheduled-publication recovery, resumable Gateway outputs, typed GitHub useful-finding and criterion timing, observer-only policy comparisons, and finite architecture-boundary checks. Retain concrete remaining production work in the 300-requirement reconciliation and separate source-bound host, current-head Android, device, live-provider, quality and release qualification; preserve existing owners, permissions, budgets, memory admission and publication gates.",
     "Invalidate stale exact-head GitHub check inventories after trusted pagination drift; preserve historical receipts, bounded live recovery and negative authority controls. Record action-based dispositions for the complete open issue cohort without claiming historical/device or hosted verification.",
     "Repair malformed PR inventory read recovery with separate header discovery and exact revision pins; preserve immutable resolved-revision progress identities across observation eviction; report the pinned REST coverage ceiling and next authorized source route for oversized PR inventories. Add targeted regression cases and regenerate source and feature manifests; full hosted verification remains required.",
-    "Preserve implementation-oriented next-step guidance and progress, selected criterion, bounded source hydration candidates, and search/CI continuation selectors in compact resume prompts. Retain strict verification-only and read-only boundaries, and distinguish multiple unresolved ranges of one immutable file. Add focused recovery regressions and refresh exact source identity manifests; hosted and device qualification remain pending."
+    "Preserve implementation-oriented next-step guidance and progress, selected criterion, bounded source hydration candidates, and search/CI continuation selectors in compact resume prompts. Retain strict verification-only and read-only boundaries, and distinguish multiple unresolved ranges of one immutable file. Add focused recovery regressions and refresh exact source identity manifests; hosted and device qualification remain pending.",
+    "Disposition of open reports #3444–#3464 against the current draft, deterministic oversized writer-handoff regression fixture, explicit historical voice archive scope, and archival of stale terminal-flow evidence without changing acceptance gates."
   ],
   "limitations": [
     "Fourth-attempt audio-focus diagnostics require the updated receiver advertising VOICE_FOCUS_RETRY_COUNT_V2. Older receivers retain the approved report without dispatch; no fourth-attempt count is truncated. Playback policy and physical handset qualification remain independent.",
@@ -558,7 +559,8 @@
     "Benchmark suite 16 and intelligence recovery have source-bound deterministic and host regression evidence. These fixtures do not establish live-provider quality, reasoning-control compliance, complete engineering ability, handset speed or battery gains. Full exact-source Android, main and signed-publication gates remain required; historical suite scores retain their original policies.",
     "D83 focused host receipts do not establish reproduction on the captured Gemma 4 E2B handset. Complete Android CI and release checks qualify the pushed build; device-specific inference and tool execution require the corresponding device/runtime evidence.",
     "The IE-001 through IE-300 ledger records implementation separately from host, Android, device, live-provider, quality and release qualification. Synthetic architecture corpus controls and source-bound portable harnesses do not establish ChatGPT equivalence or full acceptance.",
-    "Open-issue cohort disposition is administrative action; the check-inventory regression is added but not executed in this sweep. External provider, privacy, device and original run outcomes are not certified."
+    "Open-issue cohort disposition is administrative action; the check-inventory regression is added but not executed in this sweep. External provider, privacy, device and original run outcomes are not certified.",
+    "Issue closure is action-taken intake disposition only. Provider billing/reachability and evidence-limited historical runs are not certified fixed; the enlarged writer-handoff regression and exact-head release qualification require hosted rerun."
   ],
   "requiredWorkflows": [
     "Build Android APK",
@@ -1821,9 +1823,9 @@
     "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/PreparedTurnTest.kt",
     "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/ProfileFailureRecordTest.kt",
     "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/ProgressWatchdogSessionTest.kt",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/ProgressiveGitHubPresetTest.kt",
     "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/ProgressiveLateBoundToolTest.kt",
     "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/ProgressiveToolCatalogRecoveryTest.kt",
-    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/ProgressiveGitHubPresetTest.kt",
     "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/ProgressiveToolCatalogTest.kt",
     "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/ProtocolAndUsageRecoveryTest.kt",
     "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/ProviderContractWireIdentityTest.kt",
@@ -3595,6 +3597,7 @@
     "docs/repairs/evidence/intelligence-completion-2026-12-06/voice/build.py",
     "docs/repairs/evidence/intelligence-completion-2026-12-06/voice/compile-command.json",
     "docs/repairs/evidence/intelligence-completion-2026-12-06/voice/compile.log",
+    "docs/repairs/evidence/intelligence-completion-2026-12-06/voice/historical-continuation-voice-receipts.json",
     "docs/repairs/evidence/intelligence-completion-2026-12-06/voice/merged-rerun/compile-command.json",
     "docs/repairs/evidence/intelligence-completion-2026-12-06/voice/merged-rerun/compile.log",
     "docs/repairs/evidence/intelligence-completion-2026-12-06/voice/merged-rerun/lint-receipt.json",
@@ -4287,6 +4290,7 @@
     "docs/repairs/open-issue-sweep-2888-2920-2026-11-29-task.json",
     "docs/repairs/open-issue-sweep-2952-2973-2026-11-29-task.json",
     "docs/repairs/open-issue-sweep-3320-3443-2026-12-06.md",
+    "docs/repairs/open-issue-sweep-3444-3464-2026-12-07.md",
     "docs/repairs/pagination-scope-fixtures-2026-11-28-task.json",
     "docs/repairs/pocket-accelerator-options-2026-11-28-validation.json",
     "docs/repairs/pocket-benchmark-validation-2026-11-28.json",

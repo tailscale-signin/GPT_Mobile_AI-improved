@@ -298,5 +298,63 @@
       "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/GitHubOperationTool.kt"
     ],
     "disposition": "Historical receipt preserved; removed from current-source passing registry. New source hashes are not substituted for unexecuted historical tests."
+  },
+  {
+    "evidence_id": "terminal-flow",
+    "historical_record": {
+      "stage": "host",
+      "result": "PASS",
+      "scope": "Whole current GitHubTerminalDelivery Flow and failure/explanation/invocation-coverage implementations. Complete FinalExplanation, ExplanationSources, FailurePresentation and DiagnosticInvocationCoverage test classes; two exact terminal test bodies with runBlocking wrapper plus explicit pending-batch/no-session-reentry regression. External agent/network/diagnostic/data boundaries are declared ports; partial-report observation parsing, exceptions, rate-limit and authority classification, Android/Room and full sessions are not qualified.",
+      "limitations": "Focused Kotlin/JVM execution with declared ports and exact-source slices; no full Android, Room, device, provider or release qualification. Whole current GitHubTerminalDelivery Flow and failure/explanation/invocation-coverage implementations. Complete FinalExplanation, ExplanationSources, FailurePresentation and DiagnosticInvocationCoverage test classes; two exact terminal test bodies with runBlocking wrapper plus explicit pending-batch/no-session-reentry regression. External agent/network/diagnostic/data boundaries are declared ports; partial-report observation parsing, exceptions, rate-limit and authority classification, Android/Room and full sessions are not qualified.",
+      "receipt": "docs/repairs/evidence/intelligence-engine-8-2026-12-06/tool-terminal/receipt.json",
+      "source_binding": {
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/GitHubTerminalDelivery.kt": "5a6953dc82b1c706d8e58797264a3588bc774c4e0be7a678ae35b938ba1b2def",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubFailurePresentation.kt": "212994de7331534e3cec41d1a0cc722fde83621ca1242022e2bbffc761fb036d",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubFinalExplanation.kt": "bd0fcba28b6ca7c26473b1423977edb622b5a9ecac81e8d1e459342b6f7c661f",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubExplanationSources.kt": "8cf765a7bcd73ec3bb68b1cb9bd815082416f6c29fbb27e4a0cf039577b8679f",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/context/TextTokenEstimate.kt": "2885736816fd1d88f7f0044961c4d7220b28defb17b6325bc5abd1e7628e0d69",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/DiagnosticInvocationCoverage.kt": "4171c0df70ad2079dbe419f0e6d32b19a283273fe16bf04b130a8fdf4f3e2c17",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubFinalExplanationTest.kt": "782c139e009e1f22b298493f2887ca0e7645396722930064abf8cf703d13e9ca",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubExplanationSourcesTest.kt": "4ecb113a4774512bec240fd93f13aa9a68448d76c682184a156a8e3d8f88a82f",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubFailurePresentationTest.kt": "418f32f4aa8d4bbdd29187c887f8287619d711de190af1ebdf68811a036b9019",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/DiagnosticInvocationCoverageTest.kt": "446effc102c6248c15389487eaaa3749374a42d673ae87fe65ada6eb709e7047",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/GitHubTerminalDeliveryTest.kt": "e98095244c5d285dbda3b488d53eb144c1e570a9d65ac2f7c49e019ab1977246"
+      }
+    },
+    "invalidated_at_revision": "129b90b96e84605d2179b49780925d4bbdb8a6f8",
+    "changed_paths": [
+      "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/GitHubTerminalDelivery.kt",
+      "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/GitHubTerminalDeliveryTest.kt"
+    ],
+    "disposition": "Historical receipt preserved; current-source binding was invalidated by later terminal-delivery repair. Exact-head Android tests passed for the named terminal cases, but this older host harness has not been rerun; no historical hash is replaced with an unexecuted source hash."
+  },
+  {
+    "evidence_id": "typed-explanation-recovery-coverage",
+    "historical_record": {
+      "stage": "host",
+      "result": "PASS",
+      "scope": "Whole current GitHubTerminalDelivery Flow and failure/explanation/invocation-coverage implementations. Complete FinalExplanation, ExplanationSources, FailurePresentation and DiagnosticInvocationCoverage test classes; two exact terminal test bodies with runBlocking wrapper plus explicit pending-batch/no-session-reentry regression. External agent/network/diagnostic/data boundaries are declared ports; partial-report observation parsing, exceptions, rate-limit and authority classification, Android/Room and full sessions are not qualified.",
+      "limitations": "Focused Kotlin/JVM execution with declared ports and exact-source slices; no full Android, Room, device, provider or release qualification. Whole current GitHubTerminalDelivery Flow and failure/explanation/invocation-coverage implementations. Complete FinalExplanation, ExplanationSources, FailurePresentation and DiagnosticInvocationCoverage test classes; two exact terminal test bodies with runBlocking wrapper plus explicit pending-batch/no-session-reentry regression. External agent/network/diagnostic/data boundaries are declared ports; partial-report observation parsing, exceptions, rate-limit and authority classification, Android/Room and full sessions are not qualified.",
+      "receipt": "docs/repairs/evidence/intelligence-engine-8-2026-12-06/tool-terminal/receipt.json",
+      "source_binding": {
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/GitHubTerminalDelivery.kt": "5a6953dc82b1c706d8e58797264a3588bc774c4e0be7a678ae35b938ba1b2def",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubFailurePresentation.kt": "212994de7331534e3cec41d1a0cc722fde83621ca1242022e2bbffc761fb036d",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubFinalExplanation.kt": "bd0fcba28b6ca7c26473b1423977edb622b5a9ecac81e8d1e459342b6f7c661f",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubExplanationSources.kt": "8cf765a7bcd73ec3bb68b1cb9bd815082416f6c29fbb27e4a0cf039577b8679f",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/context/TextTokenEstimate.kt": "2885736816fd1d88f7f0044961c4d7220b28defb17b6325bc5abd1e7628e0d69",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/DiagnosticInvocationCoverage.kt": "4171c0df70ad2079dbe419f0e6d32b19a283273fe16bf04b130a8fdf4f3e2c17",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubFinalExplanationTest.kt": "782c139e009e1f22b298493f2887ca0e7645396722930064abf8cf703d13e9ca",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubExplanationSourcesTest.kt": "4ecb113a4774512bec240fd93f13aa9a68448d76c682184a156a8e3d8f88a82f",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubFailurePresentationTest.kt": "418f32f4aa8d4bbdd29187c887f8287619d711de190af1ebdf68811a036b9019",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/DiagnosticInvocationCoverageTest.kt": "446effc102c6248c15389487eaaa3749374a42d673ae87fe65ada6eb709e7047",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/GitHubTerminalDeliveryTest.kt": "e98095244c5d285dbda3b488d53eb144c1e570a9d65ac2f7c49e019ab1977246"
+      }
+    },
+    "invalidated_at_revision": "129b90b96e84605d2179b49780925d4bbdb8a6f8",
+    "changed_paths": [
+      "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/GitHubTerminalDelivery.kt",
+      "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/GitHubTerminalDeliveryTest.kt"
+    ],
+    "disposition": "Historical receipt preserved; current-source binding was invalidated by later terminal-delivery repair. Exact-head Android tests passed for the named terminal cases, but this older host harness has not been rerun; no historical hash is replaced with an unexecuted source hash."
   }
 ]

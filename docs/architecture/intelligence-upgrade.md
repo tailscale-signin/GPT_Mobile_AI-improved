@@ -4592,7 +4592,7 @@ Next action: Retain v3 input-policy invalidation and extend typed adapters only 
 
 Prerequisites: IE-003, IE-121, IE-122, IE-133
 
-Qualification: host: SCOPED_PASS, android: NOT_RUN, device: NOT_RUN, live_provider: NOT_RUN, quality: NOT_RUN, release: NOT_RUN.
+Qualification: host: NOT_RUN, android: NOT_RUN, device: NOT_RUN, live_provider: NOT_RUN, quality: NOT_RUN, release: NOT_RUN.
 
 Limit: Scoped JVM helper compilation and 32 regressions passed (12 existing explanation, 8 typed projection, 7 recovery presentation, 5 invocation coverage). Digest boundary uses the existing SHA-256 host stub. This is not Android, device, service or release qualification.
 
@@ -4614,7 +4614,7 @@ Next action: Qualify model-rendered summaries for repeated meaning without mergi
 
 Prerequisites: IE-003, IE-121, IE-122, IE-133
 
-Qualification: host: SCOPED_PASS, android: NOT_RUN, device: NOT_RUN, live_provider: NOT_RUN, quality: NOT_RUN, release: NOT_RUN.
+Qualification: host: NOT_RUN, android: NOT_RUN, device: NOT_RUN, live_provider: NOT_RUN, quality: NOT_RUN, release: NOT_RUN.
 
 Limit: Source and existing test contracts were reviewed; this row does not claim those tests were rerun or that Android, device, service, human-review or release qualification has occurred in this feature pass.
 
@@ -4658,7 +4658,7 @@ Next action: Keep verifier statuses authoritative and qualify user comprehension
 
 Prerequisites: IE-003, IE-121, IE-122, IE-133
 
-Qualification: host: SCOPED_PASS, android: NOT_RUN, device: NOT_RUN, live_provider: NOT_RUN, quality: NOT_RUN, release: NOT_RUN.
+Qualification: host: NOT_RUN, android: NOT_RUN, device: NOT_RUN, live_provider: NOT_RUN, quality: NOT_RUN, release: NOT_RUN.
 
 Limit: Source and existing test contracts were reviewed; this row does not claim those tests were rerun or that Android, device, service, human-review or release qualification has occurred in this feature pass.
 
@@ -4680,7 +4680,7 @@ Next action: Group compatible limitation statements without merging different so
 
 Prerequisites: IE-003, IE-121, IE-122, IE-133
 
-Qualification: host: SCOPED_PASS, android: NOT_RUN, device: NOT_RUN, live_provider: NOT_RUN, quality: NOT_RUN, release: NOT_RUN.
+Qualification: host: NOT_RUN, android: NOT_RUN, device: NOT_RUN, live_provider: NOT_RUN, quality: NOT_RUN, release: NOT_RUN.
 
 Limit: Source and existing test contracts were reviewed; this row does not claim those tests were rerun or that Android, device, service, human-review or release qualification has occurred in this feature pass.
 
@@ -4724,7 +4724,7 @@ Next action: Qualify wording in end-to-end failure routes; retain authoritative 
 
 Prerequisites: IE-003, IE-121, IE-122, IE-133
 
-Qualification: host: SCOPED_PASS, android: NOT_RUN, device: NOT_RUN, live_provider: NOT_RUN, quality: NOT_RUN, release: NOT_RUN.
+Qualification: host: NOT_RUN, android: NOT_RUN, device: NOT_RUN, live_provider: NOT_RUN, quality: NOT_RUN, release: NOT_RUN.
 
 Limit: Scoped JVM helper compilation and 32 regressions passed (12 existing explanation, 8 typed projection, 7 recovery presentation, 5 invocation coverage). Digest boundary uses the existing SHA-256 host stub. This is not Android, device, service or release qualification. Two new terminal-flow regressions also passed with real flow/presentation source and scoped external-boundary stubs; full terminal auth/rate-limit/exception paths and Android integration were not executed by this harness.
 
@@ -4812,7 +4812,7 @@ Next action: Maintain code-authoritative retained-report priority and verify out
 
 Prerequisites: IE-003, IE-121, IE-122, IE-133
 
-Qualification: host: SCOPED_PASS, android: NOT_RUN, device: NOT_RUN, live_provider: NOT_RUN, quality: NOT_RUN, release: NOT_RUN.
+Qualification: host: NOT_RUN, android: NOT_RUN, device: NOT_RUN, live_provider: NOT_RUN, quality: NOT_RUN, release: NOT_RUN.
 
 Limit: Scoped JVM helper compilation and 32 regressions passed (12 existing explanation, 8 typed projection, 7 recovery presentation, 5 invocation coverage). Digest boundary uses the existing SHA-256 host stub. This is not Android, device, service or release qualification. Two new terminal-flow regressions also passed with real flow/presentation source and scoped external-boundary stubs; full terminal auth/rate-limit/exception paths and Android integration were not executed by this harness.
 
@@ -5900,7 +5900,7 @@ Next action: Qualify metadata capture in real Room/archive flows; preserve delib
 
 Prerequisites: None.
 
-Qualification: host: SCOPED_PASS, android: NOT_RUN, device: NOT_RUN, live_provider: NOT_RUN, quality: NOT_RUN, release: NOT_RUN.
+Qualification: host: NOT_RUN, android: NOT_RUN, device: NOT_RUN, live_provider: NOT_RUN, quality: NOT_RUN, release: NOT_RUN.
 
 Limit: Scoped JVM helper compilation and 32 regressions passed (12 existing explanation, 8 typed projection, 7 recovery presentation, 5 invocation coverage). Digest boundary uses the existing SHA-256 host stub. This is not Android, device, service or release qualification. Room capture and staged archive integration regression cases were added but require the Android/JVM dependency gate; their mere presence is not execution evidence.
 

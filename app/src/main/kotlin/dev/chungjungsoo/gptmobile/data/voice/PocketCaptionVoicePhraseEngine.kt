@@ -226,7 +226,7 @@ internal class PocketCaptionVoicePhraseEngine internal constructor(
                 observe { it.accept(chunk) }
                 if (onCaptionUpdate != null) {
                     replayPhrase?.observe(start, chunk.samples, { enabled && !cancelled.get() && ticket == generation.get() }) { cue ->
-                        onCaptionUpdate(VoiceCaptionUpdate(cue.startByte, cue.endByte, cue.startFrame, cue.endFrame, listOf(cue)))
+                        onCaptionUpdate(VoiceCaptionUpdate(cue.startByte, cue.endByte, cue.startFrame, cue.endFrame, listOf(cue), replayed = true))
                     }
                 }
             }

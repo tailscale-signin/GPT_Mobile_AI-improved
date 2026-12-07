@@ -96,9 +96,20 @@ internal object GitHubStatusEvidence {
         val pages = linkedMapOf<Int, Pair<String, JsonObject>>()
         val pageSizes = linkedMapOf<Int, Int?>()
         receipts.forEach { (id, receipt) ->
-            if (!operation(receipt, "github_context", "checks") || receipt["success"] != JsonPrimitive(true) || !fresh(receipt, now, epoch)) return@forEach
+            if (!operation(receipt, "github_context", "checks") || !fresh(receipt, now, epoch)) return@forEach
             val data = data(receipt) ?: return@forEach
             val args = receipt["arguments"] as? JsonObject
+            if (receipt["success"] != JsonPrimitive(true)) {
+                // A trusted exact-head pagination drift proves the earlier offsets are stale.
+                // Preserve the historical receipts, but require a new contiguous traversal.
+                if (receipt["error_code"] == JsonPrimitive("GITHUB_PAGINATION_INCOMPLETE") &&
+                    args != null && changedCheckHead(args, data) == head
+                ) {
+                    pages.clear()
+                    pageSizes.clear()
+                }
+                return@forEach
+            }
             val envelope = receipt["result"] as? JsonObject
             val truncated = data["observationTruncated"] == JsonPrimitive(true) || envelope?.get("observationTruncated") == JsonPrimitive(true)
             // A generic truncation envelope can omit the result SHA. Only an explicit

@@ -532,7 +532,7 @@ class ProgressiveToolCatalogTest {
                         lookup != null -> assertEquals(GitHubActionSchema.project(source, lookup.action), definition)
                         suffix.isNotEmpty() && task == statusPrompt && definition.name == "github_ci$suffix" ->
                             assertEquals(GitHubActionSchema.project(source, "runs"), definition)
-                        else -> assertSame(source, definition)
+                        else -> assertEquals(GitHubActionSchema.initialRead(source), definition)
                     }
                 }
             }
@@ -550,8 +550,8 @@ class ProgressiveToolCatalogTest {
             val allowed = definitions + catalog.definition
             val initial = catalog.selected(allowed)
             assertEquals(setOf(primary.name, compactSecondary.name, ProgressiveToolCatalog.NAME), initial.map { it.name }.toSet())
-            assertSame(primary, initial.single { it.name == primary.name })
-            assertSame(compactSecondary, initial.single { it.name == compactSecondary.name })
+            assertEquals(GitHubActionSchema.initialRead(primary), initial.single { it.name == primary.name })
+            assertEquals(GitHubActionSchema.initialRead(compactSecondary), initial.single { it.name == compactSecondary.name })
             val inventory = catalog.execute("inventory", JsonObject(emptyMap()))
             assertFalse(inventory.isError)
             assertFalse(inventory.dispatched)
@@ -562,7 +562,7 @@ class ProgressiveToolCatalogTest {
             assertFalse(discovered.isError)
             assertFalse(discovered.dispatched)
             val selected = catalog.selected(allowed)
-            assertSame(primary, selected.single { it.name == primary.name })
+            assertEquals(GitHubActionSchema.initialRead(primary), selected.single { it.name == primary.name })
             assertSame(secondary, selected.single { it.name == secondary.name })
             assertFalse(selected.any { it.name == compactSecondary.name || it.name == hiddenPrimary.name })
             assertFalse(catalog.selected(allowed - secondary).any { it.name == secondary.name })

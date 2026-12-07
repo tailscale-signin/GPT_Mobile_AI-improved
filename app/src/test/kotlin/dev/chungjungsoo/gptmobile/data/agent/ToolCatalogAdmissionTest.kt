@@ -272,7 +272,7 @@ class ToolCatalogAdmissionTest {
         assertEquals(setOf("github_context_inspect", "github_pr_inspect", ProgressiveToolCatalog.NAME), plan.tools.map { it.name }.toSet())
         assertFalse(plan.tools.any { !it.modelVisible })
         assertEquals(resolved.map { it.modelToolName }.toSet(), plan.authorizedTools.map { it.name }.toSet())
-        val expected = resolved.map { it.tool.definition }.filter { it.name in setOf("github_context_inspect", "github_pr_inspect", ProgressiveToolCatalog.NAME) }
+        val expected = resolved.map { it.tool.definition }.filter { it.name in setOf("github_context_inspect", "github_pr_inspect", ProgressiveToolCatalog.NAME) }.map(GitHubActionSchema::initialRead)
         assertEquals(ContextBudgetService.breakdown(turns, "Use current schemas.", expected).total, plan.promptTokens)
         assertTrue(plan.promptTokens < ContextBudgetService.breakdown(turns, "Use current schemas.", backends.map { it.definition }).total / 2)
         val prompt = liveToolSystemPrompt(null, resolved.map { it.modelToolName }, deferCapabilities = true)

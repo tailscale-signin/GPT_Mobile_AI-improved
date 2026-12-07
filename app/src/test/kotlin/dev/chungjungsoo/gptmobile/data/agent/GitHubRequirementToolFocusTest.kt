@@ -177,7 +177,7 @@ class GitHubRequirementToolFocusTest {
             val projected = catalog.selected(definitions + catalog.definition).single { it.name == original.name }
             assertEquals(GitHubActionSchema.project(original, "jobs"), projected)
             assertTrue(catalog.focusRequirement(terminal))
-            assertEquals(original, catalog.selected(definitions + catalog.definition).single { it.name == original.name })
+            assertEquals(GitHubActionSchema.initialRead(original), catalog.selected(definitions + catalog.definition).single { it.name == original.name })
             assertFalse(catalog.focusRequirement(terminal))
             assertTrue(catalog.selected(listOf(catalog.definition)).none { it.name == original.name })
         }

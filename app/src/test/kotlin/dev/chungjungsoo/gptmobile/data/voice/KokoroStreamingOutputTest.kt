@@ -229,13 +229,19 @@ class KokoroStreamingOutputTest {
         }
         withStreamingOutput(false, VoicePauseDuration.NATURAL, engine) { output ->
             PausePcmTrack.writeLimit.set(2_400)
+            PausePcmTrack.presentedLimit.set(2_400)
             output.bindTimedSpokenRange { _, _, _, timing -> timings += timing }
             output.speakWithFailure("hello voice.", KokoroVoice.HEART, { completed.countDown() }, { failure, _ -> failures += failure })
             assertTrue(awaitMainCondition { PausePcmTrack.writes.sumOf { it.size } == 2_400 })
             output.configureSpeechVolume(2f)
             assertEquals(1, calls.get())
             assertEquals(1L, completed.count)
+            // Observe the second word before the simulated playback head reaches the end.
+            // Caption callbacks may coalesce when the head jumps across an entire utterance.
+            PausePcmTrack.presentedLimit.set(7_200)
             PausePcmTrack.writeLimit.set(Int.MAX_VALUE)
+            assertTrue(awaitMainCondition { timings.any { it.wordStartFrame == 4_800L && it.wordEndFrame == 9_600L } })
+            PausePcmTrack.presentedLimit.set(Int.MAX_VALUE)
             awaitMain(completed, advancePlaybackClock = true)
             assertEquals(0L, completed.count)
             assertTrue(failures.isEmpty())

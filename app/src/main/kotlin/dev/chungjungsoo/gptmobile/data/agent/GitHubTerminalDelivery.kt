@@ -54,7 +54,7 @@ internal fun Flow<AgentRunEvent>.withGitHubTerminalDelivery(enabled: Boolean, re
                     // Catch only the report producer, including a synchronous
                     // preparation failure. Collector failures and cancellations
                     // must not be turned into another answer.
-                    if (error.mustReachRecoveryCoordinator()) throw error
+                    if (error !is Exception || error.mustReachRecoveryCoordinator()) throw error
                     val classified = dev.chungjungsoo.gptmobile.data.network.error.ErrorClassification.classify(error)
                     val detail = dev.chungjungsoo.gptmobile.data.network.providerExceptionDetails(error, partialOutput = visible)
                     val reportFailure = ProviderEvent.Failed(
@@ -69,9 +69,14 @@ internal fun Flow<AgentRunEvent>.withGitHubTerminalDelivery(enabled: Boolean, re
                         reportFailure.hasUncertainOutcome() ||
                         reportFailure.providerLimit?.mayWait == true ||
                         classified.category.name in setOf(
-                            "POLICY_STALE", "PROVIDER_PRIVACY_RESTRICTED", "SAVED_POLICY_UNAVAILABLE",
-                            "MEMORY_STALE", "PERMISSION_REQUIRED", "AUTHENTICATION_FAILED",
-                            "ACCESS_FORBIDDEN", "REMOTE_OUTCOME_UNKNOWN"
+                            "POLICY_STALE",
+                            "PROVIDER_PRIVACY_RESTRICTED",
+                            "SAVED_POLICY_UNAVAILABLE",
+                            "MEMORY_STALE",
+                            "PERMISSION_REQUIRED",
+                            "AUTHENTICATION_FAILED",
+                            "ACCESS_FORBIDDEN",
+                            "REMOTE_OUTCOME_UNKNOWN"
                         )
                     ) {
                         throw error
@@ -80,10 +85,12 @@ internal fun Flow<AgentRunEvent>.withGitHubTerminalDelivery(enabled: Boolean, re
                     // A failed optional report is not authority to repeat tools.
                     failure = failure.copy(
                         failureDetails = JsonObject(
-                            failure.failureDetails.orEmpty() + ("retained_report_failure" to buildJsonObject {
-                                put("code", reportFailure.errorCode?.takeIf { it.matches(Regex("[A-Z0-9_]{1,96}")) } ?: "REPORT_UNAVAILABLE")
-                                IssueReportIncidentCapsule.exceptionFields(error, IssueReportIncidentCapsule.ExceptionCaptureSite.AGENT_FAILED_EVENT).forEach { (key, value) -> put(key, value) }
-                            })
+                            failure.failureDetails.orEmpty() + (
+                                "retained_report_failure" to buildJsonObject {
+                                    put("code", reportFailure.errorCode?.takeIf { it.matches(Regex("[A-Z0-9_]{1,96}")) } ?: "REPORT_UNAVAILABLE")
+                                    IssueReportIncidentCapsule.exceptionFields(error, IssueReportIncidentCapsule.ExceptionCaptureSite.AGENT_FAILED_EVENT).forEach { (key, value) -> put(key, value) }
+                                }
+                            )
                         )
                     )
                 }.collect { event ->
@@ -153,7 +160,7 @@ internal fun Flow<AgentRunEvent>.withGitHubTerminalDelivery(enabled: Boolean, re
         upstream.catch { error ->
             // Flow.catch only handles upstream errors. Never recover collector
             // cancellation or process-fatal errors by emitting another response.
-            if (error.mustReachRecoveryCoordinator()) throw error
+            if (error !is Exception || error.mustReachRecoveryCoordinator()) throw error
             val classified = dev.chungjungsoo.gptmobile.data.network.error.ErrorClassification.classify(error)
             if (GatewayOutcomeRecovery.requiresReconciliation(error.message.orEmpty(), classified.errorCode)) {
                 emit(AgentRunEvent.Provider(ProviderEvent.Failed(classified.userMessage, errorCode = GatewayOutcomeRecovery.ERROR_CODE)))
@@ -238,15 +245,14 @@ internal fun Flow<AgentRunEvent>.withGitHubTerminalDelivery(enabled: Boolean, re
     }
 }
 
-private fun Throwable.mustReachRecoveryCoordinator(): Boolean =
+private fun Exception.mustReachRecoveryCoordinator(): Boolean =
     dev.chungjungsoo.gptmobile.data.agent.memoryDeferred(this) != null ||
         this is CancellationException ||
-        this !is Exception ||
         this is dev.chungjungsoo.gptmobile.data.research.ResearchProviderDeferred ||
         this is SavedEvidenceAccessDenied ||
         this is ProviderRecoveryFailure ||
         this is dev.chungjungsoo.gptmobile.data.context.ProviderWaitAuthorityChanged ||
-        this is IllegalStateException && message?.startsWith("DISPATCH_POLICY_CHANGED:") == true
+        (this is IllegalStateException && message?.startsWith("DISPATCH_POLICY_CHANGED:") == true)
 
 private fun ProviderEvent.Failed.blocksPublication(): Boolean =
     taskOutcome == "CONFIGURATION_INVALIDATED" ||

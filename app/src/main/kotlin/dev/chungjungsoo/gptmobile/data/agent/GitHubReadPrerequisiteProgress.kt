@@ -69,7 +69,8 @@ internal class GitHubReadPrerequisiteProgress(task: String) {
         var advanced = false
         for (row in fields.firstNotNullOfOrNull { data[it] as? JsonArray }.orEmpty().filterIsInstance<JsonObject>().take(100)) {
             if (family == "github_issue" && "pull_request" in row) continue
-            if (family == "github_ci" && action == "runs" &&
+            if (family == "github_ci" &&
+                action == "runs" &&
                 !row.text("head_sha").equals((head as? JsonPrimitive)?.content.orEmpty(), ignoreCase = true)
             ) {
                 continue

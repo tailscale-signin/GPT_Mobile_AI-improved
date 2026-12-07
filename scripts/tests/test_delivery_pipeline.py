@@ -11,7 +11,7 @@ import sys
 import tempfile
 import textwrap
 import unittest
-from unittest.mock import Mock
+from unittest.mock import Mock, patch
 import zlib
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
@@ -734,6 +734,52 @@ class PipelineTest(unittest.TestCase):
                     self.assertNotIn('-x', command)
                 self.assertEqual('COMPLETED', json.loads(output.read_text())['status'])
                 self.assertEqual('COMPLETED', json.loads(output.with_name('package-lint.json').read_text())['status'])
+
+    def test_benchmark_packaging_uses_admitted_heap_after_isolated_lint(self):
+        for variant in ('benchmark', 'benchmarkOptimized'):
+            with self.subTest(variant=variant), tempfile.TemporaryDirectory() as directory:
+                output = Path(directory) / 'package.json'
+                order = []
+
+                def run(command):
+                    order.append('lint' if any('lintVital' in arg for arg in command) else 'package')
+                    return subprocess.CompletedProcess([], 0)
+
+                def admit(wait_seconds, **kwargs):
+                    order.append('admission')
+                    self.assertEqual(30, wait_seconds)
+                    kwargs['emit']({'status': 'SUFFICIENT', 'heapMiB': 6144})
+                    return True
+
+                with patch.object(compile_memory, 'admit', side_effect=admit):
+                    self.assertEqual(0, pipeline.execute('legacy', variant, 'package', output, run))
+                self.assertEqual(['lint', 'admission', 'package'], order)
+                plan = pipeline.command_for('legacy', variant, 'package', output)
+                jvm = next(arg for arg in plan if arg.startswith('-Dorg.gradle.jvmargs='))
+                self.assertIn('-Xmx6144m', jvm)
+                self.assertIn('-Xlog:gc:file=', jvm)
+                checkpoint = json.loads(output.read_text())
+                self.assertEqual('COMPLETED', checkpoint['status'])
+                self.assertEqual('SUFFICIENT', json.loads(Path(checkpoint['memory_preflight']).read_text())['status'])
+
+    def test_benchmark_packaging_refuses_insufficient_or_unknown_headroom(self):
+        for status in ('INSUFFICIENT', 'UNKNOWN'):
+            with self.subTest(status=status), tempfile.TemporaryDirectory() as directory:
+                output = Path(directory) / 'package.json'
+                run = Mock(return_value=subprocess.CompletedProcess([], 0))
+
+                def refuse(wait_seconds, **kwargs):
+                    kwargs['emit']({'status': status, 'heapMiB': 6144})
+                    return False
+
+                with patch.object(compile_memory, 'admit', side_effect=refuse):
+                    self.assertEqual(1, pipeline.execute('legacy', 'benchmark', 'package', output, run))
+                self.assertEqual(1, run.call_count)
+                self.assertIn(':app:lintVitalBenchmark', run.call_args.args[0])
+                checkpoint = json.loads(output.read_text())
+                self.assertEqual('FAILED', checkpoint['status'])
+                self.assertEqual('memory_preflight', checkpoint['failed_phase'])
+                self.assertEqual(status, json.loads(Path(checkpoint['memory_preflight']).read_text())['status'])
 
     def test_failed_release_lint_prevents_packaging(self):
         with tempfile.TemporaryDirectory() as directory:

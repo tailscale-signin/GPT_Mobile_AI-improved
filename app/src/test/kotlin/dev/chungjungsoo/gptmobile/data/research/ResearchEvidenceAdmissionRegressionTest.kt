@@ -34,7 +34,10 @@ class ResearchEvidenceAdmissionRegressionTest {
         assertEquals("123456", enriched.pmid)
         assertTrue("RANDOMIZED_TRIAL" in enriched.studyDesigns)
         assertEquals("unknown", enriched.reviewStatus)
-        assertTrue(enriched.metadataProvenance.single().startsWith("authorized_capture:"))
+        assertEquals(
+            setOf("authorized_capture:${researchHash(body)}", "publication_type:source_label"),
+            enriched.metadataProvenance.toSet()
+        )
         val decoded = ResearchSnapshot.parse(ResearchSnapshot("task", sources = listOf(enriched)).json())!!.sources.single()
         assertEquals(enriched.doi, decoded.doi)
         assertEquals(enriched.studyDesigns, decoded.studyDesigns)

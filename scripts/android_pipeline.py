@@ -14,6 +14,14 @@ import check_android_compile_memory as compile_memory
 GUARDED_PHASES = ('kapt', 'compile')
 
 
+def requires_memory_admission(variant, phase):
+    # Unminified benchmark APKs carry large native assets. Hosted packaging
+    # exhausted the previous 4 GiB heap even after isolated compiler and lint
+    # phases. Use the already qualified 6 GiB envelope, never swap or an
+    # unobserved increase on a memory-constrained runner.
+    return phase in GUARDED_PHASES or (phase == 'package' and variant in ('benchmark', 'benchmarkOptimized'))
+
+
 def command_for(runtime, variant, phase, output=None):
     if runtime not in ('legacy', 'geniex') or variant not in ('debug', 'release', 'nativeSmoke', 'benchmark', 'benchmarkOptimized'):
         raise ValueError('Unknown runtime or build variant')
@@ -37,10 +45,10 @@ def command_for(runtime, variant, phase, output=None):
     # common pool as well as Gradle workers; ApkFlinger uses both on cold builds.
     parallelism = 2 if phase in ('package', 'bundle', 'debug') else 1
     # KAPT stub generation and production compilation each exhausted 4 GiB in hosted builds.
-    heap = compile_memory.HEAP_MIB if phase in GUARDED_PHASES else 4096
+    heap = compile_memory.HEAP_MIB if requires_memory_admission(variant, phase) else 4096
     command.append(f'-Dorg.gradle.jvmargs=-Xmx{heap}m -XX:MaxMetaspaceSize=768m '
                    f'-Djava.util.concurrent.ForkJoinPool.common.parallelism={parallelism} -XX:+UseG1GC -Dfile.encoding=UTF-8')
-    if output is not None and phase in GUARDED_PHASES:
+    if output is not None and requires_memory_admission(variant, phase):
         command[-1] += compilation_gc_argument(output)
     return command
 
@@ -78,10 +86,21 @@ def execute(runtime, variant, phase, output, run=subprocess.run):
                 if code != 0:
                     checkpoint.update(status='FAILED', exit_code=code, failed_phase=generation)
                     return code
-        if phase in GUARDED_PHASES:
-            # A successful no-daemon generator can return just before its JVM
-            # releases memory. Reobserve that handoff for a bounded interval;
-            # the fixed budget and immediate UNKNOWN refusal remain unchanged.
+        if phase == 'package' and variant in ('release', 'nativeSmoke', 'benchmark', 'benchmarkOptimized'):
+            # A cold assemble runs lint analysis before ApkFlinger in the same JVM.
+            # Like R8, lint retains its heap until that process exits. Complete the
+            # mandatory lint tasks first, then package with their outputs up to date.
+            lint_output = output.with_name(output.stem + '-lint.json')
+            checkpoint['lint_checkpoint'] = str(lint_output)
+            atomic_json(output, checkpoint)
+            code = execute(runtime, variant, 'lint', lint_output, run)
+            if code != 0:
+                checkpoint.update(status='FAILED', exit_code=code, failed_phase='lint')
+                return code
+        if requires_memory_admission(variant, phase):
+            # A successful isolated generator or lint process can return just
+            # before its JVM releases memory. Reobserve that handoff within the
+            # existing bound; UNKNOWN still refuses admission immediately.
             memory_output = output.with_name(output.stem + '-memory.json')
             memory_history = output.with_name(output.stem + '-memory-observations.json')
             observations = []
@@ -96,7 +115,7 @@ def execute(runtime, variant, phase, output, run=subprocess.run):
                 print(json.dumps(memory, sort_keys=True), flush=True)
 
             admitted = compile_memory.admit(
-                30 if phase == 'compile' else 0, observer=compile_memory.observe,
+                30 if phase in ('compile', 'package') else 0, observer=compile_memory.observe,
                 now=time.monotonic, sleep=time.sleep, emit=retain_memory,
             )
             if not admitted:
@@ -105,17 +124,6 @@ def execute(runtime, variant, phase, output, run=subprocess.run):
             gc_log = output.with_name(output.stem + '-gc.log').resolve()
             checkpoint['gc_log'] = str(gc_log)
             atomic_json(output, checkpoint)
-        if phase == 'package' and variant in ('release', 'nativeSmoke', 'benchmark', 'benchmarkOptimized'):
-            # A cold assemble runs lint analysis before ApkFlinger in the same JVM.
-            # Like R8, lint retains its heap until that process exits. Complete the
-            # mandatory lint tasks first, then package with their outputs up to date.
-            lint_output = output.with_name(output.stem + '-lint.json')
-            checkpoint['lint_checkpoint'] = str(lint_output)
-            atomic_json(output, checkpoint)
-            code = execute(runtime, variant, 'lint', lint_output, run)
-            if code != 0:
-                checkpoint.update(status='FAILED', exit_code=code, failed_phase='lint')
-                return code
         code = run([sys.executable, 'scripts/build_metrics.py', '--label', f'{runtime}-{variant}-{phase}',
                     '--output', str(metrics), '--', sys.executable, 'scripts/gradle_retry.py',
                     '--timeout-seconds', str(5160 if phase in ('package', 'bundle') else

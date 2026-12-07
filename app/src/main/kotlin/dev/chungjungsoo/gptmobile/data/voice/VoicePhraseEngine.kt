@@ -44,7 +44,8 @@ internal data class VoiceCaptionUpdate(
     val startFrame: Long,
     val endFrame: Long,
     val wordCues: List<VoiceWordCue>,
-    val alignmentEvidence: VoiceCaptionAlignmentEvidence? = null
+    val alignmentEvidence: VoiceCaptionAlignmentEvidence? = null,
+    val replayed: Boolean = false
 )
 
 /** Cumulative observations for one caption attempt; separate from speech kernel attribution. */

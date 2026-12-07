@@ -83,15 +83,12 @@ internal fun Flow<AgentRunEvent>.withGitHubTerminalDelivery(enabled: Boolean, re
                     }
                     // Preserve the original task error and all delivered text.
                     // A failed optional report is not authority to repeat tools.
+                    val reportDetails = buildJsonObject {
+                        put("code", reportFailure.errorCode?.takeIf { it.matches(Regex("[A-Z0-9_]{1,96}")) } ?: "REPORT_UNAVAILABLE")
+                        IssueReportIncidentCapsule.exceptionFields(error, IssueReportIncidentCapsule.ExceptionCaptureSite.AGENT_FAILED_EVENT).forEach { (key, value) -> put(key, value) }
+                    }
                     failure = failure.copy(
-                        failureDetails = JsonObject(
-                            failure.failureDetails.orEmpty() + (
-                                "retained_report_failure" to buildJsonObject {
-                                    put("code", reportFailure.errorCode?.takeIf { it.matches(Regex("[A-Z0-9_]{1,96}")) } ?: "REPORT_UNAVAILABLE")
-                                    IssueReportIncidentCapsule.exceptionFields(error, IssueReportIncidentCapsule.ExceptionCaptureSite.AGENT_FAILED_EVENT).forEach { (key, value) -> put(key, value) }
-                                }
-                            )
-                        )
+                        failureDetails = JsonObject(failure.failureDetails.orEmpty() + ("retained_report_failure" to reportDetails))
                     )
                 }.collect { event ->
                     when (event) {

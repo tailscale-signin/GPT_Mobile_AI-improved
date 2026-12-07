@@ -1075,18 +1075,20 @@ class VoiceSession(
                 if (enqueuedCaptionSegments.isNotEmpty() && segment?.first != utterance) return
                 val expected = mappedUtterances[index]?.first
                 if (expected != null && expected != utterance) return
-                if (range.isEmpty()) {
-                    if (index == activeUtterance) {
+                val completed = range.isEmpty()
+                val observedRange = if (completed) timing?.completedWordRange else range
+                if (observedRange == null || observedRange.isEmpty()) {
+                    if (completed && index == activeUtterance) {
                         captionTiming = timing
                         update(state.copy(spokenRange = null))
                     }
                     return
                 }
                 // Reject malformed callbacks before they can clear the current word or advance its cursor.
-                if (range.first < 0 || range.last >= utterance.length) return
-                if (range.first > 0 && utterance[range.first].isLowSurrogate() && utterance[range.first - 1].isHighSurrogate()) return
-                if (range.last < utterance.lastIndex && utterance[range.last].isHighSurrogate() && utterance[range.last + 1].isLowSurrogate()) return
-                val backward = index < activeUtterance || index == activeUtterance && range.first < lastRangeStart
+                if (observedRange.first < 0 || observedRange.last >= utterance.length) return
+                if (observedRange.first > 0 && utterance[observedRange.first].isLowSurrogate() && utterance[observedRange.first - 1].isHighSurrogate()) return
+                if (observedRange.last < utterance.lastIndex && utterance[observedRange.last].isHighSurrogate() && utterance[observedRange.last + 1].isLowSurrogate()) return
+                val backward = index < activeUtterance || index == activeUtterance && observedRange.first < lastRangeStart
                 val previousTiming = lastTiming
                 val reconciled = timing != null &&
                     timing.authorizesSourceCorrection() &&
@@ -1110,9 +1112,17 @@ class VoiceSession(
                     mappedUtterances[index] = utterance to start
                     activeUtterance = index
                 }
-                lastRangeStart = range.first
-                val mapped = (utteranceStart + range.first)..(utteranceStart + range.last)
+                lastRangeStart = observedRange.first
+                val mapped = (utteranceStart + observedRange.first)..(utteranceStart + observedRange.last)
                 captionSearchFrom = maxOf(captionSearchFrom, utteranceStart + utterance.length)
+                if (completed) {
+                    // Even if the UI mailbox coalesced a short word's onset and end,
+                    // deliver its final visual identity without inventing a spoken range.
+                    captionTiming = timing?.copy(completedWordRange = mapped)
+                    lastTiming = timing
+                    update(state.copy(spokenRange = null, playbackCaption = playbackCaption))
+                    return
+                }
                 captionTiming = timing
                 lastTiming = timing
                 playbackProgress?.observed(playbackCaption ?: state.reply, mapped, timing)

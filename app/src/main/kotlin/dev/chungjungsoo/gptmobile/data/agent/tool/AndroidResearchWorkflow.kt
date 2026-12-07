@@ -231,7 +231,10 @@ internal class AndroidResearchWorkflow(
         val safe = publicResearchUrl(url)?.takeIf { it.length <= 2048 && researchDomainAllowed(it, included, excluded) } ?: return null
         val identity = SourceIdentity.create(safe, title, doi = doi, pmid = pmid, pmcid = pmcid, publicationYear = publicationYear)
         val key = identity.equivalenceKey.ifBlank { canonicalSearchUrl(safe) }
-        val retainedKey = sources.entries.firstOrNull { it.key == key || it.value.equivalenceGroup == key }?.key
+        val canonicalUrl = canonicalSearchUrl(safe)
+        val retainedKey = sources.entries.firstOrNull {
+            it.key == key || it.value.equivalenceGroup == key || canonicalSearchUrl(it.value.url) == canonicalUrl
+        }?.key
         retainedKey?.let { existingKey ->
             val existing = sources.getValue(existingKey)
             sources[existingKey] = (journal?.attributeSource(existing, discovered = true) ?: existing).copy(engines = (existing.engines + engines).distinct().take(20))
@@ -263,7 +266,17 @@ internal class AndroidResearchWorkflow(
 
     private suspend fun <T> acquisition(block: suspend () -> T): T = block()
 
+    /** Metadata enrichment can change a URL identity to a DOI without changing
+     * the source ID, captured version, or authorized origin. Keep that exact row
+     * in its existing slot when reloading a journal during acquisition.
+     */
+    private fun retainedSourceKey(source: ResearchSource): String =
+        sources.entries.firstOrNull {
+            it.value.id == source.id && canonicalSearchUrl(it.value.url) == canonicalSearchUrl(source.url)
+        }?.key ?: source.equivalenceGroup.ifBlank { canonicalSearchUrl(source.url) }
+
     private suspend fun runLocked(incomingTask: String, callId: String): LocalResearchResult {
+        val attemptedReviewPackets = mutableSetOf<String>()
         val task = journal?.bindTask(ResearchSnapshot(incomingTask))?.task ?: incomingTask
         val acceptedRequiresEvidence = journal?.requiresEvidence()
         val requiresEvidence = acceptedRequiresEvidence ?: Regex("(?i)research|source|citat|study|studies|evidence|peer.review|latest|current").containsMatchIn(task)
@@ -299,7 +312,7 @@ internal class AndroidResearchWorkflow(
                     else -> true
                 }
         }.forEach {
-            val key = it.equivalenceGroup.ifBlank { canonicalSearchUrl(it.url) }
+            val key = retainedSourceKey(it)
             // An origin-linked alias is not a readable capture. It must not replace its
             // original during restoration and erase claims already bound to that source.
             if (it.originId.isNotBlank() && sources[key]?.originId?.isBlank() == true) return@forEach
@@ -377,7 +390,7 @@ internal class AndroidResearchWorkflow(
                 }
                 var reviewedThisRun = false
                 if (state.deferredStage?.checkpoint?.stage in setOf("EXTRACT", "REVIEW")) {
-                    review()
+                    review(attemptedReviewPackets)
                     check(state.deferredStage == null) { "Saved Research analysis remains pending; no new acquisition was started" }
                     reviewedThisRun = true
                     // Finishing the exact accepted packet does not refresh its source timestamp.
@@ -389,7 +402,7 @@ internal class AndroidResearchWorkflow(
                 if (state.deferredStage == null && !stopped() && !exhausted && saved?.complete != true) {
                     if (sources.values.any { it.status in setOf("Discovered", "Metadata only") }) readPages(callId)
                     if (options.reviewEvidence && boundedAnalysisPending() && sources.values.any { it.readable }) {
-                        review()
+                        review(attemptedReviewPackets)
                         reviewedThisRun = true
                     }
                     if (parsedPlan != null && saved == null) {
@@ -417,7 +430,7 @@ internal class AndroidResearchWorkflow(
                         checkpoint("Reading")
                         readPages(callId)
                         if (options.reviewEvidence && !stopped()) {
-                            review()
+                            review(attemptedReviewPackets)
                             reviewedThisRun = true
                         }
                     }
@@ -455,7 +468,7 @@ internal class AndroidResearchWorkflow(
                     checkpoint()
                 }
                 // A resumed run at the discovery cutoff still consumes its reserved review window.
-                if (!reviewedThisRun && options.reviewEvidence && !stopped() && !exhausted && collecting()) review()
+                if (!reviewedThisRun && options.reviewEvidence && !stopped() && !exhausted && collecting()) review(attemptedReviewPackets)
                 true
             }
             if (!collecting()) state = state.copy(notes = state.notes + "Collection stopped to preserve synthesis and review time; coverage may be incomplete.")
@@ -972,7 +985,7 @@ internal class AndroidResearchWorkflow(
 
     private suspend fun readPages(callId: String) {
         journal?.load(state.task)?.sources.orEmpty().filter { researchDomainAllowed(it.url, included, excluded) }.forEach { source ->
-            val key = source.equivalenceGroup.ifBlank { canonicalSearchUrl(source.url) }
+            val key = retainedSourceKey(source)
             if (sources[key] == null || source.readable && sources[key]?.readable != true) sources[key] = source
         }
         readAcademicPages(callId)
@@ -1118,7 +1131,7 @@ internal class AndroidResearchWorkflow(
 
     private fun evidenceForReview(): String = state.claims.take(16).joinToString("\n") { "[${it.sourceId}] ${it.verdict}: ${it.text}\nQuote: ${it.quote}" }
 
-    private suspend fun review() {
+    private suspend fun review(attemptedReviewPackets: MutableSet<String>) {
         checkpoint("Reviewing")
         val pendingSource = state.deferredStage?.sourceId
         for (source in sources.values.filter { it.readable && it.originId.isBlank() }.sortedWith(compareByDescending<ResearchSource> { it.id == pendingSource }.thenByDescending { source -> questions().count { dev.chungjungsoo.gptmobile.data.research.researchSourceCanAnswer(it, source) } })) {
@@ -1272,6 +1285,11 @@ internal class AndroidResearchWorkflow(
                         continue
                     }
                     if (state.deferredStage?.let { it.checkpoint.stage != "REVIEW" || it.checkpoint.workItemId != packet.id } == true) continue
+                    // Multiple acquisition/review passes may revisit the same
+                    // claim. Do not burn verification allowance replaying an
+                    // identical rejected packet without a new run or evidence.
+                    // The packet ID binds source version, claim, range and scope.
+                    if (!attemptedReviewPackets.add(packet.id)) continue
                     val result = model(packet.instruction, packet.evidence, reviewStage, claim.extractedBy, workItemId = packet.id, source = source, preparedBudget = reviewAllowance)
                     val updated = result?.let { dev.chungjungsoo.gptmobile.data.research.ResearchReviewPackets.accept(packet, it, claim, source, questions(), lastModelReply) }
                     if (updated == null) {

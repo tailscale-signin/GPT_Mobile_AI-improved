@@ -259,11 +259,13 @@ class AndroidResearchWorkflowTest {
             snapshot = ResearchSnapshot(task, questions = questions.map { it.text }, questionPlan = questions, queries = listOf("research device requests"), sources = listOf(source), claims = claims, extractedSourceVersions = setOf("S1:" + dev.chungjungsoo.gptmobile.data.research.researchHash(source.versionId + source.passage)))
         }
         var reviewCalls = 0
+        val reviewedPacketIds = mutableListOf<String>()
         val worker = smallResearchWorker(inputBudget = 1200, review = { prompt ->
             reviewCalls++
             assertTrue(prompt.startsWith("Review one claim"))
             assertFalse(prompt.contains("Review each claim"))
             val packet = reviewPacket(prompt)
+            reviewedPacketIds += packet.getValue("packetId").jsonPrimitive.content
             assertTrue(packet.getValue("packetStart").jsonPrimitive.content.toInt() > fullPassage.length / 2)
             assertFalse(omitted in packet.getValue("passage").jsonPrimitive.content)
             val valid = Json.parseToJsonElement(boundedReviewReply(prompt)).jsonObject
@@ -271,6 +273,7 @@ class AndroidResearchWorkflowTest {
         }) { error("Retained extraction must not repeat") }
         val first = AndroidResearchWorkflow(config(1), listOf(search(), reader()), { _, _ -> error("Legacy generator must not run") }, journal, modelCoordinator = worker).run(task, "bounded-review")
         assertEquals(2, reviewCalls)
+        assertEquals(2, reviewedPacketIds.distinct().size)
         assertEquals(LocalResearchOutcome.PARTIAL_USEFUL, first.outcome)
         assertFalse(journal.snapshot!!.complete)
         assertEquals("Supported", journal.snapshot!!.claims.first().verdict)
@@ -280,6 +283,7 @@ class AndroidResearchWorkflowTest {
         assertTrue(worker.events.any { it.stage == "REVIEW" && it.outcome == "VALIDATION_FAILED" && !it.stageAccepted })
         val resumedWorker = smallResearchWorker(inputBudget = 1200, review = { prompt ->
             reviewCalls++
+            assertEquals(reviewedPacketIds.last(), reviewPacket(prompt).getValue("packetId").jsonPrimitive.content)
             boundedReviewReply(prompt)
         }) { error("Retained extraction must not repeat") }
         val resumed = AndroidResearchWorkflow(config(1), listOf(search(), reader()), { _, _ -> error("Legacy generator must not run") }, journal, modelCoordinator = resumedWorker).run(task, "bounded-review-resume")

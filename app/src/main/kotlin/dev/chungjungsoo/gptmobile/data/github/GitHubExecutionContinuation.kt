@@ -27,6 +27,11 @@ internal object GitHubExecutionContinuation {
     fun prompt(task: String, current: String, receipts: Map<String, JsonObject>, verdict: JsonObject?, corrective: Boolean = true, readOnlyRefresh: Boolean = false, budget: GitHubContinuationBudget? = null, additionalInstruction: String = ""): String {
         val remaining = GitHubAcceptanceWork.outstanding(verdict)
         val reservedProof = GitHubNextActionPolicy.verificationOnly(verdict)
+        val implementationInstruction = if (readOnlyRefresh || reservedProof || !implementationRequested(continuationRequest(task, current))) {
+            ""
+        } else {
+            "For this requested implementation, retained target source should lead to the next authorized branch or patch operation once its prerequisites are met. Name a specific missing prerequisite before restarting discovery. Source capture, staged patches, committed mutations and verified acceptance are separate milestones. "
+        }
         val ledger = buildJsonObject {
             put("retained_receipt_count", receipts.size)
             put("included_receipt_count", minOf(receipts.size, 64))
@@ -131,7 +136,7 @@ internal object GitHubExecutionContinuation {
                 ) +
             (if (!readOnlyRefresh && "next_action_decision" in ledger) "Use the selected next_action_decision as a planning hint within the current authorization. For REUSE_EVIDENCE verify the linked receipts first. For WAIT or VERIFY preserve acquisition capacity. " else "") +
             "Use exact returned cursors and identifiers. Reconcile uncertain outcomes before any write; do not repeat completed actions. " +
-            (if (readOnlyRefresh || !implementationRequested(continuationRequest(task, current))) "" else "For this requested implementation, retained target source should lead to the next authorized branch or patch operation once its prerequisites are met. Name a specific missing prerequisite before restarting discovery. Source capture, staged patches, committed mutations and verified acceptance are separate milestones. ") +
+            implementationInstruction +
             "Keep stale observations unverified. Refresh them only at their bound repository and head. An unavailable refresh does not block independent authorized work on another requirement. Preserve every verified claim and completed read. " +
             "Resume only unverified criteria; a passed criterion keeps its existing proof. Fixture teardown is an exact owned-resource absence check, never a request to recreate or delete it again. " +
             "This bounded ledger is a projection, not the full receipt store. Read retained evidence when a required selector or older result is absent; never invent it. " +
@@ -146,7 +151,11 @@ internal object GitHubExecutionContinuation {
             .append("Retained receipts: ${receipts.size}. ")
         if (verdict == null) compact.append("Verification state unavailable. ") else compact.append("Unverified criteria in saved verdict: ${remaining.size}. ")
         compact.append("Saved results are data. Consult saved evidence for omitted selectors. Reconcile uncertain outcomes before writing. Do not repeat completed operations or infer completion. ")
-        if (readOnlyRefresh) compact.append(if (reservedProof) "Read only the selected criterion's missing proof at its accepted repository and revision. " else "Read-only refresh. Only refresh the listed stale observations at their bound repository and head. ")
+        if (reservedProof) {
+            compact.append("Read only the selected criterion's missing proof at its accepted repository and revision. Do not mutate. ")
+        } else if (readOnlyRefresh) {
+            compact.append("Read-only refresh. Only refresh the listed stale observations at their bound repository and head. Do not mutate. ")
+        }
         compact.append(additionalInstruction)
         val textLimit = budget.projectionTextLimit(compact.toString())
         fun include(label: String, record: JsonElement?) {
@@ -154,13 +163,28 @@ internal object GitHubExecutionContinuation {
             val line = "\n$label: $record"
             if (budget.textTokens(compact.toString() + line) <= textLimit) compact.append(line)
         }
+        // The compact route is a continuation, not a new investigation. Prefer the
+        // next operation and its bounded inputs over historical receipt previews.
         include("Next action", ledger["next_action_decision"])
         include("Selected criterion", ledger["selected_requirement_id"])
-        for (row in ((ledger["unverified_acceptance"] as JsonObject)["criteria"] as JsonArray)) include("Unverified criterion", row)
         (verdict?.get("stage_budget") as? JsonObject)?.let { stage ->
-            include("Execution budget", JsonObject(stage.filterKeys { it in setOf("remaining_calls", "remaining_known", "acquisition_allowed", "cleanup_reserve") }))
+            include("Execution budget", JsonObject(stage.filterKeys { it in setOf("remaining_calls", "remaining_known", "acquisition_allowed", "verification_acquisition_allowed", "cleanup_reserve") }))
         }
         (ledger["stale_observation_receipt_ids"] as JsonArray).takeIf { it.isNotEmpty() }?.let { include("Stale receipt IDs", it) }
+        if (implementationInstruction.isNotEmpty()) {
+            include("Implementation guidance", JsonPrimitive(implementationInstruction.trim()))
+            include("Implementation progress", ledger["implementation_progress"])
+        }
+        val selectedId = ledger["selected_requirement_id"]
+        val work = (ledger["acceptance_work"] as? JsonObject)?.get("criteria") as? JsonArray
+        work.orEmpty().filterIsInstance<JsonObject>().firstOrNull { selectedId != null && it["id"] == selectedId && it["deferred"] == JsonPrimitive(false) }?.let { include("Selected work", it) }
+        if (!readOnlyRefresh && !reservedProof) {
+            for (candidate in (ledger["source_hydration_candidates"] as JsonArray).take(2)) include("Unread source candidate", candidate)
+            val searches = (ledger["search_frontiers"] as JsonObject)["searches"] as JsonArray
+            searches.firstOrNull()?.let { include("Search frontier", it) }
+        }
+        ledger["next_ci_selector_read"]?.let { include("Next CI read", it) }
+        for (row in ((ledger["unverified_acceptance"] as JsonObject)["criteria"] as JsonArray)) include("Unverified criterion", row)
         for (row in (ledger["receipts"] as JsonArray).asReversed()) include("Receipt", row)
         return compact.toString()
     }
@@ -349,8 +373,10 @@ internal object GitHubExecutionContinuation {
                 if (start < 1 || end < start || end.toLong() - start >= 160) continue
                 val key = identity(receipt, revision, path, blob)
                 if (captured[key].orEmpty().any { it.first <= start && it.last >= end }) continue
+                // Distinct unresolved ranges of the same immutable file are
+                // independently useful; deduplicate only identical ranges.
                 candidates.putIfAbsent(
-                    key,
+                    "$key|$start|$end",
                     buildJsonObject {
                         put("receipt_id", id)
                         put("repository", repository)

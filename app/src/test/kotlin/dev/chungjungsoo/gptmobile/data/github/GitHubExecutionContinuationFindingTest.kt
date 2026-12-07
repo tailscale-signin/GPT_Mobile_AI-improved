@@ -59,6 +59,52 @@ class GitHubExecutionContinuationFindingTest {
         assertEquals(5632L, failure.capacityTokens)
     }
 
+    @Test fun compactImplementationContinuationRetainsTheActionAndPinnedUnreadSource() {
+        val revision = "a".repeat(40)
+        val blob = "b".repeat(40)
+        val context = Json.parseToJsonElement(
+            """{"trusted":true,"success":true,"binding":"task","repository":"owner/repo","tool":"repository_graph__selected","result":{"schema":"repository.task_context.v1","repository":"owner/repo","source_sha":"$revision","source_identity_kind":"GIT_COMMIT","source_read_candidates":[{"path":"src/Parser.kt","blob_sha":"$blob","source_loaded":false,"start_line":1,"end_line":64}]}}"""
+        ) as JsonObject
+        val records = (1..64).associate { index ->
+            "receipt-$index" to buildJsonObject {
+                put("tool", "github_context")
+                put("success", true)
+                put("arguments", buildJsonObject { put("action", "checks") })
+            }
+        } + ("source" to context)
+        val task = "Fix the accepted parser bug and validate its change."
+        val budget = GitHubContinuationBudget(5632, 1024, "s".repeat(1500), emptyList(), 2500)
+        val full = GitHubExecutionContinuation.prompt(task, "Continue", records, null)
+        assertFalse(budget.fitsWithPlannedReplay(full))
+        val compact = GitHubExecutionContinuation.prompt(task, "Continue", records, null, budget = budget)
+        assertTrue(budget.fits(compact))
+        assertTrue(compact.contains("Implementation guidance:"))
+        assertTrue(compact.contains("next authorized branch or patch"))
+        assertTrue(compact.contains("Implementation progress:"))
+        assertTrue(compact.contains("Unread source candidate:"))
+        assertTrue(compact.contains(revision) && compact.contains(blob) && compact.contains("src/Parser.kt"))
+        val readOnly = GitHubExecutionContinuation.prompt(task, "Continue", records, null, readOnlyRefresh = true, budget = budget)
+        assertTrue(budget.fits(readOnly))
+        assertFalse(readOnly.contains("Implementation guidance:"))
+        assertFalse(readOnly.contains("Unread source candidate:"))
+        assertTrue(readOnly.contains("Do not mutate"))
+    }
+
+    @Test fun distinctUnreadRangesOfOneBlobAreNotDiscardedAndCapturedRangesRetireIndependently() {
+        fun json(text: String) = Json.parseToJsonElement(text) as JsonObject
+        val revision = "a".repeat(40)
+        val blob = "b".repeat(40)
+        val context = json("""{"trusted":true,"success":true,"binding":"task","repository":"owner/repo","tool":"repository_graph__selected","result":{"schema":"repository.task_context.v1","repository":"owner/repo","source_sha":"$revision","source_identity_kind":"GIT_COMMIT","source_read_candidates":[{"path":"src/Parser.kt","blob_sha":"$blob","source_loaded":false,"start_line":1,"end_line":64},{"path":"src/Parser.kt","blob_sha":"$blob","source_loaded":false,"start_line":1,"end_line":64},{"path":"src/Parser.kt","blob_sha":"$blob","source_loaded":false,"start_line":100,"end_line":150}]}}""")
+        val read = json("""{"trusted":true,"success":true,"binding":"task","repository":"owner/repo","tool":"github_read__selected","result":{"commit_sha":"$revision","items":[{"path":"src/Parser.kt","sha":"$blob","range_complete":true,"start_line":1,"end_line":64}]}}""")
+        val records = linkedMapOf("context" to context)
+        val initial = GitHubExecutionContinuation.sourceHydrationCandidates(records)
+        assertEquals(2, initial.size)
+        records["first"] = read
+        val remaining = GitHubExecutionContinuation.sourceHydrationCandidates(records).single() as JsonObject
+        assertEquals(JsonPrimitive(100), remaining["start_line"])
+        assertEquals(JsonPrimitive(150), remaining["end_line"])
+    }
+
     @Test fun searchResumePreservesExactCursorsAndSeparatesChangedQueryCoverage() {
         val records = (1..2).associate { index ->
             val arguments = buildJsonObject {

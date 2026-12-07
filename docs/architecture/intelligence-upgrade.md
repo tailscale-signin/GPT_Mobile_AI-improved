@@ -5208,13 +5208,13 @@ Behavior tests: `app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/voice/Voice
 
 Remaining gap: This continuation: Confirmed output-clock progress creates bounded original-revision receipts; interruptions retain the presented prefix and chat context can distinguish it from the full original answer. Estimated captions cannot establish heard content. Remaining: Production: The old ledger statement that no durable per-message receipt exists is superseded. Backends without measured alignment cannot provide a confirmed word prefix; this is represented as unavailable. No universal acoustic guarantee is claimed. Qualification: Interruption/barge-in, service stop, failed playback, supersession, restart and concurrent revision/checkpoint scenarios on actual playback routes.
 
-Next action: Inspect exact playback-clock word evidence and message identity, then add an append-only terminal playback receipt at the existing transcript owner if safely achievable.
+Next action: Re-run the source-bound voice receipt host suite on the current revision; retain the original receipt only as historical evidence until that qualification succeeds. Qualify actual playback routes separately.
 
 Prerequisites: IE-025, IE-030, IE-073, IE-215
 
-Qualification: host: SCOPED_PASS, android: NOT_RUN, device: NOT_RUN, live_provider: NOT_RUN, quality: NOT_RUN, release: NOT_RUN.
+Qualification: host: NOT_RUN, android: NOT_RUN, device: NOT_RUN, live_provider: NOT_RUN, quality: NOT_RUN, release: NOT_RUN.
 
-Limit: Source and existing test contracts were reviewed; this row does not claim those tests were rerun or that Android, device, service, human-review or release qualification has occurred in this feature pass.
+Limit: The earlier scoped host pass is historical: the current VoiceSession source does not match its recorded fingerprint. Current host, Android, device, service, human-review and release qualification remain unestablished.
 
 #### 235. IE-235 — Concise spoken answers
 

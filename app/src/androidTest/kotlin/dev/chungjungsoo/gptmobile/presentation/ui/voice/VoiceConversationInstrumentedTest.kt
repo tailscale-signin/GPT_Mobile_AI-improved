@@ -418,12 +418,15 @@ class VoiceConversationInstrumentedTest {
         assertEquals(focused, bounds("Three fish"))
         compose.runOnIdle { session.value = session.value.copy(spokenRange = null) }
         compose.waitForIdle()
-        assertEquals(0, accentPixels())
+        assertTrue("The last spoken word stays highlighted through silence during playback", accentPixels() > 0)
         assertEquals(focused, bounds("Three fish"))
         compose.runOnIdle { session.value = session.value.copy(spokenRange = 19..22) }
         compose.waitForIdle()
         assertEquals(focused, bounds("Four"))
         assertTrue(accentPixels() > 0)
+        compose.runOnIdle { session.value = session.value.copy(phase = VoicePhase.PAUSED, spokenRange = null) }
+        compose.waitForIdle()
+        assertEquals(0, accentPixels())
     }
 
     @Test fun accessibilityCaptionScrollingCanReadEarlierWordsAndResumeFollowing() {

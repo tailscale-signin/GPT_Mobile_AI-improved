@@ -25,7 +25,10 @@ internal data class GitHubTaskScope(
     val observedCommitSha: String?,
     val targetCount: Int,
     private val officialRead: GitHubMcpRepositoryRead? = null,
-    private val officialConnectionUid: String? = null
+    private val officialConnectionUid: String? = null,
+    // Model-facing tool suffixes are aliases, not persistent connection UIDs.
+    // A resolved scope retains the exact association from native planning metadata.
+    private val sourceConnectionAliases: Map<String, String>? = null
 ) {
     val usesRepositoryIntelligence get() = repository != null
 
@@ -38,8 +41,14 @@ internal data class GitHubTaskScope(
     /** Derive the same task target after restart from its retained, authorized observations. */
     fun sourceBinding(request: String, receipts: Map<String, JsonObject>, authorizedTools: List<AgentToolDefinition>): JsonObject? {
         if (!GitHubReviewComparison.latestPullRequested(request) || repository == null || connectionUid == null) return null
+        val alias = if (sourceConnectionAliases == null) {
+            // Compatibility for directly constructed scopes whose suffix is the UID.
+            connectionUid
+        } else {
+            sourceConnectionAliases[connectionUid] ?: return null
+        }
         return GitHubReviewComparison.taskSourceBinding(request, receipts, authorizedTools, repository.fullName)
-            ?.takeIf { it["tool_connection"] == JsonPrimitive(connectionUid) }
+            ?.takeIf { it["tool_connection"] == JsonPrimitive(alias) }
     }
 
     /**
@@ -163,7 +172,24 @@ internal data class GitHubTaskScope(
                         .mapNotNull { it.observedCommitSha }.distinct().singleOrNull()
                 }
             }
-            return GitHubTaskScope(required, relevantWorkspace?.repository ?: inferred?.repository, relevantWorkspace?.connectionUid ?: inferred?.connectionUid, head, count)
+            val selectedRepository = relevantWorkspace?.repository ?: inferred?.repository
+            val selectedUid = relevantWorkspace?.connectionUid ?: inferred?.connectionUid
+            val aliases = if (selectedRepository != null && selectedUid != null) {
+                val alias = contexts.filter {
+                    it.connectionUid == selectedUid &&
+                        it.repository?.fullName?.equals(selectedRepository.fullName, ignoreCase = true) == true
+                }.map { it.toolSuffix.removePrefix("__") }.distinct().singleOrNull()
+                // Reject ambiguous aliases even in a dedicated workspace. The
+                // executor's current connection grant remains independently checked.
+                if (alias != null && contexts.none { it.connectionUid != selectedUid && it.toolSuffix.removePrefix("__") == alias }) {
+                    mapOf(selectedUid to alias)
+                } else {
+                    emptyMap()
+                }
+            } else {
+                emptyMap()
+            }
+            return GitHubTaskScope(required, selectedRepository, selectedUid, head, count, sourceConnectionAliases = aliases)
         }
     }
 }

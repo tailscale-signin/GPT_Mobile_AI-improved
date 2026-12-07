@@ -58,6 +58,38 @@ class GitHubLatestPullTaskBindingTest {
         assertEquals(code, (failure as GitHubTaskSourceRejected).errorCode)
     }
 
+    @Test fun selectedConnectionUidAndModelAliasBindTheSameVerifiedPullAfterRestore() {
+        val uid = "00000000-0000-4000-8000-000000000001"
+        val repository = requireNotNull(scope.repository)
+        val context = GitHubPlanningContext(uid, "__github_api", repository)
+        val selected = GitHubTaskScope.select(request, null, listOf(context), true)
+        val aliased = tools.map { it.copy(name = it.name.substringBefore("__") + "__github_api") }
+        val retained = rows().mapValues { (_, row) ->
+            JsonObject(row + ("tool" to JsonPrimitive(row.getValue("tool").toString().trim('"').substringBefore("__") + "__github_api")))
+        }
+        val restored = Json.parseToJsonElement(JsonObject(retained).toString()).jsonObject.mapValues { it.value.jsonObject }
+        assertEquals(uid, selected.connectionUid)
+        assertEquals(JsonPrimitive(head), selected.sourceBinding(request, restored, aliased)?.get("head_sha"))
+        val comparison = requireNotNull(GitHubReviewComparison.plan(request, aliased, restored)?.nextCall)
+        val comparisonTool = aliased.single { it.name == comparison.name }
+        assertEquals(JsonPrimitive(base), comparison.arguments["base_sha"])
+        assertEquals(JsonPrimitive(head), comparison.arguments["commit_sha"])
+        assertEquals(comparison.arguments, selected.sourceArguments(request, comparisonTool, comparison.arguments, restored, aliased))
+        val read = aliased.single { it.name == "github_read__github_api" }
+        val args = json("""{"ranges":[{"path":"app.kt","start_line":1,"end_line":3}]}""")
+        assertEquals(JsonPrimitive(head), selected.sourceArguments(request, read, args, restored, aliased)["commit_sha"])
+
+        assertNull(selected.copy(connectionUid = "another-connection").sourceBinding(request, restored, aliased))
+        rejected("GITHUB_REPOSITORY_TARGET_MISMATCH") {
+            selected.sourceArguments(request, read.copy(name = "github_read__other"), args, restored, aliased)
+        }
+        val workspace = GitHubConversationContext(uid, repository.owner, repository.repo, repository.ref, base, "profile")
+        val collision = GitHubTaskScope.select(request, workspace, listOf(context, context.copy(connectionUid = "other-uid")), true)
+        assertNull(collision.sourceBinding(request, restored, aliased))
+        val changedAlias = GitHubTaskScope.select(request, workspace, listOf(context.copy(toolSuffix = "__new_alias")), true)
+        assertNull(changedAlias.sourceBinding(request, restored, aliased))
+    }
+
     @Test fun mixedImplementationStartsWithTheExistingReadOnlyPrPrerequisite() {
         assertTrue(GitHubRequestCompletion.requestsExecution(request))
         assertTrue(GitHubReviewComparison.latestPullRequested(request))

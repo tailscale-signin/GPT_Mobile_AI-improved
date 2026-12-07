@@ -59,7 +59,7 @@ internal class VoicePcmCaptions(
     private var lastStreamEnd = 0L
     private var lastStreamIdentity: Pair<Long, Int>? = null
     private var currentRevised = false
-    private data class AcousticWindow(val streamStart: Long, val startByte: Int, val endByte: Int)
+    private data class AcousticWindow(val streamStart: Long, val startByte: Int, val endByte: Int, val replayed: Boolean)
     private val acousticWindows = ArrayDeque<AcousticWindow>()
     private val presentedSource = mutableMapOf<Long, Int>()
     private val presentedAcousticSource = mutableMapOf<Long, Int>()
@@ -167,7 +167,13 @@ internal class VoicePcmCaptions(
     fun replaceStream(streamStart: Long, startByte: Int, endByte: Int, cues: List<VoicePcmCue>): Boolean =
         replaceStreamObserved(streamStart, startByte, endByte, cues) != null
 
-    @Synchronized fun replaceStreamObserved(streamStart: Long, startByte: Int, endByte: Int, cues: List<VoicePcmCue>): VoiceCaptionReplacementObservation? {
+    @Synchronized fun replaceStreamObserved(
+        streamStart: Long,
+        startByte: Int,
+        endByte: Int,
+        cues: List<VoicePcmCue>,
+        replayed: Boolean = false
+    ): VoiceCaptionReplacementObservation? {
         if (streamStart !in 0..produced || startByte < 0 || endByte <= startByte || cues.isEmpty() || cues.size > VoiceStreamFrames.MAX_CUES) return null
         var previousByte = startByte
         var previousFrame = streamStart
@@ -197,10 +203,16 @@ internal class VoicePcmCaptions(
         ) {
             return null
         }
+        // A cache verifier and the live aligner run independently. A late replay
+        // must never overwrite an acoustic measurement from the current synthesis.
+        if (replayed && acousticWindows.any {
+                !it.replayed && it.streamStart == streamStart && it.startByte < endByte && it.endByte > startByte
+            }
+        ) return null
         // The bounded set also suppresses future provisional SDK updates in corrected windows.
         if (acousticWindows.size >= VoiceIncrementalStreamLimits.MAX_CUES) return null
         acousticWindows.removeAll { it.streamStart == streamStart && it.startByte >= startByte && it.endByte <= endByte }
-        acousticWindows.addLast(AcousticWindow(streamStart, startByte, endByte))
+        acousticWindows.addLast(AcousticWindow(streamStart, startByte, endByte, replayed))
         val provisionalWatermark = presentedSource[streamStart] ?: 0
         val sourceWatermark = if (preferAcousticCorrections) presentedAcousticSource[streamStart] ?: 0 else provisionalWatermark
         fun sameActiveWord(cue: VoicePcmCue): Boolean = active != null &&

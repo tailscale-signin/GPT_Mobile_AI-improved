@@ -14,7 +14,9 @@ internal data class VoicePcmCue(
     val endByte: Int = -1,
     val revision: Int = 0,
     val deferredOnset: Boolean = false,
-    val reconcilesEstimate: Boolean = false
+    val reconcilesEstimate: Boolean = false,
+    val completedWordRange: IntRange? = null,
+    val retractsWord: Boolean = false
 )
 
 /** The pinned pack produces 600 PCM samples per predicted duration unit, at the requested speed. */
@@ -468,10 +470,11 @@ internal class VoicePcmCaptions(
             // A zero-output tail can finalize the already-presented word during refill.
             // Clear only that word; neither the clock nor a following word may advance.
             pending.removeFirst()
-            current = end
-            commitSource(end)
+            val completed = end.withVisualCompletion(active)
+            current = completed
+            commitSource(completed)
             currentRevised = false
-            return end
+            return completed
         }
         return consumeAdvancing(frames, onWordCrossed)
     }
@@ -526,11 +529,24 @@ internal class VoicePcmCaptions(
                 }
                 onWordCrossed?.invoke(next)
             }
-            commitSource(next)
-            cue = next
+            val observed = if (next.range.isEmpty()) next.withVisualCompletion(visible) else next
+            commitSource(observed)
+            cue = observed
         }
         if (cue != null) current = cue
         return cue
+    }
+
+    /** Keep visual completion separate from the raw empty range and its source watermark. */
+    private fun VoicePcmCue.withVisualCompletion(previous: VoicePcmCue?): VoicePcmCue {
+        val word = previous?.takeUnless { it.range.isEmpty() || it.provenance == VoiceWordCueProvenance.SYNTHESIS_SEGMENT }
+            ?: return this
+        if (word.segment != segment || word.text != text || word.streamStart != streamStart || word.startByte != startByte) return this
+        return if (!deferredOnset && frame >= word.endFrame) {
+            copy(completedWordRange = word.range)
+        } else {
+            copy(retractsWord = true)
+        }
     }
 
     private fun commitSource(cue: VoicePcmCue) {

@@ -8,6 +8,34 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class VoicePcmCaptionsTest {
+    @Test fun completedWordMetadataSurvivesAClockPollThatCrossesItsWholeInterval() {
+        val captions = VoicePcmCaptions()
+        captions.append(0, "one two", listOf(0..2, 4..6), intArrayOf(10, 20, 50, 70), 100)
+        val gap = requireNotNull(captions.consumed(30))
+        assertTrue(gap.range.isEmpty())
+        assertEquals(0..2, gap.completedWordRange)
+        assertEquals(0..2, captions.active()?.completedWordRange)
+        assertEquals(4..6, captions.consumed(50)?.range)
+        val end = requireNotNull(captions.consumed(70))
+        assertTrue(end.range.isEmpty())
+        assertEquals(4..6, end.completedWordRange)
+    }
+
+    @Test fun prematureAcousticEstimateWithdrawalIsNotACompletedWord() {
+        val text = "one"
+        val captions = VoicePcmCaptions(preferAcousticCorrections = true)
+        captions.appendStream(0, text, 0, listOf(VoiceStreamCue(0..2, 10, 40, VoiceWordCueProvenance.ESTIMATED, startByte = 0, endByte = 3)), 100)
+        assertEquals(0..2, captions.consumed(20)?.range)
+        val correction = VoicePcmCue(50, 0, text, 0..2, 80, VoiceWordCueProvenance.FORCED_ALIGNMENT, 0, 0, 3)
+        requireNotNull(captions.replaceStreamObserved(0, 0, 3, listOf(correction)))
+        val withdrawn = requireNotNull(captions.consumed(21))
+        assertTrue(withdrawn.range.isEmpty())
+        assertTrue(withdrawn.retractsWord)
+        assertNull(withdrawn.completedWordRange)
+        assertEquals(0..2, captions.consumed(50)?.range)
+        assertEquals(0..2, captions.consumed(80)?.completedWordRange)
+    }
+
     @Test fun currentAcousticMeasurementWinsRegardlessOfReplayCallbackOrder() {
         for (cachedFirst in listOf(true, false)) {
             val captions = VoicePcmCaptions(preferAcousticCorrections = true)

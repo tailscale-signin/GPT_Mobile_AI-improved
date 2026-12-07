@@ -397,7 +397,9 @@ internal object ToolArgumentValidator {
         if (listOf("owner", "repo").any { key ->
                 key in arguments && (arguments[key] as? JsonPrimitive)?.takeIf { it.isString }?.content?.isNotBlank() != true
             }
-        ) return null
+        ) {
+            return null
+        }
         if ((arguments["pull_number"] as? JsonPrimitive)?.takeUnless { it.isString }?.intOrNull?.let { it > 0 } != true) return null
         // Do not silently reset an advanced or opaque continuation.
         if (listOf("page", "check_page").any { key -> arguments[key] !in setOf(null, JsonPrimitive(1)) }) return null

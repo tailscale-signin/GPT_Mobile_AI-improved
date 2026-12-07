@@ -18,6 +18,7 @@ import kotlinx.serialization.json.intOrNull
 /** Bounded working state; bulk receipts remain in the durable task/evidence stores. */
 internal class GitHubInvestigationProgress(private val acceptedTask: String = "") {
     private val observed = linkedSetOf<String>()
+
     // Keep immutable revision identities separate from the evictable observation window.
     private val resolvedRevisions = hashSetOf<String>()
     private val requiredSearchCalls = linkedSetOf<JsonObject>()

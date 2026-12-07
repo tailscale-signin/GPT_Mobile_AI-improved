@@ -101,7 +101,7 @@ internal data class VoiceCaptionHighlightHold(
         val owner = timing?.playbackId
         val sameSource = playbackId == owner && caption.text.startsWith(text)
         val actual = caption.playbackWord(observed, words, timing)
-        val completed = timing?.completedWordRange?.takeUnless { timing.retractsWord }?.let {
+        val completed = timing?.takeUnless { it.retractsWord }?.completedWordRange?.let {
             caption.highlightRange(it, words)
         }
         val retained = range?.takeIf { sameSource && timing?.retractsWord != true }?.let {

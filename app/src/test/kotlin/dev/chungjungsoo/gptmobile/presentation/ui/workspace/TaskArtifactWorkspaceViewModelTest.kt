@@ -19,14 +19,15 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
@@ -75,9 +76,20 @@ class TaskArtifactWorkspaceViewModelTest {
     }
 
     @After fun cleanup() {
-        observer.cancel()
-        model.viewModelScope.cancel()
-        Dispatchers.resetMain()
+        try {
+            runBlocking {
+                val jobs = listOfNotNull(
+                    observer.coroutineContext[Job],
+                    if (::model.isInitialized) model.viewModelScope.coroutineContext[Job] else null
+                )
+                jobs.forEach { it.cancel() }
+                // Cancellation of a real IO child may finish on another dispatcher.
+                // Do not reset Main while its completion handlers can still resume.
+                withTimeout(10_000) { jobs.joinAll() }
+            }
+        } finally {
+            Dispatchers.resetMain()
+        }
     }
 
     private suspend fun page(predicate: (TaskArtifactPageState) -> Boolean): TaskArtifactPageState =
@@ -146,15 +158,19 @@ class TaskArtifactWorkspaceViewModelTest {
             listOf(record("old-selection"))
         }
         coEvery { dao.artifactRecordPage(4, any(), any(), any()) } returns listOf(record("new-selection", 4))
-        model.loadArtifacts()
-        withTimeout(5000) { started.await() }
-        model.chatId.value = 4
-        model.loadArtifacts()
-        release.complete(Unit)
-        val selected = page { it.chatId == 4 && it.catalog.references.isNotEmpty() }
-        assertEquals(listOf("new-selection"), selected.catalog.references.map { it.locator })
-        delay(20)
-        assertEquals(4, model.artifactPage.value.chatId)
-        assertTrue(model.artifactPage.value.catalog.references.all { it.chatId == 4 })
+        try {
+            model.loadArtifacts()
+            withTimeout(5000) { started.await() }
+            model.chatId.value = 4
+            model.loadArtifacts()
+            release.complete(Unit)
+            val selected = page { it.chatId == 4 && it.catalog.references.isNotEmpty() }
+            assertEquals(listOf("new-selection"), selected.catalog.references.map { it.locator })
+            delay(20)
+            assertEquals(4, model.artifactPage.value.chatId)
+            assertTrue(model.artifactPage.value.catalog.references.all { it.chatId == 4 })
+        } finally {
+            release.complete(Unit)
+        }
     }
 }

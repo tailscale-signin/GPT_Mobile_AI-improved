@@ -214,7 +214,11 @@ internal object GitHubExecutionLimits {
             // review read for each open PR. The four-read snapshot cap cannot
             // cover that accepted plan; explicit/profile ceilings still apply.
             GitHubStatusRequest.health(task) -> minOf(32, selected.toolCalls)
-            GitHubStatusRequest.matches(task) -> 6
+            // A routine status plan has four base observations plus scoped
+            // schema discovery and possibly many revision-pinned check pages.
+            // Give it the same bounded ceiling as health; the deterministic
+            // planner still stops as soon as its accepted observations finish.
+            GitHubStatusRequest.matches(task) -> minOf(32, selected.toolCalls)
             GitHubTestChecklist.integration(task) -> minOf(256, selected.toolCalls)
             selected.id == "diagnose_ci" -> selected.toolCalls
             GitHubTaskCoverage.boundedDiagnostic(task) -> 32

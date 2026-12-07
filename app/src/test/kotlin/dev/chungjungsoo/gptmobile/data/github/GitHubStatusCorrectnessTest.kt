@@ -417,7 +417,7 @@ class GitHubStatusCorrectnessTest {
         )
         records["policy"] = receipt("github_context", branch.arguments, unknown)
         assertEquals(JsonPrimitive(false), requireNotNull(GitHubEvidencePolicy.status(records, now, 0, health)).second["completion_verified"])
-        assertEquals(6, GitHubExecutionLimits.toolCalls("status", 100, GitHubWorkflowPreset.selected(GitHubWorkflowPreset.DEFAULT_ID)))
+        assertEquals(32, GitHubExecutionLimits.toolCalls("status", 100, GitHubWorkflowPreset.selected(GitHubWorkflowPreset.DEFAULT_ID)))
         assertEquals(8, GitHubExecutionLimits.toolCalls("$health Budget: 8 tool calls.", 100, GitHubWorkflowPreset.selected(GitHubWorkflowPreset.DEFAULT_ID)))
         assertEquals(4, GitHubExecutionLimits.toolCalls("$health Budget: 4 tool calls.", 100, GitHubWorkflowPreset.selected(GitHubWorkflowPreset.DEFAULT_ID)))
     }
@@ -502,6 +502,34 @@ class GitHubStatusCorrectnessTest {
         assertEquals(JsonPrimitive(false), stop["automatic_retry_allowed"])
         assertEquals(JsonPrimitive(25), stop["remaining_tool_calls"])
         assertEquals(JsonPrimitive("REFRESH_REPOSITORY_ACCESS"), GitHubTaskLifecycle.acceptanceFailureDetails(JsonObject(report + ("stop_reason" to stop)))["recovery_action"])
+    }
+
+    @Test fun routineRepositoryStatusCanVerifyOneThousandChecksWithoutExhaustingDefaultScope() {
+        val request = "Show me the status of the gptmobile repo."
+        val records = linkedMapOf<String, JsonObject>()
+        val pages = mutableListOf<Int>()
+        val limit = GitHubExecutionLimits.toolCalls(request, 100, GitHubWorkflowPreset.selected(GitHubWorkflowPreset.DEFAULT_ID))
+        assertEquals(32, limit)
+        while (records.size < limit) {
+            val next = GitHubStatusRequest.nextCall(tools, records, now, 0, request, remainingCalls = limit - records.size) ?: break
+            val source = if (next.name == "github_context" && next.arguments["action"] == JsonPrimitive("checks")) {
+                assertEquals(JsonPrimitive(head), next.arguments["commit_sha"])
+                val page = next.arguments.getValue("page").jsonPrimitive.content.toInt()
+                pages += page
+                checks(page, 100, 1000)
+            } else {
+                healthSource(next.name, next.arguments)
+            }
+            records[next.callId] = receipt(next.name, next.arguments, source)
+        }
+        assertEquals((1..10).toList(), pages)
+        assertTrue(records.size < limit)
+        val inventory = GitHubStatusEvidence.checks(records, head, now, 0)
+        assertTrue(inventory.complete)
+        assertEquals(1000, inventory.observedChecks)
+        val report = requireNotNull(GitHubEvidencePolicy.status(records, now, 0, request)).second
+        assertEquals(JsonPrimitive(true), report["completion_verified"])
+        assertNull(GitHubStatusRequest.nextCall(tools, records, now, 0, request))
     }
 
     @Test fun completeHealthPresetCollectsTwoCheckPagesAndTwoPrReviewsWithinItsAllowance() {

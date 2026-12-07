@@ -2,6 +2,7 @@ package dev.chungjungsoo.gptmobile.data.agent
 
 import dev.chungjungsoo.gptmobile.data.database.entity.AgentRun
 import dev.chungjungsoo.gptmobile.data.database.entity.MessageV2
+import dev.chungjungsoo.gptmobile.data.database.entity.PlatformV2
 import dev.chungjungsoo.gptmobile.data.model.ChatMcpToolConfig
 import dev.chungjungsoo.gptmobile.data.repository.ChatRepository
 import dev.chungjungsoo.gptmobile.data.repository.SettingRepository
@@ -30,6 +31,18 @@ class CombinedSynthesisPlannerTest {
     private val helper = MessageV2(id = 4, chatId = 1, linkedMessageId = 2, platformType = "h", content = "", currentRunId = "h-run")
     private val planner = CombinedSynthesisPlanner(chats, settings, research)
 
+    // These tests exercise eligible writers, not missing-credential fallback.
+    // Keep the synthetic routes separate from process-wide provider observations.
+    private fun writerProfile(uid: String, name: String = uid, maxTokens: Int? = null) = PlatformV2(
+        uid = uid,
+        name = name,
+        enabled = true,
+        apiUrl = "https://combined-planner.invalid/$uid/v1",
+        token = "fixture",
+        model = "m",
+        maxTokens = maxTokens
+    )
+
     private fun fixture(helperState: String = "RUNNING") {
         coEvery { chats.unavailableCombinedWriters(any()) } returns emptySet()
         coEvery { research.recoveryTurn(1, any(), any()) } returns emptyList()
@@ -57,7 +70,7 @@ class CombinedSynthesisPlannerTest {
                 AgentRun("h-run", 1, 2, 4, "h", "CUSTOM", "m", "WAITING_PROVIDER_LIMIT", synthesisSnapshot = frozenTurn.encode())
             )
         )
-        coEvery { settings.fetchPlatformV2s() } returns listOf(dev.chungjungsoo.gptmobile.data.database.entity.PlatformV2(uid = "p", name = "Primary", enabled = true, model = "m"))
+        coEvery { settings.fetchPlatformV2s() } returns listOf(writerProfile("p", "Primary"))
         coEvery { research.exportTurn(1, any(), any()) } returns emptyList()
         every { chats.observeToolEvents(1) } returns flowOf(emptyList())
         val decisions = mockk<CombinedCollectionDecisionStore>()
@@ -85,7 +98,7 @@ class CombinedSynthesisPlannerTest {
 
     @Test fun finalContributorCanPersistAndDispatchSynthesisWithoutAChatViewModel() = runTest {
         fixture("COMPLETED")
-        coEvery { settings.fetchPlatformV2s() } returns listOf(dev.chungjungsoo.gptmobile.data.database.entity.PlatformV2(uid = "p", name = "Primary", enabled = true, model = "m"))
+        coEvery { settings.fetchPlatformV2s() } returns listOf(writerProfile("p", "Primary"))
         coEvery { research.exportTurn(1, any(), any()) } returns emptyList()
         every { chats.observeToolEvents(1) } returns flowOf(emptyList())
         coEvery { chats.persistAgentRetry(any()) } answers {
@@ -110,8 +123,8 @@ class CombinedSynthesisPlannerTest {
         fixture("COMPLETED")
         coEvery { chats.fetchMessagesV2(1) } returns listOf(user, primary, helper.copy(content = "A retained useful contribution from the other model."))
         coEvery { settings.fetchPlatformV2s() } returns listOf(
-            dev.chungjungsoo.gptmobile.data.database.entity.PlatformV2(uid = "p", name = "Primary", enabled = true, model = "m"),
-            dev.chungjungsoo.gptmobile.data.database.entity.PlatformV2(uid = "h", name = "Helper", enabled = true, model = "m")
+            writerProfile("p", "Primary"),
+            writerProfile("h", "Helper")
         )
         coEvery { chats.unavailableCombinedWriters(any()) } returns setOf("p")
         coEvery { research.exportTurn(1, any(), any()) } returns emptyList()
@@ -136,7 +149,7 @@ class CombinedSynthesisPlannerTest {
 
     @Test fun allKnownUnavailableWritersPersistLocalCompilationInsteadOfLosingSuccessfulContributions() = runTest {
         fixture("COMPLETED")
-        coEvery { settings.fetchPlatformV2s() } returns listOf(dev.chungjungsoo.gptmobile.data.database.entity.PlatformV2(uid = "p", name = "Primary", enabled = true, model = "m"))
+        coEvery { settings.fetchPlatformV2s() } returns listOf(writerProfile("p", "Primary"))
         coEvery { chats.unavailableCombinedWriters(any()) } returns setOf("p")
         coEvery { research.exportTurn(1, any(), any()) } returns emptyList()
         every { chats.observeToolEvents(1) } returns flowOf(emptyList())
@@ -169,7 +182,7 @@ class CombinedSynthesisPlannerTest {
                 AgentRun("h-run", 1, 2, 4, "h", "CUSTOM", "m", "COMPLETED", synthesisSnapshot = frozenTurn.encode())
             )
         )
-        coEvery { settings.fetchPlatformV2s() } returns listOf(dev.chungjungsoo.gptmobile.data.database.entity.PlatformV2(uid = "h", name = "Helper", enabled = true, model = "m"))
+        coEvery { settings.fetchPlatformV2s() } returns listOf(writerProfile("h", "Helper"))
         every { chats.observeToolEvents(1) } returns flowOf(emptyList())
         coEvery { chats.markCombinedMergeUnavailable(1, 2, "root", any()) } returns Unit
         val decisions = mockk<CombinedCollectionDecisionStore>()
@@ -193,7 +206,7 @@ class CombinedSynthesisPlannerTest {
                 AgentRun("h-run", 1, 2, 4, "h", "CUSTOM", "m", "FAILED", synthesisSnapshot = accepted.encode())
             )
         )
-        coEvery { settings.fetchPlatformV2s() } returns listOf(dev.chungjungsoo.gptmobile.data.database.entity.PlatformV2(uid = "p", name = "Primary", enabled = true, model = "m"))
+        coEvery { settings.fetchPlatformV2s() } returns listOf(writerProfile("p", "Primary"))
         coEvery { research.exportTurn(1, any(), any()) } returns emptyList()
         every { chats.observeToolEvents(1) } returns flowOf(emptyList())
         coEvery { chats.persistAgentRetry(any()) } answers {
@@ -238,7 +251,7 @@ class CombinedSynthesisPlannerTest {
                 AgentRun("slow-1", 1, 2, 5, "slow", "CUSTOM", "m", "RUNNING", synthesisSnapshot = frozenTurn.encode())
             )
         )
-        coEvery { settings.fetchPlatformV2s() } returns listOf("p", "h", "slow").map { dev.chungjungsoo.gptmobile.data.database.entity.PlatformV2(uid = it, name = it, enabled = true, model = "m") }
+        coEvery { settings.fetchPlatformV2s() } returns listOf("p", "h", "slow").map { writerProfile(it) }
         every { chats.observeToolEvents(1) } returns flowOf(emptyList())
         coEvery { research.exportTurn(1, any(), any()) } returns emptyList()
         coEvery { chats.persistAgentRetry(any()) } answers {
@@ -274,7 +287,7 @@ class CombinedSynthesisPlannerTest {
                 AgentRun("h-run", 1, 2, 4, "h", "CUSTOM", "m", "COMPLETED", synthesisSnapshot = frozenTurn.encode())
             )
         )
-        coEvery { settings.fetchPlatformV2s() } returns listOf("p", "h").map { dev.chungjungsoo.gptmobile.data.database.entity.PlatformV2(uid = it, name = it, enabled = true, model = "m", maxTokens = 16384) }
+        coEvery { settings.fetchPlatformV2s() } returns listOf("p", "h").map { writerProfile(it, maxTokens = 16384) }
         coEvery { settings.getFeatureSettings() } returns dev.chungjungsoo.gptmobile.data.model.AppFeatureSettings(tokenBudget = dev.chungjungsoo.gptmobile.data.context.TokenBudgetSettings(contextTokens = 262144, profileContextCeilings = mapOf("p" to 8192, "h" to 262144)))
         every { chats.observeToolEvents(1) } returns flowOf(emptyList())
         coEvery { research.exportTurn(1, any(), any()) } returns emptyList()

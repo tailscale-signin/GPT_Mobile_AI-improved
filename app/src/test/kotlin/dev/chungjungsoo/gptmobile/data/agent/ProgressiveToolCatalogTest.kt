@@ -469,8 +469,9 @@ class ProgressiveToolCatalogTest {
         for (ceiling in listOf(4096, null)) {
             val catalog = ProgressiveToolCatalog(definitions, "continue", githubMode = true, contextCeilingTokens = ceiling)
             val selected = catalog.selected(definitions + catalog.definition)
-            assertTrue(selected.contains(inspect))
-            assertFalse(selected.contains(full))
+            assertTrue(selected.any { it.name == inspect.name })
+            assertFalse(selected.any { it.name == full.name })
+            assertEquals(GitHubActionSchema.initialRead(inspect), selected.single { it.name == inspect.name })
             assertTrue(selected.contains(catalog.definition))
         }
     }

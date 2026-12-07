@@ -1243,9 +1243,14 @@ class ProgressiveToolCatalog(
         val selected = mutableListOf<AgentToolDefinition>()
         omissions.clear()
         val admittedFamilies = mutableSetOf<Pair<String, String>>()
-        for (tool in (listOfNotNull(candidates["read_recovery_context"]) + ordered).distinctBy { it.name }) {
+        val eligible = (listOfNotNull(candidates["read_recovery_context"]) + ordered).distinctBy { it.name }
+        fun familyOf(tool: AgentToolDefinition): Pair<String, String> {
             val operation = dev.chungjungsoo.gptmobile.data.agent.tool.GitHubOperationTool.operationName(tool.name) ?: tool.name
-            val family = operation to tool.name.substringAfter("__", "")
+            return operation to tool.name.substringAfter("__", "")
+        }
+        val alternatives = eligible.groupBy(::familyOf)
+        for (tool in eligible) {
+            val family = familyOf(tool)
             if (family in admittedFamilies) continue
             // An individual authorized GitHub schema may exceed the soft discovery
             // window. Hard provider context admission still precedes all dispatch.
@@ -1254,7 +1259,14 @@ class ProgressiveToolCatalog(
                 contextCeilingTokens == null &&
                     (githubMode || integrationPreset) &&
                     isGitHubTool(tool) &&
-                    selected.all { it.name == "read_recovery_context" }
+                    selected.all { it.name == "read_recovery_context" } &&
+                    (
+                        tool.name in explicitSelections ||
+                            pendingDiscovery?.name == tool.name ||
+                            alternatives[family].orEmpty().none { sibling ->
+                                sibling.name != tool.name && tokens + schemaTokens(presented(sibling)) <= schemaAllowance
+                            }
+                        )
             val reason = when {
                 cost + 256 > schemaAllowance && !singleGitHubContract -> "SCHEMA_TOO_LARGE"
                 selected.size >= toolAllowance -> "TOOL_COUNT_WINDOW"

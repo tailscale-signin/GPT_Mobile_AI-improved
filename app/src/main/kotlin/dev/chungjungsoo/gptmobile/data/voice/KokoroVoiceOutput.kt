@@ -25,9 +25,24 @@ import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicLong
+import java.util.concurrent.atomic.AtomicReference
 import java.util.concurrent.locks.ReentrantLock
 import kotlin.concurrent.withLock
 import kotlinx.coroutines.flow.update
+
+/**
+ * Keep only the newest presentation observation when the main thread is busy.
+ * The audio writer never waits for UI, and a delayed UI must not replay old words
+ * in a burst. Each playback owns its own mailbox.
+ */
+internal class VoiceCaptionDeliveryMailbox<T : Any> {
+    private val pending = AtomicReference<T?>(null)
+
+    /** True means the producer must schedule one delivery. */
+    fun offer(value: T): Boolean = pending.getAndSet(value) == null
+
+    fun take(): T? = pending.getAndSet(null)
+}
 
 /** One final settling opportunity on the normal audio route; never bypass platform focus. */
 internal fun voiceReplyFocusRetryDelay(attempt: Int, mode: Int?): Long? =
@@ -583,6 +598,8 @@ internal class KokoroVoiceOutput(
         val warmupIdentity = Any()
     }
 
+    private data class CaptionDelivery(val cue: VoicePcmCue, val timing: VoiceCaptionTiming)
+
     private class Playback(
         val runId: String?,
         val voice: KokoroVoice,
@@ -614,6 +631,7 @@ internal class KokoroVoiceOutput(
             observeCorrections = captionDiagnosticEpoch != null
         )
         val captionHealth = VoiceLiveCaptionHealth()
+        val captionDelivery = VoiceCaptionDeliveryMailbox<CaptionDelivery>()
         val captionWindowObservations = AtomicLong()
         val captionWindowsAccepted = AtomicLong()
         val captionWordsScheduled = AtomicLong()
@@ -2176,22 +2194,38 @@ internal class KokoroVoiceOutput(
                     acousticWordTimingSelected = playback.captionAlignmentEnabled && playback.key.factory.hasAcousticWordTiming,
                     rawPresentedFrame = presented
                 )
-                main.post {
-                    if (active === playback && !closed) {
-                        if (!cue.range.isEmpty()) {
-                            playback.captionHealth.presented(cue.healthIdentity(), cue.provenance, cue.frame, cue.endFrame, maxOf(presented, playback.presentedFrames), snapshot.routeEpoch, snapshot.playing && playback.captionPlaying == true && !playback.focusState.paused)
+                val timed = playback.onTimedRange
+                if (timed != null) {
+                    if (playback.captionDelivery.offer(CaptionDelivery(cue, snapshot))) {
+                        main.post {
+                            val delivery = playback.captionDelivery.take()
+                            if (delivery != null && active === playback && !closed) {
+                                val latest = delivery.cue
+                                observeCaptionDelivery(playback, latest, delivery.timing)
+                                timed(latest.segment, latest.text, latest.range, delivery.timing)
+                            }
                         }
-                        val timed = playback.onTimedRange
-                        if (timed != null) {
-                            timed(cue.segment, cue.text, cue.range, snapshot)
-                        } else if (changedCue != null) {
-                            playback.onRange?.invoke(cue.segment, cue.text, cue.range)
+                    }
+                } else {
+                    main.post {
+                        if (active === playback && !closed) {
+                            observeCaptionDelivery(playback, cue, snapshot)
+                            if (changedCue != null) playback.onRange?.invoke(cue.segment, cue.text, cue.range)
                         }
                     }
                 }
             }
         }
         return frames
+    }
+
+    private fun observeCaptionDelivery(playback: Playback, cue: VoicePcmCue, timing: VoiceCaptionTiming) {
+        if (cue.range.isEmpty()) return
+        playback.captionHealth.presented(
+            cue.healthIdentity(), cue.provenance, cue.frame, cue.endFrame,
+            maxOf(timing.rawPresentedFrame ?: timing.presentedFrame, playback.presentedFrames),
+            timing.routeEpoch, timing.playing && playback.captionPlaying == true && !playback.focusState.paused
+        )
     }
 
     private fun routeName(type: Int): String = when (type) {

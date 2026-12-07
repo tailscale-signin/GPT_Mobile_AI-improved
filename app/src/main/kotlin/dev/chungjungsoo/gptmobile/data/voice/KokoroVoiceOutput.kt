@@ -2192,7 +2192,9 @@ internal class KokoroVoiceOutput(
                     observedAtNanos, canAdvance, playback.clock.routeEpoch,
                     maxOf(captionFrames, accepted), cue.provenance, cue.reconcilesEstimate,
                     acousticWordTimingSelected = playback.captionAlignmentEnabled && playback.key.factory.hasAcousticWordTiming,
-                    rawPresentedFrame = presented
+                    rawPresentedFrame = presented,
+                    completedWordRange = cue.completedWordRange,
+                    retractsWord = cue.retractsWord
                 )
                 val timed = playback.onTimedRange
                 if (timed != null) {

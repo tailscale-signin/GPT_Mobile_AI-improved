@@ -85,9 +85,15 @@ internal class PocketCaptionReplay : AutoCloseable {
             val words = cues.mapNotNull { cue ->
                 val start = cue.startFrame - base
                 val end = cue.endFrame - base
-                if (start < 0 || end <= start || end > samples.size || cue.startByte < 0 || cue.endByte <= cue.startByte ||
+                if (start < 0 ||
+                    end <= start ||
+                    end > samples.size ||
+                    cue.startByte < 0 ||
+                    cue.endByte <= cue.startByte ||
                     cue.provenance !in setOf(VoiceWordCueProvenance.FORCED_ALIGNMENT, VoiceWordCueProvenance.ASR_ALIGNMENT)
-                ) return@mapNotNull null
+                ) {
+                    return@mapNotNull null
+                }
                 val digest = MessageDigest.getInstance("SHA-256")
                 digest.addSamples(samples, start.toInt(), end.toInt())
                 val sourceHash = source?.hash(0, cue.endByte)

@@ -103,7 +103,8 @@ internal object GitHubStatusEvidence {
                 // A trusted exact-head pagination drift proves the earlier offsets are stale.
                 // Preserve the historical receipts, but require a new contiguous traversal.
                 if (receipt["error_code"] == JsonPrimitive("GITHUB_PAGINATION_INCOMPLETE") &&
-                    args != null && changedCheckHead(args, data) == head
+                    args != null &&
+                    changedCheckHead(args, data) == head
                 ) {
                     pages.clear()
                     pageSizes.clear()

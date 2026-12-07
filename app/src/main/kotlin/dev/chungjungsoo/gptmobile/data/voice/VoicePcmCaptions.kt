@@ -207,10 +207,13 @@ internal class VoicePcmCaptions(
         }
         // A cache verifier and the live aligner run independently. A late replay
         // must never overwrite an acoustic measurement from the current synthesis.
-        if (replayed && acousticWindows.any {
+        if (replayed &&
+            acousticWindows.any {
                 !it.replayed && it.streamStart == streamStart && it.startByte < endByte && it.endByte > startByte
             }
-        ) return null
+        ) {
+            return null
+        }
         // The bounded set also suppresses future provisional SDK updates in corrected windows.
         if (acousticWindows.size >= VoiceIncrementalStreamLimits.MAX_CUES) return null
         acousticWindows.removeAll { it.streamStart == streamStart && it.startByte >= startByte && it.endByte <= endByte }

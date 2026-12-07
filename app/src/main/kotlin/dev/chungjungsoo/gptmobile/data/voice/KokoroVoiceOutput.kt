@@ -2224,9 +2224,13 @@ internal class KokoroVoiceOutput(
     private fun observeCaptionDelivery(playback: Playback, cue: VoicePcmCue, timing: VoiceCaptionTiming) {
         if (cue.range.isEmpty()) return
         playback.captionHealth.presented(
-            cue.healthIdentity(), cue.provenance, cue.frame, cue.endFrame,
+            cue.healthIdentity(),
+            cue.provenance,
+            cue.frame,
+            cue.endFrame,
             maxOf(timing.rawPresentedFrame ?: timing.presentedFrame, playback.presentedFrames),
-            timing.routeEpoch, timing.playing && playback.captionPlaying == true && !playback.focusState.paused
+            timing.routeEpoch,
+            timing.playing && playback.captionPlaying == true && !playback.focusState.paused
         )
     }
 

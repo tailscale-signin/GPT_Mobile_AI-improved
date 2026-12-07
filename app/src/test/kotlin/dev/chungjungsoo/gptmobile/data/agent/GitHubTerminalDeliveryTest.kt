@@ -500,6 +500,56 @@ class GitHubTerminalDeliveryTest {
         assertFalse(events.any { it is ProviderEvent.Completed })
     }
 
+    @Test fun retainedReportPreparationFailureStillDeliversTheOriginalIncompleteOutcome() = runTest {
+        val original = ProviderEvent.Failed("Saved comparison missing", errorCode = "GITHUB_REVIEW_COMPARISON_REQUIRED")
+        val events = flowOf(AgentRunEvent.ToolResultsRestored(12), provider(original))
+            .withGitHubTerminalDelivery(true) { throw IllegalStateException("private saved page content") }
+            .toList().filterIsInstance<AgentRunEvent.Provider>().map { it.event }
+        val text = events.filterIsInstance<ProviderEvent.TextDelta>().single().text
+        assertTrue(text.contains("12 saved tool results"))
+        assertTrue(text.contains("GITHUB_REVIEW_COMPARISON_REQUIRED"))
+        assertFalse(text.contains("private saved page content"))
+        val failed = events.filterIsInstance<ProviderEvent.Failed>().single()
+        assertEquals(original.errorCode, failed.errorCode)
+        assertTrue(requireNotNull(failed.failureDetails).containsKey("retained_report_failure"))
+        assertFalse(failed.failureDetails.toString().contains("private saved page content"))
+        assertFalse(events.any { it is ProviderEvent.Completed })
+    }
+
+    @Test fun retainedReportInterruptedAfterTextPreservesTheVisiblePassage() = runTest {
+        val original = ProviderEvent.Failed("Saved task interrupted", errorCode = "GITHUB_RUN_INTERRUPTED")
+        val events = flowOf(provider(original)).withGitHubTerminalDelivery(true) {
+            flow {
+                emit(ProviderEvent.TextDelta("Retained finding."))
+                throw java.io.IOException("report read interrupted")
+            }
+        }.toList().filterIsInstance<AgentRunEvent.Provider>().map { it.event }
+        assertEquals("Retained finding.", events.filterIsInstance<ProviderEvent.TextDelta>().single().text)
+        assertEquals(original.errorCode, events.filterIsInstance<ProviderEvent.Failed>().single().errorCode)
+        assertFalse(events.any { it is ProviderEvent.Completed })
+    }
+
+    @Test fun retainedReportCancellationAndRevokedAuthorityReachTheCoordinator() = runTest {
+        val original = ProviderEvent.Failed("Saved task interrupted", errorCode = "GITHUB_RUN_INTERRUPTED")
+        for (error in listOf(CancellationException("cancelled"), IllegalStateException("DISPATCH_POLICY_CHANGED: revoked"))) {
+            val delivered = mutableListOf<AgentRunEvent>()
+            val caught = runCatching {
+                flowOf(provider(original)).withGitHubTerminalDelivery(true) { throw error }.collect { delivered += it }
+            }.exceptionOrNull()
+            assertSame(error, caught)
+            assertTrue(delivered.isEmpty())
+        }
+    }
+
+    @Test fun retainedReportDoesNotCatchDownstreamPersistenceFailure() = runTest {
+        val original = ProviderEvent.Failed("Saved task interrupted", errorCode = "GITHUB_RUN_INTERRUPTED")
+        val error = IllegalStateException("collector persistence failed")
+        val caught = runCatching {
+            flowOf(provider(original)).withGitHubTerminalDelivery(true) { flowOf(ProviderEvent.TextDelta("finding")) }.collect { throw error }
+        }.exceptionOrNull()
+        assertSame(error, caught)
+    }
+
     @Test fun cancellationAndCollectorFailureRemainTransparent() = runTest {
         val cancellation = CancellationException("cancelled")
         try {

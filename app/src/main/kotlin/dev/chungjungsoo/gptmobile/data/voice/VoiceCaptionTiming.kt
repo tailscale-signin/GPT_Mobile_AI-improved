@@ -19,7 +19,11 @@ data class VoiceCaptionTiming(
     val reconcilesEstimate: Boolean = false,
     val acousticWordTimingSelected: Boolean = false,
     /** Raw output-device observation, before caption calibration or display interpolation. */
-    val rawPresentedFrame: Long? = null
+    val rawPresentedFrame: Long? = null,
+    /** Visual-only range of the last completed word, relative to the receiving text. */
+    val completedWordRange: IntRange? = null,
+    /** An acoustic correction withdrew an earlier premature highlight, not a word end. */
+    val retractsWord: Boolean = false
 ) {
     init {
         require(sampleRate > 0 && wordStartFrame >= 0 && wordEndFrame >= wordStartFrame && presentedFrame >= 0)

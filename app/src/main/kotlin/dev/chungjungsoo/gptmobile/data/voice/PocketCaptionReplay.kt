@@ -14,7 +14,10 @@ internal class PocketCaptionReplay : AutoCloseable {
     private data class Key(val textHash: ByteBuffer?, val language: String?, val speaker: Int, val speed: Float)
     internal data class Word(val cue: VoiceWordCue, val digest: ByteArray, val sourceHash: ByteArray?)
 
-    private val entries = LinkedHashMap<Key, MutableMap<Int, Word>>(16, .75f, true)
+    private data class Entry(val attempt: Long, val words: MutableMap<Int, Word> = linkedMapOf())
+
+    private val entries = LinkedHashMap<Key, Entry>(16, .75f, true)
+    private var nextAttempt = 0L
     private var chat: Int? = null
     private var scope = 0L
     private val verifier = ThreadPoolExecutor(0, 1, 10, TimeUnit.SECONDS, ArrayBlockingQueue<Runnable>(16), { job ->
@@ -36,19 +39,37 @@ internal class PocketCaptionReplay : AutoCloseable {
             }
             if (privacy?.enabled == true) return null
             val owner = scope
-            return Phrase(entries[key]?.values.orEmpty().sortedBy { it.cue.startFrame }, text == null) { words ->
+            val attempt = ++nextAttempt
+            return Phrase(entries[key]?.words?.values.orEmpty().sortedBy { it.cue.startFrame }, text == null) { words ->
                 synchronized(entries) {
                     if (scope == owner && !verifier.isShutdown) {
-                        val retained = entries.getOrPut(key) { mutableMapOf() }
-                        for (word in words) {
-                            if (retained.size < PocketCaptionPolicy.MAX_RECOGNIZED_WORDS || word.cue.startByte in retained) retained[word.cue.startByte] = word
+                        val existing = entries[key]
+                        // Never compose one replay timeline out of different synthesis runs.
+                        // Keep the old snapshot until the new run produces valid measurements,
+                        // then reject late cache writes from all earlier runs of this key.
+                        if (existing == null || existing.attempt <= attempt) {
+                            val retained = existing?.takeIf { it.attempt == attempt } ?: Entry(attempt).also { entries[key] = it }
+                            for (word in words) {
+                                // Successive acoustic windows can disagree. Only retain a
+                                // source-ordered, non-overlapping timeline within one run.
+                                val conflicts = retained.words.values.filterNot { other ->
+                                    precedes(other, word) || precedes(word, other)
+                                }
+                                if (retained.words.size - conflicts.size < PocketCaptionPolicy.MAX_RECOGNIZED_WORDS) {
+                                    conflicts.forEach { retained.words.remove(it.cue.startByte) }
+                                    retained.words[word.cue.startByte] = word
+                                }
+                            }
+                            if (entries.size > 32) entries.remove(entries.keys.first())
                         }
-                        if (entries.size > 32) entries.remove(entries.keys.first())
                     }
                 }
             }
         }
     }
+
+    private fun precedes(first: Word, second: Word): Boolean =
+        first.cue.endByte <= second.cue.startByte && first.cue.endFrame <= second.cue.startFrame
 
     internal inner class Phrase(private val previous: List<Word>, incremental: Boolean, private val store: (List<Word>) -> Unit) {
         private val source = if (incremental) ReplaySource() else null
@@ -64,10 +85,12 @@ internal class PocketCaptionReplay : AutoCloseable {
             val words = cues.mapNotNull { cue ->
                 val start = cue.startFrame - base
                 val end = cue.endFrame - base
-                if (start < 0 || end <= start || end > samples.size) return@mapNotNull null
+                if (start < 0 || end <= start || end > samples.size || cue.startByte < 0 || cue.endByte <= cue.startByte ||
+                    cue.provenance !in setOf(VoiceWordCueProvenance.FORCED_ALIGNMENT, VoiceWordCueProvenance.ASR_ALIGNMENT)
+                ) return@mapNotNull null
                 val digest = MessageDigest.getInstance("SHA-256")
                 digest.addSamples(samples, start.toInt(), end.toInt())
-                val sourceHash = source?.hash(cue.startByte, cue.endByte)
+                val sourceHash = source?.hash(0, cue.endByte)
                 if (source != null && sourceHash == null) return@mapNotNull null
                 Word(cue, digest.digest(), sourceHash)
             }
@@ -75,7 +98,7 @@ internal class PocketCaptionReplay : AutoCloseable {
         }
 
         fun observe(start: Long, samples: FloatArray, current: () -> Boolean, publish: (VoiceWordCue) -> Unit) {
-            if (previous.isEmpty() || samples.isEmpty() || samples.size > VoiceStreamFrames.MAX_CHUNK_FRAMES || start >= previous.last().cue.endFrame) return
+            if (previous.isEmpty() || samples.isEmpty() || samples.size > VoiceStreamFrames.MAX_CHUNK_FRAMES || start >= previous.last().cue.endFrame || !current()) return
             // VoicePcmChunk transfers immutable samples. Only the bounded verifier queue retains a reference.
             try {
                 verifier.execute {
@@ -106,7 +129,7 @@ internal class PocketCaptionReplay : AutoCloseable {
                     digest.addSamples(pcm, (cue.startFrame - start).coerceAtLeast(0).toInt(), (minOf(cue.endFrame, end) - start).toInt())
                     if (end < cue.endFrame) break
                     if (digest.digest().contentEquals(word.digest) &&
-                        (source == null || source.hash(cue.startByte, cue.endByte)?.contentEquals(word.sourceHash) == true)
+                        (source == null || source.hash(0, cue.endByte)?.contentEquals(word.sourceHash) == true)
                     ) {
                         publish(cue)
                     }

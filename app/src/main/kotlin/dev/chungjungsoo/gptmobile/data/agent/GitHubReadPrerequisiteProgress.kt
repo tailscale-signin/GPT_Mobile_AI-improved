@@ -46,11 +46,34 @@ internal class GitHubReadPrerequisiteProgress(task: String) {
             "github_release" to "tags" -> listOf("tags", "items")
             else -> return false
         }
-        val head = call.arguments["commit_sha"] ?: resource["commit_sha"] ?: data["commit_sha"]
+        val head = if (family == "github_ci" && action == "runs") {
+            // The scoped CI runs contract pins head_sha, whereas status and
+            // older receipt producers use commit_sha. Accept either spelling
+            // only when all supplied revision identities agree.
+            val heads = listOfNotNull(
+                call.arguments["head_sha"],
+                call.arguments["commit_sha"],
+                call.arguments["expected_head_sha"],
+                resource["head_sha"],
+                resource["commit_sha"],
+                data["head_sha"],
+                data["commit_sha"]
+            ).map { value ->
+                (value as? JsonPrimitive)?.takeIf { it.isString && it.content.matches(Regex("[a-fA-F0-9]{40}")) }
+                    ?.content?.lowercase(java.util.Locale.ROOT) ?: return false
+            }.distinct()
+            JsonPrimitive(heads.singleOrNull() ?: return false)
+        } else {
+            call.arguments["commit_sha"] ?: resource["commit_sha"] ?: data["commit_sha"]
+        }
         var advanced = false
         for (row in fields.firstNotNullOfOrNull { data[it] as? JsonArray }.orEmpty().filterIsInstance<JsonObject>().take(100)) {
             if (family == "github_issue" && "pull_request" in row) continue
-            if (family == "github_ci" && action == "runs" && (head == null || row["head_sha"] != head)) continue
+            if (family == "github_ci" && action == "runs" &&
+                !row.text("head_sha").equals((head as? JsonPrimitive)?.content.orEmpty(), ignoreCase = true)
+            ) {
+                continue
+            }
             val id = if (action == "tags") {
                 row.text("name").takeIf { it.length in 1..255 }
             } else {

@@ -25,6 +25,24 @@ class GitHubReadPrerequisiteProgressTest {
         issue(5).let { assertTrue(tracker.advances(it.first, it.second)) }
     }
 
+    @Test fun scopedCiRunsRecognizeTheHeadShaContractAndCountOnlyExactNewRunIds() {
+        val head = "a".repeat(40)
+        val other = "b".repeat(40)
+        val tracker = GitHubReadPrerequisiteProgress("Test all GitHub tools")
+        val call = ProviderEvent.ToolCall("runs", "github_ci", json("""{"action":"runs","owner":"o","repo":"r","head_sha":"$head"}"""))
+        val receipt = json("""{"schema":"github.dispatch.v1","phase":"OBSERVED","parent_result_successful":true,"read_response_observations":1,"mutation_requests":0,"resource_context":{"owner":"o","repo":"r"}}""")
+        fun result(body: String) = AgentToolResult(call.callId, ToolResultContent.Json(json(body)), false, executionReceipt = receipt)
+        val foreign = result("""{"workflow_runs":[{"id":2,"head_sha":"$other","status":"completed","conclusion":"success"}]}""")
+        val pinned = result("""{"workflow_runs":[{"id":1,"head_sha":"$head","status":"completed","conclusion":"success"}]}""")
+        assertFalse(tracker.advances(call, foreign))
+        assertTrue(tracker.advances(call, pinned))
+        assertFalse(tracker.advances(call, pinned))
+        val conflict = result("""{"commit_sha":"$other","workflow_runs":[{"id":3,"head_sha":"$head"}]}""")
+        assertFalse(tracker.advances(call, conflict))
+        val unpinned = call.copy(arguments = JsonObject(call.arguments - "head_sha"))
+        assertFalse(tracker.advances(unpinned, pinned))
+    }
+
     @Test fun failuresForeignScopeAndSavedOnlyResponsesDoNotResolveInputs() {
         val (call, result) = issue(1)
         val receipt = requireNotNull(result.executionReceipt)

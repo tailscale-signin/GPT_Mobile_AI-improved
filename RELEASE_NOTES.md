@@ -830,3 +830,7 @@ The Sopro DSP oracle and Kotlin parity harness use deterministic synthetic host 
 - Show waiting work consistently in chat and Combined Mode, and add constrained 256 MiB receipt/recovery coverage to the existing CI gate.
 
 Qualification uses exact source identities. Controlled host memory-pressure regressions do not establish physical-device or QNN/GPU performance. Unsupported continuation owners remain blocked with their specific saved-recovery requirement.
+
+## Additional scoped qualification limitations
+
+- Open-issue cohort disposition is administrative action; the check-inventory regression is added but not executed in this sweep. External provider, privacy, device and original run outcomes are not certified.

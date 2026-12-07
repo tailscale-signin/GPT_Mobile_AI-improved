@@ -94,8 +94,11 @@ private fun VoiceCaptionText(caption: VoiceCaption, spokenRange: IntRange?, spea
     val wordCache = remember(caption.speaker) { VoiceCaptionWordCache() }
     val words = remember(caption.text) { wordCache.update(caption) }
     val phrase = spokenRange?.takeIf { speaking && timing?.cueProvenance == VoiceWordCueProvenance.SYNTHESIS_SEGMENT && !it.isEmpty() }
+    var highlightHold by remember { mutableStateOf(VoiceCaptionHighlightHold()) }
+    val nextHighlight = highlightHold.observe(caption, words, spokenRange, timing, speaking)
+    if (nextHighlight != highlightHold) SideEffect { highlightHold = nextHighlight }
     val active = when {
-        speaking -> caption.playbackWord(spokenRange, words, timing)
+        speaking -> nextHighlight.range
         caption.live && caption.speaker == "You" -> recognition?.timings?.lastOrNull()?.range ?: words.lastOrNull()
         else -> null
     }
@@ -140,8 +143,8 @@ private fun VoiceCaptionText(caption: VoiceCaption, spokenRange: IntRange?, spea
         val motionLease = remember(motion) { VoiceCaptionAnimationLease(motion::playing) }
         val drawnPosition = remember { mutableFloatStateOf(target) }
         val frameNanos = remember { mutableLongStateOf(0L) }
-        // Draw reply emphasis from the current playback observation in this composition.
-        // A short word must not wait for (or be cancelled by) the scrolling animation.
+        // Draw reply emphasis immediately from the last observed word. Its end marker
+        // holds that word through gaps; only a new observation changes the highlight.
         val reply = caption.speaker == "AI reply"
         val replyHighlights by rememberUpdatedState(remember(active) { active?.let { listOf(VoiceCaptionHighlight(it, true, 1f)) }.orEmpty() })
         val visibleHighlights = remember(reply, highlights) {

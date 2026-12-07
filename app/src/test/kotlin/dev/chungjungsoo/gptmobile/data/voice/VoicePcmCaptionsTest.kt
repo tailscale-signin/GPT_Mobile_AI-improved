@@ -8,6 +8,39 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class VoicePcmCaptionsTest {
+    @Test fun currentAcousticMeasurementWinsRegardlessOfReplayCallbackOrder() {
+        for (cachedFirst in listOf(true, false)) {
+            val captions = VoicePcmCaptions(preferAcousticCorrections = true)
+            val text = "one"
+            captions.appendStream(0, text, 0, emptyList(), 1_000)
+            val measured = VoicePcmCue(400, 0, text, 0..2, 800, VoiceWordCueProvenance.FORCED_ALIGNMENT, 0, 0, 3)
+            val cached = measured.copy(frame = 100, endFrame = 200)
+            if (cachedFirst) {
+                requireNotNull(captions.replaceStreamObserved(0, 0, 3, listOf(cached), replayed = true))
+            }
+            requireNotNull(captions.replaceStreamObserved(0, 0, 3, listOf(measured)))
+            assertNull(captions.replaceStreamObserved(0, 0, 3, listOf(cached), replayed = true))
+            assertNull(captions.consumed(300))
+            assertEquals(0..2, captions.consumed(400)?.range)
+            assertNull(captions.consumed(799))
+            assertEquals(0..2, captions.active()?.range)
+            assertEquals(IntRange.EMPTY, captions.consumed(800)?.range)
+        }
+    }
+
+    @Test fun independentStreamsMayStillUseVerifiedReplayWithoutReplacingEarlierMeasurements() {
+        val captions = VoicePcmCaptions(preferAcousticCorrections = true)
+        val text = "one"
+        captions.appendStream(0, text, 0, emptyList(), 1_000)
+        val first = VoicePcmCue(400, 0, text, 0..2, 800, VoiceWordCueProvenance.FORCED_ALIGNMENT, 0, 0, 3)
+        requireNotNull(captions.replaceStreamObserved(0, 0, 3, listOf(first)))
+        captions.appendStream(1, text, 1_000, emptyList(), 1_000)
+        val second = first.copy(frame = 1_400, endFrame = 1_800, segment = 1, streamStart = 1_000)
+        requireNotNull(captions.replaceStreamObserved(1_000, 0, 3, listOf(second), replayed = true))
+        assertEquals(0, captions.consumed(400)?.segment)
+        assertEquals(1, captions.consumed(1_400)?.segment)
+    }
+
     @Test fun correctionDiagnosticsDistinguishExpiredQueuedAndPreviouslyEstimatedWords() {
         val captions = VoicePcmCaptions(preferAcousticCorrections = true, observeCorrections = true)
         val text = "one two three"

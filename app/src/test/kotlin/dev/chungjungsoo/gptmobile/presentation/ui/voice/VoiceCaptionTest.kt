@@ -12,6 +12,49 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class VoiceCaptionTest {
+    @Test fun highlightHoldsAcrossSilentGapsAndChangesOnlyAtTheNextObservedWord() {
+        val caption = VoiceCaption("Say go now.", "AI reply", true)
+        val words = caption.wordRanges()
+        val timing = VoiceCaptionTiming("playback", 100, 200, 100, 24_000, 1, true)
+        var hold = VoiceCaptionHighlightHold()
+        hold = hold.observe(caption, words, null, timing.copy(presentedFrame = 99), true)
+        assertNull(hold.range)
+        hold = hold.observe(caption, words, 0..2, timing, true)
+        assertEquals(0..2, hold.range)
+        for (frame in listOf(200L, 300L, 499L)) {
+            hold = hold.observe(caption, words, null, timing.copy(presentedFrame = frame), true)
+            assertEquals(0..2, hold.range)
+        }
+        val next = timing.copy(wordStartFrame = 500, wordEndFrame = 700, presentedFrame = 500)
+        hold = hold.observe(caption, words, 4..5, next, true)
+        assertEquals(4..5, hold.range)
+        hold = hold.observe(caption, words, null, next.copy(playing = false), true)
+        assertEquals(4..5, hold.range)
+        assertNull(hold.observe(caption, words, null, null, false).range)
+    }
+
+    @Test fun aCoalescedShortWordCanHoldWithoutAnActiveAcousticRange() {
+        val caption = VoiceCaption("Say go.", "AI reply", true)
+        val words = caption.wordRanges()
+        val end = VoiceCaptionTiming("playback", 200, 200, 250, 24_000, 1, true, completedWordRange = 4..5)
+        assertNull(caption.playbackWord(null, words, end))
+        val hold = VoiceCaptionHighlightHold().observe(caption, words, null, end, true)
+        assertEquals(4..5, hold.range)
+        assertNull(hold.observe(caption, words, null, end.copy(playbackId = "new", completedWordRange = null), true).range)
+        assertNull(hold.observe(caption, words, null, end.copy(completedWordRange = null, retractsWord = true), true).range)
+        val revised = caption.copy(text = "Try again.")
+        assertNull(hold.observe(revised, revised.wordRanges(), null, end.copy(completedWordRange = null), true).range)
+    }
+
+    @Test fun untimedWordCallbacksKeepTheirLastVisualWordWhileSpeaking() {
+        val caption = VoiceCaption("One two.", "AI reply", true)
+        val words = caption.wordRanges()
+        val hold = VoiceCaptionHighlightHold().observe(caption, words, 0..2, null, true)
+        assertEquals(0..2, hold.observe(caption, words, null, null, true).range)
+        assertEquals(4..6, hold.observe(caption, words, 4..6, null, true).range)
+        assertNull(hold.observe(caption, words, null, null, false).range)
+    }
+
     @Test fun longRepliesDisplayTheBoundedSpeechAndKeepTheFullSourceAvailable() {
         val reply = "A complete phrase with punctuation. ".repeat(500) + "The important ending: 你好 👋"
         for (phase in listOf(VoicePhase.THINKING, VoicePhase.PREPARING, VoicePhase.SPEAKING, VoicePhase.PAUSED)) {

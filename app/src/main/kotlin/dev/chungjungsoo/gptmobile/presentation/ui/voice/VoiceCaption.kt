@@ -81,6 +81,36 @@ internal data class VoiceCaption(val text: String, val speaker: String, val live
     }
 }
 
+/**
+ * Visual-only continuity between observed words. Never predicts a word from text or
+ * advances audio, receipts, or the acoustic cursor. One presentation owns this state.
+ */
+internal data class VoiceCaptionHighlightHold(
+    val text: String = "",
+    val playbackId: String? = null,
+    val range: IntRange? = null
+) {
+    fun observe(
+        caption: VoiceCaption,
+        words: List<IntRange>,
+        observed: IntRange?,
+        timing: VoiceCaptionTiming?,
+        speaking: Boolean
+    ): VoiceCaptionHighlightHold {
+        if (!speaking || caption.speaker != "AI reply") return VoiceCaptionHighlightHold()
+        val owner = timing?.playbackId
+        val sameSource = playbackId == owner && caption.text.startsWith(text)
+        val actual = caption.playbackWord(observed, words, timing)
+        val completed = timing?.completedWordRange?.takeUnless { timing.retractsWord }?.let {
+            caption.highlightRange(it, words)
+        }
+        val retained = range?.takeIf { sameSource && timing?.retractsWord != true }?.let {
+            caption.highlightRange(it, words)
+        }
+        return VoiceCaptionHighlightHold(caption.text, owner, actual ?: completed ?: retained)
+    }
+}
+
 /** Holds a fractional line while browsing. Scrolling to the end resumes the playback cursor. */
 internal data class VoiceCaptionReader(private val manualLine: Float? = null) {
     val following get() = manualLine == null

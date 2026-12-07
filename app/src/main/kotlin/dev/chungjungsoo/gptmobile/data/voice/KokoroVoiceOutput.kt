@@ -1578,7 +1578,7 @@ internal class KokoroVoiceOutput(
             VoicePcmCue(streamStart + cue.startFrame, segment, text, cue.range, streamStart + cue.endFrame, cue.provenance, streamStart, cue.startByte, cue.endByte)
         }
         if (active !== playback || closed) return
-        val observation = playback.captions.replaceStreamObserved(streamStart, mapped.startByte, mapped.endByte, replacement)
+        val observation = playback.captions.replaceStreamObserved(streamStart, mapped.startByte, mapped.endByte, replacement, replayed = update.replayed)
         if (observation == null) {
             captionWindowDiagnostic(playback, update, "QUEUE_REJECTED")
             return

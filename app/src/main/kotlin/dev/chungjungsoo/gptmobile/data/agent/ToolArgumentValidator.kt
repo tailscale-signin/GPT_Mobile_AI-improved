@@ -43,11 +43,14 @@ internal object ToolArgumentValidator {
                 "Each files item must contain its own non-empty repository-relative path. " +
                     "For a replacement supply path and complete content; for a deletion supply path, delete=true and the observed expected_blob_sha. " +
                     "Use the observed expected_head_sha and the observed blob SHA for existing files. Find missing paths and SHAs with GitHub read/search; do not guess them. "
-            "github_pr" -> if (arguments?.get("action") != JsonPrimitive("list") && errors.any { "pull_number" in it }) {
-                "Use action=list to discover an existing pull_number before headers, context, comments or reviews. " +
-                    "Use the exact field name pull_number, not number or pr_number. Writes need the observed expected_head_sha. "
-            } else {
-                ""
+            "github_pr" -> when {
+                arguments?.get("review_inventory") == JsonPrimitive(true) ->
+                    GitHubActionSchema.PR_INVENTORY_GUIDANCE + " A corrected headers read only discovers pins; a corrected inventory read does not inspect separately requested health, checks or patch bodies. " +
+                        "If the observed count exceeds the REST file limit, retain incomplete inventory coverage and use an authorized pinned comparison/source route instead of repeating this request. "
+                arguments?.get("action") != JsonPrimitive("list") && errors.any { "pull_number" in it } ->
+                    "Use action=list to discover an existing pull_number before headers, context, comments or reviews. " +
+                        "Use the exact field name pull_number, not number or pr_number. Writes need the observed expected_head_sha. "
+                else -> ""
             }
             "github_read" ->
                 "Supply a retained evidence_id or one to eight ranges with an observed repository-relative path and start_line>=1. " +
@@ -382,6 +385,38 @@ internal object ToolArgumentValidator {
         }
     }
 
+    /** Offer a fresh read, never execute a rejected inventory call or invent revision pins. */
+    private fun reviewInventoryCorrection(toolName: String, arguments: JsonObject, schema: JsonObject): JsonObject? {
+        if (arguments["action"] != JsonPrimitive("context") || arguments["review_inventory"] != JsonPrimitive(true)) return null
+        val displayFields = setOf("include_health", "include_checks", "include_files", "include_patches")
+        val pagingFields = setOf("page", "per_page", "check_page")
+        val scopeFields = setOf("action", "owner", "repo", "pull_number", "verify_live", "response_detail")
+        val pinFields = setOf("expected_head_sha", "expected_base_sha")
+        if (arguments.keys.any { it !in scopeFields + pinFields + displayFields + pagingFields + "review_inventory" }) return null
+        if (("owner" in arguments) != ("repo" in arguments)) return null
+        if (listOf("owner", "repo").any { key ->
+                key in arguments && (arguments[key] as? JsonPrimitive)?.takeIf { it.isString }?.content?.isNotBlank() != true
+            }
+        ) return null
+        if ((arguments["pull_number"] as? JsonPrimitive)?.takeUnless { it.isString }?.intOrNull?.let { it > 0 } != true) return null
+        // Do not silently reset an advanced or opaque continuation.
+        if (listOf("page", "check_page").any { key -> arguments[key] !in setOf(null, JsonPrimitive(1)) }) return null
+        if ("per_page" in arguments && (arguments["per_page"] as? JsonPrimitive)?.takeUnless { it.isString }?.intOrNull?.let { it in 1..100 } != true) return null
+        if (displayFields.any { field -> arguments[field] !in setOf(null, JsonPrimitive(true), JsonPrimitive(false)) }) return null
+        val pins = pinFields.count { it in arguments }
+        val corrected = when (pins) {
+            0 -> JsonObject(arguments.filterKeys { it in scopeFields } + ("action" to JsonPrimitive("headers")))
+            2 -> JsonObject(arguments - (displayFields + pagingFields))
+            else -> return null // A partial explicit pin must not be discarded or guessed.
+        }
+        return corrected.takeIf {
+            it != arguments &&
+                errors(it, schema).isEmpty() &&
+                GitHubOperationArguments.errors("github_pr", it).isEmpty() &&
+                dev.chungjungsoo.gptmobile.data.permissions.GitHubAuthorizationBoundary.isReplayableRead(toolName, it)
+        }
+    }
+
     private fun discoveryCorrection(toolName: String, arguments: JsonObject, schema: JsonObject): JsonObject? {
         if (toolName == ProgressiveToolCatalog.NAME &&
             arguments.keys.all { it in setOf("query", "names", "action", "catalog_only") } &&
@@ -447,6 +482,9 @@ internal object ToolArgumentValidator {
         }
         if (toolName == "read_url") return readUrlCorrection(arguments, schema)
         val operation = toolName.githubOperationFamily()
+        if (operation == "github_pr") {
+            reviewInventoryCorrection(toolName, arguments, schema)?.let { return it }
+        }
         if (operation == "github_issue" &&
             arguments["action"] == JsonPrimitive("get") &&
             arguments.keys.all { it in setOf("action", "owner", "repo", "issue_number") } &&

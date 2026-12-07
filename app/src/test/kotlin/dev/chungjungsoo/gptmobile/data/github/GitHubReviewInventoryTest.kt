@@ -327,8 +327,18 @@ class GitHubReviewInventoryTest {
         fixture.movingDuringRead = true
         assertEquals("EVIDENCE_REVISION_MISMATCH", assertThrows(GitHubReadValidation::class.java) { runBlocking { fixture.collect() } }.code)
         assertEquals(0, fixture.saved.size)
-        val oversized = Fixture(3001)
-        assertThrows(GitHubReadValidation::class.java) { runBlocking { oversized.collect() } }
+        val oversized = Fixture(4143)
+        val failure = assertThrows(GitHubReadValidation::class.java) { runBlocking { oversized.collect() } }
+        assertEquals("GITHUB_PAGINATION_INCOMPLETE", failure.code)
+        assertEquals(JsonPrimitive("PR_FILE_COUNT_OUTSIDE_REST_COVERAGE"), failure.details["reason"])
+        assertEquals(JsonPrimitive(4143), failure.details["observed_files_total"])
+        assertEquals(JsonPrimitive(GitHubPullFileInventory.REST_LIMIT), failure.details["rest_file_limit"])
+        assertEquals(JsonPrimitive(base), failure.details["base_sha"])
+        assertEquals(JsonPrimitive(head), failure.details["head_sha"])
+        assertEquals(JsonPrimitive(false), failure.details["file_inventory_complete"])
+        assertEquals(JsonPrimitive(false), failure.details["retry_same_inventory"])
+        assertEquals(JsonPrimitive("PINNED_COMPARISON_OR_TARGETED_SOURCE"), failure.details["next_action"])
         assertEquals(emptyList<Int>(), oversized.reads)
+        assertTrue(oversized.saved.isEmpty())
     }
 }

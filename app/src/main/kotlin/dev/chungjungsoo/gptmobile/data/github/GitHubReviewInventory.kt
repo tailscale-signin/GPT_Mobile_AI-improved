@@ -62,7 +62,26 @@ internal object GitHubReviewInventory {
             if (pr.number("number") != pull || !matches("head", head) || !matches("base", base)) {
                 throw GitHubReadValidation("EVIDENCE_REVISION_MISMATCH", buildJsonObject { put("message", "Refresh the PR revision pair before resuming its file inventory.") })
             }
-            return pr.number("changed_files")?.takeIf { it in 0..GitHubPullFileInventory.REST_LIMIT } ?: reject("PR_FILE_COUNT_OUTSIDE_REST_COVERAGE")
+            val total = pr.number("changed_files")?.takeIf { it >= 0 } ?: reject("PR_FILE_COUNT_OUTSIDE_REST_COVERAGE")
+            if (total > GitHubPullFileInventory.REST_LIMIT) {
+                throw GitHubReadValidation(
+                    "GITHUB_PAGINATION_INCOMPLETE",
+                    buildJsonObject {
+                        put("reason", "PR_FILE_COUNT_OUTSIDE_REST_COVERAGE")
+                        put("complete", false)
+                        put("file_inventory_complete", false)
+                        put("observed_files_total", total)
+                        put("rest_file_limit", GitHubPullFileInventory.REST_LIMIT)
+                        put("pull_number", pull)
+                        put("base_sha", base)
+                        put("head_sha", head)
+                        put("retry_same_inventory", false)
+                        put("next_action", "PINNED_COMPARISON_OR_TARGETED_SOURCE")
+                        put("message", "The observed changed-file count exceeds REST coverage. Preserve the pinned pair, use an authorized Git/tree comparison or targeted source reads, and do not claim complete inventory coverage without proof.")
+                    }
+                )
+            }
+            return total
         }
         val total = observePair()
         fun scope(size: Int) = "$SCHEMA|$repository|$pull|$base|$head|$total|$size"

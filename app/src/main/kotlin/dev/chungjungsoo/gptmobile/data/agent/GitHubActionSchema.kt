@@ -9,6 +9,7 @@ import kotlinx.serialization.json.put
 
 /** A presentation subset of an authorized contract; execution permissions never change. */
 internal object GitHubActionSchema {
+    internal const val PR_INVENTORY_GUIDANCE = "For exhaustive PR file inventory, use action=context, review_inventory=true, pull_number and both observed expected_base_sha/expected_head_sha. Omit page/per_page/check_page and all include_* fields. Read headers first if pins are missing; obtain checks, health and patches through separate ordinary reads. Follow only issued inventory_after_page continuations."
     fun authorized(original: AgentToolDefinition, selected: AgentToolDefinition): AgentToolDefinition {
         fun matches(candidate: AgentToolDefinition): Boolean = candidate == selected ||
             candidate.copy(inputSchema = dev.chungjungsoo.gptmobile.data.context.ToolSchemaDocumentation.compact(candidate.inputSchema)) == selected
@@ -58,7 +59,7 @@ internal object GitHubActionSchema {
     fun compactRead(tool: AgentToolDefinition): AgentToolDefinition {
         val help = when (GitHubOperationTool.operationName(tool.name)) {
             "github_context" -> "Inspect repository revisions, branches and checks."
-            "github_pr" -> "List PRs or read an observed pull_number."
+            "github_pr" -> "List PRs or read an observed pull_number. $PR_INVENTORY_GUIDANCE"
             "github_ci" -> "Inspect CI. Logs use observed run_id/run_attempt/job_id/expected_head_sha; max 2000 lines."
             else -> return tool
         }
@@ -176,6 +177,7 @@ internal object GitHubActionSchema {
             "github_read" to "ranges" -> " Choose end_line or max_lines, never both; omit both for a bounded default read. end_line=-1 means bounded EOF."
             "github_ci" to "runs" -> " Runs filters use status; returned runs include conclusion."
             "github_ci" to "logs" -> " Supply an observed job_id. Line bounds must be positive, ordered and span at most 2000 lines."
+            "github_pr" to "context" -> " $PR_INVENTORY_GUIDANCE"
             else -> ""
         }
         return tool.copy(

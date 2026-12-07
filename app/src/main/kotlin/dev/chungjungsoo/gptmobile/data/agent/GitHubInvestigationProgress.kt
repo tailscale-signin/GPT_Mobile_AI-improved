@@ -18,6 +18,8 @@ import kotlinx.serialization.json.intOrNull
 /** Bounded working state; bulk receipts remain in the durable task/evidence stores. */
 internal class GitHubInvestigationProgress(private val acceptedTask: String = "") {
     private val observed = linkedSetOf<String>()
+    // Keep immutable revision identities separate from the evictable observation window.
+    private val resolvedRevisions = hashSetOf<String>()
     private val requiredSearchCalls = linkedSetOf<JsonObject>()
     private val requiredSearchEnds = linkedMapOf<String, Int>()
     private val recentPageFailures = ArrayDeque<Boolean>()
@@ -95,7 +97,12 @@ internal class GitHubInvestigationProgress(private val acceptedTask: String = ""
             }
             val source = ((result.executionReceipt?.get("saved_view_source_sha256") ?: result.executionReceipt?.get("source_result_sha256")) as? JsonPrimitive)?.contentOrNull
             val cursor = (call.arguments["view_cursor"] as? JsonPrimitive)?.contentOrNull
-            val key = resolvedRevision(call, result) ?: issueInventoryObservation(call, result) ?: mutableObservation(call, result) ?: if (source != null && source.matches(Regex("[a-f0-9]{64}"))) {
+            val revisionKey = resolvedRevision(call, result)
+            if (revisionKey != null) {
+                if (resolvedRevisions.size < 4096 && resolvedRevisions.add(GitHubEvidenceBook.digest(revisionKey))) acquired = true
+                continue
+            }
+            val key = issueInventoryObservation(call, result) ?: mutableObservation(call, result) ?: if (source != null && source.matches(Regex("[a-f0-9]{64}"))) {
                 // Cursors may use another byte budget for exactly the same start position.
                 val offset = cursor?.split(':')?.getOrNull(1) ?: "initial"
                 val ranges = (payload?.get("items") as? JsonArray).orEmpty().filterIsInstance<JsonObject>().joinToString { row ->

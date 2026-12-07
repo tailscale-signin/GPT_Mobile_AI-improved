@@ -218,6 +218,15 @@ class GitHubInvestigationProgressTest {
         assertNotNull(progress.observe(resolved(4)))
     }
 
+    @Test fun resolvedRevisionIsNotRecreditedAfterOrdinaryObservationEviction() {
+        val progress = GitHubInvestigationProgress()
+        assertNull(progress.observe(resolved(0)))
+        repeat(300) { assertNull(progress.observe(exchange(it + 100))) }
+        repeat(3) { assertNull(progress.observe(resolved(it + 1))) }
+        assertNotNull(progress.observe(resolved(4)))
+        assertNull(progress.observe(resolved(5, head = "c".repeat(40))))
+    }
+
     @Test fun changedSourceRepositoryAndConnectionRemainIndependentProgress() {
         val progress = GitHubInvestigationProgress()
         repeat(4) { assertNull(progress.observe(resolved(it))) }

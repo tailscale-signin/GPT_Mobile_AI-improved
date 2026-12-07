@@ -4,6 +4,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.async
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.yield
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -82,6 +83,34 @@ class ProfileDiscoveryCoordinatorTest {
         assertTrue(first.await().isFailure)
         assertTrue(second.await().exceptionOrNull() is ProfileDiscoveryBlocked)
         assertEquals(1, attempts)
+    }
+
+    @Test fun unrelatedSourcesWithCollidingHashesDoNotWaitForSlowDiscovery() = runBlocking {
+        assertEquals("Aa".hashCode(), "BB".hashCode())
+        val started = CompletableDeferred<Unit>()
+        val release = CompletableDeferred<Unit>()
+        val gate = ProfileDiscoveryCoordinator<String>({ ProfileDiscoveryFailurePolicy("TIMEOUT", true) })
+        val slow = async {
+            gate.refresh("Aa", false) {
+                started.complete(Unit)
+                release.await()
+                "slow"
+            }
+        }
+        started.await()
+        try {
+            val fast = async {
+                gate.refresh("BB", false) { coalesced ->
+                    assertFalse(coalesced)
+                    "ready"
+                }
+            }
+            assertEquals("ready", withTimeout(5_000) { fast.await() })
+            assertFalse(slow.isCompleted)
+        } finally {
+            release.complete(Unit)
+        }
+        assertEquals("slow", slow.await())
     }
 
     @Test fun cancellationDoesNotBecomeAConfigurationFailure() = runBlocking {

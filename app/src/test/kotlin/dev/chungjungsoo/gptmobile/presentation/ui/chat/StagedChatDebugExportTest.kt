@@ -64,6 +64,7 @@ class StagedChatDebugExportTest {
     private val chatId = (UUID.randomUUID().hashCode() ushr 1).coerceAtLeast(1)
     private var captureCount = 0
     private var retainRecentLogs = true
+    private val sourceContentModes = mutableMapOf<String, DiagnosticContentMode>()
     private var readSection: suspend (String, suspend () -> Unit, suspend (JsonObject) -> Unit) -> Unit = { _, _, _ -> }
 
     @Test fun configurationSnapshotExplainsReasoningAndGatewaySelectionWithoutClaimingExecution() = runBlocking {
@@ -112,8 +113,9 @@ class StagedChatDebugExportTest {
                 put("referencesTruncated", false)
             }
         }
-        // Each stage supplies its own timing collector and live page-size callback.
-        coEvery { database.capture(any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), timings = any(), currentPageSize = any(), protectedReuse = any()) } coAnswers {
+        // Each stage supplies its own timing, live page size and consent-bound redactor.
+        coEvery { database.capture(any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), timings = any(), currentPageSize = any(), protectedReuse = any(), contentMode = any(), fragmentRedactor = any()) } coAnswers {
+            sourceContentModes[arg<String>(1)] = arg<DiagnosticContentMode>(15)
             val consume = arg<suspend (JsonObject) -> Unit>(4)
             val omitted = arg<(String) -> Unit>(5)
             // The real database producer projects each bounded row before passing it to the adapter.
@@ -379,6 +381,7 @@ class StagedChatDebugExportTest {
         val result = capture(resume = true, contentMode = DiagnosticContentMode.FULL_FORENSIC)
         val files = archive(result)
         assertTrue(files.getValue("conversation.jsonl").contains("EXPLICIT FORENSIC ORIGINAL"))
+        assertEquals(DiagnosticContentMode.FULL_FORENSIC, sourceContentModes["conversation"])
         assertFalse(files.values.any { "private-secret" in it })
         assertEquals(result.manifest, StagedDiagnosticCapture.verify(result.file))
     }

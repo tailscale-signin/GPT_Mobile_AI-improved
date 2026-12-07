@@ -14,6 +14,7 @@ import dev.chungjungsoo.gptmobile.data.database.entity.MessageV2
 import dev.chungjungsoo.gptmobile.data.diagnostics.CombinedOperationOwner
 import dev.chungjungsoo.gptmobile.data.diagnostics.CombinedOperationTrace
 import dev.chungjungsoo.gptmobile.data.research.researchHash
+import dev.chungjungsoo.gptmobile.data.voice.VoicePlaybackReceipts
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
@@ -255,6 +256,14 @@ internal object CombinedDocuments {
     }
 
     suspend fun resolve(dao: CombinedDocumentDao, message: MessageV2): MessageV2 = withContext(Dispatchers.Default) {
+        val restored = resolveStored(dao, message)
+        // The compact row is the authority for late delivery metadata. Restore the
+        // immutable document first, then validate receipts against its full body and
+        // original revision ownership, not the shortened preview.
+        VoicePlaybackReceipts.preserve(message, restored)
+    }
+
+    private suspend fun resolveStored(dao: CombinedDocumentDao, message: MessageV2): MessageV2 = withContext(Dispatchers.Default) {
         val reference = message.combinedManifest
         if (reference == null || reference.materialized) {
             val revisions = message.revisions.map { resolveRevision(dao, message, it) }
@@ -337,12 +346,14 @@ internal object CombinedDocuments {
     }
 
     /** Materialize existing archived revisions without replacing any current-message fields. */
-    suspend fun resolveArchivedRevisions(dao: CombinedDocumentDao, message: MessageV2): List<AssistantRevision> =
-        message.revisions.map { resolveRevision(dao, message, it) }
+    suspend fun resolveArchivedRevisions(dao: CombinedDocumentDao, message: MessageV2): List<AssistantRevision> {
+        val restored = message.copy(revisions = message.revisions.map { resolveRevision(dao, message, it) })
+        return VoicePlaybackReceipts.preserve(message, restored).revisions
+    }
 
     private suspend fun resolveRevision(dao: CombinedDocumentDao, message: MessageV2, revision: AssistantRevision): AssistantRevision {
         if (revision.combinedManifest == null) return revision
-        val resolved = resolve(dao, message.copy(content = revision.content, thoughts = revision.thoughts, timeline = revision.timeline, combinedSources = revision.combinedSources, revisions = emptyList(), combinedManifest = revision.combinedManifest))
+        val resolved = resolveStored(dao, message.copy(content = revision.content, thoughts = revision.thoughts, timeline = revision.timeline, combinedSources = revision.combinedSources, revisions = emptyList(), combinedManifest = revision.combinedManifest))
         return revision.copy(content = resolved.content, thoughts = resolved.thoughts, timeline = resolved.timeline, combinedSources = resolved.combinedSources, combinedManifest = resolved.combinedManifest)
     }
 

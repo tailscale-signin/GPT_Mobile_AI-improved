@@ -5,6 +5,29 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class VoicePlaybackStartTest {
+    @Test fun aCompletedWordReachesTheVisualCursorEvenWhenItsOnsetWasCoalesced() {
+        val audio = ObservedAudio()
+        val session = session(audio)
+        audio.listeners.last().final("Read this")
+        val text = "These are the spoken words."
+        session.reply("first", text)
+        val timed = audio.timedRanges.single()
+        audio.starts.last().invoke()
+        val end = VoiceCaptionTiming("first", 200, 200, 250, 1_000, 1, true, completedWordRange = 6..8)
+        timed(0, text, IntRange.EMPTY, end)
+        assertEquals(null, session.state.spokenRange)
+        assertEquals(null, session.captionCursors.value.range)
+        assertEquals(6..8, session.captionCursors.value.timing?.completedWordRange)
+        val next = end.copy(wordStartFrame = 300, wordEndFrame = 400, presentedFrame = 300, completedWordRange = null)
+        timed(0, text, 10..12, next)
+        assertEquals(10..12, session.captionCursors.value.range)
+        assertEquals(null, session.captionCursors.value.timing?.completedWordRange)
+        session.stopSpeaking()
+        timed(0, text, IntRange.EMPTY, end)
+        assertEquals(null, session.captionCursors.value.timing)
+        session.close()
+    }
+
     @Test fun failedFallbackReplaysTheSavedAnswerWithoutSubmittingAnotherPromptAndFencesCaptionTiming() {
         val system = ObservedAudio()
         val output = ObservedKokoro()

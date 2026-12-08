@@ -2,6 +2,9 @@
 
 ## Benchmark visible-answer qualification and assisted recovery
 
+- Record repeated client native allocator observations and separate Java/native heap peaks and counts from client and isolated-worker PSS. Preserve unknown legacy values and retain the associated mixed-observation regression. Hosted regression execution and physical-device memory qualification remain outstanding.
+- Benchmark client native allocator bytes are not total native PSS or isolated-worker heap; physical handset memory measurements and the December 7 fifty-item acceptance remain unverified.
+
 - Retain every positively retired readiness attempt and its measured cost; perform at most three independent allowance adjustments within the original configured ceiling. Quick retests remain single-canary and scored answers are never replayed or regraded.
 - Revoke retained setup after a scored visible-answer cutoff; expose workload-specific readiness blockers and exact per-probe allowance evidence.
 - Report positive reasoning usage despite serialized disable only for uniquely attributed terminal provider rounds. Zero usage and missing identity do not establish effective reasoning settings.

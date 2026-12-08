@@ -4,6 +4,7 @@
   "qualification": "scoped",
   "baseCommit": "6435462ac6f306d63b720205a9f2aafc33de1e4d",
   "changes": [
+    "Record repeated client native allocator observations and separate Java/native heap peaks and counts from client and isolated-worker PSS. Preserve unknown legacy values and retain the associated mixed-observation regression. Hosted regression execution and physical-device memory qualification remain outstanding.",
     "Continue the intelligence architecture with native conversation/source admission, independent compound deliverables, saved-record queries, typed public findings and diagnosis, exact CI identities, retained and incremental criteria, recovery/procedure qualification, source diversity, explicit invocation coverage, and a 240-case versioned architecture evaluation corpus with paired family/confidence reports. Reconcile all 300 approved requirements with separate implementation and qualification states; preserve existing task authority, dispatch budgets, memory gates, output ownership and exact-head Android/device/release requirements.",
     "Repair repository-health query scope and native default-state evidence, exact final-explanation identifiers and frozen outcome sentences, durable memory-wait projection, and two caption CI synchronization regressions. Retain action-based issue closure distinctions, exact source-bound host checks, existing memory limits and full current-head Android/device/release gates.",
     "Enhance Pocket final-source alignment coalescing and caption metadata validation, preserve explicit authorized native-to-Android source handoff with stale-route fencing, and improve finite accepted repository-health scheduling in default and active modes under the unchanged call budget. Repair exact hosted JSON compilation, stored-log whitespace and approved dependency-hash history findings with scoped negative controls; retain current-head Android, memory, device and release qualification boundaries.",
@@ -483,6 +484,7 @@
     "Disposition of open reports #3444–#3464 against the current draft, deterministic oversized writer-handoff regression fixture, explicit historical voice archive scope, and archival of stale terminal-flow evidence without changing acceptance gates."
   ],
   "limitations": [
+    "Benchmark client native allocator bytes are not total native PSS or isolated-worker heap; physical handset memory measurements and the December 7 fifty-item acceptance remain unverified.",
     "Fourth-attempt audio-focus diagnostics require the updated receiver advertising VOICE_FOCUS_RETRY_COUNT_V2. Older receivers retain the approved report without dispatch; no fourth-attempt count is truncated. Playback policy and physical handset qualification remain independent.",
     "Unified Reliability v2 is not complete; this scoped release does not certify the broader milestone or unexecuted scenarios.",
     "Physical Android frame timing, export latency, model behavior and Windows-to-phone networking still require measurements on the target device and services. Automated regressions establish their tested behavior only.",
@@ -843,6 +845,7 @@
     "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkNormalizedExport.kt",
     "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkOutcomeSummary.kt",
     "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkOutputBudget.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkPerformance.kt",
     "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkPreparationEvidence.kt",
     "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkProfile.kt",
     "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkProfileEligibility.kt",
@@ -1960,6 +1963,7 @@
     "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkNormalizedExportTest.kt",
     "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkOutputBudgetTest.kt",
     "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkPendingBackupOwnershipRegressionTest.kt",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkPerformanceEvidenceTest.kt",
     "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkPreparationEvidenceTest.kt",
     "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkPreparationReportingTest.kt",
     "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkProfileEligibilityTest.kt",

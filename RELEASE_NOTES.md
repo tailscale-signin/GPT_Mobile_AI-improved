@@ -1,5 +1,18 @@
 # Android 0.9.66.19 — GitHub intelligence, voice and Windows Gateway
 
+## Benchmark visible-answer qualification and assisted recovery
+
+- Retain every positively retired readiness attempt and its measured cost; perform at most three independent allowance adjustments within the original configured ceiling. Quick retests remain single-canary and scored answers are never replayed or regraded.
+- Revoke retained setup after a scored visible-answer cutoff; expose workload-specific readiness blockers and exact per-probe allowance evidence.
+- Report positive reasoning usage despite serialized disable only for uniquely attributed terminal provider rounds. Zero usage and missing identity do not establish effective reasoning settings.
+- In the assisted fixture lane, explain action-inapplicable, missing and mismatched declared fields without rewriting tool calls, granting authorization, exposing argument values or changing strict-lane feedback.
+
+Regression tests are added; exact-head hosted compilation and tests, live provider qualification, device checks and signed publication remain unverified. This is a partial implementation of the December 7 benchmark repair request, not evidence that all 50 recommendations are complete.
+
+### Existing scoped limitations
+
+- Issue closure is action-taken intake disposition only. Provider billing/reachability and evidence-limited historical runs are not certified fixed; the enlarged writer-handoff regression and exact-head release qualification require hosted rerun.
+
 ## Task continuity, recovery and retained artifacts
 
 - Bind accepted objectives, descendant requests and invocation accounting to their original task. Apply explicit tool, search and browsing exclusions at provider preparation and native tool admission, and carry the current requested response detail into supported answer policies.

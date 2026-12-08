@@ -71,6 +71,33 @@ class BenchmarkReasoningEvidenceTest {
         assertNull(safe.requestedMode)
     }
 
+    @Test fun reasoningDiscrepancyRequiresFinalUsageAndOnePhysicalIdentity() {
+        val control = evidence()
+        val round = BenchmarkRoundMetrics(
+            0, 100, 80, false, "stop", true,
+            reasoningTokens = 70,
+            reasoningTokenSource = "provider_reported",
+            reasoningTokenConfidence = "final_reported",
+            reasoningControls = listOf(control)
+        )
+        assertEquals(true, round.reportedReasoningDespiteDisable())
+        assertEquals(false, round.copy(reasoningTokens = 0).reportedReasoningDespiteDisable())
+        val unknown = listOf(
+            round.copy(terminalReceived = false),
+            round.copy(reasoningTokens = null),
+            round.copy(reasoningTokenConfidence = "estimated"),
+            round.copy(reasoningTokenSource = "unknown"),
+            round.copy(reasoningControlsTruncated = true),
+            round.copy(reasoningControls = emptyList()),
+            round.copy(reasoningControls = listOf(control, evidence("physical-2"))),
+            round.copy(reasoningControls = listOf(control.copy(transmitsDisable = false))),
+            round.copy(reasoningControls = listOf(control.copy(disableRequested = false))),
+            round.copy(reasoningControls = listOf(control.copy(generationIdHash = null)))
+        )
+        unknown.forEach { assertNull(it.reportedReasoningDespiteDisable()) }
+        assertEquals("UNVERIFIED", control.effectiveReasoning)
+    }
+
     @Test fun absentReceiptOrOwnershipNeverInventsObservedControlsOrAcceptance() {
         assertNull(benchmarkReasoningControlEvidence(ProviderEvent.Usage(reasoningTokens = 768)))
         val missing = ReasoningControlReceipt.fromPayload("{}", false, ReasoningMode.OFF)

@@ -17,6 +17,7 @@ import dev.chungjungsoo.gptmobile.data.benchmark.BenchmarkRun
 import dev.chungjungsoo.gptmobile.data.benchmark.BenchmarkSample
 import dev.chungjungsoo.gptmobile.data.benchmark.benchmarkAcceleratorEvidence
 import dev.chungjungsoo.gptmobile.data.benchmark.primaryFailure
+import dev.chungjungsoo.gptmobile.data.benchmark.reportedReasoningDespiteDisable
 import dev.chungjungsoo.gptmobile.data.localruntime.GenerationConfigReceipt
 
 /** Evidence is inspected one case at a time; no current profile value replaces a saved observation. */
@@ -34,6 +35,10 @@ internal fun BenchmarkConfigurationDetails(run: BenchmarkRun) {
             }
             observed.checks.forEach { check -> Text("${check.id}: ${check.status.name.lowercase()} · ${benchmarkMetricText(check.durationMs?.toDouble(), "ms", 0)}${check.detail?.let { " · $it" }.orEmpty()}", style = MaterialTheme.typography.bodySmall) }
             Text("Structured mode: ${run.structuredOutputMode?.name ?: "Unknown"} · original structured-output failure retained: ${observed.nativePrimaryFailureRetained}", style = MaterialTheme.typography.bodySmall)
+            observed.workloadQualificationPolicy?.let { Text("Workload qualification: $it", style = MaterialTheme.typography.labelSmall) }
+            if (observed.scopedBlockedCheckIds.isNotEmpty()) {
+                Text("Unqualified workloads: ${observed.scopedBlockedCheckIds.sorted().joinToString()}. Dependent cases were not dispatched; independent results remain available.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+            }
             if (observed.probes.isNotEmpty()) Text("Preflight probes have separate request identities and are excluded from official case grades.", style = MaterialTheme.typography.labelSmall)
             observed.probes.forEach { probe ->
                 val sample = probe.sample
@@ -45,6 +50,10 @@ internal fun BenchmarkConfigurationDetails(run: BenchmarkRun) {
                     "fail"
                 }
                 Text("Probe ${probe.id} · ${probe.structuredOutputMode} · $status · ${sample?.failure?.code ?: sample?.failureCategory ?: sample?.outcome?.name ?: "No terminal sample recorded"}", style = MaterialTheme.typography.bodySmall)
+                sample?.settingsReceipt?.outputBudget?.let { budget ->
+                    Text("Probe allowance: ${budget.outputTokens} tokens · visible reserve ${budget.visibleAnswerReserveTokens} · reasoning reserve ${budget.reasoningReserveTokens} · ceiling ${budget.ceilingTokens}", style = MaterialTheme.typography.labelSmall)
+                    budget.previousOutputTokens?.let { Text("Raised from $it tokens using the preceding retired probe.", style = MaterialTheme.typography.labelSmall) }
+                }
                 (sample?.failure?.message ?: sample?.error)?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
             }
         }
@@ -96,6 +105,12 @@ private fun BenchmarkCaseConfiguration(run: BenchmarkRun, sample: BenchmarkSampl
         }
     }
     BenchmarkDeadlineDetails(run, sample)
+    val disabledReasoning = remember(sample.rounds) { sample.rounds.mapNotNull { it.reportedReasoningDespiteDisable() } }
+    val positiveReasoning = disabledReasoning.count { it }
+    if (disabledReasoning.isNotEmpty()) {
+        Text("Reported reasoning despite serialized disable: $positiveReasoning of ${disabledReasoning.size} attributable rounds", style = MaterialTheme.typography.bodySmall, color = if (positiveReasoning > 0) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface)
+        Text("Provider-reported usage is not proof of effective hidden settings. Zero reported tokens is not confirmation that reasoning was disabled.", style = MaterialTheme.typography.labelSmall)
+    }
     val settings = sample.settingsReceipt
     if (settings == null) {
         Text("Saved profile settings and benchmark overrides: Not recorded", style = MaterialTheme.typography.bodySmall)

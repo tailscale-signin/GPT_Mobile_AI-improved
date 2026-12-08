@@ -294,6 +294,19 @@ class BenchmarkFixtureRunnerV3Test {
         assertEquals(false, repair.terminalReceived)
     }
 
+    @Test fun assistedCorrectionUsesDeclaredFieldNamesWithoutReplayingTheCall() {
+        val receipt = BenchmarkFixtureCallReceipt(
+            1, 2, "call", "benchmark_github", false,
+            action = "verify",
+            argumentEvidence = BenchmarkToolArgumentEvidence(true, false, false, listOf("action", "job_id"), emptyList(), listOf("job_id"), emptyList())
+        )
+        val guidance = requireNotNull(receipt.assistedArgumentCorrection())
+        org.junit.Assert.assertTrue(guidance.contains("Omit action-inapplicable fields: job_id"))
+        org.junit.Assert.assertTrue(guidance.contains("No operation was dispatched"))
+        org.junit.Assert.assertNull(receipt.copy(action = null).assistedArgumentCorrection())
+        org.junit.Assert.assertNull(receipt.copy(argumentEvidence = receipt.argumentEvidence!!.copy(expectedToolSelected = false)).assistedArgumentCorrection())
+    }
+
     @Test fun lengthTerminatedAnswerIsNotEligibleForFormattingRetry() {
         val test = BenchmarkCase("length", "Length", "speed", "Write 180 to 220 words about rain.")
         val sample = BenchmarkSample("length", "Length", "speed", BenchmarkOutcome.FAILED, terminalReceived = true, finishReason = "length", canonicalAnswer = "water ".repeat(160), validation = BenchmarkValidationResult("v4", false, factualCorrect = true, lengthCompliant = false))

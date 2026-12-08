@@ -563,8 +563,16 @@ internal class BenchmarkCaseExecution(
                             "FIXTURE_SCHEMA_INVALID" -> "Correct the advertised schema. Missing required fields: ${receipt.missingFields.joinToString(", ").ifBlank { "none" }}. Unexpected field count: ${receipt.unexpectedFieldCount ?: "unknown"}. Check declared field types and allowed values."
                             else -> "The tool or arguments do not satisfy this fixture's contract. Recheck the task and previously returned evidence."
                         }
+                        // The strict raw lane keeps its frozen feedback. Assisted execution
+                        // can explain action-specific field errors without rewriting a call,
+                        // revealing fixture values or changing the original rejection.
+                        val assistedGuidance = if (assisted && rejection != "FIXTURE_REPEATED_NO_PROGRESS") {
+                            receipt.assistedArgumentCorrection()?.let { " $it" }.orEmpty()
+                        } else {
+                            ""
+                        }
                         if (guardEngineeringProgress) progressGuard.recordFailure(call.name, call.arguments)
-                        AgentToolResult(call.callId, ToolResultContent.Text("$rejection: $guidance"), true, errorCode = rejection, dispatched = false).also {
+                        AgentToolResult(call.callId, ToolResultContent.Text("$rejection: $guidance$assistedGuidance"), true, errorCode = rejection, dispatched = false).also {
                             recordFixtureDisposition(call.callId, "REJECTED_BEFORE_DISPATCH", rejection, it)
                         }
                     } else {

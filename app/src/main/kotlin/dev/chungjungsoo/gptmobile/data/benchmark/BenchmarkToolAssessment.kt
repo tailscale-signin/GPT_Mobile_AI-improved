@@ -82,6 +82,24 @@ data class BenchmarkFixtureCallReceipt(
     val correctionOfCallIdHash: String? = null
 )
 
+/** Action-specific repair guidance is restricted to declared field identities and never grants dispatch. */
+internal fun BenchmarkFixtureCallReceipt.assistedArgumentCorrection(): String? {
+    val evidence = argumentEvidence ?: return null
+    if (!evidence.expectedToolSelected || action == null) return null
+    fun closedFields(fields: List<String>): String = fields.filter { it.matches(Regex("[a-zA-Z_][a-zA-Z0-9_]{0,63}")) }.distinct().sorted().take(32).joinToString(", ")
+    val missing = closedFields(evidence.missingFieldNames)
+    val additional = closedFields(evidence.additionalFieldNames)
+    val changed = closedFields(evidence.changedFieldNames)
+    if (missing.isEmpty() && additional.isEmpty() && changed.isEmpty()) return null
+    return buildString {
+        append("Use the selected action's exact contract. No operation was dispatched.")
+        if (missing.isNotEmpty()) append(" Required missing fields: $missing.")
+        if (additional.isNotEmpty()) append(" Omit action-inapplicable fields: $additional.")
+        if (changed.isNotEmpty()) append(" Re-read issued evidence for mismatched fields: $changed.")
+        append(" Submit a new validated proposal; do not replay an uncertain write.")
+    }
+}
+
 internal const val BENCHMARK_FIXTURE_EXECUTION_POLICY = "fixture-execution-v3"
 internal fun benchmarkFixtureExecutionPolicy(suiteVersion: Int): String = if (suiteVersion >= 16) BENCHMARK_FIXTURE_EXECUTION_POLICY else "fixture-execution-v2"
 internal const val BENCHMARK_TOOL_CALL_LIMIT = "MODEL_TOOL_CALL_LIMIT"

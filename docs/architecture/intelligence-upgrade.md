@@ -6408,7 +6408,7 @@ Next action: Add dependency-selected journey gates before broad rollout; root ow
 
 Prerequisites: IE-277, IE-279, IE-283
 
-Qualification: host: SCOPED_PASS, android: NOT_RUN, device: NOT_RUN, live_provider: NOT_RUN, quality: NOT_RUN, release: NOT_RUN.
+Qualification: host: NOT_RUN, android: NOT_RUN, device: NOT_RUN, live_provider: NOT_RUN, quality: NOT_RUN, release: NOT_RUN.
 
 Limit: Source and existing test contracts were reviewed; this row does not claim those tests were rerun or that Android, device, service, human-review or release qualification has occurred in this feature pass.
 
@@ -6454,7 +6454,7 @@ Next action: Document existing owners and refuse parallel durable managers for t
 
 Prerequisites: IE-289
 
-Qualification: host: SCOPED_PASS, android: NOT_RUN, device: NOT_RUN, live_provider: NOT_RUN, quality: NOT_RUN, release: NOT_RUN.
+Qualification: host: NOT_RUN, android: NOT_RUN, device: NOT_RUN, live_provider: NOT_RUN, quality: NOT_RUN, release: NOT_RUN.
 
 Limit: Source and existing test contracts were reviewed; this row does not claim those tests were rerun or that Android, device, service, human-review or release qualification has occurred in this feature pass.
 

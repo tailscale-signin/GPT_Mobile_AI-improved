@@ -472,31 +472,6 @@
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/research/delivery/ResearchReportContract.kt": "a8d8f6f6147dd5e0a2214b68285f9901870bd943590eef3f58fddbc55c3a8b31"
       }
     },
-    "continuation-fast-contracts": {
-      "stage": "host",
-      "result": "PASS",
-      "receipt": "docs/repairs/evidence/intelligence-completion-2026-12-06/fast-receipt.json",
-      "scope": "Complete canonical fast gate after concurrent93a integration and the exact public-digest scanner correction:1329 host cases (1322 passed,7 skipped), inventory/ownership/CI/dependency/package/security contracts, Android regex/resource and whitespace checks. Includes28 architecture-owner controls,9 exact task-artifact SQL cases and28 scanner unit cases.",
-      "limitations": "Source/host checks only. Expected failure and download-retry text comes from negative-control fixtures, not real Android compilation. No Android/Room/Compose/device/provider/release execution is implied. Final evidence metadata is inserted afterward and its generated manifests are rechecked separately. No production source is changed by that metadata update.",
-      "source_binding": {
-        "scripts/validate-local.sh": "3ca38392c3a40e54f1e422d9f12eee997c07a65848beae2e3d6e893fccfdc57d",
-        "scripts/check_architecture_owners.py": "33d191f8146aa82a340947cbb504420aae91551998c083831c4ee00793b759c3",
-        "scripts/tests/test_architecture_owners.py": "78cc302e9547e04d6ba09e9ac54e806a8a2c9f367a473615650dc4d1185ffdb3",
-        "scripts/tests/test_task_artifact_queries.py": "ee8ab35899c9de55490d55215d2cc572df3f8e19179069b6b21dee053570bd52",
-        "scripts/tests/test_ci_modernization.py": "dd104500e5919542ff1cba03170d50e20badb57f13a2b9c6eaf677865ae6e462",
-        "docs/architecture/authority-boundaries.json": "6fa8dc2d7dd72ab4867fbc128c21fc10d71305ad35b4f1bec0d82985d7179e37",
-        ".github/workflows/pr-validation.yml": "c8a2fc57f2c43473cecb347811e116536e20ce5c8107ca5baed3f9fb797d263e",
-        "app/src/main/assets/diagnostics/app-code-inventory.json": "0e4e20cd356fcab32bc11c88a6be435b0172214d8b4c3124f9065953f81892ae",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/workspace/WorkspaceRecords.kt": "7aeef6a560316be24461d3216832000fe717df65f0259621f0998356596f7b76",
-        ".gitleaks.toml": "4c945eda7a069324def5d66c170c7f1af2587eb9103b11c30e9ad8086a768692",
-        "scripts/architecture_public_pins.py": "ae23614fd0aa391ef41713ad4bfbcc3bcf4e0314055b8c6616f05e590d0b377b",
-        "scripts/test_gitleaks_model_pin.py": "cc94bc51dcea7e6907835191a0488cf80d642442c260bc14e280e81e51da5b0f",
-        "scripts/tests/test_gitleaks_method_label.py": "1bafa3419a77bdf7353ac91121aada3ee5096d53eb23a9f0f16b330d89c2dfa0",
-        "scripts/generate_repository_reference.py": "9257eee137a0d46c0665c3aa228fea59da0ac8cfb4a38ac5b2e4ba7eab6a2a39",
-        "scripts/tests/test_repository_reference.py": "05c2309a529f6742ff5e9b6dde45065bfe562c696e86bf8bca6adc1d78c007ab",
-        "docs/architecture/feature-map.source.json": "653a660009b3597bb3409c6a626813037c0008346f8d9237b8595579a1e3118a"
-      }
-    },
     "continuation-gateway-full": {
       "stage": "host",
       "result": "PASS",
@@ -14027,8 +14002,7 @@
           "state": "SCOPED_PASS",
           "evidence": [
             "continuation-artifact-seek-sql",
-            "continuation-task-artifact-projector",
-            "continuation-fast-contracts"
+            "continuation-task-artifact-projector"
           ]
         },
         "android": {
@@ -17722,10 +17696,8 @@
       "qualification_limit": "Source and existing test contracts were reviewed; this row does not claim those tests were rerun or that Android, device, service, human-review or release qualification has occurred in this feature pass.",
       "qualification": {
         "host": {
-          "state": "SCOPED_PASS",
-          "evidence": [
-            "continuation-fast-contracts"
-          ]
+          "state": "NOT_RUN",
+          "evidence": []
         },
         "android": {
           "state": "NOT_RUN",
@@ -17783,8 +17755,7 @@
         "host": {
           "state": "SCOPED_PASS",
           "evidence": [
-            "inventory-reference-contracts",
-            "continuation-fast-contracts"
+            "inventory-reference-contracts"
           ]
         },
         "android": {
@@ -17846,10 +17817,8 @@
       "qualification_limit": "Source and existing test contracts were reviewed; this row does not claim those tests were rerun or that Android, device, service, human-review or release qualification has occurred in this feature pass.",
       "qualification": {
         "host": {
-          "state": "SCOPED_PASS",
-          "evidence": [
-            "continuation-fast-contracts"
-          ]
+          "state": "NOT_RUN",
+          "evidence": []
         },
         "android": {
           "state": "NOT_RUN",
@@ -18293,8 +18262,7 @@
         "host": {
           "state": "SCOPED_PASS",
           "evidence": [
-            "continuation-qualified-dependencies",
-            "continuation-fast-contracts"
+            "continuation-qualified-dependencies"
           ]
         },
         "android": {
@@ -18363,8 +18331,7 @@
           "state": "SCOPED_PASS",
           "evidence": [
             "inventory-reference-contracts",
-            "continuation-qualified-dependencies",
-            "continuation-fast-contracts"
+            "continuation-qualified-dependencies"
           ]
         },
         "android": {
@@ -18483,8 +18450,7 @@
         "host": {
           "state": "SCOPED_PASS",
           "evidence": [
-            "inventory-reference-contracts",
-            "continuation-fast-contracts"
+            "inventory-reference-contracts"
           ]
         },
         "android": {
@@ -18519,7 +18485,6 @@
     "all_requirements_accepted": false,
     "draft_pr": 2651,
     "integrated_rerun_evidence": {
-      "continuation-fast-contracts": "docs/repairs/evidence/intelligence-completion-2026-12-06/fast-receipt.json",
       "continuation-gateway-full": "docs/repairs/evidence/intelligence-completion-2026-12-06/gateway-full-receipt.json"
     },
     "latest_extension": {

@@ -299,7 +299,9 @@ data class BenchmarkResourceSample(
     val thermalStatus: Int?,
     val workerPssBytes: Long? = null,
     val scope: String = "legacy_unspecified",
-    val elapsedRealtimeMs: Long? = null
+    val elapsedRealtimeMs: Long? = null,
+    // Client process allocator bytes, not total native PSS or the isolated worker's heap.
+    val clientNativeHeapAllocatedBytes: Long? = null
 )
 
 @Serializable

@@ -116,7 +116,11 @@ data class BenchmarkPerformanceSummary(
     val peakWorkerPssBytes: Long?,
     val peakClientPssKb: Long?,
     val runtimeVersions: Set<String>,
-    val limitation: String = "Native tokens depend on the model tokenizer. Quantiles describe observed repeats; one observation is not a ranking. Battery percentage is context, not energy consumption."
+    val limitation: String = "Native tokens depend on the model tokenizer. Quantiles describe observed repeats; one observation is not a ranking. Battery percentage is context, not energy consumption.",
+    val peakObservedClientJavaHeapBytes: Long? = null,
+    val peakObservedClientNativeHeapAllocatedBytes: Long? = null,
+    val clientHeapObservationCount: Int = 0,
+    val clientNativeHeapObservationCount: Int = 0
 )
 
 internal fun benchmarkDistribution(input: List<Double>): BenchmarkDistribution {
@@ -241,7 +245,12 @@ internal fun benchmarkPerformanceSummary(run: BenchmarkRun, history: List<Benchm
         }
         BenchmarkPerformanceMetric(dimension, dimension.unit, cohort, raw, qualified, observations.mapNotNull { it.first.repeatIndex }.distinct().size, observations.mapNotNull { it.first.fixtureContentHash }.distinct().size, listOf(run.id), observations.mapNotNull { it.first.attemptId }, exclusions, prior?.first, prior?.second, if (qualified.count >= 3 && qualified.median != null && prior?.second?.let { it > 0 } == true) 100.0 * (qualified.median - requireNotNull(prior.second)) / requireNotNull(prior.second) else null, rawObservations = observations.map { it.third }, measurementSources = observations.groupingBy { it.third.source }.eachCount())
     }
-    return BenchmarkPerformanceSummary(run.id, run.executionPolicy, metrics, (run.resources.mapNotNull { it.thermalStatus } + listOfNotNull(run.thermalBefore, run.thermalAfter)).toSet(), run.batteryBefore, run.batteryAfter, run.peakExecutionWorkerPssBytes, run.peakExecutionClientPssKb ?: run.peakClientPssKb, run.samples.flatMap { it.runtimeExecutions.mapNotNull { receipt -> receipt.engineLoad?.runtimeRevision } }.toSet())
+    return BenchmarkPerformanceSummary(run.id, run.executionPolicy, metrics, (run.resources.mapNotNull { it.thermalStatus } + listOfNotNull(run.thermalBefore, run.thermalAfter)).toSet(), run.batteryBefore, run.batteryAfter, run.peakExecutionWorkerPssBytes, run.peakExecutionClientPssKb ?: run.peakClientPssKb, run.samples.flatMap { it.runtimeExecutions.mapNotNull { receipt -> receipt.engineLoad?.runtimeRevision } }.toSet(),
+        peakObservedClientJavaHeapBytes = run.resources.map { it.javaHeapBytes }.filter { it >= 0 }.maxOrNull(),
+        peakObservedClientNativeHeapAllocatedBytes = run.resources.mapNotNull { it.clientNativeHeapAllocatedBytes }.filter { it >= 0 }.maxOrNull(),
+        clientHeapObservationCount = run.resources.count { it.javaHeapBytes >= 0 },
+        clientNativeHeapObservationCount = run.resources.count { it.clientNativeHeapAllocatedBytes?.let { bytes -> bytes >= 0 } == true }
+    )
 }
 
 @Serializable

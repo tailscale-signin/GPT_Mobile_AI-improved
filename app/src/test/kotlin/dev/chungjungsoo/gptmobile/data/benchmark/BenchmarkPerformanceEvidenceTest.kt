@@ -32,6 +32,24 @@ class BenchmarkPerformanceEvidenceTest {
         samples = (0 until repeats).map { sample(it, backend, if (benchmarkBackendKind(backend) in setOf("gpu", "opencl")) 8 else 0, first) }, plannedTrials = repeats
     )
 
+    @Test fun repeatedClientHeapObservationsRemainSeparateFromPssAndUnknownLegacyHeap() {
+        val original = run("heap")
+        val resources = listOf(
+            BenchmarkResourceSample("a", 1, 800, 1000, null, null, scope = "before_execution", clientNativeHeapAllocatedBytes = 2000),
+            BenchmarkResourceSample("a", 2, 900, 3000, null, null, scope = "execution", clientNativeHeapAllocatedBytes = 1000),
+            BenchmarkResourceSample("a", 3, 700, 2000, null, null, scope = "after_cleanup")
+        )
+        val summary = benchmarkPerformanceSummary(original.copy(resources = resources))
+        assertEquals(3000L, summary.peakObservedClientJavaHeapBytes)
+        assertEquals(2000L, summary.peakObservedClientNativeHeapAllocatedBytes)
+        assertEquals(3, summary.clientHeapObservationCount)
+        assertEquals(2, summary.clientNativeHeapObservationCount)
+        val legacy = benchmarkPerformanceSummary(original.copy(resources = resources.map { it.copy(clientNativeHeapAllocatedBytes = null) }))
+        assertNull(legacy.peakObservedClientNativeHeapAllocatedBytes)
+        assertEquals(0, legacy.clientNativeHeapObservationCount)
+        assertNull(benchmarkPerformanceSummary(original).peakObservedClientJavaHeapBytes)
+    }
+
     @Test fun uppercaseGpuAndRegistryAliasesCannotBypassOffloadProof() {
         val gpu = run("gpu", "GPU")
         val zero = sample(0, "GPU", 0)

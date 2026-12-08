@@ -103,6 +103,25 @@ class BenchmarkOutputBudgetTest {
         assertNull(benchmarkObservedOutputBudget(plan.copy(ceilingTokens = 1600), original))
     }
 
+    @Test fun subsequentAdjustmentsRequireNewRetiredEvidenceAndNeverExceedTheCap() {
+        OpenRouterCatalogLimits.remember(emptyList())
+        val initial = decision()
+        val first = cutoff().copy(attemptId = "one", reasoningTokens = 880, outputTokens = 880)
+        val second = first.copy(attemptId = "two", reasoningTokens = 1760, outputTokens = 1760)
+        val third = first.copy(attemptId = "three", reasoningTokens = 2640, outputTokens = 2640)
+        val a = requireNotNull(benchmarkObservedOutputBudget(initial, first))
+        assertEquals(1760, a.outputTokens)
+        assertNull(benchmarkObservedOutputBudget(a, first, 2))
+        assertNull(benchmarkObservedOutputBudget(a, second.copy(terminalReceived = false), 2))
+        assertNull(benchmarkObservedOutputBudget(a.copy(ceilingTokens = 2048), second, 2))
+        val b = requireNotNull(benchmarkObservedOutputBudget(a, second, 2))
+        assertEquals(2640, b.outputTokens)
+        val c = requireNotNull(benchmarkObservedOutputBudget(b, third, 3))
+        assertEquals(4096, c.outputTokens)
+        assertEquals(2640, c.reasoningReserveTokens)
+        assertNull(benchmarkObservedOutputBudget(c, third.copy(attemptId = "four"), 4))
+    }
+
     @Test fun emptyAndPartialTerminationsHaveTypedCauseAndNeverPromiseAutomaticContinuation() {
         for (visible in listOf(0, 400)) {
             val sample = cutoff(visible)

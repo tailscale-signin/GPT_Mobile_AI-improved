@@ -103,6 +103,19 @@ class BenchmarkQuickRetestTest {
         invalidators.forEach { assertNull(benchmarkQuickRetestSource(listOf(source(), it), current().copy(startedAt = 400), plan, 400)) }
     }
 
+    @Test fun scoredVisibleOutputExhaustionRevokesRetainedQualification() {
+        val cutoff = sample(plan.single()).copy(
+            category = "speed",
+            outcome = BenchmarkOutcome.PARTIAL,
+            failureCategory = BENCHMARK_OUTPUT_BUDGET_EXHAUSTED
+        )
+        val disqualified = source().copy(samples = listOf(cutoff))
+        assertTrue(disqualified.invalidatesRetainedSetup())
+        assertNull(benchmarkQuickRetestSource(listOf(disqualified), current(), plan, 300))
+        val newer = current().copy(id = "cutoff", finished = true, samples = listOf(cutoff))
+        assertNull(benchmarkQuickRetestSource(listOf(source(), newer), current().copy(startedAt = 400), plan, 400))
+    }
+
     @Test fun interruptedBeforeFirstReadinessReceiptRevokesOlderSetupProof() {
         val stopped = current().copy(id = "prior-interrupted", finished = true)
         val invalidators = listOf(

@@ -16,6 +16,8 @@ internal const val BENCHMARK_VISIBLE_ANSWER_POLICY = "benchmark-visible-answer-v
 internal const val BENCHMARK_OUTPUT_BUDGET_EXHAUSTED = "OUTPUT_BUDGET_EXHAUSTED"
 internal const val BENCHMARK_VISIBLE_READINESS = "workload:visible-answer"
 internal const val BENCHMARK_ENGINEERING_READINESS = "workload:engineering-chain"
+internal const val BENCHMARK_VISIBLE_READINESS_MAX_ADJUSTMENTS = 3
+internal const val BENCHMARK_WORKLOAD_READINESS_POLICY = "benchmark-workload-readiness-v3"
 
 /** An explicit planning envelope, never a tokenizer measurement or a claim that reasoning was disabled. */
 @Serializable
@@ -84,19 +86,34 @@ internal fun benchmarkRequestOutputBudget(profile: PlatformV2, category: String,
     return retained
 }
 
-/** One fresh readiness attempt may use measured reasoning debt; it never replaces the failed probe. */
-internal fun benchmarkObservedOutputBudget(current: BenchmarkOutputBudgetDecision, probe: BenchmarkSample): BenchmarkOutputBudgetDecision? {
-    if (current.policy != BENCHMARK_VISIBLE_ANSWER_POLICY || current.previousOutputTokens != null || !probe.remoteOutputBudgetRetired()) return null
+/**
+ * A fresh, independently retired readiness attempt may supply measured reasoning debt.
+ * Full qualification owns the retry ordinal; the default remains one adjustment for callers
+ * without a qualification ledger. No scored attempt, unsafe handoff or reused observation
+ * authorizes a retry. The final bounded probe may use remaining capacity within the original cap.
+ */
+internal fun benchmarkObservedOutputBudget(current: BenchmarkOutputBudgetDecision, probe: BenchmarkSample, adjustment: Int = 1): BenchmarkOutputBudgetDecision? {
+    if (current.policy != BENCHMARK_VISIBLE_ANSWER_POLICY ||
+        !current.feasible ||
+        adjustment !in 1..BENCHMARK_VISIBLE_READINESS_MAX_ADJUSTMENTS ||
+        (adjustment == 1) != (current.previousOutputTokens == null) ||
+        probe.category != current.category ||
+        !probe.remoteOutputBudgetRetired()
+    ) {
+        return null
+    }
+    val probeId = probe.attemptId ?: probe.testId
+    if (probeId == current.sourceProbeId) return null
     val reasoning = probe.reasoningTokens?.takeIf { it > 0 && probe.reasoningTokenConfidence == "final_reported" } ?: return null
     val required = reasoning.toLong() + current.visibleAnswerReserveTokens
     if (required > current.ceilingTokens || required <= current.outputTokens) return null
-    val candidate = required.toInt()
+    val candidate = if (adjustment == BENCHMARK_VISIBLE_READINESS_MAX_ADJUSTMENTS) current.ceilingTokens else required.toInt()
     return current.copy(
         outputTokens = candidate,
         reasoningReserveTokens = reasoning,
         source = "reported-reasoning-plus-visible-envelope",
         previousOutputTokens = current.outputTokens,
-        sourceProbeId = probe.attemptId ?: probe.testId
+        sourceProbeId = probeId
     )
 }
 

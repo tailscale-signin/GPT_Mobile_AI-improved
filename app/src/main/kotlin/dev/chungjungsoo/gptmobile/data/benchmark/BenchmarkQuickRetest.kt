@@ -99,7 +99,7 @@ internal fun benchmarkQuickRetestSource(
             run.readiness?.ready == true &&
             run.readiness.nativePrimaryFailureRetained.not() &&
             run.readiness.reuse == null &&
-            run.samples.none { it.responseSchemaFailure() }
+            run.samples.none { it.responseSchemaFailure() || it.visibleBudgetQualificationFailed() }
     }.maxByOrNull { it.startedAt } ?: return null
     val receipt = requireNotNull(source.readiness)
     val captured = receipt.finishedAt ?: return null
@@ -139,13 +139,17 @@ private fun BenchmarkSample.responseSchemaFailure(): Boolean =
         outcome !in setOf(BenchmarkOutcome.PASSED, BenchmarkOutcome.SKIPPED) ||
         failureCategory in setOf("CONSTRAINED_DECODING_FAILURE", "STRUCTURED_OUTPUT_MALFORMED", "STRUCTURED_OUTPUT_SCHEMA_MISMATCH", "STRUCTURED_OUTPUT_MODE_UNSUPPORTED", "BENCHMARK_SETUP_IDENTITY_CHANGED")
 
+/** A scored visible-answer cutoff disproves the retained workload qualification. */
+private fun BenchmarkSample.visibleBudgetQualificationFailed(): Boolean =
+    category == "speed" && (failure?.code ?: failureCategory) == BENCHMARK_OUTPUT_BUDGET_EXHAUSTED
+
 /** Revocation lives on the original observation so deleting a failed retest cannot resurrect it. */
 internal fun BenchmarkRun.invalidatesRetainedSetup(): Boolean =
     canceled ||
         stoppedReason != null ||
         resumedFromCheckpoint ||
         state == "INTERRUPTED" ||
-        samples.any { it.responseSchemaFailure() } ||
+        samples.any { it.responseSchemaFailure() || it.visibleBudgetQualificationFailed() } ||
         readiness?.nativePrimaryFailureRetained == true ||
         readiness?.rootFailure != null ||
         readiness?.reuse?.status == "INVALIDATED"

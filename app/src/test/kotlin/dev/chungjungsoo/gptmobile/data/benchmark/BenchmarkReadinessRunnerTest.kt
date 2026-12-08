@@ -88,7 +88,7 @@ class BenchmarkReadinessRunnerTest {
         assertFalse(result.probes[1].passed)
         assertEquals("readiness-visible-answer-0", result.outputBudgets["speed"]?.sourceProbeId)
         assertTrue(saved.any { it.probes.size == 2 && it.outputBudgets["speed"]?.outputTokens == 1760 })
-        assertEquals("benchmark-workload-readiness-v2", result.workloadQualificationPolicy)
+        assertEquals(BENCHMARK_WORKLOAD_READINESS_POLICY, result.workloadQualificationPolicy)
     }
 
     @Test fun failedSecondBudgetProbeCannotLoopAndUnknownTransportCannotGrowAllowance() = runTest {
@@ -109,6 +109,35 @@ class BenchmarkReadinessRunnerTest {
             assertEquals(knownTerminal, result.independentCasesReady)
             assertEquals(if (knownTerminal) 1760 else 880, result.outputBudgets["speed"]?.outputTokens)
         }
+    }
+
+    @Test fun repeatedRetiredCutoffsReachTheCeilingWithoutOverwritingEarlierProbes() = runTest {
+        val speed = BenchmarkCase("speed", "Speed", "speed", "Unseen scored workload")
+        val requested = mutableListOf<Int>()
+        val saved = mutableListOf<BenchmarkReadinessReceipt>()
+        val result = BenchmarkReadinessRunner({ _, _ -> metadata(false) }, { test, context, retain ->
+            val sample = if (test.category == "speed") {
+                val amount = requireNotNull(context.outputBudget).outputTokens
+                requested += amount
+                val cause = requireNotNull(benchmarkOutputBudgetFailure("length", 0, amount, amount))
+                visibleCutoff(test).copy(outputTokens = amount, reasoningTokens = amount, failure = cause)
+            } else {
+                passed(test, null, false).copy(cleanupReceipt = "not_required")
+            }
+            sample.also { retain(it) }
+        }, { saved += it }).run(
+            listOf(speed), policy, false, false, scopedCapabilities = true,
+            outputBudgetPolicy = BENCHMARK_VISIBLE_ANSWER_POLICY,
+            initialOutputBudgets = mapOf("speed" to visibleBudget().copy(ceilingTokens = 4096))
+        )
+        assertEquals(listOf(880, 1760, 2640, 4096), requested)
+        assertEquals(5, result.probes.size)
+        assertEquals(4, result.probes.count { it.sample?.failureCategory == BENCHMARK_OUTPUT_BUDGET_EXHAUSTED })
+        assertEquals(4096, result.outputBudgets["speed"]?.outputTokens)
+        assertFalse(result.ready)
+        assertTrue(result.independentCasesReady)
+        assertEquals("SKIPPED_CAPABILITY_READINESS", benchmarkReadinessDisposition(speed, result)?.failureCategory)
+        assertTrue(saved.any { it.probes.size == 3 && it.outputBudgets["speed"]?.outputTokens == 2640 })
     }
 
     @Test fun twoStepEngineeringCanaryAddsASeparateGateAfterSingleLookupReadiness() = runTest {

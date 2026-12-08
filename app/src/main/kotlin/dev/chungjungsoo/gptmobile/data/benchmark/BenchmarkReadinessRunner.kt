@@ -55,7 +55,7 @@ internal class BenchmarkReadinessRunner(
             setupRefreshReason = setupRefreshReason,
             outputBudgetPolicy = outputBudgetPolicy,
             outputBudgets = quickRetest?.outputBudgets?.ifEmpty { initialOutputBudgets } ?: initialOutputBudgets,
-            workloadQualificationPolicy = "benchmark-workload-readiness-v2".takeIf { outputBudgetPolicy == BENCHMARK_VISIBLE_ANSWER_POLICY }
+            workloadQualificationPolicy = BENCHMARK_WORKLOAD_READINESS_POLICY.takeIf { outputBudgetPolicy == BENCHMARK_VISIBLE_ANSWER_POLICY }
         )
         receipt = receipt.copy(checks = receipt.checks.filterNot { it.id == "json" }, requiredCheckIds = receipt.requiredCheckIds - "json" + schemas.keys.map { "json:${benchmarkHash(it)}" } + (if (requiresTools) setOf("tools") else emptySet()))
 
@@ -235,13 +235,22 @@ internal class BenchmarkReadinessRunner(
                     validatorVersion = "benchmark-validator-v5"
                 )
                 var result = probe(visibleCase(0), BenchmarkStructuredOutputMode.NATIVE_JSON_SAFE_V1)
-                val enlarged = receipt.outputBudgets["speed"]?.let { current -> result.sample?.let { benchmarkObservedOutputBudget(current, it) } }
-                if (!result.passed && enlarged != null && quickRetest == null && policy != BenchmarkExecutionPolicy.PROFILE_SETTINGS_V1) {
-                    // The failed original probe and its cost remain immutable. This is one
-                    // separate readiness attempt, within the original configured ceiling.
+                // Qualification is a bounded sequence of new probes, never a replay of a
+                // scored case. Retain each failure before admitting its successor.
+                var adjustment = 0
+                while (!result.passed &&
+                    !local &&
+                    quickRetest == null &&
+                    policy != BenchmarkExecutionPolicy.PROFILE_SETTINGS_V1 &&
+                    adjustment < BENCHMARK_VISIBLE_READINESS_MAX_ADJUSTMENTS
+                ) {
+                    val current = receipt.outputBudgets["speed"] ?: break
+                    val observed = result.sample ?: break
+                    val enlarged = benchmarkObservedOutputBudget(current, observed, adjustment + 1) ?: break
+                    adjustment++
                     receipt = receipt.copy(outputBudgets = receipt.outputBudgets + ("speed" to enlarged))
                     save()
-                    result = probe(visibleCase(1), BenchmarkStructuredOutputMode.NATIVE_JSON_SAFE_V1)
+                    result = probe(visibleCase(adjustment), BenchmarkStructuredOutputMode.NATIVE_JSON_SAFE_V1)
                 }
                 check(
                     BENCHMARK_VISIBLE_READINESS,

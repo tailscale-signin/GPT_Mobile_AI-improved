@@ -182,6 +182,11 @@ internal fun benchmarkSettingsReceipt(profile: PlatformV2, test: BenchmarkCase, 
                 sample.reportedCachedPromptTokens?.let { put("lastReportedCachedPromptTokens", it.toString()) }
                 sample.providerHttpStatus?.let { put("httpStatus", it.toString()) }
                 sample.reasoningTokens?.let { put("reportedReasoningTokens", it.toString()) }
+                val observedDisableRounds = sample.rounds.mapNotNull { it.reportedReasoningDespiteDisable() }
+                if (observedDisableRounds.isNotEmpty()) {
+                    put("reasoningDisableObservedRounds", observedDisableRounds.size.toString())
+                    put("reasoningDisablePositiveUsageRounds", observedDisableRounds.count { it }.toString())
+                }
             },
             "Observed delivery and provider usage do not establish hidden sampling settings or a provider model revision."
         ),

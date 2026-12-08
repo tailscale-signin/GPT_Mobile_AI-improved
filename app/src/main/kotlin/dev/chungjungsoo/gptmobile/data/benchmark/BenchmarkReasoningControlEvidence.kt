@@ -65,3 +65,30 @@ private fun benchmarkReasoningControlEvidence(receipt: ReasoningControlReceipt, 
         receipt.profileRevision?.takeIf { it.matches(Regex("[a-f0-9]{64}")) }
     )
 }
+
+/**
+ * Count only a uniquely attributed, positively retired provider round with a final usage
+ * report and an actual serialized disable request. Zero reported tokens is not proof
+ * that reasoning was disabled. Unknown/multi-attempt rounds do not enter the denominator.
+ */
+internal fun BenchmarkRoundMetrics.reportedReasoningDespiteDisable(): Boolean? {
+    if (terminalReceived != true ||
+        reasoningControlsTruncated ||
+        reasoningTokenSource != "provider_reported" ||
+        reasoningTokenConfidence != "final_reported"
+    ) {
+        return null
+    }
+    val control = reasoningControls.singleOrNull() ?: return null
+    if (!control.disableRequested ||
+        !control.transmitsDisable ||
+        control.physicalAttemptIdHash == null ||
+        control.invocationIdHash == null ||
+        control.requestIdHash == null ||
+        control.generationIdHash == null
+    ) {
+        return null
+    }
+    val count = reasoningTokens?.takeIf { it >= 0 } ?: return null
+    return count > 0
+}

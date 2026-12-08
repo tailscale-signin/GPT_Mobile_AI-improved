@@ -62,7 +62,9 @@ data class UnifiedProfileBenchmarkScore(
     val evidenceScope: String = UnifiedProfileBenchmarkSuite.SCOPE,
     val limitation: String = UnifiedProfileBenchmarkSuite.LIMITATION,
     val capabilityTiers: List<BenchmarkCapabilityTier> = emptyList(),
-    val outcomes: BenchmarkOutcomeSummary? = null
+    val outcomes: BenchmarkOutcomeSummary? = null,
+    /** Null only for legacy serialized scores that did not record the comparison decision. */
+    val comparisonBlockers: List<String>? = null
 )
 
 /**
@@ -214,7 +216,17 @@ internal fun unifiedProfileBenchmarkScore(run: BenchmarkRun): UnifiedProfileBenc
     }
     val evaluated = categories.sumOf { it.evaluated }
     val planned = categories.sumOf { it.planned }
-    val complete = run.setupMode == BenchmarkSetupMode.FULL_QUALIFICATION && run.readiness?.reuse == null && validManifest && run.finished && !run.canceled && !run.resumedFromCheckpoint && run.stoppedReason == null && run.fixtureExecutionPolicy != "mixed-legacy-fixture-execution" && categories.all { it.complete }
+    val comparisonBlockers = buildList {
+        if (run.setupMode != BenchmarkSetupMode.FULL_QUALIFICATION || run.readiness?.reuse != null) add("QUICK_RETEST_REQUIRES_FULL_QUALIFICATION")
+        if (!validManifest) add("NONCANONICAL_FIXTURE_MANIFEST")
+        if (!run.finished) add("INCOMPLETE_RUN")
+        if (run.canceled) add("USER_CANCELED_RUN")
+        if (run.resumedFromCheckpoint) add("RESUMED_FROM_CHECKPOINT")
+        if (run.stoppedReason != null) add("RUN_STOPPED_WITH_RETAINED_EVIDENCE")
+        if (run.fixtureExecutionPolicy == "mixed-legacy-fixture-execution") add("MIXED_LEGACY_FIXTURE_EXECUTION")
+        categories.filterNot { it.complete }.forEach { add("INCOMPLETE_CATEGORY:${it.category.name}") }
+    }
+    val complete = comparisonBlockers.isEmpty()
     return UnifiedProfileBenchmarkScore(
         run.id,
         categories,
@@ -224,6 +236,7 @@ internal fun unifiedProfileBenchmarkScore(run: BenchmarkRun): UnifiedProfileBenc
         complete,
         if (planned == 0) 0.0 else evaluated * 100.0 / planned,
         capabilityTiers = tiers,
-        outcomes = benchmarkOutcomeSummary(run)
+        outcomes = benchmarkOutcomeSummary(run),
+        comparisonBlockers = comparisonBlockers
     )
 }

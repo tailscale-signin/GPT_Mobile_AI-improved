@@ -61,6 +61,26 @@ class UnifiedProfileBenchmarkScoreTest {
         assertEquals(100.0, result.coveragePercent, 0.0001)
     }
 
+    @Test fun comparisonBlockersExplainTheExactExistingScoreGateAndExportSelection() {
+        val original = run()
+        assertEquals(emptyList<String>(), unifiedProfileBenchmarkScore(original)!!.comparisonBlockers)
+        val quick = original.copy(setupMode = BenchmarkSetupMode.QUICK_RETEST)
+        assertEquals(listOf("QUICK_RETEST_REQUIRES_FULL_QUALIFICATION"), unifiedProfileBenchmarkScore(quick)!!.comparisonBlockers)
+        val partial = original.copy(
+            samples = original.samples.filterNot { it.testId.endsWith(":pagination") },
+            resumedFromCheckpoint = true
+        )
+        val score = requireNotNull(unifiedProfileBenchmarkScore(partial))
+        assertNull(score.overall)
+        assertFalse(score.comparable)
+        assertEquals(listOf("RESUMED_FROM_CHECKPOINT", "INCOMPLETE_CATEGORY:REPOSITORY"), score.comparisonBlockers)
+        val selection = benchmarkRunSelection(listOf(partial), null, null).single()
+        assertFalse(selection.rankingEligible)
+        assertTrue(selection.exclusionReasons.containsAll(requireNotNull(score.comparisonBlockers)))
+        val altered = original.copy(caseManifest = plan.drop(1))
+        assertTrue(requireNotNull(unifiedProfileBenchmarkScore(altered)!!.comparisonBlockers).contains("NONCANONICAL_FIXTURE_MANIFEST"))
+    }
+
     @Test fun quickRetestShowsFreshCategoryResultsWithoutAnOverallComparisonScore() {
         val score = requireNotNull(unifiedProfileBenchmarkScore(run().copy(setupMode = BenchmarkSetupMode.QUICK_RETEST)))
         assertTrue(score.categories.all { it.score != null })

@@ -63,7 +63,9 @@ internal fun benchmarkRunSelection(runs: List<BenchmarkRun>, snapshot: Benchmark
                 if (capabilityRows.isEmpty()) add("NOT_IN_STORED_CAPABILITY_POPULATION")
                 if (operationalRows.isEmpty()) add("NOT_IN_STORED_OPERATIONAL_POPULATION")
                 if (snapshot == null) add("SCORE_SNAPSHOT_UNAVAILABLE")
-            },
+                if (run.mode == BenchmarkMode.STANDARD && unified == null) add("UNSUPPORTED_STANDARD_SCORE_SUITE")
+                addAll(unified?.comparisonBlockers.orEmpty())
+            }.distinct(),
             snapshot?.policy, snapshot?.createdAt,
             when {
                 snapshot?.enrollment != null -> "CAPTURED_WITH_SCORE_SNAPSHOT"

@@ -1420,7 +1420,18 @@ internal object GitHubTestChecklist {
         }
         put("requirements", requirements)
         GitHubReviewComparison.plan(task, tools, receipts)?.let { put("review_comparison", it.checkpoint) }
-        put("remaining_requirements", JsonArray(requirements.filterIsInstance<JsonObject>().filter { it["required"] != JsonPrimitive(false) && it["acceptance_state"] != JsonPrimitive("PASS") }))
+        val remainingRequirements = requirements.filterIsInstance<JsonObject>().filter {
+            it["required"] != JsonPrimitive(false) && it["acceptance_state"] != JsonPrimitive("PASS")
+        }
+        put("remaining_requirements", JsonArray(remainingRequirements))
+        put("remaining_required_count", remainingRequirements.size)
+        put(
+            "remaining_requirement_blockers",
+            buildJsonObject {
+                remainingRequirements.groupingBy { it.text("blocker_code").ifBlank { "MATCHING_EVIDENCE_REQUIRED" } }
+                    .eachCount().toSortedMap().forEach { (blocker, count) -> put(blocker, count) }
+            }
+        )
         put("authorized_catalog", GitHubAuthorizedCatalog.snapshot(receipts, tools))
         put("runtime_binding", GitHubIntegrationAcceptance.binding(receipts.values))
         fixturePreflight?.let { put("fixture_approval_preflight", it) }
@@ -1434,6 +1445,7 @@ internal object GitHubTestChecklist {
                 put("source", "Trusted receipts revalidated against the current authorization catalog")
                 put("pending_capabilities", JsonArray(capabilities.filter { (it as JsonObject)["required"] == JsonPrimitive(true) && it.text("status") !in setOf("PASSED", "RECOVERED", "OUT_OF_SCOPE", "NOT_REQUESTED") }))
                 put("cleanup_first", false)
+                put("completion_policy", "Preserve accepted scope and matching receipts. Prioritize outstanding required criteria and authorized ready reads; distinguish precheck, live evidence, pagination and graph blockers. Do not start a mutation fixture without its required call allowance and cleanup reserve. Recheck missing claims against exact revision receipts before declaring completion.")
                 put("cleanup_policy", "Finish required live existence reads before teardown; preserve cleanup reserve and reconcile exact owned-ref absence without repeating deletion.")
                 put("mutation_retry_policy", "Reconcile failed or uncertain writes; never replay a completed mutation or repeat a write to recover its response.")
             }

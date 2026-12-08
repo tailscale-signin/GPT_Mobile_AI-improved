@@ -426,7 +426,7 @@ internal class RepositoryGraphTool(
                         put(
                             "message",
                             if (phoneDeadline) {
-                                "The foreground phone read reached its deadline. Completed immutable source and local progress remain available through an authorized status read; complete graph coverage was not observed."
+                                "The foreground phone read reached its deadline. An earlier successful HTTP response does not prove the index completed. Read authorized status on the same repository, preserve completed immutable source and local progress, and continue only with an issued cursor. Complete graph coverage was not observed."
                             } else if (unavailable && readAction) {
                                 "Repository graph evidence is unavailable. Authorized native repository reads remain independent of the graph connection. Resolve the selected revision, inspect branches, commits, source paths, PRs and checks as needed; their receipts do not establish graph coverage or executed tests."
                             } else {

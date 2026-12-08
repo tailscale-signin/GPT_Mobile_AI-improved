@@ -53,6 +53,32 @@ class PreparedTurnAdmissionTest {
         listOf("assist", "reviewer", "delegate", "github-review", "title").forEach { assertNull(scope.forRequest(it)) }
     }
 
+    @Test fun reported4096TokenAdmissionRetainsEvidenceAndExplainsOnly36TokensOfHeadroom() {
+        val capacity = CapacitySnapshot(runtime, 4096, provenance = CapacityProvenance.CONSERVATIVE_POLICY)
+        val budget = PromptBudgetReceipt(
+            originalRequestLineage = "incident-3478",
+            tokenizerIdentity = "utf8-estimate",
+            templateIdentity = "template",
+            toolSchemaHash = "schema",
+            measurement = TokenMeasurementKind.UTF8_ESTIMATE,
+            components = listOf(PromptBudgetComponent("instructions", 2839, 8517)),
+            promptTokens = 2839,
+            safetyTokens = 709,
+            toolResultReserveTokens = 512,
+            attachmentReserveTokens = 0,
+            outputAllowanceTokens = 253,
+            contextTokens = 4096
+        )
+        val failure = assertThrows(RequestCapacityException::class.java) {
+            RequestAdmission.prepare("wire", "primary", capacity, RequestMeasurement(2839, 709, TokenMeasurementKind.UTF8_ESTIMATE), 253, "v1", promptBudget = budget)
+        }
+        assertEquals("CONTEXT_CAPACITY_EXCEEDED", failure.code)
+        assertEquals(1221L, failure.safetyTokens)
+        assertEquals(4096L, failure.capacityTokens)
+        assertTrue(requireNotNull(failure.message).contains("remaining output headroom: 36 tokens"))
+        assertTrue(requireNotNull(failure.message).contains("reduce optional history or tool schemas"))
+    }
+
     @Test fun admittedBudgetAndItsIdentityDoNotRetainCallerOwnedCollections() {
         val components = mutableListOf(PromptBudgetComponent("instructions", 3000, 9000))
         val compactions = mutableListOf("tool_schema_annotations_v1")

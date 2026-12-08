@@ -59,8 +59,8 @@ internal fun benchmarkComparisonBinding(run: BenchmarkRun): BenchmarkComparisonB
     val samples = run.samples.filterNot { it.warmup || it.dispositionOnly }
     fun models(sample: BenchmarkSample) = sample.rounds.flatMap { it.reportedModelIds }.filter { it.isNotBlank() }.distinct()
 
-    // Only explicitly observed fields qualify. Configured provider/model names are not substituted.
-    fun routes(sample: BenchmarkSample) = listOfNotNull(sample.settingsReceipt?.observed, sample.settingsReceipt?.acknowledged)
+    // Only serving observations qualify; a configuration acknowledgement is not a serving receipt.
+    fun routes(sample: BenchmarkSample) = listOfNotNull(sample.settingsReceipt?.observed)
         .flatMap { receipt -> receipt.fields.filterKeys { it in setOf("observedProviderRoute", "servingProvider", "providerRouteId") }.values }
         .filter { it.isNotBlank() }.map(::benchmarkHash).distinct()
     val cache = samples.map { it to benchmarkSampleObservedCache(it) }

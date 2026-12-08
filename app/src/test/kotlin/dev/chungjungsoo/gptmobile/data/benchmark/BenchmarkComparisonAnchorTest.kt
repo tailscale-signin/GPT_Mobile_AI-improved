@@ -149,6 +149,31 @@ class BenchmarkComparisonAnchorTest {
         assertTrue(benchmarkComparisonBinding(unknown).samplesWithoutObservedRoute > 0)
     }
 
+    @Test fun suite16AcknowledgedRouteDoesNotEstablishServingIdentity() {
+        val run = qualifiedRun("subject", 10)
+        val acknowledged = BenchmarkSettingsEvidence(
+            "configuration acknowledgement",
+            mapOf("observedProviderRoute" to "acknowledged-route", "servingProvider" to "acknowledged-provider"),
+            "fixture configuration response"
+        )
+        val onlyAcknowledged = run.copy(
+            samples = run.samples.map { sample ->
+                sample.copy(settingsReceipt = sample.settingsReceipt?.copy(acknowledged = acknowledged, observed = null))
+            }
+        )
+        val unknown = benchmarkComparisonBinding(onlyAcknowledged)
+        assertTrue(unknown.observedRoutes.isEmpty())
+        assertEquals(run.samples.count { !it.warmup && !it.dispositionOnly }, unknown.samplesWithoutObservedRoute)
+        assertNotEquals(DynamicScoreEngine.comparisonCohort(run), DynamicScoreEngine.comparisonCohort(onlyAcknowledged))
+
+        val both = run.copy(
+            samples = run.samples.map { sample ->
+                sample.copy(settingsReceipt = sample.settingsReceipt?.copy(acknowledged = acknowledged))
+            }
+        )
+        assertEquals(benchmarkComparisonBinding(run), benchmarkComparisonBinding(both))
+    }
+
     @Test fun suite16MissingSourceDoesNotAuthorizeCrossSubjectAnchors() {
         val first = qualifiedRun("first", 10).copy(appCommit = "unknown")
         val second = qualifiedRun("second", 100).copy(appCommit = "unknown")

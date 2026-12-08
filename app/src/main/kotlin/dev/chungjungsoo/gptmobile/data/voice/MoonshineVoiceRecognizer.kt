@@ -1308,7 +1308,7 @@ internal class AndroidVoiceCapture(
             record,
             "MICROPHONE_CAPTURE_SILENCED",
             phase,
-            "Android is silencing microphone input. Keep Voice open in the foreground, finish any active call or other recording, and try again.",
+            "Android is silencing microphone input even though recording started. Check the system microphone access switch, keep Voice in the foreground, finish any active call or other recording, and try again.",
             // Recreating the same input after this bounded wait cannot change
             // Android's capture policy. A later explicit retry starts a new wait.
             retryable = capturedSamples == 0L && remainingInputRoutePolls > 0 && maySettleInputRoute()

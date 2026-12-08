@@ -979,13 +979,13 @@ class ToolExecutionBudget(
         val configured = limits.maxToolCalls.coerceAtLeast(0)
         return "Tool-call limit reached: ${calls.get()}/$executionLimit executable calls used " +
             "($configured configured, $reserve reserved for finalization). " +
-            "Use the successful results already available. Increase Maximum Tool Calls on the active AI profile if more research is required."
+            "Use the successful results already available; do not repeat completed reads. For remaining work, explicitly adjust Maximum Tool Calls on the active AI profile and continue from retained evidence."
     }
 
     private fun outputBudgetMessage(): String {
         val configured = outputByteLimit.get().coerceAtLeast(0)
         return "Tool-result byte budget exhausted: $configured/$configured bytes used. " +
-            "Summarize the successful results already available. A further read needs a new allowance for tool-result bytes; increasing the call limit alone cannot admit it."
+            "Summarize the successful results already available. Keep issued saved-result cursors for a later authorized continuation; do not fetch the same remote source again. A further read needs a new allowance for tool-result bytes; increasing the call limit alone cannot admit it."
     }
 
     private companion object {

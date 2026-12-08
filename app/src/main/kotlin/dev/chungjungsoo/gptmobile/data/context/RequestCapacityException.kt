@@ -67,6 +67,7 @@ private fun capacityGuidance(code: String, promptTokens: Long, safetyTokens: Lon
             "Explicitly reduce input, instructions or optional tools, or choose a route with a larger verified context."
     } else {
         " $label: $input tokens; remaining output headroom: ${capacityTokens - input} tokens." + unverified + " " +
+            "If that headroom cannot fit a useful response, reduce optional history or tool schemas before retrying; keep the required instructions and evidence. " +
             "Explicitly adjust the output allowance or choose a route with a larger verified context."
     }
 }

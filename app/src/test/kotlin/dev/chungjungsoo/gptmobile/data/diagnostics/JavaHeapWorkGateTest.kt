@@ -60,6 +60,26 @@ class JavaHeapWorkGateTest {
         requireNotNull(JavaHeapWorkGate.tryPreparation { true }).close()
     }
 
+    @Test fun throwingPreparationRechecksReturnAllAcquiredResources() {
+        val before = JavaHeapWorkGate.reservedBytes
+        for (throwAt in listOf(2, 3)) {
+            var checks = 0
+            val failure = IllegalStateException("readiness changed")
+            val caught = runCatching {
+                JavaHeapWorkGate.tryPreparation {
+                    if (++checks == throwAt) throw failure
+                    true
+                }?.close()
+            }.exceptionOrNull()
+            assertEquals(failure, caught)
+            assertEquals(throwAt, checks)
+            assertEquals(before, JavaHeapWorkGate.reservedBytes)
+            assertFalse(JavaHeapWorkGate.activeOperations.contains("repository_preparation"))
+            requireNotNull(JavaHeapWorkGate.tryExclusive("after_throwing_preparation")).close()
+        }
+        requireNotNull(JavaHeapWorkGate.tryPreparation { true }).close()
+    }
+
     @Test fun nestedParsingKeepsThePreparationReservationAndReleasesItsAdditionalWeight() = runBlocking {
         val before = JavaHeapWorkGate.reservedBytes
         withTimeout(2000) {

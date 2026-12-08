@@ -83,21 +83,25 @@ object JavaHeapWorkGate {
     /** Background source work shares the same capacity as parsing and diagnostic exports. */
     internal fun tryPreparation(available: () -> Boolean): PreparationLease? {
         if (!available() || !preparationAllowed || !permits.tryAcquire()) return null
-        if (!available() || !preparationAllowed) {
-            permits.release()
-            return null
+        var reserved = 0L
+        var transferred = false
+        try {
+            if (!available() || !preparationAllowed) return null
+            val allocation = maxOf(16 * MIB, runtime.maxMemory() / 8)
+            if (!reservations.tryAcquire(allocation, availableHeadroomBytes, 16 * MIB)) return null
+            reserved = allocation
+            if (!available() || !preparationAllowed) return null
+            val preparation = PreparationLease(lease("repository_preparation", 1, allocation))
+            transferred = true
+            return preparation
+        } finally {
+            // A readiness callback may throw or cancel at either recheck. Until
+            // ownership transfers to the lease, this call owns every acquired resource.
+            if (!transferred) {
+                reservations.release(reserved)
+                permits.release()
+            }
         }
-        val allocation = maxOf(16 * MIB, runtime.maxMemory() / 8)
-        if (!reservations.tryAcquire(allocation, availableHeadroomBytes, 16 * MIB)) {
-            permits.release()
-            return null
-        }
-        if (!available() || !preparationAllowed) {
-            reservations.release(allocation)
-            permits.release()
-            return null
-        }
-        return PreparationLease(lease("repository_preparation", 1, allocation))
     }
 
     internal class PreparationLease(private val capacity: AutoCloseable) : AutoCloseable {

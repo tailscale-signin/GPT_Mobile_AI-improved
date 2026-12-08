@@ -275,6 +275,26 @@ class AndroidVoiceCaptureTest {
         verify(fixture.record).release()
     }
 
+    @Test fun persistentSilencingAfterRecordingStartsIsNotAnAppLeaseConflict() {
+        val fixture = Fixture(AudioManager.AUDIOFOCUS_REQUEST_GRANTED)
+        try {
+            fixture.capture.start()
+            fixture.silenced = true
+            val failure = assertThrows(LocalVoiceCaptureException::class.java) { fixture.capture.read() }
+            assertEquals("MICROPHONE_CAPTURE_SILENCED", failure.code)
+            assertEquals("capture_read", failure.phase)
+            assertEquals(0L, failure.capturedSamples)
+            assertFalse(failure.retryable)
+            assertFalse(mayRecreateVoiceCapture(failure, 1, 0))
+            assertTrue(requireNotNull(failure.message).contains("even though recording started"))
+            assertEquals(1, fixture.recorderCreations)
+            verify(fixture.record, never()).read(any(ShortArray::class.java), anyInt(), anyInt(), anyInt())
+        } finally {
+            fixture.capture.close()
+        }
+        verify(fixture.record).release()
+    }
+
     @Test fun inputRouteCanRecoverBeforeTheFirstReadWithoutRecreatingTheRecorder() {
         val fixture = Fixture(AudioManager.AUDIOFOCUS_REQUEST_GRANTED)
         try {

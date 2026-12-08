@@ -39,6 +39,7 @@ data class BenchmarkOutputBudgetDecision(
 ) {
     val feasible: Boolean get() = visibleAnswerReserveTokens > 0 &&
         reasoningReserveTokens >= 0 &&
+        (reasoningMandatory != true || reasoningReserveTokens > 0) &&
         visibleAnswerReserveTokens.toLong() + reasoningReserveTokens <= outputTokens &&
         outputTokens <= ceilingTokens
 }
@@ -81,13 +82,14 @@ internal fun benchmarkRequestOutputBudget(profile: PlatformV2, category: String,
         retained.binding != current.binding ||
         retained.ceilingTokens != current.ceilingTokens ||
         retained.visibleAnswerReserveTokens != current.visibleAnswerReserveTokens ||
+        retained.reasoningMandatory != current.reasoningMandatory ||
         retained.reasoningReserveTokens < current.reasoningReserveTokens ||
         (current.feasible && !retained.feasible) ||
         retained.outputTokens !in current.outputTokens..current.ceilingTokens
     ) {
         throw BenchmarkProviderFailureException("The benchmark output budget no longer matches this model, route or limit. Run fresh workload qualification.", "BENCHMARK_OUTPUT_BUDGET_IDENTITY_CHANGED")
     }
-    if (!retained.feasible) throw BenchmarkUnsupportedConfigurationException("The configured output ceiling cannot reserve the visible answer required by this workload. Increase the explicit limit or choose a compatible profile; no generation was sent.")
+    if (!retained.feasible) throw BenchmarkUnsupportedConfigurationException("The configured output ceiling cannot reserve the visible answer and any advertised mandatory reasoning required by this workload. Increase the explicit limit or choose a compatible profile; no generation was sent.")
     return retained
 }
 

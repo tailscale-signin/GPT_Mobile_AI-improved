@@ -106,11 +106,39 @@ class BenchmarkOutputBudgetTest {
         val plan = decision()
         assertTrue(plan.reasoningReserveTokens > 0)
         val reduced = plan.copy(reasoningReserveTokens = 0)
-        assertTrue(reduced.feasible)
+        assertFalse(reduced.feasible)
         val error = assertThrows(BenchmarkProviderFailureException::class.java) {
             benchmarkRequestOutputBudget(profile, "speed", BenchmarkRequestContext(outputBudgetPolicy = BENCHMARK_VISIBLE_ANSWER_POLICY, outputBudget = reduced))
         }
         assertEquals("BENCHMARK_OUTPUT_BUDGET_IDENTITY_CHANGED", error.errorCode)
+    }
+
+    @Test fun mandatoryReasoningCannotQualifyAVisibleOnlyCeiling() {
+        OpenRouterCatalogLimits.remember(listOf(OpenRouterModelItem(profile.model, topProvider = OpenRouterTopProvider(maxCompletionTokens = 1800), reasoning = OpenRouterReasoningCapabilities(mandatory = true))))
+        val restricted = profile.copy(maxTokens = 880)
+        val plan = decision(restricted)
+        assertEquals(true, plan.reasoningMandatory)
+        assertEquals(880, plan.visibleAnswerReserveTokens)
+        assertEquals(0, plan.reasoningReserveTokens)
+        assertFalse(plan.feasible)
+        assertThrows(BenchmarkUnsupportedConfigurationException::class.java) {
+            benchmarkRequestOutputBudget(restricted, "speed", BenchmarkRequestContext(outputBudgetPolicy = BENCHMARK_VISIBLE_ANSWER_POLICY, outputBudget = plan))
+        }
+        assertTrue(decision(profile.copy(maxTokens = 881)).feasible)
+        OpenRouterCatalogLimits.remember(emptyList())
+        assertTrue(decision(restricted).feasible)
+    }
+
+    @Test fun retainedPlanCannotChangeAdvertisedReasoningClassification() {
+        OpenRouterCatalogLimits.remember(listOf(OpenRouterModelItem(profile.model, topProvider = OpenRouterTopProvider(maxCompletionTokens = 1800), reasoning = OpenRouterReasoningCapabilities(mandatory = true))))
+        val plan = decision()
+        for (classification in listOf(null, false)) {
+            val altered = plan.copy(reasoningMandatory = classification)
+            val error = assertThrows(BenchmarkProviderFailureException::class.java) {
+                benchmarkRequestOutputBudget(profile, "speed", BenchmarkRequestContext(outputBudgetPolicy = BENCHMARK_VISIBLE_ANSWER_POLICY, outputBudget = altered))
+            }
+            assertEquals("BENCHMARK_OUTPUT_BUDGET_IDENTITY_CHANGED", error.errorCode)
+        }
     }
 
     @Test fun oneReadinessAdjustmentUsesFinalReportedReasoningAndRetainsOriginalIdentity() {

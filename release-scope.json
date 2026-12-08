@@ -4,6 +4,7 @@
   "qualification": "scoped",
   "baseCommit": "6435462ac6f306d63b720205a9f2aafc33de1e4d",
   "changes": [
+    "Explain remaining output headroom on a bounded context admission rejection and retain the December 8 issue-action reconciliation record. The new tests and reported runtime recovery remain subject to exact-head hosted and physical-device qualification; action-taken issue disposition is not acceptance.",
     "Record repeated client native allocator observations and separate Java/native heap peaks and counts from client and isolated-worker PSS. Preserve unknown legacy values and retain the associated mixed-observation regression. Hosted regression execution and physical-device memory qualification remain outstanding.",
     "Continue the intelligence architecture with native conversation/source admission, independent compound deliverables, saved-record queries, typed public findings and diagnosis, exact CI identities, retained and incremental criteria, recovery/procedure qualification, source diversity, explicit invocation coverage, and a 240-case versioned architecture evaluation corpus with paired family/confidence reports. Reconcile all 300 approved requirements with separate implementation and qualification states; preserve existing task authority, dispatch budgets, memory gates, output ownership and exact-head Android/device/release requirements.",
     "Repair repository-health query scope and native default-state evidence, exact final-explanation identifiers and frozen outcome sentences, durable memory-wait projection, and two caption CI synchronization regressions. Retain action-based issue closure distinctions, exact source-bound host checks, existing memory limits and full current-head Android/device/release gates.",
@@ -902,6 +903,7 @@
     "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/context/ProviderTokenCalibration.kt",
     "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/context/ReplayAllowance.kt",
     "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/context/RequestAdmission.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/context/RequestCapacityException.kt",
     "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/context/RequestDispatchContext.kt",
     "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/context/RequestRejectionReceipt.kt",
     "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/context/RouteCapabilityCache.kt",
@@ -3940,6 +3942,7 @@
     "docs/repairs/evidence/intelligent-execution-counts-2026-11-28/junit.log",
     "docs/repairs/evidence/intelligent-execution-counts-2026-11-28/manifest.json",
     "docs/repairs/evidence/intelligent-execution-counts-2026-11-28/receipt.json",
+    "docs/repairs/evidence/issue-action-sweep-2026-12-08.md",
     "docs/repairs/evidence/issue-audit-followup-2026-12-06/validation.json",
     "docs/repairs/evidence/issue-sweep-2863-2886-2026-11-28/validation.json",
     "docs/repairs/evidence/natural-summary-previews-2026-12-04/host-validation.json",

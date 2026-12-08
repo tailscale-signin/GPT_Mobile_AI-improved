@@ -1,7 +1,14 @@
 package dev.chungjungsoo.gptmobile.data.diagnostics
 
+import java.util.concurrent.atomic.AtomicInteger
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.yield
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -101,6 +108,51 @@ class JavaHeapWorkGateTest {
         assertTrue(reservations.tryAcquire(40, 100, 10))
         reservations.release(60)
         assertEquals(0L, reservations.reservedBytes)
+    }
+
+    @Test fun concurrentExclusiveCapturesCompleteWithoutSplittingThePermitPool() = runBlocking {
+        val active = AtomicInteger()
+        val completed = AtomicInteger()
+        withTimeout(10_000) {
+            List(32) {
+                async(Dispatchers.Default) {
+                    JavaHeapWorkGate.exclusive("concurrent_capture") {
+                        val count = active.incrementAndGet()
+                        try {
+                            assertEquals(1, count)
+                            yield()
+                            completed.incrementAndGet()
+                        } finally {
+                            active.decrementAndGet()
+                        }
+                    }
+                }
+            }.awaitAll()
+        }
+        assertEquals(32, completed.get())
+        assertEquals(0, active.get())
+        requireNotNull(JavaHeapWorkGate.tryExclusive("after_concurrent_capture")).close()
+    }
+
+    @Test fun cancellingExclusiveAdmissionReturnsAnyPartiallyAcquiredPermits() = runBlocking {
+        val before = JavaHeapWorkGate.reservedBytes
+        val preparation = requireNotNull(JavaHeapWorkGate.tryPreparation { true })
+        try {
+            val pending = async(start = CoroutineStart.UNDISPATCHED) {
+                JavaHeapWorkGate.exclusive("cancelled_capture") {
+                    error("Capture must wait while a preparation lease is held")
+                }
+            }
+            assertFalse(pending.isCompleted)
+            pending.cancelAndJoin()
+        } finally {
+            preparation.close()
+        }
+        assertEquals(before, JavaHeapWorkGate.reservedBytes)
+        withTimeout(2000) {
+            JavaHeapWorkGate.exclusive("after_cancelled_capture") { Unit }
+        }
+        requireNotNull(JavaHeapWorkGate.tryExclusive("after_cancelled_capture")).close()
     }
 
     @Test fun waitsForAnInFlightCollectorBeforeDeferringBoundedWork() = runBlocking {

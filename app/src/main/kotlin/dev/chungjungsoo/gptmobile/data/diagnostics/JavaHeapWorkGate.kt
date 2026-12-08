@@ -9,7 +9,9 @@ import kotlin.coroutines.CoroutineContext
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 
@@ -48,6 +50,7 @@ object JavaHeapWorkGate {
     private val runtime = Runtime.getRuntime()
     private val capacity = if (runtime.maxMemory() <= 384 * MIB) 1 else 2
     private val permits = Semaphore(capacity)
+    private val exclusiveAdmission = Mutex()
     private val sequence = AtomicLong()
     private val operations = ConcurrentHashMap<Long, String>()
     private val reservations = HeapReservations()
@@ -114,9 +117,13 @@ object JavaHeapWorkGate {
         check(currentCoroutineContext()[Permit] == null) { "Heap work cannot upgrade its own permit to an exclusive capture." }
         var acquired = 0
         try {
-            repeat(capacity) {
-                permits.acquire()
-                acquired++
+            // Competing captures must not each hold one slot while waiting for the other.
+            // Serialize only multi-slot acquisition; cancellation still returns partial permits.
+            exclusiveAdmission.withLock {
+                repeat(capacity) {
+                    permits.acquire()
+                    acquired++
+                }
             }
             val lease = lease(operation, acquired)
             acquired = 0

@@ -86,6 +86,30 @@ class GitHubInvestigationProgressTest {
         return AgentToolExchange(listOf(call), listOf(AgentToolResult(call.callId, ToolResultContent.Text("source"), failure, errorCode = if (failure) "SAVED_VIEW_UNAVAILABLE" else null)))
     }
 
+    @Test fun expiredRestartGraceDoesNotResetProgressOrExceedItsBound() {
+        val progress = GitHubInvestigationProgress()
+        val repeated = exchange(0)
+        repeat(4) { assertNull(progress.observe(repeated)) }
+        assertNotNull(progress.observe(repeated))
+        fun restart(index: Int) = ProviderEvent.ToolCall("remote-result-consume-expired-$index", "github_read", JsonObject(emptyMap()))
+        assertFalse(progress.claimExpiredRestartGrace(repeated.calls.single()))
+        assertFalse(progress.claimExpiredRestartGrace(null))
+        repeat(32) { index ->
+            val call = restart(index)
+            assertTrue(progress.claimExpiredRestartGrace(call))
+            assertFalse(progress.claimExpiredRestartGrace(call))
+            assertFalse(progress.partialPageAdvanced)
+        }
+        assertFalse(progress.claimExpiredRestartGrace(restart(32)))
+        assertNotNull(progress.observe(repeated))
+
+        val failing = GitHubInvestigationProgress()
+        repeat(3) { assertNull(failing.observe(exchange(it, true))) }
+        assertTrue(failing.claimExpiredRestartGrace(restart(0)))
+        val reason = requireNotNull(failing.observe(exchange(3, true)))
+        assertTrue(reason.startsWith("Repeated saved-page failures"))
+    }
+
     @Test fun alternatingSuccessfulReadsDoNotHideRecurringPageFailures() {
         val progress = GitHubInvestigationProgress()
         repeat(6) { assertNull(progress.observe(exchange(it, it % 2 == 0))) }

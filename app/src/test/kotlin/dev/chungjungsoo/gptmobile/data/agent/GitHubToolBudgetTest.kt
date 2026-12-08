@@ -312,6 +312,20 @@ class GitHubToolBudgetTest {
         assertEquals(1, dispatched)
     }
 
+    @Test fun reported24CallLimitRetainsEvidenceAndNeverDispatchesTheNextSearch() = runTest {
+        val budget = ToolExecutionBudget(AgentRunLimits(maxToolCalls = 24), initialCalls = 24)
+        val tool = budget.bind(object : AgentTool {
+            override val definition = AgentToolDefinition("github_search", "", JsonObject(emptyMap()))
+            override suspend fun execute(callId: String, arguments: JsonObject): AgentToolResult = error("An exhausted call allowance cannot dispatch")
+        })
+        val result = tool.execute("next-search", JsonObject(emptyMap()))
+        assertFalse(result.dispatched)
+        assertTrue(result.toolCallBudgetExhausted)
+        assertTrue(result.content.toString().contains("do not repeat completed reads"))
+        assertTrue(result.content.toString().contains("continue from retained evidence"))
+        assertEquals(24, budget.usedCalls())
+    }
+
     @Test fun aZeroGitHubOutputAllowanceDoesNotDispatch() = runTest {
         val budget = ToolExecutionBudget(AgentRunLimits(githubTask = true, maxToolOutputBytes = 0))
         val tool = budget.bind(object : AgentTool {
@@ -322,6 +336,7 @@ class GitHubToolBudgetTest {
         val result = tool.execute("blocked", JsonObject(emptyMap()))
         assertTrue(result.outputBudgetExhausted)
         assertFalse(result.dispatched)
+        assertTrue(result.content.toString().contains("Keep issued saved-result cursors"))
     }
 
     @Test fun parallelGitHubPagesDoNotConsumeACumulative24KiBTurnBuffer() = runTest {

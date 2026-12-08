@@ -296,7 +296,11 @@ class BenchmarkFixtureRunnerV3Test {
 
     @Test fun assistedCorrectionUsesDeclaredFieldNamesWithoutReplayingTheCall() {
         val receipt = BenchmarkFixtureCallReceipt(
-            1, 2, "call", "benchmark_github", false,
+            1,
+            2,
+            "call",
+            "benchmark_github",
+            false,
             action = "verify",
             argumentEvidence = BenchmarkToolArgumentEvidence(true, false, false, listOf("action", "job_id"), emptyList(), listOf("job_id"), emptyList())
         )

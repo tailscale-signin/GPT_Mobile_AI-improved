@@ -126,7 +126,11 @@ class BenchmarkReadinessRunnerTest {
             }
             sample.also { retain(it) }
         }, { saved += it }).run(
-            listOf(speed), policy, false, false, scopedCapabilities = true,
+            listOf(speed),
+            policy,
+            false,
+            false,
+            scopedCapabilities = true,
             outputBudgetPolicy = BENCHMARK_VISIBLE_ANSWER_POLICY,
             initialOutputBudgets = mapOf("speed" to visibleBudget().copy(ceilingTokens = 4096))
         )

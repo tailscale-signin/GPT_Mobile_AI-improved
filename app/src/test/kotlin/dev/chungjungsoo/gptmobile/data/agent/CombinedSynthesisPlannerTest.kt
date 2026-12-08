@@ -277,7 +277,10 @@ class CombinedSynthesisPlannerTest {
         val requested = CombinedPolicyResolver.accept(prefs, listOf("p", "h"), mapOf("p" to "m", "h" to "m"), user.content, singlePass = true, preferredOwnerUid = "p")
         val execution = CombinedExecutionContext(requested, CombinedPolicyResolver.resolve(requested), "root", chatId = 1)
         val frozenTurn = CombinedAcceptedTurn(context = execution, tools = ChatMcpToolConfig(combined = execution, allToolsDisabled = true))
-        // Make the corpus demonstrably larger than the primary ceiling; the earlier 180-line\n        // fixture could fit after improvements to the compact writer envelope.\n        val largePrimary = primary.copy(content = (1..1000).joinToString("\n") { "The river transports sediment through section $it of the valley." })\n        assertTrue(dev.chungjungsoo.gptmobile.data.context.ContextBudgetService.estimate(largePrimary.content) > 8192)
+        // Make the corpus demonstrably larger than the primary ceiling; the earlier 180-line
+        // fixture could fit after improvements to the compact writer envelope.
+        val largePrimary = primary.copy(content = (1..1000).joinToString("\n") { "The river transports sediment through section $it of the valley." })
+        assertTrue(dev.chungjungsoo.gptmobile.data.context.ContextBudgetService.estimate(largePrimary.content) > 8192)
         val completeHelper = helper.copy(content = "The river also deposits sediment on the floodplain.")
         coEvery { chats.combinedActiveMembers(1) } returns setOf("p", "h")
         coEvery { chats.fetchMessagesV2(1) } returns listOf(user, largePrimary, completeHelper)

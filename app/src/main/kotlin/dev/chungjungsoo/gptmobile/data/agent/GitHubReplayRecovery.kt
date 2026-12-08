@@ -666,6 +666,37 @@ internal object GitHubReplayRecovery {
         return CapacityRefusal(pageKey(call.name, value), cursor.bytes, source, requireNotNull(text("saved_view_scope_hash")), recovery, options)
     }
 
+    /** Restart an expired numbered traversal once per query, even if its old first page was observed. */
+    fun nextExpiredCheckpointRead(
+        exchanges: List<AgentToolExchange>,
+        tools: Collection<AgentToolDefinition>,
+        state: State? = null
+    ): ProviderEvent.ToolCall? {
+        if (state?.exhausted() == true) return null
+        val calls = exchanges.flatMap { it.calls }
+        if (calls.count { it.callId.startsWith("remote-result-consume-") } >= 32) return null
+        for ((index, exchange) in exchanges.withIndex().reversed()) {
+            for (result in exchange.results.asReversed()) {
+                val issuer = exchange.calls.firstOrNull { it.callId == result.callId } ?: continue
+                val args = GitHubRemotePageRecovery.expiredRestart(issuer, result) ?: continue
+                val tool = tools.singleOrNull { it.name == issuer.name && it.modelVisible } ?: continue
+                if (ToolArgumentValidator.errors(args, tool.inputSchema).isNotEmpty()) continue
+                val key = remoteReadKey(issuer.name, args)
+                val id = "remote-result-consume-expired-" + dev.chungjungsoo.gptmobile.data.github.GitHubEvidenceBook.digest(key).take(24)
+                if (state?.hasAttempt(id) == true ||
+                    calls.any { it.callId == id } ||
+                    (index + 1 until exchanges.size).any { later ->
+                        exchanges[later].calls.any { it.name == issuer.name && remoteReadKey(it.name, it.arguments) == key }
+                    }
+                ) {
+                    continue
+                }
+                return ProviderEvent.ToolCall(id, issuer.name, args)
+            }
+        }
+        return null
+    }
+
     /** Advance only native-issued reads; exhaustive search is an explicit task policy. */
     fun nextRemoteRead(exchanges: List<AgentToolExchange>, tools: Collection<AgentToolDefinition>, state: State? = null, allowSearchContinuation: Boolean = false, searchTask: String? = null, allowPageRecovery: Boolean = true): ProviderEvent.ToolCall? {
         if (state?.exhausted() == true) return null

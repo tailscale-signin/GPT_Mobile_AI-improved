@@ -17,6 +17,40 @@ internal object GitHubRemotePageRecovery {
 
     fun correction(call: ProviderEvent.ToolCall, result: AgentToolResult): JsonObject? = observation(call, result)?.correction
 
+    /**
+     * Expiration is a local rejection, not a remote observation or proof of coverage.
+     * Only the native facade's exact issued restart may re-enter normal admission.
+     */
+    fun expiredRestart(call: ProviderEvent.ToolCall, result: AgentToolResult): JsonObject? {
+        if (!result.isError ||
+            result.errorCode != "GITHUB_PAGINATION_INCOMPLETE" ||
+            result.dispatched ||
+            result.sharedResult ||
+            call.callId != result.callId ||
+            result.toolCallBudgetExhausted ||
+            result.outputBudgetExhausted ||
+            result.combinedWorkBudgetExhausted ||
+            call.arguments.number("page")?.let { it in 2..1000 } != true ||
+            listOf("view_cursor", "index_cursor", "after", "cursor", "next_cursor").any { it in call.arguments }
+        ) {
+            return null
+        }
+        val receipt = result.executionReceipt ?: return null
+        val expected = JsonObject(call.arguments + mapOf("page" to JsonPrimitive(1), "verify_live" to JsonPrimitive(true)))
+        if (receipt["schema"] != JsonPrimitive("github.pagination-restart.v1") ||
+            receipt["call_id"] != JsonPrimitive(call.callId) ||
+            receipt["tool"] != JsonPrimitive(call.name) ||
+            receipt["reason"] != JsonPrimitive("PAGINATION_CHECKPOINT_EXPIRED") ||
+            receipt["dispatched"] != JsonPrimitive(false) ||
+            receipt["source_arguments"] != call.arguments ||
+            receipt["restart_arguments"] != expected ||
+            !dev.chungjungsoo.gptmobile.data.permissions.GitHubAuthorizationBoundary.isReplayableRead(call.name, expected)
+        ) {
+            return null
+        }
+        return expected
+    }
+
     fun coverage(call: ProviderEvent.ToolCall, result: AgentToolResult): Pair<String, Int>? =
         observation(call, result)?.let { it.query.toString() to it.records }
 

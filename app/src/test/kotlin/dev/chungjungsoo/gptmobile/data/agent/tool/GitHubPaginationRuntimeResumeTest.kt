@@ -3,6 +3,9 @@ package dev.chungjungsoo.gptmobile.data.agent.tool
 import dev.chungjungsoo.gptmobile.data.agent.AgentTool
 import dev.chungjungsoo.gptmobile.data.agent.AgentToolDefinition
 import dev.chungjungsoo.gptmobile.data.agent.AgentToolResult
+import dev.chungjungsoo.gptmobile.data.agent.AgentToolExchange
+import dev.chungjungsoo.gptmobile.data.agent.GitHubReplayRecovery
+import dev.chungjungsoo.gptmobile.data.agent.ProviderEvent
 import dev.chungjungsoo.gptmobile.data.agent.ToolResultContent
 import dev.chungjungsoo.gptmobile.data.github.GitHubEvidenceBook
 import dev.chungjungsoo.gptmobile.data.github.GitHubPaginationJournal
@@ -298,6 +301,24 @@ class GitHubPaginationRuntimeResumeTest {
         val expected = JsonObject(first + mapOf("action" to JsonPrimitive("list"), "page" to JsonPrimitive(1), "verify_live" to JsonPrimitive(true)))
         assertEquals(expected, data.getValue("correction_call").jsonObject["arguments"])
         assertEquals(JsonPrimitive(false), data["complete"])
+        val call = ProviderEvent.ToolCall(
+            "expired",
+            facade.definition.name,
+            JsonObject(first + mapOf("action" to JsonPrimitive("list"), "page" to JsonPrimitive(2)))
+        )
+        val oldPage = ProviderEvent.ToolCall("old-first-page", facade.definition.name, expected)
+        val exchanges = listOf(
+            AgentToolExchange(listOf(oldPage), emptyList()),
+            AgentToolExchange(listOf(call), listOf(failure))
+        )
+        val tools = listOf(facade.definition)
+        val restart = requireNotNull(GitHubReplayRecovery.nextExpiredCheckpointRead(exchanges, tools))
+        assertEquals(expected, restart.arguments)
+        assertEquals(facade.definition.name, restart.name)
+        assertEquals(null, GitHubReplayRecovery.nextExpiredCheckpointRead(exchanges + AgentToolExchange(listOf(restart), emptyList()), tools))
+        assertEquals(null, GitHubReplayRecovery.nextExpiredCheckpointRead(exchanges, emptyList()))
+        val untrusted = AgentToolExchange(listOf(call), listOf(failure.copy(executionReceipt = null)))
+        assertEquals(null, GitHubReplayRecovery.nextExpiredCheckpointRead(listOf(untrusted), tools))
     }
 
     @Test fun rejectedNumberedReadOffersScopedRestartWithoutDispatch() = runTest {

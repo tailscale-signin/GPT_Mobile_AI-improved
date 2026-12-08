@@ -582,7 +582,20 @@ internal class GitHubOperationTool(
                     ),
                     true,
                     errorCode = "GITHUB_PAGINATION_INCOMPLETE",
-                    dispatched = false
+                    dispatched = false,
+                    executionReceipt = if (restore == "EXPIRED" && pageRestart != null) {
+                        buildJsonObject {
+                            put("schema", "github.pagination-restart.v1")
+                            put("call_id", callId)
+                            put("tool", definition.name)
+                            put("reason", "PAGINATION_CHECKPOINT_EXPIRED")
+                            put("dispatched", false)
+                            put("source_arguments", arguments)
+                            put("restart_arguments", pageRestart)
+                        }
+                    } else {
+                        null
+                    }
                 )
             }
         }

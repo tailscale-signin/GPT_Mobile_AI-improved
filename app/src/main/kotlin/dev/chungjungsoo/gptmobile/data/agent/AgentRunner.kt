@@ -1383,6 +1383,9 @@ class AgentRunner(
             // A relevant job/log probe takes precedence over traversing more
             // workflow definitions. Saved page delivery above remains first.
             if (remoteAllowed && ToolBudgetPolicy.remainingAllowance(executionToolCallLimit, toolCallCount) > 0) {
+                GitHubReplayRecovery.nextExpiredCheckpointRead(exchanges, definitions.filter { it.name in executableToolByName }, savedResultRecovery)?.let {
+                    return AutomaticRead(it, "Refreshing an expired GitHub traversal within its original authorized scope.")
+                }
                 ciInvestigation.nextCall(definitions.filter { it.name in executableToolByName })?.let {
                     return AutomaticRead(it, "Continuing CI diagnosis with the next revision-bound run, job or log observation.")
                 }

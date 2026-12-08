@@ -573,7 +573,15 @@ internal object ToolArgumentValidator {
         if ((owner == null) != (repo == null)) return null
         val proposal = buildJsonObject {
             put("action", "list")
-            if (issue) arguments["state"]?.let { put("state", it) }
+            if (issue) {
+                // This is a fresh inventory, not a continuation of an issue detail.
+                // Keep explicitly requested list filters and output preferences, but
+                // restart at the first page instead of skipping undiscovered issues.
+                for (field in listOf("state", "sort", "direction", "per_page", "response_detail", "verify_live")) {
+                    arguments[field]?.let { put(field, it) }
+                }
+                if ("page" in arguments) put("page", 1)
+            }
             if (owner != null && repo != null) {
                 put("owner", owner)
                 put("repo", repo)

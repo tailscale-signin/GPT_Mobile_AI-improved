@@ -254,13 +254,13 @@ class PreparedProfileTests(TestCase):
                          'The isolated unit compiler needs the admitted 6144/768 MiB compiler budget')
         self.assertTrue(any('-Xmx4096m' in arg and 'MaxMetaspaceSize=768m' in arg for arg in calls[4]))
         self.assertEqual(profiles.PRODUCTION_MEMORY_CHECK.encode(), observed)
-        self.assertEqual(['-I -', '-I -', '-I -'], probe_arguments.splitlines())
+        self.assertEqual(['-I - --wait-seconds 30', '-I - --wait-seconds 30', '-I - --wait-seconds 30'], probe_arguments.splitlines())
 
     def test_preparation_retains_its_mode_and_generic_repositories_do_not_run_the_probe(self):
         seed_arguments = [':app:assembleDebug', ':app:gatewayPrepareAndroidDependencies', ':app:testDebugUnitTest',
                           '--init-script', '/opt/gateway-prepare-android.gradle', '--no-configuration-cache']
         self.assertIn('gateway-gradle-build prepare ' + ' '.join(seed_arguments), profiles.ANDROID_WARM)
-        prepared, calls, original, observed, _ = self.launch(mode='prepare', original=seed_arguments)
+        prepared, calls, original, observed, probe_arguments = self.launch(mode='prepare', original=seed_arguments)
         self.assertEqual(0, prepared.returncode, prepared.stderr)
         self.assertEqual(5, len(calls))
         self.assertTrue(all('--offline' not in row for row in calls))
@@ -269,6 +269,7 @@ class PreparedProfileTests(TestCase):
         self.assertTrue(all(':app:assembleDebug' not in row and ':app:gatewayPrepareAndroidDependencies' not in row and
                             ':app:testDebugUnitTest' not in row for row in calls[:-1]))
         self.assertIsNotNone(observed)
+        self.assertEqual(['-I - --wait-seconds 30'] * 3, probe_arguments.splitlines())
         generic, calls, original, observed, _ = self.launch(repository=False)
         self.assertEqual(0, generic.returncode, generic.stderr)
         self.assertEqual([['--no-daemon', '--max-workers=1', '--offline', *original]], calls)
@@ -283,7 +284,7 @@ class PreparedProfileTests(TestCase):
                 self.assertEqual([':app:compileDebugUnitTestKotlin', ':app:compileDebugUnitTestJavaWithJavac'], calls[3][3:-1])
                 self.assertEqual(original, calls[-1][3:-1])
                 self.assertTrue(all(':app:testDebugUnitTest' not in row for row in calls))
-                self.assertEqual(['-I -'] * 3, probe_arguments.splitlines())
+                self.assertEqual(['-I - --wait-seconds 30'] * 3, probe_arguments.splitlines())
 
     def test_assemble_and_lint_do_not_compile_unrequested_unit_tests(self):
         for task in (':app:assembleDebug', ':app:lintDebug'):
@@ -293,7 +294,7 @@ class PreparedProfileTests(TestCase):
                 self.assertEqual(4, len(calls))
                 self.assertEqual(original, calls[-1][3:-1])
                 self.assertFalse(any('UnitTest' in arg for row in calls for arg in row))
-                self.assertEqual(['-I -'] * 2, probe_arguments.splitlines())
+                self.assertEqual(['-I - --wait-seconds 30'] * 2, probe_arguments.splitlines())
 
     def test_resource_or_prior_stage_failure_never_starts_production_or_final_phase(self):
         cases = [({'memory_exit': 1}, 1, 1),
@@ -306,7 +307,7 @@ class PreparedProfileTests(TestCase):
                 self.assertEqual(expected_calls, len(calls))
                 self.assertTrue(all(':app:compileDebugKotlin' not in row and ':app:testDebugUnitTest' not in row for row in calls))
                 self.assertEqual(profiles.PRODUCTION_MEMORY_CHECK.encode(), observed)
-                self.assertEqual(['-I -'] * expected_probes, probe_arguments.splitlines())
+                self.assertEqual(['-I - --wait-seconds 30'] * expected_probes, probe_arguments.splitlines())
 
     def test_unit_compiler_admission_or_failure_never_starts_packaging_or_tests(self):
         cases = [({'memory_exit': 1, 'memory_fail_at': 3}, 3),
@@ -320,7 +321,7 @@ class PreparedProfileTests(TestCase):
                 self.assertIn(':app:compileDebugKotlin', calls[2])
                 self.assertTrue(all(not set(original).intersection(row) for row in calls))
                 self.assertEqual(profiles.PRODUCTION_MEMORY_CHECK.encode(), observed)
-                self.assertEqual(['-I -'] * 3, probe_arguments.splitlines())
+                self.assertEqual(['-I - --wait-seconds 30'] * 3, probe_arguments.splitlines())
 
     def test_embedded_memory_probe_matches_reviewed_source_and_keeps_resource_policy(self):
         source = Path(__file__).resolve().parents[2]/'scripts/check_android_compile_memory.py'

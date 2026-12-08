@@ -305,7 +305,9 @@ run_gradle() {
     sh ./gradlew --no-daemon --max-workers=1 "$@"
 }
 check_production_memory() {
-    python3 -I - <<'GATEWAY_PRODUCTION_MEMORY'
+    # The previous isolated Gradle phase can still be releasing memory.
+    # Keep the same fail-closed admission threshold and wait at most 30 seconds.
+    python3 -I - --wait-seconds 30 <<'GATEWAY_PRODUCTION_MEMORY'
 """ + PRODUCTION_MEMORY_CHECK + """GATEWAY_PRODUCTION_MEMORY
 }
 if [ -f scripts/android_pipeline.py ] && [ -d app/src/main/kotlin/dev/chungjungsoo/gptmobile ]; then

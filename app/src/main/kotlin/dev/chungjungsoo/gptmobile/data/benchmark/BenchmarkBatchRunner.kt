@@ -639,7 +639,18 @@ class BenchmarkBatchRunner @Inject constructor(
                     var executionReceipt: dev.chungjungsoo.gptmobile.data.localruntime.RuntimeExecutionReceipt? = null
                     val auditSession = item.auditModelBinding?.let { BenchmarkAuditModelSession(it.configurationRevision, { verifyAuditModelBinding(item) }) }
                     val resources = BenchmarkResourceRecorder { scope ->
-                        BenchmarkResourceSample(test.id, System.currentTimeMillis(), Debug.getPss(), Runtime.getRuntime().totalMemory() - Runtime.getRuntime().freeMemory(), battery(), thermal(), if (usesLocal) runtime.processPssBytes else null, scope, android.os.SystemClock.elapsedRealtime(), clientNativeHeapAllocatedBytes = runCatching { Debug.getNativeHeapAllocatedSize().takeIf { it >= 0 } }.getOrNull())
+                        BenchmarkResourceSample(
+                            test.id,
+                            System.currentTimeMillis(),
+                            Debug.getPss(),
+                            Runtime.getRuntime().totalMemory() - Runtime.getRuntime().freeMemory(),
+                            battery(),
+                            thermal(),
+                            if (usesLocal) runtime.processPssBytes else null,
+                            scope,
+                            android.os.SystemClock.elapsedRealtime(),
+                            clientNativeHeapAllocatedBytes = runCatching { Debug.getNativeHeapAllocatedSize().takeIf { it >= 0 } }.getOrNull()
+                        )
                     }
                     runCatching { resources.observe("before_execution") }
                     val sampler = kotlinx.coroutines.CoroutineScope(currentCoroutineContext()).launch(Dispatchers.IO) {
@@ -888,7 +899,18 @@ class BenchmarkBatchRunner @Inject constructor(
         var cleanupMs: Long? = null
         val auditSession = item.auditModelBinding?.let { BenchmarkAuditModelSession(it.configurationRevision, { verifyAuditModelBinding(item) }) }
         val resources = BenchmarkResourceRecorder { scope ->
-            BenchmarkResourceSample(test.id, System.currentTimeMillis(), Debug.getPss(), Runtime.getRuntime().totalMemory() - Runtime.getRuntime().freeMemory(), battery(), thermal(), if (usesLocal) runtime.processPssBytes else null, scope, android.os.SystemClock.elapsedRealtime(), clientNativeHeapAllocatedBytes = runCatching { Debug.getNativeHeapAllocatedSize().takeIf { it >= 0 } }.getOrNull())
+            BenchmarkResourceSample(
+                test.id,
+                System.currentTimeMillis(),
+                Debug.getPss(),
+                Runtime.getRuntime().totalMemory() - Runtime.getRuntime().freeMemory(),
+                battery(),
+                thermal(),
+                if (usesLocal) runtime.processPssBytes else null,
+                scope,
+                android.os.SystemClock.elapsedRealtime(),
+                clientNativeHeapAllocatedBytes = runCatching { Debug.getNativeHeapAllocatedSize().takeIf { it >= 0 } }.getOrNull()
+            )
         }
         runCatching { resources.observe("before_execution") }
         val sampler = kotlinx.coroutines.CoroutineScope(currentCoroutineContext()).launch(Dispatchers.IO) {

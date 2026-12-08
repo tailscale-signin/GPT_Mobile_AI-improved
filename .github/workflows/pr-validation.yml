@@ -52,7 +52,7 @@ jobs:
     name: Unit tests, heap checks and review APK
     runs-on: ubuntu-latest
     # Leave time for diagnostics after the individually bounded validation steps.
-    timeout-minutes: 125
+    timeout-minutes: 145
 
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -156,7 +156,9 @@ jobs:
 
       - name: Run early Android regression classes
         id: early_regressions
-        timeout-minutes: 10
+        # Run 48006014281 reached 3,292 passing cases before the 540s process
+        # deadline; retain the complete selector list and allow bounded headroom.
+        timeout-minutes: 20
         shell: bash
         run: |
           set -o pipefail
@@ -173,7 +175,7 @@ jobs:
           date -u +%Y-%m-%dT%H:%M:%SZ > "$results_dir/started-at.txt"
           # Use the normal Android/Room/coroutine test runtime and assertions.
           # The full suite below still reruns every test and generates coverage.
-          python3 scripts/gradle_retry.py --timeout-seconds 540 -- :app:testDebugUnitTest --rerun --no-daemon --console=plain --max-workers=1 \
+          python3 scripts/gradle_retry.py --timeout-seconds 1140 -- :app:testDebugUnitTest --rerun --no-daemon --console=plain --max-workers=1 \
             --tests 'dev.chungjungsoo.gptmobile.data.agent.AgentRunnerVerificationOnlyTest' \
             --tests 'dev.chungjungsoo.gptmobile.data.diagnostics.DiagnosticIntervalCoverageTest' \
             --tests 'dev.chungjungsoo.gptmobile.data.privacy.ConversationInvocationDeletionSqlTest' \

@@ -157,7 +157,7 @@ internal object ToolArgumentValidator {
                     put(
                         "message",
                         when {
-                            selectors.isNotEmpty() -> "$message Use each correction_calls entry once with a fresh call ID to inspect its local action schema."
+                            selectors.isNotEmpty() -> "$message Use each correction_calls entry once with a fresh call ID to inspect its local action schema. These lookups do not execute repository operations; reuse selected contracts instead of rediscovering them."
                             watchRecovery != null -> "$message Use recovery_call to discover the watch target in the selected repository."
                             correction != null -> "$message Copy correction_call.tool and correction_call.arguments exactly with a fresh call ID; do not invent fields."
                             else -> message

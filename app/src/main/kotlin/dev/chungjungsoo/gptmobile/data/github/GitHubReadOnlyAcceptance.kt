@@ -6,6 +6,7 @@ import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.longOrNull
 
 /** Explicit predicates for the built-in inspection contract; none substitutes for mutation or device execution. */
 internal object GitHubReadOnlyAcceptance {
@@ -79,8 +80,8 @@ internal object GitHubReadOnlyAcceptance {
             it["trusted"] == JsonPrimitive(true) &&
                 it.text("tool") != GitHubAuthorizedCatalog.TOOL &&
                 it.text("tool").githubOperationFamily().startsWith("github") &&
-                !read(it) &&
-                GitHubConformanceSummary.executionObserved(it)
+                GitHubConformanceSummary.executionObserved(it) &&
+                (!read(it) || ((it["execution"] as? JsonObject)?.get("mutation_requests") as? JsonPrimitive)?.longOrNull?.let { count -> count > 0 } == true)
         }
 
     private fun read(receipt: JsonObject): Boolean = (receipt["arguments"] as? JsonObject)?.let {

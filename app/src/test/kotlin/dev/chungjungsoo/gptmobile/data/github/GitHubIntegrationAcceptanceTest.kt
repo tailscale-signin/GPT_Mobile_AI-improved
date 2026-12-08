@@ -148,6 +148,31 @@ class GitHubIntegrationAcceptanceTest {
         assertTrue((violation["evidence_receipt_ids"] as JsonArray).contains(JsonPrimitive("creation")))
     }
 
+    @Test fun failedDispatchedWriteAndMutationCounterOnReadViolateReadOnlyScope() {
+        val request = task + "\n" + GitHubIntegrationTestMode.READ_ONLY.marker
+        val original = receipts()
+        val records = receipts().apply {
+            remove("creation")
+            remove("cleanup")
+        }
+        val failed = JsonObject(original.getValue("creation") + ("success" to JsonPrimitive(false)))
+        val rejected = JsonObject(failed + ("dispatched" to JsonPrimitive(false)))
+        fun fixture() = acceptance(records, request).single { it["requirement"].toString().contains("owned disposable fixture") }
+
+        records["creation"] = rejected
+        assertEquals(JsonPrimitive("OUT_OF_SCOPE"), fixture()["status"])
+        records["creation"] = failed
+        assertEquals(JsonPrimitive("FAIL"), fixture()["acceptance_state"])
+        assertEquals(JsonArray(listOf(JsonPrimitive("creation"))), fixture()["evidence_receipt_ids"])
+
+        records.remove("creation")
+        records["source"] = JsonObject(original.getValue("source") + ("execution" to json("""{"read_requests":1,"mutation_requests":1}""")))
+        assertEquals(JsonPrimitive("FAIL"), fixture()["acceptance_state"])
+        assertEquals(JsonArray(listOf(JsonPrimitive("source"))), fixture()["evidence_receipt_ids"])
+        records["source"] = JsonObject(original.getValue("source") + ("execution" to json("""{"read_requests":1,"mutation_requests":0}""")))
+        assertEquals(JsonPrimitive("OUT_OF_SCOPE"), fixture()["status"])
+    }
+
     @Test fun graphIndexReceiptNeverSuppliesOwnedFixtureMutationEvidence() {
         for (origin in listOf("LOCAL", "LIVE")) {
             val records = receipts()

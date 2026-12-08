@@ -475,11 +475,11 @@
     "continuation-gateway-full": {
       "stage": "host",
       "result": "PASS",
-      "receipt": "docs/repairs/evidence/intelligence-completion-2026-12-06/gateway-full-receipt.json",
-      "scope": "Complete canonical Linux Gateway gate on merged93a plus this extension:189 Python suites,2625 test cases (2581 passed,44 skipped),7 Node browser tests passed. All621 captured source hashes and manifest entries remained unchanged during execution.",
-      "limitations": "Linux host/API/storage/scheduler/export coverage only. Native Windows packaging/UI, Android clients and actual Keystore/ContentResolver, devices, live providers and held-out quality remain separate qualification. The Node reporter summary was parsed from its actual Unicode lines; the unchanged full log records the successful command.",
+      "receipt": "docs/repairs/evidence/intelligence-completion-2026-12-06/gateway-full-hosted-2026-12-08-receipt.json",
+      "scope": "Fresh canonical Linux Gateway host gate: 189 Python suites, 2625 cases (2592 passed, 33 skipped), 7 Node browser tests passed. GitHub Actions job 147678374967 checked out merge 57915d9249c38c1805aa5be92d2161bed53c628e; its tree is identical to PR head 04a9cfb20c13a5bcbec657b16a43515dcb79adc2.",
+      "limitations": "Linux host/API/storage/scheduler/export coverage only. Native Windows packaging/UI, Android clients and actual Keystore/ContentResolver, devices, live providers and held-out quality remain separate qualification. Counts are from the hosted suite summary; no locally executed rerun is claimed.",
       "source_binding": {
-        "gateway/manifest-v14.json": "3ae18a8a4dbd4c159ea9edb3bcf59c7d683ceb4a1d624a69c836f96b8edaf153",
+        "gateway/manifest-v14.json": "649da191a9cfdb40ea287df168ced6d264a84dee7233554e152dc7530d91a882",
         "gateway/check_gateway.py": "9f7e3708c2ec3b2a4f2a966e197ff6693c455a6f59b78aa5676cc5b7253e72e8",
         "gateway/requirements.in": "b92267a84c7afc19b3e5f8ae19d10f78aa97a6cc8825410c1bb5230377e55ce8",
         "gateway/requirements.txt": "c1208f10ee80b030bdf9926124e215da565d178246231b19a90f84f22406849a",

@@ -85,6 +85,34 @@ class BenchmarkOutputBudgetTest {
         }
     }
 
+    @Test fun retainedBudgetMustReserveBothVisibleAndReasoningTokensBeforeDispatch() {
+        OpenRouterCatalogLimits.remember(emptyList())
+        val configured = profile.copy(maxTokens = 2048)
+        val plan = decision(configured)
+        val adjusted = requireNotNull(benchmarkObservedOutputBudget(plan, cutoff()))
+        assertEquals(adjusted, benchmarkRequestOutputBudget(configured, "speed", BenchmarkRequestContext(outputBudgetPolicy = BENCHMARK_VISIBLE_ANSWER_POLICY, outputBudget = adjusted)))
+        for (invalid in listOf(plan.copy(reasoningReserveTokens = -1), plan.copy(reasoningReserveTokens = 1), plan.copy(reasoningReserveTokens = Int.MAX_VALUE))) {
+            assertFalse(invalid.feasible)
+            val error = assertThrows(BenchmarkProviderFailureException::class.java) {
+                benchmarkRequestOutputBudget(configured, "speed", BenchmarkRequestContext(outputBudgetPolicy = BENCHMARK_VISIBLE_ANSWER_POLICY, outputBudget = invalid))
+            }
+            assertEquals("BENCHMARK_OUTPUT_BUDGET_IDENTITY_CHANGED", error.errorCode)
+            assertNull(benchmarkObservedOutputBudget(invalid, cutoff()))
+        }
+    }
+
+    @Test fun retainedBudgetCannotDropAdvertisedMandatoryReasoningReserve() {
+        OpenRouterCatalogLimits.remember(listOf(OpenRouterModelItem(profile.model, topProvider = OpenRouterTopProvider(maxCompletionTokens = 1800), reasoning = OpenRouterReasoningCapabilities(mandatory = true))))
+        val plan = decision()
+        assertTrue(plan.reasoningReserveTokens > 0)
+        val reduced = plan.copy(reasoningReserveTokens = 0)
+        assertTrue(reduced.feasible)
+        val error = assertThrows(BenchmarkProviderFailureException::class.java) {
+            benchmarkRequestOutputBudget(profile, "speed", BenchmarkRequestContext(outputBudgetPolicy = BENCHMARK_VISIBLE_ANSWER_POLICY, outputBudget = reduced))
+        }
+        assertEquals("BENCHMARK_OUTPUT_BUDGET_IDENTITY_CHANGED", error.errorCode)
+    }
+
     @Test fun oneReadinessAdjustmentUsesFinalReportedReasoningAndRetainsOriginalIdentity() {
         OpenRouterCatalogLimits.remember(emptyList())
         val plan = decision(profile.copy(maxTokens = 1800))

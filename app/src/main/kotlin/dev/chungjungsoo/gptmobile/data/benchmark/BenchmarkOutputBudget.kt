@@ -37,7 +37,10 @@ data class BenchmarkOutputBudgetDecision(
     val sourceProbeId: String? = null,
     val estimateBasis: String = "English fixture maximum 220 words; conservative four-token-per-word planning envelope, not measured tokens"
 ) {
-    val feasible: Boolean get() = outputTokens >= visibleAnswerReserveTokens && outputTokens <= ceilingTokens
+    val feasible: Boolean get() = visibleAnswerReserveTokens > 0 &&
+        reasoningReserveTokens >= 0 &&
+        visibleAnswerReserveTokens.toLong() + reasoningReserveTokens <= outputTokens &&
+        outputTokens <= ceilingTokens
 }
 
 internal fun benchmarkOutputBudgetPolicy(suiteVersion: Int): String =
@@ -78,6 +81,8 @@ internal fun benchmarkRequestOutputBudget(profile: PlatformV2, category: String,
         retained.binding != current.binding ||
         retained.ceilingTokens != current.ceilingTokens ||
         retained.visibleAnswerReserveTokens != current.visibleAnswerReserveTokens ||
+        retained.reasoningReserveTokens < current.reasoningReserveTokens ||
+        (current.feasible && !retained.feasible) ||
         retained.outputTokens !in current.outputTokens..current.ceilingTokens
     ) {
         throw BenchmarkProviderFailureException("The benchmark output budget no longer matches this model, route or limit. Run fresh workload qualification.", "BENCHMARK_OUTPUT_BUDGET_IDENTITY_CHANGED")

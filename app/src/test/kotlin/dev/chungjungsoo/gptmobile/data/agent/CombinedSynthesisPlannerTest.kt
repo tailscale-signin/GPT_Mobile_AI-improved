@@ -279,7 +279,11 @@ class CombinedSynthesisPlannerTest {
         val frozenTurn = CombinedAcceptedTurn(context = execution, tools = ChatMcpToolConfig(combined = execution, allToolsDisabled = true))
         // Make the corpus demonstrably larger than the primary ceiling; the earlier 180-line
         // fixture could fit after improvements to the compact writer envelope.
-        val largePrimary = primary.copy(content = (1..1000).joinToString("\n") { "The river transports sediment through section $it of the valley." })
+        val largePrimary = primary.copy(
+            content = (1..1000).joinToString("\n") { "Reach R$it carries sediment from tributary T$it, past marker M$it, toward floodplain F$it." }
+        )
+        // The source must survive the real contribution-screening boundary, not merely be large.
+        assertTrue(dev.chungjungsoo.gptmobile.presentation.ui.chat.CombinedContributionUsability.assess("COMPLETED", largePrimary.content, request = user.content).admitted)
         assertTrue(dev.chungjungsoo.gptmobile.data.context.ContextBudgetService.estimate(largePrimary.content) > 8192)
         val completeHelper = helper.copy(content = "The river also deposits sediment on the floodplain.")
         coEvery { chats.combinedActiveMembers(1) } returns setOf("p", "h")

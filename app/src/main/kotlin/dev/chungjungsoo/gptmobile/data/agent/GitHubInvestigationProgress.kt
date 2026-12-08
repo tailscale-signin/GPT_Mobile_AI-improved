@@ -26,6 +26,16 @@ internal class GitHubInvestigationProgress(private val acceptedTask: String = ""
     private val recentPageFailures = ArrayDeque<Boolean>()
     private var staleRounds = 0
     private var alternateReadReplanUsed = false
+    private val expiredRestartGrace = hashSetOf<String>()
+
+    /** A native restart opportunity is not source evidence and never resets either progress counter. */
+    fun claimExpiredRestartGrace(restart: ProviderEvent.ToolCall?): Boolean {
+        val id = restart?.callId ?: return false
+        return id.startsWith("remote-result-consume-expired-") &&
+            expiredRestartGrace.size < 32 &&
+            expiredRestartGrace.add(id)
+    }
+
     private val ciProgress = GitHubCiReadProgress(acceptedTask)
     private val checklistDiscovery = GitHubChecklistDiscoveryProgress(acceptedTask)
     private val checklistReads = GitHubChecklistReadProgress(acceptedTask)

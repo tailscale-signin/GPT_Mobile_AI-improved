@@ -1045,6 +1045,24 @@ class AgentRunner(
             }
             val stalled = completed.batch.investigationStall
             if ((unsuccessfulGitHubRounds >= 3 || stalled != null) && !finalResponseRequested && limits.combined?.requested?.singlePass != true) {
+                // A verified local expiration can be the very result that trips this guard.
+                // Keep one execution opportunity for the exact native restart; the next
+                // round still applies current schema, authority, and resource admission.
+                val observedLimit = if (limits.combined == null) limits.maxObservedToolCalls.coerceIn(1, 1024) else limits.maxObservedToolCalls.coerceAtLeast(0)
+                if (automaticRecovery != null &&
+                    !session.handlesToolsInternally &&
+                    !retainedUnknownOutcome &&
+                    unknownOutcomes.isEmpty() &&
+                    !roundLimitReached &&
+                    observedToolCalls < observedLimit &&
+                    ToolBudgetPolicy.remainingAllowance(executionToolCallLimit, toolCallCount) > 0
+                ) {
+                    val restart = GitHubReplayRecovery.nextExpiredCheckpointRead(exchanges, exposedDefinitions.filter { it.name in executableToolByName }, automaticRecovery)
+                    if (investigation.claimExpiredRestartGrace(restart)) {
+                        emit(AgentRunEvent.Notice("A verified GitHub pagination checkpoint expired. Preserving one bounded recovery opportunity before finalization.", persistent = false))
+                        return true
+                    }
+                }
                 val replan = if (automaticRecovery != null && !session.handlesToolsInternally && !retainedUnknownOutcome && unknownOutcomes.isEmpty()) {
                     val authorized = investigationTools(state, dynamicTools())
                     resumeGitHubInvestigation(investigation, ciInvestigation, authorized.map { it.definition }, exchanges, consumedCallIds) { definition, action ->

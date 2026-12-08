@@ -117,7 +117,14 @@ private fun BenchmarkCaseConfiguration(run: BenchmarkRun, sample: BenchmarkSampl
     } else {
         Text("Saved profile settings", style = MaterialTheme.typography.titleSmall)
         BenchmarkProfileConfiguration(settings.profile)
-        Text("Requested benchmark settings", style = MaterialTheme.typography.titleSmall)
+        Text("Benchmark policy request (before schema safety)", style = MaterialTheme.typography.titleSmall)
+        val policyRequest = settings.policyRequested
+        if (policyRequest == null) {
+            Text("Not recorded in this receipt", style = MaterialTheme.typography.bodySmall)
+        } else {
+            BenchmarkProfileConfiguration(policyRequest)
+        }
+        Text("App-applied benchmark profile (not provider confirmation)", style = MaterialTheme.typography.titleSmall)
         BenchmarkProfileConfiguration(settings.requested)
         Text("Overridden fields: ${settings.overriddenFields.sorted().joinToString().ifBlank { "None recorded" }}", style = MaterialTheme.typography.bodySmall)
         Text("Requested schema digest: ${settings.responseSchemaDigest ?: "None recorded"}\nStructured mode: ${settings.structuredOutputMode?.name ?: "Not recorded"}\nVerified compatibility key: ${settings.verifiedStructuredCompatibilityKey ?: "Not recorded"}", style = MaterialTheme.typography.labelSmall)

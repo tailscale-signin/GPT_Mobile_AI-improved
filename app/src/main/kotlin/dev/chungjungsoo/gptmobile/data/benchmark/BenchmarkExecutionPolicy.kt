@@ -80,6 +80,7 @@ data class BenchmarkSettingsEvidence(
 data class BenchmarkSettingsReceipt(
     val executionPolicy: BenchmarkExecutionPolicy,
     val profile: BenchmarkProfileSettings,
+    /** Legacy field: app-applied profile projection, not the pre-safety policy or wire observation. */
     val requested: BenchmarkProfileSettings,
     val overriddenFields: Set<String>,
     val responseSchemaDigest: String?,
@@ -95,7 +96,9 @@ data class BenchmarkSettingsReceipt(
     val observed: BenchmarkSettingsEvidence? = null,
     val configuredProviderOverrides: Map<String, String> = emptyMap(),
     val budgetOverrides: Map<String, String> = emptyMap(),
-    val outputBudget: BenchmarkOutputBudgetDecision? = null
+    val outputBudget: BenchmarkOutputBudgetDecision? = null,
+    /** Pre-safety policy request. Older receipts lack this observation and must remain unknown. */
+    val policyRequested: BenchmarkProfileSettings? = null
 )
 
 internal fun benchmarkProfileSettings(profile: PlatformV2) = BenchmarkProfileSettings(
@@ -192,7 +195,8 @@ internal fun benchmarkSettingsReceipt(profile: PlatformV2, test: BenchmarkCase, 
         ),
         configuredProviderOverrides = benchmarkProviderSettingOverrides(requested),
         budgetOverrides = test.engineeringBudget?.let { mapOf("outputTokensPerGeneration" to it.outputTokensPerGeneration.toString(), "maxModelRounds" to it.maxModelRounds.toString(), "maxToolCalls" to it.maxToolCalls.toString(), "taskDeadlineMs" to it.taskDeadlineMs.toString(), "maxRepairAttempts" to it.maxRepairAttempts.toString()) }.orEmpty(),
-        outputBudget = budget
+        outputBudget = budget,
+        policyRequested = benchmarkProfileSettings(requested)
     )
 }
 

@@ -139,6 +139,26 @@ internal object GitHubIntegrationAcceptance {
                         }
                     }
                     ("fixture" in text || "disposable" in text) && ("mutation" in text || "write" in text || "cleanup" in text) -> {
+                        if (GitHubChecklistScope.readOnly(task)) {
+                            val mutations = GitHubReadOnlyAcceptance.observedMutations(receipts)
+                            return@map buildJsonObject {
+                                put("id", GitHubRequestCompletion.id(requirement))
+                                put("requirement", requirement)
+                                put("required", mutations.isNotEmpty())
+                                put("status", if (mutations.isEmpty()) "OUT_OF_SCOPE" else "FAILED")
+                                put("acceptance_state", if (mutations.isEmpty()) "NOT_TESTED" else "FAIL")
+                                put("blocker_code", if (mutations.isEmpty()) GitHubCriterionBlocker.OUT_OF_SCOPE.name else GitHubCriterionBlocker.OPERATION_FAILED.name)
+                                put(
+                                    "acceptance",
+                                    if (mutations.isEmpty()) {
+                                        "Disposable mutation and cleanup are outside the accepted read-only scope; no fixture execution credit is claimed."
+                                    } else {
+                                        "A mutation was observed despite the accepted read-only scope. Reconcile that violation; do not create another fixture."
+                                    }
+                                )
+                                put("evidence_receipt_ids", JsonArray(mutations.mapNotNull { it["receipt_id"] }.distinct()))
+                            }
+                        }
                         proof = eligible.filter { !read(it) }
                         val clean = GitHubSelfTestFixtures.complete(receipts)
                         conditionalFixture = !clean && fixturePreflight?.get("state") != JsonPrimitive("READY") && GitHubSelfTestFixtures.checkpoint(receipts).isEmpty()

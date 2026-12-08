@@ -26,13 +26,7 @@ internal object GitHubReadOnlyAcceptance {
         if (!GitHubChecklistScope.readOnly(task) || requirement !in setOf(INSPECTION, SCOPE, PRESERVATION)) return null
         val eligible = receipts.values.filter { it["trusted"] == JsonPrimitive(true) && it["success"] == JsonPrimitive(true) && it["verification_eligible"] != JsonPrimitive(false) }
         val reads = eligible.filter { read(it) && GitHubConformanceSummary.executionObserved(it) }
-        val mutations = receipts.values.any {
-            it["trusted"] == JsonPrimitive(true) &&
-                it.text("tool") != GitHubAuthorizedCatalog.TOOL &&
-                it.text("tool").githubOperationFamily().startsWith("github") &&
-                !read(it) &&
-                GitHubConformanceSummary.executionObserved(it)
-        }
+        val mutations = observedMutations(receipts).isNotEmpty()
         val capabilities = evaluatedCapabilities ?: GitHubTestChecklist.rows(receipts, tools, task)
         val pages = GitHubTestChecklist.pendingPages(receipts)
         return when (requirement) {
@@ -78,6 +72,16 @@ internal object GitHubReadOnlyAcceptance {
             }
         }
     }
+
+    /** A failed but physically dispatched write is still a read-only scope violation. */
+    internal fun observedMutations(receipts: Map<String, JsonObject>): List<JsonObject> =
+        receipts.values.filter {
+            it["trusted"] == JsonPrimitive(true) &&
+                it.text("tool") != GitHubAuthorizedCatalog.TOOL &&
+                it.text("tool").githubOperationFamily().startsWith("github") &&
+                !read(it) &&
+                GitHubConformanceSummary.executionObserved(it)
+        }
 
     private fun read(receipt: JsonObject): Boolean = (receipt["arguments"] as? JsonObject)?.let {
         GitHubAuthorizationBoundary.isReplayableRead(receipt.text("tool"), it) || GitHubAuthorizationBoundary.isLocalGraphIndexing(receipt.text("tool"), it)

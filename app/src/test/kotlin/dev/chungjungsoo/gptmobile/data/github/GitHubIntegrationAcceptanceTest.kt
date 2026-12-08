@@ -129,6 +129,25 @@ class GitHubIntegrationAcceptanceTest {
         assertEquals(JsonPrimitive("PASS"), criterion["acceptance_state"])
     }
 
+    @Test fun readOnlyScopeExcludesLegacyFixtureCriterionWithoutClaimingMutationSuccess() {
+        val request = task + "\n" + GitHubIntegrationTestMode.READ_ONLY.marker
+        val records = receipts().apply {
+            remove("creation")
+            remove("cleanup")
+        }
+        val rows = acceptance(records, request)
+        val fixture = rows.single { it["requirement"].toString().contains("owned disposable fixture") }
+        assertEquals(JsonPrimitive(false), fixture["required"])
+        assertEquals(JsonPrimitive("OUT_OF_SCOPE"), fixture["status"])
+        assertEquals(JsonPrimitive("NOT_TESTED"), fixture["acceptance_state"])
+        assertEquals(JsonArray(emptyList()), fixture["evidence_receipt_ids"])
+        assertTrue(rows.any { it["required"] == JsonPrimitive(true) })
+        val violation = acceptance(receipts(), request).single { it["requirement"].toString().contains("owned disposable fixture") }
+        assertEquals(JsonPrimitive(true), violation["required"])
+        assertEquals(JsonPrimitive("FAIL"), violation["acceptance_state"])
+        assertTrue((violation["evidence_receipt_ids"] as JsonArray).contains(JsonPrimitive("creation")))
+    }
+
     @Test fun graphIndexReceiptNeverSuppliesOwnedFixtureMutationEvidence() {
         for (origin in listOf("LOCAL", "LIVE")) {
             val records = receipts()

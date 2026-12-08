@@ -1229,7 +1229,8 @@ internal object GitHubTestChecklist {
     fun apiComplete(task: String, receipts: Map<String, JsonObject>, tools: List<AgentToolDefinition>): Boolean {
         if (!integration(task)) return false
         val requirements = GitHubIntegrationAcceptance.requirements(task, receipts, tools)
-        return requirements.isNotEmpty() && requirements.all { (it as JsonObject)["acceptance_state"] == JsonPrimitive("PASS") }
+            .filterIsInstance<JsonObject>().filter { it["required"] != JsonPrimitive(false) }
+        return requirements.isNotEmpty() && requirements.all { it["acceptance_state"] == JsonPrimitive("PASS") }
     }
 
     /** Action coverage is one acceptance criterion, independent from build/device criteria. */
@@ -1351,7 +1352,7 @@ internal object GitHubTestChecklist {
         buildJsonObject {
             put("request_digest", GitHubEvidenceBook.digest(task))
             fixturePreflight?.let { put("fixture_approval_preflight", it) }
-            if (integration(task)) put("requirements", JsonArray(GitHubIntegrationAcceptance.requirements(task, receipts, tools, fixturePreflight = fixturePreflight).map { raw -> JsonObject((raw as JsonObject).filterKeys { it in setOf("id", "status", "acceptance_state") }) }))
+            if (integration(task)) put("requirements", JsonArray(GitHubIntegrationAcceptance.requirements(task, receipts, tools, fixturePreflight = fixturePreflight).map { raw -> JsonObject((raw as JsonObject).filterKeys { it in setOf("id", "required", "status", "acceptance_state") }) }))
             put(
                 "capabilities",
                 JsonArray(
@@ -1419,7 +1420,7 @@ internal object GitHubTestChecklist {
         }
         put("requirements", requirements)
         GitHubReviewComparison.plan(task, tools, receipts)?.let { put("review_comparison", it.checkpoint) }
-        put("remaining_requirements", JsonArray(requirements.filter { (it as JsonObject)["acceptance_state"] != JsonPrimitive("PASS") }))
+        put("remaining_requirements", JsonArray(requirements.filterIsInstance<JsonObject>().filter { it["required"] != JsonPrimitive(false) && it["acceptance_state"] != JsonPrimitive("PASS") }))
         put("authorized_catalog", GitHubAuthorizedCatalog.snapshot(receipts, tools))
         put("runtime_binding", GitHubIntegrationAcceptance.binding(receipts.values))
         fixturePreflight?.let { put("fixture_approval_preflight", it) }

@@ -105,7 +105,8 @@ data class ActiveAgentRun(
     val gatewaySelectedToolCount: Int? = null,
     val gatewayRecoveryAttempt: Int? = null,
     val gatewayWorkState: GatewayWorkState = GatewayWorkState.STARTING,
-    val gatewayActivity: List<GatewayActivitySample> = emptyList()
+    val gatewayActivity: List<GatewayActivitySample> = emptyList(),
+    val intelligenceEstimate: IntelligenceLatencyEstimate? = null
 )
 
 data class AgentRunNotice(
@@ -1093,6 +1094,17 @@ class AgentRunCoordinator @Inject constructor(
         private val eligibilityFailure = combinedEligibilityFailure(request)
         private val startedAt = currentEpochSeconds()
         private val executionStartNanos = System.nanoTime()
+        private var intelligenceLatencyKey: String? = null
+
+        private fun latencyCohort(): String? {
+            val config = request.chatToolConfig ?: return null
+            if (config.intelligenceEffort == null || config.combined != null || config.github != null || config.research?.researchToggle == true || config.voiceResponsePolicy != null || request.stage != null || request.researchParticipantUids.size > 1 || request.providerWaitClaimId != null || request.providerGitHubCheckpoint != null || request.providerGitHubTransportCheckpoint != null || request.localMemoryResume != null) return null
+            if (request.userMessages.any { it.attachments.isNotEmpty() } || request.assistantMessages.flatten().any { it.attachments.isNotEmpty() }) return null
+            val characters = request.userMessages.sumOf { it.content.length.toLong() } + request.assistantMessages.sumOf { row -> row.sumOf { it.content.length.toLong() } }
+            val profile = dev.chungjungsoo.gptmobile.data.context.ConfiguredDispatchAuthority.profileRevision(request.platform)
+            val policy = kotlinx.serialization.json.Json.encodeToString(ChatMcpToolConfig.serializer(), config)
+            return dev.chungjungsoo.gptmobile.data.research.researchHash("$profile:$policy:${IntelligenceLatencyHistory.sizeBucket(characters)}")
+        }
 
         init {
             AppLogRecorder.record("Agent", "RUN_EXECUTION_STARTED · runId=${request.runId} · chatId=${request.chatId} · phase=PREPARATION · providerDispatched=unknown")
@@ -1267,24 +1279,21 @@ class AgentRunCoordinator @Inject constructor(
                 "CONVERSATION_POLICY_UNAVAILABLE: The saved conversation is no longer available."
             }
             return withContext(dev.chungjungsoo.gptmobile.data.privacy.ConversationPrivacyContext(request.chatId, locked)) {
-                executeUnderConversationPrivacy()
+                executeUnderConversationPrivacy(locked)
             }
         }
 
-        private suspend fun executeUnderConversationPrivacy(): Boolean {
-            // Gateway admission can fail before the chat pipeline registers this run.
-            // Resolve privacy first so those failures retain the same minimal journal.
-            RunDiagnostics.journal?.let { journal ->
-                val persistenceAllowed = try {
-                    chatRepository.researchPersistenceAllowed(request.chatId)
-                } catch (cancelled: CancellationException) {
-                    throw cancelled
-                } catch (_: Exception) {
-                    // Unknown privacy remains unregistered until the ordinary pipeline resolves it.
-                    null
-                }
-                persistenceAllowed?.let { journal.setRunPrivacy(request.runId, isTemporary = !it) }
+        private suspend fun executeUnderConversationPrivacy(locked: Boolean): Boolean {
+            // Resolve privacy before recording diagnostics or transient timing observations.
+            val persistenceAllowed = try {
+                chatRepository.researchPersistenceAllowed(request.chatId)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                null
             }
+            persistenceAllowed?.let { allowed -> RunDiagnostics.journal?.setRunPrivacy(request.runId, isTemporary = !allowed) }
+            intelligenceLatencyKey = if (!locked && persistenceAllowed == true) runCatching { latencyCohort() }.getOrNull() else null
             currentCoroutineContext()[dev.chungjungsoo.gptmobile.data.context.RequestAuthorizationGuard]?.validate?.invoke()
             request.providerWaitAuthority?.validate(settingRepository)
             researchLifecycle = prepareResearchLifecycle(request, eligibilityFailure)
@@ -1352,6 +1361,12 @@ class AgentRunCoordinator @Inject constructor(
                     }
                 }
                 return false
+            }
+            intelligenceLatencyKey?.let { key ->
+                val estimate = IntelligenceLatencyHistory.shared.estimate(key)
+                if (estimate != null) _activeRuns.update { runs ->
+                    runs[request.runId]?.let { runs + (request.runId to it.copy(intelligenceEstimate = estimate)) } ?: runs
+                }
             }
             return finishResponse(collectResponse())
         }
@@ -1556,6 +1571,18 @@ class AgentRunCoordinator @Inject constructor(
             }
             if (committed && terminal.status == AgentRunStatus.COMPLETED && terminalMessage.id > 0) {
                 completionStore.record(request.runId, request.chatId, terminalMessage.id, completedAt)
+                if (firstAnswerCheckpoint && terminalMessage.content.isNotBlank()) {
+                    intelligenceLatencyKey?.let { key ->
+                        val stillAllowed = try {
+                            chatRepository.researchPersistenceAllowed(request.chatId) && chatRepository.conversationPrivacyLocked(request.chatId) == false
+                        } catch (cancelled: CancellationException) {
+                            throw cancelled
+                        } catch (_: Exception) {
+                            false
+                        }
+                        if (stillAllowed) IntelligenceLatencyHistory.shared.record(key, ((System.nanoTime() - executionStartNanos) / 1_000_000L).coerceAtLeast(0L))
+                    }
+                }
             }
             return true
         }

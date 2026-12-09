@@ -119,5 +119,5 @@ internal object ToolResultProjection {
         return if (bytes(result) <= budget) ToolResultContent.Json(result) else ToolResultContent.Text(truncateUtf8("Projected evidence needs more space; original retained.", budget))
     }
 
-    private fun bytes(value: JsonElement) = value.toString().toByteArray(Charsets.UTF_8).size
+    private fun bytes(value: JsonElement) = ReplayUtf8.byteCount(value.toString()).coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
 }

@@ -1,0 +1,309 @@
+{
+  "schemaVersion": 1,
+  "repository": "tailscale-signin/GPT_Mobile_AI-improved",
+  "pullRequest": 2651,
+  "branch": "feature/windows-native-benchmark-kit",
+  "observedParent": "31aa102e0ffec5406eee7525839c7f161ce7c404",
+  "base": "6435462ac6f306d63b720205a9f2aafc33de1e4d",
+  "incident": {
+    "source": "dbcd5fd3912d2d29386ad833df89e32d0af2275a",
+    "archive": "fa5cfc5d-d7be-4def-8b2d-4a792ad35b99",
+    "partial": true,
+    "observations": [
+      "REST PR file cap 3000",
+      "repeated unsuitable calls",
+      "source-sharing gate must be preserved",
+      "~15 MiB Java headroom",
+      "0/3 criteria"
+    ]
+  },
+  "sourceRoot": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/",
+  "evidenceScope": "Owner and test candidate filenames observed at parent; candidate listings are not production wiring, passing tests, or acceptance evidence. Prior scoped results do not qualify this commit. Ledger is tracking only; not implementation.",
+  "acceptedCount": 0,
+  "entries": [
+    {
+      "id": 1,
+      "scope": "Adaptive persistent controller and authorized dependency alternatives",
+      "ownerCandidates": [
+        "agent/AgentRunCoordinator.kt",
+        "agent/AdaptiveProgressPolicy.kt",
+        "agent/tool/GitHubEngineeringController.kt"
+      ],
+      "testCandidates": [
+        "AgentRunCoordinatorTest",
+        "GitHubEngineeringControllerIntegrationTest"
+      ],
+      "status": "NOT_ACCEPTED",
+      "remaining": "Authority-preserving alternatives and durable planning not yet qualified"
+    },
+    {
+      "id": 2,
+      "scope": "Revision-pinned large PR inventory or explicit partial coverage",
+      "ownerCandidates": [
+        "github/GitHubPullFileInventory.kt",
+        "agent/tool/GitHubPaginationBoundary.kt"
+      ],
+      "testCandidates": [
+        "GitHubPullFileInventoryTest",
+        "DecemberNineLargePullRequestRegressionTest"
+      ],
+      "status": "NOT_ACCEPTED",
+      "remaining": "Explicit 3000-file REST boundary implemented; complete pinned tree comparison not established"
+    },
+    {
+      "id": 3,
+      "scope": "Permanent-operation loop prevention",
+      "ownerCandidates": [
+        "agent/ToolRepeatAdmissionHistory.kt",
+        "agent/ToolRoundAdmission.kt"
+      ],
+      "testCandidates": [
+        "ToolRepeatAdmissionHistoryTest",
+        "ToolRoundAdmissionTest"
+      ],
+      "status": "NOT_ACCEPTED",
+      "remaining": "Diagnostic history inspected; durable deterministic terminal admission remains to verify"
+    },
+    {
+      "id": 4,
+      "scope": "Coordinated Java/native/cache/voice/worker memory admission",
+      "ownerCandidates": [
+        "diagnostics/IntelligenceMemoryPressure.kt",
+        "agent/LocalMemoryWait.kt"
+      ],
+      "testCandidates": [
+        "LocalMemoryWaitTest",
+        "StagedDiagnosticCaptureHeapTest"
+      ],
+      "status": "NOT_ACCEPTED",
+      "remaining": "256 MiB integrated device qualification pending"
+    },
+    {
+      "id": 5,
+      "scope": "Encrypted fragmented evidence and lazy hydration",
+      "ownerCandidates": [
+        "agent/tool/GitHubSavedFragments.kt",
+        "diagnostics/DiagnosticJsonFragments.kt"
+      ],
+      "testCandidates": [],
+      "status": "NOT_ACCEPTED",
+      "remaining": "Encryption and lazy hydration end-to-end not established"
+    },
+    {
+      "id": 6,
+      "scope": "Byte-weighted replay and exact delivery proofs",
+      "ownerCandidates": [
+        "agent/ReplayUtf8.kt",
+        "agent/ToolReplayIndex.kt",
+        "agent/ToolResultDeliveryProof.kt",
+        "agent/ToolResultEnvelope.kt",
+        "agent/ToolResultProjection.kt"
+      ],
+      "testCandidates": [
+        "ReplayUtf8Test",
+        "ToolReplayIndexTest",
+        "ToolResultProjectionTest"
+      ],
+      "status": "NOT_ACCEPTED",
+      "remaining": "Bounded UTF-8 helpers previously isolated-tested; this commit removes full byte arrays in projection measurement and duplicate parsing; exact-head integrated qualification pending"
+    },
+    {
+      "id": 7,
+      "scope": "Durable safe recovery",
+      "ownerCandidates": [
+        "agent/GitHubTaskRecovery.kt",
+        "agent/RecoveryManifest.kt"
+      ],
+      "testCandidates": [
+        "GitHubTaskRecoveryTest"
+      ],
+      "status": "NOT_ACCEPTED",
+      "remaining": "Process death and pressure/network fault injection pending"
+    },
+    {
+      "id": 8,
+      "scope": "Progressive verified answer and synthesis reserve",
+      "ownerCandidates": [
+        "agent/QueuedAnswerRecovery.kt",
+        "agent/GitHubPartialReadProgress.kt",
+        "github/GitHubVerificationReserve.kt"
+      ],
+      "testCandidates": [
+        "QueuedAnswerRecoveryTest",
+        "GitHubPartialReadProgressTest"
+      ],
+      "status": "NOT_ACCEPTED",
+      "remaining": "Protected synthesis and useful partial answer under pressure not qualified"
+    },
+    {
+      "id": 9,
+      "scope": "Criterion-driven evidence and verification",
+      "ownerCandidates": [
+        "github/GitHubAcceptanceLedger.kt",
+        "github/GitHubVerificationCheckpoint.kt"
+      ],
+      "testCandidates": [
+        "GitHubAcceptanceLedgerTest"
+      ],
+      "status": "NOT_ACCEPTED",
+      "remaining": "Original incident 0/3; current production acceptance not proven"
+    },
+    {
+      "id": 10,
+      "scope": "Contract-driven tool selection and argument validation",
+      "ownerCandidates": [
+        "agent/CompiledToolContract.kt",
+        "agent/AgentContractValidation.kt"
+      ],
+      "testCandidates": [
+        "CompiledToolContractTest",
+        "CompiledToolContractUnicodeTest"
+      ],
+      "status": "NOT_ACCEPTED",
+      "remaining": "Integrated provider/tool contract qualification pending"
+    },
+    {
+      "id": 11,
+      "scope": "Authorized Gateway/MCP/native fallback and health",
+      "ownerCandidates": [
+        "github/GitHubRequestCircuit.kt",
+        "agent/LocalToolHealth.kt",
+        "agent/tool/McpReadRecovery.kt"
+      ],
+      "testCandidates": [
+        "GitHubRequestCircuitTest"
+      ],
+      "status": "NOT_ACCEPTED",
+      "remaining": "Cross-route authorization and recovery not qualified"
+    },
+    {
+      "id": 12,
+      "scope": "Revision-aware repo graph and source/test retrieval",
+      "ownerCandidates": [
+        "github/PhoneRepositoryGraph.kt",
+        "github/PhoneRepositoryGraphRepository.kt",
+        "github/RepositoryGraphRevisionAssertion.kt"
+      ],
+      "testCandidates": [
+        "PhoneRepositoryGraphRepositoryTest",
+        "PhoneRepositoryGraphSessionTest"
+      ],
+      "status": "NOT_ACCEPTED",
+      "remaining": "Complete source/test retrieval qualification pending"
+    },
+    {
+      "id": 13,
+      "scope": "Bounded specialists and verifier",
+      "ownerCandidates": [
+        "github/GitHubSpecialistAdmission.kt",
+        "github/GitHubSpecialistEvidence.kt"
+      ],
+      "testCandidates": [
+        "GitHubSpecialistAdmissionTest",
+        "GitHubSpecialistEvidenceTest"
+      ],
+      "status": "NOT_ACCEPTED",
+      "remaining": "Production specialist budget and independent verification pending"
+    },
+    {
+      "id": 14,
+      "scope": "Validated revision/authority-bound recovery knowledge",
+      "ownerCandidates": [
+        "github/GitHubEngineeringMemory.kt",
+        "github/GitHubEngineeringMemoryPolicy.kt"
+      ],
+      "testCandidates": [
+        "GitHubEngineeringMemoryTest",
+        "GitHubEngineeringMemoryAccessRejectedTest"
+      ],
+      "status": "NOT_ACCEPTED",
+      "remaining": "Authority/revision-bound integration pending"
+    },
+    {
+      "id": 15,
+      "scope": "Progress-aware context/time/token budgeting",
+      "ownerCandidates": [
+        "agent/ToolExecutionBudget.kt",
+        "agent/ToolCallBudgetCheckpoint.kt"
+      ],
+      "testCandidates": [
+        "ToolCallBudgetCheckpointTest"
+      ],
+      "status": "NOT_ACCEPTED",
+      "remaining": "Progress/deadline/synthesis tests pending current-head qualification"
+    },
+    {
+      "id": 16,
+      "scope": "Exact resumable approvals and unknown mutation reconciliation",
+      "ownerCandidates": [
+        "github/GitHubApprovalBinding.kt",
+        "github/GitHubCommitReconciliation.kt"
+      ],
+      "testCandidates": [
+        "GitHubApprovalBindingTest",
+        "GitHubApprovalRecoveryTest"
+      ],
+      "status": "NOT_ACCEPTED",
+      "remaining": "Unknown-outcome reconciliation and approval fault tests pending"
+    },
+    {
+      "id": 17,
+      "scope": "Fair scheduling and maintenance isolation",
+      "ownerCandidates": [
+        "github/GitHubRequestScheduler.kt",
+        "github/PhoneRepositoryWarmupAdmission.kt"
+      ],
+      "testCandidates": [
+        "GitHubRequestSchedulerStressTest",
+        "PhoneRepositoryGraphForegroundTest"
+      ],
+      "status": "NOT_ACCEPTED",
+      "remaining": "Interactive fairness under contention not qualified"
+    },
+    {
+      "id": 18,
+      "scope": "Memory-aware diagnostic capture and critical journal",
+      "ownerCandidates": [
+        "diagnostics/StagedDiagnosticCapture.kt",
+        "diagnostics/DiagnosticCaptureMemoryPolicy.kt"
+      ],
+      "testCandidates": [
+        "StagedDiagnosticCaptureTest",
+        "StagedDiagnosticCaptureHeapTest"
+      ],
+      "status": "NOT_ACCEPTED",
+      "remaining": "Adaptive single-row and streaming repair 11876f15 present; current Android/archive regressions pending"
+    },
+    {
+      "id": 19,
+      "scope": "Chat/research/voice isolation and incident fixes",
+      "ownerCandidates": [
+        "agent/AgentRunCoordinator.kt",
+        "agent/ResearchRunLedger.kt",
+        "github/GitHubPersonalContextIsolation.kt"
+      ],
+      "testCandidates": [
+        "AgentRunCoordinatorTest"
+      ],
+      "status": "NOT_ACCEPTED",
+      "remaining": "Service isolation and device voice lifecycle qualification pending"
+    },
+    {
+      "id": 20,
+      "scope": "Production-path benchmark and release qualification",
+      "ownerCandidates": [
+        "github/GitHubPhoneBenchmarkApi.kt"
+      ],
+      "testCandidates": [],
+      "status": "NOT_ACCEPTED",
+      "remaining": "No exact-current-head full production benchmark or signed publication proof"
+    }
+  ],
+  "release": {
+    "state": "BLOCKED_PENDING_QUALIFICATION",
+    "merge": false,
+    "publication": false,
+    "priorLintFailureHead": "669216280b236fc6dc8e1ff4ac00bf5316f89673",
+    "lintRepairParent": "31aa102e0ffec5406eee7525839c7f161ce7c404"
+  }
+}

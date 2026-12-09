@@ -132,14 +132,14 @@ internal object ToolResultEnvelope {
 
     /** Prefer useful fields and structural source outlines; never slice serialized JSON. */
     fun compact(content: ToolResultContent, maxBytes: Int): ToolResultContent {
-        if (element(content).toString().toByteArray(Charsets.UTF_8).size <= maxBytes) return content
-        if (content is ToolResultContent.Text) {
-            val parsed = runCatching { Json.parseToJsonElement(content.text) }.getOrNull()
-            if (parsed != null && (parsed is JsonObject || parsed is JsonArray)) return compact(ToolResultContent.Json(parsed), maxBytes)
+        // Reuse the parsed result and avoid allocating a second body-sized UTF-8 buffer.
+        val data = element(content)
+        if (ReplayUtf8.byteCount(data.toString()) <= maxBytes) return content
+        if (content is ToolResultContent.Text && data !is JsonObject && data !is JsonArray) {
             val marker = if (maxBytes >= 128) "\n[Compacted evidence; full result retained.]" else ""
-            return ToolResultContent.Text(truncateUtf8(content.text, (maxBytes - marker.toByteArray().size).coerceAtLeast(0)) + marker)
+            return ToolResultContent.Text(truncateUtf8(content.text, (maxBytes - marker.length).coerceAtLeast(0)) + marker)
         }
-        return ToolResultProjection.compact(element(content), maxBytes)
+        return ToolResultProjection.compact(data, maxBytes)
     }
 
     /** Keep periodic public-progress guidance outside source records and inside the byte allowance. */
@@ -157,12 +157,13 @@ internal object ToolResultEnvelope {
                 )
             }
         }
-        fun bytes(value: ToolResultContent) = (if (value is ToolResultContent.Text) value.text else element(value).toString()).toByteArray(Charsets.UTF_8).size
+        fun bytes(value: ToolResultContent) = ReplayUtf8.byteCount(if (value is ToolResultContent.Text) value.text else element(value).toString())
         val complete = append(content)
         if (bytes(complete) <= maxBytes) return complete
-        val overhead = checkpoint.toByteArray(Charsets.UTF_8).size + 64
-        if (maxBytes - overhead < 128) return content
-        val projected = append(compact(content, maxBytes - overhead))
+        val overhead = ReplayUtf8.byteCount(checkpoint) + 64
+        val remaining = maxBytes.toLong() - overhead
+        if (remaining < 128) return content
+        val projected = append(compact(content, remaining.toInt()))
         return projected.takeIf { bytes(it) <= maxBytes } ?: content
     }
 }

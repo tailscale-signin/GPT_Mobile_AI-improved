@@ -150,6 +150,29 @@ class ToolResultProjectionTest {
         assertFalse(row.containsKey("line"))
     }
 
+    @Test fun structuredTextProjectionAndUnicodeByteBoundaryMatchNativeJson() {
+        val data = buildJsonObject {
+            put("path", "src/Évidence.kt")
+            put("cursor", "opaque:🚀")
+            put("content", "fun exact() = \"漢字😀\"\n".repeat(500))
+        }
+        val raw = ToolResultContent.Text(data.toString())
+        val native = ToolResultContent.Json(data)
+        val exact = data.toString().toByteArray(Charsets.UTF_8).size
+        assertEquals(raw, ToolResultEnvelope.compact(raw, exact))
+        assertEquals(native, ToolResultEnvelope.compact(native, exact))
+        for (budget in listOf(128, 256, 1024, exact - 1)) {
+            val projected = ToolResultEnvelope.compact(raw, budget)
+            assertEquals(ToolResultEnvelope.compact(native, budget), projected)
+            val size = if (projected is ToolResultContent.Text) {
+                projected.text.toByteArray(Charsets.UTF_8).size
+            } else {
+                ToolResultEnvelope.element(projected).toString().toByteArray(Charsets.UTF_8).size
+            }
+            assertTrue("budget=$budget actual=$size", size <= budget)
+        }
+    }
+
     @Test fun fittingRecordIsPreservedExactly() {
         val original = ToolResultContent.Json(
             buildJsonObject {

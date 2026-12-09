@@ -2,6 +2,7 @@ package dev.chungjungsoo.gptmobile.data.agent.tool
 
 import dev.chungjungsoo.gptmobile.data.github.GitHubPullFileInventory
 import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
@@ -59,6 +60,66 @@ class DecemberNineLargePullRequestRegressionTest {
                 assertTrue((assessed.data["message"] as JsonPrimitive).content.contains("Gateway mirror"))
             }
         }
+    }
+
+    @Test fun outOfOrderCappedInventoryRecoversReachableGapBeforeReportingRestCeiling() {
+        val inventory = GitHubPullFileInventory()
+        val boundary = GitHubPaginationBoundary()
+        val base = "a".repeat(40)
+        val head = "b".repeat(40)
+        val total = 4156
+        val pageSize = 70
+        fun read(page: Int): Pair<JsonObject, GitHubPaginationBoundary.Assessment> {
+            val start = (page - 1) * pageSize + 1
+            val end = minOf(page * pageSize, GitHubPullFileInventory.REST_LIMIT)
+            val files = JsonArray((start..end).map { row ->
+                buildJsonObject { put("filename", "synthetic/file-$row.kt") }
+            })
+            val coverage = inventory.observe("fixture/repository", 2651, base, head, total, pageSize, page, files, false)
+            val args = buildJsonObject {
+                put("action", "pr_context")
+                put("pull_number", 2651)
+                put("page", page)
+                put("per_page", pageSize)
+            }
+            val result = buildJsonObject {
+                put("base_sha", base)
+                put("head_sha", head)
+                put("files_included", true)
+                put("files_total", total)
+                put("files_returned", files.size)
+                put("effective_per_page", pageSize)
+                put("files", files)
+                put("has_more", coverage.getValue("has_more"))
+                put("changed_file_coverage", coverage)
+            }
+            return coverage to boundary.assessPage("github_pr", args, result)
+        }
+        for (page in 1..42) {
+            if (page != 7) assertNull(read(page).second.errorCode)
+        }
+        val (partial, assessment) = read(43)
+        assertEquals(JsonPrimitive("MISSING_PR_FILE_PAGES"), partial["reason"])
+        assertEquals(JsonPrimitive(7), partial["first_unobserved_page"])
+        assertEquals(JsonPrimitive(2930), partial["observed_unique"])
+        assertEquals("GITHUB_PAGINATION_INCOMPLETE", assessment.errorCode)
+        val gap = (assessment.data["pagination_progress"] as JsonObject).getValue("first_unobserved_page")
+        val original = buildJsonObject {
+            put("action", "context")
+            put("pull_number", 2651)
+        }
+        val repair = requireNotNull(GitHubPullFileInventory.recoveryArguments(original, assessment.data, gap))
+        assertEquals(JsonPrimitive(7), repair["page"])
+        assertEquals(JsonPrimitive(base), repair["expected_base_sha"])
+        assertEquals(JsonPrimitive(head), repair["expected_head_sha"])
+        assertNull(GitHubPullFileInventory.recoveryArguments(original, assessment.data, JsonPrimitive(44)))
+        val (capped, finalAssessment) = read(7)
+        assertEquals(JsonPrimitive("GITHUB_PR_FILE_LIMIT"), capped["reason"])
+        assertEquals(JsonPrimitive(3000), capped["observed_unique"])
+        assertEquals(JsonPrimitive(1156), capped["outside_rest_limit"])
+        assertFalse(capped.containsKey("first_unobserved_page"))
+        assertEquals("GITHUB_PAGINATION_INCOMPLETE", finalAssessment.errorCode)
+        assertFalse(GitHubPullFileInventory.provesComplete(finalAssessment.data, total))
     }
 
     @Test fun metadataOnlyContextRemainsUsableWhenFileInventoryIsTooLarge() {

@@ -901,7 +901,11 @@ internal class GitHubOperationTool(
                                 }
                             )
                             val message = if (gap != null) {
-                                "The requested page was observed. Other pages are missing. For a complete inventory, use the supplied correction call and follow its returned continuations. For a sample, keep the observed rows."
+                                if (operation == "github_pr" && ((assessment.data["changed_file_coverage"] as? JsonObject)?.get("outside_rest_limit") as? JsonPrimitive)?.content?.toIntOrNull()?.let { it > 0 } == true) {
+                                    "Other REST-accessible PR pages are missing. Use the pinned correction call to recover them. Full file coverage still requires the authorized Gateway mirror beyond the REST ceiling."
+                                } else {
+                                    "The requested page was observed. Other pages are missing. For a complete inventory, use the supplied correction call and follow its returned continuations. For a sample, keep the observed rows."
+                                }
                             } else if (changedCheckHead != null) {
                                 "The check inventory changed between pages. Refresh page one at the same commit and follow the new traversal before grading CI."
                             } else {

@@ -16,7 +16,7 @@ internal class GitHubPullFileInventory {
 
         fun provesComplete(data: JsonObject, total: Int?): Boolean {
             val coverage = data["changed_file_coverage"] as? JsonObject ?: return false
-            return total != null &&
+            return total != null && total in 0..REST_LIMIT &&
                 coverage["source"] == JsonPrimitive("GITHUB_PR_FILES") &&
                 coverage["complete"] == JsonPrimitive(true) &&
                 coverage["expected"] == JsonPrimitive(total) &&
@@ -34,6 +34,9 @@ internal class GitHubPullFileInventory {
             val base = (coverage["base_sha"] as? JsonPrimitive)?.takeIf { it.isString && revision.matches(it.content) } ?: return null
             val pageSize = (data["effective_per_page"] as? JsonPrimitive)?.takeIf { !it.isString && it.content.toIntOrNull() in 1..100 } ?: return null
             if (coverage["source"] != JsonPrimitive("GITHUB_PR_FILES") || coverage["reason"] != JsonPrimitive("MISSING_PR_FILE_PAGES") || gap != coverage["first_unobserved_page"]) return null
+            val total = (coverage["expected"] as? JsonPrimitive)?.takeUnless { it.isString }?.content?.toIntOrNull()?.takeIf { it > 0 } ?: return null
+            val number = (gap as? JsonPrimitive)?.takeUnless { it.isString }?.content?.toIntOrNull()?.takeIf { it > 0 } ?: return null
+            if ((number - 1L) * pageSize.content.toInt() >= total.coerceAtMost(REST_LIMIT)) return null
             if (listOfNotNull(original["expected_head_sha"], data["head_sha"]).any { it != head } ||
                 listOfNotNull(original["expected_base_sha"], data["base_sha"]).any { it != base }
             ) {
@@ -82,17 +85,20 @@ internal class GitHubPullFileInventory {
             if (name("status") == "renamed" && name("previous_filename") == null) return@mapNotNull null
             name("filename")
         }.toSet()
-        val remoteTotal = total?.coerceAtMost(REST_LIMIT)
+        val remoteTotal = total?.takeIf { it >= 0 }?.coerceAtMost(REST_LIMIT)
         val last = remoteTotal?.let { maxOf(1, (it + size - 1) / size) }
         val expected = remoteTotal?.let { (it - (page - 1) * size).coerceIn(0, size) }
         val previous = pages[page]
         val samePage = previous == null || previous.valid && previous.names == names
-        val valid = samePage && expected != null && page <= requireNotNull(last) && files.size == expected && names.size == files.size
-        if (page <= (last ?: 1)) pages[page] = Page(names, valid)
+        val valid = samePage && expected != null && page in 1..requireNotNull(last) && files.size == expected && names.size == files.size
+        if (page in 1..(last ?: 1)) pages[page] = Page(names, valid)
         val distinct = pages.values.flatMap { it.names }.toSet().size
         val consistent = valid && pages.values.all { it.valid } && pages.values.sumOf { it.names.size } == distinct
         val complete = consistent && total == distinct && (1..last).all(pages::containsKey) && revision.matches(base) && revision.matches(head)
         val more = consistent && last !in pages && page < last
+        // A large PR can have recoverable gaps within its REST-accessible prefix.
+        // The endpoint ceiling is terminal only after every reachable page is observed.
+        val firstMissing = last?.let { limit -> (1..limit).firstOrNull { it !in pages } }
         return buildJsonObject {
             put("source", "GITHUB_PR_FILES")
             put("base_sha", base)
@@ -111,17 +117,16 @@ internal class GitHubPullFileInventory {
                     when {
                         total == null -> "PR_FILE_COUNT_UNAVAILABLE"
                         !consistent -> "INCONSISTENT_PR_FILE_PAGE"
+                        firstMissing != null -> "MISSING_PR_FILE_PAGES"
                         total > REST_LIMIT -> "GITHUB_PR_FILE_LIMIT"
                         else -> "MISSING_PR_FILE_PAGES"
                     }
                 )
-                if (consistent && total <= REST_LIMIT && revision.matches(base) && revision.matches(head)) {
-                    (1..last).firstOrNull { it !in pages }?.let {
-                        put("first_unobserved_page", it)
-                        put("remote_pages_observed", JsonArray(pages.keys.sorted().map(::JsonPrimitive)))
-                    }
+                if (consistent && firstMissing != null && revision.matches(base) && revision.matches(head)) {
+                    put("first_unobserved_page", firstMissing)
+                    put("remote_pages_observed", JsonArray(pages.keys.sorted().map(::JsonPrimitive)))
                 }
-                if (total != null && total > REST_LIMIT) put("recovery", "Use the authorized Gateway repository mirror at the pinned PR base and head.")
+                if (total != null && total > REST_LIMIT) put("recovery", "Use the authorized Gateway repository mirror at the pinned PR base and head for files outside the REST limit.")
             }
         }
     }

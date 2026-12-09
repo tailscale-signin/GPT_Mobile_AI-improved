@@ -368,11 +368,13 @@ internal class GitHubPaginationBoundary(
         val files = result["files"] as? JsonArray
         val coverage = result["changed_file_coverage"] as? JsonObject
         val size = (result["effective_per_page"] as? JsonPrimitive)?.content?.toIntOrNull()?.takeIf { it in 1..100 } ?: 30
-        val expectedRows = total?.let { (it.toLong() - (pageNumber.toLong() - 1L) * size).coerceIn(0L, size.toLong()).toInt() }
+        val reachableTotal = total?.coerceAtMost(GitHubPullFileInventory.REST_LIMIT)
+        val expectedRows = reachableTotal?.let { (it.toLong() - (pageNumber.toLong() - 1L) * size).coerceIn(0L, size.toLong()).toInt() }
         val claimedRows = (result["files_returned"] as? JsonPrimitive)?.content?.toIntOrNull()
         val allFilesObserved = GitHubPullFileInventory.provesComplete(result, total)
-        val expectedMore = total?.let { !allFilesObserved && pageNumber.toLong() * size < it }
+        val expectedMore = reachableTotal?.let { !allFilesObserved && pageNumber.toLong() * size < it }
         if (pageNumber > 0 &&
+            reachableTotal != null && (pageNumber - 1L) * size < maxOf(1, reachableTotal) &&
             expectedRows != null &&
             coverage?.get("reason") == null &&
             files?.size == expectedRows &&
@@ -391,7 +393,7 @@ internal class GitHubPaginationBoundary(
             total?.let { put("reported_total", it) }
             put("contiguous_from_first_page", pageNumber == 1 && coverage?.containsKey("first_unobserved_page") != true)
             if (coverage?.get("reason") == JsonPrimitive("MISSING_PR_FILE_PAGES") && total != null && expectedRows != null && expectedRows == files?.size && claimedRows == expectedRows) {
-                (coverage["first_unobserved_page"] as? JsonPrimitive)?.content?.toIntOrNull()?.takeIf { it in 1..1000 && it != pageNumber && (it - 1L) * size < total }?.let { put("first_unobserved_page", it) }
+                (coverage["first_unobserved_page"] as? JsonPrimitive)?.content?.toIntOrNull()?.takeIf { it in 1..1000 && it != pageNumber && (it - 1L) * size < total.coerceAtMost(GitHubPullFileInventory.REST_LIMIT) }?.let { put("first_unobserved_page", it) }
             }
             put("complete", false)
             put("acceptance_status", "NOT_MEASURED")

@@ -258,9 +258,13 @@ internal object GitHubChecklistSchedule {
             val args = receipt["arguments"] as? JsonObject
             args != null && (receipt.text("tool") to args) in observedPageRecipes
         }.take(2).count()
-        val independentAfterPages = if (remotePageStreak >= 2) ready.firstOrNull { call ->
-            call !in pendingReads && GitHubAuthorizationBoundary.isReplayableRead(call.name, call.arguments)
-        } else null
+        val independentAfterPages = if (remotePageStreak >= 2) {
+            ready.firstOrNull { call ->
+                call !in pendingReads && GitHubAuthorizationBoundary.isReplayableRead(call.name, call.arguments)
+            }
+        } else {
+            null
+        }
         // A pending action retains its targeted schema. Otherwise give hidden families
         // a turn after two reads, and establish the catalog denominator after the first
         // observed read. At most two directory pages may precede another ready read.
@@ -304,10 +308,13 @@ internal object GitHubChecklistSchedule {
             put("observed_authorized_reads", readCalls)
             put("pending_ready_count", pendingReads.size)
             put("pending_recipe_count", pendingRecipes.size)
-            put("pending_retry_exhausted_count", pendingRecipes.count { recipe ->
-                val args = recipe["arguments"] as? JsonObject
-                args != null && GitHubTransportRecovery.exhaustedRead(observations, recipe.text("tool"), args)
-            })
+            put(
+                "pending_retry_exhausted_count",
+                pendingRecipes.count { recipe ->
+                    val args = recipe["arguments"] as? JsonObject
+                    args != null && GitHubTransportRecovery.exhaustedRead(observations, recipe.text("tool"), args)
+                }
+            )
             put("recent_remote_page_streak", remotePageStreak)
             put("pending_expired_count", pendingReads.count { expiry(it)?.let { deadline -> deadline <= nowMillis } == true })
             pendingReads.firstNotNullOfOrNull(::expiry)?.let { put("next_page_expiry_ms", it) }

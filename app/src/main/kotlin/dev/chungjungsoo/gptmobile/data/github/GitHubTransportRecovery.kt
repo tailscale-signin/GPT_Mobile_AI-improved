@@ -51,13 +51,17 @@ internal object GitHubTransportRecovery {
         if ("view_cursor" in arguments ||
             !GitHubAuthorizationBoundary.isReplayableRead(name, arguments) ||
             GitHubAuthorizationBoundary.isBranchSelection(name, arguments)
-        ) return false
+        ) {
+            return false
+        }
         val latest = receipts.lastOrNull { receipt ->
             receipt["trusted"] == JsonPrimitive(true) &&
                 receipt["verification_eligible"] != JsonPrimitive(false) &&
                 receipt["repository_role"] != JsonPrimitive("READ_SOURCE") &&
-                (receipt.text("tool") == name && receipt["arguments"] == arguments ||
-                    GitHubActionIdentity.matches(name, arguments, receipt))
+                (
+                    receipt.text("tool") == name && receipt["arguments"] == arguments ||
+                        GitHubActionIdentity.matches(name, arguments, receipt)
+                    )
         } ?: return false
         if (latest["success"] != JsonPrimitive(false)) return false
         if (latest.text("error_code") == "RETRY_ALLOWANCE_EXHAUSTED") return true

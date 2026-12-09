@@ -48,7 +48,7 @@ class GitHubChecklistScheduleTest {
         val page = json("""{"action":"commits","page":2,"per_page":10}""")
         val failed = ProviderEvent.ToolCall("failed-page", context.name, page)
         val next = failed.copy(callId = "other-page", arguments = JsonObject(page + ("page" to JsonPrimitive(3))))
-        val receipt = json("""{"trusted":true,"success":false,"dispatched":false,"tool":"github_context","arguments":${page},"error_code":"RETRY_ALLOWANCE_EXHAUSTED"}""")
+        val receipt = json("""{"trusted":true,"success":false,"dispatched":false,"tool":"github_context","arguments":$page,"error_code":"RETRY_ALLOWANCE_EXHAUSTED"}""")
         assertTrue(GitHubTransportRecovery.exhaustedRead(listOf(receipt), failed.name, failed.arguments))
         assertFalse(GitHubTransportRecovery.exhaustedRead(listOf(receipt), next.name, next.arguments))
         val local = JsonObject(page + ("view_cursor" to JsonPrimitive("saved-view")))

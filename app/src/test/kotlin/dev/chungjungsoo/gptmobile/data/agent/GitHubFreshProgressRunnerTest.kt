@@ -39,15 +39,17 @@ class GitHubFreshProgressRunnerTest {
                 when {
                     tools.isEmpty() || round >= 5 -> emit(ProviderEvent.TextDelta("Retained observations and outstanding failed reads."))
                     round == 4 -> emit(fresh)
-                    else -> emit(ProviderEvent.ToolCall(
-                        "failure-$round",
-                        ci.definition.name,
-                        buildJsonObject {
-                            put("action", "runs")
-                            put("page", round)
-                            put("per_page", 10)
-                        }
-                    ))
+                    else -> emit(
+                        ProviderEvent.ToolCall(
+                            "failure-$round",
+                            ci.definition.name,
+                            buildJsonObject {
+                                put("action", "runs")
+                                put("page", round)
+                                put("per_page", 10)
+                            }
+                        )
+                    )
                 }
                 emit(ProviderEvent.Completed)
             }

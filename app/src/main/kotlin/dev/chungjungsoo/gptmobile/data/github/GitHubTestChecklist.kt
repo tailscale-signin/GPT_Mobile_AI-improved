@@ -630,22 +630,30 @@ internal object GitHubTestChecklist {
         val hasLiveContext = acquisitionAllowed && revision["context"] is JsonObject
         // The ordinary planner retains a cooling-down retry. Offer a ready
         // independent read as well, without widening authority or reserves.
-        val independent = if (hasLiveContext && listOfNotNull(planned, authorizedNext).any {
+        val independent = if (
+            hasLiveContext && listOfNotNull(planned, authorizedNext).any {
                 (GitHubTransportRecovery.retryNotBefore(receipts.values, it) ?: 0L) > nowMillis
-            }) {
+            }
+        ) {
             nextIndependentRead(task, tools, receipts, remainingToolCalls, verificationReserve, readyAtMillis = nowMillis)
-        } else null
+        } else {
+            null
+        }
         val candidates = listOfNotNull(authorizedNext, independent) +
             (if (hasLiveContext) GitHubSelfTestReads.available(tools, trusted(receipts), task) else emptyList()) +
-            (if (hasLiveContext && (GitHubChecklistScope.exhaustive(task) || GitHubChecklistScope.boundedConformance(task))) {
-                // Local saved-page delivery retains its existing precedence through
-                // planned. The additional queue exposes independent remote reads,
-                // each already checked against the same per-query sampling rules.
-                continuationCandidates(task, tools, receipts, localOnly = false)
-                    .filter { "view_cursor" !in it.arguments }
-                    .distinctBy { it.name to it.arguments }
-                    .take(32).toList()
-            } else emptyList())
+            (
+                if (hasLiveContext && (GitHubChecklistScope.exhaustive(task) || GitHubChecklistScope.boundedConformance(task))) {
+                    // Local saved-page delivery retains its existing precedence through
+                    // planned. The additional queue exposes independent remote reads,
+                    // each already checked against the same per-query sampling rules.
+                    continuationCandidates(task, tools, receipts, localOnly = false)
+                        .filter { "view_cursor" !in it.arguments }
+                        .distinctBy { it.name to it.arguments }
+                        .take(32).toList()
+                } else {
+                    emptyList()
+                }
+            )
         val plan = GitHubChecklistSchedule.select(
             tools,
             advertised,

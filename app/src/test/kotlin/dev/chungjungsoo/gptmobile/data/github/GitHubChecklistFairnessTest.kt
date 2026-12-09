@@ -45,17 +45,19 @@ class GitHubChecklistFairnessTest {
     @Test fun coolingReadDoesNotDelayAnIndependentEndpoint() {
         val cooling = read(ci, "runs", 1)
         val healthy = read(context, "repository")
-        val failed = JsonObject(receipt(cooling) + mapOf(
-            "success" to JsonPrimitive(false),
-            "error_code" to JsonPrimitive("GITHUB_CIRCUIT_OPEN"),
-            "execution" to buildJsonObject {
-                put("schema", "github.dispatch.v1")
-                put("phase", "READ_FAILED")
-                put("requires_reconciliation", false)
-                listOf("mutation_requests", "accepted_mutations", "rejected_mutations", "unknown_mutations").forEach { put(it, 0) }
-                put("retry_not_before_ms", 5000L)
-            }
-        ))
+        val failed = JsonObject(
+            receipt(cooling) + mapOf(
+                "success" to JsonPrimitive(false),
+                "error_code" to JsonPrimitive("GITHUB_CIRCUIT_OPEN"),
+                "execution" to buildJsonObject {
+                    put("schema", "github.dispatch.v1")
+                    put("phase", "READ_FAILED")
+                    put("requires_reconciliation", false)
+                    listOf("mutation_requests", "accepted_mutations", "rejected_mutations", "unknown_mutations").forEach { put(it, 0) }
+                    put("retry_not_before_ms", 5000L)
+                }
+            )
+        )
         val receipts = mapOf("failed" to failed)
         val tools = listOf(ci, context)
         fun plan(candidates: List<ProviderEvent.ToolCall>, now: Long) =
@@ -148,12 +150,18 @@ class GitHubChecklistFairnessTest {
 
     @Test fun independentReadGetsATurnAfterTwoRemoteContinuations() {
         val pages = (1..4).map { read(context, "branches", it) }
-        fun observed(index: Int): JsonObject = receipt(pages[index], buildJsonObject {
-            put("continuation_call", buildJsonObject {
-                put("tool", pages[index + 1].name)
-                put("arguments", pages[index + 1].arguments)
-            })
-        })
+        fun observed(index: Int): JsonObject = receipt(
+            pages[index],
+            buildJsonObject {
+                put(
+                    "continuation_call",
+                    buildJsonObject {
+                        put("tool", pages[index + 1].name)
+                        put("arguments", pages[index + 1].arguments)
+                    }
+                )
+            }
+        )
         val receipts = linkedMapOf("first" to observed(0), "second" to observed(1), "third" to observed(2))
         val nextPage = pages.last()
         val independent = read(context, "repository")

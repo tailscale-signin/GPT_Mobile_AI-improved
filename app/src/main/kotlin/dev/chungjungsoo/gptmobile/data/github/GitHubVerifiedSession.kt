@@ -197,7 +197,8 @@ internal class GitHubVerifiedSession(
     }
 
     override suspend fun independentRecoveryAction(tools: List<AgentToolDefinition>, exchanges: List<AgentToolExchange>): ProviderEvent.ToolCall? {
-        if (!GitHubTestChecklist.integration(task) ||
+        if (
+            !GitHubTestChecklist.integration(task) ||
             toolsExplicitlyDisabled ||
             delegate.handlesToolsInternally ||
             verificationOnlyRequested ||

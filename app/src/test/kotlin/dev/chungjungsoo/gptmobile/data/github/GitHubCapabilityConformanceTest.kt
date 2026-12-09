@@ -72,13 +72,15 @@ class GitHubCapabilityConformanceTest {
     ) = GitHubCapabilityConformance.snapshot(request, JsonArray(listOf(capability)), records, fixtures, buildJsonObject { put("denominator_final", finalCatalog) }, pending)
 
     @Test fun exhaustedRequiredContinuationRemainsPartialAndDoesNotAdvertiseARetry() {
-        val failed = JsonObject(branchPage() + mapOf(
-            "receipt_id" to JsonPrimitive("branches-2"),
-            "success" to JsonPrimitive(false),
-            "dispatched" to JsonPrimitive(false),
-            "error_code" to JsonPrimitive("RETRY_ALLOWANCE_EXHAUSTED"),
-            "arguments" to requireNotNull(remotePage()["arguments"])
-        ))
+        val failed = JsonObject(
+            branchPage() + mapOf(
+                "receipt_id" to JsonPrimitive("branches-2"),
+                "success" to JsonPrimitive(false),
+                "dispatched" to JsonPrimitive(false),
+                "error_code" to JsonPrimitive("RETRY_ALLOWANCE_EXHAUSTED"),
+                "arguments" to requireNotNull(remotePage()["arguments"])
+            )
+        )
         val records = linkedMapOf("source" to source(), "branches" to branchPage(), "branches-2" to failed)
         val capability = JsonObject(row("github_context:branches", receiptId = "branches") + ("next_call" to remotePage()))
         val report = scopedReport("Test all tools as a smoke test; complete pending pagination", records, capability)

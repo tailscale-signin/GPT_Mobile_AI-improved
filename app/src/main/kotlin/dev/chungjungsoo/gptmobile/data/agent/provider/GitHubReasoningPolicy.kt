@@ -12,7 +12,8 @@ import kotlinx.serialization.json.JsonPrimitive
 internal object GitHubReasoningPolicy {
     fun requestedOpenAiEffort(model: String, constraints: RequestConstraints): String {
         val ceiling = openAiEffort(model)
-        val effort = constraints.gitHubEffort
+        // Native engineering effort takes precedence; the universal slider is a soft fallback.
+        val effort = constraints.gitHubEffort ?: constraints.preferredIntelligenceEffort()?.takeIf { supportsOpenAiMechanicalEffort(model) }
         return when {
             ceiling != null && effort == dev.chungjungsoo.gptmobile.data.github.GitHubReasoningEffort.MAXIMUM -> ceiling
             effort != null && supportsOpenAiMechanicalEffort(model) -> effort.wire

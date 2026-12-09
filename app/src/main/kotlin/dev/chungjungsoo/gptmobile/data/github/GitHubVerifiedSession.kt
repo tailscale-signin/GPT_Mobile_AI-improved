@@ -196,6 +196,46 @@ internal class GitHubVerifiedSession(
         }
     }
 
+    override suspend fun independentRecoveryAction(tools: List<AgentToolDefinition>, exchanges: List<AgentToolExchange>): ProviderEvent.ToolCall? {
+        if (!GitHubTestChecklist.integration(task) ||
+            toolsExplicitlyDisabled ||
+            delegate.handlesToolsInternally ||
+            verificationOnlyRequested ||
+            resumeClaimExtraction ||
+            GitHubTaskContinuity.diagnostic(currentRequest) ||
+            GitHubTaskContinuity.reportOnly(currentRequest) ||
+            transportResume != null && !transportResumeHandled ||
+            !evidence.complete() ||
+            evidence.taskAdmissionFailure() != null ||
+            evidence.remainingTaskMillis() == 0L
+        ) {
+            return null
+        }
+        exchanges.forEach { exchange ->
+            exchange.results.forEach { result ->
+                exchange.calls.firstOrNull { it.callId == result.callId }?.let { evidence.observe(it, result) }
+            }
+        }
+        if (!evidence.complete() || evidence.taskAdmissionFailure() != null) return null
+        val receipts = evidence.snapshot().first
+        if (GitHubPendingApproval.snapshot(receipts).isNotEmpty() || unsettledOperations(receipts)) return null
+        val current = tools.filter { tool ->
+            tool.modelVisible && evidence.trustsTool(tool.name) && authorizedTools.any { it.name == tool.name && it.modelVisible }
+        }
+        val remaining = remainingToolCalls()
+        val budget = evidence.stageBudget(receipts, remaining, GitHubSelfTestFixtures.minimumCalls(authorizedTools))
+        return withContext(computationDispatcher) {
+            GitHubTestChecklist.nextIndependentRead(
+                task,
+                current,
+                receipts,
+                remaining,
+                (budget["verification_reserve"] as? JsonPrimitive)?.intOrNull ?: 0,
+                readyAtMillis = now()
+            )
+        }
+    }
+
     override suspend fun deferTransportRecovery(exchanges: List<AgentToolExchange>): Flow<ProviderEvent>? {
         val defer = deferTransportWait ?: return null
         if (toolsExplicitlyDisabled ||

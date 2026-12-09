@@ -283,6 +283,10 @@ interface AgentProviderSession {
     /** Read the current authorized catalog only when retained evidence requires an exact prerequisite. */
     suspend fun requiredToolAction(authorized: () -> List<AgentToolDefinition>): ProviderEvent.ToolCall? = null
 
+    /** A native recovery owner may prove that an independent, currently authorized read remains.
+     * This is planning only; the runner still applies admission, circuit and budget guards. */
+    suspend fun independentRecoveryAction(tools: List<AgentToolDefinition>, exchanges: List<AgentToolExchange>): ProviderEvent.ToolCall? = null
+
     /** A transport wake continues the accepted loop allowance without a new tranche. */
     fun restoredLoopRounds(): Int = 0
 

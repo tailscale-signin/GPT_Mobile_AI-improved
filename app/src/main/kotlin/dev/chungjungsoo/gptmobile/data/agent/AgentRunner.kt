@@ -1066,6 +1066,35 @@ class AgentRunner(
                         return true
                     }
                 }
+                // Native conformance owns a durable operation ledger. A global
+                // failure streak is not evidence that an unattempted, authorized
+                // operation is unavailable. Preserve one round per exact fresh
+                // recipe; no mutation or exhausted/repeated read receives grace.
+                if (limits.githubTask &&
+                    session.handlesToolResultRecovery &&
+                    !session.handlesToolsInternally &&
+                    !retainedUnknownOutcome &&
+                    unknownOutcomes.isEmpty() &&
+                    !roundLimitReached &&
+                    observedToolCalls < observedLimit &&
+                    ToolBudgetPolicy.remainingAllowance(executionToolCallLimit, toolCallCount) > 0
+                ) {
+                    val current = exposedDefinitions.filter { it.name in executableToolByName }
+                    val independent = session.independentRecoveryAction(current, exchanges)
+                    if (independent != null &&
+                        dev.chungjungsoo.gptmobile.data.permissions.GitHubAuthorizationBoundary.isReplayableRead(independent.name, independent.arguments) &&
+                        !dev.chungjungsoo.gptmobile.data.permissions.GitHubAuthorizationBoundary.isBranchSelection(independent.name, independent.arguments) &&
+                        failureScope(independent) !in blockedReadScopes &&
+                        current.any { it.name == independent.name && it.modelVisible && ToolArgumentValidator.errors(independent.arguments, it.inputSchema).isEmpty() } &&
+                        exchanges.none { exchange -> exchange.calls.any { it.name == independent.name && it.arguments == independent.arguments } } &&
+                        nativeRecoveryGraceClaims.add(independent.name to independent.arguments)
+                    ) {
+                        unsuccessfulGitHubRounds = 0
+                        consecutiveGitHubDispatchFailures = 0
+                        emit(AgentRunEvent.Notice("An independent authorized GitHub read remains. Continuing the saved checklist without retrying the failed operation.", persistent = false))
+                        return true
+                    }
+                }
                 val replan = if (automaticRecovery != null && !session.handlesToolsInternally && !retainedUnknownOutcome && unknownOutcomes.isEmpty()) {
                     val authorized = investigationTools(state, dynamicTools())
                     resumeGitHubInvestigation(investigation, ciInvestigation, authorized.map { it.definition }, exchanges, consumedCallIds) { definition, action ->
@@ -1481,6 +1510,7 @@ class AgentRunner(
         var suppressedReadRounds = 0
         var unsuccessfulGitHubRounds = 0
         var consecutiveGitHubDispatchFailures = 0
+        val nativeRecoveryGraceClaims = mutableSetOf<Pair<String, JsonObject>>()
         val investigation = GitHubInvestigationProgress(acceptedTask)
         val explicitSavedReread = Regex("(?i)\\b(?:re-read|reread|read again|revisit|read.*again)\\b").containsMatchIn(acceptedTask)
         var finalizationToolRepairAttempted = false

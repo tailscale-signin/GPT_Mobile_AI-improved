@@ -14,6 +14,50 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class GitHubFreshProgressRunnerTest {
+    @Test fun nativeChecklistRetainsFreshIndependentReadAfterThreeFailures() = runTest {
+        val ci = object : AgentTool {
+            override val definition = GitHubOperationTool.definition("github_ci")
+            override suspend fun execute(callId: String, arguments: JsonObject) =
+                AgentToolResult(callId, ToolResultContent.Text("GitHub read failed"), true, errorCode = "GITHUB_TRANSIENT_NETWORK", dispatched = true)
+        }
+        var healthyReads = 0
+        val context = object : AgentTool {
+            override val definition = GitHubOperationTool.definition("github_context")
+            override suspend fun execute(callId: String, arguments: JsonObject): AgentToolResult {
+                healthyReads++
+                return AgentToolResult(callId, ToolResultContent.Text("Repository observed"), false, dispatched = true)
+            }
+        }
+        val fresh = ProviderEvent.ToolCall("healthy", context.definition.name, buildJsonObject { put("action", "repository") })
+        var round = 0
+        val session = object : AgentProviderSession {
+            override val handlesToolResultRecovery = true
+            override suspend fun independentRecoveryAction(tools: List<AgentToolDefinition>, exchanges: List<AgentToolExchange>): ProviderEvent.ToolCall? =
+                fresh.takeIf { tools.any { it.name == fresh.name } }
+            override fun streamRound(tools: List<AgentToolDefinition>, exchanges: List<AgentToolExchange>) = flow {
+                check(++round <= 6)
+                when {
+                    tools.isEmpty() || round >= 5 -> emit(ProviderEvent.TextDelta("Retained observations and outstanding failed reads."))
+                    round == 4 -> emit(fresh)
+                    else -> emit(ProviderEvent.ToolCall(
+                        "failure-$round",
+                        ci.definition.name,
+                        buildJsonObject {
+                            put("action", "runs")
+                            put("page", round)
+                            put("per_page", 10)
+                        }
+                    ))
+                }
+                emit(ProviderEvent.Completed)
+            }
+        }
+        val events = AgentRunner(AgentRunLimits(githubTask = true, githubTaskRequest = "Test all GitHub tools", maxToolCalls = 12))
+            .run(session, listOf(ci, context)).toList()
+        assertEquals(1, healthyReads)
+        assertTrue(events.filterIsInstance<AgentRunEvent.Notice>().any { it.message.contains("An independent authorized GitHub read remains") })
+    }
+
     @Test fun freshRetainedRunPagesReachTheGuardBeforeDisplayProjectionDropsTheirRows() = runTest {
         val (calls, events) = runPages(repeatRows = false)
         assertEquals(6, calls)

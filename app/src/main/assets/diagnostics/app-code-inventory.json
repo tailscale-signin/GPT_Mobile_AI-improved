@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
   "generated_by": "python3 scripts/generate_app_audit_inventory.py",
-  "source_digest": "f47a581336904a35be67a28b545414e23976c9031fcb846dc5b7a6f5f7c7f5bb",
+  "source_digest": "59bdff83c5e41746395a5a328d86de9c253608a04a8decfdbf59dc8fd8f3079e",
   "file_count": 3691,
-  "indexed_line_count": 643005,
+  "indexed_line_count": 643006,
   "line_coverage_available": false,
   "coverage_meaning": "Source association only. No file, line, branch or UI interaction is marked executed by this inventory.",
   "scope": {
@@ -137,7 +137,7 @@
       "id": "benchmark",
       "label": "Benchmarks and app audit",
       "file_count": 179,
-      "indexed_line_count": 30629
+      "indexed_line_count": 30630
     },
     {
       "id": "auth_and_security",
@@ -4967,8 +4967,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkReadinessRunner.kt",
       "area_id": "benchmark",
       "kind": "source",
-      "sha256": "dcc68a6395d46dd90871d79165a41ec5d294a165173ae22572226374800604e6",
-      "indexed_lines": 408
+      "sha256": "d4ba9d59c3f7d35af86280577537290d4787be2c300bce37df9a17948c555669",
+      "indexed_lines": 409
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkReasoningControlEvidence.kt",

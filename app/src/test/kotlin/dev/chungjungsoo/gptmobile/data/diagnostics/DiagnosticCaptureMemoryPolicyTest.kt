@@ -22,4 +22,24 @@ class DiagnosticCaptureMemoryPolicyTest {
         assertTrue(DiagnosticCaptureMemoryPolicy.cooperative(healthy, reduced))
         assertFalse(DiagnosticCaptureMemoryPolicy.cooperative(memory(1024, 900), false))
     }
+
+    @Test fun inFlightPressureUsesAHeapRelativeSoftFloorWithoutChangingHardAdmission() {
+        assertFalse(DiagnosticCaptureMemoryPolicy.constrainSourceReads(memory(256, 128), 4 * mib))
+        assertFalse(DiagnosticCaptureMemoryPolicy.constrainSourceReads(memory(256, 64), 4 * mib))
+        assertTrue(DiagnosticCaptureMemoryPolicy.constrainSourceReads(memory(256, 63), 4 * mib))
+        assertTrue(DiagnosticCaptureMemoryPolicy.constrainSourceReads(memory(256, 15), mib))
+        assertFalse(DiagnosticCaptureMemoryPolicy.constrainSourceReads(memory(1024, 96), 4 * mib))
+        assertTrue(DiagnosticCaptureMemoryPolicy.constrainSourceReads(memory(1024, 95), 4 * mib))
+        assertTrue(DiagnosticCaptureMemoryPolicy.constrainSourceReads(memory(64, 20), 16 * mib))
+        assertFalse(DiagnosticCaptureMemoryPolicy.constrainSourceReads(memory(64, 24), 16 * mib))
+    }
+
+    @Test fun constrainedKnownRowsStreamWithoutChangingHealthyWorkspaceBehavior() {
+        assertTrue(DiagnosticCaptureMemoryPolicy.streamKnownRow("workspace_records", 4096, 0, 2048, false))
+        assertFalse(DiagnosticCaptureMemoryPolicy.streamKnownRow("messages", 4096, 0, 2048, false))
+        assertTrue(DiagnosticCaptureMemoryPolicy.streamKnownRow("messages", 4096, 0, 2048, true))
+        assertTrue(DiagnosticCaptureMemoryPolicy.streamKnownRow("agent_runs", 128, 4096, 2048, true))
+        assertFalse(DiagnosticCaptureMemoryPolicy.streamKnownRow("messages", 1024, 0, 2048, true))
+        assertFalse(DiagnosticCaptureMemoryPolicy.streamKnownRow("messages", 4096, 0, 1024, true))
+    }
 }

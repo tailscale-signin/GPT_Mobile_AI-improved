@@ -109,6 +109,58 @@ class StagedDiagnosticCaptureTest {
         }
     }
 
+
+    @Test fun earlyInFlightPressureStreamsOtherLargeRowsAndKeepsSourcePagesSmallAfterGc() = temporary { directory ->
+        runBlocking {
+            val mib = 1024L * 1024
+            var headroom = 128 * mib
+            val sizes = mutableListOf<Int>()
+            val row = JsonObject(
+                mapOf(
+                    "table" to JsonPrimitive("messages"),
+                    "rowId" to JsonPrimitive(1),
+                    "fields" to JsonObject(mapOf("content" to JsonPrimitive("🌱\n".repeat(5000))))
+                )
+            )
+            val result = StagedDiagnosticCapture.capture(
+                directory,
+                "adaptive-source-reads",
+                listOf(
+                    stage("messages") { sink ->
+                        sizes += sink.sourcePageSize
+                        headroom = 48 * mib
+                        sink.sourceRecord(DiagnosticSourceRecord("messages", 1L, 64 * 1024L, 64 * 1024))
+                        // No intervening budget call: the sink must sample before serializing.
+                        sink.redactedRecord(row, 2048)
+                        sizes += sink.sourcePageSize
+                        sink.sourceRecord(null)
+                        headroom = 128 * mib
+                        sink.checkBudget()
+                        sizes += sink.sourcePageSize
+                    }
+                ),
+                available.copy(
+                    minimumHeadroomBytes = 4 * mib,
+                    memorySampler = { DiagnosticExportMemory(1, 256 * mib, 256 * mib, 256 * mib - headroom, headroom) }
+                )
+            )
+            assertTrue(result.manifest.toString(), result.complete)
+            assertEquals(listOf(16, 1, 1), sizes)
+            val guard = receipt(result, "messages").getValue("memoryGuard").jsonObject
+            assertEquals(JsonPrimitive(1), guard["sourceReadPageSize"])
+            assertEquals(JsonPrimitive(1L), guard["streamingRedactedWritesCompleted"])
+            assertEquals(JsonPrimitive(48 * mib), guard["minimumObservedHeadroomBytes"])
+            ZipFile(result.file).use { zip ->
+                val chunks = zip.getInputStream(zip.getEntry("messages.jsonl")).bufferedReader().useLines { lines ->
+                    lines.map { Json.parseToJsonElement(it).jsonObject }.toList()
+                }
+                assertEquals(row.toString(), chunks.joinToString("") { it.getValue("content").jsonPrimitive.content })
+                assertEquals(JsonPrimitive(DiagnosticRecordChunks.sha256(row.toString())), chunks.first()["recordSha256"])
+            }
+            assertEquals(result.manifest, StagedDiagnosticCapture.verify(result.file))
+        }
+    }
+
     @Test fun skippedHeapRetryRetainsItsOwnAdmissionSampleWithoutAnotherSourceAttempt() = temporary { directory ->
         runBlocking {
             val mib = 1024L * 1024

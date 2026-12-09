@@ -102,13 +102,16 @@ class DiagnosticStageSink internal constructor(
     internal val phaseTimings = DiagnosticCaptureTimings()
 
     internal suspend fun redactedRecord(value: JsonElement, maximumCharacters: Int, evidence: Boolean = true) {
+        // Admission must precede serialization, not just the eventual record write.
+        checkBudget()
         val source = sourceRecord
-        if (source?.table == "workspace_records" && maxOf(source.sourceBytes, source.hydratedBytes.toLong()) > maximumCharacters / 2 && maximumCharacters >= 2048) {
+        if (source != null && DiagnosticCaptureMemoryPolicy.streamKnownRow(source.table, source.sourceBytes, source.hydratedBytes.toLong(), maximumCharacters, constrainedSourceReads)) {
             payloadReferences.write(value, phaseTimings) { safe ->
                 logicalRecord {
                     DiagnosticRecordChunks.streamRedacted(safe, recordDirectory, maximumCharacters) { record(it, evidence) }
                 }
             }
+            streamingRedactedWritesCompleted++
             return
         }
         payloadReferences.writeEncoded(value, phaseTimings) { redacted ->
@@ -142,17 +145,12 @@ class DiagnosticStageSink internal constructor(
     private var committed = progress()
     private var sourceRecord: DiagnosticSourceRecord? = null
 
-    // Bound source materialization on the first reduced-memory pass, not only
-    // after an allocation failure has already interrupted critical evidence.
+    // Once pressure is observed, keep source pages small for the rest of this stage.
+    // Do not oscillate after a GC or lower the hard admission floor/record limits.
+    private var constrainedSourceReads = options.reducedMemory || options.cooperativeHeapRecovery
+    private var streamingRedactedWritesCompleted = 0L
     internal val sourcePageSize: Int
-        get() = if (options.reducedMemory ||
-            options.cooperativeHeapRecovery ||
-            minimumObservedHeadroomBytes?.let { it - minimumHeadroom < maxOf(4L * 1024 * 1024, minimumHeadroom / 2) } == true
-        ) {
-            1
-        } else {
-            16
-        }
+        get() = if (constrainedSourceReads) 1 else 16
     internal var heapDeferral: JsonObject? = null
         private set
     private var minimumObservedHeadroomBytes: Long? = null
@@ -166,6 +164,9 @@ class DiagnosticStageSink internal constructor(
         put("minimumRequiredHeadroomBytes", minimumHeadroom)
         put("minimumObservedHeadroomBytes", minimumObservedHeadroomBytes?.let(::JsonPrimitive) ?: JsonNull)
         put("budgetChecks", budgetChecks)
+        put("sourceReadPageSize", sourcePageSize)
+        // Counts completed streaming calls, not durable or accepted evidence records.
+        put("streamingRedactedWritesCompleted", streamingRedactedWritesCompleted)
         put("scope", "Samples at this collector's budget checks. heapDeferral retains the rejecting sample; source collectors can defer independently.")
     }
 
@@ -232,6 +233,7 @@ class DiagnosticStageSink internal constructor(
         val memory = options.memorySampler()
         budgetChecks++
         minimumObservedHeadroomBytes = minOf(minimumObservedHeadroomBytes ?: Long.MAX_VALUE, memory.javaHeadroomBytes)
+        if (DiagnosticCaptureMemoryPolicy.constrainSourceReads(memory, minimumHeadroom)) constrainedSourceReads = true
         if (memory.javaHeadroomBytes < minimumHeadroom) {
             heapDeferral = buildJsonObject {
                 put("measurement", "AT_BUDGET_DEFERRAL")

@@ -12,7 +12,10 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import org.junit.Assert.assertEquals
@@ -304,11 +307,61 @@ class BenchmarkFixtureRunnerV3Test {
             action = "verify",
             argumentEvidence = BenchmarkToolArgumentEvidence(true, false, false, listOf("action", "job_id"), emptyList(), listOf("job_id"), emptyList())
         )
-        val guidance = requireNotNull(receipt.assistedArgumentCorrection())
-        org.junit.Assert.assertTrue(guidance.contains("Omit action-inapplicable fields: job_id"))
-        org.junit.Assert.assertTrue(guidance.contains("No operation was dispatched"))
-        org.junit.Assert.assertNull(receipt.copy(action = null).assistedArgumentCorrection())
-        org.junit.Assert.assertNull(receipt.copy(argumentEvidence = receipt.argumentEvidence!!.copy(expectedToolSelected = false)).assistedArgumentCorrection())
+        val code = "FIXTURE_SCHEMA_INVALID"
+        val message = "Correct the advertised schema."
+        val guidance = Json.parseToJsonElement(requireNotNull(receipt.assistedArgumentCorrection(code, message))) as JsonObject
+        assertEquals(JsonPrimitive(code), guidance["rejection_code"])
+        assertEquals(JsonPrimitive(message), guidance["message"])
+        assertEquals(JsonPrimitive("verify"), guidance["action"])
+        assertEquals(JsonArray(listOf(JsonPrimitive("job_id"))), guidance["omit_fields"])
+        assertEquals(JsonPrimitive(false), guidance["dispatched"])
+        assertEquals(JsonPrimitive(false), guidance["dispatch_authorized"])
+        assertEquals(JsonPrimitive(false), guidance["replay_uncertain_write"])
+        assertEquals(JsonPrimitive("submit_new_validated_proposal"), guidance["next_action"])
+        assertNull(receipt.copy(action = null).assistedArgumentCorrection(code, message))
+        assertNull(receipt.copy(dispatched = true).assistedArgumentCorrection(code, message))
+        assertNull(receipt.copy(argumentEvidence = receipt.argumentEvidence!!.copy(expectedToolSelected = false)).assistedArgumentCorrection(code, message))
+    }
+
+    @Test fun assistedRejectionIsStructuredAndRawRejectionRemainsFrozen() = runBlocking {
+        val test = GitHubProfileAuditSuite.cases(true).first { it.id.endsWith(":github_context:repository") }
+        val fixture = requireNotNull(GitHubProfileAuditSuite.fixture(test))
+        for (policy in listOf(BenchmarkExecutionPolicy.DETERMINISTIC_CAPABILITY_V1, BenchmarkExecutionPolicy.INTELLIGENT_EXECUTION_V1)) {
+            val runner = BenchmarkRunner({ _, _ ->
+                object : AgentProviderSession {
+                    override fun streamRound(tools: List<AgentToolDefinition>, exchanges: List<AgentToolExchange>) = flow {
+                        when (exchanges.size) {
+                            0 -> emit(ProviderEvent.ToolCall("wrong", fixture.operation, JsonObject(fixture.arguments + ("repo" to JsonPrimitive("private-wrong-value")))))
+                            1 -> {
+                                val rejected = exchanges.single().results.single()
+                                val body = (rejected.content as ToolResultContent.Text).text
+                                assertFalse(rejected.dispatched)
+                                assertTrue(rejected.isError)
+                                assertEquals("FIXTURE_ARGUMENT_VALUE_MISMATCH", rejected.errorCode)
+                                assertFalse(body.contains("private-wrong-value"))
+                                if (policy == BenchmarkExecutionPolicy.INTELLIGENT_EXECUTION_V1) {
+                                    val payload = Json.parseToJsonElement(body) as JsonObject
+                                    assertEquals(JsonPrimitive("FIXTURE_ARGUMENT_VALUE_MISMATCH"), payload["rejection_code"])
+                                    assertEquals(JsonArray(listOf(JsonPrimitive("repo"))), payload["reread_evidence_fields"])
+                                    assertEquals(JsonPrimitive(false), payload["dispatch_authorized"])
+                                } else {
+                                    assertEquals("FIXTURE_ARGUMENT_VALUE_MISMATCH: The tool or arguments do not satisfy this fixture's contract. Recheck the task and previously returned evidence.", body)
+                                }
+                                emit(ProviderEvent.ToolCall("fixed", fixture.operation, fixture.arguments))
+                            }
+                            else -> emit(ProviderEvent.TextDelta((exchanges.last().results.single().content as ToolResultContent.Text).text.substringAfter("FIXTURE_CODE=")))
+                        }
+                        emit(ProviderEvent.Completed)
+                    }
+                }
+            })
+            val sample = withContext(BenchmarkRequestContext(executionPolicy = policy)) { runner.run(test, true) }
+            assertEquals(BenchmarkOutcome.FAILED, sample.outcome)
+            assertEquals(true, sample.toolAssessment?.workflowCompleted)
+            assertEquals(false, sample.toolAssessment?.strictContractPassed)
+            assertEquals(false, sample.fixtureCallReceipts.first().dispatched)
+            assertEquals(sample.fixtureCallReceipts.first().callIdHash, sample.fixtureCallReceipts.last().correctionOfCallIdHash)
+        }
     }
 
     @Test fun lengthTerminatedAnswerIsNotEligibleForFormattingRetry() {

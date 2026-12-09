@@ -567,12 +567,12 @@ internal class BenchmarkCaseExecution(
                         // can explain action-specific field errors without rewriting a call,
                         // revealing fixture values or changing the original rejection.
                         val assistedGuidance = if (assisted && rejection != "FIXTURE_REPEATED_NO_PROGRESS") {
-                            receipt.assistedArgumentCorrection()?.let { " $it" }.orEmpty()
+                            receipt.assistedArgumentCorrection(rejection, guidance)
                         } else {
-                            ""
+                            null
                         }
                         if (guardEngineeringProgress) progressGuard.recordFailure(call.name, call.arguments)
-                        AgentToolResult(call.callId, ToolResultContent.Text("$rejection: $guidance$assistedGuidance"), true, errorCode = rejection, dispatched = false).also {
+                        AgentToolResult(call.callId, ToolResultContent.Text(assistedGuidance ?: "$rejection: $guidance"), true, errorCode = rejection, dispatched = false).also {
                             recordFixtureDisposition(call.callId, "REJECTED_BEFORE_DISPATCH", rejection, it)
                         }
                     } else {

@@ -82,22 +82,32 @@ data class BenchmarkFixtureCallReceipt(
     val correctionOfCallIdHash: String? = null
 )
 
-/** Action-specific repair guidance is restricted to declared field identities and never grants dispatch. */
-internal fun BenchmarkFixtureCallReceipt.assistedArgumentCorrection(): String? {
+/** Machine-readable advice for a rejected proposal only; no argument values or dispatch authority. */
+internal fun BenchmarkFixtureCallReceipt.assistedArgumentCorrection(rejection: String, guidance: String): String? {
     val evidence = argumentEvidence ?: return null
-    if (!evidence.expectedToolSelected || action == null) return null
-    fun closedFields(fields: List<String>): String = fields.filter { it.matches(Regex("[a-zA-Z_][a-zA-Z0-9_]{0,63}")) }.distinct().sorted().take(32).joinToString(", ")
+    val selectedAction = action ?: return null
+    if (!evidence.expectedToolSelected || dispatched == true) return null
+    fun closedFields(fields: List<String>): List<String> =
+        fields.filter { it.matches(Regex("[a-zA-Z_][a-zA-Z0-9_]{0,63}")) }.distinct().sorted().take(32)
     val missing = closedFields(evidence.missingFieldNames)
     val additional = closedFields(evidence.additionalFieldNames)
     val changed = closedFields(evidence.changedFieldNames)
     if (missing.isEmpty() && additional.isEmpty() && changed.isEmpty()) return null
-    return buildString {
-        append("Use the selected action's exact contract. No operation was dispatched.")
-        if (missing.isNotEmpty()) append(" Required missing fields: $missing.")
-        if (additional.isNotEmpty()) append(" Omit action-inapplicable fields: $additional.")
-        if (changed.isNotEmpty()) append(" Re-read issued evidence for mismatched fields: $changed.")
-        append(" Submit a new validated proposal; do not replay an uncertain write.")
-    }
+    return JsonObject(
+        mapOf(
+            "type" to JsonPrimitive("benchmark_argument_correction_v1"),
+            "rejection_code" to JsonPrimitive(rejection),
+            "message" to JsonPrimitive(guidance),
+            "action" to JsonPrimitive(selectedAction),
+            "missing_required_fields" to JsonArray(missing.map { JsonPrimitive(it) }),
+            "omit_fields" to JsonArray(additional.map { JsonPrimitive(it) }),
+            "reread_evidence_fields" to JsonArray(changed.map { JsonPrimitive(it) }),
+            "dispatched" to JsonPrimitive(false),
+            "dispatch_authorized" to JsonPrimitive(false),
+            "replay_uncertain_write" to JsonPrimitive(false),
+            "next_action" to JsonPrimitive("submit_new_validated_proposal")
+        )
+    ).toString()
 }
 
 internal const val BENCHMARK_FIXTURE_EXECUTION_POLICY = "fixture-execution-v3"

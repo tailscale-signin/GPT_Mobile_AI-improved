@@ -81,7 +81,12 @@ internal class BenchmarkReadinessRunner(
                     ?.map { requireNotNull(it.configuration?.structuredOutputCompatibilityKey) }?.distinct()?.singleOrNull()
                 val observedMode = if (local || schemaDigest == null) mode else benchmarkRemoteStructuredMode(sample, schemaDigest)
                 val reuseStillCurrent = quickRetest == null || (now() in quickRetest.reuse.observedAt until quickRetest.reuse.expiresAt && revalidateReuse())
+                val servingIdentityChanged = quickRetest != null && !local && benchmarkSetupIdentityChanged(
+                    quickRetest.observedServingIdentity,
+                    benchmarkObservedSetupIdentity(receipt.probes.mapNotNull { it.sample } + sample)
+                )
                 val strict = reuseStillCurrent &&
+                    !servingIdentityChanged &&
                     observedMode != null &&
                     sample.outcome == BenchmarkOutcome.PASSED &&
                     (quickRetest == null || sample.setupExecutionRetired(local)) &&
@@ -116,7 +121,12 @@ internal class BenchmarkReadinessRunner(
             receipt = receipt.copy(requiredCheckIds = receipt.requiredCheckIds + "initialization")
             val test = BenchmarkCase("readiness-text", "Initialization readiness", "task", "Reply with exactly READY and nothing else.", "READY", validatorVersion = "benchmark-validator-v5")
             val result = probe(test, BenchmarkStructuredOutputMode.NATIVE_JSON_SAFE_V1)
-            check("initialization", if (result.passed) BenchmarkReadinessStatus.PASSED else BenchmarkReadinessStatus.FAILED, sample = result.sample)
+            check(
+                "initialization",
+                if (result.passed) BenchmarkReadinessStatus.PASSED else BenchmarkReadinessStatus.FAILED,
+                if (quickRetest != null && !result.passed) "The fresh text canary failed or its observed serving identity changed. Run Full qualification." else null,
+                result.sample
+            )
             receipt = receipt.copy(reuse = receipt.reuse?.copy(freshCanaryPassed = result.passed, status = if (result.passed) "SCHEMA_CANARIES_PENDING" else "INVALIDATED"))
             if (!result.passed) {
                 receipt = receipt.terminalReadiness(now(), failureEventId)
@@ -140,7 +150,7 @@ internal class BenchmarkReadinessRunner(
                 val canary = probe(test, retained.mode)
                 if (!retained.matches(canary, local)) {
                     receipt = receipt.copy(reuse = receipt.reuse?.copy(status = "INVALIDATED"))
-                    check(checkId, BenchmarkReadinessStatus.FAILED, "The fresh canary failed or its observed runtime/schema format changed. Retained setup is invalidated; run Full qualification.", canary.sample)
+                    check(checkId, BenchmarkReadinessStatus.FAILED, "The fresh canary failed or its observed serving identity or runtime/schema format changed. Retained setup is invalidated; run Full qualification.", canary.sample)
                     break
                 }
                 val acceptedKey = if (local) canary.compatibilityKey else benchmarkHash(listOf("remote-structured-v1", receipt.compatibilityKey, digest, retained.mode.name, retained.adapterFormat["responseFormatMode"], retained.adapterFormat["responseSchemaContract"], retained.adapterFormat["responseFormatDigest"] ?: "prompt-only").joinToString("\u0000"))

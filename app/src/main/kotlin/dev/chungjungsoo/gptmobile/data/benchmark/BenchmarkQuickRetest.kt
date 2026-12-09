@@ -27,8 +27,28 @@ internal data class BenchmarkSchemaCompatibility(
 internal data class BenchmarkQuickRetestSource(
     val reuse: BenchmarkSetupReuse,
     val schemas: Map<String, BenchmarkSchemaCompatibility>,
-    val outputBudgets: Map<String, BenchmarkOutputBudgetDecision> = emptyMap()
+    val outputBudgets: Map<String, BenchmarkOutputBudgetDecision> = emptyMap(),
+    val observedServingIdentity: Map<String, Set<String>> = emptyMap()
 )
+
+/** Only positively observed identities are comparable; configured aliases and acknowledgements are not serving proof. */
+internal fun benchmarkObservedSetupIdentity(samples: List<BenchmarkSample>): Map<String, Set<String>> =
+    samples.flatMap { sample ->
+        val models = sample.rounds.flatMap { it.reportedModelIds }.map { "reportedModelId" to it }
+        val routes = sample.settingsReceipt?.observed?.fields.orEmpty()
+            .filterKeys { it in setOf("observedProviderRoute", "servingProvider", "providerRouteId") }.toList()
+        models + routes
+    }.filter { it.second.isNotBlank() }
+        .groupBy({ it.first }, { benchmarkHash(it.second) })
+        .mapValues { (_, values) -> values.toSet() }
+
+/** Missing metadata is unknown, not a match. Conflicting positive observations invalidate reuse. */
+internal fun benchmarkSetupIdentityChanged(
+    retained: Map<String, Set<String>>,
+    fresh: Map<String, Set<String>>
+): Boolean = (retained.keys + fresh.keys).any { key ->
+    (retained[key].orEmpty() + fresh[key].orEmpty()).size > 1
+}
 
 internal const val BENCHMARK_SETUP_REUSE_MAX_AGE_MS = 30 * 60_000L
 internal const val BENCHMARK_QUICK_READINESS_POLICY = "benchmark-readiness-quick-retest-v1"
@@ -131,7 +151,14 @@ internal fun benchmarkQuickRetestSource(
         schemas[digest] = BenchmarkSchemaCompatibility(mode, keys.singleOrNull(), formats.singleOrNull().orEmpty())
     }
     if (schemas.isEmpty()) return null
-    return BenchmarkQuickRetestSource(BenchmarkSetupReuse(source.id, captured, captured + BENCHMARK_SETUP_REUSE_MAX_AGE_MS, binding), schemas, receipt.outputBudgets)
+    val observed = if (current.local) emptyMap() else benchmarkObservedSetupIdentity(receipt.probes.mapNotNull { it.sample })
+    if (benchmarkSetupIdentityChanged(observed, emptyMap())) return null
+    return BenchmarkQuickRetestSource(
+        BenchmarkSetupReuse(source.id, captured, captured + BENCHMARK_SETUP_REUSE_MAX_AGE_MS, binding),
+        schemas,
+        receipt.outputBudgets,
+        observed
+    )
 }
 
 private fun BenchmarkSample.responseSchemaFailure(): Boolean =

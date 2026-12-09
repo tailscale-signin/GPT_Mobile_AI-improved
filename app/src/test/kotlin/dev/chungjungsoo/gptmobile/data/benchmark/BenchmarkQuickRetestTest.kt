@@ -213,6 +213,60 @@ class BenchmarkQuickRetestTest {
         }
     }
 
+    private fun serving(sample: BenchmarkSample, model: String?, route: String?): BenchmarkSample = sample.copy(
+        rounds = listOf(BenchmarkRoundMetrics(1, 10, 10, false, "stop", true, reportedModelIds = listOfNotNull(model))),
+        settingsReceipt = BenchmarkSettingsReceipt(
+            policy, emptyMap(), emptyMap(), emptySet(), null,
+            observed = route?.let { BenchmarkSettingsEvidence("test observation", mapOf("observedProviderRoute" to it), "fixture response") }
+        )
+    )
+
+    @Test fun changedObservedServingModelOrRouteRevokesReuseBeforeSchemaDispatch() = runTest {
+        val original = source()
+        val old = original.copy(readiness = original.readiness!!.copy(probes = original.readiness.probes.map {
+            it.copy(sample = serving(requireNotNull(it.sample), "model-a", "route-a"))
+        }))
+        val proof = requireNotNull(benchmarkQuickRetestSource(listOf(old), current(), plan, 300))
+        for ((model, route) in listOf("model-b" to "route-a", "model-a" to "route-b")) {
+            var calls = 0
+            val result = BenchmarkReadinessRunner({ _, _ -> metadata() }, { test, _, retain ->
+                calls++
+                serving(sample(test), model, route).also { retain(it) }
+            }, {}, now = { 300 }).run(plan, policy, false, false, quickRetest = proof)
+            assertEquals(1, calls)
+            assertFalse(result.independentCasesReady)
+            assertEquals("INVALIDATED", result.reuse!!.status)
+            assertEquals("UNKNOWN", result.reuse.servingRevision)
+        }
+    }
+
+    @Test fun missingServingMetadataStaysUnknownAndFreshCanariesCannotContradictEachOther() = runTest {
+        val original = source()
+        val old = original.copy(readiness = original.readiness!!.copy(probes = original.readiness.probes.map {
+            it.copy(sample = serving(requireNotNull(it.sample), "model-a", "route-a"))
+        }))
+        val proof = requireNotNull(benchmarkQuickRetestSource(listOf(old), current(), plan, 300))
+        val unknown = BenchmarkReadinessRunner({ _, _ -> metadata() }, { test, _, retain ->
+            serving(sample(test), null, null).also { retain(it) }
+        }, {}, now = { 300 }).run(plan, policy, false, false, quickRetest = proof)
+        assertTrue(unknown.independentCasesReady)
+        assertFalse(unknown.ready)
+        assertEquals("UNKNOWN", unknown.reuse!!.servingRevision)
+        val changed = BenchmarkReadinessRunner({ _, _ -> metadata() }, { test, _, retain ->
+            serving(sample(test), if (test.category == "json") "model-b" else "model-a", null).also { retain(it) }
+        }, {}, now = { 300 }).run(plan, policy, false, false, quickRetest = retained())
+        assertFalse(changed.independentCasesReady)
+        assertEquals("INVALIDATED", changed.reuse!!.status)
+    }
+
+    @Test fun conflictingOriginalServingObservationsCannotSupplySetupProof() {
+        val original = source()
+        val old = original.copy(readiness = original.readiness!!.copy(probes = original.readiness.probes.mapIndexed { index, probe ->
+            probe.copy(sample = serving(requireNotNull(probe.sample), "model-$index", "route-a"))
+        }))
+        assertNull(benchmarkQuickRetestSource(listOf(old), current(), plan, 300))
+    }
+
     @Test fun failedTextCanaryStopsBeforeAnySchemaRequest() = runTest {
         var calls = 0
         val receipt = BenchmarkReadinessRunner({ _, _ -> metadata() }, { test, _, retain ->

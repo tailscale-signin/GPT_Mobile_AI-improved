@@ -294,6 +294,24 @@ class DiagnosticJournalTests(unittest.TestCase):
                     (json.dumps(rows[6]) + ' ' * MAX_EVENT_BYTES, 7),
                 ]
                 connection.executemany('UPDATE events SET payload=? WHERE cursor=?', damaged)
+                connection.execute('UPDATE events SET payload=? WHERE cursor=1',
+                                   (json.dumps(dict(rows[0], untrusted_extra='PRIVATE_MARKER')),))
+
+        # Paired read delivery returns a verified prefix, never a forged
+        # observation or an acknowledgement across an unreadable cursor.
+        page = self.store.read('paired-owner', SESSION)
+        self.assertEqual([1], [item['gateway_ingest_sequence'] for item in page['events']])
+        self.assertEqual(1, page['next_cursor'])
+        self.assertTrue(page['has_more'])
+        self.assertNotIn('PRIVATE_MARKER', json.dumps(page))
+        for cursor in range(1, 7):
+            with self.subTest(cursor=cursor), self.assertRaises(DiagnosticProtocolError) as failure:
+                self.store.read('paired-owner', SESSION, after=cursor)
+            self.assertEqual('DEBUG_STORAGE_UNAVAILABLE', failure.exception.code)
+        tail = self.store.read('paired-owner', SESSION, after=7)
+        self.assertEqual([8], [item['gateway_ingest_sequence'] for item in tail['events']])
+        self.assertEqual(8, tail['next_cursor'])
+        self.assertFalse(tail['has_more'])
 
         after, clean, raw = unpack(self.store.export('paired-owner', SESSION))
         self.assertEqual([1, 8], [item['gateway_ingest_sequence'] for item in clean])

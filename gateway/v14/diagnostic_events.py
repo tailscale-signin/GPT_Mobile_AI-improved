@@ -612,8 +612,15 @@ class DiagnosticSessionJournal:
                 if after > capture['last_ingest']:
                     raise DiagnosticProtocolError('DIAGNOSTIC_CURSOR_AHEAD', 409)
                 oldest = db.execute('SELECT MIN(cursor) FROM events WHERE owner=? AND session=?', (owner, session)).fetchone()[0] or capture['last_ingest'] + 1
-                events = [json.loads(row[0]) for row in db.execute('SELECT payload FROM events WHERE owner=? AND session=? AND cursor>? AND origin!=? ORDER BY cursor LIMIT ?',
-                                                                  (owner, session, after, exclude_origin or '', limit + 1))]
+                # Read pages are a protected delivery path too. Bound each
+                # persisted payload and revalidate its authoritative identity.
+                rows = db.execute(
+                    'SELECT e.cursor,e.event_id,e.origin,e.boot,e.sequence,o.kind,'
+                    'substr(CAST(e.payload AS BLOB),1,?) AS payload FROM events e LEFT JOIN origins o '
+                    'ON o.owner=e.owner AND o.session=e.session AND o.origin=e.origin AND o.boot=e.boot '
+                    'WHERE e.owner=? AND e.session=? AND e.cursor>? AND e.origin!=? ORDER BY e.cursor LIMIT ?',
+                    (MAX_EVENT_BYTES, owner, session, after, exclude_origin or '', limit + 1))
+                events = [self._export_row(row) for row in rows]
                 sources = []
                 for row in db.execute('SELECT * FROM origins WHERE owner=? AND session=?', (owner, session)):
                     source = dict(row)
@@ -624,11 +631,17 @@ class DiagnosticSessionJournal:
                 raise DiagnosticProtocolError(self.storage_error, 503) from None
         selected, size, next_cursor = [], 0, after
         for event in events:
+            if len(selected) >= limit:
+                break
+            if event is None:
+                # Deliver an already verified prefix, but never acknowledge
+                # an unreadable row or skip it by advancing the cursor.
+                if selected:
+                    break
+                raise DiagnosticProtocolError('DEBUG_STORAGE_UNAVAILABLE', 503)
             cursor = event['gateway_ingest_sequence']
-            if cursor <= after:
-                continue
             row_size = len((encoded(event) + '\n').encode())
-            if len(selected) >= limit or size + row_size > 48 * 1024:
+            if size + row_size > 48 * 1024:
                 break
             selected.append(event)
             size += row_size

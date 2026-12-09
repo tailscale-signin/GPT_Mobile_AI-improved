@@ -6248,6 +6248,7 @@ class ChatRepositoryImpl(
             githubSampling = githubPreferences?.sampling,
             gitHubIntelligenceLevel = githubStrategy?.level,
             gitHubEffort = githubStrategy?.effort,
+            intelligenceEffort = chatToolConfig?.intelligenceEffort?.takeUnless { chatToolConfig.voiceResponsePolicy?.translationOnly == true },
             restoredGatewayJob = restoredGatewayJob?.waiting,
             gatewayNewStageAfterTerminal = restoredGatewayJob?.verifiedTerminal == true,
             originalRequestLineage = latestUser?.content?.let { dev.chungjungsoo.gptmobile.data.research.researchHash(it) },

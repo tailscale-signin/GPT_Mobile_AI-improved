@@ -205,7 +205,8 @@ internal class GitHubVerifiedSession(
             resumeClaimExtraction ||
             GitHubTaskContinuity.diagnostic(currentRequest) ||
             GitHubTaskContinuity.reportOnly(currentRequest) ||
-            transportResume != null && !transportResumeHandled ||
+            transportResume != null &&
+            !transportResumeHandled ||
             !evidence.complete() ||
             evidence.taskAdmissionFailure() != null ||
             evidence.remainingTaskMillis() == 0L

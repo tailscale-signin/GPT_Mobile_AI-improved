@@ -631,7 +631,8 @@ internal object GitHubTestChecklist {
         // The ordinary planner retains a cooling-down retry. Offer a ready
         // independent read as well, without widening authority or reserves.
         val independent = if (
-            hasLiveContext && listOfNotNull(planned, authorizedNext).any {
+            hasLiveContext &&
+            listOfNotNull(planned, authorizedNext).any {
                 (GitHubTransportRecovery.retryNotBefore(receipts.values, it) ?: 0L) > nowMillis
             }
         ) {
@@ -653,7 +654,7 @@ internal object GitHubTestChecklist {
                 } else {
                     emptyList()
                 }
-            )
+                )
         val plan = GitHubChecklistSchedule.select(
             tools,
             advertised,

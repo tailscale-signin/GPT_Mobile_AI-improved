@@ -59,7 +59,8 @@ internal object GitHubTransportRecovery {
                 receipt["verification_eligible"] != JsonPrimitive(false) &&
                 receipt["repository_role"] != JsonPrimitive("READ_SOURCE") &&
                 (
-                    receipt.text("tool") == name && receipt["arguments"] == arguments ||
+                    receipt.text("tool") == name &&
+                        receipt["arguments"] == arguments ||
                         GitHubActionIdentity.matches(name, arguments, receipt)
                     )
         } ?: return false

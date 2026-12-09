@@ -455,6 +455,46 @@ class DiagnosticSessionJournal:
         except (ValueError, TypeError, AttributeError, RecursionError):
             return None
 
+    @staticmethod
+    def _read_sources(db, owner, session):
+        # Watermarks are public metadata too; a damaged row must not expose
+        # arbitrary text or allocate an unbounded JSON payload.
+        rows = db.execute(
+            'SELECT origin,boot,kind,accounted,highest_received,received_count,lost_count,updated,'
+            'substr(CAST(ranges AS BLOB),1,65537) AS ranges,'
+            'substr(CAST(gaps AS BLOB),1,65537) AS gaps FROM origins '
+            'WHERE owner=? AND session=? ORDER BY origin,boot LIMIT ?',
+            (owner, session, MAX_SOURCES + 1))
+        sources = []
+        for row in rows:
+            source = dict(row)
+            if (len(sources) >= MAX_SOURCES
+                    or not all(isinstance(source[key], str) and HEX32.fullmatch(source[key]) for key in ('origin', 'boot'))
+                    or source['kind'] not in ('android', 'gateway')
+                    or not all(integer(source[key]) for key in ('accounted', 'highest_received', 'received_count', 'lost_count', 'updated'))):
+                raise ValueError('Invalid persisted diagnostic source')
+            for key in ('ranges', 'gaps'):
+                raw = source[key]
+                if not isinstance(raw, bytes) or len(raw) > 65536:
+                    raise ValueError('Invalid persisted diagnostic watermark size')
+                try:
+                    value = json.loads(raw)
+                except (ValueError, RecursionError) as exc:
+                    raise ValueError('Invalid persisted diagnostic watermark') from exc
+                if not isinstance(value, list) or len(value) > MAX_RANGES:
+                    raise ValueError('Invalid persisted diagnostic watermark')
+                source[key] = value
+            if not all(isinstance(pair, list) and len(pair) == 2 and integer(pair[0], 1)
+                       and integer(pair[1], pair[0]) for pair in source['ranges']):
+                raise ValueError('Invalid persisted diagnostic range')
+            if not all(isinstance(gap, dict) and set(gap) == {'first', 'last', 'reason'}
+                       and integer(gap['first'], 1) and integer(gap['last'], gap['first'])
+                       and isinstance(gap['reason'], str) and gap['reason'] in LOSS_REASONS
+                       for gap in source['gaps']):
+                raise ValueError('Invalid persisted diagnostic gap')
+            sources.append(source)
+        return sources
+
     def _snapshot(self, principal, session):
         owner = self.owner_key(principal)
         with self.lock:
@@ -469,11 +509,7 @@ class DiagnosticSessionJournal:
                     'WHERE e.owner=? AND e.session=? ORDER BY e.cursor',
                     (MAX_EVENT_BYTES, owner, session))
                 events = [self._export_row(row) for row in rows]
-                sources = []
-                for row in db.execute('SELECT * FROM origins WHERE owner=? AND session=? ORDER BY origin,boot', (owner, session)):
-                    source = dict(row)
-                    source['ranges'], source['gaps'] = json.loads(source['ranges']), json.loads(source['gaps'])
-                    sources.append(source)
+                sources = self._read_sources(db, owner, session)
                 return capture, events, sources
             except (OSError, sqlite3.Error, ValueError):
                 self.storage_error = 'DEBUG_STORAGE_UNAVAILABLE'
@@ -621,11 +657,7 @@ class DiagnosticSessionJournal:
                     'WHERE e.owner=? AND e.session=? AND e.cursor>? AND e.origin!=? ORDER BY e.cursor LIMIT ?',
                     (MAX_EVENT_BYTES, owner, session, after, exclude_origin or '', limit + 1))
                 events = [self._export_row(row) for row in rows]
-                sources = []
-                for row in db.execute('SELECT * FROM origins WHERE owner=? AND session=?', (owner, session)):
-                    source = dict(row)
-                    source['ranges'], source['gaps'] = json.loads(source['ranges']), json.loads(source['gaps'])
-                    sources.append(source)
+                sources = self._read_sources(db, owner, session)
             except (OSError, sqlite3.Error, ValueError):
                 self.storage_error = 'DEBUG_STORAGE_UNAVAILABLE'
                 raise DiagnosticProtocolError(self.storage_error, 503) from None

@@ -181,6 +181,39 @@ class DiagnosticJournalTests(unittest.TestCase):
         duplicate_gap = self.store.ingest('paired-owner', batch(gaps=[gap]))
         self.assertEqual(1, duplicate_gap['watermarks'][0]['lost_count'])
 
+    def test_protected_watermark_reads_reject_corrupt_persisted_metadata(self):
+        self.store.ingest('paired-owner', batch([event(2), event(4)], [
+            {'origin_device_pseudonym': ORIGIN, 'origin_boot_id': BOOT,
+             'first': 1, 'last': 1, 'reason': 'OFFLINE_EVICTED'}]))
+        db = self.store.db
+        original = dict(db.execute('SELECT * FROM origins').fetchone())
+        valid = self.store.read('paired-owner', SESSION)['watermarks'][0]
+        self.assertEqual([[4, 4]], valid['pending_accounted_ranges'])
+        self.assertEqual('OFFLINE_EVICTED', valid['gaps'][0]['reason'])
+        for column, value in (
+            ('ranges', '[["private-range",2]]'),
+            ('ranges', ' ' * 65537 + '[]'),
+            ('ranges', '[' * 2000 + ']' * 2000),
+            ('gaps', '[{"first":1,"last":1,"reason":"private-gap"}]'),
+            ('gaps', '[{"first":1,"last":1,"reason":"OFFLINE_EVICTED","private":"secret"}]'),
+            ('updated', 'private-timestamp'),
+        ):
+            with self.subTest(column=column, size=len(value)):
+                db.execute(f'UPDATE origins SET {column}=?', (value,))
+                db.commit()
+                try:
+                    for operation in (self.store.read, self.store.export):
+                        with self.assertRaises(DiagnosticProtocolError) as caught:
+                            operation('paired-owner', SESSION)
+                        self.assertEqual(('DEBUG_STORAGE_UNAVAILABLE', 503),
+                                         (caught.exception.code, caught.exception.status))
+                finally:
+                    db.execute(f'UPDATE origins SET {column}=?', (original[column],))
+                    db.commit()
+        self.assertEqual(valid, self.store.read('paired-owner', SESSION)['watermarks'][0])
+        manifest, _, _ = unpack(self.store.export('paired-owner', SESSION))
+        self.assertEqual(valid['gaps'], manifest['sources'][0]['gaps'])
+
     def test_batched_insert_preserves_in_batch_duplicate_conflict_and_restart(self):
         identical = event(1)
         changed = event(1, bounded_attributes={'status': 503})

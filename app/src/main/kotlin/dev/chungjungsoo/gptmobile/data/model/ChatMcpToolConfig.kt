@@ -40,7 +40,10 @@ data class ChatMcpToolConfig(
     @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER)
     val voicePortuguesePlayback: dev.chungjungsoo.gptmobile.data.voice.VoicePortuguesePlayback? = null,
     @kotlinx.serialization.Transient val githubRecoveryExecutionAllowed: Boolean = false,
-    @kotlinx.serialization.Transient val githubPatchReviewAllowed: Boolean = false
+    @kotlinx.serialization.Transient val githubPatchReviewAllowed: Boolean = false,
+    /** Accepted turn preference; absent in legacy turns. Never conveys permissions. */
+    @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER)
+    val intelligenceEffort: dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort? = null
 ) {
     fun withVoicePolicy(
         policy: dev.chungjungsoo.gptmobile.data.voice.VoiceResponsePolicy?,

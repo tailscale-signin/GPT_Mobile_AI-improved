@@ -203,14 +203,16 @@ internal object GitHubChatPolicy {
                 maxTools = 0,
                 maxToolCalls = 0,
                 reasoning = original?.reasoning,
+                intelligenceEffort = original?.intelligenceEffort,
                 delegation = dev.chungjungsoo.gptmobile.data.model.ConversationDelegationSettings(enabled = false),
                 research = MultiSearchResearchSelection(),
                 voiceResponsePolicy = original?.voiceResponsePolicy,
                 voicePortuguesePlayback = original?.voicePortuguesePlayback
             )
         }
-        val config = settings(features, uid, original?.github) ?: return original
-        val request = requireNotNull(original)
+        val request = original ?: return null
+        val saved = settings(features, uid, request.github) ?: return request
+        val config = saved.copy(intelligenceLevel = saved.intelligenceLevel.forEffort(request.intelligenceEffort, requestText))
         val connection = requireNotNull(request.github).connectionUid
         val delegationAllowed = config.githubTools &&
             !request.allToolsDisabled &&

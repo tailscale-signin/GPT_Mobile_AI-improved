@@ -1487,7 +1487,7 @@ class ChatViewModel @Inject constructor(
         // roster before collection. A primary's output limit must not reject a
         // turn that another selected model can deliver.
         val requested = dev.chungjungsoo.gptmobile.data.agent.CombinedPolicyResolver.accept(
-            settings = preferences,
+            settings = tools.intelligenceEffort?.takeIf { preferences.isSupported }?.let { preferences.copy(effort = it.ordinal * 25) } ?: preferences,
             singlePass = true,
             participantUids = selected,
             requestedModels = selected.associateWith { _chatPlatformModels.value[it] ?: profiles.getValue(it).model },

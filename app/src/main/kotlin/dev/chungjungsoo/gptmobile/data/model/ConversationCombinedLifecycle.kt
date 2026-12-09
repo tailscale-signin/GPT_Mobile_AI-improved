@@ -43,6 +43,7 @@ object ConversationCombinedLifecycle {
         val source = current.conversationCombined[sourceId]
         return current.copy(
             conversationCombined = (current.conversationCombined - sourceId).let { if (source == null) it else it + (targetId to source) },
+            conversationIntelligenceEffort = (current.conversationIntelligenceEffort - sourceId).let { efforts -> current.conversationIntelligenceEffort[sourceId]?.let { efforts + (targetId to it) } ?: efforts },
             conversationIdentities = (current.conversationIdentities - sourceId) + (targetId to expectedIdentity),
             combinedSettingsJournal = current.combinedSettingsJournal - sourceId
         )
@@ -57,6 +58,7 @@ object ConversationCombinedLifecycle {
         val identity = current.conversationIdentities[chatId]
         return current.copy(
             conversationCombined = current.conversationCombined - chatId,
+            conversationIntelligenceEffort = current.conversationIntelligenceEffort - chatId,
             conversationIdentities = current.conversationIdentities - chatId,
             deferredConversationCombined = if (identity == null) current.deferredConversationCombined else current.deferredConversationCombined - identity,
             combinedSettingsJournal = current.combinedSettingsJournal - chatId,

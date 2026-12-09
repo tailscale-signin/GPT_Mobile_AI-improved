@@ -6242,13 +6242,15 @@ class ChatRepositoryImpl(
             ?.let { gatewayConversations?.requestBinding(it.chatId, platform.uid, platform.apiUrl, platform.model) }
         val githubPreferences = taskScope.planningPreferences(features.githubProfileOverrides[platform.uid])
             ?.takeIf { chatToolConfig?.github?.mainProfileUid?.let { uid -> uid == platform.uid } != false }
-        val intelligencePlan = githubPreferences?.let { GitHubIntelligencePlan(it, acceptanceRequest) }
+        val intelligencePlan = githubPreferences?.let {
+            GitHubIntelligencePlan(it.copy(intelligenceLevel = it.intelligenceLevel.forEffort(chatToolConfig?.intelligenceEffort, acceptanceRequest)), acceptanceRequest)
+        }
         val githubStrategy = intelligencePlan?.strategy
         val requestConstraints = RequestConstraints(
             githubSampling = githubPreferences?.sampling,
             gitHubIntelligenceLevel = githubStrategy?.level,
             gitHubEffort = githubStrategy?.effort,
-            intelligenceEffort = chatToolConfig?.intelligenceEffort?.takeUnless { chatToolConfig.voiceResponsePolicy?.translationOnly == true },
+            intelligenceEffort = chatToolConfig?.takeUnless { it.voiceResponsePolicy?.translationOnly == true }?.intelligenceEffort,
             restoredGatewayJob = restoredGatewayJob?.waiting,
             gatewayNewStageAfterTerminal = restoredGatewayJob?.verifiedTerminal == true,
             originalRequestLineage = latestUser?.content?.let { dev.chungjungsoo.gptmobile.data.research.researchHash(it) },
@@ -9773,6 +9775,7 @@ class ChatRepositoryImpl(
         settingRepository.mutateFeatureSettings { features ->
             features.copy(
                 conversationReasoning = features.conversationReasoning + listOfNotNull(features.conversationReasoning[chatRoom.id]?.let { branch.id to it }).toMap(),
+                conversationIntelligenceEffort = features.conversationIntelligenceEffort + listOfNotNull(features.conversationIntelligenceEffort[chatRoom.id]?.let { branch.id to it }).toMap(),
                 conversationDelegation = features.conversationDelegation + listOfNotNull(features.conversationDelegation[chatRoom.id]?.let { branch.id to it }).toMap()
             )
         }

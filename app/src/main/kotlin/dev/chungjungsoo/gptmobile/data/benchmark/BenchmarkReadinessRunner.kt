@@ -81,10 +81,11 @@ internal class BenchmarkReadinessRunner(
                     ?.map { requireNotNull(it.configuration?.structuredOutputCompatibilityKey) }?.distinct()?.singleOrNull()
                 val observedMode = if (local || schemaDigest == null) mode else benchmarkRemoteStructuredMode(sample, schemaDigest)
                 val reuseStillCurrent = quickRetest == null || (now() in quickRetest.reuse.observedAt until quickRetest.reuse.expiresAt && revalidateReuse())
-                val servingIdentityChanged = quickRetest != null && !local && benchmarkSetupIdentityChanged(
-                    quickRetest.observedServingIdentity,
-                    benchmarkObservedSetupIdentity(receipt.probes.mapNotNull { it.sample } + sample)
-                )
+                val servingIdentityChanged = quickRetest != null && !local &&
+                    benchmarkSetupIdentityChanged(
+                        quickRetest.observedServingIdentity,
+                        benchmarkObservedSetupIdentity(receipt.probes.mapNotNull { it.sample } + sample)
+                    )
                 val strict = reuseStillCurrent &&
                     !servingIdentityChanged &&
                     observedMode != null &&

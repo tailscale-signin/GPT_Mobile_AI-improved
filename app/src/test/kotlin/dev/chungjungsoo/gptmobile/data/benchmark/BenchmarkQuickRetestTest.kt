@@ -213,19 +213,41 @@ class BenchmarkQuickRetestTest {
         }
     }
 
+    private val servingProfile = BenchmarkProfileSettings(
+        model = "configured-model",
+        temperature = null,
+        topP = null,
+        topK = null,
+        outputTokens = null,
+        reasoning = false,
+        streaming = true,
+        systemPromptDigest = benchmarkHash(""),
+        toolsDisabled = false,
+        requestedAccelerator = null,
+        providerOptionsDigest = benchmarkHash("")
+    )
+
     private fun serving(sample: BenchmarkSample, model: String?, route: String?): BenchmarkSample = sample.copy(
         rounds = listOf(BenchmarkRoundMetrics(1, 10, 10, false, "stop", true, reportedModelIds = listOfNotNull(model))),
         settingsReceipt = BenchmarkSettingsReceipt(
-            policy, emptyMap(), emptyMap(), emptySet(), null,
+            policy,
+            servingProfile,
+            servingProfile,
+            emptySet(),
+            null,
             observed = route?.let { BenchmarkSettingsEvidence("test observation", mapOf("observedProviderRoute" to it), "fixture response") }
         )
     )
 
     @Test fun changedObservedServingModelOrRouteRevokesReuseBeforeSchemaDispatch() = runTest {
         val original = source()
-        val old = original.copy(readiness = original.readiness!!.copy(probes = original.readiness.probes.map {
-            it.copy(sample = serving(requireNotNull(it.sample), "model-a", "route-a"))
-        }))
+        val old = original.copy(
+            readiness = original.readiness!!.copy(
+                probes = original.readiness.probes.map {
+                    it.copy(sample = serving(requireNotNull(it.sample), "model-a", "route-a"))
+                }
+            )
+        )
         val proof = requireNotNull(benchmarkQuickRetestSource(listOf(old), current(), plan, 300))
         for ((model, route) in listOf("model-b" to "route-a", "model-a" to "route-b")) {
             var calls = 0
@@ -242,9 +264,13 @@ class BenchmarkQuickRetestTest {
 
     @Test fun missingServingMetadataStaysUnknownAndFreshCanariesCannotContradictEachOther() = runTest {
         val original = source()
-        val old = original.copy(readiness = original.readiness!!.copy(probes = original.readiness.probes.map {
-            it.copy(sample = serving(requireNotNull(it.sample), "model-a", "route-a"))
-        }))
+        val old = original.copy(
+            readiness = original.readiness!!.copy(
+                probes = original.readiness.probes.map {
+                    it.copy(sample = serving(requireNotNull(it.sample), "model-a", "route-a"))
+                }
+            )
+        )
         val proof = requireNotNull(benchmarkQuickRetestSource(listOf(old), current(), plan, 300))
         val unknown = BenchmarkReadinessRunner({ _, _ -> metadata() }, { test, _, retain ->
             serving(sample(test), null, null).also { retain(it) }
@@ -261,9 +287,13 @@ class BenchmarkQuickRetestTest {
 
     @Test fun conflictingOriginalServingObservationsCannotSupplySetupProof() {
         val original = source()
-        val old = original.copy(readiness = original.readiness!!.copy(probes = original.readiness.probes.mapIndexed { index, probe ->
-            probe.copy(sample = serving(requireNotNull(probe.sample), "model-$index", "route-a"))
-        }))
+        val old = original.copy(
+            readiness = original.readiness!!.copy(
+                probes = original.readiness.probes.mapIndexed { index, probe ->
+                    probe.copy(sample = serving(requireNotNull(probe.sample), "model-$index", "route-a"))
+                }
+            )
+        )
         assertNull(benchmarkQuickRetestSource(listOf(old), current(), plan, 300))
     }
 

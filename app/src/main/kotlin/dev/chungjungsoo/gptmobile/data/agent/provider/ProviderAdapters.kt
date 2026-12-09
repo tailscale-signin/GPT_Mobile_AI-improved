@@ -657,6 +657,12 @@ class OpenAICompatibleAdapter @Inject constructor(
                                 constraints.gitHubEffort != null &&
                                     isOpenRouter &&
                                     dev.chungjungsoo.gptmobile.data.openrouter.OpenRouterCatalogLimits.forRequest(platform.compatibleType.name, platform.apiUrl, platform.model, platform.openRouterRouting)?.reasoningControlAdvertised == true -> constraints.gitHubEffort.wire
+                                constraints.preferredIntelligenceEffort() != null && isOpenRouter -> {
+                                    val advertised = dev.chungjungsoo.gptmobile.data.openrouter.OpenRouterCatalogLimits.forRequest(platform.compatibleType.name, platform.apiUrl, platform.model, platform.openRouterRouting)
+                                    val wanted = requireNotNull(constraints.preferredIntelligenceEffort()).wire
+                                    wanted.takeIf { advertised?.reasoningControlAdvertised == true && it in advertised.reasoningEfforts }
+                                        ?: if (constraints.maximizeReasoning) "high" else "medium"
+                                }
                                 constraints.maximizeReasoning -> "high"
                                 else -> "medium"
                             }
@@ -1609,6 +1615,12 @@ class AnthropicMessagesAdapter @Inject constructor(
                             val reservedBudget = GitHubReasoningPolicy.manualThinkingBudget(effectiveOutputTokens, constraints.requestRole)
                             val thinkingBudget = when {
                                 constraints.maximizeReasoning -> reservedBudget
+                                constraints.gitHubEffort == null && constraints.preferredIntelligenceEffort() != null -> when (constraints.preferredIntelligenceEffort()) {
+                                    dev.chungjungsoo.gptmobile.data.github.GitHubReasoningEffort.LOW -> minOf(config.budgetTokens, reservedBudget, 1024)
+                                    dev.chungjungsoo.gptmobile.data.github.GitHubReasoningEffort.HIGH,
+                                    dev.chungjungsoo.gptmobile.data.github.GitHubReasoningEffort.MAXIMUM -> reservedBudget
+                                    else -> minOf(config.budgetTokens, reservedBudget)
+                                }
                                 dev.chungjungsoo.gptmobile.data.github.GitHubStageBudget.visibleOutputReserve(effectiveOutputTokens, constraints.requestRole) > 0 -> minOf(config.budgetTokens, reservedBudget)
                                 else -> config.budgetTokens
                             }

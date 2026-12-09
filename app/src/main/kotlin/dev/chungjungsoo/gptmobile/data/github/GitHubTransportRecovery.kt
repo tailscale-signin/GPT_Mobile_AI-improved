@@ -89,14 +89,16 @@ internal object GitHubTransportRecovery {
         val last = receipts.lastOrNull {
             it["trusted"] == JsonPrimitive(true) &&
                 it["verification_eligible"] != JsonPrimitive(false) &&
+                it["repository_role"] != JsonPrimitive("READ_SOURCE") &&
                 GitHubActionIdentity.matches(call.name, call.arguments, it)
         } ?: return null
         return retryAt(last)
     }
 
-    fun nextRead(tools: List<AgentToolDefinition>, receipts: List<JsonObject>): ProviderEvent.ToolCall? {
+    fun nextRead(tools: List<AgentToolDefinition>, receipts: List<JsonObject>, readyAtMillis: Long? = null): ProviderEvent.ToolCall? {
         for ((index, receipt) in receipts.withIndex()) {
             if (!retryable(receipt) || receipt["remote_mutation"] == JsonPrimitive(true)) continue
+            if (readyAtMillis != null && (retryAt(receipt) ?: 0L) > readyAtMillis) continue
             val arguments = receipt["arguments"] as? JsonObject ?: continue
             val name = receipt.text("tool")
             if (!GitHubAuthorizationBoundary.isReplayableRead(name, arguments) ||

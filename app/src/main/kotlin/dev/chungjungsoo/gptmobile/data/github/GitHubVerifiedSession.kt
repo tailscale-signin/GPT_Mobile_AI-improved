@@ -1001,7 +1001,8 @@ internal class GitHubVerifiedSession(
                 receipts,
                 planningRemaining,
                 fixturePreflight,
-                verificationReserve = (planningBudget["verification_reserve"] as? JsonPrimitive)?.intOrNull ?: 0
+                verificationReserve = (planningBudget["verification_reserve"] as? JsonPrimitive)?.intOrNull ?: 0,
+                nowMillis = now()
             )
             JsonObject(
                 GitHubTestChecklist.checkpoint(task, receipts, authorizedTools, planningRemaining, fixturePreflight, planningBudget) +

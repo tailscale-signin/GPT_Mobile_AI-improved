@@ -42,6 +42,36 @@ class GitHubChecklistFairnessTest {
         put("result", result)
     }
 
+    @Test fun coolingReadDoesNotDelayAnIndependentEndpoint() {
+        val cooling = read(ci, "runs", 1)
+        val healthy = read(context, "repository")
+        val failed = JsonObject(receipt(cooling) + mapOf(
+            "success" to JsonPrimitive(false),
+            "error_code" to JsonPrimitive("GITHUB_CIRCUIT_OPEN"),
+            "execution" to buildJsonObject {
+                put("schema", "github.dispatch.v1")
+                put("phase", "READ_FAILED")
+                put("requires_reconciliation", false)
+                listOf("mutation_requests", "accepted_mutations", "rejected_mutations", "unknown_mutations").forEach { put(it, 0) }
+                put("retry_not_before_ms", 5000L)
+            }
+        ))
+        val receipts = mapOf("failed" to failed)
+        val tools = listOf(ci, context)
+        fun plan(candidates: List<ProviderEvent.ToolCall>, now: Long) =
+            GitHubChecklistSchedule.select(tools, tools, receipts, candidates, cooling, null, true, now)
+        val independent = plan(listOf(healthy), 1000L)
+        assertEquals(healthy, independent.next)
+        assertEquals(JsonPrimitive(1), independent.snapshot["cooldown_candidate_count"])
+        assertEquals(JsonPrimitive(5000L), independent.snapshot["next_retry_not_before_ms"])
+        val wait = plan(emptyList(), 1000L)
+        assertEquals(cooling, wait.next)
+        assertEquals(JsonPrimitive("TRANSPORT_COOLDOWN_WAIT"), wait.snapshot["selection_reason"])
+        val resumed = plan(emptyList(), 5000L)
+        assertEquals(cooling, resumed.next)
+        assertEquals(JsonPrimitive(0), resumed.snapshot["cooldown_candidate_count"])
+    }
+
     @Test fun loggedTwentySevenContractEightHandleProfileReachesHiddenReadsBeforeCiPagination() = runTest {
         val native = listOf("github_ci", "github_commit", "github_context", "github_context_inspect", "github_issue", "github_pr", "github_pr_inspect", "github_read", "github_release", "github_repository", "github_search", "github_stage_patch", "github_watch_checks", "github_write")
             .map { GitHubOperationTool.definition(it, "${it}__github_api") }

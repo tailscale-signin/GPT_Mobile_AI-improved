@@ -615,20 +615,27 @@ internal object GitHubTestChecklist {
     }
 
     /** Unknown graph writes cannot prevent unrelated reads or authorize fixture cleanup. */
-    fun nextIndependentRead(task: String, tools: List<AgentToolDefinition>, receipts: Map<String, JsonObject>, remainingToolCalls: Int? = null, verificationReserve: Int = 0): ProviderEvent.ToolCall? {
+    fun nextIndependentRead(task: String, tools: List<AgentToolDefinition>, receipts: Map<String, JsonObject>, remainingToolCalls: Int? = null, verificationReserve: Int = 0, readyAtMillis: Long? = null): ProviderEvent.ToolCall? {
         if (!integration(task)) return null
         val nativeTools = tools.filter { it.name.githubOperationFamily() != "repository_graph" }
-        return nextCall(task, nativeTools, receipts, remainingToolCalls, independentReadsOnly = true, verificationReserve = verificationReserve)
+        return nextCall(task, nativeTools, receipts, remainingToolCalls, independentReadsOnly = true, verificationReserve = verificationReserve, readyAtMillis = readyAtMillis)
     }
 
-    fun schedule(task: String, authorized: List<AgentToolDefinition>, advertised: List<AgentToolDefinition>, receipts: Map<String, JsonObject>, remainingToolCalls: Int? = null, fixturePreflight: JsonObject? = null, verificationReserve: Int = 0): GitHubChecklistSchedule.Plan {
+    fun schedule(task: String, authorized: List<AgentToolDefinition>, advertised: List<AgentToolDefinition>, receipts: Map<String, JsonObject>, remainingToolCalls: Int? = null, fixturePreflight: JsonObject? = null, verificationReserve: Int = 0, nowMillis: Long = System.currentTimeMillis()): GitHubChecklistSchedule.Plan {
         val tools = authorized.ifEmpty { advertised }
         val revision = GitHubIntegrationRunContext.snapshot(receipts)
         val acquisitionAllowed = revision["state"] != JsonPrimitive("INVALIDATED") && GitHubChecklistBudget.acquisitionAllowed(receipts, remainingToolCalls, verificationReserve)
         val planned = nextCall(task, advertised, receipts, remainingToolCalls, fixturePreflight, verificationReserve = verificationReserve)
         val authorizedNext = if (tools == advertised) planned else nextCall(task, tools, receipts, remainingToolCalls, fixturePreflight, verificationReserve = verificationReserve)
         val hasLiveContext = acquisitionAllowed && revision["context"] is JsonObject
-        val candidates = listOfNotNull(authorizedNext) +
+        // The ordinary planner retains a cooling-down retry. Offer a ready
+        // independent read as well, without widening authority or reserves.
+        val independent = if (hasLiveContext && listOfNotNull(planned, authorizedNext).any {
+                (GitHubTransportRecovery.retryNotBefore(receipts.values, it) ?: 0L) > nowMillis
+            }) {
+            nextIndependentRead(task, tools, receipts, remainingToolCalls, verificationReserve, readyAtMillis = nowMillis)
+        } else null
+        val candidates = listOfNotNull(authorizedNext, independent) +
             (if (hasLiveContext) GitHubSelfTestReads.available(tools, trusted(receipts), task) else emptyList()) +
             (if (hasLiveContext && (GitHubChecklistScope.exhaustive(task) || GitHubChecklistScope.boundedConformance(task))) {
                 // Local saved-page delivery retains its existing precedence through
@@ -646,7 +653,8 @@ internal object GitHubTestChecklist {
             candidates,
             planned,
             if (acquisitionAllowed) GitHubAuthorizedCatalog.next(advertised, receipts, tools) else null,
-            acquisitionAllowed
+            acquisitionAllowed,
+            nowMillis = nowMillis
         )
         val selectedBudget = buildJsonObject {
             val remaining = GitHubChecklistBudget.remaining(receipts, remainingToolCalls)
@@ -658,7 +666,7 @@ internal object GitHubTestChecklist {
         return plan.copy(snapshot = JsonObject(plan.snapshot + ("selection_budget" to selectedBudget)))
     }
 
-    fun nextCall(task: String, tools: List<AgentToolDefinition>, receipts: Map<String, JsonObject>, remainingToolCalls: Int? = null, fixturePreflight: JsonObject? = null, independentReadsOnly: Boolean = false, verificationReserve: Int = 0): ProviderEvent.ToolCall? {
+    fun nextCall(task: String, tools: List<AgentToolDefinition>, receipts: Map<String, JsonObject>, remainingToolCalls: Int? = null, fixturePreflight: JsonObject? = null, independentReadsOnly: Boolean = false, verificationReserve: Int = 0, readyAtMillis: Long? = null): ProviderEvent.ToolCall? {
         if (!integration(task) || tools.isEmpty()) return null
         val observations = trusted(receipts)
         val remaining = GitHubChecklistBudget.remaining(receipts, remainingToolCalls)
@@ -689,6 +697,7 @@ internal object GitHubTestChecklist {
         // hide later inventory reads, dependency recipes or saved continuations.
         fun eligible(call: ProviderEvent.ToolCall) = tools.any { it.modelVisible && it.name == call.name && GitHubSelfTestReads.valid(it, call.arguments) } &&
             !GitHubTransportRecovery.exhaustedRead(observations, call.name, call.arguments) &&
+            (readyAtMillis == null || (GitHubTransportRecovery.retryNotBefore(observations, call) ?: 0L) <= readyAtMillis) &&
             (!independentReadsOnly || dev.chungjungsoo.gptmobile.data.permissions.GitHubAuthorizationBoundary.isReplayableRead(call.name, call.arguments))
         // Preserve cleanup allowance, but qualify required live reads while their
         // owned resource still exists. A verified deletion retires those reads.
@@ -704,7 +713,7 @@ internal object GitHubTestChecklist {
         ) {
             return cleanup
         }
-        if (acquisitionAllowed) GitHubTransportRecovery.nextRead(tools, observations)?.takeIf(::eligible)?.let { return it }
+        if (acquisitionAllowed) GitHubTransportRecovery.nextRead(tools, observations, readyAtMillis)?.takeIf(::eligible)?.let { return it }
         val retiredRead = GitHubSelfTestFixtures.retiredReadPredicate(receipts)
         if (GitHubIntegrationAcceptance.requiresBuildBinding(task) && GitHubIntegrationAcceptance.binding(observations)["verified"] != JsonPrimitive(true)) {
             val runtime = GitHubRuntimeIdentity.current()
@@ -743,9 +752,9 @@ internal object GitHubTestChecklist {
             if ((tool.inputSchema["properties"] as? JsonObject)?.containsKey("verify_live") != true || !GitHubSelfTestReads.valid(tool, refreshed)) return@firstNotNullOfOrNull null
             call(tool.name, refreshed)
         }
-        if (liveRead != null) return liveRead
+        if (liveRead != null && eligible(liveRead)) return liveRead
         if (cleanup != null) return cleanup
-        if (acquisitionAllowed) continuation(task, tools, receipts, localOnly = true)?.takeIf(::eligible)?.let { return it }
+        if (acquisitionAllowed) continuationCandidates(task, tools, receipts, localOnly = true).firstOrNull(::eligible)?.let { return it }
         val watch = tools.firstOrNull { it.modelVisible && it.name.githubOperationFamily() == "github_watch_checks" }
         val selectedHead = observations.asReversed().firstNotNullOfOrNull { receipt ->
             if (!matches(receipt, capabilities.first()) || receipt["success"] != JsonPrimitive(true)) null else data(receipt)?.get("commit_sha")
@@ -779,7 +788,7 @@ internal object GitHubTestChecklist {
             val cannotFinish = inventoryCoverage(receipts, remaining).any { (it as? JsonObject)?.get("fits_remaining_call_budget") == JsonPrimitive(false) }
             if (cannotFinish) return read
         }
-        continuation(task, tools, receipts, localOnly = false, workflowDependencyOnly = true)?.takeIf(::eligible)?.let { return it }
+        continuationCandidates(task, tools, receipts, localOnly = false, workflowDependencyOnly = true).firstOrNull(::eligible)?.let { return it }
         // Complete the requested read phase before creating more resources. Existing
         // owned cleanup is selected above and retains its independent reserve.
         if (GitHubChecklistScope.exhaustive(task) || GitHubChecklistScope.boundedConformance(task)) {
@@ -787,7 +796,7 @@ internal object GitHubTestChecklist {
             // collection protocol. Finish that bounded queue before rotating to
             // optional metadata or acquiring another unrelated action schema.
             // continuation() retains the exact recipe and durable per-chain cap.
-            continuation(task, tools, receipts, localOnly = false)?.takeIf(::eligible)?.let { return it }
+            continuationCandidates(task, tools, receipts, localOnly = false).firstOrNull(::eligible)?.let { return it }
         }
         // A fixture is bounded and must leave capacity for its verification and
         // cleanup; optional inventory sampling runs only after this decision.
@@ -796,7 +805,7 @@ internal object GitHubTestChecklist {
             GitHubIntegrationPreflight.fixtureCreationApproved(task, receipts, tools, fixturePreflight)
         GitHubSelfTestFixtures.next(task, tools, receipts, allowCreate = fixtureAllowed)?.takeIf(::eligible)?.let { return it }
         if (read != null) return read
-        return continuation(task, tools, receipts, localOnly = false)?.takeIf(::eligible)
+        return continuationCandidates(task, tools, receipts, localOnly = false).firstOrNull(::eligible)
     }
 
     private fun call(tool: String, args: JsonObject) = ProviderEvent.ToolCall("checklist-" + GitHubEvidenceBook.digest("$tool:$args").take(24), tool, args)

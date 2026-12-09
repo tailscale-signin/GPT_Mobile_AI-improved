@@ -120,6 +120,9 @@ internal object GitHubChecklistSchedule {
             }
         }
         fun allowed(call: ProviderEvent.ToolCall) = acquisitionAllowed || admittedPlanned?.let { it.name == call.name && it.arguments == call.arguments } == true
+        val cooldowns = unique.mapNotNull { call ->
+            GitHubTransportRecovery.retryNotBefore(receipts.values, call)?.takeIf { it > nowMillis }?.let { call to it }
+        }.toMap()
         val reasons = unique.associateWith { call ->
             val prior = attempted(call)
             val priorNames = (prior?.get("arguments") as? JsonObject)?.get("names") as? JsonArray
@@ -133,6 +136,7 @@ internal object GitHubChecklistSchedule {
                 !authorizedCall(call) -> "ACTION_ARGUMENTS_REJECTED"
                 !allowed(call) -> "ACQUISITION_RESERVE_ACTIVE"
                 GitHubTransportRecovery.exhaustedRead(receipts.values, call.name, call.arguments) -> "RETRY_ALLOWANCE_EXHAUSTED"
+                executable(call) && call in cooldowns -> "TRANSPORT_COOLDOWN"
                 executable(call) -> "READY"
                 !acquisitionAllowed -> "SCHEMA_ACQUISITION_RESERVE_ACTIVE"
                 discovery == null -> "DISCOVERY_TOOL_NOT_ADVERTISED"
@@ -164,6 +168,8 @@ internal object GitHubChecklistSchedule {
             null
         }
         val ready = unique.filter { reasons[it] == "READY" }
+        // Waiting is a last resort, not a way to block a different endpoint.
+        val cooling = unique.filter { reasons[it] == "TRANSPORT_COOLDOWN" }.sortedBy { cooldowns.getValue(it) }
         val cleanup = ready.firstOrNull {
             it.name.githubOperationFamily() == "github_commit" && it.arguments["action"] in setOf(JsonPrimitive("delete_branch"), JsonPrimitive("delete_fixture_branch"))
         }
@@ -276,6 +282,7 @@ internal object GitHubChecklistSchedule {
             ready.isNotEmpty() -> ready.first() to "READY_ACTION"
             discover != null -> discover to "SCHEMA_ACQUISITION"
             catalogReady != null -> catalogReady to "CATALOG_TRAVERSAL"
+            cooling.isNotEmpty() -> cooling.first() to "TRANSPORT_COOLDOWN_WAIT"
             else -> null
         }
         val next = selected?.first
@@ -290,6 +297,8 @@ internal object GitHubChecklistSchedule {
             put("admitted_candidate_count", ready.size)
             put("blocked_candidate_count", unique.size - ready.size)
             put("retry_exhausted_candidate_count", reasons.values.count { it == "RETRY_ALLOWANCE_EXHAUSTED" })
+            put("cooldown_candidate_count", cooling.size)
+            cooling.firstOrNull()?.let { put("next_retry_not_before_ms", cooldowns.getValue(it)) }
             put("acquisition_allowed", acquisitionAllowed)
             put("observed_discovery_calls", discoveryCalls)
             put("observed_authorized_reads", readCalls)
@@ -316,6 +325,7 @@ internal object GitHubChecklistSchedule {
                             put("tool", candidate.name)
                             put("arguments", candidate.arguments)
                             put("admission", reason)
+                            cooldowns[candidate]?.let { put("retry_not_before_ms", it) }
                             put("selected", next?.let { it.name == candidate.name && it.arguments == candidate.arguments } == true)
                             put("discovery_selected", discover != null && next == discover && candidate.name in names && (scoped == null || candidate.arguments["action"] == scoped.arguments["action"]))
                             attempted(candidate)?.let { receipt ->

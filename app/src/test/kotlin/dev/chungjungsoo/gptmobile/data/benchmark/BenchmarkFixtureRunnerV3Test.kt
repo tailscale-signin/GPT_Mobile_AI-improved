@@ -364,10 +364,14 @@ class BenchmarkFixtureRunnerV3Test {
         }
     }
 
-@Test fun assistedBatchCannotReadEvidenceIssuedByItsOwnSibling() = runBlocking {
+    @Test fun assistedBatchCannotReadEvidenceIssuedByItsOwnSibling() = runBlocking {
         val test = BenchmarkCase(
-            "batch-research", "Batch research", "tools", "Search for the parcel, then read its returned record.",
-            workload = "research_fixture", fixtureExecutionPolicy = BENCHMARK_FIXTURE_EXECUTION_POLICY
+            "batch-research",
+            "Batch research",
+            "tools",
+            "Search for the parcel, then read its returned record.",
+            workload = "research_fixture",
+            fixtureExecutionPolicy = BENCHMARK_FIXTURE_EXECUTION_POLICY
         )
         for (policy in listOf(BenchmarkExecutionPolicy.DETERMINISTIC_CAPABILITY_V1, BenchmarkExecutionPolicy.INTELLIGENT_EXECUTION_V1)) {
             val assisted = policy == BenchmarkExecutionPolicy.INTELLIGENT_EXECUTION_V1

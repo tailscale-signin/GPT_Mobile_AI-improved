@@ -4478,8 +4478,10 @@ class ChatViewModel @Inject constructor(
                     delegation = features.conversationDelegation[room.id],
                     reasoning = features.conversationReasoning[room.id],
                     intelligenceEffort = features.conversationIntelligenceEffort[room.id]
-                        ?: if (room.id <= 0 && !room.isTemporary) savedStateHandle.get<String>("draftIntelligenceEffort")?.let { name ->
-                            dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.entries.firstOrNull { it.name == name }
+                        ?: if (room.id <= 0) {
+                            savedStateHandle.get<String>("draftIntelligenceEffort")?.takeUnless { room.isTemporary }?.let { name ->
+                                dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.entries.firstOrNull { it.name == name }
+                            } ?: dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.BALANCED
                         } else null,
                     research = features.conversationResearch[room.id],
                     // A GitHub conversation retains the user's ordinary tool selection.

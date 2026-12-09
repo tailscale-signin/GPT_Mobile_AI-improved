@@ -121,7 +121,7 @@ data class RequestConstraints(
 
     /** Generic effort is used only by capability-aware serializers, not as a strict reasoning switch. */
     fun preferredIntelligenceEffort(): GitHubReasoningEffort? {
-        if (!allowReasoning || sourceTranslation || requestRole !in setOf(null, "primary", "synthesis")) return null
+        if (!allowReasoning || sourceTranslation || reasoningModeOverride == dev.chungjungsoo.gptmobile.data.context.ReasoningMode.OFF || requestRole !in setOf(null, "primary", "synthesis")) return null
         return when (intelligenceEffort) {
             dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.INSTANT,
             dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.FAST -> GitHubReasoningEffort.LOW

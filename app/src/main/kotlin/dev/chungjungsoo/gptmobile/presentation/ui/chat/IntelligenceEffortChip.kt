@@ -34,7 +34,7 @@ internal fun IntelligenceEffortChip(
     AssistChip(
         onClick = { open = true },
         enabled = enabled,
-        label = { Text("Intelligence · ${current.title}") },
+        label = { Text("Intelligence · ${effort?.title ?: "Profile default"}") },
         modifier = modifier
     )
     if (!open) return
@@ -57,6 +57,7 @@ internal fun IntelligenceEffortChip(
                     Text("Pro", style = MaterialTheme.typography.labelMedium)
                 }
                 Text(pending.description)
+                if (effort == null) Text("This conversation retains its existing profile settings until you apply a level.", style = MaterialTheme.typography.bodySmall)
                 Text(
                     "Applies to future messages. Actual time depends on the model and task. Required verification, permissions and configured limits are unchanged.",
                     style = MaterialTheme.typography.bodySmall

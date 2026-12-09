@@ -3,8 +3,8 @@ package dev.chungjungsoo.gptmobile.data.agent
 import dev.chungjungsoo.gptmobile.data.agent.provider.RequestConstraints
 import dev.chungjungsoo.gptmobile.data.github.GitHubIntelligenceLevel
 import dev.chungjungsoo.gptmobile.data.github.GitHubReasoningEffort
-import dev.chungjungsoo.gptmobile.data.model.ChatMcpToolConfig
 import dev.chungjungsoo.gptmobile.data.model.AppFeatureSettings
+import dev.chungjungsoo.gptmobile.data.model.ChatMcpToolConfig
 import dev.chungjungsoo.gptmobile.data.model.ConversationCombinedLifecycle
 import kotlinx.serialization.json.Json
 import org.junit.Assert.assertEquals
@@ -28,6 +28,7 @@ class IntelligenceEffortIntegrationTest {
         val selected = RequestConstraints(intelligenceEffort = IntelligenceEffort.PRO)
         assertEquals(GitHubReasoningEffort.MAXIMUM, selected.preferredIntelligenceEffort())
         assertNull(selected.copy(allowReasoning = false).preferredIntelligenceEffort())
+        assertNull(selected.copy(reasoningModeOverride = dev.chungjungsoo.gptmobile.data.context.ReasoningMode.OFF).preferredIntelligenceEffort())
         assertNull(selected.forRole("github-claim-extraction").preferredIntelligenceEffort())
         assertNull(RequestConstraints(allowTools = false, allowReasoning = false, sourceTranslation = true, intelligenceEffort = IntelligenceEffort.PRO).preferredIntelligenceEffort())
         assertNull(RequestConstraints(intelligenceEffort = IntelligenceEffort.BALANCED).preferredIntelligenceEffort())

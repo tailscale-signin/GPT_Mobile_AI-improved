@@ -573,6 +573,25 @@ class DiagnosticProtocolHTTPTests(unittest.TestCase):
         self.assertEqual(3, len(rows))
         self.assertEqual([], manifest['missing_sources'])
 
+    def test_session_export_storage_failures_are_typed_and_release_the_export_slot(self):
+        response = self.client.post('/gateway/debug/events', json=batch([event(1)]))
+        self.assertEqual(200, response.status_code)
+        for target in ('v14.diagnostic_events.tempfile.TemporaryFile',
+                       'v14.diagnostic_events.zipfile.ZipFile.open'):
+            with self.subTest(target=target):
+                with patch(target, side_effect=OSError('private export path')):
+                    failed = self.client.get('/gateway/debug/export', params={'session_id': SESSION})
+                self.assertEqual(503, failed.status_code)
+                self.assertEqual('no-store', failed.headers['cache-control'])
+                self.assertEqual('DEBUG_STORAGE_UNAVAILABLE', failed.json()['error']['code'])
+                self.assertNotIn('private export path', failed.text)
+                # Failed preparation must not consume the export slot or damage
+                # the retained capture. Retry through the same authorized route.
+                retry = self.client.get('/gateway/debug/export', params={'session_id': SESSION})
+                self.assertEqual(200, retry.status_code)
+                _, rows, _ = unpack(retry.content)
+                self.assertEqual([event(1)['event_id']], [row['event_id'] for row in rows])
+
     def test_disabled_capture_no_upload_and_invalid_body_do_not_grant_admin(self):
         self.store.set_enabled(False)
         self.assertEqual(409, self.client.post('/gateway/debug/events', json=batch([event(1)])).status_code)

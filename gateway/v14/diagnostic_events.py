@@ -694,6 +694,14 @@ class DiagnosticSessionJournal:
                 'clock_ordering': 'origin_sequence_and_causal_trace_only', 'clock_uncertainty_ms': None}
 
     def export(self, principal, session, versions=None, support_inventory=None):
+        try:
+            return self._export(principal, session, versions, support_inventory)
+        except OSError:
+            # Temporary-file creation, compression and cleanup can fail outside
+            # the database snapshot. Never leak a host path or send a partial ZIP.
+            raise DiagnosticProtocolError('DEBUG_STORAGE_UNAVAILABLE', 503) from None
+
+    def _export(self, principal, session, versions, support_inventory):
         # Spool only authorized, re-projected JSONL. Keep no whole-session event
         # list or uncompressed JSONL byte array in memory. Compression occurs
         # after the consistent snapshot releases the writer lock.

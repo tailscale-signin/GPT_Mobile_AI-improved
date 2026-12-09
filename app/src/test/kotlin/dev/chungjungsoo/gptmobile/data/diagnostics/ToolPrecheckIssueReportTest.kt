@@ -4,6 +4,7 @@ import android.app.Application
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import dev.chungjungsoo.gptmobile.data.agent.AgentRunLimits
+import dev.chungjungsoo.gptmobile.data.agent.AgentToolCapability
 import dev.chungjungsoo.gptmobile.data.agent.AgentTool
 import dev.chungjungsoo.gptmobile.data.agent.AgentToolDefinition
 import dev.chungjungsoo.gptmobile.data.agent.AgentToolResult
@@ -349,6 +350,64 @@ class ToolPrecheckIssueReportTest {
         assertEquals(true, retained.context?.requiresReconciliation)
         assertNull(retained.context?.reasonCode)
         assertNull(retained.context?.retryable)
+    }
+
+    @Test fun exhaustedSourcePreflightIsABudgetRestrictionAndNotAnAppError() = runBlocking {
+        LocalDiagnosticsPolicy.setEnabled(true)
+        val budget = ToolExecutionBudget(AgentRunLimits(maxToolCalls = 24, maxToolOutputBytes = 1536))
+        val prior = object : AgentTool {
+            override val definition = AgentToolDefinition("prior", "", buildJsonObject {})
+            override suspend fun execute(callId: String, arguments: JsonObject) =
+                AgentToolResult(callId, ToolResultContent.Text("x".repeat(1532)), false)
+        }
+        budget.bind(prior).execute("prior", buildJsonObject {})
+        var executions = 0
+        var authorizations = 0
+        val search = budget.bind(
+            object : AgentTool {
+                override val definition = AgentToolDefinition(
+                    "web_search",
+                    "",
+                    buildJsonObject {},
+                    capabilities = setOf(AgentToolCapability.WEB_SEARCH)
+                )
+                override suspend fun execute(callId: String, arguments: JsonObject): AgentToolResult {
+                    executions++
+                    error("The source must not run with four evidence bytes remaining.")
+                }
+            },
+            authorize = { _, _ ->
+                authorizations++
+                true
+            }
+        )
+        val arguments = buildJsonObject { put("query", "private query") }
+        val result = search.execute("source-preflight", arguments)
+        assertEquals("RESULT_BYTE_PREFLIGHT", result.errorCode)
+        assertFalse(result.dispatched)
+        assertTrue(result.outputBudgetExhausted)
+        assertEquals(0, executions)
+        assertEquals(0, authorizations)
+        assertEquals(1, budget.usedCalls())
+        assertEquals(4, budget.remainingOutputBytes())
+        assertEquals(1532, result.toolResultBudgetUsedBytes)
+        assertEquals(1536, result.toolResultBudgetLimitBytes)
+        val envelope = ToolResultEnvelope.document("web_search", result)
+        assertEquals(JsonPrimitive("BUDGET"), (envelope["error"] as JsonObject)["category"])
+        val report = record("web_search", result, arguments)
+        val context = requireNotNull(report.context)
+        val values = requireNotNull(context.diagnostics).values
+        assertEquals("TOOL_BUDGET_EXHAUSTED", report.errorCode)
+        assertEquals("tool_precheck", context.stage)
+        assertEquals("BUDGET_EXHAUSTED", context.reasonCode)
+        assertEquals(false, context.dispatched)
+        assertEquals(false, context.retryable)
+        assertEquals(false, context.requiresReconciliation)
+        assertEquals(JsonPrimitive("RESULT_BYTES"), values["tool_budget_kind"])
+        assertEquals(JsonPrimitive("BEFORE_DISPATCH"), values["tool_budget_phase"])
+        assertEquals(JsonPrimitive(1532), values["tool_result_bytes_used"])
+        assertEquals(JsonPrimitive(1536), values["tool_result_bytes_limit"])
+        assertFalse(report.approvedPayload().contains("private query"))
     }
 
     @Test fun searchGuardBudgetSnapshotReachesApprovedPayloadWithoutQueryData() = runBlocking {

@@ -232,7 +232,18 @@ class ToolExecutionBudget(
                     "Use the retained sources for the answer. More tool calls alone cannot increase the result-byte allowance."
                 return withBudgetState(
                     contractIdentity.attach(
-                        ToolResultEnvelope.error(callId, "RESULT_BYTE_PREFLIGHT", message).copy(outputBudgetExhausted = true, traceContent = ToolResultContent.Text(message)),
+                        ToolResultEnvelope.error(callId, "RESULT_BYTE_PREFLIGHT", message).copy(
+                            outputBudgetExhausted = true,
+                            traceContent = ToolResultContent.Text(message),
+                            executionReceipt = buildJsonObject {
+                                put("failed_stage", "tool_precheck")
+                                put("reason_code", "BUDGET_EXHAUSTED")
+                                put("phase", "PRECHECK_REJECTED")
+                                put("dispatched", false)
+                                put("retryable", false)
+                                put("requires_reconciliation", false)
+                            }
+                        ),
                         executed = false
                     )
                 )
@@ -506,8 +517,11 @@ class ToolExecutionBudget(
                 invokeObserved()
             } else {
                 permits.withPermit {
-                    if (!canExecute() && remainingBytes.get() <= 0) return@withPermit failure(outputBudgetMessage())
                     sourceOutputPreflight()?.let { return@withPermit it }
+                    if (!separateResultAllowance && remainingBytes.get() <= 0) {
+                        val message = outputBudgetMessage()
+                        return@withPermit failure(message).copy(outputBudgetExhausted = true, traceContent = ToolResultContent.Text(message))
+                    }
                     val remainingToolBytes = remainingOutputBytes()
                     withContext(ToolOutputAllowance(sourceExcerptAllowance(remainingToolBytes), remainingToolBytes)) {
                         withTimeoutOrNull(if (limits.researchAcquisition) dev.chungjungsoo.gptmobile.data.research.ResearchTimeouts.operationMillis(tool.definition.name, limits.toolTimeoutMillis) else limits.toolTimeoutMillis) { invokeObserved() }
@@ -530,6 +544,11 @@ class ToolExecutionBudget(
                     combinedResult = result
                     reason = result.errorCode
                     executionOutcome = dev.chungjungsoo.gptmobile.data.telemetry.tool.ToolOutcome.FAILURE
+                }
+                // A queued source read can lose its allowance before physical dispatch.
+                // Its bounded control message is not newly acquired evidence.
+                if (!result.dispatched && result.isError && result.errorCode == "RESULT_BYTE_PREFLIGHT" && result.outputBudgetExhausted) {
+                    return withBudgetState(result)
                 }
                 val boundedResult = bounded(
                     result,

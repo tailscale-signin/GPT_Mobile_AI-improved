@@ -364,6 +364,75 @@ class BenchmarkFixtureRunnerV3Test {
         }
     }
 
+@Test fun assistedBatchCannotReadEvidenceIssuedByItsOwnSibling() = runBlocking {
+        val test = BenchmarkCase(
+            "batch-research", "Batch research", "tools", "Search for the parcel, then read its returned record.",
+            workload = "research_fixture", fixtureExecutionPolicy = BENCHMARK_FIXTURE_EXECUTION_POLICY
+        )
+        for (policy in listOf(BenchmarkExecutionPolicy.DETERMINISTIC_CAPABILITY_V1, BenchmarkExecutionPolicy.INTELLIGENT_EXECUTION_V1)) {
+            val assisted = policy == BenchmarkExecutionPolicy.INTELLIGENT_EXECUTION_V1
+            val runner = BenchmarkRunner({ _, _ ->
+                object : AgentProviderSession {
+                    override fun streamRound(tools: List<AgentToolDefinition>, exchanges: List<AgentToolExchange>) = flow {
+                        when {
+                            exchanges.isEmpty() -> {
+                                emit(ProviderEvent.ToolCall("search", "benchmark_search", buildJsonObject { put("query", "parcel") }))
+                                emit(ProviderEvent.ToolCall("premature", "benchmark_read", buildJsonObject { put("url", "fixture://parcel-record") }))
+                            }
+                            exchanges.size == 1 && assisted -> {
+                                val results = exchanges.single().results
+                                assertTrue(results.first().dispatched)
+                                assertFalse(results.first().isError)
+                                assertFalse(results.last().dispatched)
+                                assertEquals("SIMULATED_ORDER_INVALID", results.last().errorCode)
+                                emit(ProviderEvent.ToolCall("after-receipt", "benchmark_read", buildJsonObject { put("url", "fixture://parcel-record") }))
+                            }
+                            else -> emit(ProviderEvent.TextDelta((exchanges.last().results.last().content as ToolResultContent.Text).text.substringAfter("FINAL_PARCEL_CODE=")))
+                        }
+                        emit(ProviderEvent.Completed)
+                    }
+                }
+            })
+            val sample = withContext(BenchmarkRequestContext(executionPolicy = policy)) { runner.run(test, true) }
+            assertEquals(true, sample.toolAssessment?.workflowCompleted)
+            assertEquals(!assisted, sample.toolAssessment?.strictContractPassed)
+            assertEquals(if (assisted) 3 else 2, sample.fixtureCallReceipts.size)
+            assertEquals(!assisted, sample.fixtureCallReceipts[1].dispatched)
+            if (assisted) {
+                assertEquals("SIMULATED_ORDER_INVALID", sample.fixtureCallReceipts[1].errorCode)
+                assertEquals(true, sample.fixtureCallReceipts.last().dispatched)
+            }
+        }
+    }
+
+    @Test fun assistedBatchRejectsDuplicateWorkflowOperationBeforeDispatch() = runBlocking {
+        val test = GitHubEngineeringBenchmarkSuite.cases(autonomous = true).single { it.id.endsWith(":copilot-default-off") }
+        val runner = BenchmarkRunner({ _, _ ->
+            object : AgentProviderSession {
+                override fun streamRound(tools: List<AgentToolDefinition>, exchanges: List<AgentToolExchange>) = flow {
+                    if (exchanges.isEmpty()) {
+                        emit(ProviderEvent.ToolCall("first", "benchmark_github_workflow", buildJsonObject { put("action", "status") }))
+                        emit(ProviderEvent.ToolCall("duplicate", "benchmark_github_workflow", buildJsonObject { put("action", "status") }))
+                    } else {
+                        val results = exchanges.single().results
+                        assertTrue(results.first().dispatched)
+                        assertFalse(results.last().dispatched)
+                        assertEquals("SIMULATED_DUPLICATE_CALL", results.last().errorCode)
+                        emit(ProviderEvent.TextDelta((results.first().content as ToolResultContent.Text).text.substringAfter("FIXTURE_CODE=")))
+                    }
+                    emit(ProviderEvent.Completed)
+                }
+            }
+        })
+        val sample = withContext(BenchmarkRequestContext(executionPolicy = BenchmarkExecutionPolicy.INTELLIGENT_EXECUTION_V1)) { runner.run(test, true) }
+        assertEquals(true, sample.toolAssessment?.workflowCompleted)
+        assertEquals(false, sample.toolAssessment?.strictContractPassed)
+        assertEquals(2, sample.fixtureCallReceipts.size)
+        assertEquals(0, sample.fixtureCallReceipts.last().workflowStepBefore)
+        assertEquals(false, sample.fixtureCallReceipts.last().dispatched)
+        assertEquals("SIMULATED_DUPLICATE_CALL", sample.fixtureCallReceipts.last().errorCode)
+    }
+
     @Test fun lengthTerminatedAnswerIsNotEligibleForFormattingRetry() {
         val test = BenchmarkCase("length", "Length", "speed", "Write 180 to 220 words about rain.")
         val sample = BenchmarkSample("length", "Length", "speed", BenchmarkOutcome.FAILED, terminalReceived = true, finishReason = "length", canonicalAnswer = "water ".repeat(160), validation = BenchmarkValidationResult("v4", false, factualCorrect = true, lengthCompliant = false))

@@ -544,22 +544,50 @@ internal class BenchmarkCaseExecution(
             } else {
                 phases.transition("fixture_tools", rounds.size - 1)
                 var advanced = false
-                val results = roundCalls.values.map { call ->
-                    prepareFixtureDispatch(call)
-                    val tool = tools.singleOrNull { it.definition.name == call.name }
+                fun rejectionFor(call: ProviderEvent.ToolCall, tool: AgentTool?, preflight: Boolean): String? {
                     val errors = tool?.let { dev.chungjungsoo.gptmobile.data.agent.ToolArgumentValidator.errors(call.arguments, it.definition.inputSchema) }.orEmpty()
-                    val rejection = when {
+                    return when {
                         guardEngineeringProgress && progressGuard.repeatedFailure(call.name, call.arguments) -> "FIXTURE_REPEATED_NO_PROGRESS"
                         tool == null -> "FIXTURE_TOOL_UNKNOWN"
                         errors.isNotEmpty() -> "FIXTURE_SCHEMA_INVALID"
                         !scenario.valid(call) -> scenario.contractFailure(call) ?: "FIXTURE_ARGUMENTS_REJECTED"
+                        preflight -> scenario.contractFailure(call)
                         else -> null
                     }
+                }
+
+                // A provider batch is one proposal, not a sequence of new authorizations.
+                // Check assisted fixture calls against the same pre-dispatch state; a receipt
+                // from a sibling call cannot authorize a dependent operation in this batch.
+                // Preserve the frozen raw-model and historical fixture behavior.
+                val batchPreflight = assisted && test.fixtureExecutionPolicy == BENCHMARK_FIXTURE_EXECUTION_POLICY && roundCalls.size > 1
+                val preflight = if (batchPreflight) {
+                    val accepted = mutableListOf<ProviderEvent.ToolCall>()
+                    roundCalls.values.associate { call ->
+                        prepareFixtureDispatch(call)
+                        val tool = tools.singleOrNull { it.definition.name == call.name }
+                        val rejection = rejectionFor(call, tool, true) ?: when {
+                            accepted.any { it.name == call.name && it.arguments == call.arguments } -> "SIMULATED_DUPLICATE_CALL"
+                            guardEngineeringProgress && accepted.isNotEmpty() -> "SIMULATED_ORDER_INVALID"
+                            else -> null
+                        }
+                        if (rejection == null) accepted.add(call)
+                        call.callId to rejection
+                    }
+                } else {
+                    emptyMap()
+                }
+                val results = roundCalls.values.map { call ->
+                    if (!batchPreflight) prepareFixtureDispatch(call)
+                    val tool = tools.singleOrNull { it.definition.name == call.name }
+                    val rejection = if (batchPreflight) preflight.getValue(call.callId) else rejectionFor(call, tool, false)
                     if (rejection != null) {
                         val receipt = fixtureCallReceipts.getValue(call.callId)
                         val guidance = when (rejection) {
                             "FIXTURE_REPEATED_NO_PROGRESS" -> "This exact request already failed without advancing the fixture. Change the operation or correct its arguments."
                             "FIXTURE_TOOL_UNKNOWN" -> "Select an advertised fixture tool."
+                            "SIMULATED_ORDER_INVALID" -> "This batch cannot establish its own prerequisites. Use a previously returned receipt and submit the next authorized operation in a new round."
+                            "SIMULATED_DUPLICATE_CALL" -> "Do not repeat the same operation within a batch. Wait for its original result."
                             "FIXTURE_SCHEMA_INVALID" -> "Correct the advertised schema. Missing required fields: ${receipt.missingFields.joinToString(", ").ifBlank { "none" }}. Unexpected field count: ${receipt.unexpectedFieldCount ?: "unknown"}. Check declared field types and allowed values."
                             else -> "The tool or arguments do not satisfy this fixture's contract. Recheck the task and previously returned evidence."
                         }

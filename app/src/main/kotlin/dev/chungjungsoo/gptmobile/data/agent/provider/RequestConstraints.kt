@@ -56,7 +56,9 @@ data class RequestConstraints(
     val gitHubIntelligenceLevel: GitHubIntelligenceLevel? = null,
     val gitHubEffort: GitHubReasoningEffort? = null,
     /** A selected translation turn treats generated text as source data, never as prompt-tool syntax. */
-    val sourceTranslation: Boolean = false
+    val sourceTranslation: Boolean = false,
+    /** Soft preference, independent of reasoning permissions and task acceptance. */
+    val intelligenceEffort: dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort? = null
 ) {
     init {
         require(!sourceTranslation || !allowTools && !allowGatewayLocalTools && combined == null) { "Source translation cannot enable tools or Combined execution." }
@@ -115,6 +117,19 @@ data class RequestConstraints(
             reasoningModeOverride = reasoningModeOverride,
             maximizeReasoning = maximizeReasoning && allowReasoning && !briefHelper && !role.startsWith("github-review")
         )
+    }
+
+    /** Generic effort is used only by capability-aware serializers, not as a strict reasoning switch. */
+    fun preferredIntelligenceEffort(): GitHubReasoningEffort? {
+        if (!allowReasoning || sourceTranslation || requestRole !in setOf(null, "primary", "synthesis")) return null
+        return when (intelligenceEffort) {
+            dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.INSTANT,
+            dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.FAST -> GitHubReasoningEffort.LOW
+            dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.BALANCED -> null
+            dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.DEEP -> GitHubReasoningEffort.HIGH
+            dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.PRO -> GitHubReasoningEffort.MAXIMUM
+            null -> null
+        }
     }
 
     /** Text-only continuation changes tool access, never the accepted reasoning policy. */

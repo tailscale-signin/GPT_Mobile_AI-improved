@@ -99,4 +99,70 @@ class ToolReplayIndexTest {
         index.snapshot(emptyList(), cache)
         assertEquals(0L, index.work()["retained_exchanges"])
     }
+
+    @Test fun pressureDetachesDerivedStateAndRejectsStaleProjectionWithoutLosingEvidence() = runTest {
+        val index = ToolReplayIndex()
+        val cache = ToolExchangeCompactor.RenderCache()
+        val history = listOf(exchange("first"), exchange("pending"))
+        val original = index.snapshot(history, cache)
+        fun request(version: Long) = ToolReplayIndex.Request(version, 1800, 800, false, null, emptySet(), emptyMap(), emptyMap(), emptySet(), null)
+        val projection = ToolReplayPreparation.prepare(history, 1800, 800, false, null, cache = cache, index = index)
+        assertEquals(projection, index.projection(request(original.version)))
+        index.releaseOptionalMemory()
+        assertEquals(0L, index.work()["retained_exchanges"])
+        assertEquals(history.flatMap { it.results }, original.rows.map { it.result })
+        index.retain(request(original.version), projection)
+        assertEquals(null, index.projection(request(original.version)))
+        val rebuilt = index.snapshot(history, cache)
+        assertTrue(rebuilt.version != original.version)
+        assertEquals(original.rows.map { it.fingerprint }, rebuilt.rows.map { it.fingerprint })
+        assertEquals(original.tokens, rebuilt.tokens)
+        index.retain(request(original.version), projection)
+        assertEquals(null, index.projection(request(original.version)))
+        val actual = ToolReplayPreparation.prepare(history, 1800, 800, false, null, cache = cache, index = index)
+        val expected = ToolReplayPreparation.prepare(history, 1800, 800, false, null, cache = cache)
+        assertEquals(expected.copy(compactionMicros = 0), actual.copy(compactionMicros = 0))
+    }
+
+    @Test fun logicalRetentionCeilingDoesNotTruncateAnActiveSnapshot() = runTest {
+        val index = ToolReplayIndex(maximumRetainedTokens = 4096)
+        val cache = ToolExchangeCompactor.RenderCache()
+        val history = listOf(exchange("first"), exchange("large", "x".repeat(20000)), exchange("pending"))
+        val snapshot = index.snapshot(history, cache)
+        assertEquals(ToolExchangeCompactor.estimateTokens(history, cache), snapshot.tokens)
+        assertEquals(history.flatMap { it.results }, snapshot.rows.map { it.result })
+        assertTrue(snapshot.tokens > 4096)
+        assertEquals(0L, index.work()["retained_exchanges"])
+        val actual = ToolReplayPreparation.prepare(history, 1800, 800, false, null, cache = cache, index = index)
+        val expected = ToolReplayPreparation.prepare(history, 1800, 800, false, null, cache = cache)
+        assertEquals(expected.copy(compactionMicros = 0), actual.copy(compactionMicros = 0))
+        assertEquals(0L, index.work()["retained_exchanges"])
+    }
+
+    @Test fun unmeasuredDistinctRetainedBodyIsNotPinnedByTheOptionalIndex() {
+        val index = ToolReplayIndex()
+        val cache = ToolExchangeCompactor.RenderCache()
+        val original = exchange("retained")
+        val result = original.results.single().copy(retainedContent = ToolResultContent.Text("original body".repeat(1000)))
+        val history = listOf(original.copy(results = listOf(result)))
+        assertEquals(result, index.snapshot(history, cache).rows.single().result)
+        assertEquals(0L, index.work()["retained_exchanges"])
+    }
+
+    @Test fun pressureDuringControlConstructionCannotResurrectDetachedCache() {
+        val index = ToolReplayIndex()
+        val cache = ToolExchangeCompactor.RenderCache()
+        val history = listOf(exchange("source"))
+        val snapshot = index.snapshot(history, cache)
+        val control = ReplayControl(null, emptyList())
+        assertEquals(control, index.control(snapshot.version, false, null) {
+            index.releaseOptionalMemory()
+            control
+        })
+        assertEquals(0L, index.work()["retained_exchanges"])
+        val rebuilt = index.snapshot(history, cache)
+        assertTrue(rebuilt.version != snapshot.version)
+        val newer = ReplayControl(buildJsonObject { put("generation", "new") }, emptyList())
+        assertEquals(newer, index.control(rebuilt.version, false, null) { newer })
+    }
 }

@@ -210,9 +210,9 @@ internal object GitHubChatPolicy {
                 voicePortuguesePlayback = original?.voicePortuguesePlayback
             )
         }
-        val request = original ?: return null
-        val saved = settings(features, uid, request.github) ?: return request
-        val config = saved.copy(intelligenceLevel = saved.intelligenceLevel.forEffort(request.intelligenceEffort, requestText))
+        // Effort affects planning, not the saved eligibility and consent gates.
+        val config = settings(features, uid, original?.github) ?: return original
+        val request = requireNotNull(original)
         val connection = requireNotNull(request.github).connectionUid
         val delegationAllowed = config.githubTools &&
             !request.allToolsDisabled &&

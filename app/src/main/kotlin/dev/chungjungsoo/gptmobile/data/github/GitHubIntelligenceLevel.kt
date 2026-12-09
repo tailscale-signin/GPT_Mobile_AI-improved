@@ -13,7 +13,7 @@ enum class GitHubIntelligenceLevel(val title: String, val description: String) {
 
     /** A request-local selection, without changing grants or saved profile settings. */
     internal fun forEffort(effort: dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort?, task: String): GitHubIntelligenceLevel {
-        if (effort == null) return this
+        if (effort == null || task.isBlank()) return this
         val complexity = GitHubEngineeringStrategy.predict(this, task).complexity
         if (complexity == GitHubTaskComplexity.LOOKUP) {
             return if (effort.ordinal < dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.BALANCED.ordinal) INSTANT else INTELLIGENT

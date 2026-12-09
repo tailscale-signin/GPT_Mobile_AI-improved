@@ -659,8 +659,9 @@ class OpenAICompatibleAdapter @Inject constructor(
                                     dev.chungjungsoo.gptmobile.data.openrouter.OpenRouterCatalogLimits.forRequest(platform.compatibleType.name, platform.apiUrl, platform.model, platform.openRouterRouting)?.reasoningControlAdvertised == true -> constraints.gitHubEffort.wire
                                 constraints.preferredIntelligenceEffort() != null && isOpenRouter -> {
                                     val advertised = dev.chungjungsoo.gptmobile.data.openrouter.OpenRouterCatalogLimits.forRequest(platform.compatibleType.name, platform.apiUrl, platform.model, platform.openRouterRouting)
-                                    val wanted = requireNotNull(constraints.preferredIntelligenceEffort()).wire
-                                    wanted.takeIf { advertised?.reasoningControlAdvertised == true && it in advertised.reasoningEfforts }
+                                    val wanted = requireNotNull(constraints.preferredIntelligenceEffort())
+                                    val choices = if (wanted == dev.chungjungsoo.gptmobile.data.github.GitHubReasoningEffort.MAXIMUM) listOf("xhigh", "high") else listOf(wanted.wire)
+                                    choices.firstOrNull { advertised?.reasoningControlAdvertised == true && it in advertised.reasoningEfforts }
                                         ?: if (constraints.maximizeReasoning) "high" else "medium"
                                 }
                                 constraints.maximizeReasoning -> "high"

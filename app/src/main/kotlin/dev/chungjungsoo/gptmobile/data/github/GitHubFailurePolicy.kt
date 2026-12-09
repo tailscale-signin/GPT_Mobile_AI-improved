@@ -14,7 +14,7 @@ internal object GitHubFailurePolicy {
         "GITHUB_BRANCH_RULES_BLOCKED", "GITHUB_ENDPOINT_PERMISSION_REQUIRED", "GITHUB_FORBIDDEN_UNKNOWN",
         "GITHUB_NOT_FOUND_OR_INACCESSIBLE", "GITHUB_CONFLICT", "GITHUB_VALIDATION_FAILED", "GITHUB_TRANSIENT_SERVER", "GITHUB_HTTP_ERROR",
         "PERMISSION_DENIED", "PERMISSION_REVOKED", "GRAPH_CONFIGURATION_REQUIRED", "INVALID_ARGUMENTS", "FIXTURE_RECONCILE_REQUIRED", "APPROVAL_PUBLICATION_UNCONFIRMED", "ISOLATED_FIXTURE_REPOSITORY_REQUIRED",
-        "EVIDENCE_REVISION_MISMATCH", "REPOSITORY_TARGET_REQUIRED", "REPOSITORY_TARGET_UNVERIFIED", "GITHUB_REPOSITORY_UNAVAILABLE", "GITHUB_PAGINATION_STALLED", "GITHUB_PAGINATION_INCOMPLETE", "GITHUB_PAGINATION_LIMIT", "GITHUB_API_CONTRACT_VIOLATION"
+        "EVIDENCE_REVISION_MISMATCH", "REPOSITORY_TARGET_REQUIRED", "REPOSITORY_TARGET_UNVERIFIED", "GITHUB_REPOSITORY_UNAVAILABLE", "GITHUB_PAGINATION_STALLED", "GITHUB_PAGINATION_INCOMPLETE", "GITHUB_PAGINATION_LIMIT", "GITHUB_API_CONTRACT_VIOLATION", "RETRY_ALLOWANCE_EXHAUSTED"
     )
     private val typedCode = Regex("\\b(?:" + codes.joinToString("|") + ")\\b", RegexOption.IGNORE_CASE)
 
@@ -86,6 +86,7 @@ internal object GitHubFailurePolicy {
         "REPOSITORY_TARGET_UNVERIFIED" -> "Use the selected repository or an exact target supplied by the user or returned by authorized repository discovery. A workflow preset is not a repository name."
         "GITHUB_REPOSITORY_UNAVAILABLE" -> "The exact repository lookup returned 404. Pause dependent calls, confirm the target/account, then explicitly resolve with refresh=true. A 404 does not prove deletion or a missing OAuth grant."
         "GITHUB_PAGINATION_STALLED", "GITHUB_PAGINATION_INCOMPLETE" -> "Retain the observed record IDs and incomplete traversal. Follow exact continuation arguments; if the remote inventory changed or repeated pages, refresh page 1 deliberately with verify_live=true. Do not infer complete coverage from partial or duplicate pages."
+        "RETRY_ALLOWANCE_EXHAUSTED" -> "Keep the failed operation and its physical retry debt in the task ledger. Continue independent authorized reads; do not redispatch this operation or reset its allowance automatically. An explicit recovery session must retain its original scope and evidence."
         "GITHUB_PAGINATION_LIMIT" -> "Retain the partial traversal and its exact page bound. Select a larger page size or narrower query deliberately; never erase the partial result or automatically reset the allowance."
         "GITHUB_API_CONTRACT_VIOLATION" -> "Inspect the response contract fields, request ID and selected API version. An envelope mismatch does not prove an upstream breaking change; keep the original response receipt and reconcile accepted mutations before retrying."
         "AUTH_REQUIRED" -> "Review the recorded dispatch stage and the selected GitHub connection. A local permission rejection does not prove credential expiry. Reconnect the same GitHub account only when GitHub actually rejected its credential. Then run the admitted github_context action=status for the exact selected owner/repo/ref. If the user checks their own CLI, gh auth status is a credential-status diagnostic; never request or display a token. Do not repeat the unchanged request."

@@ -41,6 +41,32 @@ internal object GitHubTransportRecovery {
                 .all { execution[it] == JsonPrimitive(0) }
     }
 
+    /**
+     * An exhausted remote read remains an unresolved obligation, not a successful
+     * observation and not an executable candidate. Only current trusted receipts
+     * can suppress an exact operation; a different page/action retains its own
+     * allowance. Saved local views are independent of physical HTTP retries.
+     */
+    fun exhaustedRead(receipts: Collection<JsonObject>, name: String, arguments: JsonObject): Boolean {
+        if ("view_cursor" in arguments ||
+            !GitHubAuthorizationBoundary.isReplayableRead(name, arguments) ||
+            GitHubAuthorizationBoundary.isBranchSelection(name, arguments)
+        ) return false
+        val latest = receipts.lastOrNull { receipt ->
+            receipt["trusted"] == JsonPrimitive(true) &&
+                receipt["verification_eligible"] != JsonPrimitive(false) &&
+                receipt["repository_role"] != JsonPrimitive("READ_SOURCE") &&
+                (receipt.text("tool") == name && receipt["arguments"] == arguments ||
+                    GitHubActionIdentity.matches(name, arguments, receipt))
+        } ?: return false
+        if (latest["success"] != JsonPrimitive(false)) return false
+        if (latest.text("error_code") == "RETRY_ALLOWANCE_EXHAUSTED") return true
+        if (!provenNoMutation(latest)) return false
+        val allowance = (latest["execution"] as? JsonObject)?.get("retry_allowance") as? JsonObject ?: return false
+        return allowance["schema"] == JsonPrimitive("github.retry-allowance.v1") &&
+            (allowance["retries_remaining"] as? JsonPrimitive)?.takeUnless { it.isString }?.intOrNull == 0
+    }
+
     fun retryable(receipt: JsonObject): Boolean {
         if (!provenNoMutation(receipt)) return false
         val allowance = (receipt["execution"] as? JsonObject)?.get("retry_allowance") as? JsonObject

@@ -1038,6 +1038,9 @@ class AgentRunner(
                 )
             if (exhaustedReadPath && deferKnownTransport(session, state, exchanges, executionToolCallLimit)) return false
             unsuccessfulGitHubRounds = if (limits.githubTask && !completed.batch.hasSuccessfulResult && !investigation.partialPageAdvanced) unsuccessfulGitHubRounds + 1 else 0
+            // Local admission refusals do not establish a physical transport failure.
+            // Keep the separate no-progress bound so repeated rejected calls still stop.
+            consecutiveGitHubDispatchFailures = if (unsuccessfulGitHubRounds > 0 && exchanges.lastOrNull()?.results.orEmpty().any(::countsTowardToolFailureCircuit)) consecutiveGitHubDispatchFailures + 1 else 0
             if (completed.executedAny && exchanges.lastOrNull()?.results?.any { !it.isError && !it.sharedResult } == true) {
                 // Transport recovery is consecutive-outage state. A new successful
                 // operation is a progress boundary, not another retry of that outage.
@@ -1073,6 +1076,7 @@ class AgentRunner(
                 }
                 if (replan != null) {
                     unsuccessfulGitHubRounds = 0
+                    consecutiveGitHubDispatchFailures = 0
                     emit(AgentRunEvent.Notice(replan, persistent = false))
                 } else {
                     // Exhaust independent work before parking a transient outage.
@@ -1080,11 +1084,11 @@ class AgentRunner(
                     // wait does not finish it or authorize replay of a mutation.
                     if (deferKnownTransport(session, state, exchanges, executionToolCallLimit)) return false
                     finalResponseRequested = true
-                    finalResponseReason = if (unsuccessfulGitHubRounds >= 3) GitHubIntegrationFinalization.Reason.CONSECUTIVE_OPERATION_FAILURES else GitHubIntegrationFinalization.Reason.NO_PROGRESS
+                    finalResponseReason = if (consecutiveGitHubDispatchFailures >= 3) GitHubIntegrationFinalization.Reason.CONSECUTIVE_OPERATION_FAILURES else GitHubIntegrationFinalization.Reason.NO_PROGRESS
                     exposedDefinitions = emptyList()
                     executableToolByName = emptyMap()
                     instructFinalResponse(exchanges, consumedCallIds)
-                    emit(AgentRunEvent.Notice(stalled ?: "GitHub operations failed for three consecutive rounds. Finishing with saved results and the remaining blockers.", persistent = false))
+                    emit(AgentRunEvent.Notice(stalled ?: if (consecutiveGitHubDispatchFailures >= 3) "GitHub operations failed for three consecutive dispatched rounds. Finishing with saved results and the remaining blockers." else "GitHub execution made no admissible progress. Finishing with saved results and the remaining blockers.", persistent = false))
                 }
             }
         }
@@ -1476,6 +1480,7 @@ class AgentRunner(
         var unproductiveDiscoveryRounds = 0
         var suppressedReadRounds = 0
         var unsuccessfulGitHubRounds = 0
+        var consecutiveGitHubDispatchFailures = 0
         val investigation = GitHubInvestigationProgress(acceptedTask)
         val explicitSavedReread = Regex("(?i)\\b(?:re-read|reread|read again|revisit|read.*again)\\b").containsMatchIn(acceptedTask)
         var finalizationToolRepairAttempted = false

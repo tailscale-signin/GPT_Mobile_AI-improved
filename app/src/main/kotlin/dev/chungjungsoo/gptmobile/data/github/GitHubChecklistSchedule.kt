@@ -132,6 +132,7 @@ internal object GitHubChecklistSchedule {
                 authorized.none { it.modelVisible && it.name == call.name } -> "CURRENT_AUTHORIZATION_REQUIRED"
                 !authorizedCall(call) -> "ACTION_ARGUMENTS_REJECTED"
                 !allowed(call) -> "ACQUISITION_RESERVE_ACTIVE"
+                GitHubTransportRecovery.exhaustedRead(receipts.values, call.name, call.arguments) -> "RETRY_ALLOWANCE_EXHAUSTED"
                 executable(call) -> "READY"
                 !acquisitionAllowed -> "SCHEMA_ACQUISITION_RESERVE_ACTIVE"
                 discovery == null -> "DISCOVERY_TOOL_NOT_ADVERTISED"
@@ -275,6 +276,7 @@ internal object GitHubChecklistSchedule {
             put("candidate_count", unique.size)
             put("admitted_candidate_count", ready.size)
             put("blocked_candidate_count", unique.size - ready.size)
+            put("retry_exhausted_candidate_count", reasons.values.count { it == "RETRY_ALLOWANCE_EXHAUSTED" })
             put("acquisition_allowed", acquisitionAllowed)
             put("observed_discovery_calls", discoveryCalls)
             put("observed_authorized_reads", readCalls)

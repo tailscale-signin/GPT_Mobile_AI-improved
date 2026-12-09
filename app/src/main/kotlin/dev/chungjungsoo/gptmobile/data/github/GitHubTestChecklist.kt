@@ -525,6 +525,7 @@ internal object GitHubTestChecklist {
             val name = recipe.text("tool")
             val graphWrite = name.githubOperationFamily() == "repository_graph" && args.text("action") in setOf("index", "note")
             return !graphWrite &&
+                !GitHubTransportRecovery.exhaustedRead(observations, name, args) &&
                 tools.any { it.modelVisible && it.name == name && GitHubSelfTestReads.valid(it, args) } &&
                 dev.chungjungsoo.gptmobile.data.permissions.GitHubAuthorizationBoundary.isReplayableRead(name, args) &&
                 !dev.chungjungsoo.gptmobile.data.permissions.GitHubAuthorizationBoundary.isBranchSelection(name, args)
@@ -668,6 +669,7 @@ internal object GitHubTestChecklist {
         // Filter while selecting, so a deferred mutation or subscription cannot
         // hide later inventory reads, dependency recipes or saved continuations.
         fun eligible(call: ProviderEvent.ToolCall) = tools.any { it.modelVisible && it.name == call.name && GitHubSelfTestReads.valid(it, call.arguments) } &&
+            !GitHubTransportRecovery.exhaustedRead(observations, call.name, call.arguments) &&
             (!independentReadsOnly || dev.chungjungsoo.gptmobile.data.permissions.GitHubAuthorizationBoundary.isReplayableRead(call.name, call.arguments))
         // Preserve cleanup allowance, but qualify required live reads while their
         // owned resource still exists. A verified deletion retires those reads.

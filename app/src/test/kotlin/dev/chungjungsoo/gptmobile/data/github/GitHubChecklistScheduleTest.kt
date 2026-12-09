@@ -28,6 +28,34 @@ class GitHubChecklistScheduleTest {
         acquire: Boolean = true
     ) = GitHubChecklistSchedule.select(authorized, advertised, receipts, candidates, planned, null, acquire)
 
+    @Test fun retryExhaustionBlocksOnlyTheExactFailedOperation() {
+        val failed = call(action = "repository")
+        val healthy = call(action = "resolve")
+        val receipt = json("""{"trusted":true,"success":false,"tool":"github_context","arguments":${failed.arguments},"error_code":"GITHUB_TRANSIENT_NETWORK","execution":{"schema":"github.dispatch.v1","phase":"READ_FAILED","requires_reconciliation":false,"mutation_requests":0,"accepted_mutations":0,"rejected_mutations":0,"unknown_mutations":0,"retry_allowance":{"schema":"github.retry-allowance.v1","retries_remaining":0}}}""")
+        val plan = select(listOf(failed, healthy), listOf(context), listOf(context), mapOf("failed" to receipt), planned = failed)
+        assertEquals(healthy, plan.next)
+        assertEquals(JsonPrimitive(1), plan.snapshot["retry_exhausted_candidate_count"])
+        assertEquals(JsonPrimitive("RETRY_ALLOWANCE_EXHAUSTED"), plan.snapshot.getValue("candidates").jsonArray.first().jsonObject["admission"])
+        assertFalse(GitHubTransportRecovery.exhaustedRead(listOf(receipt), healthy.name, healthy.arguments))
+        // A later trusted success can settle the prior failed read, but an
+        // untrusted success must not retire the durable failure.
+        val success = json("""{"trusted":true,"success":true,"tool":"github_context","arguments":${failed.arguments}}""")
+        assertTrue(GitHubTransportRecovery.exhaustedRead(listOf(receipt, JsonObject(success + ("trusted" to JsonPrimitive(false)))), failed.name, failed.arguments))
+        assertFalse(GitHubTransportRecovery.exhaustedRead(listOf(receipt, success), failed.name, failed.arguments))
+    }
+
+    @Test fun exhaustedContinuationDoesNotBlockDifferentPagesOrSavedLocalViews() {
+        val page = json("""{"action":"commits","page":2,"per_page":10}""")
+        val failed = ProviderEvent.ToolCall("failed-page", context.name, page)
+        val next = failed.copy(callId = "other-page", arguments = JsonObject(page + ("page" to JsonPrimitive(3))))
+        val receipt = json("""{"trusted":true,"success":false,"dispatched":false,"tool":"github_context","arguments":${page},"error_code":"RETRY_ALLOWANCE_EXHAUSTED"}""")
+        assertTrue(GitHubTransportRecovery.exhaustedRead(listOf(receipt), failed.name, failed.arguments))
+        assertFalse(GitHubTransportRecovery.exhaustedRead(listOf(receipt), next.name, next.arguments))
+        val local = JsonObject(page + ("view_cursor" to JsonPrimitive("saved-view")))
+        assertFalse(GitHubTransportRecovery.exhaustedRead(listOf(JsonObject(receipt + ("arguments" to local))), failed.name, local))
+        assertFalse(GitHubTransportRecovery.exhaustedRead(listOf(JsonObject(receipt + ("repository_role" to JsonPrimitive("READ_SOURCE")))), failed.name, failed.arguments))
+    }
+
     @Test fun anObservedJobPrerequisitePrecedesAnotherWorkflowHistoryPage() {
         val ci = GitHubOperationTool.definition("github_ci")
         val history = ProviderEvent.ToolCall("history", ci.name, json("""{"action":"runs","page":9,"commit_sha":"${"a".repeat(40)}"}"""))

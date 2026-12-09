@@ -109,7 +109,6 @@ class StagedDiagnosticCaptureTest {
         }
     }
 
-
     @Test fun earlyInFlightPressureStreamsOtherLargeRowsAndKeepsSourcePagesSmallAfterGc() = temporary { directory ->
         runBlocking {
             val mib = 1024L * 1024

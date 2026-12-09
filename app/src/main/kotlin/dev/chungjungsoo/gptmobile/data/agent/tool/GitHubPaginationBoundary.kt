@@ -373,7 +373,8 @@ internal class GitHubPaginationBoundary(
         val claimedRows = (result["files_returned"] as? JsonPrimitive)?.content?.toIntOrNull()
         val allFilesObserved = GitHubPullFileInventory.provesComplete(result, total)
         val expectedMore = reachableTotal?.let { !allFilesObserved && pageNumber.toLong() * size < it }
-        if (pageNumber > 0 &&
+        if (
+            pageNumber > 0 &&
             reachableTotal != null && (pageNumber - 1L) * size < maxOf(1, reachableTotal) &&
             expectedRows != null &&
             coverage?.get("reason") == null &&

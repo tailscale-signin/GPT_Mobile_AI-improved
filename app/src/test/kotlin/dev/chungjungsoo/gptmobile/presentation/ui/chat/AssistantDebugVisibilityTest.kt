@@ -50,9 +50,13 @@ class AssistantDebugVisibilityTest {
 
     @Test fun gatewayClientRouteDoesNotCreatePersistentPublicBannerOrActivityButton() {
         val route = dev.chungjungsoo.gptmobile.data.github.GatewayRouteDecision(
-            runId = "run", profileUid = "profile", modelId = "model",
+            runId = "run",
+            profileUid = "profile",
+            modelId = "model",
             policy = dev.chungjungsoo.gptmobile.data.github.GatewayExecutionPolicy.SELECTED_PROFILE,
-            scope = "chat", owner = "CLIENT", reason = "PROFILE_UNSUPPORTED"
+            scope = "chat",
+            owner = "CLIENT",
+            reason = "PROFILE_UNSUPPORTED"
         )
         var debug by mutableStateOf(false)
         compose.setContent {

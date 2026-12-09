@@ -1364,8 +1364,10 @@ class AgentRunCoordinator @Inject constructor(
             }
             intelligenceLatencyKey?.let { key ->
                 val estimate = IntelligenceLatencyHistory.shared.estimate(key)
-                if (estimate != null) _activeRuns.update { runs ->
-                    runs[request.runId]?.let { runs + (request.runId to it.copy(intelligenceEstimate = estimate)) } ?: runs
+                if (estimate != null) {
+                    _activeRuns.update { runs ->
+                        runs[request.runId]?.let { runs + (request.runId to it.copy(intelligenceEstimate = estimate)) } ?: runs
+                    }
                 }
             }
             return finishResponse(collectResponse())

@@ -22,9 +22,11 @@ class DecemberNineLargePullRequestRegressionTest {
         val total = 4156
         val pageSize = 100
         for (page in 1..30) {
-            val files = JsonArray((1..pageSize).map { row ->
-                buildJsonObject { put("filename", "synthetic/file-${(page - 1) * pageSize + row}.kt") }
-            })
+            val files = JsonArray(
+                (1..pageSize).map { row ->
+                    buildJsonObject { put("filename", "synthetic/file-${(page - 1) * pageSize + row}.kt") }
+                }
+            )
             val coverage = inventory.observe("fixture/repository", 2651, base, head, total, pageSize, page, files, false)
             val args = buildJsonObject {
                 put("action", "pr_context")
@@ -72,9 +74,11 @@ class DecemberNineLargePullRequestRegressionTest {
         fun read(page: Int): Pair<JsonObject, GitHubPaginationBoundary.Assessment> {
             val start = (page - 1) * pageSize + 1
             val end = minOf(page * pageSize, GitHubPullFileInventory.REST_LIMIT)
-            val files = JsonArray((start..end).map { row ->
-                buildJsonObject { put("filename", "synthetic/file-$row.kt") }
-            })
+            val files = JsonArray(
+                (start..end).map { row ->
+                    buildJsonObject { put("filename", "synthetic/file-$row.kt") }
+                }
+            )
             val coverage = inventory.observe("fixture/repository", 2651, base, head, total, pageSize, page, files, false)
             val args = buildJsonObject {
                 put("action", "pr_context")

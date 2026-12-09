@@ -8,7 +8,7 @@ data class IntelligenceLatencyEstimate(val minimumMillis: Long, val maximumMilli
     fun label(): String {
         val lower = (minimumMillis / 1000L).coerceAtLeast(1)
         val upper = ((maximumMillis + 999L) / 1000L).coerceAtLeast(lower)
-        return "Recent comparable runs: ${lower}–${upper}s ($sampleCount)"
+        return "Recent comparable runs: $lower–${upper}s ($sampleCount)"
     }
 }
 

@@ -16,7 +16,8 @@ internal class GitHubPullFileInventory {
 
         fun provesComplete(data: JsonObject, total: Int?): Boolean {
             val coverage = data["changed_file_coverage"] as? JsonObject ?: return false
-            return total != null && total in 0..REST_LIMIT &&
+            return total != null &&
+                total in 0..REST_LIMIT &&
                 coverage["source"] == JsonPrimitive("GITHUB_PR_FILES") &&
                 coverage["complete"] == JsonPrimitive(true) &&
                 coverage["expected"] == JsonPrimitive(total) &&

@@ -155,10 +155,13 @@ class ToolReplayIndexTest {
         val history = listOf(exchange("source"))
         val snapshot = index.snapshot(history, cache)
         val control = ReplayControl(null, emptyList())
-        assertEquals(control, index.control(snapshot.version, false, null) {
-            index.releaseOptionalMemory()
-            control
-        })
+        assertEquals(
+            control,
+            index.control(snapshot.version, false, null) {
+                index.releaseOptionalMemory()
+                control
+            }
+        )
         assertEquals(0L, index.work()["retained_exchanges"])
         val rebuilt = index.snapshot(history, cache)
         assertTrue(rebuilt.version != snapshot.version)

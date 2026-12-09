@@ -4482,7 +4482,9 @@ class ChatViewModel @Inject constructor(
                             savedStateHandle.get<String>("draftIntelligenceEffort")?.takeUnless { room.isTemporary }?.let { name ->
                                 dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.entries.firstOrNull { it.name == name }
                             } ?: dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.BALANCED
-                        } else null,
+                        } else {
+                            null
+                        },
                     research = features.conversationResearch[room.id],
                     // A GitHub conversation retains the user's ordinary tool selection.
                     // Live profile, connection and per-tool policy still control dispatch.

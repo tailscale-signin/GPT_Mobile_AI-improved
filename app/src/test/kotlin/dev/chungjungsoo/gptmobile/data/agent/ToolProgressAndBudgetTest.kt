@@ -143,6 +143,42 @@ class ToolProgressAndBudgetTest {
         }
     }
 
+    @Test fun queuedSourcePreflightDoesNotSpendEvidenceOnItsControlMessage() = runBlocking {
+        val budget = ToolExecutionBudget(AgentRunLimits(maxToolCalls = 4, maxToolOutputBytes = 1536, maxConcurrentTools = 1))
+        var sourceCalls = 0
+        val source = budget.bind(object : AgentTool {
+            override val definition = AgentToolDefinition(
+                "current_reader",
+                "Read source",
+                buildJsonObject {},
+                capabilities = setOf(AgentToolCapability.PAGE_READER)
+            )
+            override suspend fun execute(callId: String, arguments: JsonObject): AgentToolResult {
+                sourceCalls++
+                error("Queued source should be rejected before dispatch.")
+            }
+        }) as PreparableAgentTool
+        val queued = source.prepareExecution("queued", buildJsonObject {})
+        val prior = budget.bind(object : AgentTool {
+            override val definition = AgentToolDefinition("prior", "", buildJsonObject {})
+            override suspend fun execute(callId: String, arguments: JsonObject) =
+                AgentToolResult(callId, ToolResultContent.Text("x".repeat(1532)), false)
+        })
+        assertFalse(prior.execute("prior", buildJsonObject {}).isError)
+        assertEquals(4, budget.remainingOutputBytes())
+        val rejected = queued()
+        assertEquals("RESULT_BYTE_PREFLIGHT", rejected.errorCode)
+        assertTrue(rejected.isError)
+        assertFalse(rejected.dispatched)
+        assertTrue(rejected.outputBudgetExhausted)
+        assertEquals(0, sourceCalls)
+        assertEquals(4, budget.remainingOutputBytes())
+        assertEquals(1532, rejected.toolResultBudgetUsedBytes)
+        assertEquals(1536, rejected.toolResultBudgetLimitBytes)
+        assertEquals(2, budget.usedCalls()) // The earlier durable admission is not refunded.
+        assertTrue((rejected.content as ToolResultContent.Text).text.contains("at least 256"))
+    }
+
     @Test fun capabilitySelectedReadersKeepSmallExcerptsAndStopFurtherDispatch() = runBlocking {
         for (capability in listOf(AgentToolCapability.WEB_SEARCH, AgentToolCapability.PAGE_READER)) {
             var executions = 0

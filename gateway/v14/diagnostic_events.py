@@ -667,7 +667,8 @@ class DiagnosticSessionJournal:
                     'incident_count': len(incidents), 'operation_count': len({x['operation_id'] for x in clean if x.get('operation_id')}),
                     'confirmed_defect_count': None, 'incidents': list(incidents.values()),
                     'complete': not missing and not capture['evicted'] and not capture['rejected'] and not any(s['lost_count'] for s in sources)
-                                and all(source['state'] == 'observed_recently' for source in coverage)}
+                                and len(clean) == len(events)
+                                 and all(source['state'] == 'observed_recently' for source in coverage)}
         output = io.BytesIO()
         with zipfile.ZipFile(output, 'w', compression=zipfile.ZIP_DEFLATED) as archive:
             archive.writestr('events.jsonl', data)

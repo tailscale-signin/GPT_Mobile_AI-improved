@@ -255,6 +255,28 @@ class DiagnosticJournalTests(unittest.TestCase):
         self.assertFalse(manifest['complete'])
         self.assertIsNone(manifest['clock_uncertainty_ms'])
 
+    def test_export_rejected_retained_event_prevents_complete_manifest(self):
+        self.store.ingest('paired-owner', batch([event(1), event(2)]))
+        self.store.ingest('paired-owner', batch([event(1, origin='d' * 32, boot='e' * 32)]), local=True)
+        before, rows, _ = unpack(self.store.export('paired-owner', SESSION))
+        self.assertTrue(before['complete'])
+        self.assertEqual(3, len(rows))
+
+        # Simulate a retained row that no longer passes export-time projection.
+        with self.store.lock:
+            connection = self.store._connection()
+            with connection:
+                connection.execute('UPDATE events SET payload=? WHERE cursor=2',
+                                   (json.dumps(dict(rows[1], event_id='invalid')),))
+
+        after, rows, raw = unpack(self.store.export('paired-owner', SESSION))
+        self.assertEqual([], after['missing_sources'])
+        self.assertEqual(0, after['rejected_count'])
+        self.assertEqual(1, after['export_rejected_count'])
+        self.assertEqual(2, len(rows))
+        self.assertNotIn(b'invalid', raw)
+        self.assertFalse(after['complete'])
+
     def test_read_pages_never_echo_origin_and_return_eviction_gaps(self):
         self.restore_full_capture()
         self.append(5001, 5001)

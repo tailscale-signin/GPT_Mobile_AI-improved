@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
   "generated_by": "python3 scripts/generate_app_audit_inventory.py",
-  "source_digest": "a2aa3500245231ad81016ba16130a708f9908af7521c66281d3a47db7397bcd7",
+  "source_digest": "016bf1cf897ee3503fbc38c04fff4bde1d5a4c544328beb5cf9c4ed1af1f9b66",
   "file_count": 3691,
-  "indexed_line_count": 642761,
+  "indexed_line_count": 642762,
   "line_coverage_available": false,
   "coverage_meaning": "Source association only. No file, line, branch or UI interaction is marked executed by this inventory.",
   "scope": {
@@ -167,7 +167,7 @@
       "id": "gateway_software",
       "label": "Companion gateway software",
       "file_count": 316,
-      "indexed_line_count": 115241
+      "indexed_line_count": 115242
     },
     {
       "id": "authentication_service",
@@ -24686,8 +24686,8 @@
       "path": "gateway/v14/diagnostic_events.py",
       "area_id": "gateway_software",
       "kind": "source",
-      "sha256": "e9cb7821b1b91cdec73b4b45fc9d4f7f884123b83a100c48ff0f0dbfd8499863",
-      "indexed_lines": 675
+      "sha256": "36c008f15f2703fe635dc32f0e8e175befe84e644ce7f1bec3439f207b94f85b",
+      "indexed_lines": 676
     },
     {
       "path": "gateway/v14/diagnostic_schema.py",

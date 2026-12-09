@@ -238,10 +238,18 @@ object BenchmarkScoreboard {
 }
 
 /** Imported historic submissions retain their original formula; new submissions need an explicit policy. */
-internal fun benchmarkScoreboardIneligibility(run: BenchmarkRun): String? = when {
-    run.executionPolicy == BenchmarkExecutionPolicy.PROFILE_SETTINGS_V1 -> "Saved-profile policy is a separate result domain; the portable scoreboard accepts capability policy only."
-    run.executionPolicy == null -> "Execution policy was not recorded; retained history is not silently promoted into the capability scoreboard."
-    benchmarkReadinessExclusion(run) != null -> "Finished positive readiness is required; a retained primary structured failure keeps compatibility fallback provisional."
-    run.mode != BenchmarkMode.DELEGATION && !benchmarkIntelligenceSummary(run).complete -> "Semantic intelligence is incomplete or ungraded; malformed output cannot be submitted as measured zero accuracy."
-    else -> null
+internal fun benchmarkScoreboardIneligibility(run: BenchmarkRun): String? {
+    val readinessExclusion = benchmarkReadinessExclusion(run)
+    return when {
+        run.executionPolicy == BenchmarkExecutionPolicy.PROFILE_SETTINGS_V1 -> "Saved-profile policy is a separate result domain; the portable scoreboard accepts capability policy only."
+        run.executionPolicy == null -> "Execution policy was not recorded; retained history is not silently promoted into the capability scoreboard."
+        readinessExclusion != null -> when (readinessExclusion) {
+            "QUICK_RETEST_REQUIRES_FULL_QUALIFICATION" -> "Quick Retest is provisional; run full qualification before submitting to the portable scoreboard."
+            "PRIMARY_STRUCTURED_FAILURE_RETAINED" -> "Primary structured failure is retained; compatibility fallback does not qualify for the portable scoreboard."
+            "FINISHED_POSITIVE_READINESS_NOT_RECORDED" -> "Finished positive readiness is not recorded; complete readiness qualification before submitting."
+            else -> "Readiness qualification blocked: $readinessExclusion."
+        }
+        run.mode != BenchmarkMode.DELEGATION && !benchmarkIntelligenceSummary(run).complete -> "Semantic intelligence is incomplete or ungraded; malformed output cannot be submitted as measured zero accuracy."
+        else -> null
+    }
 }

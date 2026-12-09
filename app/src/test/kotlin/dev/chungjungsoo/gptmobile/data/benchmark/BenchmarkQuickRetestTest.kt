@@ -33,6 +33,25 @@ class BenchmarkQuickRetestTest {
     private fun current() = source().copy(id = "retest", startedAt = 300, finished = false, readiness = null, setupMode = BenchmarkSetupMode.QUICK_RETEST, samples = emptyList())
     private fun retained() = requireNotNull(benchmarkQuickRetestSource(listOf(source()), current(), plan, 300))
 
+    @Test fun portableScoreboardDistinguishesReadinessBlockersWithoutAdmittingRuns() {
+        val quick = current()
+        val missing = source().copy(readiness = null)
+        val fallback = source().copy(readiness = source().readiness!!.copy(nativePrimaryFailureRetained = true))
+        assertEquals(
+            "Quick Retest is provisional; run full qualification before submitting to the portable scoreboard.",
+            benchmarkScoreboardIneligibility(quick)
+        )
+        assertEquals(
+            "Finished positive readiness is not recorded; complete readiness qualification before submitting.",
+            benchmarkScoreboardIneligibility(missing)
+        )
+        assertEquals(
+            "Primary structured failure is retained; compatibility fallback does not qualify for the portable scoreboard.",
+            benchmarkScoreboardIneligibility(fallback)
+        )
+        listOf(quick, missing, fallback).forEach { assertNull(BenchmarkScoreboard.fromRun(it)) }
+    }
+
     @Test fun reuseRetainsOnlySetupContractAndNeverScoredAnswers() {
         val old = source().copy(samples = listOf(sample(plan.single()).copy(canonicalAnswer = "PRIVATE OLD ANSWER")))
         val proof = requireNotNull(benchmarkQuickRetestSource(listOf(old), current(), plan, 300))

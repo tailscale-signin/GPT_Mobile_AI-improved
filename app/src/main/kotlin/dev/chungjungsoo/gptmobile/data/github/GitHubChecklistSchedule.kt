@@ -199,20 +199,23 @@ internal object GitHubChecklistSchedule {
         // planner already applies task sampling/attempt limits; this is priority,
         // never new authorization or an invented page/selector.
         val primaryReceipts = (receipts as? GitHubReceiptSnapshot)?.withoutReadSources ?: receipts.filterValues { it["repository_role"] != JsonPrimitive("READ_SOURCE") }
-        val issuedPages = GitHubTestChecklist.pendingPages(primaryReceipts).mapNotNull { recipe ->
+        val pendingRecipes = GitHubTestChecklist.pendingPages(primaryReceipts)
+        val issuedPages = pendingRecipes.mapNotNull { recipe ->
             (recipe["arguments"] as? JsonObject)?.let { recipe.text("tool") to it }
         }.toSet()
         // Index each issuer once. Scanning the complete ledger separately for every
         // candidate would reintroduce the quadratic allocation pressure this plan avoids.
         val deadlines = mutableMapOf<Pair<String, JsonObject>, Long>()
+        val observedPageRecipes = mutableSetOf<Pair<String, JsonObject>>()
         for (issuer in observations) {
             val progress = (GitHubInventoryObservation.planningRoot(issuer)?.get("pagination_progress") ?: (issuer["execution"] as? JsonObject)?.get("pagination_progress")) as? JsonObject
-            val expiry = (progress?.get("continuation_expiry") as? JsonPrimitive)?.takeUnless { it.isString }?.longOrNull?.takeIf { it >= 0 } ?: continue
+            val expiry = (progress?.get("continuation_expiry") as? JsonPrimitive)?.takeUnless { it.isString }?.longOrNull?.takeIf { it >= 0 }
             for (recipe in GitHubTestChecklist.issuedPages(issuer)) {
                 val args = recipe["arguments"] as? JsonObject ?: continue
                 if ("view_cursor" in args) continue
                 val key = recipe.text("tool") to args
-                deadlines[key] = minOf(deadlines[key] ?: Long.MAX_VALUE, expiry)
+                observedPageRecipes += key
+                if (expiry != null) deadlines[key] = minOf(deadlines[key] ?: Long.MAX_VALUE, expiry)
             }
         }
         fun expiry(call: ProviderEvent.ToolCall) = deadlines[call.name to call.arguments]
@@ -244,6 +247,14 @@ internal object GitHubChecklistSchedule {
             null
         }
         val jobRead = ready.firstOrNull(::jobPrerequisite)
+        val localPage = pendingReads.firstOrNull { "view_cursor" in it.arguments }
+        val remotePageStreak = observations.asReversed().asSequence().filter(::authorizedRead).takeWhile { receipt ->
+            val args = receipt["arguments"] as? JsonObject
+            args != null && (receipt.text("tool") to args) in observedPageRecipes
+        }.take(2).count()
+        val independentAfterPages = if (remotePageStreak >= 2) ready.firstOrNull { call ->
+            call !in pendingReads && GitHubAuthorizationBoundary.isReplayableRead(call.name, call.arguments)
+        } else null
         // A pending action retains its targeted schema. Otherwise give hidden families
         // a turn after two reads, and establish the catalog denominator after the first
         // observed read. At most two directory pages may precede another ready read.
@@ -251,9 +262,11 @@ internal object GitHubChecklistSchedule {
         val selected = when {
             cleanup != null -> cleanup to "FIXTURE_CLEANUP"
             cleanupPrerequisite != null -> cleanupPrerequisite to "FIXTURE_CLEANUP_PREREQUISITE"
+            localPage != null -> localPage to "SAVED_LOCAL_PAGE"
             urgentPage != null -> urgentPage to if (requireNotNull(expiry(urgentPage)) <= nowMillis) "EXPIRED_PAGE_RECOVERY" else "EXPIRING_PENDING_PAGE"
             acquiredRead != null -> acquiredRead to "ACQUIRED_SCHEMA_READ"
             jobRead != null -> jobRead to "WORKFLOW_JOB_PREREQUISITE"
+            independentAfterPages != null -> independentAfterPages to "INDEPENDENT_READ_AFTER_PAGINATION"
             pendingReads.isNotEmpty() -> pendingReads.first() to "ISSUED_PENDING_PAGE"
             firstCatalog != null && observations.any { it["success"] == JsonPrimitive(true) && authorizedRead(it) } -> firstCatalog to "FIRST_CATALOG_PAGE"
             readBeforeRediscovery != null -> readBeforeRediscovery to "READY_READ_BEFORE_REDISCOVERY"
@@ -281,6 +294,12 @@ internal object GitHubChecklistSchedule {
             put("observed_discovery_calls", discoveryCalls)
             put("observed_authorized_reads", readCalls)
             put("pending_ready_count", pendingReads.size)
+            put("pending_recipe_count", pendingRecipes.size)
+            put("pending_retry_exhausted_count", pendingRecipes.count { recipe ->
+                val args = recipe["arguments"] as? JsonObject
+                args != null && GitHubTransportRecovery.exhaustedRead(observations, recipe.text("tool"), args)
+            })
+            put("recent_remote_page_streak", remotePageStreak)
             put("pending_expired_count", pendingReads.count { expiry(it)?.let { deadline -> deadline <= nowMillis } == true })
             pendingReads.firstNotNullOfOrNull(::expiry)?.let { put("next_page_expiry_ms", it) }
             put("pending_queue", pendingQueue)

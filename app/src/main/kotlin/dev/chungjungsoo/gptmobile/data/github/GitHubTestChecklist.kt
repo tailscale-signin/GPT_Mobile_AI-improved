@@ -517,7 +517,11 @@ internal object GitHubTestChecklist {
     }
 
     /** Prioritize local fragments and correctable page gaps while their observations are still live. */
-    private fun continuation(task: String, tools: List<AgentToolDefinition>, receipts: Map<String, JsonObject>, localOnly: Boolean, workflowDependencyOnly: Boolean = false): ProviderEvent.ToolCall? {
+    private fun continuation(task: String, tools: List<AgentToolDefinition>, receipts: Map<String, JsonObject>, localOnly: Boolean, workflowDependencyOnly: Boolean = false): ProviderEvent.ToolCall? =
+        continuationCandidates(task, tools, receipts, localOnly, workflowDependencyOnly).firstOrNull()
+
+    /** Preserve all eligible independent recipes for scheduling, without increasing the dispatch budget. */
+    private fun continuationCandidates(task: String, tools: List<AgentToolDefinition>, receipts: Map<String, JsonObject>, localOnly: Boolean, workflowDependencyOnly: Boolean = false): Sequence<ProviderEvent.ToolCall> = sequence {
         val observations = trusted(receipts)
         fun same(receipt: JsonObject, recipe: JsonObject) = sameCall(receipt, recipe)
         fun permitted(recipe: JsonObject): Boolean {
@@ -551,7 +555,7 @@ internal object GitHubTestChecklist {
             // The durable receipts spend one correction per saved view or exact
             // recovery recipe. A later offset or process restart cannot reset it.
             if ((lastAttempts[source] ?: -1) > index) continue
-            return call(recovery.text("tool"), args)
+            yield(call(recovery.text("tool"), args))
         }
         for (page in pendingPages(receipts).sortedBy { pagePriority(it, observations) }) {
             val args = page["arguments"] as? JsonObject ?: continue
@@ -564,7 +568,10 @@ internal object GitHubTestChecklist {
             if (workflowDependencyOnly && !workflowDependency) continue
             // This independently bounded selected-SHA acquisition finds an
             // executed job, without expanding unrelated inventory or the budget.
-            if (workflowDependency) return call(page.text("tool"), args)
+            if (workflowDependency) {
+                yield(call(page.text("tool"), args))
+                continue
+            }
             // Required local fragments and issue dependencies are never stopped by
             // an unrelated inventory's sampling allowance.
             val issueDependency = page.text("tool").githubOperationFamily() == "github_issue" &&
@@ -587,7 +594,10 @@ internal object GitHubTestChecklist {
             }
             // Source definitions are a small, independently bounded inventory. A
             // sampled run-history page must not strand an issued definition page.
-            if (definitionPage && (exhaustive || definitionPagesRead < 31)) return call(page.text("tool"), args)
+            if (definitionPage && (exhaustive || definitionPagesRead < 31)) {
+                yield(call(page.text("tool"), args))
+                continue
+            }
             val required = "view_cursor" in args || issueDependency
             // Missing resource dependencies must not trigger unbounded remote inventory traversal.
             // Preserve local view fragments, but cap sampled remote pages for ordinary tests.
@@ -600,9 +610,8 @@ internal object GitHubTestChecklist {
             }
             // Every exact issued, authorized read is eligible, including tags,
             // issue history/comments and log-offset pages. All share the same cap.
-            return call(page.text("tool"), args)
+            yield(call(page.text("tool"), args))
         }
-        return null
     }
 
     /** Unknown graph writes cannot prevent unrelated reads or authorize fixture cleanup. */
@@ -618,8 +627,18 @@ internal object GitHubTestChecklist {
         val acquisitionAllowed = revision["state"] != JsonPrimitive("INVALIDATED") && GitHubChecklistBudget.acquisitionAllowed(receipts, remainingToolCalls, verificationReserve)
         val planned = nextCall(task, advertised, receipts, remainingToolCalls, fixturePreflight, verificationReserve = verificationReserve)
         val authorizedNext = if (tools == advertised) planned else nextCall(task, tools, receipts, remainingToolCalls, fixturePreflight, verificationReserve = verificationReserve)
+        val hasLiveContext = acquisitionAllowed && revision["context"] is JsonObject
         val candidates = listOfNotNull(authorizedNext) +
-            if (acquisitionAllowed && revision["context"] is JsonObject) GitHubSelfTestReads.available(tools, trusted(receipts), task) else emptyList()
+            (if (hasLiveContext) GitHubSelfTestReads.available(tools, trusted(receipts), task) else emptyList()) +
+            (if (hasLiveContext && (GitHubChecklistScope.exhaustive(task) || GitHubChecklistScope.boundedConformance(task))) {
+                // Local saved-page delivery retains its existing precedence through
+                // planned. The additional queue exposes independent remote reads,
+                // each already checked against the same per-query sampling rules.
+                continuationCandidates(task, tools, receipts, localOnly = false)
+                    .filter { "view_cursor" !in it.arguments }
+                    .distinctBy { it.name to it.arguments }
+                    .take(32).toList()
+            } else emptyList())
         val plan = GitHubChecklistSchedule.select(
             tools,
             advertised,

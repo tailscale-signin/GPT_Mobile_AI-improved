@@ -71,6 +71,26 @@ class GitHubCapabilityConformanceTest {
         finalCatalog: Boolean = true
     ) = GitHubCapabilityConformance.snapshot(request, JsonArray(listOf(capability)), records, fixtures, buildJsonObject { put("denominator_final", finalCatalog) }, pending)
 
+    @Test fun exhaustedRequiredContinuationRemainsPartialAndDoesNotAdvertiseARetry() {
+        val failed = JsonObject(branchPage() + mapOf(
+            "receipt_id" to JsonPrimitive("branches-2"),
+            "success" to JsonPrimitive(false),
+            "dispatched" to JsonPrimitive(false),
+            "error_code" to JsonPrimitive("RETRY_ALLOWANCE_EXHAUSTED"),
+            "arguments" to requireNotNull(remotePage()["arguments"])
+        ))
+        val records = linkedMapOf("source" to source(), "branches" to branchPage(), "branches-2" to failed)
+        val capability = JsonObject(row("github_context:branches", receiptId = "branches") + ("next_call" to remotePage()))
+        val report = scopedReport("Test all tools as a smoke test; complete pending pagination", records, capability)
+        val operation = report.getValue("per_operation_results").jsonArray.single().jsonObject
+        assertEquals(JsonPrimitive("PARTIAL"), operation["status"])
+        assertEquals(JsonPrimitive("RETRY_ALLOWANCE_EXHAUSTED"), operation["blocker_code"])
+        assertEquals(JsonPrimitive(1), operation["retry_exhausted_required_continuation_count"])
+        assertEquals(JsonPrimitive("EXPLICIT_RECOVERY_SESSION_REQUIRED"), operation["next_transition"])
+        assertEquals(JsonNull, operation["next_request"])
+        assertEquals(JsonPrimitive(false), report["completion_verified"])
+    }
+
     @Test fun verificationSummarySeparatesObservedFailuresFromUnverifiedAndExcludedOperations() {
         fun observation(status: String, executed: Boolean, required: Boolean = true) = buildJsonObject {
             put("status", status)

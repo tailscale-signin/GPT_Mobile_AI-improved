@@ -52,6 +52,12 @@ internal object GitHubCapabilityConformance {
                     GitHubChecklistScope.boundedConformance(task) &&
                     GitHubPaginationConformance.required(task, continuation, observations)
             }
+            val exhaustedPending = pending.filter { continuation ->
+                val args = continuation["arguments"] as? JsonObject
+                args != null && GitHubTransportRecovery.exhaustedRead(observations, continuation.text("tool"), args)
+            }
+            val exhaustedRequired = requiredPending.count { it in exhaustedPending }
+            val allRequiredPendingExhausted = requiredPending.isNotEmpty() && exhaustedRequired == requiredPending.size
             val evidence = row.array("receipt_ids").mapNotNull { (it as? JsonPrimitive)?.contentOrNull?.let(byId::get) }
             val succeeded = row.array("successful_receipt_ids").mapNotNull { (it as? JsonPrimitive)?.contentOrNull?.let(byId::get) }
                 .filter { it["success"] == JsonPrimitive(true) && it["verification_eligible"] != JsonPrimitive(false) && GitHubConformanceSummary.executionObserved(it) }
@@ -103,7 +109,8 @@ internal object GitHubCapabilityConformance {
                 fixtureIsolationRejected -> "The fresh mutation preflight did not verify a dedicated private fixture repository. Restore the fixture marker and access, then recheck the same repository before any new mutation."
                 fixtureBlocked -> isolation.text("reason")
                 denied -> "Restore authorization for this exact repository operation, then rerun its permission preflight."
-                requiredPending.isNotEmpty() -> "${requiredPending.size} retained continuation recipes still require execution for this operation; an observed page is not a completed traversal."
+                allRequiredPendingExhausted -> "${requiredPending.size} required retained continuation recipes have exhausted their physical retry allowance. Preserve incomplete coverage and retry debt; an explicit authorized recovery session is required before another attempt."
+                requiredPending.isNotEmpty() -> "${requiredPending.size} retained continuation recipes still require execution for this operation; $exhaustedRequired have exhausted their physical retry allowance. An observed page is not a completed traversal."
                 status == "INCONCLUSIVE" && revision["qualification_eligible"] != JsonPrimitive(true) -> revision.text("reason")
                 status == "INCONCLUSIVE" && operationIdentityMissing -> "The operation receipt is missing its exact tool-contract version or declared API version."
                 status == "PASSED" && pending.isNotEmpty() -> "The requested bounded operation sample passed; ${pending.size} remote continuation recipes remain retained. Inventory traversal is not complete."
@@ -129,7 +136,7 @@ internal object GitHubCapabilityConformance {
                 put("display_status", if (status == "BLOCKED_PREREQUISITE") "BLOCKED" else status)
                 put("execution_observed", executed)
                 put("authorization_state", authorizationState)
-                put("blocker_code", row["blocker_code"] ?: JsonNull)
+                put("blocker_code", if (status == "PARTIAL" && allRequiredPendingExhausted) JsonPrimitive("RETRY_ALLOWANCE_EXHAUSTED") else row["blocker_code"] ?: JsonNull)
                 if (required && configurationBlocked) {
                     put("configuration_blocker", GatewayGraphSharing.BLOCKER_CODE)
                     put("configuration_repair_action", GatewayGraphSharing.REPAIR_ACTION)
@@ -144,7 +151,10 @@ internal object GitHubCapabilityConformance {
                 put("omitted_request_preview_count", (requests.size - 4).coerceAtLeast(0))
                 put(
                     "next_request",
-                    (row["next_call"] as? JsonObject)?.let { next ->
+                    (row["next_call"] as? JsonObject)?.takeUnless { next ->
+                        val args = next["arguments"] as? JsonObject
+                        args != null && GitHubTransportRecovery.exhaustedRead(observations, next.text("tool"), args)
+                    }?.let { next ->
                         buildJsonObject {
                             put("tool", next["tool"] ?: JsonNull)
                             put("arguments", redactArguments(next["arguments"] as? JsonObject ?: JsonObject(emptyMap())))
@@ -180,6 +190,8 @@ internal object GitHubCapabilityConformance {
                 put("full_request_evidence", "Open the immutable originals by evidence_receipt_ids; bounded previews do not omit any operation or change its result.")
                 put("pending_continuation_count", pending.size)
                 put("required_pending_continuation_count", requiredPending.size)
+                put("retry_exhausted_pending_continuation_count", exhaustedPending.size)
+                put("retry_exhausted_required_continuation_count", exhaustedRequired)
                 if (boundedCollection) put("pagination_conformance", GitHubPaginationConformance.snapshot(family, action, observations))
                 put("optional_pending_continuation_count", pending.size - requiredPending.size)
                 put("inventory_status", if (pending.isNotEmpty() || explicitlyIncomplete) JsonPrimitive("PARTIAL") else row["inventory_status"] ?: JsonNull)
@@ -190,7 +202,7 @@ internal object GitHubCapabilityConformance {
                         "SKIPPED_UNSAFE", "OUT_OF_SCOPE" -> "NEW_AUTHORIZED_SCOPE_REQUIRED"
                         "CLEANUP_FAILED" -> "RECONCILE_OWNED_CLEANUP"
                         "NOT_AUTHORIZED" -> "RECHECK_EXACT_AUTHORIZATION"
-                        "PARTIAL" -> "RESUME_RETAINED_CONTINUATION"
+                        "PARTIAL" -> if (allRequiredPendingExhausted) "EXPLICIT_RECOVERY_SESSION_REQUIRED" else "RESUME_RETAINED_CONTINUATION"
                         "FAILED" -> "REVIEW_FAILURE_AND_RECONCILE_BEFORE_RETRY"
                         "INCONCLUSIVE" -> if (revision["state"] == JsonPrimitive("INVALIDATED")) "NEW_REVISION_LOCKED_RUN_REQUIRED" else "ACQUIRE_MISSING_IDENTITY_EVIDENCE"
                         else -> if (configurationBlocked) GatewayGraphSharing.REPAIR_ACTION else "SATISFY_NAMED_PREREQUISITE"

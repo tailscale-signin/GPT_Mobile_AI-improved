@@ -116,6 +116,28 @@ class GitHubChecklistFairnessTest {
         assertTrue("inventory_version" in next.arguments)
     }
 
+    @Test fun independentReadGetsATurnAfterTwoRemoteContinuations() {
+        val pages = (1..4).map { read(context, "branches", it) }
+        fun observed(index: Int): JsonObject = receipt(pages[index], buildJsonObject {
+            put("continuation_call", buildJsonObject {
+                put("tool", pages[index + 1].name)
+                put("arguments", pages[index + 1].arguments)
+            })
+        })
+        val receipts = linkedMapOf("first" to observed(0), "second" to observed(1), "third" to observed(2))
+        val nextPage = pages.last()
+        val independent = read(context, "repository")
+        val tools = listOf(context)
+        val plan = GitHubChecklistSchedule.select(tools, tools, receipts, listOf(nextPage, independent), nextPage, null, true)
+        assertEquals(independent, plan.next)
+        assertEquals(JsonPrimitive("INDEPENDENT_READ_AFTER_PAGINATION"), plan.snapshot["selection_reason"])
+        assertEquals(JsonPrimitive(2), plan.snapshot["recent_remote_page_streak"])
+        assertEquals(JsonPrimitive(1), plan.snapshot["pending_ready_count"])
+        // The next pass retains the outstanding page after the independent read.
+        receipts["independent"] = receipt(independent)
+        assertEquals(nextPage, GitHubChecklistSchedule.select(tools, tools, receipts, listOf(nextPage), nextPage, null, true).next)
+    }
+
     @Test fun reservesAndCurrentAuthorizationStillGateFairDiscovery() {
         val catalog = ProgressiveToolCatalog(listOf(context, issue), "Test all GitHub tools")
         val visible = read(context, "repository")

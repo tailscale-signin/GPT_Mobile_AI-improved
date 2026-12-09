@@ -1433,6 +1433,12 @@ private fun ChatScreenContent(
                             Text(stringResource(R.string.next_message_label, enabledPlatformLookup[uid]?.name ?: uid))
                         }
                     }
+                    IntelligenceEffortChip(
+                        effort = chatToolConfig.intelligenceEffort,
+                        onSelect = chatViewModel::setConversationIntelligenceEffort,
+                        modifier = Modifier.padding(horizontal = 16.dp),
+                        enabled = sendPreparation.isEmpty()
+                    )
                     val pickScanPage = rememberScanPagePicker(chatViewModel.chatRoom, chatViewModel::addSelectedFile)
                     ChatInputBox(
                         onPickScanPage = pickScanPage,

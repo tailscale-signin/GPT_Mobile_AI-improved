@@ -91,7 +91,8 @@ class TaskProgressRenderTest {
         compose.onNodeWithText("Waiting for the provider").assertIsDisplayed()
         compose.onNodeWithTag("github_activity_summary").assertTextEquals(repeated.content)
         compose.onNodeWithText(original.content).assertDoesNotExist()
-        compose.onNodeWithText(earlier.content).assertDoesNotExist()
+        // Public history is readable without expanding private diagnostics.
+        compose.onNodeWithText(earlier.content).assertIsDisplayed()
         compose.onNodeWithText(counter.content).assertIsDisplayed()
         compose.runOnIdle { expanded = true }
         compose.onAllNodesWithTag("github_activity_summary").assertCountEquals(1)

@@ -24,10 +24,8 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.assertCountEquals
-import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertTextEquals
-import androidx.compose.ui.test.assertWidthIsAtLeast
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
@@ -338,15 +336,13 @@ class GitHubLiveProgressTest {
                 }
             }
         }
-        compose.onNodeWithTag("github_preview_details").performClick()
+        compose.onNodeWithTag("github_preview_details").assertDoesNotExist()
         compose.runOnIdle { text += "The next result is still pending." }
         val layouts = mutableListOf<TextLayoutResult>()
         compose.onNodeWithTag("github_latest_preview").assertTextEquals(text)
             .performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layouts) }
         assertEquals(Int.MAX_VALUE, layouts.single().layoutInput.maxLines)
-        assertEquals("Expanded", compose.onNodeWithTag("github_preview_details").fetchSemanticsNode().config[SemanticsProperties.StateDescription])
-        compose.onNodeWithTag("github_preview_details").performClick()
-        assertEquals("Collapsed", compose.onNodeWithTag("github_preview_details").fetchSemanticsNode().config[SemanticsProperties.StateDescription])
+        compose.onNodeWithTag("github_preview_details").assertDoesNotExist()
     }
 
     @Test fun detailedSummariesRemainCompleteInCompactActivity() {
@@ -374,29 +370,20 @@ class GitHubLiveProgressTest {
         val layouts = mutableListOf<TextLayoutResult>()
         compose.onNodeWithTag("github_latest_preview").assertTextEquals(activity)
             .performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layouts) }
-        assertEquals(2, layouts.single().lineCount)
-        assertTrue(layouts.single().hasVisualOverflow)
-        compose.onAllNodes(androidx.compose.ui.test.hasText(activity)).assertCountEquals(1)
-        compose.onNodeWithTag("github_preview_details").assertHeightIsAtLeast(48.dp).assertWidthIsAtLeast(48.dp).performClick()
-        layouts.clear()
-        compose.onNodeWithTag("github_latest_preview").assertTextEquals(activity)
-            .performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layouts) }
         assertEquals(Int.MAX_VALUE, layouts.single().layoutInput.maxLines)
         assertTrue(layouts.single().lineCount > 2)
-        assertTrue(!layouts.single().hasVisualOverflow)
-        assertEquals("Expanded", compose.onNodeWithTag("github_preview_details").fetchSemanticsNode().config[SemanticsProperties.StateDescription])
+        assertFalse(layouts.single().hasVisualOverflow)
+        compose.onAllNodes(androidx.compose.ui.test.hasText(activity)).assertCountEquals(1)
+        compose.onNodeWithTag("github_preview_details").assertDoesNotExist()
 
-        // Becoming history must not close a detail view that the user opened.
+        // Becoming history must not clip previously visible public text.
         compose.runOnIdle { latest = false }
         layouts.clear()
         compose.onNodeWithTag("github_previous_preview").assertTextEquals(activity)
             .performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layouts) }
         assertEquals(Int.MAX_VALUE, layouts.single().layoutInput.maxLines)
-        compose.onNodeWithTag("github_preview_details").performClick()
-        layouts.clear()
-        compose.onNodeWithTag("github_previous_preview").performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layouts) }
-        assertEquals(2, layouts.single().lineCount)
-        assertEquals("Collapsed", compose.onNodeWithTag("github_preview_details").fetchSemanticsNode().config[SemanticsProperties.StateDescription])
+        assertFalse(layouts.single().hasVisualOverflow)
+        compose.onNodeWithTag("github_preview_details").assertDoesNotExist()
         compose.onAllNodes(androidx.compose.ui.test.hasText(activity)).assertCountEquals(1)
     }
 
@@ -584,9 +571,8 @@ class GitHubLiveProgressTest {
             file.outputStream().use { assertTrue(bitmap.compress(Bitmap.CompressFormat.PNG, 100, it)) }
         }
         compose.onNodeWithText(summary).assertIsDisplayed()
-        compose.onNodeWithTag("github_preview_details").assertIsDisplayed()
+        compose.onNodeWithTag("github_preview_details").assertDoesNotExist()
         capture("github-progress-dark")
-        compose.onNodeWithTag("github_preview_details").performClick()
         capture("github-progress-expanded-dark")
         compose.runOnIdle { theme = ThemeMode.LIGHT }
         capture("github-progress-expanded-light")

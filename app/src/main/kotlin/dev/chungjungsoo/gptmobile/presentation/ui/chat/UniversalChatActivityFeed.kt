@@ -104,8 +104,8 @@ internal fun publicCheckpointLine(item: AssistantTimelineItem): String? {
         item.recalledFacts.isEmpty() &&
         !isContextDiagnostic(item.content)
     if (!visible) return null
-    // The preview owns visual line limits and expansion. Keep every public finding
-    // here so a shared headline cannot erase distinct bodies or their final caveat.
+    // Public findings are displayed without line-length disclosure. Preserve
+    // distinct bodies and their final caveats.
     return item.content.trim()
 }
 
@@ -136,8 +136,7 @@ internal fun UniversalChatActivityFeed(
     val summaryText = summary?.let(::publicCheckpointLine)
     val presentation = taskProgressPresentation(runStatus, active, hasError, LocalTaskWaitKind.current)
     val currentActivity = remember(toolEvents, timeline) {
-        generationActivityLabel(toolEvents, timeline).lineSequence()
-            .firstOrNull().orEmpty().trim().take(200)
+        generationActivityLabel(toolEvents, timeline).trim()
     }
     var showIntroduction by remember(task, active) { mutableStateOf(false) }
     LaunchedEffect(task, active) {
@@ -160,9 +159,9 @@ internal fun UniversalChatActivityFeed(
     // This is a source-backed execution visualization, not model-generated facts.
     // Show it only in expanded activity to keep everyday chats uncluttered.
     val receiptSummary = remember(toolEvents) { observedToolReceiptSummary(toolEvents) }
-    if (!expanded && !presentation.showCollapsed) return
-    if (presentation.working && !expanded && !showIntroduction && !hasToolActivity && checkpoints.isEmpty()) return
-    val visible = if (expanded) lines else lines.takeLast(1)
+    if (!expanded && !presentation.showCollapsed && checkpoints.isEmpty()) return
+    if (presentation.working && !showIntroduction && !hasToolActivity && checkpoints.isEmpty()) return
+    val visible = lines
     val motion = rememberGitHubProgressMotion(presentation.working && animate)
     Column(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         TaskProgressHeading(presentation)

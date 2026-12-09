@@ -154,11 +154,12 @@ internal fun AssistantChronologicalContent(
             if (responseIcon != null || effectiveExecutionTrace || isLoading && !progressLivesInHeader) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     val hasTrace = effectiveExecutionTrace && (timeline.any { it.type != AssistantTimelineItemType.TEXT } || fallbackThoughts.isNotBlank() || toolEvents.isNotEmpty())
-                    if (activityToggleTag != null || hasTrace) {
+                    // Public progress is always readable. Only explicit debug mode has a diagnostic disclosure.
+                    if (hasTrace) {
                         androidx.compose.material3.IconButton(
                             onClick = { onExpandedChange(!expanded) },
                             modifier = Modifier.testTag(activityToggleTag ?: "chat_activity_history").semantics {
-                                contentDescription = if (expanded) "Collapse activity" else "Expand activity"
+                                contentDescription = if (expanded) "Hide diagnostics" else "Show diagnostics"
                             }
                         ) {
                             if (responseIcon != null) responseIcon() else GPTMobileIcon(loading = false)
@@ -181,19 +182,15 @@ internal fun AssistantChronologicalContent(
             }
             val route = timeline.lastOrNull { it.gatewayRoute != null }?.gatewayRoute
             val executionRequests = timeline.mapNotNull { it.executionRequest }.takeLast(4)
-            if (route != null || executionRequests.isNotEmpty()) {
-                route?.let { Text(it.summary(), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.testTag("response_route_owner")) }
-                var showRoute by remember(contentIdentity) { mutableStateOf(false) }
-                androidx.compose.material3.TextButton(onClick = { showRoute = !showRoute }, modifier = Modifier.testTag("response_route_details")) { Text(if (showRoute) "Hide execution details" else "Execution details") }
-                if (showRoute) {
-                    route?.let {
-                        Text(it.explanation(), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        Text("Selected model: ${it.modelId} · Policy: ${it.policy.title}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        Text(it.toolOwnerExplanation(), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
-                    executionRequests.forEach { request ->
-                        request.presentation().forEach { detail -> Text(detail, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
-                    }
+            // Route receipts remain stored and available in explicit diagnostics, not as persistent chat banners.
+            if (effectiveExecutionTrace && expanded && (route != null || executionRequests.isNotEmpty())) {
+                route?.let {
+                    Text(it.explanation(), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text("Selected model: ${it.modelId} · Policy: ${it.policy.title}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(it.toolOwnerExplanation(), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                executionRequests.forEach { request ->
+                    request.presentation().forEach { detail -> Text(detail, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
                 }
             }
             beforeAnswer()

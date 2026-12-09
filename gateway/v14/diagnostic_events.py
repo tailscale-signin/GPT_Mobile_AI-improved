@@ -433,6 +433,28 @@ class DiagnosticSessionJournal:
                 'gaps': source['gaps'] if full else source['gaps'][-16:],
                 'gap_ranges_count': len(source['gaps']), 'gap_ranges_truncated': not full and len(source['gaps']) > 16}
 
+    @staticmethod
+    def _export_row(row):
+        # A damaged persisted row must not abort the remaining protected export
+        # or introduce unchecked server-owned metadata into the public payload.
+        try:
+            payload = row['payload']
+            if not isinstance(payload, bytes) or len(payload) >= MAX_EVENT_BYTES:
+                return None
+            event = json.loads(payload)
+            if (identity(event) != (row['origin'], row['boot'], row['sequence'], row['event_id'])
+                    or row['kind'] not in ('android', 'gateway') or event.get('owner') != row['kind']
+                    or not integer(event.get('gateway_ingest_sequence'), 1)
+                    or event['gateway_ingest_sequence'] != row['cursor']
+                    or not integer(event.get('observed_at_utc'))):
+                return None
+            item = sanitize_event(event, imported=row['kind'] == 'android')
+            if item is not None:
+                item.update(gateway_ingest_sequence=row['cursor'], observed_at_utc=event['observed_at_utc'])
+            return item
+        except (ValueError, TypeError, AttributeError, RecursionError):
+            return None
+
     def _snapshot(self, principal, session):
         owner = self.owner_key(principal)
         with self.lock:
@@ -440,7 +462,13 @@ class DiagnosticSessionJournal:
                 db = self._connection()
                 capture = self._capture(db, owner, session, None, False)
                 # All mutations share this lock; these three reads describe the same commit.
-                events = [json.loads(row[0]) for row in db.execute('SELECT payload FROM events WHERE owner=? AND session=? ORDER BY cursor', (owner, session))]
+                rows = db.execute(
+                    'SELECT e.cursor,e.event_id,e.origin,e.boot,e.sequence,o.kind,'
+                    'substr(CAST(e.payload AS BLOB),1,?) AS payload FROM events e LEFT JOIN origins o '
+                    'ON o.owner=e.owner AND o.session=e.session AND o.origin=e.origin AND o.boot=e.boot '
+                    'WHERE e.owner=? AND e.session=? ORDER BY e.cursor',
+                    (MAX_EVENT_BYTES, owner, session))
+                events = [self._export_row(row) for row in rows]
                 sources = []
                 for row in db.execute('SELECT * FROM origins WHERE owner=? AND session=? ORDER BY origin,boot', (owner, session)):
                     source = dict(row)
@@ -618,13 +646,9 @@ class DiagnosticSessionJournal:
 
     def export(self, principal, session, versions=None, support_inventory=None):
         capture, events, sources = self._snapshot(principal, session)
-        # Re-project even persisted values. Never export database edits as arbitrary text.
-        clean = []
-        for event in events:
-            item = sanitize_event(event, imported=event.get('owner') != 'gateway')
-            if item is not None:
-                item.update(gateway_ingest_sequence=event['gateway_ingest_sequence'], observed_at_utc=event['observed_at_utc'])
-                clean.append(item)
+        # Snapshot rows were re-projected and validated against their stored identities.
+        # Keep rejected placeholders for honest completeness accounting.
+        clean = [event for event in events if event is not None]
         data = ''.join(encoded(item) + '\n' for item in clean).encode('utf-8')
         now = int(self.now() * 1000)
         coverage = []

@@ -277,6 +277,31 @@ class DiagnosticJournalTests(unittest.TestCase):
         self.assertNotIn(b'invalid', raw)
         self.assertFalse(after['complete'])
 
+    def test_export_rejects_malformed_rows_and_unchecked_observation_metadata(self):
+        self.store.ingest('paired-owner', batch([event(n) for n in range(1, 8)]))
+        self.store.ingest('paired-owner', batch([event(1, origin='d' * 32, boot='e' * 32)]), local=True)
+        before, rows, _ = unpack(self.store.export('paired-owner', SESSION))
+        self.assertTrue(before['complete'])
+        with self.store.lock:
+            connection = self.store._connection()
+            with connection:
+                damaged = [
+                    ('{', 2),
+                    ('[]', 3),
+                    (json.dumps(dict(rows[3], observed_at_utc='PRIVATE_MARKER')), 4),
+                    (json.dumps(dict(rows[4], gateway_ingest_sequence=1)), 5),
+                    (json.dumps(dict(rows[5], owner='gateway')), 6),
+                    (json.dumps(rows[6]) + ' ' * MAX_EVENT_BYTES, 7),
+                ]
+                connection.executemany('UPDATE events SET payload=? WHERE cursor=?', damaged)
+
+        after, clean, raw = unpack(self.store.export('paired-owner', SESSION))
+        self.assertEqual([1, 8], [item['gateway_ingest_sequence'] for item in clean])
+        self.assertEqual(6, after['export_rejected_count'])
+        self.assertEqual([], after['missing_sources'])
+        self.assertFalse(after['complete'])
+        self.assertNotIn(b'PRIVATE_MARKER', raw)
+
     def test_read_pages_never_echo_origin_and_return_eviction_gaps(self):
         self.restore_full_capture()
         self.append(5001, 5001)

@@ -302,6 +302,25 @@ class DiagnosticJournalTests(unittest.TestCase):
         self.assertFalse(after['complete'])
         self.assertNotIn(b'PRIVATE_MARKER', raw)
 
+        # The full local support bundle must not trust a different copy of
+        # the stored payload or falsely certify forged Gateway observations.
+        streamed = []
+        buffered, metadata = self.store.local_snapshot(emit_event=streamed.append)
+        self.assertEqual([], buffered)
+        self.assertEqual([1, 8], [item['gateway_ingest_sequence'] for item in streamed])
+        self.assertEqual(6, metadata['exportRejectedCount'])
+        self.assertEqual(2, metadata['exportedCount'])
+        self.assertEqual(0, metadata['omittedRetainedCount'])
+        self.assertFalse(metadata['retainedExportComplete'])
+        self.assertEqual({'android', 'gateway'}, {item['owner'] for item in streamed})
+        self.assertNotIn('PRIVATE_MARKER', json.dumps(streamed))
+        # The stopped-journal read-only path uses the same projection.
+        self.store.close()
+        retained, stopped = self.store.local_snapshot()
+        self.assertEqual(streamed, retained)
+        self.assertEqual(6, stopped['exportRejectedCount'])
+        self.assertFalse(stopped['retainedExportComplete'])
+
     def test_read_pages_never_echo_origin_and_return_eviction_gaps(self):
         self.restore_full_capture()
         self.append(5001, 5001)

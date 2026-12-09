@@ -500,25 +500,24 @@ class DiagnosticSessionJournal:
                 db.row_factory = sqlite3.Row
                 db.execute('BEGIN')
                 total = db.execute('SELECT COUNT(*) FROM events').fetchone()[0]
-            rows = db.execute('SELECT owner,session,cursor,substr(payload,1,?) AS payload FROM events ORDER BY rowid LIMIT ?',
-                              (MAX_EVENT_BYTES + 1, MAX_LOCAL_EXPORT_EVENTS))
+            rows = db.execute(
+                'SELECT e.owner,e.session,e.cursor,e.event_id,e.origin,e.boot,e.sequence,o.kind,'
+                'substr(CAST(e.payload AS BLOB),1,?) AS payload FROM events e LEFT JOIN origins o '
+                'ON o.owner=e.owner AND o.session=e.session AND o.origin=e.origin AND o.boot=e.boot '
+                'ORDER BY e.rowid LIMIT ?',
+                (MAX_EVENT_BYTES, MAX_LOCAL_EXPORT_EVENTS))
             captures = db.execute('SELECT owner,session,created,last_ingest,evicted,rejected,dropped FROM captures ORDER BY updated DESC LIMIT ?',
                                   (MAX_SESSIONS,)).fetchall()
             clean, rejected, exported = [], 0, 0
             capture_counts, source_windows, clock_domains = {}, {}, {}
             for row in rows:
-                try:
-                    raw = json.loads(row['payload'])
-                    event = sanitize_event(raw, imported=raw.get('owner') != 'gateway')
-                except (ValueError, TypeError, AttributeError, RecursionError):
-                    event = None
+                # Apply the same persisted identity and source checks as session export.
+                event = self._export_row(row)
                 if (event is None or not isinstance(row['owner'], str) or not HEX64.fullmatch(row['owner'])
-                        or not isinstance(row['session'], str) or not HEX32.fullmatch(row['session']) or not integer(row['cursor'])):
+                        or not isinstance(row['session'], str) or not HEX32.fullmatch(row['session']) or not integer(row['cursor'], 1)):
                     rejected += 1
                     continue
-                event.update(session_id=row['session'], principal_digest=row['owner'], gateway_ingest_sequence=row['cursor'])
-                if integer(raw.get('observed_at_utc')):
-                    event['observed_at_utc'] = raw['observed_at_utc']
+                event.update(session_id=row['session'], principal_digest=row['owner'])
                 exported += 1
                 key = row['owner'], row['session']
                 capture_counts[key] = capture_counts.get(key, 0) + 1

@@ -416,6 +416,39 @@ class DiagnosticJournalTests(unittest.TestCase):
                 self.assertEqual(manifest['last_ingest_sequence'], rows[-1]['gateway_ingest_sequence'])
             writer.result(timeout=20)
 
+    def test_session_export_spools_records_before_compression_and_caps_retention(self):
+        self.append(1, 3)
+        entered, release = threading.Event(), threading.Event()
+        original_open = zipfile.ZipFile.open
+
+        def blocked_open(archive, name, mode='r', *args, **kwargs):
+            if name == 'events.jsonl' and mode == 'w':
+                entered.set()
+                self.assertTrue(release.wait(5))
+            return original_open(archive, name, mode, *args, **kwargs)
+
+        with patch.object(zipfile.ZipFile, 'open', blocked_open), ThreadPoolExecutor(max_workers=2) as pool:
+            export = pool.submit(self.store.export, 'paired-owner', SESSION)
+            try:
+                self.assertTrue(entered.wait(5))
+                writer = pool.submit(self.append, 4, 4)
+                writer.result(timeout=3)
+            finally:
+                release.set()
+            manifest, rows, _ = unpack(export.result(timeout=5))
+        self.assertEqual(3, manifest['last_ingest_sequence'])
+        self.assertEqual([1, 2, 3], [row['origin_sequence'] for row in rows])
+        self.assertEqual(3, manifest['sources'][0]['retained_count'])
+        self.assertEqual(4, self.store.read('paired-owner', SESSION)['last_ingest_sequence'])
+
+        # Lower the limit only after real committed ingestion to model a damaged
+        # retention invariant without creating thousands of corrupt database rows.
+        with patch('v14.diagnostic_events.MAX_EVENTS', 2):
+            with self.assertRaises(DiagnosticProtocolError) as failure:
+                self.store.export('paired-owner', SESSION)
+            self.assertEqual('DEBUG_STORAGE_UNAVAILABLE', failure.exception.code)
+            self.assertEqual(503, failure.exception.status)
+
     def test_full_bundle_streams_every_retained_capture_and_reports_clock_domains(self):
         sessions = [SESSION, 'd' * 32]
         for session in sessions:

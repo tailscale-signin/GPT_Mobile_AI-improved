@@ -2127,6 +2127,30 @@ class ChatViewModel @Inject constructor(
         }
     }
 
+    /** Affects future admissions only; already queued work retains its accepted configuration. */
+    fun setConversationIntelligenceEffort(effort: dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort) {
+        _chatToolConfig.update { it.copy(intelligenceEffort = effort) }
+        val room = _chatRoom.value
+        if (room.isTemporary) return
+        if (room.id <= 0) {
+            savedStateHandle["draftIntelligenceEffort"] = effort.name
+            return
+        }
+        viewModelScope.launch {
+            try {
+                conversationDelegationMutex.withLock {
+                    settingRepository.mutateFeatureSettings { latest ->
+                        latest.copy(conversationIntelligenceEffort = latest.conversationIntelligenceEffort + (room.id to effort))
+                    }
+                }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                _attachmentNotice.value = "Could not save intelligence effort for this conversation. Your current selection is kept."
+            }
+        }
+    }
+
     fun setConversationReasoning(enabled: Boolean?) {
         _chatToolConfig.update { it.copy(reasoning = enabled) }
         val chatId = _chatRoom.value.id
@@ -3959,6 +3983,10 @@ class ChatViewModel @Inject constructor(
                         }
                         if (wasNewConversation) _chatToolConfig.value.research?.let(::setConversationResearch)
                         if (wasNewConversation) _chatToolConfig.value.reasoning?.let(::setConversationReasoning)
+                        if (wasNewConversation) {
+                            _chatToolConfig.value.intelligenceEffort?.let(::setConversationIntelligenceEffort)
+                            savedStateHandle.remove<String>("draftIntelligenceEffort")
+                        }
                         if (wasNewConversation && _chatToolConfig.value.delegation != null) {
                             setConversationDelegation(_chatToolConfig.value.delegation)
                         }
@@ -4449,6 +4477,10 @@ class ChatViewModel @Inject constructor(
                 it.copy(
                     delegation = features.conversationDelegation[room.id],
                     reasoning = features.conversationReasoning[room.id],
+                    intelligenceEffort = features.conversationIntelligenceEffort[room.id]
+                        ?: if (room.id <= 0 && !room.isTemporary) savedStateHandle.get<String>("draftIntelligenceEffort")?.let { name ->
+                            dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.entries.firstOrNull { it.name == name }
+                        } else null,
                     research = features.conversationResearch[room.id],
                     // A GitHub conversation retains the user's ordinary tool selection.
                     // Live profile, connection and per-tool policy still control dispatch.

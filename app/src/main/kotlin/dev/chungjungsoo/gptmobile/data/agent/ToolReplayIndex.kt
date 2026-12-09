@@ -1,6 +1,5 @@
 package dev.chungjungsoo.gptmobile.data.agent
 
-import java.security.MessageDigest
 import java.util.IdentityHashMap
 
 /**
@@ -71,7 +70,7 @@ internal class ToolReplayIndex(private val maximumExchanges: Int = 1024) {
                 val rows = results.map { result ->
                     val call = byId[result.callId]
                     val measurement = cache.measure(result.content)
-                    val fingerprint = MessageDigest.getInstance("SHA-256").digest("${call?.name ?: result.callId}|${call?.arguments}|${result.isError}|${result.errorCode}|${measurement.digest}".toByteArray()).joinToString("") { "%02x".format(it) }
+                    val fingerprint = ReplayUtf8.observe("${call?.name ?: result.callId}|${call?.arguments}|${result.isError}|${result.errorCode}|${measurement.digest}").sha256
                     Row(call, result, measurement, fingerprint)
                 }
                 builtRows += rows.size

@@ -2,7 +2,6 @@ package dev.chungjungsoo.gptmobile.data.github
 
 import java.net.URI
 import java.net.URLDecoder
-import java.util.IdentityHashMap
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -13,8 +12,7 @@ import kotlinx.serialization.json.put
 /** Retain Link metadata with the exact parsed body; never execute an upstream URL as an instruction. */
 internal class GitHubRestPagination {
     private data class Page(val current: Int, val size: Int, val next: Int?, val invalid: Boolean)
-    private val observations = IdentityHashMap<JsonElement, Page>()
-    private val order = ArrayDeque<JsonElement>()
+    private val observations = WeakIdentityObservations<JsonElement, Page>(256)
     private val repositories = linkedMapOf<String, Long>()
 
     /** Only a successful authenticated read of the named repository may establish its numeric alias. */
@@ -56,7 +54,6 @@ internal class GitHubRestPagination {
         // previous header before assessing this observation, including absent
         // headers and invalid request metadata.
         observations.remove(body)
-        order.removeAll { it === body }
         // A missing header keeps the conservative length-based fallback. An explicit
         // Link header is authoritative only for this same origin, endpoint and query.
         if (link == null) return
@@ -102,13 +99,10 @@ internal class GitHubRestPagination {
             }
         }
         observations[body] = Page(number, size, next, invalid)
-        order.addLast(body)
-        while (order.size > 256) observations.remove(order.removeFirst())
     }
 
     @Synchronized fun clear() {
         observations.clear()
-        order.clear()
         repositories.clear()
     }
 

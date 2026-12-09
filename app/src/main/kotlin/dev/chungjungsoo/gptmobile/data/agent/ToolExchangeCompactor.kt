@@ -2,8 +2,6 @@ package dev.chungjungsoo.gptmobile.data.agent
 
 import dev.chungjungsoo.gptmobile.data.github.GitHubEvidenceRelevance
 import dev.chungjungsoo.gptmobile.data.github.GitHubSemanticSummary
-import java.nio.charset.StandardCharsets
-import java.security.MessageDigest
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
@@ -100,8 +98,8 @@ internal object ToolExchangeCompactor {
     internal data class Measurement(val tokens: Int, val digest: String)
 
     private fun measurement(rendered: String): Measurement {
-        val bytes = rendered.toByteArray(StandardCharsets.UTF_8)
-        return Measurement(((bytes.size.toLong() + 2) / 3).toInt(), digest(bytes))
+        val observation = ReplayUtf8.observe(rendered)
+        return Measurement(((observation.bytes + 2) / 3).coerceAtMost(Int.MAX_VALUE.toLong()).toInt(), observation.sha256)
     }
 
     /**
@@ -398,7 +396,7 @@ internal object ToolExchangeCompactor {
             put("original_source_identity_known", originalHash != null)
             originalHash?.let { put("source_result_sha256", it) }
             put("hash_scope", if (originalHash != null) "RETAINED_IMMUTABLE_SOURCE" else "CAPTURED_RESULT_BODY_ONLY")
-            put("source_bytes", rendered.toByteArray(StandardCharsets.UTF_8).size)
+            put("source_bytes", ReplayUtf8.byteCount(rendered))
             put("success", !result.isError)
             result.errorCode?.let { put("error_code", it.take(96)) }
             put("scope", "Captured result structure only; reopen the issued saved view for source text and complete records.")
@@ -529,14 +527,9 @@ internal object ToolExchangeCompactor {
         is ToolResultContent.ResourceLinks -> Json.encodeToString(content.links.map { it.uri })
     }
 
-    private fun fingerprint(value: String): String = digest(value.toByteArray(StandardCharsets.UTF_8))
-
-    private fun digest(bytes: ByteArray): String = MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { byte ->
-        val value = byte.toInt() and 0xff
-        "0123456789abcdef"[value ushr 4].toString() + "0123456789abcdef"[value and 0xf]
-    }
+    private fun fingerprint(value: String): String = ReplayUtf8.observe(value).sha256
 }
 
 internal object ContextTokenEstimate {
-    fun estimate(text: String): Int = ((text.toByteArray(StandardCharsets.UTF_8).size.toLong() + 2) / 3).toInt()
+    fun estimate(text: String): Int = ReplayUtf8.estimate(text)
 }

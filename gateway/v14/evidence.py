@@ -49,6 +49,7 @@ def criterion_observed(kind, row, target_sha):
                 and bool(row.get('execution_id')) and bool(re.fullmatch('[a-f0-9]{64}', str(row.get('artifact_sha256')))))
     if kind == 'RELEASE_PUBLICATION':
         return (row.get('scope') == 'release' and row.get('published') is True and row.get('draft') is False
+                and row.get('prerelease') is False
                 and row.get('target_sha') == target_sha and type(row.get('release_id')) is int and row['release_id'] > 0
                 and bool(row.get('tag')) and type(row.get('asset_id')) is int and row['asset_id'] > 0
                 and row.get('asset_verified') is True and bool(re.fullmatch('sha256:[a-f0-9]{64}', str(row.get('digest')))))

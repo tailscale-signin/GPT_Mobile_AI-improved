@@ -317,7 +317,7 @@ def artifact_receipts(backend, job, policy, payloads, runs):
                 raise ValueError('Publication assets must be a bounded verified inventory')
             assets = [item for item in release['assets'] if isinstance(item, dict) and item.get('name') == producer['name']]
             declared = [item for item in report['assets'] if isinstance(item, dict) and item.get('name') == producer['name']]
-            if (release.get('draft') is not False or not release.get('published_at') or release.get('tag_name') != producer['tag']
+            if (release.get('draft') is not False or release.get('prerelease') is not False or not release.get('published_at') or release.get('tag_name') != producer['tag']
                     or type(release.get('id')) is not int or release['id'] <= 0 or tag.get('type') != 'commit' or tag.get('sha') != sha
                     or len(assets) != 1 or len(declared) != 1 or assets[0].get('state') != 'uploaded'
                     or type(assets[0].get('id')) is not int or assets[0]['id'] <= 0
@@ -329,6 +329,6 @@ def artifact_receipts(backend, job, policy, payloads, runs):
             if actual_digest != assets[0]['digest'] or actual_bytes != assets[0]['size']:
                 raise ValueError('Published release digest differs from the verified build bytes')
             rows.append(dict(common, kind='artifact', scope='release', source='GITHUB_RELEASE_OBSERVATION',
-                published=True, draft=False, release_id=release['id'], tag=producer['tag'], asset_id=assets[0]['id'],
+                published=True, draft=False, prerelease=False, release_id=release['id'], tag=producer['tag'], asset_id=assets[0]['id'],
                 asset_verified=True, digest=assets[0]['digest']))
     return rows

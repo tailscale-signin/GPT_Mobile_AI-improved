@@ -59,7 +59,7 @@ class TypedAcceptanceTests(unittest.TestCase):
             ('DEVICE_QUALIFICATION', 'device_trace', 'device', 'MANAGED_DEVICE_TRACE',
              {'executed': True, 'physical_device': True, 'device_id': 'physical-fixture', 'platform': 'android', 'execution_id': 'capture', 'artifact_sha256': 'd' * 64}),
             ('RELEASE_PUBLICATION', 'artifact', 'release', 'GITHUB_RELEASE_OBSERVATION',
-             {'published': True, 'draft': False, 'release_id': 7, 'tag': 'v1', 'asset_id': 8, 'asset_verified': True, 'digest': 'sha256:' + 'e' * 64}),
+             {'published': True, 'draft': False, 'prerelease': False, 'release_id': 7, 'tag': 'v1', 'asset_id': 8, 'asset_verified': True, 'digest': 'sha256:' + 'e' * 64}),
         ]
         for kind, evidence_kind, scope, source, proof in contracts:
             with self.subTest(kind=kind):
@@ -68,6 +68,9 @@ class TypedAcceptanceTests(unittest.TestCase):
                 self.assertFalse(completion_gate(self.job, self.readiness, semantic_receipts=[receipt])['passed'])
                 receipt.update(proof)
                 self.assertTrue(completion_gate(self.job, self.readiness, semantic_receipts=[receipt])['passed'])
+                if kind == 'RELEASE_PUBLICATION':
+                    for value in (True, None, 0, 'false'):
+                        self.assertFalse(completion_gate(self.job, self.readiness, semantic_receipts=[dict(receipt, prerelease=value)])['passed'])
                 for field in proof:
                     incomplete = dict(receipt)
                     incomplete.pop(field)
@@ -288,7 +291,7 @@ class TypedArtifactProducerTests(unittest.TestCase):
         self.runs = {'.github/workflows/qualify.yml': {'id': 3, 'run_attempt': 2, 'run_started_at': '2026-11-28T01:00:00Z',
                      'head_sha': 'b' * 40, 'head_branch': 'main', 'head_repository': {'full_name': 'owner/repo'},
                      'path': '.github/workflows/qualify.yml', 'event': 'push', 'status': 'completed', 'conclusion': 'success'}}
-        self.remote_release = {'id': 7, 'draft': False, 'published_at': '2026-11-28T02:00:00Z', 'tag_name': 'v1',
+        self.remote_release = {'id': 7, 'draft': False, 'prerelease': False, 'published_at': '2026-11-28T02:00:00Z', 'tag_name': 'v1',
                                'assets': [{'id': 8, 'name': 'package.zip', 'state': 'uploaded', 'digest': 'sha256:' + self.binary_hash, 'size': len(self.binary)}]}
         self.runner = {'id': 5, 'name': 'physical android', 'runner_group_name': 'trusted-physical', 'runner_id': 11, 'status': 'completed', 'conclusion': 'success'}
         self.tag_sha = 'b' * 40
@@ -345,6 +348,18 @@ class TypedArtifactProducerTests(unittest.TestCase):
         self.tag_sha = 'b' * 40
         self.workflow += b'changed\n'
         self.assertEqual('BLOCKED', self.verify()['status'])
+
+    def test_prerelease_or_unknown_release_status_never_qualifies_full_publication(self):
+        for value in (True, None, 0, 'false'):
+            with self.subTest(value=value):
+                self.remote_release['prerelease'] = value
+                self.assertEqual('BLOCKED', self.verify()['status'])
+        self.remote_release.pop('prerelease')
+        self.assertEqual('BLOCKED', self.verify()['status'])
+        self.remote_release['prerelease'] = False
+        result = self.verify()
+        self.assertEqual('PASSED', result['status'])
+        self.assertIs(result['requirement_evidence'][1]['prerelease'], False)
 
     def test_self_reported_digest_cannot_replace_actual_verified_build_bytes(self):
         self.report['assets'][0]['digest'] = 'sha256:' + 'e' * 64

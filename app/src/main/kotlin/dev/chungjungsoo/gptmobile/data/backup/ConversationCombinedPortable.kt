@@ -104,7 +104,9 @@ internal object ConversationCombinedPortable {
             // When a snapshot is present, require the exact matching identity.
             if (snapshot != null &&
                 (record == null || (incomingIdentities[sourceId.toString()] as? JsonPrimitive)?.contentOrNull != record.identity)
-            ) return null
+            ) {
+                return null
+            }
             return effortAt(incomingEfforts, sourceId)
         }
         if (restoredIdMap != null) {

@@ -870,6 +870,44 @@ class ProviderAdaptersTest {
         assertEquals("none", request.toolChoice)
     }
 
+    @Test fun acceptedEffortAndExplicitOffSurviveCompatibleAndFreeRequestAdmission() = runBlocking {
+        val provider = dev.chungjungsoo.gptmobile.data.model.FreeAiProvider.BLOCKRUN
+        val known = platform(ClientType.FREE).copy(apiUrl = provider.apiUrl, model = provider.model, reasoning = true, maxTokens = 4096)
+        val unknown = platform(ClientType.CUSTOM).copy(reasoning = true, maxTokens = 4096)
+        for (profile in listOf(known, unknown)) {
+            for (effort in dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.entries) {
+                val api = FakeOpenAIAPI(chatRounds = ArrayDeque(listOf(flowOf(ChatCompletionChunk(choices = listOf(Choice(delta = Delta(content = "Answer."), finishReason = "stop")))))))
+                val constraints = RequestConstraints(
+                    intelligenceEffort = effort,
+                    reasoningModeOverride = dev.chungjungsoo.gptmobile.data.context.ReasoningMode.OFF,
+                    maximizeReasoning = true,
+                    maxOutputTokens = 1024,
+                    allowTools = false
+                )
+                OpenAICompatibleAdapter(api, FakeGroqAPI(), attachmentEncoder())
+                    .openSession(turns(), profile, constraints)
+                    .streamRound(emptyList(), emptyList()).toList()
+                val request = api.chatRequests.single()
+                val config = api.configs.single()
+                assertEquals(effort, config.requestedIntelligenceEffort)
+                assertEquals(dev.chungjungsoo.gptmobile.data.context.ReasoningMode.OFF, config.reasoningMode)
+                assertEquals(1024, request.maxTokens)
+                assertTrue(request.tools.isNullOrEmpty())
+                val receipt = dev.chungjungsoo.gptmobile.data.network.ReasoningControlReceipt.fromPayload(requestJson(request).toString(), config)
+                assertTrue(receipt.disableRequested)
+                assertEquals(effort, receipt.requestedIntelligenceEffort)
+                assertEquals(JsonPrimitive("NOT_MEASURED"), receipt.evidence()["effective_settings_source"])
+                if (profile == known) {
+                    assertEquals(JsonPrimitive(false), request.chatTemplateKwargs?.get("enable_thinking"))
+                    assertTrue(receipt.transmitsDisable)
+                } else {
+                    assertNull(request.chatTemplateKwargs)
+                    assertFalse(receipt.transmitsDisable)
+                }
+            }
+        }
+    }
+
     @Test fun freeContinuationPreservesFullAnswerDigestOutsideTheBoundedWirePrompt() = runBlocking {
         val api = FakeOpenAIAPI(chatRounds = ArrayDeque(listOf(flowOf(ChatCompletionChunk(choices = listOf(Choice(delta = Delta(content = "Continued answer."), finishReason = "stop")))))))
         val digest = dev.chungjungsoo.gptmobile.data.research.researchHash("Full committed answer which is not replayed in the wire prompt.")

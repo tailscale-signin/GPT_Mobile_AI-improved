@@ -107,10 +107,18 @@ internal object GitHubVerificationReserve {
     }
 
     private fun target(receipts: Map<String, JsonObject>): Target? {
-        if (GitHubPendingApproval.snapshot(receipts).isNotEmpty() ||
-            receipts.values.any {
-                GitHubExecutionLedger.receiptState(it) in setOf(GitHubExecutionLedger.ReceiptState.UNKNOWN_OUTCOME, GitHubExecutionLedger.ReceiptState.DISPATCHED)
-            }
+        if (GitHubPendingApproval.snapshot(receipts).isNotEmpty()) return null
+        // Preserve the historical lost-response receipt. Only the ledger's exact
+        // native reconciliation proof can settle its obligation; an outstanding
+        // dispatch must still block verification.
+        val reconciled = GitHubExecutionLedger.reconciledReceiptIds(receipts)
+        if (receipts.any { (id, receipt) ->
+                when (GitHubExecutionLedger.receiptState(receipt)) {
+                    GitHubExecutionLedger.ReceiptState.DISPATCHED -> true
+                    GitHubExecutionLedger.ReceiptState.UNKNOWN_OUTCOME -> id !in reconciled
+                    else -> false
+                }
+            } || GitHubExecutionLedger.pendingGraphIndex(receipts) != null
         ) {
             return null
         }

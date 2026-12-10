@@ -151,6 +151,54 @@ class GitHubVerificationReserveTest {
         assertNull(GitHubVerificationReserve.next(emptyList(), mapOf("commit" to commit), 2, 0))
     }
 
+    @Test fun exactNativeReconciliationRestoresVerificationReserveWithoutDeletingHistory() {
+        val parent = "b".repeat(40)
+        val args = buildJsonObject {
+            put("action", "commit")
+            put("stage_id", "stage")
+            put("branch", "feature")
+            put("expected_head_sha", parent)
+            put("message", "Repair")
+        }
+        val lost = JsonObject(
+            receipt("lost", "github_commit__selected", args, buildJsonObject {}, false) +
+                mapOf("branch" to JsonPrimitive("feature"), "error_code" to JsonPrimitive("DISPATCH_OUTCOME_UNKNOWN"))
+        )
+        val proof = JsonObject(
+            receipt(
+                "proof",
+                "github_commit__selected",
+                args,
+                buildJsonObject {
+                    put("committed", true)
+                    put("reconciled", true)
+                    put("sha", sha)
+                    put("expected_head_sha", sha)
+                    put("parent_sha", parent)
+                    put("tree_sha", "c".repeat(40))
+                    put("branch", "feature")
+                    put("stage_id", "stage")
+                    put("verification", "REMOTE_REF_PARENT_MESSAGE_AND_COMPLETE_TREE")
+                }
+            ) + ("branch" to JsonPrimitive("feature"))
+        )
+        val history = linkedMapOf("lost" to lost, "proof" to proof)
+        assertEquals(setOf("lost"), GitHubExecutionLedger.reconciledReceiptIds(history))
+        assertEquals(GitHubExecutionLedger.ReceiptState.UNKNOWN_OUTCOME, GitHubExecutionLedger.receiptState(lost))
+        val call = requireNotNull(GitHubVerificationReserve.next(listOf(ci), history, 2, 0))
+        assertEquals(JsonPrimitive("runs"), call.arguments["action"])
+        assertEquals(JsonPrimitive(sha), call.arguments["head_sha"])
+        for (restriction in listOf("binding" to JsonPrimitive("foreign"), "branch" to JsonPrimitive("other"), "verification_eligible" to JsonPrimitive(false))) {
+            val invalid = history + ("proof" to JsonObject(proof + restriction))
+            assertTrue(GitHubExecutionLedger.reconciledReceiptIds(invalid).isEmpty())
+            assertNull(GitHubVerificationReserve.next(listOf(ci), invalid, 2, 0))
+        }
+        val dispatched = JsonObject(
+            (lost - "success" - "error_code") + ("execution" to buildJsonObject { put("phase", "DISPATCHED") })
+        )
+        assertNull(GitHubVerificationReserve.next(listOf(ci), history + ("in-flight" to dispatched), 2, 0))
+    }
+
     @Test fun emptyFailedPendingAndOldAttemptObservationsDoNotCauseUnchangedPolling() {
         for ((result, success) in listOf(runs(status = "in_progress") to true, runs(revision = "b".repeat(40)) to true, buildJsonObject { put("workflow_runs", JsonArray(emptyList())) } to true, buildJsonObject {} to false)) {
             val receipts = linkedMapOf("commit" to implementation())

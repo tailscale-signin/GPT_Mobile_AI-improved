@@ -100,7 +100,7 @@ class GitHubReviewContinuationTest {
         assertFalse(GitHubReviewComparison.resumableInventoryCheckpoint(JsonObject(details + ("required_read" to json("""{"tool":"github_write","arguments":{}}""")))))
     }
 
-@Test fun permanentRestCeilingSurvivesAChangedInventoryCursorAndRoutesToThePinnedComparison() {
+    @Test fun permanentRestCeilingSurvivesAChangedInventoryCursorAndRoutesToThePinnedComparison() {
         val rows = pendingRows()
         val pending = requireNotNull(GitHubReviewComparison.plan(task, tools, rows)?.nextCall)
         assertEquals(pull.name, pending.name)

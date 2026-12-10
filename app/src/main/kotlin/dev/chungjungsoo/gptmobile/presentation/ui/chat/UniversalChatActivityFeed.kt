@@ -102,7 +102,8 @@ internal fun publicCheckpointLine(item: AssistantTimelineItem): String? {
         item.toolSequence == null &&
         item.toolMetrics == null &&
         item.recalledFacts.isEmpty() &&
-        !isContextDiagnostic(item.content)
+        !isContextDiagnostic(item.content) &&
+        !GitHubProgressPresentation.isPresentationChrome(item.content)
     if (!visible) return null
     // Public findings are displayed without line-length disclosure. Preserve
     // distinct bodies and their final caveats.

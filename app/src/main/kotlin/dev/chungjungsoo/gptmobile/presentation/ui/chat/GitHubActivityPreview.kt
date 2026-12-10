@@ -40,6 +40,7 @@ import java.util.Locale
 @Composable
 internal fun GitHubActivityPreview(raw: String, latest: Boolean, motion: State<Float>, search: GitHubSearchActivity? = null, animateEntry: Boolean = true, lineIdentity: Any = raw) {
     val incomingText = search?.label ?: remember(raw) { GitHubProgressPresentation.preview(raw) }
+    if (incomingText.isBlank() || GitHubProgressPresentation.isPresentationChrome(incomingText)) return
     val activeTransition = rememberGitHubActivePreviewTransition(incomingText, active = latest, animate = animateEntry)
     val text = activeTransition.text.value
     val kind = remember(text) { GitHubProgressPresentation.previewKind(text) }

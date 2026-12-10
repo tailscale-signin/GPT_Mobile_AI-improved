@@ -214,6 +214,27 @@ internal object GitHubProgressPresentation {
         .replace(Regex("""\s+"""), " ")
         .trim().trimEnd('.', '…')
 
+    /** Retained presentation-only controls are not evidence or activity. Match whole labels,
+     * never prose that discusses a control or a genuine Gateway rejection. */
+    fun isPresentationChrome(text: String): Boolean {
+        val normalized = text.trim()
+            .replace(Regex("[\\s·]+"), " ")
+            .lowercase(java.util.Locale.ROOT)
+        return normalized in setOf(
+            "show activity",
+            "hide activity",
+            "expand activity",
+            "collapse activity",
+            "show diagnostics",
+            "hide diagnostics",
+            "execution details",
+            "hide execution details",
+            "client execution gateway unsupported for this profile",
+            "client execution gateway unsupported for this profile execution details",
+            "client execution gateway unsupported for this profile hide execution details"
+        )
+    }
+
     /** Exact application staging notices expire when a visible response or terminal result arrives. */
     fun isTransientActivity(text: String): Boolean = lineKey(text) in setOf(
         "putting the response together",

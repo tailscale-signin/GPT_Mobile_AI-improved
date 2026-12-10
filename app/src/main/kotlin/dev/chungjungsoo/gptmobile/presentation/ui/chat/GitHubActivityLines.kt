@@ -18,6 +18,7 @@ private fun publicActivityCheckpoint(item: AssistantTimelineItem): AssistantTime
     if (item.type != AssistantTimelineItemType.NOTICE ||
         !item.progressCheckpoint ||
         item.content.isBlank() ||
+        GitHubProgressPresentation.isPresentationChrome(item.content) ||
         item.delegationInvocationId != null ||
         item.delegationProfile != null ||
         item.delegationRemote ||
@@ -31,7 +32,9 @@ private fun publicActivityCheckpoint(item: AssistantTimelineItem): AssistantTime
     }
     if (!item.modelAuthored) return item
     val text = dev.chungjungsoo.gptmobile.data.conversation.AnswerProjection.text(item.content)
-    return item.copy(content = text, statusSummary = true).takeIf { text.isNotBlank() && !isContextDiagnostic(text) }
+    return item.copy(content = text, statusSummary = true).takeIf {
+        text.isNotBlank() && !isContextDiagnostic(text) && !GitHubProgressPresentation.isPresentationChrome(text)
+    }
 }
 
 private fun legacyActivitySummary(text: String): Boolean {

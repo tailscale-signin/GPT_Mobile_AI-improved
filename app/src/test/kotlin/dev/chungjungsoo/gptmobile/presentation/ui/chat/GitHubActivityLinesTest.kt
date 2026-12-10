@@ -34,6 +34,23 @@ class GitHubActivityLinesTest {
         assertEquals(null, gitHubPublicSummary(hidden))
     }
 
+    @Test fun retainedPresentationLabelsNeverBecomePublicFindingsOrRetireAnActivePreview() {
+        val read = line("Reading the workflow").copy(progressSequence = 1)
+        val labels = listOf(
+            "Show activity",
+            "  Execution details  ",
+            "Client execution · Gateway unsupported for this profile\n\nExecution details",
+            "Hide diagnostics"
+        ).mapIndexed { index, text -> line(text, true).copy(progressSequence = (index + 2).toLong()) }
+        val authoredLabel = line("Show activity", true).copy(modelAuthored = true, progressSequence = 10)
+        val projection = gitHubActivityProjection(listOf(read) + labels + authoredLabel, "Inspect the workflow", active = true)
+        assertEquals(listOf(read.content), projection.lines.filterNot { it.statusSummary }.map { it.content })
+        assertTrue(projection.hasActivePreview)
+        assertEquals(null, gitHubPublicSummary(labels + authoredLabel))
+        val finding = line("The Gateway route is blocked before dispatch. Review Execution details in diagnostics.", true).copy(modelAuthored = true)
+        assertEquals(finding, gitHubPublicSummary(labels + finding))
+    }
+
     @Test fun compactHistoryPinsNewestFindingAlongsideTheLatestPreviews() {
         val latest = line("Build failed at the signing step", true)
         val lines = listOf(line("Preparing to inspect the build", true)) +

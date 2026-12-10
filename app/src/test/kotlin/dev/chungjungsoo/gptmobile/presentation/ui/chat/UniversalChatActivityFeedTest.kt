@@ -63,6 +63,23 @@ class UniversalChatActivityFeedTest {
         )
     }
 
+    @Test fun legacyControlLabelsAreExcludedFromSummariesAndGenerationHeaders() {
+        fun notice(text: String) = AssistantTimelineItem(AssistantTimelineItemType.NOTICE, text, progressCheckpoint = true, statusSummary = true)
+        val finding = notice("The selected route is blocked. Check Execution details before retrying.")
+        val labels = listOf(
+            notice("Show activity"),
+            notice("Execution details"),
+            notice("Client execution Gateway unsupported for this profile\n\nExecution details"),
+            notice("Hide diagnostics")
+        )
+        val timeline = listOf(finding) + labels
+        assertEquals(listOf(finding.content), universalChatPublicCheckpoints(timeline))
+        assertEquals(finding, universalChatLatestSummary(timeline))
+        assertEquals(finding.content, generationActivityLabel(emptyList(), timeline))
+        assertNull(universalChatLatestSummary(labels))
+        assertEquals("Preparing response", generationActivityLabel(emptyList(), labels))
+    }
+
     @Test fun generationHeaderUsesOnlyPublicPreviewNotPrivateStatus() {
         val private = AssistantTimelineItem(
             AssistantTimelineItemType.NOTICE,

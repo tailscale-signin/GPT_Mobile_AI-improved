@@ -188,6 +188,44 @@ class GitHubSemanticSummaryTest {
         assertEquals(JsonPrimitive(true), bounded["summary_truncated"])
     }
 
+    @Test fun largeLegacyArraysKeepTheLargestWholePrefixWithinTheCharacterBudget() {
+        val rows = JsonArray(
+            (1..4096).map { index ->
+                buildJsonObject { put("path", "src/漢🚀$index.kt") }
+            }
+        )
+        val summary = buildJsonObject {
+            put("schema", "github.semantic-summary.v1")
+            put("path_observations", rows)
+            put("path_preview_complete", true)
+        }
+        val budget = 1400
+        val bounded = GitHubSemanticSummary.bounded(summary, budget)
+        val retained = bounded.getValue("path_observations").jsonArray
+        assertTrue(retained.isNotEmpty())
+        assertTrue(retained.size < rows.size)
+        assertEquals(rows.take(retained.size), retained.toList())
+        assertEquals(JsonPrimitive(false), bounded["path_preview_complete"])
+        assertTrue(bounded.toString().length <= budget)
+        val oneMore = JsonObject(bounded + ("path_observations" to JsonArray(rows.take(retained.size + 1))))
+        assertTrue(oneMore.toString().length > budget)
+    }
+
+    @Test fun oversizedUnrelatedLegacyMetadataDoesNotDisplaceFirstUsefulObservation() {
+        val rows = JsonArray((1..4096).map { index -> buildJsonObject { put("path", "src/File$index.kt") } })
+        val summary = buildJsonObject {
+            put("schema", "github.semantic-summary.v1")
+            put("path_observations", rows)
+            put("path_preview_complete", true)
+            put("unrelated_metadata", "漢🚀".repeat(500_000))
+        }
+        val bounded = GitHubSemanticSummary.bounded(summary, 1400)
+        assertEquals(listOf(rows.first()), bounded.getValue("path_observations").jsonArray.toList())
+        assertEquals(JsonPrimitive(false), bounded["path_preview_complete"])
+        assertFalse("unrelated_metadata" in bounded)
+        assertTrue(bounded.toString().length <= 1400)
+    }
+
     @Test fun deferredSearchFilesRemainAnExplicitCoverageObligation() {
         val source = json("""{"matches_complete":false,"returned":0,"scanned_files":1,"total_deferred_files":1,"no_progress_attempts":2,"deferred_files":[{"path":"src/Slow.kt","sha":"${"b".repeat(40)}","reason":"REPEATED_READ_DEADLINE","attempts":2}]}""")
         val summary = GitHubSemanticSummary.from("github_search", json("""{"query":"retry"}"""), source)

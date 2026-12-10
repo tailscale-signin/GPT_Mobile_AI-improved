@@ -1,5 +1,6 @@
 package dev.chungjungsoo.gptmobile.data.github
 
+import dev.chungjungsoo.gptmobile.data.agent.ReplayJsonBytes
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -434,24 +435,41 @@ internal object GitHubSemanticSummary {
     }
 
     internal fun bounded(summary: JsonObject, maxCharacters: Int = MAX_SUMMARY_CHARACTERS): JsonObject {
-        if (summary.toString().length <= maxCharacters) return summary
+        fun fits(value: JsonObject) = ReplayJsonBytes.countCharactersUpTo(value, maxCharacters) <= maxCharacters
+        if (fits(summary)) return summary
         val retained = summary.toMutableMap()
         // The schema already identifies a captured observation. Drop its repeated
         // explanatory prose before discarding any paths, symptoms or source text.
         // All identity, coverage and source-delivery fields remain authoritative.
         if (retained.remove("scope") != null) retained["summary_truncated"] = JsonPrimitive(true)
-        if (JsonObject(retained).toString().length <= maxCharacters) return JsonObject(retained)
+        if (fits(JsonObject(retained))) return JsonObject(retained)
         for (key in listOf("resource_observations", "source_excerpts", "search_observations", "path_observations", "branch_observations", "deferred_files", "pending_check_names")) {
-            val rows = (retained[key] as? JsonArray)?.toMutableList() ?: continue
-            while (rows.size > 1 && JsonObject(retained).toString().length > maxCharacters) {
-                rows.removeAt(rows.lastIndex)
-                retained[key] = JsonArray(rows)
-                retained["summary_truncated"] = JsonPrimitive(true)
-                if (key == "path_observations") retained["path_preview_complete"] = JsonPrimitive(false)
-                if (key == "branch_observations") retained["branch_preview_complete"] = JsonPrimitive(false)
+            if (fits(JsonObject(retained))) break
+            val rows = retained[key] as? JsonArray ?: continue
+            if (rows.size <= 1) continue
+            retained["summary_truncated"] = JsonPrimitive(true)
+            if (key == "path_observations") retained["path_preview_complete"] = JsonPrimitive(false)
+            if (key == "branch_observations") retained["branch_preview_complete"] = JsonPrimitive(false)
+            // Find the largest fitting prefix without copying or rendering the
+            // entire array at each removal. If other fields exceed the budget,
+            // retain its first row for the independent priority projection below.
+            var low = 1
+            var high = rows.size - 1
+            var keep = 1
+            while (low <= high) {
+                val middle = low + (high - low) / 2
+                retained[key] = JsonArray(rows.subList(0, middle))
+                if (fits(JsonObject(retained))) {
+                    keep = middle
+                    low = middle + 1
+                } else {
+                    high = middle - 1
+                }
             }
+            // Copy only the selected prefix; never retain an oversized backing array.
+            retained[key] = JsonArray(rows.take(keep))
         }
-        if (JsonObject(retained).toString().length <= maxCharacters) return JsonObject(retained)
+        if (fits(JsonObject(retained))) return JsonObject(retained)
         // Legacy or malformed summaries cannot consume an unbounded replay. Keep
         // identity and the first useful observation, not an all-or-nothing placeholder.
         val priority = listOf("schema", "operation", "action", "copilot_task", "copilot_observation", "commit_sha", "head_sha", "base_sha", "pr_head_ref", "pr_head_repo", "source_result_sha256", "hash_scope", "ci_log_observation", "apk_size_failure", "diagnostic_excerpts", "failed_job_step", "failure_query_complete", "failed_runs_observed", "workflow_query_status", "search_identity", "search_complete", "path_observations", "paths_observed", "path_preview_complete", "source_read_verified", "source_ranges", "branch_observations", "branch_inventory_complete", "scope", "resource_observations", "source_excerpts", "source_range", "total_deferred_files", "no_progress_attempts", "deferred_files", "search_observations", "check_counts", "required_checks_state")
@@ -464,7 +482,7 @@ internal object GitHubSemanticSummary {
                 key == "branch_preview_complete" && "branch_observations" !in bounded -> JsonPrimitive(false)
                 else -> original
             }
-            if (JsonObject(bounded + (key to value)).toString().length <= maxCharacters) bounded[key] = value
+            if (fits(JsonObject(bounded + (key to value)))) bounded[key] = value
         }
         return JsonObject(bounded)
     }

@@ -23,6 +23,10 @@ class ReplayJsonBytesTest {
             }
         }
         for (value in values) {
+            val characters = value.toString().length
+            for (limit in 0..(characters + 1)) {
+                assertEquals(value.toString(), minOf(characters.toLong(), limit.toLong() + 1), ReplayJsonBytes.countCharactersUpTo(value, limit))
+            }
             val exact = value.toString().toByteArray(Charsets.UTF_8).size
             for (limit in 0..(exact + 1)) {
                 assertEquals(value.toString(), minOf(exact.toLong(), limit.toLong() + 1), ReplayJsonBytes.countUpTo(value, limit))
@@ -33,8 +37,10 @@ class ReplayJsonBytesTest {
     @Test fun largeAndExcessivelyNestedRecordsCannotBeMistakenForFitting() {
         val large = JsonObject(mapOf("content" to JsonPrimitive("漢🚀\n".repeat(100_000))))
         assertEquals(257L, ReplayJsonBytes.countUpTo(large, 256))
+        assertEquals(257L, ReplayJsonBytes.countCharactersUpTo(large, 256))
         var nested: JsonElement = JsonPrimitive("leaf")
         repeat(1000) { nested = JsonArray(listOf(nested)) }
         assertEquals(4097L, ReplayJsonBytes.countUpTo(nested, 4096))
+        assertEquals(4097L, ReplayJsonBytes.countCharactersUpTo(nested, 4096))
     }
 }

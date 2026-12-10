@@ -16,7 +16,11 @@ internal object ReplayJsonBytes {
     fun countWithoutRootFieldUpTo(value: JsonObject, field: String, limit: Int): Long =
         count(value, limit, field)
 
-    private fun count(value: JsonElement, limit: Int, ignoredRootField: String?): Long {
+    /** Exact compact JSON UTF-16 length, without constructing a serialized string. */
+    fun countCharactersUpTo(value: JsonElement, limit: Int): Long =
+        count(value, limit, null, utf8 = false)
+
+    private fun count(value: JsonElement, limit: Int, ignoredRootField: String?, utf8: Boolean = true): Long {
         val cap = limit.coerceAtLeast(0).toLong()
         var bytes = 0L
 
@@ -28,6 +32,7 @@ internal object ReplayJsonBytes {
                 bytes += when {
                     quoted && (char == '"' || char == '\\' || char in "\b\t\n\u000C\r") -> 2
                     quoted && char.code < 32 -> 6
+                    !utf8 -> 1
                     char.code < 128 -> 1
                     char.code < 2048 -> 2
                     char.isHighSurrogate() && index < text.length && text[index].isLowSurrogate() -> {

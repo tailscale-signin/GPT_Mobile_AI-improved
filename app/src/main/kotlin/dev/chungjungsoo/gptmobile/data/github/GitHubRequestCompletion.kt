@@ -181,10 +181,13 @@ internal object GitHubRequestCompletion {
                     receipt.text("repository").equals(implementation.text("repository"), true)
             val suffix = implementation.text("tool").substringAfter("__", "")
             fun sameCiRoute(receipt: JsonObject): Boolean =
-                sameScope(receipt) && receipt.text("tool").substringBefore("__") == "github_ci" &&
+                sameScope(receipt) &&
+                    receipt.text("tool").substringBefore("__") == "github_ci" &&
                     (suffix.isEmpty() || receipt.text("tool") == "github_ci__$suffix")
             val latestHead = receipts.values.lastOrNull {
-                eligible(it) && sameScope(it) && it["head_observation"] == JsonPrimitive(true) &&
+                eligible(it) &&
+                    sameScope(it) &&
+                    it["head_observation"] == JsonPrimitive(true) &&
                     it.text("source_head_sha").matches(Regex("[a-fA-F0-9]{40}"))
             }?.get("source_head_sha")
             // Completed issue work records the tested fix revision independently.

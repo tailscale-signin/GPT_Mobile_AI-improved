@@ -126,6 +126,49 @@ class BenchmarkPerformanceEvidenceTest {
         assertNotNull(benchmarkPerformanceSummary(unknown).metrics.single().raw.median)
     }
 
+    @Test fun duplicateTrialIdentitiesStayRawButCannotQualifyRepeatedPerformance() {
+        val original = run("cpu")
+        val first = original.samples[0]
+        val second = original.samples[1]
+        val last = original.samples[2]
+        val prior = run("prior", at = 0)
+        val gpu = run("gpu", "GPU", first = 50)
+
+        fun verify(duplicate: BenchmarkSample, reason: String) {
+            val candidate = original.copy(samples = listOf(first, duplicate, last))
+            val metric = benchmarkPerformanceSummary(candidate, listOf(prior)).metrics.single()
+            assertEquals(3, metric.raw.count)
+            assertEquals(3, metric.rawObservations.size)
+            assertEquals(1, metric.qualified.count)
+            assertEquals(2, metric.exclusions[reason])
+            assertNull(metric.qualified.p95)
+            assertNull(metric.changePercent)
+            val row = benchmarkComparisonMatrix(listOf(candidate, gpu)).single()
+            assertEquals(1, row.cells.first { it.backend == "cpu" }.qualifiedTrialCount)
+            assertTrue(row.cells.all { it.dimensionScore == null })
+        }
+
+        verify(first, "DUPLICATE_BENCHMARK_ATTEMPT")
+        verify(second.copy(attemptId = first.attemptId), "DUPLICATE_BENCHMARK_ATTEMPT")
+        verify(second.copy(repeatIndex = first.repeatIndex), "DUPLICATE_PLANNED_REPEAT")
+        verify(
+            second.copy(runtimeExecutions = second.runtimeExecutions.map { it.copy(runtimeRequestId = first.runtimeExecutions.single().runtimeRequestId) }),
+            "DUPLICATE_NATIVE_REQUEST"
+        )
+
+        val physical = "physical-shared"
+        val candidate = original.copy(
+            samples = listOf(first, second, last).mapIndexed { index, sample ->
+                if (index == 2) sample else sample.copy(runtimeExecutions = sample.runtimeExecutions.map { it.copy(physicalAttemptId = physical) })
+            }
+        )
+        val metric = benchmarkPerformanceSummary(candidate).metrics.single()
+        assertEquals(3, metric.raw.count)
+        assertEquals(1, metric.qualified.count)
+        assertEquals(2, metric.exclusions["DUPLICATE_PHYSICAL_ATTEMPT"])
+        assertEquals(3, benchmarkPerformanceSummary(original).metrics.single().qualified.count)
+    }
+
     @Test fun matrixNeedsThreeTrialsAndTwoCompatibleBackendsAndNeverInfersModelFamily() {
         val cpu = run("cpu", "CPU", first = 100)
         val gpu = run("gpu", "GPU", first = 50)

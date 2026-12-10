@@ -228,18 +228,46 @@ private fun performanceExclusions(run: BenchmarkRun, sample: BenchmarkSample, di
     if (sample.runtimeExecutions.any { benchmarkBackendKind(it.engineLoad?.actualBackend) in setOf("gpu", "opencl") && (it.engineLoad?.actualOffloadLayers ?: 0) <= 0 }) add("GPU_OFFLOAD_NOT_PROVEN")
 }
 
+/** Duplicate or replayed observations are retained raw, but do not establish independent repeats. */
+private fun performanceTrialIdentities(sample: BenchmarkSample): Set<Triple<String, String?, String>> = buildSet {
+    sample.attemptId?.takeIf { it.isNotBlank() }?.let {
+        add(Triple("DUPLICATE_BENCHMARK_ATTEMPT", null, it))
+    }
+    sample.performanceTrial?.let { trial ->
+        add(Triple("DUPLICATE_PLANNED_REPEAT", trial.dimension.name, (sample.repeatIndex ?: trial.repeatIndex).toString()))
+    }
+    sample.runtimeExecutions.filter { it.knownDispatched }.forEach { receipt ->
+        receipt.runtimeRequestId?.takeIf { it.isNotBlank() }?.let {
+            add(Triple("DUPLICATE_NATIVE_REQUEST", receipt.workerGenerationId, it))
+        }
+        receipt.physicalAttemptId?.takeIf { it.isNotBlank() }?.let {
+            add(Triple("DUPLICATE_PHYSICAL_ATTEMPT", null, it))
+        }
+    }
+}
+
 internal fun benchmarkPerformanceSummary(run: BenchmarkRun, history: List<BenchmarkRun> = emptyList()): BenchmarkPerformanceSummary {
     val candidates = run.samples.filter { it.performanceTrial != null || it.category == "speed" && !it.warmup }
+    val collidingIdentities = candidates.flatMap { performanceTrialIdentities(it) }
+        .groupingBy { it }.eachCount().filterValues { it > 1 }.keys
     val observations = candidates.flatMap { sample ->
         val dimensions = sample.performanceTrial?.let { listOf(it.dimension) } ?: listOf(BenchmarkPerformanceDimension.FIRST_VISIBLE_TEXT, BenchmarkPerformanceDimension.PREFILL, BenchmarkPerformanceDimension.DECODE, BenchmarkPerformanceDimension.CLEANUP)
         dimensions.map { dimension -> Triple(sample, dimension, benchmarkPerformanceObservation(sample, dimension)) }
     }
     val metrics = observations.groupBy { (sample, dimension, _) -> dimension to (benchmarkPerformanceComparisonContext(run, sample, dimension) ?: "unknown:${sample.fixtureContentHash ?: sample.testId}:${benchmarkPerformanceObservation(sample, dimension).source}") }.map { (key, observations) ->
         val (dimension, cohort) = key
-        val exclusions = observations.flatMap { (sample, _, value) -> performanceExclusions(run, sample, dimension) + if (value.value == null) listOf("MEASUREMENT_UNAVAILABLE") else emptyList() }.groupingBy { it }.eachCount()
+        val assessed = observations.map { observation ->
+            val (sample, _, value) = observation
+            val reasons = buildList {
+                addAll(performanceExclusions(run, sample, dimension))
+                addAll(performanceTrialIdentities(sample).filter { it in collidingIdentities }.map { it.first }.distinct())
+                if (value.value == null) add("MEASUREMENT_UNAVAILABLE")
+            }
+            observation to reasons
+        }
+        val exclusions = assessed.flatMap { it.second }.groupingBy { it }.eachCount()
         val raw = benchmarkDistribution(observations.mapNotNull { it.third.value })
-        val qualifiedSamples = observations.filter { (sample, _, value) -> value.value != null && performanceExclusions(run, sample, dimension).isEmpty() }
-        val qualified = benchmarkDistribution(qualifiedSamples.mapNotNull { it.third.value })
+        val qualified = benchmarkDistribution(assessed.filter { it.second.isEmpty() }.mapNotNull { it.first.third.value })
         val prior = history.filter { it.id != run.id && it.profileUid == run.profileUid && it.startedAt < run.startedAt }.sortedByDescending { it.startedAt }.firstNotNullOfOrNull { earlier ->
             benchmarkPerformanceSummary(earlier).metrics.firstOrNull { it.dimension == dimension && it.comparisonContextId == cohort && it.qualified.count >= 3 }?.let { earlier.id to it.qualified.median }
         }

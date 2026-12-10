@@ -92,6 +92,19 @@ internal fun BenchmarkSample.setupExecutionRetired(local: Boolean): Boolean =
             cleanupReceipt == "not_required" && runtimeExecutions.isEmpty() && gatewayJobIdHash == null
         }
 
+/** Separate probe labels cannot turn one observed execution into independent qualification evidence. */
+internal fun benchmarkReadinessExecutionConflict(samples: List<BenchmarkSample>): Boolean {
+    val seen = HashSet<Pair<String, String>>()
+    return samples.any { sample ->
+        val identities = buildSet {
+            sample.attemptId?.takeIf { it.isNotBlank() }?.let { add("attempt" to it) }
+            sample.logicalRequestId?.takeIf { it.isNotBlank() }?.let { add("logical" to it) }
+            addAll(sample.readinessPhysicalIdentities())
+        }
+        identities.any { !seen.add(it) }
+    }
+}
+
 /**
  * Read the existing canonical run ledger. Imported, old, interrupted, incompatible or
  * subsequently failing records cannot supply setup evidence. A quick run never renews TTL.
@@ -131,6 +144,7 @@ internal fun benchmarkQuickRetestSource(
             !run.invalidatesRetainedSetup()
     }.maxByOrNull { it.startedAt } ?: return null
     val receipt = requireNotNull(source.readiness)
+    if (benchmarkReadinessExecutionConflict(receipt.probes.mapNotNull { it.sample })) return null
     val captured = receipt.finishedAt ?: return null
     // Inconsistent wall-clock bounds cannot create fresh setup authority
     // through subtraction or expiry overflow.

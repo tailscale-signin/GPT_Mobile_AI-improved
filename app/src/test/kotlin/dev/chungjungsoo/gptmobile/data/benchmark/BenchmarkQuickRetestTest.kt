@@ -210,6 +210,54 @@ class BenchmarkQuickRetestTest {
         changed.forEach { assertNull(benchmarkQuickRetestSource(listOf(old.copy(readiness = receipt.copy(probes = listOf(it) + receipt.probes.drop(1)))), current(), plan, 300)) }
     }
 
+    @Test fun distinctProbeLabelsCannotReuseTheSameObservedExecution() {
+        val original = source()
+        val receipt = requireNotNull(original.readiness)
+        val probes = receipt.probes
+        val conflicts = listOf<(BenchmarkSample) -> BenchmarkSample>(
+            { it.copy(attemptId = "same-attempt") },
+            { it.copy(logicalRequestId = "same-logical-request") },
+            { it.copy(physicalRequestIds = listOf("same-physical-request")) }
+        )
+        conflicts.forEach { mutate ->
+            val reused = original.copy(
+                readiness = receipt.copy(probes = probes.map { it.copy(sample = mutate(requireNotNull(it.sample))) })
+            )
+            assertNull(benchmarkQuickRetestSource(listOf(reused), current(), plan, 300))
+        }
+        val independent = original.copy(
+            readiness = receipt.copy(
+                probes = probes.map { probe ->
+                    probe.copy(
+                        sample = requireNotNull(probe.sample).copy(
+                            attemptId = probe.id,
+                            logicalRequestId = probe.id,
+                            physicalRequestIds = listOf(probe.id)
+                        )
+                    )
+                }
+            )
+        )
+        assertNotNull(benchmarkQuickRetestSource(listOf(independent), current(), plan, 300))
+    }
+
+    @Test fun replayedPhysicalRequestCannotQualifyFullOrQuickReadiness() = runTest {
+        for (quick in listOf(null, retained())) {
+            var calls = 0
+            val result = BenchmarkReadinessRunner({ _, _ -> metadata() }, { test, _, retain ->
+                calls++
+                sample(test).copy(attemptId = test.id, physicalRequestIds = listOf("replayed-request")).also { retain(it) }
+            }, {}, now = { 300 }).run(plan, policy, false, false, quickRetest = quick)
+            assertEquals(2, calls)
+            assertFalse(result.ready)
+            assertFalse(result.independentCasesReady)
+            assertEquals(2, result.probes.size)
+            assertTrue(result.probes.first().passed)
+            assertFalse(result.probes.last().passed)
+            if (quick != null) assertEquals("INVALIDATED", result.reuse?.status)
+        }
+    }
+
     @Test fun identityBindsAdapterSourceCredentialGenerationSchemaAndDeviceRuntime() {
         fun binding(configuration: String = "endpoint-model-settings", generation: String? = "vault-generation", revision: String = "a".repeat(40), manifest: String = "schema-fixture-digest", device: String? = null, local: Boolean = false) = benchmarkSetupBinding(configuration, generation, revision, manifest, device, local)
         val baseline = binding()

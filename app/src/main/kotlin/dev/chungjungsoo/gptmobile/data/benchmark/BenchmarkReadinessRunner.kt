@@ -87,8 +87,12 @@ internal class BenchmarkReadinessRunner(
                         quickRetest.observedServingIdentity,
                         benchmarkObservedSetupIdentity(receipt.probes.mapNotNull { it.sample } + sample)
                     )
+                // The same attempt/physical receipt cannot qualify a second probe, even
+                // when the fixture labels differ. Replacing a pending probe is not a new execution.
+                val executionConflict = benchmarkReadinessExecutionConflict(receipt.probes.dropLast(1).mapNotNull { it.sample } + sample)
                 val strict = reuseStillCurrent &&
                     !servingIdentityChanged &&
+                    !executionConflict &&
                     observedMode != null &&
                     sample.outcome == BenchmarkOutcome.PASSED &&
                     (quickRetest == null || sample.setupExecutionRetired(local)) &&

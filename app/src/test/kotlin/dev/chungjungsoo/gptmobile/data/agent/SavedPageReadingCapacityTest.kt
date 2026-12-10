@@ -127,6 +127,33 @@ class SavedPageReadingCapacityTest {
         )
     }
 
+    @Test
+    fun boundedNoteAllowanceMatchesCompactUtf8AcrossEscapesAndUnicode() {
+        val previous = SavedPageReading.append(null, source("page-1"), "😀\\n\t\u0001\\\"é界".repeat(20))
+        val next = source("page-2")
+        val occupied = SavedPageReading.append(previous, next, "").toString().toByteArray(Charsets.UTF_8).size
+        for (budget in listOf(0, 1, 313, 640, 1024, 2048, Int.MAX_VALUE)) {
+            val capacity = minOf(64 * 1024L, budget.toLong() * 3 / 2)
+            val expected = minOf(1536L, ((capacity - occupied) / 6).coerceAtLeast(0)).toInt()
+            assertEquals(expected, SavedPageReading.noteAllowance(previous, next, budget))
+        }
+    }
+
+    @Test(timeout = 5000)
+    fun oversizedOrExcessivelyNestedReadingStateFailsBeforeSerialization() {
+        val previous = SavedPageReading.append(null, source("page-1"), "Retained finding.")
+        val oversized = JsonObject(previous + ("unexpected" to JsonPrimitive("界".repeat(1_000_000))))
+        var nested: kotlinx.serialization.json.JsonElement = JsonPrimitive("leaf")
+        repeat(1000) { nested = JsonArray(listOf(nested)) }
+        val deep = JsonObject(previous + ("unexpected" to nested))
+        for (candidate in listOf(oversized, deep)) {
+            val failure = runCatching { SavedPageReading.validate(candidate, emptyMap(), emptyMap()) }.exceptionOrNull()
+            assertTrue(failure is IllegalArgumentException)
+            assertTrue(failure?.message.orEmpty().contains("exceeds capacity"))
+            assertEquals(0, SavedPageReading.noteAllowance(candidate, source("page-2"), 1024))
+        }
+    }
+
     private fun source(id: String) = JsonObject(
         mapOf(
             id to buildJsonObject {

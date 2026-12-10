@@ -16,8 +16,8 @@ internal object SavedPageReading {
     private const val MAX_BYTES = 64 * 1024
     private const val MAX_NOTE_BYTES = 1536
     private const val MIN_NEXT_NOTE_ALLOWANCE = 64
-    private fun bytes(value: String): Int = value.toByteArray(Charsets.UTF_8).size
-    private fun tokens(value: String): Int = ((bytes(value).toLong() + 2) / 3).toInt()
+    private fun bytes(value: String): Long = ReplayUtf8.byteCount(value)
+    private fun tokens(value: String): Int = ReplayUtf8.estimate(value)
     private fun reads(value: JsonObject?): List<kotlinx.serialization.json.JsonElement> = (value?.get("reads") as? JsonArray).orEmpty()
 
     fun sources(exchanges: List<AgentToolExchange>, bodies: Map<String, String>): JsonObject {
@@ -47,14 +47,19 @@ internal object SavedPageReading {
     }
 
     fun noteAllowance(previous: JsonObject?, sources: JsonObject, replayTokens: Int): Int {
-        val capacity = minOf(MAX_BYTES, (replayTokens.toLong() * 3 / 2).coerceAtMost(Int.MAX_VALUE.toLong()).toInt())
-        // JSON escaping can expand every output byte by six. Admission uses the same serialized representation as persistence.
-        return minOf(MAX_NOTE_BYTES, ((capacity - bytes(append(previous, sources, "").toString())) / 6).coerceAtLeast(0))
+        val capacity = minOf(MAX_BYTES.toLong(), replayTokens.toLong() * 3 / 2).coerceAtLeast(0).toInt()
+        // JSON escaping can expand every output byte by six. Measure the exact
+        // compact representation without rendering an oversized retained record.
+        val occupied = ReplayJsonBytes.countUpTo(append(previous, sources, ""), capacity)
+        return minOf(MAX_NOTE_BYTES.toLong(), ((capacity - occupied) / 6).coerceAtLeast(0)).toInt()
     }
 
     /** Shorten only old model-derived notes when they consume all room for the next page. */
     fun fitPreviousForAppend(previous: JsonObject?, sources: JsonObject, replayTokens: Int): JsonObject? {
         if (previous == null || noteAllowance(previous, sources, replayTokens) > 0) return previous
+        // Source identities cannot be shortened. Avoid repeatedly scanning old
+        // notes when the new source alone already exceeds the allowance.
+        if (noteAllowance(null, sources, replayTokens) == 0) return previous
         val originalRows = reads(previous)
         if (originalRows.isEmpty()) return previous
         val rows = originalRows.toMutableList()
@@ -81,23 +86,23 @@ internal object SavedPageReading {
     }
 
     fun validate(value: JsonObject, fingerprints: Map<String, String>, delivered: Map<String, String>) {
-        require(value["schema"] == JsonPrimitive(SCHEMA) && bytes(value.toString()) <= MAX_BYTES) { "Saved reading context is malformed or exceeds capacity." }
+        require(value["schema"] == JsonPrimitive(SCHEMA) && ReplayJsonBytes.countUpTo(value, MAX_BYTES) <= MAX_BYTES) { "Saved reading context is malformed or exceeds capacity." }
         val rows = value["reads"] as? JsonArray ?: error("Saved reading context has no reads.")
         require(rows.isNotEmpty() && rows.size <= ToolResultDeliveryProof.MAX_RESULTS)
         val seen = mutableSetOf<String>()
         rows.forEach { row ->
             val read = row as? JsonObject ?: error("Saved reading context has an invalid row.")
             val notes = (read["notes"] as? JsonPrimitive)?.takeIf { it.isString }?.contentOrNull ?: error("Saved reading context has no notes.")
-            require(notes.isNotBlank() && bytes(notes) <= MAX_NOTE_BYTES)
+            require(notes.length <= MAX_NOTE_BYTES && notes.isNotBlank() && bytes(notes) <= MAX_NOTE_BYTES)
             (read["reading_recovery"] as? JsonObject)?.let { recovery ->
                 require(
                     recovery["producer"] == JsonPrimitive(SavedPageDeterministicNotes.PRODUCER) &&
                         recovery["reader_outcome"] in setOf(JsonPrimitive("EMPTY_NOTES"), JsonPrimitive("INVALID_NOTES")) &&
                         recovery["reader_reason"] in setOf(JsonPrimitive("READING_NOTES"), JsonPrimitive("NOTE_LIMIT"), JsonPrimitive("UNSUPPORTED_OUTPUT")) &&
                         recovery["provider_notes_accepted"] == JsonPrimitive(false) &&
-                        bytes(recovery.toString()) <= 256
+                        ReplayJsonBytes.countUpTo(recovery, 256) <= 256
                 ) { "Saved reading recovery has no valid producer or reader outcome." }
-                require(bytes(notes) + bytes(buildJsonObject { put("reading_recovery", recovery) }.toString()) <= MAX_NOTE_BYTES) { "Saved reading recovery exceeds the original note allowance." }
+                require(bytes(notes) + ReplayJsonBytes.countUpTo(buildJsonObject { put("reading_recovery", recovery) }, MAX_NOTE_BYTES) <= MAX_NOTE_BYTES) { "Saved reading recovery exceeds the original note allowance." }
             }
             require(read["reading_recovery"] == null || read["reading_recovery"] is JsonObject)
             val sources = read["sources"] as? JsonObject ?: error("Saved reading context has no source identities.")

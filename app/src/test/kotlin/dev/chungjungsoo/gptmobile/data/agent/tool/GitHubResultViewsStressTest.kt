@@ -98,6 +98,39 @@ class GitHubResultViewsStressTest {
         assertTrue(delivered.contains("Commit 30"))
     }
 
+    @Test fun compressedTextPagesAndRestoredCursorPreserveExactUnicodeOffsets() {
+        val original = JsonPrimitive("x".repeat(46) + "🚀" + "界".repeat(360_000))
+        val serialized = original.toString()
+        val hash = GitHubRepositoryStateStore.digest(serialized)
+        val views = GitHubResultViews(pageBytes = 4096)
+        val result = views.present("scope", "github_context", "github_context", AgentToolResult("source", ToolResultContent.Json(original), false))
+        assertEquals(JsonPrimitive("GZIP_JSON_UTF8"), result.executionReceipt?.get("saved_result_encoding"))
+        val first = data(result)
+        val next = cursor(first)
+        val snapshot = requireNotNull(views.checkpoint("scope", result)).second
+        val restored = GitHubResultViews(pageBytes = 4096)
+        assertTrue(restored.restore("scope", "github_context", "github_context", next, snapshot))
+        val reopened = restored.read("scope", "github_context", "github_context", next, "next")
+        assertFalse(reopened.isError)
+        assertFalse(reopened.dispatched)
+        var end = 0
+        for (page in listOf(first, data(reopened))) {
+            assertTrue(page.toString().encodeToByteArray().size <= 4096)
+            assertEquals(JsonPrimitive(hash), page["source_sha256"])
+            for (raw in page.getValue("fragments").jsonArray) {
+                val row = raw.jsonObject
+                val value = row.getValue("value").jsonPrimitive.content
+                assertEquals(JsonPrimitive("json_text"), row["kind"])
+                assertEquals(JsonPrimitive(end), row["offset"])
+                assertEquals(JsonPrimitive(serialized.length), row["total_characters"])
+                assertEquals(serialized.substring(end, end + value.length), value)
+                assertEquals(JsonPrimitive(GitHubRepositoryStateStore.digest(value)), row["sha256"])
+                end += value.length
+            }
+        }
+        assertTrue(end > 96)
+    }
+
     @Test fun savedSearchWithALongConnectionNameStillAdvancesWithinTheRequestedBudget() {
         val views = GitHubResultViews(pageBytes = 2048)
         val model = "github_search__" + "connection".repeat(18)

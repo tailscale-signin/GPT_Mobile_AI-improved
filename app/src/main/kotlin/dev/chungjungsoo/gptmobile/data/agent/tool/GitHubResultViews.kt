@@ -600,8 +600,14 @@ internal class GitHubResultViews(
         if (sourceCallId != null && (sourceCallId.isBlank() || sourceCallId.length > 512)) return false
         if (compressed != null && (fragments.isNotEmpty() || sourceCharacters !in 1..MAX_SERIALIZED_SOURCE_BYTES || sourceHash?.matches(Regex("[a-f0-9]{64}")) != true)) return false
         if (compressed != null && compactProjection && payloadHash == null) return false
-        if (compressed != null && runCatching { decodeSource(compressed, sourceCharacters, payloadHash ?: requireNotNull(sourceHash)) }.isFailure) return false
-        if (querySource != null && (sourceHash == null || runCatching { decodeSource(querySource, queryCharacters, sourceHash) }.isFailure)) return false
+        if (compressed != null && runCatching {
+                SavedJsonTextWindow.read(compressed, sourceCharacters, payloadHash ?: requireNotNull(sourceHash), 0, 0, MAX_SERIALIZED_SOURCE_BYTES)
+            }.isFailure
+        ) return false
+        if (querySource != null && (sourceHash == null || runCatching {
+                SavedJsonTextWindow.read(querySource, queryCharacters, sourceHash, 0, 0, MAX_SERIALIZED_SOURCE_BYTES)
+            }.isFailure)
+        ) return false
         val pageSize = (snapshot["page_bytes"] as? JsonPrimitive)?.intOrNull?.takeIf { it in 2048..pageBytes } ?: return false
         val metadata = snapshot["metadata"] as? JsonObject ?: return false
         val continuations = (snapshot["continuations"] as? JsonArray)?.filterIsInstance<JsonObject>() ?: return false
@@ -651,8 +657,9 @@ internal class GitHubResultViews(
     )
 
     private fun page(id: String, entry: Entry, offset: Int, modelName: String, pageBytes: Int = entry.pageBytes): JsonObject {
-        val source = entry.compressedSource?.let { decodeSource(it, entry.sourceCharacters, entry.payloadSha256 ?: requireNotNull(entry.sourceSha256)) }
-        if (offset >= GitHubSourcePages.FIRST && source != null && entry.operation == "github_read") {
+        val compressed = entry.compressedSource
+        if (offset >= GitHubSourcePages.FIRST && compressed != null && entry.operation == "github_read") {
+            val source = decodeSource(compressed, entry.sourceCharacters, entry.payloadSha256 ?: requireNotNull(entry.sourceSha256))
             val root = Json.parseToJsonElement(source) as JsonObject
             return sourcePage(id, modelName, root, offset, pageBytes, entry.continuations, entry.pageBytes) ?: buildJsonObject {
                 put("schema", SCHEMA)
@@ -663,6 +670,24 @@ internal class GitHubResultViews(
                 put("recovery_options", largerSavedOptions(modelName, id, offset, pageBytes, entry.pageBytes))
                 put("original_call", savedCall(modelName, "$id:0:${entry.pageBytes}"))
             }
+        }
+        val source = compressed?.let {
+            val first = offset.toLong() * SOURCE_FRAGMENT_CHARACTERS
+            // Each json_text record has its own 64-byte digest and cannot be
+            // combined with pointer fragments. Admit one failed candidate plus
+            // a lookahead unit for a surrogate pair crossing the page boundary.
+            val windowEnd = minOf(
+                entry.sourceCharacters.toLong(),
+                first + (pageBytes.toLong() / 64 + 2) * SOURCE_FRAGMENT_CHARACTERS + 1
+            ).toInt()
+            SavedJsonTextWindow.read(
+                it,
+                entry.sourceCharacters,
+                entry.payloadSha256 ?: requireNotNull(entry.sourceSha256),
+                (first - 1).coerceAtLeast(0).toInt(),
+                windowEnd,
+                MAX_SERIALIZED_SOURCE_BYTES
+            )
         }
         var metadataBytes = 0
         val metadata = if (pageBytes < 2048) {
@@ -1010,16 +1035,16 @@ internal class GitHubResultViews(
         return source
     }
 
-    private fun sourceFragment(source: String, index: Int): JsonObject {
+    private fun sourceFragment(source: SavedJsonTextWindow.Window, index: Int): JsonObject {
         var start = index * SOURCE_FRAGMENT_CHARACTERS
-        var end = minOf(start + SOURCE_FRAGMENT_CHARACTERS, source.length)
-        if (start > 0 && source[start].isLowSurrogate()) start--
-        if (end < source.length && source[end].isLowSurrogate()) end--
+        var end = minOf(start + SOURCE_FRAGMENT_CHARACTERS, source.totalCharacters)
+        if (start > 0 && source.charAt(start).isLowSurrogate()) start--
+        if (end < source.totalCharacters && source.charAt(end).isLowSurrogate()) end--
         val text = source.substring(start, end)
         return buildJsonObject {
             put("kind", "json_text")
             put("offset", start)
-            put("total_characters", source.length)
+            put("total_characters", source.totalCharacters)
             put("value", text)
             put("sha256", GitHubRepositoryStateStore.digest(text))
         }

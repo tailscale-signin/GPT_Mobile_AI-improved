@@ -74,6 +74,34 @@ class ConversationCombinedLifecycleTest {
         assertEquals(IntelligenceEffort.BALANCED, ConversationCombinedLifecycle.restoreIntelligenceEffort(original, 0, false, "unknown"))
     }
 
+    @Test fun effortCopyInheritsEveryLevelForNewIdentityAndNeverOverwritesOnRetry() {
+        for (effort in IntelligenceEffort.entries) {
+            for (source in listOf(original, original.copy(conversationCombined = emptyMap()))) {
+                val configured = source.copy(conversationIntelligenceEffort = mapOf(4 to effort))
+                val copied = ConversationCombinedLifecycle.copy(configured, 4, 5)
+                assertEquals(effort, copied.conversationIntelligenceEffort[4])
+                assertEquals(effort, copied.conversationIntelligenceEffort[5])
+                assertNotEquals(copied.conversationIdentities[4], copied.conversationIdentities[5])
+                val changed = copied.copy(conversationIntelligenceEffort = mapOf(4 to effort, 5 to IntelligenceEffort.PRO))
+                assertEquals(changed, ConversationCombinedLifecycle.copy(changed, 4, 5))
+            }
+        }
+    }
+
+    @Test fun effortCopyPreservesLegacyAndDoesNotInheritFromPendingDeletionOrIntoExistingIdentity() {
+        val legacy = ConversationCombinedLifecycle.copy(original, 4, 5)
+        assertFalse(5 in legacy.conversationIntelligenceEffort)
+        val configured = original.copy(conversationIntelligenceEffort = mapOf(4 to IntelligenceEffort.DEEP))
+        val deleting = ConversationCombinedLifecycle.prepareDeletion(configured, 4)
+        assertFalse(5 in ConversationCombinedLifecycle.copy(deleting, 4, 5).conversationIntelligenceEffort)
+        val targetDeleting = ConversationCombinedLifecycle.prepareDeletion(configured, 5)
+        assertFalse(5 in ConversationCombinedLifecycle.copy(targetDeleting, 4, 5).conversationIntelligenceEffort)
+        val existing = configured.copy(conversationIdentities = mapOf(4 to "source", 5 to "destination"))
+        assertFalse(5 in ConversationCombinedLifecycle.copy(existing, 4, 5).conversationIntelligenceEffort)
+        val selected = configured.copy(conversationIntelligenceEffort = mapOf(4 to IntelligenceEffort.DEEP, 5 to IntelligenceEffort.FAST))
+        assertEquals(IntelligenceEffort.FAST, ConversationCombinedLifecycle.copy(selected, 4, 5).conversationIntelligenceEffort[5])
+    }
+
     @Test fun invalidTemporaryAndDuplicateIdentitiesAreRejected() {
         assertTrue(runCatching { ConversationCombinedLifecycle.ensureIdentity(original, 0, "zero") }.isFailure)
         assertTrue(runCatching { ConversationCombinedLifecycle.ensureIdentity(original, 5, "source") }.isFailure)

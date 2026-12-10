@@ -54,8 +54,17 @@ object ConversationCombinedLifecycle {
             check(current.conversationCombined[targetId] == source && current.conversationIdentities[targetId] != current.conversationIdentities[sourceId]) { "Destination already owns different Combined settings." }
             return current
         }
+        // Copy the preference only when establishing a new conversation identity.
+        // A retried copy must not overwrite the destination's later selection.
+        val sourceEffort = current.conversationIntelligenceEffort[sourceId]
+        val copyEffort = sourceEffort != null &&
+            sourceId !in current.combinedSettingsDeletions &&
+            targetId !in current.combinedSettingsDeletions &&
+            targetId !in current.conversationIdentities &&
+            targetId !in current.conversationIntelligenceEffort
         return current.copy(
             conversationCombined = if (source != null) current.conversationCombined + (targetId to source) else current.conversationCombined,
+            conversationIntelligenceEffort = if (copyEffort) current.conversationIntelligenceEffort + (targetId to requireNotNull(sourceEffort)) else current.conversationIntelligenceEffort,
             conversationIdentities = current.conversationIdentities + (targetId to (current.conversationIdentities[targetId] ?: UUID.randomUUID().toString()))
         )
     }

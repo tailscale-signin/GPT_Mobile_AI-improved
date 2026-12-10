@@ -9794,7 +9794,6 @@ class ChatRepositoryImpl(
         settingRepository.mutateFeatureSettings { features ->
             features.copy(
                 conversationReasoning = features.conversationReasoning + listOfNotNull(features.conversationReasoning[chatRoom.id]?.let { branch.id to it }).toMap(),
-                conversationIntelligenceEffort = features.conversationIntelligenceEffort + listOfNotNull(features.conversationIntelligenceEffort[chatRoom.id]?.let { branch.id to it }).toMap(),
                 conversationDelegation = features.conversationDelegation + listOfNotNull(features.conversationDelegation[chatRoom.id]?.let { branch.id to it }).toMap()
             )
         }

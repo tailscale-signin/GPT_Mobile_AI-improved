@@ -908,6 +908,56 @@ class ProviderAdaptersTest {
         }
     }
 
+    @Test fun routerExplicitOnWithDisabledProfileUsesOnlyAdvertisedBoundedControl() = runBlocking {
+        val known = "fixture/adaptive-explicit-on-low"
+        val unknown = "fixture/adaptive-explicit-on-unknown"
+        val highOnly = "fixture/adaptive-explicit-on-high-only"
+        OpenRouterCatalogLimits.remember(
+            listOf(
+                OpenRouterModelItem(known, supportedParameters = listOf("reasoning"), reasoning = dev.chungjungsoo.gptmobile.data.openrouter.OpenRouterReasoningCapabilities(supportedEfforts = listOf("low", "high"))),
+                OpenRouterModelItem(highOnly, supportedParameters = listOf("reasoning"), reasoning = dev.chungjungsoo.gptmobile.data.openrouter.OpenRouterReasoningCapabilities(supportedEfforts = listOf("high")))
+            )
+        )
+        val on = dev.chungjungsoo.gptmobile.data.context.ReasoningMode.ON
+        val off = dev.chungjungsoo.gptmobile.data.context.ReasoningMode.OFF
+        val auto = dev.chungjungsoo.gptmobile.data.context.ReasoningMode.AUTO
+        for (effort in dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.entries) {
+            for (model in listOf(known, unknown, highOnly)) {
+                for ((mode, allowed) in listOf(on to true, on to false, off to true, auto to true)) {
+                    val api = FakeOpenAIAPI(chatRounds = ArrayDeque(listOf(emptyFlow())))
+                    val constraints = RequestConstraints(
+                        intelligenceEffort = effort,
+                        reasoningModeOverride = mode,
+                        allowReasoning = allowed,
+                        maxOutputTokens = 1024,
+                        allowTools = false
+                    )
+                    val profile = platform(ClientType.OPENROUTER).copy(apiUrl = "https://openrouter.ai/api/v1", model = model, reasoning = false, maxTokens = 4096)
+                    OpenAICompatibleAdapter(api, FakeGroqAPI(), attachmentEncoder())
+                        .openSession(turns(), profile, constraints)
+                        .streamRound(emptyList(), emptyList()).toList()
+                    val request = api.chatRequests.single()
+                    val config = api.configs.single()
+                    val receipt = dev.chungjungsoo.gptmobile.data.network.ReasoningControlReceipt.fromPayload(requestJson(request).toString(), config)
+                    if (mode == on && allowed) {
+                        assertEquals(if (model == known) "low" else null, request.reasoning?.effort)
+                        assertFalse(receipt.transmitsDisable)
+                        if (model != known) assertNull(request.reasoning)
+                    } else {
+                        assertEquals(false, request.reasoning?.enabled)
+                        assertTrue(receipt.transmitsDisable)
+                    }
+                    assertEquals(!allowed || mode == off, receipt.disableRequested)
+                    assertEquals(mode, config.reasoningMode)
+                    assertEquals(effort, receipt.requestedIntelligenceEffort)
+                    assertEquals(JsonPrimitive("NOT_MEASURED"), receipt.evidence()["effective_settings_source"])
+                    assertEquals(1024, request.maxTokens)
+                    assertTrue(request.tools.isNullOrEmpty())
+                }
+            }
+        }
+    }
+
     @Test fun knownBlockRunBinaryReasoningHonorsExplicitOnOnlyWhenPermittedAtEveryEffort() = runBlocking {
         val provider = dev.chungjungsoo.gptmobile.data.model.FreeAiProvider.BLOCKRUN
         val profile = platform(ClientType.FREE).copy(apiUrl = provider.apiUrl, model = provider.model, reasoning = false, maxTokens = 4096)

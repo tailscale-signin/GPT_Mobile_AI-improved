@@ -672,6 +672,20 @@ class OpenAICompatibleAdapter @Inject constructor(
                             }
                         )
                     }
+                } else if (constraints.allowReasoning &&
+                    constraints.reasoningModeOverride == dev.chungjungsoo.gptmobile.data.context.ReasoningMode.ON
+                ) {
+                    // Explicit On is not a profile-level disable. Only send a positive effort
+                    // where the selected route advertises it; do not invent a control for Kilo
+                    // or a fallback model with an unknown reasoning dialect.
+                    val advertised = if (isOpenRouter && parsedOpenRouterOptions?.fallbackModels.orEmpty().isEmpty()) {
+                        dev.chungjungsoo.gptmobile.data.openrouter.OpenRouterCatalogLimits.forRequest(platform.compatibleType.name, platform.apiUrl, platform.model, platform.openRouterRouting)
+                    } else {
+                        null
+                    }
+                    val candidates = if (mechanicalReasoning) listOf("low", "minimal") else listOf("medium", "low", "minimal")
+                    candidates.firstOrNull { advertised?.reasoningControlAdvertised == true && it in advertised.reasoningEfforts }
+                        ?.let { OpenRouterReasoning(effort = it) }
                 } else {
                     OpenRouterReasoning(enabled = false)
                 }

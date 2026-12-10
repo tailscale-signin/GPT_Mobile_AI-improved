@@ -94,13 +94,26 @@ data class ReasoningControlReceipt(
             }
             val control = controls.entries.joinToString(";") { (key, value) -> "$key=${(value as JsonPrimitive).content}" }.takeIf { it.isNotEmpty() }
             val disables = enabled == false || templateControls.any { !it.second } || effort == "none" || responseEffort == "none" || anthropicType == "disabled" || googleBudget == 0
+            // A mixed payload is evidence of contradictory requested controls, not an
+            // unambiguous transmitted disable. Visibility and Anthropic output effort
+            // alone do not request reasoning, so neither creates a conflict.
+            val enables = enabled == true ||
+                templateControls.any { it.second } ||
+                (effort != null && effort != "none") ||
+                (responseEffort != null && responseEffort != "none") ||
+                anthropicType in setOf("enabled", "adaptive") ||
+                (anthropicBudget != null && anthropicBudget > 0) ||
+                (googleBudget != null && googleBudget != 0) ||
+                googleLevel != null
+            val conflict = disables && enables
             val support = when {
                 control == null -> "NOT_TRANSMITTED"
+                conflict -> "CONFLICTING"
                 !disables && controls.keys.all { it in setOf("reasoning_effort", "reasoning.effort", "thinking.budget_tokens", "output_config.effort", "generationConfig.thinkingConfig.thinkingBudget", "generationConfig.thinkingConfig.thinkingLevel") } -> "EFFORT_ONLY"
                 controls.keys == setOf("generationConfig.thinkingConfig.includeThoughts") -> "VISIBILITY_ONLY"
                 else -> "UNVERIFIED"
             }
-            return ReasoningControlReceipt(!allowReasoning || requestedMode == dev.chungjungsoo.gptmobile.data.context.ReasoningMode.OFF, control, disables, support, profileRevision, configuredProfileReasoning, requestedMode.name, allowReasoning, maximizeReasoning, controls, if (includeSourceRanges) SerializedToolSourceRanges.from(root) else null)
+            return ReasoningControlReceipt(!allowReasoning || requestedMode == dev.chungjungsoo.gptmobile.data.context.ReasoningMode.OFF, control, disables && !conflict, support, profileRevision, configuredProfileReasoning, requestedMode.name, allowReasoning, maximizeReasoning, controls, if (includeSourceRanges) SerializedToolSourceRanges.from(root) else null)
         }
     }
 }

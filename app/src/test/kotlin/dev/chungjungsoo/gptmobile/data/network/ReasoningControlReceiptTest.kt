@@ -130,4 +130,38 @@ class ReasoningControlReceiptTest {
         assertEquals(kotlinx.serialization.json.JsonPrimitive("NOT_MEASURED"), evidence["effective_settings_source"])
         assertEquals(kotlinx.serialization.json.JsonNull, receipt.copy(profileRevision = "invalid-revision").evidence()["profile_revision"])
     }
+
+    @Test fun contradictoryNativeControlsCannotQualifyAnUnambiguousDisableReceipt() {
+        val cases = listOf(
+            """{"reasoning":{"enabled":false,"effort":"high"}}""",
+            """{"reasoning":{"enabled":true},"reasoning_effort":"none"}""",
+            """{"chat_template_kwargs":{"enable_thinking":false,"thinking":true}}""",
+            """{"thinking":{"type":"disabled","budget_tokens":1024}}""",
+            """{"generationConfig":{"thinkingConfig":{"thinkingBudget":0,"thinkingLevel":"LOW"}}}""",
+            """{"reasoning_effort":"none","generationConfig":{"thinkingConfig":{"thinkingBudget":-1}}}"""
+        )
+        for (payload in cases) {
+            val receipt = ReasoningControlReceipt.fromPayload(payload, allowReasoning = false)
+            assertTrue(receipt.disableRequested)
+            assertFalse(receipt.transmitsDisable)
+            assertEquals("CONFLICTING", receipt.providerSupport)
+            assertTrue(receipt.serializedControls.orEmpty().size >= 2)
+            assertEquals(kotlinx.serialization.json.JsonPrimitive(false), receipt.evidence()["serialized_disable"])
+            assertEquals(kotlinx.serialization.json.JsonNull, receipt.evidence()["effective_reasoning"])
+        }
+    }
+
+    @Test fun visibilityAndOutputStyleDoNotTurnARealDisableIntoAConflict() {
+        val cases = listOf(
+            """{"generationConfig":{"thinkingConfig":{"thinkingBudget":0,"includeThoughts":true}}}""",
+            """{"thinking":{"type":"disabled"},"output_config":{"effort":"high"}}""",
+            """{"reasoning":{"enabled":false,"effort":"none"}}"""
+        )
+        for (payload in cases) {
+            val receipt = ReasoningControlReceipt.fromPayload(payload, allowReasoning = false)
+            assertTrue(receipt.transmitsDisable)
+            assertEquals("UNVERIFIED", receipt.providerSupport)
+            assertEquals(kotlinx.serialization.json.JsonNull, receipt.evidence()["effective_reasoning"])
+        }
+    }
 }

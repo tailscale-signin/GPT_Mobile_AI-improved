@@ -217,6 +217,7 @@ jobs:
             --tests 'dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffortTest' \
             --tests 'dev.chungjungsoo.gptmobile.data.agent.IntelligenceLatencyHistoryTest' \
             --tests 'dev.chungjungsoo.gptmobile.data.assist.LocalAssistToolBinderTest' \
+            --tests 'dev.chungjungsoo.gptmobile.data.assist.AssistCoordinatorTest' \
             --tests 'dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffortIntegrationTest' \
             --tests 'dev.chungjungsoo.gptmobile.data.agent.provider.AnthropicAdaptiveEffortTest' \
             --tests 'dev.chungjungsoo.gptmobile.data.agent.provider.GeminiAdaptiveEffortTest' \

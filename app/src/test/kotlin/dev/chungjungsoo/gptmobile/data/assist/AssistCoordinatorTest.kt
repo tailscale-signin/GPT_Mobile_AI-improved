@@ -171,6 +171,49 @@ class AssistCoordinatorTest {
         assertEquals("PERMISSION_OR_RUNTIME_CHANGED", states.last().reason)
     }
 
+    @Test fun expiryAfterQueueBeforePhysicalDispatchDoesNotChargeOrLoseSource() = runBlocking {
+        var open = true
+        val states = mutableListOf<AssistTaskState>()
+        var dispatched = false
+        val assist = AssistCoordinator(
+            "goal",
+            { true },
+            {
+                open = false
+                dev.chungjungsoo.gptmobile.data.context.PhysicalAttemptBoundary.dispatch()
+                dispatched = true
+                "[0]"
+            },
+            {},
+            status = { states += it },
+            optionalAdmissionOpen = { open }
+        )
+        val result = assist.bind(tool()).execute("call", JsonObject(emptyMap()))
+        assertFalse(dispatched)
+        assertEquals(ToolResultContent.Json(payload), result.content)
+        assertTrue(result.assistMetadata.isEmpty())
+        assertEquals(0, states.last().physicalAttempts)
+        assertEquals("OPTIONAL_EFFORT_WINDOW_EXPIRED", states.last().reason)
+    }
+
+    @Test fun admittedPhysicalAttemptMayFinishWithoutArtificialDelayOrDiscard() = runBlocking {
+        var open = true
+        val assist = AssistCoordinator(
+            "goal",
+            { true },
+            {
+                dev.chungjungsoo.gptmobile.data.context.PhysicalAttemptBoundary.dispatch()
+                open = false
+                "[0]"
+            },
+            {},
+            optionalAdmissionOpen = { open }
+        )
+        val result = assist.bind(tool()).execute("call", JsonObject(emptyMap()))
+        assertEquals(ToolResultContent.Json(payload), result.content)
+        assertTrue(result.assistMetadata.isNotEmpty())
+    }
+
     @Test fun explicitProbeUsesProductionSelectionAndKeepsSyntheticOriginals() = runBlocking {
         val probe = AssistTestFixture.tool()
         val original = probe.execute("probe", JsonObject(emptyMap()))

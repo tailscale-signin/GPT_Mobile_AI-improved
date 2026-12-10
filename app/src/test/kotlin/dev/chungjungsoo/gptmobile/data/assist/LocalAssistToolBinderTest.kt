@@ -59,6 +59,39 @@ class LocalAssistToolBinderTest {
         assertEquals("OPTIONAL_EFFORT_ALLOWANCE", states.single().reason)
     }
 
+    @Test fun elapsedOptionalWindowDoesNotStopAuthorizedAcquisitionOrStartHelper() = runTest {
+        val source = AssistTestFixture.tool()
+        val original = ResolvedAgentTool(source, null, "fixture", source.definition.name, source.definition.name, shareableReadOnly = true)
+        val states = mutableListOf<AssistTaskState>()
+        var now = 10_000_000_000L
+        val bound = LocalAssistToolBinder.bind(
+            tools = listOf(original),
+            candidates = listOf(helper),
+            enabled = true,
+            policy = LocalAssistPolicy(shareDerivedEvidence = true, profileUid = helper.uid),
+            goal = "goal",
+            turnId = "elapsed-window",
+            eligible = { error("Expired optional work must not prepare the runtime") },
+            profileAllowed = { true },
+            generate = { _, _, _ -> error("Expired optional work must not generate") },
+            notice = {},
+            stillEnabled = { true },
+            status = { states += it },
+            automaticEffort = IntelligenceEffort.FAST,
+            monotonicNanos = { now }
+        )
+        now += IntelligenceEffort.FAST.targetSeconds.last * 1_000_000_000L
+        val expected = source.execute("source", JsonObject(emptyMap()))
+        val actual = bound.single().tool.execute("source", JsonObject(emptyMap()))
+        assertEquals(expected.content, actual.content)
+        assertEquals(expected.callId, actual.callId)
+        assertEquals(expected.isError, actual.isError)
+        assertTrue(actual.assistMetadata.isEmpty())
+        assertEquals("OPTIONAL_EFFORT_WINDOW_EXPIRED", states.last().reason)
+        assertEquals(AssistExecution.SKIPPED, states.last().execution)
+        assertEquals(0, states.last().physicalAttempts)
+    }
+
     @Test fun planningRequiresOptInRuntimeAndLiveProcessingPermission() = runTest {
         suspend fun offered(optIn: Boolean = true, permitted: Boolean = true, runtime: Boolean = true, toolsAllowed: Boolean = true, researchOwns: Boolean = false) = LocalAssistToolBinder.bind(
             tools = emptyList(), candidates = listOf(helper), enabled = true,

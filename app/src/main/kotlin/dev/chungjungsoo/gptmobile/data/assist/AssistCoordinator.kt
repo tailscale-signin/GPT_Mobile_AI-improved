@@ -32,7 +32,9 @@ internal class AssistCoordinator(
     private val contextTokens: () -> Int = { 16_384 },
     private val runtimeFingerprint: () -> String = { "unspecified-test-runtime" },
     private val status: suspend (AssistTaskState) -> Unit = {},
-    private val optionalOwner: kotlinx.coroutines.Job? = null
+    private val optionalOwner: kotlinx.coroutines.Job? = null,
+    /** Opportunistic admission only; never used to cancel acquisition or required work. */
+    private val optionalAdmissionOpen: () -> Boolean = { true }
 ) {
     private val attempts = AtomicInteger()
     private val sequence = AtomicLong()
@@ -47,7 +49,10 @@ internal class AssistCoordinator(
             return {
                 val acquired = prepared()
                 val requested = policy.validated()
-                if (requested.optionalWaitSeconds == 0) {
+                if (!optionalAdmissionOpen()) {
+                    publish(AssistTaskState(taskId = UUID.randomUUID().toString(), admission = AssistAdmission.INELIGIBLE, execution = AssistExecution.SKIPPED, reason = "OPTIONAL_EFFORT_WINDOW_EXPIRED"))
+                    acquired
+                } else if (requested.optionalWaitSeconds == 0) {
                     dev.chungjungsoo.gptmobile.data.assist.OptionalAssistArtifacts.enqueue(
                         kotlinx.coroutines.currentCoroutineContext(),
                         acquired,
@@ -171,6 +176,10 @@ internal class AssistCoordinator(
             publishStatus(task.copy(admission = AssistAdmission.ELIGIBLE, execution = AssistExecution.COMPLETED, delivery = AssistDelivery.VALIDATED, reason = "SHARED_ARTIFACT_REUSED", reused = true))
             return result.copy(assistMetadata = cached)
         }
+        if (!optionalAdmissionOpen()) {
+            publishStatus(task.copy(admission = AssistAdmission.INELIGIBLE, execution = AssistExecution.SKIPPED, reason = "OPTIONAL_EFFORT_WINDOW_EXPIRED"))
+            return result
+        }
         if (!attemptAvailable()) {
             publishStatus(task.copy(admission = AssistAdmission.INELIGIBLE, execution = AssistExecution.SKIPPED, reason = "PHYSICAL_ATTEMPT_ALLOWANCE"))
             return result
@@ -195,6 +204,10 @@ internal class AssistCoordinator(
         suspend fun invoke(kind: String, prompt: String, spanIds: List<String> = emptyList()): Pair<String, AssistTaskState>? {
             offered = true
             val current = task.copy(taskId = UUID.randomUUID().toString(), taskType = kind, admission = AssistAdmission.ELIGIBLE, examinedSpanIds = spanIds)
+            if (!optionalAdmissionOpen()) {
+                publishStatus(current.copy(execution = AssistExecution.SKIPPED, reason = "OPTIONAL_EFFORT_WINDOW_EXPIRED", unprocessedSpanIds = spanIds, examinedSpanIds = emptyList()))
+                return null
+            }
             if (!attemptAvailable()) {
                 publishStatus(current.copy(execution = AssistExecution.SKIPPED, reason = "PHYSICAL_ATTEMPT_ALLOWANCE", unprocessedSpanIds = spanIds, examinedSpanIds = emptyList()))
                 return null
@@ -211,6 +224,7 @@ internal class AssistCoordinator(
                         generationMillis = policy.validated().taskTimeoutSeconds * 1000L,
                         authorize = {
                             if (!allowed() || runtimeFingerprint() != fingerprint) throw PhysicalAttemptRejected("PERMISSION_OR_RUNTIME_CHANGED")
+                            if (!optionalAdmissionOpen()) throw PhysicalAttemptRejected("OPTIONAL_EFFORT_WINDOW_EXPIRED")
                             if (!reserveAttempt()) throw PhysicalAttemptRejected("PHYSICAL_ATTEMPT_ALLOWANCE")
                             publishStatus(current.copy(execution = AssistExecution.RUNNING, reason = "PHYSICAL_DISPATCH"))
                         }

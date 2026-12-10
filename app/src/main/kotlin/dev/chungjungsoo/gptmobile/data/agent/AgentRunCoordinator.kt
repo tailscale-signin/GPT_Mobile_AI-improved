@@ -1370,12 +1370,11 @@ class AgentRunCoordinator @Inject constructor(
                 if (estimate != null) {
                     _activeRuns.update { runs ->
                         runs[request.runId]?.let { active ->
-                            runs + (
-                                request.runId to active.copy(
-                                    intelligenceEstimate = estimate,
-                                    intelligenceEstimateStartedNanos = executionStartNanos
-                                )
+                            val updated = active.copy(
+                                intelligenceEstimate = estimate,
+                                intelligenceEstimateStartedNanos = executionStartNanos
                             )
+                            runs + (request.runId to updated)
                         } ?: runs
                     }
                 }

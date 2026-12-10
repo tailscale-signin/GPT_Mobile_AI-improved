@@ -56,3 +56,11 @@ Reviewed draft PR #2651 at parent `49693b8e6f14b26405702f8fd377f6aae0f76ce8` (br
 - `15c106a1`: streamed durable transition journal and prefix verification.
 
 Verify actual outcomes on the exact PR head, including Android CI and device-specific voice/Gateway tests. Do not weaken permissions, TLS, evidence freshness, pagination completeness, or mutation reconciliation to make reports pass.
+
+## Follow-up repair batch
+
+- #3557 / #3551 / #3542: explicitly local inventory aliases now handle omitted selectors and encoded arrays of exact visible names without acquiring another connection. Encoded multi-name action requests receive separate bounded schema-selection proposals, not execution or silently discarded names. The actual raw rejected argument values were redacted; this is a targeted contract repair, not a claim of device reproduction.
+- #3561: phone graph read-deadline recovery now retains the same status-only recipe and source call identity in the durable receipt and the response body. Rechecking authority remains required; no index replay, mutation retry, or invented graph coverage is permitted.
+- #3563: malformed same-plan claim-repair index metadata now produces a bounded typed blocker rather than an index exception, and malformed state is distinguished from an unsettled dispatch. Do not replay an unsettled extraction or reset its repair allowance. Original timed-out attempt remains subject to explicit reconciliation.
+- #3564: the latest report records an explicit 1,200-second deadline, 2,940 active seconds, and no deadline renewal. Preserve this authorization/time-budget fence; a new explicit task window is required for further work.
+- Added regression coverage for the new paths. CI/device validation pending.

@@ -414,6 +414,64 @@ class ToolCatalogSelectorRecoveryTest {
         assertFalse("cold_reader" in selected)
     }
 
+    @Test fun explicitLocalInventoryAliasSupportsOmittedAndEncodedNamesWithoutAcquisition() = runTest {
+        val definitions = listOf(reader("github_read"), reader("github_search"))
+        var coldCalls = 0
+        val catalog = ProgressiveToolCatalog(definitions, "Inspect tools", acquireCold = { _, _ ->
+            coldCalls++
+            emptyList()
+        })
+        val names = JsonArray(definitions.map { JsonPrimitive(it.name) })
+        val absent = buildJsonObject { put("action", "catalog_only") }
+        val encoded = buildJsonObject {
+            put("action", "catalog_only")
+            put("names", names.toString())
+            put("catalog_only", true)
+        }
+        assertEquals(buildJsonObject { put("catalog_only", true) }, catalog.canonicalArguments(absent))
+        val canonical = buildJsonObject {
+            put("names", names)
+            put("catalog_only", true)
+        }
+        assertEquals(canonical, catalog.canonicalArguments(encoded))
+        assertFalse(catalog.execute("inventory-empty", absent).isError)
+        assertFalse(catalog.execute("inventory-encoded", encoded).isError)
+        for (invalid in listOf(
+            JsonObject(encoded + ("catalog_only" to JsonPrimitive(false))),
+            JsonObject(encoded + ("names" to JsonPrimitive("[\"unknown_reader\"]"))),
+            JsonObject(encoded + ("names" to JsonPrimitive("[\"github_read\",false]"))),
+            JsonObject(encoded + ("repository_hint" to buildJsonObject { put("symbols", names) }))
+        )) {
+            assertEquals(invalid, catalog.canonicalArguments(invalid))
+        }
+        assertEquals(0, coldCalls)
+    }
+
+    @Test fun encodedMultiNameActionOffersOnlySeparateExactLocalSelectors() = runTest {
+        val definitions = listOf("github_pr__first", "github_pr__second").map { GitHubOperationTool.definition("github_pr", it) }
+        val catalog = ProgressiveToolCatalog(definitions, "Inspect PRs", githubMode = true)
+        val names = JsonArray(definitions.map { JsonPrimitive(it.name) })
+        val original = buildJsonObject {
+            put("action", "list")
+            put("names", names.toString())
+            put("catalog_only", true)
+        }
+        val rejected = catalog.execute("encoded-action", original)
+        assertTrue(rejected.isError)
+        assertFalse(rejected.dispatched)
+        val corrections = (rejected.content as ToolResultContent.Json).value.jsonObject["correction_calls"] as JsonArray
+        assertEquals(2, corrections.size)
+        for ((index, correction) in corrections.withIndex()) {
+            val args = correction.jsonObject.getValue("arguments").jsonObject
+            assertEquals(JsonArray(listOf(names[index])), args["names"])
+            assertEquals(JsonPrimitive(true), args["catalog_only"])
+            val selected = catalog.execute("encoded-selector-$index", args)
+            assertFalse(selected.isError)
+            assertFalse(selected.dispatched)
+        }
+        assertTrue(catalog.singleActionSelectors(JsonObject(original + ("catalog_only" to JsonPrimitive(false)))).isEmpty())
+    }
+
     @Test fun catalogAliasPreservesSingleToolActionsAndRejectsConflictingOrMalformedIntent() = runTest {
         val catalog = ProgressiveToolCatalog(listOf(reader("repository_workspace")), "Read repository instructions")
         val validSingle = buildJsonObject {

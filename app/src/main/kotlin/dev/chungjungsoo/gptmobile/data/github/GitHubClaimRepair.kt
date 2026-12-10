@@ -83,7 +83,12 @@ internal class GitHubClaimRepair(
     }
 
     fun request(admittedOutputTokens: Int? = null): GitHubClaimBatches.Request {
-        if (invalidState) throw GitHubClaimExtraction.Failure("GITHUB_EXTRACTION_REPAIR_STATE_INVALID", observations = observations())
+        if (invalidState) {
+            throw GitHubClaimExtraction.Failure(
+                "GITHUB_EXTRACTION_REPAIR_STATE_INVALID",
+                observations = JsonObject(observations() + ("claim_extraction_repair_blocker" to JsonPrimitive("SAVED_REPAIR_STATE_MALFORMED")))
+            )
+        }
         if (exhausted) throw exhaustedFailure()
         val recoveryCapacityInsufficient = attemptState == "READY" && capacityRecoveryUsed && (admittedOutputTokens ?: 0) <= (outputCapacityAtExhaustion ?: 0)
         if (attemptState == "OUTPUT_LIMIT_EXHAUSTED" || recoveryCapacityInsufficient) {
@@ -252,7 +257,7 @@ internal class GitHubClaimRepair(
             fun invalid() = buildJsonObject { put("request_sha256", identity) }
             val rows = saved as? JsonArray ?: return if (samePlan) invalid() else null
             if (samePlan) {
-                if (rows.size != total) return invalid()
+                if (rows.size != total || index !in rows.indices) return invalid()
                 val row = rows[index]
                 if (row == JsonNull) return null
                 return (row as? JsonObject)?.takeIf { it["request_sha256"] == identity } ?: invalid()

@@ -205,6 +205,21 @@ internal class RepositoryGraphTool(
             val phoneRejection = (cause as? GitHubRequestRejected)?.takeIf { phone }
             val phoneValidation = (cause as? GitHubReadValidation)?.takeIf { phone }
             val phoneDeadline = phone && (phoneValidation?.code == "READ_DEADLINE" || (cause as? dev.chungjungsoo.gptmobile.data.github.GatewayGraphResultException)?.code == "READ_DEADLINE")
+            val phoneStatusRecovery = if (phoneDeadline && !privacyDenied) {
+                buildJsonObject {
+                    put("tool", definition.name)
+                    put("source_call_id", callId)
+                    put(
+                        "arguments",
+                        buildJsonObject {
+                            put("action", "status")
+                            put("map_source", "phone")
+                        }
+                    )
+                }
+            } else {
+                null
+            }
             if (phoneDeadline) {
                 phoneAccounting?.cancelled()
                 if (phoneAccounting != null) phoneInterruption?.cancelledAfterUnwind(phoneAccounting)
@@ -409,19 +424,7 @@ internal class RepositoryGraphTool(
                         if (phoneDeadline) {
                             put("local_work_stopped", true)
                             put("requires_reconciliation", false)
-                            put(
-                                "recovery_call",
-                                buildJsonObject {
-                                    put("tool", definition.name)
-                                    put(
-                                        "arguments",
-                                        buildJsonObject {
-                                            put("action", "status")
-                                            put("map_source", "phone")
-                                        }
-                                    )
-                                }
-                            )
+                            phoneStatusRecovery?.let { put("recovery_call", it) }
                         }
                         put(
                             "message",
@@ -505,6 +508,12 @@ internal class RepositoryGraphTool(
                         put("request_replay_allowed", false)
                         put("authorization_recheck_required", true)
                         put("reason_code", "READ_DEADLINE")
+                        // Preserve the status-only recipe in the durable receipt, even
+                        // when the response preview is compacted. It is not replay authority.
+                        phoneStatusRecovery?.let {
+                            put("recovery_kind", "READ_SAVED_PHONE_STATUS")
+                            put("recovery_call", it)
+                        }
                     }
                     put("requires_reconciliation", unresolved)
                     put("index_outcome_unknown", unresolved)

@@ -521,5 +521,12 @@ class GitHubClaimRepairTest {
             assertEquals("GITHUB_EXTRACTION_REPAIR_STATE_INVALID", actual.code)
         }
         assertEquals(null, GitHubClaimRepair.retained(request("Changed payload"), JsonArray(listOf(saved)), 0, 1, samePlan = false))
+        for (index in listOf(-1, 1, Int.MAX_VALUE)) {
+            val retained = GitHubClaimRepair.retained(original, JsonArray(listOf(saved)), index, 1, samePlan = true)
+            val failure = runCatching { GitHubClaimRepair(original, retained).request() }.exceptionOrNull() as GitHubClaimExtraction.Failure
+            assertEquals("GITHUB_EXTRACTION_REPAIR_STATE_INVALID", failure.code)
+            assertEquals(JsonPrimitive("SAVED_REPAIR_STATE_MALFORMED"), failure.observations?.get("claim_extraction_repair_blocker"))
+            assertFalse(failure.repairAllowed)
+        }
     }
 }

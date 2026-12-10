@@ -51,7 +51,14 @@ class PhoneIndexReadDeadlineTest {
             assertFalse(receipt.containsKey("graph_index_attempt_hash"))
             val content = (result.content as ToolResultContent.Json).value.jsonObject
             assertEquals(JsonPrimitive("INTERRUPTED"), content["state"])
-            assertEquals(JsonPrimitive("status"), content.getValue("recovery_call").jsonObject.getValue("arguments").jsonObject["action"])
+            val recovery = content.getValue("recovery_call").jsonObject
+            assertEquals(JsonPrimitive("status"), recovery.getValue("arguments").jsonObject["action"])
+            assertEquals(JsonPrimitive("phone"), recovery.getValue("arguments").jsonObject["map_source"])
+            assertEquals(JsonPrimitive(call.callId), recovery["source_call_id"])
+            assertEquals(recovery, receipt["recovery_call"])
+            assertEquals(JsonPrimitive("READ_SAVED_PHONE_STATUS"), receipt["recovery_kind"])
+            assertEquals(JsonPrimitive(true), receipt["authorization_recheck_required"])
+            assertEquals(JsonPrimitive(scope.commitSha), receipt["source_head_sha"])
             val retained = witness.close()
             assertNotNull(retained)
             assertEquals("PHONE_INDEX_INTERRUPTED", retained?.errorCode)

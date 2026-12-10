@@ -749,16 +749,26 @@ class ProgressiveToolCatalog(
                 normalized["action"] = JsonPrimitive("ranges")
             }
         }
+        // An explicitly local inventory request may omit names or carry an
+        // encoded array of exact visible names. It never opens a connection.
+        val inventoryNames = names ?: ToolArgumentValidator.encodedDiscoveryNames(normalized["names"])?.takeIf { decoded ->
+            decoded.all { name -> candidates[(name as JsonPrimitive).content]?.modelVisible == true }
+        }
         val inventoryAction = normalized["action"] == JsonPrimitive("catalog_only") ||
             normalized["action"] == JsonPrimitive("catalog") &&
-            names != null &&
-            names.size != 1
+            inventoryNames != null &&
+            inventoryNames.size != 1
         if (inventoryAction &&
-            names != null &&
+            arguments.keys.all { it in setOf("query", "names", "action", "catalog_only") } &&
+            (inventoryNames != null || "names" !in normalized) &&
             normalized["catalog_only"] in setOf(null, JsonPrimitive(true))
         ) {
             normalized.remove("action")
-            if (names.isEmpty()) normalized.remove("names")
+            if (inventoryNames.isNullOrEmpty()) {
+                normalized.remove("names")
+            } else {
+                normalized["names"] = inventoryNames
+            }
             normalized["catalog_only"] = JsonPrimitive(true)
         }
         val name = (normalized["names"] as? JsonPrimitive)?.takeIf { it.isString }?.content
@@ -780,11 +790,11 @@ class ProgressiveToolCatalog(
             return emptyList()
         }
         val action = (arguments["action"] as? JsonPrimitive)?.takeIf { it.isString }?.content ?: return emptyList()
-        val names = arguments["names"] as? JsonArray ?: return emptyList()
+        val names = arguments["names"] as? JsonArray ?: ToolArgumentValidator.encodedDiscoveryNames(arguments["names"]) ?: return emptyList()
         if (names.size !in 2..12 || names.distinct().size != names.size) return emptyList()
         return names.map { name ->
             val literal = (name as? JsonPrimitive)?.takeIf { it.isString }?.content ?: return emptyList()
-            val candidate = candidates[literal] ?: return emptyList()
+            val candidate = candidates[literal]?.takeIf { it.modelVisible } ?: return emptyList()
             if (schemaProjections.project(candidate, action) == null) return emptyList()
             val selector = JsonObject(arguments + ("names" to JsonArray(listOf(name))) + ("catalog_only" to JsonPrimitive(true)))
             if (ToolArgumentValidator.errors(selector, definition.inputSchema).isNotEmpty()) return emptyList()

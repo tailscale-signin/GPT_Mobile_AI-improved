@@ -219,6 +219,7 @@ internal object GitHubSavedEvidenceQuery {
             put("recovery_call", recipe(offset))
             if (!countOnly && end < matched.total) put("continuation_call", recipe(end))
         }
+
         // A rejected candidate may itself be megabytes. Bound the measurement
         // before rendering it, while retaining the exact wire-size check for fits.
         fun fits(body: JsonObject): Boolean =

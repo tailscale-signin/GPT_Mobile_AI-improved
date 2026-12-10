@@ -50,6 +50,33 @@ class BenchmarkPerformanceEvidenceTest {
         assertNull(benchmarkPerformanceSummary(original).peakObservedClientJavaHeapBytes)
     }
 
+    @Test fun resourceCleanupDeltasPreferMonotonicEvidenceAndRejectInvalidPss() {
+        val before = BenchmarkResourceSample(
+            "case", 1000, 800, 1000, null, null, scope = "before_execution", elapsedRealtimeMs = 10
+        )
+        val after = before.copy(recordedAt = 900, processPssKb = 700, scope = "after_cleanup", elapsedRealtimeMs = 20)
+        fun changes(vararg samples: BenchmarkResourceSample) =
+            benchmarkObservedConditions(run("clock").copy(resources = samples.toList())).cleanupPssChangesKb
+
+        assertEquals(listOf(-100L), changes(before, after))
+        assertTrue(changes(before, after.copy(recordedAt = 1100, elapsedRealtimeMs = 5)).isEmpty())
+        assertTrue(changes(before, after.copy(elapsedRealtimeMs = null)).isEmpty())
+        assertTrue(changes(before, after.copy(processPssKb = -1)).isEmpty())
+        assertTrue(changes(before, before, after).isEmpty())
+        assertEquals(
+            listOf(-100L),
+            changes(before.copy(elapsedRealtimeMs = null), after.copy(recordedAt = 1100, elapsedRealtimeMs = null))
+        )
+        val invalid = before.copy(processPssKb = -1, workerPssBytes = -1)
+        val recorder = BenchmarkResourceRecorder { scope -> invalid.copy(scope = scope) }
+        recorder.observe("execution")
+        assertNull(recorder.peakClientPssKb)
+        assertNull(recorder.peakExecutionClientPssKb)
+        assertNull(recorder.peakExecutionWorkerPssBytes)
+        assertNull(benchmarkObservedConditions(run("invalid").copy(resources = listOf(invalid))).peakPssKb)
+        assertEquals(listOf(invalid.copy(scope = "execution")), recorder.snapshots())
+    }
+
     @Test fun uppercaseGpuAndRegistryAliasesCannotBypassOffloadProof() {
         val gpu = run("gpu", "GPU")
         val zero = sample(0, "GPU", 0)

@@ -5,9 +5,9 @@ internal class BenchmarkResourceRecorder(private val capture: (String) -> Benchm
     private val observations = mutableListOf<BenchmarkResourceSample>()
     fun observe(scope: String): BenchmarkResourceSample = capture(scope).also { synchronized(observations) { observations += it } }
     fun snapshots(): List<BenchmarkResourceSample> = synchronized(observations) { observations.toList() }
-    val peakClientPssKb: Long? get() = snapshots().maxOfOrNull { it.processPssKb }
-    val peakExecutionWorkerPssBytes: Long? get() = snapshots().filter { it.scope in setOf("execution", "before_cleanup") }.mapNotNull { it.workerPssBytes }.maxOrNull()
-    val peakExecutionClientPssKb: Long? get() = snapshots().filter { it.scope in setOf("execution", "before_cleanup") }.maxOfOrNull { it.processPssKb }
+    val peakClientPssKb: Long? get() = snapshots().map { it.processPssKb }.filter { it >= 0 }.maxOrNull()
+    val peakExecutionWorkerPssBytes: Long? get() = snapshots().filter { it.scope in setOf("execution", "before_cleanup") }.mapNotNull { it.workerPssBytes }.filter { it >= 0 }.maxOrNull()
+    val peakExecutionClientPssKb: Long? get() = snapshots().filter { it.scope in setOf("execution", "before_cleanup") }.map { it.processPssKb }.filter { it >= 0 }.maxOrNull()
 }
 
 /** Sampled device conditions; a PSS change is not a diagnosis of leaked memory. */
@@ -24,7 +24,17 @@ internal fun benchmarkObservedConditions(run: BenchmarkRun): BenchmarkObservedCo
     val changes = run.resources.groupBy { it.testId }.values.mapNotNull { samples ->
         val before = samples.filter { it.scope == "before_execution" }.singleOrNull()
         val after = samples.filter { it.scope == "after_cleanup" }.singleOrNull()
-        if (before == null || after == null || after.recordedAt < before.recordedAt) null else after.processPssKb - before.processPssKb
+        if (before == null || after == null || before.processPssKb < 0 || after.processPssKb < 0) return@mapNotNull null
+        val beforeElapsed = before.elapsedRealtimeMs
+        val afterElapsed = after.elapsedRealtimeMs
+        // Prefer a single monotonic clock; mixed clock evidence cannot establish ordering.
+        val ordered = when {
+            beforeElapsed != null && afterElapsed != null -> beforeElapsed >= 0 && afterElapsed >= beforeElapsed
+            beforeElapsed == null && afterElapsed == null -> after.recordedAt >= before.recordedAt
+            else -> false
+        }
+        if (ordered) after.processPssKb - before.processPssKb else null
     }
-    return BenchmarkObservedConditions(battery.minOrNull(), thermal.maxOrNull(), run.resources.maxOfOrNull { it.processPssKb }, changes)
+    val peak = run.resources.map { it.processPssKb }.filter { it >= 0 }.maxOrNull()
+    return BenchmarkObservedConditions(battery.minOrNull(), thermal.maxOrNull(), peak, changes)
 }

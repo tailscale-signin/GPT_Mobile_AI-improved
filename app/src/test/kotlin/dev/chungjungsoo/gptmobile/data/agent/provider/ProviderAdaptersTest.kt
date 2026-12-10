@@ -2799,6 +2799,57 @@ class ProviderAdaptersTest {
     }
 
     @Test
+    fun anthropicExplicitOnWithDisabledProfilePreservesCapabilityAndVisibleAllowance() = runBlocking {
+        val on = dev.chungjungsoo.gptmobile.data.context.ReasoningMode.ON
+        val off = dev.chungjungsoo.gptmobile.data.context.ReasoningMode.OFF
+        val auto = dev.chungjungsoo.gptmobile.data.context.ReasoningMode.AUTO
+        for (effort in dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.entries) {
+            for ((model, supportedType) in listOf(
+                "claude-sonnet-4-6" to "adaptive",
+                "claude-sonnet-4-5-20250929" to "enabled",
+                "claude-3-5-sonnet-20240620" to null
+            )) {
+                for ((mode, permitted, cap) in listOf(
+                    Triple(on, true, 4096),
+                    Triple(on, true, 2048),
+                    Triple(on, true, 2047),
+                    Triple(on, false, 4096),
+                    Triple(off, true, 4096),
+                    Triple(auto, true, 4096)
+                )) {
+                    val api = FakeAnthropicAPI(ArrayDeque(listOf(emptyFlow())))
+                    val constraints = RequestConstraints(
+                        maxOutputTokens = cap,
+                        allowTools = false,
+                        allowReasoning = permitted,
+                        reasoningModeOverride = mode,
+                        intelligenceEffort = effort
+                    )
+                    val profile = platform(ClientType.ANTHROPIC).copy(model = model, reasoning = false, maxTokens = cap)
+                    AnthropicMessagesAdapter(api, attachmentEncoder())
+                        .openSession(turns(), profile, constraints)
+                        .streamRound(emptyList(), emptyList())
+                        .toList()
+                    val wire = requestJson(api.requests.single())
+                    val thinking = wire["thinking"] as? JsonObject
+                    val expectedType = supportedType.takeIf { mode == on && permitted && cap >= 2048 }
+                    assertEquals(expectedType, thinking?.get("type")?.jsonPrimitive?.content)
+                    if (expectedType == "enabled") {
+                        assertEquals(cap / 2, thinking?.get("budget_tokens")?.jsonPrimitive?.content?.toInt())
+                    } else {
+                        assertNull(thinking?.get("budget_tokens"))
+                    }
+                    assertEquals(cap, wire["max_tokens"]?.jsonPrimitive?.content?.toInt())
+                    assertTrue(api.requests.single().tools.isNullOrEmpty())
+                    assertNull((wire["output_config"] as? JsonObject)?.get("effort"))
+                    assertEquals(mode, api.configs.single().reasoningMode)
+                    assertEquals(effort, api.configs.single().requestedIntelligenceEffort)
+                }
+            }
+        }
+    }
+
+    @Test
     fun `anthropic reasoning disabled omits thinking configuration`() = runBlocking {
         listOf("claude-sonnet-4-5-20250929", "claude-opus-4-6").forEach { model ->
             val api = FakeAnthropicAPI(ArrayDeque(listOf(emptyFlow())))

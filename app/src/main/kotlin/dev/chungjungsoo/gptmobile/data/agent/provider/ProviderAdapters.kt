@@ -1595,9 +1595,22 @@ class AnthropicMessagesAdapter @Inject constructor(
                     dev.chungjungsoo.gptmobile.data.privacy.PrivacyModeStore.requireUnprotectedTransport()
                 }
                 require(constraints.allowTools || tools.isEmpty()) { "Tools are disabled for this request." }
+                val reasoningMode = constraints.reasoningModeOverride
+                val reasoningOutputCap = constraints.outputLimit(platform.maxTokens) ?: 16000
+                // Explicit On may enable an existing native capability, not invent one.
+                // Do not newly enable thinking when the cap cannot accommodate both
+                // the provider's manual minimum and a useful visible answer.
+                val newlyEnabledReasoning = !platform.reasoning &&
+                    !constraints.maximizeReasoning &&
+                    !constraints.sourceTranslation &&
+                    reasoningMode == dev.chungjungsoo.gptmobile.data.context.ReasoningMode.ON &&
+                    reasoningOutputCap >= 2048
                 val thinkingPolicy = anthropicThinkingPolicy(
                     model = platform.model,
-                    reasoningEnabled = (platform.reasoning || constraints.maximizeReasoning) && constraints.allowReasoning && constraints.reasoningModeOverride != dev.chungjungsoo.gptmobile.data.context.ReasoningMode.OFF && (constraints.outputLimit(platform.maxTokens) ?: 16000) > 1024,
+                    reasoningEnabled = (platform.reasoning || constraints.maximizeReasoning || newlyEnabledReasoning) &&
+                        constraints.allowReasoning &&
+                        reasoningMode != dev.chungjungsoo.gptmobile.data.context.ReasoningMode.OFF &&
+                        reasoningOutputCap > 1024,
                     hasTools = tools.isNotEmpty()
                 )
                 val isThinkingActive = thinkingPolicy.config?.type?.let { it != "disabled" } == true
@@ -1647,6 +1660,7 @@ class AnthropicMessagesAdapter @Inject constructor(
                             val reservedBudget = GitHubReasoningPolicy.manualThinkingBudget(effectiveOutputTokens, constraints.requestRole)
                             val thinkingBudget = when {
                                 constraints.maximizeReasoning -> reservedBudget
+                                newlyEnabledReasoning -> minOf(config.budgetTokens, reservedBudget)
                                 constraints.gitHubEffort == null && constraints.preferredIntelligenceEffort() != null -> when (constraints.preferredIntelligenceEffort()) {
                                     dev.chungjungsoo.gptmobile.data.github.GitHubReasoningEffort.LOW -> minOf(config.budgetTokens, reservedBudget, 1024)
                                     dev.chungjungsoo.gptmobile.data.github.GitHubReasoningEffort.HIGH,

@@ -89,8 +89,13 @@ class BenchmarkOutcomePresentationTest {
     @Test fun conflictingCallReceiptsCannotEstablishNonProgress() {
         val receipt = BenchmarkFixtureCallReceipt(1, 1, "identity", "tool", true, disposition = "EXECUTED_SUCCESS", dispatched = true, relevantProgress = false)
         val sample = BenchmarkSample(
-            "case", "Case", "tools", BenchmarkOutcome.FAILED, 100,
-            requestDispatched = true, terminalReceived = true,
+            "case",
+            "Case",
+            "tools",
+            BenchmarkOutcome.FAILED,
+            100,
+            requestDispatched = true,
+            terminalReceived = true,
             fixtureCallReceipts = listOf(receipt, receipt, receipt.copy(round = 2, relevantProgress = true))
         )
         val conflicted = benchmarkIndependentOutcomeEvidence(listOf(sample))

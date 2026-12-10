@@ -155,7 +155,9 @@ class OpenAIResponsesEventAssembler(private val schemas: Map<String, JsonObject>
             // stop reason. Retain that distinction without inventing token counts or "stop".
             add(
                 ProviderEvent.Usage(
-                    usage?.inputTokens, usage?.outputTokens, usage?.totalTokens,
+                    usage?.inputTokens,
+                    usage?.outputTokens,
+                    usage?.totalTokens,
                     finishReason = "response.completed",
                     reasoningTokens = (usage?.outputTokensDetails?.get("reasoning_tokens") as? JsonPrimitive)?.intOrNull?.takeIf { count -> count >= 0 }
                 )

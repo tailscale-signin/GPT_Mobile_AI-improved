@@ -120,13 +120,15 @@ class BenchmarkRetryTest {
             requestDispatched = true, requestAdmitted = true, providerHttpStatus = 200, cleanupReceipt = "not_required"
         )
         val readiness = BenchmarkReadinessReceipt(
-            1, 2,
+            1,
+            2,
             listOf(
                 BenchmarkReadinessCheck("configuration", BenchmarkReadinessStatus.PASSED),
                 BenchmarkReadinessCheck("initialization", BenchmarkReadinessStatus.PASSED),
                 BenchmarkReadinessCheck(BENCHMARK_VISIBLE_READINESS, BenchmarkReadinessStatus.FAILED, sample = cutoff)
             ),
-            setOf("configuration", "initialization", BENCHMARK_VISIBLE_READINESS), policy,
+            setOf("configuration", "initialization", BENCHMARK_VISIBLE_READINESS),
+            policy,
             policy = "benchmark-readiness-scoped-v1",
             scopedBlockedCheckIds = setOf(BENCHMARK_VISIBLE_READINESS)
         )
@@ -174,9 +176,11 @@ class BenchmarkRetryTest {
 
     @Test fun targetedSelectionRejectsUncertainAttemptsDuplicateEvidenceAndModifiedManifest() {
         val (source, _) = blockedSource()
-        val uncertain = source.copy(samples = source.samples.map {
-            if (it.failureCategory == "SKIPPED_CAPABILITY_READINESS") it.copy(requestDispatched = true) else it
-        })
+        val uncertain = source.copy(
+            samples = source.samples.map {
+                if (it.failureCategory == "SKIPPED_CAPABILITY_READINESS") it.copy(requestDispatched = true) else it
+            }
+        )
         assertTrue(benchmarkBlockedWorkloadCases(uncertain).isEmpty())
         assertTrue(benchmarkBlockedWorkloadCases(source.copy(samples = source.samples + source.samples.first())).isEmpty())
         assertTrue(benchmarkBlockedWorkloadCases(source.copy(caseManifest = source.caseManifest!!.dropLast(1))).isEmpty())

@@ -125,7 +125,8 @@ internal fun benchmarkBlockedWorkloadCases(source: BenchmarkRun): List<Benchmark
         if (unstarted &&
             sample.outcome == expected.outcome &&
             sample.failureCategory == "SKIPPED_CAPABILITY_READINESS" &&
-            expectedCause != null && actualCause == expectedCause &&
+            expectedCause != null &&
+            actualCause == expectedCause &&
             sample.category == fixture.category &&
             sample.workload == fixture.workload &&
             sample.fixtureContentHash == expected.fixtureContentHash &&
@@ -140,7 +141,12 @@ internal fun benchmarkBlockedWorkloadCases(source: BenchmarkRun): List<Benchmark
 }
 
 private fun benchmarkTargetedRemoteProfile(profile: PlatformV2): Boolean = profile.compatibleType in setOf(
-    ClientType.OPENAI, ClientType.OPENROUTER, ClientType.ANTHROPIC, ClientType.GOOGLE, ClientType.GROQ, ClientType.NVIDIA
+    ClientType.OPENAI,
+    ClientType.OPENROUTER,
+    ClientType.ANTHROPIC,
+    ClientType.GOOGLE,
+    ClientType.GROQ,
+    ClientType.NVIDIA
 )
 
 /** Validate the frozen subset again before any provider admission. */

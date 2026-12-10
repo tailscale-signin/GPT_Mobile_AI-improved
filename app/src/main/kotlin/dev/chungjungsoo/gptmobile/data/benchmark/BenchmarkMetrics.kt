@@ -126,13 +126,15 @@ internal fun benchmarkMetricResults(runs: List<BenchmarkRun>, operationalContext
         ratio("validator_factual_value_match", factualCases.count { it.validation?.factualCorrect == true }, factualCases.size, factualCases).copy(
             policyVersion = "benchmark-independent-outcome-evidence-v1",
             population = "unique terminal diagnostic cases with an independent factual-value validator observation; not a full correctness score",
-            planned = independentAnswers.size, plannedKnown = false,
+            planned = independentAnswers.size,
+            plannedKnown = false,
             exclusions = mapOf("FACTUAL_VALUE_UNGRADED" to independentAnswers.size - factualCases.size)
         ),
         ratio("verified_workflow_answer_delivery", observedWorkflows.count { benchmarkVerifiedWorkflowAnswer(it) == true }, observedWorkflows.size, observedWorkflows).copy(
             policyVersion = "benchmark-independent-outcome-evidence-v1",
             population = "unique terminal tool cases with observed workflow completion and original answer validation; independent of strict call limits",
-            planned = workflowCases.size, plannedKnown = false,
+            planned = workflowCases.size,
+            plannedKnown = false,
             exclusions = mapOf("WORKFLOW_OR_ANSWER_UNGRADED" to workflowCases.size - observedWorkflows.size)
         ),
         ratio("delivery_completion", dispatched.count { it.completed && it.completionKind !in setOf("tool_round_limit", "tool_call_limit", "tool_no_progress") && it.outputCharacters > 0 && it.terminalReceived != false && it.failureCategory != "OUTPUT_PROTOCOL_INVALID" }, dispatched.size, dispatched),

@@ -36,7 +36,8 @@ internal fun benchmarkRunSelection(runs: List<BenchmarkRun>, snapshot: Benchmark
                     it.id !in benchmarkOperationalMetricIds && !it.id.startsWith("raw_") && it.id != "engineering_task_end_to_end" && it.value?.isFinite() == true && it.denominator > 0
                 }
             }
-        val rankingEligible = run.targetedRetestOfRunId == null && capabilityRows.isNotEmpty() &&
+        val rankingEligible = run.targetedRetestOfRunId == null &&
+            capabilityRows.isNotEmpty() &&
             run.finished &&
             !run.canceled &&
             run.stoppedReason == null &&

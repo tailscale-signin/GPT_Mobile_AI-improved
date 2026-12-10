@@ -139,8 +139,10 @@ internal fun benchmarkQuickRetestSource(
                 run.profileUid == source.profileUid &&
                 run.startedAt >= source.startedAt &&
                 (
-                    !run.finished || run.invalidatesRetainedSetup() ||
-                        run.readinessBinding == binding && benchmarkSetupIdentityChanged(observed, run.observedSetupIdentity())
+                    !run.finished ||
+                        run.invalidatesRetainedSetup() ||
+                        run.readinessBinding == binding &&
+                        benchmarkSetupIdentityChanged(observed, run.observedSetupIdentity())
                     )
         }
     ) {
@@ -191,5 +193,9 @@ internal fun BenchmarkRun.invalidatesRetainedSetup(): Boolean =
         readiness?.reuse?.status == "INVALIDATED" ||
         // Evaluate the accumulated scored observations at completion; interrupted runs
         // already revoke setup. This avoids rehashing the growing ledger at every checkpoint.
-        (finished && !local && mode == BenchmarkMode.STANDARD &&
-            benchmarkSetupIdentityChanged(readiness?.reuse?.observedServingIdentity.orEmpty(), observedSetupIdentity()))
+        (
+            finished &&
+                !local &&
+                mode == BenchmarkMode.STANDARD &&
+                benchmarkSetupIdentityChanged(readiness?.reuse?.observedServingIdentity.orEmpty(), observedSetupIdentity())
+            )

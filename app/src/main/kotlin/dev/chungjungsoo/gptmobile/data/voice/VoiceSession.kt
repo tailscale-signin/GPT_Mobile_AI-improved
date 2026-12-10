@@ -1087,7 +1087,7 @@ class VoiceSession(
                             timing.routeEpoch < previousTiming.routeEpoch ||
                             timing.observedAtNanos < previousTiming.observedAtNanos ||
                             timing.presentedFrame < previousTiming.presentedFrame
-                    )
+                        )
                 ) {
                     return
                 }

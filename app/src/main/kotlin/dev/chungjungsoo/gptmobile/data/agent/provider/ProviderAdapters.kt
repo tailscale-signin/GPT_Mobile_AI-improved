@@ -1920,7 +1920,8 @@ class GeminiAdapter @Inject constructor(
                         topP = platform.topP,
                         thinkingConfig = when {
                             GeminiAdaptiveEffort.explicitOff(platform.apiUrl, platform.model, constraints) -> GoogleThinkingConfig(thinkingBudget = 0)
-                            (platform.reasoning || constraints.maximizeReasoning) && constraints.allowReasoning &&
+                            (platform.reasoning || constraints.maximizeReasoning) &&
+                                constraints.allowReasoning &&
                                 constraints.reasoningModeOverride != dev.chungjungsoo.gptmobile.data.context.ReasoningMode.OFF -> GoogleThinkingConfig(includeThoughts = true)
                             else -> null
                         },

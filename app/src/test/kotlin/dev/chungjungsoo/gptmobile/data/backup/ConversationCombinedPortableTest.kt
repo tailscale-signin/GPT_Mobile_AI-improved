@@ -1,5 +1,6 @@
 package dev.chungjungsoo.gptmobile.data.backup
 
+import dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort
 import dev.chungjungsoo.gptmobile.data.model.ConversationCombinedSettings
 import dev.chungjungsoo.gptmobile.data.model.ConversationCombinedSettingsSerializer
 import dev.chungjungsoo.gptmobile.data.model.FeatureSettingsJson
@@ -91,5 +92,55 @@ class ConversationCombinedPortableTest {
         assertEquals(first, second)
         assertEquals(75, first.conversations.single().settings.collectionBias)
         assertEquals(100, first.conversations.single().settings.effort)
+    }
+
+    @Test fun effortRoundTripsAllLevelsWithRemappingAndWithoutGenericSettings() {
+        IntelligenceEffort.entries.forEach { effort ->
+            val raw = """{"conversationIdentities":{"4":"remote"},"conversationIntelligenceEffort":{"4":"${effort.name}"}}"""
+            val portable = ConversationCombinedPortable.capture(raw, setOf(4))
+            assertEquals(effort, portable.conversations.single().intelligenceEffort)
+            val encoded = Json.encodeToString(ConversationCombinedPortableSnapshot.serializer(), portable)
+            val decoded = Json.decodeFromString(ConversationCombinedPortableSnapshot.serializer(), encoded)
+            val restored = FeatureSettingsJson.decode(ConversationCombinedPortable.restore(current, null, decoded, mapOf(4 to 12), setOf(12), false))
+            assertEquals(mapOf(12 to effort), restored.conversationIntelligenceEffort)
+            assertEquals("remote", restored.conversationIdentities[12])
+        }
+    }
+
+    @Test fun settingsOnlyEffortRequiresLiveIdentityAndPreservesUnrelatedLocalChoice() {
+        val local = """{"conversationIdentities":{"4":"local","9":"remote","10":"deleted"},"conversationIntelligenceEffort":{"4":"FAST","9":"DEEP","10":"INSTANT"}}"""
+        val records = listOf(
+            PortableConversationCombinedSettings("remote", 4, ConversationCombinedSettings(), IntelligenceEffort.PRO),
+            PortableConversationCombinedSettings("deleted", 10, ConversationCombinedSettings(), IntelligenceEffort.PRO)
+        )
+        val portable = ConversationCombinedPortableSnapshot(conversations = records)
+        val restored = FeatureSettingsJson.decode(ConversationCombinedPortable.restore(local, null, portable, null, setOf(4, 9), true))
+        assertEquals(mapOf(4 to IntelligenceEffort.FAST, 9 to IntelligenceEffort.PRO), restored.conversationIntelligenceEffort)
+        val unrelated = FeatureSettingsJson.decode(ConversationCombinedPortable.restore(local, null, snapshot(), null, setOf(4, 9), true))
+        assertEquals(mapOf(4 to IntelligenceEffort.FAST, 9 to IntelligenceEffort.DEEP), unrelated.conversationIntelligenceEffort)
+    }
+
+    @Test fun legacyEffortUsesExplicitRemapOrStableIdentityNeverRawIntegerCoincidence() {
+        val raw = """{"conversationIdentities":{"4":"remote"},"conversationIntelligenceEffort":{"4":"PRO"}}"""
+        val local = """{"conversationIdentities":{"4":"local"},"conversationIntelligenceEffort":{"4":"FAST"}}"""
+        val settingsOnly = FeatureSettingsJson.decode(ConversationCombinedPortable.restore(local, raw, null, null, setOf(4), true))
+        assertEquals(mapOf(4 to IntelligenceEffort.FAST), settingsOnly.conversationIntelligenceEffort)
+        val full = FeatureSettingsJson.decode(ConversationCombinedPortable.restore(local, raw, snapshot(), mapOf(4 to 12), setOf(12), true))
+        assertEquals(mapOf(12 to IntelligenceEffort.PRO), full.conversationIntelligenceEffort)
+        val mismatch = FeatureSettingsJson.decode(ConversationCombinedPortable.restore(local, raw, snapshot(identity = "other"), mapOf(4 to 12), setOf(12), true))
+        assertTrue(mismatch.conversationIntelligenceEffort.isEmpty())
+        val legacy = FeatureSettingsJson.decode(ConversationCombinedPortable.restore(local, raw, null, mapOf(4 to 12), setOf(12), true))
+        assertEquals(mapOf(12 to IntelligenceEffort.PRO), legacy.conversationIntelligenceEffort)
+        val absent = FeatureSettingsJson.decode(ConversationCombinedPortable.restore(local, null, snapshot(), mapOf(4 to 4), setOf(4), false))
+        assertTrue(absent.conversationIntelligenceEffort.isEmpty())
+    }
+
+    @Test fun pendingDeletionCannotExportOrOverwriteEffort() {
+        val raw = """{"conversationIdentities":{"4":"remote"},"conversationIntelligenceEffort":{"4":"PRO"},"combinedSettingsDeletions":{"4":"remote"}}"""
+        val portable = ConversationCombinedPortable.capture(raw, setOf(4))
+        assertEquals(null, portable.conversations.single().intelligenceEffort)
+        val requested = portable.copy(conversations = listOf(portable.conversations.single().copy(intelligenceEffort = IntelligenceEffort.FAST)))
+        val restored = FeatureSettingsJson.decode(ConversationCombinedPortable.restore(raw, null, requested, null, setOf(4), true))
+        assertEquals(mapOf(4 to IntelligenceEffort.PRO), restored.conversationIntelligenceEffort)
     }
 }

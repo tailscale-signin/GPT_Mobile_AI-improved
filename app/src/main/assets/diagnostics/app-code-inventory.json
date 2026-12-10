@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
   "generated_by": "python3 scripts/generate_app_audit_inventory.py",
-  "source_digest": "15e393afc2abcb3773ed6e9133cbd00f9bbbd971fc1c4b39b3f9d4905185867e",
+  "source_digest": "277ed9602133a1fbb241218c0992eeb38ca4a177f0f6b013d6ec910d402a41c1",
   "file_count": 3702,
-  "indexed_line_count": 646751,
+  "indexed_line_count": 646771,
   "line_coverage_available": false,
   "coverage_meaning": "Source association only. No file, line, branch or UI interaction is marked executed by this inventory.",
   "scope": {
@@ -53,7 +53,7 @@
       "id": "agent_execution",
       "label": "Agent execution and recovery",
       "file_count": 316,
-      "indexed_line_count": 60631
+      "indexed_line_count": 60646
     },
     {
       "id": "agent_tools",
@@ -137,7 +137,7 @@
       "id": "benchmark",
       "label": "Benchmarks and app audit",
       "file_count": 179,
-      "indexed_line_count": 31518
+      "indexed_line_count": 31523
     },
     {
       "id": "auth_and_security",
@@ -830,8 +830,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/AgentRunCoordinator.kt",
       "area_id": "agent_execution",
       "kind": "source",
-      "sha256": "096b4d0bd2a1bc77d008c332b50ad60966239ffa123626672bdabaf5e4f29bab",
-      "indexed_lines": 1964
+      "sha256": "3f2d5706b79384d37a96f8fb5ecc02a7f4114e185968fed2cbb720e01e6e0c23",
+      "indexed_lines": 1973
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/AgentRunTerminalDiagnostics.kt",
@@ -1992,8 +1992,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/IntelligenceLatencyHistory.kt",
       "area_id": "agent_execution",
       "kind": "source",
-      "sha256": "a859499faeb7b11a6baa0218f394ad57940dd3c2c40a8db56a7196574a8018b1",
-      "indexed_lines": 92
+      "sha256": "b4dfd3179894f8dc0b9510cc6d0d21b0503829458acafa452e1ed222215d0f1f",
+      "indexed_lines": 98
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/IntelligentToolBatch.kt",
@@ -4897,8 +4897,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkIntelligenceEvidence.kt",
       "area_id": "benchmark",
       "kind": "source",
-      "sha256": "991009b7c0212b2a214a90bdc161ca0ca78e0d6ac0cb0c507f89b56e856a4da5",
-      "indexed_lines": 237
+      "sha256": "2e282d0f9d150beadc80bbc9e74b2b86c84067d06c46a231ecc8ada70a56d6e5",
+      "indexed_lines": 242
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkIntelligenceFixtures.kt",

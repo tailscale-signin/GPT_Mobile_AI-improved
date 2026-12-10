@@ -43,6 +43,33 @@ class IntelligenceBenchmarkTest {
         assertEquals("UNEXPECTED_UNIT", evidence.answerObservations[math.id]?.reason)
     }
 
+    @Test fun capturedDegreeAndGroundedQuantityAnswersKeepTheirStrictFailures() {
+        val expectedForms = mapOf(
+            "knowledge-4" to listOf("180°", "180 °", "180 degrees"),
+            "grounded-reasoning-6" to listOf("20 units", "20 unit")
+        )
+        val cases = BenchmarkIntelligenceFixtures.individual(2).associateBy { it.intelligenceQuestions.single().familyId }
+        for ((family, forms) in expectedForms) {
+            val test = cases.getValue(family)
+            val question = test.intelligenceQuestions.single()
+            for (form in forms) {
+                val evidence = requireNotNull(benchmarkIntelligenceEvidence(test, form, true, 4))
+                val observation = evidence.answerObservations.getValue(question.id)
+                assertEquals(false, evidence.perQuestion[question.id])
+                assertEquals(true, observation.semanticValueMatch)
+                assertEquals("UNEXPECTED_UNIT", observation.reason)
+                assertEquals("intelligence-answer-observation-v2", observation.policy)
+            }
+        }
+        val knowledge = cases.getValue("knowledge-4").intelligenceQuestions.single()
+        val grounded = cases.getValue("grounded-reasoning-6").intelligenceQuestions.single()
+        val math = cases.getValue("math-4").intelligenceQuestions.single()
+        assertEquals("INCORRECT_VALUE", benchmarkQuestionAnswerObservation(knowledge, "179°", false, 4, true).reason)
+        assertEquals("INCORRECT_UNIT", benchmarkQuestionAnswerObservation(grounded, "20°", false, 4, true).reason)
+        assertEquals(false, benchmarkQuestionAnswerObservation(math, "11", false, 4, true).semanticValueMatch)
+        assertEquals(null, benchmarkQuestionAnswerObservation(knowledge, "180°", false, 3, true).semanticValueMatch)
+    }
+
     @Test
     fun exactRetainedNpuAnswersRecover17UnderOriginalKeyAnd18WithAmbiguityPolicy() {
         val input = checkNotNull(javaClass.getResourceAsStream("/benchmark/npu-intelligence-v2-retained.json")).bufferedReader().use { it.readText() }

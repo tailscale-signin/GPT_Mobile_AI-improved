@@ -56,19 +56,24 @@ internal fun benchmarkQuestionAnswerObservation(
     fixtureVersion: Int,
     stringType: Boolean
 ): BenchmarkQuestionAnswerObservation {
+    fun observation(match: Boolean?, reason: String?) =
+        BenchmarkQuestionAnswerObservation(match, originalValueGrade, reason, "intelligence-answer-observation-v2")
+
     if (observed == null || originalValueGrade == null) {
-        return BenchmarkQuestionAnswerObservation(null, originalValueGrade, "MISSING_OR_NON_SCALAR_ANSWER")
+        return observation(null, "MISSING_OR_NON_SCALAR_ANSWER")
     }
     if (originalValueGrade) {
-        return BenchmarkQuestionAnswerObservation(true, true, "UNEXPECTED_JSON_TYPE".takeUnless { stringType })
+        return observation(true, "UNEXPECTED_JSON_TYPE".takeUnless { stringType })
     }
     val expected = question.expected
     val numeric = Regex("[+-]?[0-9]{1,32}(?:\\.[0-9]{1,32})?")
-    val quantity = Regex("([+-]?[0-9]{1,32}(?:\\.[0-9]{1,32})?)\\s+([a-zA-Z]{1,24})")
+    val quantity = Regex("([+-]?[0-9]{1,32}(?:\\.[0-9]{1,32})?)(?:\\s+([a-zA-Z]{1,24})|\\s*(°))")
     val knownUnit = if (fixtureVersion == 4) {
         when (question.familyId) {
             "math-1" -> "credits".takeIf { "credits" in question.prompt }
             "planning-1", "planning-6" -> "minutes".takeIf { "minutes" in question.prompt }
+            "knowledge-4" -> "degrees".takeIf { "Euclidean triangle, in degrees" in question.prompt }
+            "grounded-reasoning-6" -> "units".takeIf { "currently accepted quantity" in question.prompt && "units" in question.prompt }
             else -> null
         }
     } else {
@@ -77,22 +82,22 @@ internal fun benchmarkQuestionAnswerObservation(
     val value = observed.trim()
     if (numeric.matches(expected) && numeric.matches(value)) {
         val same = expected.toBigDecimal().compareTo(value.toBigDecimal()) == 0
-        return BenchmarkQuestionAnswerObservation(same, false, if (same) "NUMERIC_REPRESENTATION_MISMATCH" else "INCORRECT_VALUE")
+        return observation(same, if (same) "NUMERIC_REPRESENTATION_MISMATCH" else "INCORRECT_VALUE")
     }
     if (numeric.matches(expected)) {
         val withUnit = quantity.matchEntire(value)
         if (withUnit != null) {
-            val unit = withUnit.groupValues[2]
+            val unit = if (withUnit.groupValues[3] == "°") "degrees" else withUnit.groupValues[2]
             val same = expected.toBigDecimal().compareTo(withUnit.groupValues[1].toBigDecimal()) == 0
             return when {
-                knownUnit == null -> BenchmarkQuestionAnswerObservation(null, false, "UNQUALIFIED_UNIT")
-                !unit.equals(knownUnit, ignoreCase = true) && !unit.equals(knownUnit.removeSuffix("s"), ignoreCase = true) -> BenchmarkQuestionAnswerObservation(false, false, "INCORRECT_UNIT")
-                !same -> BenchmarkQuestionAnswerObservation(false, false, "INCORRECT_VALUE")
-                else -> BenchmarkQuestionAnswerObservation(true, false, "UNEXPECTED_UNIT")
+                knownUnit == null -> observation(null, "UNQUALIFIED_UNIT")
+                !unit.equals(knownUnit, ignoreCase = true) && !unit.equals(knownUnit.removeSuffix("s"), ignoreCase = true) -> observation(false, "INCORRECT_UNIT")
+                !same -> observation(false, "INCORRECT_VALUE")
+                else -> observation(true, "UNEXPECTED_UNIT")
             }
         }
     }
-    return BenchmarkQuestionAnswerObservation(false, false, "VALUE_OR_FORMAT_MISMATCH")
+    return observation(false, "VALUE_OR_FORMAT_MISMATCH")
 }
 
 @Serializable

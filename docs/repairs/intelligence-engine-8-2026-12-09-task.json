@@ -75,16 +75,18 @@
         "agent/ReplayUtf8.kt",
         "agent/ToolExecutionBudget.kt",
         "agent/ToolObservationRetention.kt",
-        "agent/ToolResultProjection.kt"
+        "agent/ToolResultProjection.kt",
+        "github/GitHubEngineeringMemoryPolicy.kt"
       ],
       "testCandidates": [
         "LocalMemoryWaitTest",
         "StagedDiagnosticCaptureHeapTest",
         "ReplayUtf8Test",
-        "ToolResultProjectionTest"
+        "ToolResultProjectionTest",
+        "GitHubEngineeringMemoryFindingBudgetTest"
       ],
       "status": "NOT_ACCEPTED",
-      "remaining": "256 MiB integrated device qualification pending Shared tool output reservation and settlement now measure compact bytes without body-sized UTF-8 buffers or joined checkpoint copies; observation text admission avoids copying oversized prefixes. Standalone JVM joined-byte parity passed 1,106 cases under a 64 MiB heap for helper blob bd67e2c35194b1d2e8c6089fc60d4efcdb7e762f; production budget, serialization integration, Android/device and complete current-head acceptance remain unverified. Source-outline projection now has a shared 256 Ki-character scan cap and a 1,024-character per-line regex admission limit; oversized lines are skipped without losing later native line numbers and incomplete scans are identified. Two regression tests added; integrated execution and device memory qualification pending."
+      "remaining": "256 MiB integrated device qualification pending Shared tool output reservation and settlement now measure compact bytes without body-sized UTF-8 buffers or joined checkpoint copies; observation text admission avoids copying oversized prefixes. Standalone JVM joined-byte parity passed 1,106 cases under a 64 MiB heap for helper blob bd67e2c35194b1d2e8c6089fc60d4efcdb7e762f; production budget, serialization integration, Android/device and complete current-head acceptance remain unverified. Source-outline projection now has a shared 256 Ki-character scan cap and a 1,024-character per-line regex admission limit; oversized lines are skipped without losing later native line numbers and incomplete scans are identified. Two regression tests added; integrated execution and device memory qualification pending. Engineering memory retained findings now preflight a shared 6000-byte compact JSON limit without serializing oversized observations, avoid indexing rejected nested claims, and retain complete later fitting receipt records. Added oversized nested result and multibyte evidence regressions; hosted execution and full authority/revision-bound integration remain pending."
     },
     {
       "id": 5,
@@ -108,16 +110,18 @@
         "agent/ToolResultProjection.kt",
         "agent/ReplayJsonBytes.kt",
         "agent/ToolExecutionBudget.kt",
-        "agent/ToolObservationRetention.kt"
+        "agent/ToolObservationRetention.kt",
+        "github/GitHubEngineeringMemoryPolicy.kt"
       ],
       "testCandidates": [
         "ReplayUtf8Test",
         "ToolReplayIndexTest",
         "ToolResultProjectionTest",
-        "ReplayJsonBytesTest"
+        "ReplayJsonBytesTest",
+        "GitHubEngineeringMemoryFindingBudgetTest"
       ],
       "status": "NOT_ACCEPTED",
-      "remaining": "Production result envelope and projection now use bounded compact JSON byte measurement without rendering oversized JSON solely for byte accounting. Depth beyond 128 is conservatively treated as over-budget. Real kotlinx.serialization parity, integrated replay and 256 MiB device qualification remain pending. Progress checkpoint attachment now preflights exact joined-text and root JSON replacement sizes before constructing the combined result, with bounded projection fallback; Android compilation, regression execution and 256 MiB integrated measurement are still unverified. Shared tool output reservation and settlement now measure compact bytes without body-sized UTF-8 buffers or joined checkpoint copies; observation text admission avoids copying oversized prefixes. Standalone JVM joined-byte parity passed 1,106 cases under a 64 MiB heap for helper blob bd67e2c35194b1d2e8c6089fc60d4efcdb7e762f; production budget, serialization integration, Android/device and complete current-head acceptance remain unverified. Source-outline projection now has a shared 256 Ki-character scan cap and a 1,024-character per-line regex admission limit; oversized lines are skipped without losing later native line numbers and incomplete scans are identified. Two regression tests added; integrated execution and device memory qualification pending."
+      "remaining": "Production result envelope and projection now use bounded compact JSON byte measurement without rendering oversized JSON solely for byte accounting. Depth beyond 128 is conservatively treated as over-budget. Real kotlinx.serialization parity, integrated replay and 256 MiB device qualification remain pending. Progress checkpoint attachment now preflights exact joined-text and root JSON replacement sizes before constructing the combined result, with bounded projection fallback; Android compilation, regression execution and 256 MiB integrated measurement are still unverified. Shared tool output reservation and settlement now measure compact bytes without body-sized UTF-8 buffers or joined checkpoint copies; observation text admission avoids copying oversized prefixes. Standalone JVM joined-byte parity passed 1,106 cases under a 64 MiB heap for helper blob bd67e2c35194b1d2e8c6089fc60d4efcdb7e762f; production budget, serialization integration, Android/device and complete current-head acceptance remain unverified. Source-outline projection now has a shared 256 Ki-character scan cap and a 1,024-character per-line regex admission limit; oversized lines are skipped without losing later native line numbers and incomplete scans are identified. Two regression tests added; integrated execution and device memory qualification pending. Engineering memory retained findings now preflight a shared 6000-byte compact JSON limit without serializing oversized observations, avoid indexing rejected nested claims, and retain complete later fitting receipt records. Added oversized nested result and multibyte evidence regressions; hosted execution and full authority/revision-bound integration remain pending."
     },
     {
       "id": 7,
@@ -235,10 +239,11 @@
       ],
       "testCandidates": [
         "GitHubEngineeringMemoryTest",
-        "GitHubEngineeringMemoryAccessRejectedTest"
+        "GitHubEngineeringMemoryAccessRejectedTest",
+        "GitHubEngineeringMemoryFindingBudgetTest"
       ],
       "status": "NOT_ACCEPTED",
-      "remaining": "Authority/revision-bound integration pending"
+      "remaining": "Authority/revision-bound integration pending Engineering memory retained findings now preflight a shared 6000-byte compact JSON limit without serializing oversized observations, avoid indexing rejected nested claims, and retain complete later fitting receipt records. Added oversized nested result and multibyte evidence regressions; hosted execution and full authority/revision-bound integration remain pending."
     },
     {
       "id": 15,

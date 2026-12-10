@@ -1,5 +1,6 @@
 package dev.chungjungsoo.gptmobile.data.github
 
+import dev.chungjungsoo.gptmobile.data.agent.ReplayJsonBytes
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
@@ -148,11 +149,13 @@ internal object GitHubEngineeringMemoryPolicy {
     private fun boundedFindings(claims: List<JsonElement>): List<JsonObject> {
         val retained = mutableListOf<JsonObject>()
         val seen = mutableSetOf<List<JsonElement?>>()
-        for (claim in claims.filterIsInstance<JsonObject>()) {
+        // Account for the array brackets and separators before admitting whole findings.
+        // Never stringify an oversized nested observation just to discover it cannot fit.
+        var bytes = 2L
+        for (element in claims) {
+            val claim = element as? JsonObject ?: continue
             if (claim["status"] !in setOf(JsonPrimitive("VERIFIED"), JsonPrimitive("HISTORICAL")) || claim["kind"] !in setOf(JsonPrimitive("fact"), JsonPrimitive("excerpt"))) continue
             if ((claim["receipt_id"] as? JsonPrimitive)?.contentOrNull.isNullOrBlank()) continue
-            val key = listOf(claim["receipt_id"], claim["pointer"], claim["observed"])
-            if (!seen.add(key)) continue
             val item = buildJsonObject {
                 listOf("kind", "status", "receipt_id", "pointer", "observed_at_ms", "resource_type", "field_type").forEach { field -> claim[field]?.let { put(field, it) } }
                 val observed = claim["observed"] as? JsonPrimitive
@@ -163,7 +166,16 @@ internal object GitHubEngineeringMemoryPolicy {
                     claim["observed"]?.let { put("observed", it) }
                 }
             }
-            if (JsonArray(retained + item).toString().length <= 6000) retained += item
+            val separator = if (retained.isEmpty()) 0 else 1
+            val available = (6000L - bytes - separator).coerceAtLeast(0).toInt()
+            val itemBytes = ReplayJsonBytes.countUpTo(item, available)
+            if (itemBytes > available) continue
+            // Only hash and retain keys for candidates that fit. Omitted nested
+            // values cannot grow a separate deduplication index.
+            val key = listOf(claim["receipt_id"], claim["pointer"], claim["observed"])
+            if (!seen.add(key)) continue
+            retained += item
+            bytes += separator + itemBytes
             if (retained.size >= 12) break
         }
         return retained

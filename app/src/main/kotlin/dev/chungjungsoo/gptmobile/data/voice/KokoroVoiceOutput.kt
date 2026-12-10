@@ -2185,7 +2185,10 @@ internal class KokoroVoiceOutput(
         val refresh = changedCue != null || playback.captionPlaying != canAdvance || canAdvance && now - playback.lastCaptionUpdate >= VOICE_CAPTION_REFRESH_INTERVAL_MS
         playback.captionPlaying = canAdvance
         if (refresh) {
-            playback.captions.active()?.let { cue ->
+            val requireVerifiedWordTiming = playback.key.factory.selectedBackend.let {
+                it == VoiceSpeechBackend.POCKET_CPU || it == VoiceSpeechBackend.POCKET_MULTILINGUAL_CPU || it.isCompiledPocket
+            }
+            playback.captions.presentationCue(requireVerifiedWordTiming && playback.onTimedRange != null)?.let { cue ->
                 playback.lastCaptionUpdate = now
                 val snapshot = VoiceCaptionTiming(
                     playback.id, cue.frame, cue.endFrame, captionFrames, VOICE_PCM_SAMPLE_RATE,
@@ -2195,9 +2198,7 @@ internal class KokoroVoiceOutput(
                     rawPresentedFrame = presented,
                     completedWordRange = cue.completedWordRange,
                     retractsWord = cue.retractsWord,
-                    requireVerifiedWordTiming = playback.key.factory.selectedBackend.let {
-                        it == VoiceSpeechBackend.POCKET_CPU || it == VoiceSpeechBackend.POCKET_MULTILINGUAL_CPU || it.isCompiledPocket
-                    }
+                    requireVerifiedWordTiming = requireVerifiedWordTiming
                 )
                 val timed = playback.onTimedRange
                 if (timed != null) {

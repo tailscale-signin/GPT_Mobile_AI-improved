@@ -56,6 +56,7 @@ internal class VoicePcmCaptions(
     private val pending = ArrayDeque<VoicePcmCue>()
     private var produced = 0L
     private var current: VoicePcmCue? = null
+    private var verifiedPresentation: VoicePcmCue? = null
     private var lastConsumed = 0L
     private var openStreamCue: Pair<Long, VoicePcmCue>? = null
     private var lastStreamEnd = 0L
@@ -504,6 +505,7 @@ internal class VoicePcmCaptions(
             pending.removeFirst()
             val completed = end.withVisualCompletion(active)
             current = completed
+            rememberVerifiedPresentation(completed)
             commitSource(completed)
             currentRevised = false
             return completed
@@ -520,6 +522,7 @@ internal class VoicePcmCaptions(
     private fun consumeAdvancing(frames: Long, onWordCrossed: ((VoicePcmCue) -> Unit)?, reconcileBefore: Long? = null): VoicePcmCue? {
         lastConsumed = maxOf(lastConsumed, frames)
         var cue: VoicePcmCue? = current.takeIf { currentRevised }
+        cue?.let(::rememberVerifiedPresentation)
         currentRevised = false
         while (pending.isNotEmpty() && pending.first().frame <= lastConsumed) {
             val first = pending.first()
@@ -590,6 +593,7 @@ internal class VoicePcmCaptions(
             }
             val observed = if (next.range.isEmpty()) next.withVisualCompletion(visible) else next
             commitSource(observed)
+            rememberVerifiedPresentation(observed)
             cue = observed
         }
         if (cue != null) current = cue
@@ -620,6 +624,22 @@ internal class VoicePcmCaptions(
     private companion object {
         val ACOUSTIC_PROVENANCE = setOf(VoiceWordCueProvenance.ASR_ALIGNMENT, VoiceWordCueProvenance.FORCED_ALIGNMENT)
     }
+
+    private fun rememberVerifiedPresentation(cue: VoicePcmCue) {
+        if ((cue.provenance == VoiceWordCueProvenance.NATIVE_DURATION || cue.provenance in ACOUSTIC_PROVENANCE) &&
+            (!cue.range.isEmpty() || cue.completedWordRange != null || cue.retractsWord)
+        ) {
+            verifiedPresentation = cue
+        }
+    }
+
+    /**
+     * A poll or main-thread mailbox can cross a complete measured word and a later estimate.
+     * Keep the last verified presentation independently of the raw scheduling cursor, including
+     * the word's completion or retraction and its original segment identity.
+     */
+    @Synchronized fun presentationCue(requireVerifiedWordTiming: Boolean): VoicePcmCue? =
+        if (requireVerifiedWordTiming) verifiedPresentation ?: current else current
 
     /** Retain the active cue during a pause/refill so the renderer can freeze the same word. */
     @Synchronized fun active(): VoicePcmCue? = current

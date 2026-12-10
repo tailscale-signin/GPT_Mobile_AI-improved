@@ -2,12 +2,100 @@ package dev.chungjungsoo.gptmobile.data.voice
 
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class VoicePcmCaptionsTest {
+    @Test fun pocketVerifiedPresentationSurvivesClockAndMailboxCoalescingAcrossSegments() {
+        val captions = VoicePcmCaptions(preferAcousticCorrections = true)
+        val text = "one two three"
+        val estimated = VoiceWordCueProvenance.ESTIMATED
+        val measured = VoiceWordCueProvenance.FORCED_ALIGNMENT
+        captions.appendStream(
+            0,
+            text,
+            0,
+            listOf(
+                VoiceStreamCue(0..2, 10, 20, estimated, startByte = 0, endByte = 3),
+                VoiceStreamCue(4..6, 30, 40, estimated, startByte = 4, endByte = 7),
+                VoiceStreamCue(8..12, 50, 100, estimated, startByte = 8, endByte = 13)
+            ),
+            120
+        )
+        requireNotNull(
+            captions.replaceStreamObserved(
+                0,
+                0,
+                7,
+                listOf(
+                    VoicePcmCue(10, 0, text, 0..2, 20, measured, 0, 0, 3),
+                    VoicePcmCue(30, 0, text, 4..6, 40, measured, 0, 4, 7)
+                )
+            )
+        )
+        val mailbox = VoiceCaptionDeliveryMailbox<VoicePcmCue>()
+        assertEquals(0..2, captions.consumed(15)?.range)
+        assertTrue(mailbox.offer(requireNotNull(captions.presentationCue(true))))
+        // One poll crosses the entire measured second word and starts an estimate.
+        assertEquals(8..12, captions.consumed(55)?.range)
+        assertEquals(8..12, captions.presentationCue(false)?.range)
+        val held = requireNotNull(captions.presentationCue(true))
+        assertTrue(held.range.isEmpty())
+        assertEquals(4..6, held.completedWordRange)
+        assertEquals(measured, held.provenance)
+        assertEquals(40L, held.frame)
+        assertEquals(40L, held.endFrame)
+        assertFalse(mailbox.offer(held))
+        assertEquals(held, mailbox.take())
+        assertEquals(8..12, captions.consumed(100)?.completedWordRange)
+        assertEquals(held, captions.presentationCue(true))
+
+        // The next segment has its own source offsets; an estimate cannot replace
+        // the last verified word even after a pause or a new segment begins.
+        captions.appendStream(
+            1,
+            "four",
+            120,
+            listOf(VoiceStreamCue(0..3, 10, 60, estimated, startByte = 0, endByte = 4)),
+            100
+        )
+        assertEquals(1, captions.consumed(135)?.segment)
+        assertEquals(held, captions.presentationCue(true))
+        assertNull(captions.consumed(135, advancing = false))
+        assertEquals(held, captions.presentationCue(true))
+        val next = VoicePcmCue(145, 1, "four", 0..3, 175, measured, 120, 0, 4)
+        requireNotNull(captions.replaceStreamObserved(120, 0, 4, listOf(next)))
+        captions.consumed(140)
+        assertEquals(held, captions.presentationCue(true))
+        assertEquals(0..3, captions.consumed(145)?.range)
+        assertEquals(1, captions.presentationCue(true)?.segment)
+        assertEquals(0..3, captions.consumed(175)?.completedWordRange)
+        assertEquals(220L, captions.streamStart())
+        assertNull(VoicePcmCaptions(preferAcousticCorrections = true).presentationCue(true))
+    }
+
+    @Test fun pocketVerifiedPresentationCanRetractARevisedMeasuredOnset() {
+        val captions = VoicePcmCaptions(preferAcousticCorrections = true)
+        val text = "one"
+        captions.appendStream(0, text, 0, emptyList(), 100)
+        val original = VoicePcmCue(10, 0, text, 0..2, 40, VoiceWordCueProvenance.FORCED_ALIGNMENT, 0, 0, 3)
+        requireNotNull(captions.replaceStreamObserved(0, 0, 3, listOf(original)))
+        assertEquals(0..2, captions.consumed(20)?.range)
+        assertEquals(original, captions.presentationCue(true))
+        requireNotNull(captions.replaceStreamObserved(0, 0, 3, listOf(original.copy(frame = 50, endFrame = 80))))
+        captions.consumed(21)
+        val withdrawn = requireNotNull(captions.presentationCue(true))
+        assertTrue(withdrawn.range.isEmpty())
+        assertTrue(withdrawn.retractsWord)
+        assertNull(withdrawn.completedWordRange)
+        assertEquals(0..2, captions.consumed(50)?.range)
+        assertEquals(0..2, captions.consumed(80)?.completedWordRange)
+        assertEquals(0..2, captions.presentationCue(true)?.completedWordRange)
+    }
+
     @Test fun completedWordMetadataSurvivesAClockPollThatCrossesItsWholeInterval() {
         val captions = VoicePcmCaptions()
         captions.append(0, "one two", listOf(0..2, 4..6), intArrayOf(10, 20, 50, 70), 100)

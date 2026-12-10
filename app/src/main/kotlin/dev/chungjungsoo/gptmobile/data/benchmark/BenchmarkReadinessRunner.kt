@@ -258,7 +258,10 @@ internal class BenchmarkReadinessRunner(
                 ) {
                     val current = receipt.outputBudgets["speed"] ?: break
                     val observed = result.sample ?: break
-                    val enlarged = benchmarkObservedOutputBudget(current, observed, adjustment + 1) ?: break
+                    val priorProbeIds = receipt.probes.dropLast(1)
+                        .mapNotNull { it.sample?.let { sample -> sample.attemptId ?: sample.testId } }
+                        .toSet()
+                    val enlarged = benchmarkObservedOutputBudget(current, observed, adjustment + 1, priorProbeIds) ?: break
                     adjustment++
                     receipt = receipt.copy(outputBudgets = receipt.outputBudgets + ("speed" to enlarged))
                     save()

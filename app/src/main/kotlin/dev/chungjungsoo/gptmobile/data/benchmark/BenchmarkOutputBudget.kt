@@ -99,7 +99,12 @@ internal fun benchmarkRequestOutputBudget(profile: PlatformV2, category: String,
  * without a qualification ledger. No scored attempt, unsafe handoff or reused observation
  * authorizes a retry. The final bounded probe may use remaining capacity within the original cap.
  */
-internal fun benchmarkObservedOutputBudget(current: BenchmarkOutputBudgetDecision, probe: BenchmarkSample, adjustment: Int = 1): BenchmarkOutputBudgetDecision? {
+internal fun benchmarkObservedOutputBudget(
+    current: BenchmarkOutputBudgetDecision,
+    probe: BenchmarkSample,
+    adjustment: Int = 1,
+    priorProbeIds: Set<String> = emptySet()
+): BenchmarkOutputBudgetDecision? {
     if (current.policy != BENCHMARK_VISIBLE_ANSWER_POLICY ||
         !current.feasible ||
         adjustment !in 1..BENCHMARK_VISIBLE_READINESS_MAX_ADJUSTMENTS ||
@@ -110,7 +115,7 @@ internal fun benchmarkObservedOutputBudget(current: BenchmarkOutputBudgetDecisio
         return null
     }
     val probeId = probe.attemptId ?: probe.testId
-    if (probeId == current.sourceProbeId) return null
+    if (probeId == current.sourceProbeId || probeId in priorProbeIds) return null
     val reasoning = probe.reasoningTokens?.takeIf { it > 0 && probe.reasoningTokenConfidence == "final_reported" } ?: return null
     val required = reasoning.toLong() + current.visibleAnswerReserveTokens
     if (required > current.ceilingTokens || required <= current.outputTokens) return null
@@ -162,6 +167,10 @@ internal fun BenchmarkSample.remoteOutputBudgetRetired(): Boolean =
         runtimeCleanup == null &&
         runtimeExecutions.isEmpty() &&
         reconnectAttempts == 0 &&
+        // The observed reasoning debt must come from one retired model round,
+        // not an aggregate of continuations or an unfinished round.
+        rounds.size <= 1 &&
+        rounds.all { it.terminalReceived } &&
         rounds.none { it.reasoningControlsTruncated } &&
         rounds.flatMap { it.reasoningControls }.mapNotNull { it.physicalAttemptIdHash }.distinct().size <= 1 &&
         gatewayJobIdHash == null &&

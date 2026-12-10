@@ -178,6 +178,28 @@ class BenchmarkOutputBudgetTest {
         assertNull(benchmarkObservedOutputBudget(c, third.copy(attemptId = "four"), 4))
     }
 
+    @Test fun nonAdjacentReplayedProbeCannotAuthorizeAnotherAdjustment() {
+        OpenRouterCatalogLimits.remember(emptyList())
+        val initial = decision()
+        val first = cutoff().copy(attemptId = "one", reasoningTokens = 880, outputTokens = 880)
+        val second = first.copy(attemptId = "two", reasoningTokens = 1760, outputTokens = 1760)
+        val a = requireNotNull(benchmarkObservedOutputBudget(initial, first))
+        val b = requireNotNull(benchmarkObservedOutputBudget(a, second, 2))
+        val replay = first.copy(reasoningTokens = 2640, outputTokens = 2640)
+        assertNull(benchmarkObservedOutputBudget(b, replay, 3, setOf("one", "two")))
+        assertNotNull(benchmarkObservedOutputBudget(b, replay.copy(attemptId = "three"), 3, setOf("one", "two")))
+    }
+
+    @Test fun multiRoundOrUnfinishedReasoningUsageCannotQualifyASingleGenerationBudget() {
+        OpenRouterCatalogLimits.remember(emptyList())
+        val plan = decision()
+        val sample = cutoff()
+        val round = BenchmarkRoundMetrics(1, 10, 768, false, "length", true)
+        assertNotNull(benchmarkObservedOutputBudget(plan, sample.copy(rounds = listOf(round))))
+        assertNull(benchmarkObservedOutputBudget(plan, sample.copy(rounds = listOf(round, round.copy(round = 2)))))
+        assertNull(benchmarkObservedOutputBudget(plan, sample.copy(rounds = listOf(round.copy(terminalReceived = false)))))
+    }
+
     @Test fun emptyAndPartialTerminationsHaveTypedCauseAndNeverPromiseAutomaticContinuation() {
         for (visible in listOf(0, 400)) {
             val sample = cutoff(visible)

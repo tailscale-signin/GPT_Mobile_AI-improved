@@ -15,10 +15,15 @@ internal class ToolReplayIndex(
     private val maximumExchanges: Int = 1024,
     private val maximumRetainedTokens: Int = 262_144
 ) : IntelligenceMemoryOwner {
+    private companion object {
+        const val MAX_OPTIONAL_KEY_BYTES = 256 * 1024
+    }
+
     class Row(val call: ProviderEvent.ToolCall?, val result: AgentToolResult, val measurement: ToolExchangeCompactor.Measurement, val fingerprint: String?) {
         private var rankedTask: String? = null
         private var rank: Int? = null
         fun score(task: String, calculate: () -> Int): Int {
+            if (task.length > MAX_OPTIONAL_KEY_BYTES / 3) return calculate()
             if (rankedTask == task) rank?.let { return it }
             return calculate().also {
                 rankedTask = task
@@ -133,18 +138,65 @@ internal class ToolReplayIndex(
         return result
     }
 
+    // The source-body token ceiling does not account for retained request keys,
+    // required annotations or continuation memory. Bound these derived caches
+    // separately without changing the active request or its mandatory controls.
+    private class OptionalWeight {
+        private var remaining = MAX_OPTIONAL_KEY_BYTES.toLong()
+
+        fun text(value: String?): Boolean {
+            remaining -= 16 + (value?.length?.toLong() ?: 0) * 3
+            return remaining >= 0
+        }
+
+        fun json(value: kotlinx.serialization.json.JsonObject): Boolean {
+            if (remaining < 16) return false
+            remaining -= 16
+            remaining -= ReplayJsonBytes.countUpTo(value, remaining.toInt())
+            return remaining >= 0
+        }
+
+        fun control(value: ReplayControl?): Boolean {
+            if (value == null) return true
+            if (value.continuationMemory?.let { !json(it) } == true) return false
+            return value.requiredAnnotations.all { json(it) }
+        }
+
+        fun request(value: Request): Boolean =
+            text(value.task) &&
+                value.consumed.all { text(it) } &&
+                value.delivered.all { text(it.key) && text(it.value) } &&
+                value.requiredPages.all { text(it.key) && text(it.value) } &&
+                value.priority.all { text(it) } &&
+                control(value.retainedControl)
+    }
+
+    fun canCache(version: Long): Boolean = state.get()?.current?.version == version
+
     fun control(version: Long, githubTask: Boolean, task: String?, create: () -> ReplayControl): ReplayControl {
         val retainedState = state.get()?.takeIf { it.current.version == version }
         val key = githubTask to task
         retainedState?.control?.takeIf { it.first == version && it.second == key }?.let { return it.third }
-        return create().also { if (retainedState?.current?.version == version && state.get() === retainedState) retainedState.control = Triple(version, key, it) }
+        return create().also {
+            val weight = OptionalWeight()
+            if (retainedState != null && state.get() === retainedState && weight.text(task) && weight.control(it)) {
+                retainedState.control = Triple(version, key, it)
+            }
+        }
     }
 
     fun projection(request: Request): ReplayProjection? = state.get()?.takeIf { it.current.version == request.version }?.projected?.takeIf { it.first == request }?.second?.also { projectionHits++ }
 
     fun retain(request: Request, projection: ReplayProjection) {
         val retainedState = state.get()?.takeIf { it.current.version == request.version } ?: return
-        if (projection.compactedTokens <= maximumRetainedTokens) retainedState.projected = request to projection
+        val weight = OptionalWeight()
+        if (
+            projection.compactedTokens <= maximumRetainedTokens &&
+            weight.request(request) &&
+            weight.control(ReplayControl(projection.continuationMemory, projection.requiredAnnotations))
+        ) {
+            retainedState.projected = request to projection
+        }
     }
 
     fun work(): Map<String, Long> = mapOf("indexed_results" to builtRows, "reused_results" to reusedRows, "projection_hits" to projectionHits, "retained_exchanges" to (state.get()?.segments?.size?.toLong() ?: 0L))

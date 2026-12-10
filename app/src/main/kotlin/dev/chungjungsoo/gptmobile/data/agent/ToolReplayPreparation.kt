@@ -36,7 +36,7 @@ internal object ToolReplayPreparation {
     ): ReplayProjection {
         val preparationStarted = System.nanoTime()
         val indexed = index?.snapshot(exchanges, cache)
-        val request = indexed?.let {
+        val request = indexed?.takeIf { index?.canCache(it.version) == true }?.let {
             ToolReplayIndex.Request(it.version, maxReplayTokens, maxResultTokens, githubTask, taskRequest, consumedCallIds.toSet(), deliveredResultDigests.toMap(), requiredSavedPageDigests.toMap(), priorityCallIds.toSet(), retainedControl?.copy(requiredAnnotations = retainedControl.requiredAnnotations.toList()))
         }
         request?.let { key -> index?.projection(key)?.let { return it.copy(compactionMicros = ((System.nanoTime() - preparationStarted) / 1000).coerceAtLeast(0)) } }

@@ -206,6 +206,48 @@ class ToolReplayIndexTest {
         assertTrue(identity != ToolExchangeCompactor.duplicateFingerprint(call.copy(name = "other"), result, "digest"))
     }
 
+    @Test fun oversizedOptionalControlAndRequestAreNotRetained() {
+        val index = ToolReplayIndex()
+        val cache = ToolExchangeCompactor.RenderCache()
+        val snapshot = index.snapshot(listOf(exchange("source")), cache)
+        val large = "界".repeat(100_000)
+        val control = ReplayControl(buildJsonObject { put("large", large) }, emptyList())
+        var controlBuilds = 0
+        repeat(2) {
+            assertEquals(
+                control,
+                index.control(snapshot.version, false, null) {
+                    controlBuilds++
+                    control
+                }
+            )
+        }
+        assertEquals(2, controlBuilds)
+        val request = ToolReplayIndex.Request(snapshot.version, 1800, 800, false, large, emptySet(), emptyMap(), emptyMap(), emptySet(), null)
+        val projection = ReplayProjection(emptyList(), 10, 10, 0, null, emptyList())
+        index.retain(request, projection)
+        assertEquals(null, index.projection(request))
+        val small = request.copy(task = "source")
+        index.retain(small, projection.copy(continuationMemory = control.continuationMemory))
+        assertEquals(null, index.projection(small))
+        index.retain(small, projection)
+        assertEquals(projection, index.projection(small))
+        assertTrue(index.canCache(snapshot.version))
+        index.releaseOptionalMemory()
+        assertFalse(index.canCache(snapshot.version))
+    }
+
+    @Test fun oversizedRankTaskIsNotPinnedByTheOptionalRow() {
+        val index = ToolReplayIndex()
+        val row = index.snapshot(listOf(exchange("source")), ToolExchangeCompactor.RenderCache()).rows.single()
+        val task = "x".repeat(100_000)
+        var calls = 0
+        repeat(2) { row.score(task) { ++calls } }
+        assertEquals(2, calls)
+        repeat(2) { row.score("short") { ++calls } }
+        assertEquals(3, calls)
+    }
+
     @Test fun pressureDuringControlConstructionCannotResurrectDetachedCache() {
         val index = ToolReplayIndex()
         val cache = ToolExchangeCompactor.RenderCache()

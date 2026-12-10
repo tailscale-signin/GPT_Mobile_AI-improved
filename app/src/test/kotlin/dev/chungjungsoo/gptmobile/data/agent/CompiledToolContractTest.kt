@@ -7,6 +7,7 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.booleanOrNull
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotSame
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -35,6 +36,30 @@ class CompiledToolContractTest {
         val first = CompiledToolContracts.compile(schema)
         assertSame(first, CompiledToolContracts.compile(schema))
         assertSame(first.patterns.values.first(), CompiledToolContracts.compile(schema).patterns.values.first())
+    }
+
+    @Test fun overweightOwnedPlanRemainsUsableWithoutPinningTheCache() {
+        val value = JsonPrimitive("界".repeat(100_000))
+        val schema = JsonObject(mapOf("enum" to JsonArray(List(24) { value })))
+        val first = CompiledToolContracts.compile(schema)
+        assertNotSame(first, CompiledToolContracts.compile(schema))
+        assertTrue(ToolContractValidation.errors(value, schema).isEmpty())
+        assertFalse(ToolContractValidation.errors(JsonPrimitive("different"), schema).isEmpty())
+    }
+
+    @Test fun weightedCacheEvictsOldPlansBeforeTheEntryCountLimit() {
+        val small = JsonObject(mapOf("type" to JsonPrimitive("string")))
+        val original = CompiledToolContracts.compile(small)
+        val body = "界".repeat(100_000)
+        val schemas = List(24) { index ->
+            JsonObject(mapOf("const" to JsonPrimitive(body + index)))
+        }
+        schemas.forEach { schema ->
+            val plan = CompiledToolContracts.compile(schema)
+            assertSame(plan, CompiledToolContracts.compile(schema))
+        }
+        assertNotSame(original, CompiledToolContracts.compile(small))
+        assertEquals(24, schemas.size)
     }
 
     @Test fun permissiveSchemasStillBoundTotalInputAndCompositionWork() {
@@ -71,8 +96,12 @@ class CompiledToolContractTest {
             "[1,2]", "[1.0,2e0]", "[2,1]", "{\"x\":1,\"y\":[true,null]}",
             "{\"y\":[true,null],\"x\":1.0}"
         ).map(Json::parseToJsonElement) + listOf(
-            JsonPrimitive("FB"), JsonPrimitive("Ea"), JsonPrimitive("\uD800"),
-            JsonPrimitive("\uDC00"), JsonPrimitive("?"), JsonPrimitive("🚀")
+            JsonPrimitive("FB"),
+            JsonPrimitive("Ea"),
+            JsonPrimitive("\uD800"),
+            JsonPrimitive("\uDC00"),
+            JsonPrimitive("?"),
+            JsonPrimitive("🚀")
         )
         for (left in values) {
             for (right in values) {

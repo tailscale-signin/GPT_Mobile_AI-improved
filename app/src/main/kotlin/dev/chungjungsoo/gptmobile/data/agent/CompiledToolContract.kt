@@ -1,5 +1,6 @@
 package dev.chungjungsoo.gptmobile.data.agent
 
+import java.lang.ref.WeakReference
 import java.nio.ByteBuffer
 import java.security.MessageDigest
 import java.util.IdentityHashMap
@@ -17,20 +18,92 @@ import kotlinx.serialization.json.intOrNull
 /** The same bounded dialect as Gateway contracts.py; presentation is never execution authority. */
 internal object CompiledToolContracts {
     data class Plan(val schema: JsonObject, val patterns: Map<String, Regex>)
-    private val cache = IdentityHashMap<JsonElement, Result<Plan>>()
-    private val order = ArrayDeque<JsonElement>()
+    private const val MAX_CACHE_ENTRIES = 256
+    private const val MAX_CACHE_WEIGHT = 4L * 1024 * 1024
+
+    private data class CachedPlan(
+        val source: WeakReference<JsonElement>,
+        val plan: Plan,
+        val weight: Long
+    )
+
+    private val cache = ArrayList<CachedPlan>()
+    private var cachedWeight = 0L
     private val types = setOf("object", "array", "string", "number", "integer", "boolean", "null")
     private val annotations = setOf("title", "description", "default", "examples", "\$schema", "\$id", "\$comment", "deprecated", "readOnly", "writeOnly", "format", "contentEncoding", "contentMediaType", "x-mcp-header", "enumNames")
     private val assertions = setOf("type", "properties", "required", "additionalProperties", "items", "enum", "const", "minLength", "maxLength", "pattern", "minimum", "maximum", "exclusiveMinimum", "exclusiveMaximum", "multipleOf", "minItems", "maxItems", "uniqueItems", "minProperties", "maxProperties", "allOf", "anyOf", "oneOf", "not")
     private val safeGroups = setOf("^(0|[1-9][0-9]*)$", "^[0-9]{1,9}(\\.[0-9]{1,2})?$", "^[a-z]{2}(-[A-Z]{2})?$")
 
     @Synchronized fun compile(schema: JsonElement): Plan {
-        cache[schema]?.let { return it.getOrThrow() }
-        val result = runCatching { compileUncached(schema) }
-        if (order.size == 256) cache.remove(order.removeFirst())
-        order.addLast(schema)
-        cache[schema] = result
-        return result.getOrThrow()
+        var existing: Plan? = null
+        val iterator = cache.iterator()
+        while (iterator.hasNext()) {
+            val entry = iterator.next()
+            val source = entry.source.get()
+            if (source == null) {
+                cachedWeight -= entry.weight
+                iterator.remove()
+            } else if (source === schema) {
+                existing = entry.plan
+            }
+        }
+        existing?.let { return it }
+        // Do not pin caller-owned schemas or failed compilations and their exceptions.
+        val plan = compileUncached(schema)
+        val weight = estimatedCacheWeight(plan)
+        if (weight <= MAX_CACHE_WEIGHT) {
+            while (cache.size >= MAX_CACHE_ENTRIES || cachedWeight + weight > MAX_CACHE_WEIGHT) {
+                cachedWeight -= cache.removeAt(0).weight
+            }
+            cache += CachedPlan(WeakReference(schema), plan, weight)
+            cachedWeight += weight
+        }
+        return plan
+    }
+
+    /**
+     * Conservative accounting, not a measured JVM heap size. Charge repeated
+     * references independently; do not render JSON or retain the source graph.
+     * Overweight valid contracts still execute using an uncached owned plan.
+     */
+    private fun estimatedCacheWeight(plan: Plan): Long {
+        var weight = 256L
+
+        fun text(value: String) {
+            weight += 64L + 2L * value.length
+        }
+
+        fun visit(value: JsonElement, depth: Int) {
+            if (weight > MAX_CACHE_WEIGHT) return
+            if (depth > 128) {
+                weight = MAX_CACHE_WEIGHT + 1
+                return
+            }
+            weight += 128
+            when (value) {
+                is JsonObject -> {
+                    for ((key, child) in value) {
+                        if (weight > MAX_CACHE_WEIGHT) break
+                        text(key)
+                        visit(child, depth + 1)
+                    }
+                }
+                is JsonArray -> {
+                    for (child in value) {
+                        if (weight > MAX_CACHE_WEIGHT) break
+                        visit(child, depth + 1)
+                    }
+                }
+                is JsonPrimitive -> text(value.content)
+            }
+        }
+
+        visit(plan.schema, 0)
+        for (pattern in plan.patterns.keys) {
+            if (weight > MAX_CACHE_WEIGHT) break
+            weight += 256L + 16L * pattern.length
+        }
+        return weight
     }
 
     private fun safePattern(pattern: String): Boolean {
@@ -54,7 +127,7 @@ internal object CompiledToolContracts {
                 when (value) {
                     is JsonObject -> JsonObject(value.entries.associate { it.key to copy(it.value, depth + 1) })
                     is JsonArray -> JsonArray(value.map { copy(it, depth + 1) })
-                    is JsonPrimitive -> Json.parseToJsonElement(value.toString())
+                    is JsonPrimitive -> if (value.isString) value else Json.parseToJsonElement(value.toString())
                 }
             } finally {
                 active.remove(value)

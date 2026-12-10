@@ -864,6 +864,71 @@ class BenchmarkRunnerTest {
         assertNull(benchmarkManifestIssue(BenchmarkSuiteRegistry.full))
     }
 
+    @Test fun wholeCaseConfirmationRequiresOneMatchingOwnerForEveryRetiredRequest() {
+        fun round(index: Int) = BenchmarkRoundMetrics(
+            index,
+            1,
+            1,
+            false,
+            "stop",
+            true,
+            settingsConfirmedByProvider = true,
+            settingsConfirmationOwner = BenchmarkSettingsConfirmationOwner(benchmarkHash("invocation-$index"), benchmarkHash("physical-$index"))
+        )
+        val first = round(1)
+        val second = round(2)
+        val sample = BenchmarkSample(
+            "settings",
+            "Settings",
+            "tools",
+            BenchmarkOutcome.PASSED,
+            rounds = listOf(first, second),
+            physicalRequestIds = listOf("physical-1", "physical-2"),
+            invocationIds = listOf("invocation-1", "invocation-2")
+        )
+        assertTrue(sample.withVerifiedRoundSettings().effectiveSettingsConfirmed)
+        assertFalse(sample.copy(rounds = listOf(first, second.copy(settingsConfirmationOwner = null))).withVerifiedRoundSettings().effectiveSettingsConfirmed)
+        assertFalse(sample.copy(rounds = listOf(first, second.copy(terminalReceived = false))).withVerifiedRoundSettings().effectiveSettingsConfirmed)
+        assertFalse(sample.copy(rounds = listOf(first, second.copy(settingsConfirmationOwner = first.settingsConfirmationOwner))).withVerifiedRoundSettings().effectiveSettingsConfirmed)
+        assertFalse(sample.copy(physicalRequestIds = sample.physicalRequestIds + "physical-retry").withVerifiedRoundSettings().effectiveSettingsConfirmed)
+        assertFalse(sample.copy(invocationIds = listOf("invocation-1", "unrelated")).withVerifiedRoundSettings().effectiveSettingsConfirmed)
+    }
+
+    @Test fun providerConfirmationKeepsItsPhysicalOwnerAndRejectsConflictingOwners() = runTest {
+        fun confirmation(attempt: String, advisory: String? = null) = ProviderEvent.Usage(
+            effectiveSettingsConfirmed = true,
+            invocationId = "invocation",
+            reasoningControlReceipt = dev.chungjungsoo.gptmobile.data.network.ReasoningControlReceipt(
+                false,
+                null,
+                false,
+                "UNVERIFIED",
+                physicalAttemptId = attempt
+            ),
+            advisoryRole = advisory
+        )
+        val expected = BenchmarkSettingsConfirmationOwner(benchmarkHash("invocation"), benchmarkHash("physical"))
+        for ((frames, owner) in listOf(
+            listOf(confirmation("physical"), confirmation("advisory", "reviewer")) to expected,
+            listOf(confirmation("physical"), confirmation("other")) to null
+        )) {
+            val runner = BenchmarkRunner({ _, _ ->
+                session(
+                    flow {
+                        frames.forEach { emit(it) }
+                        emit(ProviderEvent.TextDelta("READY"))
+                        emit(ProviderEvent.Completed)
+                    }
+                )
+            })
+            val sample = runner.run(BenchmarkCase("settings", "Settings", "task", "Return READY", "READY"), false)
+            assertEquals(true, sample.rounds.single().settingsConfirmedByProvider)
+            assertEquals(owner, sample.rounds.single().settingsConfirmationOwner)
+            val retained = sample.copy(physicalRequestIds = listOf("physical"), invocationIds = listOf("invocation"))
+            assertEquals(owner != null, retained.withVerifiedRoundSettings().effectiveSettingsConfirmed)
+        }
+    }
+
     @Test fun adapterSettingsAreRetainedPerRoundWithoutClaimingProviderConfirmation() = runTest {
         val runner = BenchmarkRunner({ _, _ ->
             object : AgentProviderSession {
@@ -890,6 +955,8 @@ class BenchmarkRunnerTest {
         assertEquals("512", result.rounds[0].requestSettings.last().fields["serializedOutputTokens"])
         assertNull(result.rounds[0].settingsConfirmedByProvider)
         assertEquals(true, result.rounds[1].settingsConfirmedByProvider)
+        assertNull(result.rounds[1].settingsConfirmationOwner)
+        assertFalse(result.effectiveSettingsConfirmed)
         assertEquals(listOf(0, 7), result.rounds[1].cacheObservations.map { it.cachedPromptTokens })
     }
 }

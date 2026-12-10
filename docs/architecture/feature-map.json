@@ -118,7 +118,7 @@
 "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/assist/LocalAssistToolBinder.kt":"1cf3fabb8d14e7aaf0a985f480ddb214dd474de0",
 "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/backup/CompleteBackupDatabase.kt":"95c782ab37990cfca37edd56c5558c7cfe58b1f4",
 "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/backup/CompleteBackupManager.kt":"e75dcf52adf81c88bdb1542cf87653219ec41d2e",
-"app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkBatchRunner.kt":"185bcf25faeaade8f14757adf55c79e4274a0eeb",
+"app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkBatchRunner.kt":"c57e94ada2dff818d3c3c4cdf8893a24b1d84a18",
 "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkBookkeeping.kt":"a923f82c81b4cdb0fa2eb0d3a22311e0353f832c",
 "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkEngineeringComparison.kt":"43258586095d5446effbfc8ad9bdcda21b1b4245",
 "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkEngineeringExternalExecutor.kt":"1526e08c795cdabdb3f7f1e70c1e463e05d81e1a",

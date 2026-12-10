@@ -772,6 +772,7 @@ class BenchmarkBatchRunner @Inject constructor(
                             generationDurationMs = benchmarkNativeGenerationDuration(executions),
                             peakExecutionWorkerPssBytes = resources.peakExecutionWorkerPssBytes, peakExecutionClientPssKb = resources.peakExecutionClientPssKb
                         )
+                        if (!externalEngineering) retained = retained.withVerifiedRoundSettings()
                         retained = retained.withPreparationEvidence(beforeInspectionId, latestInspection, attemptStartedElapsed, android.os.SystemClock.elapsedRealtime(), before)
                         retained = retained.copy(cacheRegime = benchmarkObservedCache(retained))
                         retained = retained.copy(deadlineReceipt = benchmarkDeadlineReceipt(batch.mode, test, batch.suiteVersion), settingsReceipt = benchmarkSettingsReceipt(primary, test, policy, retained, requestContext(run, test, policy))).withFailureScope(batch.recoveryPolicy == "INDEPENDENT_CASES_AFTER_CONFIRMED_CLEANUP_V1")
@@ -807,6 +808,7 @@ class BenchmarkBatchRunner @Inject constructor(
                             generationDurationMs = benchmarkNativeGenerationDuration(executions),
                             peakExecutionWorkerPssBytes = resources.peakExecutionWorkerPssBytes, peakExecutionClientPssKb = resources.peakExecutionClientPssKb
                         )
+                        if (!externalEngineering) retained = retained.withVerifiedRoundSettings()
                         retained = retained.withPreparationEvidence(beforeInspectionId, latestInspection, attemptStartedElapsed, android.os.SystemClock.elapsedRealtime(), before)
                         retained = retained.copy(cacheRegime = benchmarkObservedCache(retained))
                         retained = retained.copy(deadlineReceipt = benchmarkDeadlineReceipt(batch.mode, test, batch.suiteVersion), settingsReceipt = benchmarkSettingsReceipt(primary, test, policy, retained, requestContext(run, test, policy)))
@@ -977,6 +979,7 @@ class BenchmarkBatchRunner @Inject constructor(
             peakExecutionWorkerPssBytes = resources.peakExecutionWorkerPssBytes, peakExecutionClientPssKb = resources.peakExecutionClientPssKb,
             loadRegime = resident?.regime ?: "remote_unknown", residentMatch = resident, cacheConfigured = after?.loaded?.cacheEnabled
         )
+        result = result.withVerifiedRoundSettings()
         result = result.withPreparationEvidence(beforeInspection, latestInspection, started, android.os.SystemClock.elapsedRealtime(), before)
         result = result.copy(cacheRegime = benchmarkObservedCache(result))
         result = result.copy(deadlineReceipt = benchmarkDeadlineReceipt(batch.mode, test, batch.suiteVersion, readiness = true), settingsReceipt = benchmarkSettingsReceipt(profile, test, request.executionPolicy, result, request)).withFailureScope(true)

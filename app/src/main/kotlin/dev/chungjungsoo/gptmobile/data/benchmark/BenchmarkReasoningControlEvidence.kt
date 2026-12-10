@@ -28,6 +28,31 @@ data class BenchmarkReasoningControlEvidence(
     val requestedIntelligenceEffort: String? = null
 )
 
+/** Explicit owner of a positive provider observation, distinct from serialized settings. */
+@Serializable
+data class BenchmarkSettingsConfirmationOwner(
+    val invocationIdHash: String,
+    val physicalAttemptIdHash: String
+)
+
+internal fun BenchmarkSample.withVerifiedRoundSettings(): BenchmarkSample {
+    fun matches(ids: List<String>, observed: List<String>): Boolean {
+        val hashes = ids.mapNotNull(::benchmarkRequestIdentityHash).toSet()
+        return hashes.size == ids.size && hashes.size == observed.size && hashes == observed.toSet()
+    }
+    val owners = rounds.mapNotNull { round ->
+        round.settingsConfirmationOwner.takeIf { round.terminalReceived && round.settingsConfirmedByProvider == true }
+    }
+    val confirmed = owners.isNotEmpty() &&
+        owners.size == rounds.size &&
+        matches(physicalRequestIds, owners.map { it.physicalAttemptIdHash }) &&
+        matches(invocationIds, owners.map { it.invocationIdHash })
+    return copy(effectiveSettingsConfirmed = confirmed)
+}
+
+internal fun benchmarkRequestIdentityHash(value: String?): String? =
+    value?.takeIf { it.isNotBlank() && it.length <= 256 }?.let(::benchmarkHash)
+
 internal fun benchmarkReasoningControlEvidence(event: ProviderEvent.Usage): BenchmarkReasoningControlEvidence? {
     val receipt = event.reasoningControlReceipt ?: return null
     return benchmarkReasoningControlEvidence(receipt, event.invocationId, event.providerResponseTiming?.serverRequestId, event.providerResponseTiming?.generationId)
@@ -57,9 +82,9 @@ private fun benchmarkReasoningControlEvidence(receipt: ReasoningControlReceipt, 
             }
         }
     )
-    fun identity(value: String?) = value?.takeIf { it.isNotBlank() && it.length <= 256 }?.let(::benchmarkHash)
     return BenchmarkReasoningControlEvidence(
-        identity(invocationId), identity(receipt.physicalAttemptId), identity(requestId), identity(generationId),
+        benchmarkRequestIdentityHash(invocationId), benchmarkRequestIdentityHash(receipt.physicalAttemptId),
+        benchmarkRequestIdentityHash(requestId), benchmarkRequestIdentityHash(generationId),
         receipt.disableRequested,
         controls.entries.joinToString(";") { (key, value) -> "$key=${(value as JsonPrimitive).content}" }.takeIf { it.isNotEmpty() },
         receipt.transmitsDisable,

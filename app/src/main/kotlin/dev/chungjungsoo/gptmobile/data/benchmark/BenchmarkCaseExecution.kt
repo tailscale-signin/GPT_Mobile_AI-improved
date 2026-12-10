@@ -65,6 +65,8 @@ internal class BenchmarkCaseExecution(
     private val roundSettings = mutableListOf<BenchmarkRoundSettingsObservation>()
     private val roundCache = linkedSetOf<BenchmarkCacheObservation>()
     private var roundSettingsConfirmed: Boolean? = null
+    private var roundSettingsOwner: BenchmarkSettingsConfirmationOwner? = null
+    private var roundSettingsOwnerConflict = false
     private var roundSettingsTruncated = false
     private var roundAccounted = true
     private var providerFailure: ProviderEvent.Failed? = null
@@ -76,7 +78,6 @@ internal class BenchmarkCaseExecution(
     private var gatewayBackendTimingMs: Map<String, Double> = emptyMap()
     private var reportedCachedPromptTokens: Int? = null
     private var finishReason: String? = null
-    private var effectiveSettingsConfirmed = false
     private var terminalReceived = false
     private var observedAnswerLength = 0
     private var truncatedAnswerHash: String? = null
@@ -245,7 +246,8 @@ internal class BenchmarkCaseExecution(
         settingsConfirmedByProvider = roundSettingsConfirmed,
         settingsObservationsTruncated = roundSettingsTruncated,
         reasoningControls = roundReasoningControls.observations,
-        reasoningControlsTruncated = roundReasoningControls.truncated
+        reasoningControlsTruncated = roundReasoningControls.truncated,
+        settingsConfirmationOwner = roundSettingsOwner.takeUnless { roundSettingsOwnerConflict }
     )
 
     private fun sample(outcome: BenchmarkOutcome, error: String? = null): BenchmarkSample {
@@ -278,7 +280,6 @@ internal class BenchmarkCaseExecution(
                 outcome == BenchmarkOutcome.PASSED || outcome == BenchmarkOutcome.FAILED -> "complete"
                 else -> "unknown"
             },
-            effectiveSettingsConfirmed = effectiveSettingsConfirmed,
             localSegments = segments.toList(),
             rounds = rounds.toList() + if (!roundAccounted && (roundInputUsage.value != null || roundOutputUsage.value != null || roundReasoningUsage.value != null || roundReasoningControls.observations.isNotEmpty() || roundSettings.isNotEmpty() || roundProviderTiming.isNotEmpty() || text.length > roundStart || terminalReceived || fixtureCallReceipts.values.any { it.round == rounds.size })) {
                 listOf(roundMetrics())
@@ -491,6 +492,8 @@ internal class BenchmarkCaseExecution(
             configured = null
             roundCache.clear()
             roundSettingsConfirmed = null
+            roundSettingsOwner = null
+            roundSettingsOwnerConflict = false
             roundSettingsTruncated = false
             roundTokens = null
             roundInputTokens = 0
@@ -732,9 +735,16 @@ internal class BenchmarkCaseExecution(
                 event.retryDurationMs?.let { retryDurationMs = maxOf(retryDurationMs, it) }
                 event.retryAttempts?.let { reconnectAttempts = maxOf(reconnectAttempts, it) }
                 if (event.finishReason != null) finishReason = event.finishReason
-                effectiveSettingsConfirmed = effectiveSettingsConfirmed || event.effectiveSettingsConfirmed
-                // Only a positive confirmation is affirmative evidence.
-                if (event.effectiveSettingsConfirmed) roundSettingsConfirmed = true
+                if (event.effectiveSettingsConfirmed && event.advisoryRole == null) {
+                    roundSettingsConfirmed = true
+                    val invocation = benchmarkRequestIdentityHash(event.invocationId)
+                    val attempt = benchmarkRequestIdentityHash(event.reasoningControlReceipt?.physicalAttemptId)
+                    if (invocation != null && attempt != null) {
+                        val owner = BenchmarkSettingsConfirmationOwner(invocation, attempt)
+                        roundSettingsOwnerConflict = roundSettingsOwnerConflict || roundSettingsOwner?.let { it != owner } == true
+                        roundSettingsOwner = owner
+                    }
+                }
                 roundInputUsage.accept(event.inputTokens, event.cumulative, event.inputSource, event.phase)
                 roundOutputUsage.accept(event.outputTokens, event.cumulative, event.outputSource, event.phase)
                 roundReasoningUsage.accept(event.reasoningTokens, event.cumulative, event.outputSource, event.phase)

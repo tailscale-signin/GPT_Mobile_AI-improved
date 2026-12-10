@@ -117,7 +117,8 @@ data class BenchmarkRoundMetrics(
     val settingsConfirmedByProvider: Boolean? = null,
     val settingsObservationsTruncated: Boolean = false,
     val reasoningControls: List<BenchmarkReasoningControlEvidence> = emptyList(),
-    val reasoningControlsTruncated: Boolean = false
+    val reasoningControlsTruncated: Boolean = false,
+    val settingsConfirmationOwner: BenchmarkSettingsConfirmationOwner? = null
 )
 
 @Serializable

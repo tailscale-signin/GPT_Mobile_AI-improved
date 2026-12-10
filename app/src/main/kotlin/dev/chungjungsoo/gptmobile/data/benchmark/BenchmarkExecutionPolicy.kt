@@ -182,6 +182,7 @@ internal fun benchmarkSettingsReceipt(profile: PlatformV2, test: BenchmarkCase, 
                 put("cacheRegime", sample.cacheRegime)
                 put("roundsWithAdapterSettings", sample.rounds.count { it.requestSettings.isNotEmpty() }.toString())
                 put("roundsWithPositiveSettingsConfirmation", sample.rounds.count { it.settingsConfirmedByProvider == true }.toString())
+                put("roundsWithBoundSettingsConfirmation", sample.rounds.count { it.settingsConfirmationOwner != null }.toString())
                 sample.reportedCachedPromptTokens?.let { put("lastReportedCachedPromptTokens", it.toString()) }
                 sample.providerHttpStatus?.let { put("httpStatus", it.toString()) }
                 sample.reasoningTokens?.let { put("reportedReasoningTokens", it.toString()) }

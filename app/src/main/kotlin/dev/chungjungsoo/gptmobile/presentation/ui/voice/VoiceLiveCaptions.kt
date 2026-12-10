@@ -261,6 +261,12 @@ private fun VoiceCaptionText(caption: VoiceCaption, spokenRange: IntRange?, spea
                     TextButton(onClick = { timingSnapshot = recognition }, modifier = Modifier.testTag("voice_recognition_show_timing")) {
                         Text("Timing", color = accent, style = MaterialTheme.typography.labelLarge)
                     }
+                } else if (speaking && timing?.requireVerifiedWordTiming == true && !timing.allowsWordHighlight()) {
+                    Text(
+                        if (timing.acousticWordTimingSelected) "Waiting for verified word timing" else "Word timing pack unavailable",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
                 }
             }
         }

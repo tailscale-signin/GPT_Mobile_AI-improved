@@ -101,10 +101,12 @@ internal data class VoiceCaptionHighlightHold(
         val owner = timing?.playbackId
         val sameSource = playbackId == owner && caption.text.startsWith(text)
         val actual = caption.playbackWord(observed, words, timing)
-        val completed = timing?.takeUnless { it.retractsWord }?.completedWordRange?.let {
+        val completed = timing?.takeIf { !it.retractsWord && it.allowsWordHighlight() }?.completedWordRange?.let {
             caption.highlightRange(it, words)
         }
-        val retained = range?.takeIf { sameSource && timing?.retractsWord != true }?.let {
+        // A rejected estimate cannot erase the previous verified word, either.
+        val retract = timing?.let { it.retractsWord && it.allowsWordHighlight() } == true
+        val retained = range?.takeIf { sameSource && !retract }?.let {
             caption.highlightRange(it, words)
         }
         return VoiceCaptionHighlightHold(caption.text, owner, actual ?: completed ?: retained)

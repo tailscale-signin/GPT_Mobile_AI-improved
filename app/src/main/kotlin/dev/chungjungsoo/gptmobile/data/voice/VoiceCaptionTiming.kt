@@ -23,20 +23,22 @@ data class VoiceCaptionTiming(
     /** Visual-only range of the last completed word, relative to the receiving text. */
     val completedWordRange: IntRange? = null,
     /** An acoustic correction withdrew an earlier premature highlight, not a word end. */
-    val retractsWord: Boolean = false
+    val retractsWord: Boolean = false,
+    /** Pocket estimates are search hints, not verified word boundaries. */
+    val requireVerifiedWordTiming: Boolean = false
 ) {
     init {
         require(sampleRate > 0 && wordStartFrame >= 0 && wordEndFrame >= wordStartFrame && presentedFrame >= 0)
         require(rawPresentedFrame == null || rawPresentedFrame >= 0)
     }
 
-    /**
-     * The reader uses the observed audio frame. Selecting an optional acoustic pack
-     * does not remove the SDK's usable live fallback while refinement is pending,
-     * unavailable or late. Provenance remains estimated until a measured cue replaces it.
-     */
+    /** Only presentation is gated; the producer retains every timing hint for alignment. */
+    internal fun allowsWordHighlight(): Boolean =
+        cueProvenance != VoiceWordCueProvenance.SYNTHESIS_SEGMENT &&
+            (!requireVerifiedWordTiming || cueProvenance != VoiceWordCueProvenance.ESTIMATED)
+
     internal fun showsSpokenWord(): Boolean = presentedFrame in wordStartFrame until wordEndFrame &&
-        cueProvenance != VoiceWordCueProvenance.SYNTHESIS_SEGMENT
+        allowsWordHighlight()
 
     /** A source correction must describe the word at the observed presentation position. */
     internal fun authorizesSourceCorrection(): Boolean = reconcilesEstimate &&

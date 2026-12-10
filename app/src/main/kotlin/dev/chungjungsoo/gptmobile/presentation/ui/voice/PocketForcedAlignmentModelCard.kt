@@ -29,7 +29,7 @@ internal fun PocketForcedAlignmentModelCard(state: LocalVoiceModelState?, enable
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Text("Pocket word timing", style = MaterialTheme.typography.titleMedium)
             Text("Shared word timing for English and seven-language Pocket streaming.", style = MaterialTheme.typography.bodySmall)
-            Text("Refines captions from the generated audio on this phone during playback without holding speech. Until word timing is available, captions keep the available text or phrase timing.", style = MaterialTheme.typography.bodySmall)
+            Text("Refines captions from the generated audio on this phone during playback without holding speech. Unverified word estimates do not advance highlighting; the transcript remains available.", style = MaterialTheme.typography.bodySmall)
             when (current.status) {
                 LocalVoiceModelStatus.READY -> {
                     Text("Pack installed and verified", color = MaterialTheme.colorScheme.primary)

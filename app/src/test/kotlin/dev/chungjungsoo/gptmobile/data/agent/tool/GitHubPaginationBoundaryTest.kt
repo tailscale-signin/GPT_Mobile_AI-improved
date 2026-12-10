@@ -69,6 +69,37 @@ class GitHubPaginationBoundaryTest {
         assertEquals(sha, dev.chungjungsoo.gptmobile.data.github.GitHubStatusEvidence.changedCheckHead(args(2), terminal.data))
     }
 
+    @Test fun expiredIssueInventoryStopsItsOpaqueContinuationBeforeDispatch() {
+        var now = 0L
+        val boundary = GitHubPaginationBoundary { now }
+        val first = json("""{"action":"list_issues","owner":"o","repo":"r","state":"all","page":1}""")
+        val second = json("""{"action":"list_issues","owner":"o","repo":"r","state":"all","page":2,"after":"scope:2:cursor"}""")
+        val page = json("""{"items":[{"id":1}],"total_count":2959,"has_more":true}""")
+        val started = boundary.preparePage("github_issue", first)
+        assertEquals(null, boundary.assessPage("github_issue", first, page, started.observation).errorCode)
+        now = 300_000_000_000L
+        val admitted = boundary.preparePage("github_issue", second)
+        assertTrue(admitted.observation != null)
+        now++
+        val late = boundary.assessPage("github_issue", second, page, admitted.observation)
+        assertEquals("GITHUB_PAGINATION_INCOMPLETE", late.errorCode)
+        assertEquals(JsonPrimitive("PAGINATION_CHECKPOINT_EXPIRED"), late.data["reason"])
+        assertEquals(JsonPrimitive(false), late.data["has_more"])
+        assertEquals(null, boundary.checkpoint("github_issue", second, late.data))
+        repeat(2) {
+            val stop = boundary.preparePage("github_issue", second)
+            assertEquals(null, stop.observation)
+            assertEquals(1, stop.completedPage)
+            assertEquals("GITHUB_PAGINATION_INCOMPLETE", stop.errorCode)
+            assertTrue(stop.checkpointExpired)
+        }
+        val refresh = JsonObject(first + ("verify_live" to JsonPrimitive(true)))
+        val restarted = boundary.preparePage("github_issue", refresh)
+        assertTrue(restarted.observation != null)
+        assertEquals(null, boundary.assessPage("github_issue", refresh, page, restarted.observation).errorCode)
+        assertTrue(boundary.preparePage("github_issue", second).observation != null)
+    }
+
     @Test fun repeatedOpaqueCursorStopsBeforeAnotherRequestAndCancelledReadsCanResume() {
         var now = 0L
         val boundary = GitHubPaginationBoundary { now }

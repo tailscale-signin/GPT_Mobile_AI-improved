@@ -549,6 +549,21 @@ internal class GitHubOperationTool(
         } else {
             null
         }
+        fun expiredIssueRestart(): JsonObject? {
+            if (operation != "github_issue" ||
+                native["action"] != JsonPrimitive("list_issues") ||
+                "after" !in arguments ||
+                listOf("view_cursor", "index_cursor", "cursor", "next_cursor").any { it in arguments }
+            ) {
+                return null
+            }
+            return JsonObject((arguments - "after") + mapOf("page" to JsonPrimitive(1), "verify_live" to JsonPrimitive(true)))
+                .takeIf {
+                    dev.chungjungsoo.gptmobile.data.permissions.GitHubAuthorizationBoundary.isReplayableRead(definition.name, it) &&
+                        ToolArgumentValidator.errors(it, definition.inputSchema).isEmpty() &&
+                        GitHubOperationArguments.errors(operation, it).isEmpty()
+                }
+        }
         if (loadPaginationCheckpoint != null && pagination.needsRestore(operation, native)) {
             savedViewAuthorizationFailure(callId)?.let { return it }
             val restore = try {
@@ -568,7 +583,7 @@ internal class GitHubOperationTool(
                             put("complete", false)
                             put("has_more", false)
                             put("traversal_state", "INCOMPLETE")
-                            pageRestart?.let { candidate ->
+                            (pageRestart ?: if (restore == "EXPIRED") expiredIssueRestart() else null)?.let { candidate ->
                                 put(
                                     "correction_call",
                                     buildJsonObject {
@@ -602,6 +617,7 @@ internal class GitHubOperationTool(
         val paginationDispatch = pagination.preparePage(operation, native)
         paginationDispatch.completedPage?.let { lastPage ->
             val error = paginationDispatch.errorCode
+            val expiredRestart = if (paginationDispatch.checkpointExpired) expiredIssueRestart() else null
             return AgentToolResult(
                 callId,
                 ToolResultContent.Json(
@@ -609,6 +625,10 @@ internal class GitHubOperationTool(
                         put("pagination_complete", error == null)
                         put("last_remote_page", lastPage)
                         put("complete", error == null)
+                        if (paginationDispatch.checkpointExpired) {
+                            put("reason", "PAGINATION_CHECKPOINT_EXPIRED")
+                            put("has_more", false)
+                        }
                         put(
                             "traversal_state",
                             if (error == "GITHUB_PAGINATION_LIMIT") {
@@ -623,7 +643,7 @@ internal class GitHubOperationTool(
                         )
                         put("maximum_pages", dev.chungjungsoo.gptmobile.data.github.GitHubComparisonPage.MAX_COVERAGE_PAGES)
                         if (error == "GITHUB_PAGINATION_INCOMPLETE") {
-                            pageRestart?.let { candidate ->
+                            (expiredRestart ?: pageRestart)?.let { candidate ->
                                 put(
                                     "correction_call",
                                     buildJsonObject {
@@ -635,7 +655,9 @@ internal class GitHubOperationTool(
                         }
                         put(
                             "message",
-                            if (error == "GITHUB_PAGINATION_LIMIT") {
+                            if (paginationDispatch.checkpointExpired) {
+                                "The first pages of this issue inventory expired. Earlier observations remain available. Restart with the same filters or use a narrower authorized list; no remote request was sent."
+                            } else if (error == "GITHUB_PAGINATION_LIMIT") {
                                 "Remote traversal reached its page bound. Retain the observed records and explicit partial status; an intentional larger page size can start a new traversal within the accepted task budget."
                             } else if (error != null) {
                                 "Remote pagination stopped with incomplete coverage. Use retained results or deliberately refresh page 1 with verify_live=true."
@@ -857,7 +879,10 @@ internal class GitHubOperationTool(
                 } else {
                     null
                 }
-                val repairArguments = if (gap == null) {
+                val expiredIssueCoverage = assessment.data["reason"] == JsonPrimitive("PAGINATION_CHECKPOINT_EXPIRED")
+                val repairArguments = if (expiredIssueCoverage) {
+                    expiredIssueRestart()
+                } else if (gap == null) {
                     if (changedCheckHead != null) {
                         JsonObject(effectiveArguments + mapOf("commit_sha" to JsonPrimitive(changedCheckHead), "page" to JsonPrimitive(1), "verify_live" to JsonPrimitive(true)))
                             .takeIf { ToolArgumentValidator.errors(it, definition.inputSchema).isEmpty() }
@@ -900,7 +925,9 @@ internal class GitHubOperationTool(
                                     put("arguments", repairArguments)
                                 }
                             )
-                            val message = if (gap != null) {
+                            val message = if (expiredIssueCoverage) {
+                                "Earlier issue pages expired while this read was in flight. Restart at page one with the same filters before using the records as inventory coverage."
+                            } else if (gap != null) {
                                 if (operation == "github_pr" && ((assessment.data["changed_file_coverage"] as? JsonObject)?.get("outside_rest_limit") as? JsonPrimitive)?.content?.toIntOrNull()?.let { it > 0 } == true) {
                                     "Other REST-accessible PR pages are missing. Use the pinned correction call to recover them. Full file coverage still requires the authorized Gateway mirror beyond the REST ceiling."
                                 } else {

@@ -33,7 +33,12 @@ internal class GitHubPaginationBoundary(
     )
     internal data class Observation(val query: String, val generation: Long, val id: Long, val receiptGeneration: GitHubComparisonPage.Generation)
     internal data class Assessment(val data: JsonObject, val errorCode: String? = null, val generation: GitHubComparisonPage.Generation? = null)
-    internal data class Dispatch(val observation: Observation? = null, val completedPage: Int? = null, val errorCode: String? = null)
+    internal data class Dispatch(
+        val observation: Observation? = null,
+        val completedPage: Int? = null,
+        val errorCode: String? = null,
+        val checkpointExpired: Boolean = false
+    )
     private val ends = linkedMapOf<String, End>()
     private val traversals = linkedMapOf<String, Traversal>()
     private var sequence = 0L
@@ -159,6 +164,13 @@ internal class GitHubPaginationBoundary(
         return dev.chungjungsoo.gptmobile.data.github.GitHubRepositoryStateStore.digest(raw)
     }
 
+    private fun continuesObservedIssueInventory(operation: String, args: JsonObject, state: Traversal): Boolean =
+        operation == "github_issue" &&
+            args["action"] == JsonPrimitive("list_issues") &&
+            page(args) > 1 &&
+            cursor(operation, args) != null &&
+            1 in state.pages
+
     fun checkpointKey(operation: String, args: JsonObject, result: JsonObject? = null): String =
         dev.chungjungsoo.gptmobile.data.github.GitHubRepositoryStateStore.digest(key(operation, args, result))
 
@@ -167,7 +179,12 @@ internal class GitHubPaginationBoundary(
 
     /** Only hashes and the exact scoped query identity are retained, never remote issue/source bodies. */
     @Synchronized fun checkpoint(operation: String, args: JsonObject, result: JsonObject): Pair<String, JsonObject>? {
-        if (!numberedRemotePage(operation, args) || "pagination_progress" !in result) return null
+        if (!numberedRemotePage(operation, args) ||
+            "pagination_progress" !in result ||
+            result["reason"] == JsonPrimitive("PAGINATION_CHECKPOINT_EXPIRED")
+        ) {
+            return null
+        }
         val query = key(operation, args, result)
         val state = traversals[query] ?: return null
         if (state.pages.isEmpty()) return null
@@ -257,9 +274,17 @@ internal class GitHubPaginationBoundary(
         if (completed == null && numberedRemotePage(operation, args)) {
             val identity = key(operation, args)
             var state = traversals[identity]
-            // Expired observations cannot block a resumed read before the
-            // normal assessment has a chance to start a new coverage epoch.
             if (state?.pages?.values?.any { now() - it.at !in 0..coverageAgeMillis(operation, args) * 1_000_000L } == true) {
+                // A continuation of an observed issue inventory cannot keep
+                // accumulating full coverage after its first page expires.
+                // Preserve the old generation for explicit restart and reporting.
+                if (continuesObservedIssueInventory(operation, args, state)) {
+                    return Dispatch(
+                        completedPage = state.pages.keys.maxOrNull(),
+                        errorCode = "GITHUB_PAGINATION_INCOMPLETE",
+                        checkpointExpired = true
+                    )
+                }
                 reset(identity)
                 state = null
             }
@@ -560,6 +585,28 @@ internal class GitHubPaginationBoundary(
         val state = traversal(key, liveFirstPage(args))
         val comparisonLimited = operation == "github_context" && args["action"] == JsonPrimitive("changed_since") && GitHubComparisonPage.exceedsCoverageLimit(result)
         if (state.pages.values.any { now() - it.at !in 0..coverageAgeMillis(operation, args) * 1_000_000L }) {
+            if (continuesObservedIssueInventory(operation, args, state)) {
+                return Assessment(
+                    buildJsonObject {
+                        put("reason", "PAGINATION_CHECKPOINT_EXPIRED")
+                        put("complete", false)
+                        put("has_more", false)
+                        put("traversal_state", "INCOMPLETE")
+                        put("message", "Earlier issue pages expired while the read was in flight. Its records cannot complete the expired inventory.")
+                        put(
+                            "pagination_progress",
+                            buildJsonObject {
+                                put("schema", "github.pagination-progress.v1")
+                                put("remote_page", page(args))
+                                put("complete", false)
+                                put("acceptance_status", "NOT_MEASURED")
+                            }
+                        )
+                    },
+                    "GITHUB_PAGINATION_INCOMPLETE",
+                    state.receiptGeneration
+                )
+            }
             state.pages.clear()
             state.cursors.clear()
             state.total = null

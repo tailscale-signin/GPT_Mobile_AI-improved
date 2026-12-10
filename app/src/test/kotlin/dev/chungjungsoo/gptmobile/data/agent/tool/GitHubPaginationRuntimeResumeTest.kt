@@ -326,6 +326,51 @@ class GitHubPaginationRuntimeResumeTest {
         assertEquals(null, GitHubReplayRecovery.nextExpiredCheckpointRead(listOf(untrusted), tools))
     }
 
+    @Test fun expiredIssueCursorOffersAnExplicitRestartWithItsFilters() = runTest {
+        val first = buildJsonObject {
+            put("action", "list")
+            put("owner", "o")
+            put("repo", "r")
+            put("state", "all")
+            put("sort", "created")
+            put("direction", "asc")
+            put("per_page", 100)
+        }
+        val native = requireNotNull(GitHubOperationTool.nativeArguments("github_issue", first))
+        val old = GitHubPaginationBoundary(epochMillis = { 1000 })
+        val result = old.assessPage(
+            "github_issue",
+            native,
+            buildJsonObject {
+                put("items", JsonArray(listOf(buildJsonObject { put("id", 1) })))
+                put("has_more", true)
+                put("total_count", 2959)
+            }
+        )
+        val snapshot = requireNotNull(old.checkpoint("github_issue", native, result.data)).second
+        val backend = object : AgentTool {
+            override val definition = AgentToolDefinition("github", "fixture", JsonObject(emptyMap()))
+            override suspend fun execute(callId: String, arguments: JsonObject): AgentToolResult =
+                error("An expired issue continuation must not reach the backend")
+        }
+        val facade = GitHubOperationTool("github_issue", backend, "scope", loadPaginationCheckpoint = { snapshot })
+        val continuation = JsonObject(first + mapOf("page" to JsonPrimitive(2), "after" to JsonPrimitive("scope:2:cursor")))
+        val failure = facade.execute("expired", continuation)
+        val data = (failure.content as ToolResultContent.Json).value.jsonObject
+        assertTrue(failure.isError)
+        assertFalse(failure.dispatched)
+        assertEquals(JsonPrimitive("PAGINATION_CHECKPOINT_EXPIRED"), data["reason"])
+        val restart = JsonObject(first + mapOf("page" to JsonPrimitive(1), "verify_live" to JsonPrimitive(true)))
+        assertEquals(restart, data.getValue("correction_call").jsonObject["arguments"])
+        assertEquals(
+            null,
+            GitHubReplayRecovery.nextExpiredCheckpointRead(
+                listOf(AgentToolExchange(listOf(ProviderEvent.ToolCall("expired", facade.definition.name, continuation)), listOf(failure))),
+                listOf(facade.definition)
+            )
+        )
+    }
+
     @Test fun rejectedNumberedReadOffersScopedRestartWithoutDispatch() = runTest {
         for ((operation, action) in listOf("github_ci" to "runs", "github_context" to "branches")) {
             var calls = 0

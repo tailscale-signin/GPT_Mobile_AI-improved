@@ -83,6 +83,38 @@ class VoiceSessionTest {
         assertEquals(8..12, playback.state.spokenRange)
         timed(0, utterance, 0..2, correction)
         assertEquals(0..2, playback.state.spokenRange)
+
+        // The UI can receive only the completion of a short measured word.
+        // It must correct the premature later estimate without replaying audio.
+        val laterEstimate = estimate.copy(
+            wordStartFrame = 420, wordEndFrame = 500, presentedFrame = 450,
+            observedAtNanos = 2, routeEpoch = 1
+        )
+        timed(0, utterance, 8..12, laterEstimate)
+        assertEquals(8..12, playback.state.spokenRange)
+        val completedCorrection = laterEstimate.copy(
+            wordStartFrame = 520, wordEndFrame = 520, presentedFrame = 520,
+            observedAtNanos = 3, cueProvenance = VoiceWordCueProvenance.FORCED_ALIGNMENT,
+            reconcilesEstimate = true, completedWordRange = 4..6
+        )
+        for (invalid in listOf(
+            completedCorrection.copy(playbackId = "foreign"),
+            completedCorrection.copy(routeEpoch = 0),
+            completedCorrection.copy(observedAtNanos = 1),
+            completedCorrection.copy(presentedFrame = 440),
+            completedCorrection.copy(presentedFrame = 510),
+            completedCorrection.copy(wordStartFrame = 510),
+            completedCorrection.copy(cueProvenance = VoiceWordCueProvenance.ESTIMATED),
+            completedCorrection.copy(retractsWord = true),
+            completedCorrection.copy(reconcilesEstimate = false)
+        )) {
+            timed(0, utterance, IntRange.EMPTY, invalid)
+            assertEquals(8..12, playback.state.spokenRange)
+        }
+        timed(0, utterance, IntRange.EMPTY, completedCorrection)
+        assertNull(playback.state.spokenRange)
+        assertEquals(4..6, playback.captionCursors.value.timing?.completedWordRange)
+        assertEquals(listOf(utterance), spoken)
         playback.close()
     }
 

@@ -169,6 +169,41 @@ class BenchmarkPerformanceEvidenceTest {
         assertEquals(3, benchmarkPerformanceSummary(original).metrics.single().qualified.count)
     }
 
+    @Test fun logicalAndPhysicalAliasesAndWarmupCannotQualifyPerformanceRepeats() {
+        val original = run("aliases")
+        val first = original.samples[0]
+        val second = original.samples[1]
+        val last = original.samples[2]
+
+        fun metric(vararg samples: BenchmarkSample) =
+            benchmarkPerformanceSummary(original.copy(samples = samples.toList())).metrics.single()
+
+        val logical = metric(
+            first.copy(logicalRequestId = "shared-logical"),
+            second.copy(logicalRequestId = "shared-logical"),
+            last
+        )
+        assertEquals(3, logical.raw.count)
+        assertEquals(1, logical.qualified.count)
+        assertEquals(2, logical.exclusions["DUPLICATE_LOGICAL_REQUEST"])
+        val physical = metric(
+            first.copy(physicalRequestIds = listOf("shared-physical")),
+            second.copy(runtimeExecutions = second.runtimeExecutions.map { it.copy(physicalAttemptId = "shared-physical") }),
+            last
+        )
+        assertEquals(1, physical.qualified.count)
+        assertEquals(2, physical.exclusions["DUPLICATE_PHYSICAL_ATTEMPT"])
+        val warmup = metric(first.copy(warmup = true), second, last)
+        assertEquals(3, warmup.raw.count)
+        assertEquals(2, warmup.qualified.count)
+        assertEquals(1, warmup.exclusions["WARMUP_NOT_SCORED"])
+        assertNull(warmup.qualified.p95)
+        val disposition = metric(first.copy(dispositionOnly = true), second, last)
+        assertEquals(2, disposition.qualified.count)
+        assertEquals(1, disposition.exclusions["DISPOSITION_ONLY_NOT_EXECUTED"])
+        assertEquals(3, metric(first, second, last).qualified.count)
+    }
+
     @Test fun matrixNeedsThreeTrialsAndTwoCompatibleBackendsAndNeverInfersModelFamily() {
         val cpu = run("cpu", "CPU", first = 100)
         val gpu = run("gpu", "GPU", first = 50)

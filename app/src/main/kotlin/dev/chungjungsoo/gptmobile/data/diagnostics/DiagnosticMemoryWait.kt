@@ -69,7 +69,10 @@ internal object DiagnosticMemoryWait {
                 val estimate = eviction.number("estimated_released_bytes")?.takeIf { it >= 0 }
                 val before = eviction.number("java_headroom_before_bytes")?.takeIf { it >= 0 }
                 val after = eviction.number("java_headroom_after_bytes")?.takeIf { it >= 0 }
-                if (owners != null && estimate != null && before != null && after != null &&
+                if (owners != null &&
+                    estimate != null &&
+                    before != null &&
+                    after != null &&
                     eviction.number("observed_java_headroom_delta_bytes") == after - before &&
                     eviction["attribution"] == JsonPrimitive("PROCESS_WIDE_CORRELATED_NOT_EXCLUSIVE")
                 ) {

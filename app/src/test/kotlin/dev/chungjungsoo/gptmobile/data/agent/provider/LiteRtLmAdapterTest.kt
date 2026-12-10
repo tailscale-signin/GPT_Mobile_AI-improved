@@ -850,6 +850,77 @@ class LiteRtLmAdapterTest {
     }
 
     @Test
+    fun `accepted effort preserves explicit native reasoning policy and physical receipt`() = runBlocking {
+        val on = dev.chungjungsoo.gptmobile.data.context.ReasoningMode.ON
+        val off = dev.chungjungsoo.gptmobile.data.context.ReasoningMode.OFF
+        val auto = dev.chungjungsoo.gptmobile.data.context.ReasoningMode.AUTO
+        data class Case(
+            val mode: dev.chungjungsoo.gptmobile.data.context.ReasoningMode,
+            val support: Boolean?,
+            val allowed: Boolean,
+            val profileEnabled: Boolean,
+            val maximize: Boolean,
+            val expected: Boolean
+        )
+
+        val cases = listOf(
+            Case(on, true, true, false, false, true),
+            Case(on, false, true, false, false, false),
+            Case(on, null, true, false, false, false),
+            Case(on, true, false, true, true, false),
+            Case(off, true, true, true, true, false),
+            Case(auto, true, true, true, false, true),
+            Case(auto, true, true, false, false, false)
+        )
+        for (effort in dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.entries) {
+            for (case in cases) {
+                val native = FakeLocalRuntime().apply {
+                    capabilities = LocalModelCapabilities(contextTokens = 8192, backends = setOf("gpu"), tools = false, thinking = case.support)
+                    scriptedEvents = listOf(listOf(LocalRuntimeEvent.TextDelta("Answer"), LocalRuntimeEvent.Done))
+                }
+                val diagnostics = dev.chungjungsoo.gptmobile.data.context.RequestDispatchContext(emptySet())
+                val constraints = RequestConstraints(
+                    intelligenceEffort = effort,
+                    reasoningModeOverride = case.mode,
+                    allowReasoning = case.allowed,
+                    maximizeReasoning = case.maximize,
+                    allowTools = false,
+                    maxOutputTokens = 512
+                )
+                val events = kotlinx.coroutines.withContext(diagnostics) {
+                    adapter(native).openSession(turns("Hello"), localPlatform().copy(reasoning = case.profileEnabled), constraints = constraints)
+                        .streamRound(emptyList(), emptyList()).toList()
+                }
+                assertEquals(case.expected, native.createConversationCalls.single().thinkingEnabled)
+                assertEquals(512, native.createConversationCalls.single().maxOutputTokens)
+                val receipt = events.filterIsInstance<ProviderEvent.RequestConfigured>().mapNotNull { it.reasoningControlReceipt }.single()
+                assertEquals(effort, receipt.requestedIntelligenceEffort)
+                assertEquals(case.mode.name, receipt.requestedMode)
+                assertEquals(!case.allowed || case.mode == off, receipt.disableRequested)
+                assertEquals(!case.expected, receipt.transmitsDisable)
+                assertEquals(JsonPrimitive(case.expected), receipt.serializedControls?.get("native_config.thinking"))
+                assertEquals("UNVERIFIED", receipt.providerSupport)
+                assertEquals(diagnostics.receipts.single().physicalAttemptId, receipt.physicalAttemptId)
+                assertEquals(JsonPrimitive("NOT_MEASURED"), receipt.evidence()["effective_settings_source"])
+                assertTrue(events.any { it is ProviderEvent.Completed })
+            }
+        }
+    }
+
+    @Test
+    fun `rejected native admission never reports transmitted reasoning control`() = runBlocking {
+        val runtime = FakeLocalRuntime()
+        val events = adapter(runtime).openSession(
+            turns("x".repeat(30000)),
+            localPlatform(),
+            constraints = RequestConstraints(intelligenceEffort = dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.PRO)
+        ).streamRound(emptyList(), emptyList()).toList()
+        assertTrue(events.any { it is ProviderEvent.Failed })
+        assertTrue(events.filterIsInstance<ProviderEvent.RequestConfigured>().none { it.reasoningControlReceipt != null })
+        assertTrue(runtime.sendMessageCalls.isEmpty())
+    }
+
+    @Test
     fun `oversized fixed prompt fails before allocating a native engine`() = runBlocking {
         val runtime = FakeLocalRuntime()
         val events = adapter(runtime).openSession(turns("x".repeat(30000)), localPlatform())

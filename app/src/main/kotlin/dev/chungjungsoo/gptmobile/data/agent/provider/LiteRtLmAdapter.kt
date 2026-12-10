@@ -302,7 +302,7 @@ class LiteRtLmAdapter(
                 if (requestedOutputLimit != outputLimit) {
                     send(ProviderEvent.Notice("Local reply budget: $outputLimit tokens, reserving room for instructions, history and tool results in this export's $resolvedMaxTokens-token context."))
                 }
-                val thinkingEnabled = constraints.finalResponseSchemaJson == null && (platform.reasoning || constraints.maximizeReasoning) && constraints.allowReasoning && metadata?.thinking != false
+                val thinkingEnabled = nativeThinkingEnabled(platform.reasoning, metadata?.thinking, constraints)
 
                 suspend fun planToolContext(): PreparedLocalToolContext? {
                     val intent = if (LocalContextPlanner.isToolFollowUp(latestUserText)) turns.dropLast(1).takeLast(6).lastOrNull { !LocalContextPlanner.isToolFollowUp(it.userMessage.effectiveContent()) }?.userMessage?.effectiveContent().orEmpty() else ""
@@ -860,7 +860,12 @@ class LiteRtLmAdapter(
                                                 historyOrigins = stageOrigins.toMap()
                                             ),
                                             generationDispatched,
-                                            dispatch
+                                            dispatch,
+                                            onPhysicalAdmission = { attemptId ->
+                                                nativeReasoningControlReceipt(platform, constraints, thinkingEnabled, attemptId)?.let { receipt ->
+                                                    send(ProviderEvent.RequestConfigured(reasoningControlReceipt = receipt))
+                                                }
+                                            }
                                         )
                                     }
                                     val generateReply: suspend () -> Unit = {

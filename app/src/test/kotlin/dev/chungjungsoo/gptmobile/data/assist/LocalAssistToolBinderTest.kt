@@ -30,6 +30,23 @@ class LocalAssistToolBinderTest {
         assertEquals(8, LocalAssistToolBinder.automaticAttemptLimit(policy.copy(perTurnQueryPlanning = true), IntelligenceEffort.INSTANT, true))
     }
 
+    @Test fun livePowerConstraintOnlyNarrowsAcceptedAutomaticAllowanceAndStaysNarrowed() {
+        val policy = LocalAssistPolicy(maxAttempts = 3)
+        for (effort in IntelligenceEffort.entries) {
+            var power = false
+            val limit = LocalAssistToolBinder.liveAttemptCeiling(policy, effort, false) { power }
+            val admitted = LocalAssistToolBinder.automaticAttemptLimit(policy, effort, false)
+            assertEquals(admitted, limit())
+            power = true
+            assertEquals(minOf(admitted, 1), limit())
+            power = false
+            assertEquals(minOf(admitted, 1), limit())
+            assertEquals(minOf(admitted, 1), LocalAssistToolBinder.liveAttemptCeiling(policy, effort, true) { false }())
+        }
+        assertEquals(3, LocalAssistToolBinder.liveAttemptCeiling(policy, null, true) { error("Legacy work must not read optional power") }())
+        assertEquals(3, LocalAssistToolBinder.liveAttemptCeiling(policy.copy(perTurnQueryPlanning = true), IntelligenceEffort.PRO, true) { error("Explicit planning must not read optional power") }())
+    }
+
     @Test fun instantSkipsOnlyAutomaticEnrichmentAndRetainsOriginalAuthorizedTool() = runTest {
         val source = AssistTestFixture.tool()
         val original = ResolvedAgentTool(source, null, "fixture", source.definition.name, source.definition.name, shareableReadOnly = true)

@@ -3010,7 +3010,8 @@ class ChatRepositoryImpl(
                                     recovery == null &&
                                     !preparationInput.continuingAcceptedTask
                             },
-                            powerConstrained = context.getSystemService(android.os.PowerManager::class.java)?.isPowerSaveMode == true,
+                            powerConstrained = optionalAssistPowerConstrained(),
+                            powerConstrainedNow = ::optionalAssistPowerConstrained,
                             goal = effectiveUserMessages.lastOrNull()?.effectiveContent().orEmpty(),
                             turnId = if (runFeatures.sharedReadOnlyToolCalls) turnKey else runId,
                             // Optional tool processing never starts a cold native load on remote chat's path.
@@ -3790,6 +3791,14 @@ class ChatRepositoryImpl(
             ownerRoute = "$runId:$profileUid",
             configurationRevision = { settingRepository.getFeatureSettings().hashCode().toString() }
         )
+    }
+
+    /** Advisory only: do not cancel a primary or already dispatched helper request. */
+    private fun optionalAssistPowerConstrained(): Boolean {
+        val manager = context.getSystemService(android.os.PowerManager::class.java) ?: return false
+        return manager.isPowerSaveMode ||
+            (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.Q &&
+                manager.currentThermalStatus >= android.os.PowerManager.THERMAL_STATUS_SEVERE)
     }
 
     private fun planSendPreparation(

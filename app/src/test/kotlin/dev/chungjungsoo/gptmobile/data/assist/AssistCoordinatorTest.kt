@@ -196,6 +196,72 @@ class AssistCoordinatorTest {
         assertEquals("OPTIONAL_EFFORT_WINDOW_EXPIRED", states.last().reason)
     }
 
+    @Test fun liveOptionalPowerCeilingPreservesAlreadyDispatchedEvidenceAndStopsFurtherWork() = runBlocking {
+        var cap = 4
+        var dispatched = 0
+        val states = mutableListOf<AssistTaskState>()
+        val assist = AssistCoordinator(
+            "goal",
+            { true },
+            {
+                dev.chungjungsoo.gptmobile.data.context.PhysicalAttemptBoundary.dispatch()
+                dispatched++
+                cap = 1
+                "[0]"
+            },
+            {},
+            policy = LocalAssistPolicy(maxAttempts = 4),
+            status = { states += it },
+            optionalAttemptCeiling = { cap }
+        )
+        val wrapped = assist.bind(tool())
+        val first = wrapped.execute("first", JsonObject(emptyMap()))
+        assertTrue(first.assistMetadata.isNotEmpty())
+        assertEquals(ToolResultContent.Json(payload), first.content)
+        val second = wrapped.execute("second", JsonObject(emptyMap()))
+        assertEquals(ToolResultContent.Json(payload), second.content)
+        assertTrue(second.assistMetadata.isEmpty())
+        assertEquals(1, dispatched)
+        assertEquals(1, states.last().physicalAttempts)
+        assertEquals("PHYSICAL_ATTEMPT_ALLOWANCE", states.last().reason)
+    }
+
+    @Test fun liveOptionalCeilingIsRecheckedAtPhysicalDispatchAndCannotExpandHardLimit() = runBlocking {
+        var cap = 4
+        var prepared = 0
+        var dispatched = 0
+        val states = mutableListOf<AssistTaskState>()
+        val assist = AssistCoordinator(
+            "goal",
+            { true },
+            {
+                prepared++
+                if (prepared == 2) cap = 1
+                dev.chungjungsoo.gptmobile.data.context.PhysicalAttemptBoundary.dispatch()
+                dispatched++
+                "[0]"
+            },
+            {},
+            policy = LocalAssistPolicy(maxAttempts = 2),
+            status = { states += it },
+            optionalAttemptCeiling = { cap }
+        )
+        val wrapped = assist.bind(tool())
+        wrapped.execute("first", JsonObject(emptyMap()))
+        val second = wrapped.execute("second", JsonObject(emptyMap()))
+        assertEquals(2, prepared)
+        assertEquals(1, dispatched)
+        assertEquals(ToolResultContent.Json(payload), second.content)
+        assertTrue(second.assistMetadata.isEmpty())
+        assertEquals(1, states.last().physicalAttempts)
+        assertEquals("PHYSICAL_ATTEMPT_ALLOWANCE", states.last().reason)
+        cap = Int.MAX_VALUE
+        wrapped.execute("third", JsonObject(emptyMap()))
+        wrapped.execute("fourth", JsonObject(emptyMap()))
+        assertEquals(2, dispatched)
+        assertEquals(3, prepared)
+    }
+
     @Test fun admittedPhysicalAttemptMayFinishWithoutArtificialDelayOrDiscard() = runBlocking {
         var open = true
         val assist = AssistCoordinator(

@@ -34,7 +34,9 @@ internal class AssistCoordinator(
     private val status: suspend (AssistTaskState) -> Unit = {},
     private val optionalOwner: kotlinx.coroutines.Job? = null,
     /** Opportunistic admission only; never used to cancel acquisition or required work. */
-    private val optionalAdmissionOpen: () -> Boolean = { true }
+    private val optionalAdmissionOpen: () -> Boolean = { true },
+    /** A live optional ceiling may narrow, but never expand, the admitted allowance. */
+    private val optionalAttemptCeiling: () -> Int = { Int.MAX_VALUE }
 ) {
     private val attempts = AtomicInteger()
     private val sequence = AtomicLong()
@@ -76,13 +78,20 @@ internal class AssistCoordinator(
         }
     }
 
-    private fun attemptAvailable(): Boolean = if (turnId.isBlank()) attempts.get() < policy.validated().maxAttempts else AssistTurnBudget.available(turnId, policy.validated().maxAttempts)
+    private fun physicalAttemptLimit(): Int = minOf(policy.validated().maxAttempts, optionalAttemptCeiling().coerceAtLeast(0))
 
-    private fun reserveAttempt(): Boolean = if (turnId.isBlank()) {
-        val limit = policy.validated().maxAttempts
-        attempts.getAndUpdate { if (it < limit) it + 1 else it } < limit
-    } else {
-        AssistTurnBudget.reserve(turnId, policy.validated().maxAttempts).also { if (it) attempts.incrementAndGet() }
+    private fun attemptAvailable(): Boolean {
+        val limit = physicalAttemptLimit()
+        return if (turnId.isBlank()) attempts.get() < limit else AssistTurnBudget.available(turnId, limit)
+    }
+
+    private fun reserveAttempt(): Boolean {
+        val limit = physicalAttemptLimit()
+        return if (turnId.isBlank()) {
+            attempts.getAndUpdate { if (it < limit) it + 1 else it } < limit
+        } else {
+            AssistTurnBudget.reserve(turnId, limit).also { if (it) attempts.incrementAndGet() }
+        }
     }
 
     private suspend fun publish(task: AssistTaskState) = status(task.copy(sequence = sequence.incrementAndGet(), profileUid = policy.profileUid, physicalAttempts = attempts.get()))

@@ -5,6 +5,7 @@ import dev.chungjungsoo.gptmobile.data.agent.RoutineTaskPolicy
 import dev.chungjungsoo.gptmobile.data.agent.tool.ResolvedAgentTool
 import dev.chungjungsoo.gptmobile.data.agent.tool.selectionId
 import dev.chungjungsoo.gptmobile.data.database.entity.PlatformV2
+import java.util.concurrent.atomic.AtomicBoolean
 
 /** Inputs are pre-admitted read-only tools and profiles. This component cannot grant access. */
 internal object LocalAssistToolBinder {
@@ -24,6 +25,25 @@ internal object LocalAssistToolBinder {
             IntelligenceEffort.PRO -> 8
         }
         return minOf(configured, optionalLimit, if (powerConstrained) 1 else configured)
+    }
+
+    /**
+     * Recheck power at admission and physical dispatch. Once constrained, keep the
+     * smaller optional ceiling for this binder even if power recovers mid-turn.
+     */
+    internal fun liveAttemptCeiling(
+        policy: LocalAssistPolicy,
+        effort: IntelligenceEffort?,
+        initiallyConstrained: Boolean,
+        powerConstrainedNow: () -> Boolean
+    ): () -> Int {
+        val admitted = automaticAttemptLimit(policy, effort, initiallyConstrained)
+        if (effort == null || policy.perTurnQueryPlanning || admitted <= 1) return { admitted }
+        val constrained = AtomicBoolean(initiallyConstrained)
+        return {
+            if (powerConstrainedNow()) constrained.set(true)
+            if (constrained.get()) minOf(admitted, 1) else admitted
+        }
     }
 
     suspend fun bind(
@@ -49,7 +69,8 @@ internal object LocalAssistToolBinder {
         admitPerTurnTool: (dev.chungjungsoo.gptmobile.data.agent.AgentTool) -> dev.chungjungsoo.gptmobile.data.agent.AgentTool = { it },
         automaticEffort: IntelligenceEffort? = null,
         powerConstrained: Boolean = false,
-        monotonicNanos: () -> Long = System::nanoTime
+        monotonicNanos: () -> Long = System::nanoTime,
+        powerConstrainedNow: () -> Boolean = { powerConstrained }
     ): List<ResolvedAgentTool> {
         val expected = AssistTaskState(taskId = "expected:$turnId", profileUid = policy.profileUid, policySnapshot = policySnapshot)
         if (!enabled) {
@@ -109,7 +130,8 @@ internal object LocalAssistToolBinder {
             runtimeFingerprint,
             { status(it.copy(profileUid = target.uid, model = target.model, policySnapshot = policySnapshot)) },
             optionalOwner = kotlinx.coroutines.currentCoroutineContext()[kotlinx.coroutines.Job],
-            optionalAdmissionOpen = optionalAdmissionOpen
+            optionalAdmissionOpen = optionalAdmissionOpen,
+            optionalAttemptCeiling = liveAttemptCeiling(policy, automaticEffort, powerConstrained, powerConstrainedNow)
         )
         val bound = tools.map { tool -> if (tool.shareableReadOnly) tool.copy(tool = assist.bind(tool.tool, tool.selectionId() + target.uid + dev.chungjungsoo.gptmobile.data.benchmark.benchmarkConfigKey(target))) else tool }
         if (!allowPerTurnTool || !policy.perTurnQueryPlanning) return bound

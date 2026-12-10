@@ -1080,11 +1080,14 @@ class VoiceSession(
                 // this playback's monotonic audio observation sequence. A stale
                 // callback must not move the highlight forward or clear it.
                 // preparePlayback and the explicit source reset release ownership.
-                if (timing != null && previousTiming != null &&
-                    (timing.playbackId != previousTiming.playbackId ||
-                        timing.routeEpoch < previousTiming.routeEpoch ||
-                        timing.observedAtNanos < previousTiming.observedAtNanos ||
-                        timing.presentedFrame < previousTiming.presentedFrame)
+                if (timing != null &&
+                    previousTiming != null &&
+                    (
+                        timing.playbackId != previousTiming.playbackId ||
+                            timing.routeEpoch < previousTiming.routeEpoch ||
+                            timing.observedAtNanos < previousTiming.observedAtNanos ||
+                            timing.presentedFrame < previousTiming.presentedFrame
+                    )
                 ) {
                     return
                 }
@@ -1106,8 +1109,10 @@ class VoiceSession(
                 // The delivery mailbox can coalesce an entire short acoustic word.
                 // Its completed marker has a zero-length frame interval; it may
                 // repair a held estimated highlight, but never count as live speech.
-                val completedCorrection = completed && timing != null &&
-                    timing.reconcilesEstimate && !timing.retractsWord &&
+                val completedCorrection = completed &&
+                    timing != null &&
+                    timing.reconcilesEstimate &&
+                    !timing.retractsWord &&
                     timing.cueProvenance in setOf(VoiceWordCueProvenance.FORCED_ALIGNMENT, VoiceWordCueProvenance.ASR_ALIGNMENT) &&
                     timing.wordStartFrame == timing.wordEndFrame &&
                     timing.presentedFrame >= timing.wordEndFrame

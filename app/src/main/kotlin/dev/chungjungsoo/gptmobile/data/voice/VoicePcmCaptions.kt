@@ -312,13 +312,15 @@ internal class VoicePcmCaptions(
             // estimate finished before the actual acoustic onset, withdraw that
             // held highlight as well as a still-active estimate. Do not rewind
             // either presentation clock or the committed source watermark.
-            pending.addLast(active.copy(
-                frame = lastConsumed,
-                endFrame = lastConsumed,
-                deferredOnset = true,
-                completedWordRange = null,
-                retractsWord = true
-            ))
+            pending.addLast(
+                active.copy(
+                    frame = lastConsumed,
+                    endFrame = lastConsumed,
+                    deferredOnset = true,
+                    completedWordRange = null,
+                    retractsWord = true
+                )
+            )
         }
         for (cue in future) {
             pending.addLast(cue)

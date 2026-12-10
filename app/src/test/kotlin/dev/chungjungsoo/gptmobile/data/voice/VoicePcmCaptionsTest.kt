@@ -41,9 +41,13 @@ class VoicePcmCaptionsTest {
         repeat(3) { playback ->
             val captions = VoicePcmCaptions(preferAcousticCorrections = true)
             val text = "Olá"
-            captions.appendStream(0, text, 0, listOf(
-                VoiceStreamCue(0..2, 10, 40, VoiceWordCueProvenance.ESTIMATED, startByte = 0, endByte = 4)
-            ), 100)
+            captions.appendStream(
+                0,
+                text,
+                0,
+                listOf(VoiceStreamCue(0..2, 10, 40, VoiceWordCueProvenance.ESTIMATED, startByte = 0, endByte = 4)),
+                100
+            )
             assertEquals(0..2, captions.consumed(20)?.range)
             assertEquals(0..2, captions.consumed(40)?.completedWordRange)
             assertEquals(100L, captions.streamStart())
@@ -70,17 +74,30 @@ class VoicePcmCaptionsTest {
         val captions = VoicePcmCaptions(preferAcousticCorrections = true)
         val text = "one two three four"
         val provenance = VoiceWordCueProvenance.ESTIMATED
-        captions.appendStream(0, text, 0, listOf(
-            VoiceStreamCue(0..2, 0, 100, provenance, startByte = 0, endByte = 3),
-            VoiceStreamCue(4..6, 100, 200, provenance, startByte = 4, endByte = 7),
-            VoiceStreamCue(8..12, 220, 450, provenance, startByte = 8, endByte = 13),
-            VoiceStreamCue(14..17, 650, 800, provenance, startByte = 14, endByte = 18)
-        ), 1_000)
+        captions.appendStream(
+            0,
+            text,
+            0,
+            listOf(
+                VoiceStreamCue(0..2, 0, 100, provenance, startByte = 0, endByte = 3),
+                VoiceStreamCue(4..6, 100, 200, provenance, startByte = 4, endByte = 7),
+                VoiceStreamCue(8..12, 220, 450, provenance, startByte = 8, endByte = 13),
+                VoiceStreamCue(14..17, 650, 800, provenance, startByte = 14, endByte = 18)
+            ),
+            1_000
+        )
         val measured = VoiceWordCueProvenance.FORCED_ALIGNMENT
-        requireNotNull(captions.replaceStreamObserved(0, 0, 7, listOf(
-            VoicePcmCue(0, 0, text, 0..2, 150, measured, 0, 0, 3),
-            VoicePcmCue(300, 0, text, 4..6, 400, measured, 0, 4, 7)
-        )))
+        requireNotNull(
+            captions.replaceStreamObserved(
+                0,
+                0,
+                7,
+                listOf(
+                    VoicePcmCue(0, 0, text, 0..2, 150, measured, 0, 0, 3),
+                    VoicePcmCue(300, 0, text, 4..6, 400, measured, 0, 4, 7)
+                )
+            )
+        )
         assertEquals(0..2, captions.consumed(50)?.range)
         assertEquals(0..2, captions.consumed(150)?.completedWordRange)
         // The third word's estimate is earlier than the known second word.

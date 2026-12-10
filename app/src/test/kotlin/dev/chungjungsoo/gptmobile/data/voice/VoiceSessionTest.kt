@@ -87,15 +87,22 @@ class VoiceSessionTest {
         // The UI can receive only the completion of a short measured word.
         // It must correct the premature later estimate without replaying audio.
         val laterEstimate = estimate.copy(
-            wordStartFrame = 420, wordEndFrame = 500, presentedFrame = 450,
-            observedAtNanos = 2, routeEpoch = 1
+            wordStartFrame = 420,
+            wordEndFrame = 500,
+            presentedFrame = 450,
+            observedAtNanos = 2,
+            routeEpoch = 1
         )
         timed(0, utterance, 8..12, laterEstimate)
         assertEquals(8..12, playback.state.spokenRange)
         val completedCorrection = laterEstimate.copy(
-            wordStartFrame = 520, wordEndFrame = 520, presentedFrame = 520,
-            observedAtNanos = 3, cueProvenance = VoiceWordCueProvenance.FORCED_ALIGNMENT,
-            reconcilesEstimate = true, completedWordRange = 4..6
+            wordStartFrame = 520,
+            wordEndFrame = 520,
+            presentedFrame = 520,
+            observedAtNanos = 3,
+            cueProvenance = VoiceWordCueProvenance.FORCED_ALIGNMENT,
+            reconcilesEstimate = true,
+            completedWordRange = 4..6
         )
         for (invalid in listOf(
             completedCorrection.copy(playbackId = "foreign"),

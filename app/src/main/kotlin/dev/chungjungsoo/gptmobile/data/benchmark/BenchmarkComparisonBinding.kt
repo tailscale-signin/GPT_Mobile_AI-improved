@@ -41,8 +41,14 @@ data class BenchmarkComparisonBinding(
 }
 
 internal fun benchmarkSampleObservedCache(sample: BenchmarkSample): String {
-    val observed = sample.rounds.flatMap { it.cacheObservations }.map { it.cachedPromptTokens } +
-        listOfNotNull(sample.reportedCachedPromptTokens)
+    val receipts = sample.rounds.flatMap { it.cacheObservations }
+    val observed = receipts.map { it.cachedPromptTokens } + listOfNotNull(sample.reportedCachedPromptTokens)
+    // Imported malformed counts and conflicting final receipts cannot qualify a cache cohort.
+    if (observed.any { it < 0 }) return "contradictory"
+    val finalReceipts = receipts.filter { it.phase == "FINAL" && !it.invocationIdHash.isNullOrBlank() }
+    if (finalReceipts.groupBy { it.invocationIdHash }.values.any { group -> group.map { it.cachedPromptTokens }.distinct().size > 1 }) {
+        return "contradictory"
+    }
     val states = observed.map { if (it > 0) "cached" else "uncached" }.toMutableSet()
     when (sample.cacheRegime) {
         "observed_cached_prefix", "provider_reported_cached_prefix" -> states += "cached"

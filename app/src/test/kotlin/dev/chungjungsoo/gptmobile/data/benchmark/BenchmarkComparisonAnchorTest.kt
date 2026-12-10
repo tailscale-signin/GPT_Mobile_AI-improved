@@ -174,6 +174,40 @@ class BenchmarkComparisonAnchorTest {
         assertEquals(benchmarkComparisonBinding(run), benchmarkComparisonBinding(both))
     }
 
+    @Test fun suite16ContradictoryCacheEvidenceCannotQualifyTiming() {
+        val run = qualifiedRun("subject", 10)
+        val sample = run.samples.first { !it.warmup }
+        fun withReceipts(vararg receipts: BenchmarkCacheObservation) = sample.copy(
+            rounds = sample.rounds.map { it.copy(cacheObservations = receipts.toList()) }
+        )
+        val negative = sample.copy(reportedCachedPromptTokens = -1)
+        val conflicting = withReceipts(
+            BenchmarkCacheObservation("same", 0, "FINAL"),
+            BenchmarkCacheObservation("same", 100, "FINAL")
+        )
+        val negativeReceipt = withReceipts(BenchmarkCacheObservation("negative", -1, "FINAL"))
+        listOf(negative, conflicting, negativeReceipt).forEach { malformed ->
+            assertEquals("contradictory", benchmarkSampleObservedCache(malformed))
+            val changed = run.copy(samples = run.samples.map { if (it.testId == sample.testId) malformed else it })
+            assertNotEquals(DynamicScoreEngine.comparisonCohort(run), DynamicScoreEngine.comparisonCohort(changed))
+            val row = DynamicScoreEngine.snapshot(listOf(changed), 1, 2000).rows.single()
+            assertFalse(row.verified)
+            assertNull(row.overall)
+        }
+        assertEquals(
+            "mixed",
+            benchmarkSampleObservedCache(
+                withReceipts(BenchmarkCacheObservation("one", 0, "FINAL"), BenchmarkCacheObservation("two", 100, "FINAL"))
+            )
+        )
+        assertEquals(
+            "uncached",
+            benchmarkSampleObservedCache(
+                withReceipts(BenchmarkCacheObservation("same", 0, "FINAL"), BenchmarkCacheObservation("same", 0, "FINAL"))
+            )
+        )
+    }
+
     @Test fun suite16MissingSourceDoesNotAuthorizeCrossSubjectAnchors() {
         val first = qualifiedRun("first", 10).copy(appCommit = "unknown")
         val second = qualifiedRun("second", 100).copy(appCommit = "unknown")

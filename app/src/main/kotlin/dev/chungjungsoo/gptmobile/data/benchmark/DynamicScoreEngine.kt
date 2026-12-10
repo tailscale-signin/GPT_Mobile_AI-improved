@@ -140,6 +140,7 @@ internal object DynamicScoreEngine {
             block.mode in setOf(BenchmarkMode.FULL, BenchmarkMode.AGENT) &&
                 (block.measurementVersion < 4 || !block.local || block.cacheRegime in setOf("observed_uncached", "observed_cached_prefix")) &&
                 benchmarkTimingExecutionExclusion(block) == null &&
+                (block.suiteVersion < 16 || block.samples.none { !it.warmup && !it.dispositionOnly && benchmarkSampleObservedCache(it) == "contradictory" }) &&
                 benchmarkReadinessExclusion(block) == null &&
                 (block.suiteVersion < 10 || block.executionPolicy != null) &&
                 listOf("short", "medium", "long").all { band ->

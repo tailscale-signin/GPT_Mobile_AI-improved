@@ -114,6 +114,15 @@ internal fun benchmarkObservedOutputBudget(
     ) {
         return null
     }
+    // A reported effective allowance from a different request envelope cannot
+    // qualify this stage. Older observations may omit the allowance; do not
+    // treat that omission as proof that the provider honored the planned cap.
+    if (probe.outputBudgetPolicy?.let { it != current.policy } == true ||
+        probe.effectiveRequestOutputTokens?.let { it != current.outputTokens } == true ||
+        (probe.effectiveRequestOutputTokens == null && probe.requestedOutputTokens?.let { it != current.outputTokens } == true)
+    ) {
+        return null
+    }
     val probeId = probe.attemptId ?: probe.testId
     if (probeId == current.sourceProbeId || probeId in priorProbeIds) return null
     val reasoning = probe.reasoningTokens?.takeIf { it > 0 && probe.reasoningTokenConfidence == "final_reported" } ?: return null
@@ -154,11 +163,8 @@ internal fun benchmarkOutputBudgetFailure(finishReason: String?, visibleCharacte
 internal fun BenchmarkSample.remoteOutputBudgetRetired(): Boolean =
     outcome in setOf(BenchmarkOutcome.PARTIAL, BenchmarkOutcome.ERROR, BenchmarkOutcome.FAILED) &&
         failure?.owner != "user" &&
-        (
-            (failure?.code ?: failureCategory) == BENCHMARK_OUTPUT_BUDGET_EXHAUSTED ||
-                (failure?.code ?: failureCategory) in setOf("NO_VISIBLE_ANSWER", "OUTPUT_LIMIT", "MODEL_QUALITY") &&
-                finishReason?.lowercase() in setOf("length", "max_tokens", "output_limit")
-            ) &&
+        (failure?.code ?: failureCategory) in setOf(BENCHMARK_OUTPUT_BUDGET_EXHAUSTED, "NO_VISIBLE_ANSWER", "OUTPUT_LIMIT", "MODEL_QUALITY") &&
+        finishReason?.lowercase() in setOf("length", "max_tokens", "output_limit") &&
         terminalReceived == true &&
         requestDispatched == true &&
         requestAdmitted != false &&

@@ -245,6 +245,23 @@ class BenchmarkOutputBudgetTest {
         assertNull(benchmarkObservedOutputBudget(plan, original.copy(outcome = BenchmarkOutcome.QUOTA_BLOCKED)))
     }
 
+    @Test fun contradictoryOutputEnvelopeAndNonCutoffTerminalCannotQualifyAnotherStage() {
+        OpenRouterCatalogLimits.remember(emptyList())
+        val plan = decision()
+        val sample = cutoff().copy(
+            outputBudgetPolicy = plan.policy,
+            requestedOutputTokens = plan.outputTokens,
+            effectiveRequestOutputTokens = plan.outputTokens
+        )
+        assertNotNull(benchmarkObservedOutputBudget(plan, sample))
+        assertNull(benchmarkObservedOutputBudget(plan, sample.copy(outputBudgetPolicy = BENCHMARK_OUTPUT_FIXED_POLICY)))
+        assertNull(benchmarkObservedOutputBudget(plan, sample.copy(effectiveRequestOutputTokens = plan.outputTokens - 1)))
+        assertNull(benchmarkObservedOutputBudget(plan, sample.copy(effectiveRequestOutputTokens = plan.outputTokens + 1)))
+        assertNull(benchmarkObservedOutputBudget(plan, sample.copy(effectiveRequestOutputTokens = null, requestedOutputTokens = plan.outputTokens - 1)))
+        assertNull(benchmarkObservedOutputBudget(plan, sample.copy(finishReason = "stop")))
+        assertNull(benchmarkObservedOutputBudget(plan, sample.copy(finishReason = null)))
+    }
+
     @Test fun ordinaryWordCountFailureCannotIncreaseTheBudget() {
         val shortButComplete = cutoff(900).copy(outcome = BenchmarkOutcome.FAILED, failureCategory = "MODEL_QUALITY", failure = BenchmarkFailure("MODEL_QUALITY", "validation", "165 words; requires 180–220"), finishReason = "stop")
         assertNull(benchmarkObservedOutputBudget(decision(), shortButComplete))

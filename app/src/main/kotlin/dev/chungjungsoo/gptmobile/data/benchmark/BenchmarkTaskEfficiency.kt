@@ -264,12 +264,21 @@ data class BenchmarkEngineeringExperimentEffort(
 fun benchmarkEngineeringExperimentEffort(batch: BenchmarkBatch, runs: List<BenchmarkRun>): BenchmarkEngineeringExperimentEffort? {
     val plan = batch.engineeringPlan ?: return null
     val selected = runs.filter { it.batchId == batch.id }
-    val complete = batch.items.all { it.terminal } && batch.endedAt != null && selected.map { it.id }.toSet() == batch.items.map { it.runId }.toSet()
+    val plannedIds = batch.items.map { it.runId }
+    val observedIds = selected.map { it.id }
+    val uniqueMembership = plannedIds.distinct().size == plannedIds.size &&
+        observedIds.distinct().size == observedIds.size
+    // A set comparison alone hides duplicate runs and unfinished imported receipts.
+    val complete = uniqueMembership && plannedIds.isNotEmpty() &&
+        batch.items.all { it.terminal } && batch.endedAt != null &&
+        selected.all { it.finished && it.endedAt != null } &&
+        observedIds.toSet() == plannedIds.toSet()
     val samples = selected.flatMap { benchmarkReadinessSamples(it) + it.samples }
     return BenchmarkEngineeringExperimentEffort(
         plan.id, plan.cohortId, plan.externalSetupMs, plan.externalSetupRequestCount,
         if (complete) benchmarkElapsedBetween(batch.createdAt, batch.endedAt) else null,
-        benchmarkMeasuredTokenTotal(samples, input = true), benchmarkMeasuredTokenTotal(samples, input = false),
+        if (uniqueMembership) benchmarkMeasuredTokenTotal(samples, input = true) else null,
+        if (uniqueMembership) benchmarkMeasuredTokenTotal(samples, input = false) else null,
         samples.flatMap { it.physicalRequestIds }.distinct().size, selected.map { it.id }, complete
     )
 }

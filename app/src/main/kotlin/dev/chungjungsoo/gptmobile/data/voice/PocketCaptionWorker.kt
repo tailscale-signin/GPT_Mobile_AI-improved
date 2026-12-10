@@ -363,16 +363,15 @@ internal class PocketCaptionWorker(
         while (true) {
             checkRequest(request)
             synchronized(state) {
-                // Multilingual windows must be processed in speech order whenever the
-                // reserve permits it. A newer window alone is not a reason to abandon
-                // the earlier words. Under sustained pressure, advance to fresher work.
-                if (maxPendingWindows > 1 && hasSpeechReserve(opening)) return
+                // Process the running window in speech order whenever the measured
+                // speech reserve permits it, including the single-slot English worker.
+                // A newer waiting window alone cannot justify losing earlier words.
+                if (hasSpeechReserve(opening)) return
                 if (pending.size >= maxPendingWindows) {
                     yielded = true
                     throw CancellationException("Newer Pocket caption window is ready")
                 }
                 // No artificial audio delay: only this optional worker waits.
-                if (hasSpeechReserve(opening)) return
                 state.wait(25)
             }
         }

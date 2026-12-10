@@ -438,6 +438,45 @@ class PocketCaptionWorkerTest {
     }
 
     @Test
+    fun singleSlotEnglishWorkerKeepsEarlierWordsWhenSpeechReserveIsSufficient() {
+        val constructing = CountDownLatch(1)
+        val release = CountDownLatch(1)
+        val completed = CountDownLatch(2)
+        val inferred = CopyOnWriteArrayList<Float>()
+        val discarded = AtomicInteger()
+        val first = FloatArray(4_000) { 1f }
+        val second = FloatArray(4_000) { 2f }
+        val worker = PocketCaptionWorker({
+            constructing.countDown()
+            check(release.await(5, TimeUnit.SECONDS))
+            object : PocketCaptionAlignmentEngine {
+                override fun align(text: String, samples: FloatArray, checkActive: () -> Unit): PocketCaptionAlignment {
+                    checkActive()
+                    inferred += samples.first()
+                    return PocketCaptionAlignment(PocketCaptionStatus.ALIGNED)
+                }
+
+                override fun close() = Unit
+            }
+        }, { error("Unexpected cleanup failure") }, maxPendingWindows = 1)
+        try {
+            worker.updatePlayback(VoiceCaptionPlaybackState(4_000, 400, true))
+            worker.submit(request(first, discarded = { discarded.incrementAndGet() }) { completed.countDown() })
+            assertTrue(constructing.await(3, TimeUnit.SECONDS))
+            worker.submit(request(second, discarded = { discarded.incrementAndGet() }) { completed.countDown() })
+            release.countDown()
+            assertTrue(completed.await(3, TimeUnit.SECONDS))
+        } finally {
+            release.countDown()
+            worker.close()
+        }
+        assertEquals(listOf(1f, 2f), inferred)
+        assertEquals(0, discarded.get())
+        assertTrue(first.all { it == 0f })
+        assertTrue(second.all { it == 0f })
+    }
+
+    @Test
     fun multilingualWindowsKeepSpeechOrderWhenReserveRecovers() {
         val inspected = CountDownLatch(1)
         val completed = CountDownLatch(3)

@@ -181,7 +181,7 @@ internal object ToolExchangeCompactor {
             }
         }
         val metadataCost = indexed?.metadataTokens ?: exchanges.sumOf { exchange ->
-            exchange.calls.sumOf { call -> ContextTokenEstimate.estimate((call.originalInvocation?.name ?: call.name) + (call.originalInvocation?.arguments ?: call.arguments).toString()).toLong() + 24 }
+            exchange.calls.sumOf { call -> callMetadataTokens(call) }
         }
         val needsRanking = metadataCost + measurements.sumOf { it.tokens.toLong() + 24 } > hardBudget
         val relevance = taskRequest?.takeIf { needsRanking && it.isNotBlank() }?.let(::GitHubEvidenceRelevance)
@@ -506,9 +506,23 @@ internal object ToolExchangeCompactor {
         return retained.toSortedMap().values.toList()
     }
 
+    /**
+     * Count the exact original wire metadata without materializing a second JSON string.
+     * Excessive JSON nesting or byte overflow must not be mistaken for a fitting call.
+     */
+    internal fun callMetadataTokens(call: ProviderEvent.ToolCall): Long {
+        val name = call.originalInvocation?.name ?: call.name
+        val arguments = call.originalInvocation?.arguments ?: call.arguments
+        val argumentBytes = ReplayJsonBytes.countUpTo(arguments, Int.MAX_VALUE)
+        if (argumentBytes > Int.MAX_VALUE.toLong()) return Int.MAX_VALUE.toLong() + 24
+        // A JSON object begins with '{', so no UTF-16 surrogate can join across this boundary.
+        val bytes = ReplayUtf8.byteCount(name) + argumentBytes
+        return ((bytes + 2) / 3).coerceAtMost(Int.MAX_VALUE.toLong()) + 24
+    }
+
     fun estimateTokens(exchanges: List<AgentToolExchange>, renderCache: RenderCache? = null): Int =
         exchanges.sumOf { exchange ->
-            exchange.calls.sumOf { call -> ContextTokenEstimate.estimate((call.originalInvocation?.name ?: call.name) + (call.originalInvocation?.arguments ?: call.arguments).toString()).toLong() + 24 } +
+            exchange.calls.sumOf { call -> callMetadataTokens(call) } +
                 exchange.results.sumOf { (renderCache?.measure(it.content)?.tokens ?: ContextTokenEstimate.estimate(render(it.content))).toLong() + 24 }
         }.coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
 

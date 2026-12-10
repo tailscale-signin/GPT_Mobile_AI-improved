@@ -1,6 +1,9 @@
 package dev.chungjungsoo.gptmobile.data.agent
 
 import kotlinx.coroutines.test.runTest
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import org.junit.Assert.assertEquals
@@ -146,6 +149,28 @@ class ToolReplayIndexTest {
         val result = original.results.single().copy(retainedContent = ToolResultContent.Text("original body".repeat(1000)))
         val history = listOf(original.copy(results = listOf(result)))
         assertEquals(result, index.snapshot(history, cache).rows.single().result)
+        assertEquals(0L, index.work()["retained_exchanges"])
+    }
+
+    @Test fun callMetadataMeasurementMatchesWireEstimateWithoutSerializingArguments() {
+        val values = listOf("", "ASCII", "é漢🚀", "\\\"\n\u0000", "\uD800", "\uDC00", "漢🚀\n".repeat(100_000))
+        for (name in listOf("workspace_read", "漢🚀", "\uD800")) {
+            for (value in values) {
+                val call = ProviderEvent.ToolCall("id", name, buildJsonObject { put("path", value) })
+                val expected = ContextTokenEstimate.estimate(name + call.arguments.toString()).toLong() + 24
+                assertEquals(expected, ToolExchangeCompactor.callMetadataTokens(call))
+            }
+        }
+    }
+
+    @Test fun excessiveCallArgumentNestingCannotBeAdmittedAsSmallMetadata() {
+        var nested: JsonElement = JsonPrimitive("leaf")
+        repeat(150) { nested = JsonArray(listOf(nested)) }
+        val call = ProviderEvent.ToolCall("deep", "workspace_read", buildJsonObject { put("nested", nested) })
+        val exchange = AgentToolExchange(listOf(call), emptyList())
+        assertEquals(Int.MAX_VALUE, ToolExchangeCompactor.estimateTokens(listOf(exchange)))
+        val index = ToolReplayIndex()
+        assertEquals(Int.MAX_VALUE, index.snapshot(listOf(exchange), ToolExchangeCompactor.RenderCache()).tokens)
         assertEquals(0L, index.work()["retained_exchanges"])
     }
 

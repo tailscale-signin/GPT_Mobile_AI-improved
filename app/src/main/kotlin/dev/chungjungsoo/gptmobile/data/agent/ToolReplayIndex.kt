@@ -105,7 +105,7 @@ internal class ToolReplayIndex(
                     Row(call, result, measurement, fingerprint)
                 }
                 builtRows += rows.size
-                Segment(calls, results, rows, calls.sumOf { call -> ContextTokenEstimate.estimate((call.originalInvocation?.name ?: call.name) + (call.originalInvocation?.arguments ?: call.arguments).toString()).toLong() + 24 })
+                Segment(calls, results, rows, calls.sumOf { call -> ToolExchangeCompactor.callMetadataTokens(call) })
             }
             if (countFits) active[exchange] = segment
             segment

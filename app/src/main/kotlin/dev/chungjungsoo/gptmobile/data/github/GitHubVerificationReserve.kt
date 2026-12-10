@@ -118,7 +118,8 @@ internal object GitHubVerificationReserve {
                     GitHubExecutionLedger.ReceiptState.UNKNOWN_OUTCOME -> id !in reconciled
                     else -> false
                 }
-            } || GitHubExecutionLedger.pendingGraphIndex(receipts) != null
+            } ||
+                GitHubExecutionLedger.pendingGraphIndex(receipts) != null
         ) {
             return null
         }

@@ -190,8 +190,11 @@ class BenchmarkMetricsReplayTest {
             validation = BenchmarkValidationResult("benchmark-validator-v8", true), requestDispatched = true
         )
         val assisted = BenchmarkAssistedOutcome(
-            verifiedWorkflow = true, deliveredAnswerMatches = false, correctedFormat = false,
-            taskValidationPassed = true, repair = repair
+            verifiedWorkflow = true,
+            deliveredAnswerMatches = false,
+            correctedFormat = false,
+            taskValidationPassed = true,
+            repair = repair
         )
         val original = sample("repair", BenchmarkOutcome.FAILED).copy(assistedOutcome = assisted)
         fun summary(outcome: BenchmarkAssistedOutcome) =

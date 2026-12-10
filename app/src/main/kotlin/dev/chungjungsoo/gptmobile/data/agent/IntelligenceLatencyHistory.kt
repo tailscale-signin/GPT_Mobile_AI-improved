@@ -5,9 +5,7 @@ package dev.chungjungsoo.gptmobile.data.agent
  * estimate of provider reasoning tokens. Only the configured cohort is known.
  */
 data class IntelligenceLatencyEstimate(val minimumMillis: Long, val maximumMillis: Long, val sampleCount: Int) {
-    fun label(): String {
-        return "Recent comparable runs: ${rangeLabel(minimumMillis, maximumMillis)} ($sampleCount)"
-    }
+    fun label(): String = "Recent comparable runs: ${rangeLabel(minimumMillis, maximumMillis)} ($sampleCount)"
 
     /** Historical bounds are advisory; never present an overdue run as about to finish. */
     fun liveLabel(elapsedMillis: Long): String {

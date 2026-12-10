@@ -3,7 +3,7 @@
   "repository": "tailscale-signin/GPT_Mobile_AI-improved",
   "pullRequest": 2651,
   "branch": "feature/windows-native-benchmark-kit",
-  "observedParent": "3d2d5eefe1de3f07e6956b44cf928dcb7b73a3db",
+  "observedParent": "b042238c88ffc918d77f06d76bb8af194b590f41",
   "base": "6435462ac6f306d63b720205a9f2aafc33de1e4d",
   "incident": {
     "source": "dbcd5fd3912d2d29386ad833df89e32d0af2275a",
@@ -165,17 +165,20 @@
         "agent/ReplayUtf8.kt",
         "github/GitHubRepositoryStateStore.kt",
         "agent/tool/GitHubResultViews.kt",
-        "agent/tool/SavedJsonTextWindow.kt"
+        "agent/tool/SavedJsonTextWindow.kt",
+        "github/GitHubApprovalBinding.kt",
+        "agent/tool/GitHubEngineeringPublication.kt"
       ],
       "testCandidates": [
         "GitHubTaskRecoveryTest",
         "GitHubRequestCircuitTest",
         "DurableTransitionJournalTest",
         "GitHubSourceStorageTest",
-        "GitHubResultViewsStressTest"
+        "GitHubResultViewsStressTest",
+        "GitHubApprovalBindingTest"
       ],
       "status": "NOT_ACCEPTED",
-      "remaining": "Process death and pressure/network fault injection pending Transport circuit cooldowns now use monotonic elapsed time with explicit nullable open state, avoiding wall-clock jumps, zero-deadline collision and deadline addition overflow. Added two focused regression tests; hosted execution, production transport and device qualification pending. Transition journal now checks UTF-8 and frame/file limits before body encoding or hydration, writes the existing hash-chain format using bounded chunks and verifies checkpointed prefixes without body hydration. Host JVM with AtomicFile shim passed 70 legacy byte/hash/replay parity cases and 30 MiB append/prefix, rejection/corruption/torn-frame checks at 128 MiB; 64 MiB parity passed but the harness failed constructing the large input before the journal call. Exact production blobs 95fdd4841f4804aafcfbf566295d1da2f09ec9ce and e4cad2289189655be6d3f2d07b1b71d29f54e6da. New transition bodies still hydrate as strings; Android AtomicFile/process-death, encrypted evidence and device qualification remain outstanding. Saved-view writes now preflight the compact JSON byte/depth limit and encrypt UTF-8 chunks directly into the atomic temporary record using the existing IV/ciphertext/tag format and identity AAD, without allocating full plaintext or ciphertext byte arrays. General and protected writes preflight their existing byte caps. Added encryption/legacy read compatibility, scope isolation, oversize preservation and authentication tamper regression. Existing compact JSON string and full read hydration remain; independent encrypted fragment indexing and selective hydration are not implemented by this change. Hosted compilation/test execution and device qualification remain pending. Compressed saved-view restore now verifies the complete decompressed UTF-8 source without retaining its full text; ordinary json_text pages hydrate only their bounded UTF-16 window, preserving original offsets, surrogate boundaries and source/payload digests. Exact host helper blob a6245f20d5aaba6c68b21dfdc65fa914d28374ba passed 250 window comparisons and five rejection checks on a 64 MiB JVM (including a 4 MiB source). Added production compressed-page/restore regression, not yet executed. Full structured queries/file-range reads still hydrate the source; independently encrypted fragment storage, selective disk reads and Android/device qualification remain outstanding."
+      "remaining": "Process death and pressure/network fault injection pending Transport circuit cooldowns now use monotonic elapsed time with explicit nullable open state, avoiding wall-clock jumps, zero-deadline collision and deadline addition overflow. Added two focused regression tests; hosted execution, production transport and device qualification pending. Transition journal now checks UTF-8 and frame/file limits before body encoding or hydration, writes the existing hash-chain format using bounded chunks and verifies checkpointed prefixes without body hydration. Host JVM with AtomicFile shim passed 70 legacy byte/hash/replay parity cases and 30 MiB append/prefix, rejection/corruption/torn-frame checks at 128 MiB; 64 MiB parity passed but the harness failed constructing the large input before the journal call. Exact production blobs 95fdd4841f4804aafcfbf566295d1da2f09ec9ce and e4cad2289189655be6d3f2d07b1b71d29f54e6da. New transition bodies still hydrate as strings; Android AtomicFile/process-death, encrypted evidence and device qualification remain outstanding. Saved-view writes now preflight the compact JSON byte/depth limit and encrypt UTF-8 chunks directly into the atomic temporary record using the existing IV/ciphertext/tag format and identity AAD, without allocating full plaintext or ciphertext byte arrays. General and protected writes preflight their existing byte caps. Added encryption/legacy read compatibility, scope isolation, oversize preservation and authentication tamper regression. Existing compact JSON string and full read hydration remain; independent encrypted fragment indexing and selective hydration are not implemented by this change. Hosted compilation/test execution and device qualification remain pending. Compressed saved-view restore now verifies the complete decompressed UTF-8 source without retaining its full text; ordinary json_text pages hydrate only their bounded UTF-16 window, preserving original offsets, surrogate boundaries and source/payload digests. Exact host helper blob a6245f20d5aaba6c68b21dfdc65fa914d28374ba passed 250 window comparisons and five rejection checks on a 64 MiB JVM (including a 4 MiB source). Added production compressed-page/restore regression, not yet executed. Full structured queries/file-range reads still hydrate the source; independently encrypted fragment storage, selective disk reads and Android/device qualification remain outstanding. Native durable publication receipts now carry the frozen patch digest and reject self-parent commit receipts. Pinned chat publication notification/continuation requires the exact saved parent and patch digest; legacy bindings without those fields retain compatibility. Added a restart regression for wrong parent, wrong/missing patch, and self-parent publication plus positive exact proof. Hosted compilation, regression execution, production recovery and device qualification remain pending."
     },
     {
       "id": 8,
@@ -320,7 +323,8 @@
       "ownerCandidates": [
         "github/GitHubApprovalBinding.kt",
         "github/GitHubCommitReconciliation.kt",
-        "github/GitHubRequestScheduler.kt"
+        "github/GitHubRequestScheduler.kt",
+        "agent/tool/GitHubEngineeringPublication.kt"
       ],
       "testCandidates": [
         "GitHubApprovalBindingTest",
@@ -328,7 +332,7 @@
         "GitHubRequestSchedulerStressTest"
       ],
       "status": "NOT_ACCEPTED",
-      "remaining": "Unknown-outcome reconciliation and approval fault tests pending Scheduler singleflight admission now excludes all non-read-only operations and partitions shared reads by transport circuit scope, preventing keyed mutations from receiving unrelated read/write results. Three coroutine regressions added; hosted execution and actual-device route/approval/fairness qualification remain pending."
+      "remaining": "Unknown-outcome reconciliation and approval fault tests pending Scheduler singleflight admission now excludes all non-read-only operations and partitions shared reads by transport circuit scope, preventing keyed mutations from receiving unrelated read/write results. Three coroutine regressions added; hosted execution and actual-device route/approval/fairness qualification remain pending. Native durable publication receipts now carry the frozen patch digest and reject self-parent commit receipts. Pinned chat publication notification/continuation requires the exact saved parent and patch digest; legacy bindings without those fields retain compatibility. Added a restart regression for wrong parent, wrong/missing patch, and self-parent publication plus positive exact proof. Hosted compilation, regression execution, production recovery and device qualification remain pending."
     },
     {
       "id": 17,

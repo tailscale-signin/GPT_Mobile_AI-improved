@@ -127,6 +127,35 @@ class GitHubApprovalBindingTest {
         }
     }
 
+    @Test fun pinnedPublicationRequiresItsFrozenParentAndPatchAfterRestart() = runBlocking {
+        val directory = Files.createTempDirectory("github-pinned-publication").toFile()
+        try {
+            val branch = "fix/exact-publication"
+            val expected = "d".repeat(40)
+            val patch = "e".repeat(64)
+            val sha = "f".repeat(40)
+            GitHubApprovalBinding.bind(GitHubRepositoryStateStore(directory), "pinned", workspace, branch, 31, 42, expectedHeadSha = expected, patchDigest = patch)
+            val restored = GitHubRepositoryStateStore(directory)
+            fun publication(parent: String = expected, digest: String? = patch, commit: String = sha) = buildJsonObject {
+                put("engineering_task_id", "pinned")
+                put("branch", branch)
+                put("sha", commit)
+                put("parent_sha", parent)
+                digest?.let { put("patch_digest", it) }
+                put("approval_state", "PUBLISHED")
+                put("remote_state_verified", true)
+            }
+            for (invalid in listOf(publication(parent = workspace.commitSha), publication(digest = "a".repeat(64)), publication(digest = null), publication(commit = expected))) {
+                assertNull(GitHubApprovalBinding.continuation(restored, "pinned", workspace, branch, invalid))
+                assertNull(GitHubApprovalBinding.receipt(restored, "pinned", workspace, branch, "Repair CI", invalid, false))
+            }
+            assertEquals(sha, GitHubApprovalBinding.continuation(restored, "pinned", workspace, branch, publication())?.sha)
+            assertEquals(sha, GitHubApprovalBinding.receipt(restored, "pinned", workspace, branch, "Repair CI", publication(), false)?.sha)
+        } finally {
+            directory.deleteRecursively()
+        }
+    }
+
     @Test fun editedApprovalDurablyRetainsItsSourceAndFixtureChoiceWithoutCopyingApproval() = runBlocking {
         val directory = Files.createTempDirectory("github-replacement-binding").toFile()
         try {

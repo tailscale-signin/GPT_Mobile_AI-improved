@@ -437,7 +437,7 @@ internal object GitHubApprovalBinding {
     suspend fun receipt(store: GitHubRepositoryStateStore, taskId: String, workspace: GitHubConversationContext, branch: String, summary: String, publication: JsonObject?, cancelledBeforePublication: Boolean): GitHubNativeDecisionReceipt? {
         val binding = store.read(SCOPE, key(taskId))?.takeIf { matches(it, taskId, workspace, branch) } ?: return null
         val (chatId, messageId) = source(binding) ?: return null
-        val sha = publication?.let { verifiedSha(taskId, branch, it) }
+        val sha = publication?.let { verifiedSha(taskId, branch, binding, it) }
         if (sha == null && (!cancelledBeforePublication || binding["user_rejected"] != JsonPrimitive(true))) return null
         return GitHubNativeDecisionReceipt(taskId, chatId, messageId, branch, summary, sha, sha != null && binding["automatic_approval"] == JsonPrimitive(true))
     }
@@ -446,20 +446,26 @@ internal object GitHubApprovalBinding {
     suspend fun continuation(store: GitHubRepositoryStateStore, taskId: String, workspace: GitHubConversationContext, branch: String, publication: JsonObject): Continuation? {
         val binding = store.read(SCOPE, key(taskId)) ?: return null
         if (!matches(binding, taskId, workspace, branch) || binding["continuation_queued_sha"] != null) return null
-        val sha = verifiedSha(taskId, branch, publication) ?: return null
+        val sha = verifiedSha(taskId, branch, binding, publication) ?: return null
         val (chatId, messageId) = source(binding) ?: return null
         return Continuation(taskId, chatId, messageId, branch, sha, binding.text("requested_model"), binding.text("profile_contract"))
     }
 
-    private fun verifiedSha(taskId: String, branch: String, publication: JsonObject): String? {
+    private fun verifiedSha(taskId: String, branch: String, binding: JsonObject, publication: JsonObject): String? {
         val sha = publication.text("sha")
+        val parent = publication.text("parent_sha")
+        val expected = binding.text("expected_head_sha")
+        val patch = binding.text("patch_digest")
         if (
             publication.text("engineering_task_id") != taskId ||
             publication.text("branch") != branch ||
             publication.text("approval_state") != "PUBLISHED" ||
             publication["remote_state_verified"] != JsonPrimitive(true) ||
             !sha.matches(Regex("[a-fA-F0-9]{40}")) ||
-            !publication.text("parent_sha").matches(Regex("[a-fA-F0-9]{40}"))
+            !parent.matches(Regex("[a-fA-F0-9]{40}")) ||
+            sha.equals(parent, ignoreCase = true) ||
+            (expected.isNotBlank() && !parent.equals(expected, ignoreCase = true)) ||
+            (patch.isNotBlank() && !publication.text("patch_digest").equals(patch, ignoreCase = true))
         ) {
             return null
         }

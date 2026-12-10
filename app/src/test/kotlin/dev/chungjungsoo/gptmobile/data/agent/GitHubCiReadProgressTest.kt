@@ -141,6 +141,38 @@ class GitHubCiReadProgressTest {
         assertNull(GitHubCiReadProgress.reused(call, listOf(source.copy(results = listOf(truncated)))))
     }
 
+    @Test fun logProgressAndReuseRejectMismatchedSelectorsOrUndispatchedEvidence() {
+        val source = logs("source", 1, 3)
+        val call = source.calls.single()
+        val result = source.results.single()
+        val data = (result.content as ToolResultContent.Json).value as JsonObject
+        val candidate = logs("candidate", 1, 3).calls.single()
+        val progress = GitHubCiReadProgress()
+        fun changed(key: String, value: JsonPrimitive) = result.copy(
+            content = ToolResultContent.Json(JsonObject(data + (key to value)))
+        )
+        val rejected = listOf(
+            changed("head_sha", JsonPrimitive("b".repeat(40))),
+            changed("run_id", JsonPrimitive(18)),
+            changed("job_id", JsonPrimitive(30)),
+            changed("run_attempt", JsonPrimitive(2)),
+            result.copy(dispatched = false),
+            result.copy(errorCode = "UNKNOWN_REMOTE_OUTCOME")
+        )
+        for (receipt in rejected) {
+            assertEquals(false, progress.observe(call, receipt))
+            assertNull(GitHubCiReadProgress.reused(candidate, listOf(source.copy(results = listOf(receipt)))))
+        }
+        assertEquals(false, progress.observe(call, result.copy(callId = "different")))
+        val conflicting = call.copy(arguments = JsonObject(call.arguments + ("head_sha" to JsonPrimitive("b".repeat(40)))))
+        assertEquals(false, progress.observe(conflicting, result))
+        assertNull(GitHubCiReadProgress.reused(conflicting, listOf(source)))
+        assertNull(GitHubCiReadProgress.reused(candidate, listOf(source.copy(calls = listOf(conflicting)))))
+        assertEquals(true, progress.observe(call, result))
+        assertEquals(false, progress.observe(call, result))
+        assertNotNull(GitHubCiReadProgress.reused(candidate, listOf(source)))
+    }
+
     @Test fun selectedWorkspaceCiReadGetsItsInitialObservationBeforeTheRepeatLimit() {
         val progress = GitHubInvestigationProgress("Diagnose CI failures")
         val args = buildJsonObject { put("action", "workflows") }

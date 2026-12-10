@@ -20,7 +20,7 @@ internal class GitHubCiReadProgress(task: String = "") {
 
     fun observe(call: ProviderEvent.ToolCall, result: AgentToolResult): Boolean? {
         if (call.name.githubOperationFamily() != "github_ci" || "view_cursor" in call.arguments) return null
-        if (result.isError || result.sharedResult) return false
+        if (result.isError || result.sharedResult || !result.dispatched || result.callId != call.callId || result.errorCode != null) return false
         val data = data(result) ?: return false
         // The selected connection can serve reads before repository identity is
         // attached. Let the ordinary per-call progress guard handle those
@@ -63,6 +63,7 @@ internal class GitHubCiReadProgress(task: String = "") {
                 }
             }
             "logs", "failure" -> {
+                if (!matchesLogSelectors(call.arguments, data)) return false
                 val identity = logIdentity(data) ?: return false
                 completeLines(data)?.let { cover("$scope|$identity", it) }
                 // A long line can require several bounded pages. Newly read offsets
@@ -119,7 +120,7 @@ internal class GitHubCiReadProgress(task: String = "") {
                 exchange.calls.asReversed().firstNotNullOfOrNull previousCall@{ old ->
                     if (old.name != call.name || old.arguments.text("action") != action) return@previousCall null
                     val result = exchange.results.singleOrNull { it.callId == old.callId } ?: return@previousCall null
-                    if (result.isError || result.sharedResult || result.errorCode != null) return@previousCall null
+                    if (result.isError || result.sharedResult || !result.dispatched || result.errorCode != null) return@previousCall null
                     val source = data(result) ?: return@previousCall null
                     val resource = result.executionReceipt?.get("resource_context") as? JsonObject
                     if (listOf("owner", "repo").any { key ->
@@ -146,7 +147,8 @@ internal class GitHubCiReadProgress(task: String = "") {
                                 source.integer("total_count") == jobs.size &&
                                 jobs.all { (it as? JsonObject)?.text("status") == "completed" }
                         }
-                        else -> source["job_id"] == args["job_id"] &&
+                        else -> matchesLogSelectors(old.arguments, source) &&
+                            matchesLogSelectors(args, source) &&
                             source.text("job_status") == "completed" &&
                             completeLines(source)?.let { window -> requireNotNull(requestedLines).first >= window.first && requestedLines.last <= window.last } == true
                     }
@@ -181,6 +183,23 @@ internal class GitHubCiReadProgress(task: String = "") {
             val repository = call.arguments.text("repo").ifBlank { resource?.text("repo").orEmpty() }
             if (owner.isBlank() || repository.isBlank()) return null
             return "${call.name.substringAfter("__", "")}|${owner.lowercase(java.util.Locale.ROOT)}/${repository.lowercase(java.util.Locale.ROOT)}"
+        }
+
+        // Log coverage is progress only for the selected run/job/attempt and
+        // revision. Check every explicit selector, including conflicting aliases.
+        private fun matchesLogSelectors(arguments: JsonObject, data: JsonObject): Boolean {
+            if (logIdentity(data) == null) return false
+            for (key in listOf("expected_head_sha", "head_sha", "commit_sha")) {
+                if (key !in arguments) continue
+                val requested = arguments.text(key)
+                if (!requested.matches(sha) || !requested.equals(data.text("head_sha"), true)) return false
+            }
+            for (key in listOf("run_id", "job_id", "run_attempt")) {
+                if (key !in arguments) continue
+                val requested = (arguments[key] as? JsonPrimitive)?.longOrNull?.takeIf { it > 0 } ?: return false
+                if ((data[key] as? JsonPrimitive)?.longOrNull != requested) return false
+            }
+            return true
         }
 
         private fun logIdentity(data: JsonObject): String? {

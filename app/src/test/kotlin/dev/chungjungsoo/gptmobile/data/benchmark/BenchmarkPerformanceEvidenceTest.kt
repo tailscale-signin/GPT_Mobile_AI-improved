@@ -84,6 +84,64 @@ class BenchmarkPerformanceEvidenceTest {
         assertEquals(listOf(invalid.copy(scope = "execution")), recorder.snapshots())
     }
 
+    @Test fun cleanupMemoryTrendRequiresIndependentOrderedResourceObservations() {
+        val original = run("cleanup", repeats = 4)
+        val resources = original.samples.mapIndexed { index, sample ->
+            BenchmarkResourceSample(
+                sample.testId,
+                1000L - index,
+                800,
+                1000,
+                null,
+                null,
+                workerPssBytes = (100L + 20L * index) * 1024 * 1024,
+                scope = "after_cleanup",
+                elapsedRealtimeMs = 10L + index
+            )
+        }
+        fun trend(samples: List<BenchmarkSample>, rows: List<BenchmarkResourceSample>) =
+            benchmarkCleanupMemoryTrend(original.copy(samples = samples, resources = rows)).single()
+
+        val valid = trend(original.samples, resources)
+        assertEquals("SUSTAINED_GROWTH_OBSERVED", valid.status)
+        assertEquals(4, valid.observations)
+        assertEquals(60L * 1024 * 1024, valid.growthBytes)
+
+        val duplicate = trend(original.samples + original.samples.first(), resources)
+        assertEquals("INSUFFICIENT_REPEATS", duplicate.status)
+        assertEquals(3, duplicate.observations)
+        val repeatedRow = trend(original.samples, resources + resources.first())
+        assertEquals(3, repeatedRow.observations)
+        val negative = trend(original.samples, resources.mapIndexed { index, row ->
+            if (index == 0) row.copy(workerPssBytes = -1) else row
+        })
+        assertEquals(3, negative.observations)
+
+        val aliases = original.samples.mapIndexed { index, sample ->
+            if (index < 2) sample.copy(logicalRequestId = "shared") else sample
+        }
+        assertEquals(2, trend(aliases, resources).observations)
+        val mixedClock = resources.mapIndexed { index, row ->
+            if (index == 0) row.copy(elapsedRealtimeMs = null) else row
+        }
+        val reversedClock = resources.mapIndexed { index, row ->
+            if (index == 3) row.copy(elapsedRealtimeMs = 10) else row
+        }
+        for (invalid in listOf(mixedClock, reversedClock)) {
+            val result = trend(original.samples, invalid)
+            assertEquals("UNKNOWN", result.status)
+            assertNull(result.growthBytes)
+        }
+        assertEquals(
+            "SUSTAINED_GROWTH_OBSERVED",
+            trend(original.samples, resources.map { it.copy(recordedAt = 1000 + requireNotNull(it.elapsedRealtimeMs), elapsedRealtimeMs = null) }).status
+        )
+        assertEquals(
+            "UNKNOWN",
+            trend(original.samples, resources.map { it.copy(elapsedRealtimeMs = null) }).status
+        )
+    }
+
     @Test fun uppercaseGpuAndRegistryAliasesCannotBypassOffloadProof() {
         val gpu = run("gpu", "GPU")
         val zero = sample(0, "GPU", 0)

@@ -342,15 +342,45 @@ data class BenchmarkCleanupMemoryTrend(
 )
 
 internal fun benchmarkCleanupMemoryTrend(run: BenchmarkRun): List<BenchmarkCleanupMemoryTrend> {
+    val sampleCounts = run.samples.groupingBy { it.testId }.eachCount()
+    val cleanupResources = run.resources.filter { it.scope == "after_cleanup" }.groupBy { it.testId }
+    val duplicateIdentities = run.samples.filterNot { it.dispositionOnly }.flatMap { sample ->
+        performanceTrialIdentities(sample).filterNot { it.first == "DUPLICATE_PLANNED_REPEAT" }
+    }.groupingBy { it }.eachCount().filterValues { it > 1 }.keys
     val grouped = run.samples.mapNotNull { sample ->
         val cleanup = sample.runtimeCleanup ?: return@mapNotNull null
-        val pss = run.resources.lastOrNull { it.testId == sample.testId && it.scope == "after_cleanup" }?.workerPssBytes ?: return@mapNotNull null
-        if (!cleanup.safeForSuccessor || cleanup.engineHealthy != true || cleanup.engineReleased == true || cleanup.workerGenerationId == null || cleanup.engineInstanceId == null) return@mapNotNull null
-        Triple(sample, cleanup, pss)
+        // A resource row is keyed by fixture ID, not execution ID. Never reuse it across repeats.
+        if (sample.dispositionOnly || sampleCounts[sample.testId] != 1 ||
+            performanceTrialIdentities(sample).any { it in duplicateIdentities }
+        ) {
+            return@mapNotNull null
+        }
+        val resource = cleanupResources[sample.testId]?.singleOrNull() ?: return@mapNotNull null
+        if (resource.workerPssBytes?.let { it >= 0 } != true) return@mapNotNull null
+        if (!cleanup.safeForSuccessor || cleanup.engineHealthy != true || cleanup.engineReleased == true ||
+            cleanup.workerGenerationId.isNullOrBlank() || cleanup.engineInstanceId.isNullOrBlank()
+        ) {
+            return@mapNotNull null
+        }
+        Triple(sample, cleanup, resource)
     }.groupBy { (_, cleanup, _) -> cleanup.workerGenerationId to cleanup.engineInstanceId }
-    if (grouped.isEmpty()) return listOf(BenchmarkCleanupMemoryTrend("UNKNOWN", 0, emptyList(), null, null, null, null, null, "No comparable positive cleanup receipts with post-cleanup worker PSS; no leak conclusion is possible."))
+    if (grouped.isEmpty()) return listOf(BenchmarkCleanupMemoryTrend("UNKNOWN", 0, emptyList(), null, null, null, null, null, "No comparable positive cleanup receipts with unambiguous post-cleanup worker PSS; no leak conclusion is possible."))
     return grouped.map { (identity, observations) ->
-        val values = observations.map { it.third }
+        val resources = observations.map { it.third }
+        // Prefer the monotonic clock. Mixed or non-increasing timestamps cannot establish a trend.
+        val times = when {
+            resources.all { it.elapsedRealtimeMs != null } -> resources.map { requireNotNull(it.elapsedRealtimeMs) }
+            resources.all { it.elapsedRealtimeMs == null } -> resources.map { it.recordedAt }
+            else -> null
+        }
+        if (times == null || times.any { it < 0 } || !times.zipWithNext().all { (a, b) -> b > a }) {
+            return@map BenchmarkCleanupMemoryTrend(
+                "UNKNOWN", observations.size, observations.mapNotNull { it.first.attemptId },
+                identity.first, identity.second, null, null, null,
+                "Post-cleanup worker PSS observations do not have a consistent increasing clock; no trend is qualified."
+            )
+        }
+        val values = resources.map { requireNotNull(it.workerPssBytes) }
         val growth = values.last() - values.first()
         val sustained = values.size >= 4 && values.zipWithNext().all { (a, b) -> b > a } && growth > 32L * 1024 * 1024
         BenchmarkCleanupMemoryTrend(

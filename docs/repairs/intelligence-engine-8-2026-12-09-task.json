@@ -74,15 +74,17 @@
         "agent/LocalMemoryWait.kt",
         "agent/ReplayUtf8.kt",
         "agent/ToolExecutionBudget.kt",
-        "agent/ToolObservationRetention.kt"
+        "agent/ToolObservationRetention.kt",
+        "agent/ToolResultProjection.kt"
       ],
       "testCandidates": [
         "LocalMemoryWaitTest",
         "StagedDiagnosticCaptureHeapTest",
-        "ReplayUtf8Test"
+        "ReplayUtf8Test",
+        "ToolResultProjectionTest"
       ],
       "status": "NOT_ACCEPTED",
-      "remaining": "256 MiB integrated device qualification pending Shared tool output reservation and settlement now measure compact bytes without body-sized UTF-8 buffers or joined checkpoint copies; observation text admission avoids copying oversized prefixes. Standalone JVM joined-byte parity passed 1,106 cases under a 64 MiB heap for helper blob bd67e2c35194b1d2e8c6089fc60d4efcdb7e762f; production budget, serialization integration, Android/device and complete current-head acceptance remain unverified."
+      "remaining": "256 MiB integrated device qualification pending Shared tool output reservation and settlement now measure compact bytes without body-sized UTF-8 buffers or joined checkpoint copies; observation text admission avoids copying oversized prefixes. Standalone JVM joined-byte parity passed 1,106 cases under a 64 MiB heap for helper blob bd67e2c35194b1d2e8c6089fc60d4efcdb7e762f; production budget, serialization integration, Android/device and complete current-head acceptance remain unverified. Source-outline projection now has a shared 256 Ki-character scan cap and a 1,024-character per-line regex admission limit; oversized lines are skipped without losing later native line numbers and incomplete scans are identified. Two regression tests added; integrated execution and device memory qualification pending."
     },
     {
       "id": 5,
@@ -115,7 +117,7 @@
         "ReplayJsonBytesTest"
       ],
       "status": "NOT_ACCEPTED",
-      "remaining": "Production result envelope and projection now use bounded compact JSON byte measurement without rendering oversized JSON solely for byte accounting. Depth beyond 128 is conservatively treated as over-budget. Real kotlinx.serialization parity, integrated replay and 256 MiB device qualification remain pending. Progress checkpoint attachment now preflights exact joined-text and root JSON replacement sizes before constructing the combined result, with bounded projection fallback; Android compilation, regression execution and 256 MiB integrated measurement are still unverified. Shared tool output reservation and settlement now measure compact bytes without body-sized UTF-8 buffers or joined checkpoint copies; observation text admission avoids copying oversized prefixes. Standalone JVM joined-byte parity passed 1,106 cases under a 64 MiB heap for helper blob bd67e2c35194b1d2e8c6089fc60d4efcdb7e762f; production budget, serialization integration, Android/device and complete current-head acceptance remain unverified."
+      "remaining": "Production result envelope and projection now use bounded compact JSON byte measurement without rendering oversized JSON solely for byte accounting. Depth beyond 128 is conservatively treated as over-budget. Real kotlinx.serialization parity, integrated replay and 256 MiB device qualification remain pending. Progress checkpoint attachment now preflights exact joined-text and root JSON replacement sizes before constructing the combined result, with bounded projection fallback; Android compilation, regression execution and 256 MiB integrated measurement are still unverified. Shared tool output reservation and settlement now measure compact bytes without body-sized UTF-8 buffers or joined checkpoint copies; observation text admission avoids copying oversized prefixes. Standalone JVM joined-byte parity passed 1,106 cases under a 64 MiB heap for helper blob bd67e2c35194b1d2e8c6089fc60d4efcdb7e762f; production budget, serialization integration, Android/device and complete current-head acceptance remain unverified. Source-outline projection now has a shared 256 Ki-character scan cap and a 1,024-character per-line regex admission limit; oversized lines are skipped without losing later native line numbers and incomplete scans are identified. Two regression tests added; integrated execution and device memory qualification pending."
     },
     {
       "id": 7,
@@ -199,14 +201,16 @@
       "ownerCandidates": [
         "github/PhoneRepositoryGraph.kt",
         "github/PhoneRepositoryGraphRepository.kt",
-        "github/RepositoryGraphRevisionAssertion.kt"
+        "github/RepositoryGraphRevisionAssertion.kt",
+        "agent/ToolResultProjection.kt"
       ],
       "testCandidates": [
         "PhoneRepositoryGraphRepositoryTest",
-        "PhoneRepositoryGraphSessionTest"
+        "PhoneRepositoryGraphSessionTest",
+        "ToolResultProjectionTest"
       ],
       "status": "NOT_ACCEPTED",
-      "remaining": "Complete source/test retrieval qualification pending"
+      "remaining": "Complete source/test retrieval qualification pending Source-outline projection now has a shared 256 Ki-character scan cap and a 1,024-character per-line regex admission limit; oversized lines are skipped without losing later native line numbers and incomplete scans are identified. Two regression tests added; integrated execution and device memory qualification pending."
     },
     {
       "id": 13,
@@ -245,16 +249,18 @@
         "agent/ReplayUtf8.kt",
         "agent/ToolObservationRetention.kt",
         "github/GitHubRequestCircuit.kt",
-        "github/GitHubSpecialistAdmission.kt"
+        "github/GitHubSpecialistAdmission.kt",
+        "agent/ToolResultProjection.kt"
       ],
       "testCandidates": [
         "ToolCallBudgetCheckpointTest",
         "ReplayUtf8Test",
         "GitHubRequestCircuitTest",
-        "GitHubSpecialistAdmissionTest"
+        "GitHubSpecialistAdmissionTest",
+        "ToolResultProjectionTest"
       ],
       "status": "NOT_ACCEPTED",
-      "remaining": "Progress/deadline/synthesis tests pending current-head qualification Shared tool output reservation and settlement now measure compact bytes without body-sized UTF-8 buffers or joined checkpoint copies; observation text admission avoids copying oversized prefixes. Standalone JVM joined-byte parity passed 1,106 cases under a 64 MiB heap for helper blob bd67e2c35194b1d2e8c6089fc60d4efcdb7e762f; production budget, serialization integration, Android/device and complete current-head acceptance remain unverified. Transport circuit cooldowns now use monotonic elapsed time with explicit nullable open state, avoiding wall-clock jumps, zero-deadline collision and deadline addition overflow. Added two focused regression tests; hosted execution, production transport and device qualification pending. Specialist execution now atomically admits only the durably reserved number of distinct worker roles and preserves the separately funded verifier role. Added concurrent single-worker contention regression; hosted execution and integrated acceptance remain pending."
+      "remaining": "Progress/deadline/synthesis tests pending current-head qualification Shared tool output reservation and settlement now measure compact bytes without body-sized UTF-8 buffers or joined checkpoint copies; observation text admission avoids copying oversized prefixes. Standalone JVM joined-byte parity passed 1,106 cases under a 64 MiB heap for helper blob bd67e2c35194b1d2e8c6089fc60d4efcdb7e762f; production budget, serialization integration, Android/device and complete current-head acceptance remain unverified. Transport circuit cooldowns now use monotonic elapsed time with explicit nullable open state, avoiding wall-clock jumps, zero-deadline collision and deadline addition overflow. Added two focused regression tests; hosted execution, production transport and device qualification pending. Specialist execution now atomically admits only the durably reserved number of distinct worker roles and preserves the separately funded verifier role. Added concurrent single-worker contention regression; hosted execution and integrated acceptance remain pending. Source-outline projection now has a shared 256 Ki-character scan cap and a 1,024-character per-line regex admission limit; oversized lines are skipped without losing later native line numbers and incomplete scans are identified. Two regression tests added; integrated execution and device memory qualification pending."
     },
     {
       "id": 16,
@@ -331,10 +337,10 @@
     "publication": false,
     "priorLintFailureHead": "669216280b236fc6dc8e1ff4ac00bf5316f89673",
     "lintRepairParent": "31aa102e0ffec5406eee7525839c7f161ce7c404",
-    "lastObservedCiFailureHead": "50c75cb9c5dcc5912ca192b5ebbd51d5203988c5",
+    "lastObservedCiFailureHead": "2c3826ada1163fd3f1e7dfc4b5a2a1ba78a7010a",
     "lastObservedBlockers": [
-      "Locked dependency audit: css-what 6.2.2 (three advisories)",
-      "Kotlin lint: adaptive effort and voice changes; review continuation indentation corrected in 3d2d5eefe1de3f07e6956b44cf928dcb7b73a3db"
+      "Exact-head Kotlin lint run 48470815990 failed; annotations unavailable through current connector.",
+      "Exact-head locked dependency audit 48470816237 failed both the scan and css-what candidate preparation; security gate retained."
     ]
   }
 }

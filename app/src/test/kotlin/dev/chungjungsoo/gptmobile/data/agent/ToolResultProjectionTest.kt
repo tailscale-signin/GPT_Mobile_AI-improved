@@ -208,6 +208,33 @@ class ToolResultProjectionTest {
         }
     }
 
+    @Test fun oversizedLinesAreSkippedWithoutLosingLaterAbsoluteLineNumbers() {
+        val original = buildJsonObject {
+            put("start_line", 50)
+            put("content", "class First {\r\n" + "x".repeat(100_000) + "\r\nfun later() = 1\n")
+        }
+        val result = ToolResultEnvelope.element(ToolResultEnvelope.compact(ToolResultContent.Json(original), 1500)).jsonObject
+        val data = result.getValue("data").jsonObject
+        val outline = (data.getValue("source_outline") as JsonArray).map { it.jsonObject }
+        assertEquals(JsonPrimitive(false), data["source_outline_scan_complete"])
+        assertTrue(outline.any { it["line"] == JsonPrimitive(50) && it["signature"] == JsonPrimitive("class First {") })
+        assertTrue(outline.any { it["line"] == JsonPrimitive(52) && it["signature"] == JsonPrimitive("fun later() = 1") })
+        assertTrue(result.toString().toByteArray().size <= 1500)
+    }
+
+    @Test fun outlineScanStopsAtItsCharacterAllowanceAndReportsPartialCoverage() {
+        val original = buildJsonObject {
+            put("start_line", 1)
+            put("content", "class First {\n" + "// filler\n".repeat(40_000) + "fun beyondScan() = 1")
+        }
+        val result = ToolResultEnvelope.element(ToolResultEnvelope.compact(ToolResultContent.Json(original), 1500)).jsonObject
+        val data = result.getValue("data").jsonObject
+        assertEquals(JsonPrimitive(false), data["source_outline_scan_complete"])
+        assertTrue(data.getValue("source_outline").toString().contains("class First"))
+        assertFalse(data.toString().contains("beyondScan"))
+        assertTrue(result.toString().toByteArray().size <= 1500)
+    }
+
     @Test fun fittingRecordIsPreservedExactly() {
         val original = ToolResultContent.Json(
             buildJsonObject {

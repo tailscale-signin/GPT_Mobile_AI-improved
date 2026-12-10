@@ -26,6 +26,48 @@ internal object ToolResultProjection {
         )
         val available = (budget - bytes(JsonObject(marker)) - 9).coerceAtLeast(0)
         var visited = 0
+        // One bounded lexical scan allowance for the entire projection. Minified
+        // sources and huge lines must not allocate body-sized substrings or keep
+        // the regex engine occupied after the display budget has been exhausted.
+        var remainingOutlineScan = 256 * 1024
+        fun sourceOutline(source: String, start: Int?): Pair<List<JsonObject>, Boolean> {
+            val limit = minOf(source.length, remainingOutlineScan)
+            remainingOutlineScan -= limit
+            val rows = mutableListOf<JsonObject>()
+            var complete = limit == source.length
+            var offset = 0
+            var lineIndex = 0
+            while (offset < limit && rows.size < 24) {
+                var end = offset
+                while (end < limit && source[end] != '\n' && source[end] != '\r') end++
+                if (end == limit && limit < source.length) {
+                    complete = false
+                    break
+                }
+                if (end - offset <= 1024) {
+                    val line = source.substring(offset, end)
+                    if (signature.containsMatchIn(line)) {
+                        val trimmed = line.trim()
+                        rows += JsonObject(
+                            buildMap {
+                                put("signature", JsonPrimitive(trimmed.take(240)))
+                                if (trimmed.length > 240) put("signature_complete", JsonPrimitive(false))
+                                // No native line origin means no verified absolute line number.
+                                val absolute = start?.toLong()?.plus(lineIndex)
+                                if (absolute != null && absolute <= Int.MAX_VALUE) put("line", JsonPrimitive(absolute))
+                            }
+                        )
+                    }
+                } else {
+                    complete = false
+                }
+                offset = end
+                if (offset < limit && source[offset] == '\r') offset++
+                if (offset < limit && source[offset] == '\n') offset++
+                lineIndex++
+            }
+            return rows to (complete && offset >= source.length)
+        }
         fun project(element: JsonElement, limit: Int, depth: Int): JsonElement? {
             if (limit < 2 || depth > 12 || visited++ >= 2048) return null
             if (bytes(element) <= limit) return element
@@ -85,17 +127,12 @@ internal object ToolResultProjection {
                         }
                         if (key in sourceKeys && child is JsonPrimitive && child.isString && bytes(child) > remaining) {
                             val start = (element["start_line"] as? JsonPrimitive)?.intOrNull?.takeIf { it > 0 }
-                            val outline = child.content.lineSequence().withIndex().filter { signature.containsMatchIn(it.value) }.take(24).map { line ->
-                                JsonObject(
-                                    buildMap {
-                                        put("signature", JsonPrimitive(line.value.trim().take(240)))
-                                        // A snippet without a native start line has no verified absolute line numbers.
-                                        if (start != null) put("line", JsonPrimitive(start + line.index))
-                                    }
-                                )
-                            }.toList()
+                            val (outline, scanComplete) = sourceOutline(child.content, start)
                             if (outline.isNotEmpty()) {
-                                project(JsonArray(outline), (remaining - 16).coerceAtLeast(0), depth + 1)?.let { add("source_outline", it) }
+                                // Partial lexical coverage must not masquerade as a full scan.
+                                if (!scanComplete) add("source_outline_scan_complete", JsonPrimitive(false))
+                                val outlineAllowance = limit - bytes(JsonObject(kept)) - 20
+                                project(JsonArray(outline), outlineAllowance.coerceAtLeast(0), depth + 1)?.let { add("source_outline", it) }
                             } else {
                                 project(child, (remaining - 16).coerceAtLeast(0), depth + 1)?.let { add("${key}_excerpt", it) }
                             }

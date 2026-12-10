@@ -182,6 +182,46 @@ class BenchmarkMetricsReplayTest {
         assertEquals(24L, summary(legacy, legacy.copy(testId = "legacy-b")).recoveryInputTokens)
     }
 
+    @Test fun independentRepairSuccessRequiresConsistentDispatchedTerminalEvidence() {
+        val repair = BenchmarkFinalRepairReceipt(
+            kind = "FORMAT", outcome = "PASSED", sourceAnswerHash = "source", answer = "repaired",
+            answerHash = "repaired-hash", durationMs = 20, inputTokens = 10, outputTokens = 2,
+            reasoningTokens = null, terminalReceived = true, finishReason = "stop",
+            validation = BenchmarkValidationResult("benchmark-validator-v8", true), requestDispatched = true
+        )
+        val assisted = BenchmarkAssistedOutcome(
+            verifiedWorkflow = true, deliveredAnswerMatches = false, correctedFormat = false,
+            taskValidationPassed = true, repair = repair
+        )
+        val original = sample("repair", BenchmarkOutcome.FAILED).copy(assistedOutcome = assisted)
+        fun summary(outcome: BenchmarkAssistedOutcome) =
+            benchmarkOutcomeSummary(run(listOf(original.copy(assistedOutcome = outcome))))
+
+        val valid = summary(assisted)
+        assertEquals(1, valid.assistedDelivered)
+        assertEquals(1, valid.independentEvidence?.successfulFinalRepairs)
+        assertEquals("benchmark-independent-outcome-evidence-v2", valid.independentEvidence?.policy)
+        assertEquals(0, valid.strictPassed)
+        val invalid = listOf(
+            assisted.copy(repair = repair.copy(outcome = "FAILED")),
+            assisted.copy(repair = repair.copy(terminalReceived = false)),
+            assisted.copy(repair = repair.copy(requestDispatched = false)),
+            assisted.copy(repair = repair.copy(requestDispatched = null)),
+            assisted.copy(taskValidationPassed = false),
+            assisted.copy(taskValidationPassed = null),
+            assisted.copy(repair = repair.copy(validation = BenchmarkValidationResult("benchmark-validator-v8", false)))
+        )
+        for (outcome in invalid) {
+            val result = summary(outcome)
+            assertEquals(0, result.assistedDelivered)
+            assertEquals(0, result.independentEvidence?.successfulFinalRepairs)
+            assertEquals(0, result.strictPassed)
+        }
+        val legacy = summary(assisted.copy(repair = repair.copy(validation = null)))
+        assertEquals(1, legacy.assistedDelivered)
+        assertEquals(0, legacy.independentEvidence?.successfulFinalRepairs)
+    }
+
     @Test fun cacheAndObservedModelChangesSplitNewCohortsWithoutRewritingHistoricalCohorts() {
         val baseSample = sample("cursor-order").copy(cacheRegime = "provider_reported_uncached", rounds = listOf(BenchmarkRoundMetrics(1, 20, 10, false, "stop", true, reportedModelIds = listOf("model-revision-a"), cacheObservations = listOf(BenchmarkCacheObservation("request", 0, "FINAL")))))
         val base = run(listOf(baseSample)).copy(suiteVersion = 16, cacheRegime = "provider_reported_uncached")

@@ -204,26 +204,34 @@ internal fun benchmarkIndependentOutcomeEvidence(samples: List<BenchmarkSample>)
         verifiedWorkflowAnswerDelivered = workflows.count { it == true },
         verifiedWorkflowAnswerObserved = workflows.count { it != null },
         correctedFormatDeliveries = terminal.count { it.assistedOutcome?.let { outcome -> outcome.correctedFormat && outcome.verifiedWorkflow && outcome.deliveredAnswerMatches } == true },
-        successfulFinalRepairs = terminal.count { it.assistedOutcome?.repair?.let { repair -> repair.terminalReceived && repair.validation?.gradePassed == true } == true },
+        successfulFinalRepairs = terminal.count { sample ->
+            sample.assistedOutcome?.let { outcome ->
+                outcome.verifiedFinalRepairDelivery() && outcome.repair?.validation?.gradePassed == true
+            } == true
+        },
         nonProgressSuccessfulCalls = nonProgressCalls,
         exclusivelyNonProgressRounds = nonProgressRounds,
         publicProgressObserved = terminal.count { it.firstPublicProgressMs != null },
         duplicateCaseIdentities = groups.count { (_, entries) -> entries.size > 1 },
+        policy = "benchmark-independent-outcome-evidence-v2",
         workloadEvidence = benchmarkWorkloadOutcomeEvidence(terminal)
     )
 }
 
-/** A recorded original match alone is not an assisted delivery. */
-private fun BenchmarkAssistedOutcome.verifiedAssistedDelivery(): Boolean {
-    val corrected = correctedFormat && verifiedWorkflow && deliveredAnswerMatches
-    val repaired = repair?.let {
+/** Legacy assisted receipts may have task validation but no detailed validation object. */
+private fun BenchmarkAssistedOutcome.verifiedFinalRepairDelivery(): Boolean =
+    repair?.let {
         it.requestDispatched == true &&
             it.terminalReceived &&
             it.outcome == "PASSED" &&
             it.validation?.gradePassed != false &&
             taskValidationPassed == true
     } == true
-    return corrected || repaired
+
+/** A recorded original match alone is not an assisted delivery. */
+private fun BenchmarkAssistedOutcome.verifiedAssistedDelivery(): Boolean {
+    val corrected = correctedFormat && verifiedWorkflow && deliveredAnswerMatches
+    return corrected || verifiedFinalRepairDelivery()
 }
 
 internal fun benchmarkOutcomeSummary(run: BenchmarkRun): BenchmarkOutcomeSummary {
@@ -250,9 +258,10 @@ internal fun benchmarkOutcomeSummary(run: BenchmarkRun): BenchmarkOutcomeSummary
     val recoverySamples = recoveryCases.values.flatten().distinct().filter {
         it.toolAssessment?.hasRecoveryEvidence() == true
     }
-    val ambiguousRecovery = recoveryCases.values.any { copies ->
+    val conflictingRecoveryCases = recoveryCases.values.any { copies ->
         copies.distinct().size > 1 && copies.any { it.toolAssessment?.hasRecoveryEvidence() == true }
-    } || benchmarkAmbiguousEffortIdentity(recoverySamples)
+    }
+    val ambiguousRecovery = conflictingRecoveryCases || benchmarkAmbiguousEffortIdentity(recoverySamples)
     val recovery = workflow.filterNotNull().filter { it.hasRecoveryEvidence() }
     fun sumKnownLong(values: List<Long?>): Long? {
         if (ambiguousRecovery || values.isEmpty()) return null

@@ -14,7 +14,11 @@ class BenchmarkAssistedEfficiencyTest {
 
     @Test fun legacyTimingRejectsNegativeOrOverflowingRepairDuration() {
         val sample = BenchmarkSample(
-            "legacy", "Legacy", "task", BenchmarkOutcome.FAILED, 1000,
+            "legacy",
+            "Legacy",
+            "task",
+            BenchmarkOutcome.FAILED,
+            1000,
             requestDispatched = true,
             assistedOutcome = BenchmarkAssistedOutcome(false, false, false, repair = repair())
         )

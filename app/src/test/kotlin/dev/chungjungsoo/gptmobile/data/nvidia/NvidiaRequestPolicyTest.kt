@@ -59,7 +59,9 @@ class NvidiaRequestPolicyTest {
             val before = request(model).copy(maxTokens = 4096, toolChoice = "none")
             for ((effort, wire) in IntelligenceEffort.entries.zip(expected)) {
                 val after = NvidiaRequestPolicy.prepareForTurn(
-                    before, "https://integrate.api.nvidia.com/v1", true,
+                    before,
+                    "https://integrate.api.nvidia.com/v1",
+                    true,
                     RequestConstraints(intelligenceEffort = effort)
                 )
                 assertEquals(wire, after.reasoningEffort)

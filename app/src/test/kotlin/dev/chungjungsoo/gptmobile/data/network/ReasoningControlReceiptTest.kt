@@ -46,7 +46,8 @@ class ReasoningControlReceiptTest {
 
     @Test fun acceptedSliderAndNativeAnthropicWireEffortAreSeparateFromObservedBehavior() {
         val config = ProviderRequestConfig(
-            "https://api.anthropic.com/v1", null,
+            "https://api.anthropic.com/v1",
+            null,
             requestedIntelligenceEffort = dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.PRO
         )
         val receipt = ReasoningControlReceipt.fromPayload("""{"thinking":{"type":"adaptive"},"output_config":{"effort":"high","format":{"schema":{"secret":"private"}}}}""", config)

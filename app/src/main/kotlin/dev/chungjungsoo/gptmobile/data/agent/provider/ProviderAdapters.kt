@@ -1918,7 +1918,12 @@ class GeminiAdapter @Inject constructor(
                         maxOutputTokens = effectiveOutputTokens,
                         temperature = platform.temperature,
                         topP = platform.topP,
-                        thinkingConfig = if ((platform.reasoning || constraints.maximizeReasoning) && constraints.allowReasoning) GoogleThinkingConfig(includeThoughts = true) else null,
+                        thinkingConfig = when {
+                            GeminiAdaptiveEffort.explicitOff(platform.apiUrl, platform.model, constraints) -> GoogleThinkingConfig(thinkingBudget = 0)
+                            (platform.reasoning || constraints.maximizeReasoning) && constraints.allowReasoning &&
+                                constraints.reasoningModeOverride != dev.chungjungsoo.gptmobile.data.context.ReasoningMode.OFF -> GoogleThinkingConfig(includeThoughts = true)
+                            else -> null
+                        },
                         responseMimeType = "application/json".takeIf { responseSchema != null },
                         responseJsonSchema = responseSchema
                     ),
@@ -1968,6 +1973,7 @@ class GeminiAdapter @Inject constructor(
                         profileRevision = dev.chungjungsoo.gptmobile.data.context.ConfiguredDispatchAuthority.profileRevision(platform),
                         configuredProfileReasoning = platform.reasoning,
                         requestedIntelligenceEffort = constraints.intelligenceEffort,
+                        geminiAdaptiveBudget = GeminiAdaptiveEffort.target(platform.apiUrl, platform.model, platform.reasoning, constraints),
                         providerType = platform.compatibleType.name,
                         selectedModel = platform.model,
                         requestRole = constraints.requestRole ?: "primary",

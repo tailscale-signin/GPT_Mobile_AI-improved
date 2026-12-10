@@ -22,17 +22,25 @@ internal object AnthropicAdaptiveEffort {
         val direct = runCatching { URI(apiUrl) }.getOrNull()?.let {
             it.scheme.equals("https", true) && it.host.equals("api.anthropic.com", true) && it.userInfo == null
         } == true
-        if (!direct || model !in supportedModels || !adaptiveThinking ||
-            outputTokens <= 1024 || constraints.gitHubEffort != null || constraints.maximizeReasoning ||
+        if (!direct ||
+            model !in supportedModels ||
+            !adaptiveThinking ||
+            outputTokens <= 1024 ||
+            constraints.gitHubEffort != null ||
+            constraints.maximizeReasoning ||
             constraints.reasoningModeOverride !in setOf(null, ReasoningMode.AUTO) ||
             constraints.preferredIntelligenceEffort() == null ||
             existing?.containsKey("effort") == true
-        ) return existing
+        ) {
+            return existing
+        }
         val effort = when (constraints.intelligenceEffort) {
             IntelligenceEffort.INSTANT -> "low"
             IntelligenceEffort.FAST -> "medium"
             IntelligenceEffort.DEEP -> "high"
-            IntelligenceEffort.PRO -> if (model in extendedModels && outputTokens >= 65_536) "xhigh" else "high"
+            IntelligenceEffort.PRO -> {
+                if (model in extendedModels && outputTokens >= 65_536) "xhigh" else "high"
+            }
             else -> return existing
         }
         // Preserve structured response schema and all hard output/context limits.

@@ -23,14 +23,15 @@ internal fun prepareModelOutput(
     observation: dev.chungjungsoo.gptmobile.data.context.CapacityAdmissionObservation,
     minimumTokens: Long,
     estimate: (String) -> RequestMeasurement = RequestAdmission::estimate,
-    toolResultReserveTokens: Long = 0
+    toolResultReserveTokens: Long = 0,
+    geminiAdaptiveBudget: Int? = null
 ): ModelOutputPreparation {
     fun prepare(candidate: JsonObject, compacted: Boolean): ModelOutputPreparation {
         val allowance = resolveOutputAllowance(candidate.toString(), requested, capacity, observation, minimumTokens, estimate(candidate.toString()), toolResultReserveTokens)
-        var bounded = applyOutputAllowance(candidate, provider, allowance.tokens)
+        var bounded = applyOutputAllowance(candidate, provider, allowance.tokens, geminiAdaptiveBudget, minimumTokens)
         // Adding a cap changes the serialized estimate. A smaller positive cap cannot add bytes.
         val final = resolveOutputAllowance(bounded.toString(), allowance.tokens, capacity, observation, minimumTokens, estimate(bounded.toString()), toolResultReserveTokens)
-        if (final.tokens != allowance.tokens) bounded = applyOutputAllowance(bounded, provider, final.tokens)
+        if (final.tokens != allowance.tokens) bounded = applyOutputAllowance(bounded, provider, final.tokens, geminiAdaptiveBudget, minimumTokens)
         return ModelOutputPreparation(bounded, final, compacted, toolResultReserveTokens)
     }
     return try {
@@ -53,6 +54,7 @@ internal suspend fun prepareMeasuredModelOutput(
     minimumTokens: Long,
     estimate: (String) -> RequestMeasurement = RequestAdmission::estimate,
     toolResultReserveTokens: Long = 0,
+    geminiAdaptiveBudget: Int? = null,
     measure: suspend (String) -> ServingTokenMeasurement?
 ): Pair<ModelOutputPreparation, ServingTokenMeasurement?> {
     var candidate = root
@@ -60,7 +62,7 @@ internal suspend fun prepareMeasuredModelOutput(
     var compacted = false
     repeat(3) {
         val payload = candidate.toString()
-        val counted = measure(payload) ?: return prepareModelOutput(candidate, provider, output, capacity, observation, minimumTokens, estimate, toolResultReserveTokens).let {
+        val counted = measure(payload) ?: return prepareModelOutput(candidate, provider, output, capacity, observation, minimumTokens, estimate, toolResultReserveTokens, geminiAdaptiveBudget).let {
             it.copy(schemaDocumentationCompacted = compacted || it.schemaDocumentationCompacted) to null
         }
         val measured = counted.forRequest(payload, capacity.fingerprint)
@@ -74,7 +76,7 @@ internal suspend fun prepareMeasuredModelOutput(
             compacted = true
             return@repeat
         }
-        val bounded = applyOutputAllowance(candidate, provider, allowance.tokens)
+        val bounded = applyOutputAllowance(candidate, provider, allowance.tokens, geminiAdaptiveBudget, minimumTokens)
         if (bounded == candidate) return ModelOutputPreparation(candidate, allowance, compacted, toolResultReserveTokens) to counted
         candidate = bounded
         output = allowance.tokens
@@ -126,13 +128,25 @@ internal fun wireToolNames(root: JsonObject): List<String> = (root["tools"] as? 
     }
 }
 
-internal fun applyOutputAllowance(root: JsonObject, provider: String?, tokens: Long): JsonObject {
+internal fun applyOutputAllowance(
+    root: JsonObject,
+    provider: String?,
+    tokens: Long,
+    geminiAdaptiveBudget: Int? = null,
+    minimumVisibleTokens: Long = 1
+): JsonObject {
     require(tokens > 0)
     val value = JsonPrimitive(tokens)
     val existing = listOf("max_completion_tokens", "max_output_tokens", "max_tokens").filter(root::containsKey)
     if (provider == "GOOGLE" || root.containsKey("generationConfig")) {
         val config = root["generationConfig"] as? JsonObject ?: JsonObject(emptyMap())
-        return JsonObject(root + ("generationConfig" to JsonObject(config + ("maxOutputTokens" to value))))
+        val capped = JsonObject(config + ("maxOutputTokens" to value))
+        val thinking = if (provider == "GOOGLE" && geminiAdaptiveBudget != null) {
+            dev.chungjungsoo.gptmobile.data.agent.provider.GeminiAdaptiveEffort.bound(capped, geminiAdaptiveBudget, tokens, minimumVisibleTokens)
+        } else {
+            capped
+        }
+        return JsonObject(root + ("generationConfig" to thinking))
     }
     val keys = existing.ifEmpty {
         listOf(

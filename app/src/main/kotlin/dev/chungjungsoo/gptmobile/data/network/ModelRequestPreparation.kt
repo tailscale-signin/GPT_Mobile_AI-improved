@@ -174,7 +174,17 @@ internal class ModelRequestPreparation(client: NetworkClient) {
         )
         val serializerRevision = if (config.freeProvider == dev.chungjungsoo.gptmobile.data.model.FreeAiProvider.POLLINATIONS) PollinationsClassic.SERIALIZER_REVISION else "provider-json-v1"
         val estimator = dev.chungjungsoo.gptmobile.data.context.ProviderTokenCalibration.shared.estimator(snapshot.fingerprint, serializerRevision)
-        val (outputPreparation, servingTokens) = prepareMeasuredModelOutput(root, config.providerType, transmitted, snapshot, capacityObservation, minimumOutput, estimator::estimate, toolResultReserveTokens = resultReserve) { candidate ->
+        val (outputPreparation, servingTokens) = prepareMeasuredModelOutput(
+            root,
+            config.providerType,
+            transmitted,
+            snapshot,
+            capacityObservation,
+            minimumOutput,
+            estimator::estimate,
+            toolResultReserveTokens = resultReserve,
+            geminiAdaptiveBudget = config.geminiAdaptiveBudget
+        ) { candidate ->
             llama.measureRequest(candidate, config, model, discovered) {
                 val context = kotlinx.coroutines.currentCoroutineContext()
                 context[WorkerRequestBudget]?.preflight()

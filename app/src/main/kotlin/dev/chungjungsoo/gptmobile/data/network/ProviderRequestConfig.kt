@@ -56,7 +56,9 @@ data class ProviderRequestConfig(
     /** Explicit engineering selection only. Ordinary inference never acquires paired owner authority. */
     internal val gatewayOwnerControl: Boolean = false,
     /** Accepted turn preference, independent of actual serialized controls. */
-    val requestedIntelligenceEffort: dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort? = null
+    val requestedIntelligenceEffort: dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort? = null,
+    /** Adapter-owned optional Gemini budget; re-bounded against the actual serialized output allowance. */
+    internal val geminiAdaptiveBudget: Int? = null
 ) {
     /**
      * Resolves an API endpoint path against the base apiUrl, normalizing any

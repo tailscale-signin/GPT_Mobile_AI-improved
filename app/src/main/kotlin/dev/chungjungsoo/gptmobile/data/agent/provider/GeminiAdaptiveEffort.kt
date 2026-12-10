@@ -1,0 +1,57 @@
+package dev.chungjungsoo.gptmobile.data.agent.provider
+
+import dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort
+import dev.chungjungsoo.gptmobile.data.context.ReasoningMode
+import java.net.URI
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+
+/** The native generateContent budget is not interchangeable with thinkingLevel or proxy controls. */
+internal object GeminiAdaptiveEffort {
+    private val budgetModels = setOf("gemini-2.5-flash-lite", "gemini-2.5-flash")
+
+    private fun supported(apiUrl: String, model: String): Boolean = model in budgetModels &&
+        runCatching { URI(apiUrl) }.getOrNull()?.let {
+            it.scheme.equals("https", true) &&
+                it.host.equals("generativelanguage.googleapis.com", true) &&
+                it.userInfo == null &&
+                it.port in setOf(-1, 443) &&
+                it.path in setOf("", "/") &&
+                it.query == null &&
+                it.fragment == null
+        } == true
+
+    fun explicitOff(apiUrl: String, model: String, constraints: RequestConstraints): Boolean =
+        supported(apiUrl, model) && (!constraints.allowReasoning || constraints.reasoningModeOverride == ReasoningMode.OFF)
+
+    fun target(apiUrl: String, model: String, profileReasoning: Boolean, constraints: RequestConstraints): Int? {
+        if (!supported(apiUrl, model) ||
+            !profileReasoning ||
+            constraints.gitHubEffort != null ||
+            constraints.maximizeReasoning ||
+            constraints.reasoningModeOverride !in setOf(null, ReasoningMode.AUTO) ||
+            constraints.preferredIntelligenceEffort() == null
+        ) {
+            return null
+        }
+        return when (constraints.intelligenceEffort) {
+            IntelligenceEffort.INSTANT -> 512
+            IntelligenceEffort.FAST -> 1024
+            IntelligenceEffort.DEEP -> 4096
+            IntelligenceEffort.PRO -> 8192
+            else -> null
+        }
+    }
+
+    /** Both models accept zero or a budget of at least 512. Leave visible output headroom at every cap. */
+    fun bound(generation: JsonObject, target: Int, cap: Long, minimumVisibleTokens: Long): JsonObject {
+        require(target in 512..8192 && cap > 0 && minimumVisibleTokens >= 0)
+        val thinking = generation["thinkingConfig"] as? JsonObject ?: return generation
+        if (thinking["includeThoughts"] != JsonPrimitive(true)) return generation
+        val existing = thinking["thinkingBudget"]
+        if (existing == JsonPrimitive(0) || thinking.containsKey("thinkingLevel")) return generation
+        val reserve = maxOf(1024L, minimumVisibleTokens).coerceAtMost(cap)
+        val budget = minOf(target.toLong(), cap / 2, cap - reserve).takeIf { it >= 512 } ?: 0L
+        return JsonObject(generation + ("thinkingConfig" to JsonObject(thinking + ("thinkingBudget" to JsonPrimitive(budget)))))
+    }
+}

@@ -247,9 +247,12 @@ internal fun benchmarkOutcomeSummary(run: BenchmarkRun): BenchmarkOutcomeSummary
 
     // Keep historical strict case handling, but do not select conflicting recovery receipts.
     val recoveryCases = run.samples.filter { !it.warmup && it.category == "tools" }.groupBy { it.testId }
+    val recoverySamples = recoveryCases.values.flatten().distinct().filter {
+        it.toolAssessment?.hasRecoveryEvidence() == true
+    }
     val ambiguousRecovery = recoveryCases.values.any { copies ->
         copies.distinct().size > 1 && copies.any { it.toolAssessment?.hasRecoveryEvidence() == true }
-    }
+    } || benchmarkAmbiguousEffortIdentity(recoverySamples)
     val recovery = workflow.filterNotNull().filter { it.hasRecoveryEvidence() }
     fun sumKnownLong(values: List<Long?>): Long? {
         if (ambiguousRecovery || values.isEmpty()) return null

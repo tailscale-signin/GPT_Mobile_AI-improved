@@ -144,6 +144,44 @@ class BenchmarkMetricsReplayTest {
         assertEquals(0, conflict.strictPassed)
     }
 
+    @Test fun distinctRecoveryCasesCannotReuseAnExecutionIdentity() {
+        val a = sample("a", BenchmarkOutcome.FAILED).copy(
+            logicalRequestId = "logical-a",
+            physicalRequestIds = listOf("physical-a"),
+            toolAssessment = assessment().copy(
+                recoveryAdditionalRounds = 1,
+                recoveryInputTokens = 12,
+                recoveryOutputTokens = 4,
+                recoveryElapsedMs = 50
+            )
+        )
+        val b = a.copy(
+            testId = "b",
+            attemptId = "attempt-b",
+            logicalRequestId = "logical-b",
+            physicalRequestIds = listOf("physical-b")
+        )
+        fun summary(vararg values: BenchmarkSample) = benchmarkOutcomeSummary(run(values.toList()))
+        assertEquals(24L, summary(a, b).recoveryInputTokens)
+        assertEquals(24L, summary(a, a, b).recoveryInputTokens)
+        val overlaps = listOf(
+            b.copy(attemptId = a.attemptId),
+            b.copy(logicalRequestId = a.logicalRequestId),
+            b.copy(physicalRequestIds = a.physicalRequestIds + "physical-b")
+        )
+        for (overlap in overlaps) {
+            val result = summary(a, overlap)
+            assertNull(result.recoveryAdditionalRounds)
+            assertNull(result.recoveryInputTokens)
+            assertNull(result.recoveryOutputTokens)
+            assertNull(result.recoveryElapsedMs)
+            assertEquals(0, result.strictPassed)
+            assertEquals(2, result.recorded)
+        }
+        val legacy = a.copy(attemptId = null, logicalRequestId = null, physicalRequestIds = emptyList())
+        assertEquals(24L, summary(legacy, legacy.copy(testId = "legacy-b")).recoveryInputTokens)
+    }
+
     @Test fun cacheAndObservedModelChangesSplitNewCohortsWithoutRewritingHistoricalCohorts() {
         val baseSample = sample("cursor-order").copy(cacheRegime = "provider_reported_uncached", rounds = listOf(BenchmarkRoundMetrics(1, 20, 10, false, "stop", true, reportedModelIds = listOf("model-revision-a"), cacheObservations = listOf(BenchmarkCacheObservation("request", 0, "FINAL")))))
         val base = run(listOf(baseSample)).copy(suiteVersion = 16, cacheRegime = "provider_reported_uncached")

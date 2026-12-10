@@ -248,7 +248,7 @@ private fun benchmarkDistinctEffortSamples(samples: List<BenchmarkSample>): List
     }
 }
 
-private fun benchmarkAmbiguousEffortIdentity(samples: List<BenchmarkSample>): Boolean {
+internal fun benchmarkAmbiguousEffortIdentity(samples: List<BenchmarkSample>): Boolean {
     val attempts = HashSet<String>()
     val logicalRequests = HashSet<String>()
     val physical = HashSet<String>()

@@ -57,6 +57,12 @@ internal class IntelligenceLatencyHistory(
         while (cohorts.size > maximumCohorts) cohorts.remove(cohorts.keys.first())
     }
 
+    /** A settled run without a useful answer invalidates the success-only forecast. */
+    @Synchronized
+    fun discard(key: String) {
+        cohorts.remove(key)
+    }
+
     @Synchronized
     fun estimate(key: String): IntelligenceLatencyEstimate? {
         prune(clockMillis())

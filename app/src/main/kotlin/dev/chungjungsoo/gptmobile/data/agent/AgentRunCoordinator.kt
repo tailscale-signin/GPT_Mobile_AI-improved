@@ -1524,6 +1524,23 @@ class AgentRunCoordinator @Inject constructor(
             )
         }
 
+        private suspend fun recordLatencyOutcome(usefulCompletion: Boolean) {
+            val key = intelligenceLatencyKey ?: return
+            val stillAllowed = try {
+                chatRepository.researchPersistenceAllowed(request.chatId) && chatRepository.conversationPrivacyLocked(request.chatId) == false
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                false
+            }
+            if (!stillAllowed) return
+            if (usefulCompletion) {
+                IntelligenceLatencyHistory.shared.record(key, ((System.nanoTime() - executionStartNanos) / 1_000_000L).coerceAtLeast(0L))
+            } else {
+                IntelligenceLatencyHistory.shared.discard(key)
+            }
+        }
+
         private suspend fun finishResponse(outcome: ApiStateFlowOutcome): Boolean {
             val failedOutcome = outcome as? ApiStateFlowOutcome.Failed
             val limit = failedOutcome?.providerLimit
@@ -1582,18 +1599,9 @@ class AgentRunCoordinator @Inject constructor(
             }
             if (committed && terminal.status == AgentRunStatus.COMPLETED && terminalMessage.id > 0) {
                 completionStore.record(request.runId, request.chatId, terminalMessage.id, completedAt)
-                if (firstAnswerCheckpoint && terminalMessage.content.isNotBlank()) {
-                    intelligenceLatencyKey?.let { key ->
-                        val stillAllowed = try {
-                            chatRepository.researchPersistenceAllowed(request.chatId) && chatRepository.conversationPrivacyLocked(request.chatId) == false
-                        } catch (cancelled: CancellationException) {
-                            throw cancelled
-                        } catch (_: Exception) {
-                            false
-                        }
-                        if (stillAllowed) IntelligenceLatencyHistory.shared.record(key, ((System.nanoTime() - executionStartNanos) / 1_000_000L).coerceAtLeast(0L))
-                    }
-                }
+                recordLatencyOutcome(firstAnswerCheckpoint && terminalMessage.content.isNotBlank())
+            } else if (committed && terminal.status in setOf(AgentRunStatus.FAILED, AgentRunStatus.BLOCKED)) {
+                recordLatencyOutcome(false)
             }
             return true
         }
@@ -1743,6 +1751,7 @@ class AgentRunCoordinator @Inject constructor(
                     if (committed) {
                         observeClaimedProviderWait(status)
                         settleResearchOutcome(request, researchLifecycle, terminalMessage, status, message)
+                        if (status in setOf(AgentRunStatus.FAILED, AgentRunStatus.BLOCKED)) recordLatencyOutcome(false)
                     }
                     if (committed && revokedWait) _notices.tryEmit(AgentRunNotice(request.chatId, request.runId, "Saved work needs review before it can resume. Its evidence and answer are retained.", true))
                 }.onFailure { failure -> finishUnavailablePolicy(failure) }

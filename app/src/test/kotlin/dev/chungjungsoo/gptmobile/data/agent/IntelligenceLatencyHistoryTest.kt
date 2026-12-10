@@ -76,6 +76,25 @@ class IntelligenceLatencyHistoryTest {
     }
 
     @Test
+    fun settledIncompleteOutcomeRequiresFreshComparableSuccessfulMeasurements() {
+        val history = IntelligenceLatencyHistory(clockMillis = { 10L })
+        repeat(5) {
+            history.record("A", 2000L)
+            history.record("B", 3000L)
+        }
+        assertEquals(IntelligenceLatencyEstimate(2000L, 2000L, 5), history.estimate("A"))
+        history.discard("A")
+        assertNull(history.estimate("A"))
+        assertEquals(IntelligenceLatencyEstimate(3000L, 3000L, 5), history.estimate("B"))
+        repeat(4) { history.record("A", 4000L) }
+        assertNull(history.estimate("A"))
+        history.record("A", 5000L)
+        assertEquals(IntelligenceLatencyEstimate(4000L, 5000L, 5), history.estimate("A"))
+        history.discard("missing")
+        assertEquals(IntelligenceLatencyEstimate(3000L, 3000L, 5), history.estimate("B"))
+    }
+
+    @Test
     fun invalidDurationsNeverContribute() {
         val history = IntelligenceLatencyHistory(clockMillis = { 10L }, minimumSamples = 3)
         listOf(-1L, 0L, Long.MAX_VALUE, 100L, 100L).forEach { history.record("A", it) }

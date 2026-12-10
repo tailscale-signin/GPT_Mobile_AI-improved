@@ -1,12 +1,72 @@
 package dev.chungjungsoo.gptmobile.presentation.ui.chat
 
+import dev.chungjungsoo.gptmobile.data.agent.ActiveAgentRun
+import dev.chungjungsoo.gptmobile.data.agent.CombinedDeliveryPhase
+import dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort
+import dev.chungjungsoo.gptmobile.data.agent.IntelligenceLatencyEstimate
 import dev.chungjungsoo.gptmobile.data.database.entity.AgentRunStatus
+import dev.chungjungsoo.gptmobile.data.localruntime.LocalInferencePhase
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class TaskProgressPresentationTest {
+    @Test fun acceptedEffortRemainsVisibleWhenNoComparableTimingExists() {
+        for (effort in IntelligenceEffort.entries) {
+            val run = ActiveAgentRun("run", 1, "profile", acceptedIntelligenceEffort = effort)
+            val progress = requireNotNull(intelligenceRunProgress(listOf(run), mapOf("run" to AgentRunStatus.RUNNING), emptySet()))
+            assertEquals("${effort.title} · Running · ETA unavailable", progress.headline)
+            assertNull(progress.estimateRun)
+            assertNull(intelligenceRunProgress(listOf(run.copy(acceptedIntelligenceEffort = null)), emptyMap(), emptySet()))
+        }
+    }
+
+    @Test fun waitingQueuedAndTerminalStatesCannotReuseAnActiveEta() {
+        val run = ActiveAgentRun("run", 1, "profile", intelligenceEstimate = IntelligenceLatencyEstimate(1000, 2000, 5), intelligenceEstimateStartedNanos = 10, acceptedIntelligenceEffort = IntelligenceEffort.PRO)
+        val waits = mapOf(
+            AgentRunStatus.QUEUED to "Queued",
+            AgentRunStatus.WAITING_MEMORY to "Waiting for available memory",
+            AgentRunStatus.WAITING_PROVIDER_LIMIT to "Waiting to resume",
+            AgentRunStatus.WAITING_REMOTE_JOB to "Waiting for the remote job",
+            AgentRunStatus.WAITING_FOR_APPROVAL to "Waiting for your choice"
+        )
+        for ((status, expected) in waits) {
+            val progress = requireNotNull(intelligenceRunProgress(listOf(run), mapOf("run" to status), setOf("run")))
+            assertEquals("Pro · $expected · ETA unavailable", progress.headline)
+            assertNull(progress.estimateRun)
+        }
+        for (status in AgentRunStatus.terminal - AgentRunStatus.WAITING_FOR_APPROVAL) {
+            assertNull(intelligenceRunProgress(listOf(run), mapOf("run" to status), emptySet()))
+        }
+        val running = requireNotNull(intelligenceRunProgress(listOf(run), mapOf("run" to AgentRunStatus.RUNNING), emptySet()))
+        assertEquals("Pro · Running", running.headline)
+        assertEquals(run, running.estimateRun)
+        val unknown = requireNotNull(intelligenceRunProgress(listOf(run), emptyMap(), emptySet()))
+        assertNull(unknown.estimateRun)
+        assertEquals("Pro · Awaiting run status · ETA unavailable", unknown.headline)
+    }
+
+    @Test fun liveNativeAndCombinedStagesAndConcurrentRunsNeverInventAGroupEta() {
+        val run = ActiveAgentRun("run", 1, "profile", intelligenceEstimate = IntelligenceLatencyEstimate(1000, 2000, 5), intelligenceEstimateStartedNanos = 10, acceptedIntelligenceEffort = IntelligenceEffort.DEEP)
+        val running = mapOf("run" to AgentRunStatus.RUNNING)
+        assertEquals("Deep · Using tools", intelligenceRunProgress(listOf(run), running, setOf("run"))?.headline)
+        val native = intelligenceRunProgress(listOf(run.copy(phase = LocalInferencePhase.QUEUED)), running, emptySet())
+        assertEquals("Deep · Waiting for local inference · ETA unavailable", native?.headline)
+        assertNull(native?.estimateRun)
+        val combined = intelligenceRunProgress(listOf(run.copy(combinedStage = CombinedDeliveryPhase.CHECKING)), running, emptySet())
+        assertEquals("Deep · Checking Combined coverage · ETA unavailable", combined?.headline)
+        assertNull(combined?.estimateRun)
+        val other = run.copy(runId = "other", acceptedIntelligenceEffort = IntelligenceEffort.FAST)
+        val group = requireNotNull(intelligenceRunProgress(listOf(run, other), running + ("other" to AgentRunStatus.QUEUED), emptySet()))
+        assertEquals("Mixed intelligence settings · 2 active runs · Mixed stages · ETA unavailable", group.headline)
+        assertNull(group.estimateRun)
+        val sameEffort = requireNotNull(intelligenceRunProgress(listOf(run, other.copy(acceptedIntelligenceEffort = IntelligenceEffort.DEEP)), running + ("other" to AgentRunStatus.RUNNING), emptySet()))
+        assertEquals("Deep · 2 active runs · Running · ETA unavailable", sameEffort.headline)
+        assertNull(sameEffort.estimateRun)
+    }
+
     @Test fun transportWaitHasReadSpecificTextAndDoesNotClaimAProviderQuota() {
         val transport = taskProgressPresentation(AgentRunStatus.WAITING_PROVIDER_LIMIT, active = true, waitKind = dev.chungjungsoo.gptmobile.data.agent.ProviderWaitKind.GITHUB_TRANSPORT)
         assertEquals("Waiting for the GitHub connection", transport.headline)

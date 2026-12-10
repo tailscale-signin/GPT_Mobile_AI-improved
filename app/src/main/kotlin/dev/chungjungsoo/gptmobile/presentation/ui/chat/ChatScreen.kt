@@ -1435,8 +1435,17 @@ private fun ChatScreenContent(
                         }
                     }
                     if (!chatRoom.privacyModeLocked && !chatRoom.isTemporary) {
-                        activeAgentRuns.values.singleOrNull { it.chatId == chatRoom.id }?.let { run ->
-                            IntelligenceRunEstimateLabel(run, Modifier.padding(horizontal = 16.dp))
+                        val currentRuns = activeAgentRuns.values.filter { it.chatId == chatRoom.id }
+                        val currentStatuses = currentRuns.mapNotNull { run ->
+                            agentRunsById[run.runId]?.takeIf { it.chatId == chatRoom.id }?.let { run.runId to it.status }
+                        }.toMap()
+                        val runningTools = currentRuns.filter { run ->
+                            toolEventsByRun[run.runId].orEmpty().any {
+                                it.status == dev.chungjungsoo.gptmobile.data.database.entity.ToolEventStatus.RUNNING
+                            }
+                        }.mapTo(mutableSetOf()) { it.runId }
+                        intelligenceRunProgress(currentRuns, currentStatuses, runningTools)?.let { progress ->
+                            IntelligenceRunEstimateLabel(progress, Modifier.padding(horizontal = 16.dp))
                         }
                     }
                     IntelligenceEffortChip(

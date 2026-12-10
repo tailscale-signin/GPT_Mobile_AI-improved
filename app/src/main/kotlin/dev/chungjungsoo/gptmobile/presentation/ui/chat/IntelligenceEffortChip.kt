@@ -19,8 +19,11 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.repeatOnLifecycle
 import dev.chungjungsoo.gptmobile.data.agent.ActiveAgentRun
 import dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort
+import dev.chungjungsoo.gptmobile.data.database.entity.AgentRunStatus
+import dev.chungjungsoo.gptmobile.data.localruntime.LocalInferencePhase
 import kotlin.math.roundToInt
 import kotlinx.coroutines.delay
 
@@ -79,22 +82,90 @@ internal fun IntelligenceEffortChip(
     )
 }
 
-/** Update only this active estimate label; this timer never delays or controls inference. */
-@Composable
-internal fun IntelligenceRunEstimateLabel(run: ActiveAgentRun, modifier: Modifier = Modifier) {
-    val estimate = run.intelligenceEstimate ?: return
-    val start = run.intelligenceEstimateStartedNanos ?: return
-    fun elapsedMillis(): Long = ((System.nanoTime() - start) / 1_000_000L).coerceAtLeast(0L)
-    var elapsed by remember(run.runId, start) { mutableStateOf(elapsedMillis()) }
-    LaunchedEffect(run.runId, start) {
-        while (true) {
-            elapsed = elapsedMillis()
-            delay(1000L)
+/** Only observed active ownership and retained statuses contribute; no combined ETA is inferred. */
+internal data class IntelligenceRunProgress(val headline: String, val estimateRun: ActiveAgentRun? = null)
+
+internal fun intelligenceRunProgress(
+    runs: List<ActiveAgentRun>,
+    statuses: Map<String, String>,
+    runningToolIds: Set<String>
+): IntelligenceRunProgress? {
+    val active = runs.filter { run ->
+        val status = statuses[run.runId]
+        status !in AgentRunStatus.terminal || status == AgentRunStatus.WAITING_FOR_APPROVAL
+    }
+    if (active.isEmpty() || active.none { it.acceptedIntelligenceEffort != null }) return null
+    val levels = active.map { it.acceptedIntelligenceEffort }.distinct()
+    val effort = if (levels.size == 1) requireNotNull(levels.single()).title else "Mixed intelligence settings"
+
+    fun stage(run: ActiveAgentRun): String {
+        val status = statuses[run.runId]
+        return when {
+            status == AgentRunStatus.WAITING_MEMORY -> "Waiting for available memory"
+            status == AgentRunStatus.WAITING_FOR_APPROVAL -> "Waiting for your choice"
+            status == AgentRunStatus.WAITING_PROVIDER_LIMIT -> "Waiting to resume"
+            status == AgentRunStatus.WAITING_REMOTE_JOB -> "Waiting for the remote job"
+            status == AgentRunStatus.QUEUED -> "Queued"
+            status != AgentRunStatus.RUNNING -> "Awaiting run status"
+            run.phase == LocalInferencePhase.CANCELLING -> "Stopping local inference"
+            run.phase == LocalInferencePhase.RESETTING -> "Resetting local inference"
+            run.phase == LocalInferencePhase.QUEUED -> "Waiting for local inference"
+            run.runId in runningToolIds -> "Using tools"
+            run.combinedStage != null -> run.combinedStage.label
+            run.phase == LocalInferencePhase.INSPECTING -> "Inspecting local model"
+            run.phase == LocalInferencePhase.LOADING -> "Loading local model"
+            run.phase == LocalInferencePhase.PREFILL -> "Processing prompt"
+            run.phase == LocalInferencePhase.GENERATING -> "Generating"
+            else -> "Running"
         }
     }
-    val accepted = run.acceptedIntelligenceEffort?.let { "${it.title} · " }.orEmpty()
+
+    if (active.size > 1) {
+        val stages = active.map(::stage).distinct()
+        val summary = stages.singleOrNull() ?: "Mixed stages"
+        return IntelligenceRunProgress("$effort · ${active.size} active runs · $summary · ETA unavailable")
+    }
+
+    val run = active.single()
+    val mayEstimate = statuses[run.runId] == AgentRunStatus.RUNNING &&
+        run.phase !in setOf(LocalInferencePhase.QUEUED, LocalInferencePhase.CANCELLING, LocalInferencePhase.RESETTING) &&
+        run.combinedStage == null &&
+        run.intelligenceEstimate != null &&
+        run.intelligenceEstimateStartedNanos != null
+    return IntelligenceRunProgress(
+        "$effort · ${stage(run)}" + if (mayEstimate) "" else " · ETA unavailable",
+        run.takeIf { mayEstimate }
+    )
+}
+
+/** The optional display timer never delays or controls inference. */
+@Composable
+internal fun IntelligenceRunEstimateLabel(progress: IntelligenceRunProgress, modifier: Modifier = Modifier) {
+    val run = progress.estimateRun
+    val estimate = run?.intelligenceEstimate
+    val start = run?.intelligenceEstimateStartedNanos
+    if (run == null || estimate == null || start == null) {
+        Text(
+            text = progress.headline,
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = modifier
+        )
+        return
+    }
+    fun elapsedMillis(): Long = ((System.nanoTime() - start) / 1_000_000L).coerceAtLeast(0L)
+    var elapsed by remember(run.runId, start) { mutableStateOf(elapsedMillis()) }
+    val lifecycle = androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle
+    LaunchedEffect(run.runId, start, lifecycle) {
+        lifecycle.repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.STARTED) {
+            while (true) {
+                elapsed = elapsedMillis()
+                delay(1000L)
+            }
+        }
+    }
     Text(
-        text = accepted + estimate.liveLabel(elapsed),
+        text = progress.headline + " · " + estimate.liveLabel(elapsed),
         style = MaterialTheme.typography.labelSmall,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
         modifier = modifier

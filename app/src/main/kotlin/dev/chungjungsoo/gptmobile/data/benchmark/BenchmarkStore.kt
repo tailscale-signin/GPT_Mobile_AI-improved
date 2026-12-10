@@ -336,6 +336,15 @@ class BenchmarkStore @Inject constructor(@param:ApplicationContext context: Cont
                 } else {
                     batch
                 }
+                if (saved != null && (saved.targetedRetestOfRunId != null || accepted.targetedRetestOfRunId != null)) {
+                    require(
+                        saved.targetedRetestOfRunId == accepted.targetedRetestOfRunId &&
+                            saved.caseManifest == accepted.caseManifest &&
+                            saved.fixtureRotationSeed == accepted.fixtureRotationSeed &&
+                            saved.executionPolicy == accepted.executionPolicy
+                    ) { "The accepted targeted retest scope cannot change." }
+                }
+                require(run == null || run.targetedRetestOfRunId == accepted.targetedRetestOfRunId) { "The run must retain its targeted retest lineage." }
                 if (saved?.engineeringPlan != null) {
                     val before = saved.engineeringPlan
                     val after = requireNotNull(accepted.engineeringPlan) { "The accepted engineering plan cannot be removed." }

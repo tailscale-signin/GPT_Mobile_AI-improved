@@ -217,6 +217,7 @@ internal fun unifiedProfileBenchmarkScore(run: BenchmarkRun): UnifiedProfileBenc
     val evaluated = categories.sumOf { it.evaluated }
     val planned = categories.sumOf { it.planned }
     val comparisonBlockers = buildList {
+        if (run.targetedRetestOfRunId != null) add("TARGETED_WORKLOAD_RETEST_NOT_RANKED")
         if (run.setupMode != BenchmarkSetupMode.FULL_QUALIFICATION || run.readiness?.reuse != null) add("QUICK_RETEST_REQUIRES_FULL_QUALIFICATION")
         if (!validManifest) add("NONCANONICAL_FIXTURE_MANIFEST")
         if (!run.finished) add("INCOMPLETE_RUN")

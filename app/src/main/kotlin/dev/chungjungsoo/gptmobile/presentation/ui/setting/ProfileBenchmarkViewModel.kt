@@ -34,6 +34,7 @@ import dev.chungjungsoo.gptmobile.data.benchmark.benchmarkProfileConfigurationIs
 import dev.chungjungsoo.gptmobile.data.benchmark.benchmarkRetryBatch
 import dev.chungjungsoo.gptmobile.data.benchmark.benchmarkSnapshot
 import dev.chungjungsoo.gptmobile.data.benchmark.benchmarkSuite
+import dev.chungjungsoo.gptmobile.data.benchmark.benchmarkTargetedRetestBatch
 import dev.chungjungsoo.gptmobile.data.benchmark.replayManifestIssue
 import dev.chungjungsoo.gptmobile.data.benchmark.requestCategoryFor
 import dev.chungjungsoo.gptmobile.data.benchmark.retryCandidates
@@ -820,6 +821,25 @@ class ProfileBenchmarkViewModel @Inject internal constructor(
         )
         mutableError.value = null
         if (execution.startBatch(repeated) == null) mutableError.value = "Another benchmark owns execution. The repeat has not been queued."
+    }
+
+    internal fun retestBlockedWorkloads(runId: String) {
+        if (execution.isRunning || !mutableReady.value || setupInspectionJob?.isActive == true || preparedAuditModelBinding != null) return
+        val source = history.value.singleOrNull { it.id == runId } ?: return
+        val profile = selected.value?.takeIf { it.uid == source.profileUid } ?: return
+        val previous = batches.value.singleOrNull { it.id == source.batchId } ?: return
+        benchmarkProfileConfigurationIssue(profile)?.let {
+            mutableError.value = it
+            return
+        }
+        val next = try {
+            benchmarkTargetedRetestBatch(source, previous, profile, System.currentTimeMillis(), localEnvironment.value)
+        } catch (failure: IllegalArgumentException) {
+            mutableError.value = safeMessage(failure)
+            return
+        }
+        mutableError.value = null
+        if (execution.startBatch(next) == null) mutableError.value = "Another benchmark owns execution. The targeted retest was not queued."
     }
 
     fun start(mode: BenchmarkMode, diagnostics: Boolean = false, executionPolicy: BenchmarkExecutionPolicy = BenchmarkExecutionPolicy.DETERMINISTIC_CAPABILITY_V1) {

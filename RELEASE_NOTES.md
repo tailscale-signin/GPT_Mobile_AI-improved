@@ -1,5 +1,9 @@
 # Android 0.9.66.19 — GitHub intelligence, voice and Windows Gateway
 
+## Targeted benchmark workload retest
+
+- Retest only positively unstarted Standard workloads blocked by retained readiness evidence, with fresh readiness and request identities. Prior results remain unchanged; targeted diagnostics are excluded from ranking and Quick Retest setup reuse. Initially scoped to the existing remote capability-readiness routes; hosted regression, device and live-provider qualification remain required.
+
 ## Benchmark visible-answer qualification and assisted recovery
 
 - Record repeated client native allocator observations and separate Java/native heap peaks and counts from client and isolated-worker PSS. Preserve unknown legacy values and retain the associated mixed-observation regression. Hosted regression execution and physical-device memory qualification remain outstanding.

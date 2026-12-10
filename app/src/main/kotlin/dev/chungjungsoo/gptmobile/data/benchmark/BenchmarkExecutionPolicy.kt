@@ -287,6 +287,7 @@ internal fun benchmarkEnrollment(profiles: List<PlatformV2>, localEnvironment: S
 }
 
 internal fun benchmarkReadinessExclusion(run: BenchmarkRun): String? = when {
+    run.targetedRetestOfRunId != null -> "TARGETED_WORKLOAD_RETEST_NOT_RANKED"
     run.setupMode == BenchmarkSetupMode.QUICK_RETEST || run.readiness?.reuse != null -> "QUICK_RETEST_REQUIRES_FULL_QUALIFICATION"
     run.readiness?.nativePrimaryFailureRetained == true -> "PRIMARY_STRUCTURED_FAILURE_RETAINED"
     run.suiteVersion >= 10 && run.mode !in setOf(BenchmarkMode.QUICK, BenchmarkMode.DELEGATION) && run.readiness?.ready != true -> "FINISHED_POSITIVE_READINESS_NOT_RECORDED"

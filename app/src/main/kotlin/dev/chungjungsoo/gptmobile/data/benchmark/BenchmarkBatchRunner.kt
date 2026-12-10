@@ -336,6 +336,10 @@ class BenchmarkBatchRunner @Inject constructor(
             BenchmarkMode.DELEGATION -> delegationBenchmarkSuite(batch.delegationPlan ?: BenchmarkMode.QUICK, batch.paired)
             else -> benchmarkSuiteForVersion(batch.suiteVersion, batch.mode, batch.fixtureRotationSeed ?: 0)
         }
+        batch.targetedRetestOfRunId?.let { sourceId ->
+            val source = store.history.value.singleOrNull { it.id == sourceId }
+            check(benchmarkTargetedRetestMatches(batch, source, target)) { "TARGETED_RETEST_SCOPE_UNVERIFIED: Start again from the original Standard result." }
+        }
         require(plan.isNotEmpty()) { "FIXTURE_INVALID: Unknown suite ${batch.suiteVersion}" }
         benchmarkManifestIssue(plan)?.let { throw BenchmarkProviderFailureException(it, "FIXTURE_INVALID") }
         val outputPolicy = benchmarkOutputBudgetPolicy(batch.suiteVersion)
@@ -1103,6 +1107,7 @@ class BenchmarkBatchRunner @Inject constructor(
             diagnosticMode = batch.diagnosticMode || batch.mode in setOf(BenchmarkMode.CPU_EXPERIMENT, BenchmarkMode.PERFORMANCE),
             deadlinePolicy = if (batch.suiteVersion >= 10) "benchmark-workload-deadlines-v2" else "benchmark-request-deadline-v1",
             executionPolicy = batch.executionPolicy, fixtureRotationSeed = batch.fixtureRotationSeed, setupMode = batch.setupMode,
+            targetedRetestOfRunId = batch.targetedRetestOfRunId,
             fixtureSetVersion = if (batch.suiteVersion >= 10) BenchmarkIntelligenceFixtures.VERSION else null,
             deviceBuild = Build.FINGERPRINT.takeIf { it.isNotBlank() },
             measurementPolicy = "benchmark-measurement-v${batch.measurementVersion}", aggregatePolicy = if (batch.suiteVersion >= 10) "benchmark-score-v6" else "benchmark-score-v5",

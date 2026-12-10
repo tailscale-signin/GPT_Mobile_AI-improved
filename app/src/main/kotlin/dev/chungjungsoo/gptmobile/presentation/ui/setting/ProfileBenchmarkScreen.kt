@@ -447,6 +447,7 @@ fun ProfileBenchmarkScreen(
                         repeatHistory = policyHistory,
                         onRepeat = lastRun?.let { run -> { viewModel.repeatStandardBenchmark(run.id) } },
                         onQuickRetest = lastRun?.let { run -> { viewModel.repeatStandardBenchmark(run.id, quickRetest = true) } },
+                        onRetestBlocked = lastRun?.let { run -> { viewModel.retestBlockedWorkloads(run.id) } },
                         repeatIssue = lastRun?.let { benchmarkRepeatPlanIssue(it, originalBatch, currentKey) },
                         onRepair = lastRun?.takeIf { run ->
                             originalBatch?.let { batch ->
@@ -468,7 +469,9 @@ fun ProfileBenchmarkScreen(
                         previous = standardHistory.firstOrNull { it.startedAt < run.startedAt && it.configKey == run.configKey && it.executionPolicy == run.executionPolicy },
                         onExport = { requestExport(false, null) },
                         exportEnabled = ready && !exporting && !choosingExportDestination,
-                        repeatHistory = standardHistory
+                        repeatHistory = standardHistory,
+                        enabled = selectedEligible && ready && session == null && progress == null && setupInspection?.checking != true,
+                        onRetestBlocked = { viewModel.retestBlockedWorkloads(run.id) }
                     )
                 }
             } else if (tab == ENGINEERING_BENCHMARK_TAB) {

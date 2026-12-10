@@ -2,6 +2,7 @@ package dev.chungjungsoo.gptmobile.data.benchmark
 
 import dev.chungjungsoo.gptmobile.data.audit.AppAuditModelBenchmarkBinding
 import dev.chungjungsoo.gptmobile.data.database.entity.PlatformV2
+import dev.chungjungsoo.gptmobile.data.model.ClientType
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
@@ -107,5 +108,87 @@ class BenchmarkRetryTest {
         assertTrue(runCatching { benchmarkRetryBatch(bound, bound.items, 100, "environment", policy, currentSuite = true) }.isFailure)
         assertFalse(previous.copy(mode = BenchmarkMode.GITHUB_INTEGRATION).supportsCurrentSuiteRetry())
         assertFalse(previous.copy(mode = BenchmarkMode.DELEGATION).supportsCurrentSuiteRetry())
+    }
+
+    private fun blockedSource(): Pair<BenchmarkRun, BenchmarkBatch> {
+        val manifest = BenchmarkSuiteRegistry.cases(BenchmarkMode.STANDARD, 17)
+        val cause = requireNotNull(benchmarkOutputBudgetFailure("length", 0, 880, 880))
+        val cutoff = BenchmarkSample(
+            "readiness-visible-answer-0", "Visible answer", "speed", BenchmarkOutcome.PARTIAL,
+            outputTokens = 880, reasoningTokens = 880, reasoningTokenConfidence = "final_reported",
+            finishReason = "length", failureCategory = cause.code, failure = cause, terminalReceived = true,
+            requestDispatched = true, requestAdmitted = true, providerHttpStatus = 200, cleanupReceipt = "not_required"
+        )
+        val readiness = BenchmarkReadinessReceipt(
+            1, 2,
+            listOf(
+                BenchmarkReadinessCheck("configuration", BenchmarkReadinessStatus.PASSED),
+                BenchmarkReadinessCheck("initialization", BenchmarkReadinessStatus.PASSED),
+                BenchmarkReadinessCheck(BENCHMARK_VISIBLE_READINESS, BenchmarkReadinessStatus.FAILED, sample = cutoff)
+            ),
+            setOf("configuration", "initialization", BENCHMARK_VISIBLE_READINESS), policy,
+            policy = "benchmark-readiness-scoped-v1",
+            scopedBlockedCheckIds = setOf(BENCHMARK_VISIBLE_READINESS)
+        )
+        assertTrue(readiness.independentCasesReady)
+        val remote = profile.copy(compatibleType = ClientType.OPENROUTER)
+        val previous = saved().copy(
+            suiteVersion = BenchmarkSuiteRegistry.VERSION,
+            caseManifest = manifest,
+            items = saved().items.map { it.copy(profile = remote, resumeCommittedCases = false) },
+            redactedEndpointProfileUids = emptySet()
+        )
+        val source = BenchmarkRun(
+            "old-run", remote.uid, remote.name, remote.compatibleType.name, remote.model, "old-config",
+            false, BenchmarkMode.STANDARD, 1,
+            samples = manifest.map { fixture ->
+                benchmarkReadinessDisposition(fixture, readiness) ?: BenchmarkSample(fixture.id, fixture.label, fixture.category, BenchmarkOutcome.PASSED)
+            },
+            suiteVersion = BenchmarkSuiteRegistry.VERSION, batchId = previous.id,
+            caseManifest = manifest, fixtureRotationSeed = 17, executionPolicy = policy, readiness = readiness
+        )
+        return source to previous
+    }
+
+    @Test fun targetedRetestUsesNewIdentitiesAndOnlyPositivelyUnstartedWorkloads() {
+        val (source, previous) = blockedSource()
+        val selected = benchmarkBlockedWorkloadCases(source)
+        assertTrue(selected.isNotEmpty())
+        assertEquals(source.caseManifest!!.filter { it.category == "speed" }, selected)
+        val ids = listOf("targeted-batch", "targeted-run").iterator()
+        val remote = previous.items.single().profile.copy(model = "current-model")
+        val next = benchmarkTargetedRetestBatch(source, previous, remote, 100, "environment", ids::next)
+        assertEquals(source.id, next.targetedRetestOfRunId)
+        assertEquals(previous.id, next.retryOfBatchId)
+        assertEquals("targeted-run", next.items.single().runId)
+        assertEquals(source.id, next.items.single().retryOfRunId)
+        assertEquals(selected, next.caseManifest)
+        assertEquals(BenchmarkSetupMode.FULL_QUALIFICATION, next.setupMode)
+        assertTrue(benchmarkTargetedRetestMatches(next, source, remote))
+        assertFalse(next.supportsCurrentSuiteRetry())
+        assertFalse(benchmarkTargetedRetestMatches(next.copy(caseManifest = source.caseManifest), source, remote))
+        assertFalse(benchmarkTargetedRetestMatches(next.copy(setupMode = BenchmarkSetupMode.QUICK_RETEST), source, remote))
+        assertFalse(benchmarkTargetedRetestMatches(next, source, remote.copy(uid = "other")))
+        assertEquals(source.caseManifest, previous.caseManifest)
+    }
+
+    @Test fun targetedSelectionRejectsUncertainAttemptsDuplicateEvidenceAndModifiedManifest() {
+        val (source, _) = blockedSource()
+        val uncertain = source.copy(samples = source.samples.map {
+            if (it.failureCategory == "SKIPPED_CAPABILITY_READINESS") it.copy(requestDispatched = true) else it
+        })
+        assertTrue(benchmarkBlockedWorkloadCases(uncertain).isEmpty())
+        assertTrue(benchmarkBlockedWorkloadCases(source.copy(samples = source.samples + source.samples.first())).isEmpty())
+        assertTrue(benchmarkBlockedWorkloadCases(source.copy(caseManifest = source.caseManifest!!.dropLast(1))).isEmpty())
+        assertTrue(benchmarkBlockedWorkloadCases(source.copy(targetedRetestOfRunId = "another")).isEmpty())
+    }
+
+    @Test fun targetedRetestCannotBecomeAFullScoreOrAComparisonPopulation() {
+        val (source, _) = blockedSource()
+        val diagnostic = source.copy(id = "targeted", targetedRetestOfRunId = source.id, measurementVersion = 4)
+        assertEquals("TARGETED_WORKLOAD_RETEST_NOT_RANKED", benchmarkReadinessExclusion(diagnostic))
+        assertTrue(unifiedProfileBenchmarkScore(diagnostic)!!.comparisonBlockers!!.contains("TARGETED_WORKLOAD_RETEST_NOT_RANKED"))
+        assertFalse(unifiedProfileBenchmarkScore(diagnostic)!!.comparable)
+        assertTrue(DynamicScoreEngine.snapshot(listOf(diagnostic), 0, 2).rows.isEmpty())
     }
 }

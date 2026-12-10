@@ -36,7 +36,7 @@ internal fun benchmarkRunSelection(runs: List<BenchmarkRun>, snapshot: Benchmark
                     it.id !in benchmarkOperationalMetricIds && !it.id.startsWith("raw_") && it.id != "engineering_task_end_to_end" && it.value?.isFinite() == true && it.denominator > 0
                 }
             }
-        val rankingEligible = capabilityRows.isNotEmpty() &&
+        val rankingEligible = run.targetedRetestOfRunId == null && capabilityRows.isNotEmpty() &&
             run.finished &&
             !run.canceled &&
             run.stoppedReason == null &&
@@ -49,6 +49,7 @@ internal fun benchmarkRunSelection(runs: List<BenchmarkRun>, snapshot: Benchmark
             run.id, benchmarkResultId(run), DynamicScoreEngine.cohort(run), enrollment?.let { benchmarkEnrolledRevision(it, run) },
             capabilityRows.isNotEmpty(), operationalRows.isNotEmpty(), (capabilityRows + operationalRows).map { it.resultId }.distinct(),
             buildList {
+                if (run.targetedRetestOfRunId != null) add("TARGETED_WORKLOAD_RETEST_NOT_RANKED")
                 if (run.mode == BenchmarkMode.PERFORMANCE) add("SEPARATE_PERFORMANCE_DIMENSIONS_NO_OVERALL")
                 if (run.mode == BenchmarkMode.CPU_EXPERIMENT) add("CONTROLLED_CPU_DIAGNOSTIC_NOT_RANKED")
                 if (run.mode == BenchmarkMode.DELEGATION) add("SEPARATE_DELEGATION_SCORE_DOMAIN")

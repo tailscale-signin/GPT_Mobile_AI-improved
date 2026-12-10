@@ -385,7 +385,9 @@ data class BenchmarkRun(
     val readinessBinding: String? = null,
     val firstCaseStartedAt: Long? = null,
     val outputBudgetPolicy: String? = null,
-    val bookkeeping: BenchmarkBookkeepingSummary? = null
+    val bookkeeping: BenchmarkBookkeepingSummary? = null,
+    /** Original full run remains immutable; these cases are diagnostic only. */
+    val targetedRetestOfRunId: String? = null
 )
 
 data class BenchmarkDimension(val label: String, val score: Double?, val weight: Int, val detail: String)

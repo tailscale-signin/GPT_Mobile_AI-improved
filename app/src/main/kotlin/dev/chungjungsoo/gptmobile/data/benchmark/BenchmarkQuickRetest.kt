@@ -103,7 +103,7 @@ internal fun benchmarkQuickRetestSource(
     now: Long
 ): BenchmarkQuickRetestSource? {
     val binding = current.readinessBinding ?: return null
-    if (current.mode != BenchmarkMode.STANDARD || current.setupMode != BenchmarkSetupMode.QUICK_RETEST) return null
+    if (current.mode != BenchmarkMode.STANDARD || current.setupMode != BenchmarkSetupMode.QUICK_RETEST || current.targetedRetestOfRunId != null) return null
     val source = history.filter { run ->
         run.id != current.id &&
             run.profileUid == current.profileUid &&
@@ -117,6 +117,7 @@ internal fun benchmarkQuickRetestSource(
             run.fixtureManifestHash == current.fixtureManifestHash &&
             run.caseManifest == plan &&
             run.setupMode == BenchmarkSetupMode.FULL_QUALIFICATION &&
+            run.targetedRetestOfRunId == null &&
             run.finished &&
             !run.canceled &&
             !run.resumedFromCheckpoint &&

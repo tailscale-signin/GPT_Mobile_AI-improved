@@ -99,6 +99,7 @@ private fun String?.recordedBenchmarkIdentity(): Boolean = !isNullOrBlank() && l
 
 /** A repeat is a new explicit request using the original manifest, never replay of an uncertain attempt. */
 internal fun benchmarkRepeatPlanIssue(run: BenchmarkRun, batch: BenchmarkBatch?, currentConfigKey: String?): String? = when {
+    run.targetedRetestOfRunId != null -> "This targeted diagnostic is not a full repeat. Select the original Standard result or run Full qualification."
     run.mode != BenchmarkMode.STANDARD || !run.finished -> "Finish this Standard benchmark before repeating it."
     batch == null || batch.id != run.batchId || batch.mode != run.mode || batch.items.singleOrNull { it.runId == run.id }?.profile?.uid != run.profileUid -> "The original saved plan is unavailable. Start a new benchmark."
     batch.engineeringPlan != null || batch.audit != null || batch.items.any { it.auditModelBinding != null } -> "Repeat this experiment from its original controls."

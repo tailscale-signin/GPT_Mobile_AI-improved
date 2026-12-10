@@ -114,7 +114,9 @@ data class BenchmarkBatch(
     val redactedEndpointProfileUids: Set<String> = emptySet(),
     val engineeringPlan: BenchmarkEngineeringPlan? = null,
     val engineeringPauseReason: String? = null,
-    val setupMode: BenchmarkSetupMode = BenchmarkSetupMode.FULL_QUALIFICATION
+    val setupMode: BenchmarkSetupMode = BenchmarkSetupMode.FULL_QUALIFICATION,
+    /** An independent, unranked retest of positively unstarted workloads. */
+    val targetedRetestOfRunId: String? = null
 ) {
     val pending: List<BenchmarkQueueItem> get() = items.filter { it.state == BenchmarkQueueState.QUEUED }
     val handled: Int get() = items.count { it.terminal }

@@ -21,6 +21,7 @@ import dev.chungjungsoo.gptmobile.data.benchmark.BenchmarkRun
 import dev.chungjungsoo.gptmobile.data.benchmark.BenchmarkStopOrigin
 import dev.chungjungsoo.gptmobile.data.benchmark.UnifiedBenchmarkCategory
 import dev.chungjungsoo.gptmobile.data.benchmark.UnifiedProfileBenchmarkSuite
+import dev.chungjungsoo.gptmobile.data.benchmark.benchmarkBlockedWorkloadCases
 import dev.chungjungsoo.gptmobile.data.benchmark.benchmarkSuite
 import dev.chungjungsoo.gptmobile.data.benchmark.unifiedProfileBenchmarkScore
 import java.util.Locale
@@ -43,9 +44,11 @@ internal fun UnifiedProfileBenchmarkPanel(
     onRepeat: (() -> Unit)? = null,
     repeatIssue: String? = null,
     onRepair: (() -> Unit)? = null,
-    onQuickRetest: (() -> Unit)? = null
+    onQuickRetest: (() -> Unit)? = null,
+    onRetestBlocked: (() -> Unit)? = null
 ) {
     val result = remember(run) { run?.let(::unifiedProfileBenchmarkScore) }
+    val blockedCases = remember(run) { run?.let(::benchmarkBlockedWorkloadCases).orEmpty().size }
     val earlier = remember(previous, run) {
         previous?.takeIf {
             run != null && benchmarkRepeatComparisonIssue(run, it) == null
@@ -65,6 +68,7 @@ internal fun UnifiedProfileBenchmarkPanel(
             }
             run?.let {
                 Text("${it.provider} · ${it.model} · ${benchmarkResultDate(it.startedAt)}", style = MaterialTheme.typography.bodySmall)
+                if (it.targetedRetestOfRunId != null) Text("Targeted workload retest · ${it.plannedTrials} planned cases. Separate diagnostic evidence; not eligible for overall ranking.", style = MaterialTheme.typography.titleSmall)
                 BenchmarkOutcomeDetails(it, expanded = true)
                 BenchmarkPreparationDetails(it)
                 BenchmarkSetupReuseDetails(it)
@@ -75,6 +79,10 @@ internal fun UnifiedProfileBenchmarkPanel(
                 if (it.cancellationOrigin == BenchmarkStopOrigin.USER_STOP) Text("Stopped by you. Completed evidence is retained; unstarted cases are not failed answers.", style = MaterialTheme.typography.bodySmall)
                 if (currentConfigKey != null && it.configKey != currentConfigKey) {
                     Text("Saved result from an earlier profile configuration. Run again to evaluate the current settings.", color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.bodySmall)
+                }
+                if (blockedCases > 0 && onRetestBlocked != null) {
+                    Button(onClick = onRetestBlocked, enabled = enabled, modifier = Modifier.fillMaxWidth()) { Text("Retest $blockedCases blocked cases") }
+                    Text("Fresh readiness and generation for previously unstarted workloads only. Current profile settings apply; earlier results remain unchanged and the retest is not ranked.", style = MaterialTheme.typography.bodySmall)
                 }
                 BenchmarkOverviewRecovery(it, enabled, onRepair)
             }

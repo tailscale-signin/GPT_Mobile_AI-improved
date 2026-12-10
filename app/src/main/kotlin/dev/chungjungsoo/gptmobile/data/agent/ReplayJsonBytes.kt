@@ -10,7 +10,13 @@ internal object ReplayJsonBytes {
     private const val MAX_DEPTH = 128
 
     /** Returns limit + 1 on overflow or excessive nesting, never a false fit. */
-    fun countUpTo(value: JsonElement, limit: Int): Long {
+    fun countUpTo(value: JsonElement, limit: Int): Long = count(value, limit, null)
+
+    /** Measure the root object after replacing one field, without copying its map. */
+    fun countWithoutRootFieldUpTo(value: JsonObject, field: String, limit: Int): Long =
+        count(value, limit, field)
+
+    private fun count(value: JsonElement, limit: Int, ignoredRootField: String?): Long {
         val cap = limit.coerceAtLeast(0).toLong()
         var bytes = 0L
 
@@ -47,6 +53,7 @@ internal object ReplayJsonBytes {
                     var first = true
                     for ((key, child) in element) {
                         if (bytes > cap) break
+                        if (depth == 0 && key == ignoredRootField) continue
                         if (!first) bytes++
                         first = false
                         addString(key, true)

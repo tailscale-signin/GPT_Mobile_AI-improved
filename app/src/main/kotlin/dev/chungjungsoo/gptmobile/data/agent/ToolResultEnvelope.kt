@@ -145,29 +145,49 @@ internal object ToolResultEnvelope {
     /** Keep periodic public-progress guidance outside source records and inside the byte allowance. */
     fun withProgressCheckpoint(content: ToolResultContent, checkpoint: String, maxBytes: Int): ToolResultContent {
         if (checkpoint.isBlank()) return content
-        fun append(value: ToolResultContent): ToolResultContent = when (value) {
-            is ToolResultContent.Text -> ToolResultContent.Text(value.text + checkpoint)
-            else -> {
-                val data = element(value)
-                ToolResultContent.Json(
-                    JsonObject(
-                        (if (data is JsonObject) data else mapOf("data" to data)) +
-                            ("progress_checkpoint" to JsonPrimitive(checkpoint.trim()))
-                    )
-                )
+        fun appendIfFits(value: ToolResultContent): ToolResultContent? {
+            if (value is ToolResultContent.Text) {
+                // UTF-16 length is a lower bound for the UTF-8 representation.
+                // Refuse a large concatenation before allocating or scanning it.
+                if (value.text.length.toLong() + checkpoint.length > maxBytes) return null
+                val joinedPair = if (
+                    value.text.lastOrNull()?.isHighSurrogate() == true &&
+                    checkpoint.firstOrNull()?.isLowSurrogate() == true
+                ) {
+                    2L // Two separate replacement bytes become one four-byte code point.
+                } else {
+                    0L
+                }
+                val bytes = ReplayUtf8.byteCount(value.text) + ReplayUtf8.byteCount(checkpoint) + joinedPair
+                return if (bytes <= maxBytes) ToolResultContent.Text(value.text + checkpoint) else null
             }
+            val data = element(value)
+            val key = "progress_checkpoint"
+            val guidance = JsonPrimitive(checkpoint.trim())
+            val guidanceBytes = ReplayJsonBytes.countUpTo(guidance, maxBytes)
+            val baseBytes: Long
+            val hasOtherFields: Boolean
+            if (data is JsonObject) {
+                baseBytes = ReplayJsonBytes.countWithoutRootFieldUpTo(data, key, maxBytes)
+                hasOtherFields = data.size > if (key in data) 1 else 0
+            } else {
+                // The {"data":...} wrapper contributes nine ASCII bytes.
+                baseBytes = ReplayJsonBytes.countUpTo(data, maxBytes) + 9
+                hasOtherFields = true
+            }
+            // Quoted ASCII key, colon and (when needed) a comma.
+            val candidateBytes = baseBytes + key.length + 3 + guidanceBytes + if (hasOtherFields) 1 else 0
+            if (candidateBytes > maxBytes) return null
+            val combined = JsonObject(
+                (if (data is JsonObject) data else mapOf("data" to data)) + (key to guidance)
+            )
+            // Wrapping a non-object can add a nesting level; keep the depth guard.
+            return if (ReplayJsonBytes.countUpTo(combined, maxBytes) <= maxBytes) ToolResultContent.Json(combined) else null
         }
-        fun bytes(value: ToolResultContent) = if (value is ToolResultContent.Text) {
-            ReplayUtf8.byteCount(value.text)
-        } else {
-            ReplayJsonBytes.countUpTo(element(value), maxBytes)
-        }
-        val complete = append(content)
-        if (bytes(complete) <= maxBytes) return complete
+        appendIfFits(content)?.let { return it }
         val overhead = ReplayUtf8.byteCount(checkpoint) + 64
         val remaining = maxBytes.toLong() - overhead
         if (remaining < 128) return content
-        val projected = append(compact(content, remaining.toInt()))
-        return projected.takeIf { bytes(it) <= maxBytes } ?: content
+        return appendIfFits(compact(content, remaining.toInt())) ?: content
     }
 }

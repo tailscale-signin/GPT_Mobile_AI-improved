@@ -26,6 +26,41 @@ class ToolResultProjectionTest {
         assertTrue(projected.toString().contains("Feature.kt"))
     }
 
+    @Test fun progressCheckpointPreflightsLargeTextAndRetainsTheOriginalWhenItCannotFit() {
+        val original = ToolResultContent.Text("source ".repeat(150_000))
+        val checkpoint = "\n\nPublic progress checkpoint"
+        assertTrue(ToolResultEnvelope.withProgressCheckpoint(original, checkpoint, 64) === original)
+        val projected = ToolResultEnvelope.withProgressCheckpoint(original, checkpoint, 512) as ToolResultContent.Text
+        assertTrue(projected.text.endsWith(checkpoint))
+        assertTrue(projected.text.encodeToByteArray().size <= 512)
+        assertEquals("source ".repeat(150_000), original.text)
+    }
+
+    @Test fun progressCheckpointAccountsForSurrogatesJoinedAcrossTheTextBoundary() {
+        val original = ToolResultContent.Text("\uD83D")
+        val checkpoint = "\uDE80"
+        assertEquals(ToolResultContent.Text("🚀"), ToolResultEnvelope.withProgressCheckpoint(original, checkpoint, 4))
+        assertTrue(ToolResultEnvelope.withProgressCheckpoint(original, checkpoint, 3) === original)
+    }
+
+    @Test fun progressCheckpointReplacesOnlyTheRootFieldAndUsesTheExactJsonByteCap() {
+        val nested = buildJsonObject { put("progress_checkpoint", "nested 🚀") }
+        val original = ToolResultContent.Json(
+            buildJsonObject {
+                put("progress_checkpoint", "old ".repeat(150_000))
+                put("nested", nested)
+            }
+        )
+        val expected = buildJsonObject {
+            put("progress_checkpoint", "new 🚀")
+            put("nested", nested)
+        }
+        val budget = expected.toString().encodeToByteArray().size
+        val projected = ToolResultEnvelope.withProgressCheckpoint(original, "new 🚀", budget)
+        assertEquals(ToolResultContent.Json(expected), projected)
+        assertTrue(ToolResultEnvelope.withProgressCheckpoint(original, "new 🚀", budget - 1) === original)
+    }
+
     @Test fun graphRevisionAndLexicalQualificationsPrecedeBulkyRows() {
         val graph = buildJsonObject {
             put("commit_sha", "a".repeat(40))

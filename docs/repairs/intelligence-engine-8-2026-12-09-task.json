@@ -109,7 +109,7 @@
         "ReplayJsonBytesTest"
       ],
       "status": "NOT_ACCEPTED",
-      "remaining": "Production result envelope and projection now use bounded compact JSON byte measurement without rendering oversized JSON solely for byte accounting. Depth beyond 128 is conservatively treated as over-budget. Real kotlinx.serialization parity, integrated replay and 256 MiB device qualification remain pending."
+      "remaining": "Production result envelope and projection now use bounded compact JSON byte measurement without rendering oversized JSON solely for byte accounting. Depth beyond 128 is conservatively treated as over-budget. Real kotlinx.serialization parity, integrated replay and 256 MiB device qualification remain pending. Progress checkpoint attachment now preflights exact joined-text and root JSON replacement sizes before constructing the combined result, with bounded projection fallback; Android compilation, regression execution and 256 MiB integrated measurement are still unverified."
     },
     {
       "id": 7,
@@ -130,14 +130,17 @@
       "ownerCandidates": [
         "agent/QueuedAnswerRecovery.kt",
         "agent/GitHubPartialReadProgress.kt",
-        "github/GitHubVerificationReserve.kt"
+        "github/GitHubVerificationReserve.kt",
+        "agent/ToolResultEnvelope.kt",
+        "agent/ReplayJsonBytes.kt"
       ],
       "testCandidates": [
         "QueuedAnswerRecoveryTest",
-        "GitHubPartialReadProgressTest"
+        "GitHubPartialReadProgressTest",
+        "ToolResultProjectionTest"
       ],
       "status": "NOT_ACCEPTED",
-      "remaining": "Protected synthesis and useful partial answer under pressure not qualified"
+      "remaining": "Protected synthesis and useful partial answer under pressure not qualified Progress checkpoint attachment now preflights exact joined-text and root JSON replacement sizes before constructing the combined result, with bounded projection fallback; Android compilation, regression execution and 256 MiB integrated measurement are still unverified."
     },
     {
       "id": 9,

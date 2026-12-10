@@ -31,8 +31,69 @@ data class BenchmarkIntelligenceEvidence(
     val questionFamilies: Map<String, String>,
     val fixtureVersion: Int,
     val reason: String? = null,
-    val policy: String = "intelligence-semantic-evidence-v1"
+    val policy: String = "intelligence-semantic-evidence-v1",
+    /** Versioned diagnostic-only observations; original question grades remain authoritative. */
+    val answerObservations: Map<String, BenchmarkQuestionAnswerObservation> = emptyMap()
 )
+
+@Serializable
+data class BenchmarkQuestionAnswerObservation(
+    val semanticValueMatch: Boolean?,
+    val originalValueGrade: Boolean?,
+    val reason: String?,
+    val policy: String = "intelligence-answer-observation-v1"
+)
+
+/**
+ * Only evaluator-owned, versioned question families establish an allowed unit.
+ * Never strip arbitrary text or units from a model answer. Legacy grades and
+ * fixture digests are deliberately not changed by this diagnostic.
+ */
+internal fun benchmarkQuestionAnswerObservation(
+    question: BenchmarkIntelligenceQuestion,
+    observed: String?,
+    originalValueGrade: Boolean?,
+    fixtureVersion: Int,
+    stringType: Boolean
+): BenchmarkQuestionAnswerObservation {
+    if (observed == null || originalValueGrade == null) {
+        return BenchmarkQuestionAnswerObservation(null, originalValueGrade, "MISSING_OR_NON_SCALAR_ANSWER")
+    }
+    if (originalValueGrade) {
+        return BenchmarkQuestionAnswerObservation(true, true, "UNEXPECTED_JSON_TYPE".takeUnless { stringType })
+    }
+    val expected = question.expected
+    val numeric = Regex("[+-]?[0-9]{1,32}(?:\\.[0-9]{1,32})?")
+    val quantity = Regex("([+-]?[0-9]{1,32}(?:\\.[0-9]{1,32})?)\\s+([a-zA-Z]{1,24})")
+    val knownUnit = if (fixtureVersion == 4) {
+        when (question.familyId) {
+            "math-1" -> "credits".takeIf { "credits" in question.prompt }
+            "planning-1", "planning-6" -> "minutes".takeIf { "minutes" in question.prompt }
+            else -> null
+        }
+    } else {
+        null
+    }
+    val value = observed.trim()
+    if (numeric.matches(expected) && numeric.matches(value)) {
+        val same = expected.toBigDecimal().compareTo(value.toBigDecimal()) == 0
+        return BenchmarkQuestionAnswerObservation(same, false, if (same) "NUMERIC_REPRESENTATION_MISMATCH" else "INCORRECT_VALUE")
+    }
+    if (numeric.matches(expected)) {
+        val withUnit = quantity.matchEntire(value)
+        if (withUnit != null) {
+            val unit = withUnit.groupValues[2]
+            val same = expected.toBigDecimal().compareTo(withUnit.groupValues[1].toBigDecimal()) == 0
+            return when {
+                knownUnit == null -> BenchmarkQuestionAnswerObservation(null, false, "UNQUALIFIED_UNIT")
+                !unit.equals(knownUnit, ignoreCase = true) && !unit.equals(knownUnit.removeSuffix("s"), ignoreCase = true) -> BenchmarkQuestionAnswerObservation(false, false, "INCORRECT_UNIT")
+                !same -> BenchmarkQuestionAnswerObservation(false, false, "INCORRECT_VALUE")
+                else -> BenchmarkQuestionAnswerObservation(true, false, "UNEXPECTED_UNIT")
+            }
+        }
+    }
+    return BenchmarkQuestionAnswerObservation(false, false, "VALUE_OR_FORMAT_MISMATCH")
+}
 
 @Serializable
 data class BenchmarkIntelligenceSummary(
@@ -101,6 +162,20 @@ internal fun benchmarkIntelligenceEvidence(test: BenchmarkCase, raw: String?, co
             BenchmarkSemanticStatus.UNPARSEABLE -> "MALFORMED_OUTPUT_SEMANTICS_UNGRADED"
             BenchmarkSemanticStatus.INCOMPLETE -> if (complete) "MISSING_OR_NON_SCALAR_ANSWERS_UNGRADED" else "EXECUTION_DID_NOT_COMPLETE"
             BenchmarkSemanticStatus.GRADED -> null
+        },
+        answerObservations = if (preliminaryStatus == BenchmarkSemanticStatus.GRADED) {
+            questions.associate { question ->
+                val primitive = objectAnswer?.get(question.domain) as? kotlinx.serialization.json.JsonPrimitive
+                question.id to benchmarkQuestionAnswerObservation(
+                    question,
+                    if (batch) primitive?.content else raw,
+                    answers[question.id],
+                    fixtureVersion,
+                    !batch || primitive?.isString == true
+                )
+            }
+        } else {
+            emptyMap()
         }
     )
 }

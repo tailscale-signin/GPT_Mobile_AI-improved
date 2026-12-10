@@ -4,6 +4,7 @@ import dev.chungjungsoo.gptmobile.data.benchmark.BenchmarkOutcome
 import dev.chungjungsoo.gptmobile.data.benchmark.BenchmarkRun
 import dev.chungjungsoo.gptmobile.data.benchmark.BenchmarkSample
 import dev.chungjungsoo.gptmobile.data.benchmark.benchmarkComparisonBinding
+import dev.chungjungsoo.gptmobile.data.benchmark.benchmarkIntelligenceEvidence
 import dev.chungjungsoo.gptmobile.data.benchmark.benchmarkIntelligenceSummary
 import dev.chungjungsoo.gptmobile.data.benchmark.benchmarkMetricResults
 import dev.chungjungsoo.gptmobile.data.benchmark.benchmarkOutcomeSummary
@@ -79,15 +80,21 @@ internal fun benchmarkCapabilityLines(run: BenchmarkRun): List<String> {
         val values = population.map(observed)
         return "$label: ${values.count { it == true }}/${values.count { it != null }} observed · ${values.count { it == null }} unknown"
     }
+    val typedObservations = benchmarkIntelligenceEvidence(run).flatMap { it.answerObservations.values }
+    val typedLines = if (typedObservations.isNotEmpty()) {
+        listOf("Independent answer-value diagnostics: ${typedObservations.count { it.semanticValueMatch == true }}/${typedObservations.count { it.semanticValueMatch != null }} observed · ${typedObservations.count { it.reason == "UNEXPECTED_UNIT" }} matching values with extra units. Original fixture grades retained.")
+    } else {
+        emptyList()
+    }
     return listOf(
-        "Reasoning semantics: ${intelligence.correctQuestions ?: "unknown"}/${intelligence.gradedQuestions} graded questions · ${intelligence.uniqueQuestionFamilies} independent task families",
+        "Original question grades: ${intelligence.correctQuestions ?: "unknown"}/${intelligence.gradedQuestions} graded questions · ${intelligence.uniqueQuestionFamilies} independent task families",
         axis("Tool selection", samples.filter { it.category == "tools" }) { it.toolAssessment?.toolSelectionCorrect },
         axis("Engineering workflow", samples.filter { it.evidenceScope == "OFFLINE_ENGINEERING_SIMULATION" || it.engineeringVerification != null }) { it.toolAssessment?.workflowCompleted },
         axis("Visible answer delivery", samples.filter { it.category != "tools" }) { sample ->
             sample.terminalReceived?.let { it && sample.outputCharacters > 0 }
         },
         "Evidence classes: ${samples.map { it.evidenceScope }.distinct().sorted().joinToString().ifEmpty { "unknown" }}. Each dimension retains its own population."
-    )
+    ) + typedLines
 }
 
 internal fun benchmarkTimingLines(run: BenchmarkRun): List<String> = benchmarkMetricResults(listOf(run)).filter {

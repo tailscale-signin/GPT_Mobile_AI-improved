@@ -11,6 +11,38 @@ class IntelligenceBenchmarkTest {
         BenchmarkSample(test.id, test.label, test.category, BenchmarkOutcome.PASSED, workload = test.workload)
     }
 
+    @Test fun versionedAnswerObservationsSeparateKnownUnitsFromIncorrectValuesAndPreserveGrades() {
+        val questions = BenchmarkIntelligenceFixtures.questions(2)
+        val math = questions.single { it.familyId == "math-1" }
+        val planning = questions.single { it.familyId == "planning-6" }
+        val other = questions.single { it.familyId == "planning-5" }
+        val credits = benchmarkQuestionAnswerObservation(math, math.expected + " credits", false, 4, true)
+        assertEquals(true, credits.semanticValueMatch)
+        assertEquals(false, credits.originalValueGrade)
+        assertEquals("UNEXPECTED_UNIT", credits.reason)
+        val minutes = benchmarkQuestionAnswerObservation(planning, planning.expected + " minutes", false, 4, true)
+        assertEquals(true, minutes.semanticValueMatch)
+        assertEquals("UNEXPECTED_UNIT", minutes.reason)
+        val wrongUnit = benchmarkQuestionAnswerObservation(planning, planning.expected + " kilograms", false, 4, true)
+        assertEquals(false, wrongUnit.semanticValueMatch)
+        assertEquals("INCORRECT_UNIT", wrongUnit.reason)
+        val wrongValue = benchmarkQuestionAnswerObservation(planning, "999 minutes", false, 4, true)
+        assertEquals(false, wrongValue.semanticValueMatch)
+        assertEquals("INCORRECT_VALUE", wrongValue.reason)
+        val unknownUnit = benchmarkQuestionAnswerObservation(other, other.expected + " minutes", false, 4, true)
+        assertEquals(null, unknownUnit.semanticValueMatch)
+        assertEquals("UNQUALIFIED_UNIT", unknownUnit.reason)
+        val legacy = benchmarkQuestionAnswerObservation(planning, planning.expected + " minutes", false, 3, true)
+        assertEquals(null, legacy.semanticValueMatch)
+        val test = BenchmarkIntelligenceFixtures.batches(2).single { item -> item.intelligenceQuestions.any { it.id == math.id } }
+        val original = requireNotNull(test.expected)
+        val answer = original.replace("\"Math\":\"${math.expected}\"", "\"Math\":\"${math.expected} credits\"")
+        val evidence = requireNotNull(benchmarkIntelligenceEvidence(test, answer, true, 4))
+        assertEquals(false, evidence.perQuestion[math.id])
+        assertEquals(true, evidence.answerObservations[math.id]?.semanticValueMatch)
+        assertEquals("UNEXPECTED_UNIT", evidence.answerObservations[math.id]?.reason)
+    }
+
     @Test
     fun exactRetainedNpuAnswersRecover17UnderOriginalKeyAnd18WithAmbiguityPolicy() {
         val input = checkNotNull(javaClass.getResourceAsStream("/benchmark/npu-intelligence-v2-retained.json")).bufferedReader().use { it.readText() }

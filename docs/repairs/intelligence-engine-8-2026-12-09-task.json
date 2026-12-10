@@ -3,7 +3,7 @@
   "repository": "tailscale-signin/GPT_Mobile_AI-improved",
   "pullRequest": 2651,
   "branch": "feature/windows-native-benchmark-kit",
-  "observedParent": "b6b4404ced00f94f41353fe3ac6206a5cd1d3085",
+  "observedParent": "80f61f5c07f62c581b74ed0f6cd6a8e38e0d6c38",
   "base": "6435462ac6f306d63b720205a9f2aafc33de1e4d",
   "incident": {
     "source": "dbcd5fd3912d2d29386ad833df89e32d0af2275a",
@@ -196,15 +196,17 @@
         "agent/GitHubPartialReadProgress.kt",
         "github/GitHubVerificationReserve.kt",
         "agent/ToolResultEnvelope.kt",
-        "agent/ReplayJsonBytes.kt"
+        "agent/ReplayJsonBytes.kt",
+        "github/GitHubWorkflowJobEvidence.kt"
       ],
       "testCandidates": [
         "QueuedAnswerRecoveryTest",
         "GitHubPartialReadProgressTest",
-        "ToolResultProjectionTest"
+        "ToolResultProjectionTest",
+        "GitHubVerificationReserveTest"
       ],
       "status": "NOT_ACCEPTED",
-      "remaining": "Protected synthesis and useful partial answer under pressure not qualified Progress checkpoint attachment now preflights exact joined-text and root JSON replacement sizes before constructing the combined result, with bounded projection fallback; Android compilation, regression execution and 256 MiB integrated measurement are still unverified."
+      "remaining": "Protected synthesis and useful partial answer under pressure not qualified Progress checkpoint attachment now preflights exact joined-text and root JSON replacement sizes before constructing the combined result, with bounded projection fallback; Android compilation, regression execution and 256 MiB integrated measurement are still unverified. Workflow job evidence now rejects contradictory terminal prefixes, trailing pages, invalid page indexes and explicit pagination instability; last observation for each page still wins. Added production acceptance-path positive and negative controls; hosted execution and full release qualification pending."
     },
     {
       "id": 9,
@@ -213,15 +215,17 @@
         "github/GitHubAcceptanceLedger.kt",
         "github/GitHubVerificationCheckpoint.kt",
         "agent/ToolResultDeliveryProof.kt",
-        "github/GitHubReviewComparison.kt"
+        "github/GitHubReviewComparison.kt",
+        "github/GitHubWorkflowJobEvidence.kt"
       ],
       "testCandidates": [
         "GitHubAcceptanceLedgerTest",
         "ToolResultDeliveryProofTest",
-        "GitHubReviewContinuationTest"
+        "GitHubReviewContinuationTest",
+        "GitHubVerificationReserveTest"
       ],
       "status": "NOT_ACCEPTED",
-      "remaining": "Original incident 0/3; current production acceptance not proven Exact delivery qualification now rejects generic typed projection/observation wrappers, compact native representations and replay placeholders without claiming original-source delivery; unchanged native partial pages and semantic summaries retain their own scope. Three regression methods added; hosted execution and production recovery remain unverified. Planner now recognizes directly observed, exact-pair and current-authority terminal ordinary PR file coverage at the REST ceiling as well as dedicated review inventory refusal. The checkpoint records the observed count, outside-REST gap and verified prefix only when supported, including when an authorized pinned comparison is unavailable. Added ordinary terminal-page and contradictory/foreign receipt regressions; hosted compilation and execution, full comparison-route qualification and device acceptance remain pending."
+      "remaining": "Original incident 0/3; current production acceptance not proven Exact delivery qualification now rejects generic typed projection/observation wrappers, compact native representations and replay placeholders without claiming original-source delivery; unchanged native partial pages and semantic summaries retain their own scope. Three regression methods added; hosted execution and production recovery remain unverified. Planner now recognizes directly observed, exact-pair and current-authority terminal ordinary PR file coverage at the REST ceiling as well as dedicated review inventory refusal. The checkpoint records the observed count, outside-REST gap and verified prefix only when supported, including when an authorized pinned comparison is unavailable. Added ordinary terminal-page and contradictory/foreign receipt regressions; hosted compilation and execution, full comparison-route qualification and device acceptance remain pending. Workflow job evidence now rejects contradictory terminal prefixes, trailing pages, invalid page indexes and explicit pagination instability; last observation for each page still wins. Added production acceptance-path positive and negative controls; hosted execution and full release qualification pending."
     },
     {
       "id": 10,
@@ -397,11 +401,14 @@
       "id": 20,
       "scope": "Production-path benchmark and release qualification",
       "ownerCandidates": [
-        "github/GitHubPhoneBenchmarkApi.kt"
+        "github/GitHubPhoneBenchmarkApi.kt",
+        "github/GitHubWorkflowJobEvidence.kt"
       ],
-      "testCandidates": [],
+      "testCandidates": [
+        "GitHubVerificationReserveTest"
+      ],
       "status": "NOT_ACCEPTED",
-      "remaining": "No exact-current-head full production benchmark or signed publication proof"
+      "remaining": "No exact-current-head full production benchmark or signed publication proof Workflow job evidence now rejects contradictory terminal prefixes, trailing pages, invalid page indexes and explicit pagination instability; last observation for each page still wins. Added production acceptance-path positive and negative controls; hosted execution and full release qualification pending."
     }
   ],
   "release": {
@@ -410,10 +417,10 @@
     "publication": false,
     "priorLintFailureHead": "669216280b236fc6dc8e1ff4ac00bf5316f89673",
     "lintRepairParent": "31aa102e0ffec5406eee7525839c7f161ce7c404",
-    "lastObservedCiFailureHead": "de91008363c010da05b3d4f9de49d676241541cb",
+    "lastObservedCiFailureHead": "80f61f5c07f62c581b74ed0f6cd6a8e38e0d6c38",
     "lastObservedBlockers": [
-      "Locked dependency audit run 48505573424: css-what 6.2.2 matched GHSA-2xp8-p559-r942, GHSA-4x64-245j-54h4, GHSA-9j36-46c5-8qff; no exemption or bypass.",
-      "Kotlin lint run 48505573569: GitHubSavedEvidenceQuery.kt:222 spacing-between-declarations-with-comments; candidate adds missing blank line if not already repaired."
+      "Locked dependency audit run 48533796934: research companion airbnb/package.json reviewed overlay digest mismatch; locked dependency vulnerability audit succeeded. Do not weaken the reviewed digest gate.",
+      "Integrated Android, CodeQL and remaining qualification checks were not complete at observed head; physical device acceptance remains outstanding."
     ]
   }
 }

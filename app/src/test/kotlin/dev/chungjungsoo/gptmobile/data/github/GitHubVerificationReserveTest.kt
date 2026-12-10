@@ -191,6 +191,37 @@ class GitHubVerificationReserveTest {
         }
     }
 
+    @Test fun contradictoryOrUnstableJobPagesCannotQualifyPublishedImplementation() {
+        val first = JsonObject(jobs() + mapOf("has_more" to JsonPrimitive(true), "total_count" to JsonPrimitive(2)))
+        val second = JsonObject(
+            jobs() + mapOf(
+                "page" to JsonPrimitive(2),
+                "total_count" to JsonPrimitive(2),
+                "jobs" to JsonArray(listOf(JsonObject(((jobs()["jobs"] as JsonArray)[0] as JsonObject) + ("id" to JsonPrimitive(10)))))
+            )
+        )
+        val cases = listOf(
+            listOf(first, second) to GitHubAcceptanceLedger.State.PASS,
+            listOf(JsonObject(first + ("has_more" to JsonPrimitive(false))), second) to GitHubAcceptanceLedger.State.BLOCKED,
+            listOf(first, second, JsonObject(second + mapOf("page" to JsonPrimitive(3), "has_more" to JsonPrimitive(true)))) to GitHubAcceptanceLedger.State.BLOCKED,
+            listOf(first, JsonObject(second + ("pagination_inconsistent" to JsonPrimitive(true)))) to GitHubAcceptanceLedger.State.BLOCKED,
+            listOf(first, JsonObject(second + ("upstream_changed_during_traversal" to JsonPrimitive(true)))) to GitHubAcceptanceLedger.State.BLOCKED,
+            listOf(first, JsonObject(second + ("page" to JsonPrimitive("2")))) to GitHubAcceptanceLedger.State.BLOCKED
+        )
+        val acceptance = buildJsonObject {
+            put("implementation_receipts", JsonArray(listOf(JsonPrimitive("commit"))))
+            put("test_receipts", JsonArray(listOf(JsonPrimitive("jobs-0"))))
+        }
+        for ((pages, expected) in cases) {
+            val receipts = linkedMapOf("commit" to implementation())
+            pages.forEachIndexed { index, page ->
+                val id = "jobs-$index"
+                receipts[id] = receipt(id, ci.name, buildJsonObject { put("action", "jobs") }, page)
+            }
+            assertEquals(expected, GitHubRequestCompletion.engineeringAcceptance(acceptance, receipts).state)
+        }
+    }
+
     @Test fun failedJobsRemainFailedAndTheirReadCannotBeRepeated() {
         val receipts = linkedMapOf("commit" to implementation())
         val first = requireNotNull(GitHubVerificationReserve.next(listOf(ci), receipts, 2, 0))

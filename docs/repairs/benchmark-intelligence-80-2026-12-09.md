@@ -23,6 +23,10 @@ Per workload and evidence scope, export and display measured end-to-end median/p
 
 Reject blank, contradictory and ordinal-colliding call receipts from independent efficiency/progress diagnostics. Count a wholly non-progress round only when the case has a complete, contiguous call inventory reconciled to its attempted and successful call totals; retained individual valid observations remain useful even when the full inventory is unknown. This is a partial repair of 2, 18, 54, 69 and 76, not planner adaptation or exact-head acceptance. Regression source covers missing, contradictory, malformed and valid inventories. Historical strict grades are unchanged.
 
+## Follow-up: reconstructed timing integrity
+
+Legacy task efficiency now uses checked nonnegative addition of primary and assisted repair duration instead of allowing a negative repair duration to reduce the recorded elapsed time. Overflow or malformed component timing stays unknown; explicit end-to-end timing remains authoritative when nonnegative. Added regression coverage in BenchmarkAssistedEfficiencyTest for valid reconstruction, negative repair duration, overflow and explicit timing. This partially advances 39, 69 and 76, without changing strict grades, task cohorts or authorization. Corrected the exact-head argument wrapping lint failure in BenchmarkPerformanceEvidenceTest. Source parent: `751eb53cabab98975dcbe96215a50e56e80878df`. Actual JVM and hosted CI execution still required.
+
 ## Requirement status
 
 `CODE_PENDING` means some concrete code or documentation exists, but the entire requirement is not necessarily implemented or verified. `EXISTING_REVIEW` means relevant production code exists; inspect exact current revision, close gaps, and verify. `OPEN` means a remaining implementation/qualification task. No item is marked VERIFIED by this initial ledger. Add code references, tests, observed results, and exact commit identity when advancing a row. Verify on new commits, not just the earlier build.

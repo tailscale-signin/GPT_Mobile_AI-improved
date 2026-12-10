@@ -52,7 +52,14 @@ class BenchmarkPerformanceEvidenceTest {
 
     @Test fun resourceCleanupDeltasPreferMonotonicEvidenceAndRejectInvalidPss() {
         val before = BenchmarkResourceSample(
-            "case", 1000, 800, 1000, null, null, scope = "before_execution", elapsedRealtimeMs = 10
+            "case",
+            1000,
+            800,
+            1000,
+            null,
+            null,
+            scope = "before_execution",
+            elapsedRealtimeMs = 10
         )
         val after = before.copy(recordedAt = 900, processPssKb = 700, scope = "after_cleanup", elapsedRealtimeMs = 20)
         fun changes(vararg samples: BenchmarkResourceSample) =

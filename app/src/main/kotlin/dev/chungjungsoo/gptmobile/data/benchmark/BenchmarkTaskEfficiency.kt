@@ -111,7 +111,7 @@ fun benchmarkTaskEfficiency(run: BenchmarkRun): BenchmarkTaskEfficiency {
             !it.hasTaskDispatchEvidence()
     }
     val passed = samples.count { it.outcome == BenchmarkOutcome.PASSED }
-    val durations = samples.map { (it.endToEndDurationMs ?: it.durationMs.takeIf { duration -> duration > 0 }?.let { duration -> duration + (it.assistedOutcome?.repair?.durationMs ?: 0) })?.takeIf { duration -> duration >= 0 } }
+    val durations = samples.map(::benchmarkMeasuredTaskDuration)
     val elapsed = if (samples.isEmpty()) null else exactNonnegativeSum(durations)
     val retries = if (samples.isEmpty()) null else exactNonnegativeSum(samples.map { it.retryDurationMs.takeIf { duration -> duration >= 0 } })
     val costs = samples.map { benchmarkSampleApiCost(run, it) }
@@ -203,6 +203,14 @@ private fun BenchmarkSample.hasTaskDispatchEvidence(): Boolean = knownExecuted()
     inputTokenConfidence == "final_reported" ||
     outputTokens > 0 &&
     outputTokenConfidence == "final_reported"
+
+/** Legacy primary and repair timing must both be valid before reconstructing elapsed effort. */
+internal fun benchmarkMeasuredTaskDuration(sample: BenchmarkSample): Long? {
+    sample.endToEndDurationMs?.let { return it.takeIf { duration -> duration >= 0 } }
+    val primary = sample.durationMs.takeIf { it > 0 } ?: return null
+    val repair = sample.assistedOutcome?.repair
+    return if (repair == null) primary else exactNonnegativeSum(listOf(primary, repair.durationMs))
+}
 
 private fun exactNonnegativeSum(values: List<Long?>): Long? {
     var total = 0L

@@ -12,6 +12,26 @@ class BenchmarkAssistedEfficiencyTest {
         inputTokenConfidence = "final_reported", outputTokenConfidence = "final_reported"
     )
 
+    @Test fun legacyTimingRejectsNegativeOrOverflowingRepairDuration() {
+        val sample = BenchmarkSample(
+            "legacy", "Legacy", "task", BenchmarkOutcome.FAILED, 1000,
+            requestDispatched = true,
+            assistedOutcome = BenchmarkAssistedOutcome(false, false, false, repair = repair())
+        )
+        fun efficiency(value: BenchmarkSample) = benchmarkTaskEfficiency(
+            BenchmarkRun("run", "p", "p", "OPENAI", "m", "k", false, BenchmarkMode.STANDARD, 1, listOf(value))
+        )
+        assertEquals(1500L, efficiency(sample).elapsedMs)
+        val negative = sample.copy(assistedOutcome = sample.assistedOutcome?.copy(repair = repair().copy(durationMs = -1)))
+        assertNull(efficiency(negative).elapsedMs)
+        assertEquals(1, efficiency(negative).missingTimingTasks)
+        assertNull(efficiency(sample.copy(durationMs = Long.MAX_VALUE)).elapsedMs)
+        assertEquals(1, efficiency(sample.copy(durationMs = Long.MAX_VALUE)).missingTimingTasks)
+        assertEquals(1600L, efficiency(sample.copy(endToEndDurationMs = 1600)).elapsedMs)
+        assertNull(efficiency(sample.copy(endToEndDurationMs = -1)).elapsedMs)
+        assertEquals(BenchmarkOutcome.FAILED, sample.outcome)
+    }
+
     @Test fun assistedRepairUsageIsCountedOnceWhileStrictGradeAndRawTimingStayOriginal() {
         val original = BenchmarkSample(
             "speed", "Speed", "speed", BenchmarkOutcome.FAILED, 1000, firstTextMs = 100, lastTextMs = 900,

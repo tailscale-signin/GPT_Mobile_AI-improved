@@ -29,6 +29,22 @@ internal object GeminiAdaptiveEffort {
     fun explicitOff(apiUrl: String, model: String, constraints: RequestConstraints): Boolean =
         supported(apiUrl, model) && (!constraints.allowReasoning || constraints.reasoningModeOverride == ReasoningMode.OFF)
 
+    /**
+     * Explicit On may enable a previously disabled profile only on an inspected
+     * native model route with room for a visible answer. Never invent proxy controls.
+     */
+    fun explicitOnForDisabledProfile(apiUrl: String, model: String, cap: Int?, constraints: RequestConstraints): Boolean =
+        nativeEndpoint(apiUrl) &&
+            model in (budgetModels + levelModels) &&
+            (cap ?: 0) >= 1536 &&
+            constraints.allowReasoning &&
+            constraints.reasoningModeOverride == ReasoningMode.ON &&
+            !constraints.sourceTranslation &&
+            constraints.requestRole in setOf(null, "primary", "synthesis")
+
+    fun explicitOnBudget(apiUrl: String, model: String, cap: Int?, constraints: RequestConstraints): Int? =
+        1024.takeIf { model in budgetModels && explicitOnForDisabledProfile(apiUrl, model, cap, constraints) }
+
     fun target(apiUrl: String, model: String, profileReasoning: Boolean, constraints: RequestConstraints): Int? {
         if (!supported(apiUrl, model) ||
             !profileReasoning ||

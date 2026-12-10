@@ -3456,6 +3456,62 @@ class ProviderAdaptersTest {
     }
 
     @Test
+    fun geminiExplicitOnWithDisabledProfileUsesOnlyKnownNativeControls() = runBlocking {
+        val on = dev.chungjungsoo.gptmobile.data.context.ReasoningMode.ON
+        val off = dev.chungjungsoo.gptmobile.data.context.ReasoningMode.OFF
+        val auto = dev.chungjungsoo.gptmobile.data.context.ReasoningMode.AUTO
+        val endpoint = "https://generativelanguage.googleapis.com/"
+        for (effort in dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.entries) {
+            for ((url, model, kind) in listOf(
+                Triple(endpoint, "gemini-2.5-flash-lite", "budget"),
+                Triple(endpoint, "gemini-3-flash-preview", "level"),
+                Triple(endpoint, "gemini-unknown", "unknown"),
+                Triple("https://proxy.example", "gemini-2.5-flash-lite", "unknown")
+            )) {
+                for ((mode, permitted, cap) in listOf(
+                    Triple(on, true, 4096),
+                    Triple(on, true, 1536),
+                    Triple(on, true, 1535),
+                    Triple(on, false, 4096),
+                    Triple(off, true, 4096),
+                    Triple(auto, true, 4096)
+                )) {
+                    val api = FakeGoogleAPI(ArrayDeque(listOf(emptyFlow())))
+                    val constraints = RequestConstraints(
+                        maxOutputTokens = cap,
+                        allowTools = false,
+                        allowReasoning = permitted,
+                        reasoningModeOverride = mode,
+                        intelligenceEffort = effort
+                    )
+                    val profile = platform(ClientType.GOOGLE).copy(apiUrl = url, model = model, reasoning = false, maxTokens = cap)
+                    GeminiAdapter(api, attachmentEncoder())
+                        .openSession(turns(), profile, constraints)
+                        .streamRound(emptyList(), emptyList())
+                        .toList()
+                    val generation = api.requests.single().generationConfig!!
+                    val thinking = generation.thinkingConfig
+                    val enabled = kind != "unknown" && mode == on && permitted && cap >= 1536
+                    val disabled = kind == "budget" && (!permitted || mode == off)
+                    if (enabled) {
+                        assertEquals(true, thinking?.includeThoughts)
+                        assertNull(thinking?.thinkingLevel)
+                    } else if (disabled) {
+                        assertEquals(0, thinking?.thinkingBudget)
+                    } else {
+                        assertNull(thinking)
+                    }
+                    assertEquals(1024.takeIf { enabled && kind == "budget" }, api.configs.single().geminiAdaptiveBudget)
+                    assertEquals(cap, generation.maxOutputTokens)
+                    assertTrue(api.requests.single().tools.isNullOrEmpty())
+                    assertEquals(mode, api.configs.single().reasoningMode)
+                    assertEquals(effort, api.configs.single().requestedIntelligenceEffort)
+                }
+            }
+        }
+    }
+
+    @Test
     fun `gemini omits tools for chat only profiles`() = runBlocking {
         val api = FakeGoogleAPI(ArrayDeque(listOf(emptyFlow())))
 

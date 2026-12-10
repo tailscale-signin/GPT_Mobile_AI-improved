@@ -1944,6 +1944,8 @@ class GeminiAdapter @Inject constructor(
                 modelPartsByCall.keys.retainAll(exchanges.flatMap { it.calls }.map { it.callId }.toSet())
                 val responseSchema = ProviderResponseFormatPolicy.google(constraints.finalResponseSchemaJson)
                 val nativeThinkingLevel = GeminiAdaptiveEffort.level(platform.apiUrl, platform.model, platform.reasoning, constraints)
+                val newlyEnabledThinking = !platform.reasoning && !constraints.maximizeReasoning &&
+                    GeminiAdaptiveEffort.explicitOnForDisabledProfile(platform.apiUrl, platform.model, effectiveOutputTokens, constraints)
                 val request = GenerateContentRequest(
                     contents = initialContents + exchanges.flatMap { exchange ->
                         val ids = exchange.calls.map { it.callId }.toSet()
@@ -1964,7 +1966,7 @@ class GeminiAdapter @Inject constructor(
                         topP = platform.topP,
                         thinkingConfig = when {
                             GeminiAdaptiveEffort.explicitOff(platform.apiUrl, platform.model, constraints) -> GoogleThinkingConfig(thinkingBudget = 0)
-                            (platform.reasoning || constraints.maximizeReasoning) &&
+                            (platform.reasoning || constraints.maximizeReasoning || newlyEnabledThinking) &&
                                 constraints.allowReasoning &&
                                 constraints.reasoningModeOverride != dev.chungjungsoo.gptmobile.data.context.ReasoningMode.OFF -> GoogleThinkingConfig(
                                 includeThoughts = true,
@@ -2021,7 +2023,11 @@ class GeminiAdapter @Inject constructor(
                         profileRevision = dev.chungjungsoo.gptmobile.data.context.ConfiguredDispatchAuthority.profileRevision(platform),
                         configuredProfileReasoning = platform.reasoning,
                         requestedIntelligenceEffort = constraints.intelligenceEffort,
-                        geminiAdaptiveBudget = GeminiAdaptiveEffort.target(platform.apiUrl, platform.model, platform.reasoning, constraints),
+                        geminiAdaptiveBudget = if (newlyEnabledThinking) {
+                            GeminiAdaptiveEffort.explicitOnBudget(platform.apiUrl, platform.model, effectiveOutputTokens, constraints)
+                        } else {
+                            GeminiAdaptiveEffort.target(platform.apiUrl, platform.model, platform.reasoning, constraints)
+                        },
                         providerType = platform.compatibleType.name,
                         selectedModel = platform.model,
                         requestRole = constraints.requestRole ?: "primary",

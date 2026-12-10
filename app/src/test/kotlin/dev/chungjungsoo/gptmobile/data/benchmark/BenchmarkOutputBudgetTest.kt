@@ -190,6 +190,55 @@ class BenchmarkOutputBudgetTest {
         assertNotNull(benchmarkObservedOutputBudget(b, replay.copy(attemptId = "three"), 3, setOf("one", "two")))
     }
 
+    @Test fun reusedPhysicalEvidenceCannotQualifyAnotherReadinessStage() {
+        OpenRouterCatalogLimits.remember(emptyList())
+        val initial = decision()
+        val first = cutoff().copy(
+            attemptId = "first",
+            physicalRequestIds = listOf("request-one"),
+            reasoningTokens = 880,
+            outputTokens = 880
+        )
+        val adjusted = requireNotNull(benchmarkObservedOutputBudget(initial, first))
+        val fresh = first.copy(attemptId = "second", reasoningTokens = 1760, outputTokens = 1760)
+        val prior = first.readinessPhysicalIdentities()
+        assertNull(benchmarkObservedOutputBudget(adjusted, fresh, 2, priorPhysicalIdentities = prior))
+        assertNotNull(
+            benchmarkObservedOutputBudget(adjusted, fresh.copy(physicalRequestIds = listOf("request-two")), 2, priorPhysicalIdentities = prior)
+        )
+        assertNull(benchmarkObservedOutputBudget(initial, first.copy(physicalRequestIds = listOf("request-one", "request-two"))))
+        assertNull(benchmarkObservedOutputBudget(initial, first.copy(physicalRequestIds = listOf(""))))
+        assertNotNull(benchmarkObservedOutputBudget(initial, first.copy(physicalRequestIds = listOf("request-one", "request-one"))))
+        assertNotNull(benchmarkObservedOutputBudget(initial, first.copy(physicalRequestIds = emptyList())))
+
+        val control = BenchmarkReasoningControlEvidence(
+            invocationIdHash = "invocation",
+            physicalAttemptIdHash = "admission-one",
+            requestIdHash = null,
+            generationIdHash = null,
+            disableRequested = false,
+            transmittedControl = null,
+            transmitsDisable = false,
+            providerSupport = "UNVERIFIED",
+            requestedMode = null,
+            configuredProfileReasoning = null,
+            serializedControls = buildJsonObject {},
+            profileRevision = null
+        )
+        val round = BenchmarkRoundMetrics(1, 10, 880, false, "length", true, reasoningControls = listOf(control))
+        val admitted = first.copy(physicalRequestIds = emptyList(), rounds = listOf(round))
+        val next = fresh.copy(
+            physicalRequestIds = listOf("request-two"),
+            rounds = listOf(round.copy(outputTokens = 1760))
+        )
+        val earlier = admitted.readinessPhysicalIdentities()
+        assertNull(benchmarkObservedOutputBudget(adjusted, next, 2, priorPhysicalIdentities = earlier))
+        val distinct = next.copy(rounds = listOf(round.copy(outputTokens = 1760, reasoningControls = listOf(control.copy(physicalAttemptIdHash = "admission-two")))))
+        assertNotNull(benchmarkObservedOutputBudget(adjusted, distinct, 2, priorPhysicalIdentities = earlier))
+        assertEquals(setOf("request" to "request-one"), prior)
+        assertEquals(setOf("admission" to "admission-one"), earlier)
+    }
+
     @Test fun multiRoundOrUnfinishedReasoningUsageCannotQualifyASingleGenerationBudget() {
         OpenRouterCatalogLimits.remember(emptyList())
         val plan = decision()

@@ -103,7 +103,8 @@ internal fun benchmarkObservedOutputBudget(
     current: BenchmarkOutputBudgetDecision,
     probe: BenchmarkSample,
     adjustment: Int = 1,
-    priorProbeIds: Set<String> = emptySet()
+    priorProbeIds: Set<String> = emptySet(),
+    priorPhysicalIdentities: Set<Pair<String, String>> = emptySet()
 ): BenchmarkOutputBudgetDecision? {
     if (current.policy != BENCHMARK_VISIBLE_ANSWER_POLICY ||
         !current.feasible ||
@@ -125,22 +126,23 @@ internal fun benchmarkObservedOutputBudget(
     }
     val probeId = probe.attemptId ?: probe.testId
     if (probeId.isBlank() || probeId == current.sourceProbeId || probeId in priorProbeIds) return null
+    if (probe.readinessPhysicalIdentities().any { it in priorPhysicalIdentities }) return null
     val reasoning = probe.reasoningTokens?.takeIf { it > 0 && probe.reasoningTokenConfidence == "final_reported" } ?: return null
     // An observed debt outside the admitted envelope is not evidence for
     // increasing that same envelope. Preserve the failed probe for diagnostics.
     if (reasoning > current.outputTokens) return null
     // The persisted count is non-null: zero with unknown provenance is the
     // representation of missing usage, not a provider-reported zero.
-    val outputUsageMissing = probe.outputTokens == 0 && probe.estimatedTokens &&
-        probe.outputTokenConfidence == "unknown" && probe.outputTokenSource == "unknown"
+    val outputUsageMissing = probe.outputTokens == 0 &&
+        probe.estimatedTokens &&
+        probe.outputTokenConfidence == "unknown" &&
+        probe.outputTokenSource == "unknown"
     if (!outputUsageMissing && probe.outputTokens !in reasoning..current.outputTokens) return null
     val round = probe.rounds.singleOrNull()
     if (round?.reasoningTokenConfidence == "final_reported" && round.reasoningTokens != reasoning) return null
-    if (round?.outputTokenConfidence == "final_reported" &&
-        (round.outputTokens !in reasoning..current.outputTokens ||
-            (probe.outputTokenConfidence == "final_reported" && round.outputTokens != probe.outputTokens))
-    ) {
-        return null
+    if (round?.outputTokenConfidence == "final_reported") {
+        if (round.outputTokens !in reasoning..current.outputTokens) return null
+        if (probe.outputTokenConfidence == "final_reported" && round.outputTokens != probe.outputTokens) return null
     }
     if (round?.finishReason != null && round.finishReason.lowercase() !in setOf("length", "max_tokens", "output_limit")) return null
     val required = reasoning.toLong() + current.visibleAnswerReserveTokens
@@ -176,6 +178,13 @@ internal fun benchmarkOutputBudgetFailure(finishReason: String?, visibleCharacte
     )
 }
 
+/** Keep request and physical-admission identity namespaces distinct. Missing legacy identities are not proof of independence. */
+internal fun BenchmarkSample.readinessPhysicalIdentities(): Set<Pair<String, String>> = buildSet {
+    physicalRequestIds.filter { it.isNotBlank() }.forEach { add("request" to it) }
+    rounds.flatMap { it.reasoningControls }.mapNotNull { it.physicalAttemptIdHash }
+        .filter { it.isNotBlank() }.forEach { add("admission" to it) }
+}
+
 /** Terminal provider output, not merely a cancelled coroutine, releases an independent remote case. */
 internal fun BenchmarkSample.remoteOutputBudgetRetired(): Boolean =
     outcome in setOf(BenchmarkOutcome.PARTIAL, BenchmarkOutcome.ERROR, BenchmarkOutcome.FAILED) &&
@@ -192,6 +201,8 @@ internal fun BenchmarkSample.remoteOutputBudgetRetired(): Boolean =
         reconnectAttempts == 0 &&
         // The observed reasoning debt must come from one retired model round,
         // not an aggregate of continuations or an unfinished round.
+        physicalRequestIds.none { it.isBlank() } &&
+        physicalRequestIds.distinct().size <= 1 &&
         rounds.size <= 1 &&
         rounds.all { it.terminalReceived } &&
         rounds.none { it.reasoningControlsTruncated } &&

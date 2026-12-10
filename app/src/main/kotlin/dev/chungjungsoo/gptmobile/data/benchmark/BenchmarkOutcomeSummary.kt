@@ -238,9 +238,30 @@ internal fun benchmarkOutcomeSummary(run: BenchmarkRun): BenchmarkOutcomeSummary
             it.failureCategory != "FIXTURE_INVALID"
     }
     val workflow = samples.filter { it.category == "tools" }.map { it.toolAssessment }
-    val recovery = workflow.filterNotNull().filter { it.recoveryAdditionalRounds != null || it.recoveredWorkflowCompleted == true }
-    fun sumKnownInt(values: List<Int?>): Int? = values.takeIf { it.isNotEmpty() && it.all { value -> value != null } }?.sumOf { requireNotNull(it) }
-    fun sumKnownLong(values: List<Long?>): Long? = values.takeIf { it.isNotEmpty() && it.all { value -> value != null } }?.sumOf { requireNotNull(it) }
+    fun BenchmarkToolAssessment.hasRecoveryEvidence(): Boolean =
+        recoveredWorkflowCompleted == true ||
+            recoveryAdditionalRounds != null ||
+            recoveryInputTokens != null ||
+            recoveryOutputTokens != null ||
+            recoveryElapsedMs != null
+
+    // Keep historical strict case handling, but do not select conflicting recovery receipts.
+    val recoveryCases = run.samples.filter { !it.warmup && it.category == "tools" }.groupBy { it.testId }
+    val ambiguousRecovery = recoveryCases.values.any { copies ->
+        copies.distinct().size > 1 && copies.any { it.toolAssessment?.hasRecoveryEvidence() == true }
+    }
+    val recovery = workflow.filterNotNull().filter { it.hasRecoveryEvidence() }
+    fun sumKnownLong(values: List<Long?>): Long? {
+        if (ambiguousRecovery || values.isEmpty()) return null
+        var total = 0L
+        for (value in values) {
+            if (value == null || value < 0 || Long.MAX_VALUE - total < value) return null
+            total += value
+        }
+        return total
+    }
+    fun sumKnownInt(values: List<Int?>): Int? =
+        sumKnownLong(values.map { it?.toLong() })?.takeIf { it <= Int.MAX_VALUE }?.toInt()
     val complete = planned != null && run.finished && !run.canceled && run.stoppedReason == null && samples.size == planned
     return BenchmarkOutcomeSummary(
         planned, supported, samples.size, samples.count { it.knownExecuted() }, samples.count { it.terminalReceived == true },
@@ -256,7 +277,7 @@ internal fun benchmarkOutcomeSummary(run: BenchmarkRun): BenchmarkOutcomeSummary
         sumKnownLong(recovery.map { it.recoveryOutputTokens?.toLong() }),
         sumKnownLong(recovery.map { it.recoveryElapsedMs }),
         samples.count { it.effectiveSettingsConfirmed == true }, samples.count { it.effectiveSettingsConfirmed != true }, complete,
-        policy = "benchmark-outcome-axes-v2",
+        policy = "benchmark-outcome-axes-v3",
         independentEvidence = benchmarkIndependentOutcomeEvidence(run.samples)
     )
 }

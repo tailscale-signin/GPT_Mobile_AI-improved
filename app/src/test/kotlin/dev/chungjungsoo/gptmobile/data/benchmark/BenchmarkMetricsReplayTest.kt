@@ -105,6 +105,45 @@ class BenchmarkMetricsReplayTest {
         assertEquals(60L, summary.recoveryElapsedMs)
     }
 
+    @Test fun recoveryTotalsRejectOverflowNegativeAndConflictingReceiptsWithoutChangingStrictGrades() {
+        val a = sample("a", BenchmarkOutcome.FAILED).copy(
+            toolAssessment = assessment().copy(
+                recoveryAdditionalRounds = 1,
+                recoveryInputTokens = 12,
+                recoveryOutputTokens = 4,
+                recoveryElapsedMs = 50
+            )
+        )
+        val b = a.copy(testId = "b", attemptId = "attempt-b")
+        fun summary(vararg values: BenchmarkSample) = benchmarkOutcomeSummary(run(values.toList()))
+        val valid = summary(a, b)
+        assertEquals(2, valid.recoveryAdditionalRounds)
+        assertEquals(24L, valid.recoveryInputTokens)
+        assertEquals(8L, valid.recoveryOutputTokens)
+        assertEquals(100L, valid.recoveryElapsedMs)
+        assertEquals(0, valid.strictPassed)
+        val invalid = b.copy(
+            toolAssessment = b.toolAssessment?.copy(
+                recoveryAdditionalRounds = Int.MAX_VALUE,
+                recoveryInputTokens = -1,
+                recoveryElapsedMs = Long.MAX_VALUE
+            )
+        )
+        val overflow = summary(a, invalid)
+        assertNull(overflow.recoveryAdditionalRounds)
+        assertNull(overflow.recoveryInputTokens)
+        assertNull(overflow.recoveryElapsedMs)
+        assertEquals(8L, overflow.recoveryOutputTokens)
+        val partial = b.copy(toolAssessment = assessment().copy(recoveryInputTokens = 3))
+        assertEquals(15L, summary(a, partial).recoveryInputTokens)
+        assertNull(summary(a, partial).recoveryElapsedMs)
+        assertEquals(50L, summary(a, a).recoveryElapsedMs)
+        val conflict = summary(a, a.copy(toolAssessment = a.toolAssessment?.copy(recoveryElapsedMs = 51)))
+        assertNull(conflict.recoveryElapsedMs)
+        assertNull(conflict.recoveryInputTokens)
+        assertEquals(0, conflict.strictPassed)
+    }
+
     @Test fun cacheAndObservedModelChangesSplitNewCohortsWithoutRewritingHistoricalCohorts() {
         val baseSample = sample("cursor-order").copy(cacheRegime = "provider_reported_uncached", rounds = listOf(BenchmarkRoundMetrics(1, 20, 10, false, "stop", true, reportedModelIds = listOf("model-revision-a"), cacheObservations = listOf(BenchmarkCacheObservation("request", 0, "FINAL")))))
         val base = run(listOf(baseSample)).copy(suiteVersion = 16, cacheRegime = "provider_reported_uncached")

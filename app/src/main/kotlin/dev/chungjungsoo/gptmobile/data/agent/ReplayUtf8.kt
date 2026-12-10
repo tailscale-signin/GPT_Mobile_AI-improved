@@ -28,6 +28,12 @@ internal object ReplayUtf8 {
         return bytes
     }
 
+    /** A split surrogate pair encodes as one four-byte code point, not two replacements. */
+    fun joinedByteCount(first: String, second: String): Long {
+        val correction = if (first.lastOrNull()?.isHighSurrogate() == true && second.firstOrNull()?.isLowSurrogate() == true) 2L else 0L
+        return byteCount(first) + byteCount(second) + correction
+    }
+
     fun observe(value: String): Observation {
         val digest = MessageDigest.getInstance("SHA-256")
         var bytes = 0L

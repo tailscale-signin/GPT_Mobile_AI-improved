@@ -150,15 +150,7 @@ internal object ToolResultEnvelope {
                 // UTF-16 length is a lower bound for the UTF-8 representation.
                 // Refuse a large concatenation before allocating or scanning it.
                 if (value.text.length.toLong() + checkpoint.length > maxBytes) return null
-                val joinedPair = if (
-                    value.text.lastOrNull()?.isHighSurrogate() == true &&
-                    checkpoint.firstOrNull()?.isLowSurrogate() == true
-                ) {
-                    2L // Two separate replacement bytes become one four-byte code point.
-                } else {
-                    0L
-                }
-                val bytes = ReplayUtf8.byteCount(value.text) + ReplayUtf8.byteCount(checkpoint) + joinedPair
+                val bytes = ReplayUtf8.joinedByteCount(value.text, checkpoint)
                 return if (bytes <= maxBytes) ToolResultContent.Text(value.text + checkpoint) else null
             }
             val data = element(value)

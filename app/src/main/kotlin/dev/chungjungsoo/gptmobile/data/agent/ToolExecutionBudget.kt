@@ -853,7 +853,7 @@ class ToolExecutionBudget(
         } else {
             ""
         }
-        val size = (text + checkpoint).toByteArray(Charsets.UTF_8).size
+        val size = ReplayUtf8.joinedByteCount(text, checkpoint).coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
         // Reserve atomically before projection; settle only the bytes actually
         // admitted below. Parallel tools cannot overspend the same allowance.
         val resultAllowance = if (shareSourceBudget) {
@@ -925,7 +925,7 @@ class ToolExecutionBudget(
                 )
             )
         }
-        val checkpointBytes = checkpoint.toByteArray(Charsets.UTF_8).size
+        val checkpointBytes = ReplayUtf8.byteCount(checkpoint).toInt()
         val bounded = if (checkpointBytes <= available) {
             truncateUtf8(text, available - checkpointBytes) + checkpoint
         } else {
@@ -966,11 +966,14 @@ class ToolExecutionBudget(
             result.content
         }
         val admittedContent = ToolResultEnvelope.withProgressCheckpoint(projectedContent, checkpoint, available)
+        // Settle against the same compact representation without rendering a second
+        // JSON body, concatenating links or allocating a body-sized UTF-8 array.
         val admittedBytes = when (admittedContent) {
-            is ToolResultContent.Text -> admittedContent.text.toByteArray(Charsets.UTF_8).size
-            is ToolResultContent.Json -> admittedContent.value.toString().toByteArray(Charsets.UTF_8).size
-            is ToolResultContent.ResourceLinks -> admittedContent.links.joinToString("\n") { it.uri }.toByteArray(Charsets.UTF_8).size
-        }
+            is ToolResultContent.Text -> ReplayUtf8.byteCount(admittedContent.text)
+            is ToolResultContent.Json -> ReplayJsonBytes.countUpTo(admittedContent.value, Int.MAX_VALUE)
+            is ToolResultContent.ResourceLinks ->
+                admittedContent.links.sumOf { ReplayUtf8.byteCount(it.uri) } + (admittedContent.links.size - 1).coerceAtLeast(0)
+        }.coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
         val unusedReservation = (reservedBytes - admittedBytes).coerceAtLeast(0)
         if (unusedReservation > 0) remainingBytes.addAndGet(unusedReservation)
         return withBudgetState(

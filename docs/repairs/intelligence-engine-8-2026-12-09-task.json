@@ -71,14 +71,18 @@
       "scope": "Coordinated Java/native/cache/voice/worker memory admission",
       "ownerCandidates": [
         "diagnostics/IntelligenceMemoryPressure.kt",
-        "agent/LocalMemoryWait.kt"
+        "agent/LocalMemoryWait.kt",
+        "agent/ReplayUtf8.kt",
+        "agent/ToolExecutionBudget.kt",
+        "agent/ToolObservationRetention.kt"
       ],
       "testCandidates": [
         "LocalMemoryWaitTest",
-        "StagedDiagnosticCaptureHeapTest"
+        "StagedDiagnosticCaptureHeapTest",
+        "ReplayUtf8Test"
       ],
       "status": "NOT_ACCEPTED",
-      "remaining": "256 MiB integrated device qualification pending"
+      "remaining": "256 MiB integrated device qualification pending Shared tool output reservation and settlement now measure compact bytes without body-sized UTF-8 buffers or joined checkpoint copies; observation text admission avoids copying oversized prefixes. Standalone JVM joined-byte parity passed 1,106 cases under a 64 MiB heap for helper blob bd67e2c35194b1d2e8c6089fc60d4efcdb7e762f; production budget, serialization integration, Android/device and complete current-head acceptance remain unverified."
     },
     {
       "id": 5,
@@ -100,7 +104,9 @@
         "agent/ToolResultDeliveryProof.kt",
         "agent/ToolResultEnvelope.kt",
         "agent/ToolResultProjection.kt",
-        "agent/ReplayJsonBytes.kt"
+        "agent/ReplayJsonBytes.kt",
+        "agent/ToolExecutionBudget.kt",
+        "agent/ToolObservationRetention.kt"
       ],
       "testCandidates": [
         "ReplayUtf8Test",
@@ -109,7 +115,7 @@
         "ReplayJsonBytesTest"
       ],
       "status": "NOT_ACCEPTED",
-      "remaining": "Production result envelope and projection now use bounded compact JSON byte measurement without rendering oversized JSON solely for byte accounting. Depth beyond 128 is conservatively treated as over-budget. Real kotlinx.serialization parity, integrated replay and 256 MiB device qualification remain pending. Progress checkpoint attachment now preflights exact joined-text and root JSON replacement sizes before constructing the combined result, with bounded projection fallback; Android compilation, regression execution and 256 MiB integrated measurement are still unverified."
+      "remaining": "Production result envelope and projection now use bounded compact JSON byte measurement without rendering oversized JSON solely for byte accounting. Depth beyond 128 is conservatively treated as over-budget. Real kotlinx.serialization parity, integrated replay and 256 MiB device qualification remain pending. Progress checkpoint attachment now preflights exact joined-text and root JSON replacement sizes before constructing the combined result, with bounded projection fallback; Android compilation, regression execution and 256 MiB integrated measurement are still unverified. Shared tool output reservation and settlement now measure compact bytes without body-sized UTF-8 buffers or joined checkpoint copies; observation text admission avoids copying oversized prefixes. Standalone JVM joined-byte parity passed 1,106 cases under a 64 MiB heap for helper blob bd67e2c35194b1d2e8c6089fc60d4efcdb7e762f; production budget, serialization integration, Android/device and complete current-head acceptance remain unverified."
     },
     {
       "id": 7,
@@ -231,13 +237,16 @@
       "scope": "Progress-aware context/time/token budgeting",
       "ownerCandidates": [
         "agent/ToolExecutionBudget.kt",
-        "agent/ToolCallBudgetCheckpoint.kt"
+        "agent/ToolCallBudgetCheckpoint.kt",
+        "agent/ReplayUtf8.kt",
+        "agent/ToolObservationRetention.kt"
       ],
       "testCandidates": [
-        "ToolCallBudgetCheckpointTest"
+        "ToolCallBudgetCheckpointTest",
+        "ReplayUtf8Test"
       ],
       "status": "NOT_ACCEPTED",
-      "remaining": "Progress/deadline/synthesis tests pending current-head qualification"
+      "remaining": "Progress/deadline/synthesis tests pending current-head qualification Shared tool output reservation and settlement now measure compact bytes without body-sized UTF-8 buffers or joined checkpoint copies; observation text admission avoids copying oversized prefixes. Standalone JVM joined-byte parity passed 1,106 cases under a 64 MiB heap for helper blob bd67e2c35194b1d2e8c6089fc60d4efcdb7e762f; production budget, serialization integration, Android/device and complete current-head acceptance remain unverified."
     },
     {
       "id": 16,

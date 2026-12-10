@@ -23,10 +23,10 @@ internal object ToolObservationRetention {
         return when (value) {
             is ToolResultContent.Text -> {
                 if (budget < 128) return ToolResultContent.Text(truncateUtf8(value.text, budget))
-                if (value.text.length <= budget / 4 || value.text.take(budget + 1).toByteArray().size <= budget && value.text.length <= budget) return value
+                if (value.text.length <= budget / 4 || value.text.length <= budget && ReplayUtf8.byteCount(value.text) <= budget) return value
                 // JSON transported as text must stay parseable after retention. Never
                 // append an excerpt footer inside a serialized object or array.
-                val structured = if (value.text.trimStart().firstOrNull() in setOf('{', '[')) {
+                val structured = if (value.text.firstOrNull { !it.isWhitespace() } in setOf('{', '[')) {
                     runCatching { kotlinx.serialization.json.Json.parseToJsonElement(value.text) }.getOrNull()
                 } else {
                     null
@@ -34,7 +34,7 @@ internal object ToolObservationRetention {
                 if (structured is JsonObject || structured is JsonArray) return content(ToolResultContent.Json(structured), budget)
                 var referenceBytes = budget / 2 - 64
                 val references = Regex("https?://[^\\s<>\\\"]{1,2048}(?=[\\s<>\\\"]|$)").findAll(value.text).take(32).map { it.value }.distinct().filter {
-                    val bytes = it.toByteArray().size + 1
+                    val bytes = ReplayUtf8.byteCount(it).toInt() + 1
                     if (bytes <= referenceBytes) {
                         referenceBytes -= bytes
                         true
@@ -43,7 +43,7 @@ internal object ToolObservationRetention {
                     }
                 }.joinToString("\n")
                 val footer = "\n[Observation excerpt; remaining content omitted.]\n$references"
-                ToolResultContent.Text(truncateUtf8(value.text, budget - footer.toByteArray().size) + footer)
+                ToolResultContent.Text(truncateUtf8(value.text, budget - ReplayUtf8.byteCount(footer).toInt()) + footer)
             }
             is ToolResultContent.ResourceLinks -> {
                 var remaining = budget

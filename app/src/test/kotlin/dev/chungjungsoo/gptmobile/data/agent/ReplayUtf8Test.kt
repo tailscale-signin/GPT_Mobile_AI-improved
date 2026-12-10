@@ -27,6 +27,33 @@ class ReplayUtf8Test {
         }
     }
 
+    @Test fun joinedByteCountMatchesEncoderWithoutBuildingTheJoinedPayload() {
+        val values = listOf(
+            "",
+            "ASCII",
+            "漢字🚀",
+            "\uD83D",
+            "\uDE80",
+            "\uD83D\uD83D",
+            "\uDE80\uDE80",
+            "x".repeat(8191) + "\uD83D",
+            "\uDE80" + "x".repeat(8192)
+        )
+        for (first in values) {
+            for (second in values) {
+                assertEquals((first + second).toByteArray(Charsets.UTF_8).size.toLong(), ReplayUtf8.joinedByteCount(first, second))
+            }
+        }
+        val random = Random(42)
+        repeat(1024) {
+            val first = CharArray(random.nextInt(0, 4096)) { random.nextInt(0, 65536).toChar() }.concatToString()
+            val second = CharArray(random.nextInt(0, 4096)) { random.nextInt(0, 65536).toChar() }.concatToString()
+            assertEquals((first + second).toByteArray(Charsets.UTF_8).size.toLong(), ReplayUtf8.joinedByteCount(first, second))
+        }
+        val large = "x".repeat(8 * 1024 * 1024)
+        assertEquals((large + "🚀").toByteArray(Charsets.UTF_8).size.toLong(), ReplayUtf8.joinedByteCount(large, "🚀"))
+    }
+
     private fun assertParity(value: String) {
         val original = value.toByteArray(Charsets.UTF_8)
         val digest = MessageDigest.getInstance("SHA-256").digest(original).joinToString("") { "%02x".format(it) }

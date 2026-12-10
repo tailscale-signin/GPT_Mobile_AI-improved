@@ -100,6 +100,54 @@ class GitHubSavedEvidenceQueryTest {
         assertEquals(JsonPrimitive(false), (projected.body.getValue("query_result").jsonObject.getValue("records") as JsonArray).single().jsonObject["complete_record"])
     }
 
+    @Test fun denseCapturedMatchesKeepExactCountAcrossRequestedWindows() {
+        val source = JsonArray(List(100_000) { JsonPrimitive(it) })
+        val first = execute(source, json("""{"path":"","limit":3}"""))
+        assertNull(first.errorCode)
+        val firstData = first.body.getValue("query_result").jsonObject
+        assertEquals(JsonPrimitive(100_000), firstData["matched_records"])
+        assertEquals(JsonPrimitive(3), firstData["returned_end"])
+        val next = first.body.getValue("continuation_call").jsonObject.getValue("arguments").jsonObject.getValue("view_query").jsonObject
+        val second = execute(source, next)
+        assertNull(second.errorCode)
+        val secondData = second.body.getValue("query_result").jsonObject
+        assertEquals(JsonPrimitive(100_000), secondData["matched_records"])
+        assertEquals(JsonPrimitive(3), secondData["returned_offset"])
+        assertEquals(listOf(3, 4, 5).map(::JsonPrimitive), (secondData.getValue("records") as JsonArray).map { it.jsonObject.getValue("record") })
+        val count = execute(source, json("""{"path":"","count_only":true}"""))
+        assertNull(count.errorCode)
+        val counted = count.body.getValue("query_result").jsonObject
+        assertEquals(JsonPrimitive(100_000), counted["matched_records"])
+        assertEquals(JsonArray(emptyList()), counted["records"])
+        assertFalse("continuation_call" in count.body)
+    }
+
+    @Test fun oversizedMiddleRecordNeverAdvancesPastItsExactOffset() {
+        val source = JsonArray(listOf(JsonPrimitive("first"), JsonPrimitive("界".repeat(300_000)), JsonPrimitive("last")))
+        val first = execute(source, json("""{"path":"","limit":3}"""), byteLimit = 2048)
+        assertNull(first.errorCode)
+        val data = first.body.getValue("query_result").jsonObject
+        assertEquals(JsonPrimitive(3), data["matched_records"])
+        assertEquals(JsonPrimitive(1), data["returned_end"])
+        val next = first.body.getValue("continuation_call").jsonObject.getValue("arguments").jsonObject.getValue("view_query").jsonObject
+        val blocked = execute(source, next, byteLimit = 2048)
+        assertEquals("SAVED_VIEW_PAGE_CAPACITY", blocked.errorCode)
+        assertEquals(JsonPrimitive("SAVED_QUERY_RECORD_TOO_LARGE"), blocked.body["query_error"])
+        assertFalse("continuation_call" in blocked.body)
+        assertEquals(JsonPrimitive(false), blocked.body["source_coverage_advanced"])
+    }
+
+    @Test fun oversizedQueryFilterIsRejectedWithoutRenderingTheValue() {
+        val query = buildJsonObject {
+            put("path", "")
+            put("where", buildJsonObject { put("", "界".repeat(300_000)) })
+        }
+        val rejected = execute(JsonArray(listOf(JsonPrimitive("source"))), query)
+        assertEquals("INVALID_ARGUMENTS", rejected.errorCode)
+        assertEquals(JsonPrimitive("SAVED_QUERY_FILTER_INVALID"), rejected.body["query_error"])
+        assertEquals(JsonPrimitive(false), rejected.body["remote_dispatched"])
+    }
+
     @Test fun scalarComparisonKeepsNullMissingNumbersAndStringsDistinct() {
         val source = Json.parseToJsonElement("""[{"value":null},{},{"value":1},{"value":"1"},{"value":true}]""")
         for ((value, count) in listOf("null" to 1, "1" to 1, "\"1\"" to 1, "true" to 1, "false" to 0)) {

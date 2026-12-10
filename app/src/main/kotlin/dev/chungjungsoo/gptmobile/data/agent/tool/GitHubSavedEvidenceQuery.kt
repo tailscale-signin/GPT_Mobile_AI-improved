@@ -1,5 +1,6 @@
 package dev.chungjungsoo.gptmobile.data.agent.tool
 
+import dev.chungjungsoo.gptmobile.data.agent.ReplayJsonBytes
 import dev.chungjungsoo.gptmobile.data.github.GitHubRepositoryStateStore
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
@@ -108,13 +109,19 @@ internal object GitHubSavedEvidenceQuery {
             is JsonObject -> value
             else -> return error("SAVED_QUERY_FILTER_INVALID", "where must map relative JSON pointers to scalar values.")
         }
+        if (filters.size > 8 || filters.values.any { value -> value !is JsonPrimitive || ReplayJsonBytes.countCharactersUpTo(value, 1024) > 1024 }) {
+            return error("SAVED_QUERY_FILTER_INVALID", "Use at most eight bounded scalar equality filters with valid JSON pointers.")
+        }
         val filterSegments = filters.keys.associateWith(::segments)
-        if (filters.size > 8 || filterSegments.values.any { it == null } || filters.values.any { value -> value !is JsonPrimitive || value.toString().length > 1024 }) {
+        if (filterSegments.values.any { it == null }) {
             return error("SAVED_QUERY_FILTER_INVALID", "Use at most eight bounded scalar equality filters with valid JSON pointers.")
         }
         val selected = when (val value = query["select"]) {
             null -> emptyList()
-            is JsonArray -> value.map { item -> (item as? JsonPrimitive)?.takeIf { it.isString }?.content ?: return error("SAVED_QUERY_PROJECTION_INVALID", "select must contain JSON pointer strings.") }
+            is JsonArray -> {
+                if (value.size > 16) return error("SAVED_QUERY_PROJECTION_INVALID", "Use at most sixteen distinct bounded JSON pointers.")
+                value.map { item -> (item as? JsonPrimitive)?.takeIf { it.isString }?.content ?: return error("SAVED_QUERY_PROJECTION_INVALID", "select must contain JSON pointer strings.") }
+            }
             else -> return error("SAVED_QUERY_PROJECTION_INVALID", "select must contain JSON pointer strings.")
         }
         val selectedSegments = selected.associateWith(::segments)
@@ -165,8 +172,10 @@ internal object GitHubSavedEvidenceQuery {
             if (match.groupValues[1] != identity) return error("SAVED_QUERY_CURSOR_MISMATCH", "The query, captured source, repository, revision or account differs from this query cursor. Start the intended query without after.")
             match.groupValues[2].toInt()
         }
-        val matched = array.indices.filter { index -> filters.all { (pointer, expected) -> at(array[index], requireNotNull(filterSegments[pointer])) == expected } }
-        if (offset > matched.size) return error("SAVED_QUERY_CURSOR_RANGE", "The query cursor lies outside the exact retained match set.")
+        val matched = SavedQueryMatchWindow.scan(array.size, offset, limit, countOnly) { index ->
+            filters.all { (pointer, expected) -> at(array[index], requireNotNull(filterSegments[pointer])) == expected }
+        }
+        if (offset > matched.total) return error("SAVED_QUERY_CURSOR_RANGE", "The query cursor lies outside the exact retained match set.")
         val records = mutableListOf<JsonObject>()
         var end = offset
         fun recipe(next: Int) = buildJsonObject {
@@ -194,24 +203,29 @@ internal object GitHubSavedEvidenceQuery {
                     put("ordering", "CAPTURED_SOURCE_ORDER")
                     put("path", path)
                     put("captured_records", array.size)
-                    put("matched_records", matched.size)
+                    put("matched_records", matched.total)
                     put("match_count_complete", true)
                     put("records_requested", !countOnly)
                     put("returned_offset", offset)
                     put("returned_end", end)
                     put("returned_records", records.size)
-                    put("full_match_set_returned", offset == 0 && end == matched.size)
-                    put("has_more", !countOnly && end < matched.size)
+                    put("full_match_set_returned", offset == 0 && end == matched.total)
+                    put("has_more", !countOnly && end < matched.total)
                     put("remote_inventory_completeness", "NOT_INFERRED")
                     put("legacy_fragment_coverage_advanced", false)
                     put("records", JsonArray(records))
                 }
             )
             put("recovery_call", recipe(offset))
-            if (!countOnly && end < matched.size) put("continuation_call", recipe(end))
+            if (!countOnly && end < matched.total) put("continuation_call", recipe(end))
         }
-        while (!countOnly && end < matched.size && records.size < limit) {
-            val index = matched[end]
+        // A rejected candidate may itself be megabytes. Bound the measurement
+        // before rendering it, while retaining the exact wire-size check for fits.
+        fun fits(body: JsonObject): Boolean =
+            ReplayJsonBytes.countUpTo(body, byteLimit) <= byteLimit && body.toString().encodeToByteArray().size <= byteLimit
+
+        while (!countOnly && end < matched.total && records.size < limit) {
+            val index = matched.indexes[end - offset]
             val row = array[index]
             records += buildJsonObject {
                 put("source_pointer", "$path/$index")
@@ -225,16 +239,17 @@ internal object GitHubSavedEvidenceQuery {
                 }
             }
             end++
-            if (envelope().toString().encodeToByteArray().size > byteLimit) {
+            if (!fits(envelope())) {
                 records.removeAt(records.lastIndex)
                 end--
                 break
             }
         }
-        if (!countOnly && end < matched.size && records.isEmpty() || envelope().toString().encodeToByteArray().size > byteLimit) {
+        val result = envelope()
+        if ((!countOnly && end < matched.total && records.isEmpty()) || !fits(result)) {
             return error("SAVED_QUERY_RECORD_TOO_LARGE", "A whole selected record and its provenance do not fit the current result allowance. Narrow select or use the original saved page; no record cursor advanced.", "SAVED_VIEW_PAGE_CAPACITY")
         }
-        return Result(envelope())
+        return Result(result)
     }
 
     private fun segments(pointer: String): List<String>? {

@@ -24,8 +24,15 @@ internal object ToolExchangeCompactor {
     private const val OMITTED_RESULT = "[Tool result omitted from primary replay to fit its budget.]"
     private const val CONSUMED_RESULT = "[Earlier tool result already consumed by the model; durable evidence retained.]"
     private const val DUPLICATE_RESULT = "[Duplicate tool result omitted; identical observation retained.]"
+    private const val SHORTENED_TEXT = "\n\n[Tool result shortened to fit the replay budget.]\n\n"
 
     internal fun isReplayPlaceholder(content: ToolResultContent): Boolean = (content as? ToolResultContent.Text)?.text in setOf(OMITTED_RESULT, CONSUMED_RESULT, DUPLICATE_RESULT, GitHubReplayRecovery.OMITTED_SAVED_RESULT)
+
+    /** Excerpts can prove delivery of their displayed text, never the omitted source. */
+    internal fun isTextExcerpt(content: ToolResultContent): Boolean =
+        (content as? ToolResultContent.Text)?.text?.let { text ->
+            SHORTENED_TEXT in text || ToolObservationRetention.TEXT_EXCERPT_MARKER in text
+        } == true
 
     /** Per-run identity cache: immutable result bodies are serialized once across rounds.
      * Bounded in both entries and characters; never shared between chats/accounts. */
@@ -353,6 +360,7 @@ internal object ToolExchangeCompactor {
         val deliveryScope = when {
             !consumed -> "UNCONFIRMED"
             isReplayPlaceholder(result.content) ||
+                isTextExcerpt(result.content) ||
                 source?.get("replay_compacted") == JsonPrimitive(true) ||
                 source?.get("observationTruncated") == JsonPrimitive(true) ||
                 source?.get("projection_only") == JsonPrimitive(true) ||
@@ -531,7 +539,7 @@ internal object ToolExchangeCompactor {
 
     private fun compactText(value: String, maxChars: Int): String {
         if (value.length <= maxChars) return value
-        val marker = "\n\n[Tool result shortened to fit the replay budget.]\n\n"
+        val marker = SHORTENED_TEXT
         val available = (maxChars - marker.length).coerceAtLeast(64)
         val head = available * 2 / 3
         val tail = available - head

@@ -1,6 +1,7 @@
 package dev.chungjungsoo.gptmobile.data.agent
 
 import dev.chungjungsoo.gptmobile.data.github.GitHubEvidenceBook
+import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 
@@ -33,13 +34,19 @@ internal object ToolResultDeliveryProof {
         }.mapTo(mutableSetOf()) { it.callId }
 
     private fun incompleteProjection(content: ToolResultContent): Boolean {
-        if (ToolExchangeCompactor.isReplayPlaceholder(content)) return true
-        // Generic observation and projection wrappers deliberately have no
-        // github.* schema. Inspect the actual typed object before the native
-        // envelope filter can discard its truncation markers.
-        val body = (content as? ToolResultContent.Json)?.value as? JsonObject
-            ?: GitHubReplayRecovery.envelope(content)
-            ?: return false
+        if (ToolExchangeCompactor.isReplayPlaceholder(content) || ToolExchangeCompactor.isTextExcerpt(content)) return true
+        // A generic projection can arrive as JSON text without a github.*
+        // schema. Inspect its root too, but never hydrate an oversized or
+        // excessively nested structured string merely to acknowledge delivery.
+        val body = when (content) {
+            is ToolResultContent.Json -> content.value as? JsonObject
+            is ToolResultContent.Text -> {
+                if (content.text.firstOrNull { !it.isWhitespace() } != '{') return false
+                if (!ToolObservationRetention.structuredTextCanBeParsed(content.text)) return true
+                runCatching { Json.parseToJsonElement(content.text) as? JsonObject }.getOrNull()
+            }
+            is ToolResultContent.ResourceLinks -> null
+        } ?: return false
         return body["schema"] == JsonPrimitive("github.repeat.v1") ||
             body["replay_compacted"] == JsonPrimitive(true) ||
             body["observationTruncated"] == JsonPrimitive(true) ||
@@ -53,5 +60,6 @@ internal object ToolResultDeliveryProof {
 
     private fun successful(result: AgentToolResult): Boolean = !result.isError &&
         result.errorCode !in ToolResultEnvelope.unknownOutcomeCodes &&
-        result.executionReceipt?.get("requires_reconciliation") != JsonPrimitive(true)
+        result.executionReceipt?.get("requires_reconciliation") != JsonPrimitive(true) &&
+        result.executionReceipt?.get("requiresReconciliation") != JsonPrimitive(true)
 }

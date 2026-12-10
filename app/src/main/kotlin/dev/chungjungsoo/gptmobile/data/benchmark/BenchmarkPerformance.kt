@@ -154,13 +154,41 @@ internal fun benchmarkPerformanceObservation(sample: BenchmarkSample, dimension:
             val prefill = dimension == BenchmarkPerformanceDimension.PREFILL
             val complete = native.isNotEmpty() && native.size == sample.localSegments.size
             val measured = complete && native.all { metric -> if (prefill) metric.processedPromptTokens != null && metric.processedPromptTokens >= 0 && (metric.prefillDurationMs ?: 0) > 0 else metric.decodeTokens >= 0 && (metric.decodeDurationMs ?: 0) > 0 }
+            val contradictory = native.any { metric ->
+                if (prefill) {
+                    metric.processedPromptTokens?.let { it < 0 } == true ||
+                        metric.prefillDurationMs?.let { it <= 0 } == true
+                } else {
+                    metric.decodeTokens < 0 || metric.decodeDurationMs?.let { it <= 0 } == true
+                }
+            }
             when {
+                contradictory -> {
+                    source = "unknown"
+                    scope = "contradictory_native_count_or_duration; raw_segment_rates_retained"
+                    null
+                }
                 measured -> {
                     source = if (prefill) "measured_processed_input_count_over_duration" else "measured_native_output_count_over_duration"
                     scope = "sum_of_complete_native_segments"
                     val count = native.sumOf { if (prefill) requireNotNull(it.processedPromptTokens).toLong() else it.decodeTokens.toLong() }
-                    val duration = native.sumOf { if (prefill) requireNotNull(it.prefillDurationMs) else requireNotNull(it.decodeDurationMs) }
-                    count * 1000.0 / duration
+                    var duration = 0L
+                    var overflow = false
+                    for (metric in native) {
+                        val segmentDuration = if (prefill) requireNotNull(metric.prefillDurationMs) else requireNotNull(metric.decodeDurationMs)
+                        if (segmentDuration > Long.MAX_VALUE - duration) {
+                            overflow = true
+                            break
+                        }
+                        duration += segmentDuration
+                    }
+                    if (overflow) {
+                        source = "unknown"
+                        scope = "native_duration_overflow; raw_segment_rates_retained"
+                        null
+                    } else {
+                        count * 1000.0 / duration
+                    }
                 }
                 complete && native.size == 1 -> {
                     source = "native_reported_rate"

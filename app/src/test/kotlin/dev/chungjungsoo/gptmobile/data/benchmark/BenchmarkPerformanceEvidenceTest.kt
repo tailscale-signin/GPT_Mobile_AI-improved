@@ -222,6 +222,32 @@ class BenchmarkPerformanceEvidenceTest {
         assertEquals(36.0, retained.single { it.id == "raw_reported_native_decode_rate" }.value!!, .01)
     }
 
+    @Test fun contradictoryNativeDurationsAndOverflowCannotEstablishMeasuredThroughput() {
+        val metric = NativeInferenceMetrics(
+            100, 20, 72.0, 36.0,
+            processedPromptTokens = 100,
+            prefillDurationMs = 100,
+            decodeDurationMs = 50
+        )
+        fun observation(dimension: BenchmarkPerformanceDimension, vararg metrics: NativeInferenceMetrics) =
+            benchmarkPerformanceObservation(
+                sample(0).copy(localSegments = metrics.map { LocalInferenceMetrics(native = it) }),
+                dimension
+            )
+
+        val decode = BenchmarkPerformanceDimension.DECODE
+        val prefill = BenchmarkPerformanceDimension.PREFILL
+        assertEquals(400.0, observation(decode, metric, metric).value!!, .01)
+        assertEquals(1000.0, observation(prefill, metric, metric).value!!, .01)
+        assertNull(observation(decode, metric.copy(decodeDurationMs = -1)).value)
+        assertNull(observation(prefill, metric.copy(prefillDurationMs = 0)).value)
+        assertNull(observation(prefill, metric.copy(processedPromptTokens = -1)).value)
+        val extreme = metric.copy(decodeDurationMs = Long.MAX_VALUE, prefillDurationMs = Long.MAX_VALUE)
+        assertNull(observation(decode, extreme, extreme, extreme).value)
+        assertNull(observation(prefill, extreme, extreme, extreme).value)
+        assertEquals("unknown", observation(decode, extreme, extreme, extreme).source)
+    }
+
     @Test fun retainedNativeFailureOrUnfinishedReadinessKeepsNewRunsProvisional() {
         val original = run("ready")
         for (readiness in listOf(null, original.readiness!!.copy(finishedAt = null), requireNotNull(original.readiness).copy(nativePrimaryFailureRetained = true))) {

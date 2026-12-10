@@ -134,8 +134,10 @@ internal fun benchmarkQuickRetestSource(
     val captured = receipt.finishedAt ?: return null
     // Inconsistent wall-clock bounds cannot create fresh setup authority
     // through subtraction or expiry overflow.
-    if (source.startedAt < 0 || receipt.startedAt < 0 ||
-        captured < maxOf(source.startedAt, receipt.startedAt) || now < captured ||
+    if (source.startedAt < 0 ||
+        receipt.startedAt < 0 ||
+        captured < maxOf(source.startedAt, receipt.startedAt) ||
+        now < captured ||
         captured > Long.MAX_VALUE - BENCHMARK_SETUP_REUSE_MAX_AGE_MS
     ) {
         return null

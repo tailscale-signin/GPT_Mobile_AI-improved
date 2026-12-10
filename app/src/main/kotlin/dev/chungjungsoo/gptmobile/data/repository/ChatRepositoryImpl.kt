@@ -3797,8 +3797,10 @@ class ChatRepositoryImpl(
     private fun optionalAssistPowerConstrained(): Boolean {
         val manager = context.getSystemService(android.os.PowerManager::class.java) ?: return false
         return manager.isPowerSaveMode ||
-            (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.Q &&
-                manager.currentThermalStatus >= android.os.PowerManager.THERMAL_STATUS_SEVERE)
+            (
+                android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.Q &&
+                    manager.currentThermalStatus >= android.os.PowerManager.THERMAL_STATUS_SEVERE
+                )
     }
 
     private fun planSendPreparation(

@@ -855,7 +855,16 @@ fun ProfileBenchmarkScreen(
                                     Text(androidx.compose.ui.res.stringResource(dev.chungjungsoo.gptmobile.R.string.v0950_text_d37369ab2c, health.contextTokens, health.evidenceBytes), style = MaterialTheme.typography.bodySmall)
                                     Text(androidx.compose.ui.res.stringResource(dev.chungjungsoo.gptmobile.R.string.v0950_text_ebf52ca1cc, health.selected.joinToString().ifBlank { androidx.compose.ui.res.stringResource(dev.chungjungsoo.gptmobile.R.string.v0950_text_f2953d2931) }), style = MaterialTheme.typography.bodySmall)
                                     if (health.omitted.isNotEmpty()) Text(androidx.compose.ui.res.stringResource(dev.chungjungsoo.gptmobile.R.string.v0950_text_ae1775c87f, health.omitted.joinToString()), style = MaterialTheme.typography.bodySmall)
-                                    Text(androidx.compose.ui.res.stringResource(dev.chungjungsoo.gptmobile.R.string.v0950_text_60c722e402, health.retainedBytes, health.admittedBytes, health.supportingEvidence), style = MaterialTheme.typography.bodySmall)
+                                    val unknown = androidx.compose.ui.res.stringResource(dev.chungjungsoo.gptmobile.R.string.unknown)
+                                    Text(
+                                        androidx.compose.ui.res.stringResource(
+                                            dev.chungjungsoo.gptmobile.R.string.v0950_text_60c722e402,
+                                            health.retainedBytes?.toString() ?: unknown,
+                                            health.admittedBytes?.toString() ?: unknown,
+                                            health.supportingEvidence
+                                        ),
+                                        style = MaterialTheme.typography.bodySmall
+                                    )
                                     Text(androidx.compose.ui.res.stringResource(dev.chungjungsoo.gptmobile.R.string.v0950_text_1673713f9a, health.lastTool, health.lastError ?: androidx.compose.ui.res.stringResource(dev.chungjungsoo.gptmobile.R.string.v0950_text_768ac4641b), health.dispatched, health.compacted), style = MaterialTheme.typography.bodySmall)
                                 }
                             }

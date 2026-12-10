@@ -1944,7 +1944,8 @@ class GeminiAdapter @Inject constructor(
                 modelPartsByCall.keys.retainAll(exchanges.flatMap { it.calls }.map { it.callId }.toSet())
                 val responseSchema = ProviderResponseFormatPolicy.google(constraints.finalResponseSchemaJson)
                 val nativeThinkingLevel = GeminiAdaptiveEffort.level(platform.apiUrl, platform.model, platform.reasoning, constraints)
-                val newlyEnabledThinking = !platform.reasoning && !constraints.maximizeReasoning &&
+                val newlyEnabledThinking = !platform.reasoning &&
+                    !constraints.maximizeReasoning &&
                     GeminiAdaptiveEffort.explicitOnForDisabledProfile(platform.apiUrl, platform.model, effectiveOutputTokens, constraints)
                 val request = GenerateContentRequest(
                     contents = initialContents + exchanges.flatMap { exchange ->

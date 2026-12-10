@@ -17,7 +17,7 @@ internal object ToolObservationRetention {
     private const val MAX_STRUCTURAL_SEPARATORS = 16 * 1024
 
     /** Bounded lexical preflight; the JSON parser still validates syntax. */
-    private fun structuredTextCanBeParsed(text: String): Boolean {
+    internal fun structuredTextCanBeParsed(text: String): Boolean {
         if (text.length > MAX_TEXT_SCAN_CHARACTERS) return false
         var depth = 0
         var separators = 0

@@ -2,6 +2,7 @@ package dev.chungjungsoo.gptmobile.data.diagnostics
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class TaskProgressTimingTest {
@@ -91,6 +92,50 @@ class TaskProgressTimingTest {
         )
         assertEquals(TaskProgressTimingState.UNOBSERVED, TaskProgressTiming.firstFinding(listOf(input) + invalid, "run").state)
         assertEquals(emptyList<TaskCriterionProgressTiming>(), TaskProgressTiming.criteria(invalid, "run"))
+    }
+
+    @Test fun indexedAnchorsKeepEachOwnershipFenceAndPreferOnlyEarlierInput() {
+        val dispatch = event(1, RunDiagnosticKind.DISPATCH_ELIGIBLE, 10)
+        val beforeInput = event(2, RunDiagnosticKind.CRITERION_PROGRESS, 20, criterion)
+        val input = event(3, RunDiagnosticKind.INPUT_PERSISTED, 30)
+        val afterInput = event(4, RunDiagnosticKind.CRITERION_PROGRESS, 40, criterion)
+        val nextFenceInput = event(5, RunDiagnosticKind.INPUT_PERSISTED, 50).copy(fence = 8)
+        val nextFence = event(6, RunDiagnosticKind.CRITERION_PROGRESS, 60, criterion).copy(fence = 8)
+        val retained = listOf(dispatch, beforeInput, input, afterInput, nextFenceInput, nextFence)
+        val timings = TaskProgressTiming.criteria(retained.reversed(), "run").map { it.latency }
+        assertEquals(listOf(nextFence.eventId, afterInput.eventId, beforeInput.eventId), timings.map { it.eventId })
+        assertEquals(listOf(10L, 10L, 10L), timings.map { it.elapsedMillis })
+        assertEquals(
+            listOf(RunDiagnosticKind.INPUT_PERSISTED, RunDiagnosticKind.INPUT_PERSISTED, RunDiagnosticKind.DISPATCH_ELIGIBLE),
+            timings.map { it.anchor }
+        )
+    }
+
+    @Test fun conflictingEarliestAnchorCannotManufactureLatencyFromInputOrder() {
+        val anchor = event(1, RunDiagnosticKind.INPUT_PERSISTED, 10)
+        val conflicting = anchor.copy(monotonicNanos = 15_000_000)
+        val dispatch = event(2, RunDiagnosticKind.DISPATCH_ELIGIBLE, 20)
+        val findingEvent = event(3, RunDiagnosticKind.USEFUL_FINDING, 30, finding)
+        val criterionEvent = event(4, RunDiagnosticKind.CRITERION_PROGRESS, 40, criterion)
+        val retained = listOf(anchor, conflicting, dispatch, findingEvent, criterionEvent)
+        for (events in listOf(retained, retained.reversed())) {
+            assertEquals(TaskProgressTimingState.CLOCK_UNAVAILABLE, TaskProgressTiming.firstFinding(events, "run").state)
+            assertEquals(TaskProgressTimingState.CLOCK_UNAVAILABLE, TaskProgressTiming.criteria(events, "run").single().latency.state)
+        }
+        val identical = listOf(anchor, anchor, findingEvent, criterionEvent)
+        assertEquals(20L, TaskProgressTiming.firstFinding(identical, "run").elapsedMillis)
+        assertEquals(30L, TaskProgressTiming.criteria(identical, "run").single().latency.elapsedMillis)
+    }
+
+    @Test fun largeRetainedCriterionWindowUsesTheSameScopedAnchorWithoutDroppingRows() {
+        val input = event(1, RunDiagnosticKind.INPUT_PERSISTED, 10)
+        val observations = (2L..4096L).map { sequence ->
+            event(sequence, RunDiagnosticKind.CRITERION_PROGRESS, 10 + sequence, criterion)
+        }
+        val timings = TaskProgressTiming.criteria(observations + input, "run")
+        assertEquals(4095, timings.size)
+        assertTrue(timings.all { it.latency.state == TaskProgressTimingState.OBSERVED })
+        assertEquals((2L..4096L).toList(), timings.map { it.latency.elapsedMillis })
     }
 
     private fun event(sequence: Long, kind: RunDiagnosticKind, millis: Long, progress: TaskProgressObservation? = null) = RunDiagnosticEvent(

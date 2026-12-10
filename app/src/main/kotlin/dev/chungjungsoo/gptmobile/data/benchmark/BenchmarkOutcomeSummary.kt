@@ -91,7 +91,9 @@ private fun benchmarkUniqueCallEvidence(sample: BenchmarkSample): List<Benchmark
     val ordinalOwners = sample.fixtureCallReceipts.groupBy { it.ordinal }
     return groups.values.mapNotNull { copies ->
         copies.distinct().singleOrNull()?.takeIf { receipt ->
-            receipt.callIdHash.isNotBlank() && receipt.ordinal > 0 && receipt.round >= 0 &&
+            receipt.callIdHash.isNotBlank() &&
+                receipt.ordinal > 0 &&
+                receipt.round >= 0 &&
                 ordinalOwners[receipt.ordinal]?.map { it.callIdHash }?.distinct()?.size == 1
         }
     }

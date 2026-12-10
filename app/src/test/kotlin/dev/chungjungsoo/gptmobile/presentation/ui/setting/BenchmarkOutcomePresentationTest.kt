@@ -131,10 +131,12 @@ class BenchmarkOutcomePresentationTest {
         assertEquals(1, identical.nonProgressSuccessfulCalls)
         assertEquals(0, identical.exclusivelyNonProgressRounds)
         val complete = benchmarkIndependentOutcomeEvidence(
-            listOf(sample.copy(
-                toolAssessment = BenchmarkToolAssessment(true, true, true, true, true, true, null, false, 1, 1, 0),
-                fixtureCallReceipts = listOf(receipt, receipt)
-            ))
+            listOf(
+                sample.copy(
+                    toolAssessment = BenchmarkToolAssessment(true, true, true, true, true, true, null, false, 1, 1, 0),
+                    fixtureCallReceipts = listOf(receipt, receipt)
+                )
+            )
         )
         assertEquals(1, complete.exclusivelyNonProgressRounds)
     }

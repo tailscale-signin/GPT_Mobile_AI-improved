@@ -1,5 +1,7 @@
 package dev.chungjungsoo.gptmobile.data.github
 
+import dev.chungjungsoo.gptmobile.data.agent.ReplayJsonBytes
+import dev.chungjungsoo.gptmobile.data.agent.ReplayUtf8
 import dev.chungjungsoo.gptmobile.data.context.TextTokenEstimate
 import dev.chungjungsoo.gptmobile.data.research.researchHash
 import kotlin.coroutines.CoroutineContext
@@ -110,7 +112,7 @@ internal object GitHubSpecialistWork {
     }
 
     private fun packet(response: String, case: Case, request: Request): Packet? {
-        if (response.toByteArray(Charsets.UTF_8).size > 2048) return null
+        if (response.length > 2048 || ReplayUtf8.byteCount(response) > 2048) return null
         val root = runCatching { Json.parseToJsonElement(response) as? JsonObject }.getOrNull() ?: return null
         if (root.keys != setOf("claim")) return null
         val accepted = claim(root["claim"] as? JsonObject ?: return null, request.sourceIds, case) ?: return null
@@ -128,7 +130,7 @@ internal object GitHubSpecialistWork {
     }
 
     private fun decisions(response: String, packets: List<Packet>): List<JsonObject>? {
-        if (response.toByteArray(Charsets.UTF_8).size > 2048) return null
+        if (response.length > 2048 || ReplayUtf8.byteCount(response) > 2048) return null
         val root = runCatching { Json.parseToJsonElement(response) as? JsonObject }.getOrNull() ?: return null
         if (root.keys != setOf("decisions")) return null
         val decisions = (root["decisions"] as? JsonArray)?.map { it as? JsonObject ?: return null } ?: return null
@@ -268,7 +270,7 @@ internal object GitHubSpecialistWork {
 
     /** Stored advice is usable only for precisely the same current, authorized source set. */
     fun reusable(value: JsonObject, case: Case): JsonObject? {
-        if (value.toString().toByteArray(Charsets.UTF_8).size > 12_000) return null
+        if (ReplayJsonBytes.countUpTo(value, 12_000) > 12_000) return null
         if (value["schema"] != JsonPrimitive(SCHEMA) || value["case_id"] != JsonPrimitive(case.id) || value["head_sha"] != JsonPrimitive(case.head) || value["status"] != JsonPrimitive("ADVISORY_REVIEWED") || value["execution_authority"] != JsonPrimitive(false) || value["completion_verified"] != JsonPrimitive(false)) return null
         val claims = (value["claims"] as? JsonArray)?.map { it as? JsonObject ?: return null } ?: return null
         if (claims.size > 2) return null

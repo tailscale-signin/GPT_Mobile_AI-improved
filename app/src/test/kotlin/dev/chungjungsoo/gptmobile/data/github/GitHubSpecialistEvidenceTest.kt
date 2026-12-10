@@ -55,6 +55,19 @@ class GitHubSpecialistEvidenceTest {
         assertNotEquals(original.id, prepare(task, JsonObject(source() + ("observed_at_ms" to JsonPrimitive(2000)))).id)
     }
 
+    @Test fun specialistWindowPreservesNewestFirstAndNeverRevivesOlderReceipts() {
+        val receipts = linkedMapOf("source" to source())
+        repeat(64) { index ->
+            val id = "incident-$index"
+            receipts[id] = receipt(id, false, buildJsonObject {})
+        }
+        val result = requireNotNull(GitHubSpecialistEvidence.prepare("accepted-task", "owner/repo", head, 0, task, receipts))
+        assertEquals(listOf("incident-63", "incident-62"), result.sources.map { it.receipt })
+        receipts["source-new"] = JsonObject(source() + ("receipt_id" to JsonPrimitive("source-new")))
+        val updated = requireNotNull(GitHubSpecialistEvidence.prepare("accepted-task", "owner/repo", head, 0, task, receipts))
+        assertEquals(listOf("source-new", "incident-63", "incident-62"), updated.sources.map { it.receipt })
+    }
+
     private fun source() = receipt(
         "source",
         true,

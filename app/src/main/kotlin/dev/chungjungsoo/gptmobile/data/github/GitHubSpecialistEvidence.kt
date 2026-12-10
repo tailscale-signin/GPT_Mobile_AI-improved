@@ -11,7 +11,13 @@ internal object GitHubSpecialistEvidence {
     fun prepare(binding: String, repository: String, head: String, epoch: Long, task: String, receipts: Map<String, JsonObject>): GitHubSpecialistWork.Case? {
         if (binding.isBlank() || !head.matches(Regex("[a-f0-9]{40}")) || epoch < 0) return null
         val sources = mutableListOf<GitHubSpecialistWork.Source>()
-        for ((id, receipt) in receipts.entries.toList().asReversed().take(64)) {
+        // Preserve the previous last-64 insertion-order window without copying the entire evidence book.
+        val recent = ArrayDeque<Map.Entry<String, JsonObject>>(64)
+        for (entry in receipts.entries) {
+            if (recent.size == 64) recent.removeFirst()
+            recent.addLast(entry)
+        }
+        for ((id, receipt) in recent.asReversed()) {
             if (receipt["receipt_id"] != JsonPrimitive(id) ||
                 receipt["binding"] != JsonPrimitive(binding) ||
                 receipt["trusted"] != JsonPrimitive(true) ||

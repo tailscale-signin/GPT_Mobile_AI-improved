@@ -81,6 +81,20 @@ class GitHubSpecialistWorkTest {
         }
     }
 
+    @Test fun oversizedWorkerAndVerifierResponsesAreRejectedBeforeParsing() = runBlocking {
+        for (oversized in listOf("x".repeat(2_000_000), "界".repeat(1000))) {
+            for (rejectVerifier in listOf(false, true)) {
+                val roles = mutableListOf<String>()
+                val result = GitHubSpecialistWork.run(case, limits, "worker", "verifier", { request ->
+                    roles += request.role
+                    if ((request.role == GitHubSpecialistWork.VERIFIER_ROLE) == rejectVerifier) oversized else response(request)
+                }, {})
+                assertNull(result)
+                assertEquals(rejectVerifier, GitHubSpecialistWork.VERIFIER_ROLE in roles)
+            }
+        }
+    }
+
     @Test fun anIndependentVerifierCanRejectEveryInterpretationWithoutPublishingItAsProof() = runBlocking {
         val result = requireNotNull(
             GitHubSpecialistWork.run(case, limits, "worker", "verifier", { request ->
@@ -204,6 +218,7 @@ class GitHubSpecialistWorkTest {
     @Test fun restoredAdviceRequiresTheExactSourceSetAndCannotChangeClaimBindings() = runBlocking {
         val result = requireNotNull(GitHubSpecialistWork.run(case, limits, "worker", "verifier", { response(it) }, {}))
         assertEquals(result, GitHubSpecialistWork.reusable(result, case))
+        assertNull(GitHubSpecialistWork.reusable(JsonObject(result + ("oversized" to JsonPrimitive("界".repeat(5000)))), case))
         for (changed in listOf(case.copy(epoch = 1), case.copy(taskSha256 = "f".repeat(64)), case.copy(sources = case.sources.map { it.copy(resultSha256 = "e".repeat(64)) }))) {
             assertNull(GitHubSpecialistWork.reusable(result, changed))
         }

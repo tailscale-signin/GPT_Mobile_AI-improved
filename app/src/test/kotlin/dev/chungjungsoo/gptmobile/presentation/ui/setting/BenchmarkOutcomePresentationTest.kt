@@ -4,6 +4,7 @@ import dev.chungjungsoo.gptmobile.data.benchmark.BenchmarkAssistedOutcome
 import dev.chungjungsoo.gptmobile.data.benchmark.BenchmarkFixtureCallReceipt
 import dev.chungjungsoo.gptmobile.data.benchmark.BenchmarkMode
 import dev.chungjungsoo.gptmobile.data.benchmark.BenchmarkOutcome
+import dev.chungjungsoo.gptmobile.data.benchmark.BenchmarkRoundMetrics
 import dev.chungjungsoo.gptmobile.data.benchmark.BenchmarkRun
 import dev.chungjungsoo.gptmobile.data.benchmark.BenchmarkSample
 import dev.chungjungsoo.gptmobile.data.benchmark.BenchmarkToolAssessment
@@ -90,7 +91,7 @@ class BenchmarkOutcomePresentationTest {
         )
         assertEquals(1, summary.assistedDelivered)
         assertEquals(1, summary.strictPassed)
-        assertEquals("benchmark-outcome-axes-v2", summary.policy)
+        assertEquals("benchmark-outcome-axes-v3", summary.policy)
     }
 
     @Test fun workloadAxesKeepFixtureAndLiveEvidenceSeparateAndExcludeAmbiguousCases() {
@@ -141,6 +142,31 @@ class BenchmarkOutcomePresentationTest {
         assertEquals(1, efficiency.casesWithCompleteCallEvidence)
         assertEquals(1L, efficiency.relevantSuccessfulCalls)
         assertEquals(1L, efficiency.observedSuccessfulCalls)
+    }
+
+    @Test fun malformedProgressAndRoundReceiptsCannotQualifyEfficiency() {
+        val sample = BenchmarkSample(
+            "case", "Case", "tools", BenchmarkOutcome.FAILED, 100,
+            requestDispatched = true, terminalReceived = true,
+            validation = BenchmarkValidationResult("benchmark-validator-v8", false, factualCorrect = true, formatCompliant = true, protocolCompliant = true),
+            toolAssessment = BenchmarkToolAssessment(true, true, true, true, true, true, null, false, 0, 0, 0, workflowCompleted = true)
+        )
+        val round = BenchmarkRoundMetrics(1, 20, 10, false, "stop", true)
+        val valid = sample.copy(firstPublicProgressMs = 0L, rounds = listOf(round))
+        val invalid = sample.copy(
+            testId = "invalid",
+            firstPublicProgressMs = -1L,
+            rounds = listOf(round.copy(round = -1))
+        )
+        val unknown = sample.copy(testId = "unknown", rounds = listOf(round.copy(terminalReceived = false)))
+        val evidence = benchmarkIndependentOutcomeEvidence(listOf(valid, invalid, unknown))
+        assertEquals(1, evidence.publicProgressObserved)
+        assertEquals(3, evidence.verifiedWorkflowAnswerDelivered)
+        assertEquals("benchmark-independent-outcome-evidence-v4", evidence.policy)
+        val efficiency = requireNotNull(requireNotNull(evidence.workloadEvidence).single().verifiedEfficiency)
+        assertEquals(1, efficiency.casesWithTerminalRounds)
+        assertEquals(1.0, requireNotNull(efficiency.medianRecordedRounds), 0.0)
+        assertEquals("benchmark-verified-workflow-efficiency-v2", efficiency.policy)
     }
 
     @Test fun conflictingCallReceiptsCannotEstablishNonProgress() {

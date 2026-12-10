@@ -117,7 +117,7 @@ private fun benchmarkVerifiedWorkflowEfficiency(samples: List<BenchmarkSample>):
         val recorded = sample.rounds
         recorded.size.toDouble().takeIf {
             recorded.isNotEmpty() &&
-                recorded.all { round -> round.terminalReceived } &&
+                recorded.all { round -> round.terminalReceived && round.round >= 0 } &&
                 recorded.map { round -> round.round }.distinct().size == recorded.size
         }
     }
@@ -136,7 +136,8 @@ private fun benchmarkVerifiedWorkflowEfficiency(samples: List<BenchmarkSample>):
         verified.size, times.count, times.median, times.p95,
         rounds.size, DynamicScoreEngine.median(rounds), calls.size,
         calls.sumOf { receipts -> receipts.count { it.relevantProgress == true }.toLong() },
-        calls.sumOf { it.size.toLong() }
+        calls.sumOf { it.size.toLong() },
+        policy = "benchmark-verified-workflow-efficiency-v2"
     )
 }
 
@@ -240,9 +241,9 @@ internal fun benchmarkIndependentOutcomeEvidence(samples: List<BenchmarkSample>)
         },
         nonProgressSuccessfulCalls = nonProgressCalls,
         exclusivelyNonProgressRounds = nonProgressRounds,
-        publicProgressObserved = terminal.count { it.firstPublicProgressMs != null },
+        publicProgressObserved = terminal.count { (it.firstPublicProgressMs ?: -1L) >= 0L },
         duplicateCaseIdentities = groups.count { (_, entries) -> entries.size > 1 },
-        policy = "benchmark-independent-outcome-evidence-v3",
+        policy = "benchmark-independent-outcome-evidence-v4",
         workloadEvidence = benchmarkWorkloadOutcomeEvidence(terminal),
         overlappingExecutionCases = groups.keys.count { it in conflictingCaseIds }
     )

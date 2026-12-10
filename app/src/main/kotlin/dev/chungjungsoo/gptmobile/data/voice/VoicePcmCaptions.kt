@@ -293,6 +293,33 @@ internal class VoicePcmCaptions(
             val deferred = future.any { sameActiveWord(it) && it.frame > lastConsumed }
             pending.addLast(active.copy(frame = minOf(active.endFrame, lastConsumed), range = IntRange.EMPTY, deferredOnset = deferred))
         }
+        if (preferAcousticCorrections &&
+            active != null &&
+            active.range.isEmpty() &&
+            active.completedWordRange != null &&
+            active.provenance == VoiceWordCueProvenance.ESTIMATED &&
+            affected(active) &&
+            future.none { it.frame <= lastConsumed && it.endFrame > lastConsumed } &&
+            future.any {
+                it.segment == active.segment &&
+                    it.text == active.text &&
+                    it.startByte == active.startByte &&
+                    it.endByte == active.endByte &&
+                    it.frame > lastConsumed
+            }
+        ) {
+            // The renderer holds completed words until the next onset. If an SDK
+            // estimate finished before the actual acoustic onset, withdraw that
+            // held highlight as well as a still-active estimate. Do not rewind
+            // either presentation clock or the committed source watermark.
+            pending.addLast(active.copy(
+                frame = lastConsumed,
+                endFrame = lastConsumed,
+                deferredOnset = true,
+                completedWordRange = null,
+                retractsWord = true
+            ))
+        }
         for (cue in future) {
             pending.addLast(cue)
             pending.addLast(cue.copy(frame = cue.endFrame, range = IntRange.EMPTY))

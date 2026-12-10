@@ -1090,10 +1090,20 @@ class VoiceSession(
                 if (observedRange.last < utterance.lastIndex && utterance[observedRange.last].isHighSurrogate() && utterance[observedRange.last + 1].isLowSurrogate()) return
                 val backward = index < activeUtterance || index == activeUtterance && observedRange.first < lastRangeStart
                 val previousTiming = lastTiming
+                // The delivery mailbox can coalesce an entire short acoustic word.
+                // Its completed marker has a zero-length frame interval; it may
+                // repair a held estimated highlight, but never count as live speech.
+                val completedCorrection = completed && timing != null &&
+                    timing.reconcilesEstimate && !timing.retractsWord &&
+                    timing.cueProvenance in setOf(VoiceWordCueProvenance.FORCED_ALIGNMENT, VoiceWordCueProvenance.ASR_ALIGNMENT) &&
+                    timing.wordStartFrame == timing.wordEndFrame &&
+                    timing.presentedFrame >= timing.wordEndFrame
                 val reconciled = timing != null &&
-                    timing.authorizesSourceCorrection() &&
+                    (timing.authorizesSourceCorrection() || completedCorrection) &&
                     previousTiming != null &&
                     previousTiming.playbackId == timing.playbackId &&
+                    timing.routeEpoch >= previousTiming.routeEpoch &&
+                    timing.observedAtNanos >= previousTiming.observedAtNanos &&
                     timing.presentedFrame >= previousTiming.presentedFrame
                 val enqueued = segment?.takeIf { it.second >= 0 }
                 if (backward && (!reconciled || (mappedUtterances[index] ?: enqueued)?.first != utterance)) return

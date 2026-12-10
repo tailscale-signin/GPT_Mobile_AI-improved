@@ -249,11 +249,14 @@ private fun benchmarkDistinctEffortSamples(samples: List<BenchmarkSample>): List
 }
 
 private fun benchmarkAmbiguousEffortIdentity(samples: List<BenchmarkSample>): Boolean {
-    val seen = HashSet<Pair<String, List<String>>>()
+    val attempts = HashSet<String>()
+    val logicalRequests = HashSet<String>()
     val physical = HashSet<String>()
     return samples.any { sample ->
-        val identity = benchmarkEffortIdentity(sample)
-        (identity != null && !seen.add(identity)) ||
+        // Deduplication uses the strongest identity, but ambiguity must consider every
+        // retained identity. Two different attempts can describe the same logical request.
+        (sample.attemptId?.takeIf { it.isNotBlank() }?.let { !attempts.add(it) } == true) ||
+            (sample.logicalRequestId?.takeIf { it.isNotBlank() }?.let { !logicalRequests.add(it) } == true) ||
             sample.physicalRequestIds.distinct().any { it.isNotBlank() && !physical.add(it) }
     }
 }

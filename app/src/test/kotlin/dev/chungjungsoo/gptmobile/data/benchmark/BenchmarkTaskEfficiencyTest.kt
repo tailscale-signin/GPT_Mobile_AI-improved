@@ -290,6 +290,30 @@ class BenchmarkTaskEfficiencyTest {
         }
     }
 
+    @Test fun distinctAttemptsCannotHideSharedLogicalRequest() {
+        val first = sample("first").copy(attemptId = "first-attempt", logicalRequestId = "logical", physicalRequestIds = listOf("first-request"))
+        val second = sample("second").copy(attemptId = "second-attempt", logicalRequestId = "logical", physicalRequestIds = listOf("second-request"))
+        val independent = second.copy(logicalRequestId = "other-logical")
+        assertEquals(200L, benchmarkTaskEfficiency(run(first, independent)).elapsedMs)
+        assertEquals(20L, benchmarkMeasuredTokenTotal(listOf(first, independent), input = true))
+        for (conflict in listOf(second, second.copy(attemptId = null))) {
+            val result = benchmarkTaskEfficiency(run(first, conflict))
+            assertTrue(result.provisional)
+            assertNull(result.elapsedMs)
+            assertNull(result.apiCostEstimateMicros)
+            assertNull(result.allInInputTokens)
+            assertNull(result.allInOutputTokens)
+            assertEquals(1, result.costExclusions["conflicting_effort_identity"])
+        }
+        assertEquals(10L, benchmarkMeasuredTokenTotal(listOf(first, first), input = true))
+        val warmup = second.copy(warmup = true)
+        val allIn = benchmarkTaskEfficiency(run(first, warmup))
+        assertEquals(100L, allIn.elapsedMs)
+        assertNull(allIn.allInApiCostEstimateMicros)
+        assertNull(allIn.allInInputTokens)
+        assertTrue(allIn.provisional)
+    }
+
     @Test fun ambiguousReceiptsCannotQualifyAllInTimePerSuccess() {
         val pass = sample("pass").copy(attemptId = "pass", physicalRequestIds = listOf("request"))
         val original = run(pass).copy(endedAt = now + 400)

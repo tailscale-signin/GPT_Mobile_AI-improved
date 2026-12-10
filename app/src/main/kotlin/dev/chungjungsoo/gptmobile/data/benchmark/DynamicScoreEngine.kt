@@ -51,7 +51,7 @@ internal data class BenchmarkScoreSnapshot(
 internal fun benchmarkScoreDimensions(row: BenchmarkScoreRow?, local: Boolean): List<BenchmarkDimension> {
     val weights = if (local) listOf(40, 25, 10, 10, 15) else listOf(35, 20, 20, 15, 10)
     return listOf(
-        BenchmarkDimension("Conditional answer quality", row?.quality, weights[0], "Passed / evaluable answers; primary planned task success retains all planned supported trials"),
+        BenchmarkDimension("Strict diagnostic quality", row?.quality, weights[0], "Historical strict scenario passes / evaluable cases; independent answer and workflow observations are separate"),
         BenchmarkDimension("Request completion", row?.reliability, weights[1], "Completed requests / attempted requests"),
         BenchmarkDimension("Speed", row?.speedScore, weights[2], "Equal average of short, medium and long rates against verified cohort leaders"),
         BenchmarkDimension("First response", row?.latencyScore, weights[3], "First text latency against verified leaders in each workload band"),

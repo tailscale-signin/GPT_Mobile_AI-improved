@@ -1,0 +1,107 @@
+# December 9 benchmark and intelligence repair acceptance ledger
+
+Origin: complete benchmark export, run `f3f8d22b-eac2-4f93-9ab0-98f57ba357da`, app commit `dbcd5fd3912d2d29386ad833df89e32d0af2275a`, suite 16, fixture execution v3. User requested all 80 audit recommendations in the live draft PR #2651 and publication only after exact-head green. Use the current PR head, not this document's creation revision, for every write. Preserve concurrent workers with fast-forward, expected-head updates. No benchmark answer leakage, fabricated provider settings, relaxed strict grade, unconditional mutation replay, or release-gate bypass.
+
+## Current code deliveries (not release acceptance)
+
+- `71af3d9e`: independent factual/workflow/correction/non-progress outcome evidence and UI/regression test.
+- `36d3b80f`: separate typed numeric value diagnostics for evaluator-qualified v4 unit families; strict historical grades retained.
+- `289a5f42`: Responses transport timing and explicit completed event instrumentation with tests.
+- This commit: independent exported diagnostic metrics and explicit historical strict quality labels.
+
+Replayed original JSON through the intended evidence predicates: 25 terminal scored cases; 17 recorded factual matches, 1 ungraded among the 18 diagnostic cases; 16 verified matching original tool workflow deliveries; 12 successful non-progress calls. This is a source/data check, not an Android or live provider test. Existing code already supports multiple execution policies, linked case sets, recovery guards, and versioned receipts; do not duplicate or claim full acceptance merely because symbols exist.
+
+## Requirement status
+
+`CODE_PENDING` means some concrete code or documentation exists, but the entire requirement is not necessarily implemented or verified. `EXISTING_REVIEW` means relevant production code exists; inspect exact current revision, close gaps, and verify. `OPEN` means a remaining implementation/qualification task. No item is marked VERIFIED by this initial ledger. Add code references, tests, observed results, and exact commit identity when advancing a row. Verify on new commits, not just the earlier build.
+
+| ID | Requirement | Status | Acceptance |
+|---:|---|---|---|
+| 1 | Objective-aware tool ranking | OPEN | Generic production routing improves matched task selection without answer leakage. |
+| 2 | Unhelpful successful calls | CODE_PENDING | Independent successful non-progress counters; connect to production planner and test no-progress recovery. |
+| 3 | Workflow-state awareness | EXISTING_REVIEW | Verify objective-linked dependency and receipt state on live engineering workflows. |
+| 4 | Excess calls | OPEN | Reserve mandatory execution/verification; paired trials show fewer detours without skipped requirements. |
+| 5 | Inefficient recovery | OPEN | Target unresolved requirement after detour; retain original receipts and strict failures. |
+| 6 | Discovery overhead | EXISTING_REVIEW | Prove local catalog choice and bounded expansion on realistic tasks. |
+| 7 | Repeated ineffective exploration | EXISTING_REVIEW | Bound repeats, protect legitimate expected retries and state transitions. |
+| 8 | Action relevance assessment | OPEN | Evaluate intent/state relevance before optional dispatch; never grant authority. |
+| 9 | Selection versus argument failures | EXISTING_REVIEW | Keep distinct failure classes and per-call evidence; regress both. |
+| 10 | Deterministic mechanical execution | OPEN | Only execute exact authorized read/continuation; retain receipt and reject ambiguity. |
+| 11 | All-or-nothing engineering scores | CODE_PENDING | Separate strict grade and verified workflow/answer metric; per-category presentation remains to finish. |
+| 12 | Coding score context | CODE_PENDING | Show simulated verified coding workflow separately from strict score; add real execution proof. |
+| 13 | Repository score context | CODE_PENDING | Show verified simulated pagination independent of strict call efficiency. |
+| 14 | Autonomy score context | CODE_PENDING | Separate autonomous completion, authorization, recovery and efficiency. |
+| 15 | Instruction scoring | CODE_PENDING | Retain raw JSON compliance and per-question typed diagnostics; complete typed schema upgrade. |
+| 16 | Research score clarity | OPEN | Separate factual knowledge, grounded answers and live source research. |
+| 17 | Expected tool errors | EXISTING_REVIEW | Expected retry/permanent errors remain positive contract evidence; expose unexpected failures separately. |
+| 18 | Category case deduplication | EXISTING_REVIEW | Current linkedSetOf prevents per-question duplicate case counts; regress duplicate/ambiguous receipts. |
+| 19 | Conditional quality label | CODE_PENDING | Preserve old answer_correctness ID and score while exposing independent diagnostic metrics and accurate labels. |
+| 20 | Historical compatibility | CODE_PENDING | New diagnostic policies separate from v6 strict scoring; test serialization and comparison cohorts. |
+| 21 | Reasoning-disable wire control | OPEN | Qualify exact route capability; serialize supported Off only; unsupported remains disclosed. |
+| 22 | Reasoning confirmation | EXISTING_REVIEW | Requested/admitted/acknowledged/observed independently attributed per physical attempt. |
+| 23 | Adaptive effort benchmark | OPEN | All five accepted levels captured in benchmark request and comparison identity. |
+| 24 | Explicit Off precedence | EXISTING_REVIEW | Off overrides soft effort; unsupported Off never falsely claimed. |
+| 25 | Visible-answer reserve | OPEN | Qualify route reasoning debt; preserve hard cap and reject infeasible envelope. |
+| 26 | Configured vs observed model alias | EXISTING_REVIEW | Bind configured and reported model with explicit unknown route and cache. |
+| 27 | Workload-aware reasoning | EXISTING_REVIEW | Low mechanical effort only under exact verified next action; deep planning as needed. |
+| 28 | Effort effectiveness | OPEN | Matched per-effort correctness, duration, reasoning tokens and completion. |
+| 29 | Semantic vs format errors | CODE_PENDING | Separate numeric equivalence and original grade; preserve prior results. |
+| 30 | Numeric-only instructions | OPEN | Versioned per-question required/allowed/prohibited units in new fixtures. |
+| 31 | Typed JSON schema | OPEN | New typed fixture set; old strings and hashes immutable. |
+| 32 | Per-question reasons | CODE_PENDING | Retain explicit unit/type/value reason; expand all answer families. |
+| 33 | Bounded normalization | CODE_PENDING | Only versioned evaluator-approved units/numeric grammar; no arbitrary text stripping. |
+| 34 | Fixture diversity | OPEN | Expand held-out task families; no reuse of rotations as independent tasks. |
+| 35 | Context consumption | EXISTING_REVIEW | Measure bounded projections preserving sources, tool pairs, dependencies and verification debt. |
+| 36 | Recovery latency | OPEN | Replan from first non-progress observation and measure matched runs. |
+| 37 | Readiness overhead | EXISTING_REVIEW | Validate compatible quick retest only after fresh canaries; ranking requires full qualification. |
+| 38 | Speed repetitions | OPEN | Repeated independent measurements with median/p95 and cold/warm/route qualifications. |
+| 39 | Efficiency score | OPEN | Multi-axis task time, model rounds and relevant call efficiency independent of strict result. |
+| 40 | Bookkeeping overhead | EXISTING_REVIEW | Profile presentation/persistence and bound retained histories without weakening durable state. |
+| 41 | Missing finish reasons | CODE_PENDING | Responses completed status retained as response.completed, not fabricated stop; test complete/incomplete/failure. |
+| 42 | Parsed event/payload timing | CODE_PENDING | Actual Responses transport records first recognized frame and actual assistant payload; metadata alone excluded. |
+| 43 | Unknown route | EXISTING_REVIEW | Expose missing route; qualify comparisons and never invent serving revision. |
+| 44 | Unknown cache | EXISTING_REVIEW | Record explicit cache counts only; qualify comparisons. |
+| 45 | Remote native metrics | OPEN | Show not applicable for remote-native receipts and preserve null evidence. |
+| 46 | Cost measurement | EXISTING_REVIEW | Route-bound final usage/prices with unknown total if any required observation missing. |
+| 47 | Real coding tasks | OPEN | Isolated actual patch plus build/test receipt; never call synthetic result SWE-bench. |
+| 48 | Live GitHub tests | OPEN | Authorized isolated live pagination, CI, reconciliation, release checks. |
+| 49 | Divergent APK provenance | EXISTING_REVIEW | Compare source trees; merge-only divergence is not automatically missing code. |
+| 50 | Exact build verification | OPEN | App/build/SHA/policy binding and exact-head CI before publish. |
+| 51 | Objective-aware ranking | OPEN | Shared production ranking with mandatory tools preserved. |
+| 52 | Prerequisite graph | EXISTING_REVIEW | No action before its required evidence; reject stale/unknown dependency. |
+| 53 | Current-state preference | EXISTING_REVIEW | Prefer current pinned revision over archive except explicit historical request. |
+| 54 | Non-progress detection | CODE_PENDING | Capture successful calls without progress and exclusively non-progress rounds; production adaptation remains. |
+| 55 | Dynamic reprioritization | OPEN | Re-rank on newly verified state; preserve mandatory/recovery schemas. |
+| 56 | Argument provenance | EXISTING_REVIEW | Exact source and selector lineage; no fabricated argument authority. |
+| 57 | Adaptive discovery | EXISTING_REVIEW | Expand authorized catalog only as needed; no repeated identical discovery. |
+| 58 | Model-native benchmark | EXISTING_REVIEW | Validate deterministic/native lane, no hidden assistance or fixture changes. |
+| 59 | Enhanced benchmark | OPEN | Versioned engine-assisted lane uses production policy; do not remove distractors or change strict grades. |
+| 60 | Matched comparisons | OPEN | Same fixture/version/route/effort; compare independent lanes with explicit cohort. |
+| 61 | Tool-order randomization | OPEN | Seeded versioned permutations; strict answer remains unchanged. |
+| 62 | Adversarial distractors | EXISTING_REVIEW | Keep raw lane distractors, add held-out variants and verify no overfitting. |
+| 63 | Action-specific schemas | EXISTING_REVIEW | Project only selected authorized action; original schema and argument validation retained. |
+| 64 | Deterministic pagination | EXISTING_REVIEW | Exact cursor continuation with state and cycle protections; no arbitrary auto-mutation. |
+| 65 | CI revision verification | EXISTING_REVIEW | Read exact head checks and reconcile changes; no older green acceptance. |
+| 66 | Evidence freshness | EXISTING_REVIEW | Invalidate affected observations on revision change. |
+| 67 | Duplicate mutations | EXISTING_REVIEW | Read back uncertain mutation outcome before any retry; no replay by assumption. |
+| 68 | Automatic continuation | EXISTING_REVIEW | Persist verified steps and resume unresolved requirements; no invented continuation. |
+| 69 | Recovery attribution | CODE_PENDING | Directly count non-progress observations; distinguish necessary following work; measured token/time attribution remains. |
+| 70 | Benchmark replay | OPEN | Reproduce original fixture and retained receipt sequence; no provider replay of writes. |
+| 71 | Semantic answer typing | CODE_PENDING | Versioned numeric observation and approved unit types; expand fraction/enum/quantity contracts. |
+| 72 | Diagnostic explanations | CODE_PENDING | Reason codes for numeric errors, units and types; expand coverage. |
+| 73 | Reasoning capability registry | OPEN | Capability tied to route/model/revision, explicit unknown states. |
+| 74 | Provider canaries | EXISTING_REVIEW | Fresh controlled nonmutating probes before relying on support. |
+| 75 | Adaptive calibration | OPEN | Measured effort budgets by workload; preserve user constraints. |
+| 76 | Completion-aware efficiency | EXISTING_REVIEW | Failed/partial output cannot receive verified speed credit; expand efficiency dimensions. |
+| 77 | Cross-profile regression | OPEN | Cloud, local and Gateway-backed profile matrix with exact evidence. |
+| 78 | Benchmark integrity | EXISTING_REVIEW | No expected answers in model prompt or production ranker; immutable historic fixtures. |
+| 79 | Unified classification | CODE_PENDING | Distinct original strict grade, typed answer observation, workflow, non-progress and terminal telemetry; broader taxonomy remains. |
+| 80 | Release acceptance ledger | CODE_PENDING | This ledger records all 80 IDs. Mark verified only after exact implementation and test evidence; do not release early. |
+
+## Release gate
+
+1. Confirm all 80 rows have positive, scoped acceptance evidence, or explicitly blocked items remain unresolved and the PR stays draft. Coordinate with other December 7/9 benchmark, adaptive effort and IE8 work; reconcile their ledgers and never close incomplete work.
+2. Keep original benchmark grades unchanged. Test the new diagnostic fields, legacy deserialization, same-population denominators, model-native versus assisted cohort identity, no fabricated provider settings, held-out distractors, and exact-source provenance.
+3. Run full hosted Android and applicable Gateway/Windows/voice/security and release validation against the actual latest PR head. All required checks must be green; distinguish skipped/optional jobs and do not treat pending or canceled required checks as success. Require the actual new benchmark/integration evidence; synthetic success is not proof of live repository execution.
+4. Recheck head, base, mergeability and concurrent changes immediately before merging. Merge only when all requirements and required checks are accepted.
+5. Verify exact main commit CI, release authorization/version, build identity, signature continuity and signed installable artifacts. Publish through the repository's approved release workflow. Read back public non-draft release and assets. Report actual blockers and do not assert publication without verified release evidence.

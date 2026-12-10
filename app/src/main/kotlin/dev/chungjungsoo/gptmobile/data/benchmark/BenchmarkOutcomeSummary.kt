@@ -60,24 +60,29 @@ data class BenchmarkIndependentOutcomeEvidence(
  * meeting the workflow or output contract. A non-progress round is observational,
  * not a causal latency or token-saving estimate.
  */
+internal fun benchmarkIndependentTerminalCases(samples: List<BenchmarkSample>): List<BenchmarkSample> =
+    samples.filterNot { it.warmup || it.dispositionOnly }.groupBy { it.testId }.values.mapNotNull { it.singleOrNull() }.filter {
+        it.terminalReceived == true && it.knownExecuted() && it.outcome in setOf(BenchmarkOutcome.PASSED, BenchmarkOutcome.FAILED)
+    }
+
+internal fun benchmarkVerifiedWorkflowAnswer(sample: BenchmarkSample): Boolean? {
+    val workflow = sample.toolAssessment?.workflowCompleted
+    val validation = sample.validation
+    return when {
+        workflow == false -> false
+        workflow != true || validation == null -> null
+        validation.factualCorrect == false || validation.formatCompliant == false || validation.protocolCompliant == false -> false
+        validation.factualCorrect == true && validation.formatCompliant == true && validation.protocolCompliant == true -> true
+        else -> null
+    }
+}
+
 internal fun benchmarkIndependentOutcomeEvidence(samples: List<BenchmarkSample>): BenchmarkIndependentOutcomeEvidence {
     val groups = samples.filterNot { it.warmup || it.dispositionOnly }.groupBy { it.testId }
-    val terminal = groups.values.mapNotNull { it.singleOrNull() }.filter {
-        it.terminalReceived == true && it.knownExecuted()
-    }
+    val terminal = benchmarkIndependentTerminalCases(samples)
     val answers = terminal.filter { it.category !in setOf("speed", "performance", IntelligenceBenchmark.CATEGORY) }
     val factual = answers.map { it.validation?.factualCorrect }
-    val workflows = terminal.filter { it.category == "tools" }.map { sample ->
-        val workflow = sample.toolAssessment?.workflowCompleted
-        val validation = sample.validation
-        when {
-            workflow == false -> false
-            workflow != true || validation == null -> null
-            validation.factualCorrect == false || validation.formatCompliant == false || validation.protocolCompliant == false -> false
-            validation.factualCorrect == true && validation.formatCompliant == true && validation.protocolCompliant == true -> true
-            else -> null
-        }
-    }
+    val workflows = terminal.filter { it.category == "tools" }.map(::benchmarkVerifiedWorkflowAnswer)
     fun nonProgress(call: BenchmarkFixtureCallReceipt) =
         call.dispatched == true && call.schemaValid == true && call.disposition == "EXECUTED_SUCCESS" && call.relevantProgress == false
     val nonProgressCalls = terminal.sumOf { sample -> sample.fixtureCallReceipts.distinctBy { it.callIdHash }.count(::nonProgress) }

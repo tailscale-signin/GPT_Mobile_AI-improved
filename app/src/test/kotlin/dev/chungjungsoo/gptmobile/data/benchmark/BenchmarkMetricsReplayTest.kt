@@ -53,6 +53,30 @@ class BenchmarkMetricsReplayTest {
         assertEquals(128, stopped.denominator)
     }
 
+    @Test fun independentOutcomeMetricsDoNotAlterHistoricalStrictQualityOrCountDuplicates() {
+        val recovered = sample("recovered", BenchmarkOutcome.FAILED).copy(
+            validation = BenchmarkValidationResult("benchmark-validator-v8", false, factualCorrect = true, formatCompliant = true, protocolCompliant = true),
+            toolAssessment = assessment().copy(workflowCompleted = true, strictContractPassed = false)
+        )
+        val wrong = sample("wrong", BenchmarkOutcome.FAILED).copy(
+            validation = BenchmarkValidationResult("benchmark-validator-v8", false, factualCorrect = false, formatCompliant = false, protocolCompliant = true),
+            toolAssessment = assessment().copy(workflowCompleted = true)
+        )
+        val unknown = sample("unknown", BenchmarkOutcome.FAILED)
+        val duplicate = sample("ambiguous").copy(validation = BenchmarkValidationResult("benchmark-validator-v8", true, factualCorrect = true))
+        val samples = listOf(recovered, wrong, unknown, duplicate, duplicate)
+        val metrics = benchmarkMetricResults(listOf(run(samples))).associateBy { it.id }
+        val factual = metrics.getValue("validator_factual_value_match")
+        val workflow = metrics.getValue("verified_workflow_answer_delivery")
+        assertEquals(1, factual.numerator)
+        assertEquals(2, factual.denominator)
+        assertEquals(1, workflow.numerator)
+        assertEquals(2, workflow.denominator)
+        assertEquals(2, metrics.getValue("answer_correctness").numerator)
+        assertEquals(5, metrics.getValue("answer_correctness").denominator)
+        assertEquals(1, benchmarkIndependentOutcomeEvidence(samples).duplicateCaseIdentities)
+    }
+
     @Test fun correctedArgumentAndDistractorDoNotEraseStrictFailureOrFabricateHistoricalRecovery() {
         val recovered = sample("corrected-argument", BenchmarkOutcome.FAILED).copy(
             toolAssessment = assessment().copy(

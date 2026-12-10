@@ -67,7 +67,7 @@ internal fun benchmarkMetricResults(runs: List<BenchmarkRun>, operationalContext
         population = if (id == "profile_availability") {
             "profiles with known admission outcome; user stops and benchmark-owned invalid setup excluded"
         } else if (id == "answer_correctness") {
-            "evaluable answers only"
+            "legacy strict diagnostic scenario passes / evaluable cases; not independent answer-value correctness"
         } else if (id == "delivery_completion") {
             "requests that reached the physical dispatch boundary or produced a provider response; not proof of model execution"
         } else {
@@ -75,6 +75,11 @@ internal fun benchmarkMetricResults(runs: List<BenchmarkRun>, operationalContext
         }
     )
     val graded = samples.filter { it.completed && it.category !in setOf("speed", "performance", IntelligenceBenchmark.CATEGORY) && (it.outputCharacters > 0 || it.preview.isNotBlank()) && it.failureCategory != "FIXTURE_INVALID" }
+    val independentCases = runs.flatMap { benchmarkIndependentTerminalCases(it.samples) }
+    val independentAnswers = independentCases.filter { it.category !in setOf("speed", "performance", IntelligenceBenchmark.CATEGORY) }
+    val factualCases = independentAnswers.filter { it.validation?.factualCorrect != null }
+    val workflowCases = independentCases.filter { it.category == "tools" }
+    val observedWorkflows = workflowCases.filter { benchmarkVerifiedWorkflowAnswer(it) != null }
     val dispatched = samples.filter { it.requestDispatched == true || it.providerHttpStatus != null || it.knownExecuted() }
     val invalidSetup = runs.filter { run ->
         run.samples.none { !it.dispositionOnly && (it.requestAdmitted == true || it.knownExecuted()) } &&
@@ -118,6 +123,18 @@ internal fun benchmarkMetricResults(runs: List<BenchmarkRun>, operationalContext
     val nativeTokens = rawNative.sumOf { it.second.decodeTokens.toLong() }
     return listOf(
         ratio("answer_correctness", graded.count { it.outcome == BenchmarkOutcome.PASSED }, graded.size, graded),
+        ratio("validator_factual_value_match", factualCases.count { it.validation?.factualCorrect == true }, factualCases.size, factualCases).copy(
+            policyVersion = "benchmark-independent-outcome-evidence-v1",
+            population = "unique terminal diagnostic cases with an independent factual-value validator observation; not a full correctness score",
+            planned = independentAnswers.size, plannedKnown = false,
+            exclusions = mapOf("FACTUAL_VALUE_UNGRADED" to independentAnswers.size - factualCases.size)
+        ),
+        ratio("verified_workflow_answer_delivery", observedWorkflows.count { benchmarkVerifiedWorkflowAnswer(it) == true }, observedWorkflows.size, observedWorkflows).copy(
+            policyVersion = "benchmark-independent-outcome-evidence-v1",
+            population = "unique terminal tool cases with observed workflow completion and original answer validation; independent of strict call limits",
+            planned = workflowCases.size, plannedKnown = false,
+            exclusions = mapOf("WORKFLOW_OR_ANSWER_UNGRADED" to workflowCases.size - observedWorkflows.size)
+        ),
         ratio("delivery_completion", dispatched.count { it.completed && it.completionKind !in setOf("tool_round_limit", "tool_call_limit", "tool_no_progress") && it.outputCharacters > 0 && it.terminalReceived != false && it.failureCategory != "OUTPUT_PROTOCOL_INVALID" }, dispatched.size, dispatched),
         ratio("profile_availability", admitted, eligibleProfiles.size, eligibleProfiles.flatMap { it.samples }).let { result ->
             if (invalidSetup.isEmpty()) result else result.copy(exclusions = result.exclusions + ("BENCHMARK_SETUP_INVALID" to invalidSetup.size))

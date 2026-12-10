@@ -99,8 +99,11 @@ internal class GitHubClaimRepair(
                 throw GitHubClaimExtraction.Failure(
                     "GITHUB_EXTRACTION_REPAIR_STATE_INVALID",
                     observations = JsonObject(
-                        observations() + ("claim_extraction_repair_blocker" to
-                            JsonPrimitive("SAVED_REPAIR_OUTCOME_UNKNOWN_RETRY_EXHAUSTED"))
+                        observations() +
+                            mapOf(
+                                "claim_extraction_repair_blocker" to
+                                    JsonPrimitive("SAVED_REPAIR_OUTCOME_UNKNOWN_RETRY_EXHAUSTED")
+                            )
                     )
                 )
             }

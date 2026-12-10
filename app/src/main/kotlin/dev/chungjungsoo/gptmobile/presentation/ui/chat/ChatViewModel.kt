@@ -2127,6 +2127,21 @@ class ChatViewModel @Inject constructor(
         }
     }
 
+    /** Reject a stale dialog callback before changing the current composer or its saved settings. */
+    internal fun applyComposerIntelligenceEffort(
+        owner: dev.chungjungsoo.gptmobile.data.model.IntelligenceComposerOwner,
+        effort: dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort
+    ) {
+        val room = _chatRoom.value
+        val current = dev.chungjungsoo.gptmobile.data.model.IntelligenceComposerOwner(
+            room.id,
+            _combinedConversationIdentity.value,
+            room.isTemporary
+        )
+        if (!owner.canApply(current, _voiceRoomReady.value && _roomLoadError.value == null, _sendPreparation.value.isNotEmpty())) return
+        setConversationIntelligenceEffort(effort)
+    }
+
     /** Affects future admissions only; already queued work retains its accepted configuration. */
     fun setConversationIntelligenceEffort(effort: dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort) {
         if (!_voiceRoomReady.value || _roomLoadError.value != null) return

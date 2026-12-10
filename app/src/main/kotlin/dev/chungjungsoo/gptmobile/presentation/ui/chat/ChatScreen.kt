@@ -417,6 +417,7 @@ private fun ChatScreenContent(
     var pendingJumpKey by rememberSaveable { mutableStateOf<String?>(null) }
     val isLoaded by chatViewModel.isLoaded.collectAsStateWithLifecycle()
     val intelligencePreferenceReady by chatViewModel.voiceRoomReady.collectAsStateWithLifecycle()
+    val intelligenceConversationIdentity by chatViewModel.combinedConversationIdentity.collectAsStateWithLifecycle()
     val composerDiagnostics = rememberComposerInputDiagnostics(chatViewModel.question)
     val activeAgentRuns by chatViewModel.activeAgentRuns.collectAsStateWithLifecycle()
     val runNoticesById by chatViewModel.runNoticesById.collectAsStateWithLifecycle()
@@ -1448,12 +1449,21 @@ private fun ChatScreenContent(
                             IntelligenceRunEstimateLabel(progress, Modifier.padding(horizontal = 16.dp))
                         }
                     }
-                    IntelligenceEffortChip(
-                        effort = chatToolConfig.intelligenceEffort,
-                        onSelect = chatViewModel::setConversationIntelligenceEffort,
-                        modifier = Modifier.padding(horizontal = 16.dp),
-                        enabled = intelligencePreferenceReady && sendPreparation.isEmpty()
+                    val effortOwner = dev.chungjungsoo.gptmobile.data.model.IntelligenceComposerOwner(
+                        chatRoom.id,
+                        intelligenceConversationIdentity,
+                        chatRoom.isTemporary
                     )
+                    val effortEnabled = intelligencePreferenceReady && sendPreparation.isEmpty()
+                    // A room transition or send admission closes the previous room's editor.
+                    key(effortOwner, effortEnabled) {
+                        IntelligenceEffortChip(
+                            effort = chatToolConfig.intelligenceEffort,
+                            onSelect = { chatViewModel.applyComposerIntelligenceEffort(effortOwner, it) },
+                            modifier = Modifier.padding(horizontal = 16.dp),
+                            enabled = effortEnabled
+                        )
+                    }
                     val pickScanPage = rememberScanPagePicker(chatViewModel.chatRoom, chatViewModel::addSelectedFile)
                     ChatInputBox(
                         onPickScanPage = pickScanPage,

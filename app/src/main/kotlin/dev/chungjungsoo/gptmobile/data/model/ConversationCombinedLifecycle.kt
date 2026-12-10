@@ -3,6 +3,12 @@ package dev.chungjungsoo.gptmobile.data.model
 import dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort
 import java.util.UUID
 
+/** Identity captured by an open composer editor; never a reference to the current mutable room. */
+internal data class IntelligenceComposerOwner(val chatId: Int, val identity: String, val temporary: Boolean) {
+    fun canApply(current: IntelligenceComposerOwner, ready: Boolean, preparingSend: Boolean): Boolean =
+        ready && !preparingSend && identity.isNotBlank() && this == current
+}
+
 /** Pure transitions shared by repository writes, migration, and lifecycle tests. */
 object ConversationCombinedLifecycle {
     fun ensureIdentity(current: AppFeatureSettings, chatId: Int, preferredIdentity: String? = null): AppFeatureSettings {

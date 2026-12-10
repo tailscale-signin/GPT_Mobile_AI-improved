@@ -45,6 +45,22 @@ class ConversationCombinedLifecycleTest {
         assertTrue(4 in ConversationCombinedLifecycle.delete(reused, 4).conversationCombined)
     }
 
+    @Test fun composerEffortEditorCannotApplyToAnotherRoomOrDuringAdmission() {
+        val saved = IntelligenceComposerOwner(4, "source", false)
+        val draft = IntelligenceComposerOwner(0, "draft", false)
+        val temporary = IntelligenceComposerOwner(0, "temporary", true)
+        for (owner in listOf(saved, draft, temporary)) {
+            assertTrue(owner.canApply(owner.copy(), ready = true, preparingSend = false))
+            assertFalse(owner.canApply(owner, ready = false, preparingSend = false))
+            assertFalse(owner.canApply(owner, ready = true, preparingSend = true))
+            assertFalse(owner.canApply(owner.copy(identity = "replacement"), ready = true, preparingSend = false))
+            assertFalse(owner.canApply(owner.copy(chatId = owner.chatId + 1), ready = true, preparingSend = false))
+            assertFalse(owner.canApply(owner.copy(temporary = !owner.temporary), ready = true, preparingSend = false))
+        }
+        val unknown = saved.copy(identity = "")
+        assertFalse(unknown.canApply(unknown, ready = true, preparingSend = false))
+    }
+
     @Test fun effortSaveRejectsDeletedReusedAndPendingDeletionIdentities() {
         val saved = ConversationCombinedLifecycle.saveIntelligenceEffort(original, 4, "source", IntelligenceEffort.DEEP)
         assertEquals(IntelligenceEffort.DEEP, saved.conversationIntelligenceEffort[4])

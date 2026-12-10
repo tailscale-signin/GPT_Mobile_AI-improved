@@ -703,9 +703,11 @@ class OpenAICompatibleAdapter @Inject constructor(
                     chatTemplateKwargs = kotlinx.serialization.json.JsonObject(
                         mapOf(
                             "enable_thinking" to JsonPrimitive(
-                                (platform.reasoning || constraints.maximizeReasoning) &&
-                                    constraints.allowReasoning &&
-                                    config.reasoningMode != dev.chungjungsoo.gptmobile.data.context.ReasoningMode.OFF
+                                when {
+                                    !constraints.allowReasoning || config.reasoningMode == dev.chungjungsoo.gptmobile.data.context.ReasoningMode.OFF -> false
+                                    config.reasoningMode == dev.chungjungsoo.gptmobile.data.context.ReasoningMode.ON -> true
+                                    else -> platform.reasoning || constraints.maximizeReasoning
+                                }
                             )
                         )
                     )

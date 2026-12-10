@@ -224,7 +224,10 @@ class BenchmarkPerformanceEvidenceTest {
 
     @Test fun contradictoryNativeDurationsAndOverflowCannotEstablishMeasuredThroughput() {
         val metric = NativeInferenceMetrics(
-            100, 20, 72.0, 36.0,
+            100,
+            20,
+            72.0,
+            36.0,
             processedPromptTokens = 100,
             prefillDurationMs = 100,
             decodeDurationMs = 50

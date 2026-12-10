@@ -171,15 +171,22 @@ class ReadUrlTool(
         } catch (exception: dev.chungjungsoo.gptmobile.data.diagnostics.JavaHeapWorkDeferred) {
             throw exception
         } catch (exception: ReadUrlException) {
-            if (exception.redirectRefusal != null || exception.message.orEmpty().let { it.contains("binary") || it.contains("HTTP 404") || it.contains("HTTP 405") }) unavailableUrls += start.toASCIIString()
-            if (exception.message in setOf("HTTP 404", "HTTP 405", "HTTP 410")) {
+            // Domain scope belongs to the current request, not the source. A later
+            // authorized scope must be evaluated again rather than treated as missing.
+            val refusal = exception.redirectRefusal
+            if ((refusal != null && refusal != RedirectRefusal.DOMAIN_SCOPE) ||
+                exception.httpStatus in setOf(404, 405, 410) ||
+                exception.message.orEmpty().contains("binary")
+            ) {
+                unavailableUrls += start.toASCIIString()
+            }
+            if (exception.httpStatus in setOf(404, 405, 410)) {
                 val now = System.currentTimeMillis()
                 if (missingUntil.size >= 256) missingUntil.entries.removeAll { it.value <= now }
                 if (missingUntil.size < 256) missingUntil[start.toASCIIString()] = now + 300_000
             }
             recordFailure(start, "protocol", exception.javaClass.simpleName, exception.message)
             val message = "Read URL failed: ${exception.message}."
-            val refusal = exception.redirectRefusal
             if (refusal != null) {
                 observedFailure(error(callId, message, exception.dispatched, status = exception.httpStatus, code = "REDIRECT_FAILED"), refusal.name)
             } else {

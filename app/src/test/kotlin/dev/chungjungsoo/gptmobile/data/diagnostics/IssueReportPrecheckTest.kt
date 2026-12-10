@@ -38,6 +38,13 @@ class IssueReportPrecheckTest {
         }
     }
 
+    @Test fun readerTimeoutProjectsToSupportedNetworkTimeoutCategory() {
+        assertEquals("NETWORK_TIMEOUT", IssueReportCodes.toolResult("TIMEOUT"))
+        assertTrue("NETWORK_TIMEOUT" in IssueReportCodes.allowed)
+        assertNull(IssueReportCodes.toolResult("TIMEOUT: private details"))
+        assertNull(IssueReportCodes.toolResult("timeout"))
+    }
+
     @Test fun unknownToolCodesAreNotClassifiedFromTheirNamesOrMessages() {
         for (code in listOf(null, "PRIVATE_REPOSITORY_FAILED", "GITHUB_REPOSITORY_TARGET_MISMATCH: private", "github_repository_target_mismatch")) {
             assertNull(IssueReportCodes.nativeGitHubPrecheck(code, precheck))

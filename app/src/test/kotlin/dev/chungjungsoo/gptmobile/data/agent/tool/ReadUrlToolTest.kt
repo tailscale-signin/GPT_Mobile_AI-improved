@@ -119,7 +119,7 @@ class ReadUrlToolTest {
         }
     }
 
-    @Test fun turnSuppressionAfterDomainScopeRefusalDoesNotInventHttpEvidence() = runBlocking {
+    @Test fun domainScopeRefusalDoesNotSuppressLaterAuthorizedRead() = runBlocking {
         val requests = AtomicInteger()
         val page = server { exchange ->
             requests.incrementAndGet()
@@ -148,15 +148,19 @@ class ReadUrlToolTest {
         assertFalse(firstReceipt.containsKey("source_availability_observation"))
         assertEquals(0, requests.get())
 
-        val suppressed = reader.execute("scope-suppressed", arguments)
-        assertLocalTurnSuppression(suppressed, "scope-suppressed", privatePath)
+        val repeated = reader.execute("scope-repeated", arguments)
+        assertTrue(repeated.isError)
+        assertFalse(repeated.dispatched)
+        assertEquals("REDIRECT_FAILED", repeated.errorCode)
+        assertEquals(JsonPrimitive("DOMAIN_SCOPE"), repeated.executionReceipt?.get("reader_refusal"))
+        assertFalse(requireNotNull(repeated.executionReceipt).containsKey("httpStatus"))
         assertEquals(0, requests.get())
 
         val other = reader.execute(
             "scope-other",
             buildJsonObject {
-                put("url", page.url("fixture.test", "/allowed"))
-                put("includeDomains", JsonArray(listOf(JsonPrimitive("fixture.test"))))
+                put("url", page.url("blocked.test", privatePath))
+                put("includeDomains", JsonArray(listOf(JsonPrimitive("blocked.test"))))
             }
         )
         assertFalse(other.isError)

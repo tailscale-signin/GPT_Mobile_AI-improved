@@ -107,6 +107,9 @@ internal fun benchmarkQuickRetestSource(
     val source = history.filter { run ->
         run.id != current.id &&
             run.profileUid == current.profileUid &&
+            run.provider == current.provider &&
+            run.model == current.model &&
+            run.local == current.local &&
             run.readinessBinding == binding &&
             run.mode == current.mode &&
             run.configKey == current.configKey &&
@@ -129,7 +132,15 @@ internal fun benchmarkQuickRetestSource(
     }.maxByOrNull { it.startedAt } ?: return null
     val receipt = requireNotNull(source.readiness)
     val captured = receipt.finishedAt ?: return null
-    if (now - captured !in 0 until BENCHMARK_SETUP_REUSE_MAX_AGE_MS) return null
+    // Inconsistent wall-clock bounds cannot create fresh setup authority
+    // through subtraction or expiry overflow.
+    if (source.startedAt < 0 || receipt.startedAt < 0 ||
+        captured < maxOf(source.startedAt, receipt.startedAt) || now < captured ||
+        captured > Long.MAX_VALUE - BENCHMARK_SETUP_REUSE_MAX_AGE_MS
+    ) {
+        return null
+    }
+    if (now - captured >= BENCHMARK_SETUP_REUSE_MAX_AGE_MS) return null
     val observed = source.observedSetupIdentity()
     if (benchmarkSetupIdentityChanged(observed, emptyMap())) return null
     // A failed canary/schema or an unretired newer run invalidates the older observation.

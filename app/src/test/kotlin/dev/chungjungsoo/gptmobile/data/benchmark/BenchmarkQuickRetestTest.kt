@@ -113,6 +113,38 @@ class BenchmarkQuickRetestTest {
         assertNotNull(benchmarkQuickRetestSource(listOf(old), current(), plan, 199 + BENCHMARK_SETUP_REUSE_MAX_AGE_MS))
     }
 
+    @Test fun contradictoryProviderModelAndRuntimeKindCannotBorrowSetupBinding() {
+        val old = source()
+        val mismatches = listOf(
+            old.copy(provider = "ANTHROPIC"),
+            old.copy(model = "other-model"),
+            old.copy(local = true)
+        )
+        mismatches.forEach {
+            assertEquals(old.readinessBinding, it.readinessBinding)
+            assertNull(benchmarkQuickRetestSource(listOf(it), current(), plan, 300))
+        }
+        assertNotNull(benchmarkQuickRetestSource(listOf(old), current(), plan, 300))
+    }
+
+    @Test fun impossibleSetupTimestampsCannotGrantReuseAuthority() {
+        val old = source()
+        val receipt = requireNotNull(old.readiness)
+        val invalid = listOf(
+            old.copy(startedAt = -1),
+            old.copy(startedAt = 201),
+            old.copy(readiness = receipt.copy(startedAt = -1)),
+            old.copy(readiness = receipt.copy(startedAt = 201)),
+            old.copy(readiness = receipt.copy(finishedAt = -1))
+        )
+        invalid.forEach { assertNull(benchmarkQuickRetestSource(listOf(it), current(), plan, 300)) }
+        val overflow = old.copy(readiness = receipt.copy(finishedAt = Long.MAX_VALUE - 1))
+        assertNull(benchmarkQuickRetestSource(listOf(overflow), current(), plan, Long.MAX_VALUE))
+        val valid = old.copy(readiness = receipt.copy(finishedAt = Long.MAX_VALUE - BENCHMARK_SETUP_REUSE_MAX_AGE_MS))
+        val proof = benchmarkQuickRetestSource(listOf(valid), current(), plan, Long.MAX_VALUE - 1)
+        assertEquals(Long.MAX_VALUE, proof?.reuse?.expiresAt)
+    }
+
     @Test fun laterSchemaFailureOrUnretiredRunInvalidatesOlderProofEvenAfterRestart() {
         val invalidators = listOf(
             current().copy(id = "prior-incomplete"),

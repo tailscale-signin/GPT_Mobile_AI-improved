@@ -199,21 +199,21 @@ internal fun diagnosticFailureSummary(
             item.payload["remaining_requirements"],
             item.payload["requirements"],
             item.payload["acceptance_criteria"]
-        ).flatMap { (it as? JsonArray).orEmpty() }.filterIsInstance<JsonObject>()
+        ).asSequence().flatMap { (it as? JsonArray).orEmpty().asSequence() }.filterIsInstance<JsonObject>()
         requirements.firstOrNull { requirement ->
             val state = requirement.text("acceptance_state") ?: requirement.text("state") ?: requirement.text("status")
             state != null && state !in setOf("PASS", "VERIFIED", "COMPLETED", "NOT_APPLICABLE", "OUT_OF_SCOPE")
         }?.let { it to item.source }
     }
     val receiptIds = failed?.first?.let { criterion ->
-        listOf("receipt_ids", "missing_evidence_ids", "evidence_receipt_ids", "receipt_id").flatMap { key ->
+        listOf("receipt_ids", "missing_evidence_ids", "evidence_receipt_ids", "receipt_id").asSequence().flatMap { key ->
             when (val value = criterion[key]) {
-                is JsonArray -> value.mapNotNull { (it as? JsonPrimitive)?.contentOrNull }
-                is JsonPrimitive -> listOfNotNull(value.contentOrNull)
-                else -> emptyList()
+                is JsonArray -> value.asSequence().mapNotNull { (it as? JsonPrimitive)?.contentOrNull }
+                is JsonPrimitive -> listOfNotNull(value.contentOrNull).asSequence()
+                else -> emptySequence()
             }
-        }
-    }.orEmpty().distinct().take(12)
+        }.distinct().take(12).toList()
+    }.orEmpty()
     val testedSha = listOf("tested_sha")
         .firstNotNullOfOrNull { key -> read(key)?.takeIf { it.value.matches(Regex("(?i)[a-f0-9]{40}")) } }
     val observedSha = listOf("head_sha", "expected_head_sha", "source_head_sha", "commit_sha")
@@ -340,6 +340,17 @@ internal fun diagnosticFailureSummary(
                 (resource["memory_resume_reason"] as? JsonPrimitive)?.takeIf { it.isString && it.content.matches(Regex("[A-Z][A-Z0-9_]{1,95}")) }?.let {
                     put("memory_resume_reason", it)
                     sources["memory_resume_reason"] = JsonPrimitive(source)
+                }
+                // Do not attach an older cache observation to a blocked resume or
+                // another local failure. The compact export must preserve the same
+                // validated scalar measurement as its selected admission cause.
+                if (failure?.value == "JAVA_HEAP_WORK_DEFERRED" &&
+                    (resource["code"] ?: resource["failure_code"]) == JsonPrimitive("JAVA_HEAP_WORK_DEFERRED")
+                ) {
+                    DiagnosticMemoryWait.retainedEviction(resource["optional_cache_eviction"] as? JsonObject)?.let {
+                        put("optional_cache_eviction", it)
+                        sources["optional_cache_eviction"] = JsonPrimitive(source)
+                    }
                 }
                 for (key in listOf("required_headroom_bytes", "estimated_allocation_bytes", "observed_headroom_bytes", "reserved_bytes", "memory_wait_created_at_millis", "memory_wait_deadline_millis", "memory_wait_attempts")) {
                     val value = (resource[key] as? JsonPrimitive)?.takeUnless { it.isString }?.contentOrNull?.toLongOrNull()?.takeIf { it >= 0 }

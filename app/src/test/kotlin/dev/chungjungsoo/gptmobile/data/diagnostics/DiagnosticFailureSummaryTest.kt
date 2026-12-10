@@ -101,6 +101,68 @@ class DiagnosticFailureSummaryTest {
         assertFalse(result.containsKey("dispatched"))
     }
 
+    @Test fun compactMemoryWaitRetainsOnlyValidatedEvictionFromItsSelectedCause() {
+        val observation = HeapEvictionObservation(2, 900, 120, 100).json()
+        val extra = JsonObject(observation + ("private_field" to JsonPrimitive("private fixture")))
+        val wait = DiagnosticFailureEvidence(
+            "wait",
+            "LOCAL_MEMORY_WAIT",
+            buildJsonObject {
+                put("failure_code", "JAVA_HEAP_WORK_DEFERRED")
+                put("failure_origin", "LOCAL_RESOURCE")
+                put("task_state", "WAITING_MEMORY")
+                put("optional_cache_eviction", extra)
+            }
+        )
+        fun project(evidence: List<DiagnosticFailureEvidence>) =
+            diagnosticFailureSummary("run", "WAITING_MEMORY", null, "test", 153, "build", evidence)
+
+        val result = project(listOf(wait))
+        assertEquals(observation, result["optional_cache_eviction"])
+        assertEquals(JsonPrimitive("LOCAL_MEMORY_WAIT"), result.getValue("field_sources").jsonObject["optional_cache_eviction"])
+        assertFalse(result.toString().contains("private fixture"))
+        val tampered = JsonObject(extra + ("observed_java_headroom_delta_bytes" to JsonPrimitive(900)))
+        val invalid = wait.copy(payload = JsonObject(wait.payload + ("optional_cache_eviction" to tampered)))
+        assertFalse(project(listOf(invalid)).containsKey("optional_cache_eviction"))
+        val otherCause = wait.copy(payload = JsonObject(wait.payload + ("code" to JsonPrimitive("OTHER_FAILURE"))))
+        assertFalse(project(listOf(otherCause)).containsKey("optional_cache_eviction"))
+        val blocked = wait.copy(
+            source = "LOCAL_MEMORY_RECOVERY",
+            payload = JsonObject(wait.payload + ("failure_code" to JsonPrimitive("LOCAL_MEMORY_RESUME_BLOCKED")))
+        )
+        val refusal = diagnosticFailureSummary("run", "BLOCKED", "LOCAL_MEMORY_RESUME_BLOCKED", "test", 153, "build", listOf(blocked, wait))
+        assertFalse(refusal.containsKey("optional_cache_eviction"))
+    }
+
+    @Test fun compactSummaryLimitsCausalReceiptIdsAcrossLargeRequirementArrays() {
+        val record = DiagnosticFailureEvidence(
+            "verification",
+            "VERIFICATION_CURRENT",
+            buildJsonObject {
+                put("failure_code", "GITHUB_TASK_INCOMPLETE")
+                put(
+                    "requirements",
+                    JsonArray(
+                        listOf(
+                            buildJsonObject {
+                                put("state", "PENDING")
+                                put("id", "pending")
+                                put("receipt_ids", JsonArray((1..10000).map { JsonPrimitive("receipt-$it") }))
+                            },
+                            buildJsonObject {
+                                put("state", "FAILED")
+                                put("id", "later")
+                            }
+                        )
+                    )
+                )
+            }
+        )
+        val result = summary(null, listOf(record))
+        assertEquals(JsonPrimitive("pending"), result["failed_criterion"])
+        assertEquals(JsonArray((1..12).map { JsonPrimitive("receipt-$it") }), result["causal_receipt_ids"])
+    }
+
     @Test fun memoryAdmissionNumbersBelongOnlyToTheSelectedFailureAndKeepTheirSource() {
         val wait = DiagnosticFailureEvidence(
             "memory-wait",

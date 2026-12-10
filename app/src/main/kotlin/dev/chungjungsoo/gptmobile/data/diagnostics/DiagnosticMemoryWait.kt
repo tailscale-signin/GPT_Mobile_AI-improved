@@ -9,6 +9,22 @@ import kotlinx.serialization.json.put
 
 /** Scalar projection only. The caller must first prove the current run/message ownership fence. */
 internal object DiagnosticMemoryWait {
+    /** Keep only observed scalar counters, never arbitrary retained payload fields. */
+    fun retainedEviction(eviction: JsonObject?): JsonObject? {
+        eviction ?: return null
+        fun number(key: String): Long? = (eviction[key] as? JsonPrimitive)?.takeUnless { it.isString }?.longOrNull
+        val owners = number("owners_visited")?.takeIf { it in 1..Int.MAX_VALUE.toLong() } ?: return null
+        val estimate = number("estimated_released_bytes")?.takeIf { it >= 0 } ?: return null
+        val before = number("java_headroom_before_bytes")?.takeIf { it >= 0 } ?: return null
+        val after = number("java_headroom_after_bytes")?.takeIf { it >= 0 } ?: return null
+        if (number("observed_java_headroom_delta_bytes") != after - before ||
+            eviction["attribution"] != JsonPrimitive("PROCESS_WIDE_CORRELATED_NOT_EXCLUSIVE")
+        ) {
+            return null
+        }
+        return HeapEvictionObservation(owners.toInt(), estimate, before, after).json()
+    }
+
     fun project(runId: String, chatId: Int, runStatus: String, scope: String, checkpoint: JsonObject, terminalError: String? = null): JsonObject? {
         if (runStatus == "BLOCKED" && terminalError == "LOCAL_MEMORY_RESUME_BLOCKED" && checkpoint["chatId"] == JsonPrimitive(chatId)) {
             val recovery = (checkpoint["recoveryFailure"] as? JsonObject)?.takeIf {
@@ -64,21 +80,7 @@ internal object DiagnosticMemoryWait {
             put("estimated_allocation_bytes", allocation)
             put("observed_headroom_bytes", observed)
             recovery?.number("reserved_bytes")?.takeIf { it >= 0 }?.let { put("reserved_bytes", it) }
-            (recovery?.get("optional_cache_eviction") as? JsonObject)?.let { eviction ->
-                val owners = eviction.number("owners_visited")?.takeIf { it in 1..Int.MAX_VALUE.toLong() }
-                val estimate = eviction.number("estimated_released_bytes")?.takeIf { it >= 0 }
-                val before = eviction.number("java_headroom_before_bytes")?.takeIf { it >= 0 }
-                val after = eviction.number("java_headroom_after_bytes")?.takeIf { it >= 0 }
-                if (owners != null &&
-                    estimate != null &&
-                    before != null &&
-                    after != null &&
-                    eviction.number("observed_java_headroom_delta_bytes") == after - before &&
-                    eviction["attribution"] == JsonPrimitive("PROCESS_WIDE_CORRELATED_NOT_EXCLUSIVE")
-                ) {
-                    put("optional_cache_eviction", HeapEvictionObservation(owners.toInt(), estimate, before, after).json())
-                }
-            }
+            retainedEviction(recovery?.get("optional_cache_eviction") as? JsonObject)?.let { put("optional_cache_eviction", it) }
             put("memory_wait_created_at_millis", created)
             put("memory_wait_deadline_millis", deadline)
             put("memory_wait_attempts", attempts)

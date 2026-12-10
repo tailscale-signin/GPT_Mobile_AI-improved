@@ -15,6 +15,10 @@ Replayed original JSON through the intended evidence predicates: 25 terminal sco
 
 Added a serialized, optional workload/category/evidence-scope breakdown of unique terminal cases with retained strict grades, independent factual observations and matching original-answer workflow outcomes. Expanded capability details display the same counts. Conflicting call-ID receipts are excluded from successful non-progress counts and cannot establish an entirely non-progress round. Regression methods in BenchmarkOutcomePresentationTest cover ambiguous cases, distinct evidence scopes and conflicting/identical receipts. This advances 11–14, 18, 54 and 79 only partially; no live engineering or planner adaptation is inferred. Historical strict grades and existing cohort identity are unchanged. Tests require exact-head CI; no execution is claimed here.
 
+## Follow-up: completion-qualified workflow efficiency
+
+Per workload and evidence scope, export and display measured end-to-end median/p95, recorded terminal-round median and relevant successful call counts for verified original workflow deliveries only. Missing durations and missing or contradictory call evidence stay outside their denominators; failed delivery never gets efficiency credit. Historical strict grades and cohort identity remain unchanged. This advances 39 and 76, and partially 4 and 69. Regression source covers strict-failed but independently verified deliveries, unknown timing, contradictory receipts and failed delivery. No exact-head test execution claimed.
+
 ## Requirement status
 
 `CODE_PENDING` means some concrete code or documentation exists, but the entire requirement is not necessarily implemented or verified. `EXISTING_REVIEW` means relevant production code exists; inspect exact current revision, close gaps, and verify. `OPEN` means a remaining implementation/qualification task. No item is marked VERIFIED by this initial ledger. Add code references, tests, observed results, and exact commit identity when advancing a row. Verify on new commits, not just the earlier build.

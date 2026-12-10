@@ -101,7 +101,13 @@ internal fun benchmarkCapabilityLines(run: BenchmarkRun): List<String> {
         } else {
             ""
         }
-        "$label: strict ${evidence.strictPassed}/${evidence.terminalCases} terminal cases · factual value ${evidence.factualValueMatched}/${evidence.factualValueObserved} observed$workflow"
+        val efficiency = evidence.verifiedEfficiency?.let { observed ->
+            fun number(value: Double?) = value?.let { String.format(Locale.ROOT, "%.1f", it) } ?: "unknown"
+            " · verified-delivery timing median ${number(observed.medianEndToEndMs)} ms, p95 ${number(observed.p95EndToEndMs)} ms (n=${observed.timedCases}/${observed.verifiedCases})" +
+                " · median recorded rounds ${number(observed.medianRecordedRounds)} (n=${observed.casesWithTerminalRounds})" +
+                " · relevant successful calls ${observed.relevantSuccessfulCalls}/${observed.observedSuccessfulCalls} (${observed.casesWithCompleteCallEvidence} cases with complete call evidence)"
+        }.orEmpty()
+        "$label: strict ${evidence.strictPassed}/${evidence.terminalCases} terminal cases · factual value ${evidence.factualValueMatched}/${evidence.factualValueObserved} observed$workflow$efficiency"
     }
 }
 

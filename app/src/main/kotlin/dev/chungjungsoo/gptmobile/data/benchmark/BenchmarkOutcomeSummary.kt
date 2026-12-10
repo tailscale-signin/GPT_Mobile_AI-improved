@@ -66,8 +66,54 @@ data class BenchmarkWorkloadOutcomeEvidence(
     val factualValueObserved: Int,
     val factualValueMatched: Int,
     val workflowAnswerObserved: Int,
-    val workflowAnswerDelivered: Int
+    val workflowAnswerDelivered: Int,
+    val verifiedEfficiency: BenchmarkVerifiedWorkflowEfficiency? = null
 )
+
+/** Only original verified workflow deliveries qualify; these are observations, not scores. */
+@Serializable
+data class BenchmarkVerifiedWorkflowEfficiency(
+    val verifiedCases: Int,
+    val timedCases: Int,
+    val medianEndToEndMs: Double?,
+    val p95EndToEndMs: Double?,
+    val casesWithTerminalRounds: Int,
+    val medianRecordedRounds: Double?,
+    val casesWithCompleteCallEvidence: Int,
+    val relevantSuccessfulCalls: Long,
+    val observedSuccessfulCalls: Long,
+    val policy: String = "benchmark-verified-workflow-efficiency-v1"
+)
+
+private fun benchmarkVerifiedWorkflowEfficiency(samples: List<BenchmarkSample>): BenchmarkVerifiedWorkflowEfficiency {
+    val verified = samples.filter { benchmarkVerifiedWorkflowAnswer(it) == true }
+    val times = benchmarkDistribution(verified.mapNotNull { it.endToEndDurationMs?.takeIf { ms -> ms > 0 }?.toDouble() })
+    val rounds = verified.mapNotNull { sample ->
+        val recorded = sample.rounds
+        recorded.size.toDouble().takeIf {
+            recorded.isNotEmpty() && recorded.all { round -> round.terminalReceived } &&
+                recorded.map { round -> round.round }.distinct().size == recorded.size
+        }
+    }
+    val calls = verified.mapNotNull { sample ->
+        val assessment = sample.toolAssessment ?: return@mapNotNull null
+        val groups = sample.fixtureCallReceipts.groupBy { it.callIdHash }
+        if (groups.isEmpty() || groups.size != assessment.attemptedCalls || groups.keys.any { it.isBlank() }) return@mapNotNull null
+        val unique = groups.values.mapNotNull { it.distinct().singleOrNull() }
+        if (unique.size != groups.size) return@mapNotNull null
+        val successful = unique.filter { it.disposition == "EXECUTED_SUCCESS" }
+        if (successful.size != assessment.successfulCalls || successful.any {
+                it.dispatched != true || it.schemaValid != true || it.relevantProgress == null
+            }) return@mapNotNull null
+        successful
+    }
+    return BenchmarkVerifiedWorkflowEfficiency(
+        verified.size, times.count, times.median, times.p95,
+        rounds.size, DynamicScoreEngine.median(rounds), calls.size,
+        calls.sumOf { receipts -> receipts.count { it.relevantProgress == true }.toLong() },
+        calls.sumOf { it.size.toLong() }
+    )
+}
 
 internal fun benchmarkWorkloadOutcomeEvidence(terminal: List<BenchmarkSample>): List<BenchmarkWorkloadOutcomeEvidence> =
     terminal.filter { it.category !in setOf("speed", "performance", IntelligenceBenchmark.CATEGORY) }
@@ -79,7 +125,8 @@ internal fun benchmarkWorkloadOutcomeEvidence(terminal: List<BenchmarkSample>): 
                 identity.first, identity.second, identity.third, samples.size,
                 samples.count { it.outcome == BenchmarkOutcome.PASSED },
                 factual.count { it != null }, factual.count { it == true },
-                workflow.count { it != null }, workflow.count { it == true }
+                workflow.count { it != null }, workflow.count { it == true },
+                verifiedEfficiency = if (identity.first == "tools") benchmarkVerifiedWorkflowEfficiency(samples) else null
             )
         }.sortedWith(compareBy({ it.category }, { it.workload }, { it.evidenceScope }))
 

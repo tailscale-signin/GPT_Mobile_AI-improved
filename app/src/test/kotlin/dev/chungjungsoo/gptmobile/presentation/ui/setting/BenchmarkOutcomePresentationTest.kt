@@ -10,6 +10,7 @@ import dev.chungjungsoo.gptmobile.data.benchmark.BenchmarkToolAssessment
 import dev.chungjungsoo.gptmobile.data.benchmark.BenchmarkValidationResult
 import dev.chungjungsoo.gptmobile.data.benchmark.benchmarkIndependentOutcomeEvidence
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -84,6 +85,31 @@ class BenchmarkOutcomePresentationTest {
         assertTrue(lines.contains("tools / repository [OFFLINE_ENGINEERING_SIMULATION]: strict 0/1"))
         assertTrue(lines.contains("verified workflow 1/1 observed"))
         assertTrue(lines.contains("tools / repository [LEGACY_UNCLASSIFIED]: strict 0/1"))
+    }
+
+    @Test fun verifiedEfficiencyExcludesFailedDeliveryAndAmbiguousCallEvidence() {
+        val receipt = BenchmarkFixtureCallReceipt(1, 1, "call", "tool", true, disposition = "EXECUTED_SUCCESS", dispatched = true, relevantProgress = true)
+        val delivered = BenchmarkSample(
+            "verified", "Verified", "tools", BenchmarkOutcome.FAILED, 100,
+            endToEndDurationMs = 100, requestDispatched = true, terminalReceived = true,
+            validation = BenchmarkValidationResult("benchmark-validator-v8", false, factualCorrect = true, formatCompliant = true, protocolCompliant = true),
+            toolAssessment = BenchmarkToolAssessment(true, true, true, true, true, true, null, false, 1, 1, 0, workflowCompleted = true),
+            fixtureCallReceipts = listOf(receipt, receipt)
+        )
+        val slow = delivered.copy(testId = "slow", endToEndDurationMs = 300, fixtureCallReceipts = listOf(receipt, receipt.copy(relevantProgress = false)))
+        val unknownTime = delivered.copy(testId = "unknown", endToEndDurationMs = null, fixtureCallReceipts = emptyList())
+        val failed = delivered.copy(testId = "failed", endToEndDurationMs = 1, validation = delivered.validation?.copy(factualCorrect = false))
+        val evidence = requireNotNull(benchmarkIndependentOutcomeEvidence(listOf(delivered, slow, unknownTime, failed)).workloadEvidence).single()
+        val efficiency = requireNotNull(evidence.verifiedEfficiency)
+        assertEquals(0, evidence.strictPassed)
+        assertEquals(3, efficiency.verifiedCases)
+        assertEquals(2, efficiency.timedCases)
+        assertEquals(200.0, requireNotNull(efficiency.medianEndToEndMs), 0.0)
+        assertNull(efficiency.p95EndToEndMs)
+        assertNull(efficiency.medianRecordedRounds)
+        assertEquals(1, efficiency.casesWithCompleteCallEvidence)
+        assertEquals(1L, efficiency.relevantSuccessfulCalls)
+        assertEquals(1L, efficiency.observedSuccessfulCalls)
     }
 
     @Test fun conflictingCallReceiptsCannotEstablishNonProgress() {

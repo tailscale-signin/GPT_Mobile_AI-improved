@@ -1,5 +1,6 @@
 package dev.chungjungsoo.gptmobile.data.benchmark
 
+import dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort
 import dev.chungjungsoo.gptmobile.data.agent.ProviderEvent
 import dev.chungjungsoo.gptmobile.data.context.ReasoningMode
 import dev.chungjungsoo.gptmobile.data.network.ProviderResponseTiming
@@ -58,6 +59,8 @@ class BenchmarkReasoningEvidenceTest {
                 put("prompt", "private prompt")
                 put("api_key", "private secret")
                 put("reasoning.effort", "private secret")
+                put("output_config.effort", "private effort")
+                put("generationConfig.thinkingConfig.thinkingLevel", "private level")
                 put("reasoning.enabled", "false")
                 put("thinking.budget_tokens", -10)
                 put("generationConfig.thinkingConfig.includeThoughts", false)
@@ -69,6 +72,26 @@ class BenchmarkReasoningEvidenceTest {
         assertEquals("UNVERIFIED", safe.effectiveReasoning)
         assertNull(safe.profileRevision)
         assertNull(safe.requestedMode)
+    }
+
+    @Test fun nativeEffortControlsSurviveProjectionWithoutClaimingProviderCompliance() {
+        val cases = listOf(
+            Triple("""{"output_config":{"effort":"high"}}""", "output_config.effort", "high"),
+            Triple("""{"generationConfig":{"thinkingConfig":{"thinkingLevel":"MINIMAL"}}}""", "generationConfig.thinkingConfig.thinkingLevel", "MINIMAL"),
+            Triple("""{"generationConfig":{"thinkingConfig":{"thinkingLevel":"medium"}}}""", "generationConfig.thinkingConfig.thinkingLevel", "medium")
+        )
+        cases.forEach { (payload, key, value) ->
+            val receipt = ReasoningControlReceipt.fromPayload(payload, false, ReasoningMode.OFF)
+                .copy(requestedIntelligenceEffort = IntelligenceEffort.INSTANT)
+            val projected = requireNotNull(benchmarkReasoningControlEvidence(ProviderEvent.Usage(reasoningControlReceipt = receipt)))
+            assertEquals("INSTANT", projected.requestedIntelligenceEffort)
+            assertEquals(JsonPrimitive(value), projected.serializedControls[key])
+            assertEquals("$key=$value", projected.transmittedControl)
+            assertEquals("EFFORT_ONLY", projected.providerSupport)
+            assertTrue(projected.disableRequested)
+            assertFalse(projected.transmitsDisable)
+            assertEquals("UNVERIFIED", projected.effectiveReasoning)
+        }
     }
 
     @Test fun reasoningDiscrepancyRequiresFinalUsageAndOnePhysicalIdentity() {

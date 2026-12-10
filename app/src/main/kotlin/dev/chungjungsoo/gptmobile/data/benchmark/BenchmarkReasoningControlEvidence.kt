@@ -24,7 +24,8 @@ data class BenchmarkReasoningControlEvidence(
     val serializedControls: JsonObject,
     val profileRevision: String?,
     val policy: String = "benchmark-reasoning-controls-v1",
-    val effectiveReasoning: String = "UNVERIFIED"
+    val effectiveReasoning: String = "UNVERIFIED",
+    val requestedIntelligenceEffort: String? = null
 )
 
 internal fun benchmarkReasoningControlEvidence(event: ProviderEvent.Usage): BenchmarkReasoningControlEvidence? {
@@ -47,6 +48,8 @@ private fun benchmarkReasoningControlEvidence(receipt: ReasoningControlReceipt, 
                 setting == null -> false
                 key in booleans -> !setting.isString && setting.booleanOrNull != null
                 key in setOf("reasoning.effort", "reasoning_effort") -> setting.isString && setting.content in efforts
+                key == "output_config.effort" -> setting.isString && setting.content in setOf("low", "medium", "high", "xhigh", "max")
+                key == "generationConfig.thinkingConfig.thinkingLevel" -> setting.isString && setting.content in setOf("MINIMAL", "LOW", "MEDIUM", "HIGH", "minimal", "low", "medium", "high")
                 key == "thinking.type" -> setting.isString && setting.content in setOf("enabled", "adaptive", "disabled")
                 key == "thinking.budget_tokens" -> !setting.isString && setting.intOrNull?.let { it >= 0 } == true
                 key == "generationConfig.thinkingConfig.thinkingBudget" -> !setting.isString && setting.intOrNull?.let { it >= -1 } == true
@@ -62,7 +65,8 @@ private fun benchmarkReasoningControlEvidence(receipt: ReasoningControlReceipt, 
         receipt.transmitsDisable,
         receipt.providerSupport.takeIf { it in setOf("NOT_TRANSMITTED", "EFFORT_ONLY", "VISIBILITY_ONLY", "UNVERIFIED") } ?: "UNVERIFIED",
         receipt.requestedMode?.takeIf { it in setOf("AUTO", "ON", "OFF") }, receipt.configuredProfileReasoning, controls,
-        receipt.profileRevision?.takeIf { it.matches(Regex("[a-f0-9]{64}")) }
+        receipt.profileRevision?.takeIf { it.matches(Regex("[a-f0-9]{64}")) },
+        requestedIntelligenceEffort = receipt.requestedIntelligenceEffort?.name
     )
 }
 

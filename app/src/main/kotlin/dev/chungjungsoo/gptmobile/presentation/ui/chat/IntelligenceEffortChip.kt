@@ -11,6 +11,7 @@ import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -18,8 +19,10 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import dev.chungjungsoo.gptmobile.data.agent.ActiveAgentRun
 import dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort
 import kotlin.math.roundToInt
+import kotlinx.coroutines.delay
 
 /** This selects a preference for future turns, never the settings of an active run. */
 @Composable
@@ -73,5 +76,27 @@ internal fun IntelligenceEffortChip(
             ) { Text("Apply") }
         },
         dismissButton = { TextButton(onClick = { open = false }) { Text("Cancel") } }
+    )
+}
+
+/** Update only this active estimate label; this timer never delays or controls inference. */
+@Composable
+internal fun IntelligenceRunEstimateLabel(run: ActiveAgentRun, modifier: Modifier = Modifier) {
+    val estimate = run.intelligenceEstimate ?: return
+    val start = run.intelligenceEstimateStartedNanos ?: return
+    fun elapsedMillis(): Long = ((System.nanoTime() - start) / 1_000_000L).coerceAtLeast(0L)
+    var elapsed by remember(run.runId, start) { mutableStateOf(elapsedMillis()) }
+    LaunchedEffect(run.runId, start) {
+        while (true) {
+            elapsed = elapsedMillis()
+            delay(1000L)
+        }
+    }
+    val accepted = run.acceptedIntelligenceEffort?.let { "${it.title} · " }.orEmpty()
+    Text(
+        text = accepted + estimate.liveLabel(elapsed),
+        style = MaterialTheme.typography.labelSmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = modifier
     )
 }

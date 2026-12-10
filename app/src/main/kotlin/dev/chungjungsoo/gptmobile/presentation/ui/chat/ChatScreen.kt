@@ -1433,13 +1433,10 @@ private fun ChatScreenContent(
                             Text(stringResource(R.string.next_message_label, enabledPlatformLookup[uid]?.name ?: uid))
                         }
                     }
-                    activeAgentRuns.values.singleOrNull { it.chatId == chatRoom.id }?.intelligenceEstimate?.let { estimate ->
-                        Text(
-                            estimate.label(),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.padding(horizontal = 16.dp)
-                        )
+                    if (!chatRoom.privacyModeLocked && !chatRoom.isTemporary) {
+                        activeAgentRuns.values.singleOrNull { it.chatId == chatRoom.id }?.let { run ->
+                            IntelligenceRunEstimateLabel(run, Modifier.padding(horizontal = 16.dp))
+                        }
                     }
                     IntelligenceEffortChip(
                         effort = chatToolConfig.intelligenceEffort,

@@ -106,7 +106,9 @@ data class ActiveAgentRun(
     val gatewayRecoveryAttempt: Int? = null,
     val gatewayWorkState: GatewayWorkState = GatewayWorkState.STARTING,
     val gatewayActivity: List<GatewayActivitySample> = emptyList(),
-    val intelligenceEstimate: IntelligenceLatencyEstimate? = null
+    val intelligenceEstimate: IntelligenceLatencyEstimate? = null,
+    val intelligenceEstimateStartedNanos: Long? = null,
+    val acceptedIntelligenceEffort: IntelligenceEffort? = null
 )
 
 data class AgentRunNotice(
@@ -440,7 +442,8 @@ class AgentRunCoordinator @Inject constructor(
                         chatId = request.chatId,
                         profileUid = request.platform.uid,
                         assistantMessageId = request.assistantMessage.id.takeIf { it > 0 },
-                        combinedStage = request.chatToolConfig?.combined?.let { if (it.role.finalization) CombinedDeliveryPhase.VALIDATING else CombinedDeliveryPhase.COLLECTING }
+                        combinedStage = request.chatToolConfig?.combined?.let { if (it.role.finalization) CombinedDeliveryPhase.VALIDATING else CombinedDeliveryPhase.COLLECTING },
+                        acceptedIntelligenceEffort = request.chatToolConfig?.intelligenceEffort
                     )
                 }
             }
@@ -1366,7 +1369,14 @@ class AgentRunCoordinator @Inject constructor(
                 val estimate = IntelligenceLatencyHistory.shared.estimate(key)
                 if (estimate != null) {
                     _activeRuns.update { runs ->
-                        runs[request.runId]?.let { runs + (request.runId to it.copy(intelligenceEstimate = estimate)) } ?: runs
+                        runs[request.runId]?.let { active ->
+                            runs + (
+                                request.runId to active.copy(
+                                    intelligenceEstimate = estimate,
+                                    intelligenceEstimateStartedNanos = executionStartNanos
+                                )
+                            )
+                        } ?: runs
                     }
                 }
             }

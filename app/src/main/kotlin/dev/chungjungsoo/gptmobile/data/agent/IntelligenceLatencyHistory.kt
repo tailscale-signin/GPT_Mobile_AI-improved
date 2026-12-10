@@ -10,6 +10,22 @@ data class IntelligenceLatencyEstimate(val minimumMillis: Long, val maximumMilli
         val upper = ((maximumMillis + 999L) / 1000L).coerceAtLeast(lower)
         return "Recent comparable runs: $lower–${upper}s ($sampleCount)"
     }
+
+    /** Historical bounds are advisory; never present an overdue run as about to finish. */
+    fun liveLabel(elapsedMillis: Long): String {
+        require(elapsedMillis >= 0)
+        val elapsed = elapsedMillis / 1000L
+        val remaining = when {
+            elapsedMillis >= maximumMillis -> "Longer than recent runs; remaining time unknown"
+            elapsedMillis >= minimumMillis -> "Within recent range; remaining time uncertain"
+            else -> {
+                val lower = ((minimumMillis - elapsedMillis) / 1000L).coerceAtLeast(1)
+                val upper = ((maximumMillis - elapsedMillis + 999L) / 1000L).coerceAtLeast(lower)
+                "Indicative remaining: $lower–${upper}s"
+            }
+        }
+        return "${label()} · Elapsed: ${elapsed}s · $remaining"
+    }
 }
 
 /** Process-local, bounded history. No prompt text, credentials or message identifiers are retained. */

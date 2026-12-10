@@ -32,6 +32,31 @@ class IntelligenceLatencyHistoryTest {
     }
 
     @Test
+    fun elapsedAdvisoryNeverPretendsOverdueWorkIsNearlyDone() {
+        val estimate = IntelligenceLatencyEstimate(2000L, 4100L, 5)
+        assertEquals(
+            "Recent comparable runs: 2–5s (5) · Elapsed: 0s · Indicative remaining: 2–5s",
+            estimate.liveLabel(0L)
+        )
+        assertEquals(
+            "Recent comparable runs: 2–5s (5) · Elapsed: 1s · Indicative remaining: 1–4s",
+            estimate.liveLabel(1000L)
+        )
+        assertEquals(
+            "Recent comparable runs: 2–5s (5) · Elapsed: 2s · Within recent range; remaining time uncertain",
+            estimate.liveLabel(2000L)
+        )
+        assertEquals(
+            "Recent comparable runs: 2–5s (5) · Elapsed: 4s · Longer than recent runs; remaining time unknown",
+            estimate.liveLabel(4100L)
+        )
+        assertEquals(
+            "Recent comparable runs: 2–5s (5) · Elapsed: 120s · Longer than recent runs; remaining time unknown",
+            estimate.liveLabel(120_000L)
+        )
+    }
+
+    @Test
     fun invalidDurationsNeverContribute() {
         val history = IntelligenceLatencyHistory(clockMillis = { 10L }, minimumSamples = 3)
         listOf(-1L, 0L, Long.MAX_VALUE, 100L, 100L).forEach { history.record("A", it) }

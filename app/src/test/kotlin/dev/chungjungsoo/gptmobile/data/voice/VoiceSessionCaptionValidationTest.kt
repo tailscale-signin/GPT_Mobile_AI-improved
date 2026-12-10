@@ -144,6 +144,40 @@ class VoiceSessionCaptionValidationTest {
         }
     }
 
+    @Test fun staleTimedCallbacksCannotAdvanceOrClearTheCurrentCaption() {
+        Fixture(true).use { fixture ->
+            val observer = requireNotNull(fixture.timedObserver)
+            val current = fixture.timing.copy(presentedFrame = 200, observedAtNanos = 100, routeEpoch = 2)
+            observer(0, fixture.text, 0..2, current)
+            assertEquals(0..2, fixture.session.state.spokenRange)
+            val accepted = fixture.session.captionCursors.value
+            for (stale in listOf(
+                current.copy(playbackId = "retired", presentedFrame = 250, observedAtNanos = 110),
+                current.copy(routeEpoch = 1, presentedFrame = 250, observedAtNanos = 110),
+                current.copy(observedAtNanos = 99, presentedFrame = 250),
+                current.copy(presentedFrame = 199, observedAtNanos = 110)
+            )) {
+                observer(0, fixture.text, 4..6, stale)
+                observer(0, fixture.text, IntRange.EMPTY, stale)
+                assertEquals(0..2, fixture.session.state.spokenRange)
+                assertEquals(accepted, fixture.session.captionCursors.value)
+            }
+
+            val silence = current.copy(presentedFrame = 350, observedAtNanos = 150)
+            observer(0, fixture.text, IntRange.EMPTY, silence)
+            assertNull(fixture.session.state.spokenRange)
+            observer(0, fixture.text, 4..6, current.copy(presentedFrame = 300, observedAtNanos = 140))
+            assertNull(fixture.session.state.spokenRange)
+            observer(0, fixture.text, 4..6, silence.copy(presentedFrame = 400, observedAtNanos = 160))
+            assertEquals(4..6, fixture.session.state.spokenRange)
+
+            fixture.session.replay()
+            val replay = requireNotNull(fixture.timedObserver)
+            replay(0, fixture.text, 0..2, fixture.timing.copy(playbackId = "replay"))
+            assertEquals(0..2, fixture.session.state.spokenRange)
+        }
+    }
+
     private class Fixture(private val timed: Boolean, val text: String = "One two three.", firstSegment: String? = null) : AutoCloseable {
         var observer: ((Int, String, IntRange) -> Unit)? = null
         var timedObserver: TimedSpokenRangeObserver? = null

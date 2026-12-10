@@ -2,7 +2,9 @@ package dev.chungjungsoo.gptmobile.data.agent
 
 import java.io.File
 import java.io.RandomAccessFile
+import java.nio.ByteBuffer
 import java.nio.file.Files
+import java.security.MessageDigest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -81,6 +83,45 @@ class DurableTransitionJournalTest {
         val accepted = mutableListOf<String>()
         assertEquals(second, DurableTransitionJournal(file).replay(origin, accepted::add).position)
         assertEquals(listOf("dispatch started", "result saved"), accepted)
+    }
+
+    @Test fun chunkedAppendPreservesLegacyFrameBytesAndHashAcrossUtf8Boundaries() = journal { file, journal ->
+        val body = "x".repeat(8191) + "🚀\uD800x\uDC00" + "é漢字".repeat(8192)
+        val bytes = body.toByteArray(Charsets.UTF_8)
+        val parent = ByteArray(32) { 0xaa.toByte() }
+        val digest = MessageDigest.getInstance("SHA-256").apply {
+            update(parent)
+            update(ByteBuffer.allocate(8).putLong(1).array())
+            update(bytes)
+        }.digest()
+        val expected = ByteBuffer.allocate(80 + bytes.size)
+            .putInt(0x47544a31).putLong(1).putInt(bytes.size).put(parent).put(digest).put(bytes).array()
+        val saved = journal.append(origin, body)
+        assertTrue(expected.contentEquals(file.readBytes()))
+        val restored = mutableListOf<String>()
+        assertEquals(saved, DurableTransitionJournal(file).replay(origin, restored::add).position)
+        assertEquals(listOf(bytes.toString(Charsets.UTF_8)), restored)
+    }
+
+    @Test fun checkpointedLargePrefixIsStillVerifiedAndCorruptionIsRejected() = journal { file, journal ->
+        val saved = journal.append(origin, "x".repeat(4 * 1024 * 1024))
+        assertEquals(saved, DurableTransitionJournal(file).replay(saved) { error("Redundant prefix was hydrated") }.position)
+        RandomAccessFile(file, "rw").use {
+            it.seek(file.length() - 1)
+            it.writeByte(7)
+        }
+        val failure = runCatching { DurableTransitionJournal(file).replay(saved) { error("Unexpected hydration") } }.exceptionOrNull()
+        assertTrue(failure?.message.orEmpty().contains("integrity failed"))
+    }
+
+    @Test fun tornFrameClaimingLargeBodyFailsBeforeHydration() = journal { file, journal ->
+        journal.append(origin, "dispatch started")
+        RandomAccessFile(file, "rw").use {
+            it.seek(12)
+            it.writeInt(32 * 1024 * 1024)
+        }
+        val failure = runCatching { DurableTransitionJournal(file).replay(origin) { error("Unexpected hydration") } }.exceptionOrNull()
+        assertTrue(failure?.message.orEmpty().contains("incomplete durable outcome"))
     }
 
     @Test fun initializationCannotOverwriteACommittedHeadAfterRotation() = journal { file, journal ->

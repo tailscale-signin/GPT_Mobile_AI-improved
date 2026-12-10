@@ -76,17 +76,19 @@
         "agent/ToolExecutionBudget.kt",
         "agent/ToolObservationRetention.kt",
         "agent/ToolResultProjection.kt",
-        "github/GitHubEngineeringMemoryPolicy.kt"
+        "github/GitHubEngineeringMemoryPolicy.kt",
+        "agent/DurableTransitionJournal.kt"
       ],
       "testCandidates": [
         "LocalMemoryWaitTest",
         "StagedDiagnosticCaptureHeapTest",
         "ReplayUtf8Test",
         "ToolResultProjectionTest",
-        "GitHubEngineeringMemoryFindingBudgetTest"
+        "GitHubEngineeringMemoryFindingBudgetTest",
+        "DurableTransitionJournalTest"
       ],
       "status": "NOT_ACCEPTED",
-      "remaining": "256 MiB integrated device qualification pending Shared tool output reservation and settlement now measure compact bytes without body-sized UTF-8 buffers or joined checkpoint copies; observation text admission avoids copying oversized prefixes. Standalone JVM joined-byte parity passed 1,106 cases under a 64 MiB heap for helper blob bd67e2c35194b1d2e8c6089fc60d4efcdb7e762f; production budget, serialization integration, Android/device and complete current-head acceptance remain unverified. Source-outline projection now has a shared 256 Ki-character scan cap and a 1,024-character per-line regex admission limit; oversized lines are skipped without losing later native line numbers and incomplete scans are identified. Two regression tests added; integrated execution and device memory qualification pending. Engineering memory retained findings now preflight a shared 6000-byte compact JSON limit without serializing oversized observations, avoid indexing rejected nested claims, and retain complete later fitting receipt records. Added oversized nested result and multibyte evidence regressions; hosted execution and full authority/revision-bound integration remain pending."
+      "remaining": "256 MiB integrated device qualification pending Shared tool output reservation and settlement now measure compact bytes without body-sized UTF-8 buffers or joined checkpoint copies; observation text admission avoids copying oversized prefixes. Standalone JVM joined-byte parity passed 1,106 cases under a 64 MiB heap for helper blob bd67e2c35194b1d2e8c6089fc60d4efcdb7e762f; production budget, serialization integration, Android/device and complete current-head acceptance remain unverified. Source-outline projection now has a shared 256 Ki-character scan cap and a 1,024-character per-line regex admission limit; oversized lines are skipped without losing later native line numbers and incomplete scans are identified. Two regression tests added; integrated execution and device memory qualification pending. Engineering memory retained findings now preflight a shared 6000-byte compact JSON limit without serializing oversized observations, avoid indexing rejected nested claims, and retain complete later fitting receipt records. Added oversized nested result and multibyte evidence regressions; hosted execution and full authority/revision-bound integration remain pending. Transition journal now checks UTF-8 and frame/file limits before body encoding or hydration, writes the existing hash-chain format using bounded chunks and verifies checkpointed prefixes without body hydration. Host JVM with AtomicFile shim passed 70 legacy byte/hash/replay parity cases and 30 MiB append/prefix, rejection/corruption/torn-frame checks at 128 MiB; 64 MiB parity passed but the harness failed constructing the large input before the journal call. Exact production blobs 95fdd4841f4804aafcfbf566295d1da2f09ec9ce and e4cad2289189655be6d3f2d07b1b71d29f54e6da. New transition bodies still hydrate as strings; Android AtomicFile/process-death, encrypted evidence and device qualification remain outstanding."
     },
     {
       "id": 5,
@@ -130,14 +132,17 @@
       "ownerCandidates": [
         "agent/GitHubTaskRecovery.kt",
         "agent/RecoveryManifest.kt",
-        "github/GitHubRequestCircuit.kt"
+        "github/GitHubRequestCircuit.kt",
+        "agent/DurableTransitionJournal.kt",
+        "agent/ReplayUtf8.kt"
       ],
       "testCandidates": [
         "GitHubTaskRecoveryTest",
-        "GitHubRequestCircuitTest"
+        "GitHubRequestCircuitTest",
+        "DurableTransitionJournalTest"
       ],
       "status": "NOT_ACCEPTED",
-      "remaining": "Process death and pressure/network fault injection pending Transport circuit cooldowns now use monotonic elapsed time with explicit nullable open state, avoiding wall-clock jumps, zero-deadline collision and deadline addition overflow. Added two focused regression tests; hosted execution, production transport and device qualification pending."
+      "remaining": "Process death and pressure/network fault injection pending Transport circuit cooldowns now use monotonic elapsed time with explicit nullable open state, avoiding wall-clock jumps, zero-deadline collision and deadline addition overflow. Added two focused regression tests; hosted execution, production transport and device qualification pending. Transition journal now checks UTF-8 and frame/file limits before body encoding or hydration, writes the existing hash-chain format using bounded chunks and verifies checkpointed prefixes without body hydration. Host JVM with AtomicFile shim passed 70 legacy byte/hash/replay parity cases and 30 MiB append/prefix, rejection/corruption/torn-frame checks at 128 MiB; 64 MiB parity passed but the harness failed constructing the large input before the journal call. Exact production blobs 95fdd4841f4804aafcfbf566295d1da2f09ec9ce and e4cad2289189655be6d3f2d07b1b71d29f54e6da. New transition bodies still hydrate as strings; Android AtomicFile/process-death, encrypted evidence and device qualification remain outstanding."
     },
     {
       "id": 8,
@@ -305,14 +310,17 @@
       "scope": "Memory-aware diagnostic capture and critical journal",
       "ownerCandidates": [
         "diagnostics/StagedDiagnosticCapture.kt",
-        "diagnostics/DiagnosticCaptureMemoryPolicy.kt"
+        "diagnostics/DiagnosticCaptureMemoryPolicy.kt",
+        "agent/DurableTransitionJournal.kt",
+        "agent/ReplayUtf8.kt"
       ],
       "testCandidates": [
         "StagedDiagnosticCaptureTest",
-        "StagedDiagnosticCaptureHeapTest"
+        "StagedDiagnosticCaptureHeapTest",
+        "DurableTransitionJournalTest"
       ],
       "status": "NOT_ACCEPTED",
-      "remaining": "Adaptive single-row and streaming repair 11876f15 present; current Android/archive regressions pending"
+      "remaining": "Adaptive single-row and streaming repair 11876f15 present; current Android/archive regressions pending Transition journal now checks UTF-8 and frame/file limits before body encoding or hydration, writes the existing hash-chain format using bounded chunks and verifies checkpointed prefixes without body hydration. Host JVM with AtomicFile shim passed 70 legacy byte/hash/replay parity cases and 30 MiB append/prefix, rejection/corruption/torn-frame checks at 128 MiB; 64 MiB parity passed but the harness failed constructing the large input before the journal call. Exact production blobs 95fdd4841f4804aafcfbf566295d1da2f09ec9ce and e4cad2289189655be6d3f2d07b1b71d29f54e6da. New transition bodies still hydrate as strings; Android AtomicFile/process-death, encrypted evidence and device qualification remain outstanding."
     },
     {
       "id": 19,

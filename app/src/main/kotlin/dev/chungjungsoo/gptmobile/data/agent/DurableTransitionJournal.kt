@@ -49,6 +49,8 @@ internal class DurableTransitionJournal(private val file: File) {
         var records = 0
         var bytes = 0L
         DataInputStream(AtomicFile(file).openRead().buffered()).use { input ->
+            val retainedLength = file.length()
+            val scratch = ByteArray(8192)
             while (true) {
                 val first = input.read()
                 if (first < 0) break
@@ -61,11 +63,29 @@ internal class DurableTransitionJournal(private val file: File) {
                     val sequence = fields.long
                     val length = fields.int
                     require(sequence > 0 && length in 1..MAX_RECORD_BYTES) { "Tool transition journal has an invalid length or sequence." }
+                    require(records < MAX_RECORDS && bytes + HEADER_BYTES + length <= MAX_FILE_BYTES) { "Tool transition journal exceeds capacity." }
+                    if (length > retainedLength - bytes - HEADER_BYTES) throw EOFException("Incomplete frame body")
                     val parent = ByteArray(32).also(fields::get)
                     val expected = ByteArray(32).also(fields::get)
-                    val body = ByteArray(length)
-                    input.readFully(body)
-                    require(MessageDigest.isEqual(expected, digest(parent, sequence, body))) { "Tool transition journal integrity failed." }
+                    val frame = frameDigest(parent, sequence)
+                    // A snapshot already owns this prefix. Verify every byte without
+                    // hydrating the redundant record into a body-sized allocation.
+                    val body = if (sequence <= after.sequence) {
+                        var remaining = length
+                        while (remaining > 0) {
+                            val chunk = minOf(remaining, scratch.size)
+                            input.readFully(scratch, 0, chunk)
+                            frame.update(scratch, 0, chunk)
+                            remaining -= chunk
+                        }
+                        null
+                    } else {
+                        ByteArray(length).also {
+                            input.readFully(it)
+                            frame.update(it)
+                        }
+                    }
+                    require(MessageDigest.isEqual(expected, frame.digest())) { "Tool transition journal integrity failed." }
                     val current = Position(sequence, hex(expected))
                     if (sequence == committed.sequence) require(current.digest == committed.digest) { "Tool transition journal committed head changed." }
                     if (sequence <= after.sequence) {
@@ -77,12 +97,12 @@ internal class DurableTransitionJournal(private val file: File) {
                         if (sequence == after.sequence) require(current.digest == after.digest) { "Tool transition journal does not match its snapshot." }
                     } else {
                         require(sequence == position.sequence + 1 && hex(parent) == position.digest) { "Tool transition journal is missing a transition." }
-                        accept(body.toString(Charsets.UTF_8))
+                        accept(requireNotNull(body).toString(Charsets.UTF_8))
                         position = current
                     }
                     previous = current
                     bytes += HEADER_BYTES + length
-                    require(++records <= MAX_RECORDS && bytes <= MAX_FILE_BYTES) { "Tool transition journal exceeds capacity." }
+                    records++
                 } catch (failure: EOFException) {
                     throw IllegalStateException("Tool transition journal has an incomplete durable outcome; reconcile the original operation.", failure)
                 }
@@ -94,16 +114,21 @@ internal class DurableTransitionJournal(private val file: File) {
 
     /** Return only after the exact transition is durable, including dispatch claims. */
     fun append(previous: Position, body: String): Position {
-        val bytes = body.toByteArray(Charsets.UTF_8)
-        require(bytes.size in 1..MAX_RECORD_BYTES && previous.sequence in 0 until Long.MAX_VALUE) { "Tool transition journal capacity reached before dispatch." }
-        require(file.length() + HEADER_BYTES + bytes.size <= MAX_FILE_BYTES) { "Tool transition journal capacity reached before dispatch." }
+        require(body.length in 1..MAX_RECORD_BYTES && previous.sequence in 0 until Long.MAX_VALUE) { "Tool transition journal capacity reached before dispatch." }
+        val bytes = ReplayUtf8.byteCount(body)
+        require(bytes in 1L..MAX_RECORD_BYTES.toLong()) { "Tool transition journal capacity reached before dispatch." }
+        require(file.length() + HEADER_BYTES + bytes <= MAX_FILE_BYTES) { "Tool transition journal capacity reached before dispatch." }
         val parent = unhex(previous.digest)
         val sequence = previous.sequence + 1
-        val checksum = digest(parent, sequence, bytes)
-        val header = ByteBuffer.allocate(HEADER_BYTES).putInt(MAGIC).putLong(sequence).putInt(bytes.size).put(parent).put(checksum).array()
+        // The same wire format and hash chain; two bounded encoding passes avoid
+        // allocating a second copy of a potentially 32 MiB transition.
+        val frame = frameDigest(parent, sequence)
+        ReplayUtf8.forEachEncodedChunk(body) { frame.update(it) }
+        val checksum = frame.digest()
+        val header = ByteBuffer.allocate(HEADER_BYTES).putInt(MAGIC).putLong(sequence).putInt(bytes.toInt()).put(parent).put(checksum).array()
         FileOutputStream(file, true).use { output ->
             output.write(header)
-            output.write(bytes)
+            ReplayUtf8.forEachEncodedChunk(body) { output.write(it) }
             output.fd.sync()
         }
         return Position(sequence, hex(checksum)).also(::writeHead)
@@ -143,10 +168,9 @@ internal class DurableTransitionJournal(private val file: File) {
         private const val MAX_FILE_BYTES = 64L * 1024 * 1024
         private const val MAX_RECORDS = 16_384
 
-        private fun digest(parent: ByteArray, sequence: Long, bytes: ByteArray): ByteArray = MessageDigest.getInstance("SHA-256").run {
+        private fun frameDigest(parent: ByteArray, sequence: Long): MessageDigest = MessageDigest.getInstance("SHA-256").apply {
             update(parent)
             update(ByteBuffer.allocate(8).putLong(sequence).array())
-            digest(bytes)
         }
 
         private fun hex(bytes: ByteArray) = bytes.joinToString("") { "%02x".format(it) }

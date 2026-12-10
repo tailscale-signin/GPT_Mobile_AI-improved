@@ -34,17 +34,23 @@ internal object ReplayUtf8 {
         return byteCount(first) + byteCount(second) + correction
     }
 
-    fun observe(value: String): Observation {
-        val digest = MessageDigest.getInstance("SHA-256")
-        var bytes = 0L
+    /** Preserve encoder replacement semantics and avoid splitting valid surrogate pairs. */
+    fun forEachEncodedChunk(value: String, consume: (ByteArray) -> Unit) {
         var start = 0
         while (start < value.length) {
             var end = start + minOf(CHUNK_CHARACTERS, value.length - start)
             if (end < value.length && value[end - 1].isHighSurrogate() && value[end].isLowSurrogate()) end--
-            val chunk = value.substring(start, end).toByteArray(StandardCharsets.UTF_8)
+            consume(value.substring(start, end).toByteArray(StandardCharsets.UTF_8))
+            start = end
+        }
+    }
+
+    fun observe(value: String): Observation {
+        val digest = MessageDigest.getInstance("SHA-256")
+        var bytes = 0L
+        forEachEncodedChunk(value) { chunk ->
             bytes += chunk.size
             digest.update(chunk)
-            start = end
         }
         val hex = digest.digest().joinToString("") { byte ->
             val number = byte.toInt() and 0xff

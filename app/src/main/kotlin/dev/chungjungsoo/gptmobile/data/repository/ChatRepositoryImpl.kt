@@ -2992,6 +2992,25 @@ class ChatRepositoryImpl(
                             workflowOwnsAssistance = explicitResearch && !localResearch && runFeatures.effectiveAssistPolicy().researchPreparation,
                             policy = runFeatures.effectiveAssistPolicy(),
                             policySnapshot = runFeatures.resolveAssistPolicy(),
+                            // Only fresh ordinary-chat enrichment is optional here. Accepted research,
+                            // delegation, Combined, and recovery keep their original execution budgets.
+                            automaticEffort = chatToolConfig?.intelligenceEffort?.takeIf {
+                                !explicitResearch &&
+                                    !localResearch &&
+                                    !repositoryTask &&
+                                    !synthesisRun &&
+                                    !admittedPolicy.enabled &&
+                                    !privateConversation &&
+                                    chatToolConfig.research == null &&
+                                    chatToolConfig.combined == null &&
+                                    chatToolConfig.voiceResponsePolicy?.translationOnly != true &&
+                                    taskRecovery == null &&
+                                    resumeDescriptor == null &&
+                                    stage == null &&
+                                    recovery == null &&
+                                    !preparationInput.continuingAcceptedTask
+                            },
+                            powerConstrained = context.getSystemService(android.os.PowerManager::class.java)?.isPowerSaveMode == true,
                             goal = effectiveUserMessages.lastOrNull()?.effectiveContent().orEmpty(),
                             turnId = if (runFeatures.sharedReadOnlyToolCalls) turnKey else runId,
                             // Optional tool processing never starts a cold native load on remote chat's path.

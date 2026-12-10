@@ -1,11 +1,30 @@
 package dev.chungjungsoo.gptmobile.data.assist
 
+import dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort
 import dev.chungjungsoo.gptmobile.data.agent.tool.ResolvedAgentTool
 import dev.chungjungsoo.gptmobile.data.agent.tool.selectionId
 import dev.chungjungsoo.gptmobile.data.database.entity.PlatformV2
 
 /** Inputs are pre-admitted read-only tools and profiles. This component cannot grant access. */
 internal object LocalAssistToolBinder {
+    /** Only opportunistic enrichment spends this allowance; explicit planning keeps its admitted policy. */
+    internal fun automaticAttemptLimit(
+        policy: LocalAssistPolicy,
+        effort: IntelligenceEffort?,
+        powerConstrained: Boolean
+    ): Int {
+        val configured = policy.validated().maxAttempts
+        if (effort == null || policy.perTurnQueryPlanning) return configured
+        val optionalLimit = when (effort) {
+            IntelligenceEffort.INSTANT -> 0
+            IntelligenceEffort.FAST -> 1
+            IntelligenceEffort.BALANCED -> 2
+            IntelligenceEffort.DEEP -> 4
+            IntelligenceEffort.PRO -> 8
+        }
+        return minOf(configured, optionalLimit, if (powerConstrained) 1 else configured)
+    }
+
     suspend fun bind(
         tools: List<ResolvedAgentTool>,
         candidates: List<PlatformV2>,
@@ -26,7 +45,9 @@ internal object LocalAssistToolBinder {
         supportsPrimaryRuntime: Boolean = true,
         workflowOwnsAssistance: Boolean = false,
         allowPerTurnTool: Boolean = false,
-        admitPerTurnTool: (dev.chungjungsoo.gptmobile.data.agent.AgentTool) -> dev.chungjungsoo.gptmobile.data.agent.AgentTool = { it }
+        admitPerTurnTool: (dev.chungjungsoo.gptmobile.data.agent.AgentTool) -> dev.chungjungsoo.gptmobile.data.agent.AgentTool = { it },
+        automaticEffort: IntelligenceEffort? = null,
+        powerConstrained: Boolean = false
     ): List<ResolvedAgentTool> {
         val expected = AssistTaskState(taskId = "expected:$turnId", profileUid = policy.profileUid, policySnapshot = policySnapshot)
         if (!enabled) {
@@ -45,6 +66,11 @@ internal object LocalAssistToolBinder {
             status(expected.copy(reason = "RESEARCH_WORKFLOW_OWNS_ASSIST"))
             return tools
         }
+        val automaticLimit = automaticAttemptLimit(policy, automaticEffort, powerConstrained)
+        if (automaticLimit == 0) {
+            status(expected.copy(admission = AssistAdmission.INELIGIBLE, execution = AssistExecution.SKIPPED, reason = "OPTIONAL_EFFORT_ALLOWANCE"))
+            return tools
+        }
         status(expected)
         AssistReadinessResolver.publish(AssistReadiness.CHECKING, "Local Assist ready · waiting for an eligible evidence task", policy.profileUid)
         val target = candidates.firstOrNull { policy.profileUid != null && it.uid == policy.profileUid } ?: run {
@@ -59,7 +85,7 @@ internal object LocalAssistToolBinder {
         }
         val assist = AssistCoordinator(goal, {
             profileAllowed(target) && eligible(target)
-        }, { task -> generate(target, task, if (policy.summarizeRetrievedText || policy.proposeQueries) 1024 else 128) }, notice, policy.validated().copy(optionalWaitSeconds = 0, preparation = AssistPreparation.WARM_ONLY), { stillEnabled() && profileAllowed(target) }, turnId, producerInvocationId, contextTokens, runtimeFingerprint, { status(it.copy(profileUid = target.uid, model = target.model, policySnapshot = policySnapshot)) }, optionalOwner = kotlinx.coroutines.currentCoroutineContext()[kotlinx.coroutines.Job])
+        }, { task -> generate(target, task, if (policy.summarizeRetrievedText || policy.proposeQueries) 1024 else 128) }, notice, policy.validated().copy(maxAttempts = automaticLimit, optionalWaitSeconds = 0, preparation = AssistPreparation.WARM_ONLY), { stillEnabled() && profileAllowed(target) }, turnId, producerInvocationId, contextTokens, runtimeFingerprint, { status(it.copy(profileUid = target.uid, model = target.model, policySnapshot = policySnapshot)) }, optionalOwner = kotlinx.coroutines.currentCoroutineContext()[kotlinx.coroutines.Job])
         val bound = tools.map { tool -> if (tool.shareableReadOnly) tool.copy(tool = assist.bind(tool.tool, tool.selectionId() + target.uid + dev.chungjungsoo.gptmobile.data.benchmark.benchmarkConfigKey(target))) else tool }
         if (!allowPerTurnTool || !policy.perTurnQueryPlanning) return bound
         // An intentional planning tool permits assistance before external search produces evidence.

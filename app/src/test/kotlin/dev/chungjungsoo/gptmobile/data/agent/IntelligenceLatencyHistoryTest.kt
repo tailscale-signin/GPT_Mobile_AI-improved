@@ -47,11 +47,11 @@ class IntelligenceLatencyHistoryTest {
             estimate.liveLabel(2000L)
         )
         assertEquals(
-            "Recent comparable runs: 2–5s (5) · Elapsed: 4s · Longer than recent runs; remaining time unknown",
+            "Recent comparable runs: 2–5s (5) · Elapsed: 4s · At or beyond recent range; remaining time unknown",
             estimate.liveLabel(4100L)
         )
         assertEquals(
-            "Recent comparable runs: 2–5s (5) · Elapsed: 120s · Longer than recent runs; remaining time unknown",
+            "Recent comparable runs: 2–5s (5) · Elapsed: 120s · At or beyond recent range; remaining time unknown",
             estimate.liveLabel(120_000L)
         )
     }

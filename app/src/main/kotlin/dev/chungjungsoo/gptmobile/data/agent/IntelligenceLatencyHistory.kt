@@ -16,7 +16,7 @@ data class IntelligenceLatencyEstimate(val minimumMillis: Long, val maximumMilli
         require(elapsedMillis >= 0)
         val elapsed = elapsedMillis / 1000L
         val remaining = when {
-            elapsedMillis >= maximumMillis -> "Longer than recent runs; remaining time unknown"
+            elapsedMillis >= maximumMillis -> "At or beyond recent range; remaining time unknown"
             elapsedMillis >= minimumMillis -> "Within recent range; remaining time uncertain"
             else -> {
                 val lower = ((minimumMillis - elapsedMillis) / 1000L).coerceAtLeast(1)
@@ -50,7 +50,7 @@ internal class IntelligenceLatencyHistory(
         val now = clockMillis()
         prune(now)
         val observations = cohorts.remove(key) ?: ArrayDeque()
-        observations.addLast(Observation(now, durationMillis))
+        observations.add(Observation(now, durationMillis))
         while (observations.size > maximumSamples) observations.removeFirst()
         cohorts[key] = observations
         while (cohorts.size > maximumCohorts) cohorts.remove(cohorts.keys.first())

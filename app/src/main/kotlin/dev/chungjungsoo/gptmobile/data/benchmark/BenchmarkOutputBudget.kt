@@ -129,11 +129,19 @@ internal fun benchmarkObservedOutputBudget(
     // An observed debt outside the admitted envelope is not evidence for
     // increasing that same envelope. Preserve the failed probe for diagnostics.
     if (reasoning > current.outputTokens) return null
-    // Final output usage, when present, must contain the reported reasoning and
-    // fit the admitted envelope. Contradictory usage cannot qualify a retry.
-    if (probe.outputTokens?.let { it < reasoning || it > current.outputTokens } == true) return null
+    // The persisted count is non-null: zero with unknown provenance is the
+    // representation of missing usage, not a provider-reported zero.
+    val outputUsageMissing = probe.outputTokens == 0 && probe.estimatedTokens &&
+        probe.outputTokenConfidence == "unknown" && probe.outputTokenSource == "unknown"
+    if (!outputUsageMissing && probe.outputTokens !in reasoning..current.outputTokens) return null
     val round = probe.rounds.singleOrNull()
     if (round?.reasoningTokenConfidence == "final_reported" && round.reasoningTokens != reasoning) return null
+    if (round?.outputTokenConfidence == "final_reported" &&
+        (round.outputTokens !in reasoning..current.outputTokens ||
+            (probe.outputTokenConfidence == "final_reported" && round.outputTokens != probe.outputTokens))
+    ) {
+        return null
+    }
     if (round?.finishReason != null && round.finishReason.lowercase() !in setOf("length", "max_tokens", "output_limit")) return null
     val required = reasoning.toLong() + current.visibleAnswerReserveTokens
     if (required > current.ceilingTokens || required <= current.outputTokens) return null

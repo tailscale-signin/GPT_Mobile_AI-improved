@@ -25,7 +25,7 @@ class BenchmarkOutputBudgetTest {
 
     private fun cutoff(visible: Int = 0): BenchmarkSample {
         val failure = requireNotNull(benchmarkOutputBudgetFailure("length", visible, 768, 768))
-        return BenchmarkSample("probe", "Visible answer", "speed", BenchmarkOutcome.PARTIAL, outputCharacters = visible, outputTokens = 768, reasoningTokens = 768, reasoningTokenConfidence = "final_reported", finishReason = "length", failureCategory = failure.code, failure = failure, terminalReceived = true, requestDispatched = true, requestAdmitted = true, providerHttpStatus = 200, cleanupReceipt = "not_required")
+        return BenchmarkSample("probe", "Visible answer", "speed", BenchmarkOutcome.PARTIAL, outputCharacters = visible, outputTokens = 768, estimatedTokens = false, outputTokenConfidence = "final_reported", reasoningTokens = 768, reasoningTokenConfidence = "final_reported", finishReason = "length", failureCategory = failure.code, failure = failure, terminalReceived = true, requestDispatched = true, requestAdmitted = true, providerHttpStatus = 200, cleanupReceipt = "not_required")
     }
 
     @Test fun historicalPoliciesAndSavedProfileCapsRemainSeparateFromTheNewPlan() {
@@ -288,10 +288,27 @@ class BenchmarkOutputBudgetTest {
         val plan = decision()
         val sample = cutoff()
         assertNotNull(benchmarkObservedOutputBudget(plan, sample))
-        assertNotNull(benchmarkObservedOutputBudget(plan, sample.copy(outputTokens = null)))
+        val missing = sample.copy(
+            outputTokens = 0,
+            estimatedTokens = true,
+            outputTokenConfidence = "unknown",
+            outputTokenSource = "unknown",
+            failure = benchmarkOutputBudgetFailure("length", 0, 768, null)
+        )
+        assertNotNull(benchmarkObservedOutputBudget(plan, missing))
         for (invalid in listOf(-1, 0, 767, plan.outputTokens + 1)) {
             assertNull(benchmarkObservedOutputBudget(plan, sample.copy(outputTokens = invalid)))
         }
+        assertNull(benchmarkObservedOutputBudget(plan, missing.copy(outputTokenConfidence = "final_reported")))
+        assertNull(benchmarkObservedOutputBudget(plan, missing.copy(estimatedTokens = false)))
+        val round = BenchmarkRoundMetrics(1, 10, 768, false, "length", true, outputTokenConfidence = "final_reported")
+        assertNotNull(benchmarkObservedOutputBudget(plan, sample.copy(rounds = listOf(round))))
+        assertNotNull(benchmarkObservedOutputBudget(plan, missing.copy(rounds = listOf(round))))
+        for (invalid in listOf(-1, 0, 767, plan.outputTokens + 1)) {
+            val rounds = listOf(round.copy(outputTokens = invalid))
+            assertNull(benchmarkObservedOutputBudget(plan, missing.copy(rounds = rounds)))
+        }
+        assertNull(benchmarkObservedOutputBudget(plan, sample.copy(rounds = listOf(round.copy(outputTokens = 769)))))
         assertNull(benchmarkObservedOutputBudget(plan, sample.copy(attemptId = "")))
         assertNull(benchmarkObservedOutputBudget(plan, sample.copy(attemptId = " ")))
     }

@@ -44,6 +44,24 @@ class ReasoningControlReceiptTest {
         assertNull(ReasoningControlReceipt.fromPayload("""{"generationConfig":{"thinkingConfig":{"thinkingBudget":999999999999999999999}}}""", config).transmittedControl)
     }
 
+    @Test fun acceptedSliderAndNativeAnthropicWireEffortAreSeparateFromObservedBehavior() {
+        val config = ProviderRequestConfig(
+            "https://api.anthropic.com/v1", null,
+            requestedIntelligenceEffort = dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.PRO
+        )
+        val receipt = ReasoningControlReceipt.fromPayload("""{"thinking":{"type":"adaptive"},"output_config":{"effort":"high","format":{"schema":{"secret":"private"}}}}""", config)
+        val evidence = receipt.evidence()
+        assertEquals(kotlinx.serialization.json.JsonPrimitive("PRO"), evidence["requested_intelligence_effort"])
+        assertEquals("thinking.type=adaptive;output_config.effort=high", receipt.transmittedControl)
+        assertFalse(receipt.transmitsDisable)
+        assertEquals(kotlinx.serialization.json.JsonNull, evidence["effective_reasoning"])
+        assertFalse(evidence.toString().contains("private"))
+        val unsupported = ReasoningControlReceipt.fromPayload("""{"output_config":{"effort":"unrecognized"}}""", config)
+        assertNull(unsupported.transmittedControl)
+        assertEquals("NOT_TRANSMITTED", unsupported.providerSupport)
+        assertEquals(kotlinx.serialization.json.JsonPrimitive("PRO"), unsupported.evidence()["requested_intelligence_effort"])
+    }
+
     @Test fun explicitOffAndEitherSupportedTemplateParameterRemainObservableWithoutClaimingServerSupport() {
         for (parameter in listOf("enable_thinking", "thinking")) {
             val receipt = ReasoningControlReceipt.fromPayload("""{"chat_template_kwargs":{"$parameter":false}}""", allowReasoning = true, requestedMode = dev.chungjungsoo.gptmobile.data.context.ReasoningMode.OFF)

@@ -54,7 +54,9 @@ data class ProviderRequestConfig(
     /** A provider allowlist containing one route, resolved from the outgoing request. */
     internal val openRouterPinnedProvider: String? = null,
     /** Explicit engineering selection only. Ordinary inference never acquires paired owner authority. */
-    internal val gatewayOwnerControl: Boolean = false
+    internal val gatewayOwnerControl: Boolean = false,
+    /** Accepted turn preference, independent of actual serialized controls. */
+    val requestedIntelligenceEffort: dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort? = null
 ) {
     /**
      * Resolves an API endpoint path against the base apiUrl, normalizing any

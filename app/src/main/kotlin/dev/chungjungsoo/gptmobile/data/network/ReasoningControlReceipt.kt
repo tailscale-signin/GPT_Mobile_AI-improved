@@ -25,7 +25,8 @@ data class ReasoningControlReceipt(
     val serializedControls: JsonObject? = null,
     val serializedSourceRanges: JsonArray? = null,
     /** Admission identity for this exact serialized body, distinct from provider acceptance. */
-    val physicalAttemptId: String? = null
+    val physicalAttemptId: String? = null,
+    val requestedIntelligenceEffort: dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort? = null
 ) {
     /** Immutable request evidence; an emitted disable control does not prove backend compliance. */
     fun evidence(): JsonObject = buildJsonObject {
@@ -35,6 +36,7 @@ data class ReasoningControlReceipt(
         put("requested_mode", requestedMode?.takeIf { it in setOf("AUTO", "ON", "OFF") }?.let(::JsonPrimitive) ?: JsonNull)
         put("requested_allow_reasoning", requestedAllowReasoning?.let(::JsonPrimitive) ?: JsonNull)
         put("requested_maximize_reasoning", requestedMaximizeReasoning?.let(::JsonPrimitive) ?: JsonNull)
+        requestedIntelligenceEffort?.let { put("requested_intelligence_effort", it.name) }
         put("disable_requested", disableRequested)
         put("serialized_control", transmittedControl?.let(::JsonPrimitive) ?: JsonNull)
         put("serialized_controls", serializedControls ?: JsonNull)
@@ -48,9 +50,11 @@ data class ReasoningControlReceipt(
     companion object {
         internal fun fromPayload(payload: String, config: ProviderRequestConfig): ReasoningControlReceipt =
             fromPayload(payload, config.allowReasoning, config.reasoningMode, config.profileRevision, config.configuredProfileReasoning, config.maximizeReasoning)
+                .copy(requestedIntelligenceEffort = config.requestedIntelligenceEffort)
 
         internal fun fromRequest(root: JsonObject?, config: ProviderRequestConfig, includeSourceRanges: Boolean): ReasoningControlReceipt =
             fromRequest(root, config.allowReasoning, config.reasoningMode, config.profileRevision, config.configuredProfileReasoning, config.maximizeReasoning, includeSourceRanges)
+                .copy(requestedIntelligenceEffort = config.requestedIntelligenceEffort)
 
         internal fun fromPayload(payload: String, allowReasoning: Boolean, requestedMode: dev.chungjungsoo.gptmobile.data.context.ReasoningMode = dev.chungjungsoo.gptmobile.data.context.ReasoningMode.AUTO, profileRevision: String? = null, configuredProfileReasoning: Boolean? = null, maximizeReasoning: Boolean? = null): ReasoningControlReceipt =
             fromRequest(runCatching { Json.parseToJsonElement(payload) as? JsonObject }.getOrNull(), allowReasoning, requestedMode, profileRevision, configuredProfileReasoning, maximizeReasoning)
@@ -69,6 +73,7 @@ data class ReasoningControlReceipt(
             val anthropic = root?.get("thinking") as? JsonObject
             val anthropicType = anthropic.enumSetting("type", setOf("enabled", "adaptive", "disabled"))
             val anthropicBudget = anthropic.integerSetting("budget_tokens")?.takeIf { it >= 0 }
+            val anthropicEffort = (root?.get("output_config") as? JsonObject).enumSetting("effort", setOf("low", "medium", "high", "xhigh", "max"))
             val google = (root?.get("generationConfig") as? JsonObject)?.get("thinkingConfig") as? JsonObject
             val googleBudget = google.integerSetting("thinkingBudget")?.takeIf { it >= -1 }
             val includeThoughts = google.booleanSetting("includeThoughts")
@@ -81,6 +86,7 @@ data class ReasoningControlReceipt(
                 responseEffort?.let { put("reasoning.effort", it) }
                 anthropicType?.let { put("thinking.type", it) }
                 anthropicBudget?.let { put("thinking.budget_tokens", it) }
+                anthropicEffort?.let { put("output_config.effort", it) }
                 googleBudget?.let { put("generationConfig.thinkingConfig.thinkingBudget", it) }
                 includeThoughts?.let { put("generationConfig.thinkingConfig.includeThoughts", it) }
             }
@@ -88,7 +94,7 @@ data class ReasoningControlReceipt(
             val disables = enabled == false || templateControls.any { !it.second } || effort == "none" || responseEffort == "none" || anthropicType == "disabled" || googleBudget == 0
             val support = when {
                 control == null -> "NOT_TRANSMITTED"
-                !disables && controls.keys.all { it in setOf("reasoning_effort", "reasoning.effort", "thinking.budget_tokens", "generationConfig.thinkingConfig.thinkingBudget") } -> "EFFORT_ONLY"
+                !disables && controls.keys.all { it in setOf("reasoning_effort", "reasoning.effort", "thinking.budget_tokens", "output_config.effort", "generationConfig.thinkingConfig.thinkingBudget") } -> "EFFORT_ONLY"
                 controls.keys == setOf("generationConfig.thinkingConfig.includeThoughts") -> "VISIBILITY_ONLY"
                 else -> "UNVERIFIED"
             }

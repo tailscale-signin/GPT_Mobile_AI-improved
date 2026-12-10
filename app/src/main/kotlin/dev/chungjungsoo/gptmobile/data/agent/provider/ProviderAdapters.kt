@@ -274,6 +274,7 @@ class OpenAIResponsesAdapter @Inject constructor(
                         profileName = platform.name,
                         profileRevision = dev.chungjungsoo.gptmobile.data.context.ConfiguredDispatchAuthority.profileRevision(platform),
                         configuredProfileReasoning = platform.reasoning,
+                        requestedIntelligenceEffort = constraints.intelligenceEffort,
                         providerType = platform.compatibleType.name,
                         selectedModel = platform.model,
                         requestRole = constraints.requestRole ?: "primary",
@@ -577,6 +578,7 @@ class OpenAICompatibleAdapter @Inject constructor(
             profileName = platform.name,
             profileRevision = dev.chungjungsoo.gptmobile.data.context.ConfiguredDispatchAuthority.profileRevision(platform),
             configuredProfileReasoning = platform.reasoning,
+            requestedIntelligenceEffort = constraints.intelligenceEffort,
             providerType = platform.compatibleType.name,
             selectedModel = platform.model,
             requestRole = constraints.requestRole ?: "primary",
@@ -1566,7 +1568,7 @@ class AnthropicMessagesAdapter @Inject constructor(
                 require(constraints.allowTools || tools.isEmpty()) { "Tools are disabled for this request." }
                 val thinkingPolicy = anthropicThinkingPolicy(
                     model = platform.model,
-                    reasoningEnabled = (platform.reasoning || constraints.maximizeReasoning) && constraints.allowReasoning && (constraints.outputLimit(platform.maxTokens) ?: 16000) > 1024,
+                    reasoningEnabled = (platform.reasoning || constraints.maximizeReasoning) && constraints.allowReasoning && constraints.reasoningModeOverride != dev.chungjungsoo.gptmobile.data.context.ReasoningMode.OFF && (constraints.outputLimit(platform.maxTokens) ?: 16000) > 1024,
                     hasTools = tools.isNotEmpty()
                 )
                 val isThinkingActive = thinkingPolicy.config?.type?.let { it != "disabled" } == true
@@ -1634,7 +1636,14 @@ class AnthropicMessagesAdapter @Inject constructor(
                         AnthropicTool(definition.name, definition.description, definition.inputSchema)
                     },
                     toolChoice = dev.chungjungsoo.gptmobile.data.dto.anthropic.request.AnthropicToolChoice().takeIf { tools.isNotEmpty() },
-                    outputConfig = ProviderResponseFormatPolicy.anthropic(constraints.finalResponseSchemaJson)
+                    outputConfig = AnthropicAdaptiveEffort.outputConfig(
+                        ProviderResponseFormatPolicy.anthropic(constraints.finalResponseSchemaJson),
+                        platform.apiUrl,
+                        platform.model,
+                        thinkingPolicy.config?.type == "adaptive",
+                        effectiveOutputTokens,
+                        constraints
+                    )
                 )
                 providerStructuredOutputReceipt(constraints.finalResponseSchemaJson, "ANTHROPIC_MESSAGES", request.outputConfig?.get("format") as? JsonObject)?.let { emit(it) }
 
@@ -1651,6 +1660,7 @@ class AnthropicMessagesAdapter @Inject constructor(
                         profileName = platform.name,
                         profileRevision = dev.chungjungsoo.gptmobile.data.context.ConfiguredDispatchAuthority.profileRevision(platform),
                         configuredProfileReasoning = platform.reasoning,
+                        requestedIntelligenceEffort = constraints.intelligenceEffort,
                         providerType = platform.compatibleType.name,
                         selectedModel = platform.model,
                         requestRole = constraints.requestRole ?: "primary",
@@ -1957,6 +1967,7 @@ class GeminiAdapter @Inject constructor(
                         profileName = platform.name,
                         profileRevision = dev.chungjungsoo.gptmobile.data.context.ConfiguredDispatchAuthority.profileRevision(platform),
                         configuredProfileReasoning = platform.reasoning,
+                        requestedIntelligenceEffort = constraints.intelligenceEffort,
                         providerType = platform.compatibleType.name,
                         selectedModel = platform.model,
                         requestRole = constraints.requestRole ?: "primary",

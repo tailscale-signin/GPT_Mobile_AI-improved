@@ -4,6 +4,11 @@ import dev.chungjungsoo.gptmobile.data.benchmark.BenchmarkMode
 import dev.chungjungsoo.gptmobile.data.benchmark.BenchmarkOutcome
 import dev.chungjungsoo.gptmobile.data.benchmark.BenchmarkRun
 import dev.chungjungsoo.gptmobile.data.benchmark.BenchmarkSample
+import dev.chungjungsoo.gptmobile.data.benchmark.BenchmarkAssistedOutcome
+import dev.chungjungsoo.gptmobile.data.benchmark.BenchmarkFixtureCallReceipt
+import dev.chungjungsoo.gptmobile.data.benchmark.BenchmarkToolAssessment
+import dev.chungjungsoo.gptmobile.data.benchmark.BenchmarkValidationResult
+import dev.chungjungsoo.gptmobile.data.benchmark.benchmarkIndependentOutcomeEvidence
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -25,6 +30,35 @@ class BenchmarkOutcomePresentationTest {
         assertTrue(lines.contains("Observed model: unknown"))
         assertTrue(lines.contains("visible-answer budget policy"))
         assertFalse(lines.contains("will resume"))
+    }
+
+    @Test fun recoveredStrictFailureRetainsIndependentCompletionAndNonProgressEvidence() {
+        val sample = BenchmarkSample(
+            "engineering", "Engineering", "tools", BenchmarkOutcome.FAILED, 100,
+            outputCharacters = 12, requestDispatched = true, terminalReceived = true,
+            validation = BenchmarkValidationResult("benchmark-validator-v8", false, factualCorrect = true, formatCompliant = true, protocolCompliant = true),
+            toolAssessment = BenchmarkToolAssessment(false, true, true, true, true, true, null, false, 3, 3, 0, workflowCompleted = true),
+            assistedOutcome = BenchmarkAssistedOutcome(true, true, false),
+            fixtureCallReceipts = listOf(
+                BenchmarkFixtureCallReceipt(1, 0, "archive", "archive", true, disposition = "EXECUTED_SUCCESS", dispatched = true, relevantProgress = false),
+                BenchmarkFixtureCallReceipt(2, 1, "overview", "overview", true, disposition = "EXECUTED_SUCCESS", dispatched = true, relevantProgress = false),
+                BenchmarkFixtureCallReceipt(3, 1, "correct", "current", true, disposition = "EXECUTED_SUCCESS", dispatched = true, relevantProgress = true)
+            )
+        )
+        val evidence = benchmarkIndependentOutcomeEvidence(listOf(sample))
+        assertEquals(1, evidence.factualValueMatched)
+        assertEquals(1, evidence.verifiedWorkflowAnswerDelivered)
+        assertEquals(0, evidence.correctedFormatDeliveries)
+        assertEquals(2, evidence.nonProgressSuccessfulCalls)
+        assertEquals(1, evidence.exclusivelyNonProgressRounds)
+        assertEquals(0, evidence.publicProgressObserved)
+        val lines = benchmarkOutcomeLines(run().copy(samples = listOf(sample))).joinToString("\n")
+        assertTrue(lines.contains("Strict planned task success: 0/1"))
+        assertTrue(lines.contains("Verified workflow and matching original answer: 1/1"))
+        assertTrue(lines.contains("not necessarily repaired"))
+        val ambiguous = benchmarkIndependentOutcomeEvidence(listOf(sample, sample))
+        assertEquals(0, ambiguous.terminalCases)
+        assertEquals(1, ambiguous.duplicateCaseIdentities)
     }
 
     @Test fun presentationCacheReusesStableEvidenceButInvalidatesChangedAttemptAndBoundsHistory() {

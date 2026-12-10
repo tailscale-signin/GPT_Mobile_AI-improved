@@ -19,13 +19,28 @@ internal fun benchmarkOutcomeLines(run: BenchmarkRun): List<String> {
     fun observation(value: Any?) = value?.toString() ?: "unknown"
     return buildList {
         add("Strict planned task success: ${outcome.strictPassed}/${observation(outcome.supportedPlanned)} supported cases" + (percent(outcome.plannedSuccessPercent)?.let { " · $it" } ?: " · percentage unavailable for an incomplete or unknown population"))
-        add("Conditional answer quality: ${outcome.evaluablePassed}/${outcome.evaluableAnswers} evaluable answers · ${percent(outcome.conditionalQualityPercent) ?: "not measured"}")
+        add("Strict diagnostic scenario pass rate: ${outcome.evaluablePassed}/${outcome.evaluableAnswers} evaluable cases · ${percent(outcome.conditionalQualityPercent) ?: "not measured"}")
+        outcome.independentEvidence?.let { evidence ->
+            add("Validator factual-value match: ${evidence.factualValueMatched}/${evidence.factualValueObserved} observed · ${evidence.factualValueUnknown} unknown; separate from strict compliance.")
+            if (evidence.verifiedWorkflowAnswerObserved > 0) {
+                add("Verified workflow and matching original answer: ${evidence.verifiedWorkflowAnswerDelivered}/${evidence.verifiedWorkflowAnswerObserved} observed.")
+            }
+            if (evidence.nonProgressSuccessfulCalls > 0) {
+                add("Successful calls without relevant progress: ${evidence.nonProgressSuccessfulCalls} · ${evidence.exclusivelyNonProgressRounds} exclusively non-progress model rounds; not a causal cost estimate.")
+            }
+            if (evidence.correctedFormatDeliveries > 0 || evidence.successfulFinalRepairs > 0) {
+                add("Corrected delivery: ${evidence.correctedFormatDeliveries} format corrections · ${evidence.successfulFinalRepairs} successful final repairs (may overlap).")
+            }
+            if (evidence.duplicateCaseIdentities > 0) {
+                add("Independent observations excluded ${evidence.duplicateCaseIdentities} ambiguous case identities.")
+            }
+        }
         add("Execution: ${outcome.executed}/${outcome.recorded} recorded cases executed · ${outcome.terminalObserved} terminal receipts. Warmups and readiness are separate.")
         if (outcome.workflowObserved + outcome.workflowUnknown > 0) {
             add("Workflow completion: ${outcome.workflowCompleted}/${outcome.workflowObserved} observed tool workflows · ${outcome.workflowUnknown} unknown")
             add("First-pass workflow completion: ${outcome.firstPassWorkflowCompleted}/${outcome.firstPassWorkflowObserved} observed · recovered workflow completion: ${outcome.recoveredWorkflowCompleted}/${outcome.recoveredWorkflowObserved} observed")
         }
-        if (outcome.assistedDelivered > 0) add("Assisted delivery: ${outcome.assistedDelivered} verified delivered answers; original strict grades are retained.")
+        if (outcome.assistedDelivered > 0) add("Assisted-path delivery: ${outcome.assistedDelivered} verified delivered answers; not necessarily repaired. Original strict grades are retained.")
         if (efficiency.assistedRepairAttempts > 0) add("Assisted final repair: ${efficiency.assistedRepairAttempts} attempts · ${observation(efficiency.assistedRepairInputTokens)} input tokens · ${observation(efficiency.assistedRepairOutputTokens)} output tokens · ${observation(efficiency.assistedRepairElapsedMs)} ms; included once in all-in usage")
         if (outcome.recoveryAdditionalRounds != null || outcome.recoveredWorkflowCompleted > 0) {
             add("Recovery work: ${observation(outcome.recoveryAdditionalRounds)} additional model rounds · ${observation(outcome.recoveryInputTokens)} input tokens · ${observation(outcome.recoveryOutputTokens)} output tokens · ${observation(outcome.recoveryElapsedMs)} ms")

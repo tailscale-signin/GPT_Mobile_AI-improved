@@ -31,8 +31,74 @@ data class BenchmarkOutcomeSummary(
     val settingsUnconfirmed: Int,
     val completePopulation: Boolean,
     val policy: String = "benchmark-outcome-axes-v1",
-    val recoveryCostScope: String = "subsequent model rounds after the first rejected or unhelpful call; includes necessary remaining work, not causal overhead; assisted final repair is separate"
+    val recoveryCostScope: String = "subsequent model rounds after the first rejected or unhelpful call; includes necessary remaining work, not causal overhead; assisted final repair is separate",
+    /** Additional observations, not inputs to the historical strict score. */
+    val independentEvidence: BenchmarkIndependentOutcomeEvidence? = null
 )
+
+@Serializable
+data class BenchmarkIndependentOutcomeEvidence(
+    val terminalCases: Int,
+    val factualValueObserved: Int,
+    val factualValueMatched: Int,
+    val factualValueUnknown: Int,
+    val verifiedWorkflowAnswerDelivered: Int,
+    val verifiedWorkflowAnswerObserved: Int,
+    val correctedFormatDeliveries: Int,
+    val successfulFinalRepairs: Int,
+    val nonProgressSuccessfulCalls: Int,
+    val exclusivelyNonProgressRounds: Int,
+    val publicProgressObserved: Int,
+    val duplicateCaseIdentities: Int,
+    val policy: String = "benchmark-independent-outcome-evidence-v1"
+)
+
+/**
+ * Keep raw strict grades intact. Count only unique, executed, terminal observations.
+ * A factual-value match is the validator's observation, not proof of a complete
+ * correct answer; in particular, a tool result may contain a matching value without
+ * meeting the workflow or output contract. A non-progress round is observational,
+ * not a causal latency or token-saving estimate.
+ */
+internal fun benchmarkIndependentOutcomeEvidence(samples: List<BenchmarkSample>): BenchmarkIndependentOutcomeEvidence {
+    val groups = samples.filterNot { it.warmup || it.dispositionOnly }.groupBy { it.testId }
+    val terminal = groups.values.mapNotNull { it.singleOrNull() }.filter {
+        it.terminalReceived == true && it.knownExecuted()
+    }
+    val answers = terminal.filter { it.category !in setOf("speed", "performance", IntelligenceBenchmark.CATEGORY) }
+    val factual = answers.map { it.validation?.factualCorrect }
+    val workflows = terminal.filter { it.category == "tools" }.map { sample ->
+        val workflow = sample.toolAssessment?.workflowCompleted
+        val validation = sample.validation
+        when {
+            workflow == false -> false
+            workflow != true || validation == null -> null
+            validation.factualCorrect == false || validation.formatCompliant == false || validation.protocolCompliant == false -> false
+            validation.factualCorrect == true && validation.formatCompliant == true && validation.protocolCompliant == true -> true
+            else -> null
+        }
+    }
+    fun nonProgress(call: BenchmarkFixtureCallReceipt) =
+        call.dispatched == true && call.schemaValid == true && call.disposition == "EXECUTED_SUCCESS" && call.relevantProgress == false
+    val nonProgressCalls = terminal.sumOf { sample -> sample.fixtureCallReceipts.distinctBy { it.callIdHash }.count(::nonProgress) }
+    val nonProgressRounds = terminal.sumOf { sample ->
+        sample.fixtureCallReceipts.groupBy { it.round }.count { (_, calls) -> calls.isNotEmpty() && calls.all(::nonProgress) }
+    }
+    return BenchmarkIndependentOutcomeEvidence(
+        terminalCases = terminal.size,
+        factualValueObserved = factual.count { it != null },
+        factualValueMatched = factual.count { it == true },
+        factualValueUnknown = factual.count { it == null },
+        verifiedWorkflowAnswerDelivered = workflows.count { it == true },
+        verifiedWorkflowAnswerObserved = workflows.count { it != null },
+        correctedFormatDeliveries = terminal.count { it.assistedOutcome?.let { outcome -> outcome.correctedFormat && outcome.verifiedWorkflow && outcome.deliveredAnswerMatches } == true },
+        successfulFinalRepairs = terminal.count { it.assistedOutcome?.repair?.let { repair -> repair.terminalReceived && repair.validation?.gradePassed == true } == true },
+        nonProgressSuccessfulCalls = nonProgressCalls,
+        exclusivelyNonProgressRounds = nonProgressRounds,
+        publicProgressObserved = terminal.count { it.firstPublicProgressMs != null },
+        duplicateCaseIdentities = groups.count { (_, entries) -> entries.size > 1 }
+    )
+}
 
 internal fun benchmarkOutcomeSummary(run: BenchmarkRun): BenchmarkOutcomeSummary {
     val samples = run.samples.filterNot { it.warmup }.distinctBy { it.testId }
@@ -63,6 +129,7 @@ internal fun benchmarkOutcomeSummary(run: BenchmarkRun): BenchmarkOutcomeSummary
         sumKnownLong(recovery.map { it.recoveryInputTokens?.toLong() }),
         sumKnownLong(recovery.map { it.recoveryOutputTokens?.toLong() }),
         sumKnownLong(recovery.map { it.recoveryElapsedMs }),
-        samples.count { it.effectiveSettingsConfirmed == true }, samples.count { it.effectiveSettingsConfirmed != true }, complete
+        samples.count { it.effectiveSettingsConfirmed == true }, samples.count { it.effectiveSettingsConfirmed != true }, complete,
+        independentEvidence = benchmarkIndependentOutcomeEvidence(run.samples)
     )
 }

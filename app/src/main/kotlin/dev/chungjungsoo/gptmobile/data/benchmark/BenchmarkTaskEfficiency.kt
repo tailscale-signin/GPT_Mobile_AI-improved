@@ -101,7 +101,7 @@ data class BenchmarkTaskEfficiency(
 )
 
 fun benchmarkTaskEfficiency(run: BenchmarkRun): BenchmarkTaskEfficiency {
-    val measured = run.samples.filterNot { it.warmup }
+    val measured = benchmarkDistinctEffortSamples(run.samples.filterNot { it.warmup })
     val preparationSamples = measured.filter { it.isRunPreparationSample() }
     val samples = measured.filterNot {
         it.isRunPreparationSample() ||
@@ -110,12 +110,14 @@ fun benchmarkTaskEfficiency(run: BenchmarkRun): BenchmarkTaskEfficiency {
             it.requestAdmitted != true &&
             !it.hasTaskDispatchEvidence()
     }
+    // An ambiguous receipt cannot establish aggregate effort or its per-success denominator.
+    val ambiguousTasks = benchmarkAmbiguousEffortIdentity(samples)
     val passed = samples.count { it.outcome == BenchmarkOutcome.PASSED }
     val durations = samples.map(::benchmarkMeasuredTaskDuration)
-    val elapsed = if (samples.isEmpty()) null else exactNonnegativeSum(durations)
-    val retries = if (samples.isEmpty()) null else exactNonnegativeSum(samples.map { it.retryDurationMs.takeIf { duration -> duration >= 0 } })
+    val elapsed = if (samples.isEmpty() || ambiguousTasks) null else exactNonnegativeSum(durations)
+    val retries = if (samples.isEmpty() || ambiguousTasks) null else exactNonnegativeSum(samples.map { it.retryDurationMs.takeIf { duration -> duration >= 0 } })
     val costs = samples.map { benchmarkSampleApiCost(run, it) }
-    val cost = if (samples.isEmpty()) null else exactNonnegativeSum(costs.map { it.first })
+    val cost = if (samples.isEmpty() || ambiguousTasks) null else exactNonnegativeSum(costs.map { it.first })
     val setup = benchmarkReadinessSamples(run)
     val allIn = benchmarkDistinctEffortSamples(setup + run.samples)
     val ambiguousAllIn = benchmarkAmbiguousEffortIdentity(allIn)
@@ -135,7 +137,7 @@ fun benchmarkTaskEfficiency(run: BenchmarkRun): BenchmarkTaskEfficiency {
         recordedTasks = samples.size,
         successfulTasks = passed,
         unsuccessfulTasks = samples.size - passed,
-        excludedWarmups = run.samples.count { it.warmup },
+        excludedWarmups = benchmarkDistinctEffortSamples(run.samples.filter { it.warmup }).size,
         excludedUnattempted = measured.size - samples.size - preparationSamples.size,
         elapsedMs = elapsed,
         elapsedMsPerSuccessfulTask = elapsed?.takeIf { passed > 0 }?.toDouble()?.div(passed),
@@ -145,8 +147,10 @@ fun benchmarkTaskEfficiency(run: BenchmarkRun): BenchmarkTaskEfficiency {
         currency = run.pricingSnapshot?.currency?.let(::benchmarkCurrency),
         pricedTasks = costs.count { it.first != null },
         missingTimingTasks = durations.count { it == null },
-        costExclusions = costs.mapNotNull { it.second }.groupingBy { it }.eachCount(),
-        provisional = !run.finished || run.canceled || run.stoppedReason != null || run.setupMode == BenchmarkSetupMode.QUICK_RETEST || run.readiness?.reuse != null,
+        costExclusions = costs.mapNotNull { it.second }.groupingBy { it }.eachCount() +
+            (if (ambiguousTasks) mapOf("conflicting_effort_identity" to 1) else emptyMap()),
+        provisional = ambiguousTasks || !run.finished || run.canceled || run.stoppedReason != null || run.setupMode == BenchmarkSetupMode.QUICK_RETEST || run.readiness?.reuse != null,
+        policyVersion = "benchmark-task-efficiency-v2",
         setupElapsedMs = setupElapsed,
         setupPhysicalRequests = setup.flatMap { it.physicalRequestIds }.distinct().size,
         setupInputTokens = benchmarkMeasuredTokenTotal(setup, input = true),

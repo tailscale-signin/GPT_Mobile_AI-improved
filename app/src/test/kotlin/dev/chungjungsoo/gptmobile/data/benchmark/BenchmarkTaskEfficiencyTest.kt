@@ -259,6 +259,37 @@ class BenchmarkTaskEfficiencyTest {
         assertEquals(200L, result.allInApiCostEstimateMicros)
     }
 
+    @Test fun scoredEffortDeduplicatesOnlyExactIdentifiedReceiptsAndRejectsConflicts() {
+        val observed = sample("pass").copy(attemptId = "attempt", physicalRequestIds = listOf("request"))
+        val replay = benchmarkTaskEfficiency(run(observed, observed))
+        assertEquals(1, replay.recordedTasks)
+        assertEquals(1, replay.successfulTasks)
+        assertEquals(100L, replay.elapsedMs)
+        assertEquals(50L, replay.apiCostEstimateMicros)
+        assertEquals("benchmark-task-efficiency-v2", replay.policyVersion)
+        val legacy = sample("legacy")
+        assertEquals(2, benchmarkTaskEfficiency(run(legacy, legacy)).recordedTasks)
+        assertEquals(100L, benchmarkTaskEfficiency(run(legacy, legacy)).apiCostEstimateMicros)
+
+        val conflicts = listOf(
+            observed.copy(durationMs = 200),
+            observed.copy(attemptId = "another-attempt"),
+            observed.copy(outcome = BenchmarkOutcome.FAILED)
+        )
+        for (conflict in conflicts) {
+            val original = run(observed, conflict)
+            val result = benchmarkTaskEfficiency(original)
+            assertTrue(result.provisional)
+            assertNull(result.elapsedMs)
+            assertNull(result.elapsedMsPerSuccessfulTask)
+            assertNull(result.retryMs)
+            assertNull(result.apiCostEstimateMicros)
+            assertNull(result.apiCostEstimateMicrosPerSuccessfulTask)
+            assertEquals(1, result.costExclusions["conflicting_effort_identity"])
+            assertEquals(listOf(observed.outcome, conflict.outcome), original.samples.map { it.outcome })
+        }
+    }
+
     @Test fun unknownReadinessUsageMakesAllInCostUnknownWithoutErasingTaskEvidence() {
         val setup = sample("readiness").copy(inputTokenConfidence = "unknown")
         val original = run(sample("pass")).copy(

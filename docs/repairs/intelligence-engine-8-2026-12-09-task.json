@@ -3,7 +3,7 @@
   "repository": "tailscale-signin/GPT_Mobile_AI-improved",
   "pullRequest": 2651,
   "branch": "feature/windows-native-benchmark-kit",
-  "observedParent": "80f61f5c07f62c581b74ed0f6cd6a8e38e0d6c38",
+  "observedParent": "fd05dfc421858cf0a92658aa66a22cd2bc75e67b",
   "base": "6435462ac6f306d63b720205a9f2aafc33de1e4d",
   "incident": {
     "source": "dbcd5fd3912d2d29386ad833df89e32d0af2275a",
@@ -216,7 +216,8 @@
         "github/GitHubVerificationCheckpoint.kt",
         "agent/ToolResultDeliveryProof.kt",
         "github/GitHubReviewComparison.kt",
-        "github/GitHubWorkflowJobEvidence.kt"
+        "github/GitHubWorkflowJobEvidence.kt",
+        "github/GitHubRequestCompletion.kt"
       ],
       "testCandidates": [
         "GitHubAcceptanceLedgerTest",
@@ -225,7 +226,7 @@
         "GitHubVerificationReserveTest"
       ],
       "status": "NOT_ACCEPTED",
-      "remaining": "Original incident 0/3; current production acceptance not proven Exact delivery qualification now rejects generic typed projection/observation wrappers, compact native representations and replay placeholders without claiming original-source delivery; unchanged native partial pages and semantic summaries retain their own scope. Three regression methods added; hosted execution and production recovery remain unverified. Planner now recognizes directly observed, exact-pair and current-authority terminal ordinary PR file coverage at the REST ceiling as well as dedicated review inventory refusal. The checkpoint records the observed count, outside-REST gap and verified prefix only when supported, including when an authorized pinned comparison is unavailable. Added ordinary terminal-page and contradictory/foreign receipt regressions; hosted compilation and execution, full comparison-route qualification and device acceptance remain pending. Workflow job evidence now rejects contradictory terminal prefixes, trailing pages, invalid page indexes and explicit pagination instability; last observation for each page still wins. Added production acceptance-path positive and negative controls; hosted execution and full release qualification pending."
+      "remaining": "Original incident 0/3; current production acceptance not proven Exact delivery qualification now rejects generic typed projection/observation wrappers, compact native representations and replay placeholders without claiming original-source delivery; unchanged native partial pages and semantic summaries retain their own scope. Three regression methods added; hosted execution and production recovery remain unverified. Planner now recognizes directly observed, exact-pair and current-authority terminal ordinary PR file coverage at the REST ceiling as well as dedicated review inventory refusal. The checkpoint records the observed count, outside-REST gap and verified prefix only when supported, including when an authorized pinned comparison is unavailable. Added ordinary terminal-page and contradictory/foreign receipt regressions; hosted compilation and execution, full comparison-route qualification and device acceptance remain pending. Workflow job evidence now rejects contradictory terminal prefixes, trailing pages, invalid page indexes and explicit pagination instability; last observation for each page still wins. Added production acceptance-path positive and negative controls; hosted execution and full release qualification pending. Engineering acceptance now partitions CI pages, run-attempt supersession and head observations by the implementation's retained task binding and repository, and isolates CI connection routes. Added foreign task/repository/route and foreign head regressions; legacy absent scope remains comparable only to absent scope. Hosted tests, integration and device acceptance remain pending."
     },
     {
       "id": 10,
@@ -295,16 +296,18 @@
       "ownerCandidates": [
         "github/GitHubEngineeringMemory.kt",
         "github/GitHubEngineeringMemoryPolicy.kt",
-        "github/GitHubPersonalContextIsolation.kt"
+        "github/GitHubPersonalContextIsolation.kt",
+        "github/GitHubRequestCompletion.kt"
       ],
       "testCandidates": [
         "GitHubEngineeringMemoryTest",
         "GitHubEngineeringMemoryAccessRejectedTest",
         "GitHubEngineeringMemoryFindingBudgetTest",
-        "GitHubPersonalContextIsolationTest"
+        "GitHubPersonalContextIsolationTest",
+        "GitHubVerificationReserveTest"
       ],
       "status": "NOT_ACCEPTED",
-      "remaining": "Authority/revision-bound integration pending Engineering memory retained findings now preflight a shared 6000-byte compact JSON limit without serializing oversized observations, avoid indexing rejected nested claims, and retain complete later fitting receipt records. Added oversized nested result and multibyte evidence regressions; hosted execution and full authority/revision-bound integration remain pending. History isolation now checks archived Combined local-only source labels as well as current labels and all revision timelines, and short-circuits without allocating flattened history/timeline lists. Added two production regressions for historical Combined labels and early restriction on large history. Existing same-chat/connection private-destination rule retained; hosted tests and device qualification outstanding."
+      "remaining": "Authority/revision-bound integration pending Engineering memory retained findings now preflight a shared 6000-byte compact JSON limit without serializing oversized observations, avoid indexing rejected nested claims, and retain complete later fitting receipt records. Added oversized nested result and multibyte evidence regressions; hosted execution and full authority/revision-bound integration remain pending. History isolation now checks archived Combined local-only source labels as well as current labels and all revision timelines, and short-circuits without allocating flattened history/timeline lists. Added two production regressions for historical Combined labels and early restriction on large history. Existing same-chat/connection private-destination rule retained; hosted tests and device qualification outstanding. Engineering acceptance now partitions CI pages, run-attempt supersession and head observations by the implementation's retained task binding and repository, and isolates CI connection routes. Added foreign task/repository/route and foreign head regressions; legacy absent scope remains comparable only to absent scope. Hosted tests, integration and device acceptance remain pending."
     },
     {
       "id": 15,
@@ -402,13 +405,14 @@
       "scope": "Production-path benchmark and release qualification",
       "ownerCandidates": [
         "github/GitHubPhoneBenchmarkApi.kt",
-        "github/GitHubWorkflowJobEvidence.kt"
+        "github/GitHubWorkflowJobEvidence.kt",
+        "github/GitHubRequestCompletion.kt"
       ],
       "testCandidates": [
         "GitHubVerificationReserveTest"
       ],
       "status": "NOT_ACCEPTED",
-      "remaining": "No exact-current-head full production benchmark or signed publication proof Workflow job evidence now rejects contradictory terminal prefixes, trailing pages, invalid page indexes and explicit pagination instability; last observation for each page still wins. Added production acceptance-path positive and negative controls; hosted execution and full release qualification pending."
+      "remaining": "No exact-current-head full production benchmark or signed publication proof Workflow job evidence now rejects contradictory terminal prefixes, trailing pages, invalid page indexes and explicit pagination instability; last observation for each page still wins. Added production acceptance-path positive and negative controls; hosted execution and full release qualification pending. Engineering acceptance now partitions CI pages, run-attempt supersession and head observations by the implementation's retained task binding and repository, and isolates CI connection routes. Added foreign task/repository/route and foreign head regressions; legacy absent scope remains comparable only to absent scope. Hosted tests, integration and device acceptance remain pending."
     }
   ],
   "release": {

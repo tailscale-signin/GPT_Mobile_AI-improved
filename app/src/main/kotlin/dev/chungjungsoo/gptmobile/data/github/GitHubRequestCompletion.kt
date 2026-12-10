@@ -173,31 +173,43 @@ internal object GitHubRequestCompletion {
                 receipt.text("source_head_sha").matches(Regex("[a-fA-F0-9]{40}"))
         }
         if (implementations.isEmpty()) return Assessment(GitHubAcceptanceLedger.State.NOT_TESTED, "No authorized published implementation receipt is linked to this requirement")
-        val attempts = latestAttempts(receipts)
-        val latestHead = receipts.values.lastOrNull { eligible(it) && it["head_observation"] == JsonPrimitive(true) && it.text("source_head_sha").matches(Regex("[a-fA-F0-9]{40}")) }?.get("source_head_sha")
-        // Completed issue work records the tested fix revision independently. The
-        // overall task and release retain this current-head check by default.
-        val requiredHead = expectedHeadSha?.let(::JsonPrimitive) ?: latestHead
-        if (requireLatestHead && implementations.any { requiredHead != null && requiredHead != it["source_head_sha"] }) {
-            return Assessment(GitHubAcceptanceLedger.State.BLOCKED, "Implementation or test evidence belongs to a superseded repository revision")
-        }
         val assessments = implementations.map implementation@{ implementation ->
+            // Never borrow test or supersession observations from another task or repository.
+            // Legacy receipts with both scope fields absent remain comparable only to each other.
+            fun sameScope(receipt: JsonObject): Boolean =
+                receipt["binding"] == implementation["binding"] &&
+                    receipt.text("repository").equals(implementation.text("repository"), true)
+            val suffix = implementation.text("tool").substringAfter("__", "")
+            fun sameCiRoute(receipt: JsonObject): Boolean =
+                sameScope(receipt) && receipt.text("tool").substringBefore("__") == "github_ci" &&
+                    (suffix.isEmpty() || receipt.text("tool") == "github_ci__$suffix")
+            val latestHead = receipts.values.lastOrNull {
+                eligible(it) && sameScope(it) && it["head_observation"] == JsonPrimitive(true) &&
+                    it.text("source_head_sha").matches(Regex("[a-fA-F0-9]{40}"))
+            }?.get("source_head_sha")
+            // Completed issue work records the tested fix revision independently.
+            val requiredHead = expectedHeadSha?.let(::JsonPrimitive) ?: latestHead
+            if (requireLatestHead && requiredHead != null && requiredHead != implementation["source_head_sha"]) {
+                return@implementation Assessment(GitHubAcceptanceLedger.State.BLOCKED, "Implementation or test evidence belongs to a superseded repository revision")
+            }
             fun matching(test: JsonObject): Boolean = eligible(test) &&
-                test.text("tool").substringBefore("__") == "github_ci" &&
+                sameCiRoute(test) &&
                 (test["arguments"] as? JsonObject)?.text("action") == "jobs" &&
                 root(test)?.get("head_sha") == implementation["source_head_sha"]
-            val selectedPages = selected("test_receipts").filter(::matching).mapNotNull(::root)
-            val runs = selectedPages.groupBy { it["run_id"] to it["run_attempt"] }
+            val selectedPages = selected("test_receipts").filter(::matching)
+            val runs = selectedPages.groupBy { Triple(it.text("tool"), root(it)?.get("run_id"), root(it)?.get("run_attempt")) }
             if (runs.isEmpty()) return@implementation Assessment(GitHubAcceptanceLedger.State.NOT_TESTED, "No test jobs are linked to the published implementation revision")
             val runStates = runs.map run@{ (identity, _) ->
-                val run = (identity.first as? JsonPrimitive)?.contentOrNull
-                val attempt = (identity.second as? JsonPrimitive)?.intOrNull
+                val (route, runId, runAttempt) = identity
+                val run = (runId as? JsonPrimitive)?.contentOrNull
+                val attempt = (runAttempt as? JsonPrimitive)?.intOrNull
+                val attempts = latestAttempts(receipts.filterValues { sameCiRoute(it) && it.text("tool") == route })
                 if (run == null || attempt == null || attempt <= 0 || attempt != attempts[run]) {
                     return@run Assessment(GitHubAcceptanceLedger.State.BLOCKED, "A newer workflow attempt exists or the selected attempt is not identified")
                 }
                 // A selected old page cannot hide a subsequently observed failure in
                 // the same run/attempt. The latest observation of every page wins.
-                val pages = receipts.values.filter(::matching).mapNotNull(::root).filter { it["run_id"] == identity.first && it["run_attempt"] == identity.second }
+                val pages = receipts.values.filter { matching(it) && it.text("tool") == route }.mapNotNull(::root).filter { it["run_id"] == runId && it["run_attempt"] == runAttempt }
                 val jobs = GitHubWorkflowJobEvidence.completeJobs(pages)
                     ?: return@run Assessment(GitHubAcceptanceLedger.State.BLOCKED, "Workflow job inventory is incomplete; every page is required")
                 if (jobs.any { it.text("conclusion") in setOf("failure", "cancelled", "timed_out", "action_required", "startup_failure", "stale") }) {

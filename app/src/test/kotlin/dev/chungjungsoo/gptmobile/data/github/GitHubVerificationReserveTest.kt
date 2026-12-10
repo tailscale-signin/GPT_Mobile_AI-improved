@@ -222,6 +222,30 @@ class GitHubVerificationReserveTest {
         }
     }
 
+    @Test fun engineeringAcceptanceCannotBorrowOrBeSupersededByForeignEvidence() {
+        val local = receipt("local", ci.name, buildJsonObject { put("action", "jobs") }, jobs())
+        val acceptance = buildJsonObject {
+            put("implementation_receipts", JsonArray(listOf(JsonPrimitive("commit"))))
+            put("test_receipts", JsonArray(listOf(JsonPrimitive("local"))))
+        }
+        for ((key, value) in listOf("binding" to "foreign-task", "repository" to "other/repo", "tool" to "github_ci__other")) {
+            val foreign = JsonObject(local + (key to JsonPrimitive(value)))
+            assertEquals(
+                GitHubAcceptanceLedger.State.NOT_TESTED,
+                GitHubRequestCompletion.engineeringAcceptance(acceptance, mapOf("commit" to implementation(), "local" to foreign)).state
+            )
+            val newer = JsonObject(foreign + ("result" to jobs(attempt = 2)))
+            val failure = JsonObject(foreign + ("result" to jobs(conclusion = "failure")))
+            val records = linkedMapOf("commit" to implementation(), "local" to local, "foreign-failure" to failure, "foreign-newer" to newer)
+            assertEquals(GitHubAcceptanceLedger.State.PASS, GitHubRequestCompletion.engineeringAcceptance(acceptance, records).state)
+        }
+        val foreignHead = JsonObject(local + mapOf("binding" to JsonPrimitive("other-task"), "head_observation" to JsonPrimitive(true), "source_head_sha" to JsonPrimitive("b".repeat(40))))
+        assertEquals(
+            GitHubAcceptanceLedger.State.PASS,
+            GitHubRequestCompletion.engineeringAcceptance(acceptance, linkedMapOf("commit" to implementation(), "local" to local, "head" to foreignHead)).state
+        )
+    }
+
     @Test fun failedJobsRemainFailedAndTheirReadCannotBeRepeated() {
         val receipts = linkedMapOf("commit" to implementation())
         val first = requireNotNull(GitHubVerificationReserve.next(listOf(ci), receipts, 2, 0))

@@ -156,6 +156,67 @@ class ToolCatalogSelectorRecoveryTest {
         assertFalse(lookup.dispatched)
     }
 
+    @Test fun unsupportedKnownActionDoesNotAcquireColdConnectionsAndRetainsTypedRecovery() = runTest {
+        val definition = GitHubOperationTool.definition("github_pr", "github_pr__selected")
+        var acquisitions = 0
+        val catalog = ProgressiveToolCatalog(listOf(definition), "Review pull requests", githubMode = true, acquireCold = { _, _ ->
+            acquisitions++
+            emptyList()
+        })
+        val allowed = listOf(definition, catalog.definition)
+        val names = JsonArray(listOf(JsonPrimitive(definition.name)))
+        val invalid = buildJsonObject {
+            put("names", names)
+            put("action", "not_a_declared_action")
+        }
+        val before = catalog.selected(allowed)
+        val result = catalog.execute("invalid-local-action", invalid)
+        assertTrue(result.isError)
+        assertFalse(result.dispatched)
+        assertEquals("INVALID_ARGUMENTS", result.errorCode)
+        assertEquals(JsonPrimitive("TOOL_ARGUMENT_CONSTRAINT_REJECTED"), result.executionReceipt?.get("reason_code"))
+        assertEquals(JsonPrimitive(false), result.executionReceipt?.get("requires_reconciliation"))
+        assertEquals(before, catalog.selected(allowed))
+        assertEquals(0, acquisitions)
+        val body = (result.content as ToolResultContent.Json).value.jsonObject
+        val actions = body.getValue("available_actions") as JsonArray
+        assertTrue(actions.contains(JsonPrimitive("list")))
+        assertFalse(actions.contains(JsonPrimitive("not_a_declared_action")))
+        val lookup = body.getValue("correction_call").jsonObject.getValue("arguments").jsonObject
+        assertEquals(names, lookup["names"])
+        assertEquals(JsonPrimitive(true), lookup["catalog_only"])
+        assertFalse(lookup.containsKey("action"))
+        assertFalse(catalog.execute("inspect-local", lookup).isError)
+        val valid = JsonObject(invalid + ("action" to JsonPrimitive("list")))
+        assertFalse(catalog.execute("select-valid", valid).isError)
+        assertEquals(0, acquisitions)
+        val explicitAcquisition = JsonObject(valid + ("catalog_only" to JsonPrimitive(false)))
+        assertFalse(catalog.execute("explicit-acquisition", explicitAcquisition).isError)
+        assertEquals(1, acquisitions)
+    }
+
+    @Test fun missingLocalActionSelectorKeepsTheExactNameInsteadOfRestartingInventory() = runTest {
+        val catalog = ProgressiveToolCatalog(listOf(reader("available_reader")), "Read source", acquireCold = { _, _ ->
+            error("Local discovery cannot acquire a connection")
+        })
+        val request = buildJsonObject {
+            put("names", JsonArray(listOf(JsonPrimitive("missing_reader"))))
+            put("action", "read")
+            put("catalog_only", true)
+        }
+        val rejected = catalog.execute("missing-action", request)
+        assertTrue(rejected.isError)
+        assertFalse(rejected.dispatched)
+        val body = (rejected.content as ToolResultContent.Json).value.jsonObject
+        val lookup = body.getValue("correction_call").jsonObject.getValue("arguments").jsonObject
+        assertEquals(request["names"], lookup["names"])
+        assertEquals(JsonPrimitive(true), lookup["catalog_only"])
+        assertFalse(lookup.containsKey("action"))
+        val result = catalog.execute("inspect-missing", lookup)
+        assertFalse(result.dispatched)
+        assertFalse(catalog.selected(listOf(reader("available_reader"), catalog.definition)).any { it.name == "missing_reader" })
+    }
+
     @Test fun searchAliasPreservesNamedActionsAndRejectsConflictingOrMalformedSelectors() = runTest {
         val definition = GitHubOperationTool.definition("github_search", "github_search__native")
         val catalog = ProgressiveToolCatalog(listOf(definition), "Read repository instructions", githubMode = true)

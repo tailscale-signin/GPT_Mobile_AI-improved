@@ -808,6 +808,16 @@ class ProgressiveToolCatalog(
         if ("action" in arguments && names.size != 1) {
             return AgentToolResult(callId, ToolResultContent.Text("Search with query alone. To select an action, pass exactly one returned tool in names together with action."), true, errorCode = "INVALID_ARGUMENTS", dispatched = false)
         }
+        // Selecting an action on an already-known contract is local inspection.
+        // A rejected action must not open another connection simply to rediscover
+        // the same contract. Explicit acquisition remains available.
+        if ("action" in arguments && repositoryHint == null && arguments["catalog_only"] != JsonPrimitive(false)) {
+            val local = synchronized(this) {
+                val selector = names.singleOrNull()?.let(candidates::get)
+                if (selector?.modelVisible == true) selectResult(callId, arguments) else null
+            }
+            if (local != null) return local
+        }
         if (acquireCold != null && repositoryHint == null && "inventory_cursor" !in arguments && arguments["catalog_only"] != JsonPrimitive(true)) {
             // Cache exact unknown names per catalog version. Broad/empty discovery remains retryable.
             // Never suspend while holding the selection monitor.
@@ -894,25 +904,56 @@ class ProgressiveToolCatalog(
             val tool = names.singleOrNull()?.let(candidates::get)
             if (tool == null || action == null || schemaProjections.project(tool, action) == null) {
                 val properties = tool?.inputSchema?.get("properties") as? JsonObject
-                val actions = ((properties?.get("action") as? JsonObject)?.get("enum") as? JsonArray)?.let {
-                    if (tool != null && schemaProjections.project(tool, "saved_query") != null) JsonArray(it + JsonPrimitive("saved_query")) else it
+                val actions = ((properties?.get("action") as? JsonObject)?.get("enum") as? JsonArray)?.let { declared ->
+                    val supported = declared.filter { value ->
+                        val name = (value as? JsonPrimitive)?.takeIf { it.isString }?.content
+                        name != null && tool != null && schemaProjections.project(tool, name) != null
+                    }
+                    val savedQuery = JsonPrimitive("saved_query").takeIf { tool != null && schemaProjections.project(tool, "saved_query") != null }
+                    JsonArray((supported + listOfNotNull(savedQuery)).distinct())
                 }
-                val correction = buildJsonObject {
-                    put("tool", NAME)
-                    put(
-                        "arguments",
-                        buildJsonObject {
-                            if (tool != null) put("names", JsonArray(listOf(JsonPrimitive(tool.name))))
-                            put("catalog_only", true)
-                        }
-                    )
+                // A missing selector is not a request for the entire catalog.
+                // Preserve the exact requested name in a local-only proposal.
+                val requestedName = ((arguments["names"] as? JsonArray)?.singleOrNull() as? JsonPrimitive)
+                    ?.takeIf { it.isString && it.content.isNotBlank() && it.content.length <= 160 }
+                val correction = (tool?.name?.let(::JsonPrimitive) ?: requestedName)?.let { name ->
+                    buildJsonObject {
+                        put("tool", NAME)
+                        put(
+                            "arguments",
+                            buildJsonObject {
+                                put("names", JsonArray(listOf(name)))
+                                put("catalog_only", true)
+                            }
+                        )
+                    }
                 }
                 val content = buildJsonObject {
-                    put("message", "Select an action declared by the named tool. Use the local catalog to inspect its contract.")
+                    put("schema", "gptmobile.arguments.v2")
+                    put("operation", NAME)
+                    put("message", "Select an action declared by the named tool. Inspect its local contract, then use an available action; do not repeat the rejected selector.")
+                    put("state", "PRECHECK_REJECTED")
+                    put("dispatched", false)
+                    put("retryable", false)
+                    put("corrected_proposal_limit", if (correction == null) 0 else 1)
                     actions?.let { put("available_actions", it) }
-                    put("correction_call", correction)
+                    correction?.let { put("correction_call", it) }
                 }
-                return@synchronized AgentToolResult(callId, ToolResultContent.Json(content), true, errorCode = "INVALID_ARGUMENTS", dispatched = false)
+                return@synchronized AgentToolResult(
+                    callId,
+                    ToolResultContent.Json(content),
+                    true,
+                    errorCode = "INVALID_ARGUMENTS",
+                    dispatched = false,
+                    executionReceipt = buildJsonObject {
+                        put("failed_stage", "tool_precheck")
+                        put("phase", "PRECHECK_REJECTED")
+                        put("reason_code", "TOOL_ARGUMENT_CONSTRAINT_REJECTED")
+                        put("dispatched", false)
+                        put("retryable", false)
+                        put("requires_reconciliation", false)
+                    }
+                )
             }
             actionSelections[tool.name] = contractFingerprint(tool) to action
         } else {

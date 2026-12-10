@@ -12,7 +12,7 @@ import kotlinx.serialization.json.put
 internal class GitHubRequestCircuit(
     private val threshold: Int = 3,
     private val cooldownMillis: Long = 30_000,
-    private val now: () -> Long = System::currentTimeMillis
+    private val now: () -> Long = { System.nanoTime() / 1_000_000L }
 ) {
     init {
         require(threshold > 0 && cooldownMillis > 0)
@@ -22,12 +22,14 @@ internal class GitHubRequestCircuit(
 
     private var generation = 0L
     private var failures = 0
-    private var openUntil = 0L
+    // Cooldowns are elapsed durations, not wall-clock dates. A nullable start
+    // also permits zero and negative monotonic clock readings.
+    private var openedAt: Long? = null
     private var probing = false
 
     @Synchronized fun admit(readOnly: Boolean = true): Permit {
-        if (openUntil == 0L) return Permit(generation, false)
-        val remaining = openUntil - now()
+        if (openedAt == null) return Permit(generation, false)
+        val remaining = retryAfterMillis()
         if (remaining > 0 || probing || !readOnly) throw Open(maxOf(1000, remaining))
         generation++
         probing = true
@@ -38,7 +40,7 @@ internal class GitHubRequestCircuit(
         if (permit.generation != generation || permit.probe && !probing) return
         if (permit.probe) generation++
         failures = 0
-        openUntil = 0
+        openedAt = null
         probing = false
     }
 
@@ -68,18 +70,22 @@ internal class GitHubRequestCircuit(
         if (!countFailure && !permit.probe) return
         failures++
         if (permit.probe || failures >= threshold) {
-            openUntil = now() + cooldownMillis
+            openedAt = now()
             probing = false
             generation++
         }
     }
 
-    @Synchronized fun retryAfterMillis(): Long = if (openUntil == 0L) 0L else (openUntil - now()).coerceAtLeast(0)
+    @Synchronized fun retryAfterMillis(): Long {
+        val started = openedAt ?: return 0L
+        val elapsed = (now() - started).coerceIn(0L, cooldownMillis)
+        return cooldownMillis - elapsed
+    }
 
     @Synchronized fun metrics() = buildJsonObject {
         put(
             "state",
-            if (openUntil == 0L) {
+            if (openedAt == null) {
                 "CLOSED"
             } else if (probing) {
                 "HALF_OPEN"

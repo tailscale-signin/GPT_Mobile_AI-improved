@@ -122,13 +122,15 @@
       "scope": "Durable safe recovery",
       "ownerCandidates": [
         "agent/GitHubTaskRecovery.kt",
-        "agent/RecoveryManifest.kt"
+        "agent/RecoveryManifest.kt",
+        "github/GitHubRequestCircuit.kt"
       ],
       "testCandidates": [
-        "GitHubTaskRecoveryTest"
+        "GitHubTaskRecoveryTest",
+        "GitHubRequestCircuitTest"
       ],
       "status": "NOT_ACCEPTED",
-      "remaining": "Process death and pressure/network fault injection pending"
+      "remaining": "Process death and pressure/network fault injection pending Transport circuit cooldowns now use monotonic elapsed time with explicit nullable open state, avoiding wall-clock jumps, zero-deadline collision and deadline addition overflow. Added two focused regression tests; hosted execution, production transport and device qualification pending."
     },
     {
       "id": 8,
@@ -189,7 +191,7 @@
         "GitHubRequestSchedulerStressTest"
       ],
       "status": "NOT_ACCEPTED",
-      "remaining": "Cross-route authorization and recovery not qualified Scheduler singleflight admission now excludes all non-read-only operations and partitions shared reads by transport circuit scope, preventing keyed mutations from receiving unrelated read/write results. Three coroutine regressions added; hosted execution and actual-device route/approval/fairness qualification remain pending."
+      "remaining": "Cross-route authorization and recovery not qualified Scheduler singleflight admission now excludes all non-read-only operations and partitions shared reads by transport circuit scope, preventing keyed mutations from receiving unrelated read/write results. Three coroutine regressions added; hosted execution and actual-device route/approval/fairness qualification remain pending. Transport circuit cooldowns now use monotonic elapsed time with explicit nullable open state, avoiding wall-clock jumps, zero-deadline collision and deadline addition overflow. Added two focused regression tests; hosted execution, production transport and device qualification pending."
     },
     {
       "id": 12,
@@ -241,14 +243,16 @@
         "agent/ToolExecutionBudget.kt",
         "agent/ToolCallBudgetCheckpoint.kt",
         "agent/ReplayUtf8.kt",
-        "agent/ToolObservationRetention.kt"
+        "agent/ToolObservationRetention.kt",
+        "github/GitHubRequestCircuit.kt"
       ],
       "testCandidates": [
         "ToolCallBudgetCheckpointTest",
-        "ReplayUtf8Test"
+        "ReplayUtf8Test",
+        "GitHubRequestCircuitTest"
       ],
       "status": "NOT_ACCEPTED",
-      "remaining": "Progress/deadline/synthesis tests pending current-head qualification Shared tool output reservation and settlement now measure compact bytes without body-sized UTF-8 buffers or joined checkpoint copies; observation text admission avoids copying oversized prefixes. Standalone JVM joined-byte parity passed 1,106 cases under a 64 MiB heap for helper blob bd67e2c35194b1d2e8c6089fc60d4efcdb7e762f; production budget, serialization integration, Android/device and complete current-head acceptance remain unverified."
+      "remaining": "Progress/deadline/synthesis tests pending current-head qualification Shared tool output reservation and settlement now measure compact bytes without body-sized UTF-8 buffers or joined checkpoint copies; observation text admission avoids copying oversized prefixes. Standalone JVM joined-byte parity passed 1,106 cases under a 64 MiB heap for helper blob bd67e2c35194b1d2e8c6089fc60d4efcdb7e762f; production budget, serialization integration, Android/device and complete current-head acceptance remain unverified. Transport circuit cooldowns now use monotonic elapsed time with explicit nullable open state, avoiding wall-clock jumps, zero-deadline collision and deadline addition overflow. Added two focused regression tests; hosted execution, production transport and device qualification pending."
     },
     {
       "id": 16,

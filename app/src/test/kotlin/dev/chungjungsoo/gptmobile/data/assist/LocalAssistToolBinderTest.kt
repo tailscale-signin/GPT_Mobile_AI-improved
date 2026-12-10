@@ -59,6 +59,73 @@ class LocalAssistToolBinderTest {
         assertEquals("OPTIONAL_EFFORT_ALLOWANCE", states.single().reason)
     }
 
+    @Test fun routineRequestsSkipAutomaticEnrichmentAtEveryEffortWithoutChangingAcquisition() = runTest {
+        val source = AssistTestFixture.tool()
+        val original = ResolvedAgentTool(source, null, "fixture", source.definition.name, source.definition.name, shareableReadOnly = true)
+        for (effort in IntelligenceEffort.entries) {
+            for (goal in listOf("Hello!", "Rewrite: Thank you for your help.", "Translate into French: Hello.")) {
+                val states = mutableListOf<AssistTaskState>()
+                val bound = LocalAssistToolBinder.bind(
+                    tools = listOf(original),
+                    candidates = listOf(helper),
+                    enabled = true,
+                    policy = LocalAssistPolicy(shareDerivedEvidence = true, profileUid = helper.uid),
+                    goal = goal,
+                    turnId = "routine",
+                    eligible = { error("Routine optional work must not prepare a worker") },
+                    profileAllowed = { error("Routine optional work must not resolve a worker") },
+                    generate = { _, _, _ -> error("Routine optional work must not generate") },
+                    notice = {},
+                    stillEnabled = { true },
+                    status = { states += it },
+                    automaticEffort = effort
+                )
+                assertSame(original, bound.single())
+                val expected = source.execute("source", JsonObject(emptyMap()))
+                val actual = bound.single().tool.execute("source", JsonObject(emptyMap()))
+                assertEquals(expected, actual)
+                assertEquals(AssistExecution.SKIPPED, states.single().execution)
+                assertEquals(0, states.single().physicalAttempts)
+                assertEquals(
+                    if (effort == IntelligenceEffort.INSTANT) "OPTIONAL_EFFORT_ALLOWANCE" else "OPTIONAL_EFFORT_ROUTINE_REQUEST",
+                    states.single().reason
+                )
+            }
+        }
+    }
+
+    @Test fun routineClassificationDoesNotOverrideExplicitPlanningLegacyOrNonRoutineRequests() = runTest {
+        suspend fun offered(goal: String, effort: IntelligenceEffort?, planning: Boolean): Pair<Int, List<ResolvedAgentTool>> {
+            var resolved = 0
+            val bound = LocalAssistToolBinder.bind(
+                tools = emptyList(),
+                candidates = listOf(helper),
+                enabled = true,
+                policy = LocalAssistPolicy(shareDerivedEvidence = true, profileUid = helper.uid, perTurnQueryPlanning = planning),
+                goal = goal,
+                turnId = "routine-exclusions",
+                eligible = { error("Binding must not prepare a runtime") },
+                profileAllowed = {
+                    resolved++
+                    true
+                },
+                generate = { _, _, _ -> error("Binding must not generate") },
+                notice = {},
+                stillEnabled = { true },
+                allowPerTurnTool = true,
+                automaticEffort = effort
+            )
+            return resolved to bound
+        }
+        assertEquals("local_assist_plan", offered("Hello!", IntelligenceEffort.INSTANT, true).second.single().modelToolName)
+        assertEquals(1, offered("Hello!", null, false).first)
+        for (effort in IntelligenceEffort.entries.filterNot { it == IntelligenceEffort.INSTANT }) {
+            for (goal in listOf("Explain quantum mechanics", "Rewrite: Is this medication safe?", "Hello, what is the latest news?", "Rewrite the attached document: please")) {
+                assertEquals(goal, 1, offered(goal, effort, false).first)
+            }
+        }
+    }
+
     @Test fun elapsedOptionalWindowDoesNotStopAuthorizedAcquisitionOrStartHelper() = runTest {
         val source = AssistTestFixture.tool()
         val original = ResolvedAgentTool(source, null, "fixture", source.definition.name, source.definition.name, shareableReadOnly = true)

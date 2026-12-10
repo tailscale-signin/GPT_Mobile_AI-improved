@@ -1,6 +1,7 @@
 package dev.chungjungsoo.gptmobile.data.assist
 
 import dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort
+import dev.chungjungsoo.gptmobile.data.agent.RoutineTaskPolicy
 import dev.chungjungsoo.gptmobile.data.agent.tool.ResolvedAgentTool
 import dev.chungjungsoo.gptmobile.data.agent.tool.selectionId
 import dev.chungjungsoo.gptmobile.data.database.entity.PlatformV2
@@ -75,6 +76,12 @@ internal object LocalAssistToolBinder {
         }
         if (automaticLimit == 0) {
             status(expected.copy(admission = AssistAdmission.INELIGIBLE, execution = AssistExecution.SKIPPED, reason = "OPTIONAL_EFFORT_ALLOWANCE"))
+            return tools
+        }
+        // A narrow routine classification may suppress automatic enrichment, never
+        // primary acquisition or explicitly admitted per-turn planning.
+        if (automaticEffort != null && !policy.perTurnQueryPlanning && RoutineTaskPolicy.classify(goal) != null) {
+            status(expected.copy(admission = AssistAdmission.INELIGIBLE, execution = AssistExecution.SKIPPED, reason = "OPTIONAL_EFFORT_ROUTINE_REQUEST"))
             return tools
         }
         status(expected)

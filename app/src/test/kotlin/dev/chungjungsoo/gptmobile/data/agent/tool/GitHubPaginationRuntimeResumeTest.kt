@@ -431,6 +431,40 @@ class GitHubPaginationRuntimeResumeTest {
         assertEquals(null, restart(JsonObject(continuation + ("after" to JsonPrimitive("other:2:issued-cursor")))))
         assertEquals(null, restart(JsonObject(continuation + ("page" to JsonPrimitive(3)))))
         assertEquals(null, restart(JsonObject(continuation + ("repo" to JsonPrimitive("other")))))
+        val malformed = JsonObject(snapshot + ("issued_issue_cursors" to JsonPrimitive("not a cursor map")))
+        val conflicting = GitHubPaginationJournal.merge(
+            snapshot,
+            JsonObject(
+                snapshot + (
+                    "issued_issue_cursors" to buildJsonObject {
+                        put(GitHubRepositoryStateStore.digest("scope:2:other-issued-cursor"), 2)
+                    }
+                    )
+            )
+        )
+        for (checkpoint in listOf(malformed, conflicting)) {
+            val restored = GitHubOperationTool("github_issue", backend, "scope", loadPaginationCheckpoint = { checkpoint })
+            val rejected = restored.execute("bad-checkpoint", continuation)
+            assertTrue(rejected.isError)
+            assertFalse(rejected.dispatched)
+            assertEquals(null, rejected.executionReceipt?.get("issued_cursor_sha256"))
+        }
+        var authorityChecks = 0
+        val revoked = GitHubOperationTool(
+            "github_issue",
+            backend,
+            "scope",
+            validateSavedViewAccess = {
+                authorityChecks++
+                check(authorityChecks == 1) { "Authority changed during restore" }
+            },
+            loadPaginationCheckpoint = { snapshot }
+        )
+        val denied = revoked.execute("revoked", continuation)
+        assertEquals("SAVED_VIEW_AUTHORIZATION_CHANGED", denied.errorCode)
+        assertFalse(denied.dispatched)
+        assertEquals(null, denied.executionReceipt?.get("issued_cursor_sha256"))
+        assertEquals(2, authorityChecks)
         assertTrue(calls.isEmpty())
         val restart = requireNotNull(restart(continuation))
         assertEquals(expected, restart.arguments)

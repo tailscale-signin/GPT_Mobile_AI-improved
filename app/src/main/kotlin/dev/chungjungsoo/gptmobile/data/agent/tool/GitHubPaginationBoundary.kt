@@ -711,32 +711,13 @@ internal class GitHubPaginationBoundary(
                 val expected = (detail["total_count"] as? JsonPrimitive)?.content?.toIntOrNull()
                 expected != null && collection in collections && all.count { it.startsWith("$collection:") } == expected
             }
-        val consistent = !state.changed && !state.inconsistent && statusCoverage && (state.total == null || all.size == state.total)
-        val collecting = !comparisonLimited &&
-            terminal != null &&
-            missing.isNotEmpty() &&
-            !state.changed &&
-            !state.inconsistent &&
-            !stalled &&
-            missing.all { page -> state.pending.values.any { it.page == page } }
-        val complete = !comparisonLimited && terminal != null && contiguous && consistent && !stalled
-        val error = when {
-            stalled -> "GITHUB_PAGINATION_STALLED"
-            comparisonLimited -> "GITHUB_PAGINATION_INCOMPLETE"
-            terminal != null && !complete && !collecting -> "GITHUB_PAGINATION_INCOMPLETE"
-            else -> null
-        }
-        val firstMissing = if (!comparisonLimited && terminal != null && !contiguous && !stalled && !state.changed && !state.inconsistent) {
-            missing.firstOrNull()
-        } else {
-            null
-        }
         // Retain only native-issued root continuations of the same query.
         // A cursor read from arbitrary result prose or an unrelated nested
         // operation is not restart authority.
         if (operation == "github_issue" &&
             args["action"] == JsonPrimitive("list_issues") &&
-            error == null &&
+            !stalled &&
+            terminal == null &&
             !state.changed &&
             !state.inconsistent &&
             upstreamMore == JsonPrimitive(true)
@@ -762,6 +743,26 @@ internal class GitHubPaginationBoundary(
                     }
                 }
             }
+        }
+        val consistent = !state.changed && !state.inconsistent && statusCoverage && (state.total == null || all.size == state.total)
+        val collecting = !comparisonLimited &&
+            terminal != null &&
+            missing.isNotEmpty() &&
+            !state.changed &&
+            !state.inconsistent &&
+            !stalled &&
+            missing.all { page -> state.pending.values.any { it.page == page } }
+        val complete = !comparisonLimited && terminal != null && contiguous && consistent && !stalled
+        val error = when {
+            stalled -> "GITHUB_PAGINATION_STALLED"
+            comparisonLimited -> "GITHUB_PAGINATION_INCOMPLETE"
+            terminal != null && !complete && !collecting -> "GITHUB_PAGINATION_INCOMPLETE"
+            else -> null
+        }
+        val firstMissing = if (!comparisonLimited && terminal != null && !contiguous && !stalled && !state.changed && !state.inconsistent) {
+            missing.firstOrNull()
+        } else {
+            null
         }
         if (!comparisonLimited && (terminal != null || stalled)) ends[key] = End(terminal ?: number, now(), error ?: if (complete) null else "GITHUB_PAGINATION_INCOMPLETE")
         while (ends.size > 128) ends.remove(ends.keys.first())

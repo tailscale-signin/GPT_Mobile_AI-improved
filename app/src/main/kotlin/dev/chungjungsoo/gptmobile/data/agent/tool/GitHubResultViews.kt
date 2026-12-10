@@ -600,14 +600,23 @@ internal class GitHubResultViews(
         if (sourceCallId != null && (sourceCallId.isBlank() || sourceCallId.length > 512)) return false
         if (compressed != null && (fragments.isNotEmpty() || sourceCharacters !in 1..MAX_SERIALIZED_SOURCE_BYTES || sourceHash?.matches(Regex("[a-f0-9]{64}")) != true)) return false
         if (compressed != null && compactProjection && payloadHash == null) return false
-        if (compressed != null && runCatching {
+        if (compressed != null &&
+            runCatching {
                 SavedJsonTextWindow.read(compressed, sourceCharacters, payloadHash ?: requireNotNull(sourceHash), 0, 0, MAX_SERIALIZED_SOURCE_BYTES)
             }.isFailure
-        ) return false
-        if (querySource != null && (sourceHash == null || runCatching {
-                SavedJsonTextWindow.read(querySource, queryCharacters, sourceHash, 0, 0, MAX_SERIALIZED_SOURCE_BYTES)
-            }.isFailure)
-        ) return false
+        ) {
+            return false
+        }
+        if (querySource != null &&
+            (
+                sourceHash == null ||
+                    runCatching {
+                        SavedJsonTextWindow.read(querySource, queryCharacters, sourceHash, 0, 0, MAX_SERIALIZED_SOURCE_BYTES)
+                    }.isFailure
+                )
+        ) {
+            return false
+        }
         val pageSize = (snapshot["page_bytes"] as? JsonPrimitive)?.intOrNull?.takeIf { it in 2048..pageBytes } ?: return false
         val metadata = snapshot["metadata"] as? JsonObject ?: return false
         val continuations = (snapshot["continuations"] as? JsonArray)?.filterIsInstance<JsonObject>() ?: return false

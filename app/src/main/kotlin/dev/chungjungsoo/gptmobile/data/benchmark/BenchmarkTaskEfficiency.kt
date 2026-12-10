@@ -117,7 +117,8 @@ fun benchmarkTaskEfficiency(run: BenchmarkRun): BenchmarkTaskEfficiency {
     val costs = samples.map { benchmarkSampleApiCost(run, it) }
     val cost = if (samples.isEmpty()) null else exactNonnegativeSum(costs.map { it.first })
     val setup = benchmarkReadinessSamples(run)
-    val allIn = (setup + run.samples).distinctBy { it.attemptId ?: it.logicalRequestId ?: "${it.testId}:${it.physicalRequestIds}" }
+    val allIn = benchmarkDistinctEffortSamples(setup + run.samples)
+    val ambiguousAllIn = benchmarkAmbiguousEffortIdentity(allIn)
     val allInCosts = allIn.map { benchmarkSampleApiCost(run, it) }
     val allInElapsed = if (run.finished) benchmarkElapsedBetween(run.startedAt, run.endedAt) else null
     val readinessDuration = run.readiness?.let { benchmarkElapsedBetween(it.startedAt, it.finishedAt) }
@@ -155,13 +156,14 @@ fun benchmarkTaskEfficiency(run: BenchmarkRun): BenchmarkTaskEfficiency {
         allInPhysicalRequests = allIn.flatMap { it.physicalRequestIds }.distinct().size,
         allInInputTokens = benchmarkMeasuredTokenTotal(allIn, input = true),
         allInOutputTokens = benchmarkMeasuredTokenTotal(allIn, input = false),
-        allInApiCostEstimateMicros = allIn.takeIf { it.isNotEmpty() }?.let { exactNonnegativeSum(allInCosts.map { value -> value.first }) },
-        allInCostExclusions = allInCosts.mapNotNull { it.second }.groupingBy { it }.eachCount(),
+        allInApiCostEstimateMicros = allIn.takeIf { it.isNotEmpty() && !ambiguousAllIn }?.let { exactNonnegativeSum(allInCosts.map { value -> value.first }) },
+        allInCostExclusions = allInCosts.mapNotNull { it.second }.groupingBy { it }.eachCount() +
+            (if (ambiguousAllIn) mapOf("conflicting_effort_identity" to 1) else emptyMap()),
         excludedPreparation = preparationSamples.size,
         assistedRepairAttempts = allIn.count { it.assistedOutcome?.repair != null },
-        assistedRepairInputTokens = allIn.mapNotNull { it.assistedOutcome?.repair }.takeIf { it.isNotEmpty() }?.let { repairs -> exactNonnegativeSum(repairs.map { it.inputTokens?.toLong()?.takeIf { _ -> it.inputTokenConfidence == "final_reported" } }) },
-        assistedRepairOutputTokens = allIn.mapNotNull { it.assistedOutcome?.repair }.takeIf { it.isNotEmpty() }?.let { repairs -> exactNonnegativeSum(repairs.map { it.outputTokens?.toLong()?.takeIf { _ -> it.outputTokenConfidence == "final_reported" } }) },
-        assistedRepairElapsedMs = allIn.mapNotNull { it.assistedOutcome?.repair }.takeIf { it.isNotEmpty() }?.let { repairs -> exactNonnegativeSum(repairs.map { it.durationMs }) }
+        assistedRepairInputTokens = allIn.takeUnless { ambiguousAllIn }?.mapNotNull { it.assistedOutcome?.repair }?.takeIf { it.isNotEmpty() }?.let { repairs -> exactNonnegativeSum(repairs.map { it.inputTokens?.toLong()?.takeIf { _ -> it.inputTokenConfidence == "final_reported" } }) },
+        assistedRepairOutputTokens = allIn.takeUnless { ambiguousAllIn }?.mapNotNull { it.assistedOutcome?.repair }?.takeIf { it.isNotEmpty() }?.let { repairs -> exactNonnegativeSum(repairs.map { it.outputTokens?.toLong()?.takeIf { _ -> it.outputTokenConfidence == "final_reported" } }) },
+        assistedRepairElapsedMs = allIn.takeUnless { ambiguousAllIn }?.mapNotNull { it.assistedOutcome?.repair }?.takeIf { it.isNotEmpty() }?.let { repairs -> exactNonnegativeSum(repairs.map { it.durationMs }) }
     )
 }
 
@@ -226,25 +228,52 @@ private fun exactNonnegativeSum(values: List<Long?>): Long? {
 }
 
 internal fun benchmarkReadinessSamples(run: BenchmarkRun): List<BenchmarkSample> =
-    (run.readiness?.checks.orEmpty().mapNotNull { it.sample } + run.readiness?.probes.orEmpty().mapNotNull { it.sample })
-        .distinctBy { it.attemptId ?: it.logicalRequestId ?: "${it.testId}:${it.physicalRequestIds}" }
+    benchmarkDistinctEffortSamples(run.readiness?.checks.orEmpty().mapNotNull { it.sample } + run.readiness?.probes.orEmpty().mapNotNull { it.sample })
 
-internal fun benchmarkMeasuredTokenTotal(samples: List<BenchmarkSample>, input: Boolean): Long? = exactNonnegativeSum(
-    samples.map { sample ->
-        val count = if (input) sample.inputTokens else sample.outputTokens
-        val confidence = if (input) sample.inputTokenConfidence else sample.outputTokenConfidence
-        val repair = sample.assistedOutcome?.repair
-        val repairCount = if (input) repair?.inputTokens else repair?.outputTokens
-        val repairConfidence = if (input) repair?.inputTokenConfidence else repair?.outputTokenConfidence
-        if (repair != null && (repairCount == null || repairCount < 0 || repairConfidence != "final_reported")) {
-            null
-        } else if (sample.requestDispatched == false && !sample.hasTaskDispatchEvidence()) {
-            repairCount?.toLong() ?: 0L
-        } else {
-            count.toLong().takeIf { count >= 0 && confidence == "final_reported" }?.plus(repairCount ?: 0)
-        }
+// A fixture ID is not a physical execution ID: legacy repetitions can share it.
+private fun benchmarkEffortIdentity(sample: BenchmarkSample): Pair<String, List<String>>? =
+    sample.attemptId?.takeIf { it.isNotBlank() }?.let { "attempt" to listOf(it) }
+        ?: sample.logicalRequestId?.takeIf { it.isNotBlank() }?.let { "logical" to listOf(it) }
+        ?: sample.physicalRequestIds.takeIf { it.isNotEmpty() && it.none(String::isBlank) }?.let { "physical" to it.distinct().sorted() }
+
+private fun benchmarkDistinctEffortSamples(samples: List<BenchmarkSample>): List<BenchmarkSample> {
+    val seen = HashSet<Pair<Pair<String, List<String>>, BenchmarkSample>>()
+    return samples.filter { sample ->
+        val identity = benchmarkEffortIdentity(sample)
+        identity == null || seen.add(identity to sample)
     }
-)
+}
+
+private fun benchmarkAmbiguousEffortIdentity(samples: List<BenchmarkSample>): Boolean {
+    val seen = HashSet<Pair<String, List<String>>>()
+    val physical = HashSet<String>()
+    return samples.any { sample ->
+        val identity = benchmarkEffortIdentity(sample)
+        (identity != null && !seen.add(identity)) ||
+            sample.physicalRequestIds.distinct().any { it.isNotBlank() && !physical.add(it) }
+    }
+}
+
+internal fun benchmarkMeasuredTokenTotal(samples: List<BenchmarkSample>, input: Boolean): Long? {
+    val unique = benchmarkDistinctEffortSamples(samples)
+    if (benchmarkAmbiguousEffortIdentity(unique)) return null
+    return exactNonnegativeSum(
+        unique.map { sample ->
+            val count = if (input) sample.inputTokens else sample.outputTokens
+            val confidence = if (input) sample.inputTokenConfidence else sample.outputTokenConfidence
+            val repair = sample.assistedOutcome?.repair
+            val repairCount = if (input) repair?.inputTokens else repair?.outputTokens
+            val repairConfidence = if (input) repair?.inputTokenConfidence else repair?.outputTokenConfidence
+            if (repair != null && (repairCount == null || repairCount < 0 || repairConfidence != "final_reported")) {
+                null
+            } else if (sample.requestDispatched == false && !sample.hasTaskDispatchEvidence()) {
+                repairCount?.toLong() ?: 0L
+            } else {
+                count.toLong().takeIf { count >= 0 && confidence == "final_reported" }?.plus(repairCount ?: 0)
+            }
+        }
+    )
+}
 
 @Serializable
 data class BenchmarkEngineeringExperimentEffort(
@@ -269,8 +298,10 @@ fun benchmarkEngineeringExperimentEffort(batch: BenchmarkBatch, runs: List<Bench
     val uniqueMembership = plannedIds.distinct().size == plannedIds.size &&
         observedIds.distinct().size == observedIds.size
     // A set comparison alone hides duplicate runs and unfinished imported receipts.
-    val complete = uniqueMembership && plannedIds.isNotEmpty() &&
-        batch.items.all { it.terminal } && batch.endedAt != null &&
+    val complete = uniqueMembership &&
+        plannedIds.isNotEmpty() &&
+        batch.items.all { it.terminal } &&
+        batch.endedAt != null &&
         selected.all { it.finished && it.endedAt != null } &&
         observedIds.toSet() == plannedIds.toSet()
     val samples = selected.flatMap { benchmarkReadinessSamples(it) + it.samples }

@@ -12,6 +12,30 @@ class BenchmarkAssistedEfficiencyTest {
         inputTokenConfidence = "final_reported", outputTokenConfidence = "final_reported"
     )
 
+    @Test fun repeatedLegacyFixturesAndConflictingAttemptReceiptsDoNotSilentlyLoseUsage() {
+        val sample = BenchmarkSample(
+            "repeat", "Repeat", "task", BenchmarkOutcome.PASSED, 100,
+            inputTokens = 10, outputTokens = 20, estimatedTokens = false,
+            inputTokenConfidence = "final_reported", outputTokenConfidence = "final_reported",
+            requestDispatched = true
+        )
+        fun efficiency(samples: List<BenchmarkSample>) = benchmarkTaskEfficiency(
+            BenchmarkRun("run", "p", "p", "OPENAI", "m", "k", false, BenchmarkMode.STANDARD, 1, samples)
+        )
+        val repeated = efficiency(listOf(sample, sample.copy(durationMs = 200)))
+        assertEquals(20L, repeated.allInInputTokens)
+        assertEquals(40L, repeated.allInOutputTokens)
+
+        val identified = sample.copy(attemptId = "attempt", physicalRequestIds = listOf("physical"))
+        assertEquals(10L, efficiency(listOf(identified, identified)).allInInputTokens)
+        val conflict = efficiency(listOf(identified, identified.copy(inputTokens = 11)))
+        assertNull(conflict.allInInputTokens)
+        assertNull(conflict.allInOutputTokens)
+        assertNull(conflict.allInApiCostEstimateMicros)
+        assertEquals(1, conflict.allInCostExclusions["conflicting_effort_identity"])
+        assertNull(benchmarkMeasuredTokenTotal(listOf(identified, identified.copy(attemptId = "other")), input = true))
+    }
+
     @Test fun legacyTimingRejectsNegativeOrOverflowingRepairDuration() {
         val sample = BenchmarkSample(
             "legacy",

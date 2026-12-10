@@ -118,9 +118,28 @@ internal class ModelRequestPreparation(client: NetworkClient) {
         )
         val review = config.requestRole.startsWith("github-review") && !config.requestRole.endsWith("repair")
         val briefHelper = config.requestRole.startsWith("github-review") || config.requestRole in setOf("github-claim-extraction", "github-progress-summary", "answer_contract_rewrite", "synthesis")
+        var optionalInstantApplied = false
         val reasoning = if (config.providerType == "LLAMA") {
             val needsControl = briefHelper || boundedTaskReasoning || config.maximizeReasoning || !config.allowReasoning || config.reasoningMode != dev.chungjungsoo.gptmobile.data.context.ReasoningMode.AUTO
-            val control = if (needsControl && discovered != null) llama.reasoningControl(config, model, discovered) else null
+            val instantEligible = !needsControl && config.preferCachedInstantReasoning &&
+                config.requestedIntelligenceEffort == dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.INSTANT &&
+                config.requestRole == "primary" && !hasTools && !config.queuePersistent && !config.requireGatewayConversation &&
+                original["tools"] == null && original["response_format"] == null &&
+                (original["messages"] as? kotlinx.serialization.json.JsonArray)?.all { message ->
+                    val item = message as? JsonObject
+                    item != null && (item["role"] as? JsonPrimitive)?.content != "tool" &&
+                        item["tool_calls"] == null && item["tool_call_id"] == null
+                } == true
+            val cachedInstantControl = if (instantEligible && discovered != null) {
+                if (discovered.fingerprint.templateRevision.startsWith("gateway:")) {
+                    gatewayObservation?.takeIf { it.capacity?.fingerprint == discovered.fingerprint }?.reasoningControl
+                } else {
+                    llama.cachedReasoningControl(config, model, discovered)
+                }
+            } else {
+                null
+            }
+            val control = if (needsControl && discovered != null) llama.reasoningControl(config, model, discovered) else cachedInstantControl
             val strict = !config.allowReasoning || config.reasoningMode != dev.chungjungsoo.gptmobile.data.context.ReasoningMode.AUTO
             val gatewayControlUnverified = discovered?.fingerprint?.templateRevision?.startsWith("gateway:") == true &&
                 gatewayObservation?.reasoningControlState != "UNSUPPORTED"
@@ -135,11 +154,12 @@ internal class ModelRequestPreparation(client: NetworkClient) {
                 throw dev.chungjungsoo.gptmobile.data.context.ReasoningCapabilityUnavailableException(reason.name, gatewayObservation, requested)
             }
             try {
+                optionalInstantApplied = cachedInstantControl != null
                 dev.chungjungsoo.gptmobile.data.context.ReasoningPolicy.forRequest(
                     config.reasoningMode,
                     config.allowReasoning,
                     config.maximizeReasoning,
-                    briefHelper || boundedTaskReasoning,
+                    briefHelper || boundedTaskReasoning || optionalInstantApplied,
                     control
                 )
             } catch (rejected: dev.chungjungsoo.gptmobile.data.context.ReasoningAdmissionException) {
@@ -170,7 +190,7 @@ internal class ModelRequestPreparation(client: NetworkClient) {
             transmitted,
             snapshot.outputTokens,
             hasTools,
-            config.allowReasoning && (reasoning?.effective ?: config.reasoningMode) != dev.chungjungsoo.gptmobile.data.context.ReasoningMode.OFF
+            config.allowReasoning && (optionalInstantApplied || (reasoning?.effective ?: config.reasoningMode) != dev.chungjungsoo.gptmobile.data.context.ReasoningMode.OFF)
         )
         val serializerRevision = if (config.freeProvider == dev.chungjungsoo.gptmobile.data.model.FreeAiProvider.POLLINATIONS) PollinationsClassic.SERIALIZER_REVISION else "provider-json-v1"
         val estimator = dev.chungjungsoo.gptmobile.data.context.ProviderTokenCalibration.shared.estimator(snapshot.fingerprint, serializerRevision)

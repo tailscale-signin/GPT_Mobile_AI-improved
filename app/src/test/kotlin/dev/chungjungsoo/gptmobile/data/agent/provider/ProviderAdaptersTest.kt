@@ -870,6 +870,33 @@ class ProviderAdaptersTest {
         assertEquals("none", request.toolChoice)
     }
 
+    @Test fun llamaInstantEligibilityCannotOverrideExplicitOrEngineeringPolicy() = runBlocking {
+        val profile = platform(ClientType.LLAMA).copy(reasoning = true, maxTokens = 4096)
+        val instant = dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.INSTANT
+        val base = RequestConstraints(intelligenceEffort = instant, maxOutputTokens = 1024, allowTools = false)
+        val cases = listOf(
+            base to true,
+            base.copy(reasoningModeOverride = dev.chungjungsoo.gptmobile.data.context.ReasoningMode.ON) to false,
+            base.copy(reasoningModeOverride = dev.chungjungsoo.gptmobile.data.context.ReasoningMode.OFF) to false,
+            base.copy(allowReasoning = false) to false,
+            base.copy(maximizeReasoning = true) to false,
+            base.copy(sourceTranslation = true) to false,
+            base.copy(queuePersistent = true) to false,
+            base.copy(originalRequestLineage = "retained") to false,
+            base.copy(intelligenceEffort = dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.FAST) to false
+        )
+        for ((constraints, expected) in cases) {
+            val api = FakeOpenAIAPI(chatRounds = ArrayDeque(listOf(emptyFlow())))
+            OpenAICompatibleAdapter(api, FakeGroqAPI(), attachmentEncoder())
+                .openSession(turns(), profile, constraints)
+                .streamRound(emptyList(), emptyList()).toList()
+            assertEquals(expected, api.configs.single().preferCachedInstantReasoning)
+            assertEquals(constraints.intelligenceEffort, api.configs.single().requestedIntelligenceEffort)
+            assertEquals(1024, api.chatRequests.single().maxTokens)
+            assertTrue(api.chatRequests.single().tools.isNullOrEmpty())
+        }
+    }
+
     @Test fun acceptedEffortAndExplicitOffSurviveCompatibleAndFreeRequestAdmission() = runBlocking {
         val provider = dev.chungjungsoo.gptmobile.data.model.FreeAiProvider.BLOCKRUN
         val known = platform(ClientType.FREE).copy(apiUrl = provider.apiUrl, model = provider.model, reasoning = true, maxTokens = 4096)

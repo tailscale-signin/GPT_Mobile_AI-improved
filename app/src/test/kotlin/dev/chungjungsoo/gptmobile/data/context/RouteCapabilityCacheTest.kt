@@ -9,6 +9,32 @@ import org.junit.Assert.assertNull
 import org.junit.Test
 
 class RouteCapabilityCacheTest {
+    @Test fun optionalReadNeverRefreshesWaitsOrReusesExpiredOrInvalidatedProof() = runTest {
+        var now = 0L
+        val cache = RouteCapabilityCache<String>({ now }, positiveTtl = 10)
+        assertNull(cache.freshValue("route"))
+        assertEquals("verified", cache.getOrLoad("route") { "verified" })
+        assertEquals("verified", cache.freshValue("route"))
+        assertNull(cache.freshValue("other"))
+        val gate = CompletableDeferred<Unit>()
+        val refreshing = async {
+            cache.getOrLoad("route", forceRefresh = true) {
+                gate.await()
+                "new"
+            }
+        }
+        runCurrent()
+        assertNull(cache.freshValue("route"))
+        gate.complete(Unit)
+        assertEquals("new", refreshing.await())
+        assertEquals("new", cache.freshValue("route"))
+        now = 10
+        assertNull(cache.freshValue("route"))
+        assertEquals("fresh", cache.getOrLoad("route") { "fresh" })
+        cache.invalidate()
+        assertNull(cache.freshValue("route"))
+    }
+
     @Test fun observationsDistinguishMissingExpiredInvalidatedAndExplicitRefreshWithoutChangingResults() = runTest {
         var now = 0L
         val cache = RouteCapabilityCache<String>({ now }, positiveTtl = 10)

@@ -323,6 +323,10 @@ internal class LlamaCapacityRepository(
         )
     }
 
+    /** Exact-route proof from an earlier probe; no network or refresh on the fast path. */
+    fun cachedReasoningControl(config: ProviderRequestConfig, model: String, capacity: CapacitySnapshot): ReasoningTemplateControl? =
+        reasoningCache.freshValue(researchHash("${routeRevision(config, model)}|${capacity.fingerprint}"))
+
     suspend fun reasoningControl(config: ProviderRequestConfig, model: String, capacity: CapacitySnapshot): ReasoningTemplateControl? {
         if (capacity.fingerprint.templateRevision.startsWith("gateway:")) {
             return gatewayMetadata(config, model)?.takeIf { it.capacity?.fingerprint == capacity.fingerprint }?.reasoningControl

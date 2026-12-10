@@ -70,6 +70,11 @@ internal class RouteCapabilityCache<T>(private val now: () -> Long, private val 
         }
     }
 
+    /** Optional consumers never wait for a refresh or initiate a probe. */
+    fun freshValue(key: String): T? = synchronized(lock) {
+        entries[key]?.takeIf { it.expires > now() && key !in refreshes }?.value
+    }
+
     private fun reportObservation(value: Observation?, observer: ((Observation) -> Unit)?) {
         if (value != null && observer != null) runCatching { observer(value) }
     }

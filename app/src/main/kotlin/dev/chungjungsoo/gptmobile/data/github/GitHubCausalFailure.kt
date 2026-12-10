@@ -46,6 +46,7 @@ internal object GitHubCausalFailure {
             !identifier.matches(value.field("failed_stage")) ||
             !identifier.matches(value.field("recovery_action")) ||
             value["request_replay_allowed"] != JsonPrimitive(false) ||
+            value["requires_reconciliation"]?.let { it !in setOf(JsonPrimitive(true), JsonPrimitive(false)) } == true ||
             listOf("retryable", "resume_allowed", "user_verification_retry_allowed").any { (value[it] as? JsonPrimitive)?.takeUnless { it.isString }?.booleanOrNull == null }
         ) {
             return null

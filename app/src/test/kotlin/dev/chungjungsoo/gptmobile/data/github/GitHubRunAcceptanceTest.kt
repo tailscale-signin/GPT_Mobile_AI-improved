@@ -153,6 +153,49 @@ class GitHubRunAcceptanceTest {
         assertEquals("PARTIAL", terminal.taskVerification)
     }
 
+@Test fun explicitReconciliationFenceSurvivesAnEmptyReceiptCounterAndMissingDiagnosticPages() {
+        val source = JsonObject(report() + ("requires_reconciliation" to JsonPrimitive(true)))
+        val captured = GitHubRunAcceptance.capture(source, "run", 7, 1, 2)
+        val acceptance = requireNotNull(GitHubRunAcceptance.assess(captured, "run", 7, 1, 2, response))
+        assertEquals(0, acceptance.unresolvedOutcomes)
+        assertEquals("UNKNOWN_OUTCOME", acceptance.verification)
+        assertEquals("RECONCILIATION_REQUIRED", acceptance.stopCode)
+        val terminal = AgentRunTerminalDiagnostics.from(AgentRunStatus.COMPLETED, null, acceptance)
+        assertEquals("RECONCILE_TOOL_RECEIPTS", terminal.recoveryAction)
+        assertEquals(false, terminal.retryable)
+        val restored = requireNotNull(
+            GitHubRunAcceptance.assess(JsonObject(captured - "diagnostic_projection"), "run", 7, 1, 2, response)
+        )
+        assertEquals("UNKNOWN_OUTCOME", restored.verification)
+        assertEquals(false, restored.diagnosticsComplete)
+        val failure = assertThrows(IllegalStateException::class.java) {
+            GitHubRunAcceptance.requireCompletion(true, true, restored)
+        }
+        assertTrue(failure.message.orEmpty().startsWith("RECONCILIATION_REQUIRED:"))
+    }
+
+    @Test fun causalReconciliationFieldMustBeAnActualBooleanAndCannotRetainPrivatePayloads() {
+        val report = buildJsonObject {
+            put("failure_code", "GITHUB_TASK_INCOMPLETE")
+            put("requires_reconciliation", true)
+        }
+        val valid = requireNotNull(GitHubCausalFailure.capture(report))
+        assertEquals(valid, GitHubCausalFailure.retained(valid))
+        assertEquals(JsonPrimitive(true), valid["requires_reconciliation"])
+        assertEquals(
+            JsonObject(valid - "requires_reconciliation"),
+            GitHubCausalFailure.retained(JsonObject(valid - "requires_reconciliation"))
+        )
+        for (malformed in listOf(
+            JsonPrimitive("true"),
+            JsonPrimitive(1),
+            buildJsonObject { put("private_payload", "must not be retained") },
+            JsonArray(listOf(JsonPrimitive("private payload")))
+        )) {
+            assertNull(GitHubCausalFailure.retained(JsonObject(valid + ("requires_reconciliation" to malformed))))
+        }
+    }
+
     @Test fun explicitUnknownMutationCannotBecomeVerifiedFromFlowCompletion() {
         val acceptance = assess(report(unresolved = 1))
         val terminal = AgentRunTerminalDiagnostics.from(AgentRunStatus.COMPLETED, null, acceptance)

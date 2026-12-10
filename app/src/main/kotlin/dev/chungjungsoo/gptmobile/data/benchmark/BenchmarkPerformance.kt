@@ -350,15 +350,19 @@ internal fun benchmarkCleanupMemoryTrend(run: BenchmarkRun): List<BenchmarkClean
     val grouped = run.samples.mapNotNull { sample ->
         val cleanup = sample.runtimeCleanup ?: return@mapNotNull null
         // A resource row is keyed by fixture ID, not execution ID. Never reuse it across repeats.
-        if (sample.dispositionOnly || sampleCounts[sample.testId] != 1 ||
+        if (sample.dispositionOnly ||
+            sampleCounts[sample.testId] != 1 ||
             performanceTrialIdentities(sample).any { it in duplicateIdentities }
         ) {
             return@mapNotNull null
         }
         val resource = cleanupResources[sample.testId]?.singleOrNull() ?: return@mapNotNull null
         if (resource.workerPssBytes?.let { it >= 0 } != true) return@mapNotNull null
-        if (!cleanup.safeForSuccessor || cleanup.engineHealthy != true || cleanup.engineReleased == true ||
-            cleanup.workerGenerationId.isNullOrBlank() || cleanup.engineInstanceId.isNullOrBlank()
+        if (!cleanup.safeForSuccessor ||
+            cleanup.engineHealthy != true ||
+            cleanup.engineReleased == true ||
+            cleanup.workerGenerationId.isNullOrBlank() ||
+            cleanup.engineInstanceId.isNullOrBlank()
         ) {
             return@mapNotNull null
         }

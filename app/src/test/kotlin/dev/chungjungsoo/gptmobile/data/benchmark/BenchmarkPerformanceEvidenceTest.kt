@@ -112,9 +112,12 @@ class BenchmarkPerformanceEvidenceTest {
         assertEquals(3, duplicate.observations)
         val repeatedRow = trend(original.samples, resources + resources.first())
         assertEquals(3, repeatedRow.observations)
-        val negative = trend(original.samples, resources.mapIndexed { index, row ->
-            if (index == 0) row.copy(workerPssBytes = -1) else row
-        })
+        val negative = trend(
+            original.samples,
+            resources.mapIndexed { index, row ->
+                if (index == 0) row.copy(workerPssBytes = -1) else row
+            }
+        )
         assertEquals(3, negative.observations)
 
         val aliases = original.samples.mapIndexed { index, sample ->

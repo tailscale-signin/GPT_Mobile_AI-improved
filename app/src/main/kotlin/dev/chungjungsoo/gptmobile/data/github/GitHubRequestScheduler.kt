@@ -35,7 +35,8 @@ class GitHubRequestScheduler(
     private data class Waiter(val priority: Int, val sequence: Long, val ready: CompletableDeferred<Unit>, var bypasses: Int = 0)
     private val lock = Any()
     private val queue = mutableListOf<Waiter>()
-    private val inFlight = mutableMapOf<String, CompletableDeferred<Any?>>()
+    private data class SharedReadKey(val scope: String, val identity: String)
+    private val inFlight = mutableMapOf<SharedReadKey, CompletableDeferred<Any?>>()
     private var active = 0
     private var waitingJoins = 0
     private var rejected = 0L
@@ -60,7 +61,10 @@ class GitHubRequestScheduler(
     private suspend fun <T> executeScoped(key: String?, priority: Int, scope: String, readOnly: Boolean, block: suspend () -> T): T {
         currentCoroutineContext().ensureActive()
         var owner = true
-        val shared = key?.let {
+        // Only immutable reads can share an execution. A caller-supplied key
+        // cannot turn a mutation into a read or cross a transport route.
+        val sharedKey = key?.takeIf { readOnly }?.let { SharedReadKey(scope, it) }
+        val shared = sharedKey?.let {
             synchronized(lock) {
                 inFlight[it]?.also {
                     if (waitingJoins >= maxJoined) {
@@ -110,7 +114,7 @@ class GitHubRequestScheduler(
             shared?.completeExceptionally(failure)
             throw failure
         } finally {
-            if (key != null) synchronized(lock) { if (inFlight[key] === shared) inFlight.remove(key) }
+            if (sharedKey != null) synchronized(lock) { if (inFlight[sharedKey] === shared) inFlight.remove(sharedKey) }
         }
     }
 

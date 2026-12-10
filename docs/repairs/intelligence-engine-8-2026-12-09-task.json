@@ -181,13 +181,15 @@
       "ownerCandidates": [
         "github/GitHubRequestCircuit.kt",
         "agent/LocalToolHealth.kt",
-        "agent/tool/McpReadRecovery.kt"
+        "agent/tool/McpReadRecovery.kt",
+        "github/GitHubRequestScheduler.kt"
       ],
       "testCandidates": [
-        "GitHubRequestCircuitTest"
+        "GitHubRequestCircuitTest",
+        "GitHubRequestSchedulerStressTest"
       ],
       "status": "NOT_ACCEPTED",
-      "remaining": "Cross-route authorization and recovery not qualified"
+      "remaining": "Cross-route authorization and recovery not qualified Scheduler singleflight admission now excludes all non-read-only operations and partitions shared reads by transport circuit scope, preventing keyed mutations from receiving unrelated read/write results. Three coroutine regressions added; hosted execution and actual-device route/approval/fairness qualification remain pending."
     },
     {
       "id": 12,
@@ -253,14 +255,16 @@
       "scope": "Exact resumable approvals and unknown mutation reconciliation",
       "ownerCandidates": [
         "github/GitHubApprovalBinding.kt",
-        "github/GitHubCommitReconciliation.kt"
+        "github/GitHubCommitReconciliation.kt",
+        "github/GitHubRequestScheduler.kt"
       ],
       "testCandidates": [
         "GitHubApprovalBindingTest",
-        "GitHubApprovalRecoveryTest"
+        "GitHubApprovalRecoveryTest",
+        "GitHubRequestSchedulerStressTest"
       ],
       "status": "NOT_ACCEPTED",
-      "remaining": "Unknown-outcome reconciliation and approval fault tests pending"
+      "remaining": "Unknown-outcome reconciliation and approval fault tests pending Scheduler singleflight admission now excludes all non-read-only operations and partitions shared reads by transport circuit scope, preventing keyed mutations from receiving unrelated read/write results. Three coroutine regressions added; hosted execution and actual-device route/approval/fairness qualification remain pending."
     },
     {
       "id": 17,
@@ -274,7 +278,7 @@
         "PhoneRepositoryGraphForegroundTest"
       ],
       "status": "NOT_ACCEPTED",
-      "remaining": "Interactive fairness under contention not qualified"
+      "remaining": "Interactive fairness under contention not qualified Scheduler singleflight admission now excludes all non-read-only operations and partitions shared reads by transport circuit scope, preventing keyed mutations from receiving unrelated read/write results. Three coroutine regressions added; hosted execution and actual-device route/approval/fairness qualification remain pending."
     },
     {
       "id": 18,

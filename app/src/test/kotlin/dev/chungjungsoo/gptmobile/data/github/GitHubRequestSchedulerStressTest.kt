@@ -115,6 +115,74 @@ class GitHubRequestSchedulerStressTest {
         assertEquals(0, scheduler.metrics()["active_requests"]!!.jsonPrimitive.intOrNull)
     }
 
+    @Test fun mutationWithReadKeyNeverReceivesTheReadResult() = runTest {
+        val scheduler = GitHubRequestScheduler(concurrency = 2)
+        val held = CompletableDeferred<Unit>()
+        val reader = async {
+            scheduler.execute("same-key") {
+                held.await()
+                "read"
+            }
+        }
+        runCurrent()
+        val writer = async {
+            scheduler.execute("same-key", readOnly = false) { "write" }
+        }
+        runCurrent()
+        assertTrue(writer.isCompleted)
+        assertEquals("write", writer.await())
+        assertFalse(reader.isCompleted)
+        assertEquals(0, scheduler.metrics()["waiting_shared_reads"]!!.jsonPrimitive.intOrNull)
+        held.complete(Unit)
+        assertEquals("read", reader.await())
+    }
+
+    @Test fun mutationsDoNotCoalesceWithEachOtherOrBecomeReadOwners() = runTest {
+        val scheduler = GitHubRequestScheduler(concurrency = 3)
+        val held = CompletableDeferred<Unit>()
+        val first = async {
+            scheduler.execute("same-key", readOnly = false) {
+                held.await()
+                "first-write"
+            }
+        }
+        runCurrent()
+        val second = async {
+            scheduler.execute("same-key", readOnly = false) { "second-write" }
+        }
+        val reader = async { scheduler.execute("same-key") { "read" } }
+        runCurrent()
+        assertTrue(second.isCompleted)
+        assertTrue(reader.isCompleted)
+        assertEquals("second-write", second.await())
+        assertEquals("read", reader.await())
+        held.complete(Unit)
+        assertEquals("first-write", first.await())
+        assertEquals(0, scheduler.metrics()["waiting_shared_reads"]!!.jsonPrimitive.intOrNull)
+    }
+
+    @Test fun sameReadKeyCannotJoinDifferentTransportScopes() = runTest {
+        val scheduler = GitHubRequestScheduler(concurrency = 2)
+        val held = CompletableDeferred<Unit>()
+        val core = async {
+            scheduler.executeForPath("/repos/o/r/branches", key = "same-key") {
+                held.await()
+                "core"
+            }
+        }
+        runCurrent()
+        val actions = async {
+            scheduler.executeForPath("/repos/o/r/actions/runs", key = "same-key") { "actions" }
+        }
+        runCurrent()
+        assertTrue(actions.isCompleted)
+        assertEquals("actions", actions.await())
+        assertFalse(core.isCompleted)
+        held.complete(Unit)
+        assertEquals("core", core.await())
+        assertEquals(0, scheduler.metrics()["waiting_shared_reads"]!!.jsonPrimitive.intOrNull)
+    }
+
     @Test fun cancelledSubscriberReturnsItsSlotWithoutCancellingOwner() = runTest {
         val scheduler = GitHubRequestScheduler(maxJoined = 1)
         val held = CompletableDeferred<Unit>()

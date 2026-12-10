@@ -1075,11 +1075,25 @@ class VoiceSession(
                 if (enqueuedCaptionSegments.isNotEmpty() && segment?.first != utterance) return
                 val expected = mappedUtterances[index]?.first
                 if (expected != null && expected != utterance) return
+                val previousTiming = lastTiming
+                // Every timed callback, including a silence marker, belongs to
+                // this playback's monotonic audio observation sequence. A stale
+                // callback must not move the highlight forward or clear it.
+                // preparePlayback and the explicit source reset release ownership.
+                if (timing != null && previousTiming != null &&
+                    (timing.playbackId != previousTiming.playbackId ||
+                        timing.routeEpoch < previousTiming.routeEpoch ||
+                        timing.observedAtNanos < previousTiming.observedAtNanos ||
+                        timing.presentedFrame < previousTiming.presentedFrame)
+                ) {
+                    return
+                }
                 val completed = range.isEmpty()
                 val observedRange = if (completed) timing?.completedWordRange else range
                 if (observedRange == null || observedRange.isEmpty()) {
                     if (completed && index == activeUtterance) {
                         captionTiming = timing
+                        lastTiming = timing
                         update(state.copy(spokenRange = null))
                     }
                     return
@@ -1089,7 +1103,6 @@ class VoiceSession(
                 if (observedRange.first > 0 && utterance[observedRange.first].isLowSurrogate() && utterance[observedRange.first - 1].isHighSurrogate()) return
                 if (observedRange.last < utterance.lastIndex && utterance[observedRange.last].isHighSurrogate() && utterance[observedRange.last + 1].isLowSurrogate()) return
                 val backward = index < activeUtterance || index == activeUtterance && observedRange.first < lastRangeStart
-                val previousTiming = lastTiming
                 // The delivery mailbox can coalesce an entire short acoustic word.
                 // Its completed marker has a zero-length frame interval; it may
                 // repair a held estimated highlight, but never count as live speech.

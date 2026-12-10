@@ -44,7 +44,10 @@ internal class IntelligenceLatencyHistory(
     private data class Observation(val observedAtMillis: Long, val durationMillis: Long)
 
     /** Opaque process-local cohort admission; never retained in a conversation or serialized. */
-    internal class Admission internal constructor(internal val key: String, internal val identity: Any)
+    internal class Admission internal constructor(internal val key: String, internal val identity: Any) {
+        // Accessed only while the owning history is synchronized.
+        internal var settled = false
+    }
 
     private class Cohort(var lastActivityMillis: Long) {
         val identity = Any()
@@ -75,12 +78,9 @@ internal class IntelligenceLatencyHistory(
 
     @Synchronized
     fun record(admission: Admission, durationMillis: Long) {
-        if (durationMillis !in 1L..86_400_000L) return
         val now = clockMillis()
-        prune(now)
-        val cohort = cohorts[admission.key] ?: return
-        // A completion from an invalidated, expired or evicted cohort cannot requalify it.
-        if (cohort.identity !== admission.identity) return
+        val cohort = claimOutcome(admission, now) ?: return
+        if (durationMillis !in 1L..86_400_000L) return
         cohort.observations.add(Observation(now, durationMillis))
         while (cohort.observations.size > maximumSamples) cohort.observations.removeFirst()
         cohort.lastActivityMillis = now
@@ -88,10 +88,19 @@ internal class IntelligenceLatencyHistory(
         cohorts[admission.key] = cohort
     }
 
-    /** A settled run without a useful answer invalidates the success-only forecast and older admissions. */
+    /** Invalidate only the cohort that admitted this incomplete run, not a newer cohort with the same key. */
     @Synchronized
-    fun discard(key: String) {
-        cohorts.remove(key)
+    fun discard(admission: Admission) {
+        if (claimOutcome(admission, clockMillis()) != null) cohorts.remove(admission.key)
+    }
+
+    private fun claimOutcome(admission: Admission, now: Long): Cohort? {
+        prune(now)
+        val cohort = cohorts[admission.key] ?: return null
+        // An old or duplicate terminal receipt cannot count as a new observation or invalidate fresh evidence.
+        if (cohort.identity !== admission.identity || admission.settled) return null
+        admission.settled = true
+        return cohort
     }
 
     @Synchronized

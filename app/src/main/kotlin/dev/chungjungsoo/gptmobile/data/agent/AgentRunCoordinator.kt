@@ -1544,7 +1544,7 @@ class AgentRunCoordinator @Inject constructor(
             if (usefulCompletion) {
                 IntelligenceLatencyHistory.shared.record(admission, ((System.nanoTime() - executionStartNanos) / 1_000_000L).coerceAtLeast(0L))
             } else {
-                IntelligenceLatencyHistory.shared.discard(admission.key)
+                IntelligenceLatencyHistory.shared.discard(admission)
             }
         }
 

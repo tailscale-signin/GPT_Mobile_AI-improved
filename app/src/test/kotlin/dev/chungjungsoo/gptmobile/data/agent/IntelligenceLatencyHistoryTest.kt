@@ -83,14 +83,14 @@ class IntelligenceLatencyHistoryTest {
             history.record("B", 3000L)
         }
         assertEquals(IntelligenceLatencyEstimate(2000L, 2000L, 5), history.estimate("A"))
-        history.discard("A")
+        history.discard(history.begin("A"))
         assertNull(history.estimate("A"))
         assertEquals(IntelligenceLatencyEstimate(3000L, 3000L, 5), history.estimate("B"))
         repeat(4) { history.record("A", 4000L) }
         assertNull(history.estimate("A"))
         history.record("A", 5000L)
         assertEquals(IntelligenceLatencyEstimate(4000L, 5000L, 5), history.estimate("A"))
-        history.discard("missing")
+        history.discard(history.begin("missing"))
         assertEquals(IntelligenceLatencyEstimate(3000L, 3000L, 5), history.estimate("B"))
     }
 
@@ -103,7 +103,7 @@ class IntelligenceLatencyHistoryTest {
         }
         val stale = List(5) { history.begin("A") }
         assertEquals(5, history.estimate(stale.first())?.sampleCount)
-        history.discard("A")
+        history.discard(history.begin("A"))
         stale.forEach { history.record(it, 2000L) }
         assertNull(history.estimate("A"))
         repeat(4) { history.record(history.begin("A"), 4000L) }
@@ -136,6 +136,45 @@ class IntelligenceLatencyHistoryTest {
         assertEquals(IntelligenceLatencyEstimate(200L, 300L, 3), history.estimate(fresh))
         assertNull(history.estimate(expired))
         assertNull(history.estimate(evicted))
+    }
+
+    @Test
+    fun eachAdmittedRunCanContributeAtMostOneTerminalObservation() {
+        val history = IntelligenceLatencyHistory(clockMillis = { 10L }, minimumSamples = 3)
+        val first = history.begin("A")
+        repeat(5) { history.record(first, 100L) }
+        assertNull(history.estimate("A"))
+        val second = history.begin("A")
+        history.record(second, 200L)
+        history.discard(first)
+        history.record(history.begin("A"), 300L)
+        assertEquals(IntelligenceLatencyEstimate(100L, 300L, 3), history.estimate("A"))
+        history.record(second, 800L)
+        assertEquals(IntelligenceLatencyEstimate(100L, 300L, 3), history.estimate("A"))
+    }
+
+    @Test
+    fun lateIncompleteOutcomesCannotInvalidateNewlyQualifiedCohorts() {
+        var now = 0L
+        val history = IntelligenceLatencyHistory({ now }, lifetimeMillis = 100L, minimumSamples = 3, maximumCohorts = 2)
+        val expired = history.begin("A")
+        now = 100L
+        val stale = history.begin("A")
+        history.discard(history.begin("A"))
+        repeat(3) { history.record("A", 300L) }
+        repeat(3) { history.record("B", 400L) }
+        history.discard(expired)
+        history.discard(stale)
+        assertEquals(IntelligenceLatencyEstimate(300L, 300L, 3), history.estimate("A"))
+        assertEquals(IntelligenceLatencyEstimate(400L, 400L, 3), history.estimate("B"))
+        val evicted = history.begin("C")
+        history.begin("D")
+        history.begin("A")
+        repeat(3) { history.record("C", 500L) }
+        history.discard(evicted)
+        assertEquals(IntelligenceLatencyEstimate(500L, 500L, 3), history.estimate("C"))
+        history.discard(history.begin("C"))
+        assertNull(history.estimate("C"))
     }
 
     @Test

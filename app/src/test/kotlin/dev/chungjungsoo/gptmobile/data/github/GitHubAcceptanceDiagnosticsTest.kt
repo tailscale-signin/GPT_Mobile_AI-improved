@@ -224,6 +224,42 @@ class GitHubAcceptanceDiagnosticsTest {
         assertFalse(lines.joinToString().contains("Private criterion"))
     }
 
+    @Test fun streamedCriterionDigestsPreserveTheExistingCompactArrayFormatAcrossPageBoundaries() {
+        for (count in listOf(0, 1, 63, 64, 65, 145, 1025)) {
+            val ledger = buildJsonObject {
+                put(
+                    "requirements",
+                    JsonArray(
+                        (1..count).map { ordinal ->
+                            buildJsonObject {
+                                put("id", "criterion-$ordinal")
+                                put("criterion", "Private criterion $ordinal")
+                                put("state", if (ordinal % 2 == 0) "PASS" else "NOT_TESTED")
+                            }
+                        }
+                    )
+                )
+            }
+            val pages = GitHubAcceptanceDiagnostics.pages(ledger)
+            val rows = pages.flatMap { it.getValue("criteria") as JsonArray }
+            val legacyDigest = JsonPrimitive(GitHubEvidenceBook.digest(JsonArray(rows).toString()))
+            val snapshot = GitHubAcceptanceDiagnostics.snapshot(ledger, limit = 7)
+            assertEquals(JsonPrimitive(count), snapshot["criterion_count"])
+            assertEquals(JsonPrimitive(minOf(count, 7)), snapshot["included_count"])
+            assertEquals(legacyDigest, snapshot["criteria_sha256"])
+            assertTrue(GitHubAcceptanceDiagnostics.valid(snapshot))
+            assertEquals(count, rows.size)
+            assertTrue(pages.all { it["criteria_sha256"] == legacyDigest })
+            assertTrue(pages.all { (it.getValue("criteria") as JsonArray).size <= 64 })
+            assertEquals(count > 0, GitHubAcceptanceDiagnostics.validPages(pages))
+            if (pages.size > 1) {
+                assertFalse(GitHubAcceptanceDiagnostics.validPages(pages.reversed()))
+                assertFalse(GitHubAcceptanceDiagnostics.validPages(pages.dropLast(1)))
+                assertFalse(GitHubAcceptanceDiagnostics.validPages(pages + pages.last()))
+            }
+        }
+    }
+
     @Test fun capabilityDiagnosticsPreserveOperationAndSpecificPrerequisiteWithoutExportingPrivateProse() {
         val capabilities = JsonArray(
             listOf(

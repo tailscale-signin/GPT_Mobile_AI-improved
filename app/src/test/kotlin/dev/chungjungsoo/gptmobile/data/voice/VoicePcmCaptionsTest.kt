@@ -36,6 +36,36 @@ class VoicePcmCaptionsTest {
         assertEquals(0..2, captions.consumed(80)?.completedWordRange)
     }
 
+    @Test fun pocketRetractsAnAlreadyCompletedEstimateUntilItsRealOnsetOnEveryPlayback() {
+        // Each replay/consecutive utterance has its own PCM presentation clock.
+        repeat(3) { playback ->
+            val captions = VoicePcmCaptions(preferAcousticCorrections = true)
+            val text = "Olá"
+            captions.appendStream(0, text, 0, listOf(
+                VoiceStreamCue(0..2, 10, 40, VoiceWordCueProvenance.ESTIMATED, startByte = 0, endByte = 4)
+            ), 100)
+            assertEquals(0..2, captions.consumed(20)?.range)
+            assertEquals(0..2, captions.consumed(40)?.completedWordRange)
+            assertEquals(100L, captions.streamStart())
+            val measured = VoicePcmCue(60, 0, text, 0..2, 90, VoiceWordCueProvenance.FORCED_ALIGNMENT, 0, 0, 4)
+            requireNotNull(captions.replaceStreamObserved(0, 0, 4, listOf(measured), replayed = playback == 1))
+            // A pause retains the current visual state and never consumes future audio.
+            assertNull(captions.consumed(40, advancing = false))
+            val withdrawn = requireNotNull(captions.reconcilePresented(40, 40))
+            assertTrue(withdrawn.range.isEmpty())
+            assertTrue(withdrawn.retractsWord)
+            assertNull(withdrawn.completedWordRange)
+            assertNull(captions.consumed(59))
+            val actual = requireNotNull(captions.consumed(60))
+            assertEquals(0..2, actual.range)
+            assertEquals(VoiceWordCueProvenance.FORCED_ALIGNMENT, actual.provenance)
+            assertTrue(actual.reconcilesEstimate)
+            assertEquals(0..2, captions.consumed(90)?.completedWordRange)
+            // No caption change can alter the produced PCM length.
+            assertEquals(100L, captions.streamStart())
+        }
+    }
+
     @Test fun currentAcousticMeasurementWinsRegardlessOfReplayCallbackOrder() {
         for (cachedFirst in listOf(true, false)) {
             val captions = VoicePcmCaptions(preferAcousticCorrections = true)

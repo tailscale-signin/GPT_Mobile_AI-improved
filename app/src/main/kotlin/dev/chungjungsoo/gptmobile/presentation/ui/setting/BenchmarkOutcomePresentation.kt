@@ -94,7 +94,15 @@ internal fun benchmarkCapabilityLines(run: BenchmarkRun): List<String> {
             sample.terminalReceived?.let { it && sample.outputCharacters > 0 }
         },
         "Evidence classes: ${samples.map { it.evidenceScope }.distinct().sorted().joinToString().ifEmpty { "unknown" }}. Each dimension retains its own population."
-    ) + typedLines
+    ) + typedLines + benchmarkOutcomeSummary(run).independentEvidence?.workloadEvidence.orEmpty().map { evidence ->
+        val label = "${evidence.category} / ${evidence.workload} [${evidence.evidenceScope}]"
+        val workflow = if (evidence.category == "tools") {
+            " · matching original answer and verified workflow ${evidence.workflowAnswerDelivered}/${evidence.workflowAnswerObserved} observed"
+        } else {
+            ""
+        }
+        "$label: strict ${evidence.strictPassed}/${evidence.terminalCases} terminal cases · factual value ${evidence.factualValueMatched}/${evidence.factualValueObserved} observed$workflow"
+    }
 }
 
 internal fun benchmarkTimingLines(run: BenchmarkRun): List<String> = benchmarkMetricResults(listOf(run)).filter {

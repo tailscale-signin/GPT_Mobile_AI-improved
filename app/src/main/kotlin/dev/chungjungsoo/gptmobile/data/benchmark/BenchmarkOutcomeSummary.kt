@@ -50,8 +50,38 @@ data class BenchmarkIndependentOutcomeEvidence(
     val exclusivelyNonProgressRounds: Int,
     val publicProgressObserved: Int,
     val duplicateCaseIdentities: Int,
-    val policy: String = "benchmark-independent-outcome-evidence-v1"
+    val policy: String = "benchmark-independent-outcome-evidence-v1",
+    /** Null for historical exports without this projection. */
+    val workloadEvidence: List<BenchmarkWorkloadOutcomeEvidence>? = null
 )
+
+/** Recorded workload and evidence scope are retained; a fixture is not live engineering proof. */
+@Serializable
+data class BenchmarkWorkloadOutcomeEvidence(
+    val category: String,
+    val workload: String,
+    val evidenceScope: String,
+    val terminalCases: Int,
+    val strictPassed: Int,
+    val factualValueObserved: Int,
+    val factualValueMatched: Int,
+    val workflowAnswerObserved: Int,
+    val workflowAnswerDelivered: Int
+)
+
+internal fun benchmarkWorkloadOutcomeEvidence(terminal: List<BenchmarkSample>): List<BenchmarkWorkloadOutcomeEvidence> =
+    terminal.filter { it.category !in setOf("speed", "performance", IntelligenceBenchmark.CATEGORY) }
+        .groupBy { Triple(it.category, it.workload, it.evidenceScope) }
+        .map { (identity, samples) ->
+            val factual = samples.map { it.validation?.factualCorrect }
+            val workflow = samples.filter { it.category == "tools" }.map(::benchmarkVerifiedWorkflowAnswer)
+            BenchmarkWorkloadOutcomeEvidence(
+                identity.first, identity.second, identity.third, samples.size,
+                samples.count { it.outcome == BenchmarkOutcome.PASSED },
+                factual.count { it != null }, factual.count { it == true },
+                workflow.count { it != null }, workflow.count { it == true }
+            )
+        }.sortedWith(compareBy({ it.category }, { it.workload }, { it.evidenceScope }))
 
 /**
  * Keep raw strict grades intact. Count only unique, executed, terminal observations.
@@ -85,9 +115,18 @@ internal fun benchmarkIndependentOutcomeEvidence(samples: List<BenchmarkSample>)
     val workflows = terminal.filter { it.category == "tools" }.map(::benchmarkVerifiedWorkflowAnswer)
     fun nonProgress(call: BenchmarkFixtureCallReceipt) =
         call.dispatched == true && call.schemaValid == true && call.disposition == "EXECUTED_SUCCESS" && call.relevantProgress == false
-    val nonProgressCalls = terminal.sumOf { sample -> sample.fixtureCallReceipts.distinctBy { it.callIdHash }.count(::nonProgress) }
+    // Identical repeated receipts count once. Conflicting observations do not establish
+    // either a successful call or a wholly non-progress round.
+    val nonProgressCalls = terminal.sumOf { sample ->
+        sample.fixtureCallReceipts.groupBy { it.callIdHash }.values.count { copies ->
+            copies.distinct().singleOrNull()?.let(::nonProgress) == true
+        }
+    }
     val nonProgressRounds = terminal.sumOf { sample ->
-        sample.fixtureCallReceipts.groupBy { it.round }.count { (_, calls) -> calls.isNotEmpty() && calls.all(::nonProgress) }
+        val ambiguous = sample.fixtureCallReceipts.groupBy { it.callIdHash }.filterValues { it.distinct().size > 1 }.keys
+        sample.fixtureCallReceipts.groupBy { it.round }.count { (_, calls) ->
+            calls.isNotEmpty() && calls.all { it.callIdHash !in ambiguous && nonProgress(it) }
+        }
     }
     return BenchmarkIndependentOutcomeEvidence(
         terminalCases = terminal.size,
@@ -101,7 +140,8 @@ internal fun benchmarkIndependentOutcomeEvidence(samples: List<BenchmarkSample>)
         nonProgressSuccessfulCalls = nonProgressCalls,
         exclusivelyNonProgressRounds = nonProgressRounds,
         publicProgressObserved = terminal.count { it.firstPublicProgressMs != null },
-        duplicateCaseIdentities = groups.count { (_, entries) -> entries.size > 1 }
+        duplicateCaseIdentities = groups.count { (_, entries) -> entries.size > 1 },
+        workloadEvidence = benchmarkWorkloadOutcomeEvidence(terminal)
     )
 }
 

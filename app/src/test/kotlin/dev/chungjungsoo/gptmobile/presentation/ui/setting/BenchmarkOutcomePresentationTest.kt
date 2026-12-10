@@ -61,6 +61,46 @@ class BenchmarkOutcomePresentationTest {
         assertEquals(1, ambiguous.duplicateCaseIdentities)
     }
 
+    @Test fun workloadAxesKeepFixtureAndLiveEvidenceSeparateAndExcludeAmbiguousCases() {
+        val simulated = BenchmarkSample(
+            "simulated", "Simulated", "tools", BenchmarkOutcome.FAILED, 100,
+            workload = "repository", evidenceScope = "OFFLINE_ENGINEERING_SIMULATION",
+            requestDispatched = true, terminalReceived = true,
+            validation = BenchmarkValidationResult("benchmark-validator-v8", false, factualCorrect = true, formatCompliant = true, protocolCompliant = true),
+            toolAssessment = BenchmarkToolAssessment(true, true, true, true, true, true, null, false, 2, 2, 0, workflowCompleted = true)
+        )
+        val other = simulated.copy(testId = "other", evidenceScope = "LEGACY_UNCLASSIFIED", validation = null, toolAssessment = null)
+        val duplicate = simulated.copy(testId = "duplicate")
+        val samples = listOf(simulated, other, duplicate, duplicate)
+        val evidence = requireNotNull(benchmarkIndependentOutcomeEvidence(samples).workloadEvidence)
+        assertEquals(2, evidence.size)
+        val fixture = evidence.single { it.evidenceScope == "OFFLINE_ENGINEERING_SIMULATION" }
+        assertEquals(1, fixture.terminalCases)
+        assertEquals(0, fixture.strictPassed)
+        assertEquals(1, fixture.workflowAnswerDelivered)
+        val unknown = evidence.single { it.evidenceScope == "LEGACY_UNCLASSIFIED" }
+        assertEquals(0, unknown.workflowAnswerObserved)
+        val lines = benchmarkCapabilityLines(run().copy(samples = samples)).joinToString("\n")
+        assertTrue(lines.contains("tools / repository [OFFLINE_ENGINEERING_SIMULATION]: strict 0/1"))
+        assertTrue(lines.contains("verified workflow 1/1 observed"))
+        assertTrue(lines.contains("tools / repository [LEGACY_UNCLASSIFIED]: strict 0/1"))
+    }
+
+    @Test fun conflictingCallReceiptsCannotEstablishNonProgress() {
+        val receipt = BenchmarkFixtureCallReceipt(1, 1, "identity", "tool", true, disposition = "EXECUTED_SUCCESS", dispatched = true, relevantProgress = false)
+        val sample = BenchmarkSample(
+            "case", "Case", "tools", BenchmarkOutcome.FAILED, 100,
+            requestDispatched = true, terminalReceived = true,
+            fixtureCallReceipts = listOf(receipt, receipt, receipt.copy(round = 2, relevantProgress = true))
+        )
+        val conflicted = benchmarkIndependentOutcomeEvidence(listOf(sample))
+        assertEquals(0, conflicted.nonProgressSuccessfulCalls)
+        assertEquals(0, conflicted.exclusivelyNonProgressRounds)
+        val identical = benchmarkIndependentOutcomeEvidence(listOf(sample.copy(fixtureCallReceipts = listOf(receipt, receipt))))
+        assertEquals(1, identical.nonProgressSuccessfulCalls)
+        assertEquals(1, identical.exclusivelyNonProgressRounds)
+    }
+
     @Test fun presentationCacheReusesStableEvidenceButInvalidatesChangedAttemptAndBoundsHistory() {
         val cache = BenchmarkPresentationCache(capacity = 2)
         val original = run()

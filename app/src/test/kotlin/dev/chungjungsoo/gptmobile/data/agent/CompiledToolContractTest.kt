@@ -42,6 +42,29 @@ class CompiledToolContractTest {
         assertFalse(ToolContractValidation.errors(value, JsonObject(emptyMap())).isEmpty())
     }
 
+    @Test fun structuralComparisonPreservesCanonicalIdentityAcrossJsonKinds() {
+        val values = listOf("1", "1.0", "1e0", "-0", "0.0", "true", "null", "\"1\"", "\"true\"", "\"null\"", "[]", "{}", "[1,2]", "[1.0,2e0]", "[2,1]", "{\"x\":1,\"y\":[true,null]}", "{\"y\":[true,null],\"x\":1.0}", "{\"x\":null}", "{\"z\":null}").map(Json::parseToJsonElement)
+        for (left in values) {
+            for (right in values) {
+                assertEquals(toolJsonIdentity(left) == toolJsonIdentity(right), toolJsonEquivalent(left, right))
+            }
+        }
+    }
+
+    @Test fun enumAndConstantValidateEquivalentNestedNumbersAndBoundOversizedDiagnostics() {
+        val expected = Json.parseToJsonElement("""{"x":1,"y":[2.0,true]}""")
+        val equivalent = Json.parseToJsonElement("""{"y":[2e0,true],"x":1.0}""")
+        val schema = JsonObject(mapOf("enum" to JsonArray(listOf(expected)), "const" to expected))
+        assertTrue(ToolContractValidation.errors(equivalent, schema).isEmpty())
+        val large = JsonPrimitive("界".repeat(100_000))
+        val largeSchema = JsonObject(mapOf("enum" to JsonArray(listOf(large))))
+        assertTrue(ToolContractValidation.errors(large, largeSchema).isEmpty())
+        val errors = ToolContractValidation.errors(JsonPrimitive("different"), largeSchema)
+        assertEquals(1, errors.size)
+        assertTrue(errors.single().contains("[large value omitted]"))
+        assertTrue(errors.single().length < 550)
+    }
+
     @Test fun admittedPlanOwnsMutableCallerBackedEnumAndConstantContainers() {
         val choices = mutableListOf<kotlinx.serialization.json.JsonElement>(JsonPrimitive("allowed"))
         val fields = linkedMapOf<String, kotlinx.serialization.json.JsonElement>("id" to JsonObject(mapOf("enum" to JsonArray(choices))))

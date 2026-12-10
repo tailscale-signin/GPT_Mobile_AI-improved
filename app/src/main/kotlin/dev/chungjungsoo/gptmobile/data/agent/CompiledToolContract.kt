@@ -172,6 +172,34 @@ internal fun toolJsonIdentity(value: JsonElement): String = when (value) {
     is JsonPrimitive -> if (!value.isString) value.content.toBigDecimalOrNull()?.stripTrailingZeros()?.toString() ?: value.toString() else value.toString()
 }
 
+/** Compare the existing canonical JSON identity without serializing either tree. */
+internal fun toolJsonEquivalent(left: JsonElement, right: JsonElement): Boolean {
+    if (left === right) return true
+    return when (left) {
+        is JsonObject -> right is JsonObject && left.size == right.size &&
+            left.all { (key, value) -> right[key]?.let { toolJsonEquivalent(value, it) } == true }
+        is JsonArray -> right is JsonArray && left.size == right.size &&
+            left.indices.all { toolJsonEquivalent(left[it], right[it]) }
+        is JsonPrimitive -> right is JsonPrimitive && left.isString == right.isString &&
+            (left.content == right.content || !left.isString && toolJsonIdentity(left) == toolJsonIdentity(right))
+    }
+}
+
+/** Do not render a potentially body-sized enum merely to truncate its error message. */
+private fun boundedEnumDescription(allowed: JsonArray): String = buildString {
+    for (index in 0 until minOf(20, allowed.size)) {
+        if (index > 0) append(", ".take(500 - length))
+        val remaining = 500 - length
+        if (remaining == 0) break
+        val value = allowed[index]
+        if (ReplayJsonBytes.countCharactersUpTo(value, remaining) > remaining) {
+            append("[large value omitted]".take(remaining))
+            break
+        }
+        append(value.toString())
+    }
+}
+
 /** Full execution validation is shared by admission and diagnostic projection. */
 internal object ToolContractValidation {
     private fun discriminatorScore(value: JsonElement, option: JsonObject): Int {
@@ -240,11 +268,11 @@ internal object ToolContractValidation {
             return listOf("$path: expected ${types.joinToString(" or ")}")
         }
         (schema["enum"] as? JsonArray)?.let { allowed ->
-            if (allowed.none { toolJsonIdentity(it) == toolJsonIdentity(value) }) {
-                invalid("$path: unsupported value; allowed: ${allowed.take(20).joinToString().take(500)}", "INVALID_ENUM")
+            if (allowed.none { toolJsonEquivalent(it, value) }) {
+                invalid("$path: unsupported value; allowed: ${boundedEnumDescription(allowed)}", "INVALID_ENUM")
             }
         }
-        schema["const"]?.let { if (toolJsonIdentity(value) != toolJsonIdentity(it)) invalid("$path: must equal the declared constant", "INVALID_ENUM") }
+        schema["const"]?.let { if (!toolJsonEquivalent(value, it)) invalid("$path: must equal the declared constant", "INVALID_ENUM") }
         for (kind in listOf("allOf", "anyOf", "oneOf")) {
             (schema[kind] as? JsonArray)?.filterIsInstance<JsonObject>()?.let { options ->
                 val optionClasses = options.map { linkedSetOf<String>() }

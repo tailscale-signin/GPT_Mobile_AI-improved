@@ -246,6 +246,57 @@ class GitHubVerificationReserveTest {
         )
     }
 
+    @Test fun commitInvocationWithoutNativePublicationCannotQualifyPassingTests() {
+        val commit = implementation()
+        val result = commit.getValue("result") as JsonObject
+        val local = receipt("local", ci.name, buildJsonObject { put("action", "jobs") }, jobs())
+        val acceptance = buildJsonObject {
+            put("implementation_receipts", JsonArray(listOf(JsonPrimitive("commit"))))
+            put("test_receipts", JsonArray(listOf(JsonPrimitive("local"))))
+        }
+        val invalid = listOf(
+            JsonObject(commit + ("result" to JsonObject(result - "sha"))),
+            JsonObject(commit + ("result" to JsonObject(result + ("sha" to JsonPrimitive("b".repeat(40)))))),
+            JsonObject(commit + ("result" to JsonObject(result + mapOf("committed" to JsonPrimitive(false), "status" to JsonPrimitive("AWAITING_APPROVAL"), "engineering_task_id" to JsonPrimitive("pending"))))),
+            JsonObject(commit + ("result" to JsonObject(result + ("committed" to JsonPrimitive(false))))),
+            JsonObject(commit + ("error_code" to JsonPrimitive("DISPATCH_OUTCOME_UNKNOWN"))),
+            JsonObject(commit + ("tool" to JsonPrimitive("unrelated_tool__selected")))
+        )
+        for (unpublished in invalid) {
+            val receipts = mapOf("commit" to unpublished, "local" to local)
+            assertEquals(GitHubAcceptanceLedger.State.NOT_TESTED, GitHubRequestCompletion.engineeringAcceptance(acceptance, receipts).state)
+            assertNull(GitHubVerificationReserve.candidate(receipts))
+        }
+        assertEquals(GitHubAcceptanceLedger.State.PASS, GitHubRequestCompletion.engineeringAcceptance(acceptance, mapOf("commit" to commit, "local" to local)).state)
+    }
+
+    @Test fun legacyUnqualifiedPublicationCannotBorrowNamedConnectionTests() {
+        val legacy = JsonObject(implementation() + ("tool" to JsonPrimitive("github_commit")))
+        val named = receipt("local", ci.name, buildJsonObject { put("action", "jobs") }, jobs())
+        val unqualified = JsonObject(named + ("tool" to JsonPrimitive("github_ci")))
+        val acceptance = buildJsonObject {
+            put("implementation_receipts", JsonArray(listOf(JsonPrimitive("commit"))))
+            put("test_receipts", JsonArray(listOf(JsonPrimitive("local"))))
+        }
+        assertEquals(GitHubAcceptanceLedger.State.NOT_TESTED, GitHubRequestCompletion.engineeringAcceptance(acceptance, mapOf("commit" to legacy, "local" to named)).state)
+        assertEquals(GitHubAcceptanceLedger.State.PASS, GitHubRequestCompletion.engineeringAcceptance(acceptance, mapOf("commit" to legacy, "local" to unqualified)).state)
+    }
+
+    @Test fun ineligibleNewerWorkflowObservationsCannotSupersedeCurrentProof() {
+        val local = receipt("local", ci.name, buildJsonObject { put("action", "jobs") }, jobs())
+        val newer = receipt("newer", ci.name, buildJsonObject { put("action", "jobs") }, jobs(attempt = 2, conclusion = "failure"))
+        val acceptance = buildJsonObject {
+            put("implementation_receipts", JsonArray(listOf(JsonPrimitive("commit"))))
+            put("test_receipts", JsonArray(listOf(JsonPrimitive("local"))))
+        }
+        for (restriction in listOf("verification_eligible" to JsonPrimitive(false), "repository_role" to JsonPrimitive("READ_SOURCE"))) {
+            val records = linkedMapOf("commit" to implementation(), "local" to local, "newer" to JsonObject(newer + restriction))
+            assertEquals(GitHubAcceptanceLedger.State.PASS, GitHubRequestCompletion.engineeringAcceptance(acceptance, records).state)
+        }
+        val records = linkedMapOf("commit" to implementation(), "local" to local, "newer" to newer)
+        assertEquals(GitHubAcceptanceLedger.State.BLOCKED, GitHubRequestCompletion.engineeringAcceptance(acceptance, records).state)
+    }
+
     @Test fun failedJobsRemainFailedAndTheirReadCannotBeRepeated() {
         val receipts = linkedMapOf("commit" to implementation())
         val first = requireNotNull(GitHubVerificationReserve.next(listOf(ci), receipts, 2, 0))

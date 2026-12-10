@@ -167,10 +167,11 @@ internal object GitHubRequestCompletion {
             receipt["success"] == JsonPrimitive(true) &&
             receipt["repository_role"] != JsonPrimitive("READ_SOURCE") &&
             (expectedRepository == null || receipt.text("repository").equals(expectedRepository, true))
+        // A successful tool invocation named "commit" can still be a staged
+        // proposal, an approval wait, or an unresolved mutation. Require the
+        // same native publication proof used by the remediation and reserve paths.
         val implementations = selected("implementation_receipts").filter { receipt ->
-            eligible(receipt) &&
-                ((receipt["arguments"] as? JsonObject)?.text("action") in setOf("commit", "commit_staged_patch") || GitHubIssueRemediation.publishedRevision(receipt) != null) &&
-                receipt.text("source_head_sha").matches(Regex("[a-fA-F0-9]{40}"))
+            eligible(receipt) && GitHubIssueRemediation.publishedRevision(receipt) != null
         }
         if (implementations.isEmpty()) return Assessment(GitHubAcceptanceLedger.State.NOT_TESTED, "No authorized published implementation receipt is linked to this requirement")
         val assessments = implementations.map implementation@{ implementation ->
@@ -183,7 +184,7 @@ internal object GitHubRequestCompletion {
             fun sameCiRoute(receipt: JsonObject): Boolean =
                 sameScope(receipt) &&
                     receipt.text("tool").substringBefore("__") == "github_ci" &&
-                    (suffix.isEmpty() || receipt.text("tool") == "github_ci__$suffix")
+                    receipt.text("tool").substringAfter("__", "") == suffix
             val latestHead = receipts.values.lastOrNull {
                 eligible(it) &&
                     sameScope(it) &&
@@ -206,7 +207,7 @@ internal object GitHubRequestCompletion {
                 val (route, runId, runAttempt) = identity
                 val run = (runId as? JsonPrimitive)?.contentOrNull
                 val attempt = (runAttempt as? JsonPrimitive)?.intOrNull
-                val attempts = latestAttempts(receipts.filterValues { sameCiRoute(it) && it.text("tool") == route })
+                val attempts = latestAttempts(receipts.filterValues { eligible(it) && sameCiRoute(it) && it.text("tool") == route })
                 if (run == null || attempt == null || attempt <= 0 || attempt != attempts[run]) {
                     return@run Assessment(GitHubAcceptanceLedger.State.BLOCKED, "A newer workflow attempt exists or the selected attempt is not identified")
                 }

@@ -16,6 +16,7 @@ import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.put
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -251,6 +252,42 @@ class GitHubRestMutationFenceTest {
                 assertEquals(JsonPrimitive(42), client(http, store, legacy = listOf(oldAccount)).execute("create_issue", issue).jsonObject["issue"]!!.jsonObject["number"])
                 assertEquals(1, writes)
             }
+        }
+    }
+
+    @Test fun commitReconciliationRejectsWrongBaseIdentityAndInvalidUnchangedTreeEntries() = runTest {
+        val committed = "b".repeat(40)
+        val baseTree = "c".repeat(40)
+        val finalTree = "d".repeat(40)
+        val unchanged = "e".repeat(40)
+        val blob = GitHubCommitReconciliation.blobSha("verified")
+        val input = args("""{"branch":"work","expected_head_sha":"$head","message":"add file","files":[{"path":"new.txt","content":"verified"}]}""")
+
+        suspend fun recover(baseIdentity: String?, mode: String, type: String): JsonObject? {
+            val baseIdentityField = baseIdentity?.let { """ "sha":"$it",""" }.orEmpty()
+            val row = """{"path":"unchanged","mode":"$mode","type":"$type","sha":"$unchanged"}"""
+            return GitHubCommitReconciliation.recover("/repos/o/r", input) { path ->
+                when (path) {
+                    "/repos/o/r/git/ref/heads/work" -> json("""{"ref":"refs/heads/work","object":{"sha":"$committed"}}""")
+                    "/repos/o/r/git/commits/$committed" -> json("""{"sha":"$committed","parents":[{"sha":"$head"}],"message":"add file","tree":{"sha":"$finalTree"}}""")
+                    "/repos/o/r/git/commits/$head" -> json("""{$baseIdentityField"tree":{"sha":"$baseTree"}}""")
+                    "/repos/o/r/git/trees/$baseTree?recursive=1" -> json("""{"sha":"$baseTree","truncated":false,"tree":[$row]}""")
+                    "/repos/o/r/git/trees/$finalTree?recursive=1" -> json(
+                        """{"sha":"$finalTree","truncated":false,"tree":[$row,{"path":"new.txt","mode":"100644","type":"blob","sha":"$blob"}]}"""
+                    )
+                    else -> error("Unexpected read: $path")
+                }
+            }
+        }
+
+        assertNull(recover(committed, "100644", "blob"))
+        assertNull(recover(null, "100644", "blob"))
+        assertNull(recover(head, "", "blob"))
+        assertNull(recover(head, "160000", "blob"))
+        assertNull(recover(head, "100644", "commit"))
+        assertNull(recover(head, "100644", "tree"))
+        for ((mode, type) in listOf("100644" to "blob", "100755" to "blob", "120000" to "blob", "160000" to "commit")) {
+            assertEquals(JsonPrimitive(true), recover(head, mode, type)?.get("reconciled"))
         }
     }
 

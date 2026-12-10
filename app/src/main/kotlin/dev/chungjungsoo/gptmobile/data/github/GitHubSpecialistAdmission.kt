@@ -6,7 +6,6 @@ import dev.chungjungsoo.gptmobile.data.context.PhysicalAttemptRejected
 import dev.chungjungsoo.gptmobile.data.delegation.DelegationRunControls
 import dev.chungjungsoo.gptmobile.data.network.WorkerRequestBudget
 import java.util.UUID
-import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.currentCoroutineContext
@@ -49,7 +48,8 @@ internal object GitHubSpecialistAdmission {
         private val parentBoundary: PhysicalAttemptBoundary?,
         private val validate: suspend () -> Unit
     ) {
-        private val roles = ConcurrentHashMap.newKeySet<String>()
+        // Keep the separately funded verifier slot unavailable to worker roles.
+        private val roles = mutableSetOf<String>()
         private val httpRequests = AtomicInteger()
         private val attempts = AtomicInteger()
         private val budget = WorkerRequestBudget(
@@ -65,8 +65,18 @@ internal object GitHubSpecialistAdmission {
         val physicalAttemptsReserved: Int get() = attempts.get()
         val httpRequestsReserved: Int get() = httpRequests.get()
 
+        private fun claimRole(role: String): Boolean = synchronized(roles) {
+            if (!GitHubSpecialistWork.isRole(role) || role in roles) {
+                false
+            } else if (role != GitHubSpecialistWork.VERIFIER_ROLE && roles.count { it != GitHubSpecialistWork.VERIFIER_ROLE } >= calls - 1) {
+                false
+            } else {
+                roles.add(role)
+            }
+        }
+
         suspend fun <T> execute(request: GitHubSpecialistWork.Request, block: suspend () -> T): T {
-            check(GitHubSpecialistWork.isRole(request.role) && roles.add(request.role) && roles.size <= calls) { "GITHUB_SPECIALIST_PACKAGE_ALREADY_ATTEMPTED" }
+            check(claimRole(request.role)) { "GITHUB_SPECIALIST_PACKAGE_NOT_RESERVED_OR_ALREADY_ATTEMPTED" }
             val dispatched = AtomicBoolean()
             val authorize: suspend (String) -> Unit = {
                 validate()

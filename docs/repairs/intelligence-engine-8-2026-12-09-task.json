@@ -220,7 +220,7 @@
         "GitHubSpecialistEvidenceTest"
       ],
       "status": "NOT_ACCEPTED",
-      "remaining": "Production specialist budget and independent verification pending"
+      "remaining": "Production specialist budget and independent verification pending Specialist execution now atomically admits only the durably reserved number of distinct worker roles and preserves the separately funded verifier role. Added concurrent single-worker contention regression; hosted execution and integrated acceptance remain pending."
     },
     {
       "id": 14,
@@ -244,15 +244,17 @@
         "agent/ToolCallBudgetCheckpoint.kt",
         "agent/ReplayUtf8.kt",
         "agent/ToolObservationRetention.kt",
-        "github/GitHubRequestCircuit.kt"
+        "github/GitHubRequestCircuit.kt",
+        "github/GitHubSpecialistAdmission.kt"
       ],
       "testCandidates": [
         "ToolCallBudgetCheckpointTest",
         "ReplayUtf8Test",
-        "GitHubRequestCircuitTest"
+        "GitHubRequestCircuitTest",
+        "GitHubSpecialistAdmissionTest"
       ],
       "status": "NOT_ACCEPTED",
-      "remaining": "Progress/deadline/synthesis tests pending current-head qualification Shared tool output reservation and settlement now measure compact bytes without body-sized UTF-8 buffers or joined checkpoint copies; observation text admission avoids copying oversized prefixes. Standalone JVM joined-byte parity passed 1,106 cases under a 64 MiB heap for helper blob bd67e2c35194b1d2e8c6089fc60d4efcdb7e762f; production budget, serialization integration, Android/device and complete current-head acceptance remain unverified. Transport circuit cooldowns now use monotonic elapsed time with explicit nullable open state, avoiding wall-clock jumps, zero-deadline collision and deadline addition overflow. Added two focused regression tests; hosted execution, production transport and device qualification pending."
+      "remaining": "Progress/deadline/synthesis tests pending current-head qualification Shared tool output reservation and settlement now measure compact bytes without body-sized UTF-8 buffers or joined checkpoint copies; observation text admission avoids copying oversized prefixes. Standalone JVM joined-byte parity passed 1,106 cases under a 64 MiB heap for helper blob bd67e2c35194b1d2e8c6089fc60d4efcdb7e762f; production budget, serialization integration, Android/device and complete current-head acceptance remain unverified. Transport circuit cooldowns now use monotonic elapsed time with explicit nullable open state, avoiding wall-clock jumps, zero-deadline collision and deadline addition overflow. Added two focused regression tests; hosted execution, production transport and device qualification pending. Specialist execution now atomically admits only the durably reserved number of distinct worker roles and preserves the separately funded verifier role. Added concurrent single-worker contention regression; hosted execution and integrated acceptance remain pending."
     },
     {
       "id": 16,

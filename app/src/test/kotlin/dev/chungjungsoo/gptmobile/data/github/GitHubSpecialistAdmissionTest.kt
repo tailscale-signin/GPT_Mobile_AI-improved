@@ -9,6 +9,10 @@ import dev.chungjungsoo.gptmobile.data.network.ResilientStreamingClient
 import dev.chungjungsoo.gptmobile.data.network.WorkerRequestBudget
 import java.io.IOException
 import java.util.concurrent.atomic.AtomicInteger
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.runBlocking
@@ -49,6 +53,37 @@ class GitHubSpecialistAdmissionTest {
         assertFalse(resumed.reserveDelegation("model_invocations", "resumed-normal-delegate", 3))
         assertFalse(resumed.reserveDelegation("research_operations", "resumed-research", 3))
         assertEquals(3, resumed.snapshot().delegationReservations.getValue("http_attempts").size)
+    }
+
+    @Test fun singleWorkerReservationCannotBeSpentByTwoWorkersAtTheExpenseOfTheVerifier() = runBlocking {
+        val root = ledger()
+        val scope = requireNotNull(GitHubSpecialistAdmission.reserve(root, case.id, 1, 3, 3, 3, 10_000))
+        val start = CompletableDeferred<Unit>()
+        val roles = listOf(GitHubSpecialistWork.INCIDENT_ROLE, GitHubSpecialistWork.SOURCE_ROLE)
+        val workers = roles.map { role ->
+            async(Dispatchers.Default) {
+                start.await()
+                runCatching {
+                    scope.execute(GitHubSpecialistWork.Request(role, "bounded", 256, 128, emptySet())) {
+                        PhysicalAttemptBoundary.dispatch()
+                        requireNotNull(currentCoroutineContext()[WorkerRequestBudget]).acquireRequest()
+                    }
+                }.isSuccess
+            }
+        }
+        start.complete(Unit)
+        assertEquals(1, workers.awaitAll().count { it })
+        assertEquals(1, scope.physicalAttemptsReserved)
+        val verifier = GitHubSpecialistWork.Request(GitHubSpecialistWork.VERIFIER_ROLE, "bounded", 256, 128, emptySet())
+        scope.execute(verifier) {
+            PhysicalAttemptBoundary.dispatch()
+            requireNotNull(currentCoroutineContext()[WorkerRequestBudget]).acquireRequest()
+        }
+        assertEquals(2, scope.physicalAttemptsReserved)
+        assertEquals(2, scope.httpRequestsReserved)
+        assertEquals(1, root.snapshot().delegationReservations.getValue("worker_calls").size)
+        assertTrue(runCatching { scope.execute(verifier) { error("Verifier cannot be renewed") } }.isFailure)
+        assertEquals(2, scope.physicalAttemptsReserved)
     }
 
     @Test fun insufficientRootCapacityAtomicallyRejectsTheWholeBundleBeforeAnyWorker() = runBlocking {

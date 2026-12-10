@@ -129,7 +129,42 @@ class BenchmarkOutcomePresentationTest {
         assertEquals(0, conflicted.exclusivelyNonProgressRounds)
         val identical = benchmarkIndependentOutcomeEvidence(listOf(sample.copy(fixtureCallReceipts = listOf(receipt, receipt))))
         assertEquals(1, identical.nonProgressSuccessfulCalls)
-        assertEquals(1, identical.exclusivelyNonProgressRounds)
+        assertEquals(0, identical.exclusivelyNonProgressRounds)
+        val complete = benchmarkIndependentOutcomeEvidence(
+            listOf(sample.copy(
+                toolAssessment = BenchmarkToolAssessment(true, true, true, true, true, true, null, false, 1, 1, 0),
+                fixtureCallReceipts = listOf(receipt, receipt)
+            ))
+        )
+        assertEquals(1, complete.exclusivelyNonProgressRounds)
+    }
+
+    @Test fun incompleteInventoryAndConflictingOrdinalsCannotEstablishWholeRoundEvidence() {
+        val receipt = BenchmarkFixtureCallReceipt(1, 0, "first", "tool", true, disposition = "EXECUTED_SUCCESS", dispatched = true, relevantProgress = false)
+        val sample = BenchmarkSample(
+            "case", "Case", "tools", BenchmarkOutcome.FAILED, 100,
+            requestDispatched = true, terminalReceived = true,
+            validation = BenchmarkValidationResult("benchmark-validator-v8", false, factualCorrect = true, formatCompliant = true, protocolCompliant = true),
+            toolAssessment = BenchmarkToolAssessment(true, true, true, true, true, true, null, false, 2, 2, 0, workflowCompleted = true)
+        )
+        val incomplete = benchmarkIndependentOutcomeEvidence(listOf(sample.copy(fixtureCallReceipts = listOf(receipt))))
+        assertEquals(1, incomplete.nonProgressSuccessfulCalls)
+        assertEquals(0, incomplete.exclusivelyNonProgressRounds)
+        for (invalid in listOf(
+            receipt.copy(callIdHash = "second"),
+            receipt.copy(ordinal = 2, callIdHash = ""),
+            receipt.copy(ordinal = 3, callIdHash = "second"),
+            receipt.copy(ordinal = 2, round = -1, callIdHash = "second")
+        )) {
+            val evidence = benchmarkIndependentOutcomeEvidence(listOf(sample.copy(fixtureCallReceipts = listOf(receipt, invalid))))
+            assertEquals(0, evidence.exclusivelyNonProgressRounds)
+            assertEquals(0, requireNotNull(requireNotNull(evidence.workloadEvidence).single().verifiedEfficiency).casesWithCompleteCallEvidence)
+        }
+        val complete = benchmarkIndependentOutcomeEvidence(
+            listOf(sample.copy(fixtureCallReceipts = listOf(receipt, receipt.copy(ordinal = 2, callIdHash = "second"))))
+        )
+        assertEquals(2, complete.nonProgressSuccessfulCalls)
+        assertEquals(1, complete.exclusivelyNonProgressRounds)
     }
 
     @Test fun presentationCacheReusesStableEvidenceButInvalidatesChangedAttemptAndBoundsHistory() {

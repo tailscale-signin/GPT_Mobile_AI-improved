@@ -19,6 +19,10 @@ Added a serialized, optional workload/category/evidence-scope breakdown of uniqu
 
 Per workload and evidence scope, export and display measured end-to-end median/p95, recorded terminal-round median and relevant successful call counts for verified original workflow deliveries only. Missing durations and missing or contradictory call evidence stay outside their denominators; failed delivery never gets efficiency credit. Historical strict grades and cohort identity remain unchanged. This advances 39 and 76, and partially 4 and 69. Regression source covers strict-failed but independently verified deliveries, unknown timing, contradictory receipts and failed delivery. No exact-head test execution claimed.
 
+## Follow-up: complete call-inventory evidence
+
+Reject blank, contradictory and ordinal-colliding call receipts from independent efficiency/progress diagnostics. Count a wholly non-progress round only when the case has a complete, contiguous call inventory reconciled to its attempted and successful call totals; retained individual valid observations remain useful even when the full inventory is unknown. This is a partial repair of 2, 18, 54, 69 and 76, not planner adaptation or exact-head acceptance. Regression source covers missing, contradictory, malformed and valid inventories. Historical strict grades are unchanged.
+
 ## Requirement status
 
 `CODE_PENDING` means some concrete code or documentation exists, but the entire requirement is not necessarily implemented or verified. `EXISTING_REVIEW` means relevant production code exists; inspect exact current revision, close gaps, and verify. `OPEN` means a remaining implementation/qualification task. No item is marked VERIFIED by this initial ledger. Add code references, tests, observed results, and exact commit identity when advancing a row. Verify on new commits, not just the earlier build.

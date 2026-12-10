@@ -85,6 +85,27 @@ data class BenchmarkVerifiedWorkflowEfficiency(
     val policy: String = "benchmark-verified-workflow-efficiency-v1"
 )
 
+/** A receipt identity and its ordinal must both be unambiguous within the case. */
+private fun benchmarkUniqueCallEvidence(sample: BenchmarkSample): List<BenchmarkFixtureCallReceipt> {
+    val groups = sample.fixtureCallReceipts.groupBy { it.callIdHash }
+    val ordinalOwners = sample.fixtureCallReceipts.groupBy { it.ordinal }
+    return groups.values.mapNotNull { copies ->
+        copies.distinct().singleOrNull()?.takeIf { receipt ->
+            receipt.callIdHash.isNotBlank() && receipt.ordinal > 0 && receipt.round >= 0 &&
+                ordinalOwners[receipt.ordinal]?.map { it.callIdHash }?.distinct()?.size == 1
+        }
+    }
+}
+
+private fun benchmarkCompleteCallInventory(sample: BenchmarkSample, unique: List<BenchmarkFixtureCallReceipt>): Boolean {
+    val assessment = sample.toolAssessment ?: return false
+    return unique.isNotEmpty() &&
+        unique.size == assessment.attemptedCalls &&
+        unique.size == sample.fixtureCallReceipts.map { it.callIdHash }.distinct().size &&
+        unique.map { it.ordinal }.sorted().withIndex().all { (index, ordinal) -> ordinal == index + 1 } &&
+        unique.count { it.disposition == "EXECUTED_SUCCESS" } == assessment.successfulCalls
+}
+
 private fun benchmarkVerifiedWorkflowEfficiency(samples: List<BenchmarkSample>): BenchmarkVerifiedWorkflowEfficiency {
     val verified = samples.filter { benchmarkVerifiedWorkflowAnswer(it) == true }
     val times = benchmarkDistribution(verified.mapNotNull { it.endToEndDurationMs?.takeIf { ms -> ms > 0 }?.toDouble() })
@@ -98,10 +119,8 @@ private fun benchmarkVerifiedWorkflowEfficiency(samples: List<BenchmarkSample>):
     }
     val calls = verified.mapNotNull { sample ->
         val assessment = sample.toolAssessment ?: return@mapNotNull null
-        val groups = sample.fixtureCallReceipts.groupBy { it.callIdHash }
-        if (groups.isEmpty() || groups.size != assessment.attemptedCalls || groups.keys.any { it.isBlank() }) return@mapNotNull null
-        val unique = groups.values.mapNotNull { it.distinct().singleOrNull() }
-        if (unique.size != groups.size) return@mapNotNull null
+        val unique = benchmarkUniqueCallEvidence(sample)
+        if (!benchmarkCompleteCallInventory(sample, unique)) return@mapNotNull null
         val successful = unique.filter { it.disposition == "EXECUTED_SUCCESS" }
         val invalidSuccessfulReceipt = successful.any {
             it.dispatched != true || it.schemaValid != true || it.relevantProgress == null
@@ -164,17 +183,15 @@ internal fun benchmarkIndependentOutcomeEvidence(samples: List<BenchmarkSample>)
     val workflows = terminal.filter { it.category == "tools" }.map(::benchmarkVerifiedWorkflowAnswer)
     fun nonProgress(call: BenchmarkFixtureCallReceipt) =
         call.dispatched == true && call.schemaValid == true && call.disposition == "EXECUTED_SUCCESS" && call.relevantProgress == false
-    // Identical repeated receipts count once. Conflicting observations do not establish
-    // either a successful call or a wholly non-progress round.
-    val nonProgressCalls = terminal.sumOf { sample ->
-        sample.fixtureCallReceipts.groupBy { it.callIdHash }.values.count { copies ->
-            copies.distinct().singleOrNull()?.let(::nonProgress) == true
-        }
-    }
-    val nonProgressRounds = terminal.sumOf { sample ->
-        val ambiguous = sample.fixtureCallReceipts.groupBy { it.callIdHash }.filterValues { it.distinct().size > 1 }.keys
-        sample.fixtureCallReceipts.groupBy { it.round }.count { (_, calls) ->
-            calls.isNotEmpty() && calls.all { it.callIdHash !in ambiguous && nonProgress(it) }
+    // Individual valid observations can survive an incomplete inventory. A whole
+    // non-progress round cannot be established if other calls may be missing.
+    var nonProgressCalls = 0
+    var nonProgressRounds = 0
+    terminal.forEach { sample ->
+        val unique = benchmarkUniqueCallEvidence(sample)
+        nonProgressCalls += unique.count(::nonProgress)
+        if (benchmarkCompleteCallInventory(sample, unique)) {
+            nonProgressRounds += unique.groupBy { it.round }.values.count { calls -> calls.all(::nonProgress) }
         }
     }
     return BenchmarkIndependentOutcomeEvidence(

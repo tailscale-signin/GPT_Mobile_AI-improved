@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
   "generated_by": "python3 scripts/generate_app_audit_inventory.py",
-  "source_digest": "c4759d0a7be3bfb31f139567d19cc2e6bed81fba475697a9dfdc4249755bb87b",
+  "source_digest": "eee2b90cc66ffa1dc3053c5a8f6a90906c549e37b8379536e34311d796d1bab4",
   "file_count": 3702,
-  "indexed_line_count": 646695,
+  "indexed_line_count": 646727,
   "line_coverage_available": false,
   "coverage_meaning": "Source association only. No file, line, branch or UI interaction is marked executed by this inventory.",
   "scope": {
@@ -137,7 +137,7 @@
       "id": "benchmark",
       "label": "Benchmarks and app audit",
       "file_count": 179,
-      "indexed_line_count": 31486
+      "indexed_line_count": 31518
     },
     {
       "id": "auth_and_security",
@@ -1132,7 +1132,7 @@
       "area_id": "agent_execution",
       "kind": "source",
       "sha256": "e18a47e3dc27ef0dcb072169c8f9660fdd1ad16a70632eb1369c4370951dd1c0",
-      "indexed_lines": 71
+      "indexed_lines": 94
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/CombinedEditorialView.kt",
@@ -2476,7 +2476,7 @@
       "area_id": "agent_execution",
       "kind": "source",
       "sha256": "d31abe6b6eb5fd161c244228cc597e82a9c0e35641b572740bad2e4731e40150",
-      "indexed_lines": 223
+      "indexed_lines": 232
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolArgumentValidator.kt",
@@ -4778,7 +4778,7 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkEngineeringComparison.kt",
       "area_id": "benchmark",
       "kind": "source",
-      "sha256": "f9c7911ba09e11744f038a50766acad63e49945997f44d0224ff42a2c176934a",
+      "sha256": "9040b699d6632bdb3ba145e49532021013046bd4ba620ea15b17ba998f0f0130",
       "indexed_lines": 223
     },
     {
@@ -4799,7 +4799,7 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkEngineeringMetrics.kt",
       "area_id": "benchmark",
       "kind": "source",
-      "sha256": "55ed616660fa7ef9e69de7ce8eb9aad81b011f1e511f1a0adccc650021de1920",
+      "sha256": "6e43dd83897fcfcfbefc6fe69c0f6ef22f555edebbc51a2e4569a46753ecd4bd",
       "indexed_lines": 71
     },
     {

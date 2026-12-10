@@ -15,7 +15,9 @@ data class BenchmarkSetupReuse(
     val reusedCheckIds: Set<String> = emptySet(),
     val freshCanaryPassed: Boolean = false,
     val servingRevision: String = "UNKNOWN",
-    val status: String = "PENDING_CANARY"
+    val status: String = "PENDING_CANARY",
+    /** Hashed positive observations only; retain the source identity through scored execution and deletion. */
+    val observedServingIdentity: Map<String, Set<String>> = emptyMap()
 )
 
 internal data class BenchmarkSchemaCompatibility(
@@ -38,9 +40,12 @@ internal fun benchmarkObservedSetupIdentity(samples: List<BenchmarkSample>): Map
         val routes = sample.settingsReceipt?.observed?.fields.orEmpty()
             .filterKeys { it in setOf("observedProviderRoute", "servingProvider", "providerRouteId") }.toList()
         models + routes
-    }.filter { it.second.isNotBlank() }
+    }.filter { it.second.isNotBlank() }.distinct()
         .groupBy({ it.first }, { benchmarkHash(it.second) })
         .mapValues { (_, values) -> values.toSet() }
+
+private fun BenchmarkRun.observedSetupIdentity(): Map<String, Set<String>> =
+    if (local) emptyMap() else benchmarkObservedSetupIdentity(readiness?.probes.orEmpty().mapNotNull { it.sample } + samples)
 
 /** Missing metadata is unknown, not a match. Conflicting positive observations invalidate reuse. */
 internal fun benchmarkSetupIdentityChanged(
@@ -119,18 +124,23 @@ internal fun benchmarkQuickRetestSource(
             run.readiness?.ready == true &&
             run.readiness.nativePrimaryFailureRetained.not() &&
             run.readiness.reuse == null &&
-            run.samples.none { it.responseSchemaFailure() || it.visibleBudgetQualificationFailed() }
+            !run.invalidatesRetainedSetup()
     }.maxByOrNull { it.startedAt } ?: return null
     val receipt = requireNotNull(source.readiness)
     val captured = receipt.finishedAt ?: return null
     if (now - captured !in 0 until BENCHMARK_SETUP_REUSE_MAX_AGE_MS) return null
+    val observed = source.observedSetupIdentity()
+    if (benchmarkSetupIdentityChanged(observed, emptyMap())) return null
     // A failed canary/schema or an unretired newer run invalidates the older observation.
     if (history.any { run ->
             run.id != current.id &&
                 run.id != source.id &&
                 run.profileUid == source.profileUid &&
                 run.startedAt >= source.startedAt &&
-                (!run.finished || run.invalidatesRetainedSetup())
+                (
+                    !run.finished || run.invalidatesRetainedSetup() ||
+                        run.readinessBinding == binding && benchmarkSetupIdentityChanged(observed, run.observedSetupIdentity())
+                    )
         }
     ) {
         return null
@@ -151,10 +161,8 @@ internal fun benchmarkQuickRetestSource(
         schemas[digest] = BenchmarkSchemaCompatibility(mode, keys.singleOrNull(), formats.singleOrNull().orEmpty())
     }
     if (schemas.isEmpty()) return null
-    val observed = if (current.local) emptyMap() else benchmarkObservedSetupIdentity(receipt.probes.mapNotNull { it.sample })
-    if (benchmarkSetupIdentityChanged(observed, emptyMap())) return null
     return BenchmarkQuickRetestSource(
-        BenchmarkSetupReuse(source.id, captured, captured + BENCHMARK_SETUP_REUSE_MAX_AGE_MS, binding),
+        BenchmarkSetupReuse(source.id, captured, captured + BENCHMARK_SETUP_REUSE_MAX_AGE_MS, binding, observedServingIdentity = observed),
         schemas,
         receipt.outputBudgets,
         observed
@@ -179,4 +187,8 @@ internal fun BenchmarkRun.invalidatesRetainedSetup(): Boolean =
         samples.any { it.responseSchemaFailure() || it.visibleBudgetQualificationFailed() } ||
         readiness?.nativePrimaryFailureRetained == true ||
         readiness?.rootFailure != null ||
-        readiness?.reuse?.status == "INVALIDATED"
+        readiness?.reuse?.status == "INVALIDATED" ||
+        // Evaluate the accumulated scored observations at completion; interrupted runs
+        // already revoke setup. This avoids rehashing the growing ledger at every checkpoint.
+        (finished && !local && mode == BenchmarkMode.STANDARD &&
+            benchmarkSetupIdentityChanged(readiness?.reuse?.observedServingIdentity.orEmpty(), observedSetupIdentity()))

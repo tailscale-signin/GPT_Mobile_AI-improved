@@ -316,6 +316,41 @@ class BenchmarkQuickRetestTest {
         assertNull(benchmarkQuickRetestSource(listOf(old), current(), plan, 300))
     }
 
+    @Test fun scoredServingDriftDisqualifiesTheOriginalFullSetup() {
+        val original = source()
+        val readiness = requireNotNull(original.readiness)
+        val old = original.copy(
+            readiness = readiness.copy(
+                probes = readiness.probes.map { it.copy(sample = serving(requireNotNull(it.sample), "model-a", "route-a")) }
+            ),
+            samples = listOf(serving(sample(plan.single()), "model-a", "route-b"))
+        )
+        assertTrue(old.invalidatesRetainedSetup())
+        assertNull(benchmarkQuickRetestSource(listOf(old), current(), plan, 300))
+        val matching = old.copy(samples = listOf(serving(sample(plan.single()), "model-a", "route-a")))
+        assertNotNull(benchmarkQuickRetestSource(listOf(matching), current(), plan, 300))
+    }
+
+    @Test fun scoredServingDriftRevokesReuseEvenWhenFreshCanariesOmitIdentity() {
+        val original = source()
+        val old = original.copy(samples = listOf(serving(sample(plan.single()), "model-a", "route-a")))
+        val proof = requireNotNull(benchmarkQuickRetestSource(listOf(old), current(), plan, 300))
+        val newer = current().copy(
+            id = "scored-drift",
+            finished = true,
+            readiness = metadata().copy(reuse = proof.reuse.copy(status = "CANARIES_CONFIRMED")),
+            samples = listOf(serving(sample(plan.single()), "model-b", "route-a"))
+        )
+        assertTrue(proof.reuse.observedServingIdentity.isNotEmpty())
+        assertTrue(newer.invalidatesRetainedSetup())
+        assertNull(benchmarkQuickRetestSource(listOf(old, newer), current().copy(startedAt = 400), plan, 400))
+        val legacy = newer.copy(readiness = metadata().copy(reuse = proof.reuse.copy(observedServingIdentity = emptyMap())))
+        assertNull(benchmarkQuickRetestSource(listOf(old, legacy), current().copy(startedAt = 400), plan, 400))
+        val unknown = newer.copy(samples = listOf(serving(sample(plan.single()), null, null)))
+        assertFalse(unknown.invalidatesRetainedSetup())
+        assertNotNull(benchmarkQuickRetestSource(listOf(old, unknown), current().copy(startedAt = 400), plan, 400))
+    }
+
     @Test fun failedTextCanaryStopsBeforeAnySchemaRequest() = runTest {
         var calls = 0
         val receipt = BenchmarkReadinessRunner({ _, _ -> metadata() }, { test, _, retain ->

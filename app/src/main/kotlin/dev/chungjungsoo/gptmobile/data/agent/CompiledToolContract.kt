@@ -176,12 +176,18 @@ internal fun toolJsonIdentity(value: JsonElement): String = when (value) {
 internal fun toolJsonEquivalent(left: JsonElement, right: JsonElement): Boolean {
     if (left === right) return true
     return when (left) {
-        is JsonObject -> right is JsonObject && left.size == right.size &&
-            left.all { (key, value) -> right[key]?.let { toolJsonEquivalent(value, it) } == true }
-        is JsonArray -> right is JsonArray && left.size == right.size &&
-            left.indices.all { toolJsonEquivalent(left[it], right[it]) }
-        is JsonPrimitive -> right is JsonPrimitive && left.isString == right.isString &&
-            (left.content == right.content || !left.isString && toolJsonIdentity(left) == toolJsonIdentity(right))
+        is JsonObject ->
+            right is JsonObject &&
+                left.size == right.size &&
+                left.all { (key, value) -> right[key]?.let { toolJsonEquivalent(value, it) } == true }
+        is JsonArray ->
+            right is JsonArray &&
+                left.size == right.size &&
+                left.indices.all { toolJsonEquivalent(left[it], right[it]) }
+        is JsonPrimitive ->
+            right is JsonPrimitive &&
+                left.isString == right.isString &&
+                (left.content == right.content || !left.isString && toolJsonIdentity(left) == toolJsonIdentity(right))
     }
 }
 

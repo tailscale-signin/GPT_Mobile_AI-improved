@@ -213,6 +213,19 @@ internal fun benchmarkIndependentOutcomeEvidence(samples: List<BenchmarkSample>)
     )
 }
 
+/** A recorded original match alone is not an assisted delivery. */
+private fun BenchmarkAssistedOutcome.verifiedAssistedDelivery(): Boolean {
+    val corrected = correctedFormat && verifiedWorkflow && deliveredAnswerMatches
+    val repaired = repair?.let {
+        it.requestDispatched == true &&
+            it.terminalReceived &&
+            it.outcome == "PASSED" &&
+            it.validation?.gradePassed != false &&
+            taskValidationPassed == true
+    } == true
+    return corrected || repaired
+}
+
 internal fun benchmarkOutcomeSummary(run: BenchmarkRun): BenchmarkOutcomeSummary {
     val samples = run.samples.filterNot { it.warmup }.distinctBy { it.testId }
     val planned = benchmarkPlannedMeasuredTrials(run)
@@ -237,12 +250,13 @@ internal fun benchmarkOutcomeSummary(run: BenchmarkRun): BenchmarkOutcomeSummary
         workflow.count { it?.workflowCompleted != null }, workflow.count { it?.workflowCompleted == true }, workflow.count { it?.workflowCompleted == null },
         workflow.count { it?.firstPassWorkflowCompleted != null }, workflow.count { it?.firstPassWorkflowCompleted == true },
         workflow.count { it?.recoveredWorkflowCompleted != null }, workflow.count { it?.recoveredWorkflowCompleted == true },
-        samples.count { it.assistedOutcome?.taskValidationPassed == true || it.assistedOutcome?.let { assisted -> assisted.deliveredAnswerMatches && assisted.verifiedWorkflow } == true },
+        benchmarkIndependentTerminalCases(run.samples).count { it.assistedOutcome?.verifiedAssistedDelivery() == true },
         sumKnownInt(recovery.map { it.recoveryAdditionalRounds }),
         sumKnownLong(recovery.map { it.recoveryInputTokens?.toLong() }),
         sumKnownLong(recovery.map { it.recoveryOutputTokens?.toLong() }),
         sumKnownLong(recovery.map { it.recoveryElapsedMs }),
         samples.count { it.effectiveSettingsConfirmed == true }, samples.count { it.effectiveSettingsConfirmed != true }, complete,
+        policy = "benchmark-outcome-axes-v2",
         independentEvidence = benchmarkIndependentOutcomeEvidence(run.samples)
     )
 }

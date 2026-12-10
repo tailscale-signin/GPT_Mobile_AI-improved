@@ -41,7 +41,7 @@ internal fun benchmarkOutcomeLines(run: BenchmarkRun): List<String> {
             add("Workflow completion: ${outcome.workflowCompleted}/${outcome.workflowObserved} observed tool workflows · ${outcome.workflowUnknown} unknown")
             add("First-pass workflow completion: ${outcome.firstPassWorkflowCompleted}/${outcome.firstPassWorkflowObserved} observed · recovered workflow completion: ${outcome.recoveredWorkflowCompleted}/${outcome.recoveredWorkflowObserved} observed")
         }
-        if (outcome.assistedDelivered > 0) add("Assisted-path delivery: ${outcome.assistedDelivered} verified delivered answers; not necessarily repaired. Original strict grades are retained.")
+        if (outcome.assistedDelivered > 0) add("Assisted delivery: ${outcome.assistedDelivered} verified format corrections or successful final repairs. Original strict grades are retained.")
         if (efficiency.assistedRepairAttempts > 0) add("Assisted final repair: ${efficiency.assistedRepairAttempts} attempts · ${observation(efficiency.assistedRepairInputTokens)} input tokens · ${observation(efficiency.assistedRepairOutputTokens)} output tokens · ${observation(efficiency.assistedRepairElapsedMs)} ms; included once in all-in usage")
         if (outcome.recoveryAdditionalRounds != null || outcome.recoveredWorkflowCompleted > 0) {
             add("Recovery work: ${observation(outcome.recoveryAdditionalRounds)} additional model rounds · ${observation(outcome.recoveryInputTokens)} input tokens · ${observation(outcome.recoveryOutputTokens)} output tokens · ${observation(outcome.recoveryElapsedMs)} ms")

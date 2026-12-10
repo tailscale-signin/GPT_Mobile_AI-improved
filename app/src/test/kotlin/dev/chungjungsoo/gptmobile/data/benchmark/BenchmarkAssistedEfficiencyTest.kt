@@ -66,6 +66,15 @@ class BenchmarkAssistedEfficiencyTest {
         assertEquals(500L, efficiency.assistedRepairElapsedMs)
         assertEquals(0, efficiency.successfulTasks)
         assertEquals(1, benchmarkOutcomeSummary(run).assistedDelivered)
+        for (invalid in listOf(
+            repair().copy(terminalReceived = false),
+            repair().copy(requestDispatched = false),
+            repair().copy(outcome = "FAILED"),
+            repair().copy(validation = BenchmarkValidationResult("benchmark-validator-v8", false))
+        )) {
+            val sample = original.copy(assistedOutcome = original.assistedOutcome?.copy(repair = invalid))
+            assertEquals(0, benchmarkOutcomeSummary(run.copy(samples = listOf(sample))).assistedDelivered)
+        }
         assertEquals(100, original.inputTokens)
         assertEquals(BenchmarkOutcome.FAILED, original.outcome)
         assertNull(efficiency.allInApiCostEstimateMicros)

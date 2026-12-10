@@ -9,6 +9,7 @@ import dev.chungjungsoo.gptmobile.data.benchmark.BenchmarkSample
 import dev.chungjungsoo.gptmobile.data.benchmark.BenchmarkToolAssessment
 import dev.chungjungsoo.gptmobile.data.benchmark.BenchmarkValidationResult
 import dev.chungjungsoo.gptmobile.data.benchmark.benchmarkIndependentOutcomeEvidence
+import dev.chungjungsoo.gptmobile.data.benchmark.benchmarkOutcomeSummary
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -56,10 +57,35 @@ class BenchmarkOutcomePresentationTest {
         val lines = benchmarkOutcomeLines(run().copy(samples = listOf(sample))).joinToString("\n")
         assertTrue(lines.contains("Strict planned task success: 0/1"))
         assertTrue(lines.contains("Verified workflow and matching original answer: 1/1"))
-        assertTrue(lines.contains("not necessarily repaired"))
+        assertFalse(lines.contains("Assisted delivery:"))
         val ambiguous = benchmarkIndependentOutcomeEvidence(listOf(sample, sample))
         assertEquals(0, ambiguous.terminalCases)
         assertEquals(1, ambiguous.duplicateCaseIdentities)
+    }
+
+    @Test fun originalWorkflowMatchIsNotAnAssistedDelivery() {
+        val original = BenchmarkSample(
+            "original", "Original", "tools", BenchmarkOutcome.PASSED, 100,
+            requestDispatched = true, terminalReceived = true,
+            assistedOutcome = BenchmarkAssistedOutcome(true, true, false, taskValidationPassed = true)
+        )
+        val corrected = original.copy(
+            testId = "corrected",
+            outcome = BenchmarkOutcome.FAILED,
+            assistedOutcome = BenchmarkAssistedOutcome(true, true, true)
+        )
+        val unverified = corrected.copy(
+            testId = "unverified",
+            assistedOutcome = BenchmarkAssistedOutcome(false, true, true)
+        )
+        val incomplete = corrected.copy(testId = "incomplete", terminalReceived = false)
+        val duplicate = corrected.copy(testId = "duplicate")
+        val summary = benchmarkOutcomeSummary(
+            run().copy(samples = listOf(original, corrected, unverified, incomplete, duplicate, duplicate))
+        )
+        assertEquals(1, summary.assistedDelivered)
+        assertEquals(1, summary.strictPassed)
+        assertEquals("benchmark-outcome-axes-v2", summary.policy)
     }
 
     @Test fun workloadAxesKeepFixtureAndLiveEvidenceSeparateAndExcludeAmbiguousCases() {

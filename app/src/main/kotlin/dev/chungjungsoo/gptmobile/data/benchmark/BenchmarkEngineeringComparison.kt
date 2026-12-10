@@ -1,6 +1,7 @@
 package dev.chungjungsoo.gptmobile.data.benchmark
 
 import kotlin.math.abs
+import kotlin.math.exp
 import kotlin.math.ln
 import kotlin.math.sqrt
 import kotlinx.serialization.Serializable
@@ -58,6 +59,7 @@ internal fun benchmarkEngineeringFailureDomain(sample: BenchmarkSample): Benchma
 }
 
 internal fun benchmarkEngineeringTaskResult(plan: BenchmarkEngineeringPlan, test: BenchmarkCase, sample: BenchmarkSample): Boolean? {
+    if (sample.warmup || sample.dispositionOnly) return null
     if (benchmarkEngineeringFailureDomain(sample) != BenchmarkEngineeringFailureDomain.MODEL) return null
     if (sample.evidenceScope != plan.lane.evidenceClass) return null
     return when (plan.lane) {
@@ -115,7 +117,7 @@ internal fun benchmarkEngineeringComparison(runs: List<BenchmarkRun>): Benchmark
                 it.executionPolicy == plan.executionPolicy
         }
     val buckets = runs.groupBy { it.profileUid to it.engineeringRepeatIndex }
-    val duplicateTrial = buckets.any { it.value.size != 1 }
+    val duplicateTrial = buckets.any { it.value.size != 1 } || runs.map { it.id }.distinct().size != runs.size
     val pairedDifferences = linkedMapOf<String, MutableList<Double>>()
     var matched = 0
     for (repeat in 0 until plan.repeats) {
@@ -192,7 +194,8 @@ internal fun benchmarkEngineeringComparison(runs: List<BenchmarkRun>): Benchmark
         reason, profiles, names, resolved, eligible, planned, matched, familyMeans.size,
         mean?.times(100), interval?.first?.times(100), interval?.second?.times(100),
         plan.practicalMarginPercentagePoints, winner.takeIf { state == BenchmarkEngineeringComparisonState.SUPERIOR_ON_SUITE },
-        exclusions, settingsVerified, first, final, falseCompletions, best
+        exclusions, settingsVerified, first, final, falseCompletions, best,
+        comparisonPolicy = "benchmark-engineering-comparison-v3"
     )
 }
 
@@ -210,14 +213,20 @@ internal fun pairedFamilyInterval(values: List<Double>): Pair<Double, Double>? {
 
 /** Exact two-sided binomial sign gate also requires a consistent direction across independent families. */
 internal fun exactPairedSignProbability(positive: Int, negative: Int): Double {
-    val n = positive + negative
-    if (n == 0) return 1.0
+    require(positive >= 0 && negative >= 0)
+    val n = positive.toLong() + negative.toLong()
+    if (positive == negative) return 1.0
     val k = minOf(positive, negative)
-    var probability = Math.pow(.5, n.toDouble())
-    var sum = probability
+    // Start at the largest mass in the lower tail, not at 2^-n (which underflows).
+    var logMass = -n.toDouble() * ln(2.0)
     for (i in 1..k) {
-        probability *= (n - i + 1).toDouble() / i
-        sum += probability
+        logMass += ln((n - i + 1).toDouble()) - ln(i.toDouble())
     }
-    return (2 * sum).coerceAtMost(1.0)
+    var relativeMass = 1.0
+    var relativeTail = relativeMass
+    for (i in k downTo 1) {
+        relativeMass *= i.toDouble() / (n - i + 1).toDouble()
+        relativeTail += relativeMass
+    }
+    return exp(logMass + ln(2.0 * relativeTail)).coerceIn(0.0, 1.0)
 }

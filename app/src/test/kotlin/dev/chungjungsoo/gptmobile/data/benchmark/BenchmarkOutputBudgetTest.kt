@@ -233,10 +233,70 @@ class BenchmarkOutputBudgetTest {
         )
         val earlier = admitted.readinessPhysicalIdentities()
         assertNull(benchmarkObservedOutputBudget(adjusted, next, 2, priorPhysicalIdentities = earlier))
-        val distinct = next.copy(rounds = listOf(round.copy(outputTokens = 1760, reasoningControls = listOf(control.copy(physicalAttemptIdHash = "admission-two")))))
+        val distinct = next.copy(rounds = listOf(round.copy(outputTokens = 1760, reasoningControls = listOf(control.copy(physicalAttemptIdHash = "admission-two", invocationIdHash = "invocation-two")))))
         assertNotNull(benchmarkObservedOutputBudget(adjusted, distinct, 2, priorPhysicalIdentities = earlier))
-        assertEquals(setOf("request" to "request-one"), prior)
-        assertEquals(setOf("admission" to "admission-one"), earlier)
+        assertTrue(("request" to "request-one") in prior)
+        assertTrue(("admission" to requireNotNull(benchmarkRequestIdentityHash("request-one"))) in prior)
+        assertEquals(setOf("admission" to "admission-one", "invocation" to "invocation"), earlier)
+    }
+
+    @Test fun logicalAndCrossProjectionIdentitiesCannotQualifyAnotherReadinessStage() {
+        OpenRouterCatalogLimits.remember(emptyList())
+        val initial = decision()
+        val first = cutoff().copy(
+            attemptId = "first",
+            logicalRequestId = "logical-one",
+            physicalRequestIds = listOf("physical-one"),
+            invocationIds = listOf("invocation-one"),
+            reasoningTokens = 880,
+            outputTokens = 880
+        )
+        val adjusted = requireNotNull(benchmarkObservedOutputBudget(initial, first))
+        val prior = first.readinessPhysicalIdentities()
+        val second = first.copy(
+            attemptId = "second",
+            logicalRequestId = "logical-two",
+            physicalRequestIds = listOf("physical-two"),
+            invocationIds = listOf("invocation-two"),
+            reasoningTokens = 1760,
+            outputTokens = 1760
+        )
+        assertNotNull(benchmarkObservedOutputBudget(adjusted, second, 2, priorPhysicalIdentities = prior))
+        assertNull(benchmarkObservedOutputBudget(adjusted, second.copy(logicalRequestId = "logical-one"), 2, priorPhysicalIdentities = prior))
+        assertNull(benchmarkObservedOutputBudget(adjusted, second.copy(invocationIds = first.invocationIds), 2, priorPhysicalIdentities = prior))
+        val control = BenchmarkReasoningControlEvidence(
+            invocationIdHash = benchmarkRequestIdentityHash("invocation-two"),
+            physicalAttemptIdHash = benchmarkRequestIdentityHash("physical-one"),
+            requestIdHash = "provider-request",
+            generationIdHash = "provider-generation",
+            disableRequested = false,
+            transmittedControl = null,
+            transmitsDisable = false,
+            providerSupport = "UNVERIFIED",
+            requestedMode = null,
+            configuredProfileReasoning = null,
+            serializedControls = buildJsonObject {},
+            profileRevision = null
+        )
+        val round = BenchmarkRoundMetrics(1, 10, 1760, false, "length", true, reasoningControls = listOf(control))
+        val projected = second.copy(physicalRequestIds = emptyList(), rounds = listOf(round))
+        assertNull(benchmarkObservedOutputBudget(adjusted, projected, 2, priorPhysicalIdentities = prior))
+        val distinctControl = control.copy(
+            physicalAttemptIdHash = benchmarkRequestIdentityHash("physical-two"),
+            invocationIdHash = benchmarkRequestIdentityHash("invocation-one")
+        )
+        val replayedInvocation = projected.copy(
+            invocationIds = emptyList(),
+            rounds = listOf(round.copy(reasoningControls = listOf(distinctControl)))
+        )
+        assertNull(benchmarkObservedOutputBudget(adjusted, replayedInvocation, 2, priorPhysicalIdentities = prior))
+        val thirdStage = projected.copy(
+            rounds = listOf(round.copy(reasoningControls = listOf(control.copy(
+                physicalAttemptIdHash = benchmarkRequestIdentityHash("physical-two"),
+                invocationIdHash = benchmarkRequestIdentityHash("invocation-two")
+            ))))
+        )
+        assertNotNull(benchmarkObservedOutputBudget(adjusted, thirdStage, 2, priorPhysicalIdentities = prior))
     }
 
     @Test fun multiRoundOrUnfinishedReasoningUsageCannotQualifyASingleGenerationBudget() {

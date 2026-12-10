@@ -178,11 +178,20 @@ internal fun benchmarkOutputBudgetFailure(finishReason: String?, visibleCharacte
     )
 }
 
-/** Keep request and physical-admission identity namespaces distinct. Missing legacy identities are not proof of independence. */
+/** Join raw and hashed observations of the same admission or invocation across readiness stages. */
 internal fun BenchmarkSample.readinessPhysicalIdentities(): Set<Pair<String, String>> = buildSet {
-    physicalRequestIds.filter { it.isNotBlank() }.forEach { add("request" to it) }
-    rounds.flatMap { it.reasoningControls }.mapNotNull { it.physicalAttemptIdHash }
-        .filter { it.isNotBlank() }.forEach { add("admission" to it) }
+    logicalRequestId?.takeIf { it.isNotBlank() }?.let { add("logical" to it) }
+    physicalRequestIds.filter { it.isNotBlank() }.forEach {
+        add("request" to it)
+        benchmarkRequestIdentityHash(it)?.let { hash -> add("admission" to hash) }
+    }
+    invocationIds.mapNotNull(::benchmarkRequestIdentityHash).forEach { add("invocation" to it) }
+    rounds.flatMap { it.reasoningControls }.forEach { control ->
+        control.physicalAttemptIdHash?.takeIf { it.isNotBlank() }?.let { add("admission" to it) }
+        control.invocationIdHash?.takeIf { it.isNotBlank() }?.let { add("invocation" to it) }
+        control.requestIdHash?.takeIf { it.isNotBlank() }?.let { add("provider-request" to it) }
+        control.generationIdHash?.takeIf { it.isNotBlank() }?.let { add("provider-generation" to it) }
+    }
 }
 
 /** Terminal provider output, not merely a cancelled coroutine, releases an independent remote case. */

@@ -77,6 +77,69 @@ jobs:
           path: ${{ runner.temp }}/cross-spawn-lockfile-candidate.patch
           retention-days: 7
 
+      # Registry-resolved candidates only. Preserve the strict failing scan and
+      # the checked-in overlay manifest until the dependency change is reviewed.
+      - name: Prepare css-what lockfile repair candidate
+        id: css_what_candidate
+        if: ${{ failure() && steps.advisory_scan.conclusion == 'failure' && github.event_name == 'pull_request' }}
+        shell: bash
+        timeout-minutes: 5
+        env:
+          EXPECTED_PR_HEAD: ${{ github.event.pull_request.head.sha }}
+          NPM_CONFIG_IGNORE_SCRIPTS: 'true'
+        run: |
+          set -euo pipefail
+          if ! grep -Eq 'GHSA-2xp8-p559-r942|GHSA-4x64-245j-54h4|GHSA-9j36-46c5-8qff' "$RUNNER_TEMP/locked-dependency-audit.log"; then
+            echo 'No matching css-what advisory; no candidate produced.'
+            exit 0
+          fi
+          if ! git diff --quiet; then
+            echo 'Another candidate changed the worktree; refusing to mix dependency repairs.'
+            exit 1
+          fi
+          echo "PR head: $EXPECTED_PR_HEAD"
+          echo "Checked-out revision: $(git rev-parse HEAD)"
+          node --version
+          npm --version
+          # Inspect publisher metadata rather than guessing lockfile integrity
+          # values or forcing an incompatible css-what major into css-select.
+          for package in cheerio cheerio-select css-select css-what; do
+            npm view "$package@latest" version dependencies engines --json --registry=https://registry.npmjs.org
+          done
+          for dir in mcp/research/upstream-dependencies/airbnb mcp/research/upstream-dependencies/hn-server; do
+            (cd "$dir" && npm update cheerio cheerio-select css-select css-what --package-lock-only --ignore-scripts --no-audit --no-fund --registry=https://registry.npmjs.org)
+          done
+          git diff --exit-code -- mcp/research/upstream-dependencies/airbnb/package.json mcp/research/upstream-dependencies/hn-server/package.json
+          git diff --binary -- \
+            mcp/research/upstream-dependencies/airbnb/package-lock.json \
+            mcp/research/upstream-dependencies/hn-server/package-lock.json \
+            > "$RUNNER_TEMP/css-what-lockfile-candidate.patch"
+          if test -s "$RUNNER_TEMP/css-what-lockfile-candidate.patch"; then
+            echo 'changed=true' >> "$GITHUB_OUTPUT"
+            git diff --stat
+            if test "$(wc -c < "$RUNNER_TEMP/css-what-lockfile-candidate.patch")" -le 32768; then
+              cat "$RUNNER_TEMP/css-what-lockfile-candidate.patch"
+            fi
+          fi
+          # Reject unresolved advisories; never treat a candidate as the
+          # checked-in dependency tree or qualify the original failed scan.
+          python3 scripts/audit_locked_dependencies.py
+          for dir in mcp/research/upstream-dependencies/airbnb mcp/research/upstream-dependencies/hn-server; do
+            (
+              cd "$dir"
+              npm ci --ignore-scripts --no-audit --no-fund --registry=https://registry.npmjs.org
+              node --input-type=module -e 'import assert from "node:assert/strict"; import { load } from "cheerio"; const $ = load("<table><tr class=\"athing\" data-id=\"42\"><td><a href=\"/rooms/42\">Example</a></td></tr></table>"); assert.equal($("tr.athing[data-id=\"42\"] td > a[href^=\"/rooms/\"]").text(), "Example"); assert.equal($("tr.athing:has(a)").length, 1);'
+            )
+          done
+          echo 'Candidate scan and selector smoke passed; upstream integration and review still required.'
+      - name: Retain css-what lockfile repair candidate
+        if: ${{ always() && steps.css_what_candidate.outputs.changed == 'true' }}
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        with:
+          name: css-what-lockfile-candidate
+          path: ${{ runner.temp }}/css-what-lockfile-candidate.patch
+          retention-days: 7
+
   generated_cleanup:
     name: Prepare cleanup for stale generated sources
     if: github.event_name != 'pull_request'

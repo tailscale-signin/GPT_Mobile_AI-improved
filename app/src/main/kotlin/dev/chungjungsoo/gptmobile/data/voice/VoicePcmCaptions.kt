@@ -531,6 +531,33 @@ internal class VoicePcmCaptions(
             ) {
                 continue
             }
+            // An estimate outside a corrected source window can still run ahead
+            // during a gap before the next measured word. Never let that estimate
+            // overtake an earlier acoustic word already waiting for presentation.
+            // Discard its end marker too: it must not commit an unseen word later.
+            if (preferAcousticCorrections &&
+                !next.range.isEmpty() &&
+                next.provenance == VoiceWordCueProvenance.ESTIMATED &&
+                next.streamStart >= 0 &&
+                next.startByte >= 0 &&
+                pending.any {
+                    it.streamStart == next.streamStart &&
+                        !it.range.isEmpty() &&
+                        it.provenance in ACOUSTIC_PROVENANCE &&
+                        it.startByte < next.startByte &&
+                        it.endFrame > next.frame
+                }
+            ) {
+                pending.removeAll {
+                    it.range.isEmpty() &&
+                        it.provenance == VoiceWordCueProvenance.ESTIMATED &&
+                        it.streamStart == next.streamStart &&
+                        it.startByte == next.startByte &&
+                        it.endByte == next.endByte &&
+                        it.segment == next.segment
+                }
+                continue
+            }
             // A neighbouring SDK estimate may still overlap a newer acoustic interval.
             // Its stale marker/word cannot erase the validated word before that word ends.
             if (!next.range.isEmpty() &&

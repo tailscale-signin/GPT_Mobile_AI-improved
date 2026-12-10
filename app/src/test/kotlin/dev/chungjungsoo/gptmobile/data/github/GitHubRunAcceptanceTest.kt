@@ -153,7 +153,7 @@ class GitHubRunAcceptanceTest {
         assertEquals("PARTIAL", terminal.taskVerification)
     }
 
-@Test fun explicitReconciliationFenceSurvivesAnEmptyReceiptCounterAndMissingDiagnosticPages() {
+    @Test fun explicitReconciliationFenceSurvivesAnEmptyReceiptCounterAndMissingDiagnosticPages() {
         val source = JsonObject(report() + ("requires_reconciliation" to JsonPrimitive(true)))
         val captured = GitHubRunAcceptance.capture(source, "run", 7, 1, 2)
         val acceptance = requireNotNull(GitHubRunAcceptance.assess(captured, "run", 7, 1, 2, response))

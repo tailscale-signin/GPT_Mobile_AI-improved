@@ -52,6 +52,51 @@ class GitHubSourceStorageTest {
         }
     }
 
+    @Test fun savedViewEncryptionStreamsCompatibleRecordsAndRejectsOversizeBeforeReplacement() = runBlocking {
+        val dir = Files.createTempDirectory("saved-view-encryption-test").toFile()
+        try {
+            val context = mockk<Context>()
+            every { context.noBackupFilesDir } returns dir
+            val keys = mutableMapOf<String, ByteArray>()
+            val vault = object : SecretVault {
+                override suspend fun put(secretRef: String, secret: ByteArray) {
+                    keys[secretRef] = secret.copyOf()
+                }
+
+                override suspend fun read(secretRef: String): ByteArray? = keys[secretRef]?.copyOf()
+
+                override suspend fun delete(secretRef: String) {
+                    keys.remove(secretRef)
+                }
+            }
+            val scope = "account:repo"
+            val key = "saved-view-body:streaming-test"
+            val body = buildJsonObject {
+                put("content", "x".repeat(8170) + "🚀PRIVATE_SAVED_VIEW_CANARY\n".repeat(20_000))
+            }
+            val store = GitHubRepositoryStateStore(context, vault)
+            store.write(scope, key, body)
+            val file = File(dir, "github-repository-state/saved-results").listFiles()!!.single()
+            assertEquals(body.toString().encodeToByteArray().size.toLong() + 28, file.length())
+            assertFalse(file.readBytes().decodeToString().contains("PRIVATE_SAVED_VIEW_CANARY"))
+            val restarted = GitHubRepositoryStateStore(context, vault)
+            assertEquals(body, restarted.read(scope, key))
+            assertNull(restarted.read("another-account:repo", key))
+            val oversized = buildJsonObject {
+                put("content", "\u0000".repeat(GitHubRepositoryStateStore.MAX_RECORD_BYTES / 6 + 1))
+            }
+            val rejected = runCatching { restarted.write(scope, key, oversized) }
+            assertTrue(rejected.exceptionOrNull()?.message.orEmpty().contains("exceeds its byte budget"))
+            assertEquals(body, GitHubRepositoryStateStore(context, vault).read(scope, key))
+            val tampered = file.readBytes()
+            tampered[tampered.lastIndex] = (tampered.last().toInt() xor 1).toByte()
+            file.writeBytes(tampered)
+            assertNull(GitHubRepositoryStateStore(context, vault).read(scope, key))
+        } finally {
+            dir.deleteRecursively()
+        }
+    }
+
     @Test fun sourceIndexSurvivesOrdinaryCachePressureAndRestart() = runBlocking {
         val dir = Files.createTempDirectory("source-cache-test").toFile()
         try {

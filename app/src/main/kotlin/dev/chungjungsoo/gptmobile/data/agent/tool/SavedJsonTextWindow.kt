@@ -14,6 +14,10 @@ internal object SavedJsonTextWindow {
         fun substring(from: Int, until: Int): String = text.substring(from - start, until - start)
     }
 
+    /** Full queries and source ranges use the same strict decoder as fragment windows. */
+    fun readAll(compressed: ByteArray, characters: Int, hash: String, maximumBytes: Int): String =
+        read(compressed, characters, hash, 0, characters, maximumBytes).text
+
     fun read(compressed: ByteArray, characters: Int, hash: String, start: Int, end: Int, maximumBytes: Int): Window {
         require(characters in 1..maximumBytes && start in 0..characters && end in start..characters)
         val digest = MessageDigest.getInstance("SHA-256")

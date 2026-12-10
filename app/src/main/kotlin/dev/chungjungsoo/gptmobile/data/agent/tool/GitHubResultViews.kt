@@ -1,14 +1,14 @@
 package dev.chungjungsoo.gptmobile.data.agent.tool
 
 import dev.chungjungsoo.gptmobile.data.agent.AgentToolResult
+import dev.chungjungsoo.gptmobile.data.agent.ReplayJsonBytes
+import dev.chungjungsoo.gptmobile.data.agent.ReplayUtf8
 import dev.chungjungsoo.gptmobile.data.agent.ToolResultContent
 import dev.chungjungsoo.gptmobile.data.github.GitHubExecutionJournal
 import dev.chungjungsoo.gptmobile.data.github.GitHubRepositoryStateStore
-import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.util.Base64
 import java.util.UUID
-import java.util.zip.GZIPInputStream
 import java.util.zip.GZIPOutputStream
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
@@ -71,7 +71,8 @@ internal class GitHubResultViews(
         }
         val display = value(upstream.content) ?: return upstream
         val value = upstream.retainedContent?.let(::value) ?: display
-        val bytes = value.toString().toByteArray().size
+        val bytes = ReplayJsonBytes.countUpTo(value, MAX_SERIALIZED_SOURCE_BYTES)
+        if (bytes > MAX_SERIALIZED_SOURCE_BYTES) return overflow(upstream, operation, modelName, value, request)
         val sourcePages = operation == "github_read" &&
             !upstream.isError &&
             bytes > pageBytes / 2 &&
@@ -123,13 +124,17 @@ internal class GitHubResultViews(
                 if (continuations.size == 1) put("continuation_call", continuations.single().getValue("call"))
             }
         }
-        val compactOverflow = display != value && !upstream.isError && small.toString().encodeToByteArray().size > pageBytes
+        val compactOverflow = display != value && !upstream.isError && ReplayJsonBytes.countUpTo(small, pageBytes) > pageBytes
         if (bytes > MAX_SOURCE_BYTES) return compressed(scope, upstream, operation, modelName, value, request, pageBytes, display, capture, compactProjection = compactOverflow)
         var metadataBytes = 0
         val metadata = JsonObject(
             (value as? JsonObject).orEmpty().filter { (key, item) ->
-                val cost = key.length + item.toString().toByteArray().size
-                (key in METADATA && cost <= 256 && metadataBytes + cost <= minOf(768, pageBytes / 8)).also { if (it) metadataBytes += cost }
+                if (key !in METADATA) {
+                    false
+                } else {
+                    val cost = key.length + ReplayJsonBytes.countUpTo(item, 256).toInt()
+                    (cost <= 256 && metadataBytes + cost <= minOf(768, pageBytes / 8)).also { if (it) metadataBytes += cost }
+                }
             }
         )
         val buffer = FragmentBuffer(capacityBytes)
@@ -157,12 +162,12 @@ internal class GitHubResultViews(
         // for record queries. Account for both; a second parsed source tree is not kept.
         val defaults = if (operation in setOf("github_context", "github_ci", "github_pr")) mapOf("response_detail" to JsonPrimitive("compact")) else emptyMap()
         val context = JsonObject((defaults + (value as? JsonObject).orEmpty() + request).filterKeys { it in SAVED_CONTEXT_KEYS })
-        val queryText = value.toString().takeIf { operation in QUERY_OPERATIONS }
+        val queryText = if (operation in QUERY_OPERATIONS) value.toString() else null
         val querySource = queryText?.let(::encodeSource)
         val retained = buffer.bytes + (querySource?.size ?: 0) + metadata.toString().toByteArray().size * 2L + lastContinuations.sumOf { it.toString().toByteArray().size * 2L + 256 } + context.toString().toByteArray().size * 2L + sourceRecovery.toString().toByteArray().size * 2L + 1024
         if (retained > capacityBytes) return compressed(scope, upstream, operation, modelName, value, request, pageBytes, display, capture, compactProjection = compactOverflow)
         val entry = Entry(scope, operation, modelName, fragments, metadata, lastContinuations, now() + 10 * 60_000, retained.toInt(), upstream.isError, upstream.errorCode, pageBytes, context, sourceRecovery, sourceSha256 = GitHubRepositoryStateStore.digest(value.toString()), sourceCallId = upstream.callId, compactProjection = compactOverflow, querySource = querySource, queryCharacters = queryText?.length ?: 0)
-        if (small.toString().toByteArray().size <= pageBytes) {
+        if (ReplayJsonBytes.countUpTo(small, pageBytes) <= pageBytes) {
             authorize(entry, small)
             store(id, entry, capture)
             val visible = sourceCorrection?.let { JsonObject(small + mapOf("correction_call" to it, "recovery_action" to JsonPrimitive("RECOVER_SOURCE_EVIDENCE"))) }
@@ -959,26 +964,29 @@ internal class GitHubResultViews(
 
     private fun encodeSource(source: String): ByteArray {
         val output = ByteArrayOutputStream()
-        GZIPOutputStream(output).use { it.write(source.encodeToByteArray()) }
+        GZIPOutputStream(output).use { stream -> ReplayUtf8.forEachEncodedChunk(source) { stream.write(it) } }
         return output.toByteArray()
     }
 
     /** Large notes/logs stay compressed once, instead of multiplying thousands of JSON objects. */
     private fun compressed(scope: String, upstream: AgentToolResult, operation: String, modelName: String, value: JsonElement, request: JsonObject, pageBytes: Int, display: JsonElement, capture: ((Pair<String, JsonObject>) -> Unit)?, sourcePages: Boolean = false, compactProjection: Boolean = false): AgentToolResult {
+        if (ReplayJsonBytes.countUpTo(value, MAX_SERIALIZED_SOURCE_BYTES) > MAX_SERIALIZED_SOURCE_BYTES) {
+            return overflow(upstream, operation, modelName, value, request)
+        }
+        val projection = if (compactProjection) retainContinuations(display, "", operation, modelName, request, mutableListOf()) else value
+        if (ReplayJsonBytes.countUpTo(projection, MAX_SERIALIZED_SOURCE_BYTES) > MAX_SERIALIZED_SOURCE_BYTES) {
+            return overflow(upstream, operation, modelName, value, request)
+        }
         val original = value.toString()
-        if (original.encodeToByteArray().size > MAX_SERIALIZED_SOURCE_BYTES) return overflow(upstream, operation, modelName, value, request)
-        val source = if (compactProjection) retainContinuations(display, "", operation, modelName, request, mutableListOf()).toString() else original
-        val plain = source.encodeToByteArray()
-        if (plain.size > MAX_SERIALIZED_SOURCE_BYTES) return overflow(upstream, operation, modelName, value, request)
-        val output = ByteArrayOutputStream()
-        GZIPOutputStream(output).use { it.write(plain) }
-        val compressed = output.toByteArray()
+        val source = if (compactProjection) projection.toString() else original
+        if (ReplayUtf8.byteCount(source) > MAX_SERIALIZED_SOURCE_BYTES) return overflow(upstream, operation, modelName, value, request)
+        val compressed = encodeSource(source)
         val continuations = mutableListOf<JsonObject>()
         retainContinuations(value, "", operation, modelName, request, continuations)
         // This fallback is for large bodies. Oversized continuation graphs still
         // fail explicitly, with the original operation receipt intact.
         if (continuations.toString().encodeToByteArray().size > pageBytes / 4) return overflow(upstream, operation, modelName, value, request)
-        val metadata = JsonObject((value as? JsonObject).orEmpty().filter { (key, item) -> key in METADATA && item.toString().encodeToByteArray().size <= 128 }.entries.take(8).associate { it.toPair() })
+        val metadata = JsonObject((value as? JsonObject).orEmpty().filter { (key, item) -> key in METADATA && ReplayJsonBytes.countUpTo(item, 128) <= 128 }.entries.take(8).associate { it.toPair() })
         val context = JsonObject(request.filterKeys { it in SAVED_CONTEXT_KEYS })
         val recovery = immutableRecovery(operation, modelName, request, value)
         val cost = compressed.size.toLong() + metadata.toString().encodeToByteArray().size * 2L +
@@ -988,8 +996,8 @@ internal class GitHubResultViews(
         val entry = Entry(
             scope, operation, modelName, emptyList(), metadata, continuations, now() + 10 * 60_000, cost.toInt(),
             upstream.isError, upstream.errorCode, pageBytes, context, recovery,
-            compressedSource = compressed, sourceCharacters = source.length, sourceSha256 = GitHubRepositoryStateStore.digest(original), sourceCallId = upstream.callId,
-            compactProjection = compactProjection, payloadSha256 = if (compactProjection) GitHubRepositoryStateStore.digest(source) else null
+            compressedSource = compressed, sourceCharacters = source.length, sourceSha256 = ReplayUtf8.observe(original).sha256, sourceCallId = upstream.callId,
+            compactProjection = compactProjection, payloadSha256 = if (compactProjection) ReplayUtf8.observe(source).sha256 else null
         )
         val summary = if (display == value || compactProjection) {
             null
@@ -1027,22 +1035,8 @@ internal class GitHubResultViews(
         )
     }
 
-    private fun decodeSource(compressed: ByteArray, characters: Int, hash: String): String {
-        val bytes = GZIPInputStream(ByteArrayInputStream(compressed)).use { input ->
-            val output = ByteArrayOutputStream()
-            val buffer = ByteArray(8192)
-            while (true) {
-                val count = input.read(buffer)
-                if (count < 0) break
-                check(output.size() + count <= MAX_SERIALIZED_SOURCE_BYTES) { "Saved result exceeds its decompression bound" }
-                output.write(buffer, 0, count)
-            }
-            output.toByteArray()
-        }
-        val source = bytes.decodeToString()
-        check(source.length == characters && GitHubRepositoryStateStore.digest(source) == hash) { "Saved result integrity changed" }
-        return source
-    }
+    private fun decodeSource(compressed: ByteArray, characters: Int, hash: String): String =
+        SavedJsonTextWindow.readAll(compressed, characters, hash, MAX_SERIALIZED_SOURCE_BYTES)
 
     private fun sourceFragment(source: SavedJsonTextWindow.Window, index: Int): JsonObject {
         var start = index * SOURCE_FRAGMENT_CHARACTERS
@@ -1074,8 +1068,12 @@ internal class GitHubResultViews(
                     "receipt",
                     JsonObject(
                         (value as? JsonObject).orEmpty().filter { (key, item) ->
-                            val size = item.toString().toByteArray().size
-                            (key in METADATA + RECEIPTS && size <= 1024 && receiptBytes + size <= 2048).also { if (it) receiptBytes += size }
+                            if (key !in METADATA && key !in RECEIPTS) {
+                                false
+                            } else {
+                                val size = ReplayJsonBytes.countUpTo(item, 1024).toInt()
+                                (size <= 1024 && receiptBytes + size <= 2048).also { if (it) receiptBytes += size }
+                            }
                         }
                     )
                 )
@@ -1115,7 +1113,7 @@ internal class GitHubResultViews(
         executionReceipt = JsonObject(
             upstream.executionReceipt.orEmpty() + buildJsonObject {
                 put("presentation_error_code", "RETAINED_RESULT_CAPACITY")
-                put("saved_view_id", "unavailable_" + GitHubRepositoryStateStore.digest(value.toString()).take(24))
+                put("saved_view_id", "unavailable_" + ReplayUtf8.observe(value.toString()).sha256.take(24))
                 put("saved_view_persistence", "UNAVAILABLE")
                 put("upstream_completed", !upstream.isError)
                 put("presentation_state", "CAPACITY_REJECTED")

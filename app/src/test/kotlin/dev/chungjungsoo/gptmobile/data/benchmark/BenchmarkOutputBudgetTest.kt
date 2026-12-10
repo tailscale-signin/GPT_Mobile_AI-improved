@@ -262,6 +262,21 @@ class BenchmarkOutputBudgetTest {
         assertNull(benchmarkObservedOutputBudget(plan, sample.copy(finishReason = null)))
     }
 
+    @Test fun contradictorySingleRoundReasoningCannotQualifyAnotherStage() {
+        OpenRouterCatalogLimits.remember(emptyList())
+        val plan = decision()
+        val sample = cutoff()
+        val round = BenchmarkRoundMetrics(
+            1, 10, 768, false, "length", true,
+            reasoningTokens = 768, reasoningTokenConfidence = "final_reported"
+        )
+        assertNotNull(benchmarkObservedOutputBudget(plan, sample.copy(rounds = listOf(round))))
+        assertNull(benchmarkObservedOutputBudget(plan, sample.copy(reasoningTokens = plan.outputTokens + 1)))
+        assertNull(benchmarkObservedOutputBudget(plan, sample.copy(rounds = listOf(round.copy(reasoningTokens = 767)))))
+        assertNull(benchmarkObservedOutputBudget(plan, sample.copy(rounds = listOf(round.copy(reasoningTokens = null)))))
+        assertNull(benchmarkObservedOutputBudget(plan, sample.copy(rounds = listOf(round.copy(finishReason = "stop")))))
+    }
+
     @Test fun ordinaryWordCountFailureCannotIncreaseTheBudget() {
         val shortButComplete = cutoff(900).copy(outcome = BenchmarkOutcome.FAILED, failureCategory = "MODEL_QUALITY", failure = BenchmarkFailure("MODEL_QUALITY", "validation", "165 words; requires 180–220"), finishReason = "stop")
         assertNull(benchmarkObservedOutputBudget(decision(), shortButComplete))

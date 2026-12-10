@@ -60,7 +60,7 @@ export function validateDependencyOverlay(record, revision, original, current, o
   for (const file of files) {
     if (digest(original[file]) !== record.upstreamSha256[file]) throw new Error(`Pinned upstream ${file} changed.`);
     if (digest(overlay[file]) !== record.overlaySha256[file]) throw new Error(`Reviewed dependency ${file} changed.`);
-    const accepted = [record.upstreamSha256[file], record.overlaySha256[file]];
+    const accepted = [record.upstreamSha256[file], record.overlaySha256[file], ...(record.priorOverlaySha256?.[file] ?? [])];
     if (!accepted.includes(digest(current[file])) && !accepted.includes(digest(textBytes(current[file])))) {
       throw new Error(`Local upstream ${file} has custom changes; preserve them before preparing dependencies.`);
     }
@@ -78,4 +78,27 @@ export function installUpstreamDependencies(name, folder, revision) {
   for (const file of files) {
     if (!current[file].equals(overlay[file])) writeFileSync(resolve(folder, file), overlay[file]);
   }
+}
+
+
+/** Adapt only the publisher-verified 2.1.0 entry points to the locked css-select 7 API. */
+export function prepareSelectorCompatibility(folder) {
+  const entries = [
+    ['lib/index.js', '88acf4d77972751507b6d8f5467eb5b55c1302e8d391ab485e610fcedfddc66c', source =>
+      source.replaceAll('_compileToken', '_compileUnsafe')
+        .replace('exports.aliases = exports.pseudos = exports.filters = ', '')
+        .replace(/^Object\.defineProperty\(exports, "(?:filters|pseudos|aliases)", .*\);\n/gm, '')],
+    ['lib/esm/index.js', '26aa259e3f839f113fae7123201205bc56727bcf0f840fcb459c4e9b2862f0e5', source =>
+      source.replace('_compileToken as compileToken', '_compileUnsafe as compileToken')
+        .replace('export { filters, pseudos, aliases } from "css-select";\n', '')],
+  ];
+  const prepared = entries.map(([entry, publisherSha256, adapt]) => {
+    const path = resolve(folder, 'node_modules', 'cheerio-select', entry);
+    const original = readRegularFile(path);
+    if (digest(original) !== publisherSha256) {
+      throw new Error('Unexpected installed cheerio-select source. Verify the locked package before preparing either entry point.');
+    }
+    return [path, adapt(original.toString('utf8'))];
+  });
+  for (const [path, content] of prepared) writeFileSync(path, content);
 }

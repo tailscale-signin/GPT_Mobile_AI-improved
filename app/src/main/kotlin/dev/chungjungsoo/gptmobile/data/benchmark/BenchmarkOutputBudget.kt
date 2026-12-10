@@ -124,11 +124,14 @@ internal fun benchmarkObservedOutputBudget(
         return null
     }
     val probeId = probe.attemptId ?: probe.testId
-    if (probeId == current.sourceProbeId || probeId in priorProbeIds) return null
+    if (probeId.isBlank() || probeId == current.sourceProbeId || probeId in priorProbeIds) return null
     val reasoning = probe.reasoningTokens?.takeIf { it > 0 && probe.reasoningTokenConfidence == "final_reported" } ?: return null
     // An observed debt outside the admitted envelope is not evidence for
     // increasing that same envelope. Preserve the failed probe for diagnostics.
     if (reasoning > current.outputTokens) return null
+    // Final output usage, when present, must contain the reported reasoning and
+    // fit the admitted envelope. Contradictory usage cannot qualify a retry.
+    if (probe.outputTokens?.let { it < reasoning || it > current.outputTokens } == true) return null
     val round = probe.rounds.singleOrNull()
     if (round?.reasoningTokenConfidence == "final_reported" && round.reasoningTokens != reasoning) return null
     if (round?.finishReason != null && round.finishReason.lowercase() !in setOf("length", "max_tokens", "output_limit")) return null

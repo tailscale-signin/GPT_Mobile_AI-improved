@@ -31,6 +31,10 @@ Legacy task efficiency now uses checked nonnegative addition of primary and assi
 
 Reject malformed negative or reversed wall-clock bounds before subtracting run, readiness or paired-experiment timestamps; imported extreme values cannot overflow into a negative measured duration. Finished-run all-in timing remains unknown when invalid. Added regression source covering normal, missing, unfinished, reversed and extreme timestamps in BenchmarkAssistedEfficiencyTest. Partial progress on 39, 69 and 76; no strict grade, cohort or authorization change. Source parent: `b2b18bcb26013bbd8b799f99b3956c7519e65239`. Exact-commit execution remains required.
 
+## Follow-up: readiness usage integrity
+
+A retired readiness probe cannot increase the visible-answer budget if its identity is blank or its reported total output contradicts the final reasoning usage or exceeds the admitted output envelope. Unknown total output remains distinct from contradictory usage. Regression source covers valid and missing usage, negative and undersized totals, excess totals and blank attempt IDs. This partially advances 25, 37 and 74; live provider qualification remains outstanding. Corrected prior-head Kotlin lint diagnostics in BenchmarkOutputBudgetTest and RequestConstraints when still present. Source parent: `65d8755198e12cba316e5f127bd037f05d22c715`. No exact-commit test pass is claimed.
+
 ## Requirement status
 
 `CODE_PENDING` means some concrete code or documentation exists, but the entire requirement is not necessarily implemented or verified. `EXISTING_REVIEW` means relevant production code exists; inspect exact current revision, close gaps, and verify. `OPEN` means a remaining implementation/qualification task. No item is marked VERIFIED by this initial ledger. Add code references, tests, observed results, and exact commit identity when advancing a row. Verify on new commits, not just the earlier build.

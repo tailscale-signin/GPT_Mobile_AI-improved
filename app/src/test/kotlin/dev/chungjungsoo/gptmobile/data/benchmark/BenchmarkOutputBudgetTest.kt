@@ -267,14 +267,33 @@ class BenchmarkOutputBudgetTest {
         val plan = decision()
         val sample = cutoff()
         val round = BenchmarkRoundMetrics(
-            1, 10, 768, false, "length", true,
-            reasoningTokens = 768, reasoningTokenConfidence = "final_reported"
+            1,
+            10,
+            768,
+            false,
+            "length",
+            true,
+            reasoningTokens = 768,
+            reasoningTokenConfidence = "final_reported"
         )
         assertNotNull(benchmarkObservedOutputBudget(plan, sample.copy(rounds = listOf(round))))
         assertNull(benchmarkObservedOutputBudget(plan, sample.copy(reasoningTokens = plan.outputTokens + 1)))
         assertNull(benchmarkObservedOutputBudget(plan, sample.copy(rounds = listOf(round.copy(reasoningTokens = 767)))))
         assertNull(benchmarkObservedOutputBudget(plan, sample.copy(rounds = listOf(round.copy(reasoningTokens = null)))))
         assertNull(benchmarkObservedOutputBudget(plan, sample.copy(rounds = listOf(round.copy(finishReason = "stop")))))
+    }
+
+    @Test fun contradictoryFinalUsageAndBlankProbeIdentityCannotQualifyAnotherStage() {
+        OpenRouterCatalogLimits.remember(emptyList())
+        val plan = decision()
+        val sample = cutoff()
+        assertNotNull(benchmarkObservedOutputBudget(plan, sample))
+        assertNotNull(benchmarkObservedOutputBudget(plan, sample.copy(outputTokens = null)))
+        for (invalid in listOf(-1, 0, 767, plan.outputTokens + 1)) {
+            assertNull(benchmarkObservedOutputBudget(plan, sample.copy(outputTokens = invalid)))
+        }
+        assertNull(benchmarkObservedOutputBudget(plan, sample.copy(attemptId = "")))
+        assertNull(benchmarkObservedOutputBudget(plan, sample.copy(attemptId = " ")))
     }
 
     @Test fun ordinaryWordCountFailureCannotIncreaseTheBudget() {

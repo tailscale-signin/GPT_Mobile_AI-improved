@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
   "generated_by": "python3 scripts/generate_app_audit_inventory.py",
-  "source_digest": "eee2b90cc66ffa1dc3053c5a8f6a90906c549e37b8379536e34311d796d1bab4",
+  "source_digest": "15e393afc2abcb3773ed6e9133cbd00f9bbbd971fc1c4b39b3f9d4905185867e",
   "file_count": 3702,
-  "indexed_line_count": 646727,
+  "indexed_line_count": 646751,
   "line_coverage_available": false,
   "coverage_meaning": "Source association only. No file, line, branch or UI interaction is marked executed by this inventory.",
   "scope": {
@@ -179,7 +179,7 @@
       "id": "external_integrations",
       "label": "External integration servers",
       "file_count": 63,
-      "indexed_line_count": 6572
+      "indexed_line_count": 6596
     },
     {
       "id": "other_production",
@@ -26072,8 +26072,8 @@
       "path": "mcp/research/prepare-airbnb.mjs",
       "area_id": "external_integrations",
       "kind": "source",
-      "sha256": "767c814199375641ffbdfa4a746d4c9021b7539413b7846870c8d8e9d307c61d",
-      "indexed_lines": 30
+      "sha256": "c562628eb1ac8266a4f6c081c520ec87e7d73eba35e40a6f801ca2b06d29abd2",
+      "indexed_lines": 31
     },
     {
       "path": "mcp/research/research-source.mjs",
@@ -26086,8 +26086,8 @@
       "path": "mcp/research/upstream-dependencies.mjs",
       "area_id": "external_integrations",
       "kind": "source",
-      "sha256": "6ce446e01e70a4d42577a54d10a706ea0aaf193bc1bd24f3974cc3b418888db5",
-      "indexed_lines": 81
+      "sha256": "c03ecd01431c8784f70f31b7a429ec88af691913da568072c7ae2c4d61e54015",
+      "indexed_lines": 104
     },
     {
       "path": "mcp/research/youtube/artifacts.mjs",

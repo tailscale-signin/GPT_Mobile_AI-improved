@@ -57,6 +57,25 @@ class IntelligenceLatencyHistoryTest {
     }
 
     @Test
+    fun subsecondSamplesAndRemainingRangesKeepTheirMeasuredScale() {
+        val fast = IntelligenceLatencyEstimate(100L, 800L, 5)
+        assertEquals("Recent comparable runs: 100–800ms (5)", fast.label())
+        assertEquals(
+            "Recent comparable runs: 100–800ms (5) · Elapsed: 50ms · Indicative remaining: 50–750ms",
+            fast.liveLabel(50L)
+        )
+        assertEquals(
+            "Recent comparable runs: 100–800ms (5) · Elapsed: 800ms · At or beyond recent range; remaining time unknown",
+            fast.liveLabel(800L)
+        )
+        assertEquals("Recent comparable runs: 500ms–2s (5)", IntelligenceLatencyEstimate(500L, 1500L, 5).label())
+        assertEquals(
+            "Recent comparable runs: 2–5s (5) · Elapsed: 1s · Indicative remaining: 100ms–3s",
+            IntelligenceLatencyEstimate(2000L, 4100L, 5).liveLabel(1900L)
+        )
+    }
+
+    @Test
     fun invalidDurationsNeverContribute() {
         val history = IntelligenceLatencyHistory(clockMillis = { 10L }, minimumSamples = 3)
         listOf(-1L, 0L, Long.MAX_VALUE, 100L, 100L).forEach { history.record("A", it) }

@@ -6,25 +6,28 @@ package dev.chungjungsoo.gptmobile.data.agent
  */
 data class IntelligenceLatencyEstimate(val minimumMillis: Long, val maximumMillis: Long, val sampleCount: Int) {
     fun label(): String {
-        val lower = (minimumMillis / 1000L).coerceAtLeast(1)
-        val upper = ((maximumMillis + 999L) / 1000L).coerceAtLeast(lower)
-        return "Recent comparable runs: $lower–${upper}s ($sampleCount)"
+        return "Recent comparable runs: ${rangeLabel(minimumMillis, maximumMillis)} ($sampleCount)"
     }
 
     /** Historical bounds are advisory; never present an overdue run as about to finish. */
     fun liveLabel(elapsedMillis: Long): String {
         require(elapsedMillis >= 0)
-        val elapsed = elapsedMillis / 1000L
+        val elapsed = if (minimumMillis < 1000L && elapsedMillis < 1000L) "${elapsedMillis}ms" else "${elapsedMillis / 1000L}s"
         val remaining = when {
             elapsedMillis >= maximumMillis -> "At or beyond recent range; remaining time unknown"
             elapsedMillis >= minimumMillis -> "Within recent range; remaining time uncertain"
             else -> {
-                val lower = ((minimumMillis - elapsedMillis) / 1000L).coerceAtLeast(1)
-                val upper = ((maximumMillis - elapsedMillis + 999L) / 1000L).coerceAtLeast(lower)
-                "Indicative remaining: $lower–${upper}s"
+                "Indicative remaining: ${rangeLabel(minimumMillis - elapsedMillis, maximumMillis - elapsedMillis)}"
             }
         }
-        return "${label()} · Elapsed: ${elapsed}s · $remaining"
+        return "${label()} · Elapsed: $elapsed · $remaining"
+    }
+
+    private fun rangeLabel(lowerMillis: Long, upperMillis: Long): String {
+        if (upperMillis < 1000L) return "$lowerMillis–${upperMillis}ms"
+        val upper = (upperMillis + 999L) / 1000L
+        if (lowerMillis < 1000L) return "${lowerMillis}ms–${upper}s"
+        return "${lowerMillis / 1000L}–${upper}s"
     }
 }
 

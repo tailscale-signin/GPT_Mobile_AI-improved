@@ -223,6 +223,15 @@ jobs:
             --tests 'dev.chungjungsoo.gptmobile.data.agent.provider.GeminiAdaptiveEffortTest' \
             --tests 'dev.chungjungsoo.gptmobile.data.agent.provider.DeepSeekAdaptiveEffortTest' \
             --tests 'dev.chungjungsoo.gptmobile.data.network.ReasoningControlReceiptTest' \
+            --tests 'dev.chungjungsoo.gptmobile.data.agent.provider.ProviderAdaptersTest.llamaInstantEligibilityCannotOverrideExplicitOrEngineeringPolicy' \
+            --tests 'dev.chungjungsoo.gptmobile.data.agent.provider.ProviderAdaptersTest.acceptedEffortAndExplicitOffSurviveCompatibleAndFreeRequestAdmission' \
+            --tests 'dev.chungjungsoo.gptmobile.data.agent.provider.ProviderAdaptersTest.routerExplicitOnWithDisabledProfileUsesOnlyAdvertisedBoundedControl' \
+            --tests 'dev.chungjungsoo.gptmobile.data.agent.provider.ProviderAdaptersTest.knownBlockRunBinaryReasoningHonorsExplicitOnOnlyWhenPermittedAtEveryEffort' \
+            --tests 'dev.chungjungsoo.gptmobile.data.agent.provider.ProviderAdaptersTest.anthropicExplicitOnWithDisabledProfilePreservesCapabilityAndVisibleAllowance' \
+            --tests 'dev.chungjungsoo.gptmobile.data.agent.provider.ProviderAdaptersTest.geminiExplicitOnWithDisabledProfileUsesOnlyKnownNativeControls' \
+            --tests 'dev.chungjungsoo.gptmobile.data.context.RouteCapabilityCacheTest.optionalReadNeverRefreshesWaitsOrReusesExpiredOrInvalidatedProof' \
+            --tests 'dev.chungjungsoo.gptmobile.data.network.LlamaReasoningAdmissionTest.instantUsesOnlyExistingExactTemplateProofWithoutProbingOrReducingHardOutput' \
+            --tests 'dev.chungjungsoo.gptmobile.data.nvidia.NvidiaRequestPolicyTest' \
             --tests 'dev.chungjungsoo.gptmobile.data.delegation.DelegationPlanTest' \
             --tests 'dev.chungjungsoo.gptmobile.data.research.ResearchPlanSteeringStoreTest' \
             --tests 'dev.chungjungsoo.gptmobile.data.research.ResearchTaskStoreTest' \

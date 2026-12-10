@@ -5,6 +5,7 @@ import java.io.File
 import java.io.FileOutputStream
 import java.io.IOException
 import java.io.OutputStreamWriter
+import java.nio.ByteBuffer
 import java.security.MessageDigest
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
@@ -206,6 +207,11 @@ internal object DiagnosticCaptureLogSnapshot {
             var position = offset
             val buffer = ByteArray(4096)
             val row = java.io.ByteArrayOutputStream()
+            val decoder = Charsets.UTF_8.newDecoder()
+            fun append(start: Int, length: Int) {
+                require(length <= MAX_LINE_CHARACTERS * 4 - row.size()) { "LOG_SNAPSHOT_LINE_LIMIT" }
+                row.write(buffer, start, length)
+            }
             while (true) {
                 beforeRead()
                 val count = input.read(buffer)
@@ -213,13 +219,16 @@ internal object DiagnosticCaptureLogSnapshot {
                 var start = 0
                 for (i in 0 until count) {
                     if (buffer[i] != 10.toByte()) continue
-                    row.write(buffer, start, i - start)
-                    consume(row.toString(Charsets.UTF_8.name()), position + i + 1)
+                    append(start, i - start)
+                    // Frozen rows are canonical UTF-8. Reject corruption instead
+                    // of silently substituting characters or advancing the cursor.
+                    val line = decoder.decode(ByteBuffer.wrap(row.toByteArray())).toString()
+                    require(line.length <= MAX_LINE_CHARACTERS) { "LOG_SNAPSHOT_LINE_LIMIT" }
+                    consume(line, position + i + 1)
                     row.reset()
                     start = i + 1
                 }
-                row.write(buffer, start, count - start)
-                require(row.size() <= MAX_LINE_CHARACTERS * 4)
+                append(start, count - start)
                 position += count
             }
             require(row.size() == 0) { "LOG_SNAPSHOT_INCOMPLETE_ROW" }

@@ -119,8 +119,8 @@ fun benchmarkTaskEfficiency(run: BenchmarkRun): BenchmarkTaskEfficiency {
     val setup = benchmarkReadinessSamples(run)
     val allIn = (setup + run.samples).distinctBy { it.attemptId ?: it.logicalRequestId ?: "${it.testId}:${it.physicalRequestIds}" }
     val allInCosts = allIn.map { benchmarkSampleApiCost(run, it) }
-    val allInElapsed = run.endedAt?.takeIf { run.finished && it >= run.startedAt }?.minus(run.startedAt)
-    val readinessDuration = run.readiness?.let { it.finishedAt?.takeIf { end -> end >= it.startedAt }?.minus(it.startedAt) }
+    val allInElapsed = if (run.finished) benchmarkElapsedBetween(run.startedAt, run.endedAt) else null
+    val readinessDuration = run.readiness?.let { benchmarkElapsedBetween(it.startedAt, it.finishedAt) }
     // Older resumed receipts described only the latest setup; the compatibility total retained both.
     val preflightDuration = run.preflightDurationMs ?: run.preparation?.elapsedMs
         ?: run.samples.filter { it.isRunPreparationSample() }.mapNotNull { it.endToEndDurationMs ?: it.durationMs.takeIf { duration -> duration > 0 } }.maxOrNull()
@@ -212,6 +212,10 @@ internal fun benchmarkMeasuredTaskDuration(sample: BenchmarkSample): Long? {
     return if (repair == null) primary else exactNonnegativeSum(listOf(primary, repair.durationMs))
 }
 
+/** Imported or malformed wall-clock bounds must not create a negative or overflowing duration. */
+internal fun benchmarkElapsedBetween(start: Long, end: Long?): Long? =
+    end?.takeIf { start >= 0 && it >= start }?.minus(start)
+
 private fun exactNonnegativeSum(values: List<Long?>): Long? {
     var total = 0L
     for (value in values) {
@@ -264,7 +268,7 @@ fun benchmarkEngineeringExperimentEffort(batch: BenchmarkBatch, runs: List<Bench
     val samples = selected.flatMap { benchmarkReadinessSamples(it) + it.samples }
     return BenchmarkEngineeringExperimentEffort(
         plan.id, plan.cohortId, plan.externalSetupMs, plan.externalSetupRequestCount,
-        batch.endedAt?.takeIf { complete && it >= batch.createdAt }?.minus(batch.createdAt),
+        if (complete) benchmarkElapsedBetween(batch.createdAt, batch.endedAt) else null,
         benchmarkMeasuredTokenTotal(samples, input = true), benchmarkMeasuredTokenTotal(samples, input = false),
         samples.flatMap { it.physicalRequestIds }.distinct().size, selected.map { it.id }, complete
     )

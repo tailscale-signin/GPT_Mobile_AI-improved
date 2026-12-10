@@ -36,6 +36,18 @@ class BenchmarkAssistedEfficiencyTest {
         assertEquals(BenchmarkOutcome.FAILED, sample.outcome)
     }
 
+    @Test fun invalidWallClockBoundsCannotQualifyAllInEfficiency() {
+        val run = BenchmarkRun("run", "p", "p", "OPENAI", "m", "k", false, BenchmarkMode.STANDARD, 1, endedAt = 1001)
+        assertEquals(1000L, benchmarkTaskEfficiency(run).allInElapsedMs)
+        assertNull(benchmarkTaskEfficiency(run.copy(startedAt = Long.MIN_VALUE, endedAt = Long.MAX_VALUE)).allInElapsedMs)
+        assertNull(benchmarkTaskEfficiency(run.copy(startedAt = -10)).allInElapsedMs)
+        assertNull(benchmarkTaskEfficiency(run.copy(endedAt = 0)).allInElapsedMs)
+        assertNull(benchmarkTaskEfficiency(run.copy(finished = false)).allInElapsedMs)
+        assertNull(benchmarkElapsedBetween(1, null))
+        assertEquals(0L, benchmarkElapsedBetween(1, 1))
+        assertEquals(Long.MAX_VALUE, benchmarkElapsedBetween(0, Long.MAX_VALUE))
+    }
+
     @Test fun assistedRepairUsageIsCountedOnceWhileStrictGradeAndRawTimingStayOriginal() {
         val original = BenchmarkSample(
             "speed", "Speed", "speed", BenchmarkOutcome.FAILED, 1000, firstTextMs = 100, lastTextMs = 900,

@@ -345,6 +345,60 @@ class GitHubVerificationReserveTest {
         assertEquals(GitHubAcceptanceLedger.State.BLOCKED, GitHubRequestCompletion.engineeringAcceptance(acceptance, records).state)
     }
 
+    @Test fun retainedCanonicalRunInventorySupersedesOldGreenJobsEvenAfterProjection() {
+        val local = receipt("local", ci.name, buildJsonObject { put("action", "jobs") }, jobs())
+        val newer = receipt(
+            "newer",
+            ci.name,
+            buildJsonObject { put("action", "runs") },
+            buildJsonObject {
+                put("observationTruncated", true)
+                put("excerpt", buildJsonObject {})
+            }
+        )
+        val projected = JsonObject(newer + ("inventory_observation" to requireNotNull(GitHubInventoryObservation.capture(runs(attempt = 2, status = "in_progress")))))
+        val acceptance = buildJsonObject {
+            put("implementation_receipts", JsonArray(listOf(JsonPrimitive("commit"))))
+            put("test_receipts", JsonArray(listOf(JsonPrimitive("local"))))
+        }
+        val records = linkedMapOf("commit" to implementation(), "local" to local)
+        assertEquals(GitHubAcceptanceLedger.State.PASS, GitHubRequestCompletion.engineeringAcceptance(acceptance, records).state)
+        assertEquals(GitHubAcceptanceLedger.State.BLOCKED, GitHubRequestCompletion.engineeringAcceptance(acceptance, records + ("newer" to projected)).state)
+        val foreign = JsonObject(projected + ("binding" to JsonPrimitive("another-task")))
+        assertEquals(GitHubAcceptanceLedger.State.PASS, GitHubRequestCompletion.engineeringAcceptance(acceptance, records + ("newer" to foreign)).state)
+    }
+
+    @Test fun malformedRunSelectorsAndUnknownCompletedJobConclusionsCannotQualify() {
+        val acceptance = buildJsonObject {
+            put("implementation_receipts", JsonArray(listOf(JsonPrimitive("commit"))))
+            put("test_receipts", JsonArray(listOf(JsonPrimitive("local"))))
+        }
+        fun assess(result: JsonObject): GitHubAcceptanceLedger.State {
+            val local = receipt("local", ci.name, buildJsonObject { put("action", "jobs") }, result)
+            return GitHubRequestCompletion.engineeringAcceptance(acceptance, mapOf("commit" to implementation(), "local" to local)).state
+        }
+        for ((key, value) in listOf("run_id" to JsonPrimitive(0), "run_id" to JsonPrimitive("7"), "run_attempt" to JsonPrimitive("1"))) {
+            assertEquals(GitHubAcceptanceLedger.State.BLOCKED, assess(JsonObject(jobs() + (key to value))))
+        }
+        val base = jobs()
+        val testJob = (base.getValue("jobs") as JsonArray).single()
+        for (conclusion in listOf("", "unknown", "success", "neutral", "skipped", "failure")) {
+            val other = buildJsonObject {
+                put("id", 10)
+                put("name", "Build")
+                put("status", "completed")
+                if (conclusion.isNotEmpty()) put("conclusion", conclusion)
+            }
+            val result = JsonObject(base + mapOf("total_count" to JsonPrimitive(2), "jobs" to JsonArray(listOf(testJob, other))))
+            val expected = when (conclusion) {
+                "success", "neutral", "skipped" -> GitHubAcceptanceLedger.State.PASS
+                "failure" -> GitHubAcceptanceLedger.State.FAIL
+                else -> GitHubAcceptanceLedger.State.BLOCKED
+            }
+            assertEquals(conclusion, expected, assess(result))
+        }
+    }
+
     @Test fun failedJobsRemainFailedAndTheirReadCannotBeRepeated() {
         val receipts = linkedMapOf("commit" to implementation())
         val first = requireNotNull(GitHubVerificationReserve.next(listOf(ci), receipts, 2, 0))

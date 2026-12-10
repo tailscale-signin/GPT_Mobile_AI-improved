@@ -119,7 +119,7 @@ internal object GitHubVerificationReserve {
                     else -> false
                 }
             } ||
-                GitHubExecutionLedger.pendingGraphIndex(receipts) != null
+            GitHubExecutionLedger.pendingGraphIndex(receipts) != null
         ) {
             return null
         }

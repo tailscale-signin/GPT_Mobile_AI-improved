@@ -6,6 +6,7 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.intOrNull
+import kotlinx.serialization.json.longOrNull
 import kotlinx.serialization.json.put
 
 /** Answer truth, request coverage and engineering acceptance are independent dimensions. */
@@ -137,21 +138,27 @@ internal object GitHubRequestCompletion {
 
     fun id(requirement: String): String = GitHubEvidenceBook.digest(requirement).take(24)
 
-    private fun latestAttempts(receipts: Map<String, JsonObject>): Map<String, Int> = buildMap {
+    private fun latestAttempts(receipts: Map<String, JsonObject>): Map<Long, Int> = buildMap {
         fun observe(data: JsonObject) {
-            val run = (data["run_id"] as? JsonPrimitive)?.contentOrNull
-                ?: (data["id"] as? JsonPrimitive)?.contentOrNull?.takeIf { data.containsKey("run_attempt") }
-                ?: return
-            val attempt = listOf("run_attempt", "expected_run_attempt").mapNotNull { (data[it] as? JsonPrimitive)?.intOrNull }.maxOrNull() ?: return
-            if (attempt > 0) put(run, maxOf(get(run) ?: 0, attempt))
+            val run = ((data["run_id"] ?: data["id"]?.takeIf { data.containsKey("run_attempt") }) as? JsonPrimitive)
+                ?.takeUnless { it.isString }?.longOrNull?.takeIf { it > 0 } ?: return
+            val attempt = listOf("run_attempt", "expected_run_attempt").mapNotNull {
+                (data[it] as? JsonPrimitive)?.takeUnless { value -> value.isString }?.intOrNull?.takeIf { value -> value > 0 }
+            }.maxOrNull() ?: return
+            put(run, maxOf(get(run) ?: 0, attempt))
         }
         // Inspect every trusted observation, including accepted reruns, rather than
         // letting an answer select only the receipts from a superseded success.
         receipts.values.filter { it["trusted"] == JsonPrimitive(true) && it["success"] == JsonPrimitive(true) && (it["tool"] as? JsonPrimitive)?.contentOrNull?.substringBefore("__") == "github_ci" }.forEach { receipt ->
             val result = receipt["result"] as? JsonObject ?: return@forEach
             val data = (result["data"] as? JsonObject) ?: result
-            observe(data)
-            (data["workflow_runs"] as? JsonArray).orEmpty().filterIsInstance<JsonObject>().forEach(::observe)
+            // Canonical inventory metadata can retain newer run selectors even
+            // when the visible result was truncated. Use it to invalidate old
+            // proof, never to certify a successful job inventory.
+            for (observation in listOfNotNull(data, GitHubInventoryObservation.planningRoot(receipt)).distinct()) {
+                observe(observation)
+                (observation["workflow_runs"] as? JsonArray).orEmpty().filterIsInstance<JsonObject>().forEach(::observe)
+            }
         }
     }
 
@@ -205,8 +212,8 @@ internal object GitHubRequestCompletion {
             if (runs.isEmpty()) return@implementation Assessment(GitHubAcceptanceLedger.State.NOT_TESTED, "No test jobs are linked to the published implementation revision")
             val runStates = runs.map run@{ (identity, _) ->
                 val (route, runId, runAttempt) = identity
-                val run = (runId as? JsonPrimitive)?.contentOrNull
-                val attempt = (runAttempt as? JsonPrimitive)?.intOrNull
+                val run = (runId as? JsonPrimitive)?.takeUnless { it.isString }?.longOrNull?.takeIf { it > 0 }
+                val attempt = (runAttempt as? JsonPrimitive)?.takeUnless { it.isString }?.intOrNull
                 val attempts = latestAttempts(receipts.filterValues { eligible(it) && sameCiRoute(it) && it.text("tool") == route })
                 if (run == null || attempt == null || attempt <= 0 || attempt != attempts[run]) {
                     return@run Assessment(GitHubAcceptanceLedger.State.BLOCKED, "A newer workflow attempt exists or the selected attempt is not identified")
@@ -221,7 +228,9 @@ internal object GitHubRequestCompletion {
                 }
                 val tests = jobs.filter { Regex("(?i)\\b(?:tests?|unit|instrumentation)\\b").containsMatchIn(it.text("name")) }
                 if (tests.isEmpty()) return@run Assessment(GitHubAcceptanceLedger.State.NOT_TESTED, "No executed test job was identified in the workflow")
-                if (jobs.any { it.text("status") != "completed" } || tests.any { it.text("conclusion") != "success" }) {
+                if (jobs.any { it.text("status") != "completed" || it.text("conclusion") !in setOf("success", "neutral", "skipped") } ||
+                    tests.any { it.text("conclusion") != "success" }
+                ) {
                     return@run Assessment(GitHubAcceptanceLedger.State.BLOCKED, "Test execution or another workflow job remains incomplete; skipped tests are not passing tests")
                 }
                 Assessment(GitHubAcceptanceLedger.State.PASS, "Published implementation and successful test jobs at the exact revision and latest attempt")

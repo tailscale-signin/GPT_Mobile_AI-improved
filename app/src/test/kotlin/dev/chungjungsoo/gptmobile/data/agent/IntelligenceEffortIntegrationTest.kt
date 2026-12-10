@@ -35,6 +35,22 @@ class IntelligenceEffortIntegrationTest {
     }
 
     @Test
+    fun optionalSliderCannotOverrideExplicitOrEngineeringReasoning() {
+        val automatic = RequestConstraints(intelligenceEffort = IntelligenceEffort.INSTANT)
+        val explicitOn = automatic.copy(reasoningModeOverride = dev.chungjungsoo.gptmobile.data.context.ReasoningMode.ON)
+        val engineering = automatic.copy(maximizeReasoning = true)
+        val github = automatic.copy(gitHubEffort = GitHubReasoningEffort.HIGH)
+        assertEquals(GitHubReasoningEffort.LOW, automatic.preferredIntelligenceEffort())
+        assertNull(explicitOn.preferredIntelligenceEffort())
+        assertNull(engineering.preferredIntelligenceEffort())
+        assertNull(github.preferredIntelligenceEffort())
+        assertEquals(IntelligenceEffort.INSTANT, engineering.intelligenceEffort)
+        assertEquals("high", dev.chungjungsoo.gptmobile.data.agent.provider.GitHubReasoningPolicy.requestedOpenAiEffort("gpt-5", engineering))
+        assertEquals("high", dev.chungjungsoo.gptmobile.data.agent.provider.GitHubReasoningPolicy.requestedOpenAiEffort("gpt-5", github))
+        assertEquals("medium", dev.chungjungsoo.gptmobile.data.agent.provider.GitHubReasoningPolicy.requestedOpenAiEffort("gpt-5", explicitOn))
+    }
+
+    @Test
     fun requiredEngineeringIsNotReducedToInstantLookup() {
         val saved = GitHubIntelligenceLevel.MAXIMUM_INTELLIGENCE
         assertEquals(saved, saved.forEffort(null, "Test all GitHub tools"))

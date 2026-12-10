@@ -142,10 +142,13 @@ class SavedPageReadingCapacityTest {
     @Test(timeout = 5000)
     fun oversizedOrExcessivelyNestedReadingStateFailsBeforeSerialization() {
         val previous = SavedPageReading.append(null, source("page-1"), "Retained finding.")
-        val oversized = JsonObject(previous + ("unexpected" to JsonPrimitive("界".repeat(1_000_000))))
+        val row = (previous.getValue("reads") as JsonArray).single() as JsonObject
+        fun withUnexpected(value: kotlinx.serialization.json.JsonElement) =
+            JsonObject(previous + ("reads" to JsonArray(listOf(JsonObject(row + ("unexpected" to value))))))
+        val oversized = withUnexpected(JsonPrimitive("界".repeat(1_000_000)))
         var nested: kotlinx.serialization.json.JsonElement = JsonPrimitive("leaf")
         repeat(1000) { nested = JsonArray(listOf(nested)) }
-        val deep = JsonObject(previous + ("unexpected" to nested))
+        val deep = withUnexpected(nested)
         for (candidate in listOf(oversized, deep)) {
             val failure = runCatching { SavedPageReading.validate(candidate, emptyMap(), emptyMap()) }.exceptionOrNull()
             assertTrue(failure is IllegalArgumentException)

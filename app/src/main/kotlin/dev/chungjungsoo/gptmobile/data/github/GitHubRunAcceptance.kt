@@ -95,6 +95,7 @@ internal object GitHubRunAcceptance {
         val rejectedApproval = approvalIsPrimary && hasRejectedApproval
         val pendingApproval = approvalIsPrimary && hasPendingApproval
         val taskState = when {
+            reconciliationRequired && report.text("task_state") == "COMPLETED" -> "PARTIAL"
             pendingApproval -> "WAITING_FOR_APPROVAL"
             rejectedApproval -> "REJECTED"
             else -> report.text("task_state")
@@ -114,6 +115,7 @@ internal object GitHubRunAcceptance {
             else -> report.text("approval_state").takeIf(String::isNotBlank)
         }
         val taskOutcome = when {
+            reconciliationRequired && report.text("task_outcome") == "COMPLETED" -> "PARTIAL"
             pendingApproval -> "WAITING_FOR_APPROVAL"
             rejectedApproval -> "REJECTED"
             else -> report.text("task_outcome")
@@ -217,6 +219,12 @@ internal object GitHubRunAcceptance {
             !diagnosticsComplete -> "PARTIAL_EVIDENCE"
             else -> state
         }
+        // Older writers may have retained an optimistic task completion label
+        // next to a still-unresolved outcome. Preserve the approval dimension,
+        // but do not publish a completed task or an obsolete stop reason.
+        val reconciliationRequired = finalState == "UNKNOWN_OUTCOME"
+        val taskState = value.text("task_state").takeIf(String::isNotBlank)
+        val taskOutcome = value.text("task_outcome").takeIf(String::isNotBlank)
         return Assessment(
             finalState,
             key(runId, fence),
@@ -225,10 +233,10 @@ internal object GitHubRunAcceptance {
             unresolved,
             diagnostics,
             pages,
-            value.text("task_state").takeIf(String::isNotBlank),
-            value.text("stop_code").takeIf(String::isNotBlank),
+            if (reconciliationRequired && taskState == "COMPLETED") "PARTIAL" else taskState,
+            if (reconciliationRequired) "RECONCILIATION_REQUIRED" else value.text("stop_code").takeIf(String::isNotBlank),
             value.text("approval_state").takeIf(String::isNotBlank),
-            value.text("task_outcome").takeIf(String::isNotBlank),
+            if (reconciliationRequired && taskOutcome == "COMPLETED") "PARTIAL" else taskOutcome,
             diagnosticsComplete,
             value["verdict_evidence_provenance"] as? JsonObject,
             GitHubAcceptanceExplanation.retained(value[GitHubAcceptanceExplanation.KEY] as? JsonObject),

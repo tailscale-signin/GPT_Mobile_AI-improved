@@ -22,6 +22,7 @@ internal class GitHubRequestCircuit(
 
     private var generation = 0L
     private var failures = 0
+
     // Cooldowns are elapsed durations, not wall-clock dates. A nullable start
     // also permits zero and negative monotonic clock readings.
     private var openedAt: Long? = null

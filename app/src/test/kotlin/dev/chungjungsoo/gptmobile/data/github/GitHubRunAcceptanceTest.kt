@@ -159,14 +159,29 @@ class GitHubRunAcceptanceTest {
         val acceptance = requireNotNull(GitHubRunAcceptance.assess(captured, "run", 7, 1, 2, response))
         assertEquals(0, acceptance.unresolvedOutcomes)
         assertEquals("UNKNOWN_OUTCOME", acceptance.verification)
+        assertEquals(JsonPrimitive("PARTIAL"), captured["task_state"])
+        assertEquals(JsonPrimitive("PARTIAL"), captured["task_outcome"])
+        assertEquals("PARTIAL", acceptance.taskState)
+        assertEquals("PARTIAL", acceptance.taskOutcome)
         assertEquals("RECONCILIATION_REQUIRED", acceptance.stopCode)
         val terminal = AgentRunTerminalDiagnostics.from(AgentRunStatus.COMPLETED, null, acceptance)
         assertEquals("RECONCILE_TOOL_RECEIPTS", terminal.recoveryAction)
         assertEquals(false, terminal.retryable)
-        val restored = requireNotNull(
-            GitHubRunAcceptance.assess(JsonObject(captured - "diagnostic_projection"), "run", 7, 1, 2, response)
+        assertEquals("PARTIAL", terminal.taskOutcome)
+        val legacy = JsonObject(
+            captured - "diagnostic_projection" + mapOf(
+                "task_state" to JsonPrimitive("COMPLETED"),
+                "task_outcome" to JsonPrimitive("COMPLETED"),
+                "stop_code" to JsonPrimitive("GITHUB_TASK_INCOMPLETE"),
+                "approval_state" to JsonPrimitive("WAITING_FOR_APPROVAL")
+            )
         )
+        val restored = requireNotNull(GitHubRunAcceptance.assess(legacy, "run", 7, 1, 2, response))
         assertEquals("UNKNOWN_OUTCOME", restored.verification)
+        assertEquals("PARTIAL", restored.taskState)
+        assertEquals("PARTIAL", restored.taskOutcome)
+        assertEquals("RECONCILIATION_REQUIRED", restored.stopCode)
+        assertEquals("WAITING_FOR_APPROVAL", restored.approvalState)
         assertEquals(false, restored.diagnosticsComplete)
         val failure = assertThrows(IllegalStateException::class.java) {
             GitHubRunAcceptance.requireCompletion(true, true, restored)

@@ -91,7 +91,8 @@ private fun benchmarkVerifiedWorkflowEfficiency(samples: List<BenchmarkSample>):
     val rounds = verified.mapNotNull { sample ->
         val recorded = sample.rounds
         recorded.size.toDouble().takeIf {
-            recorded.isNotEmpty() && recorded.all { round -> round.terminalReceived } &&
+            recorded.isNotEmpty() &&
+                recorded.all { round -> round.terminalReceived } &&
                 recorded.map { round -> round.round }.distinct().size == recorded.size
         }
     }
@@ -102,9 +103,10 @@ private fun benchmarkVerifiedWorkflowEfficiency(samples: List<BenchmarkSample>):
         val unique = groups.values.mapNotNull { it.distinct().singleOrNull() }
         if (unique.size != groups.size) return@mapNotNull null
         val successful = unique.filter { it.disposition == "EXECUTED_SUCCESS" }
-        if (successful.size != assessment.successfulCalls || successful.any {
-                it.dispatched != true || it.schemaValid != true || it.relevantProgress == null
-            }) return@mapNotNull null
+        val invalidSuccessfulReceipt = successful.any {
+            it.dispatched != true || it.schemaValid != true || it.relevantProgress == null
+        }
+        if (successful.size != assessment.successfulCalls || invalidSuccessfulReceipt) return@mapNotNull null
         successful
     }
     return BenchmarkVerifiedWorkflowEfficiency(

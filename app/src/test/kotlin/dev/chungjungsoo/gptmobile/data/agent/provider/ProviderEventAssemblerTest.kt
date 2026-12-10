@@ -80,6 +80,17 @@ class ProviderEventAssemblerTest {
         org.junit.Assert.assertNull((OpenAIResponsesEventAssembler().accept(delta).single() as ProviderEvent.TextDelta).lineage.reportedModelId)
     }
 
+    @Test fun completedResponsesRetainExplicitTerminalTypeEvenWithoutUsage() {
+        val completed = NetworkClient.openAIJson.decodeFromString<ResponsesStreamEvent>(
+            """{"type":"response.completed","response":{"id":"response","status":"completed"}}"""
+        )
+        val events = OpenAIResponsesEventAssembler().accept(completed)
+        val usage = events.filterIsInstance<ProviderEvent.Usage>().single()
+        assertEquals("response.completed", usage.finishReason)
+        assertEquals(null, usage.outputTokens)
+        assertEquals(ProviderEvent.Completed, events.last())
+    }
+
     @Test fun incompleteResponsesKeepTheirObservedCauseAfterVisibleText() {
         val delta = NetworkClient.openAIJson.decodeFromString<ResponsesStreamEvent>(
             """{"type":"response.output_text.delta","item_id":"item","output_index":0,"content_index":0,"delta":"Saved answer."}"""

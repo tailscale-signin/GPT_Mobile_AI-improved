@@ -150,7 +150,16 @@ class OpenAIResponsesEventAssembler(private val schemas: Map<String, JsonObject>
         }
 
         is ResponseCompletedEvent -> buildList {
-            event.response.usage?.let { add(ProviderEvent.Usage(it.inputTokens, it.outputTokens, it.totalTokens, reasoningTokens = (it.outputTokensDetails?.get("reasoning_tokens") as? JsonPrimitive)?.intOrNull?.takeIf { count -> count >= 0 })) }
+            val usage = event.response.usage
+            // Responses reports an explicit completed event rather than a Chat Completions
+            // stop reason. Retain that distinction without inventing token counts or "stop".
+            add(
+                ProviderEvent.Usage(
+                    usage?.inputTokens, usage?.outputTokens, usage?.totalTokens,
+                    finishReason = "response.completed",
+                    reasoningTokens = (usage?.outputTokensDetails?.get("reasoning_tokens") as? JsonPrimitive)?.intOrNull?.takeIf { count -> count >= 0 }
+                )
+            )
             add(ProviderEvent.Completed)
         }
 

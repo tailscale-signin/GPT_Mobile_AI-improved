@@ -1,5 +1,20 @@
 package dev.chungjungsoo.gptmobile.data.network
 
+import dev.chungjungsoo.gptmobile.data.dto.openai.response.ContentPartAddedEvent
+import dev.chungjungsoo.gptmobile.data.dto.openai.response.ContentPartDoneEvent
+import dev.chungjungsoo.gptmobile.data.dto.openai.response.FunctionCallArgumentsDeltaEvent
+import dev.chungjungsoo.gptmobile.data.dto.openai.response.FunctionCallArgumentsDoneEvent
+import dev.chungjungsoo.gptmobile.data.dto.openai.response.OutputItemAddedEvent
+import dev.chungjungsoo.gptmobile.data.dto.openai.response.OutputItemDoneEvent
+import dev.chungjungsoo.gptmobile.data.dto.openai.response.OutputTextDeltaEvent
+import dev.chungjungsoo.gptmobile.data.dto.openai.response.OutputTextDoneEvent
+import dev.chungjungsoo.gptmobile.data.dto.openai.response.ReasoningSummaryPartAddedEvent
+import dev.chungjungsoo.gptmobile.data.dto.openai.response.ReasoningSummaryPartDoneEvent
+import dev.chungjungsoo.gptmobile.data.dto.openai.response.ReasoningSummaryTextDeltaEvent
+import dev.chungjungsoo.gptmobile.data.dto.openai.response.ReasoningSummaryTextDoneEvent
+import dev.chungjungsoo.gptmobile.data.dto.openai.response.ResponseGatewayMetadataEvent
+import dev.chungjungsoo.gptmobile.data.dto.openai.response.ResponsesStreamEvent
+import dev.chungjungsoo.gptmobile.data.dto.openai.response.UnknownEvent
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -60,4 +75,30 @@ internal class ProviderResponseObserver(private val now: () -> Long = ProviderEl
     fun snapshot(): ProviderResponseTiming = ProviderResponseTiming(headers, firstEvent, firstPayload, status, requestId, generationId)
 
     private fun elapsed(): Long = (now() - started).coerceAtLeast(0L)
+}
+
+/**
+ * Observe only parser-owned transport events. Header/metadata, empty scaffolding,
+ * terminal status and error frames are not assistant output. Emit a new snapshot
+ * at most twice per attempt, on the first known event and first actual payload.
+ */
+internal fun ProviderResponseObserver.observeResponsesEvent(event: ResponsesStreamEvent): ProviderResponseTiming? {
+    if (event is ResponseGatewayMetadataEvent || event is UnknownEvent) return null
+    val hasPayload = when (event) {
+        is OutputTextDeltaEvent -> event.delta.isNotEmpty()
+        is OutputTextDoneEvent -> event.text.isNotEmpty()
+        is ReasoningSummaryTextDeltaEvent -> event.delta.isNotEmpty()
+        is ReasoningSummaryTextDoneEvent -> event.text.isNotEmpty()
+        is ContentPartAddedEvent -> !event.part.text.isNullOrEmpty()
+        is ContentPartDoneEvent -> !event.part.text.isNullOrEmpty()
+        is ReasoningSummaryPartAddedEvent -> !event.part.text.isNullOrEmpty()
+        is ReasoningSummaryPartDoneEvent -> !event.part.text.isNullOrEmpty()
+        is FunctionCallArgumentsDeltaEvent -> event.delta.isNotEmpty()
+        is FunctionCallArgumentsDoneEvent -> event.arguments.isNotEmpty()
+        is OutputItemAddedEvent -> event.item.type == "function_call" && !event.item.name.isNullOrBlank() && !event.item.callId.isNullOrBlank()
+        is OutputItemDoneEvent -> event.item.type == "function_call" && !event.item.name.isNullOrBlank() && !event.item.callId.isNullOrBlank()
+        else -> false
+    }
+    val previous = snapshot()
+    return parsed(hasPayload).takeIf { it != previous }
 }

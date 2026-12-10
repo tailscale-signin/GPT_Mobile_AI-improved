@@ -1256,6 +1256,9 @@ class OpenAIAPIImpl @Inject constructor(
                     is dev.chungjungsoo.gptmobile.data.dto.openai.response.ResponseFailedEvent -> observedResponseId = decoded.response.id
                     else -> Unit
                 }
+                responseObserver.observeResponsesEvent(decoded)?.let { timing ->
+                    emit(ResponseGatewayMetadataEvent(providerResponseTiming = timing))
+                }
                 val errorCode = when (decoded) {
                     is ResponseErrorEvent -> decoded.code
                     is dev.chungjungsoo.gptmobile.data.dto.openai.response.ResponseFailedEvent -> decoded.response.error?.code

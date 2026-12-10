@@ -3,7 +3,7 @@
   "repository": "tailscale-signin/GPT_Mobile_AI-improved",
   "pullRequest": 2651,
   "branch": "feature/windows-native-benchmark-kit",
-  "observedParent": "31aa102e0ffec5406eee7525839c7f161ce7c404",
+  "observedParent": "617d7ab05b717c0003e97544cc22345a73a92519",
   "base": "6435462ac6f306d63b720205a9f2aafc33de1e4d",
   "incident": {
     "source": "dbcd5fd3912d2d29386ad833df89e32d0af2275a",
@@ -48,21 +48,23 @@
         "DecemberNineLargePullRequestRegressionTest"
       ],
       "status": "NOT_ACCEPTED",
-      "remaining": "Explicit 3000-file REST boundary implemented; complete pinned tree comparison not established"
+      "remaining": "REST inventory ceiling and gap recovery are implemented; planner now recognizes exact pinned refusal evidence despite stale counts or cursor changes. Exact-head regressions, full coverage through a suitable authorized mechanism or explicit partial results, and device qualification remain pending."
     },
     {
       "id": 3,
       "scope": "Permanent-operation loop prevention",
       "ownerCandidates": [
         "agent/ToolRepeatAdmissionHistory.kt",
-        "agent/ToolRoundAdmission.kt"
+        "agent/ToolRoundAdmission.kt",
+        "github/GitHubReviewComparison.kt"
       ],
       "testCandidates": [
         "ToolRepeatAdmissionHistoryTest",
-        "ToolRoundAdmissionTest"
+        "ToolRoundAdmissionTest",
+        "GitHubReviewContinuationTest"
       ],
       "status": "NOT_ACCEPTED",
-      "remaining": "Diagnostic history inspected; durable deterministic terminal admission remains to verify"
+      "remaining": "Implemented planner-level deterministic refusal for directly observed, trusted, current-binding PR REST ceiling across cursor variants; preserves authorized pinned comparison, rejects mismatched/foreign/shared/revoked evidence. Broader permanent-operation admission, production recovery and regression qualification remain pending."
     },
     {
       "id": 4,

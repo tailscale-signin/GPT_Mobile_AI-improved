@@ -100,6 +100,70 @@ class GitHubReviewContinuationTest {
         assertFalse(GitHubReviewComparison.resumableInventoryCheckpoint(JsonObject(details + ("required_read" to json("""{"tool":"github_write","arguments":{}}""")))))
     }
 
+@Test fun permanentRestCeilingSurvivesAChangedInventoryCursorAndRoutesToThePinnedComparison() {
+        val rows = pendingRows()
+        val pending = requireNotNull(GitHubReviewComparison.plan(task, tools, rows)?.nextCall)
+        assertEquals(pull.name, pending.name)
+        assertEquals(JsonPrimitive(16), pending.arguments["inventory_after_page"])
+        val failedCall = pending.copy(
+            callId = "rest-ceiling",
+            arguments = JsonObject(pending.arguments + ("inventory_after_page" to JsonPrimitive(15)))
+        )
+        val refusal = buildJsonObject {
+            put("reason", "PR_FILE_COUNT_OUTSIDE_REST_COVERAGE")
+            put("complete", false)
+            put("file_inventory_complete", false)
+            put("observed_files_total", 4156)
+            put("rest_file_limit", 3000)
+            put("pull_number", 2651)
+            put("base_sha", base)
+            put("head_sha", head)
+            put("retry_same_inventory", false)
+            put("next_action", "PINNED_COMPARISON_OR_TARGETED_SOURCE")
+        }
+        val native = JsonObject(
+            receipt(failedCall, refusal) + mapOf(
+                "schema" to JsonPrimitive("github.evidence.v1"),
+                "success" to JsonPrimitive(false),
+                "shared_result" to JsonPrimitive(false),
+                "remote_mutation" to JsonPrimitive(false),
+                "error_code" to JsonPrimitive("GITHUB_PAGINATION_INCOMPLETE")
+            )
+        )
+        // A foreign or revoked receipt, a transient failure, or an unproven
+        // ceiling may not suppress the still-useful authorized inventory read.
+        val invalid = listOf(
+            JsonObject(native + ("binding" to JsonPrimitive("another-task"))),
+            JsonObject(native + ("repository" to JsonPrimitive("other/repo"))),
+            JsonObject(native + ("tool" to JsonPrimitive("github_pr__other"))),
+            JsonObject(native + ("verification_eligible" to JsonPrimitive(false))),
+            JsonObject(native + ("shared_result" to JsonPrimitive(true))),
+            JsonObject(native + ("dispatched" to JsonPrimitive(false))),
+            JsonObject(native + ("result" to JsonObject(refusal + ("head_sha" to JsonPrimitive(installed))))),
+            JsonObject(native + ("result" to JsonObject(refusal + ("observed_files_total" to JsonPrimitive(3000))))),
+            JsonObject(native + ("result" to JsonObject(refusal + ("retry_same_inventory" to JsonPrimitive(true))))),
+            JsonObject(native + ("error_code" to JsonPrimitive("READ_DEADLINE")))
+        )
+        for (unqualified in invalid) {
+            val plan = requireNotNull(GitHubReviewComparison.plan(task, tools, rows + ("failed" to unqualified)))
+            assertEquals(pull.name, plan.nextCall?.name)
+            assertEquals(pending.arguments, plan.nextCall?.arguments)
+        }
+        val retained = rows + ("failed" to native)
+        val plan = requireNotNull(GitHubReviewComparison.plan(task, tools, retained))
+        val next = requireNotNull(plan.nextCall)
+        assertEquals(context.name, next.name)
+        assertEquals(JsonPrimitive("changes"), next.arguments["action"])
+        assertEquals(JsonPrimitive(base), next.arguments["base_sha"])
+        assertEquals(JsonPrimitive(head), next.arguments["commit_sha"])
+        assertEquals(JsonPrimitive(false), plan.checkpoint["comparison_verified"])
+        assertTrue(plan.checkpoint.toString().contains("exceeds REST"))
+        val unavailable = requireNotNull(GitHubReviewComparison.plan(task, listOf(pull, reader), retained))
+        assertNull(unavailable.nextCall)
+        assertEquals(JsonPrimitive(false), unavailable.checkpoint["comparison_verified"])
+        assertTrue(unavailable.checkpoint.toString().contains("coverage gap"))
+    }
+
     @Test fun changedSchemaWindowCanReadmitItsActionOnceWithoutReplayingTheRemotePage() {
         val rows = pendingRows()
         val window = listOf(discovery, reader)

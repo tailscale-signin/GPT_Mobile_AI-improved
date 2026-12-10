@@ -8,8 +8,10 @@ import io.ktor.http.content.TextContent
 import java.io.File
 import java.io.IOException
 import java.nio.file.Files
+import java.security.MessageDigest
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
@@ -289,6 +291,38 @@ class GitHubRestMutationFenceTest {
         for ((mode, type) in listOf("100644" to "blob", "100755" to "blob", "120000" to "blob", "160000" to "commit")) {
             assertEquals(JsonPrimitive(true), recover(head, mode, type)?.get("reconciled"))
         }
+    }
+
+    @Test fun commitBlobAndReceiptPreserveExactUtf8IdentityAcrossChunkBoundaries() {
+        val inputs = listOf(
+            "",
+            "hello\n",
+            "ação\u0000😀",
+            "\uD800",
+            "\uDC00",
+            "a".repeat(8191) + "😀",
+            "a".repeat(8191) + "\uD800z",
+            "é😀".repeat(100_000)
+        )
+        for (content in inputs) {
+            val bytes = content.encodeToByteArray()
+            val digest = MessageDigest.getInstance("SHA-1")
+            digest.update("blob ${bytes.size}\u0000".encodeToByteArray())
+            val expected = digest.digest(bytes).joinToString("") { "%02x".format(it) }
+            assertEquals(expected, GitHubCommitReconciliation.blobSha(content))
+            val files = JsonArray(
+                listOf(
+                    buildJsonObject {
+                        put("path", "new.txt")
+                        put("content", content)
+                    }
+                )
+            )
+            val receipt = GitHubCommitReconciliation.filesReceipt(files).single().jsonObject
+            assertEquals(JsonPrimitive(expected), receipt["blob_sha"])
+            assertEquals(JsonPrimitive(bytes.size), receipt["result_bytes"])
+        }
+        assertEquals("ce013625030ba8dba906f756967f9e9ca394464a", GitHubCommitReconciliation.blobSha("hello\n"))
     }
 
     @Test fun exactLegacyFenceSurvivesADeletedReceiptBodyAndProcessRestart() = runTest {

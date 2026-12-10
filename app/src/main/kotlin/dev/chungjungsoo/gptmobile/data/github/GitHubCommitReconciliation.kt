@@ -1,5 +1,6 @@
 package dev.chungjungsoo.gptmobile.data.github
 
+import dev.chungjungsoo.gptmobile.data.agent.ReplayUtf8
 import java.security.MessageDigest
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
@@ -23,10 +24,10 @@ internal object GitHubCommitReconciliation {
     }
 
     fun blobSha(content: String): String {
-        val bytes = content.encodeToByteArray()
         val digest = MessageDigest.getInstance("SHA-1")
-        digest.update("blob ${bytes.size}\u0000".encodeToByteArray())
-        return digest.digest(bytes).joinToString("") { "%02x".format(it) }
+        digest.update("blob ${ReplayUtf8.byteCount(content)}\u0000".encodeToByteArray())
+        ReplayUtf8.forEachEncodedChunk(content) { digest.update(it) }
+        return digest.digest().joinToString("") { "%02x".format(it) }
     }
 
     fun filesReceipt(files: JsonArray): JsonArray = JsonArray(
@@ -51,8 +52,9 @@ internal object GitHubCommitReconciliation {
                 )
                 put("delete", deleted)
                 if (!deleted) {
-                    put("blob_sha", blobSha(file.text("content")))
-                    put("result_bytes", file.text("content").encodeToByteArray().size)
+                    val content = file.text("content")
+                    put("blob_sha", blobSha(content))
+                    put("result_bytes", ReplayUtf8.byteCount(content))
                 }
             }
         }

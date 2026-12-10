@@ -297,6 +297,8 @@ jobs:
             --tests 'dev.chungjungsoo.gptmobile.data.github.GitHubReceiptLedgerTest' \
             --tests 'dev.chungjungsoo.gptmobile.data.voice.PocketCaptionCompletionTest' \
             --tests 'dev.chungjungsoo.gptmobile.data.voice.PocketCaptionCoalescingTest' \
+            --tests 'dev.chungjungsoo.gptmobile.data.voice.VoicePcmCaptionsTest' \
+            --tests 'dev.chungjungsoo.gptmobile.data.voice.VoiceCaptionDeliveryMailboxTest' \
             --tests 'dev.chungjungsoo.gptmobile.data.voice.VoiceSessionCaptionValidationTest' \
             --tests 'dev.chungjungsoo.gptmobile.data.voice.VoiceCaptionSourceFallbackTest' \
             --tests 'dev.chungjungsoo.gptmobile.data.voice.VoiceSessionTest' \

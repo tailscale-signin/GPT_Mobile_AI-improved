@@ -10,7 +10,9 @@ internal class GitHubPartialReadProgress {
     fun observe(call: ProviderEvent.ToolCall, result: AgentToolResult): Boolean {
         val current = GitHubRemotePageRecovery.observation(call, result) ?: return false
         val previous = observed[current.query]
-        if (previous != null && (current.records <= previous.records || !current.pages.containsAll(previous.pages) || current.pages.size <= previous.pages.size)) return false
+        // A larger aggregate is not new work attributable to a replayed page.
+        // Preserve the earlier frontier until a genuinely new page is observed.
+        if (previous != null && (current.remotePage in previous.pages || current.records <= previous.records || !current.pages.containsAll(previous.pages))) return false
         // Do not evict a used identity and let replay of it become new progress.
         if (previous == null && observed.size >= 32) return false
         observed[current.query] = Coverage(current.pages, current.records)

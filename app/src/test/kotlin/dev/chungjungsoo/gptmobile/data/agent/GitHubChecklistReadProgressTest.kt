@@ -34,6 +34,32 @@ class GitHubChecklistReadProgressTest {
         assertNull(progress.observe(page(7)))
     }
 
+    @Test fun replayedPageCannotClaimNewAggregateCoverageAndMalformedPageIdentityIsRejected() {
+        val first = page(1)
+        val second = page(2)
+        val call = first.calls.single()
+        val result = first.results.single()
+        val receipt = requireNotNull(result.executionReceipt)
+        val body = (result.content as ToolResultContent.Json).value.jsonObject
+        val later = second.results.single().executionReceipt!!.getValue("pagination_progress").jsonObject
+        fun projected(progress: JsonObject) = result.copy(
+            content = ToolResultContent.Json(JsonObject(body + ("pagination_progress" to progress))),
+            executionReceipt = JsonObject(receipt + ("pagination_progress" to progress))
+        )
+        val aggregateReplay = JsonObject(later + ("remote_page" to JsonPrimitive(1)))
+        val progress = GitHubChecklistReadProgress("Test all GitHub integration")
+        assertTrue(progress.advances(call, result))
+        assertFalse(progress.advances(call, projected(aggregateReplay)))
+        assertTrue(progress.advances(second.calls.single(), second.results.single()))
+        val duplicate = JsonObject(aggregateReplay + ("remote_pages_observed" to Json.parseToJsonElement("[1,1,2]")))
+        assertFalse(GitHubChecklistReadProgress("Test all GitHub integration").advances(call, projected(duplicate)))
+        val malformed = call.copy(arguments = JsonObject(call.arguments + ("page" to JsonPrimitive("1"))))
+        assertFalse(GitHubChecklistReadProgress("Test all GitHub integration").advances(malformed, result))
+        val foreignResource = JsonObject(receipt.getValue("resource_context").jsonObject + ("page" to JsonPrimitive(2)))
+        val foreign = result.copy(executionReceipt = JsonObject(receipt + ("resource_context" to foreignResource)))
+        assertFalse(GitHubChecklistReadProgress("Test all GitHub integration").advances(call, foreign))
+    }
+
     @Test fun failedForeignReplayedAndUnboundObservationsCannotCreateChecklistProgress() {
         val exchange = page(1)
         val call = exchange.calls.single()

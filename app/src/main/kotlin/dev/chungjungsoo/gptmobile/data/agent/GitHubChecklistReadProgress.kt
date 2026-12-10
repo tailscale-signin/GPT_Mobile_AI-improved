@@ -60,14 +60,20 @@ internal class GitHubChecklistReadProgress(task: String) {
             ) {
                 return false
             }
-            val observed = (progress["remote_pages_observed"] as? JsonArray)?.map {
+            val reportedPages = progress["remote_pages_observed"] as? JsonArray ?: return false
+            if (reportedPages.size !in 1..512) return false
+            val observed = reportedPages.map {
                 (it as? JsonPrimitive)?.takeUnless(JsonPrimitive::isString)?.intOrNull?.takeIf { number -> number in 1..1000 } ?: return false
-            }?.toSet() ?: return false
+            }.toSet()
             val count = progress.number("unique_records_observed")?.takeIf { it >= 0 } ?: return false
             val page = progress.number("remote_page") ?: return false
-            if (page != (call.arguments.number("page") ?: 1) || page !in observed || observed.size > 512) return false
+            val requestedPage = if ("page" in call.arguments) call.arguments.number("page") ?: return false else 1
+            if (page != requestedPage || page !in observed || observed.size != reportedPages.size) return false
+            if ("page" in resource && resource.number("page") != page) return false
             val previous = pages[key]
-            if (previous != null && (!observed.containsAll(previous.first) || count < previous.second || observed == previous.first)) return false
+            // A replay of an already credited page cannot claim another page's
+            // accumulated progress. Leave that observation available for its own receipt.
+            if (previous != null && (page in previous.first || !observed.containsAll(previous.first) || count < previous.second)) return false
             if (previous != null && count == previous.second && progress["complete"] != JsonPrimitive(true)) return false
             if (pages.size >= 256 && key !in pages) return false
             pages[key] = observed to count

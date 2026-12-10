@@ -13,7 +13,7 @@ import kotlinx.serialization.json.put
 
 /** Native read proof shared by missing-page recovery and bounded acquisition progress. */
 internal object GitHubRemotePageRecovery {
-    internal data class Observation(val query: JsonObject, val pages: Set<Int>, val records: Int, val correction: JsonObject)
+    internal data class Observation(val query: JsonObject, val pages: Set<Int>, val records: Int, val correction: JsonObject, val remotePage: Int)
 
     fun correction(call: ProviderEvent.ToolCall, result: AgentToolResult): JsonObject? = observation(call, result)?.correction
 
@@ -102,7 +102,8 @@ internal object GitHubRemotePageRecovery {
             return null
         }
         val page = progress.number("remote_page")?.takeIf { it in 1..1000 } ?: return null
-        if (page != (call.arguments.number("page") ?: 1)) return null
+        val requestedPage = if ("page" in call.arguments) call.arguments.number("page") ?: return null else 1
+        if (page != requestedPage) return null
         val gap = progress.number("first_unobserved_page")?.takeIf { it in 1..1000 && it != page } ?: return null
         val pages = progress["remote_pages_observed"] as? JsonArray ?: return null
         if (pages.size !in 1..1000) return null
@@ -187,7 +188,7 @@ internal object GitHubRemotePageRecovery {
             put("tool", call.name)
             put("query", query)
         }
-        return Observation(key, numbers, records, correction)
+        return Observation(key, numbers, records, correction, page)
     }
 
     private fun JsonObject.number(key: String): Int? = (get(key) as? JsonPrimitive)?.takeUnless { it.isString }?.intOrNull

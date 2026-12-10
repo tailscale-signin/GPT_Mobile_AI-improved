@@ -141,6 +141,22 @@ class GitHubPartialReadProgressTest {
         assertFalse(progress.observe(call, result.copy(dispatched = false)))
     }
 
+    @Test fun repeatedPageCannotBorrowAnotherPagesAccumulatedProgress() {
+        val progress = GitHubPartialReadProgress()
+        val fixture = Fixture()
+        val first = fixture.page(1)
+        assertTrue(progress.observe(first.first, first.second))
+        val second = fixture.page(2)
+        // Simulate an aggregate from a different observation arriving on a
+        // repeated page before the new page receipt is processed.
+        val replay = fixture.page(1)
+        assertFalse(progress.observe(replay.first, replay.second))
+        assertTrue(progress.observe(second.first, second.second))
+        assertFalse(progress.observe(second.first, second.second))
+        val malformed = first.first.copy(arguments = JsonObject(first.first.arguments + ("page" to JsonPrimitive("1"))))
+        assertFalse(GitHubPartialReadProgress().observe(malformed, first.second))
+    }
+
     @Test fun missingOrForeignDispatchProofCannotTurnAnErrorIntoProgress() {
         val (call, result) = Fixture().page(1)
         assertFalse(GitHubPartialReadProgress().observe(call, result.copy(executionReceipt = null)))

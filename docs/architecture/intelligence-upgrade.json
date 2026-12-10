@@ -3,39 +3,6 @@
   "reviewed_revision": "4ed495a612b2511e0219d045fc58867d4c6d6c00",
   "scope": "Approved IE-001 through IE-300; continuation on the latest PR intake revision. Current-source host results are bound to file hashes; implementation, platform, device, provider, quality and release qualification remain independent. Historical receipts invalidated by edited sources are preserved separately.",
   "evidence": {
-    "criterion-continuity": {
-      "stage": "host",
-      "result": "PASS",
-      "receipt": "docs/repairs/evidence/intelligence-completion-2026-12-06/task-progress/receipt.json",
-      "scope": "Actual complete typed observation/timing, diagnostic journal retention/privacy/compaction, timeline/draw helpers and criterion telemetry/continuity sources. Whole timing/timeline/draw/criterion tests, and every RunDiagnosticJournalTest method except its three unrelated ProviderFailureReceipt fixtures execute unchanged. SecretVault interface, observed-stage enum, digest declaration and immutable-policy body are exact source slices. Inactive provider/rejection/local-admission DTOs and BuildConfig are explicit ports; actual Android encryption, Room, Compose, full EvidenceBook and GitHubChatProgress wiring are not exercised here. Their native existing-owner regressions remain hosted gates.",
-      "limitations": "Scoped host execution only. Actual complete typed observation/timing, diagnostic journal retention/privacy/compaction, timeline/draw helpers and criterion telemetry/continuity sources. Whole timing/timeline/draw/criterion tests, and every RunDiagnosticJournalTest method except its three unrelated ProviderFailureReceipt fixtures execute unchanged. SecretVault interface, observed-stage enum, digest declaration and immutable-policy body are exact source slices. Inactive provider/rejection/local-admission DTOs and BuildConfig are explicit ports; actual Android encryption, Room, Compose, full EvidenceBook and GitHubChatProgress wiring are not exercised here. Their native existing-owner regressions remain hosted gates.",
-      "source_binding": {
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/TaskProgressObservation.kt": "98cb3cb7458bd7fea54cdcc8d1b07675d0d47c9ee14a2fa72672786e181542bf",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/TaskProgressTiming.kt": "ea13ce523ae8fc36530abb877e9cc5c15b47af90ae5c72b7ee8da5575f71aa5b",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/RunDiagnosticJournal.kt": "f967c3056f476668954c2f4ee1994f3fe25d15dee73bde08141a41c1489869f0",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/RunJournalCompaction.kt": "ddd6bd38970b25276d4ddd36ef5ba19bc379c9fe6800fb39211f3011dcbc1655",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/RunJournalCoverage.kt": "30b956bf60da5ca479b5d1488236f5cf5db40bdf2cc77f07c15b0babfa8f4925",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/DiagnosticRecordChunks.kt": "754765b458f82ce11fb449928b46218a0da67dedf06d92f23cf60fa9692fbd67",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/OutputFingerprint.kt": "d1ec150f8786c4d96e393927bb7bac3ad08fba997b6095bf9c582a1db6bd2ccc",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/OutputLineageRegistry.kt": "b1e22379228f45be527289085085a1a01297faa174c45a2495f3a5d4c5ccd9bd",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/PreparationTiming.kt": "bd049e0cef257ab4fbc054882ed7997858cd9e9fb9654cc7ac8be5d51b2624fe",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/DiagnosticTimeline.kt": "35fc12e58bffa8545458e9c160551af15f191ab7d1fc24f194bc80ab94beec71",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/DiagnosticDrawTiming.kt": "e1a6693dfadb61d8680d9ae490c925dc8198d19c50eb37ab0776ef096dea70de",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubCriterionTelemetry.kt": "6f9718a2ed3c64e8bb977d737ba39f598cef5156932062c364ee6e32df1b6da7",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubCriterionContinuity.kt": "00de27746ac24d1a14d592926c5baac2d8af0aa4888ab69382cac54492d0f1f6",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubReceiptLedger.kt": "fa0aeebaa7f7b199845b6f3e1027be3115091828aa85e7a4c5f814d340dd5534",
-        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/TaskProgressTimingTest.kt": "1ab3b694e6564fe9e684d623dad30027cbc803cdf4a62d911cebdaaaf1af9590",
-        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/DiagnosticTimelineTest.kt": "09e1dbe01af13e1f86c5c265e428d92fa90ba08fd1592fb8d1a622ad69d6b323",
-        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/DiagnosticDrawTimingTest.kt": "6ee050d03365a5c5c7a7b04373f61ced67cdd2216910e67068730e4984a02caf",
-        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubCriterionTelemetryTest.kt": "0578a213000ed7e8b3b0e5c762467fc891a5c169f85b6504346866c3552d05cd",
-        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubCriterionContinuityTest.kt": "c710cbf1b02f71050b35a9b8f96629cc0836e049e3f5b0d967bb49ac3a51b79e",
-        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/RunDiagnosticJournalTest.kt": "22aca3e9a55b7341bfceefc1049f9636f24001c3ac48d9a9308c5c2df1e6616b",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/security/SecretVault.kt": "ce5692a56e43fdf80f92e3a25d379ef981bf32f4aa28152a17055a1b44b5ca63",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/AdaptiveProgressPolicy.kt": "9d078d248dfc8e796b7cb70df794f6fbfac02d63e946d0c32744cb48f9b7b559",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubEvidenceBook.kt": "0dc81c7c1b4b1ed4c6bb3216094bfa7e82be1b989797aa75d0f3905b7dc0bff0",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubEvidencePolicy.kt": "ab48c53a155b4f0a3a054bff0f7867549c018e2a67ec8ce870a19eb2421b6e5c"
-      }
-    },
     "criterion-incremental": {
       "stage": "host",
       "result": "PASS",
@@ -103,70 +70,6 @@
       "source_binding": {
         "scripts/generate_repository_reference.py": "9257eee137a0d46c0665c3aa228fea59da0ac8cfb4a38ac5b2e4ba7eab6a2a39",
         "scripts/tests/test_repository_reference.py": "05c2309a529f6742ff5e9b6dde45065bfe562c696e86bf8bca6adc1d78c007ab"
-      }
-    },
-    "continuation-objective-policy": {
-      "stage": "host",
-      "result": "PASS",
-      "receipt": "docs/repairs/evidence/intelligence-engine-8-2026-12-06/continuation-objective/receipt.json",
-      "scope": "Whole objective, response detail, answer/request policy and conversation coverage sources. Exact DTO/hash/prose lexer slices. MessageV2 Room entity and Compose Immutable are environment ports. Does not execute AgentRunner/ModelDelegationTool/InvocationLedger Android production wiring, persistence or live provider qualification.",
-      "limitations": "Scoped merged-source host rerun with exact declared slices and boundary ports. Whole objective, response detail, answer/request policy and conversation coverage sources. Exact DTO/hash/prose lexer slices. MessageV2 Room entity and Compose Immutable are environment ports. Does not execute AgentRunner/ModelDelegationTool/InvocationLedger Android production wiring, persistence or live provider qualification.",
-      "source_binding": {
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/TaskObjectiveLineage.kt": "def9b09d59878553d38252628f4690189f8cc3a63eadfb454164221d8912a723",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/PolicyShadowObservation.kt": "6e13adda3a69ffc16c286338b7593d9a2267a95ad500aee77f255d1a03e68b21",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ResponseDetail.kt": "5af1c6bb5b8362bbfabbda2bb94a591768a3c4eaac52cccf4d10552d5c749e84",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/CombinedAnswerPolicy.kt": "4cfb38089306e4760254fd09df06b70f129ad219ed84db988af80f223af973e3",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/CombinedTaskContract.kt": "9d31993ad300769609cd3cc870ff4373cb291b7b477222ad6961f971e7e2a168",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/CombinedRequestScope.kt": "adc5d8dab2dc921e55ed7e790a55eb37d111a2afe14fea2809f399958b5efad2",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/RoutineTaskPolicy.kt": "3d4bc1e18102faefb7188d35ca941baddc11b2334342bd0e53fb4f23af319b98",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/CurrentRequestContract.kt": "ee4d2da7fda57503fd5fe078519d66bd3dcf8b4cd530f8756bbefd0af58a5fd2",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/context/ConversationTurn.kt": "fbe16e9038fb851d3613cda9ded2648ac6a1a4a70907da52d807cfe7c6dd3bd6",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/context/ConversationContextCoverage.kt": "9c7478f58071a04e16bfb2b6780f96deabd8e7d3536fcdae04f8f360a83a45a7",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubRequestMaterial.kt": "2c3a8ee0ecf3eeaa5af6de1665d0fc72ba4c90a4c63225d092515304830f9a67",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubFailurePresentation.kt": "212994de7331534e3cec41d1a0cc722fde83621ca1242022e2bbffc761fb036d",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/research/ResearchIntent.kt": "c8064b057871acaf9c0d5b9dd3e577d94a681eb5c9e3dd3fb1860ba51813769d",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/model/ChatAttachment.kt": "a691f1f4f9039a22083e6f055520b0a84f041e6cc45c6d32062bb00a35deb479",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/AgentContracts.kt": "257b2a96a2de1255d1531df4609c0e879f984b6220b8ac4ed1be7a6e9ca8449a",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/AgentContractValidation.kt": "8b445e03781a6ebb533e294af06920abdaabc5f5be4a012ea4b8aa5f0dc5c9fe",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/CombinedContentCoverage.kt": "af697304644d64773b92f2e0d8aa9f1ac2cf656c919d345ca0f6711e6c843614",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/CombinedFallbackAppendix.kt": "522e480d28772900b78e28572c7f0fdb34a79ed6c4b39d2e4824883f2f3a1859",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/research/ResearchEvidence.kt": "cfff8aacc85e8f34abcfe0fc913f51ddaa3bf22e4d5c81dbcb8a2f0f0e452c14",
-        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/TaskObjectiveLineageTest.kt": "ea6d84cb5dfb9a95d9cc58c74c83ec266eb453184f5a697036330025f9600a20",
-        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/ResponseDetailTest.kt": "bf6d42257c0e99c748686d4b305c57f067a2cc9a4ee85e3fff4ca6ea31915444",
-        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/PolicyShadowObservationTest.kt": "5c41b9955e0255b195a13bebfcaab8c25692fff6c9555f11e69925d6545f4693",
-        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/context/ConversationContextCoverageTest.kt": "5b710c06ef4b23aaae1196437fa6b4ce00a9c82fa7288ddf9132078ea25ae7d4",
-        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubFailurePresentationTest.kt": "418f32f4aa8d4bbdd29187c887f8287619d711de190af1ebdf68811a036b9019"
-      }
-    },
-    "continuation-provider-exclusions": {
-      "stage": "host",
-      "result": "PASS",
-      "receipt": "docs/repairs/evidence/intelligence-engine-8-2026-12-06/continuation-provider-exclusions/receipt.json",
-      "scope": "Whole ProviderSessionDispatcher, RequestConstraints, RemoteInferenceAdmissionSession, InferenceAdmission, TaskObjectiveLineage and PolicyShadowObservation production sources with unchanged native dispatcher tests and objective tests. Exact agent DTO/interface/enum/hash slices. Platform/Message Android entities and unused Combined/provider event DTOs are environment ports; no actual provider, Android native engine, full AgentRunner or ChatRepository execution is claimed.",
-      "limitations": "Scoped merged-source host rerun with exact declared slices and boundary ports. Whole ProviderSessionDispatcher, RequestConstraints, RemoteInferenceAdmissionSession, InferenceAdmission, TaskObjectiveLineage and PolicyShadowObservation production sources with unchanged native dispatcher tests and objective tests. Exact agent DTO/interface/enum/hash slices. Platform/Message Android entities and unused Combined/provider event DTOs are environment ports; no actual provider, Android native engine, full AgentRunner or ChatRepository execution is claimed.",
-      "source_binding": {
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/TaskObjectiveLineage.kt": "def9b09d59878553d38252628f4690189f8cc3a63eadfb454164221d8912a723",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/PolicyShadowObservation.kt": "6e13adda3a69ffc16c286338b7593d9a2267a95ad500aee77f255d1a03e68b21",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/provider/RequestConstraints.kt": "83651d64c1d562c6142daf6d5676bb291e0fe8a52b47e97133558ad92bf1278e",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/provider/ProviderSessionDispatcher.kt": "1d7144a7f20c93ecaef1797f81256b1a841ce191033fc76c37440cbc1c7bdb3b",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/provider/RemoteInferenceAdmissionSession.kt": "563fccc309a03354a1d2a2074ff272331532f9afb938d2d3893c9eef9dcc128b",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubRequestMaterial.kt": "2c3a8ee0ecf3eeaa5af6de1665d0fc72ba4c90a4c63225d092515304830f9a67",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/localruntime/InferenceAdmission.kt": "5ea17d97923677d6128f12a6a5e40b34126313822b2b68fddcd70db6e5855ebd",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/context/ResolvedRequestLimits.kt": "f50f74763a0ce58681de479225319aa1d962a8ef8f214439fbe2654026d28ff2",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/context/ConversationTurn.kt": "fbe16e9038fb851d3613cda9ded2648ac6a1a4a70907da52d807cfe7c6dd3bd6",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/model/ClientType.kt": "fc83ec0094968843a954d7306a9b3992b2d0d81b0e353a37ee9769b7ee63a114",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/model/ChatAttachment.kt": "a691f1f4f9039a22083e6f055520b0a84f041e6cc45c6d32062bb00a35deb479",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/AgentContracts.kt": "257b2a96a2de1255d1531df4609c0e879f984b6220b8ac4ed1be7a6e9ca8449a",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/AgentContractValidation.kt": "8b445e03781a6ebb533e294af06920abdaabc5f5be4a012ea4b8aa5f0dc5c9fe",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/AdaptiveProgressPolicy.kt": "9d078d248dfc8e796b7cb70df794f6fbfac02d63e946d0c32744cb48f9b7b559",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/research/ResearchEvidence.kt": "cfff8aacc85e8f34abcfe0fc913f51ddaa3bf22e4d5c81dbcb8a2f0f0e452c14",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubIntelligenceLevel.kt": "c84cb3e9ffba16d6de4089014645b02653a0fd1b7c8818efab04b63731074e43",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubStageBudget.kt": "a3ea0be13cc68110c4af0ef18c3b226c010406ad678517674700bb8ff1a37d58",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubReviewCompatibility.kt": "0f0794a71cb9217d7def4d55093760095a432a46634ae49537e3940e5c7c9705",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/context/ReasoningPolicy.kt": "c71f55d9831d60c0a7ca89c44d3f4d5cbd950d26125ccccbbe4ec0249c1dfc17",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/localruntime/LocalStructuredOutput.kt": "b09cae0fabc6ecfd9a36defae9371955bbbbc6afd134ded36241884c1e9cd5ac",
-        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/provider/ProviderSessionDispatcherTest.kt": "44a6be4a88a9f69a53bd8a180d4c4710175a9282fbc873b5970dbbccf5077e8b",
-        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/TaskObjectiveLineageTest.kt": "ea6d84cb5dfb9a95d9cc58c74c83ec266eb453184f5a697036330025f9600a20"
       }
     },
     "continuation-memory": {
@@ -298,70 +201,6 @@
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/LocalResearchWorkflow.kt": "824c8258a6ce9804cf616c2a2b15cb1828bc959a0145e80284a9838e37413729"
       }
     },
-    "continuation-policy-v4-recovery": {
-      "stage": "host",
-      "result": "PASS",
-      "receipt": "docs/repairs/evidence/intelligence-engine-8-2026-12-06/continuation-policy-compatibility/receipt.json",
-      "scope": "Actual legacy v4 policy class and current policy/task/request/response-detail sources compiled with real serialization plugin. Exact CombinedRecoverySnapshot contract-comparison block; only snapshot/message holders for that block are ports. Three unchanged answer-policy tests and three unchanged task-contract tests are source slices. This does not execute full CombinedRecoverySnapshot owner, sealed snapshot/Room recovery, Android or provider routes; those three new native regression tests require hosted Android.",
-      "limitations": "Exact production comparison and legacy serialization probe on merged sources. Full sealed-snapshot owner, collectionQuorum recovery, Room and Android execution remain unqualified; the three native recovery regressions await hosted Android CI. The retained historical baseline has one reproducible failure.",
-      "source_binding": {
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/TaskObjectiveLineage.kt": "def9b09d59878553d38252628f4690189f8cc3a63eadfb454164221d8912a723",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/PolicyShadowObservation.kt": "6e13adda3a69ffc16c286338b7593d9a2267a95ad500aee77f255d1a03e68b21",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ResponseDetail.kt": "5af1c6bb5b8362bbfabbda2bb94a591768a3c4eaac52cccf4d10552d5c749e84",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/CombinedAnswerPolicy.kt": "4cfb38089306e4760254fd09df06b70f129ad219ed84db988af80f223af973e3",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/CombinedTaskContract.kt": "9d31993ad300769609cd3cc870ff4373cb291b7b477222ad6961f971e7e2a168",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/CombinedRequestScope.kt": "adc5d8dab2dc921e55ed7e790a55eb37d111a2afe14fea2809f399958b5efad2",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/RoutineTaskPolicy.kt": "3d4bc1e18102faefb7188d35ca941baddc11b2334342bd0e53fb4f23af319b98",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/CurrentRequestContract.kt": "ee4d2da7fda57503fd5fe078519d66bd3dcf8b4cd530f8756bbefd0af58a5fd2",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/context/ConversationTurn.kt": "fbe16e9038fb851d3613cda9ded2648ac6a1a4a70907da52d807cfe7c6dd3bd6",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/context/ConversationContextCoverage.kt": "9c7478f58071a04e16bfb2b6780f96deabd8e7d3536fcdae04f8f360a83a45a7",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubRequestMaterial.kt": "2c3a8ee0ecf3eeaa5af6de1665d0fc72ba4c90a4c63225d092515304830f9a67",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubFailurePresentation.kt": "212994de7331534e3cec41d1a0cc722fde83621ca1242022e2bbffc761fb036d",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/research/ResearchIntent.kt": "c8064b057871acaf9c0d5b9dd3e577d94a681eb5c9e3dd3fb1860ba51813769d",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/model/ChatAttachment.kt": "a691f1f4f9039a22083e6f055520b0a84f041e6cc45c6d32062bb00a35deb479",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/AgentContracts.kt": "257b2a96a2de1255d1531df4609c0e879f984b6220b8ac4ed1be7a6e9ca8449a",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/AgentContractValidation.kt": "8b445e03781a6ebb533e294af06920abdaabc5f5be4a012ea4b8aa5f0dc5c9fe",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/CombinedContentCoverage.kt": "af697304644d64773b92f2e0d8aa9f1ac2cf656c919d345ca0f6711e6c843614",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/CombinedFallbackAppendix.kt": "522e480d28772900b78e28572c7f0fdb34a79ed6c4b39d2e4824883f2f3a1859",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/research/ResearchEvidence.kt": "cfff8aacc85e8f34abcfe0fc913f51ddaa3bf22e4d5c81dbcb8a2f0f0e452c14",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/CombinedRecoverySnapshot.kt": "2237f98cd0139da2f5d5b175d0a71009cd3fb24d2a01383f92b05c8971debc59",
-        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/CombinedAnswerPolicyTest.kt": "d05015af478337fa98169e5eec6f427af855d8733e56145eff75015cbc3ba8a5",
-        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/CombinedTaskRegressionTest.kt": "88c6912c20dc2afb20dd57328c8c22f5ecf1b1e3d62d2887e9ed72564dc3280e"
-      }
-    },
-    "continuation-task-progress": {
-      "stage": "host",
-      "result": "PASS",
-      "receipt": "docs/repairs/evidence/intelligence-completion-2026-12-06/task-progress/receipt.json",
-      "scope": "Actual complete typed observation/timing, diagnostic journal retention/privacy/compaction, timeline/draw helpers and criterion telemetry/continuity sources. Whole timing/timeline/draw/criterion tests, and every RunDiagnosticJournalTest method except its three unrelated ProviderFailureReceipt fixtures execute unchanged. SecretVault interface, observed-stage enum, digest declaration and immutable-policy body are exact source slices. Inactive provider/rejection/local-admission DTOs and BuildConfig are explicit ports; actual Android encryption, Room, Compose, full EvidenceBook and GitHubChatProgress wiring are not exercised here. Their native existing-owner regressions remain hosted gates.",
-      "limitations": "Scoped host execution only. Actual complete typed observation/timing, diagnostic journal retention/privacy/compaction, timeline/draw helpers and criterion telemetry/continuity sources. Whole timing/timeline/draw/criterion tests, and every RunDiagnosticJournalTest method except its three unrelated ProviderFailureReceipt fixtures execute unchanged. SecretVault interface, observed-stage enum, digest declaration and immutable-policy body are exact source slices. Inactive provider/rejection/local-admission DTOs and BuildConfig are explicit ports; actual Android encryption, Room, Compose, full EvidenceBook and GitHubChatProgress wiring are not exercised here. Their native existing-owner regressions remain hosted gates.",
-      "source_binding": {
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/TaskProgressObservation.kt": "98cb3cb7458bd7fea54cdcc8d1b07675d0d47c9ee14a2fa72672786e181542bf",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/TaskProgressTiming.kt": "ea13ce523ae8fc36530abb877e9cc5c15b47af90ae5c72b7ee8da5575f71aa5b",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/RunDiagnosticJournal.kt": "f967c3056f476668954c2f4ee1994f3fe25d15dee73bde08141a41c1489869f0",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/RunJournalCompaction.kt": "ddd6bd38970b25276d4ddd36ef5ba19bc379c9fe6800fb39211f3011dcbc1655",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/RunJournalCoverage.kt": "30b956bf60da5ca479b5d1488236f5cf5db40bdf2cc77f07c15b0babfa8f4925",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/DiagnosticRecordChunks.kt": "754765b458f82ce11fb449928b46218a0da67dedf06d92f23cf60fa9692fbd67",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/OutputFingerprint.kt": "d1ec150f8786c4d96e393927bb7bac3ad08fba997b6095bf9c582a1db6bd2ccc",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/OutputLineageRegistry.kt": "b1e22379228f45be527289085085a1a01297faa174c45a2495f3a5d4c5ccd9bd",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/PreparationTiming.kt": "bd049e0cef257ab4fbc054882ed7997858cd9e9fb9654cc7ac8be5d51b2624fe",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/DiagnosticTimeline.kt": "35fc12e58bffa8545458e9c160551af15f191ab7d1fc24f194bc80ab94beec71",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/DiagnosticDrawTiming.kt": "e1a6693dfadb61d8680d9ae490c925dc8198d19c50eb37ab0776ef096dea70de",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubCriterionTelemetry.kt": "6f9718a2ed3c64e8bb977d737ba39f598cef5156932062c364ee6e32df1b6da7",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubCriterionContinuity.kt": "00de27746ac24d1a14d592926c5baac2d8af0aa4888ab69382cac54492d0f1f6",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubReceiptLedger.kt": "fa0aeebaa7f7b199845b6f3e1027be3115091828aa85e7a4c5f814d340dd5534",
-        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/TaskProgressTimingTest.kt": "1ab3b694e6564fe9e684d623dad30027cbc803cdf4a62d911cebdaaaf1af9590",
-        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/DiagnosticTimelineTest.kt": "09e1dbe01af13e1f86c5c265e428d92fa90ba08fd1592fb8d1a622ad69d6b323",
-        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/DiagnosticDrawTimingTest.kt": "6ee050d03365a5c5c7a7b04373f61ced67cdd2216910e67068730e4984a02caf",
-        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubCriterionTelemetryTest.kt": "0578a213000ed7e8b3b0e5c762467fc891a5c169f85b6504346866c3552d05cd",
-        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubCriterionContinuityTest.kt": "c710cbf1b02f71050b35a9b8f96629cc0836e049e3f5b0d967bb49ac3a51b79e",
-        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/RunDiagnosticJournalTest.kt": "22aca3e9a55b7341bfceefc1049f9636f24001c3ac48d9a9308c5c2df1e6616b",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/security/SecretVault.kt": "ce5692a56e43fdf80f92e3a25d379ef981bf32f4aa28152a17055a1b44b5ca63",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/AdaptiveProgressPolicy.kt": "9d078d248dfc8e796b7cb70df794f6fbfac02d63e946d0c32744cb48f9b7b559",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubEvidenceBook.kt": "0dc81c7c1b4b1ed4c6bb3216094bfa7e82be1b989797aa75d0f3905b7dc0bff0",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubEvidencePolicy.kt": "ab48c53a155b4f0a3a054bff0f7867549c018e2a67ec8ce870a19eb2421b6e5c"
-      }
-    },
     "continuation-connected-memory-consent": {
       "stage": "host",
       "result": "PASS",
@@ -471,23 +310,6 @@
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/research/delivery/ResearchDeliveryPacket.kt": "0be945db9590871a769d46f575dfbeaebe6f3513979d765fe67f097d963f2290",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/research/delivery/ResearchReportContract.kt": "a8d8f6f6147dd5e0a2214b68285f9901870bd943590eef3f58fddbc55c3a8b31"
       }
-    },
-    "continuation-gateway-full": {
-      "stage": "host",
-      "result": "PASS",
-      "receipt": "docs/repairs/evidence/intelligence-completion-2026-12-06/gateway-full-hosted-2026-12-09-receipt.json",
-      "scope": "Fresh canonical Linux Gateway host gate: 189 Python suites, 2626 cases (2593 passed, 33 skipped), 7 Node browser tests passed. GitHub Actions job 148209295835 checked out merge b5ffa0fb4ec09a565addf3208d0a642da8c37954; its tree is identical to PR head 00ae8056165fa18e49b99811a63b32262ea74c1e.",
-      "limitations": "Linux host/API/storage/scheduler/export coverage only. Native Windows packaging/UI, Android clients and actual Keystore/ContentResolver, devices, live providers and held-out quality remain separate qualification. Counts are from the hosted suite summary; no locally executed rerun is claimed.",
-      "source_binding": {
-        "gateway/manifest-v14.json": "99a9be4e7ff21f56751479d6725c5b373e7e8ea5fa8bcd0dad4e6140f527768b",
-        "gateway/check_gateway.py": "9f7e3708c2ec3b2a4f2a966e197ff6693c455a6f59b78aa5676cc5b7253e72e8",
-        "gateway/requirements.in": "b92267a84c7afc19b3e5f8ae19d10f78aa97a6cc8825410c1bb5230377e55ce8",
-        "gateway/requirements.txt": "c1208f10ee80b030bdf9926124e215da565d178246231b19a90f84f22406849a",
-        "gateway/desktop/build_windows.py": "7a12fc47b6ec101ad53e236158990a0c7827262ff614a23fa0e5251765a614fb",
-        "gateway/v14/code_graph/sync.py": "c8945f8eedbfdb3932873dfafcf59d6d2980ec46d5545c5884ee6d4596fef906",
-        "gateway/tests/test_gateway_repository_index_sync.py": "6fe57195a4f72bc51bf93dc9a3fd98c1e562151303d59f174065ac7000b053c9",
-        "gateway/tests/test_gateway_schedule_recovery.py": "e5f0fd3ddce5a8420f5e5ac7b6b2efc1d9d4992d2a762c6b56320cdbcb95236f"
-      }
     }
   },
   "requirements": [
@@ -525,10 +347,8 @@
       "qualification_limit": "Source reconciliation identifies the named production mechanisms and concrete missing or unqualified acceptance scope. Listed regression files are relevant source evidence, not a claim they executed in this run. Portable host results, when separately recorded, do not qualify full Android/Room, Windows/Gateway, live provider/authentication, or hosted current-head execution.",
       "qualification": {
         "host": {
-          "state": "SCOPED_PASS",
-          "evidence": [
-            "continuation-objective-policy"
-          ]
+          "state": "NOT_RUN",
+          "evidence": []
         },
         "android": {
           "state": "NOT_RUN",
@@ -648,10 +468,8 @@
       "qualification_limit": "Source reconciliation identifies the named production mechanisms and concrete missing or unqualified acceptance scope. Listed regression files are relevant source evidence, not a claim they executed in this run. Portable host results, when separately recorded, do not qualify full Android/Room, Windows/Gateway, live provider/authentication, or hosted current-head execution.",
       "qualification": {
         "host": {
-          "state": "SCOPED_PASS",
-          "evidence": [
-            "continuation-objective-policy"
-          ]
+          "state": "NOT_RUN",
+          "evidence": []
         },
         "android": {
           "state": "NOT_RUN",
@@ -710,10 +528,8 @@
       "qualification_limit": "Source reconciliation identifies the named production mechanisms and concrete missing or unqualified acceptance scope. Listed regression files are relevant source evidence, not a claim they executed in this run. Portable host results, when separately recorded, do not qualify full Android/Room, Windows/Gateway, live provider/authentication, or hosted current-head execution. Portable compound receipt: intake/compound-host/receipt.json (12 tests; whole composition helper plus exact shared classifier declarations). Central acquisition/VerifiedSession/Android execution awaits hosted qualification.",
       "qualification": {
         "host": {
-          "state": "SCOPED_PASS",
-          "evidence": [
-            "continuation-objective-policy"
-          ]
+          "state": "NOT_RUN",
+          "evidence": []
         },
         "android": {
           "state": "NOT_RUN",
@@ -887,11 +703,8 @@
       "qualification_limit": "Source reconciliation identifies the named production mechanisms and concrete missing or unqualified acceptance scope. Listed regression files are relevant source evidence, not a claim they executed in this run. Portable host results, when separately recorded, do not qualify full Android/Room, Windows/Gateway, live provider/authentication, or hosted current-head execution.",
       "qualification": {
         "host": {
-          "state": "SCOPED_PASS",
-          "evidence": [
-            "continuation-objective-policy",
-            "continuation-provider-exclusions"
-          ]
+          "state": "NOT_RUN",
+          "evidence": []
         },
         "android": {
           "state": "NOT_RUN",
@@ -1955,10 +1768,8 @@
       "qualification_limit": "Source reconciliation identifies the named production mechanisms and concrete missing or unqualified acceptance scope. Listed regression files are relevant source evidence, not a claim they executed in this run. Portable host results, when separately recorded, do not qualify full Android/Room, Windows/Gateway, live provider/authentication, or hosted current-head execution.",
       "qualification": {
         "host": {
-          "state": "SCOPED_PASS",
-          "evidence": [
-            "continuation-objective-policy"
-          ]
+          "state": "NOT_RUN",
+          "evidence": []
         },
         "android": {
           "state": "NOT_RUN",
@@ -2021,10 +1832,8 @@
       "qualification_limit": "Source reconciliation identifies the named production mechanisms and concrete missing or unqualified acceptance scope. Listed regression files are relevant source evidence, not a claim they executed in this run. Portable host results, when separately recorded, do not qualify full Android/Room, Windows/Gateway, live provider/authentication, or hosted current-head execution.",
       "qualification": {
         "host": {
-          "state": "SCOPED_PASS",
-          "evidence": [
-            "continuation-objective-policy"
-          ]
+          "state": "NOT_RUN",
+          "evidence": []
         },
         "android": {
           "state": "NOT_RUN",
@@ -2937,10 +2746,8 @@
       "qualification_limit": "Source reconciliation identifies the named production mechanisms and concrete missing or unqualified acceptance scope. Listed regression files are relevant source evidence, not a claim they executed in this run. Portable host results, when separately recorded, do not qualify full Android/Room, Windows/Gateway, live provider/authentication, or hosted current-head execution.",
       "qualification": {
         "host": {
-          "state": "SCOPED_PASS",
-          "evidence": [
-            "continuation-objective-policy"
-          ]
+          "state": "NOT_RUN",
+          "evidence": []
         },
         "android": {
           "state": "NOT_RUN",
@@ -3185,10 +2992,8 @@
       "qualification_limit": "Source reconciliation identifies the named production mechanisms and concrete missing or unqualified acceptance scope. Listed regression files are relevant source evidence, not a claim they executed in this run. Portable host results, when separately recorded, do not qualify full Android/Room, Windows/Gateway, live provider/authentication, or hosted current-head execution.",
       "qualification": {
         "host": {
-          "state": "SCOPED_PASS",
-          "evidence": [
-            "continuation-objective-policy"
-          ]
+          "state": "NOT_RUN",
+          "evidence": []
         },
         "android": {
           "state": "NOT_RUN",
@@ -4777,10 +4582,8 @@
       "qualification_limit": "Source reconciliation identifies the named production mechanisms and concrete missing or unqualified acceptance scope. Listed regression files are relevant source evidence, not a claim they executed in this run. Portable host results, when separately recorded, do not qualify full Android/Room, Windows/Gateway, live provider/authentication, or hosted current-head execution.",
       "qualification": {
         "host": {
-          "state": "SCOPED_PASS",
-          "evidence": [
-            "continuation-provider-exclusions"
-          ]
+          "state": "NOT_RUN",
+          "evidence": []
         },
         "android": {
           "state": "NOT_RUN",
@@ -7580,7 +7383,6 @@
         "host": {
           "state": "SCOPED_PASS",
           "evidence": [
-            "criterion-continuity",
             "criterion-incremental"
           ]
         },
@@ -7641,7 +7443,6 @@
         "host": {
           "state": "SCOPED_PASS",
           "evidence": [
-            "criterion-continuity",
             "criterion-incremental"
           ]
         },
@@ -7702,7 +7503,6 @@
         "host": {
           "state": "SCOPED_PASS",
           "evidence": [
-            "criterion-continuity",
             "criterion-incremental"
           ]
         },
@@ -7761,10 +7561,8 @@
       "qualification_limit": "Portable host receipts exercise the stated source owners/slices and explicit ports only. The new EvidenceBook integration/restart regression is written test source but has not been host-executed. No Android build/device, Windows deployment, live provider/API roundtrip, held-out quality, or publisher-independence qualification is implied.",
       "qualification": {
         "host": {
-          "state": "SCOPED_PASS",
-          "evidence": [
-            "criterion-continuity"
-          ]
+          "state": "NOT_RUN",
+          "evidence": []
         },
         "android": {
           "state": "NOT_RUN",
@@ -8107,10 +7905,8 @@
       "qualification_limit": "Source and test ownership reconciliation only unless an attached run receipt says otherwise. File/test presence is not a passing result. No full Android build, device run, Windows deployment, provider live roundtrip, or held-out quality campaign is established here.",
       "qualification": {
         "host": {
-          "state": "SCOPED_PASS",
-          "evidence": [
-            "continuation-objective-policy"
-          ]
+          "state": "NOT_RUN",
+          "evidence": []
         },
         "android": {
           "state": "NOT_RUN",
@@ -8295,10 +8091,8 @@
       "qualification_limit": "Portable host receipts exercise the stated source owners/slices and explicit ports only. The new EvidenceBook integration/restart regression is written test source but has not been host-executed. No Android build/device, Windows deployment, live provider/API roundtrip, held-out quality, or publisher-independence qualification is implied.",
       "qualification": {
         "host": {
-          "state": "SCOPED_PASS",
-          "evidence": [
-            "continuation-objective-policy"
-          ]
+          "state": "NOT_RUN",
+          "evidence": []
         },
         "android": {
           "state": "NOT_RUN",
@@ -8364,10 +8158,8 @@
       "qualification_limit": "Portable host receipts exercise the stated source owners/slices and explicit ports only. The new EvidenceBook integration/restart regression is written test source but has not been host-executed. No Android build/device, Windows deployment, live provider/API roundtrip, held-out quality, or publisher-independence qualification is implied.",
       "qualification": {
         "host": {
-          "state": "SCOPED_PASS",
-          "evidence": [
-            "continuation-objective-policy"
-          ]
+          "state": "NOT_RUN",
+          "evidence": []
         },
         "android": {
           "state": "NOT_RUN",
@@ -8432,10 +8224,8 @@
       "qualification_limit": "Portable host receipts exercise the stated source owners/slices and explicit ports only. The new EvidenceBook integration/restart regression is written test source but has not been host-executed. No Android build/device, Windows deployment, live provider/API roundtrip, held-out quality, or publisher-independence qualification is implied.",
       "qualification": {
         "host": {
-          "state": "SCOPED_PASS",
-          "evidence": [
-            "continuation-objective-policy"
-          ]
+          "state": "NOT_RUN",
+          "evidence": []
         },
         "android": {
           "state": "NOT_RUN",
@@ -8563,8 +8353,7 @@
         "host": {
           "state": "SCOPED_PASS",
           "evidence": [
-            "inventory-reference-contracts",
-            "continuation-objective-policy"
+            "inventory-reference-contracts"
           ]
         },
         "android": {
@@ -8971,10 +8760,8 @@
       "qualification_limit": "Portable host receipts exercise the stated source owners/slices and explicit ports only. The new EvidenceBook integration/restart regression is written test source but has not been host-executed. No Android build/device, Windows deployment, live provider/API roundtrip, held-out quality, or publisher-independence qualification is implied.",
       "qualification": {
         "host": {
-          "state": "SCOPED_PASS",
-          "evidence": [
-            "continuation-objective-policy"
-          ]
+          "state": "NOT_RUN",
+          "evidence": []
         },
         "android": {
           "state": "NOT_RUN",
@@ -10509,10 +10296,8 @@
       "qualification_limit": "Source and test ownership reconciliation only unless an attached run receipt says otherwise. File/test presence is not a passing result. No full Android build, device run, Windows deployment, provider live roundtrip, or held-out quality campaign is established here.",
       "qualification": {
         "host": {
-          "state": "SCOPED_PASS",
-          "evidence": [
-            "continuation-gateway-full"
-          ]
+          "state": "NOT_RUN",
+          "evidence": []
         },
         "android": {
           "state": "NOT_RUN",
@@ -10576,10 +10361,8 @@
       "qualification_limit": "Source and test ownership reconciliation only unless an attached run receipt says otherwise. File/test presence is not a passing result. No full Android build, device run, Windows deployment, provider live roundtrip, or held-out quality campaign is established here.",
       "qualification": {
         "host": {
-          "state": "SCOPED_PASS",
-          "evidence": [
-            "continuation-gateway-full"
-          ]
+          "state": "NOT_RUN",
+          "evidence": []
         },
         "android": {
           "state": "NOT_RUN",
@@ -10638,10 +10421,8 @@
       "qualification_limit": "Source and test ownership reconciliation only unless an attached run receipt says otherwise. File/test presence is not a passing result. No full Android build, device run, Windows deployment, provider live roundtrip, or held-out quality campaign is established here.",
       "qualification": {
         "host": {
-          "state": "SCOPED_PASS",
-          "evidence": [
-            "continuation-gateway-full"
-          ]
+          "state": "NOT_RUN",
+          "evidence": []
         },
         "android": {
           "state": "NOT_RUN",
@@ -10699,10 +10480,8 @@
       "qualification_limit": "Source and test ownership reconciliation only unless an attached run receipt says otherwise. File/test presence is not a passing result. No full Android build, device run, Windows deployment, provider live roundtrip, or held-out quality campaign is established here.",
       "qualification": {
         "host": {
-          "state": "SCOPED_PASS",
-          "evidence": [
-            "continuation-gateway-full"
-          ]
+          "state": "NOT_RUN",
+          "evidence": []
         },
         "android": {
           "state": "NOT_RUN",
@@ -10761,10 +10540,8 @@
       "qualification_limit": "Source and test ownership reconciliation only unless an attached run receipt says otherwise. File/test presence is not a passing result. No full Android build, device run, Windows deployment, provider live roundtrip, or held-out quality campaign is established here.",
       "qualification": {
         "host": {
-          "state": "SCOPED_PASS",
-          "evidence": [
-            "continuation-gateway-full"
-          ]
+          "state": "NOT_RUN",
+          "evidence": []
         },
         "android": {
           "state": "NOT_RUN",
@@ -10824,10 +10601,8 @@
       "qualification_limit": "Source and test ownership reconciliation only unless an attached run receipt says otherwise. File/test presence is not a passing result. No full Android build, device run, Windows deployment, provider live roundtrip, or held-out quality campaign is established here.",
       "qualification": {
         "host": {
-          "state": "SCOPED_PASS",
-          "evidence": [
-            "continuation-gateway-full"
-          ]
+          "state": "NOT_RUN",
+          "evidence": []
         },
         "android": {
           "state": "NOT_RUN",
@@ -10900,8 +10675,7 @@
         "host": {
           "state": "SCOPED_PASS",
           "evidence": [
-            "continuation-android-output-resume",
-            "continuation-gateway-full"
+            "continuation-android-output-resume"
           ]
         },
         "android": {
@@ -10963,10 +10737,8 @@
       "qualification_limit": "Source and test ownership reconciliation only unless an attached run receipt says otherwise. File/test presence is not a passing result. No full Android build, device run, Windows deployment, provider live roundtrip, or held-out quality campaign is established here.",
       "qualification": {
         "host": {
-          "state": "SCOPED_PASS",
-          "evidence": [
-            "continuation-gateway-full"
-          ]
+          "state": "NOT_RUN",
+          "evidence": []
         },
         "android": {
           "state": "NOT_RUN",
@@ -11023,10 +10795,8 @@
       "qualification_limit": "Source and test ownership reconciliation only unless an attached run receipt says otherwise. File/test presence is not a passing result. No full Android build, device run, Windows deployment, provider live roundtrip, or held-out quality campaign is established here.",
       "qualification": {
         "host": {
-          "state": "SCOPED_PASS",
-          "evidence": [
-            "continuation-gateway-full"
-          ]
+          "state": "NOT_RUN",
+          "evidence": []
         },
         "android": {
           "state": "NOT_RUN",
@@ -11087,10 +10857,8 @@
       "qualification_limit": "Source and test ownership reconciliation only unless an attached run receipt says otherwise. File/test presence is not a passing result. No full Android build, device run, Windows deployment, provider live roundtrip, or held-out quality campaign is established here.",
       "qualification": {
         "host": {
-          "state": "SCOPED_PASS",
-          "evidence": [
-            "continuation-gateway-full"
-          ]
+          "state": "NOT_RUN",
+          "evidence": []
         },
         "android": {
           "state": "NOT_RUN",
@@ -11155,10 +10923,8 @@
       "qualification_limit": "Source and test ownership reconciliation only unless an attached run receipt says otherwise. File/test presence is not a passing result. No full Android build, device run, Windows deployment, provider live roundtrip, or held-out quality campaign is established here.",
       "qualification": {
         "host": {
-          "state": "SCOPED_PASS",
-          "evidence": [
-            "continuation-gateway-full"
-          ]
+          "state": "NOT_RUN",
+          "evidence": []
         },
         "android": {
           "state": "NOT_RUN",
@@ -11218,8 +10984,7 @@
         "host": {
           "state": "SCOPED_PASS",
           "evidence": [
-            "continuation-delegation-contract",
-            "continuation-gateway-full"
+            "continuation-delegation-contract"
           ]
         },
         "android": {
@@ -11290,10 +11055,8 @@
       "qualification_limit": "Source and test ownership reconciliation only unless an attached run receipt says otherwise. File/test presence is not a passing result. No full Android build, device run, Windows deployment, provider live roundtrip, or held-out quality campaign is established here.",
       "qualification": {
         "host": {
-          "state": "SCOPED_PASS",
-          "evidence": [
-            "continuation-gateway-full"
-          ]
+          "state": "NOT_RUN",
+          "evidence": []
         },
         "android": {
           "state": "NOT_RUN",
@@ -11364,8 +11127,7 @@
         "host": {
           "state": "SCOPED_PASS",
           "evidence": [
-            "continuation-delegation-contract",
-            "continuation-gateway-full"
+            "continuation-delegation-contract"
           ]
         },
         "android": {
@@ -11438,8 +11200,7 @@
         "host": {
           "state": "SCOPED_PASS",
           "evidence": [
-            "continuation-delegation-contract",
-            "continuation-gateway-full"
+            "continuation-delegation-contract"
           ]
         },
         "android": {
@@ -11509,10 +11270,8 @@
       "qualification_limit": "Source and test ownership reconciliation only unless an attached run receipt says otherwise. File/test presence is not a passing result. No full Android build, device run, Windows deployment, provider live roundtrip, or held-out quality campaign is established here.",
       "qualification": {
         "host": {
-          "state": "SCOPED_PASS",
-          "evidence": [
-            "continuation-gateway-full"
-          ]
+          "state": "NOT_RUN",
+          "evidence": []
         },
         "android": {
           "state": "NOT_RUN",
@@ -11583,10 +11342,8 @@
       "qualification_limit": "Source and test ownership reconciliation only unless an attached run receipt says otherwise. File/test presence is not a passing result. No full Android build, device run, Windows deployment, provider live roundtrip, or held-out quality campaign is established here.",
       "qualification": {
         "host": {
-          "state": "SCOPED_PASS",
-          "evidence": [
-            "continuation-gateway-full"
-          ]
+          "state": "NOT_RUN",
+          "evidence": []
         },
         "android": {
           "state": "NOT_RUN",
@@ -11650,8 +11407,7 @@
         "host": {
           "state": "SCOPED_PASS",
           "evidence": [
-            "continuation-delegation-contract",
-            "continuation-gateway-full"
+            "continuation-delegation-contract"
           ]
         },
         "android": {
@@ -11721,10 +11477,8 @@
       "qualification_limit": "Source and test ownership reconciliation only unless an attached run receipt says otherwise. File/test presence is not a passing result. No full Android build, device run, Windows deployment, provider live roundtrip, or held-out quality campaign is established here.",
       "qualification": {
         "host": {
-          "state": "SCOPED_PASS",
-          "evidence": [
-            "continuation-gateway-full"
-          ]
+          "state": "NOT_RUN",
+          "evidence": []
         },
         "android": {
           "state": "NOT_RUN",
@@ -11796,8 +11550,7 @@
         "host": {
           "state": "SCOPED_PASS",
           "evidence": [
-            "continuation-delegation-contract",
-            "continuation-gateway-full"
+            "continuation-delegation-contract"
           ]
         },
         "android": {
@@ -11868,8 +11621,7 @@
         "host": {
           "state": "SCOPED_PASS",
           "evidence": [
-            "continuation-delegation-contract",
-            "continuation-gateway-full"
+            "continuation-delegation-contract"
           ]
         },
         "android": {
@@ -11929,10 +11681,8 @@
       "qualification_limit": "Source and test ownership reconciliation only unless an attached run receipt says otherwise. File/test presence is not a passing result. No full Android build, device run, Windows deployment, provider live roundtrip, or held-out quality campaign is established here.",
       "qualification": {
         "host": {
-          "state": "SCOPED_PASS",
-          "evidence": [
-            "continuation-gateway-full"
-          ]
+          "state": "NOT_RUN",
+          "evidence": []
         },
         "android": {
           "state": "NOT_RUN",
@@ -12000,10 +11750,8 @@
       "qualification_limit": "Source and test ownership reconciliation only unless an attached run receipt says otherwise. File/test presence is not a passing result. No full Android build, device run, Windows deployment, provider live roundtrip, or held-out quality campaign is established here.",
       "qualification": {
         "host": {
-          "state": "SCOPED_PASS",
-          "evidence": [
-            "continuation-gateway-full"
-          ]
+          "state": "NOT_RUN",
+          "evidence": []
         },
         "android": {
           "state": "NOT_RUN",
@@ -12976,11 +12724,8 @@
       "qualification_limit": "Source and existing test contracts were reviewed; this row does not claim those tests were rerun or that Android, device, service, human-review or release qualification has occurred in this feature pass.",
       "qualification": {
         "host": {
-          "state": "SCOPED_PASS",
-          "evidence": [
-            "continuation-objective-policy",
-            "continuation-policy-v4-recovery"
-          ]
+          "state": "NOT_RUN",
+          "evidence": []
         },
         "android": {
           "state": "NOT_RUN",
@@ -13393,10 +13138,8 @@
       "qualification_limit": "Source and existing test contracts were reviewed; this row does not claim those tests were rerun or that Android, device, service, human-review or release qualification has occurred in this feature pass.",
       "qualification": {
         "host": {
-          "state": "SCOPED_PASS",
-          "evidence": [
-            "continuation-policy-v4-recovery"
-          ]
+          "state": "NOT_RUN",
+          "evidence": []
         },
         "android": {
           "state": "NOT_RUN",
@@ -13871,10 +13614,8 @@
       "qualification_limit": "Source and existing test contracts were reviewed; this row does not claim those tests were rerun or that Android, device, service, human-review or release qualification has occurred in this feature pass.",
       "qualification": {
         "host": {
-          "state": "SCOPED_PASS",
-          "evidence": [
-            "continuation-policy-v4-recovery"
-          ]
+          "state": "NOT_RUN",
+          "evidence": []
         },
         "android": {
           "state": "NOT_RUN",
@@ -15612,10 +15353,8 @@
       "qualification_limit": "Source and existing test contracts were reviewed; this row does not claim those tests were rerun or that Android, device, service, human-review or release qualification has occurred in this feature pass.",
       "qualification": {
         "host": {
-          "state": "SCOPED_PASS",
-          "evidence": [
-            "continuation-provider-exclusions"
-          ]
+          "state": "NOT_RUN",
+          "evidence": []
         },
         "android": {
           "state": "NOT_RUN",
@@ -15729,10 +15468,8 @@
       "qualification_limit": "Source and existing test contracts were reviewed; this row does not claim those tests were rerun or that Android, device, service, human-review or release qualification has occurred in this feature pass.",
       "qualification": {
         "host": {
-          "state": "SCOPED_PASS",
-          "evidence": [
-            "continuation-provider-exclusions"
-          ]
+          "state": "NOT_RUN",
+          "evidence": []
         },
         "android": {
           "state": "NOT_RUN",
@@ -16607,10 +16344,8 @@
       "qualification_limit": "Source and existing test contracts were reviewed; this row does not claim those tests were rerun or that Android, device, service, human-review or release qualification has occurred in this feature pass.",
       "qualification": {
         "host": {
-          "state": "SCOPED_PASS",
-          "evidence": [
-            "continuation-task-progress"
-          ]
+          "state": "NOT_RUN",
+          "evidence": []
         },
         "android": {
           "state": "NOT_RUN",
@@ -17938,10 +17673,8 @@
       "qualification_limit": "Source and existing test contracts were reviewed; this row does not claim those tests were rerun or that Android, device, service, human-review or release qualification has occurred in this feature pass.",
       "qualification": {
         "host": {
-          "state": "SCOPED_PASS",
-          "evidence": [
-            "continuation-objective-policy"
-          ]
+          "state": "NOT_RUN",
+          "evidence": []
         },
         "android": {
           "state": "NOT_RUN",
@@ -18064,10 +17797,8 @@
       "qualification_limit": "Source and existing test contracts were reviewed; this row does not claim those tests were rerun or that Android, device, service, human-review or release qualification has occurred in this feature pass.",
       "qualification": {
         "host": {
-          "state": "SCOPED_PASS",
-          "evidence": [
-            "continuation-policy-v4-recovery"
-          ]
+          "state": "NOT_RUN",
+          "evidence": []
         },
         "android": {
           "state": "NOT_RUN",
@@ -18136,7 +17867,6 @@
           "state": "SCOPED_PASS",
           "evidence": [
             "continuation-research",
-            "continuation-policy-v4-recovery",
             "continuation-orphan-research-recovery"
           ]
         },

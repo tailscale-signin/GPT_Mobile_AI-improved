@@ -436,6 +436,32 @@ class WorkflowPolicyTest(unittest.TestCase):
             'dev.chungjungsoo.gptmobile.data.workspace.TaskArtifactWorkspaceTest',
             'dev.chungjungsoo.gptmobile.data.agent.tool.AndroidResearchWorkflowTest',
         })
+        expected.update({
+            'dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffortTest',
+            'dev.chungjungsoo.gptmobile.data.agent.IntelligenceLatencyHistoryTest',
+            'dev.chungjungsoo.gptmobile.data.assist.LocalAssistToolBinderTest',
+            'dev.chungjungsoo.gptmobile.data.assist.AssistCoordinatorTest',
+            'dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffortIntegrationTest',
+            'dev.chungjungsoo.gptmobile.data.agent.provider.AnthropicAdaptiveEffortTest',
+            'dev.chungjungsoo.gptmobile.data.agent.provider.GeminiAdaptiveEffortTest',
+            'dev.chungjungsoo.gptmobile.data.agent.provider.DeepSeekAdaptiveEffortTest',
+            'dev.chungjungsoo.gptmobile.data.network.ReasoningControlReceiptTest',
+            'dev.chungjungsoo.gptmobile.data.agent.provider.ProviderAdaptersTest.llamaInstantEligibilityCannotOverrideExplicitOrEngineeringPolicy',
+            'dev.chungjungsoo.gptmobile.data.agent.provider.ProviderAdaptersTest.acceptedEffortAndExplicitOffSurviveCompatibleAndFreeRequestAdmission',
+            'dev.chungjungsoo.gptmobile.data.agent.provider.ProviderAdaptersTest.routerExplicitOnWithDisabledProfileUsesOnlyAdvertisedBoundedControl',
+            'dev.chungjungsoo.gptmobile.data.agent.provider.ProviderAdaptersTest.knownBlockRunBinaryReasoningHonorsExplicitOnOnlyWhenPermittedAtEveryEffort',
+            'dev.chungjungsoo.gptmobile.data.agent.provider.ProviderAdaptersTest.anthropicExplicitOnWithDisabledProfilePreservesCapabilityAndVisibleAllowance',
+            'dev.chungjungsoo.gptmobile.data.agent.provider.ProviderAdaptersTest.geminiExplicitOnWithDisabledProfileUsesOnlyKnownNativeControls',
+            'dev.chungjungsoo.gptmobile.data.context.RouteCapabilityCacheTest.optionalReadNeverRefreshesWaitsOrReusesExpiredOrInvalidatedProof',
+            'dev.chungjungsoo.gptmobile.data.network.LlamaReasoningAdmissionTest.instantUsesOnlyExistingExactTemplateProofWithoutProbingOrReducingHardOutput',
+            'dev.chungjungsoo.gptmobile.data.nvidia.NvidiaRequestPolicyTest',
+            'dev.chungjungsoo.gptmobile.data.benchmark.BenchmarkRunnerTest.remoteCutoffRetiresTheCurrentRoundOnlyWhenTheProviderConfirmsTermination',
+            'dev.chungjungsoo.gptmobile.data.agent.tool.GitHubPaginationBoundaryTest.checkContinuationPreservesCoverageWhenItAddsAnExplicitRef',
+            'dev.chungjungsoo.gptmobile.data.agent.tool.GitHubPaginationBoundaryTest.duplicateTerminalCheckPageRequiresFreshCoverageAtTheSameCommit',
+            'dev.chungjungsoo.gptmobile.data.agent.tool.GitHubPaginationBoundaryTest.checksAndCommitStatusesNeedSeparateCoverageEvenWhenIdsCoincide',
+            'dev.chungjungsoo.gptmobile.data.voice.VoicePcmCaptionsTest',
+            'dev.chungjungsoo.gptmobile.data.voice.VoiceCaptionDeliveryMailboxTest',
+        })
         expected.add('dev.chungjungsoo.gptmobile.data.delegation.DelegationPlanTest')
         expected.add('dev.chungjungsoo.gptmobile.data.agent.provider.ProviderSessionDispatcherTest')
         expected.add('dev.chungjungsoo.gptmobile.presentation.ui.chat.CombinedSynthesisPromptTest')

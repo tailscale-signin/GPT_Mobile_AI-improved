@@ -244,6 +244,10 @@ jobs:
             --tests 'dev.chungjungsoo.gptmobile.data.privacy.ConversationDeletionReceiptTest' \
             --tests 'dev.chungjungsoo.gptmobile.data.agent.LocalToolRecoveryPipelineTest' \
             --tests 'dev.chungjungsoo.gptmobile.data.agent.ToolCatalogAdmissionTest' \
+            --tests 'dev.chungjungsoo.gptmobile.data.benchmark.BenchmarkRunnerTest.remoteCutoffRetiresTheCurrentRoundOnlyWhenTheProviderConfirmsTermination' \
+            --tests 'dev.chungjungsoo.gptmobile.data.agent.tool.GitHubPaginationBoundaryTest.checkContinuationPreservesCoverageWhenItAddsAnExplicitRef' \
+            --tests 'dev.chungjungsoo.gptmobile.data.agent.tool.GitHubPaginationBoundaryTest.duplicateTerminalCheckPageRequiresFreshCoverageAtTheSameCommit' \
+            --tests 'dev.chungjungsoo.gptmobile.data.agent.tool.GitHubPaginationBoundaryTest.checksAndCommitStatusesNeedSeparateCoverageEvenWhenIdsCoincide' \
             --tests 'dev.chungjungsoo.gptmobile.data.benchmark.BenchmarkAuditBatchIntegrationTest' \
             --tests 'dev.chungjungsoo.gptmobile.data.benchmark.BenchmarkMeasurementTest' \
             --tests 'dev.chungjungsoo.gptmobile.data.benchmark.BenchmarkPendingBackupOwnershipRegressionTest' \

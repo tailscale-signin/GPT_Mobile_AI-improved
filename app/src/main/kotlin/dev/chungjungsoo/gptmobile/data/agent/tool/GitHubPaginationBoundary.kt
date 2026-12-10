@@ -312,7 +312,23 @@ internal class GitHubPaginationBoundary(
         observation.receiptGeneration
     )
 
+    private fun isCommitStatus(operation: String, args: JsonObject): Boolean =
+        operation == "github_context" && args["action"] in setOf(JsonPrimitive("checks"), JsonPrimitive("get_commit_status_summary"))
+
+    private fun commitStatusCollections(result: JsonObject): Map<String, JsonObject> =
+        listOf("check_runs" to "check_details", "statuses" to "status_details").mapNotNull { (name, field) ->
+            (result[field] as? JsonObject)?.let { name to it }
+        }.toMap()
+
     private fun rows(operation: String, args: JsonObject, result: JsonObject): Map<String, JsonArray> {
+        if (isCommitStatus(operation, args)) {
+            val statusCollections = commitStatusCollections(result)
+            if (statusCollections.isNotEmpty()) {
+                return statusCollections.mapNotNull { (name, detail) ->
+                    (detail[name] as? JsonArray)?.let { name to it }
+                }.toMap()
+            }
+        }
         if (operation == "github_pr" && args["action"] == JsonPrimitive("copilot_tasks")) {
             // An empty task list is a valid discovery result. Missing or malformed
             // task data must not borrow coverage from an unrelated collection.
@@ -348,6 +364,13 @@ internal class GitHubPaginationBoundary(
     }
 
     private fun reportedTotal(operation: String, args: JsonObject, result: JsonObject): Int? {
+        if (isCommitStatus(operation, args)) {
+            val details = commitStatusCollections(result)
+            if (details.isNotEmpty()) {
+                val totals = details.values.map { (it["total_count"] as? JsonPrimitive)?.content?.toIntOrNull()?.takeIf { total -> total >= 0 } ?: return null }
+                return totals.sumOf { it.toLong() }.takeIf { it <= Int.MAX_VALUE }?.toInt()
+            }
+        }
         val comparisonFiles = if (
             operation == "github_context" &&
             args["action"] == JsonPrimitive("changed_since")
@@ -500,8 +523,7 @@ internal class GitHubPaginationBoundary(
             // its observed immutable key, which was unavailable before dispatch.
             reset(key)
         }
-        if (operation == "github_context" &&
-            args["action"] in setOf(JsonPrimitive("checks"), JsonPrimitive("get_commit_status_summary")) &&
+        if (isCommitStatus(operation, args) &&
             dev.chungjungsoo.gptmobile.data.github.GitHubInventoryQuery.arguments(operation, args, result["commit_sha"]).containsKey("observed_commit_sha")
         ) {
             val rejected = buildJsonObject {
@@ -575,9 +597,7 @@ internal class GitHubPaginationBoundary(
         val overlap = identities.count { it in earlier }
         // Offset pages can overlap when branches, pull requests, or check runs move between reads.
         // Even a matching check total cannot establish which rows shared the same observation.
-        val commitChecks = operation == "github_context" &&
-            args["action"] in setOf(JsonPrimitive("get_commit_status_summary"), JsonPrimitive("checks")) &&
-            "check_runs" in collections
+        val commitChecks = isCommitStatus(operation, args) && "check_runs" in collections
         val releaseList = operation == "github_release" && args["action"] == JsonPrimitive("list_releases")
         val commitList = operation == "github_context" && args["action"] == JsonPrimitive("list_commits")
         if (branchList || tagList || releaseList || commitList || commitChecks || operation == "github_pr" && args["action"] == JsonPrimitive("list_pull_requests")) {
@@ -594,7 +614,13 @@ internal class GitHubPaginationBoundary(
         val missing = if (boundary in 1..1000) (1..boundary).filter { it !in state.pages } else emptyList()
         val contiguous = boundary in 1..1000 && missing.isEmpty()
         if (terminal != null && state.pages.any { (page, value) -> page > terminal && value.identities.isNotEmpty() }) state.changed = true
-        val consistent = !state.changed && !state.inconsistent && (state.total == null || all.size == state.total)
+        val statusCoverage = terminal == null ||
+            !isCommitStatus(operation, args) ||
+            commitStatusCollections(result).all { (collection, detail) ->
+                val expected = (detail["total_count"] as? JsonPrimitive)?.content?.toIntOrNull()
+                expected != null && collection in collections && all.count { it.startsWith("$collection:") } == expected
+            }
+        val consistent = !state.changed && !state.inconsistent && statusCoverage && (state.total == null || all.size == state.total)
         val collecting = !comparisonLimited &&
             terminal != null &&
             missing.isNotEmpty() &&

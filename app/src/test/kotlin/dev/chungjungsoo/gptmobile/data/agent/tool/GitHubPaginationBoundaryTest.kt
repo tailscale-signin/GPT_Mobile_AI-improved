@@ -43,6 +43,19 @@ class GitHubPaginationBoundaryTest {
         assertEquals(JsonPrimitive(true), complete.data["complete"])
     }
 
+    @Test fun checksAndCommitStatusesNeedSeparateCoverageEvenWhenIdsCoincide() {
+        val args = json("""{"action":"checks","page":1}""")
+        val both = json("""{"check_details":{"total_count":1,"check_runs":[{"id":7}]},"status_details":{"total_count":1,"statuses":[{"id":7}]},"has_more":false}""")
+        val complete = GitHubPaginationBoundary().assessPage("github_context", args, both)
+        assertEquals(JsonPrimitive(true), complete.data["complete"])
+        assertEquals(JsonPrimitive(2), complete.data.getValue("pagination_progress").jsonObject["unique_records_observed"])
+
+        val missing = json("""{"check_details":{"total_count":1,"check_runs":[{"id":7}]},"status_details":{"total_count":1,"statuses":[]},"has_more":false}""")
+        val incomplete = GitHubPaginationBoundary().assessPage("github_context", args, missing)
+        assertEquals("GITHUB_PAGINATION_INCOMPLETE", incomplete.errorCode)
+        assertEquals(JsonPrimitive(false), incomplete.data["complete"])
+    }
+
     @Test fun duplicateTerminalCheckPageRequiresFreshCoverageAtTheSameCommit() {
         val sha = "a".repeat(40)
         val boundary = GitHubPaginationBoundary()

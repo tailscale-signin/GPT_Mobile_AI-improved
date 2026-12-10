@@ -416,6 +416,7 @@ private fun ChatScreenContent(
     var showOutline by rememberSaveable { mutableStateOf(false) }
     var pendingJumpKey by rememberSaveable { mutableStateOf<String?>(null) }
     val isLoaded by chatViewModel.isLoaded.collectAsStateWithLifecycle()
+    val intelligencePreferenceReady by chatViewModel.voiceRoomReady.collectAsStateWithLifecycle()
     val composerDiagnostics = rememberComposerInputDiagnostics(chatViewModel.question)
     val activeAgentRuns by chatViewModel.activeAgentRuns.collectAsStateWithLifecycle()
     val runNoticesById by chatViewModel.runNoticesById.collectAsStateWithLifecycle()
@@ -1442,7 +1443,7 @@ private fun ChatScreenContent(
                         effort = chatToolConfig.intelligenceEffort,
                         onSelect = chatViewModel::setConversationIntelligenceEffort,
                         modifier = Modifier.padding(horizontal = 16.dp),
-                        enabled = sendPreparation.isEmpty()
+                        enabled = intelligencePreferenceReady && sendPreparation.isEmpty()
                     )
                     val pickScanPage = rememberScanPagePicker(chatViewModel.chatRoom, chatViewModel::addSelectedFile)
                     ChatInputBox(

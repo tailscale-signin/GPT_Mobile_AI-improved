@@ -2129,6 +2129,7 @@ class ChatViewModel @Inject constructor(
 
     /** Affects future admissions only; already queued work retains its accepted configuration. */
     fun setConversationIntelligenceEffort(effort: dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort) {
+        if (!_voiceRoomReady.value || _roomLoadError.value != null) return
         _chatToolConfig.update { it.copy(intelligenceEffort = effort) }
         val room = _chatRoom.value
         if (room.isTemporary) return
@@ -2136,11 +2137,17 @@ class ChatViewModel @Inject constructor(
             savedStateHandle["draftIntelligenceEffort"] = effort.name
             return
         }
+        val expectedIdentity = _combinedConversationIdentity.value
         viewModelScope.launch {
             try {
                 conversationDelegationMutex.withLock {
                     settingRepository.mutateFeatureSettings { latest ->
-                        latest.copy(conversationIntelligenceEffort = latest.conversationIntelligenceEffort + (room.id to effort))
+                        dev.chungjungsoo.gptmobile.data.model.ConversationCombinedLifecycle.saveIntelligenceEffort(
+                            latest,
+                            room.id,
+                            expectedIdentity,
+                            effort
+                        )
                     }
                 }
             } catch (cancelled: CancellationException) {
@@ -4477,14 +4484,12 @@ class ChatViewModel @Inject constructor(
                 it.copy(
                     delegation = features.conversationDelegation[room.id],
                     reasoning = features.conversationReasoning[room.id],
-                    intelligenceEffort = features.conversationIntelligenceEffort[room.id]
-                        ?: if (room.id <= 0) {
-                            savedStateHandle.get<String>("draftIntelligenceEffort")?.takeUnless { room.isTemporary }?.let { name ->
-                                dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.entries.firstOrNull { it.name == name }
-                            } ?: dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.BALANCED
-                        } else {
-                            null
-                        },
+                    intelligenceEffort = dev.chungjungsoo.gptmobile.data.model.ConversationCombinedLifecycle.restoreIntelligenceEffort(
+                        features,
+                        room.id,
+                        room.isTemporary,
+                        savedStateHandle.get<String>("draftIntelligenceEffort")
+                    ),
                     research = features.conversationResearch[room.id],
                     // A GitHub conversation retains the user's ordinary tool selection.
                     // Live profile, connection and per-tool policy still control dispatch.

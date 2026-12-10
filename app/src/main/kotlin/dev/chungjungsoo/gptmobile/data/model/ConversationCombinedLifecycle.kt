@@ -1,5 +1,6 @@
 package dev.chungjungsoo.gptmobile.data.model
 
+import dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort
 import java.util.UUID
 
 /** Pure transitions shared by repository writes, migration, and lifecycle tests. */
@@ -10,6 +11,31 @@ object ConversationCombinedLifecycle {
         val identity = preferredIdentity?.takeIf(String::isNotBlank) ?: UUID.randomUUID().toString()
         check(identity !in current.conversationIdentities.values) { "Another conversation owns this identity." }
         return current.copy(conversationIdentities = current.conversationIdentities + (chatId to identity))
+    }
+
+    /** A queued preference write must still belong to the same live conversation. */
+    fun saveIntelligenceEffort(
+        current: AppFeatureSettings,
+        chatId: Int,
+        expectedIdentity: String,
+        effort: IntelligenceEffort
+    ): AppFeatureSettings {
+        require(chatId > 0 && expectedIdentity.isNotBlank())
+        check(current.conversationIdentities[chatId] == expectedIdentity) { "The conversation identity changed." }
+        check(chatId !in current.combinedSettingsDeletions) { "The conversation is being deleted." }
+        return current.copy(conversationIntelligenceEffort = current.conversationIntelligenceEffort + (chatId to effort))
+    }
+
+    /** Temporary rooms never restore a persisted or saved-state effort preference. */
+    fun restoreIntelligenceEffort(
+        current: AppFeatureSettings,
+        chatId: Int,
+        temporary: Boolean,
+        draftEffortName: String?
+    ): IntelligenceEffort? = when {
+        temporary -> IntelligenceEffort.BALANCED
+        chatId > 0 -> current.conversationIntelligenceEffort[chatId]
+        else -> IntelligenceEffort.entries.firstOrNull { it.name == draftEffortName } ?: IntelligenceEffort.BALANCED
     }
 
     fun save(current: AppFeatureSettings, chatId: Int, settings: ConversationCombinedSettings, expectedRevision: Long): AppFeatureSettings {

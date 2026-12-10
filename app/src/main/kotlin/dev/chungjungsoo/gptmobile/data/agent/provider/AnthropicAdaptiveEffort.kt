@@ -20,7 +20,13 @@ internal object AnthropicAdaptiveEffort {
         constraints: RequestConstraints
     ): JsonObject? {
         val direct = runCatching { URI(apiUrl) }.getOrNull()?.let {
-            it.scheme.equals("https", true) && it.host.equals("api.anthropic.com", true) && it.userInfo == null
+            it.scheme.equals("https", true) &&
+                it.host.equals("api.anthropic.com", true) &&
+                it.userInfo == null &&
+                it.port in setOf(-1, 443) &&
+                it.rawPath in setOf("", "/", "/v1", "/v1/") &&
+                it.rawQuery == null &&
+                it.rawFragment == null
         } == true
         if (!direct ||
             model !in supportedModels ||

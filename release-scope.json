@@ -4,6 +4,7 @@
   "qualification": "scoped",
   "baseCommit": "6435462ac6f306d63b720205a9f2aafc33de1e4d",
   "changes": [
+    "Disclose the thirteen exact reviewed Adaptive Intelligence source, test and ledger paths; restrict optional Claude adaptive effort to native HTTPS Messages API bases with default/TLS port and no encoded/custom path, userinfo, query or fragment. Existing explicit controls, schemas and hard caps retain precedence; regression source does not establish live-provider behavior.",
     "Disclose the authorized portable benchmark ranking-blocker explanations and protected diagnostic event read, export and watermark validation with corruption regression coverage. Exact-head execution and full benchmark and diagnostic acceptance remain required; no ranking eligibility, release qualification or test gate is changed.",
     "Explain remaining output headroom on a bounded context admission rejection and retain the December 8 issue-action reconciliation record. The new tests and reported runtime recovery remain subject to exact-head hosted and physical-device qualification; action-taken issue disposition is not acceptance.",
     "Record repeated client native allocator observations and separate Java/native heap peaks and counts from client and isolated-worker PSS. Preserve unknown legacy values and retain the associated mixed-observation regression. Hosted regression execution and physical-device memory qualification remain outstanding.",
@@ -486,6 +487,7 @@
     "Disposition of open reports #3444–#3464 against the current draft, deterministic oversized writer-handoff regression fixture, explicit historical voice archive scope, and archival of stale terminal-flow evidence without changing acceptance gates."
   ],
   "limitations": [
+    "The December 9 Adaptive Intelligence Instant–Pro request is incomplete: shared composer, timing estimates, lifecycle, optional assistance and provider-specific controls have partial implementation only. Finish now, Think deeper, universal recovery, authorized routing, matched benchmarks and exact Android, Windows, live-provider and physical-device qualification remain outstanding; no signed release is authorized until all fifteen acceptance items and the coordinated release gates pass.",
     "Benchmark client native allocator bytes are not total native PSS or isolated-worker heap; physical handset memory measurements and the December 7 fifty-item acceptance remain unverified.",
     "Fourth-attempt audio-focus diagnostics require the updated receiver advertising VOICE_FOCUS_RETRY_COUNT_V2. Older receivers retain the approved report without dispatch; no fourth-attempt count is truncated. Playback policy and physical handset qualification remain independent.",
     "Unified Reliability v2 is not complete; this scoped release does not certify the broader milestone or unexecuted scenarios.",
@@ -579,6 +581,19 @@
     "Minified native memory smoke"
   ],
   "allowedPaths": [
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/IntelligenceEffort.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/IntelligenceLatencyHistory.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/provider/AnthropicAdaptiveEffort.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/provider/DeepSeekAdaptiveEffort.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/provider/GeminiAdaptiveEffort.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/IntelligenceEffortChip.kt",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/IntelligenceEffortIntegrationTest.kt",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/IntelligenceEffortTest.kt",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/IntelligenceLatencyHistoryTest.kt",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/provider/AnthropicAdaptiveEffortTest.kt",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/provider/DeepSeekAdaptiveEffortTest.kt",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/provider/GeminiAdaptiveEffortTest.kt",
+    "docs/repairs/adaptive-intelligence-effort-2026-12-09.md",
     ".gitattributes",
     ".github/workflows/apply-ui-pipeline.yml",
     ".github/workflows/audit-workspace.yml",

@@ -46,6 +46,34 @@ class AnthropicAdaptiveEffortTest {
         }
     }
 
+    @Test fun nativeEndpointMustMatchTheExactMessagesApiBase() {
+        val preference = constraints(IntelligenceEffort.PRO)
+        val schema = JsonObject(mapOf("format" to JsonObject(emptyMap())))
+        for (url in listOf(
+            "https://api.anthropic.com",
+            "https://api.anthropic.com/",
+            "https://api.anthropic.com/v1",
+            "https://api.anthropic.com/v1/",
+            "https://api.anthropic.com:443/v1"
+        )) {
+            val merged = AnthropicAdaptiveEffort.outputConfig(schema, url, model, true, 16_000, preference)
+            assertEquals(JsonPrimitive("high"), merged?.get("effort"))
+            assertEquals(schema["format"], merged?.get("format"))
+        }
+        for (url in listOf(
+            "https://api.anthropic.com:8443/v1",
+            "https://api.anthropic.com/proxy/v1",
+            "https://api.anthropic.com/%76%31",
+            "https://api.anthropic.com/v1/../v1",
+            "https://api.anthropic.com/v1?route=custom",
+            "https://api.anthropic.com/v1#alternate",
+            "https://user@api.anthropic.com/v1"
+        )) {
+            assertSame(schema, AnthropicAdaptiveEffort.outputConfig(schema, url, model, true, 16_000, preference))
+            assertNull(AnthropicAdaptiveEffort.outputConfig(null, url, model, true, 16_000, preference))
+        }
+    }
+
     @Test fun unsupportedRoutesAndExistingOutputConfigRemainUnchanged() {
         val preference = constraints(IntelligenceEffort.PRO)
         for (url in listOf("http://api.anthropic.com/v1", "https://api.anthropic.com.evil.example/v1", "https://proxy.example/v1")) {

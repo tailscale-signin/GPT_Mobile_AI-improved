@@ -1,5 +1,10 @@
 # Android 0.9.66.19 — GitHub intelligence, voice and Windows Gateway
 
+## Adaptive Intelligence (partial implementation)
+
+- Disclose the thirteen exact reviewed Adaptive Intelligence source, test and ledger paths; restrict optional Claude adaptive effort to native HTTPS Messages API bases with default/TLS port and no encoded/custom path, userinfo, query or fragment. Existing explicit controls, schemas and hard caps retain precedence; regression source does not establish live-provider behavior.
+- The December 9 Adaptive Intelligence Instant–Pro request is incomplete: shared composer, timing estimates, lifecycle, optional assistance and provider-specific controls have partial implementation only. Finish now, Think deeper, universal recovery, authorized routing, matched benchmarks and exact Android, Windows, live-provider and physical-device qualification remain outstanding; no signed release is authorized until all fifteen acceptance items and the coordinated release gates pass.
+
 ## Targeted benchmark workload retest
 
 - Retest only positively unstarted Standard workloads blocked by retained readiness evidence, with fresh readiness and request identities. Prior results remain unchanged; targeted diagnostics are excluded from ranking and Quick Retest setup reuse. Initially scoped to the existing remote capability-readiness routes; hosted regression, device and live-provider qualification remain required.

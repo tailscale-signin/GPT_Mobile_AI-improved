@@ -83,7 +83,11 @@ class GitHubPersonalContextIsolationTest {
         )
         for (destination in listOf(true, false)) {
             val projected = GitHubPersonalContextIsolation.project(
-                listOf(current), listOf(listOf(prior)), "github-connection", emptyList(), privateDestination = destination
+                listOf(current),
+                listOf(listOf(prior)),
+                "github-connection",
+                emptyList(),
+                privateDestination = destination
             )
             assertTrue(projected.fresh)
             assertTrue(projected.assistants.isEmpty())

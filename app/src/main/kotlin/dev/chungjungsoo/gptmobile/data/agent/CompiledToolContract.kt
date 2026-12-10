@@ -1,5 +1,7 @@
 package dev.chungjungsoo.gptmobile.data.agent
 
+import java.nio.ByteBuffer
+import java.security.MessageDigest
 import java.util.IdentityHashMap
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
@@ -191,6 +193,72 @@ internal fun toolJsonEquivalent(left: JsonElement, right: JsonElement): Boolean 
     }
 }
 
+/**
+ * Values have already passed ToolValidationBudget.input. Retain bounded digests
+ * instead of an additional serialized copy of every potentially large item.
+ * A digest is only a bucket key: exact equality still decides duplication.
+ */
+internal fun toolJsonHasDuplicates(values: JsonArray): Boolean {
+    val digest = MessageDigest.getInstance("SHA-256")
+    val scratch = ByteArray(8192)
+    val seen = HashMap<ByteBuffer, MutableList<JsonElement>>()
+
+    fun writeSize(size: Int) {
+        digest.update((size ushr 24).toByte())
+        digest.update((size ushr 16).toByte())
+        digest.update((size ushr 8).toByte())
+        digest.update(size.toByte())
+    }
+
+    fun writeText(text: String) {
+        // Encode raw UTF-16 units with a length prefix. No replacement of
+        // malformed surrogate units and no ambiguity between adjacent fields.
+        writeSize(text.length)
+        var offset = 0
+        while (offset < text.length) {
+            val count = minOf(scratch.size / 2, text.length - offset)
+            for (index in 0 until count) {
+                val code = text[offset + index].code
+                scratch[index * 2] = (code ushr 8).toByte()
+                scratch[index * 2 + 1] = code.toByte()
+            }
+            digest.update(scratch, 0, count * 2)
+            offset += count
+        }
+    }
+
+    fun visit(value: JsonElement) {
+        when (value) {
+            is JsonObject -> {
+                digest.update(1.toByte())
+                writeSize(value.size)
+                for (key in value.keys.sorted()) {
+                    writeText(key)
+                    visit(value.getValue(key))
+                }
+            }
+            is JsonArray -> {
+                digest.update(2.toByte())
+                writeSize(value.size)
+                value.forEach(::visit)
+            }
+            is JsonPrimitive -> {
+                digest.update((if (value.isString) 3 else 4).toByte())
+                writeText(if (value.isString) value.content else toolJsonIdentity(value))
+            }
+        }
+    }
+
+    for (value in values) {
+        visit(value)
+        val key = ByteBuffer.wrap(digest.digest())
+        val bucket = seen.getOrPut(key) { mutableListOf() }
+        if (bucket.any { toolJsonEquivalent(it, value) }) return true
+        bucket += value
+    }
+    return false
+}
+
 /** Do not render a potentially body-sized enum merely to truncate its error message. */
 private fun boundedEnumDescription(allowed: JsonArray): String = buildString {
     for (index in 0 until minOf(20, allowed.size)) {
@@ -323,7 +391,7 @@ internal object ToolContractValidation {
             }
         }
         if (value is JsonArray) {
-            if (schema["uniqueItems"] == JsonPrimitive(true) && value.map(::toolJsonIdentity).distinct().size != value.size) invalid("$path: duplicate items", "OUT_OF_RANGE")
+            if (schema["uniqueItems"] == JsonPrimitive(true) && toolJsonHasDuplicates(value)) invalid("$path: duplicate items", "OUT_OF_RANGE")
             (schema["minItems"] as? JsonPrimitive)?.intOrNull?.let { if (value.size < it) invalid("$path: too few items", "OUT_OF_RANGE") }
             (schema["maxItems"] as? JsonPrimitive)?.intOrNull?.let { if (value.size > it) invalid("$path: too many items", "OUT_OF_RANGE") }
             (schema["items"] as? JsonObject)?.let { item -> value.forEachIndexed { index, child -> errors += validateCompiled(child, item, "$path[$index]", depth + 1, classes, plan, budget) } }

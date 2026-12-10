@@ -65,6 +65,33 @@ class CompiledToolContractTest {
         assertTrue(errors.single().length < 550)
     }
 
+    @Test fun uniqueItemDigestsPreserveLegacyCanonicalEquality() {
+        val values = listOf(
+            "1", "1.0", "1e0", "-0", "0.0", "true", "null", "\"1\"", "[]", "{}",
+            "[1,2]", "[1.0,2e0]", "[2,1]", "{\"x\":1,\"y\":[true,null]}",
+            "{\"y\":[true,null],\"x\":1.0}"
+        ).map(Json::parseToJsonElement) + listOf(
+            JsonPrimitive("FB"), JsonPrimitive("Ea"), JsonPrimitive("\uD800"),
+            JsonPrimitive("\uDC00"), JsonPrimitive("?"), JsonPrimitive("🚀")
+        )
+        for (left in values) {
+            for (right in values) {
+                val pair = JsonArray(listOf(left, right))
+                assertEquals(toolJsonIdentity(left) == toolJsonIdentity(right), toolJsonHasDuplicates(pair))
+            }
+        }
+    }
+
+    @Test fun uniqueItemsRejectsEquivalentNestedValuesWithoutSerializingLargeItems() {
+        val schema = JsonObject(mapOf("type" to JsonPrimitive("array"), "uniqueItems" to JsonPrimitive(true)))
+        val large = "界🚀".repeat(49_999)
+        val first = JsonObject(mapOf("body" to JsonPrimitive(large), "number" to JsonPrimitive(1)))
+        val duplicate = JsonObject(mapOf("number" to Json.parseToJsonElement("1.0"), "body" to JsonPrimitive(large)))
+        val distinct = JsonObject(mapOf("body" to JsonPrimitive(large + "x"), "number" to JsonPrimitive(1)))
+        assertTrue(ToolContractValidation.errors(JsonArray(listOf(first, distinct)), schema).isEmpty())
+        assertEquals(listOf("$: duplicate items"), ToolContractValidation.errors(JsonArray(listOf(first, distinct, duplicate)), schema))
+    }
+
     @Test fun admittedPlanOwnsMutableCallerBackedEnumAndConstantContainers() {
         val choices = mutableListOf<kotlinx.serialization.json.JsonElement>(JsonPrimitive("allowed"))
         val fields = linkedMapOf<String, kotlinx.serialization.json.JsonElement>("id" to JsonObject(mapOf("enum" to JsonArray(choices))))

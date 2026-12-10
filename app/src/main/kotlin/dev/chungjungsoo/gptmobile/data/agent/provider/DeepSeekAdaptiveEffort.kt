@@ -1,0 +1,65 @@
+package dev.chungjungsoo.gptmobile.data.agent.provider
+
+import dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort
+import dev.chungjungsoo.gptmobile.data.context.ReasoningMode
+import dev.chungjungsoo.gptmobile.data.dto.openai.common.Role
+import dev.chungjungsoo.gptmobile.data.dto.openai.request.ChatCompletionRequest
+import java.net.URI
+
+/** Native DeepSeek Chat Completions only; never infer capability from a proxy model name. */
+internal object DeepSeekAdaptiveEffort {
+    private val models = setOf("deepseek-flash", "deepseek-v4-pro")
+
+    fun supports(apiUrl: String, model: String): Boolean = model in models &&
+        runCatching { URI(apiUrl) }.getOrNull()?.let {
+            it.scheme.equals("https", true) &&
+                it.host.equals("api.deepseek.com", true) &&
+                it.userInfo == null &&
+                it.port in setOf(-1, 443) &&
+                it.path in setOf("", "/") &&
+                it.query == null &&
+                it.fragment == null
+        } == true
+
+    fun apply(
+        request: ChatCompletionRequest,
+        apiUrl: String,
+        profileReasoning: Boolean,
+        constraints: RequestConstraints
+    ): ChatCompletionRequest {
+        if (!supports(apiUrl, request.model)) return request
+        // The native endpoint defaults to thinking enabled. Merely omitting effort is not Off.
+        if (!constraints.allowReasoning || constraints.reasoningModeOverride == ReasoningMode.OFF) {
+            return request.copy(reasoningEffort = "none")
+        }
+        if (!profileReasoning &&
+            !constraints.maximizeReasoning &&
+            constraints.reasoningModeOverride != ReasoningMode.ON
+        ) {
+            return request.copy(reasoningEffort = "none")
+        }
+        // This adapter does not yet retain DeepSeek's complete reasoning_content tool replay.
+        // Do not introduce a positive effort override into such a round.
+        if (!request.tools.isNullOrEmpty() ||
+            request.toolChoice !in setOf(null, "none") ||
+            request.messages.any { it.role == Role.TOOL || !it.toolCalls.isNullOrEmpty() || it.toolCallId != null } ||
+            request.reasoning != null ||
+            request.chatTemplateKwargs != null ||
+            request.reasoningEffort != null ||
+            constraints.maximizeReasoning ||
+            constraints.gitHubEffort != null ||
+            constraints.reasoningModeOverride !in setOf(null, ReasoningMode.AUTO) ||
+            constraints.preferredIntelligenceEffort() == null
+        ) {
+            return request
+        }
+        val effort = when (constraints.intelligenceEffort) {
+            IntelligenceEffort.INSTANT, IntelligenceEffort.FAST -> "low"
+            IntelligenceEffort.DEEP, IntelligenceEffort.PRO -> "high"
+            else -> return request
+        }
+        // Low/high are soft provider controls, not a guaranteed visible-token reserve.
+        // Do not request max or change a configured output cap.
+        return request.copy(reasoningEffort = effort)
+    }
+}

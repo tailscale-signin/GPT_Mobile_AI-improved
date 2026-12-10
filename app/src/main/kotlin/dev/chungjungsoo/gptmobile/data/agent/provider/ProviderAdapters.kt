@@ -494,6 +494,7 @@ class OpenAICompatibleAdapter @Inject constructor(
         // instead of rebuilding a very large streamRound state machine every round.
         val isOpenRouter = platform.compatibleType == ClientType.OPENROUTER
         val isNvidia = platform.compatibleType == ClientType.NVIDIA
+        val isNativeDeepSeek = platform.compatibleType == ClientType.CUSTOM && DeepSeekAdaptiveEffort.supports(platform.apiUrl, platform.model)
         val isOllama = platform.compatibleType == ClientType.OLLAMA
         val isLlama = platform.compatibleType == ClientType.LLAMA
         val llamaReasoning = if (isLlama) {
@@ -590,7 +591,7 @@ class OpenAICompatibleAdapter @Inject constructor(
             allowToolRequests = constraints.allowTools,
             permissionRevision = constraints.permissionRevision,
             requireKnownCapacity = constraints.requireKnownCapacity,
-            reasoningMode = llamaReasoning,
+            reasoningMode = if (isNativeDeepSeek) constraints.reasoningModeOverride ?: llamaReasoning else llamaReasoning,
             maximizeReasoning = constraints.maximizeReasoning && !mechanicalReasoning && !automaticVisibleDelivery,
             allowReasoning = constraints.allowReasoning,
             token = activeKey.takeIf { it.isNotBlank() && (platform.compatibleType != ClientType.FREE || dev.chungjungsoo.gptmobile.data.model.FreeAiProvider.requireFor(platform).acceptsUserToken) },
@@ -693,6 +694,8 @@ class OpenAICompatibleAdapter @Inject constructor(
                     !requestTools.isNullOrEmpty()
                 )
                 if (compatible.isEmpty()) baseRequest else baseRequest.copy(models = compatible, provider = parsedRouting.copy(requireParameters = true))
+            } else if (isNativeDeepSeek) {
+                DeepSeekAdaptiveEffort.apply(baseRequest, platform.apiUrl, platform.reasoning, constraints)
             } else if (isNvidia) {
                 NvidiaRequestPolicy.prepare(baseRequest, platform.reasoning || constraints.maximizeReasoning, constraints.allowReasoning)
             } else if (config.freeProvider == dev.chungjungsoo.gptmobile.data.model.FreeAiProvider.BLOCKRUN && platform.model == "nvidia/nemotron-3.5-lightning") {

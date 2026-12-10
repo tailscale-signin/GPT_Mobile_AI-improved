@@ -127,6 +127,61 @@ class ToolResultDeliveryProofTest {
         assertTrue(body["prior_delivery_scope"] != JsonPrimitive("FULL_RESULT"))
     }
 
+    @Test fun exactDeliveryOfGenericProjectionDoesNotConsumeTheOriginalEvidence() {
+        val call = ProviderEvent.ToolCall("source", "github_context", JsonObject(emptyMap()))
+        val original = ToolResultContent.Json(
+            buildJsonObject {
+                put("path", "src/Feature.kt")
+                put("content", "source text 🚀".repeat(4000))
+            }
+        )
+        val projected = ToolResultEnvelope.compact(original, 512)
+        val result = AgentToolResult(call.callId, projected, false, retainedContent = original)
+        val delivered = ToolResultDeliveryProof.capture(listOf(result))
+        assertTrue(ToolResultDeliveryProof.matches(result, delivered))
+        assertEquals(JsonPrimitive(true), ((projected as ToolResultContent.Json).value as JsonObject)["projection_only"])
+        assertTrue(ToolResultDeliveryProof.qualifiedConsumed(listOf(AgentToolExchange(listOf(call), listOf(result))), setOf(call.callId), delivered).isEmpty())
+    }
+
+    @Test fun observationAndNativeCompactWrappersKeepTheirRecoveryEligible() {
+        val bodies = listOf(
+            buildJsonObject { put("observationTruncated", true) },
+            buildJsonObject {
+                put("schema", "github.operation.v1")
+                put("projection", "COMPACT")
+            },
+            buildJsonObject {
+                put("schema", "github.operation.v1")
+                put("original_available_via_recovery", true)
+            }
+        )
+        val call = ProviderEvent.ToolCall("page", "github_context", JsonObject(emptyMap()))
+        for (body in bodies) {
+            val result = AgentToolResult(call.callId, ToolResultContent.Json(body), false)
+            val delivered = ToolResultDeliveryProof.capture(listOf(result))
+            assertTrue(ToolResultDeliveryProof.matches(result, delivered))
+            assertTrue(ToolResultDeliveryProof.qualifiedConsumed(listOf(AgentToolExchange(listOf(call), listOf(result))), setOf(call.callId), delivered).isEmpty())
+        }
+    }
+
+    @Test fun exactNativePartialPageMayQualifyItsOwnDeliveredScope() {
+        val call = ProviderEvent.ToolCall("page", "github_context", JsonObject(emptyMap()))
+        val result = AgentToolResult(
+            call.callId,
+            ToolResultContent.Json(
+                buildJsonObject {
+                    put("schema", "github.operation.v1")
+                    put("evidence_complete", false)
+                    put("has_more", true)
+                    put("next_cursor", "issued:next")
+                }
+            ),
+            false
+        )
+        val delivered = ToolResultDeliveryProof.capture(listOf(result))
+        assertEquals(setOf(call.callId), ToolResultDeliveryProof.qualifiedConsumed(listOf(AgentToolExchange(listOf(call), listOf(result))), setOf(call.callId), delivered))
+    }
+
     @Test fun anExactlyDeliveredSemanticSummaryQualifiesOnlyItsOwnScope() {
         val call = ProviderEvent.ToolCall("summary", "github_context", JsonObject(emptyMap()))
         val result = AgentToolResult(

@@ -143,7 +143,7 @@ class GitHubClaimRepairTest {
         assertTrue("format_correction" in resumed.prompts.single())
     }
 
-    @Test fun processInterruptionAfterDispatchReservationNeverReplaysAnUnsettledRepair() = runBlocking {
+    @Test fun processInterruptionAfterDispatchAllowsOneExactReadOnlyRecovery() = runBlocking {
         for (interruptBeforeProvider in listOf(true, false)) {
             val harness = Harness(request())
             val cancelled = CancellationException("process interrupted")
@@ -159,11 +159,20 @@ class GitHubClaimRepairTest {
                 assertSame(cancelled, actual)
             }
             assertEquals(JsonPrimitive("IN_FLIGHT"), harness.retained?.get("attempt_state"))
+
             val resumed = Harness(harness.request).also { it.retained = harness.retained }
-            val failed = failure { resumed.collect { error("Dispatch disposition must be inspected") } }
+            resumed.collect { completed(valid) }
+            assertEquals(listOf(4), resumed.limits())
+            assertEquals(JsonPrimitive(true), resumed.retained?.get("in_flight_recovery_used"))
+
+            val retriedAgain = Harness(harness.request).also { it.retained = resumed.retained }
+            val failed = failure { retriedAgain.collect { error("The bounded recovery allowance is exhausted") } }
             assertEquals("GITHUB_EXTRACTION_REPAIR_STATE_INVALID", failed.code)
-            assertEquals(JsonPrimitive("SAVED_REPAIR_ATTEMPT_REQUIRES_INSPECTION"), failed.observations?.get("claim_extraction_repair_blocker"))
-            assertTrue(resumed.prompts.isEmpty())
+            assertEquals(
+                JsonPrimitive("SAVED_REPAIR_OUTCOME_UNKNOWN_RETRY_EXHAUSTED"),
+                failed.observations?.get("claim_extraction_repair_blocker")
+            )
+            assertTrue(retriedAgain.prompts.isEmpty())
         }
     }
 

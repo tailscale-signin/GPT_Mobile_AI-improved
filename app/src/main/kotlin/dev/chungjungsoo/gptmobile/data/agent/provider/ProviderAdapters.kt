@@ -591,7 +591,7 @@ class OpenAICompatibleAdapter @Inject constructor(
             allowToolRequests = constraints.allowTools,
             permissionRevision = constraints.permissionRevision,
             requireKnownCapacity = constraints.requireKnownCapacity,
-            reasoningMode = if (isNativeDeepSeek) constraints.reasoningModeOverride ?: llamaReasoning else llamaReasoning,
+            reasoningMode = if (isNativeDeepSeek || isNvidia) constraints.reasoningModeOverride ?: llamaReasoning else llamaReasoning,
             maximizeReasoning = constraints.maximizeReasoning && !mechanicalReasoning && !automaticVisibleDelivery,
             allowReasoning = constraints.allowReasoning,
             token = activeKey.takeIf { it.isNotBlank() && (platform.compatibleType != ClientType.FREE || dev.chungjungsoo.gptmobile.data.model.FreeAiProvider.requireFor(platform).acceptsUserToken) },
@@ -697,7 +697,7 @@ class OpenAICompatibleAdapter @Inject constructor(
             } else if (isNativeDeepSeek) {
                 DeepSeekAdaptiveEffort.apply(baseRequest, platform.apiUrl, platform.reasoning, constraints)
             } else if (isNvidia) {
-                NvidiaRequestPolicy.prepare(baseRequest, platform.reasoning || constraints.maximizeReasoning, constraints.allowReasoning)
+                NvidiaRequestPolicy.prepareForTurn(baseRequest, platform.apiUrl, platform.reasoning, constraints)
             } else if (config.freeProvider == dev.chungjungsoo.gptmobile.data.model.FreeAiProvider.BLOCKRUN && platform.model == "nvidia/nemotron-3.5-lightning") {
                 baseRequest.copy(chatTemplateKwargs = kotlinx.serialization.json.JsonObject(mapOf("enable_thinking" to JsonPrimitive((platform.reasoning || constraints.maximizeReasoning) && constraints.allowReasoning))))
             } else {

@@ -6,12 +6,17 @@ import java.net.URI
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 
-/** The native generateContent budget is not interchangeable with thinkingLevel or proxy controls. */
+/** Native generateContent budgets and levels are distinct controls, never proxy controls. */
 internal object GeminiAdaptiveEffort {
     private val budgetModels = setOf("gemini-2.5-flash-lite", "gemini-2.5-flash")
 
-    private fun supported(apiUrl: String, model: String): Boolean = model in budgetModels &&
-        runCatching { URI(apiUrl) }.getOrNull()?.let {
+    private val minimalModels = setOf("gemini-3-flash-preview", "gemini-3.5-flash", "gemini-3.5-flash-lite", "gemini-3.6-flash")
+    private val mediumModels = minimalModels + setOf("gemini-3.1-pro-preview", "gemini-3.7-flash", "gemini-3.8-flash")
+    private val levelModels = mediumModels + "gemini-3-pro-preview"
+
+    private fun supported(apiUrl: String, model: String): Boolean = model in budgetModels && nativeEndpoint(apiUrl)
+
+    private fun nativeEndpoint(apiUrl: String): Boolean = runCatching { URI(apiUrl) }.getOrNull()?.let {
             it.scheme.equals("https", true) &&
                 it.host.equals("generativelanguage.googleapis.com", true) &&
                 it.userInfo == null &&
@@ -43,7 +48,28 @@ internal object GeminiAdaptiveEffort {
         }
     }
 
-    /** Both models accept zero or a budget of at least 512. Leave visible output headroom at every cap. */
+    /** Levels are advisory; none of these models guarantees reasoning can be disabled. */
+    fun level(apiUrl: String, model: String, profileReasoning: Boolean, constraints: RequestConstraints): String? {
+        if (model !in levelModels ||
+            !nativeEndpoint(apiUrl) ||
+            !profileReasoning ||
+            constraints.gitHubEffort != null ||
+            constraints.maximizeReasoning ||
+            constraints.reasoningModeOverride !in setOf(null, ReasoningMode.AUTO) ||
+            constraints.preferredIntelligenceEffort() == null
+        ) {
+            return null
+        }
+        return when (constraints.intelligenceEffort) {
+            IntelligenceEffort.INSTANT -> if (model in minimalModels) "MINIMAL" else "LOW"
+            IntelligenceEffort.FAST -> "LOW"
+            IntelligenceEffort.BALANCED -> if (model in mediumModels) "MEDIUM" else null
+            IntelligenceEffort.DEEP, IntelligenceEffort.PRO -> "HIGH"
+            else -> null
+        }
+    }
+
+    /** Both budget models accept zero or a budget of at least 512. Leave visible output headroom at every cap. */
     fun bound(generation: JsonObject, target: Int, cap: Long, minimumVisibleTokens: Long): JsonObject {
         require(target in 512..8192 && cap > 0 && minimumVisibleTokens >= 0)
         val thinking = generation["thinkingConfig"] as? JsonObject ?: return generation

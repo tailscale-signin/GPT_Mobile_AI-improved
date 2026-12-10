@@ -77,6 +77,23 @@ class ReasoningControlReceiptTest {
         assertEquals("NOT_TRANSMITTED", absent.providerSupport)
     }
 
+    @Test fun nativeGoogleLevelReceiptNeverClaimsDisableOrObservedComputation() {
+        val config = ProviderRequestConfig(
+            "https://generativelanguage.googleapis.com/",
+            null,
+            allowReasoning = false,
+            requestedIntelligenceEffort = dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.INSTANT
+        )
+        val receipt = ReasoningControlReceipt.fromPayload("""{"generationConfig":{"thinkingConfig":{"thinkingLevel":"MINIMAL","private":"hidden"}}}""", config)
+        assertTrue(receipt.disableRequested)
+        assertFalse(receipt.transmitsDisable)
+        assertEquals("generationConfig.thinkingConfig.thinkingLevel=MINIMAL", receipt.transmittedControl)
+        assertEquals("EFFORT_ONLY", receipt.providerSupport)
+        assertEquals(kotlinx.serialization.json.JsonNull, receipt.evidence()["effective_reasoning"])
+        assertFalse(receipt.evidence().toString().contains("hidden"))
+        assertNull(ReasoningControlReceipt.fromPayload("""{"generationConfig":{"thinkingConfig":{"thinkingLevel":"arbitrary"}}}""", config).transmittedControl)
+    }
+
     @Test fun requestedDisableDoesNotInventATransmittedControl() {
         val receipt = ReasoningControlReceipt.fromPayload("""{"model":"automatic"}""", allowReasoning = false)
         assertTrue(receipt.disableRequested)

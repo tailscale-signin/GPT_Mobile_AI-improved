@@ -76,6 +76,7 @@ data class ReasoningControlReceipt(
             val anthropicEffort = (root?.get("output_config") as? JsonObject).enumSetting("effort", setOf("low", "medium", "high", "xhigh", "max"))
             val google = (root?.get("generationConfig") as? JsonObject)?.get("thinkingConfig") as? JsonObject
             val googleBudget = google.integerSetting("thinkingBudget")?.takeIf { it >= -1 }
+            val googleLevel = google.enumSetting("thinkingLevel", setOf("MINIMAL", "LOW", "MEDIUM", "HIGH", "minimal", "low", "medium", "high"))
             val includeThoughts = google.booleanSetting("includeThoughts")
             // Retain only typed, bounded settings. Prompt text, tokens, endpoint and arbitrary
             // provider extensions never become part of this durable request evidence.
@@ -88,13 +89,14 @@ data class ReasoningControlReceipt(
                 anthropicBudget?.let { put("thinking.budget_tokens", it) }
                 anthropicEffort?.let { put("output_config.effort", it) }
                 googleBudget?.let { put("generationConfig.thinkingConfig.thinkingBudget", it) }
+                googleLevel?.let { put("generationConfig.thinkingConfig.thinkingLevel", it) }
                 includeThoughts?.let { put("generationConfig.thinkingConfig.includeThoughts", it) }
             }
             val control = controls.entries.joinToString(";") { (key, value) -> "$key=${(value as JsonPrimitive).content}" }.takeIf { it.isNotEmpty() }
             val disables = enabled == false || templateControls.any { !it.second } || effort == "none" || responseEffort == "none" || anthropicType == "disabled" || googleBudget == 0
             val support = when {
                 control == null -> "NOT_TRANSMITTED"
-                !disables && controls.keys.all { it in setOf("reasoning_effort", "reasoning.effort", "thinking.budget_tokens", "output_config.effort", "generationConfig.thinkingConfig.thinkingBudget") } -> "EFFORT_ONLY"
+                !disables && controls.keys.all { it in setOf("reasoning_effort", "reasoning.effort", "thinking.budget_tokens", "output_config.effort", "generationConfig.thinkingConfig.thinkingBudget", "generationConfig.thinkingConfig.thinkingLevel") } -> "EFFORT_ONLY"
                 controls.keys == setOf("generationConfig.thinkingConfig.includeThoughts") -> "VISIBILITY_ONLY"
                 else -> "UNVERIFIED"
             }

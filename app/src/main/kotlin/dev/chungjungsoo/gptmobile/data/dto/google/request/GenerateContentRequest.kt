@@ -113,7 +113,11 @@ data class ThinkingConfig(
 
     @SerialName("includeThoughts")
     @EncodeDefault(EncodeDefault.Mode.NEVER)
-    val includeThoughts: Boolean = false
+    val includeThoughts: Boolean = false,
+
+    @SerialName("thinkingLevel")
+    @EncodeDefault(EncodeDefault.Mode.NEVER)
+    val thinkingLevel: String? = null
 )
 
 @Serializable

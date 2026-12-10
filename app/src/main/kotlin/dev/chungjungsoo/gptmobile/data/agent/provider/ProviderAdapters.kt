@@ -1903,6 +1903,7 @@ class GeminiAdapter @Inject constructor(
                 }
                 modelPartsByCall.keys.retainAll(exchanges.flatMap { it.calls }.map { it.callId }.toSet())
                 val responseSchema = ProviderResponseFormatPolicy.google(constraints.finalResponseSchemaJson)
+                val nativeThinkingLevel = GeminiAdaptiveEffort.level(platform.apiUrl, platform.model, platform.reasoning, constraints)
                 val request = GenerateContentRequest(
                     contents = initialContents + exchanges.flatMap { exchange ->
                         val ids = exchange.calls.map { it.callId }.toSet()
@@ -1925,7 +1926,10 @@ class GeminiAdapter @Inject constructor(
                             GeminiAdaptiveEffort.explicitOff(platform.apiUrl, platform.model, constraints) -> GoogleThinkingConfig(thinkingBudget = 0)
                             (platform.reasoning || constraints.maximizeReasoning) &&
                                 constraints.allowReasoning &&
-                                constraints.reasoningModeOverride != dev.chungjungsoo.gptmobile.data.context.ReasoningMode.OFF -> GoogleThinkingConfig(includeThoughts = true)
+                                constraints.reasoningModeOverride != dev.chungjungsoo.gptmobile.data.context.ReasoningMode.OFF -> GoogleThinkingConfig(
+                                includeThoughts = true,
+                                thinkingLevel = nativeThinkingLevel
+                            )
                             else -> null
                         },
                         responseMimeType = "application/json".takeIf { responseSchema != null },

@@ -52,6 +52,44 @@ class GeminiAdaptiveEffortTest {
         assertNull(budget(applyOutputAllowance(source, "GOOGLE", 4096)))
     }
 
+    @Test fun nativeLevelsRespectModelCapabilitiesAndExistingPolicies() {
+        fun levels(id: String) = IntelligenceEffort.entries.map { GeminiAdaptiveEffort.level(endpoint, id, true, pro.copy(intelligenceEffort = it)) }
+        assertEquals(listOf("MINIMAL", "LOW", "MEDIUM", "HIGH", "HIGH"), levels("gemini-3-flash-preview"))
+        assertEquals(listOf("LOW", "LOW", null, "HIGH", "HIGH"), levels("gemini-3-pro-preview"))
+        assertEquals(listOf("LOW", "LOW", "MEDIUM", "HIGH", "HIGH"), levels("gemini-3.8-flash"))
+        assertEquals(List(5) { null }, levels("gemini-3-unknown"))
+        assertEquals(List(5) { null }, levels(model))
+        val id = "gemini-3-flash-preview"
+        assertNull(GeminiAdaptiveEffort.level("https://proxy.example", id, true, pro))
+        assertNull(GeminiAdaptiveEffort.level(endpoint, id, false, pro))
+        assertNull(GeminiAdaptiveEffort.level(endpoint, id, true, pro.copy(reasoningModeOverride = ReasoningMode.ON)))
+        assertNull(GeminiAdaptiveEffort.level(endpoint, id, true, pro.copy(reasoningModeOverride = ReasoningMode.OFF)))
+        assertNull(GeminiAdaptiveEffort.level(endpoint, id, true, pro.copy(allowReasoning = false)))
+        assertNull(GeminiAdaptiveEffort.level(endpoint, id, true, pro.copy(maximizeReasoning = true)))
+        assertNull(GeminiAdaptiveEffort.level(endpoint, id, true, pro.copy(requestRole = "title")))
+        assertNull(GeminiAdaptiveEffort.level(endpoint, id, true, pro.copy(sourceTranslation = true, allowTools = false)))
+        assertFalse(GeminiAdaptiveEffort.explicitOff(endpoint, id, pro.copy(allowReasoning = false)))
+    }
+
+    @Test fun levelDtoOmitsBudgetAndPreservesExistingOutputCapAndSchema() {
+        val config = dev.chungjungsoo.gptmobile.data.dto.google.request.GenerationConfig(
+            maxOutputTokens = 4096,
+            thinkingConfig = dev.chungjungsoo.gptmobile.data.dto.google.request.ThinkingConfig(includeThoughts = true, thinkingLevel = "LOW"),
+            responseMimeType = "application/json",
+            responseJsonSchema = JsonObject(mapOf("type" to JsonPrimitive("object")))
+        )
+        val json = Json { encodeDefaults = true }
+        val encoded = json.encodeToJsonElement(dev.chungjungsoo.gptmobile.data.dto.google.request.GenerationConfig.serializer(), config) as JsonObject
+        val root = JsonObject(mapOf("generationConfig" to encoded))
+        val capped = applyOutputAllowance(root, "GOOGLE", 2048)
+        val generation = capped["generationConfig"] as JsonObject
+        val thinking = generation["thinkingConfig"] as JsonObject
+        assertEquals(JsonPrimitive("LOW"), thinking["thinkingLevel"])
+        assertNull(thinking["thinkingBudget"])
+        assertEquals(JsonPrimitive(2048), generation["maxOutputTokens"])
+        assertEquals(encoded["responseJsonSchema"], generation["responseJsonSchema"])
+    }
+
     @Test fun explicitOffUsesOnlyKnownDisableCapableNativeRoutes() {
         val off = pro.copy(reasoningModeOverride = ReasoningMode.OFF)
         assertTrue(GeminiAdaptiveEffort.explicitOff(endpoint, model, off))

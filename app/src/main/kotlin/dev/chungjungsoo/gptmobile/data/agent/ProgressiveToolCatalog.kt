@@ -73,7 +73,7 @@ class ProgressiveToolCatalog(
     private var stagedRequiredOperations = emptyList<String>()
     private val completedStagedContracts = mutableMapOf<String, String>()
     private var candidateRevision = 0L
-    private var requirementFocusKey: Pair<String, Long>? = null
+    private var requirementFocusKey: Pair<GitHubRequirementToolFocus.Focus, Long>? = null
     private var requirementFocusNames = emptyList<String>()
 
     @Volatile private var conciseReadSchemas = false
@@ -528,7 +528,10 @@ class ProgressiveToolCatalog(
             requirementFocusKey = null
             return hadFocus || previous != presentedSchemas()
         }
-        val key = focus.identity to candidateRevision
+        // A criterion identity can stay stable while the current budget or proof
+        // policy narrows its allowed routes. Cache the entire selected focus, not
+        // just the criterion identity, so stale tool priorities are retired.
+        val key = focus to candidateRevision
         if (requirementFocusKey == key) return false
         val previous = presentedSchemas()
         val previousActive = active.toList()

@@ -482,6 +482,36 @@ class GitHubRequirementToolFocusTest {
         assertFalse(dev.chungjungsoo.gptmobile.data.github.GitHubExecutionContinuation.hasAcquisitionBudget(1, 0, active))
     }
 
+    @Test fun sameCriterionReprioritizesWhenOnlyReadProofRoutesRemain() {
+        val definitions = definitions("github_read", "github_stage_patch", "github_commit", "github_ci")
+        val catalog = ProgressiveToolCatalog(definitions, "Fix all open issues", githubMode = true)
+        val normal = checkpoint(issuePhase(1, "CHANGE"))
+        val reserved = JsonObject(
+            normal + (
+                "stage_budget" to buildJsonObject {
+                    put("remaining_calls", 1)
+                    put("acquisition_allowed", false)
+                    put("verification_acquisition_allowed", true)
+                }
+                )
+        )
+        val first = requireNotNull(catalog.nextAction(normal).focus)
+        val narrowed = requireNotNull(catalog.nextAction(reserved).focus)
+        assertEquals(first.identity, narrowed.identity)
+        assertTrue("github_stage_patch" in first.operations)
+        assertEquals(listOf("github_read"), narrowed.operations)
+        assertTrue(catalog.focusRequirement(normal))
+        val allowed = definitions + catalog.definition
+        assertEquals("github_stage_patch__native", catalog.focusedOperation(catalog.selected(allowed)))
+        assertTrue(catalog.focusRequirement(reserved))
+        assertEquals("github_read__native", catalog.focusedOperation(catalog.selected(allowed)))
+        assertFalse(catalog.focusRequirement(reserved))
+        assertTrue(catalog.focusRequirement(normal))
+        assertEquals("github_stage_patch__native", catalog.focusedOperation(catalog.selected(allowed)))
+        // A focus transition cannot grant permission to an excluded tool.
+        assertNull(catalog.focusedOperation(listOf(catalog.definition)))
+    }
+
     @Test fun liveCiWatchYieldsOnlyToIndependentSourceWork() {
         val catalog = ProgressiveToolCatalog(definitions("github_ci", "github_commit", "github_read"), "Fix and verify the repository", githubMode = true)
         fun waiting(vararg rows: JsonObject) = JsonObject(checkpoint(*rows) + ("observation_state" to JsonPrimitive("WAITING_FOR_CI")))

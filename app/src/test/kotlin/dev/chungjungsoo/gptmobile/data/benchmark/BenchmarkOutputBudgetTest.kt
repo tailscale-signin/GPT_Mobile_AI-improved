@@ -290,11 +290,12 @@ class BenchmarkOutputBudgetTest {
             rounds = listOf(round.copy(reasoningControls = listOf(distinctControl)))
         )
         assertNull(benchmarkObservedOutputBudget(adjusted, replayedInvocation, 2, priorPhysicalIdentities = prior))
+        val thirdControl = control.copy(
+            physicalAttemptIdHash = benchmarkRequestIdentityHash("physical-two"),
+            invocationIdHash = benchmarkRequestIdentityHash("invocation-two")
+        )
         val thirdStage = projected.copy(
-            rounds = listOf(round.copy(reasoningControls = listOf(control.copy(
-                physicalAttemptIdHash = benchmarkRequestIdentityHash("physical-two"),
-                invocationIdHash = benchmarkRequestIdentityHash("invocation-two")
-            ))))
+            rounds = listOf(round.copy(reasoningControls = listOf(thirdControl)))
         )
         assertNotNull(benchmarkObservedOutputBudget(adjusted, thirdStage, 2, priorPhysicalIdentities = prior))
     }

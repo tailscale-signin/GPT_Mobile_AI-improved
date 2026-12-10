@@ -97,6 +97,26 @@ internal object GitHubReasoningPolicy {
                 ) &&
             constraints.requestRole in setOf(dev.chungjungsoo.gptmobile.data.github.GitHubStageBudget.VISIBLE_OUTPUT_REPAIR_ROLE, "github-final-summary", "github-claim-extraction")
 
+    /**
+     * Optional slider controls require a fresh, exact-model catalog hint. A fallback
+     * candidate can use a different dialect; omit the soft override for that request.
+     * No unsupported value or stronger effort is substituted for a missing choice.
+     */
+    fun adaptiveRouterEffort(
+        constraints: RequestConstraints,
+        advertised: dev.chungjungsoo.gptmobile.data.openrouter.OpenRouterCatalogLimits.Limits?,
+        hasFallbackCandidates: Boolean
+    ): String? {
+        if (hasFallbackCandidates || advertised?.reasoningControlAdvertised != true) return null
+        val wanted = constraints.preferredIntelligenceEffort() ?: return null
+        val choices = when (wanted) {
+            dev.chungjungsoo.gptmobile.data.github.GitHubReasoningEffort.MAXIMUM -> listOf("xhigh", "high")
+            dev.chungjungsoo.gptmobile.data.github.GitHubReasoningEffort.LOW -> listOf("low", "minimal")
+            else -> listOf(wanted.wire)
+        }
+        return choices.firstOrNull { it in advertised.reasoningEfforts }
+    }
+
     /** Reserve the most room for visible text that this route explicitly supports. */
     fun visibleOutputEffort(constraints: RequestConstraints, advertised: dev.chungjungsoo.gptmobile.data.openrouter.OpenRouterCatalogLimits.Limits?): String? {
         if (!automaticVisibleDelivery(constraints) || advertised?.reasoningControlAdvertised != true) return null

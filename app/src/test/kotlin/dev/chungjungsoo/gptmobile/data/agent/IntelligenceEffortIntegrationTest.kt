@@ -51,6 +51,45 @@ class IntelligenceEffortIntegrationTest {
     }
 
     @Test
+    fun routerOptionalEffortRequiresExactAdvertisedControlAndNoFallbackCandidates() {
+        val advertised = dev.chungjungsoo.gptmobile.data.openrouter.OpenRouterCatalogLimits.Limits(
+            context = 32768,
+            output = 8192,
+            reasoningControlAdvertised = true,
+            reasoningEfforts = setOf("low", "high", "xhigh")
+        )
+        val expected = listOf("low", "low", null, "high", "xhigh")
+        for ((index, effort) in IntelligenceEffort.entries.withIndex()) {
+            val constraints = RequestConstraints(intelligenceEffort = effort, maxOutputTokens = 4096, allowTools = false)
+            fun selected(limits: dev.chungjungsoo.gptmobile.data.openrouter.OpenRouterCatalogLimits.Limits?, fallback: Boolean = false) =
+                dev.chungjungsoo.gptmobile.data.agent.provider.GitHubReasoningPolicy.adaptiveRouterEffort(constraints, limits, fallback)
+            assertEquals(expected[index], selected(advertised))
+            assertNull(selected(null))
+            assertNull(selected(advertised, fallback = true))
+            assertNull(selected(advertised.copy(reasoningControlAdvertised = false)))
+            assertNull(selected(advertised.copy(reasoningEfforts = setOf("medium"))))
+            assertEquals(4096, constraints.outputLimit(8192))
+            assertEquals(effort, constraints.intelligenceEffort)
+            assertEquals(false, constraints.allowTools)
+        }
+        val instant = RequestConstraints(intelligenceEffort = IntelligenceEffort.INSTANT)
+        val minimalOnly = advertised.copy(reasoningEfforts = setOf("minimal"))
+        assertEquals("minimal", dev.chungjungsoo.gptmobile.data.agent.provider.GitHubReasoningPolicy.adaptiveRouterEffort(instant, minimalOnly, false))
+        val pro = instant.copy(intelligenceEffort = IntelligenceEffort.PRO)
+        assertEquals("high", dev.chungjungsoo.gptmobile.data.agent.provider.GitHubReasoningPolicy.adaptiveRouterEffort(pro, advertised.copy(reasoningEfforts = setOf("high")), false))
+        for (restricted in listOf(
+            instant.copy(allowReasoning = false),
+            instant.copy(reasoningModeOverride = dev.chungjungsoo.gptmobile.data.context.ReasoningMode.OFF),
+            instant.copy(reasoningModeOverride = dev.chungjungsoo.gptmobile.data.context.ReasoningMode.ON),
+            instant.copy(maximizeReasoning = true),
+            instant.copy(gitHubEffort = GitHubReasoningEffort.HIGH),
+            instant.forRole("github-claim-extraction")
+        )) {
+            assertNull(dev.chungjungsoo.gptmobile.data.agent.provider.GitHubReasoningPolicy.adaptiveRouterEffort(restricted, advertised, false))
+        }
+    }
+
+    @Test
     fun requiredEngineeringIsNotReducedToInstantLookup() {
         val saved = GitHubIntelligenceLevel.MAXIMUM_INTELLIGENCE
         assertEquals(saved, saved.forEffort(null, "Test all GitHub tools"))

@@ -591,7 +591,7 @@ class OpenAICompatibleAdapter @Inject constructor(
             allowToolRequests = constraints.allowTools,
             permissionRevision = constraints.permissionRevision,
             requireKnownCapacity = constraints.requireKnownCapacity,
-            reasoningMode = if (isNativeDeepSeek || isNvidia) constraints.reasoningModeOverride ?: llamaReasoning else llamaReasoning,
+            reasoningMode = if (isNativeDeepSeek || isNvidia || isOpenRouter) constraints.reasoningModeOverride ?: llamaReasoning else llamaReasoning,
             maximizeReasoning = constraints.maximizeReasoning && !mechanicalReasoning && !automaticVisibleDelivery,
             allowReasoning = constraints.allowReasoning,
             token = activeKey.takeIf { it.isNotBlank() && (platform.compatibleType != ClientType.FREE || dev.chungjungsoo.gptmobile.data.model.FreeAiProvider.requireFor(platform).acceptsUserToken) },
@@ -648,11 +648,18 @@ class OpenAICompatibleAdapter @Inject constructor(
             parallelToolCalls = ProviderToolBatchPolicy.parallelToolCalls(platform.compatibleType, !requestTools.isNullOrEmpty()),
             provider = parsedRouting,
             reasoning = if (isOpenRouter || config.freeProvider == dev.chungjungsoo.gptmobile.data.model.FreeAiProvider.KILO) {
-                if ((platform.reasoning || constraints.maximizeReasoning) && constraints.allowReasoning) {
+                if ((platform.reasoning || constraints.maximizeReasoning) &&
+                    constraints.allowReasoning &&
+                    constraints.reasoningModeOverride != dev.chungjungsoo.gptmobile.data.context.ReasoningMode.OFF
+                ) {
                     if (automaticVisibleDelivery) {
                         // With no verified low-effort setting, use the provider default. Repeating
                         // maximum effort can exhaust the same output ceiling on hidden reasoning.
                         visibleOutputEffort?.let { OpenRouterReasoning(effort = it) }
+                    } else if (isOpenRouter && constraints.preferredIntelligenceEffort() != null && !mechanicalReasoning) {
+                        val advertised = dev.chungjungsoo.gptmobile.data.openrouter.OpenRouterCatalogLimits.forRequest(platform.compatibleType.name, platform.apiUrl, platform.model, platform.openRouterRouting)
+                        GitHubReasoningPolicy.adaptiveRouterEffort(constraints, advertised, fallbackModels.isNotEmpty())
+                            ?.let { OpenRouterReasoning(effort = it) }
                     } else {
                         OpenRouterReasoning(
                             effort = when {
@@ -660,13 +667,6 @@ class OpenAICompatibleAdapter @Inject constructor(
                                 constraints.gitHubEffort != null &&
                                     isOpenRouter &&
                                     dev.chungjungsoo.gptmobile.data.openrouter.OpenRouterCatalogLimits.forRequest(platform.compatibleType.name, platform.apiUrl, platform.model, platform.openRouterRouting)?.reasoningControlAdvertised == true -> constraints.gitHubEffort.wire
-                                constraints.preferredIntelligenceEffort() != null && isOpenRouter -> {
-                                    val advertised = dev.chungjungsoo.gptmobile.data.openrouter.OpenRouterCatalogLimits.forRequest(platform.compatibleType.name, platform.apiUrl, platform.model, platform.openRouterRouting)
-                                    val wanted = requireNotNull(constraints.preferredIntelligenceEffort())
-                                    val choices = if (wanted == dev.chungjungsoo.gptmobile.data.github.GitHubReasoningEffort.MAXIMUM) listOf("xhigh", "high") else listOf(wanted.wire)
-                                    choices.firstOrNull { advertised?.reasoningControlAdvertised == true && it in advertised.reasoningEfforts }
-                                        ?: if (constraints.maximizeReasoning) "high" else "medium"
-                                }
                                 constraints.maximizeReasoning -> "high"
                                 else -> "medium"
                             }

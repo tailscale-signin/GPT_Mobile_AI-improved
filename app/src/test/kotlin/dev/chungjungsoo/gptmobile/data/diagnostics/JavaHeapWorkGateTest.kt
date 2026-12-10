@@ -9,6 +9,8 @@ import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.yield
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -35,6 +37,17 @@ class JavaHeapWorkGateTest {
             JavaHeapWorkGate.observeSystemHeadroom(Long.MAX_VALUE)
         }
         assertTrue(JavaHeapWorkGate.canResume(MIB, 2 * MIB))
+    }
+
+    @Test fun evictionWeightIsDistinctFromObservedHeapChangeAndAbsentWhenUnmeasured() {
+        val observation = HeapEvictionObservation(2, 64 * MIB, 32 * MIB, 24 * MIB)
+        val failure = JavaHeapWorkDeferred(operation = "tool_replay", cacheEviction = observation)
+        val record = failure.details()["optional_cache_eviction"] as JsonObject
+        assertEquals(JsonPrimitive(2), record["owners_visited"])
+        assertEquals(JsonPrimitive(64 * MIB), record["estimated_released_bytes"])
+        assertEquals(JsonPrimitive(-8 * MIB), record["observed_java_headroom_delta_bytes"])
+        assertEquals(JsonPrimitive("PROCESS_WIDE_CORRELATED_NOT_EXCLUSIVE"), record["attribution"])
+        assertNull(JavaHeapWorkDeferred().details()["optional_cache_eviction"])
     }
 
     @Test fun preparationReservesItsWorkingSetAndReleasesExactlyOnce() {

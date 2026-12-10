@@ -64,6 +64,32 @@ class DiagnosticMemoryWaitTest {
         assertFalse(requireNotNull(project(changedRecovery)).containsKey("reserved_bytes"))
     }
 
+    @Test fun cacheEvictionObservationRequiresMatchingCauseAndExactNumericMeasurement() {
+        val source = saved()
+        val cause = source.getValue("recoveryFailure") as JsonObject
+        val observation = HeapEvictionObservation(2, 500, 100, 120).json()
+        fun withCause(value: JsonObject) = JsonObject(source + ("recoveryFailure" to value))
+        val recorded = JsonObject(cause + ("optional_cache_eviction" to observation))
+        assertEquals(observation, requireNotNull(project(withCause(recorded)))["optional_cache_eviction"])
+        val wrongCause = JsonObject(recorded + ("code" to JsonPrimitive("OTHER_FAILURE")))
+        assertFalse(requireNotNull(project(withCause(wrongCause))).containsKey("optional_cache_eviction"))
+        assertFalse(requireNotNull(project(withCause(wrongCause))).containsKey("reserved_bytes"))
+        for ((key, invalid) in listOf(
+            "owners_visited" to JsonPrimitive(0),
+            "estimated_released_bytes" to JsonPrimitive("500"),
+            "observed_java_headroom_delta_bytes" to JsonPrimitive(500),
+            "java_headroom_before_bytes" to JsonPrimitive(-1),
+            "attribution" to JsonPrimitive("EXCLUSIVE")
+        )) {
+            val tampered = JsonObject(observation + (key to invalid))
+            val result = requireNotNull(project(withCause(JsonObject(cause + ("optional_cache_eviction" to tampered)))))
+            assertFalse(result.containsKey("optional_cache_eviction"))
+        }
+        val extra = JsonObject(observation + ("private_value" to JsonPrimitive("do not export")))
+        val projected = requireNotNull(project(withCause(JsonObject(cause + ("optional_cache_eviction" to extra)))))
+        assertEquals(observation, projected["optional_cache_eviction"])
+    }
+
     @Test fun completedOrClaimedRunsAndWrongScopeNeverAppearAsWaitingForMemory() {
         for (status in listOf("RUNNING", "QUEUED", "COMPLETED", "FAILED", "WAITING_PROVIDER_LIMIT")) {
             assertNull(DiagnosticMemoryWait.project("run", 7, status, "local-memory:run", saved()))
@@ -115,6 +141,7 @@ class DiagnosticMemoryWaitTest {
             "recoveryFailure",
             buildJsonObject {
                 put("failure_origin", "LOCAL_RESOURCE")
+                put("code", "JAVA_HEAP_WORK_DEFERRED")
                 put("failed_stage", "tool_replay")
                 put("required_headroom_bytes", 16 * 1024 * 1024)
                 put("estimated_allocation_bytes", 1024 * 1024)

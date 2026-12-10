@@ -14,6 +14,30 @@ import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
+
+/** An immediate process-wide heap observation, not proof that a cache freed physical memory. */
+data class HeapEvictionObservation(
+    val ownersVisited: Int,
+    val estimatedReleasedBytes: Long,
+    val javaHeadroomBeforeBytes: Long,
+    val javaHeadroomAfterBytes: Long
+) {
+    init {
+        require(ownersVisited > 0 && estimatedReleasedBytes >= 0 && javaHeadroomBeforeBytes >= 0 && javaHeadroomAfterBytes >= 0)
+    }
+
+    internal fun json(): JsonObject = buildJsonObject {
+        put("owners_visited", ownersVisited)
+        put("estimated_released_bytes", estimatedReleasedBytes)
+        put("java_headroom_before_bytes", javaHeadroomBeforeBytes)
+        put("java_headroom_after_bytes", javaHeadroomAfterBytes)
+        put("observed_java_headroom_delta_bytes", javaHeadroomAfterBytes - javaHeadroomBeforeBytes)
+        put("attribution", "PROCESS_WIDE_CORRELATED_NOT_EXCLUSIVE")
+    }
+}
 
 class JavaHeapWorkDeferred(
     message: String = "Java heap capacity is temporarily unavailable; retained work can resume later.",
@@ -22,7 +46,8 @@ class JavaHeapWorkDeferred(
     val estimatedAllocationBytes: Long = 0,
     val observedHeadroomBytes: Long = 0,
     val reservedBytes: Long = 0,
-    val authority: dev.chungjungsoo.gptmobile.data.context.CapturedProviderAuthority? = null
+    val authority: dev.chungjungsoo.gptmobile.data.context.CapturedProviderAuthority? = null,
+    val cacheEviction: HeapEvictionObservation? = null
 ) : IOException(message) {
     init {
         require(operation.length in 1..96)
@@ -39,6 +64,7 @@ class JavaHeapWorkDeferred(
         put("estimated_allocation_bytes", kotlinx.serialization.json.JsonPrimitive(estimatedAllocationBytes))
         put("observed_headroom_bytes", kotlinx.serialization.json.JsonPrimitive(observedHeadroomBytes))
         put("reserved_bytes", kotlinx.serialization.json.JsonPrimitive(reservedBytes))
+        cacheEviction?.let { put("optional_cache_eviction", it.json()) }
         put("request_replay_allowed", kotlinx.serialization.json.JsonPrimitive(false))
         put("next_action", kotlinx.serialization.json.JsonPrimitive("WAIT_FOR_MEMORY"))
     }
@@ -170,12 +196,19 @@ object JavaHeapWorkGate {
             val required = minimumHeadroomBytes?.coerceAtLeast(MIB) ?: maxOf(16 * MIB, runtime.maxMemory() / 8)
             val allocation = estimatedAllocationBytes?.coerceAtLeast(MIB) ?: required
             var admitted = false
+            var eviction: HeapEvictionObservation? = null
             for (attempt in 0..8) {
                 currentCoroutineContext().ensureActive()
                 val available = availableHeadroomBytes
                 admitted = available >= required && reservations.tryAcquire(allocation, available, 16 * MIB)
                 if (admitted) break
-                if (attempt == 0) IntelligenceMemoryPressure.releaseOptional("heap_admission")
+                if (attempt == 0) {
+                    val before = headroomBytes
+                    val released = IntelligenceMemoryPressure.releaseOptional("heap_admission")
+                    if (released.owners > 0) {
+                        eviction = HeapEvictionObservation(released.owners, released.estimatedBytes, before, headroomBytes)
+                    }
+                }
                 if (attempt < 8) delay(25)
             }
             if (!admitted) {
@@ -185,7 +218,8 @@ object JavaHeapWorkGate {
                     estimatedAllocationBytes = allocation,
                     observedHeadroomBytes = availableHeadroomBytes,
                     reservedBytes = reservedBytes,
-                    authority = currentCoroutineContext()[dev.chungjungsoo.gptmobile.data.context.RequestAuthorizationGuard]?.authority
+                    authority = currentCoroutineContext()[dev.chungjungsoo.gptmobile.data.context.RequestAuthorizationGuard]?.authority,
+                    cacheEviction = eviction
                 )
             }
             val id = sequence.incrementAndGet()

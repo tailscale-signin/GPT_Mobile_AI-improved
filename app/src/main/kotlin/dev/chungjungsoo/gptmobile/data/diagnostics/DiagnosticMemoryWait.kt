@@ -46,6 +46,7 @@ internal object DiagnosticMemoryWait {
         val attempts = memory.number("attempts")?.takeIf { it in 0..8 } ?: return null
         val recovery = (checkpoint["recoveryFailure"] as? JsonObject)?.takeIf {
             it["failure_origin"] == JsonPrimitive("LOCAL_RESOURCE") &&
+                it["code"] == JsonPrimitive("JAVA_HEAP_WORK_DEFERRED") &&
                 it["failed_stage"] == JsonPrimitive(operation) &&
                 it.number("required_headroom_bytes") == required &&
                 it.number("estimated_allocation_bytes") == allocation &&
@@ -63,6 +64,18 @@ internal object DiagnosticMemoryWait {
             put("estimated_allocation_bytes", allocation)
             put("observed_headroom_bytes", observed)
             recovery?.number("reserved_bytes")?.takeIf { it >= 0 }?.let { put("reserved_bytes", it) }
+            (recovery?.get("optional_cache_eviction") as? JsonObject)?.let { eviction ->
+                val owners = eviction.number("owners_visited")?.takeIf { it in 1..Int.MAX_VALUE.toLong() }
+                val estimate = eviction.number("estimated_released_bytes")?.takeIf { it >= 0 }
+                val before = eviction.number("java_headroom_before_bytes")?.takeIf { it >= 0 }
+                val after = eviction.number("java_headroom_after_bytes")?.takeIf { it >= 0 }
+                if (owners != null && estimate != null && before != null && after != null &&
+                    eviction.number("observed_java_headroom_delta_bytes") == after - before &&
+                    eviction["attribution"] == JsonPrimitive("PROCESS_WIDE_CORRELATED_NOT_EXCLUSIVE")
+                ) {
+                    put("optional_cache_eviction", HeapEvictionObservation(owners.toInt(), estimate, before, after).json())
+                }
+            }
             put("memory_wait_created_at_millis", created)
             put("memory_wait_deadline_millis", deadline)
             put("memory_wait_attempts", attempts)

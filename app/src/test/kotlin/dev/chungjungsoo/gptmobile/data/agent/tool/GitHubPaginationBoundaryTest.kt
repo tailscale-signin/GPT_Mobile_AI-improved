@@ -19,6 +19,43 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class GitHubPaginationBoundaryTest {
+    @Test fun checkContinuationPreservesCoverageWhenItAddsAnExplicitRef() {
+        val sha = "a".repeat(40)
+        val first = json("""{"action":"get_commit_status_summary","owner":"o","repo":"r","commit_sha":"$sha","verify_live":true}""")
+        val next = json("""{"action":"get_commit_status_summary","owner":"O","repo":"R","commit_sha":"$sha","ref":"$sha","per_page":100,"page":2}""")
+        val boundary = GitHubPaginationBoundary()
+        assertEquals(boundary.checkpointKey("github_context", first), boundary.checkpointKey("github_context", next))
+        val initial = boundary.preparePage("github_context", first)
+        val pageOne = json("""{"commit_sha":"$sha","check_details":{"total_count":2,"check_runs":[{"id":1}]},"has_more":true}""")
+        assertEquals(null, boundary.assessPage("github_context", first, pageOne, initial.observation).errorCode)
+
+        val otherSha = "b".repeat(40)
+        val wrong = boundary.preparePage("github_context", next)
+        val mismatched = json("""{"commit_sha":"$otherSha","check_details":{"total_count":2,"check_runs":[{"id":2}]},"has_more":false}""")
+        val rejected = boundary.assessPage("github_context", next, mismatched, wrong.observation)
+        assertEquals("GITHUB_PAGINATION_INCOMPLETE", rejected.errorCode)
+        assertEquals(JsonPrimitive("CHECK_TARGET_MISMATCH"), rejected.data["reason"])
+
+        val continuation = boundary.preparePage("github_context", next)
+        val pageTwo = json("""{"commit_sha":"$sha","check_details":{"total_count":2,"check_runs":[{"id":2}]},"has_more":false}""")
+        val complete = boundary.assessPage("github_context", next, pageTwo, continuation.observation)
+        assertEquals(null, complete.errorCode)
+        assertEquals(JsonPrimitive(true), complete.data["complete"])
+    }
+
+    @Test fun duplicateTerminalCheckPageRequiresFreshCoverageAtTheSameCommit() {
+        val sha = "a".repeat(40)
+        val boundary = GitHubPaginationBoundary()
+        fun args(page: Int) = json("""{"action":"checks","commit_sha":"$sha","page":$page}""")
+        fun result(more: Boolean) = json("""{"commit_sha":"$sha","check_details":{"total_count":2,"check_runs":[{"id":1}]},"has_more":$more}""")
+        assertEquals(null, boundary.assessPage("github_context", args(1), result(true)).errorCode)
+        val terminal = boundary.assessPage("github_context", args(2), result(false))
+        assertEquals("GITHUB_PAGINATION_INCOMPLETE", terminal.errorCode)
+        assertEquals(JsonPrimitive(false), terminal.data["complete"])
+        assertEquals(JsonPrimitive("REMOTE_SOURCE_CHANGED"), terminal.data["reason"])
+        assertEquals(sha, dev.chungjungsoo.gptmobile.data.github.GitHubStatusEvidence.changedCheckHead(args(2), terminal.data))
+    }
+
     @Test fun repeatedOpaqueCursorStopsBeforeAnotherRequestAndCancelledReadsCanResume() {
         var now = 0L
         val boundary = GitHubPaginationBoundary { now }

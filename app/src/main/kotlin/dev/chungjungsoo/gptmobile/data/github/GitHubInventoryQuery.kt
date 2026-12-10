@@ -24,6 +24,7 @@ internal object GitHubInventoryQuery {
         val family = tool.githubOperationFamily()
         val ci = family == "github_ci"
         val commits = family == "github_context" && action in setOf("commits", "list_commits")
+        val checks = family == "github_context" && action in setOf("checks", "get_commit_status_summary")
         val pulls = family == "github_pr" && action in setOf("list", "list_pull_requests")
         val workflows = ci && action in setOf("workflows", "list_workflows")
         val runs = ci && action in setOf("runs", "list_workflow_runs")
@@ -75,6 +76,27 @@ internal object GitHubInventoryQuery {
             if (revision != null) {
                 normalized["commit_sha"] = revision
                 if (requested != null && requested != revision) normalized["ref"] = requested
+            } else if (selector != null) {
+                normalized["ref"] = selector
+            }
+        }
+        if (checks) {
+            normalized["action"] = JsonPrimitive("get_commit_status_summary")
+            // Both status endpoints always request 100 records per page.
+            normalized["per_page"] = JsonPrimitive(100)
+            val selector = listOf("commit_sha", "ref", "branch").firstNotNullOfOrNull { key ->
+                (arguments[key] as? JsonPrimitive)?.takeIf { it.isString && it.content.isNotBlank() }
+            }
+            for (key in listOf("commit_sha", "ref", "branch")) normalized.remove(key)
+            val requested = commitSha(selector)
+            val observed = commitSha(observedCommit)
+            val revision = requested ?: observed
+            if (revision != null) {
+                normalized["commit_sha"] = revision
+                // Different observed SHAs must never contribute to the requested traversal.
+                if (requested != null && observed != null && requested != observed) {
+                    normalized["observed_commit_sha"] = observed
+                }
             } else if (selector != null) {
                 normalized["ref"] = selector
             }

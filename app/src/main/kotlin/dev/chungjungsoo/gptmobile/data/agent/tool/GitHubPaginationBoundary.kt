@@ -500,6 +500,31 @@ internal class GitHubPaginationBoundary(
             // its observed immutable key, which was unavailable before dispatch.
             reset(key)
         }
+        if (operation == "github_context" &&
+            args["action"] in setOf(JsonPrimitive("checks"), JsonPrimitive("get_commit_status_summary")) &&
+            dev.chungjungsoo.gptmobile.data.github.GitHubInventoryQuery.arguments(operation, args, result["commit_sha"]).containsKey("observed_commit_sha")
+        ) {
+            val rejected = buildJsonObject {
+                put("reason", "CHECK_TARGET_MISMATCH")
+                put("complete", false)
+                put("has_more", false)
+                put("traversal_state", "INCOMPLETE")
+                put("message", "The returned check inventory belongs to a different commit. Refresh the requested commit before accepting coverage.")
+                put(
+                    "pagination_progress",
+                    buildJsonObject {
+                        put("schema", "github.pagination-progress.v1")
+                        put("remote_page", page(args))
+                        put("complete", false)
+                        put("acceptance_status", "NOT_MEASURED")
+                    }
+                )
+            }
+            return Assessment(
+                rejected,
+                "GITHUB_PAGINATION_INCOMPLETE"
+            )
+        }
         if (observation != null && observation.query != key) {
             // A symbolic first page resolves its immutable key only in the response.
             // An explicit refresh replaces that key; ordinary reads may reuse its coverage.
@@ -560,7 +585,10 @@ internal class GitHubPaginationBoundary(
         }
         val repeated = identities.isNotEmpty() && overlap == identities.size
         val emptyRemotePage = identities.isEmpty() && result["has_more"] == JsonPrimitive(true) && ((result["upstream_returned"] as? JsonPrimitive)?.content?.toIntOrNull() ?: 0) == 0
-        val stalled = repeated || emptyRemotePage || repeatedCursor
+        // A terminal check page can overlap after the upstream check inventory
+        // shifts. Keep it incomplete and let check recovery restart at the same SHA.
+        val terminalCheckOverlap = commitChecks && repeated && upstreamMore == JsonPrimitive(false)
+        val stalled = repeated && !terminalCheckOverlap || emptyRemotePage || repeatedCursor
         val terminal = state.pages.filterValues { it.terminal }.keys.minOrNull()
         val boundary = terminal ?: state.pages.keys.maxOrNull() ?: number
         val missing = if (boundary in 1..1000) (1..boundary).filter { it !in state.pages } else emptyList()
@@ -660,7 +688,7 @@ internal class GitHubPaginationBoundary(
                             "reason",
                             if (repeatedCursor) {
                                 "REPEATED_REMOTE_CURSOR"
-                            } else if (repeated) {
+                            } else if (repeated && !terminalCheckOverlap) {
                                 "REPEATED_REMOTE_PAGE"
                             } else if (emptyRemotePage) {
                                 "EMPTY_REMOTE_PAGE_WITH_CONTINUATION"

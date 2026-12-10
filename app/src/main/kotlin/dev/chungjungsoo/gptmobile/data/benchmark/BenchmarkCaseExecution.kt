@@ -228,7 +228,7 @@ internal class BenchmarkCaseExecution(
         outputTokens = roundTokens ?: ((text.length - roundStart + 3) / 4),
         estimatedOutput = !measuredUsageSource(roundOutputUsage.source, roundOutputUsage.phase),
         finishReason = finishReason,
-        terminalReceived = roundCompleted,
+        terminalReceived = terminalReceived,
         inputTokenSource = roundInputSource(),
         outputTokenSource = roundOutputSource(),
         inputTokenConfidence = benchmarkUsageConfidence(roundInputUsage),
@@ -280,7 +280,7 @@ internal class BenchmarkCaseExecution(
             },
             effectiveSettingsConfirmed = effectiveSettingsConfirmed,
             localSegments = segments.toList(),
-            rounds = rounds.toList() + if (!roundAccounted && (roundInputUsage.value != null || roundOutputUsage.value != null || roundReasoningUsage.value != null || roundReasoningControls.observations.isNotEmpty() || roundSettings.isNotEmpty() || roundProviderTiming.isNotEmpty() || text.length > roundStart || roundCompleted || fixtureCallReceipts.values.any { it.round == rounds.size })) {
+            rounds = rounds.toList() + if (!roundAccounted && (roundInputUsage.value != null || roundOutputUsage.value != null || roundReasoningUsage.value != null || roundReasoningControls.observations.isNotEmpty() || roundSettings.isNotEmpty() || roundProviderTiming.isNotEmpty() || text.length > roundStart || terminalReceived || fixtureCallReceipts.values.any { it.round == rounds.size })) {
                 listOf(roundMetrics())
             } else {
                 emptyList()

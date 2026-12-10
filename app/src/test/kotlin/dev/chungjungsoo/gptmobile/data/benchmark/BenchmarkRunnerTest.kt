@@ -30,6 +30,27 @@ import org.junit.Test
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class BenchmarkRunnerTest {
+    @Test fun remoteCutoffRetiresTheCurrentRoundOnlyWhenTheProviderConfirmsTermination() = runTest {
+        for (transportComplete in listOf(true, false)) {
+            val runner = BenchmarkRunner({ _, _ ->
+                session(
+                    flowOf(
+                        ProviderEvent.TextDelta("Retained partial answer"),
+                        ProviderEvent.Usage(inputTokens = 570, outputTokens = 880, finishReason = "max_tokens", reasoningTokens = 772),
+                        ProviderEvent.Failed("Output cap reached", errorCode = "OUTPUT_LIMIT", transportComplete = transportComplete)
+                    )
+                )
+            })
+            val sample = runner.run(BenchmarkCase("readiness-visible-answer-0", "Visible answer", "speed", "Reply READY", "READY"), false)
+            val round = sample.rounds.single()
+            assertEquals(transportComplete, sample.terminalReceived)
+            assertEquals(transportComplete, round.terminalReceived)
+            assertEquals(772, round.reasoningTokens)
+            assertEquals("Retained partial answer", sample.canonicalAnswer)
+            assertFalse(sample.completed)
+        }
+    }
+
     @Test fun aCurrentNativeOutputLimitRetainsPartialTextWithoutMaskingOtherFailures() = runTest {
         for ((matchingTerminal, failureCode, expected) in listOf(
             Triple(true, null, BENCHMARK_OUTPUT_BUDGET_EXHAUSTED),

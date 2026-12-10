@@ -190,6 +190,30 @@ class DynamicScoreEngineTest {
     }
 
     @Test
+    fun comparisonDoesNotPromoteProvisionalTimingOrCrossPolicyEvidence() {
+        val rows = DynamicScoreEngine.snapshot(listOf(run("a", 100), run("b", 200)), 1, 2000).rows
+        val first = rows.first { it.profileUid == "a" }
+        val second = rows.first { it.profileUid == "b" }
+        val provisional = benchmarkComparisonMetrics(first, second.copy(verified = false))
+        val timing = setOf("App rating", "Speed score", "Response score", "Consistency", "Generation", "First response")
+        assertTrue(provisional.filter { it.label in timing }.all { !it.comparable && it.difference == null })
+        assertTrue(provisional.single { it.label == "Functional task compliance" }.comparable)
+        val differentPolicy = second.copy(executionPolicy = BenchmarkExecutionPolicy.PROFILE_SETTINGS_V1)
+        assertTrue(benchmarkComparisonMetrics(first, differentPolicy).all { !it.comparable })
+    }
+
+    @Test
+    fun comparisonRejectsNonfiniteAndInvalidTimingMeasurements() {
+        val rows = DynamicScoreEngine.snapshot(listOf(run("a", 100), run("b", 200)), 1, 2000).rows
+        val first = rows.first { it.profileUid == "a" }
+        val second = rows.first { it.profileUid == "b" }
+        val invalid = second.copy(speed = Double.NaN, firstTextMs = -1.0, quality = Double.POSITIVE_INFINITY)
+        val metrics = benchmarkComparisonMetrics(first, invalid)
+        assertTrue(metrics.filter { it.label in setOf("Generation", "First response", "Functional task compliance") }.all { it.second == null && it.difference == null })
+        assertNull(BenchmarkComparisonMetric("overflow", -Double.MAX_VALUE, Double.MAX_VALUE, true).difference)
+    }
+
+    @Test
     fun olderInsufficientBlockDoesNotPoisonLaterEligibleTiming() {
         val good = run("same", 150).copy(id = "new", startedAt = 1500)
         val old = good.copy(

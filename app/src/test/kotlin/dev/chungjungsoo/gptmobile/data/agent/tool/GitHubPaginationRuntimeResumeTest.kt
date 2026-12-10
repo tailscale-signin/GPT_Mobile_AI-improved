@@ -371,6 +371,79 @@ class GitHubPaginationRuntimeResumeTest {
         )
     }
 
+    @Test fun exactIssuedOpaqueCursorRestartsOnlyAfterCheckpointAndCurrentAuthorityValidation() = runTest {
+        val first = buildJsonObject {
+            put("action", "list")
+            put("owner", "o")
+            put("repo", "r")
+            put("state", "all")
+            put("per_page", 100)
+        }
+        val token = "scope:2:issued-cursor"
+        val native = requireNotNull(GitHubOperationTool.nativeArguments("github_issue", first))
+        val old = GitHubPaginationBoundary(epochMillis = { 1000 })
+        val result = old.assessPage(
+            "github_issue",
+            native,
+            buildJsonObject {
+                put("items", JsonArray(listOf(buildJsonObject { put("id", 1) })))
+                put("has_more", true)
+                put(
+                    "continuation",
+                    buildJsonObject {
+                        put("action", "list_issues")
+                        put("page", 2)
+                        put("after", token)
+                    }
+                )
+            }
+        )
+        val snapshot = requireNotNull(old.checkpoint("github_issue", native, result.data)).second
+        val continuation = JsonObject(first + mapOf("page" to JsonPrimitive(2), "after" to JsonPrimitive(token)))
+        val expected = JsonObject(first + mapOf("page" to JsonPrimitive(1), "verify_live" to JsonPrimitive(true)))
+        val calls = mutableListOf<JsonObject>()
+        val backend = object : AgentTool {
+            override val definition = AgentToolDefinition("github", "fixture", JsonObject(emptyMap()))
+            override suspend fun execute(callId: String, arguments: JsonObject): AgentToolResult {
+                calls += arguments
+                return AgentToolResult(
+                    callId,
+                    ToolResultContent.Json(
+                        buildJsonObject {
+                            put("items", JsonArray(listOf(buildJsonObject { put("id", 99) })))
+                            put("has_more", false)
+                        }
+                    ),
+                    false
+                )
+            }
+        }
+        val facade = GitHubOperationTool("github_issue", backend, "scope", loadPaginationCheckpoint = { snapshot })
+        suspend fun restart(args: JsonObject): ProviderEvent.ToolCall? {
+            val failure = facade.execute("expired", args)
+            assertTrue(failure.isError)
+            assertFalse(failure.dispatched)
+            return GitHubReplayRecovery.nextExpiredCheckpointRead(
+                listOf(AgentToolExchange(listOf(ProviderEvent.ToolCall("expired", facade.definition.name, args)), listOf(failure))),
+                listOf(facade.definition)
+            )
+        }
+        assertEquals(null, restart(JsonObject(continuation + ("after" to JsonPrimitive("other:2:issued-cursor")))))
+        assertEquals(null, restart(JsonObject(continuation + ("page" to JsonPrimitive(3)))))
+        assertEquals(null, restart(JsonObject(continuation + ("repo" to JsonPrimitive("other")))))
+        assertTrue(calls.isEmpty())
+        val restart = requireNotNull(restart(continuation))
+        assertEquals(expected, restart.arguments)
+        val fresh = facade.execute(restart.callId, restart.arguments)
+        assertFalse(fresh.isError)
+        assertEquals(1, calls.size)
+        assertEquals(JsonPrimitive(1), calls.single()["page"])
+        assertFalse("after" in calls.single())
+        val data = ((fresh.retainedContent ?: fresh.content) as ToolResultContent.Json).value.jsonObject
+        assertEquals(JsonPrimitive(1), data.getValue("pagination_progress").jsonObject["unique_records_observed"])
+        assertTrue(data.getValue("pagination_progress").jsonObject["operation_id"] != result.data.getValue("pagination_progress").jsonObject["operation_id"])
+    }
+
     @Test fun rejectedNumberedReadOffersScopedRestartWithoutDispatch() = runTest {
         for ((operation, action) in listOf("github_ci" to "runs", "github_context" to "branches")) {
             var calls = 0

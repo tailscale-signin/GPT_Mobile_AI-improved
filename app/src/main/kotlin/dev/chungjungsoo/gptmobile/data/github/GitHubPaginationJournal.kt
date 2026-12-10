@@ -61,15 +61,22 @@ internal class GitHubPaginationJournal(private val state: GitHubRepositoryStateS
             val oldCursors = (previous["cursors"] as? JsonObject).orEmpty()
             val cursors = (snapshot["cursors"] as? JsonObject).orEmpty()
             val cursorConflict = cursors.any { (cursor, page) -> oldCursors[cursor]?.let { it != page } == true }
+            val oldIssued = (previous["issued_issue_cursors"] as? JsonObject).orEmpty()
+            val issued = (snapshot["issued_issue_cursors"] as? JsonObject).orEmpty()
+            val mergedIssued = oldIssued + issued
+            val issuedConflict = issued.any { (hash, page) -> oldIssued[hash]?.let { it != page } == true } ||
+                mergedIssued.values.toSet().size != mergedIssued.size
             if (previous["total"] != null && snapshot["total"] != null && previous["total"] != snapshot["total"]) changed = true
             return JsonObject(
                 snapshot + buildJsonObject {
                     put("saved_at_ms", maxOf(previous.time("saved_at_ms"), snapshot.time("saved_at_ms")))
                     put("changed", changed)
-                    put("inconsistent", cursorConflict || previous["inconsistent"] == JsonPrimitive(true) || snapshot["inconsistent"] == JsonPrimitive(true))
+                    put("inconsistent", cursorConflict || issuedConflict || previous["inconsistent"] == JsonPrimitive(true) || snapshot["inconsistent"] == JsonPrimitive(true))
                     if (previous["generation_ambiguous"] == JsonPrimitive(true) || snapshot["generation_ambiguous"] == JsonPrimitive(true)) put("generation_ambiguous", true)
                     put("pages", JsonArray(pages.entries.sortedBy { it.key.longOrNull }.map { it.value }))
                     put("cursors", JsonObject(oldCursors + cursors))
+                    // Conflicting issued tokens must not authorize a restart.
+                    put("issued_issue_cursors", JsonObject(if (issuedConflict) emptyMap() else mergedIssued))
                     (snapshot["total"] ?: previous["total"])?.let { put("total", it) }
                 }
             )

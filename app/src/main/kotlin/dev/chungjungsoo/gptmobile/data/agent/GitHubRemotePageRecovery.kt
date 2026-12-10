@@ -31,14 +31,26 @@ internal object GitHubRemotePageRecovery {
             result.outputBudgetExhausted ||
             result.combinedWorkBudgetExhausted ||
             call.arguments.number("page")?.let { it in 2..1000 } != true ||
-            listOf("view_cursor", "index_cursor", "after", "cursor", "next_cursor").any { it in call.arguments }
+            listOf("view_cursor", "index_cursor", "cursor", "next_cursor").any { it in call.arguments }
         ) {
             return null
         }
         val receipt = result.executionReceipt ?: return null
-        val expected = JsonObject(call.arguments + mapOf("page" to JsonPrimitive(1), "verify_live" to JsonPrimitive(true)))
-        if (receipt["schema"] != JsonPrimitive("github.pagination-restart.v1") ||
-            receipt["call_id"] != JsonPrimitive(call.callId) ||
+        val opaqueIssue = "after" in call.arguments
+        if (opaqueIssue) {
+            val token = call.arguments.text("after")?.takeIf { it.isNotBlank() && it.length <= 4096 } ?: return null
+            if (call.name.githubOperationFamily() != "github_issue" ||
+                call.arguments["action"] != JsonPrimitive("list") ||
+                receipt["schema"] != JsonPrimitive("github.pagination-restart.v2") ||
+                receipt["issued_cursor_sha256"] != JsonPrimitive(dev.chungjungsoo.gptmobile.data.github.GitHubRepositoryStateStore.digest(token))
+            ) {
+                return null
+            }
+        } else if (receipt["schema"] != JsonPrimitive("github.pagination-restart.v1")) {
+            return null
+        }
+        val expected = JsonObject((call.arguments - "after") + mapOf("page" to JsonPrimitive(1), "verify_live" to JsonPrimitive(true)))
+        if (receipt["call_id"] != JsonPrimitive(call.callId) ||
             receipt["tool"] != JsonPrimitive(call.name) ||
             receipt["reason"] != JsonPrimitive("PAGINATION_CHECKPOINT_EXPIRED") ||
             receipt["dispatched"] != JsonPrimitive(false) ||

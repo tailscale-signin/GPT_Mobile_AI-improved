@@ -27,6 +27,7 @@ internal class GitHubPaginationBoundary(
         val pages: MutableMap<Int, Page> = linkedMapOf(),
         val pending: MutableMap<Long, Pending> = linkedMapOf(),
         val cursors: MutableMap<String, Int> = linkedMapOf(),
+        val issuedIssueCursors: MutableMap<String, Int> = linkedMapOf(),
         var total: Int? = null,
         var changed: Boolean = false,
         var inconsistent: Boolean = false
@@ -37,7 +38,8 @@ internal class GitHubPaginationBoundary(
         val observation: Observation? = null,
         val completedPage: Int? = null,
         val errorCode: String? = null,
-        val checkpointExpired: Boolean = false
+        val checkpointExpired: Boolean = false,
+        val issuedExpiredIssueCursor: Boolean = false
     )
     private val ends = linkedMapOf<String, End>()
     private val traversals = linkedMapOf<String, Traversal>()
@@ -171,6 +173,19 @@ internal class GitHubPaginationBoundary(
             cursor(operation, args) != null &&
             1 in state.pages
 
+    // The full issued token, not the provider's unwrapped cursor or a guessed
+    // page number, identifies the exact continuation within this traversal.
+    private fun issueCursorDigest(args: JsonObject): String? =
+        (args["after"] as? JsonPrimitive)?.takeIf { it.isString && it.content.isNotBlank() && it.content.length <= 4096 }
+            ?.content?.let(dev.chungjungsoo.gptmobile.data.github.GitHubRepositoryStateStore::digest)
+
+    private fun issuedIssueContinuation(operation: String, args: JsonObject, state: Traversal): Boolean {
+        if (!continuesObservedIssueInventory(operation, args, state) || state.changed || state.inconsistent) return false
+        val number = page(args)
+        val hash = issueCursorDigest(args) ?: return false
+        return number in 2..1000 && state.pages[number - 1]?.terminal == false && state.issuedIssueCursors[hash] == number
+    }
+
     fun checkpointKey(operation: String, args: JsonObject, result: JsonObject? = null): String =
         dev.chungjungsoo.gptmobile.data.github.GitHubRepositoryStateStore.digest(key(operation, args, result))
 
@@ -213,6 +228,9 @@ internal class GitHubPaginationBoundary(
                 )
             )
             put("cursors", JsonObject(state.cursors.mapValues { JsonPrimitive(it.value) }))
+            if (state.issuedIssueCursors.isNotEmpty()) {
+                put("issued_issue_cursors", JsonObject(state.issuedIssueCursors.mapValues { JsonPrimitive(it.value) }))
+            }
         }
         return checkpointKey(operation, args, result) to snapshot
     }
@@ -231,7 +249,9 @@ internal class GitHubPaginationBoundary(
         val started = snapshot.long("started_at_ms") ?: return "MALFORMED"
         if (started > saved || started < 0 || saved < 0) return "MALFORMED"
         val maximumAge = coverageAgeMillis(operation, args)
-        if (instant - saved !in 0..maximumAge) return "EXPIRED"
+        // Clock rollback cannot establish that a previously issued cursor expired.
+        if (instant < saved) return "EXPIRED"
+        var expired = instant - saved > maximumAge
         val changed = snapshot.flag("changed") ?: return "MALFORMED"
         val inconsistent = snapshot.flag("inconsistent") ?: return "MALFORMED"
         val total = if ("total" in snapshot) snapshot.long("total")?.takeIf { it in 0..Int.MAX_VALUE.toLong() }?.toInt() ?: return "MALFORMED" else null
@@ -246,12 +266,12 @@ internal class GitHubPaginationBoundary(
             val terminal = item.flag("terminal") ?: return "MALFORMED"
             val ids = item["identities"] as? JsonArray ?: return "MALFORMED"
             if (number in restored.pages || at > saved || at < started || ids.size > 2048) return "MALFORMED"
-            if (instant - at !in 0..maximumAge) return "EXPIRED"
+            if (instant - at > maximumAge) expired = true
             val identities = ids.map { value ->
                 (value as? JsonPrimitive)?.takeIf { it.isString && it.content.matches(Regex("[a-z_]+:[a-f0-9]{64}")) }?.content ?: return "MALFORMED"
             }.toSet()
             if (identities.size != ids.size) return "MALFORMED"
-            restored.pages[number] = Page(identities, monotonic - (instant - at) * 1_000_000L, at, terminal)
+            restored.pages[number] = Page(identities, monotonic - (instant - at).coerceAtMost(maximumAge) * 1_000_000L, at, terminal)
         }
         val cursors = snapshot["cursors"] as? JsonObject ?: return "MALFORMED"
         if (cursors.size > GitHubComparisonPage.MAX_COVERAGE_PAGES) return "MALFORMED"
@@ -259,6 +279,28 @@ internal class GitHubPaginationBoundary(
             val number = (raw as? JsonPrimitive)?.takeUnless { it.isString }?.intOrNull ?: return "MALFORMED"
             if (!cursor.matches(Regex("[a-f0-9]{64}")) || number !in restored.pages) return "MALFORMED"
             restored.cursors[cursor] = number
+        }
+        val issued = if ("issued_issue_cursors" in snapshot) {
+            snapshot["issued_issue_cursors"] as? JsonObject ?: return "MALFORMED"
+        } else {
+            JsonObject(emptyMap())
+        }
+        if (issued.size > GitHubComparisonPage.MAX_COVERAGE_PAGES) return "MALFORMED"
+        for ((hash, raw) in issued) {
+            val number = (raw as? JsonPrimitive)?.takeUnless { it.isString }?.intOrNull ?: return "MALFORMED"
+            if (!hash.matches(Regex("[a-f0-9]{64}")) ||
+                number !in 2..1000 ||
+                restored.pages[number - 1]?.terminal != false ||
+                number in restored.issuedIssueCursors.values
+            ) {
+                return "MALFORMED"
+            }
+            restored.issuedIssueCursors[hash] = number
+        }
+        // An expired snapshot is never installed as current coverage. Only a
+        // fully validated issued cursor can authorize proposing a fresh read.
+        if (expired) {
+            return if (issuedIssueContinuation(operation, args, restored)) "EXPIRED_ISSUED_ISSUE_CURSOR" else "EXPIRED"
         }
         // An older partial snapshot cannot erase newer local pages that arrived while storage was loading.
         val query = key(operation, args)
@@ -282,7 +324,8 @@ internal class GitHubPaginationBoundary(
                     return Dispatch(
                         completedPage = state.pages.keys.maxOrNull(),
                         errorCode = "GITHUB_PAGINATION_INCOMPLETE",
-                        checkpointExpired = true
+                        checkpointExpired = true,
+                        issuedExpiredIssueCursor = issuedIssueContinuation(operation, args, state)
                     )
                 }
                 reset(identity)
@@ -609,6 +652,7 @@ internal class GitHubPaginationBoundary(
             }
             state.pages.clear()
             state.cursors.clear()
+            state.issuedIssueCursors.clear()
             state.total = null
             state.changed = false
             state.inconsistent = false
@@ -686,6 +730,38 @@ internal class GitHubPaginationBoundary(
             missing.firstOrNull()
         } else {
             null
+        }
+        // Retain only native-issued root continuations of the same query.
+        // A cursor read from arbitrary result prose or an unrelated nested
+        // operation is not restart authority.
+        if (operation == "github_issue" &&
+            args["action"] == JsonPrimitive("list_issues") &&
+            error == null &&
+            !state.changed &&
+            !state.inconsistent &&
+            upstreamMore == JsonPrimitive(true)
+        ) {
+            val continuation = result["continuation"] as? JsonObject
+            if (continuation != null && continuation["action"] == JsonPrimitive("list_issues")) {
+                val next = JsonObject(args + continuation)
+                val issuedHash = issueCursorDigest(next)
+                val nextPage = page(next)
+                if (issuedHash != null &&
+                    "after" in continuation &&
+                    nextPage == number + 1 &&
+                    nextPage in 2..1000 &&
+                    key(operation, next) == key
+                ) {
+                    if (state.issuedIssueCursors.any { (hash, issuedPage) -> issuedPage == nextPage && hash != issuedHash } ||
+                        state.issuedIssueCursors[issuedHash]?.let { it != nextPage } == true
+                    ) {
+                        state.inconsistent = true
+                        state.issuedIssueCursors.clear()
+                    } else if (state.issuedIssueCursors.size < GitHubComparisonPage.MAX_COVERAGE_PAGES) {
+                        state.issuedIssueCursors[issuedHash] = nextPage
+                    }
+                }
+            }
         }
         if (!comparisonLimited && (terminal != null || stalled)) ends[key] = End(terminal ?: number, now(), error ?: if (complete) null else "GITHUB_PAGINATION_INCOMPLETE")
         while (ends.size > 128) ends.remove(ends.keys.first())

@@ -564,6 +564,18 @@ internal class GitHubOperationTool(
                         GitHubOperationArguments.errors(operation, it).isEmpty()
                 }
         }
+        fun restartReceipt(candidate: JsonObject, issuedIssueCursor: Boolean = false): JsonObject = buildJsonObject {
+            put("schema", if (issuedIssueCursor) "github.pagination-restart.v2" else "github.pagination-restart.v1")
+            put("call_id", callId)
+            put("tool", definition.name)
+            put("reason", "PAGINATION_CHECKPOINT_EXPIRED")
+            put("dispatched", false)
+            put("source_arguments", arguments)
+            put("restart_arguments", candidate)
+            if (issuedIssueCursor) {
+                put("issued_cursor_sha256", dev.chungjungsoo.gptmobile.data.github.GitHubRepositoryStateStore.digest((arguments.getValue("after") as JsonPrimitive).content))
+            }
+        }
         if (loadPaginationCheckpoint != null && pagination.needsRestore(operation, native)) {
             savedViewAuthorizationFailure(callId)?.let { return it }
             val restore = try {
@@ -574,16 +586,21 @@ internal class GitHubOperationTool(
                 "UNAVAILABLE"
             }
             if (restore != null && restore !in setOf("RESTORED", "NOT_NEEDED")) {
+                val issuedIssueCursor = restore == "EXPIRED_ISSUED_ISSUE_CURSOR"
+                val expired = restore == "EXPIRED" || issuedIssueCursor
+                val candidate = pageRestart ?: if (expired) expiredIssueRestart() else null
+                // Scope access may have changed while the protected checkpoint loaded.
+                if (issuedIssueCursor) savedViewAuthorizationFailure(callId)?.let { return it }
                 return AgentToolResult(
                     callId,
                     ToolResultContent.Json(
                         buildJsonObject {
                             put("schema", "github.pagination-recovery.v1")
-                            put("reason", "PAGINATION_CHECKPOINT_$restore")
+                            put("reason", if (expired) "PAGINATION_CHECKPOINT_EXPIRED" else "PAGINATION_CHECKPOINT_$restore")
                             put("complete", false)
                             put("has_more", false)
                             put("traversal_state", "INCOMPLETE")
-                            (pageRestart ?: if (restore == "EXPIRED") expiredIssueRestart() else null)?.let { candidate ->
+                            candidate?.let { candidate ->
                                 put(
                                     "correction_call",
                                     buildJsonObject {
@@ -598,16 +615,8 @@ internal class GitHubOperationTool(
                     true,
                     errorCode = "GITHUB_PAGINATION_INCOMPLETE",
                     dispatched = false,
-                    executionReceipt = if (restore == "EXPIRED" && pageRestart != null) {
-                        buildJsonObject {
-                            put("schema", "github.pagination-restart.v1")
-                            put("call_id", callId)
-                            put("tool", definition.name)
-                            put("reason", "PAGINATION_CHECKPOINT_EXPIRED")
-                            put("dispatched", false)
-                            put("source_arguments", arguments)
-                            put("restart_arguments", pageRestart)
-                        }
+                    executionReceipt = if (expired && candidate != null && (pageRestart != null || issuedIssueCursor)) {
+                        restartReceipt(candidate, issuedIssueCursor)
                     } else {
                         null
                     }
@@ -618,6 +627,7 @@ internal class GitHubOperationTool(
         paginationDispatch.completedPage?.let { lastPage ->
             val error = paginationDispatch.errorCode
             val expiredRestart = if (paginationDispatch.checkpointExpired) expiredIssueRestart() else null
+            if (paginationDispatch.issuedExpiredIssueCursor) savedViewAuthorizationFailure(callId)?.let { return it }
             return AgentToolResult(
                 callId,
                 ToolResultContent.Json(
@@ -669,7 +679,8 @@ internal class GitHubOperationTool(
                 ),
                 error != null,
                 errorCode = error,
-                dispatched = false
+                dispatched = false,
+                executionReceipt = expiredRestart?.takeIf { paginationDispatch.issuedExpiredIssueCursor }?.let { restartReceipt(it, true) }
             )
         }
         val paginationObservation = paginationDispatch.observation

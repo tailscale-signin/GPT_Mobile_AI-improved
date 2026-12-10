@@ -127,6 +127,48 @@ class TaskProgressTimingTest {
         assertEquals(30L, TaskProgressTiming.criteria(identical, "run").single().latency.elapsedMillis)
     }
 
+    @Test fun contradictoryFindingCopiesAndSequenceCollisionsNeverReportAnArbitraryFirstTime() {
+        val input = event(1, RunDiagnosticKind.INPUT_PERSISTED, 10)
+        val first = event(2, RunDiagnosticKind.USEFUL_FINDING, 20, finding)
+        val later = event(3, RunDiagnosticKind.USEFUL_FINDING, 30, finding)
+        val conflictingCopies = listOf(
+            first.copy(monotonicNanos = 25_000_000),
+            first.copy(fence = 8),
+            first.copy(sequence = 4),
+            first.copy(taskProgress = finding.copy(correction = true)),
+            first.copy(eventId = "different-finding")
+        )
+        for (conflict in conflictingCopies) {
+            val events = listOf(input, first, later, conflict)
+            for (order in listOf(events, events.reversed())) {
+                assertEquals(TaskProgressTimingState.CLOCK_UNAVAILABLE, TaskProgressTiming.firstFinding(order, "run").state)
+            }
+        }
+        assertEquals(10L, TaskProgressTiming.firstFinding(listOf(input, first, first, later), "run").elapsedMillis)
+    }
+
+    @Test fun conflictingCriterionClockIsUnavailableAndContradictoryStateIsNotProjected() {
+        val input = event(1, RunDiagnosticKind.INPUT_PERSISTED, 10)
+        val passed = event(2, RunDiagnosticKind.CRITERION_PROGRESS, 20, criterion)
+        val differentClock = passed.copy(monotonicNanos = 25_000_000)
+        val differentState = passed.copy(taskProgress = criterion.copy(criterionState = TaskCriterionState.FAIL))
+        val independent = event(3, RunDiagnosticKind.CRITERION_PROGRESS, 30, criterion)
+        for (events in listOf(listOf(input, passed, differentClock), listOf(differentClock, passed, input))) {
+            val result = TaskProgressTiming.criteria(events, "run").single()
+            assertEquals(criterion, result.observation)
+            assertEquals(TaskProgressTimingState.CLOCK_UNAVAILABLE, result.latency.state)
+        }
+        for (events in listOf(listOf(input, passed, differentState, independent), listOf(independent, differentState, passed, input))) {
+            val result = TaskProgressTiming.criteria(events, "run").single()
+            assertEquals(independent.eventId, result.latency.eventId)
+            assertEquals(20L, result.latency.elapsedMillis)
+        }
+        val collision = passed.copy(eventId = "different-criterion")
+        val results = TaskProgressTiming.criteria(listOf(input, passed, collision), "run")
+        assertEquals(2, results.size)
+        assertTrue(results.all { it.latency.state == TaskProgressTimingState.CLOCK_UNAVAILABLE })
+    }
+
     @Test fun largeRetainedCriterionWindowUsesTheSameScopedAnchorWithoutDroppingRows() {
         val input = event(1, RunDiagnosticKind.INPUT_PERSISTED, 10)
         val observations = (2L..4096L).map { sequence ->

@@ -16,17 +16,30 @@ internal object TaskProgressTiming {
     fun firstFinding(events: List<RunDiagnosticEvent>, runId: String): TaskProgressLatency {
         val findings = accepted(events, runId, RunDiagnosticKind.USEFUL_FINDING)
         if (findings.isEmpty()) return TaskProgressLatency(TaskProgressTimingState.UNOBSERVED)
-        // A stream's sequence is causal. Wall clocks cannot choose the first of unrelated processes.
-        if (findings.map { it.processSession to it.streamId }.distinct().size != 1) return TaskProgressLatency(TaskProgressTimingState.CLOCK_UNAVAILABLE)
-        return latency(indexAnchors(events, runId), findings.minBy { it.sequence })
+        // A stream's sequence is causal. Conflicting copies or independent
+        // streams cannot establish which finding was actually first.
+        val first = findings.minBy { it.event.sequence }
+        if (findings.any { it.conflicting || it.event.streamId != first.event.streamId }) {
+            return TaskProgressLatency(TaskProgressTimingState.CLOCK_UNAVAILABLE)
+        }
+        return latency(indexAnchors(events, runId), first.event)
     }
 
     fun criteria(events: List<RunDiagnosticEvent>, runId: String): List<TaskCriterionProgressTiming> {
         val observations = accepted(events, runId, RunDiagnosticKind.CRITERION_PROGRESS)
         if (observations.isEmpty()) return emptyList()
         val anchors = indexAnchors(events, runId)
-        return observations.map { event ->
-            TaskCriterionProgressTiming(requireNotNull(event.taskProgress), latency(anchors, event))
+        return observations.mapNotNull { observation ->
+            // A disagreement about the criterion itself cannot establish an
+            // authoritative transition. The underlying diagnostic rows remain retained.
+            if (observation.metadataConflict) return@mapNotNull null
+            val event = observation.event
+            val timing = if (observation.conflicting) {
+                TaskProgressLatency(TaskProgressTimingState.CLOCK_UNAVAILABLE, eventId = event.eventId)
+            } else {
+                latency(anchors, event)
+            }
+            TaskCriterionProgressTiming(requireNotNull(event.taskProgress), timing)
         }
     }
 
@@ -65,14 +78,46 @@ internal object TaskProgressTiming {
         else -> current
     }
 
-    private fun accepted(events: List<RunDiagnosticEvent>, runId: String, kind: RunDiagnosticKind): List<RunDiagnosticEvent> = events.filter {
-        it.runId == runId &&
-            it.kind == kind &&
-            it.taskProgress?.matches(kind) == true &&
-            it.sequence > 0 &&
-            it.processSession.isNotBlank() &&
-            it.streamId == "${it.processSession}:${it.runId}"
-    }.distinctBy { it.eventId }
+    private data class Observation(
+        val event: RunDiagnosticEvent,
+        var conflicting: Boolean = false,
+        var metadataConflict: Boolean = false
+    )
+
+    private data class StreamPosition(val streamId: String, val sequence: Long)
+
+    private fun accepted(events: List<RunDiagnosticEvent>, runId: String, kind: RunDiagnosticKind): Collection<Observation> {
+        val byId = linkedMapOf<String, Observation>()
+        val byPosition = mutableMapOf<StreamPosition, Observation>()
+        for (event in events) {
+            if (event.runId != runId ||
+                event.kind != kind ||
+                event.taskProgress?.matches(kind) != true ||
+                event.sequence <= 0 ||
+                event.processSession.isBlank() ||
+                event.streamId != "${event.processSession}:${event.runId}"
+            ) {
+                continue
+            }
+            val observation = byId.getOrPut(event.eventId) { Observation(event) }
+            val original = observation.event
+            if (original.taskProgress != event.taskProgress) observation.metadataConflict = true
+            if (observation.metadataConflict ||
+                original.streamId != event.streamId ||
+                original.sequence != event.sequence ||
+                original.fence != event.fence ||
+                original.monotonicNanos != event.monotonicNanos
+            ) {
+                observation.conflicting = true
+            }
+            val prior = byPosition.putIfAbsent(StreamPosition(event.streamId, event.sequence), observation)
+            if (prior != null && prior !== observation) {
+                prior.conflicting = true
+                observation.conflicting = true
+            }
+        }
+        return byId.values
+    }
 
     private fun latency(anchors: Map<AnchorKey, Anchors>, observation: RunDiagnosticEvent): TaskProgressLatency {
         fun unavailable() = TaskProgressLatency(TaskProgressTimingState.CLOCK_UNAVAILABLE, eventId = observation.eventId)

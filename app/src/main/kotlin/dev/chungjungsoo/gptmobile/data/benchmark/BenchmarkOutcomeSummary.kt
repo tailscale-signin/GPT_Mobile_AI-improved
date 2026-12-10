@@ -52,7 +52,9 @@ data class BenchmarkIndependentOutcomeEvidence(
     val duplicateCaseIdentities: Int,
     val policy: String = "benchmark-independent-outcome-evidence-v1",
     /** Null for historical exports without this projection. */
-    val workloadEvidence: List<BenchmarkWorkloadOutcomeEvidence>? = null
+    val workloadEvidence: List<BenchmarkWorkloadOutcomeEvidence>? = null,
+    /** Scored case IDs excluded because another case claimed their execution identity. */
+    val overlappingExecutionCases: Int? = null
 )
 
 /** Recorded workload and evidence scope are retained; a fixture is not live engineering proof. */
@@ -160,8 +162,34 @@ internal fun benchmarkWorkloadOutcomeEvidence(terminal: List<BenchmarkSample>): 
  * meeting the workflow or output contract. A non-progress round is observational,
  * not a causal latency or token-saving estimate.
  */
+private fun benchmarkOverlappingExecutionCaseIds(samples: List<BenchmarkSample>): Set<String> {
+    val owners = mutableMapOf<Pair<String, String>, String>()
+    val conflicts = mutableSetOf<String>()
+    for (sample in samples) {
+        if (sample.dispositionOnly) continue
+        fun record(kind: String, identity: String?) {
+            if (identity.isNullOrBlank()) return
+            val previous = owners.putIfAbsent(kind to identity, sample.testId)
+            if (previous != null && previous != sample.testId) {
+                conflicts += previous
+                conflicts += sample.testId
+            }
+        }
+        record("attempt", sample.attemptId)
+        record("logical", sample.logicalRequestId)
+        sample.physicalRequestIds.forEach { record("physical", it) }
+    }
+    return conflicts
+}
+
 internal fun benchmarkIndependentTerminalCases(samples: List<BenchmarkSample>): List<BenchmarkSample> =
-    samples.filterNot { it.warmup || it.dispositionOnly }.groupBy { it.testId }.values.mapNotNull { it.singleOrNull() }.filter {
+    benchmarkIndependentTerminalCases(samples, benchmarkOverlappingExecutionCaseIds(samples))
+
+private fun benchmarkIndependentTerminalCases(
+    samples: List<BenchmarkSample>,
+    conflictingCaseIds: Set<String>
+): List<BenchmarkSample> =
+    samples.filterNot { it.warmup || it.dispositionOnly || it.testId in conflictingCaseIds }.groupBy { it.testId }.values.mapNotNull { it.singleOrNull() }.filter {
         it.terminalReceived == true && it.knownExecuted() && it.outcome in setOf(BenchmarkOutcome.PASSED, BenchmarkOutcome.FAILED)
     }
 
@@ -179,7 +207,8 @@ internal fun benchmarkVerifiedWorkflowAnswer(sample: BenchmarkSample): Boolean? 
 
 internal fun benchmarkIndependentOutcomeEvidence(samples: List<BenchmarkSample>): BenchmarkIndependentOutcomeEvidence {
     val groups = samples.filterNot { it.warmup || it.dispositionOnly }.groupBy { it.testId }
-    val terminal = benchmarkIndependentTerminalCases(samples)
+    val conflictingCaseIds = benchmarkOverlappingExecutionCaseIds(samples)
+    val terminal = benchmarkIndependentTerminalCases(samples, conflictingCaseIds)
     val answers = terminal.filter { it.category !in setOf("speed", "performance", IntelligenceBenchmark.CATEGORY) }
     val factual = answers.map { it.validation?.factualCorrect }
     val workflows = terminal.filter { it.category == "tools" }.map(::benchmarkVerifiedWorkflowAnswer)
@@ -213,8 +242,9 @@ internal fun benchmarkIndependentOutcomeEvidence(samples: List<BenchmarkSample>)
         exclusivelyNonProgressRounds = nonProgressRounds,
         publicProgressObserved = terminal.count { it.firstPublicProgressMs != null },
         duplicateCaseIdentities = groups.count { (_, entries) -> entries.size > 1 },
-        policy = "benchmark-independent-outcome-evidence-v2",
-        workloadEvidence = benchmarkWorkloadOutcomeEvidence(terminal)
+        policy = "benchmark-independent-outcome-evidence-v3",
+        workloadEvidence = benchmarkWorkloadOutcomeEvidence(terminal),
+        overlappingExecutionCases = groups.keys.count { it in conflictingCaseIds }
     )
 }
 

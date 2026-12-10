@@ -77,6 +77,51 @@ class BenchmarkMetricsReplayTest {
         assertEquals(1, benchmarkIndependentOutcomeEvidence(samples).duplicateCaseIdentities)
     }
 
+    @Test fun independentOutcomeEvidenceExcludesCrossCaseExecutionOverlapsWithoutChangingStrictGrades() {
+        val a = sample("a").copy(
+            logicalRequestId = "logical-a",
+            physicalRequestIds = listOf("physical-a"),
+            validation = BenchmarkValidationResult("benchmark-validator-v8", true, factualCorrect = true, formatCompliant = true, protocolCompliant = true),
+            toolAssessment = assessment().copy(workflowCompleted = true)
+        )
+        val b = a.copy(
+            testId = "b",
+            attemptId = "attempt-b",
+            logicalRequestId = "logical-b",
+            physicalRequestIds = listOf("physical-b")
+        )
+        val c = a.copy(
+            testId = "c",
+            attemptId = "attempt-c",
+            logicalRequestId = "logical-c",
+            physicalRequestIds = listOf("physical-c")
+        )
+        val valid = benchmarkOutcomeSummary(run(listOf(a, b, c)))
+        assertEquals(3, valid.independentEvidence?.verifiedWorkflowAnswerDelivered)
+        assertEquals(0, valid.independentEvidence?.overlappingExecutionCases)
+        val overlaps = listOf(
+            b.copy(attemptId = a.attemptId),
+            b.copy(logicalRequestId = a.logicalRequestId),
+            b.copy(physicalRequestIds = a.physicalRequestIds + "physical-b")
+        )
+        for (overlap in overlaps) {
+            val original = run(listOf(a, overlap, c))
+            val result = benchmarkOutcomeSummary(original)
+            assertEquals(3, result.strictPassed)
+            assertEquals(1, result.independentEvidence?.verifiedWorkflowAnswerDelivered)
+            assertEquals(1, result.independentEvidence?.factualValueMatched)
+            assertEquals(2, result.independentEvidence?.overlappingExecutionCases)
+            assertEquals(listOf(c), benchmarkIndependentTerminalCases(original.samples))
+            val metrics = benchmarkMetricResults(listOf(original)).associateBy { it.id }
+            assertEquals(1, metrics.getValue("verified_workflow_answer_delivery").denominator)
+            assertEquals(3, metrics.getValue("answer_correctness").numerator)
+        }
+        val warmup = b.copy(warmup = true, physicalRequestIds = a.physicalRequestIds)
+        assertEquals(listOf(c), benchmarkIndependentTerminalCases(listOf(a, warmup, c)))
+        val legacy = a.copy(attemptId = null, logicalRequestId = null, physicalRequestIds = emptyList())
+        assertEquals(2, benchmarkIndependentTerminalCases(listOf(legacy, legacy.copy(testId = "legacy-b"))).size)
+    }
+
     @Test fun correctedArgumentAndDistractorDoNotEraseStrictFailureOrFabricateHistoricalRecovery() {
         val recovered = sample("corrected-argument", BenchmarkOutcome.FAILED).copy(
             toolAssessment = assessment().copy(
@@ -203,7 +248,7 @@ class BenchmarkMetricsReplayTest {
         val valid = summary(assisted)
         assertEquals(1, valid.assistedDelivered)
         assertEquals(1, valid.independentEvidence?.successfulFinalRepairs)
-        assertEquals("benchmark-independent-outcome-evidence-v2", valid.independentEvidence?.policy)
+        assertEquals("benchmark-independent-outcome-evidence-v3", valid.independentEvidence?.policy)
         assertEquals(0, valid.strictPassed)
         val invalid = listOf(
             assisted.copy(repair = repair.copy(outcome = "FAILED")),

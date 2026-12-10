@@ -65,8 +65,13 @@ class BenchmarkOutcomePresentationTest {
 
     @Test fun originalWorkflowMatchIsNotAnAssistedDelivery() {
         val original = BenchmarkSample(
-            "original", "Original", "tools", BenchmarkOutcome.PASSED, 100,
-            requestDispatched = true, terminalReceived = true,
+            "original",
+            "Original",
+            "tools",
+            BenchmarkOutcome.PASSED,
+            100,
+            requestDispatched = true,
+            terminalReceived = true,
             assistedOutcome = BenchmarkAssistedOutcome(true, true, false, taskValidationPassed = true)
         )
         val corrected = original.copy(

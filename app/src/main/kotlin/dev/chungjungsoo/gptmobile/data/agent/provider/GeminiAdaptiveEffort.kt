@@ -17,14 +17,14 @@ internal object GeminiAdaptiveEffort {
     private fun supported(apiUrl: String, model: String): Boolean = model in budgetModels && nativeEndpoint(apiUrl)
 
     private fun nativeEndpoint(apiUrl: String): Boolean = runCatching { URI(apiUrl) }.getOrNull()?.let {
-            it.scheme.equals("https", true) &&
-                it.host.equals("generativelanguage.googleapis.com", true) &&
-                it.userInfo == null &&
-                it.port in setOf(-1, 443) &&
-                it.path in setOf("", "/") &&
-                it.query == null &&
-                it.fragment == null
-        } == true
+        it.scheme.equals("https", true) &&
+            it.host.equals("generativelanguage.googleapis.com", true) &&
+            it.userInfo == null &&
+            it.port in setOf(-1, 443) &&
+            it.path in setOf("", "/") &&
+            it.query == null &&
+            it.fragment == null
+    } == true
 
     fun explicitOff(apiUrl: String, model: String, constraints: RequestConstraints): Boolean =
         supported(apiUrl, model) && (!constraints.allowReasoning || constraints.reasoningModeOverride == ReasoningMode.OFF)
@@ -56,7 +56,9 @@ internal object GeminiAdaptiveEffort {
             constraints.gitHubEffort != null ||
             constraints.maximizeReasoning ||
             constraints.reasoningModeOverride !in setOf(null, ReasoningMode.AUTO) ||
-            constraints.preferredIntelligenceEffort() == null
+            !constraints.allowReasoning ||
+            constraints.sourceTranslation ||
+            constraints.requestRole !in setOf(null, "primary", "synthesis")
         ) {
             return null
         }

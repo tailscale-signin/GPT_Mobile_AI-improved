@@ -7,11 +7,39 @@ import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.JsonPrimitive
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class GitHubWorkflowDefinitionCaptureTest {
+    @Test fun capturedPagesEvictByExactUtf8WeightWithoutReencoding() {
+        var now = 0L
+        val cache = GitHubWorkflowPageCapture(now = { now }, wallClock = { 123L })
+        val exactLimit = "é".repeat(1024 * 1024)
+        cache.remember("Owner", "Repo", 1, 100, exactLimit)
+        assertSame(exactLimit, cache.read("owner", "repo", 1, 100, false)?.payload)
+        cache.remember("owner", "repo", 1, 100, exactLimit + "x")
+        assertSame(exactLimit, cache.read("owner", "repo", 1, 100, false)?.payload)
+        cache.remember("owner", "repo", 2, 100, "\uD83D\uDE00")
+        assertNull(cache.read("owner", "repo", 1, 100, false))
+        assertEquals(123L, cache.read("owner", "repo", 2, 100, false)?.observedAtMillis)
+        // A replacement must refund the stored size, including a malformed
+        // surrogate (one replacement byte under the existing UTF-8 contract).
+        cache.remember("owner", "repo", 2, 100, "\uD800")
+        cache.remember("owner", "repo", 3, 100, "x".repeat(2 * 1024 * 1024 - 1))
+        assertEquals("\uD800", cache.read("owner", "repo", 2, 100, false)?.payload)
+        assertNull(cache.read("owner", "repo", 1, 100, true))
+        assertNull(cache.read("owner", "repo", 2, 100, false))
+        cache.remember("owner", "repo", 1, 100, exactLimit)
+        now = 300_001L
+        assertNull(cache.read("owner", "repo", 1, 100, false))
+        cache.remember("owner", "repo", 2, 100, exactLimit)
+        cache.clear()
+        cache.remember("owner", "repo", 3, 100, exactLimit)
+        assertSame(exactLimit, cache.read("owner", "repo", 3, 100, false)?.payload)
+    }
+
     @Test fun unreadableDefinitionDoesNotDiscardIndependentSuccessesOrRetryAgain() = runTest {
         var reads = 0
         val rows = (1..3).map { index ->

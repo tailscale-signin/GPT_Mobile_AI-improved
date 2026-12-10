@@ -270,6 +270,37 @@ class GitHubVerificationReserveTest {
         }
     }
 
+    @Test fun retainedJobPagesCannotDuplicateOrMisbindJobIdentities() {
+        val original = jobs()
+        val job = (original.getValue("jobs") as JsonArray).single() as JsonObject
+        val first = JsonObject(original + mapOf("has_more" to JsonPrimitive(true), "total_count" to JsonPrimitive(2)))
+        fun second(child: JsonObject) = JsonObject(
+            original + mapOf("page" to JsonPrimitive(2), "total_count" to JsonPrimitive(2), "jobs" to JsonArray(listOf(child)))
+        )
+        val valid = JsonObject(job + mapOf("id" to JsonPrimitive("10"), "run_id" to JsonPrimitive("7"), "run_attempt" to JsonPrimitive(1), "head_sha" to JsonPrimitive(sha.uppercase())))
+        val invalid = listOf(
+            JsonObject(valid + ("id" to JsonPrimitive("09"))),
+            JsonObject(valid + ("id" to JsonPrimitive(-1))),
+            JsonObject(valid + ("id" to JsonPrimitive("not-a-job"))),
+            JsonObject(valid + ("id" to JsonPrimitive(true))),
+            JsonObject(valid + ("run_id" to JsonPrimitive(8))),
+            JsonObject(valid + ("run_attempt" to JsonPrimitive(2))),
+            JsonObject(valid + ("head_sha" to JsonPrimitive("b".repeat(40))))
+        )
+        val acceptance = buildJsonObject {
+            put("implementation_receipts", JsonArray(listOf(JsonPrimitive("commit"))))
+            put("test_receipts", JsonArray(listOf(JsonPrimitive("first"))))
+        }
+        fun assess(page: JsonObject): GitHubAcceptanceLedger.State {
+            val args = buildJsonObject { put("action", "jobs") }
+            val receipts = linkedMapOf("commit" to implementation(), "first" to receipt("first", ci.name, args, first), "second" to receipt("second", ci.name, args, page))
+            return GitHubRequestCompletion.engineeringAcceptance(acceptance, receipts).state
+        }
+        assertEquals(GitHubAcceptanceLedger.State.PASS, assess(second(valid)))
+        invalid.forEach { assertEquals(GitHubAcceptanceLedger.State.BLOCKED, assess(second(it))) }
+        assertEquals(GitHubAcceptanceLedger.State.BLOCKED, assess(JsonObject(second(valid) + ("truncated" to JsonPrimitive(true)))))
+    }
+
     @Test fun engineeringAcceptanceCannotBorrowOrBeSupersededByForeignEvidence() {
         val local = receipt("local", ci.name, buildJsonObject { put("action", "jobs") }, jobs())
         val acceptance = buildJsonObject {

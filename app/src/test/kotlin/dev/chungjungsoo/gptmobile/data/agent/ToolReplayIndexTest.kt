@@ -174,6 +174,38 @@ class ToolReplayIndexTest {
         assertEquals(0L, index.work()["retained_exchanges"])
     }
 
+    @Test fun oversizedAndDeepCallArgumentsNeverRequireDuplicateIdentitySerialization() {
+        val cache = ToolExchangeCompactor.RenderCache()
+        val original = exchange("source")
+        val result = original.results.single()
+        val call = original.calls.single()
+        val huge = call.copy(arguments = buildJsonObject { put("query", "界".repeat(100_000)) })
+        var nested: JsonElement = JsonPrimitive("leaf")
+        repeat(150) { nested = JsonArray(listOf(nested)) }
+        val deep = call.copy(arguments = buildJsonObject { put("nested", nested) })
+        val index = ToolReplayIndex()
+        for (unqualified in listOf(huge, deep)) {
+            val history = listOf(AgentToolExchange(listOf(unqualified), listOf(result)))
+            val snapshot = index.snapshot(history, cache)
+            assertEquals(null, snapshot.rows.single().fingerprint)
+            assertEquals(result, snapshot.rows.single().result)
+            assertEquals(null, ToolExchangeCompactor.duplicateFingerprint(unqualified, result, "digest"))
+        }
+        assertEquals(null, ToolExchangeCompactor.duplicateFingerprint(null, result, "digest"))
+        assertTrue(ToolExchangeCompactor.duplicateFingerprint(call, result, "digest") != null)
+    }
+
+    @Test fun duplicateIdentityDistinguishesNullErrorFromLiteralNullAndRetainsEqualCalls() {
+        val original = exchange("source")
+        val call = original.calls.single()
+        val result = original.results.single()
+        val identity = ToolExchangeCompactor.duplicateFingerprint(call, result, "digest")
+        assertTrue(identity != null)
+        assertEquals(identity, ToolExchangeCompactor.duplicateFingerprint(call.copy(callId = "another"), result, "digest"))
+        assertTrue(identity != ToolExchangeCompactor.duplicateFingerprint(call, result.copy(errorCode = "null"), "digest"))
+        assertTrue(identity != ToolExchangeCompactor.duplicateFingerprint(call.copy(name = "other"), result, "digest"))
+    }
+
     @Test fun pressureDuringControlConstructionCannotResurrectDetachedCache() {
         val index = ToolReplayIndex()
         val cache = ToolExchangeCompactor.RenderCache()

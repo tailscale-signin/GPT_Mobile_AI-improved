@@ -18,6 +18,7 @@ import kotlinx.serialization.json.put
  * preventing every tool round from re-sending the complete accumulated payload.
  */
 internal object ToolExchangeCompactor {
+    private const val MAX_DUPLICATE_IDENTITY_BYTES = 256 * 1024
     private const val MIN_RESULT_TOKENS = 64
     private const val CHARS_PER_TOKEN = 3
     private const val OMITTED_RESULT = "[Tool result omitted from primary replay to fit its budget.]"
@@ -206,9 +207,11 @@ internal object ToolExchangeCompactor {
                     result.callId in priorityCallIds -> scores[result.callId] = Int.MAX_VALUE - 2
                     GitHubContinuationMemory.control(result) != null -> scores[result.callId] = Int.MAX_VALUE - 3
                 }
-                // A missing call is never deduplicated with an unrelated result.
+                // An unqualified identity must never collapse two observations.
                 val index = fingerprintIndex++
-                indexed?.rows?.get(index)?.fingerprint ?: fingerprint("${call?.name ?: result.callId}|${call?.arguments}|${result.isError}|${result.errorCode}|${measurements[index].digest}")
+                val row = indexed?.rows?.get(index)
+                val identity = if (row == null) duplicateFingerprint(call, result, measurements[index].digest) else row.fingerprint
+                identity ?: "unqualified:$index"
             }
         }
 
@@ -539,6 +542,27 @@ internal object ToolExchangeCompactor {
         is ToolResultContent.Text -> content.text
         is ToolResultContent.Json -> Json.encodeToString(content.value)
         is ToolResultContent.ResourceLinks -> Json.encodeToString(content.links.map { it.uri })
+    }
+
+    /**
+     * Optional deduplication must not serialize unbounded call arguments, or
+     * conflate different original invocations. Unqualified rows stay distinct.
+     */
+    internal fun duplicateFingerprint(call: ProviderEvent.ToolCall?, result: AgentToolResult, bodyDigest: String): String? {
+        if (call == null) return null
+        val identity = buildJsonObject {
+            put("name", call.name)
+            put("arguments", call.arguments)
+            call.originalInvocation?.let { original ->
+                put("original_name", original.name)
+                put("original_arguments", original.arguments)
+            }
+            put("error", result.isError)
+            result.errorCode?.let { put("error_code", it) }
+            put("body_sha256", bodyDigest)
+        }
+        if (ReplayJsonBytes.countUpTo(identity, MAX_DUPLICATE_IDENTITY_BYTES) > MAX_DUPLICATE_IDENTITY_BYTES) return null
+        return fingerprint(identity.toString())
     }
 
     private fun fingerprint(value: String): String = ReplayUtf8.observe(value).sha256

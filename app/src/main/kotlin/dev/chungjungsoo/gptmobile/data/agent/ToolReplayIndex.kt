@@ -15,7 +15,7 @@ internal class ToolReplayIndex(
     private val maximumExchanges: Int = 1024,
     private val maximumRetainedTokens: Int = 262_144
 ) : IntelligenceMemoryOwner {
-    class Row(val call: ProviderEvent.ToolCall?, val result: AgentToolResult, val measurement: ToolExchangeCompactor.Measurement, val fingerprint: String) {
+    class Row(val call: ProviderEvent.ToolCall?, val result: AgentToolResult, val measurement: ToolExchangeCompactor.Measurement, val fingerprint: String?) {
         private var rankedTask: String? = null
         private var rank: Int? = null
         fun score(task: String, calculate: () -> Int): Int {
@@ -101,7 +101,7 @@ internal class ToolReplayIndex(
                 val rows = results.map { result ->
                     val call = byId[result.callId]
                     val measurement = cache.measure(result.content)
-                    val fingerprint = ReplayUtf8.observe("${call?.name ?: result.callId}|${call?.arguments}|${result.isError}|${result.errorCode}|${measurement.digest}").sha256
+                    val fingerprint = ToolExchangeCompactor.duplicateFingerprint(call, result, measurement.digest)
                     Row(call, result, measurement, fingerprint)
                 }
                 builtRows += rows.size

@@ -4,6 +4,7 @@ import dev.chungjungsoo.gptmobile.data.agent.AgentToolDefinition
 import dev.chungjungsoo.gptmobile.data.agent.ProviderEvent
 import dev.chungjungsoo.gptmobile.data.agent.ToolArgumentValidator
 import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.booleanOrNull
@@ -463,7 +464,7 @@ internal object GitHubReviewComparison {
             return GitHubReviewWave.independentReads(candidates, base, head, sourceCallLimit)
         }
         val auditDeltas = mutableListOf<JsonObject>()
-        fun state(code: String, detail: String, next: ProviderEvent.ToolCall? = null, failure: JsonObject? = null, observation: String? = null, batch: List<ProviderEvent.ToolCall> = listOfNotNull(next)) = Plan(
+        fun state(code: String, detail: String, next: ProviderEvent.ToolCall? = null, failure: JsonObject? = null, observation: String? = null, batch: List<ProviderEvent.ToolCall> = listOfNotNull(next), restInventoryLimit: JsonObject? = null) = Plan(
             buildJsonObject {
                 put("state", code)
                 put("detail", detail)
@@ -525,6 +526,7 @@ internal object GitHubReviewComparison {
                 }
                 put("comparison_verified", code == "READ_CHANGED_SOURCE")
                 put("source_review_verified", false)
+                restInventoryLimit?.let { put("pr_rest_inventory_limit", it) }
                 put("user_input_required", code in setOf("BASELINE_REQUIRED", "PR_SELECTION_REQUIRED"))
                 sourceWork?.let { put("source_work_queue", it.checkpoint) }
                 if (code in setOf("COMPARISON_PAGES_PENDING", "READ_CHANGED_SOURCE")) {
@@ -650,46 +652,80 @@ internal object GitHubReviewComparison {
                 return state("READ_CHANGED_SOURCE", "The exact comparison is retained. Inspect its changed files and relevant source at the pinned base/head before reporting correctness findings.", batch = sourceCalls(work))
             }
             val pull = selectedPull
-            // A directly observed REST ceiling belongs to the pinned pair, not
-            // the failed page or presentation options. Older PR metadata may
-            // still contain a smaller count. Do not reopen the same inventory
-            // by changing its cursor; use the ordinary authorized comparison.
+            // Both the dedicated inventory refusal and an ordinary terminal
+            // PR-file traversal can establish the same immutable REST ceiling.
+            // Neither a cursor change nor older metadata permits another such read.
             val observedRestCeiling = pull?.let { selected ->
-                receipts.values.any { row ->
+                receipts.values.firstNotNullOfOrNull { row ->
                     val input = args(row)
                     val observation = data(row)
-                    targetBinding != null &&
-                        targetConnection != null &&
-                        targetReceipt(row) &&
-                        operation(row) == "github_pr" &&
-                        row.text("tool").substringAfter("__", "") == targetConnection &&
-                        row["schema"] == JsonPrimitive("github.evidence.v1") &&
-                        row["trusted"] == JsonPrimitive(true) &&
-                        row["verification_eligible"] == JsonPrimitive(true) &&
-                        row["success"] == JsonPrimitive(false) &&
-                        row["dispatched"] == JsonPrimitive(true) &&
-                        row["shared_result"] == JsonPrimitive(false) &&
-                        row["remote_mutation"] == JsonPrimitive(false) &&
-                        row["source_observation_receipt_id"] == null &&
-                        row["error_code"] == JsonPrimitive("GITHUB_PAGINATION_INCOMPLETE") &&
-                        input.text("action") == "context" &&
-                        input["review_inventory"] == JsonPrimitive(true) &&
-                        input["expected_base_sha"] == JsonPrimitive(base) &&
-                        input["expected_head_sha"] == JsonPrimitive(head) &&
-                        input["pull_number"] == JsonPrimitive(selected.number) &&
-                        observation["reason"] == JsonPrimitive("PR_FILE_COUNT_OUTSIDE_REST_COVERAGE") &&
-                        observation["complete"] == JsonPrimitive(false) &&
-                        observation["file_inventory_complete"] == JsonPrimitive(false) &&
-                        observation["pull_number"] == JsonPrimitive(selected.number) &&
-                        observation["base_sha"] == JsonPrimitive(base) &&
-                        observation["head_sha"] == JsonPrimitive(head) &&
-                        observation["rest_file_limit"] == JsonPrimitive(GitHubPullFileInventory.REST_LIMIT) &&
-                        ((observation["observed_files_total"] as? JsonPrimitive)?.takeUnless { it.isString }?.intOrNull ?: 0) > GitHubPullFileInventory.REST_LIMIT &&
-                        observation["retry_same_inventory"] == JsonPrimitive(false) &&
-                        observation["next_action"] == JsonPrimitive("PINNED_COMPARISON_OR_TARGETED_SOURCE")
+                    if (targetBinding == null ||
+                        targetConnection == null ||
+                        !targetReceipt(row) ||
+                        operation(row) != "github_pr" ||
+                        row.text("tool").substringAfter("__", "") != targetConnection ||
+                        row["schema"] != JsonPrimitive("github.evidence.v1") ||
+                        row["trusted"] != JsonPrimitive(true) ||
+                        row["verification_eligible"] != JsonPrimitive(true) ||
+                        row["success"] != JsonPrimitive(false) ||
+                        row["dispatched"] != JsonPrimitive(true) ||
+                        row["shared_result"] != JsonPrimitive(false) ||
+                        row["remote_mutation"] != JsonPrimitive(false) ||
+                        row["source_observation_receipt_id"] != null ||
+                        row["error_code"] != JsonPrimitive("GITHUB_PAGINATION_INCOMPLETE") ||
+                        input.text("action") != "context" ||
+                        input["expected_base_sha"] != JsonPrimitive(base) ||
+                        input["expected_head_sha"] != JsonPrimitive(head) ||
+                        input["pull_number"] != JsonPrimitive(selected.number) ||
+                        observation["complete"] != JsonPrimitive(false) ||
+                        observation["base_sha"] != JsonPrimitive(base) ||
+                        observation["head_sha"] != JsonPrimitive(head)
+                    ) {
+                        return@firstNotNullOfOrNull null
+                    }
+                    val limit = GitHubPullFileInventory.REST_LIMIT
+                    fun count(value: JsonElement?) = (value as? JsonPrimitive)?.takeUnless { it.isString }?.intOrNull
+                    if (input["review_inventory"] == JsonPrimitive(true)) {
+                        val total = count(observation["observed_files_total"])?.takeIf { it > limit } ?: return@firstNotNullOfOrNull null
+                        if (observation["reason"] != JsonPrimitive("PR_FILE_COUNT_OUTSIDE_REST_COVERAGE") ||
+                            observation["file_inventory_complete"] != JsonPrimitive(false) ||
+                            observation["pull_number"] != JsonPrimitive(selected.number) ||
+                            observation["rest_file_limit"] != JsonPrimitive(limit) ||
+                            observation["retry_same_inventory"] != JsonPrimitive(false) ||
+                            observation["next_action"] != JsonPrimitive("PINNED_COMPARISON_OR_TARGETED_SOURCE")
+                        ) {
+                            return@firstNotNullOfOrNull null
+                        }
+                        // This refusal observed the count, not any prefix rows.
+                        total to null
+                    } else {
+                        val coverage = observation["changed_file_coverage"] as? JsonObject ?: return@firstNotNullOfOrNull null
+                        val total = count(coverage["expected"])?.takeIf { it > limit } ?: return@firstNotNullOfOrNull null
+                        if (input["review_inventory"] !in setOf(null, JsonPrimitive(false)) ||
+                            input["include_files"] != JsonPrimitive(true) ||
+                            observation["files_included"] != JsonPrimitive(true) ||
+                            observation["reason"] != JsonPrimitive("INCOMPLETE_REMOTE_COVERAGE") ||
+                            observation["has_more"] != JsonPrimitive(false) ||
+                            count(observation["files_total"]) != total ||
+                            coverage["source"] != JsonPrimitive("GITHUB_PR_FILES") ||
+                            coverage["base_sha"] != JsonPrimitive(base) ||
+                            coverage["head_sha"] != JsonPrimitive(head) ||
+                            coverage["reason"] != JsonPrimitive("GITHUB_PR_FILE_LIMIT") ||
+                            coverage["complete"] != JsonPrimitive(false) ||
+                            coverage["has_more"] != JsonPrimitive(false) ||
+                            coverage["first_unobserved_page"] != null ||
+                            count(coverage["observed_unique"]) != limit ||
+                            count(coverage["missing"]) != total - limit ||
+                            count(coverage["outside_rest_limit"]) != total - limit
+                        ) {
+                            return@firstNotNullOfOrNull null
+                        }
+                        total to limit
+                    }
                 }
-            } == true
-            val restInventoryCannotCover = (pullInventorySize ?: 0) > GitHubPullFileInventory.REST_LIMIT || observedRestCeiling
+            }
+            val restCeilingTotal = observedRestCeiling?.first ?: pullInventorySize?.takeIf { it > GitHubPullFileInventory.REST_LIMIT }
+            val restInventoryCannotCover = restCeilingTotal != null
             if (pull != null &&
                 policy in setOf("LATEST_OPEN_PR_BASE", "EXPLICIT_PR_BASE") &&
                 !restInventoryCannotCover &&
@@ -803,7 +839,19 @@ internal object GitHubReviewComparison {
                         put("commit_sha", head)
                         put("include_patches", true)
                     }
-                )
+                ),
+                restInventoryLimit = restCeilingTotal?.takeIf {
+                    pull != null && policy in setOf("LATEST_OPEN_PR_BASE", "EXPLICIT_PR_BASE")
+                }?.let { total ->
+                    buildJsonObject {
+                        put("observed_changed_files_total", total)
+                        put("rest_file_limit", GitHubPullFileInventory.REST_LIMIT)
+                        put("outside_rest_limit", total - GitHubPullFileInventory.REST_LIMIT)
+                        observedRestCeiling?.second?.let { put("rest_prefix_files_verified", it) }
+                        put("complete", false)
+                        put("retry_same_inventory", false)
+                    }
+                }
             )
         }
         if (nativeTargets.size > 1) {

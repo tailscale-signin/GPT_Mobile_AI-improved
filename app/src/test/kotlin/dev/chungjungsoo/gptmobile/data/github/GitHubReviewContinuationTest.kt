@@ -162,6 +162,73 @@ class GitHubReviewContinuationTest {
         assertNull(unavailable.nextCall)
         assertEquals(JsonPrimitive(false), unavailable.checkpoint["comparison_verified"])
         assertTrue(unavailable.checkpoint.toString().contains("coverage gap"))
+        val limit = unavailable.checkpoint.getValue("pr_rest_inventory_limit").jsonObject
+        assertEquals(JsonPrimitive(4156), limit["observed_changed_files_total"])
+        assertEquals(JsonPrimitive(1156), limit["outside_rest_limit"])
+        assertNull(limit["rest_prefix_files_verified"])
+    }
+
+    @Test fun terminalPinnedPrFilePageAlsoSuppressesRestInventoryReplayAndReportsTheGap() {
+        val rows = pendingRows()
+        val pending = requireNotNull(GitHubReviewComparison.plan(task, tools, rows)?.nextCall)
+        val input = JsonObject(
+            pending.arguments - setOf("review_inventory", "inventory_after_page") + mapOf(
+                "include_files" to JsonPrimitive(true),
+                "page" to JsonPrimitive(30),
+                "per_page" to JsonPrimitive(100)
+            )
+        )
+        val coverage = json(
+            """{"source":"GITHUB_PR_FILES","base_sha":"$base","head_sha":"$head","expected":4210,"observed_unique":3000,"missing":1210,"outside_rest_limit":1210,"complete":false,"has_more":false,"reason":"GITHUB_PR_FILE_LIMIT"}"""
+        )
+        val observation = buildJsonObject {
+            put("base_sha", base)
+            put("head_sha", head)
+            put("reason", "INCOMPLETE_REMOTE_COVERAGE")
+            put("complete", false)
+            put("has_more", false)
+            put("files_included", true)
+            put("files_total", 4210)
+            put("changed_file_coverage", coverage)
+        }
+        val native = JsonObject(
+            receipt(pending.copy(callId = "terminal-rest-page", arguments = input), observation) + mapOf(
+                "schema" to JsonPrimitive("github.evidence.v1"),
+                "success" to JsonPrimitive(false),
+                "shared_result" to JsonPrimitive(false),
+                "remote_mutation" to JsonPrimitive(false),
+                "error_code" to JsonPrimitive("GITHUB_PAGINATION_INCOMPLETE")
+            )
+        )
+        fun alteredCoverage(changed: JsonObject) = JsonObject(native + ("result" to JsonObject(observation + ("changed_file_coverage" to changed))))
+        for (invalid in listOf(
+            JsonObject(native + ("binding" to JsonPrimitive("another-task"))),
+            JsonObject(native + ("verification_eligible" to JsonPrimitive(false))),
+            JsonObject(native + ("shared_result" to JsonPrimitive(true))),
+            JsonObject(native + ("arguments" to JsonObject(input + ("expected_base_sha" to JsonPrimitive(installed))))),
+            alteredCoverage(JsonObject(coverage + ("head_sha" to JsonPrimitive(installed)))),
+            alteredCoverage(JsonObject(coverage + ("observed_unique" to JsonPrimitive(2999)))),
+            alteredCoverage(JsonObject(coverage + ("missing" to JsonPrimitive(1211)))),
+            alteredCoverage(JsonObject(coverage + ("first_unobserved_page" to JsonPrimitive(17))))
+        )) {
+            val retry = requireNotNull(GitHubReviewComparison.plan(task, tools, rows + ("terminal" to invalid)))
+            assertEquals(pull.name, retry.nextCall?.name)
+            assertEquals(pending.arguments, retry.nextCall?.arguments)
+        }
+        val retained = rows + ("terminal" to native)
+        val plan = requireNotNull(GitHubReviewComparison.plan(task, tools, retained))
+        assertEquals(context.name, plan.nextCall?.name)
+        assertEquals(JsonPrimitive(base), plan.nextCall?.arguments?.get("base_sha"))
+        assertEquals(JsonPrimitive(head), plan.nextCall?.arguments?.get("commit_sha"))
+        val unavailable = requireNotNull(GitHubReviewComparison.plan(task, listOf(pull, reader), retained))
+        assertNull(unavailable.nextCall)
+        assertEquals(JsonPrimitive(false), unavailable.checkpoint["comparison_verified"])
+        val gap = unavailable.checkpoint.getValue("pr_rest_inventory_limit").jsonObject
+        assertEquals(JsonPrimitive(4210), gap["observed_changed_files_total"])
+        assertEquals(JsonPrimitive(3000), gap["rest_prefix_files_verified"])
+        assertEquals(JsonPrimitive(1210), gap["outside_rest_limit"])
+        assertEquals(JsonPrimitive(false), gap["complete"])
+        assertEquals(JsonPrimitive(false), gap["retry_same_inventory"])
     }
 
     @Test fun changedSchemaWindowCanReadmitItsActionOnceWithoutReplayingTheRemotePage() {

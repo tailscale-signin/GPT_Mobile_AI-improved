@@ -27,28 +27,32 @@
       "ownerCandidates": [
         "agent/AgentRunCoordinator.kt",
         "agent/AdaptiveProgressPolicy.kt",
-        "agent/tool/GitHubEngineeringController.kt"
+        "agent/tool/GitHubEngineeringController.kt",
+        "github/GitHubReviewComparison.kt"
       ],
       "testCandidates": [
         "AgentRunCoordinatorTest",
-        "GitHubEngineeringControllerIntegrationTest"
+        "GitHubEngineeringControllerIntegrationTest",
+        "GitHubReviewContinuationTest"
       ],
       "status": "NOT_ACCEPTED",
-      "remaining": "Authority-preserving alternatives and durable planning not yet qualified"
+      "remaining": "Authority-preserving alternatives and durable planning not yet qualified Planner now recognizes directly observed, exact-pair and current-authority terminal ordinary PR file coverage at the REST ceiling as well as dedicated review inventory refusal. The checkpoint records the observed count, outside-REST gap and verified prefix only when supported, including when an authorized pinned comparison is unavailable. Added ordinary terminal-page and contradictory/foreign receipt regressions; hosted compilation and execution, full comparison-route qualification and device acceptance remain pending."
     },
     {
       "id": 2,
       "scope": "Revision-pinned large PR inventory or explicit partial coverage",
       "ownerCandidates": [
         "github/GitHubPullFileInventory.kt",
-        "agent/tool/GitHubPaginationBoundary.kt"
+        "agent/tool/GitHubPaginationBoundary.kt",
+        "github/GitHubReviewComparison.kt"
       ],
       "testCandidates": [
         "GitHubPullFileInventoryTest",
-        "DecemberNineLargePullRequestRegressionTest"
+        "DecemberNineLargePullRequestRegressionTest",
+        "GitHubReviewContinuationTest"
       ],
       "status": "NOT_ACCEPTED",
-      "remaining": "REST inventory ceiling and gap recovery are implemented; planner now recognizes exact pinned refusal evidence despite stale counts or cursor changes. Exact-head regressions, full coverage through a suitable authorized mechanism or explicit partial results, and device qualification remain pending."
+      "remaining": "REST inventory ceiling and gap recovery are implemented; planner now recognizes exact pinned refusal evidence despite stale counts or cursor changes. Exact-head regressions, full coverage through a suitable authorized mechanism or explicit partial results, and device qualification remain pending. Planner now recognizes directly observed, exact-pair and current-authority terminal ordinary PR file coverage at the REST ceiling as well as dedicated review inventory refusal. The checkpoint records the observed count, outside-REST gap and verified prefix only when supported, including when an authorized pinned comparison is unavailable. Added ordinary terminal-page and contradictory/foreign receipt regressions; hosted compilation and execution, full comparison-route qualification and device acceptance remain pending."
     },
     {
       "id": 3,
@@ -64,7 +68,7 @@
         "GitHubReviewContinuationTest"
       ],
       "status": "NOT_ACCEPTED",
-      "remaining": "Implemented planner-level deterministic refusal for directly observed, trusted, current-binding PR REST ceiling across cursor variants; preserves authorized pinned comparison, rejects mismatched/foreign/shared/revoked evidence. Broader permanent-operation admission, production recovery and regression qualification remain pending."
+      "remaining": "Implemented planner-level deterministic refusal for directly observed, trusted, current-binding PR REST ceiling across cursor variants; preserves authorized pinned comparison, rejects mismatched/foreign/shared/revoked evidence. Broader permanent-operation admission, production recovery and regression qualification remain pending. Planner now recognizes directly observed, exact-pair and current-authority terminal ordinary PR file coverage at the REST ceiling as well as dedicated review inventory refusal. The checkpoint records the observed count, outside-REST gap and verified prefix only when supported, including when an authorized pinned comparison is unavailable. Added ordinary terminal-page and contradictory/foreign receipt regressions; hosted compilation and execution, full comparison-route qualification and device acceptance remain pending."
     },
     {
       "id": 4,
@@ -204,14 +208,16 @@
       "ownerCandidates": [
         "github/GitHubAcceptanceLedger.kt",
         "github/GitHubVerificationCheckpoint.kt",
-        "agent/ToolResultDeliveryProof.kt"
+        "agent/ToolResultDeliveryProof.kt",
+        "github/GitHubReviewComparison.kt"
       ],
       "testCandidates": [
         "GitHubAcceptanceLedgerTest",
-        "ToolResultDeliveryProofTest"
+        "ToolResultDeliveryProofTest",
+        "GitHubReviewContinuationTest"
       ],
       "status": "NOT_ACCEPTED",
-      "remaining": "Original incident 0/3; current production acceptance not proven Exact delivery qualification now rejects generic typed projection/observation wrappers, compact native representations and replay placeholders without claiming original-source delivery; unchanged native partial pages and semantic summaries retain their own scope. Three regression methods added; hosted execution and production recovery remain unverified."
+      "remaining": "Original incident 0/3; current production acceptance not proven Exact delivery qualification now rejects generic typed projection/observation wrappers, compact native representations and replay placeholders without claiming original-source delivery; unchanged native partial pages and semantic summaries retain their own scope. Three regression methods added; hosted execution and production recovery remain unverified. Planner now recognizes directly observed, exact-pair and current-authority terminal ordinary PR file coverage at the REST ceiling as well as dedicated review inventory refusal. The checkpoint records the observed count, outside-REST gap and verified prefix only when supported, including when an authorized pinned comparison is unavailable. Added ordinary terminal-page and contradictory/foreign receipt regressions; hosted compilation and execution, full comparison-route qualification and device acceptance remain pending."
     },
     {
       "id": 10,

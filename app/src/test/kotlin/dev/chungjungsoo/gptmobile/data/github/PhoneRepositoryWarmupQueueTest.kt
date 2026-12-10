@@ -2,6 +2,7 @@ package dev.chungjungsoo.gptmobile.data.github
 
 import android.content.Context
 import dev.chungjungsoo.gptmobile.data.diagnostics.DiagnosticExportGate
+import dev.chungjungsoo.gptmobile.data.diagnostics.JavaHeapWorkDeferred
 import dev.chungjungsoo.gptmobile.data.localruntime.InferenceAdmission
 import dev.chungjungsoo.gptmobile.data.localruntime.ResourceRequest
 import dev.chungjungsoo.gptmobile.data.security.SecretVault
@@ -272,6 +273,9 @@ class PhoneRepositoryWarmupQueueTest {
             {},
             status = { context ->
                 statusCalls++
+                val budget = requireNotNull(currentCoroutineContext()[PhoneRepositoryWarmupBudget])
+                assertFalse(budget.cachedOnly)
+                budget.check()
                 response(context, frontier, more)
             }
         )
@@ -293,6 +297,76 @@ class PhoneRepositoryWarmupQueueTest {
         assertEquals(JsonPrimitive("COMPLETE"), completed["status"])
         assertEquals(2, indexCalls)
         assertEquals(2, statusCalls)
+    }
+
+    @Test fun timeoutReconciliationYieldsToForegroundWithoutConsumingFailureBudget() = runBlocking {
+        val store = GitHubRepositoryStateStore()
+        val works = mutableListOf<Work>()
+        var foreground = false
+        var preempt = true
+        val queue = PhoneRepositoryWarmupQueue(
+            store,
+            { _, _ -> "account" },
+            { foreground },
+            { error("READ_DEADLINE after durable source checkpoints") },
+            { key, id, replace, continuation -> works += Work(key, id, replace, continuation) },
+            {},
+            status = { context ->
+                val budget = requireNotNull(currentCoroutineContext()[PhoneRepositoryWarmupBudget])
+                budget.check()
+                if (preempt) {
+                    preempt = false
+                    foreground = true
+                    budget.check()
+                }
+                response(context, 8, true)
+            }
+        )
+        queue.select(null, selected, 0, false)
+        val work = works.single()
+        assertEquals(PhoneRepositoryWarmupQueue.Next.DEFERRED_FOREGROUND, queue.runBatch(work.key, work.id))
+        val deferred = requireNotNull(store.read("phone-source-warmup-v1", "plan:${work.id}"))
+        assertEquals(JsonPrimitive(0), deferred["failures"])
+        assertEquals(JsonPrimitive(0), deferred["no_progress"])
+        assertEquals(JsonPrimitive(-1), deferred["frontier"])
+        foreground = false
+        assertEquals(PhoneRepositoryWarmupQueue.Next.CONTINUE, queue.runBatch(work.key, work.id))
+        val recovered = requireNotNull(store.read("phone-source-warmup-v1", "plan:${work.id}"))
+        assertEquals(JsonPrimitive(8), recovered["frontier"])
+        assertEquals(JsonPrimitive(0), recovered["failures"])
+    }
+
+    @Test fun heapDeferralsFromIndexAndRecoveryStatusPreserveRetryBudget() = runBlocking {
+        val store = GitHubRepositoryStateStore()
+        val works = mutableListOf<Work>()
+        var deferIndex = true
+        var statusCalls = 0
+        val queue = PhoneRepositoryWarmupQueue(
+            store,
+            { _, _ -> "account" },
+            { false },
+            {
+                if (deferIndex) throw JavaHeapWorkDeferred()
+                error("READ_DEADLINE after durable source checkpoints")
+            },
+            { key, id, replace, continuation -> works += Work(key, id, replace, continuation) },
+            {},
+            status = {
+                statusCalls++
+                throw JavaHeapWorkDeferred()
+            }
+        )
+        queue.select(null, selected, 0, false)
+        val work = works.single()
+        assertEquals(PhoneRepositoryWarmupQueue.Next.DEFERRED_CAPACITY, queue.runBatch(work.key, work.id))
+        assertEquals(0, statusCalls)
+        deferIndex = false
+        assertEquals(PhoneRepositoryWarmupQueue.Next.DEFERRED_CAPACITY, queue.runBatch(work.key, work.id))
+        assertEquals(1, statusCalls)
+        val retained = requireNotNull(store.read("phone-source-warmup-v1", "plan:${work.id}"))
+        assertEquals(JsonPrimitive("PENDING"), retained["status"])
+        assertEquals(JsonPrimitive(0), retained["failures"])
+        assertEquals(JsonPrimitive(0), retained["no_progress"])
     }
 
     @Test fun timeoutReconciliationStillPausesStagnantOrMismatchedProgress() = runBlocking {

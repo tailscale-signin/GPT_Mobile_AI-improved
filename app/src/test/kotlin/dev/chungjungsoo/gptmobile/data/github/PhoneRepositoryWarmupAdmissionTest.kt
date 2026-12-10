@@ -38,6 +38,8 @@ class PhoneRepositoryWarmupAdmissionTest {
         coEvery { authentication.durableIdentity("github") } returns "account-identity"
         coEvery { rooms.getChatRoom(7) } returns room
         every { room.isTemporary } returns false
+        every { room.isArchived } returns false
+        every { room.activePlatform } returns listOf(profile.uid)
         every { room.privacyModeEnabled } returns false
         every { room.privacyModeLocked } returns false
     }
@@ -74,6 +76,20 @@ class PhoneRepositoryWarmupAdmissionTest {
         features = features.copy(conversationGitHub = emptyMap())
         assertNull(admitted(7))
         coVerify(exactly = 0) { authentication.durableIdentity(any()) }
+    }
+
+    @Test fun savedWarmupCannotOutliveLiveConversationOptOutOrInactiveProfile() = runBlocking {
+        features = features.copy(conversationGitHub = mapOf(7 to context.copy(prepareIndex = false)))
+        assertNull(admitted(7))
+        features = features.copy(conversationGitHub = mapOf(7 to context))
+        every { room.isArchived } returns true
+        assertNull(admitted(7))
+        every { room.isArchived } returns false
+        every { room.activePlatform } returns listOf("other-profile")
+        assertNull(admitted(7))
+        coVerify(exactly = 0) { authentication.durableIdentity(any()) }
+        every { room.activePlatform } returns listOf(profile.uid)
+        assertEquals("account-identity", admitted(7))
     }
 
     @Test fun liveProfilePluginAndMemoryRestrictionsRemainAuthoritative() = runBlocking {

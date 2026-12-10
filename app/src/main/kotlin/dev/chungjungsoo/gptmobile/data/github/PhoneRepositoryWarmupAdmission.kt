@@ -31,9 +31,9 @@ internal object PhoneRepositoryWarmupAdmission {
         if (!features.githubBlobCache || !context.prepareIndex || context.connectionUid !in features.githubPrepareIndex || chatId < 0) return null
         if (chatId > 0) {
             val room = rooms.getChatRoom(chatId) ?: return null
-            if (room.isTemporary || room.privacyModeEnabled || room.privacyModeLocked) return null
+            if (room.isTemporary || room.isArchived || room.privacyModeEnabled || room.privacyModeLocked || context.mainProfileUid !in room.activePlatform) return null
             val bound = features.conversationGitHub[chatId] ?: return null
-            if (!bound.sameWorkspace(context) || bound.commitSha != context.commitSha) return null
+            if (!bound.prepareIndex || !bound.sameWorkspace(context) || bound.commitSha != context.commitSha) return null
         }
         val profile = settings.fetchPlatformV2s().singleOrNull { it.uid == context.mainProfileUid && it.enabled } ?: return null
         if (!configured(context, profile, features)) return null

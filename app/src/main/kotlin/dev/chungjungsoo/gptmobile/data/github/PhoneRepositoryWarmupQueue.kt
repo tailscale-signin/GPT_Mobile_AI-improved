@@ -1,6 +1,7 @@
 package dev.chungjungsoo.gptmobile.data.github
 
 import dev.chungjungsoo.gptmobile.data.diagnostics.DiagnosticExportGate
+import dev.chungjungsoo.gptmobile.data.diagnostics.JavaHeapWorkDeferred
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -190,10 +191,12 @@ internal class PhoneRepositoryWarmupQueue(
             deferredReason()?.let { return it }
             val sourceLease = DiagnosticExportGate.tryPreparation() ?: return deferredReason() ?: Next.DEFERRED_CAPACITY
             preparation = sourceLease
+            val budget = PhoneRepositoryWarmupBudget(cachedOnly) { DiagnosticExportGate.preparationAllowed && !foregroundBusy() && admitted(key, id, plan, context) }
             val response = try {
                 withTimeoutOrNull(25_000) {
                     sourceLease.run {
-                        withContext(PhoneRepositoryWarmupBudget(cachedOnly) { DiagnosticExportGate.preparationAllowed && !foregroundBusy() && admitted(key, id, plan, context) }) {
+                        withContext(budget) {
+                            budget.check()
                             if (cachedOnly) cachedIndex?.invoke(context) else index(context)
                         }
                     }
@@ -202,7 +205,7 @@ internal class PhoneRepositoryWarmupQueue(
                 throw cancelled
             } catch (failure: Exception) {
                 if (!admitted(key, id, plan, context)) return Next.STOP
-                if (generateSequence<Throwable>(failure) { it.cause }.take(8).any { it is PhoneRepositoryWarmupDeferred }) return deferredReason() ?: Next.DEFERRED_CAPACITY
+                if (preparationDeferred(failure)) return deferredReason() ?: Next.DEFERRED_CAPACITY
                 null
             }
             if (!admitted(key, id, plan, context)) return Next.STOP
@@ -214,13 +217,27 @@ internal class PhoneRepositoryWarmupQueue(
                 // batches can pause a large repository at an arbitrary prefix.
                 if (!DiagnosticExportGate.preparationAllowed || foregroundBusy()) return deferredReason() ?: Next.DEFERRED_CAPACITY
                 val observed = try {
-                    status?.let { reader -> withTimeoutOrNull(20_000) { reader(context) } }
+                    status?.let { reader ->
+                        withTimeoutOrNull(20_000) {
+                            // Reconcile under the same preparation lease and authority as
+                            // the original batch, never as a new foreground read.
+                            sourceLease.run {
+                                withContext(budget) {
+                                    budget.check()
+                                    reader(context)
+                                }
+                            }
+                        }
+                    }
                 } catch (cancelled: CancellationException) {
                     throw cancelled
-                } catch (_: Exception) {
+                } catch (failure: Exception) {
+                    if (!admitted(key, id, plan, context)) return Next.STOP
+                    if (preparationDeferred(failure)) return deferredReason() ?: Next.DEFERRED_CAPACITY
                     null
                 }
                 if (!admitted(key, id, plan, context)) return Next.STOP
+                deferredReason()?.let { return it }
                 if (observed != null) {
                     val observedGraph = observed["graph"] as? JsonObject
                     if (observedGraph == null ||
@@ -350,6 +367,9 @@ internal class PhoneRepositoryWarmupQueue(
             scheduleDeferred?.invoke(key, id, cachedOnly) ?: continueWork(key, id, cachedOnly)
         }
     }
+
+    private fun preparationDeferred(failure: Throwable): Boolean =
+        generateSequence(failure) { it.cause }.take(8).any { it is PhoneRepositoryWarmupDeferred || it is JavaHeapWorkDeferred }
 
     private suspend fun admitted(key: String, id: String, plan: JsonObject, context: GitHubConversationContext): Boolean = try {
         current(key, id) && store.read(SCOPE, "plan:$id")?.number("priority_revision") == plan.number("priority_revision") && authority(context, plan.number("chat_id")) == plan.text("authority")

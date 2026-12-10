@@ -8,6 +8,7 @@ on:
       - 'app/*.lockfile'
       - 'buildscript-gradle.lockfile'
       - '**/package-lock.json'
+      - 'mcp/research/**'
       - '**/requirements*.txt'
       - 'scripts/audit_locked_dependencies.py'
       - '.github/workflows/dependency-audit.yml'
@@ -139,6 +140,38 @@ jobs:
           name: css-what-lockfile-candidate
           path: ${{ runner.temp }}/css-what-lockfile-candidate.patch
           retention-days: 7
+
+  # Advisory clearance does not establish installed runtime compatibility.
+  # This job uses the checked-in lockfiles and existing pinned-source tests,
+  # independently of candidate generation or the outcome of the advisory scan.
+  research_companions:
+    name: Verify locked research companion compatibility
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: mcp/research
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
+        with:
+          node-version: '22'
+      - name: Record tested source and verify reviewed dependency overlays
+        run: |
+          git rev-parse HEAD
+          node --version
+          npm --version
+          node --test upstream-dependencies.test.mjs
+      - name: Install locked bridge dependencies
+        run: npm ci --ignore-scripts --no-audit --no-fund
+      - name: Prepare and build pinned research companions
+        run: npm run prepare-upstreams
+      - name: Test prepared companions and bridge contracts
+        run: |
+          npm test
+          npm run test:upstreams
 
   generated_cleanup:
     name: Prepare cleanup for stale generated sources

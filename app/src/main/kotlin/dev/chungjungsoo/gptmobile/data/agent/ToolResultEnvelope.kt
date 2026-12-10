@@ -132,9 +132,9 @@ internal object ToolResultEnvelope {
 
     /** Prefer useful fields and structural source outlines; never slice serialized JSON. */
     fun compact(content: ToolResultContent, maxBytes: Int): ToolResultContent {
-        // Reuse the parsed result and avoid allocating a second body-sized UTF-8 buffer.
+        // Reuse the parsed result and measure without rendering a body-sized JSON string.
         val data = element(content)
-        if (ReplayUtf8.byteCount(data.toString()) <= maxBytes) return content
+        if (ReplayJsonBytes.countUpTo(data, maxBytes) <= maxBytes) return content
         if (content is ToolResultContent.Text && data !is JsonObject && data !is JsonArray) {
             val marker = if (maxBytes >= 128) "\n[Compacted evidence; full result retained.]" else ""
             return ToolResultContent.Text(truncateUtf8(content.text, (maxBytes - marker.length).coerceAtLeast(0)) + marker)
@@ -157,7 +157,11 @@ internal object ToolResultEnvelope {
                 )
             }
         }
-        fun bytes(value: ToolResultContent) = ReplayUtf8.byteCount(if (value is ToolResultContent.Text) value.text else element(value).toString())
+        fun bytes(value: ToolResultContent) = if (value is ToolResultContent.Text) {
+            ReplayUtf8.byteCount(value.text)
+        } else {
+            ReplayJsonBytes.countUpTo(element(value), maxBytes)
+        }
         val complete = append(content)
         if (bytes(complete) <= maxBytes) return complete
         val overhead = ReplayUtf8.byteCount(checkpoint) + 64

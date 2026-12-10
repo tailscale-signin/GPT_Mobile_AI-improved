@@ -16,7 +16,8 @@ internal object ToolResultProjection {
     private val signature = Regex("\\b(class|interface|object|enum|record|fun|def|function|typealias)\\s+|^[ \\t]*(public|protected|private|static|suspend|internal|override|open|final)[^;{}]*\\(")
 
     fun compact(value: JsonElement, maxBytes: Int): ToolResultContent {
-        val budget = maxBytes.coerceAtLeast(0)
+        val budget = maxBytes.coerceIn(0, Int.MAX_VALUE - 1)
+        fun bytes(element: JsonElement) = ReplayJsonBytes.countUpTo(element, budget).toInt()
         if (bytes(value) <= budget) return ToolResultContent.Json(value)
         if (budget < 96) return ToolResultContent.Text(truncateUtf8("Projected evidence needs more space; original retained.", budget))
         val marker = linkedMapOf<String, JsonElement>(
@@ -118,6 +119,4 @@ internal object ToolResultProjection {
         val result = JsonObject(marker)
         return if (bytes(result) <= budget) ToolResultContent.Json(result) else ToolResultContent.Text(truncateUtf8("Projected evidence needs more space; original retained.", budget))
     }
-
-    private fun bytes(value: JsonElement) = ReplayUtf8.byteCount(value.toString()).coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
 }

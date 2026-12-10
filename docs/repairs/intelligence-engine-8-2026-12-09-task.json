@@ -3,7 +3,7 @@
   "repository": "tailscale-signin/GPT_Mobile_AI-improved",
   "pullRequest": 2651,
   "branch": "feature/windows-native-benchmark-kit",
-  "observedParent": "617d7ab05b717c0003e97544cc22345a73a92519",
+  "observedParent": "3d2d5eefe1de3f07e6956b44cf928dcb7b73a3db",
   "base": "6435462ac6f306d63b720205a9f2aafc33de1e4d",
   "incident": {
     "source": "dbcd5fd3912d2d29386ad833df89e32d0af2275a",
@@ -99,15 +99,17 @@
         "agent/ToolReplayIndex.kt",
         "agent/ToolResultDeliveryProof.kt",
         "agent/ToolResultEnvelope.kt",
-        "agent/ToolResultProjection.kt"
+        "agent/ToolResultProjection.kt",
+        "agent/ReplayJsonBytes.kt"
       ],
       "testCandidates": [
         "ReplayUtf8Test",
         "ToolReplayIndexTest",
-        "ToolResultProjectionTest"
+        "ToolResultProjectionTest",
+        "ReplayJsonBytesTest"
       ],
       "status": "NOT_ACCEPTED",
-      "remaining": "Bounded UTF-8 helpers previously isolated-tested; this commit removes full byte arrays in projection measurement and duplicate parsing; exact-head integrated qualification pending"
+      "remaining": "Production result envelope and projection now use bounded compact JSON byte measurement without rendering oversized JSON solely for byte accounting. Depth beyond 128 is conservatively treated as over-budget. Real kotlinx.serialization parity, integrated replay and 256 MiB device qualification remain pending."
     },
     {
       "id": 7,
@@ -306,6 +308,11 @@
     "merge": false,
     "publication": false,
     "priorLintFailureHead": "669216280b236fc6dc8e1ff4ac00bf5316f89673",
-    "lintRepairParent": "31aa102e0ffec5406eee7525839c7f161ce7c404"
+    "lintRepairParent": "31aa102e0ffec5406eee7525839c7f161ce7c404",
+    "lastObservedCiFailureHead": "50c75cb9c5dcc5912ca192b5ebbd51d5203988c5",
+    "lastObservedBlockers": [
+      "Locked dependency audit: css-what 6.2.2 (three advisories)",
+      "Kotlin lint: adaptive effort and voice changes; review continuation indentation corrected in 3d2d5eefe1de3f07e6956b44cf928dcb7b73a3db"
+    ]
   }
 }

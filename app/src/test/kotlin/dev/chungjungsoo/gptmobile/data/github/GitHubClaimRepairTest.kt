@@ -160,10 +160,18 @@ class GitHubClaimRepairTest {
             }
             assertEquals(JsonPrimitive("IN_FLIGHT"), harness.retained?.get("attempt_state"))
 
+            assertEquals(JsonPrimitive(true), harness.retained?.get("in_flight_recovery_eligible"))
+            val legacy = Harness(harness.request).also {
+                it.retained = JsonObject(requireNotNull(harness.retained) - "in_flight_recovery_eligible")
+            }
+            assertEquals("GITHUB_EXTRACTION_REPAIR_STATE_INVALID", failure { legacy.collect { error("Legacy state cannot authorize replay") } }.code)
+            assertTrue(legacy.prompts.isEmpty())
+
             val resumed = Harness(harness.request).also { it.retained = harness.retained }
             resumed.collect { completed(valid) }
             assertEquals(listOf(4), resumed.limits())
             assertEquals(JsonPrimitive(true), resumed.retained?.get("in_flight_recovery_used"))
+            assertEquals(JsonPrimitive(false), resumed.retained?.get("in_flight_recovery_eligible"))
 
             val retriedAgain = Harness(harness.request).also { it.retained = resumed.retained }
             val failed = failure { retriedAgain.collect { error("The bounded recovery allowance is exhausted") } }
@@ -230,6 +238,7 @@ class GitHubClaimRepairTest {
         assertEquals(original.errorCode, failed.code)
         assertEquals(listOf(8, 4), harness.limits())
         assertFalse(failed.repairAllowed)
+        assertEquals(JsonPrimitive(false), harness.retained?.get("in_flight_recovery_eligible"))
         val resumed = Harness(harness.request).also { it.retained = harness.retained }
         assertEquals("GITHUB_EXTRACTION_REPAIR_STATE_INVALID", failure { resumed.collect { error("Unknown outcomes cannot authorize replay") } }.code)
         assertTrue(resumed.prompts.isEmpty())

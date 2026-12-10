@@ -42,31 +42,68 @@ internal class IntelligenceLatencyHistory(
     }
 
     private data class Observation(val observedAtMillis: Long, val durationMillis: Long)
-    private val cohorts = linkedMapOf<String, ArrayDeque<Observation>>()
 
+    /** Opaque process-local cohort admission; never retained in a conversation or serialized. */
+    internal class Admission internal constructor(internal val key: String, internal val identity: Any)
+
+    private class Cohort(var lastActivityMillis: Long) {
+        val identity = Any()
+        val observations = ArrayDeque<Observation>()
+    }
+
+    private val cohorts = linkedMapOf<String, Cohort>()
+
+    @Synchronized
+    fun begin(key: String): Admission {
+        require(key.isNotBlank())
+        val now = clockMillis()
+        prune(now)
+        val cohort = cohorts.remove(key) ?: Cohort(now)
+        cohort.lastActivityMillis = now
+        cohorts[key] = cohort
+        trimCohorts()
+        return Admission(key, cohort.identity)
+    }
+
+    /** Immediate observation; executions spanning time must retain their original admission. */
     @Synchronized
     fun record(key: String, durationMillis: Long) {
         require(key.isNotBlank())
         if (durationMillis !in 1L..86_400_000L) return
-        val now = clockMillis()
-        prune(now)
-        val observations = cohorts.remove(key) ?: ArrayDeque()
-        observations.add(Observation(now, durationMillis))
-        while (observations.size > maximumSamples) observations.removeFirst()
-        cohorts[key] = observations
-        while (cohorts.size > maximumCohorts) cohorts.remove(cohorts.keys.first())
+        record(begin(key), durationMillis)
     }
 
-    /** A settled run without a useful answer invalidates the success-only forecast. */
+    @Synchronized
+    fun record(admission: Admission, durationMillis: Long) {
+        if (durationMillis !in 1L..86_400_000L) return
+        val now = clockMillis()
+        prune(now)
+        val cohort = cohorts[admission.key] ?: return
+        // A completion from an invalidated, expired or evicted cohort cannot requalify it.
+        if (cohort.identity !== admission.identity) return
+        cohort.observations.add(Observation(now, durationMillis))
+        while (cohort.observations.size > maximumSamples) cohort.observations.removeFirst()
+        cohort.lastActivityMillis = now
+        cohorts.remove(admission.key)
+        cohorts[admission.key] = cohort
+    }
+
+    /** A settled run without a useful answer invalidates the success-only forecast and older admissions. */
     @Synchronized
     fun discard(key: String) {
         cohorts.remove(key)
     }
 
     @Synchronized
+    fun estimate(admission: Admission): IntelligenceLatencyEstimate? {
+        if (cohorts[admission.key]?.identity !== admission.identity) return null
+        return estimate(admission.key)
+    }
+
+    @Synchronized
     fun estimate(key: String): IntelligenceLatencyEstimate? {
         prune(clockMillis())
-        val observations = cohorts[key] ?: return null
+        val observations = cohorts[key]?.observations ?: return null
         if (observations.size < minimumSamples) return null
         val minimum = observations.minOf { it.durationMillis }
         val maximum = observations.maxOf { it.durationMillis }
@@ -75,12 +112,19 @@ internal class IntelligenceLatencyHistory(
         return IntelligenceLatencyEstimate(minimum, maximum, observations.size)
     }
 
+    private fun trimCohorts() {
+        while (cohorts.size > maximumCohorts) cohorts.remove(cohorts.keys.first())
+    }
+
     private fun prune(now: Long) {
         val iterator = cohorts.iterator()
         while (iterator.hasNext()) {
-            val entry = iterator.next()
-            entry.value.removeAll { now < it.observedAtMillis || now - it.observedAtMillis >= lifetimeMillis }
-            if (entry.value.isEmpty()) iterator.remove()
+            val cohort = iterator.next().value
+            if (now < cohort.lastActivityMillis || now - cohort.lastActivityMillis >= lifetimeMillis) {
+                iterator.remove()
+            } else {
+                cohort.observations.removeAll { now < it.observedAtMillis || now - it.observedAtMillis >= lifetimeMillis }
+            }
         }
     }
 

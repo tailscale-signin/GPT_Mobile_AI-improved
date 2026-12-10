@@ -1100,7 +1100,7 @@ class AgentRunCoordinator @Inject constructor(
         private val eligibilityFailure = combinedEligibilityFailure(request)
         private val startedAt = currentEpochSeconds()
         private val executionStartNanos = System.nanoTime()
-        private var intelligenceLatencyKey: String? = null
+        private var intelligenceLatencyAdmission: IntelligenceLatencyHistory.Admission? = null
 
         private fun latencyCohort(): String? {
             val config = request.chatToolConfig ?: return null
@@ -1299,7 +1299,11 @@ class AgentRunCoordinator @Inject constructor(
                 null
             }
             persistenceAllowed?.let { allowed -> RunDiagnostics.journal?.setRunPrivacy(request.runId, isTemporary = !allowed) }
-            intelligenceLatencyKey = if (!locked && persistenceAllowed == true) runCatching { latencyCohort() }.getOrNull() else null
+            intelligenceLatencyAdmission = if (!locked && persistenceAllowed == true) {
+                runCatching { latencyCohort()?.let(IntelligenceLatencyHistory.shared::begin) }.getOrNull()
+            } else {
+                null
+            }
             currentCoroutineContext()[dev.chungjungsoo.gptmobile.data.context.RequestAuthorizationGuard]?.validate?.invoke()
             request.providerWaitAuthority?.validate(settingRepository)
             researchLifecycle = prepareResearchLifecycle(request, eligibilityFailure)
@@ -1368,8 +1372,8 @@ class AgentRunCoordinator @Inject constructor(
                 }
                 return false
             }
-            intelligenceLatencyKey?.let { key ->
-                val estimate = IntelligenceLatencyHistory.shared.estimate(key)
+            intelligenceLatencyAdmission?.let { admission ->
+                val estimate = IntelligenceLatencyHistory.shared.estimate(admission)
                 if (estimate != null) {
                     _activeRuns.update { runs ->
                         runs[request.runId]?.let { active ->
@@ -1528,7 +1532,7 @@ class AgentRunCoordinator @Inject constructor(
         }
 
         private suspend fun recordLatencyOutcome(usefulCompletion: Boolean) {
-            val key = intelligenceLatencyKey ?: return
+            val admission = intelligenceLatencyAdmission ?: return
             val stillAllowed = try {
                 chatRepository.researchPersistenceAllowed(request.chatId) && chatRepository.conversationPrivacyLocked(request.chatId) == false
             } catch (cancelled: CancellationException) {
@@ -1538,9 +1542,9 @@ class AgentRunCoordinator @Inject constructor(
             }
             if (!stillAllowed) return
             if (usefulCompletion) {
-                IntelligenceLatencyHistory.shared.record(key, ((System.nanoTime() - executionStartNanos) / 1_000_000L).coerceAtLeast(0L))
+                IntelligenceLatencyHistory.shared.record(admission, ((System.nanoTime() - executionStartNanos) / 1_000_000L).coerceAtLeast(0L))
             } else {
-                IntelligenceLatencyHistory.shared.discard(key)
+                IntelligenceLatencyHistory.shared.discard(admission.key)
             }
         }
 

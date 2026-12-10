@@ -95,6 +95,50 @@ class IntelligenceLatencyHistoryTest {
     }
 
     @Test
+    fun completionsAdmittedBeforeFailureCannotRestoreTheInvalidatedForecast() {
+        val history = IntelligenceLatencyHistory(clockMillis = { 10L })
+        repeat(5) {
+            history.record("A", 2000L)
+            history.record("B", 3000L)
+        }
+        val stale = List(5) { history.begin("A") }
+        assertEquals(5, history.estimate(stale.first())?.sampleCount)
+        history.discard("A")
+        stale.forEach { history.record(it, 2000L) }
+        assertNull(history.estimate("A"))
+        repeat(4) { history.record(history.begin("A"), 4000L) }
+        assertNull(history.estimate("A"))
+        val current = history.begin("A")
+        history.record(current, 5000L)
+        assertEquals(IntelligenceLatencyEstimate(4000L, 5000L, 5), history.estimate(current))
+        stale.forEach { history.record(it, 2000L) }
+        assertNull(history.estimate(stale.first()))
+        assertEquals(IntelligenceLatencyEstimate(4000L, 5000L, 5), history.estimate("A"))
+        assertEquals(IntelligenceLatencyEstimate(3000L, 3000L, 5), history.estimate("B"))
+    }
+
+    @Test
+    fun expiredAndEvictedAdmissionsCannotCreateFreshTimingHistory() {
+        var now = 0L
+        val history = IntelligenceLatencyHistory({ now }, lifetimeMillis = 100L, minimumSamples = 3, maximumCohorts = 1)
+        val expired = history.begin("A")
+        now = 100L
+        val evicted = history.begin("A")
+        history.record(expired, 100L)
+        history.begin("B")
+        history.record(evicted, 100L)
+        repeat(2) { history.record(history.begin("A"), 200L) }
+        history.record(expired, 100L)
+        history.record(evicted, 100L)
+        assertNull(history.estimate("A"))
+        val fresh = history.begin("A")
+        history.record(fresh, 300L)
+        assertEquals(IntelligenceLatencyEstimate(200L, 300L, 3), history.estimate(fresh))
+        assertNull(history.estimate(expired))
+        assertNull(history.estimate(evicted))
+    }
+
+    @Test
     fun invalidDurationsNeverContribute() {
         val history = IntelligenceLatencyHistory(clockMillis = { 10L }, minimumSamples = 3)
         listOf(-1L, 0L, Long.MAX_VALUE, 100L, 100L).forEach { history.record("A", it) }

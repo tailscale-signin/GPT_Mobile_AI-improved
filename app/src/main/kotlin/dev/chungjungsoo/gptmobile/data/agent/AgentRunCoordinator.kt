@@ -408,7 +408,10 @@ class AgentRunCoordinator @Inject constructor(
                     it.outputCheckpoint = request.localMemoryResume?.outputCheckpoint
                 }
                 val memoryResume = request.localMemoryResume?.let(::LocalMemoryResumeContext) ?: kotlin.coroutines.EmptyCoroutineContext
-                val job = scope.launch(context = cancellation + savedAuthority + checkpointContext + transportContext + memoryScope + memoryResume, start = CoroutineStart.LAZY) {
+                val acceptedEffort = AcceptedIntelligenceEffortScope(
+                    request.chatToolConfig?.takeUnless { it.voiceResponsePolicy?.translationOnly == true }?.intelligenceEffort
+                )
+                val job = scope.launch(context = cancellation + savedAuthority + checkpointContext + transportContext + memoryScope + memoryResume + acceptedEffort, start = CoroutineStart.LAZY) {
                     execute(request)
                 }
                 if (jobs.putIfAbsent(request.runId, job) == null) {

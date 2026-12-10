@@ -1,5 +1,6 @@
 package dev.chungjungsoo.gptmobile.data.agent.provider
 
+import dev.chungjungsoo.gptmobile.data.agent.AcceptedIntelligenceEffortScope
 import dev.chungjungsoo.gptmobile.data.agent.AgentProviderSession
 import dev.chungjungsoo.gptmobile.data.agent.AgentTool
 import dev.chungjungsoo.gptmobile.data.agent.AgentToolDefinition
@@ -57,8 +58,21 @@ internal class ProviderSessionDispatcher(
         taskObjective: TaskObjectiveScope? = null,
         localOptions: suspend () -> LocalProviderSessionOptions = { LocalProviderSessionOptions() }
     ): AgentProviderSession {
-        val objective = taskObjective ?: currentCoroutineContext()[TaskObjectiveScope]
-        val admitted = constraints.forTaskObjective(objective)
+        val context = currentCoroutineContext()
+        val objective = taskObjective ?: context[TaskObjectiveScope]
+        // These child roles retain accepted-turn metadata for request receipts.
+        // Their existing role-specific reasoning policy still owns wire controls.
+        val acceptedEffort = context[AcceptedIntelligenceEffortScope]?.effort
+        val attributed = if (acceptedEffort != null &&
+            constraints.intelligenceEffort == null &&
+            !constraints.sourceTranslation &&
+            constraints.requestRole in setOf("delegate", "assist", "reviewer", "combined-verifier", "research-plan", "research-find_gaps", "research-extract", "research-review")
+        ) {
+            constraints.copy(intelligenceEffort = acceptedEffort)
+        } else {
+            constraints
+        }
+        val admitted = attributed.forTaskObjective(objective)
         val restrictTools = objective != null && (!admitted.allowTools || objective.hasToolExclusions)
         fun permitted(definition: AgentToolDefinition): Boolean = admitted.allowTools && objective?.permits(definition) != false
         val session = when (platform.compatibleType) {

@@ -1,10 +1,12 @@
 package dev.chungjungsoo.gptmobile.data.agent.provider
 
+import dev.chungjungsoo.gptmobile.data.agent.AcceptedIntelligenceEffortScope
 import dev.chungjungsoo.gptmobile.data.agent.AgentProviderSession
 import dev.chungjungsoo.gptmobile.data.agent.AgentTool
 import dev.chungjungsoo.gptmobile.data.agent.AgentToolCapability
 import dev.chungjungsoo.gptmobile.data.agent.AgentToolDefinition
 import dev.chungjungsoo.gptmobile.data.agent.AgentToolExchange
+import dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort
 import dev.chungjungsoo.gptmobile.data.agent.ProgressDeadlineSettings
 import dev.chungjungsoo.gptmobile.data.agent.ProviderEvent
 import dev.chungjungsoo.gptmobile.data.agent.TaskObjectiveLineage
@@ -25,6 +27,7 @@ import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.JsonObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -133,6 +136,52 @@ class ProviderSessionDispatcherTest {
             assertSame(profile, invocation.profile)
             assertSame(constraints, invocation.constraints)
         }
+    }
+
+    @Test fun acceptedEffortReachesChildRequestsWithoutChangingTheirHardOrRoleSpecificPolicy() = runBlocking {
+        val roles = listOf("delegate", "assist", "reviewer", "combined-verifier", "research-plan", "research-find_gaps", "research-extract", "research-review")
+        for (effort in IntelligenceEffort.entries) {
+            for (type in ClientType.entries) {
+                val profile = PlatformV2(name = "Selected", compatibleType = type)
+                for (role in roles) {
+                    val seen = mutableListOf<Invocation>()
+                    val original = RequestConstraints(maxOutputTokens = 317, allowTools = false, allowReasoning = false, requestRole = role, lockSelectedRoute = true)
+                    withContext(AcceptedIntelligenceEffortScope(effort)) {
+                        dispatcher(seen).openSession(turns, profile, original)
+                    }
+                    val admitted = seen.single()
+                    assertSame(profile, admitted.profile)
+                    assertEquals(original.copy(intelligenceEffort = effort), admitted.constraints)
+                    assertNull(admitted.constraints.preferredIntelligenceEffort())
+                }
+            }
+        }
+    }
+
+    @Test fun childEffortScopeIsIsolatedAndNeverOverridesExplicitOrUnrelatedRequests() = runBlocking {
+        suspend fun admitted(role: String?, effort: IntelligenceEffort? = null, translation: Boolean = false): RequestConstraints {
+            val seen = mutableListOf<Invocation>()
+            val constraints = RequestConstraints(requestRole = role, intelligenceEffort = effort, sourceTranslation = translation, allowTools = false, allowGatewayLocalTools = false)
+            dispatcher(seen).openSession(turns, PlatformV2(name = "Selected", compatibleType = ClientType.OPENAI), constraints)
+            return seen.single().constraints
+        }
+
+        withContext(AcceptedIntelligenceEffortScope(IntelligenceEffort.PRO)) {
+            for (role in listOf(null, "primary", "synthesis", "title", "benchmark", "benchmark-readiness", "unknown")) {
+                assertNull(role, admitted(role).intelligenceEffort)
+            }
+            assertEquals(IntelligenceEffort.FAST, admitted("delegate", IntelligenceEffort.FAST).intelligenceEffort)
+            assertNull(admitted("assist", translation = true).intelligenceEffort)
+            withContext(AcceptedIntelligenceEffortScope(null)) {
+                assertNull(admitted("delegate").intelligenceEffort)
+            }
+            val fast = async(AcceptedIntelligenceEffortScope(IntelligenceEffort.FAST)) { admitted("research-review").intelligenceEffort }
+            val deep = async(AcceptedIntelligenceEffortScope(IntelligenceEffort.DEEP)) { admitted("research-review").intelligenceEffort }
+            assertEquals(IntelligenceEffort.FAST, fast.await())
+            assertEquals(IntelligenceEffort.DEEP, deep.await())
+            assertEquals(IntelligenceEffort.PRO, admitted("delegate").intelligenceEffort)
+        }
+        assertNull(admitted("delegate").intelligenceEffort)
     }
 
     @Test fun remoteRequestsNeverPrepareLocalToolsOrReadLocalPreferences() = runBlocking {

@@ -1,5 +1,7 @@
 package dev.chungjungsoo.gptmobile.data.agent
 
+import kotlin.coroutines.AbstractCoroutineContextElement
+import kotlin.coroutines.CoroutineContext
 import kotlinx.serialization.Serializable
 
 /**
@@ -78,4 +80,9 @@ internal object IntelligenceEffortController {
         if (!requiredWorkSettled || !usefulAnswerReady) return true
         return additionalWorkUseful && elapsedMillis < effort.targetSeconds.last * 1000L
     }
+}
+
+/** Immutable metadata of this accepted run, not the mutable composer preference or an authority grant. */
+internal class AcceptedIntelligenceEffortScope(val effort: IntelligenceEffort?) : AbstractCoroutineContextElement(Key) {
+    companion object Key : CoroutineContext.Key<AcceptedIntelligenceEffortScope>
 }

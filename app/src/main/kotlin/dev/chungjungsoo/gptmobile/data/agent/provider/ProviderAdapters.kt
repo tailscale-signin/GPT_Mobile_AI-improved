@@ -595,11 +595,16 @@ class OpenAICompatibleAdapter @Inject constructor(
             preferCachedInstantReasoning = isLlama &&
                 constraints.intelligenceEffort == dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.INSTANT &&
                 constraints.preferredIntelligenceEffort() != null &&
-                constraints.requestRole in setOf(null, "primary") && constraints.combined == null &&
-                constraints.restoredGatewayJob == null && !constraints.gatewayNewStageAfterTerminal &&
-                constraints.originalRequestLineage == null && constraints.continuationPrefixDigest == null &&
-                constraints.finalResponseSchemaJson == null && !constraints.allowGatewayLocalTools &&
-                !constraints.queuePersistent && !constraints.requireGatewayConversation,
+                constraints.requestRole in setOf(null, "primary") &&
+                constraints.combined == null &&
+                constraints.restoredGatewayJob == null &&
+                !constraints.gatewayNewStageAfterTerminal &&
+                constraints.originalRequestLineage == null &&
+                constraints.continuationPrefixDigest == null &&
+                constraints.finalResponseSchemaJson == null &&
+                !constraints.allowGatewayLocalTools &&
+                !constraints.queuePersistent &&
+                !constraints.requireGatewayConversation,
             maximizeReasoning = constraints.maximizeReasoning && !mechanicalReasoning && !automaticVisibleDelivery,
             allowReasoning = constraints.allowReasoning,
             token = activeKey.takeIf { it.isNotBlank() && (platform.compatibleType != ClientType.FREE || dev.chungjungsoo.gptmobile.data.model.FreeAiProvider.requireFor(platform).acceptsUserToken) },

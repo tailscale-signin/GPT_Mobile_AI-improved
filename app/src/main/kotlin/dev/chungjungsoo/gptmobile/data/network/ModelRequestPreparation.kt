@@ -121,14 +121,21 @@ internal class ModelRequestPreparation(client: NetworkClient) {
         var optionalInstantApplied = false
         val reasoning = if (config.providerType == "LLAMA") {
             val needsControl = briefHelper || boundedTaskReasoning || config.maximizeReasoning || !config.allowReasoning || config.reasoningMode != dev.chungjungsoo.gptmobile.data.context.ReasoningMode.AUTO
-            val instantEligible = !needsControl && config.preferCachedInstantReasoning &&
+            val instantEligible = !needsControl &&
+                config.preferCachedInstantReasoning &&
                 config.requestedIntelligenceEffort == dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.INSTANT &&
-                config.requestRole == "primary" && !hasTools && !config.queuePersistent && !config.requireGatewayConversation &&
-                original["tools"] == null && original["response_format"] == null &&
+                config.requestRole == "primary" &&
+                !hasTools &&
+                !config.queuePersistent &&
+                !config.requireGatewayConversation &&
+                original["tools"] == null &&
+                original["response_format"] == null &&
                 (original["messages"] as? kotlinx.serialization.json.JsonArray)?.all { message ->
                     val item = message as? JsonObject
-                    item != null && (item["role"] as? JsonPrimitive)?.content != "tool" &&
-                        item["tool_calls"] == null && item["tool_call_id"] == null
+                    item != null &&
+                        (item["role"] as? JsonPrimitive)?.content != "tool" &&
+                        item["tool_calls"] == null &&
+                        item["tool_call_id"] == null
                 } == true
             val cachedInstantControl = if (instantEligible && discovered != null) {
                 if (discovered.fingerprint.templateRevision.startsWith("gateway:")) {

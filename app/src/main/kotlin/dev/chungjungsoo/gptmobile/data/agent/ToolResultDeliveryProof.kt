@@ -33,7 +33,7 @@ internal object ToolResultDeliveryProof {
             result.callId in consumed && !incompleteProjection(result.content) && matches(result, delivered, cache)
         }.mapTo(mutableSetOf()) { it.callId }
 
-    private fun incompleteProjection(content: ToolResultContent): Boolean {
+    internal fun incompleteProjection(content: ToolResultContent): Boolean {
         if (ToolExchangeCompactor.isReplayPlaceholder(content) || ToolExchangeCompactor.isTextExcerpt(content)) return true
         // A generic projection can arrive as JSON text without a github.*
         // schema. Inspect its root too, but never hydrate an oversized or

@@ -17,8 +17,11 @@ internal class GitHubSavedReadProgress {
     fun observe(exchanges: List<AgentToolExchange>, deliveredResultDigests: Map<String, String>, cache: ToolExchangeCompactor.RenderCache? = null) {
         for (exchange in exchanges) {
             for (result in exchange.results) {
+                // A delivered projection is not necessarily the original page.
+                // Use the same completeness guard as the replay consumption ledger.
+                if (result.errorCode != null || ToolResultDeliveryProof.incompleteProjection(result.content)) continue
                 if (!ToolResultDeliveryProof.matches(result, deliveredResultDigests, cache)) continue
-                val issuer = exchange.calls.firstOrNull { it.callId == result.callId } ?: continue
+                val issuer = exchange.calls.singleOrNull { it.callId == result.callId } ?: continue
                 if (GitHubOperationTool.operationName(issuer.name) == null) continue
                 val body = GitHubReplayRecovery.envelope(result.content) ?: continue
                 if (body["schema"] != JsonPrimitive("github.operation.v1") || body["page_capacity_exceeded"] == JsonPrimitive(true) || body["replay_compacted"] == JsonPrimitive(true) || body["observationTruncated"] == JsonPrimitive(true)) continue

@@ -2,6 +2,8 @@ package dev.chungjungsoo.gptmobile.data.agent
 
 import dev.chungjungsoo.gptmobile.data.agent.tool.GitHubOperationTool
 import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import org.junit.Assert.assertEquals
@@ -73,6 +75,42 @@ class GitHubSavedReadProgressTest {
             val state = GitHubSavedReadProgress()
             observe(state, listOf(exchange), consumed)
             assertEquals(proposal, state.advance(proposal, tool))
+        }
+    }
+
+    @Test fun deliveredProjectionCannotAdvanceAnUnreadSavedPage() {
+        val original = page("one", 50, 123)
+        val result = original.results.single()
+        val body = (result.content as ToolResultContent.Json).value as JsonObject
+        val markers = mapOf(
+            "projection_only" to JsonPrimitive(true),
+            "projection" to JsonPrimitive("COMPACT"),
+            "original_available_via_recovery" to JsonPrimitive(true)
+        )
+        for ((key, value) in markers) {
+            val projected = result.copy(content = ToolResultContent.Json(JsonObject(body + (key to value))))
+            val state = GitHubSavedReadProgress()
+            observe(state, listOf(original.copy(results = listOf(projected))), setOf("one"))
+            assertEquals(key, automatic(50), state.advance(automatic(50), tool))
+            observe(state, listOf(original), setOf("one"))
+            assertEquals(key, args(123), state.advance(automatic(50), tool).arguments)
+        }
+    }
+
+    @Test fun contradictoryErrorOrAmbiguousIssuerCannotAdvanceAnUnreadSavedPage() {
+        val original = page("one", 50, 123)
+        val result = original.results.single()
+        val call = original.calls.single()
+        val invalid = listOf(
+            original.copy(results = listOf(result.copy(errorCode = "SOURCE_UNAVAILABLE"))),
+            original.copy(calls = listOf(call, call.copy(arguments = args(51))))
+        )
+        for (exchange in invalid) {
+            val state = GitHubSavedReadProgress()
+            observe(state, listOf(exchange), setOf("one"))
+            assertEquals(automatic(50), state.advance(automatic(50), tool))
+            observe(state, listOf(original), setOf("one"))
+            assertEquals(args(123), state.advance(automatic(50), tool).arguments)
         }
     }
 

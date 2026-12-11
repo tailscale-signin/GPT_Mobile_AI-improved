@@ -10,8 +10,11 @@ from pathlib import Path
 DISCLOSURE = "Unified Reliability v2 is not complete"
 
 
-def validate(root, manifest, changed):
-    build = (root / "app/build.gradle.kts").read_text()
+def validate(root, manifest, changed, *, read_text=None):
+    if read_text is None:
+        def read_text(path):
+            return (root / path).read_text()
+    build = read_text('app/build.gradle.kts')
     version = re.search(r'versionName = "([^" ]+)"', build).group(1)
     code = int(re.search(r"versionCode = (\d+)", build).group(1))
     if manifest.get("version") != version or manifest.get("versionCode") != code:
@@ -35,7 +38,7 @@ def validate(root, manifest, changed):
     outside = [path for path in changed if path not in exact and not path.startswith(directories)]
     if outside:
         raise ValueError("Changes outside release scope: " + ", ".join(json.dumps(path, ensure_ascii=False) for path in outside))
-    notes = (root / "RELEASE_NOTES.md").read_text()
+    notes = read_text('RELEASE_NOTES.md')
     if DISCLOSURE not in notes or version not in notes:
         raise ValueError("Scoped release notes must identify this version and disclose incomplete v2 qualification")
     if any(limitation not in notes for limitation in manifest["limitations"]):
@@ -43,32 +46,36 @@ def validate(root, manifest, changed):
     return mode
 
 
-def changed_paths(root, base):
+def changed_paths(root, base, target='HEAD'):
     if not isinstance(base, str) or not re.fullmatch(r'[a-f0-9]{40}', base):
         raise ValueError('Scope requires an exact base commit')
     subprocess.run(['git', 'merge-base', '--is-ancestor', base, 'HEAD'], cwd=root, check=True)
     # Both names of a rename are release changes, including names requiring Git quoting.
-    output = subprocess.check_output(['git', 'diff', '--no-renames', '--name-only', '-z', base, 'HEAD', '--'], cwd=root)
+    output = subprocess.check_output(['git', 'diff', '--no-renames', '--name-only', '-z', base, target, '--'], cwd=root)
     return [os.fsdecode(path) for path in output.split(b'\0') if path]
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--commit")
+    candidate = parser.add_mutually_exclusive_group()
+    candidate.add_argument('--commit', help='Verify the checked-out release commit using its recorded files')
+    candidate.add_argument('--staged', action='store_true', help='Verify the exact tree staged for the next commit')
     args = parser.parse_args()
     root = Path.cwd()
-    if args.commit and subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip() != args.commit:
-        raise SystemExit("Checkout does not match the release candidate")
-    path = root / "release-scope.json"
-    if not path.exists():
-        print("full")
+    head = subprocess.check_output(['git', 'rev-parse', 'HEAD'], cwd=root, text=True).strip()
+    if args.commit is not None and head != args.commit:
+        raise SystemExit('Checkout does not match the release candidate')
+    target = subprocess.check_output(['git', 'write-tree'], cwd=root, text=True).strip() if args.staged else head
+    def read_text(path):
+        return subprocess.check_output(['git', 'show', target + ':' + path], cwd=root).decode('utf-8')
+
+    if not subprocess.check_output(['git', 'ls-tree', target, '--', 'release-scope.json'], cwd=root):
+        print('full')
         return
-    manifest = json.loads(path.read_text())
-    changed = []
-    if manifest.get("qualification") == "scoped":
-        changed = changed_paths(root, manifest.get("baseCommit"))
-    print(validate(root, manifest, changed))
+    manifest = json.loads(read_text('release-scope.json'))
+    changed = changed_paths(root, manifest.get('baseCommit'), target) if manifest.get('qualification') == 'scoped' else []
+    print(validate(root, manifest, changed, read_text=read_text))
 
 
-if __name__ == "__main__":
+if __name__ == '__main__':
     main()

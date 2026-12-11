@@ -4,6 +4,7 @@
   "qualification": "scoped",
   "baseCommit": "6435462ac6f306d63b720205a9f2aafc33de1e4d",
   "changes": [
+    "Check scoped release metadata and changed paths from the same immutable Git snapshot. Support pre-push verification of the staged tree.",
     "Stream complete Gateway diagnostic downloads in 64 KiB chunks, including cleanup for slow or cancelled clients. Version incident grouping by causal field and preserve reported and unknown occurrences together.",
     "Review both paths of a Git rename and preserve exact filenames in the release inventory.",
     "Include the Gateway workflows, scripts, fixtures and receipts for Windows restart, large repository and pull inventories, historical CI diagnosis, context retention and signed release verification.",
@@ -5006,7 +5007,9 @@
     "scripts/validation/qualify_gateway_pull_inventory_http.py",
     "scripts/validation/qualify_release_ci_freshness.py",
     "scripts/validation/qualify_release_signer.py",
-    "scripts/verify_release_identity.py"
+    "scripts/verify_release_identity.py",
+    "scripts/check_release_scope.py",
+    "scripts/tests/test_release_scope.py"
   ],
   "publicationRequest": {
     "android": "0.9.66.19",

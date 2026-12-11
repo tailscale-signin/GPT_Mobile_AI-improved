@@ -317,6 +317,7 @@ internal class BenchmarkReadinessRunner(
                             result.sample?.let { sample ->
                                 sample.requestDispatched == false ||
                                     sample.requestAdmitted == false ||
+                                    sample.contradictoryVisibleReadinessUsage(budget.outputTokens) ||
                                     sample.outputBudgetPolicy?.let { it != budget.policy } == true ||
                                     sample.effectiveRequestOutputTokens?.let { it != budget.outputTokens } == true ||
                                     (
@@ -387,6 +388,25 @@ internal class BenchmarkReadinessRunner(
         const val PROBE_DEADLINE_MS = 90_000L
         val PROMPT_FALLBACK_FAILURES = setOf("CONSTRAINED_DECODING_FAILURE", "STRUCTURED_OUTPUT_MALFORMED", "STRUCTURED_OUTPUT_SCHEMA_MISMATCH", "STRUCTURED_OUTPUT_MODE_UNSUPPORTED")
     }
+}
+
+/** Missing or estimated usage is not provider confirmation; contradictory final usage cannot qualify a visible answer. */
+private fun BenchmarkSample.contradictoryVisibleReadinessUsage(allowance: Int): Boolean {
+    val round = rounds.singleOrNull()
+    val reportedOutput = listOfNotNull(
+        outputTokens.takeIf { outputTokenConfidence == "final_reported" },
+        round?.takeIf { it.outputTokenConfidence == "final_reported" }?.outputTokens
+    ).distinct()
+    val reportedReasoning = listOfNotNull(
+        reasoningTokens.takeIf { reasoningTokenConfidence == "final_reported" },
+        round?.takeIf { it.reasoningTokenConfidence == "final_reported" }?.reasoningTokens
+    ).distinct()
+    if (reportedOutput.size > 1 || reportedReasoning.size > 1) return true
+    val output = reportedOutput.singleOrNull()
+    val reasoning = reportedReasoning.singleOrNull()
+    return reportedOutput.any { it !in 1..allowance } ||
+        reportedReasoning.any { it !in 0 until allowance } ||
+        (output != null && reasoning != null && reasoning >= output)
 }
 
 /** Adapter configuration proves the sent format, never hidden provider enforcement. */

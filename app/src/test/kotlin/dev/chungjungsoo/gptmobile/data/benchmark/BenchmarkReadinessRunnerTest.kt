@@ -299,6 +299,58 @@ class BenchmarkReadinessRunnerTest {
         }
     }
 
+    @Test fun passingCanaryWithContradictoryFinalUsageCannotQualifyScoredWork() = runTest {
+        val speed = BenchmarkCase("scored-speed", "Scored speed", "speed", "Hidden scored prompt")
+        val budget = visibleBudget()
+        for (variant in listOf("negative", "zero", "overflow", "all-reasoning", "round-output", "round-reasoning", "valid", "unknown")) {
+            val result = BenchmarkReadinessRunner({ _, _ -> metadata(false) }, { test, _, retain ->
+                val sample = passed(test, null, false).copy(cleanupReceipt = "not_required", providerHttpStatus = 200)
+                val measured = sample.copy(
+                    outputTokens = 300,
+                    outputTokenConfidence = "final_reported",
+                    reasoningTokens = 0,
+                    reasoningTokenConfidence = "final_reported",
+                    rounds = listOf(
+                        BenchmarkRoundMetrics(
+                            0, 122, 300, false, "response.completed", true,
+                            reasoningTokens = 0,
+                            reasoningTokenConfidence = "final_reported",
+                            outputTokenConfidence = "final_reported"
+                        )
+                    )
+                )
+                val observed = if (test.category != "speed") {
+                    sample
+                } else {
+                    when (variant) {
+                        "negative" -> measured.copy(reasoningTokens = -1, rounds = emptyList())
+                        "zero" -> measured.copy(outputTokens = 0, rounds = emptyList())
+                        "overflow" -> measured.copy(outputTokens = 881, rounds = emptyList())
+                        "all-reasoning" -> measured.copy(reasoningTokens = 300, rounds = emptyList())
+                        "round-output" -> measured.copy(outputTokens = 301)
+                        "round-reasoning" -> measured.copy(reasoningTokens = 1)
+                        "valid" -> measured
+                        else -> sample
+                    }
+                }
+                observed.also { retain(it) }
+            }, {}).run(
+                listOf(speed),
+                policy,
+                false,
+                false,
+                scopedCapabilities = true,
+                outputBudgetPolicy = BENCHMARK_VISIBLE_ANSWER_POLICY,
+                initialOutputBudgets = mapOf("speed" to budget)
+            )
+            val qualified = variant in setOf("valid", "unknown")
+            assertEquals(variant, qualified, result.ready)
+            assertEquals(variant, qualified, result.independentCasesReady)
+            assertTrue(variant, result.probes.last().passed)
+            assertEquals(variant, budget, result.outputBudgets["speed"])
+        }
+    }
+
     @Test fun failedSecondBudgetProbeCannotLoopAndUnknownTransportCannotGrowAllowance() = runTest {
         val speed = BenchmarkCase("scored-speed", "Scored speed", "speed", "Hidden scored prompt")
         for (knownTerminal in listOf(true, false)) {

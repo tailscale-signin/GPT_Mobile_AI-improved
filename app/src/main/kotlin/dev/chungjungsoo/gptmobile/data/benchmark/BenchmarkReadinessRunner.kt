@@ -288,12 +288,14 @@ internal class BenchmarkReadinessRunner(
                 val earlier = receipt.probes.dropLast(1).mapNotNull { it.sample }
                 val priorProbeIds = earlier.map { it.attemptId ?: it.testId }.toSet()
                 val priorPhysicalIdentities = earlier.flatMap { it.readinessPhysicalIdentities() }.toSet()
-                val debt = if (budget != null && result.passed && !local && policy != BenchmarkExecutionPolicy.PROFILE_SETTINGS_V1) {
-                    result.sample?.let { benchmarkSuccessfulReadinessDebt(budget, it, priorProbeIds, priorPhysicalIdentities) }
-                } else {
-                    null
-                }
-                val insufficient = debt != null && budget != null && debt > budget.outputTokens - budget.visibleAnswerReserveTokens
+                // A partial final usage projection may disprove the reserve even when it
+                // cannot authorize a budget increase. Keep calibration's stricter receipt gate.
+                val insufficient = budget != null &&
+                    budget.feasible &&
+                    result.passed &&
+                    !local &&
+                    policy != BenchmarkExecutionPolicy.PROFILE_SETTINGS_V1 &&
+                    result.sample?.reportedVisibleReadinessDebtExceedsReserve(budget) == true
                 // A failed calibration predicate alone does not veto readiness. Check
                 // replay independently, including a passing canary with unknown or zero debt.
                 val ambiguousTransport = budget != null &&
@@ -339,7 +341,8 @@ internal class BenchmarkReadinessRunner(
                     },
                     result.sample
                 )
-                if (scoped && !qualified && !ambiguousTransport && !inconsistentBudget && (insufficient || result.sample?.let { benchmarkCanScopeReadinessFailure(BENCHMARK_VISIBLE_READINESS, it) } == true)) {
+                val retiredInsufficient = insufficient && result.sample?.let { it.setupExecutionRetired(false) && it.runtimeCleanup == null } == true
+                if (scoped && !qualified && !ambiguousTransport && !inconsistentBudget && (retiredInsufficient || result.sample?.let { benchmarkCanScopeReadinessFailure(BENCHMARK_VISIBLE_READINESS, it) } == true)) {
                     receipt = receipt.copy(scopedBlockedCheckIds = receipt.scopedBlockedCheckIds + BENCHMARK_VISIBLE_READINESS)
                 }
                 save()
@@ -388,6 +391,16 @@ internal class BenchmarkReadinessRunner(
         const val PROBE_DEADLINE_MS = 90_000L
         val PROMPT_FALLBACK_FAILURES = setOf("CONSTRAINED_DECODING_FAILURE", "STRUCTURED_OUTPUT_MALFORMED", "STRUCTURED_OUTPUT_SCHEMA_MISMATCH", "STRUCTURED_OUTPUT_MODE_UNSUPPORTED")
     }
+}
+
+/** Positive final usage in either projection can disprove a reserve, but cannot authorize an adjustment. */
+private fun BenchmarkSample.reportedVisibleReadinessDebtExceedsReserve(budget: BenchmarkOutputBudgetDecision): Boolean {
+    val reserve = budget.outputTokens.toLong() - budget.visibleAnswerReserveTokens
+    val round = rounds.singleOrNull()
+    return listOfNotNull(
+        reasoningTokens.takeIf { reasoningTokenConfidence == "final_reported" },
+        round?.takeIf { it.reasoningTokenConfidence == "final_reported" }?.reasoningTokens
+    ).any { it.toLong() > reserve }
 }
 
 /** Missing or estimated usage is not provider confirmation; contradictory final usage cannot qualify a visible answer. */

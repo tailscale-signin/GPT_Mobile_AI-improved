@@ -403,6 +403,51 @@ class BenchmarkReadinessRunnerTest {
         }
     }
 
+    @Test fun partialFinalReasoningEvidenceCanDisproveVisibleReserveWithoutAuthorizingAdjustment() = runTest {
+        val speed = BenchmarkCase("scored-speed", "Scored speed", "speed", "Hidden scored prompt")
+        val budget = visibleBudget().copy(outputTokens = 1000, reasoningReserveTokens = 120)
+        for (variant in listOf("sample", "round", "both", "unretired", "equal", "estimated", "unknown")) {
+            val result = BenchmarkReadinessRunner({ _, _ -> metadata(false) }, { test, _, retain ->
+                val sample = passed(test, null, false).copy(cleanupReceipt = "not_required", providerHttpStatus = 200)
+                val measured = sample.copy(reasoningTokens = 121, reasoningTokenConfidence = "final_reported")
+                val round = BenchmarkRoundMetrics(
+                    0, 122, 300, false, "response.completed", true,
+                    reasoningTokens = 121,
+                    reasoningTokenConfidence = "final_reported",
+                    outputTokenConfidence = "final_reported"
+                )
+                val observed = if (test.category != "speed") {
+                    sample
+                } else {
+                    when (variant) {
+                        "sample" -> measured
+                        "round" -> sample.copy(rounds = listOf(round))
+                        "both" -> measured.copy(rounds = listOf(round))
+                        "unretired" -> measured.copy(cleanupReceipt = null)
+                        "equal" -> measured.copy(reasoningTokens = 120)
+                        "estimated" -> measured.copy(reasoningTokenConfidence = "estimated")
+                        else -> sample
+                    }
+                }
+                observed.also { retain(it) }
+            }, {}).run(
+                listOf(speed),
+                policy,
+                false,
+                false,
+                scopedCapabilities = true,
+                outputBudgetPolicy = BENCHMARK_VISIBLE_ANSWER_POLICY,
+                initialOutputBudgets = mapOf("speed" to budget)
+            )
+            val qualified = variant in setOf("equal", "estimated", "unknown")
+            assertEquals(variant, qualified, result.ready)
+            assertEquals(variant, variant != "unretired", result.independentCasesReady)
+            assertTrue(variant, result.probes.last().passed)
+            assertEquals(variant, budget, result.outputBudgets["speed"])
+            assertEquals(variant, 2, result.probes.size)
+        }
+    }
+
     @Test fun failedSecondBudgetProbeCannotLoopAndUnknownTransportCannotGrowAllowance() = runTest {
         val speed = BenchmarkCase("scored-speed", "Scored speed", "speed", "Hidden scored prompt")
         for (knownTerminal in listOf(true, false)) {

@@ -617,6 +617,11 @@ class EngineeringBackendTests(unittest.TestCase):
         self.pages = [[dict(required, checkSuite={'app': {'databaseId': 19}})]]
         policy = self.backend.inspect(self.job)['check_inventory']['required_check_policy']
         self.assertEqual(('PENDING', [{'name': name, 'app_id': 17}]), (policy['state'], policy['missing']))
+        self.pages = [[required, dict(required, conclusion='FAILURE', checkSuite={'app': {'databaseId': 19}})]]
+        observed = self.backend.inspect(self.job)
+        policy = observed['check_inventory']['required_check_policy']
+        self.assertEqual(('SATISFIED', 1, 0), (policy['state'], policy['counts']['accepted'], policy['counts']['failed']))
+        self.assertFalse(observed['requested_validation_passed'])
         self.pages = [[dict(required, conclusion='FAILURE')]]
         policy = self.backend.inspect(self.job)['check_inventory']['required_check_policy']
         self.assertEqual(('FAILED', 1, name), (policy['state'], policy['counts']['failed'], policy['blockers'][0]['name']))

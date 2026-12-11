@@ -121,6 +121,7 @@ class RequiredCheckPolicy:
     """Project the live branch policy independently of the job's stricter success criteria."""
     def __init__(self, required):
         self.required = required
+        self.named = {name for name, _ in required or ()}
         self.observed = set()
         self.counts = {'accepted': 0, 'failed': 0, 'pending': 0, 'unknown': 0}
         self.blockers = []
@@ -131,6 +132,12 @@ class RequiredCheckPolicy:
         identities = {(name, None), (name, app)} & self.required
         if flag is not True:
             if flag is not False and identities:
+                self.counts['unknown'] += 1
+            return
+        # A same-name run from another app cannot pass or fail an explicitly
+        # integration-pinned requirement. An unknown origin cannot verify it.
+        if name in self.named and not identities:
+            if app is None:
                 self.counts['unknown'] += 1
             return
         self.observed.update(identities)

@@ -712,14 +712,19 @@ internal class VoicePcmCaptions(
     }
 
     private fun VoicePcmCue.sameSource(other: VoicePcmCue): Boolean =
-        streamStart == other.streamStart && segment == other.segment &&
-            startByte == other.startByte && endByte == other.endByte && text == other.text
+        streamStart == other.streamStart &&
+            segment == other.segment &&
+            startByte == other.startByte &&
+            endByte == other.endByte &&
+            text == other.text
 
     private fun VoicePcmCue.follows(other: VoicePcmCue): Boolean =
         frame >= other.endFrame &&
-            (streamStart > other.streamStart ||
-                streamStart == other.streamStart &&
-                (segment > other.segment || segment == other.segment && startByte >= other.endByte))
+            (
+                streamStart > other.streamStart ||
+                    streamStart == other.streamStart &&
+                    (segment > other.segment || segment == other.segment && startByte >= other.endByte)
+            )
 
     /** Retain the active cue during a pause/refill so the renderer can freeze the same word. */
     @Synchronized fun active(): VoicePcmCue? = current

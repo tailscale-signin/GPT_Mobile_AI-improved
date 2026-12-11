@@ -7,6 +7,7 @@ internal class VoicePlaybackClock(private val sampleRate: Int) {
     private var last = 0L
     private var resumeAfter = 0L
     private var lastProgressNanos: Long? = null
+
     @Volatile var routeEpoch = 0L
         private set
 
@@ -57,7 +58,10 @@ internal class VoicePlaybackClock(private val sampleRate: Int) {
             routeChanged: Boolean = false,
             terminal: Boolean = false
         ): Boolean =
-            cueChanged || previousPlaying != playing || routeChanged || terminal ||
+            cueChanged ||
+                previousPlaying != playing ||
+                routeChanged ||
+                terminal ||
                 playing && nowMs - lastUpdateMs >= VOICE_CAPTION_REFRESH_INTERVAL_MS
 
         fun captionFrames(

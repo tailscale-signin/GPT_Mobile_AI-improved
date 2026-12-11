@@ -37,8 +37,11 @@ data class VoiceCaptionTiming(
     /** Only presentation is gated; the producer retains every timing hint for alignment. */
     internal fun allowsWordHighlight(): Boolean =
         cueProvenance != VoiceWordCueProvenance.SYNTHESIS_SEGMENT &&
-            (!requireVerifiedWordTiming || cueProvenance != VoiceWordCueProvenance.ESTIMATED ||
-                estimatedFallback && rawPresentedFrame?.let { it >= wordStartFrame && it > 0 } == true)
+            (
+                !requireVerifiedWordTiming ||
+                    cueProvenance != VoiceWordCueProvenance.ESTIMATED ||
+                    estimatedFallback && rawPresentedFrame?.let { it >= wordStartFrame && it > 0 } == true
+            )
 
     internal fun showsSpokenWord(): Boolean = presentedFrame in wordStartFrame until wordEndFrame &&
         allowsWordHighlight() &&

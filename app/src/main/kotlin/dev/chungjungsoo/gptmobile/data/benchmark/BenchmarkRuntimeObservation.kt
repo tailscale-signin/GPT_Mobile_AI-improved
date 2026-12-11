@@ -113,8 +113,10 @@ internal fun benchmarkNativeGenerationDuration(receipts: List<RuntimeExecutionRe
         val returned = receipt.nativeReturnedAtElapsedMs
         if (!receipt.knownDispatched ||
             !receipt.hasNativeTerminal ||
-            entered == null || entered < 0 ||
-            returned == null || returned < entered ||
+            entered == null ||
+            entered < 0 ||
+            returned == null ||
+            returned < entered ||
             !seenReceipts.add(receipt)
         ) {
             return null
@@ -122,7 +124,9 @@ internal fun benchmarkNativeGenerationDuration(receipts: List<RuntimeExecutionRe
         val worker = receipt.workerGenerationId
         val request = receipt.runtimeRequestId
         val operation = receipt.nativeOperationId
-        if (!worker.isNullOrBlank() && !request.isNullOrBlank() && operation != null &&
+        if (!worker.isNullOrBlank() &&
+            !request.isNullOrBlank() &&
+            operation != null &&
             !seenOperations.add(Triple(worker, request, operation))
         ) {
             return null

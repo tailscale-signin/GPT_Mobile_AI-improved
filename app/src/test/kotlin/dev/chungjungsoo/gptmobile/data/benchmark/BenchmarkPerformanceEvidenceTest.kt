@@ -19,7 +19,7 @@ class BenchmarkPerformanceEvidenceTest {
         val test = BenchmarkPerformanceSuite.cases().first { it.performanceTrial?.dimension == BenchmarkPerformanceDimension.FIRST_VISIBLE_TEXT }.copy(repeatIndex = index)
         val load = EngineLoadReceipt("load", "artifact", "runtime", backend, backend, "engine", workerGenerationId = "worker", actualOffloadLayers = offload, contextTokens = 4096, templateIdentity = "template", startedAtElapsedMs = 0, completedAtElapsedMs = 5, outcome = "ready")
         val sampler = LocalSamplerConfig(40, .95f, 0f)
-        val configuration = GenerationConfigReceipt("generation-$index", index.toLong(), "engine", sampler, 64, effectiveSampler = sampler, effectiveOutputTokens = 64, contextTokens = 4096, templateIdentity = "template", renderedPromptDigest = "same-rendered-prompt", observedAtElapsedMs = 100, nativeAcknowledgedFields = setOf("sampler.temperature", "effectiveOutputTokens", "contextTokens", "renderedPromptDigest"))
+        val configuration = GenerationConfigReceipt("generation-$index", index.toLong(), "engine", sampler, 64, effectiveSampler = sampler, effectiveOutputTokens = 64, contextTokens = 4096, templateIdentity = "template", renderedPromptDigest = "same-rendered-prompt", reusedPromptTokens = 0, observedAtElapsedMs = 100, nativeAcknowledgedFields = setOf("sampler.temperature", "effectiveOutputTokens", "contextTokens", "renderedPromptDigest"))
         val receipt = RuntimeExecutionReceipt(runtimeRequestId = "request-$index", workerGenerationId = "worker", engineInstanceId = "engine", nativeOperationId = index.toLong(), nativeEntered = true, nativeReturned = true, terminalKind = "eos", promptTokens = 100, sampledTokens = 20, configuration = configuration, engineLoad = load)
         val cleanup = RuntimeCleanupReceipt("benchmark", workerGenerationId = "worker", engineInstanceId = "engine", requiredActions = setOf("close_conversation"), obligationsObserved = true, nativeClosureConfirmed = true, conversationClosed = true, engineHealthy = true)
         return BenchmarkSample("performance-$index", test.label, "performance", BenchmarkOutcome.PASSED, durationMs = first + 100, firstTextMs = first, outputCharacters = 11, requestDispatched = true, terminalReceived = true, fixtureContentHash = test.contentHash, repeatIndex = index, performanceTrial = test.performanceTrial, runtimeExecutions = listOf(receipt), runtimeCleanup = cleanup, cacheRegime = "observed_uncached", loadRegime = "ready", attemptId = "attempt-$index", validatorVersion = test.validatorVersion)
@@ -299,6 +299,39 @@ class BenchmarkPerformanceEvidenceTest {
             assertEquals(0, summary.qualified.count)
             assertEquals(3, summary.exclusions["COMPARISON_IDENTITY_OR_EFFECTIVE_SETTINGS_UNKNOWN"])
         }
+    }
+
+    @Test fun nativePerformanceCacheCohortRequiresCompleteConsistentGenerationEvidence() {
+        val original = run("cache")
+        val baseline = benchmarkPerformanceSummary(original).metrics.single()
+        assertEquals(3, baseline.qualified.count)
+        fun withReuse(count: Long?, label: String = "observed_uncached") = original.copy(
+            samples = original.samples.map { sample ->
+                sample.copy(
+                    cacheRegime = label,
+                    runtimeExecutions = sample.runtimeExecutions.map { execution ->
+                        execution.copy(configuration = execution.configuration!!.copy(reusedPromptTokens = count))
+                    }
+                )
+            }
+        )
+        val cached = benchmarkPerformanceSummary(withReuse(12, "observed_cached_prefix")).metrics.single()
+        assertEquals(3, cached.qualified.count)
+        assertTrue(cached.comparisonContextId != baseline.comparisonContextId)
+        val incomplete = original.copy(
+            samples = original.samples.map { sample ->
+                val additional = sample.runtimeExecutions.single().copy(runtimeRequestId = "other-${sample.testId}", configuration = null)
+                sample.copy(runtimeExecutions = sample.runtimeExecutions + additional)
+            }
+        )
+        for (invalid in listOf(withReuse(null), withReuse(-1), withReuse(12), withReuse(0, "observed_cached_prefix"), incomplete)) {
+            val metric = benchmarkPerformanceSummary(invalid).metrics.single()
+            assertEquals(3, metric.raw.count)
+            assertEquals(0, metric.qualified.count)
+            assertEquals(3, metric.exclusions["COMPARISON_IDENTITY_OR_EFFECTIVE_SETTINGS_UNKNOWN"])
+            assertNull(metric.qualified.p95)
+        }
+        assertEquals(3, benchmarkPerformanceSummary(original).metrics.single().qualified.count)
     }
 
     @Test fun sdkReportedRatesRemainRawWithoutInventingDurationsOrProcessedCounts() {

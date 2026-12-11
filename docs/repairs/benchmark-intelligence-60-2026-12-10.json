@@ -684,15 +684,17 @@
       "productionSources": [
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkRuntimeObservation.kt",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkComparisonBinding.kt",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkReasoningControlEvidence.kt"
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkReasoningControlEvidence.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkPerformance.kt"
       ],
       "regressionTests": [
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkMetricsReplayTest.kt::nativeCacheQualificationRequiresEveryGenerationAndNeverTrustsAStaleSummary",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkMetricsReplayTest.kt::negativeRemoteCacheCountsAreNotCachedPrefixes",
-        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkReasoningEvidenceTest.kt::contradictoryUsageAndTransportCannotQualifyReasoningDiscrepancy"
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkReasoningEvidenceTest.kt::contradictoryUsageAndTransportCannotQualifyReasoningDiscrepancy",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkPerformanceEvidenceTest.kt::nativePerformanceCacheCohortRequiresCompleteConsistentGenerationEvidence"
       ],
       "exactRevisionTestEvidence": [],
-      "remaining": "Reconcile linked production implementation and tests; validate exact revision and remaining acceptance scope. Partial cache evidence: incomplete native populations and negative remote counts cannot establish cached prefixes; comparison binding uses the native population. Exact-revision integrated and device qualification pending. Partial December 11: native-only Off control ownership and conservative discrepancy evidence; route/model/effort matrix, full scope, integrated exact-revision tests and live-provider qualification remain required."
+      "remaining": "Reconcile linked production implementation and tests; validate exact revision and remaining acceptance scope. Partial cache evidence: incomplete native populations and negative remote counts cannot establish cached prefixes; comparison binding uses the native population. Exact-revision integrated and device qualification pending. Partial December 11: native-only Off control ownership and conservative discrepancy evidence; route/model/effort matrix, full scope, integrated exact-revision tests and live-provider qualification remain required. Partial December 11: checked native intervals and full-population cache qualification; exact-revision integrated and device tests plus remaining requirement scope still required."
     },
     {
       "id": 46,
@@ -702,11 +704,15 @@
         39,
         69
       ],
-      "status": "RECONCILIATION_PENDING",
-      "productionSources": [],
-      "regressionTests": [],
+      "status": "CODE_PENDING_QUALIFICATION",
+      "productionSources": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkRuntimeObservation.kt"
+      ],
+      "regressionTests": [
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkRuntimeReceiptTest.kt::nativeGenerationDurationRequiresNonnegativeIndependentTerminalIntervals"
+      ],
       "exactRevisionTestEvidence": [],
-      "remaining": "Reconcile linked production implementation and tests; validate exact revision and remaining acceptance scope."
+      "remaining": "Reconcile linked production implementation and tests; validate exact revision and remaining acceptance scope. Partial December 11: checked native intervals and full-population cache qualification; exact-revision integrated and device tests plus remaining requirement scope still required."
     },
     {
       "id": 47,
@@ -717,11 +723,15 @@
         42,
         69
       ],
-      "status": "RECONCILIATION_PENDING",
-      "productionSources": [],
-      "regressionTests": [],
+      "status": "CODE_PENDING_QUALIFICATION",
+      "productionSources": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkRuntimeObservation.kt"
+      ],
+      "regressionTests": [
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkRuntimeReceiptTest.kt::nativeGenerationDurationRequiresNonnegativeIndependentTerminalIntervals"
+      ],
       "exactRevisionTestEvidence": [],
-      "remaining": "Reconcile linked production implementation and tests; validate exact revision and remaining acceptance scope."
+      "remaining": "Reconcile linked production implementation and tests; validate exact revision and remaining acceptance scope. Partial December 11: checked native intervals and full-population cache qualification; exact-revision integrated and device tests plus remaining requirement scope still required."
     },
     {
       "id": 48,
@@ -797,15 +807,18 @@
       ],
       "status": "CODE_PENDING_QUALIFICATION",
       "productionSources": [
-        "scripts/qualify_benchmark_exports.py"
+        "scripts/qualify_benchmark_exports.py",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkPerformance.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkComparisonBinding.kt"
       ],
       "regressionTests": [
         "scripts/tests/test_benchmark_export_qualification.py::test_repeated_timing_keeps_cases_and_lanes_separate_and_requires_complete_evidence",
         "scripts/tests/test_benchmark_export_qualification.py::test_invalid_repeat_cannot_disappear_from_its_cohort",
-        "scripts/tests/test_benchmark_export_qualification.py::test_unbound_repeat_does_not_poison_different_fixture_rotation"
+        "scripts/tests/test_benchmark_export_qualification.py::test_unbound_repeat_does_not_poison_different_fixture_rotation",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkPerformanceEvidenceTest.kt::nativePerformanceCacheCohortRequiresCompleteConsistentGenerationEvidence"
       ],
       "exactRevisionTestEvidence": [],
-      "remaining": "Partial export evidence only: incomplete or unbound same-key repeats suppress reliability distributions rather than disappearing; unrelated rotation or lane remains separate. Integrated and physical-device matched repetitions, cache/cold-warm qualification still required."
+      "remaining": "Partial export evidence only: incomplete or unbound same-key repeats suppress reliability distributions rather than disappearing; unrelated rotation or lane remains separate. Integrated and physical-device matched repetitions, cache/cold-warm qualification still required. Partial December 11: checked native intervals and full-population cache qualification; exact-revision integrated and device tests plus remaining requirement scope still required."
     },
     {
       "id": 53,
@@ -846,15 +859,17 @@
       "productionSources": [
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkRuntimeObservation.kt",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkComparisonBinding.kt",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkReasoningControlEvidence.kt"
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkReasoningControlEvidence.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkPerformance.kt"
       ],
       "regressionTests": [
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkMetricsReplayTest.kt::nativeCacheQualificationRequiresEveryGenerationAndNeverTrustsAStaleSummary",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkMetricsReplayTest.kt::negativeRemoteCacheCountsAreNotCachedPrefixes",
-        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkReasoningEvidenceTest.kt::contradictoryUsageAndTransportCannotQualifyReasoningDiscrepancy"
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkReasoningEvidenceTest.kt::contradictoryUsageAndTransportCannotQualifyReasoningDiscrepancy",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkPerformanceEvidenceTest.kt::nativePerformanceCacheCohortRequiresCompleteConsistentGenerationEvidence"
       ],
       "exactRevisionTestEvidence": [],
-      "remaining": "Reconcile linked production implementation and tests; validate exact revision and remaining acceptance scope. Partial cache evidence: incomplete native populations and negative remote counts cannot establish cached prefixes; comparison binding uses the native population. Exact-revision integrated and device qualification pending. Partial December 11: native-only Off control ownership and conservative discrepancy evidence; route/model/effort matrix, full scope, integrated exact-revision tests and live-provider qualification remain required."
+      "remaining": "Reconcile linked production implementation and tests; validate exact revision and remaining acceptance scope. Partial cache evidence: incomplete native populations and negative remote counts cannot establish cached prefixes; comparison binding uses the native population. Exact-revision integrated and device qualification pending. Partial December 11: native-only Off control ownership and conservative discrepancy evidence; route/model/effort matrix, full scope, integrated exact-revision tests and live-provider qualification remain required. Partial December 11: checked native intervals and full-population cache qualification; exact-revision integrated and device tests plus remaining requirement scope still required."
     },
     {
       "id": 56,
@@ -911,16 +926,19 @@
       "productionSources": [
         "scripts/qualify_benchmark_exports.py",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkRuntimeObservation.kt",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkComparisonBinding.kt"
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkComparisonBinding.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkPerformance.kt"
       ],
       "regressionTests": [
         "scripts/tests/test_benchmark_export_qualification.py::test_invalid_repeat_cannot_disappear_from_its_cohort",
         "scripts/tests/test_benchmark_export_qualification.py::test_unbound_repeat_does_not_poison_different_fixture_rotation",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkMetricsReplayTest.kt::nativeCacheQualificationRequiresEveryGenerationAndNeverTrustsAStaleSummary",
-        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkMetricsReplayTest.kt::negativeRemoteCacheCountsAreNotCachedPrefixes"
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkMetricsReplayTest.kt::negativeRemoteCacheCountsAreNotCachedPrefixes",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkRuntimeReceiptTest.kt::nativeGenerationDurationRequiresNonnegativeIndependentTerminalIntervals",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkPerformanceEvidenceTest.kt::nativePerformanceCacheCohortRequiresCompleteConsistentGenerationEvidence"
       ],
       "exactRevisionTestEvidence": [],
-      "remaining": "Partial export evidence only: incomplete or unbound same-key repeats suppress reliability distributions rather than disappearing; unrelated rotation or lane remains separate. Remaining implementation and exact-revision integrated/device qualification still required; no acceptance claim. Partial cache evidence: incomplete native populations and negative remote counts cannot establish cached prefixes; comparison binding uses the native population. Exact-revision integrated and device qualification pending."
+      "remaining": "Partial export evidence only: incomplete or unbound same-key repeats suppress reliability distributions rather than disappearing; unrelated rotation or lane remains separate. Remaining implementation and exact-revision integrated/device qualification still required; no acceptance claim. Partial cache evidence: incomplete native populations and negative remote counts cannot establish cached prefixes; comparison binding uses the native population. Exact-revision integrated and device qualification pending. Partial December 11: checked native intervals and full-population cache qualification; exact-revision integrated and device tests plus remaining requirement scope still required."
     },
     {
       "id": 60,
@@ -934,16 +952,19 @@
       "productionSources": [
         "scripts/qualify_benchmark_exports.py",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkRuntimeObservation.kt",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkComparisonBinding.kt"
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkComparisonBinding.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkPerformance.kt"
       ],
       "regressionTests": [
         "scripts/tests/test_benchmark_export_qualification.py::test_invalid_repeat_cannot_disappear_from_its_cohort",
         "scripts/tests/test_benchmark_export_qualification.py::test_unbound_repeat_does_not_poison_different_fixture_rotation",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkMetricsReplayTest.kt::nativeCacheQualificationRequiresEveryGenerationAndNeverTrustsAStaleSummary",
-        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkMetricsReplayTest.kt::negativeRemoteCacheCountsAreNotCachedPrefixes"
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkMetricsReplayTest.kt::negativeRemoteCacheCountsAreNotCachedPrefixes",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkRuntimeReceiptTest.kt::nativeGenerationDurationRequiresNonnegativeIndependentTerminalIntervals",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkPerformanceEvidenceTest.kt::nativePerformanceCacheCohortRequiresCompleteConsistentGenerationEvidence"
       ],
       "exactRevisionTestEvidence": [],
-      "remaining": "Partial export evidence only: incomplete or unbound same-key repeats suppress reliability distributions rather than disappearing; unrelated rotation or lane remains separate. Remaining implementation and exact-revision integrated/device qualification still required; no acceptance claim. Partial cache evidence: incomplete native populations and negative remote counts cannot establish cached prefixes; comparison binding uses the native population. Exact-revision integrated and device qualification pending."
+      "remaining": "Partial export evidence only: incomplete or unbound same-key repeats suppress reliability distributions rather than disappearing; unrelated rotation or lane remains separate. Remaining implementation and exact-revision integrated/device qualification still required; no acceptance claim. Partial cache evidence: incomplete native populations and negative remote counts cannot establish cached prefixes; comparison binding uses the native population. Exact-revision integrated and device qualification pending. Partial December 11: checked native intervals and full-population cache qualification; exact-revision integrated and device tests plus remaining requirement scope still required."
     }
   ],
   "release": {

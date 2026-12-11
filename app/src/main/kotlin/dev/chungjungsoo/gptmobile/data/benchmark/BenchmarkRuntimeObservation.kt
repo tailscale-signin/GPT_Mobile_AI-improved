@@ -105,13 +105,33 @@ internal fun RuntimeExecutionReceipt.retainingBenchmarkFacts(previous: RuntimeEx
 /** Sum only measured native intervals. Admission and fixture-tool time are outside this scope. */
 internal fun benchmarkNativeGenerationDuration(receipts: List<RuntimeExecutionReceipt>): Long? {
     if (receipts.isEmpty()) return null
-    val durations = receipts.map { receipt ->
+    val seenReceipts = mutableSetOf<RuntimeExecutionReceipt>()
+    val seenOperations = mutableSetOf<Triple<String, String, Long>>()
+    var total = 0L
+    for (receipt in receipts) {
         val entered = receipt.nativeEnteredAtElapsedMs
         val returned = receipt.nativeReturnedAtElapsedMs
-        if (!receipt.knownDispatched || !receipt.hasNativeTerminal || entered == null || returned == null || returned < entered) return null
-        returned - entered
+        if (!receipt.knownDispatched ||
+            !receipt.hasNativeTerminal ||
+            entered == null || entered < 0 ||
+            returned == null || returned < entered ||
+            !seenReceipts.add(receipt)
+        ) {
+            return null
+        }
+        val worker = receipt.workerGenerationId
+        val request = receipt.runtimeRequestId
+        val operation = receipt.nativeOperationId
+        if (!worker.isNullOrBlank() && !request.isNullOrBlank() && operation != null &&
+            !seenOperations.add(Triple(worker, request, operation))
+        ) {
+            return null
+        }
+        val duration = returned - entered
+        if (duration > Long.MAX_VALUE - total) return null
+        total += duration
     }
-    return durations.sum()
+    return total
 }
 
 /** Runtime/backend cohorts use observed load receipts, never a profile's requested label. */

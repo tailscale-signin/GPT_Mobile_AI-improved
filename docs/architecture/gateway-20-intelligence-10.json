@@ -2162,7 +2162,10 @@
             "A03"
           ],
           "status": "PARTIAL",
-          "evidence": []
+          "evidence": [
+            "context-intervening-goals"
+          ],
+          "implementation_scope": "Gateway chat compaction retains every intervening user instruction, including structured content and speaker metadata. Engineering evidence projection preserves the objective and acceptance page independently of evidence excerpts."
         },
         {
           "id": "P07",
@@ -5919,6 +5922,16 @@
         "gateway/v14/engineering_ci_failure.py": "e77e4c8ae0e4d305112d1e8fa2864bfdb8dc96727a7c04326122c7d11949b679",
         "gateway/v14/engineering_routes.py": "f41e5ca548e2532e46ecb4cd34a8abbbca5e96ec58ff3da44737acb584275435"
       }
+    },
+    "context-intervening-goals": {
+      "kind": "HOST_FIXTURE",
+      "test": "gateway/tests/test_gateway_v13.py",
+      "case": "test_compaction_retains_intervening_user_requirements_in_order_or_refuses",
+      "scope": "Normal and emergency chat compaction retain all fourteen user instructions in order with the original content, roles and named multimodal message. If none fits, the input remains intact and generation is refused.",
+      "sha256": {
+        "gateway/tests/test_gateway_v13.py": "e3cbf0afad2242d50d9ec53c64d2f84f0b299fdf64305374ef1c5cd29263f411",
+        "gateway/gateway_v13_runtime.py": "9493ff9fa7f68777f0202ed966668a5f2a0251e0c34db3f626fc5b3eb66ec2bf"
+      }
     }
   },
   "mandatory_scenarios": [
@@ -6187,7 +6200,9 @@
         "P06",
         "Q06"
       ],
-      "related_host_evidence": [],
+      "related_host_evidence": [
+        "context-intervening-goals"
+      ],
       "end_to_end_status": "NOT_QUALIFIED"
     },
     {

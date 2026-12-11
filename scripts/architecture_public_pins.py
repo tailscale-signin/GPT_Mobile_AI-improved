@@ -168,3 +168,68 @@ def declaration_cases(root, read_object, alternate):
         ])
     cases.extend(current_evidence_declaration_cases(read_object, alternate))
     return cases
+
+
+# December 11: historical public source identities from the failed full-history
+# scan. Verify both the immutable inventory declaration and actual source bytes
+# before constructing any scanner controls. These are not qualification receipts.
+GATEWAY_ARCHITECTURE = "docs/architecture/gateway-20-intelligence-10.json"
+DECEMBER_11_MANIFEST_PINS = (
+    # (inventory blob, source blob)
+    ("c30dd2f2a435b9b622709ce3712461b03d054006", "78afb494f09db7ea5b42c7ee53fcebc656311497"),
+    ("c0250d515f5ddcba98b42416070f2992bc8f7ce6", "ef157482d54a6df2d449b74c4c09887232b651e6"),
+    ("eb059de51e1c67e368404031f047dc4425462e45", "d259677ed045b982511f4ec8f07863cdf56dcfec"),
+)
+DECEMBER_11_GOVERNOR_INVENTORY = "97382dca0621f9f23cc0e42ae8f56b4533dd18b0"
+DECEMBER_11_GOVERNOR_PINS = (
+    (
+        "gateway/tests/test_gateway_github_api_governor.py",
+        "c2cf73d7721ab286cca5dc6a9277b5d13ce3a30e",
+        "1f54f07c3b63f09f7b551cac52f35432bc87b151ac3bc2a01e4b4c11af2a5f7d",
+    ),
+    (
+        "gateway/v14/github_api_governor.py",
+        "0bb571138a8907c6a41bce26a26bc0ab92332d79",
+        "0afae709f318754982facaa435adab5c9b2411216995ef5dc801c8b79947feee",
+    ),
+)
+
+
+def december_11_declaration_cases(read_object, alternate):
+    def checked_blob(blob):
+        raw = read_object(blob, "blob")
+        if hashlib.sha1(b"blob " + str(len(raw)).encode() + b"\0" + raw).hexdigest() != blob:
+            raise ValueError("architecture_december_11_blob_provenance")
+        return raw
+
+    def controls(prefix, inventory, path, value, separator):
+        exact = json.dumps(path) + separator + json.dumps(value) + ","
+        nearby = '"api_key":"' + alternate + '",'
+        return [
+            (prefix + "_exact", inventory, exact, 0),
+            (prefix + "_path", "other/" + Path(inventory).name, exact, 1),
+            (prefix + "_value", inventory, exact.replace(value, alternate), 1),
+            (prefix + "_field", inventory, exact.replace(path, "api_key"), 1),
+            (prefix + "_same_line", inventory, exact + nearby, 1),
+            (prefix + "_next_line", inventory, exact + "\n" + nearby, 1, 3),
+            (prefix + "_previous_line", inventory, nearby + "\n" + exact, 1),
+        ]
+
+    cases = []
+    path = "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/network/OpenAIAPIImpl.kt"
+    for index, (inventory_blob, source_blob) in enumerate(DECEMBER_11_MANIFEST_PINS):
+        inventory = json.loads(checked_blob(inventory_blob))
+        checked_blob(source_blob)
+        if inventory["file_blobs"].get(path) != source_blob:
+            raise ValueError("architecture_december_11_manifest_provenance")
+        cases.extend(controls("architecture_december_11_manifest_" + str(index),
+                              MANIFEST, path, source_blob, ":"))
+
+    inventory = json.loads(checked_blob(DECEMBER_11_GOVERNOR_INVENTORY))
+    binding = inventory["host_evidence"]["github-independent-quota-cooldowns"]["sha256"]
+    for index, (path, source_blob, checksum) in enumerate(DECEMBER_11_GOVERNOR_PINS):
+        if hashlib.sha256(checked_blob(source_blob)).hexdigest() != checksum or binding.get(path) != checksum:
+            raise ValueError("architecture_december_11_governor_provenance")
+        cases.extend(controls("architecture_december_11_governor_" + str(index),
+                              GATEWAY_ARCHITECTURE, path, checksum, ": "))
+    return cases

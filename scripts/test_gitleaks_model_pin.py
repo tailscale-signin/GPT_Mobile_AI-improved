@@ -1160,6 +1160,9 @@ def main():
         cases.extend(pr_repair_log_label_cases(alternate_digest))
         summary["prRepairLogLabelSourceVerified"] = True
         cases.extend(retained_architecture_declaration_cases(ROOT, verified_public_object, alternate_digest))
+        cases.extend(_architecture_pins.december_11_declaration_cases(verified_public_object, alternate_digest))
+        summary["december11HistoricalSourcePinsVerified"] = (
+            len(_architecture_pins.DECEMBER_11_MANIFEST_PINS) + len(_architecture_pins.DECEMBER_11_GOVERNOR_PINS))
         summary["architectureSourcePinsVerified"] = (
             len(_architecture_pins.MANIFEST_PINS) + len(_architecture_pins.EVIDENCE_PINS)
             + len(_architecture_pins.CURRENT_EVIDENCE_PINS))

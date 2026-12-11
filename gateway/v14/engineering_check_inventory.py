@@ -317,6 +317,7 @@ def collect(backend, job):
             elif current_required != required:
                 raise ValueError('Required check policy changed during inspection')
     required, queue_rule = required if required is not None else (None, None)
+    policy = branch_policy.receipt()
     queue = queue_receipt(pr, queue_rule)
     missing = sorted((required or set()) - matched, key=lambda item: (item[0], item[1] or 0))
     checks.extend(named_checks.values())
@@ -329,11 +330,12 @@ def collect(backend, job):
         'contexts_sha256': inventory_digest.hexdigest() if expected is not None else None,
     }
     return pr, {
-        'checks': checks, 'required_check_policy': branch_policy.receipt(), 'merge_queue': queue, 'context_count': len(seen), 'graphql_pages': pages, 'first_page_revalidated': revalidated,
+        'checks': checks, 'required_check_policy': policy, 'merge_queue': queue, 'context_count': len(seen), 'graphql_pages': pages, 'first_page_revalidated': revalidated,
         'completeness': completeness,
         'projected_count': len(checks), 'policy_observed': required is not None,
         'required_count': len(required) if required is not None else None,
         'unsatisfied_count': len(missing),
         'unsatisfied_requirements': [{'name': name, 'app_id': app} for name, app in missing[:PREVIEW_ROWS]],
-        'checks_passed': bool(seen) and required is not None and not (missing or blocked_count or failed or pending),
+        'checks_passed': bool(seen) and policy['state'] in {'SATISFIED', 'NO_REQUIRED_CHECKS'}
+                         and not (missing or blocked_count or failed or pending),
         'blocked_count': blocked_count, 'blocked': blocked, 'failed_names': sorted(failed), 'failed_details': failed_details}

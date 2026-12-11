@@ -1329,7 +1329,12 @@ class GitHubEngineeringBackend:
             evidence = data['readiness']
             if evidence.get('checks_passed') is not True or evidence.get('head_sha') != data['head_sha']:
                 raise ValueError('Draft promotion requires current successful checks')
-            result = self.api('/graphql', 'POST', {'query': 'mutation($id:ID!){markPullRequestReadyForReview(input:{pullRequestId:$id}){pullRequest{isDraft}}}', 'variables': {'id': evidence['node_id']}}, job)
+            current, inventory = collect_checks(self, job)
+            if (current['id'] != evidence.get('node_id') or current['headRefOid'] != data['head_sha']
+                    or current['baseRefOid'] != evidence.get('base_sha') or current['state'] != 'OPEN'
+                    or current['isDraft'] is not True or inventory['checks_passed'] is not True):
+                raise ValueError('Draft promotion requires the same open draft, exact revisions and verified branch policy')
+            result = self.api('/graphql', 'POST', {'query': 'mutation($id:ID!){markPullRequestReadyForReview(input:{pullRequestId:$id}){pullRequest{isDraft}}}', 'variables': {'id': current['id']}}, job)
             if result.get('errors') or result['data']['markPullRequestReadyForReview']['pullRequest']['isDraft'] is not False:
                 raise ValueError('Draft promotion was not confirmed')
             return {'promoted': True}
@@ -1441,7 +1446,7 @@ class GitHubEngineeringBackend:
         failed_details = inventory.pop('failed_details')
         blocked_checks = inventory.pop('blocked')
         passed = inventory['checks_passed']
-        unknown_policy = not inventory['policy_observed']
+        unknown_policy = inventory['required_check_policy']['state'] == 'UNOBSERVED'
         result = {'node_id': pr['id'], 'pr': job['data']['pr'], 'head_sha': pr['headRefOid'], 'base_sha': pr['baseRefOid'], 'state': pr['state'],
                   'ci_verdict': 'BLOCKED' if blocked_checks or unknown_policy else 'FAILED' if failed_checks else 'PASSED' if passed else 'PENDING',
                   'checks_blocked': bool(blocked_checks) or unknown_policy, 'checks_passed': passed, 'requested_validation_passed': passed, 'github_permits_merging': pr['mergeStateStatus'] == 'CLEAN' and pr['mergeable'] == 'MERGEABLE', 'checks_failed': bool(failed_checks), 'draft': pr['isDraft'],

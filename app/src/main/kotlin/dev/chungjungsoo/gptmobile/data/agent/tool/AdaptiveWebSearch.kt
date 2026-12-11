@@ -154,6 +154,18 @@ internal object AuthoritativeSearchEvidence {
         return sources.mapNotNull { source -> allowed.firstOrNull { matches(host(source), setOf(it)) } }.take(3).toSet()
     }
 
+    private val weatherQuery = Regex("""\b(?:weather|temperature|forecast)\b""")
+    private val weatherReading = Regex("""(?:[-−+]?\d+(?:\.\d+)?\s*(?:°\s*[cf]?\b|degrees\b)|\b(?:currently|tonight|today|forecast)\b.{0,36}\b(?:sunny|cloudy|rain(?:ing)?|snow(?:ing)?|clear|showers)\b)""")
+    private val priceQuery = Regex("""\bprices?\b""")
+    private val priceReading = Regex("""(?:\p{Sc}\s*\d|\b(?:cad|usd|eur|gbp)\s*\d|\d[\d.,]*\s*(?:dollars?|euros?|pounds?|cad|usd|eur|gbp)\b)""")
+    private val scoreQuery = Regex("""\bscores?\b""")
+    private val scoreReading = Regex("""\b\d{1,3}\s*[-–:]\s*\d{1,3}\b""")
+
+    private fun hasRequestedReading(query: String, source: String): Boolean =
+        (!weatherQuery.containsMatchIn(query) || weatherReading.containsMatchIn(source)) &&
+            (!priceQuery.containsMatchIn(query) || priceReading.containsMatchIn(source)) &&
+            (!scoreQuery.containsMatchIn(query) || scoreReading.containsMatchIn(source))
+
     fun sufficient(query: String, sources: List<JsonObject>): Boolean {
         val normalized = query.lowercase(Locale.ROOT)
         val subject = words.findAll(normalized).map { it.value }.filterNot { it in excludedWords }.toSet()
@@ -165,6 +177,7 @@ internal object AuthoritativeSearchEvidence {
             matches(host(source), preferredDomains(normalized)) &&
                 snippet.length >= 32 &&
                 tokens.containsAll(subject) &&
+                hasRequestedReading(normalized, text) &&
                 (!lifeStatus.containsMatchIn(normalized) || supportsStatus(normalized, text))
         }
     }

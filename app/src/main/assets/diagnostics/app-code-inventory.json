@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
   "generated_by": "python3 scripts/generate_app_audit_inventory.py",
-  "source_digest": "c709810f0b367bb679c864a0c3aa1f251a447f85624b279b992b5f4e69f51a9a",
+  "source_digest": "f9dfa65aa07787fc11f82c7251ad7d7b647c96d6b80769baf18686762d038502",
   "file_count": 3720,
-  "indexed_line_count": 652397,
+  "indexed_line_count": 652408,
   "line_coverage_available": false,
   "coverage_meaning": "Source association only. No file, line, branch or UI interaction is marked executed by this inventory.",
   "scope": {
@@ -59,7 +59,7 @@
       "id": "agent_tools",
       "label": "Built-in tool routing and execution",
       "file_count": 119,
-      "indexed_line_count": 28851
+      "indexed_line_count": 28864
     },
     {
       "id": "mcp_plugins",
@@ -125,7 +125,7 @@
       "id": "persistence",
       "label": "Databases, backup and storage",
       "file_count": 112,
-      "indexed_line_count": 15812
+      "indexed_line_count": 15810
     },
     {
       "id": "diagnostics_and_export",
@@ -3021,8 +3021,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/AdaptiveWebSearch.kt",
       "area_id": "agent_tools",
       "kind": "source",
-      "sha256": "325f1a0d3da3cea0b63df73cf7d01d212c0a1c8834e92813d1cfc8ffa00927b3",
-      "indexed_lines": 225
+      "sha256": "3c0aca92f6a7e361389eaafb3b2a136218e8f6c6c43ac3f5404e344f2733c01c",
+      "indexed_lines": 238
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/AgentToolResolver.kt",
@@ -14137,8 +14137,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/repository/AppAssistedSearch.kt",
       "area_id": "persistence",
       "kind": "source",
-      "sha256": "3738b31b7a3098df171ac1791d8673a5b3ff15c6bd42751c09e39c44b184608b",
-      "indexed_lines": 487
+      "sha256": "d0c757d01ede9f36868c74632b18728209bee0f5994cf010923def24a57c6277",
+      "indexed_lines": 485
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/repository/AttachmentUploadCoordinator.kt",

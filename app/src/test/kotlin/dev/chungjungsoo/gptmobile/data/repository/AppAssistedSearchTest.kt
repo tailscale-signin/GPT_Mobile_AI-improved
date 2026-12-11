@@ -83,6 +83,7 @@ class AppAssistedSearchTest {
         }
         assertTrue(AppAssistedSearch.requested(messages("Search online for Orion; email me the answer")))
         assertTrue(AppAssistedSearch.requested(messages("Is Orion Example dead?", "tell me")))
+        assertTrue(AppAssistedSearch.instantCandidate(messages("Is Orion Example dead?", "Is Orion Example dead?")))
         assertFalse(AppAssistedSearch.instantCandidate(messages("Is Orion Example dead?", "tell me")))
         assertFalse(AppAssistedSearch.instantCandidate(messages("Please save this to my notes", "Current weather in Toronto")))
     }

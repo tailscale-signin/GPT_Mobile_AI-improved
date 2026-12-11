@@ -65,6 +65,16 @@ class AdaptiveWebSearchTest {
         assertTrue("asus.com" in AuthoritativeSearchEvidence.preferredDomains("ROG Phone specifications"))
     }
 
+    @Test fun anOfficialLandingPageMustContainTheRequestedObservation() {
+        fun sufficient(query: String, domain: String, snippet: String) = AuthoritativeSearchEvidence.sufficient(query, listOf(source(domain, query, snippet)))
+        assertFalse(sufficient("Current weather in Toronto", "weather.gc.ca", "Visit this page for the current weather in Toronto and local alerts."))
+        assertTrue(sufficient("Current weather in Toronto", "weather.gc.ca", "The current weather in Toronto is cloudy with a temperature of 4°C."))
+        assertFalse(sufficient("Latest NHL score", "nhl.com", "Explore the latest NHL score and game coverage here."))
+        assertTrue(sufficient("Latest NHL score", "nhl.com", "The latest NHL score is 3–2 in the third period of today's game."))
+        assertFalse(sufficient("Current iPhone price", "apple.com", "View the current iPhone price and the available storage options."))
+        assertTrue(sufficient("Current iPhone price", "apple.com", "The current iPhone price for this model in Canada is CAD 999."))
+    }
+
     @Test fun cachedAnswerNeedsDistinctReportingAndRejectsConflictingStatus() {
         val task = "Is Hulk Hogan dead?"
         val official = source("wwe.com")

@@ -165,11 +165,9 @@ internal object AppAssistedSearch {
     private val compoundLookup = Regex("(?i)\\b(?:and|then|also|plus|after|before|but|while|with|without|using|compare|verify|cite|read|check|email|send|post|schedule|book|buy|save|export|upload|download|attach|remember|delete|edit|implement|merge|publish|open|create|update|write|list|include|explain)\\b")
 
     fun instantCandidate(messages: List<MessageV2>): Boolean {
-        // A follow-up can inherit attachments, acceptance criteria or pending actions.
-        // Its ordinary authorized route remains available at the selected effort.
-        val message = messages.singleOrNull() ?: return false
-        if (message.attachments.isNotEmpty()) return false
-        val current = message.content.trim()
+        // Only an exact repetition of a self-contained lookup can share the first-turn shortcut.
+        val current = messages.lastOrNull()?.content?.trim() ?: return false
+        if (messages.any { it.attachments.isNotEmpty() || it.content.trim() != current }) return false
         return requested(current) &&
             !compoundLookup.containsMatchIn(current) &&
             (simpleStatusLookup.matches(current) || simpleCurrentLookup.matches(current))

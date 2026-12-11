@@ -300,6 +300,52 @@ class BenchmarkOutputBudgetTest {
         assertNotNull(benchmarkObservedOutputBudget(adjusted, thirdStage, 2, priorPhysicalIdentities = prior))
     }
 
+    @Test fun transportReceiptAliasesCannotQualifyAnotherReadinessStage() {
+        OpenRouterCatalogLimits.remember(emptyList())
+        val initial = decision()
+        val timing = BenchmarkProviderTimingReceipt("inv-one", "provider-one", "gen-one", 1, 2, 3, 200)
+        val first = cutoff().copy(
+            attemptId = "first",
+            physicalRequestIds = listOf("physical-one"),
+            reasoningTokens = 880,
+            outputTokens = 880,
+            providerRequestIdHash = "provider-one",
+            rounds = listOf(
+                BenchmarkRoundMetrics(0, 10, 880, false, "length", true, providerTimingObservations = listOf(timing, timing))
+            )
+        )
+        val adjusted = requireNotNull(benchmarkObservedOutputBudget(initial, first))
+        val prior = first.readinessPhysicalIdentities()
+        val second = cutoff().copy(
+            attemptId = "second",
+            physicalRequestIds = listOf("physical-two"),
+            reasoningTokens = 1760,
+            outputTokens = 1760
+        )
+        assertTrue(("provider-request" to "provider-one") in prior)
+        assertTrue(("provider-generation" to "gen-one") in prior)
+        assertTrue(("invocation" to "inv-one") in prior)
+        assertNull(
+            benchmarkObservedOutputBudget(adjusted, second.copy(providerRequestIdHash = "provider-one"), 2, priorPhysicalIdentities = prior)
+        )
+        val independent = timing.copy(invocationIdHash = "inv-two", requestIdHash = "provider-two", generationIdHash = "gen-two")
+        val aliases = listOf(
+            independent.copy(invocationIdHash = "inv-one"),
+            independent.copy(requestIdHash = "provider-one"),
+            independent.copy(generationIdHash = "gen-one")
+        )
+        fun withTiming(receipt: BenchmarkProviderTimingReceipt) = second.copy(
+            rounds = listOf(
+                BenchmarkRoundMetrics(0, 10, 1760, false, "length", true, providerTimingObservations = listOf(receipt))
+            )
+        )
+        aliases.forEach { receipt ->
+            assertNull(benchmarkObservedOutputBudget(adjusted, withTiming(receipt), 2, priorPhysicalIdentities = prior))
+        }
+        assertNotNull(benchmarkObservedOutputBudget(adjusted, withTiming(independent), 2, priorPhysicalIdentities = prior))
+        assertNotNull(benchmarkObservedOutputBudget(adjusted, second, 2, priorPhysicalIdentities = prior))
+    }
+
     @Test fun multiRoundOrUnfinishedReasoningUsageCannotQualifyASingleGenerationBudget() {
         OpenRouterCatalogLimits.remember(emptyList())
         val plan = decision()

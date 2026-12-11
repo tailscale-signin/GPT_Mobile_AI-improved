@@ -295,6 +295,12 @@ internal fun BenchmarkSample.readinessPhysicalIdentities(): Set<Pair<String, Str
         benchmarkRequestIdentityHash(it)?.let { hash -> add("admission" to hash) }
     }
     invocationIds.mapNotNull(::benchmarkRequestIdentityHash).forEach { add("invocation" to it) }
+    providerRequestIdHash?.takeIf { it.isNotBlank() }?.let { add("provider-request" to it) }
+    rounds.flatMap { it.providerTimingObservations }.forEach { timing ->
+        timing.invocationIdHash?.takeIf { it.isNotBlank() }?.let { add("invocation" to it) }
+        timing.requestIdHash?.takeIf { it.isNotBlank() }?.let { add("provider-request" to it) }
+        timing.generationIdHash?.takeIf { it.isNotBlank() }?.let { add("provider-generation" to it) }
+    }
     rounds.flatMap { it.reasoningControls }.forEach { control ->
         control.physicalAttemptIdHash?.takeIf { it.isNotBlank() }?.let { add("admission" to it) }
         control.invocationIdHash?.takeIf { it.isNotBlank() }?.let { add("invocation" to it) }

@@ -197,6 +197,65 @@ class BenchmarkReadinessRunnerTest {
         assertEquals(visibleBudget(), result.outputBudgets["speed"])
     }
 
+    @Test fun replayedPassingCanaryCannotQualifyAnEnlargedBudgetEvenWithoutReasoningUsage() = runTest {
+        val speed = BenchmarkCase("scored-speed", "Scored speed", "speed", "Hidden scored prompt")
+        for (alias in listOf("attempt", "logical", "physical", "invocation", "request", "generation", "independent")) {
+            val requested = mutableListOf<Int>()
+            val firstTiming = BenchmarkProviderTimingReceipt("inv-one", "request-one", "generation-one", 1, 2, 3, 200)
+            val result = BenchmarkReadinessRunner({ _, _ -> metadata(false) }, { test, context, retain ->
+                val sample = passed(test, null, false).copy(cleanupReceipt = "not_required", providerHttpStatus = 200)
+                val observed = if (test.category != "speed") {
+                    sample
+                } else {
+                    requested += requireNotNull(context.outputBudget).outputTokens
+                    if (test.id == "readiness-visible-answer-0") {
+                        visibleCutoff(test).copy(
+                            attemptId = "attempt-one",
+                            logicalRequestId = "logical-one",
+                            physicalRequestIds = listOf("physical-one"),
+                            providerRequestIdHash = "request-one",
+                            rounds = listOf(
+                                BenchmarkRoundMetrics(0, 10, 880, false, "length", true, providerTimingObservations = listOf(firstTiming))
+                            )
+                        )
+                    } else {
+                        val timing = firstTiming.copy(
+                            invocationIdHash = if (alias == "invocation") "inv-one" else "inv-two",
+                            requestIdHash = if (alias == "request") "request-one" else "request-two",
+                            generationIdHash = if (alias == "generation") "generation-one" else "generation-two"
+                        )
+                        sample.copy(
+                            attemptId = if (alias == "attempt") "attempt-one" else "attempt-two",
+                            logicalRequestId = if (alias == "logical") "logical-one" else "logical-two",
+                            physicalRequestIds = listOf(if (alias == "physical") "physical-one" else "physical-two"),
+                            providerRequestIdHash = timing.requestIdHash,
+                            rounds = listOf(
+                                BenchmarkRoundMetrics(0, 10, 10, false, "response.completed", true, providerTimingObservations = listOf(timing))
+                            )
+                        )
+                    }
+                }
+                observed.also { retain(it) }
+            }, {}).run(
+                listOf(speed),
+                policy,
+                false,
+                false,
+                scopedCapabilities = true,
+                outputBudgetPolicy = BENCHMARK_VISIBLE_ANSWER_POLICY,
+                initialOutputBudgets = mapOf("speed" to visibleBudget())
+            )
+            val independent = alias == "independent"
+            assertEquals(alias, listOf(880, 1760), requested)
+            assertEquals(alias, independent, result.ready)
+            assertEquals(alias, independent, result.independentCasesReady)
+            assertTrue(alias, result.probes.last().passed)
+            assertEquals(alias, 1760, result.outputBudgets["speed"]?.outputTokens)
+            val check = result.checks.single { it.id == BENCHMARK_VISIBLE_READINESS }
+            assertEquals(alias, if (independent) BenchmarkReadinessStatus.PASSED else BenchmarkReadinessStatus.FAILED, check.status)
+        }
+    }
+
     @Test fun failedSecondBudgetProbeCannotLoopAndUnknownTransportCannotGrowAllowance() = runTest {
         val speed = BenchmarkCase("scored-speed", "Scored speed", "speed", "Hidden scored prompt")
         for (knownTerminal in listOf(true, false)) {

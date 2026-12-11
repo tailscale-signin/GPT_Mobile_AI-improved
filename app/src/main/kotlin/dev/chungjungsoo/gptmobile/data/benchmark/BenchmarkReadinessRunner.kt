@@ -286,22 +286,32 @@ internal class BenchmarkReadinessRunner(
                 }
                 val budget = receipt.outputBudgets["speed"]
                 val earlier = receipt.probes.dropLast(1).mapNotNull { it.sample }
+                val priorProbeIds = earlier.map { it.attemptId ?: it.testId }.toSet()
+                val priorPhysicalIdentities = earlier.flatMap { it.readinessPhysicalIdentities() }.toSet()
                 val debt = if (budget != null && result.passed && !local && policy != BenchmarkExecutionPolicy.PROFILE_SETTINGS_V1) {
-                    result.sample?.let { benchmarkSuccessfulReadinessDebt(budget, it, earlier.map { sample -> sample.attemptId ?: sample.testId }.toSet(), earlier.flatMap { sample -> sample.readinessPhysicalIdentities() }.toSet()) }
+                    result.sample?.let { benchmarkSuccessfulReadinessDebt(budget, it, priorProbeIds, priorPhysicalIdentities) }
                 } else {
                     null
                 }
                 val insufficient = debt != null && budget != null && debt > budget.outputTokens - budget.visibleAnswerReserveTokens
+                // A failed calibration predicate alone does not veto readiness. Check
+                // replay independently, including a passing canary with unknown or zero debt.
                 val ambiguousTransport = budget != null &&
                     !local &&
                     policy != BenchmarkExecutionPolicy.PROFILE_SETTINGS_V1 &&
-                    result.sample?.readinessTransportAmbiguous() == true
+                    result.sample?.let { sample ->
+                        val probeId = sample.attemptId ?: sample.testId
+                        sample.readinessTransportAmbiguous() ||
+                            probeId == budget.sourceProbeId ||
+                            probeId in priorProbeIds ||
+                            sample.readinessPhysicalIdentities().any { it in priorPhysicalIdentities }
+                    } == true
                 val qualified = result.passed && !insufficient && !ambiguousTransport
                 check(
                     BENCHMARK_VISIBLE_READINESS,
                     if (qualified) BenchmarkReadinessStatus.PASSED else BenchmarkReadinessStatus.FAILED,
                     when {
-                        ambiguousTransport -> "The canary transport evidence is ambiguous or truncated. Fresh independent workload qualification is required."
+                        ambiguousTransport -> "The canary transport evidence is ambiguous, truncated or reused. Fresh independent workload qualification is required."
                         insufficient -> "The completed canary used more reasoning than the admitted allowance can reserve alongside the visible answer. Fresh workload qualification is required."
                         qualified -> "A fresh independent visible-answer workload completed under this model/route/output policy. Scored prompts and quality remain separate."
                         else -> "The visible-answer workload did not qualify under the current output bound. Independent supported workloads may continue."

@@ -421,6 +421,52 @@ class BenchmarkExportQualificationTest(unittest.TestCase):
         )
         self.assertEqual("MISSED", self.qualify(self.three)["benchmarkTargetStatus"])
 
+    def test_dispatched_failures_and_readiness_require_execution_ownership(self):
+        for case in ("diagnostic", "warmup", "readiness"):
+            for field, value in (("attemptId", None), ("physicalRequestIds", []),
+                                 ("physicalRequestIds", [" "])):
+                with self.subTest(case=case, field=field, value=value):
+                    reports = copy.deepcopy(self.three)
+                    if case == "diagnostic":
+                        report = reports[0]
+                        sample = report["runs"][0]["samples"][-1]
+                        report["perRunMetrics"][0]["acceptanceTargets"]["strictSuccess"].update(count=61, met=True)
+                    elif case == "warmup":
+                        report = reports[1]
+                        sample = next(s for s in report["runs"][0]["samples"] if s["warmup"])
+                    else:
+                        report = reports[1]
+                        sample = dict(attemptId="probe-attempt", physicalRequestIds=["probe-physical"],
+                                      requestDispatched=True, terminalReceived=True)
+                        report["runs"][0]["readiness"]["probes"] = [{"sample": sample}]
+                    sample["outcome"] = "FAILED"
+                    self.assertEqual("MET", self.qualify(reports)["benchmarkTargetStatus"])
+                    sample[field] = value
+                    result = self.qualify(reports)
+                    self.assertEqual("INCOMPLETE", result["benchmarkTargetStatus"])
+                    self.assertIsNone(result["runs"][report["runs"][0]["id"]]["checks"]["independentExecution"])
+
+    def test_completed_export_cannot_redistribute_timing_or_change_probe_outcome(self):
+        reports = copy.deepcopy(self.three)
+        run = reports[1]["runs"][0]
+        for index, sample in enumerate(run["samples"]):
+            sample.update(endToEndDurationMs=100 + index, admissionWaitMs=index)
+        run["readiness"]["probes"] = [{"sample": dict(
+            testId="probe", outcome="PASSED", attemptId="probe-attempt",
+            physicalRequestIds=["probe-physical"], requestDispatched=True, terminalReceived=True)}]
+        self.assertEqual("MET", self.qualify(reports + reports)["benchmarkTargetStatus"])
+        for field in ("endToEndDurationMs", "admissionWaitMs"):
+            changed = copy.deepcopy(reports[1])
+            first, second = changed["runs"][0]["samples"][:2]
+            first[field], second[field] = second[field], first[field]
+            self.assertEqual("MET", self.qualify([reports[0], changed, reports[2]])["benchmarkTargetStatus"])
+            with self.assertRaisesRegex(ValueError, "Conflicting completed observations"):
+                self.qualify(reports + [changed])
+        changed = copy.deepcopy(reports[1])
+        changed["runs"][0]["readiness"]["probes"][0]["sample"]["outcome"] = "FAILED"
+        with self.assertRaisesRegex(ValueError, "Conflicting completed observations"):
+            self.qualify(reports + [changed])
+
     def test_single_profile_requires_independent_sample_ownership(self):
         for field in ("attemptId", "physicalRequestIds"):
             with self.subTest(field=field):

@@ -79,6 +79,18 @@ def terminal_dispatch_evidence(sample):
             and (sample.get("dispositionOnly") is None or sample.get("dispositionOnly") is False))
 
 
+def execution_identity_bound(sample):
+    attempt, physical = sample.get("attemptId"), sample.get("physicalRequestIds")
+    return (isinstance(attempt, str) and bool(attempt.strip())
+            and isinstance(physical, list) and bool(physical)
+            and all(isinstance(value, str) and bool(value.strip()) for value in physical))
+
+
+def missing_execution_identity(sample):
+    """A dispatched terminal failure or warmup needs ownership just like a pass."""
+    return (sample.get("outcome") == "PASSED" or terminal_dispatch_evidence(sample)) and not execution_identity_bound(sample)
+
+
 def terminal_workflow_delivery(sample):
     if (sample.get("evidenceScope") != "OFFLINE_ENGINEERING_SIMULATION"
             or not terminal_dispatch_evidence(sample)
@@ -279,7 +291,8 @@ def sample_qualification_projection(sample):
     """
     fields = ("testId", "workload", "validatorVersion", "fixtureContentHash", "category", "warmup", "outcome",
               "evidenceScope", "requestDispatched", "requestAdmitted", "terminalReceived",
-              "dispositionOnly", "timingEligible", "failureCategory")
+              "dispositionOnly", "timingEligible", "failureCategory",
+              "endToEndDurationMs", "admissionWaitMs")
     projection = {field: sample.get(field) for field in fields}
     projection["failureCode"] = (sample.get("failure") or {}).get("code")
     for group, keys in (
@@ -306,7 +319,13 @@ def sample_qualification_projection(sample):
 
 
 def observed_qualification_digest(run):
-    projection = [sample_qualification_projection(sample) for sample in run.get("samples", [])]
+    readiness = run.get("readiness") or {}
+    projection = {
+        "samples": [sample_qualification_projection(sample) for sample in run.get("samples", [])],
+        "readiness": {"ready": readiness.get("ready"),
+                      "samples": [sample_qualification_projection(probe["sample"])
+                                  for probe in readiness.get("probes", []) if probe.get("sample")]},
+    }
     encoded = json.dumps(projection, sort_keys=True, separators=(",", ":"), ensure_ascii=True, allow_nan=False)
     return hashlib.sha256(encoded.encode("ascii")).hexdigest()
 
@@ -380,6 +399,10 @@ def qualify(exports, revision, apk, profile, suite_version=17):
                            not terminal_dispatch_evidence(sample)
                            for sample in run.get("samples", []))):
                 checks["terminalEvidence"] = None
+            probes = [probe["sample"] for probe in (run.get("readiness") or {}).get("probes", [])
+                      if probe.get("sample")]
+            if any(missing_execution_identity(sample) for sample in [*run.get("samples", []), *probes]):
+                checks["independentExecution"] = None
             settings = run.get("matchedProfileKey")
             fixture = run.get("fixtureManifestHash")
             seed = run.get("fixtureRotationSeed")
@@ -399,11 +422,7 @@ def qualify(exports, revision, apk, profile, suite_version=17):
                 raise ValueError(f"Conflicting completed observations for {key}")
             rows[key], immutable[key] = row, signature
     owners = {}
-    for key, (samples, _, identities, _) in immutable.items():
-        for _, attempt, outcome, _, physical in samples:
-            if outcome == "PASSED" and (not isinstance(attempt, str) or not attempt.strip() or not physical
-                                        or any(not isinstance(value, str) or not value.strip() for value in physical)):
-                rows[key]["checks"]["independentExecution"] = None
+    for key, (_, _, identities, _) in immutable.items():
         for index, named in enumerate(identities):
             owner = (key, index)
             for identity in named:

@@ -5176,8 +5176,19 @@
       "case": "test_authorized_local_diff_is_reconciled_with_remote_names_and_count",
       "scope": "3001-file fixture validates count and exact paths against an authorized mirror.",
       "sha256": {
-        "gateway/tests/test_gateway_pull_file_inventory.py": "e72bcbc381e7030455208b6af95078ae786e7577514447d3a3af8bafa7564222",
-        "gateway/v14/pull_file_inventory.py": "64e7e10a4f45d72ab08b70f0790e4b9264195714769bb0938961db1e4b7aeb17"
+        "gateway/tests/test_gateway_pull_file_inventory.py": "8c3498ca75a4c727d0bf87c5a543ec3c12a4626b2febcbaa425422a44270d648",
+        "gateway/v14/pull_file_inventory.py": "aeca2f339b865d9154a5b6c612f725335b6e61ed083c35d8c83e279f14a24bac"
+      }
+    },
+    "pull-inventory-resume": {
+      "kind": "HOST_FIXTURE",
+      "test": "gateway/tests/test_gateway_v14_code_graph.py",
+      "case": "test_large_pull_inventory_pages_from_durable_exact_revision_after_restart",
+      "scope": "Reopening the graph service restores a 3,001-file fixture from SQLite and rejects a mismatched offset.",
+      "sha256": {
+        "gateway/tests/test_gateway_v14_code_graph.py": "8f8309f620d80aa35841dea882b3f22068a299219a75a021668094494d533e9c",
+        "gateway/v14/code_graph/service.py": "96a5f50ccdb0191184256deebdcb204549299e5292abe14535ce9454a6cb4545",
+        "gateway/v14/code_graph/engine.py": "066ad8eaa08c44ad254a26c953417d7511875caded3734b9f8bcfe28638b4a86"
       }
     },
     "rest-terminal": {
@@ -6175,7 +6186,8 @@
         "V03"
       ],
       "related_host_evidence": [
-        "git-files"
+        "git-files",
+        "pull-inventory-resume"
       ],
       "end_to_end_status": "NOT_QUALIFIED",
       "live_integration_receipt": {

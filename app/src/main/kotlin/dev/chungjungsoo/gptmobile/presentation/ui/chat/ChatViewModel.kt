@@ -5406,29 +5406,52 @@ internal fun deeperFollowUpTarget(
     runs: Map<String, AgentRun>,
     toolEvents: Map<String, List<ToolEvent>>
 ): DeeperFollowUpTarget? {
-    if (chatId <= 0 || user == null || user.id <= 0 || user.chatId != chatId ||
-        user.platformType != null || user.content.isBlank() || user.attachments.isNotEmpty() ||
+    if (chatId <= 0 ||
+        user == null ||
+        user.id <= 0 ||
+        user.chatId != chatId ||
+        user.platformType != null ||
+        user.content.isBlank() ||
+        user.attachments.isNotEmpty() ||
         user.timeline.any { it.recovery != null || it.voiceResponsePolicy != null }
     ) {
         return null
     }
     val answer = replies.singleOrNull() ?: return null
     val run = answer.currentRunId?.let(runs::get) ?: return null
-    if (answer.id <= 0 || answer.chatId != chatId || answer.linkedMessageId != user.id ||
-        answer.platformType != run.profileUid || answer.content.isBlank() ||
-        answer.attachments.isNotEmpty() || answer.revisions.isNotEmpty() ||
+    if (answer.id <= 0 ||
+        answer.chatId != chatId ||
+        answer.linkedMessageId != user.id ||
+        answer.platformType != run.profileUid ||
+        answer.content.isBlank() ||
+        answer.attachments.isNotEmpty() ||
+        answer.revisions.isNotEmpty() ||
         answer.activeRevisionIndex != dev.chungjungsoo.gptmobile.data.database.entity.ACTIVE_REVISION_LATEST ||
-        answer.combinedManifest != null || answer.combinedSources.isNotEmpty() ||
-        run.chatId != chatId || run.userMessageId != user.id || run.assistantMessageId != answer.id ||
-        run.runId != answer.currentRunId || run.ownershipFence != answer.ownershipFence ||
-        run.status != AgentRunStatus.COMPLETED || run.completedAt == null || run.terminalError != null ||
-        run.gatewayJobId != null || run.synthesisKey != null || run.synthesisSnapshot != null ||
+        answer.combinedManifest != null ||
+        answer.combinedSources.isNotEmpty() ||
+        run.chatId != chatId ||
+        run.userMessageId != user.id ||
+        run.assistantMessageId != answer.id ||
+        run.runId != answer.currentRunId ||
+        run.ownershipFence != answer.ownershipFence ||
+        run.status != AgentRunStatus.COMPLETED ||
+        run.completedAt == null ||
+        run.terminalError != null ||
+        run.gatewayJobId != null ||
+        run.synthesisKey != null ||
+        run.synthesisSnapshot != null ||
         toolEvents[run.runId].orEmpty().isNotEmpty() ||
         answer.timeline.any {
             it.type in setOf(AssistantTimelineItemType.TOOL, AssistantTimelineItemType.LEGACY_ORDER) ||
-                it.toolSequence != null || it.delegationInvocationId != null || it.recovery != null ||
-                it.recoveryBlock != null || it.runError != null || it.taskVerificationFailure != null ||
-                it.recalledFacts.isNotEmpty() || it.personalData.isNotEmpty() || it.gatewayRoute != null
+                it.toolSequence != null ||
+                it.delegationInvocationId != null ||
+                it.recovery != null ||
+                it.recoveryBlock != null ||
+                it.runError != null ||
+                it.taskVerificationFailure != null ||
+                it.recalledFacts.isNotEmpty() ||
+                it.personalData.isNotEmpty() ||
+                it.gatewayRoute != null
         }
     ) {
         return null

@@ -119,6 +119,37 @@ class BenchmarkExportQualificationTest(unittest.TestCase):
                 self.assertEqual(field == "diagnostic", result["hasMatchedStandardModes"])
         self.assertTrue(self.qualify(self.three)["hasConsistentObservedSubject"])
 
+    def test_single_profile_rejects_malformed_observed_subject(self):
+        for field, value in (("reportedModelIds", [" "]), ("reportedModelIds", [123]),
+                             ("reportedModelIds", "m"), ("reportedModelIds", [True]),
+                             ("servingProvider", " "), ("servingProvider", 123),
+                             ("servingProvider", True), ("servingProvider", []), ("servingProvider", {})):
+            with self.subTest(field=field, value=value):
+                changed = copy.deepcopy(self.three)
+                for sample in changed[2]["runs"][0]["samples"]:
+                    if field == "reportedModelIds":
+                        sample["rounds"][0][field] = value
+                    else:
+                        sample["settingsReceipt"]["observed"]["fields"][field] = value
+                result = self.qualify(changed)
+                self.assertEqual("INCOMPLETE", result["benchmarkTargetStatus"])
+                self.assertFalse(result["hasConsistentObservedSubject"])
+        self.assertEqual("MET", self.qualify(self.three)["benchmarkTargetStatus"])
+
+    def test_single_local_profile_rejects_malformed_observed_subject(self):
+        reports = self.matrix_exports()[3:]
+        for field, value in (("artifactDigest", True), ("artifactDigest", " "),
+                             ("runtimeRevision", " "), ("runtimeRevision", 1),
+                             ("actualBackend", " "), ("actualBackend", True)):
+            with self.subTest(field=field, value=value):
+                changed = copy.deepcopy(reports)
+                for sample in changed[2]["runs"][0]["samples"]:
+                    sample["runtimeExecutions"][0]["engineLoad"][field] = value
+                result = qualification.qualify(changed, self.sha, self.apk, "local")
+                self.assertEqual("INCOMPLETE", result["benchmarkTargetStatus"])
+                self.assertFalse(result["hasConsistentObservedSubject"])
+        self.assertEqual("MET", qualification.qualify(reports, self.sha, self.apk, "local")["benchmarkTargetStatus"])
+
     def test_single_profile_rejects_conflicting_completed_subject(self):
         changed = copy.deepcopy(self.three[1])
         for sample in changed["runs"][0]["samples"]:

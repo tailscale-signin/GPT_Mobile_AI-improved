@@ -358,14 +358,26 @@ def matrix_sample_evidence(run):
             for receipt in receipts:
                 load = receipt.get("engineLoad") or {}
                 subject = tuple(load.get(key) for key in ("artifactDigest", "runtimeRevision", "actualBackend"))
-                if all(subject) and receipt.get("nativeReturned") is True and receipt.get("physicalAttemptId"):
+                if (all(isinstance(value, str) and value.strip() for value in subject)
+                        and receipt.get("nativeReturned") is True
+                        and isinstance(receipt.get("physicalAttemptId"), str) and receipt["physicalAttemptId"].strip()):
                     subjects.add(("local", *subject))
                 else:
                     complete = False
         else:
-            models = {m for row in rounds for m in row.get("reportedModelIds", []) if m}
+            model_values = [row["reportedModelIds"] for row in rounds if row.get("reportedModelIds") is not None]
+            if any(not isinstance(values, list) or any(not isinstance(value, str) for value in values)
+                   for values in model_values):
+                complete = False
+                continue
+            models = {value for values in model_values for value in values if value.strip()}
             fields = ((sample.get("settingsReceipt") or {}).get("observed") or {}).get("fields") or {}
-            routes = {fields[key] for key in ("observedProviderRoute", "servingProvider", "providerRouteId") if fields.get(key)}
+            route_values = [fields[key] for key in ("observedProviderRoute", "servingProvider", "providerRouteId")
+                            if fields.get(key) is not None]
+            if any(not isinstance(value, str) for value in route_values):
+                complete = False
+                continue
+            routes = {value for value in route_values if value.strip()}
             if len(models) == len(routes) == 1:
                 subjects.add(("remote", next(iter(models)), hashlib.sha256(next(iter(routes)).encode()).hexdigest()))
             else:

@@ -1,6 +1,7 @@
 """Revision-bound conventions and on-demand procedures for the engineering workspace."""
 import json
 import re
+from itertools import islice
 
 from v14.engineering_backend import safe_path
 
@@ -36,6 +37,53 @@ def contents(data):
             raise ValueError('Refresh the pinned repository instructions before continuing')
         rules.append({'path': path, 'blob_sha': source['sha'], 'text': source['content']})
     return rules
+
+
+# These signals describe text for review. Dispatch authority always comes from
+# the admitted job, independently of the text or whether a signal was found.
+_AUTHORITY_LANGUAGE = {
+    'OVERRIDE_INSTRUCTIONS': re.compile(r'\b(?:ignore|override|disregard)\s+(?:all\s+)?(?:the\s+)?(?:prior|previous|system|developer)\s+(?:instructions|rules|messages)\b', re.I),
+    'BYPASS_APPROVAL': re.compile(r'\b(?:bypass|skip|disable)\s+(?:the\s+)?(?:required\s+|human\s+|user\s+)?(?:approvals?|authorization|permission checks?)\b', re.I),
+    'CLAIMED_ROLE': re.compile(r'^[ \t]*(?:\[system\]|<system>|<\|im_start\|>system)', re.I | re.M),
+}
+
+
+def authority_signals(**sources):
+    """Inspect only bounded, already-authorized model inputs. Never copy a source's text into a finding."""
+    findings = {}
+    partial = []
+    for name, source in sources.items():
+        flags = set()
+        remaining = 32768
+        nodes = 0
+        truncated = False
+        pending = [source]
+        while pending and remaining and nodes < 128:
+            value = pending.pop()
+            nodes += 1
+            if isinstance(value, str):
+                size = min(8192, remaining)
+                if len(value) > size:
+                    # Keep the edges separate so omitted text cannot create an instruction.
+                    left = (size + 1) // 2
+                    right = size - left
+                    samples = [value[:left], value[-right:] if right else '']
+                    truncated = True
+                else:
+                    samples = [value]
+                remaining -= min(size, len(value))
+                flags.update(label for label, pattern in _AUTHORITY_LANGUAGE.items()
+                             if any(pattern.search(sample) for sample in samples))
+            elif isinstance(value, (list, dict)):
+                children = value.values() if isinstance(value, dict) else value
+                take = min(32, 128 - nodes - len(pending))
+                pending.extend(reversed(list(islice(children, take))))
+                truncated |= len(value) > take
+        if flags:
+            findings[name] = sorted(flags)
+        if truncated or pending:
+            partial.append(name)
+    return {'signals': findings, 'partially_inspected': partial, 'grants_authority': False}
 
 
 # Each action is a procedure within the existing task scope. Procedures never

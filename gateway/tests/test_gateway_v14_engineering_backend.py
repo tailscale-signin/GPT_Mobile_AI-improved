@@ -1152,11 +1152,19 @@ class EngineeringBackendTests(unittest.TestCase):
     def test_token_account_change_blocks_mutation_before_dispatch(self):
         backend = GitHubEngineeringBackend(self.runtime)
         backend.token = lambda: 'not-a-real-token'
-        response = Mock()
+        backend.record_evidence = Mock()
+        response = Mock(status_code=200, headers={})
         response.__enter__ = Mock(return_value=response)
         response.__exit__ = Mock(return_value=False)
         response.iter_content.return_value = iter([json.dumps({'id': 99}).encode()])
         with patch('v14.engineering_backend.requests.get', return_value=response), patch('v14.engineering_backend.requests.request') as write:
-            with self.assertRaises(ValueError):
+            with self.assertRaisesRegex(ValueError, 'account changed'):
                 backend.api('/repos/owner/repo/git/refs', 'POST', {}, self.job)
             write.assert_not_called()
+        backend.record_evidence.assert_called_once()
+        observed = backend.record_evidence.call_args.args[1]
+        self.assertEqual(('ACTOR_CHECK', '/user', 200, False, self.job['id']),
+                         tuple(observed[key] for key in ('request_role', 'path', 'status', 'success', 'job_id')))
+        self.assertGreaterEqual(observed['transport_and_decode_ms'], 0)
+        self.assertNotIn('result', observed)
+        self.assertNotIn('latest_evidence', self.job['data'])

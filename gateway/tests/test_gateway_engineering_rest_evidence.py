@@ -1,6 +1,8 @@
 import json
 import sys
 import unittest
+
+import requests
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import Mock, patch
@@ -117,6 +119,41 @@ class FailureLogTests(unittest.TestCase):
         self.assertEqual([(7, 2, 10, 3), (8, 2, 23, 3)],
                          [(j['run_id'], j['attempt'], j['job_id'], j['step_number']) for j in groups[0]['jobs']])
         self.assertTrue(all(j['head_sha'] == self.job['data']['head_sha'] for j in groups[0]['jobs']))
+
+    def test_signed_ci_log_redirect_has_separate_receipt_and_no_signed_url(self):
+        self.backend.token = lambda: 'fixture-token'
+        self.backend.record_evidence = Mock(side_effect=[{'receipt_id': 'download'}, {'receipt_id': 'primary'}])
+        path = '/repos/owner/repo/actions/jobs/20/logs'
+        signed = 'https://fixtures.blob.core.windows.net/logs?private-signature=fixture-value'
+        for payload_error in (None, requests.HTTPError('signed-download-private-detail')):
+            with self.subTest(payload_error=bool(payload_error)), patch('requests.request') as request, patch('requests.get') as get:
+                self.backend.record_evidence.reset_mock(side_effect=True)
+                self.backend.record_evidence.side_effect = [{'receipt_id': 'download'}, {'receipt_id': 'primary'}]
+                response = request.return_value.__enter__.return_value
+                response.status_code = 302
+                response.headers = {'Location': signed}
+                download = get.return_value.__enter__.return_value
+                download.status_code = 200 if payload_error is None else 403
+                download.raise_for_status.side_effect = payload_error
+                download.iter_content.return_value = [b'build diagnostic']
+                if payload_error is None:
+                    self.assertEqual('build diagnostic', self.backend.api(path, job=self.job, text=True))
+                else:
+                    with self.assertRaises(requests.HTTPError) as error:
+                        self.backend.api(path, job=self.job, text=True)
+                    self.assertIs(payload_error, error.exception)
+                get.assert_called_once_with(signed, timeout=(10, 30), allow_redirects=False, stream=True)
+                aux, primary = [call.args[1] for call in self.backend.record_evidence.call_args_list]
+                self.assertEqual(('LOG_DOWNLOAD', path, download.status_code, payload_error is None, self.job['id']),
+                                 tuple(aux[key] for key in ('request_role', 'path', 'status', 'success', 'job_id')))
+                self.assertGreaterEqual(aux['transport_and_decode_ms'], 0)
+                self.assertGreaterEqual(primary['initial_response_headers_ms'], 0)
+                self.assertEqual(302, primary['initial_http_status'])
+                self.assertEqual(payload_error is None, primary['success'])
+                self.assertEqual({'receipt_id': 'primary'}, self.job['data']['latest_evidence'])
+                self.assertNotIn('result', aux)
+                self.assertNotIn('fixture-value', json.dumps([aux, primary]))
+                self.assertNotIn('signed-download-private-detail', json.dumps([aux, primary]))
 
     def test_transport_redacts_and_bounds_ci_text_before_persisting(self):
         response = Mock(status_code=200, headers={})

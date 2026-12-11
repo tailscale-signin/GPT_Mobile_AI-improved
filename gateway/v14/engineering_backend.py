@@ -18,6 +18,7 @@ import os
 import re
 import threading
 import time
+from contextlib import contextmanager
 from pathlib import PurePosixPath
 from types import SimpleNamespace
 from urllib.parse import quote, urlsplit
@@ -340,6 +341,30 @@ class GitHubEngineeringBackend:
         owner, repo = job['request']['repository'].split('/')
         return '/repos/' + quote(owner, safe='') + '/' + quote(repo, safe='')
 
+    @contextmanager
+    def auxiliary_request(self, job, role, api_path):
+        # Keep the caller's primary result evidence separate. Auxiliary receipts
+        # carry timing and HTTP status only, never headers, URLs or a body.
+        observed = {'status': None}
+        started = time.monotonic()
+        success = False
+        try:
+            yield observed
+            success = True
+        finally:
+            if job:
+                try:
+                    self.record_evidence(job, {
+                        'source': 'github_api', 'request_role': role, 'method': 'GET', 'path': api_path,
+                        'status': observed['status'], 'success': success, 'trusted': True,
+                        'repository': job['request']['repository'], 'head_sha': job['data'].get('head_sha'),
+                        'observed_at_ms': int(time.time() * 1000), 'job_id': job['id'],
+                        'revision': job.get('revision'),
+                        'transport_and_decode_ms': int((time.monotonic() - started) * 1000),
+                    })
+                except Exception:
+                    logger.warning('Unable to retain GitHub auxiliary request evidence')
+
     def api(self, path, method='GET', body=None, job=None, text=False, *, read_only=False, capacity_reserve=0, operation_context=None,
             expected_actor=None, before_dispatch=None, expected_credential_digest=None, page_info=None):
         if read_only and (method not in {'GET', 'HEAD'} or body is not None):
@@ -359,6 +384,7 @@ class GitHubEngineeringBackend:
         dispatched_at = None
         observed_status = None
         response_recorded = False
+        response_headers_ms = None
 
         def recorded(value, status, success):
             nonlocal response_recorded
@@ -374,6 +400,7 @@ class GitHubEngineeringBackend:
                     'preparation_ms': int((queued_at - started) * 1000),
                     'queue_wait_ms': int((admitted_at - queued_at) * 1000),
                     'dispatch_preparation_ms': int((dispatched_at - admitted_at) * 1000),
+                    'initial_http_status': observed_status, 'initial_response_headers_ms': response_headers_ms,
                     'transport_and_decode_ms': int((received_at - dispatched_at) * 1000), 'result': value})
                 if receipt:
                     job['data']['latest_evidence'] = receipt
@@ -400,7 +427,10 @@ class GitHubEngineeringBackend:
             # A settings rotation cannot substitute another account after the
             # identity response or while a durable dispatch fence is written.
             with self.github_governor.lease(token, cancelled=admission_stopped):
-                with requests.get('https://api.github.com/user', headers=headers, timeout=(10, 30), allow_redirects=False, stream=True) as identity:
+                with self.auxiliary_request(job, 'ACTOR_CHECK', '/user') as observation, \
+                        requests.get('https://api.github.com/user', headers=headers, timeout=(10, 30),
+                                     allow_redirects=False, stream=True) as identity:
+                    observation['status'] = identity.status_code
                     self.github_governor.observe(token, identity.status_code, identity.headers)
                     identity.raise_for_status()
                     if self.read_response(identity, False).get('id') != bound_actor:
@@ -429,6 +459,7 @@ class GitHubEngineeringBackend:
                 with requests.request(method, 'https://api.github.com' + path, headers=headers, json=body,
                                       timeout=(10, 60), allow_redirects=False, stream=True) as response:
                     observed_status = response.status_code
+                    response_headers_ms = int((time.monotonic() - dispatched_at) * 1000)
                     self.github_governor.observe(token, response.status_code, response.headers)
                     if text and response.status_code == 302:
                         location = response.headers.get('Location', '')
@@ -436,13 +467,15 @@ class GitHubEngineeringBackend:
                         if parsed.scheme != 'https' or parsed.username or not parsed.hostname or not (parsed.hostname.endswith('.blob.core.windows.net') or parsed.hostname.endswith('.actions.githubusercontent.com')):
                             raise ValueError('Untrusted log download destination')
                         # GitHub credentials never accompany the signed storage redirect.
-                        with requests.get(location, timeout=(10, 30), allow_redirects=False, stream=True) as download:
+                        with self.auxiliary_request(job, 'LOG_DOWNLOAD', path) as observation, \
+                                requests.get(location, timeout=(10, 30), allow_redirects=False, stream=True) as download:
+                            observation['status'] = download.status_code
                             download.raise_for_status()
                             if download.status_code != 200:
                                 raise ValueError('Unexpected log storage response')
                             value = self.read_response(download, True, ci_log=path.endswith('/logs'))
-                            received_at = time.monotonic()
-                            return recorded(value, download.status_code, True)
+                        received_at = time.monotonic()
+                        return recorded(value, download.status_code, True)
                     if response.status_code >= 400:
                         message = self.read_response(response, True)
                         if text and path.endswith('/logs'):
@@ -474,11 +507,17 @@ class GitHubEngineeringBackend:
         except Exception as error:
             if operation:
                 self.operations.failed(job, operation, error)
-            if (job and dispatched_at is not None and not response_recorded
-                    and isinstance(error, (requests.Timeout, requests.ConnectionError,
-                                           requests.exceptions.ChunkedEncodingError, requests.exceptions.ContentDecodingError))):
+            transport_error = isinstance(error, (requests.Timeout, requests.ConnectionError,
+                                                  requests.exceptions.ChunkedEncodingError, requests.exceptions.ContentDecodingError))
+            failed_redirect = text and observed_status == 302
+            if job and dispatched_at is not None and not response_recorded and (transport_error or failed_redirect):
                 received_at = time.monotonic()
-                code = 'GITHUB_TRANSPORT_TIMEOUT' if isinstance(error, requests.Timeout) else 'GITHUB_TRANSPORT_INTERRUPTED'
+                if isinstance(error, requests.Timeout):
+                    code = 'GITHUB_TRANSPORT_TIMEOUT'
+                elif transport_error:
+                    code = 'GITHUB_TRANSPORT_INTERRUPTED'
+                else:
+                    code = 'GITHUB_LOG_DOWNLOAD_UNAVAILABLE'
                 # Report observed headers, if any, without retaining a raw exception
                 # that might contain a signed storage URL or connection details.
                 try:

@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
   "generated_by": "python3 scripts/generate_app_audit_inventory.py",
-  "source_digest": "76ace76a3c0c6c95ef622c0c32701aad6eaa9a5668eb401007c8d7412578984e",
+  "source_digest": "0b42f8a27c8aafb1aa16ce27bee8756509ed8ae2cbd54da9fc6eddcd71399b7e",
   "file_count": 3703,
-  "indexed_line_count": 647844,
+  "indexed_line_count": 647846,
   "line_coverage_available": false,
   "coverage_meaning": "Source association only. No file, line, branch or UI interaction is marked executed by this inventory.",
   "scope": {
@@ -53,7 +53,7 @@
       "id": "agent_execution",
       "label": "Agent execution and recovery",
       "file_count": 316,
-      "indexed_line_count": 60914
+      "indexed_line_count": 60916
     },
     {
       "id": "agent_tools",
@@ -1901,8 +1901,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/GitHubSavedReadProgress.kt",
       "area_id": "agent_execution",
       "kind": "source",
-      "sha256": "8b7fc8920de86f3d42c9749c42922a70dfcb65640835f45d7ebce087dc8e2557",
-      "indexed_lines": 137
+      "sha256": "4ced4ff234bc46281575f22942c74fb28b79847b39eb281f75843ccf1d653511",
+      "indexed_lines": 140
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/GitHubSchemaAdmissionEvidence.kt",
@@ -2720,7 +2720,7 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolResultDeliveryProof.kt",
       "area_id": "agent_execution",
       "kind": "source",
-      "sha256": "be14d00056d5b708883af03825dfd626151a1695ed02b0cbcb86d3afcf79a31b",
+      "sha256": "2170fda06a30593c47756ee2eec371c3f9a75022f2d15bac034786a5e1e04322",
       "indexed_lines": 65
     },
     {
@@ -2762,8 +2762,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/UniversalToolRegistry.kt",
       "area_id": "agent_execution",
       "kind": "source",
-      "sha256": "9364123e3b9fa67a065a99646d8bb93f96a1238a9770fdafff2c881e83ccb793",
-      "indexed_lines": 152
+      "sha256": "1f2e5889798a779911affa5ea9a8039a8b81b683cd68823dc60c604b9660598c",
+      "indexed_lines": 151
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/provider/AnthropicAdaptiveEffort.kt",

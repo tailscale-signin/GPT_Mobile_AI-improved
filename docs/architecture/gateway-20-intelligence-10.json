@@ -6346,8 +6346,8 @@
       "case": "test_reads_same_task_before_while_stopped_and_after_reopening",
       "scope": "The physical-device qualifier observes one accepted engineering command across a stopped app and a fresh process. This host simulation exercises its checkpoint, task identity, mutation-free readback and original-UI verification rules. Device execution is pending.",
       "sha256": {
-        "scripts/tests/test_android_engineering_restart.py": "24362ed5934e1a734f5b16b3a8931925b7b5cb168233f65309bfe824eb5dec99",
-        "scripts/validation/qualify_android_engineering_restart.py": "e2da518f1cb6b697460f8d11771f270bdaedf50f7cfdf8fd1345277f207fa663",
+        "scripts/tests/test_android_engineering_restart.py": "0e993bd66420dbe9b71194731b159b038352aa9a75df6a9dd10dbe0205a9680b",
+        "scripts/validation/qualify_android_engineering_restart.py": "57a1ce3d02f2ba0f4b119c4e620d6b4c7b298be81a623540454242bd9ff802f7",
         "scripts/qualify_device_performance.py": "d7777dd0cd8cf79e0528ef49d8cc9dfa6b8d5a0d045e92e6ccc425f1fcc712b7",
         "gateway/desktop/conversation_client.py": "9664c7533f1e6c69ba72e6a25116186b4b57352100c769e00d333f5c15bce249"
       }

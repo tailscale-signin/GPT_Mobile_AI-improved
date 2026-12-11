@@ -75,7 +75,7 @@ def visible_job(raw, package, objective, job):
     return visit(tree)[0]
 
 
-def process_id(adb, package):
+def app_processes(adb, package):
     lines = adb('shell', 'ps', '-A').splitlines()
     if not lines or not {'PID', 'NAME'} <= set(lines[0].split()):
         raise ValueError('PROCESS_INVENTORY_UNAVAILABLE')
@@ -83,10 +83,14 @@ def process_id(adb, package):
     processes = [row.split() for row in lines[1:] if row.strip()]
     if any(len(row) < len(header) for row in processes):
         raise ValueError('PROCESS_INVENTORY_INCOMPLETE')
-    matching = [row[header.index('PID')] for row in processes if row[header.index('NAME')] == package]
-    if len(matching) > 1 or any(not p.isdigit() for p in matching):
-        raise ValueError('PROCESS_IDENTITY_AMBIGUOUS')
-    return matching[0] if matching else None
+    processes_by_name = {}
+    for row in processes:
+        name, pid = row[header.index('NAME')], row[header.index('PID')]
+        if name == package or name.startswith(package + ':'):
+            if not pid.isdigit() or name in processes_by_name:
+                raise ValueError('PROCESS_IDENTITY_AMBIGUOUS')
+            processes_by_name[name] = pid
+    return processes_by_name
 
 
 def qualify(args, client, adb, report):
@@ -117,8 +121,8 @@ def qualify(args, client, adb, report):
         screen = adb('exec-out', 'uiautomator', 'dump', '/dev/tty')
         return visible_job(screen, args.package, objective, job)
 
-    old_pid = process_id(adb, args.package)
-    if not old_pid or not visible(initial):
+    initial_processes = app_processes(adb, args.package)
+    if args.package not in initial_processes or not visible(initial):
         raise ValueError('OPEN_THE_ORIGINAL_JOB_IN_CHAT')
     before = read_bound()
     active_states = {'PLAN', 'READ', 'IMPLEMENT', 'REVIEW', 'COMMIT', 'OPEN_PR', 'CI', 'PROMOTE', 'VERIFY'}
@@ -127,7 +131,7 @@ def qualify(args, client, adb, report):
     report.update(task_binding_sha256=binding, before_revision=before['revision'], before_state=before['state'])
     try:
         adb('shell', 'am', 'force-stop', args.package)
-        if process_id(adb, args.package) is not None:
+        if app_processes(adb, args.package):
             raise ValueError('PROCESS_STOP_NOT_OBSERVED')
         stopped = read_bound()
         if stopped['state'] not in active_states or stopped['revision'] < before['revision']:
@@ -136,7 +140,7 @@ def qualify(args, client, adb, report):
         deadline = time.monotonic() + args.wait_seconds
         while time.monotonic() < deadline:
             advanced = read_bound()
-            if process_id(adb, args.package) is not None:
+            if app_processes(adb, args.package):
                 raise ValueError('APP_RESTARTED_BEFORE_PROGRESS')
             if advanced['state'] in {'FAILED', 'CANCELLED'}:
                 raise ValueError('ORIGINAL_JOB_FAILED_WHILE_DETACHED')
@@ -149,8 +153,8 @@ def qualify(args, client, adb, report):
             raise ValueError('NO_PHASE_ADVANCE_WHILE_STOPPED')
     finally:
         adb('shell', 'am', 'start', '-W', '-n', component, '--ei', 'chatRoomId', str(args.room))
-    new_pid = process_id(adb, args.package)
-    if not new_pid or new_pid == old_pid:
+    reloaded_processes = app_processes(adb, args.package)
+    if args.package not in reloaded_processes or set(initial_processes.values()) & set(reloaded_processes.values()):
         raise ValueError('NEW_APP_PROCESS_UNCONFIRMED')
     report.update(detached_revision=advanced['revision'], detached_state=advanced['state'])
     deadline = time.monotonic() + args.wait_seconds

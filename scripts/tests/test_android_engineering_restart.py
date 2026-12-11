@@ -118,3 +118,16 @@ class AndroidEngineeringRestartTest(unittest.TestCase):
         subprocess.run([sys.executable, '-c',
                         'from scripts.validation import qualify_android_engineering_restart; from gateway import check_gateway'],
                        cwd=restart.ROOT, check=True)
+
+    def test_surviving_package_worker_invalidates_process_termination(self):
+        device = self.adb
+        def adb(*parts):
+            raw = device(*parts)
+            if parts == ('shell', 'ps', '-A') and not self.pid:
+                raw += '\napp 55 app.example:worker'
+            return raw
+        self.adb = adb
+        with self.assertRaisesRegex(ValueError, 'PROCESS_STOP_NOT_OBSERVED'):
+            self.run_qualifier()
+        self.assertTrue(self.reopened)
+        self.assertNotIn('end_to_end_status', self.report)

@@ -47,6 +47,45 @@ class CompletionTests(unittest.TestCase):
         self.backend.ref = Mock(return_value=merged)
         return pr, commit
 
+    def merge_selection(self):
+        self.backend.identity = Mock()
+        self.job['data']['pr'] = 7
+        head, base = self.job['data']['head_sha'], 'c' * 40
+        repo = {'full_name': 'owner/repo'}
+        pull = {'number': 7, 'state': 'open', 'draft': False,
+                'head': {'sha': head, 'ref': 'feature', 'repo': repo},
+                'base': {'sha': base, 'ref': 'main', 'repo': repo}}
+        queue = {'head_sha': head, 'base_sha': base, 'status': 'NOT_CONFIGURED',
+                 'direct_merge_permitted': True, 'policy_required': False}
+        return pull, {'pr': 7, 'head_sha': head, 'base_sha': base, 'check_inventory': {'merge_queue': queue}}
+
+    def test_changed_head_base_draft_or_identity_stops_merge_with_or_without_journal(self):
+        for journal in (None, Mock()):
+            self.backend.operations = journal
+            pull, evidence = self.merge_selection()
+            for changed in (dict(pull, head=dict(pull['head'], sha='f' * 40)),
+                            dict(pull, base=dict(pull['base'], sha='e' * 40)),
+                            dict(pull, number=8), dict(pull, draft=True), dict(pull, state='closed')):
+                with self.subTest(journal=journal is not None, changed=changed):
+                    self.backend.api = Mock(return_value=changed)
+                    with self.assertRaisesRegex(ValueError, 'before dispatch'):
+                        self.backend.merge(self.job, evidence)
+                    self.backend.api.assert_called_once_with('/repos/owner/repo/pulls/7', job=self.job)
+
+    def test_current_selection_dispatches_with_approved_head_in_both_modes(self):
+        pull, evidence = self.merge_selection()
+        for journal in (None, Mock()):
+            with self.subTest(journal=journal is not None):
+                self.backend.operations = journal
+                self.backend.api = Mock(side_effect=[pull, {'merged': True, 'sha': 'b' * 40}])
+                result = self.backend.merge(self.job, evidence)
+                self.assertEqual('b' * 40, result['merge_sha'])
+                read, write = self.backend.api.call_args_list
+                self.assertEqual(('/repos/owner/repo/pulls/7',), read.args)
+                self.assertEqual(('/repos/owner/repo/pulls/7/merge', 'PUT',
+                                  {'sha': evidence['head_sha'], 'merge_method': 'squash'}, self.job), write.args)
+                self.assertEqual(journal is not None, 'operation_context' in write.kwargs)
+
     def test_lost_squash_response_recovers_pinned_test_merge_tree_without_write(self):
         pr, commit = self.squash_reconciliation_fixture()
         self.backend.api = Mock(side_effect=[pr, commit, pr])

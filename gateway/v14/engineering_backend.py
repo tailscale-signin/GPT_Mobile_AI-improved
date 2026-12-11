@@ -1512,13 +1512,13 @@ class GitHubEngineeringBackend:
         path = root + '/pulls/' + str(evidence['pr'])
         method = job['data'].get('merge_method', 'squash')
         kwargs = {}
+        pr = self.api(path, job=job)
+        head, base = evidence['head_sha'], evidence['base_sha']
+        if (not self.merge_pr_identity(job, pr) or pr['head'].get('sha') != head
+                or pr['base'].get('sha') != base or pr.get('state') != 'open'
+                or pr.get('draft') is not False):
+            raise ValueError('Approved merge identity, head or base changed before dispatch')
         if self.operations is not None:
-            pr = self.api(path, job=job)
-            head, base = evidence['head_sha'], evidence['base_sha']
-            if (not self.merge_pr_identity(job, pr) or pr['head'].get('sha') != head
-                    or pr['base'].get('sha') != base or pr.get('state') != 'open'
-                    or pr.get('draft') is not False):
-                raise ValueError('Approved merge identity, head or base changed before dispatch')
             context = {'base_sha': base, 'expected_tree': None}
             test_merge = pr.get('merge_commit_sha')
             if method in {'squash', 'merge'} and isinstance(test_merge, str) and re.fullmatch('[0-9a-f]{40}', test_merge):

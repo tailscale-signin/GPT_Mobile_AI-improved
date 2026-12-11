@@ -149,9 +149,29 @@ class PublishedReleaseTest(unittest.TestCase):
         self.assertEqual("PUBLISHED_VERIFIED", receipt["status"])
         self.assertEqual("VERIFIED", receipt["tagState"])
         self.assertEqual("NOT_MEASURED", receipt["installationQualification"])
-        self.assertEqual([ROOT + "/releases/17", ROOT + "/releases/tags/" + TAG,
-                          ROOT + "/git/ref/tags/" + TAG,
-                          ROOT + "/commits/refs/tags/" + TAG], self.requests)
+        selection = [ROOT + "/releases/17", ROOT + "/releases/tags/" + TAG,
+                     ROOT + "/git/ref/tags/" + TAG, ROOT + "/commits/refs/tags/" + TAG]
+        self.assertEqual(selection * 2, self.requests)
+        self.assertEqual({row["name"]: row["id"] for row in self.release["assets"]}, receipt["assetIds"])
+
+    def test_concurrent_asset_replacement_or_tag_move_withholds_publication_receipt(self):
+        self.make_published()
+        original = self.download
+        for moved in ("asset", "tag"):
+            with self.subTest(moved=moved):
+                def download(*args, **kwargs):
+                    original(*args, **kwargs)
+                    if self.downloads[-1] == max(self.contents):
+                        if moved == "asset":
+                            self.release["assets"][0]["id"] += 100
+                        else:
+                            self.endpoints[ROOT + "/git/ref/tags/" + TAG]["object"]["sha"] = "e" * 40
+                            self.endpoints[ROOT + "/commits/refs/tags/" + TAG] = {"sha": "e" * 40}
+                with patch.object(self, "download", download), self.assertRaises(ValueError):
+                    self.verify("--release-id", "17", "--published")
+                self.assertFalse(self.output.exists())
+                self.release["assets"][0]["id"] = min(self.contents)
+                self.downloads.clear()
 
     def test_only_an_explicit_ref_404_permits_a_pending_draft_tag(self):
         endpoint = ROOT + "/git/ref/tags/" + TAG

@@ -149,6 +149,25 @@ def resolve_tag_commit(root, tag, source, release, *, published):
     return resolved
 
 
+def required_asset_inventory(release, names):
+    rows = release.get("assets", [])
+    remote = {row.get("name"): row for row in rows}
+    if len(remote) != len(rows):
+        raise ValueError("Duplicate release asset names")
+    selected = {}
+    ids = set()
+    for name in names:
+        row = remote.get(name, {})
+        asset_id, size = row.get("id"), row.get("size")
+        if type(size) is not int or size <= 0:
+            raise ValueError("Missing or mismatched asset size: " + name)
+        if type(asset_id) is not int or asset_id <= 0 or asset_id in ids or row.get("state") != "uploaded":
+            raise ValueError("Missing or ambiguous uploaded asset identity: " + name)
+        ids.add(asset_id)
+        selected[name] = {"id": asset_id, "size": size, "digest": row.get("digest")}
+    return selected
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--repository", required=True)
@@ -169,25 +188,18 @@ def main():
     root = "repos/" + args.repository
     release = resolve_release(root, tag, source, release_id=args.release_id, published=args.published)
     sha = resolve_tag_commit(root, tag, source, release, published=args.published)
+    if sha is not None and sha != source:
+        raise ValueError("Release tag does not identify the verified source commit")
     names = [item["name"] for item in provenance["assets"]] + ["provenance.json", "SHA256SUMS.txt"]
     if any(Path(name).name != name or not re.fullmatch(r"[A-Za-z0-9_.+-]+", name) for name in names):
         raise ValueError("Unsafe asset filename")
     if len(names) != len(set(names)):
         raise ValueError("Duplicate required asset")
-    remote = {row.get("name"): row for row in release.get("assets", [])}
-    if len(remote) != len(release.get("assets", [])):
-        raise ValueError("Duplicate release asset names")
-    asset_ids = set()
-    for name in names:
-        asset = remote.get(name, {})
-        size = asset.get("size")
-        asset_id = asset.get("id")
+    remote = required_asset_inventory(release, names)
+    for name, asset in remote.items():
         local = args.artifacts / name
-        if type(size) is not int or not local.is_file() or size != local.stat().st_size or size <= 0:
+        if not local.is_file() or asset["size"] != local.stat().st_size:
             raise ValueError("Missing or mismatched asset size: " + name)
-        if type(asset_id) is not int or asset_id <= 0 or asset_id in asset_ids or asset.get("state") != "uploaded":
-            raise ValueError("Missing or ambiguous uploaded asset identity: " + name)
-        asset_ids.add(asset_id)
     required_space = sum(remote[name]["size"] for name in names)
     if shutil.disk_usage(tempfile.gettempdir()).free < required_space + 64 * 1024 * 1024:
         raise ValueError("Insufficient space to verify release asset bytes")
@@ -204,8 +216,15 @@ def main():
             if (downloaded / name).read_bytes() != (args.artifacts / name).read_bytes():
                 raise ValueError("Published provenance or checksum manifest does not match the verified build")
         assets = artifact_inventory([downloaded / name for name in names[:-2]])
-        result = verify_uploaded_release(release, provenance, sha, assets, published=args.published)
         attested = verify_asset_attestations(downloaded, assets, args.repository, source, args.signer_workflow) if args.signer_workflow else []
+        # Downloads and signer checks can take minutes. Read GitHub again before
+        # issuing the receipt, ignoring volatile counters such as download_count.
+        current = resolve_release(root, tag, source, release_id=release["id"], published=args.published)
+        if current["draft"] != release["draft"] or required_asset_inventory(current, names) != remote:
+            raise ValueError("Release or required assets changed during verification")
+        current_sha = resolve_tag_commit(root, tag, source, current, published=args.published)
+        result = verify_uploaded_release(current, provenance, current_sha, assets, published=args.published)
+        result["assetIds"] = {name: row["id"] for name, row in remote.items()}
         result["assetSourceVerified"] = bool(attested) and len(attested) == len(assets)
         result["assetAttestations"] = attested
         result["workflowRun"] = provenance.get("workflowRun")

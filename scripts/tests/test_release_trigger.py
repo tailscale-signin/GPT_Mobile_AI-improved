@@ -78,6 +78,25 @@ class ReleaseTriggerTests(unittest.TestCase):
         self.assertNotEqual(0, result.returncode)
         self.assertEqual("", output)
 
+    def test_joint_release_rejects_ambiguous_gateway_version_and_noninteger_build_codes(self):
+        gateway = self.root / "gateway/v14/__init__.py"
+        gateway.parent.mkdir(parents=True)
+        scope = self.root / "release-scope.json"
+        declaration = 'VERSION = "17.0.1"\n'
+        for source, manifest_code, requested_code in (
+            (declaration + 'VERSION = "18.0.0"\n', 122, 122),
+            (declaration + 'if True:\n    VERSION = "18.0.0"\n', 122, 122),
+            (declaration + 'VERSION = get_version()\n', 122, 122),
+            (declaration, 122.0, 122), (declaration, 122, 122.0)
+        ):
+            with self.subTest(source=source, manifest=manifest_code, request=requested_code):
+                gateway.write_text(source)
+                scope.write_text(json.dumps(dict(version="0.9.53.0", versionCode=manifest_code,
+                    publicationRequest=dict(android="0.9.53.0", versionCode=requested_code, gateway="17.0.1"))))
+                result, output = self.run_trigger()
+                self.assertNotEqual(0, result.returncode)
+                self.assertEqual("", output)
+
     def test_gpu_configuration_change_does_not_republish_existing_version(self):
         self.config.write_text(BASE_CONFIG + 'val ggufVulkan = true\n', encoding="utf-8")
         result, output = self.run_trigger()

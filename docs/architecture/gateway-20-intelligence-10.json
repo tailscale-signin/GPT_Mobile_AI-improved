@@ -405,6 +405,18 @@
     "issue-triage": {
       "source": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubIssueTriage.kt",
       "test_suite": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubIssueTriageTest.kt"
+    },
+    "release-trigger": {
+      "source": "scripts/check_release_trigger.py",
+      "test_suite": "scripts/tests/test_release_trigger.py"
+    },
+    "published-release-verifier": {
+      "source": "scripts/verify_published_release.py",
+      "test_suite": "scripts/tests/test_published_release.py"
+    },
+    "artifact-export": {
+      "source": "gateway/export_workspace_output.py",
+      "test_suite": "gateway/tests/test_gateway_artifact_resume.py"
     }
   },
   "areas": {
@@ -1151,12 +1163,15 @@
         {
           "id": "G10",
           "criterion": "Resume an artifact transfer and verify the final content digest.",
-          "component": "outputs",
+          "component": "artifact-export",
           "depends_on": [
             "F01"
           ],
-          "status": "PARTIAL",
-          "evidence": []
+          "status": "IMPLEMENTATION_IDENTIFIED",
+          "evidence": [
+            "resume-verified-export",
+            "corrupt-export-checkpoint"
+          ]
         }
       ]
     },
@@ -3466,24 +3481,30 @@
         {
           "id": "AA02",
           "criterion": "Resolve the intended release version from accepted inputs.",
-          "component": "release",
+          "component": "release-trigger",
           "depends_on": [
             "Y08",
             "W10"
           ],
-          "status": "PARTIAL",
-          "evidence": []
+          "status": "IMPLEMENTATION_IDENTIFIED",
+          "evidence": [
+            "reviewed-release-pair",
+            "ambiguous-joint-release"
+          ]
         },
         {
           "id": "AA03",
           "criterion": "Verify consistent Android and Gateway release versions.",
-          "component": "package",
+          "component": "release-trigger",
           "depends_on": [
             "Y08",
             "W10"
           ],
-          "status": "PARTIAL",
-          "evidence": []
+          "status": "IMPLEMENTATION_IDENTIFIED",
+          "evidence": [
+            "reviewed-release-pair",
+            "ambiguous-joint-release"
+          ]
         },
         {
           "id": "AA04",
@@ -3516,7 +3537,9 @@
             "W10"
           ],
           "status": "IMPLEMENTATION_IDENTIFIED",
-          "evidence": []
+          "evidence": [
+            "windows-publication-readback"
+          ]
         },
         {
           "id": "AA07",
@@ -3546,13 +3569,17 @@
         {
           "id": "AA09",
           "criterion": "Independently verify the published tag, source and assets.",
-          "component": "release",
+          "component": "published-release-verifier",
           "depends_on": [
             "Y08",
             "W10"
           ],
-          "status": "PARTIAL",
-          "evidence": []
+          "status": "IMPLEMENTATION_IDENTIFIED",
+          "evidence": [
+            "published-release-readback",
+            "changed-published-assets",
+            "windows-publication-readback"
+          ]
         },
         {
           "id": "AA10",
@@ -3563,7 +3590,9 @@
             "W10"
           ],
           "status": "PARTIAL",
-          "evidence": []
+          "evidence": [
+            "windows-publication-readback"
+          ]
         }
       ]
     },
@@ -6185,6 +6214,79 @@
         "gateway/tests/test_gateway_engineering_completion.py": "2fa5a89077b73e04c5f58fb49be1337da07f511e1bea2eaff64880f39dc0365b",
         "gateway/v14/engineering_workflows.py": "f268502e86f6fc6aa699f76f302a67320647a6080f978d894530849ff1f98a9a",
         "gateway/v14/engineering_backend.py": "857073d9bbb6b36b9faafdf16ef5b671ec5b66776349ea97feb58b93eb3228ba"
+      }
+    },
+    "reviewed-release-pair": {
+      "kind": "HOST_FIXTURE",
+      "test": "scripts/tests/test_release_trigger.py",
+      "case": "test_reviewed_version_pair_triggers_once_on_main_and_requires_both_versions",
+      "scope": "The publisher entry point reads the requested Android version, build code and Gateway version and checks the main push and prior Git revision in a temporary repository.",
+      "sha256": {
+        "scripts/tests/test_release_trigger.py": "4ecf792dd9892fda5cd322223355a88e1dc9d58947fd84e544917c6782865d5a",
+        "scripts/check_release_trigger.py": "95e985877a8f2260ed3c46a948db7335a9172aadfce2c37fa6a8ceb7b8368756"
+      }
+    },
+    "ambiguous-joint-release": {
+      "kind": "HOST_FIXTURE",
+      "test": "scripts/tests/test_release_trigger.py",
+      "case": "test_joint_release_rejects_ambiguous_gateway_version_and_noninteger_build_codes",
+      "scope": "Duplicate, conditional and computed replacements of the Gateway version, and noninteger manifest or request build codes, cannot authorize joint publication.",
+      "sha256": {
+        "scripts/tests/test_release_trigger.py": "4ecf792dd9892fda5cd322223355a88e1dc9d58947fd84e544917c6782865d5a",
+        "scripts/check_release_trigger.py": "95e985877a8f2260ed3c46a948db7335a9172aadfce2c37fa6a8ceb7b8368756"
+      }
+    },
+    "published-release-readback": {
+      "kind": "HOST_FIXTURE",
+      "test": "scripts/tests/test_published_release.py",
+      "case": "test_published_receipt_requires_the_same_id_and_actual_tag_commit",
+      "scope": "The verifier checks the published release by ID and by tag, resolves the tag to a commit and reads the required asset IDs, sizes and bytes. GitHub and downloads are fixtures.",
+      "sha256": {
+        "scripts/tests/test_published_release.py": "ae74ed01f75a2f0fa58051bb866c64492a62f8ac9e4aeb413a47c431f7c931ac",
+        "scripts/verify_published_release.py": "0eefdd3a436fc55a46ae1023a5a8e92147b5bc0fc95f3d22e377e1fe6919b5db",
+        "scripts/release_evidence.py": "6c76d015745a4d925081049c6e22f47d2a8170231b0db4c1b075267bdda820df"
+      }
+    },
+    "changed-published-assets": {
+      "kind": "HOST_FIXTURE",
+      "test": "scripts/tests/test_published_release.py",
+      "case": "test_concurrent_asset_replacement_or_tag_move_withholds_publication_receipt",
+      "scope": "A replaced remote asset ID or moved tag during download invalidates the result before a published release receipt is written.",
+      "sha256": {
+        "scripts/tests/test_published_release.py": "ae74ed01f75a2f0fa58051bb866c64492a62f8ac9e4aeb413a47c431f7c931ac",
+        "scripts/verify_published_release.py": "0eefdd3a436fc55a46ae1023a5a8e92147b5bc0fc95f3d22e377e1fe6919b5db",
+        "scripts/release_evidence.py": "6c76d015745a4d925081049c6e22f47d2a8170231b0db4c1b075267bdda820df"
+      }
+    },
+    "windows-publication-readback": {
+      "kind": "HOST_FIXTURE",
+      "test": "scripts/tests/test_gateway_publication.py",
+      "case": "test_lost_replies_annotated_tag_public_download_and_immutable_retry",
+      "scope": "The actual Windows publishing script uses a temporary Git origin and fixture GitHub CLI to reconcile lost replies, verify the annotated tag and downloaded bytes, and reject altered bytes and invalid provenance. No live release is created.",
+      "sha256": {
+        "scripts/tests/test_gateway_publication.py": "5616b1cdda7769d7c4220a4f316c0f696a87fb0a45ec7382a7a538d877aba132",
+        "scripts/publish_gateway_windows.sh": "80c287715e72e1566b15bd02a1a53586fdb7b108c14ebade04ad90ae05f8e7d0"
+      }
+    },
+    "resume-verified-export": {
+      "kind": "HOST_FIXTURE",
+      "test": "gateway/tests/test_gateway_artifact_resume.py",
+      "case": "test_restart_rechecks_authorization_and_fetches_only_missing_verified_pages",
+      "scope": "Restarting the production exporter verifies its saved pages, reauthorizes the job and retrieves only the missing offsets before publishing the complete hashed output.",
+      "sha256": {
+        "gateway/tests/test_gateway_artifact_resume.py": "fc6790fa64f6f40b9cc963eb601b50842fb142a0d12f1d4c159e873127b0f47a",
+        "gateway/export_workspace_output.py": "163a37c200e2e99b0420cdf73c972c8e0f9fa0538478fa0dcc331c2efaa1fd13",
+        "gateway/v14/engineering_artifacts.py": "61e5f2e15159db49eddbf2c3327e10087e33b6da4af486b586c5fa6e2143b56b"
+      }
+    },
+    "corrupt-export-checkpoint": {
+      "kind": "HOST_FIXTURE",
+      "test": "gateway/tests/test_gateway_artifact_resume.py",
+      "case": "test_corrupt_partial_is_not_published_and_explicit_restart_recovers",
+      "scope": "A modified saved page prevents output replacement. An explicit fresh export restores the verified file.",
+      "sha256": {
+        "gateway/tests/test_gateway_artifact_resume.py": "fc6790fa64f6f40b9cc963eb601b50842fb142a0d12f1d4c159e873127b0f47a",
+        "gateway/export_workspace_output.py": "163a37c200e2e99b0420cdf73c972c8e0f9fa0538478fa0dcc331c2efaa1fd13"
       }
     }
   },

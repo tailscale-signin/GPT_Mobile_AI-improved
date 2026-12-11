@@ -1318,7 +1318,7 @@
 "scripts/tests/test_portuguese_speech_native.py":"e3a6bbd0d0c55787d3d7b87b904048f5c4f7714e",
 "scripts/tests/test_prepare_emulator_action.py":"b0c031ec01f9b67f29a199544a726f81902403f9",
 "scripts/tests/test_prepare_emulator_ui.py":"cab1d9e8dfcfa28e41cf2cdfdb13d3ff8c137b6b",
-"scripts/tests/test_published_release.py":"b9898d5796c10ebc8d89d9087b2ccd37f1977d32",
+"scripts/tests/test_published_release.py":"52105a2ea409c0e01193e1bfc0f7bc0ea96d3008",
 "scripts/tests/test_qnn_host_probe_inputs.py":"a981ea8606d10367d3fa4e0cc2bdaa942ef7ee24",
 "scripts/tests/test_qnn_provenance.py":"e8270904670e26df816bde0a75af32bb1ec7d51e",
 "scripts/tests/test_qualcomm_candidate_download.py":"9ef660a70d48644a39c4672f8b5380660e95692c",

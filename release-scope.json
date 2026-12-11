@@ -4,6 +4,7 @@
   "qualification": "scoped",
   "baseCommit": "6435462ac6f306d63b720205a9f2aafc33de1e4d",
   "changes": [
+    "Verify the coordinated Android and Gateway version declarations and repeat release ID, tag and asset identity checks after downloads and attestation verification. Link the tested publication and resumable export paths to the Gateway 20 architecture ledger.",
     "Derive post-merge push workflow coverage from the two complete Git trees, continue verification after a reconciled squash, and retain the first successful observation across frequent CI polls.",
     "Stop optional Local Assist record and passage chunk traversal once the accepted effort window or physical attempt allowance is exhausted. Preserve validated evidence and exact unprocessed identifiers in bounded receipts; do not change acquisition, permissions, hard caps, or mandatory work. Actual JVM/Android qualification remains outstanding.",
     "Make the signed MCP held-session catalogue expiry regression use explicitly aged evidence instead of relying on monotonic clock resolution between adjacent calls; preserve positive dispatch and revoked-configuration assertions. No production authentication or freshness policy is relaxed.",
@@ -4807,7 +4808,11 @@
     "scripts/validation/verification_checkpoint_host.py",
     "docs/architecture/gateway-20-intelligence-10.json",
     "gateway/v14/engineering_workflows.py",
-    "gateway/v14/engineering_post_merge.py"
+    "gateway/v14/engineering_post_merge.py",
+    "scripts/check_release_trigger.py",
+    "scripts/tests/test_release_trigger.py",
+    "scripts/verify_published_release.py",
+    "scripts/tests/test_published_release.py"
   ],
   "publicationRequest": {
     "android": "0.9.66.19",

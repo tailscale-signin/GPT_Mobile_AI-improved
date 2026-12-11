@@ -119,6 +119,28 @@ class TaskProgressPresentationTest {
         assertTrue(taskProgressPresentation(AgentRunStatus.RUNNING, active = true).working)
     }
 
+    @Test fun queuedAndSettledAttemptsNeverAnimateAsRunningDuringLoading() {
+        for (status in AgentRunStatus.terminal) {
+            for (error in listOf(false, true)) {
+                val settled = taskProgressPresentation(status, active = false, hasError = error)
+                val loading = taskProgressPresentation(status, active = true, hasError = error)
+                assertEquals(settled, loading)
+                assertFalse(loading.working)
+            }
+        }
+        for (error in listOf(false, true)) {
+            val queued = taskProgressPresentation(AgentRunStatus.QUEUED, active = true, hasError = error)
+            assertEquals("Queued", queued.headline)
+            assertFalse(queued.working)
+            assertTrue(queued.showCollapsed)
+            assertFalse(queued.needsAttention)
+        }
+        assertTrue(taskProgressPresentation(AgentRunStatus.QUEUED, active = false).needsAttention)
+        assertTrue(taskProgressPresentation(AgentRunStatus.RUNNING, active = true).working)
+        assertTrue(taskProgressPresentation(null, active = true).working)
+        assertFalse(taskProgressPresentation(AgentRunStatus.RUNNING, active = false).working)
+    }
+
     @Test fun typedWaitsRemainPausedEvenWhileTheConversationIsLoading() {
         val waits = listOf(AgentRunStatus.WAITING_MEMORY, AgentRunStatus.WAITING_PROVIDER_LIMIT, AgentRunStatus.WAITING_FOR_APPROVAL, AgentRunStatus.WAITING_REMOTE_JOB)
         waits.forEach { state ->

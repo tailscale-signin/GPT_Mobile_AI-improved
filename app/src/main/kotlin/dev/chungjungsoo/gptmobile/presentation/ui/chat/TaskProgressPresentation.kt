@@ -21,7 +21,9 @@ internal fun taskProgressPresentation(status: String?, active: Boolean, hasError
     status == AgentRunStatus.WAITING_PROVIDER_LIMIT && waitKind == ProviderWaitKind.PROVIDER -> TaskProgressPresentation("Waiting for the provider", "The saved wait and retry controls show when this request can continue.", showCollapsed = true)
     status == AgentRunStatus.WAITING_PROVIDER_LIMIT -> TaskProgressPresentation("Waiting to resume", "The saved wait and retry controls show when this work can continue.", showCollapsed = true)
     status == AgentRunStatus.WAITING_REMOTE_JOB -> TaskProgressPresentation("Waiting for the remote job", "Check the saved job before sending another request.", showCollapsed = true)
-    active -> TaskProgressPresentation("Work in progress", working = true, showCollapsed = true)
+    status == AgentRunStatus.QUEUED && active -> TaskProgressPresentation("Queued", "Waiting for execution to start.", showCollapsed = true)
+    // A conversation can still be loading while its retained attempt has settled.
+    active && status !in AgentRunStatus.terminal -> TaskProgressPresentation("Work in progress", working = true, showCollapsed = true)
     hasError || status == AgentRunStatus.FAILED -> TaskProgressPresentation("The response needs attention", "Review the failure and recovery action below. Earlier activity remains available.", needsAttention = true, showCollapsed = true)
     status == AgentRunStatus.INTERRUPTED -> TaskProgressPresentation("Work interrupted", "Saved progress is retained. Use the available recovery action to continue.", needsAttention = true, showCollapsed = true)
     status == AgentRunStatus.PARTIAL -> TaskProgressPresentation("Partially completed", "Some work remains. Review the saved findings and the available next action.", needsAttention = true, showCollapsed = true)

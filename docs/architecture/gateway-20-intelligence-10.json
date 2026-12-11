@@ -397,6 +397,10 @@
     "pr-change-review": {
       "source": "gateway/v14/pull_change_review.py",
       "test_suite": "gateway/tests/test_gateway_pull_change_review.py"
+    },
+    "review-threads": {
+      "source": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubCollaboration.kt",
+      "test_suite": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubThreadCommentsTest.kt"
     }
   },
   "areas": {
@@ -2801,12 +2805,17 @@
         {
           "id": "V08",
           "criterion": "Retrieve unresolved review threads and their comments.",
-          "component": "review",
+          "component": "review-threads",
           "depends_on": [
             "S08"
           ],
-          "status": "PARTIAL",
-          "evidence": []
+          "status": "IMPLEMENTATION_IDENTIFIED",
+          "evidence": [
+            "review-thread-comments",
+            "review-thread-bindings",
+            "review-thread-shape"
+          ],
+          "implementation_scope": "Android PR threads expose resolution state, first comments and separately pageable replies pinned to the repository, PR, head and thread."
         },
         {
           "id": "V09",
@@ -2816,7 +2825,9 @@
             "S08"
           ],
           "status": "PARTIAL",
-          "evidence": []
+          "evidence": [
+            "review-thread-comments"
+          ]
         },
         {
           "id": "V10",
@@ -2826,7 +2837,9 @@
             "S08"
           ],
           "status": "PARTIAL",
-          "evidence": []
+          "evidence": [
+            "review-thread-comments"
+          ]
         }
       ]
     },
@@ -5464,6 +5477,36 @@
         "gateway/v14/repository_providers.py": "b5d98dec175c2b51e225902c3780404172ab10089c524b50ca25b3025e05e97c",
         "gateway/v14/code_graph/service.py": "6e3162d20d42d6188e796718c0dd3f4ccd96601cee7780c0386bf44f7b25147c",
         "gateway/v14/engineering_routes.py": "dfff4e691f2353294142b00a023111bc17e304f7d4f69d9e9594103e039fc5c5"
+      }
+    },
+    "review-thread-comments": {
+      "kind": "HOST_FIXTURE",
+      "test": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubThreadCommentsTest.kt",
+      "case": "paginatesNestedCommentsOnTheOriginalThreadAndHead",
+      "scope": "Host JVM executes the Android collaboration reader through three GraphQL fixture pages, including a reply, its file and line, unresolved and outdated states and a terminal cursor.",
+      "sha256": {
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubThreadCommentsTest.kt": "cf737835cff08190c5d6e4e3912a9c88c73f1c11bb6e1c942bf44488b77ce24c",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubCollaboration.kt": "c8f67f473fd5cde0b319be3aaceae1f3987e23a8a422de452e3d0b1bbc366111"
+      }
+    },
+    "review-thread-bindings": {
+      "kind": "HOST_FIXTURE",
+      "test": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubThreadCommentsTest.kt",
+      "case": "rejectsForeignParentMovedHeadAndRepeatedCommentCursor",
+      "scope": "The production reader rejects a foreign parent PR, a changed head and a repeated comment cursor.",
+      "sha256": {
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubThreadCommentsTest.kt": "cf737835cff08190c5d6e4e3912a9c88c73f1c11bb6e1c942bf44488b77ce24c",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubCollaboration.kt": "c8f67f473fd5cde0b319be3aaceae1f3987e23a8a422de452e3d0b1bbc366111"
+      }
+    },
+    "review-thread-shape": {
+      "kind": "HOST_FIXTURE",
+      "test": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubThreadCommentsTest.kt",
+      "case": "rejectsInvalidCommentIdentityAndCursorTypes",
+      "scope": "The production reader rejects malformed comment identities and rejects a numeric continuation before any GraphQL call.",
+      "sha256": {
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubThreadCommentsTest.kt": "cf737835cff08190c5d6e4e3912a9c88c73f1c11bb6e1c942bf44488b77ce24c",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubCollaboration.kt": "c8f67f473fd5cde0b319be3aaceae1f3987e23a8a422de452e3d0b1bbc366111"
       }
     }
   },

@@ -84,6 +84,47 @@ class BenchmarkExportQualificationTest(unittest.TestCase):
         targets["qualifiedSpeed"].update(count=0, met=False)
         self.assertEqual("MISSED", self.qualify(self.three)["benchmarkTargetStatus"])
 
+    def matrix_exports(self):
+        matrix = []
+        for uid in ["remote","local"]:
+            for mode, policy, suffix in (("DIAGNOSTIC", qualification.NATIVE, "d"), ("STANDARD", qualification.NATIVE, "n"),
+                                         ("STANDARD", qualification.ASSISTED, "i")):
+                export = self.report(mode, policy, uid + suffix)
+                run = export["runs"][0]
+                run.update(profileUid=uid, local=uid == "local")
+                for sample in run["samples"]:
+                    sample["terminalReceived"] = True
+                    if uid == "local":
+                        sample["runtimeExecutions"] = [dict(nativeEntered=True, nativeReturned=True, physicalAttemptId=sample["attemptId"],
+                            engineLoad=dict(artifactDigest="e" * 64, actualBackend="cpu", runtimeRevision="gguf-test"))]
+                    else:
+                        sample["rounds"] = [dict(reportedModelIds=["test-model"])]
+                        sample["settingsReceipt"] = dict(observed=dict(fields=dict(servingProvider="test-route")))
+                matrix.append(export)
+        return matrix
+
+    def test_matrix_requires_independent_matched_local_and_remote_execution(self):
+        reports = self.matrix_exports()
+        def status(items):
+            return qualification.qualify_matrix(items, self.sha, self.apk, ["remote", "local"])["benchmarkTargetStatus"]
+        self.assertEqual("MET", status(reports + reports))
+        self.assertEqual("INCOMPLETE", status(reports[:3]))
+        changed = copy.deepcopy(reports)
+        for item in changed[3:]:
+            item["runs"][0]["fixtureRotationSeed"] = 97
+        self.assertEqual("INCOMPLETE", status(changed))
+        changed = copy.deepcopy(reports)
+        changed[0]["runs"][0]["samples"][0].pop("settingsReceipt")
+        self.assertEqual("INCOMPLETE", status(changed))
+        changed = copy.deepcopy(reports)
+        changed[-1]["runs"][0]["samples"][0]["runtimeExecutions"][0]["nativeReturned"] = False
+        self.assertEqual("INCOMPLETE", status(changed))
+        original_id = reports[-1]["runs"][0]["samples"][0]["runtimeExecutions"][0]["physicalAttemptId"]
+        changed = copy.deepcopy(reports)
+        changed[0]["runs"][0]["samples"][0]["rounds"][0]["reasoningControls"] = [
+            dict(physicalAttemptIdHash=hashlib.sha256(original_id.encode()).hexdigest())]
+        self.assertEqual("INCOMPLETE", status(changed))
+
     def test_apk_set_hash_matches_android_order(self):
         with tempfile.TemporaryDirectory() as tmp:
             paths = [Path(tmp) / str(i) for i in range(3)]

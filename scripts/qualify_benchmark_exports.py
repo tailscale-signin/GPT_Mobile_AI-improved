@@ -173,17 +173,114 @@ def qualify(exports, revision, apk, profile):
             "liveAuthorizationAndReleaseEvidence": "SEPARATE_QUALIFICATION_REQUIRED"}
 
 
+def matrix_sample_evidence(run):
+    """Bind the observed execution subject and collect identities shared by nested exports."""
+    local = run.get("local")
+    subjects, owners = set(), {}
+    complete = type(local) is bool
+    probes = [p["sample"] for p in (run.get("readiness") or {}).get("probes", []) if p.get("sample")]
+    for index, sample in enumerate([*run.get("samples", []), *probes]):
+        identity = (run["profileUid"], run["id"], index)
+        physical = set(sample.get("physicalRequestIds") or [])
+        rounds = sample.get("rounds") or []
+        receipts = [r for r in sample.get("runtimeExecutions", []) if r.get("nativeEntered") is True]
+        physical.update(r.get("physicalAttemptId") for r in receipts)
+        named = {("physical", value) for value in physical}
+        for field, values in (("physicalAttemptIdHash", physical), ("invocationIdHash", sample.get("invocationIds", []))):
+            named.update((field, hashlib.sha256(value.encode()).hexdigest()) for value in values
+                         if isinstance(value, str) and value.strip() and len(value) <= 256)
+        named.update((key, sample.get(key)) for key in ("attemptId", "logicalRequestId"))
+        for row in rounds:
+            for receipt in row.get("providerTimingObservations", []) + row.get("reasoningControls", []):
+                named.update((key, receipt.get(key)) for key in ("requestIdHash", "generationIdHash", "invocationIdHash", "physicalAttemptIdHash"))
+        if sample.get("providerRequestIdHash"):
+            named.add(("requestIdHash", sample["providerRequestIdHash"]))
+        for key in named:
+            if key[1] and owners.setdefault(key, identity) != identity:
+                complete = False
+        if index >= len(run.get("samples", [])) or sample.get("warmup"):
+            continue
+        if not any(physical) or sample.get("dispositionOnly") or sample.get("terminalReceived") is not True:
+            complete = False
+        if local is True:
+            if not receipts:
+                complete = False
+            for receipt in receipts:
+                load = receipt.get("engineLoad") or {}
+                subject = tuple(load.get(key) for key in ("artifactDigest", "runtimeRevision", "actualBackend"))
+                if all(subject) and receipt.get("nativeReturned") is True and receipt.get("physicalAttemptId"):
+                    subjects.add(("local", *subject))
+                else:
+                    complete = False
+        else:
+            models = {m for row in rounds for m in row.get("reportedModelIds", []) if m}
+            fields = ((sample.get("settingsReceipt") or {}).get("observed") or {}).get("fields") or {}
+            routes = {fields[key] for key in ("observedProviderRoute", "servingProvider", "providerRouteId") if fields.get(key)}
+            if len(models) == len(routes) == 1:
+                subjects.add(("remote", next(iter(models)), hashlib.sha256(next(iter(routes)).encode()).hexdigest()))
+            else:
+                complete = False
+    return (next(iter(subjects)) if complete and len(subjects) == 1 else None), owners
+
+
+def qualify_matrix(exports, revision, apk, profiles):
+    if len(set(profiles)) != len(profiles):
+        raise ValueError("Each regression profile UID must be distinct")
+    results = {uid: qualify(exports, revision, apk, uid) for uid in profiles}
+    observed = {uid: {} for uid in profiles}
+    owners, run_owners, duplicates = {}, {}, set()
+    for export in exports:
+        for run in export.get("runs", []):
+            uid, key = run.get("profileUid"), run.get("id")
+            if (uid not in results or key not in results[uid]["runs"] or run.get("appCommit") != revision
+                    or run.get("installedApkSetSha256") != apk or run.get("suiteVersion") != 17 or not run.get("finished")):
+                continue
+            subject, identities = matrix_sample_evidence(run)
+            if run_owners.setdefault(key, uid) != uid:
+                raise ValueError(f"Run {key} is assigned to multiple profiles")
+            observation = subject, frozenset(identities.items())
+            if observed[uid].setdefault(key, observation) != observation:
+                raise ValueError(f"Conflicting execution subject or ownership for {key}")
+            for physical, owner in identities.items():
+                if owners.setdefault(physical, owner) != owner:
+                    duplicates.add(physical)
+    paired_fixtures = []
+    lanes = set()
+    subjects = {}
+    for uid, result in results.items():
+        bindings = {v[0] for v in observed[uid].values()}
+        subject = next(iter(bindings)) if len(bindings) == 1 and None not in bindings else None
+        if subject:
+            lanes.add(subject[0])
+        subjects[uid] = subject
+        pairs = {}
+        for row in result["runs"].values():
+            if row["mode"] == "STANDARD" and all(re.fullmatch("[a-f0-9]{64}", row[k] or "") for k in ("profileSettings", "fixture")) and type(row["seed"]) is int:
+                pairs.setdefault((row["fixture"], row["seed"], row["profileSettings"]), set()).add(row["policy"])
+        paired_fixtures.append({(f, seed) for (f, seed, _), policies in pairs.items() if policies == {NATIVE, ASSISTED}})
+    matched = bool(paired_fixtures and set.intersection(*paired_fixtures))
+    complete = (matched and lanes == {"local", "remote"} and all(subjects.values())
+                and len(set(subjects.values())) == len(profiles) and not duplicates)
+    states = [value["benchmarkTargetStatus"] for value in results.values()]
+    status = "MISSED" if "MISSED" in states else "MET" if complete and all(s == "MET" for s in states) else "INCOMPLETE"
+    return {"benchmarkTargetStatus": status, "sourceRevision": revision, "installedApkSetSha256": apk,
+            "hasSharedMatchedFixtures": matched, "overlappingExecutionIdentities": len(duplicates),
+            "observedSubjects": subjects, "profiles": results, "scope": "cross-profile benchmark target qualification"}
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--source-sha", required=True)
     parser.add_argument("--base-apk", type=Path, required=True)
     parser.add_argument("--split-apk", type=Path, action="append", default=[])
-    parser.add_argument("--profile-uid", required=True)
+    parser.add_argument("--profile-uid", required=True, action="append", help="Repeat for a matched remote and local regression matrix")
     parser.add_argument("exports", type=Path, nargs="+")
     args = parser.parse_args()
     try:
-        result = qualify((json.loads(path.read_text(encoding="utf-8")) for path in args.exports),
-                         args.source_sha, apk_set_digest(args.base_apk, args.split_apk), args.profile_uid)
+        exports = [json.loads(path.read_text(encoding="utf-8")) for path in args.exports]
+        apk = apk_set_digest(args.base_apk, args.split_apk)
+        result = (qualify(exports, args.source_sha, apk, args.profile_uid[0]) if len(args.profile_uid) == 1
+                  else qualify_matrix(exports, args.source_sha, apk, args.profile_uid))
     except (OSError, ValueError, KeyError, TypeError, AttributeError) as error:
         parser.exit(2, f"Could not reconcile benchmark evidence: {error}\n")
     print(json.dumps(result, indent=2, sort_keys=True))

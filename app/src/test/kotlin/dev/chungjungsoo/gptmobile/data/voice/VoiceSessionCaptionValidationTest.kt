@@ -147,7 +147,7 @@ class VoiceSessionCaptionValidationTest {
     @Test fun staleTimedCallbacksCannotAdvanceOrClearTheCurrentCaption() {
         Fixture(true).use { fixture ->
             val observer = requireNotNull(fixture.timedObserver)
-            val current = fixture.timing.copy(presentedFrame = 200, observedAtNanos = 100, routeEpoch = 2)
+            val current = fixture.timing.copy(presentedFrame = 200, observedAtNanos = 100, routeEpoch = 2, rawPresentedFrame = 200)
             observer(0, fixture.text, 0..2, current)
             assertEquals(0..2, fixture.session.state.spokenRange)
             val accepted = fixture.session.captionCursors.value
@@ -155,7 +155,8 @@ class VoiceSessionCaptionValidationTest {
                 current.copy(playbackId = "retired", presentedFrame = 250, observedAtNanos = 110),
                 current.copy(routeEpoch = 1, presentedFrame = 250, observedAtNanos = 110),
                 current.copy(observedAtNanos = 99, presentedFrame = 250),
-                current.copy(presentedFrame = 199, observedAtNanos = 110)
+                current.copy(presentedFrame = 199, observedAtNanos = 110),
+                current.copy(presentedFrame = 250, observedAtNanos = 110, rawPresentedFrame = 199)
             )) {
                 observer(0, fixture.text, 4..6, stale)
                 observer(0, fixture.text, IntRange.EMPTY, stale)

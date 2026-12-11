@@ -60,7 +60,7 @@ internal class VoicePcmCaptions(
     private var produced = 0L
     private var current: VoicePcmCue? = null
     private var verifiedPresentation: VoicePcmCue? = null
-    private var estimatedPresentation: VoicePcmCue? = null
+    private var fallbackPresentation: VoicePcmPresentation? = null
     private var lastConsumed = 0L
     private var openStreamCue: Pair<Long, VoicePcmCue>? = null
     private var lastStreamEnd = 0L
@@ -368,7 +368,30 @@ internal class VoicePcmCaptions(
                 // the completed state, but release its revised bound for later cues.
                 if (pending.isEmpty() && openStreamCue == null) {
                     lastStreamEnd = mapped.endFrame
-                    current = mapped.copy(frame = mapped.endFrame, range = IntRange.EMPTY)
+                    val shown = fallbackPresentation?.takeIf { it.estimatedFallback && previous.sameSource(it.cue) }
+                    if (shown != null && previous.completedWordRange != null && mapped.frame > lastConsumed) {
+                        // A revised SDK onset can also invalidate a completed visual
+                        // fallback. Withdraw it and wait for the corrected onset.
+                        pending.addLast(
+                            previous.copy(
+                                frame = lastConsumed,
+                                endFrame = lastConsumed,
+                                revision = mapped.revision,
+                                deferredOnset = true,
+                                completedWordRange = null,
+                                retractsWord = true
+                            )
+                        )
+                        pending.addLast(mapped)
+                        pending.addLast(mapped.copy(frame = mapped.endFrame, range = IntRange.EMPTY))
+                    } else if (shown != null && previous.completedWordRange != null) {
+                        // Retain the already observed completion rather than silently
+                        // losing the held word when the SDK changes its tail.
+                        current = previous.copy(revision = mapped.revision)
+                        currentRevised = true
+                    } else {
+                        current = mapped.copy(frame = mapped.endFrame, range = IntRange.EMPTY)
+                    }
                 }
                 return
             }
@@ -634,7 +657,7 @@ internal class VoicePcmCaptions(
             (!cue.range.isEmpty() || cue.completedWordRange != null || cue.retractsWord)
         ) {
             verifiedPresentation = cue
-            estimatedPresentation = null
+            fallbackPresentation = null
         }
     }
 
@@ -656,42 +679,47 @@ internal class VoicePcmCaptions(
         val raw = current
         val verified = verifiedPresentation
         val observed = minOf(lastConsumed, rawPresentedFrame)
-        val previous = estimatedPresentation
+        val previous = fallbackPresentation
         val grace = if (alignmentExpected && !terminal) VOICE_PCM_SAMPLE_RATE / 4L else 0L
         val verifiedIsRecent = observed - (verified?.endFrame ?: 0L) < grace
-        if (raw?.provenance == VoiceWordCueProvenance.ESTIMATED && raw.frame <= observed && observed > 0) {
-            val sameFallback = previous != null &&
-                raw.streamStart == previous.streamStart &&
-                raw.segment == previous.segment &&
-                raw.startByte == previous.startByte &&
-                raw.endByte == previous.endByte
-            if (raw.retractsWord && sameFallback) {
-                estimatedPresentation = raw
-                return VoicePcmPresentation(raw, estimatedFallback = true)
+        if (raw != null && raw.frame <= observed && observed > 0) {
+            val sameFallback = previous?.cue?.let { raw.sameSource(it) } == true
+            val followsFallback = previous == null || sameFallback || raw.follows(previous.cue)
+            val followsVerified = verified == null || raw.follows(verified)
+            if (raw.provenance == VoiceWordCueProvenance.ESTIMATED) {
+                if (raw.retractsWord && sameFallback && previous?.estimatedFallback == true) {
+                    return VoicePcmPresentation(raw, estimatedFallback = true).also { fallbackPresentation = it }
+                }
+                val hasWord = !raw.range.isEmpty() || raw.completedWordRange != null
+                if (!raw.retractsWord && hasWord && followsVerified && followsFallback && (!verifiedIsRecent || sameFallback)) {
+                    return VoicePcmPresentation(raw, estimatedFallback = true).also { fallbackPresentation = it }
+                }
             }
-            val laterThanVerified = verified == null ||
-                raw.frame >= verified.endFrame &&
-                (raw.streamStart > verified.streamStart ||
-                    raw.streamStart == verified.streamStart && raw.startByte >= verified.endByte)
-            val hasWord = !raw.range.isEmpty() || raw.completedWordRange != null
-            if (!raw.retractsWord && hasWord && laterThanVerified && (!verifiedIsRecent || sameFallback)) {
-                estimatedPresentation = raw
-                return VoicePcmPresentation(raw, estimatedFallback = true)
+            if (raw.provenance == VoiceWordCueProvenance.SYNTHESIS_SEGMENT &&
+                !raw.range.isEmpty() &&
+                followsFallback &&
+                followsVerified &&
+                (verified == null || !verifiedIsRecent)
+            ) {
+                // A newer phrase can still scroll when a preceding estimate was held.
+                // It never fabricates a word boundary or verified speech receipt.
+                return VoicePcmPresentation(raw).also { fallbackPresentation = it }
             }
         }
-        // A calibration offset may put the raw queue ahead of the output device.
-        // Retain the already authorized observation, never the unplayed estimate.
-        if (previous != null) return VoicePcmPresentation(previous, estimatedFallback = true)
-        if (raw?.provenance == VoiceWordCueProvenance.SYNTHESIS_SEGMENT &&
-            !raw.range.isEmpty() &&
-            raw.frame <= observed &&
-            observed > 0 &&
-            (verified == null || !verifiedIsRecent && raw.frame >= verified.endFrame)
-        ) {
-            return VoicePcmPresentation(raw)
-        }
-        return verified?.let { VoicePcmPresentation(it) }
+        // Retain the last authorized presentation through gaps, pauses and phrase
+        // completion, not an older estimate or a cue from unplayed PCM.
+        return previous ?: verified?.let { VoicePcmPresentation(it) }
     }
+
+    private fun VoicePcmCue.sameSource(other: VoicePcmCue): Boolean =
+        streamStart == other.streamStart && segment == other.segment &&
+            startByte == other.startByte && endByte == other.endByte && text == other.text
+
+    private fun VoicePcmCue.follows(other: VoicePcmCue): Boolean =
+        frame >= other.endFrame &&
+            (streamStart > other.streamStart ||
+                streamStart == other.streamStart &&
+                (segment > other.segment || segment == other.segment && startByte >= other.endByte))
 
     /** Retain the active cue during a pause/refill so the renderer can freeze the same word. */
     @Synchronized fun active(): VoicePcmCue? = current

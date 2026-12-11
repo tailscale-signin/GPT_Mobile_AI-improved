@@ -44,6 +44,14 @@ data class VoiceCaptionTiming(
         allowsWordHighlight() &&
         (!estimatedFallback || rawPresentedFrame?.let { it in wordStartFrame until wordEndFrame } == true)
 
+    /** Validate the immutable device observation before accepting even an empty cue. */
+    internal fun isCurrentAfter(previous: VoiceCaptionTiming): Boolean =
+        playbackId == previous.playbackId &&
+            routeEpoch >= previous.routeEpoch &&
+            observedAtNanos >= previous.observedAtNanos &&
+            presentedFrame >= previous.presentedFrame &&
+            (rawPresentedFrame == null || previous.rawPresentedFrame == null || rawPresentedFrame >= previous.rawPresentedFrame)
+
     /** A source correction must describe the word at the observed presentation position. */
     internal fun authorizesSourceCorrection(): Boolean = reconcilesEstimate &&
         cueProvenance in setOf(VoiceWordCueProvenance.FORCED_ALIGNMENT, VoiceWordCueProvenance.ASR_ALIGNMENT) &&

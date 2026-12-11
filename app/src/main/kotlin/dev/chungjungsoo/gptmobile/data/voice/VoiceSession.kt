@@ -1047,7 +1047,8 @@ class VoiceSession(
         var lastTiming: VoiceCaptionTiming? = null
         val mappedUtterances = mutableMapOf<Int, Pair<String, Int>>()
         val sourceStart = captionSearchFrom
-        update(state.copy(phase = if (audio.reportsPlaybackStart) VoicePhase.PREPARING else VoicePhase.SPEAKING, level = 0f, notice = null, spokenRange = null))
+        captionTiming = null
+        update(state.copy(phase = if (audio.reportsPlaybackStart) VoicePhase.PREPARING else VoicePhase.SPEAKING, level = 0f, notice = null, spokenRange = null, playbackCaption = null))
         audio.bindPlaybackStarted {
             if (ticket == generation && sequence == playbackSequence && state.phase == VoicePhase.PREPARING) {
                 update(state.copy(phase = VoicePhase.SPEAKING))
@@ -1068,6 +1069,15 @@ class VoiceSession(
                 update(state.copy(spokenRange = null, playbackCaption = null))
             }
         }
+        fun publishCaptionCompletion(projected: String?) {
+            if (state.spokenRange == null && state.playbackCaption == projected) {
+                // A retained completion can refresh every 50 ms. Avoid copying the
+                // whole conversation or emitting a durable state update each time.
+                captionCursor.value = VoiceCaptionCursor(null, projected, captionTiming, state.captionPresentationId)
+            } else {
+                update(state.copy(spokenRange = null, playbackCaption = projected))
+            }
+        }
         fun spoken(index: Int, utterance: String, range: IntRange, timing: VoiceCaptionTiming?) {
             if (ticket == generation && sequence == playbackSequence && state.phase == VoicePhase.SPEAKING) {
                 if (index < 0) return
@@ -1080,24 +1090,14 @@ class VoiceSession(
                 // this playback's monotonic audio observation sequence. A stale
                 // callback must not move the highlight forward or clear it.
                 // preparePlayback and the explicit source reset release ownership.
-                if (timing != null &&
-                    previousTiming != null &&
-                    (
-                        timing.playbackId != previousTiming.playbackId ||
-                            timing.routeEpoch < previousTiming.routeEpoch ||
-                            timing.observedAtNanos < previousTiming.observedAtNanos ||
-                            timing.presentedFrame < previousTiming.presentedFrame
-                        )
-                ) {
-                    return
-                }
+                if (timing != null && previousTiming != null && !timing.isCurrentAfter(previousTiming)) return
                 val completed = range.isEmpty()
                 val observedRange = if (completed) timing?.completedWordRange else range
                 if (observedRange == null || observedRange.isEmpty()) {
                     if (completed && index == activeUtterance) {
                         captionTiming = timing
                         lastTiming = timing
-                        update(state.copy(spokenRange = null))
+                        publishCaptionCompletion(state.playbackCaption)
                     }
                     return
                 }
@@ -1148,7 +1148,7 @@ class VoiceSession(
                     // deliver its final visual identity without inventing a spoken range.
                     captionTiming = timing?.copy(completedWordRange = mapped)
                     lastTiming = timing
-                    update(state.copy(spokenRange = null, playbackCaption = playbackCaption))
+                    publishCaptionCompletion(playbackCaption)
                     return
                 }
                 captionTiming = timing

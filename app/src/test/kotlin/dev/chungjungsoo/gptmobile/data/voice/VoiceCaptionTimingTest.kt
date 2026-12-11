@@ -7,6 +7,47 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class VoiceCaptionTimingTest {
+    @Test fun pocketNegativeCalibrationCannotConsumeUnplayedCuesOrStarveItsFallback() {
+        val captions = VoicePcmCaptions()
+        val text = "one two"
+        captions.appendStream(
+            0,
+            text,
+            0,
+            listOf(
+                VoiceStreamCue(0..2, 100, 300, VoiceWordCueProvenance.ESTIMATED, startByte = 0, endByte = 3),
+                VoiceStreamCue(4..6, 400, 600, VoiceWordCueProvenance.ESTIMATED, startByte = 4, endByte = 7)
+            ),
+            1_000
+        )
+        val ahead = VoicePlaybackClock.captionFrames(150, 1_000, -300, acceptedFrames = 1_000)
+        assertEquals(450L, ahead)
+        val safe = VoicePlaybackClock.captionFrames(150, 1_000, -300, acceptedFrames = 1_000, limitToPresented = true)
+        assertEquals(150L, safe)
+        captions.consumed(safe)
+        assertEquals(0..2, captions.pocketPresentation(150, alignmentExpected = false)?.cue?.range)
+        val next = VoicePlaybackClock.captionFrames(450, 1_000, -300, acceptedFrames = 1_000, limitToPresented = true)
+        captions.consumed(next)
+        assertEquals(4..6, captions.pocketPresentation(450, alignmentExpected = false)?.cue?.range)
+        assertEquals(400L, VoicePlaybackClock.captionFrames(450, 1_000, 50, acceptedFrames = 1_000, limitToPresented = true))
+        assertEquals(450L, VoicePlaybackClock.captionFrames(450, 1_000, 50, 50, 1_000, limitToPresented = true))
+    }
+
+    @Test fun stationaryFinalPollAndRouteChangeStillRefreshTheCaptionWithoutAudioWait() {
+        assertFalse(VoicePlaybackClock.captionRefreshRequired(false, false, false, 100, 100))
+        assertTrue(VoicePlaybackClock.captionRefreshRequired(false, false, false, 100, 100, terminal = true))
+        assertTrue(VoicePlaybackClock.captionRefreshRequired(false, false, false, 100, 100, routeChanged = true))
+        assertFalse(VoicePlaybackClock.captionRefreshRequired(false, true, true, 149, 100))
+        assertTrue(VoicePlaybackClock.captionRefreshRequired(false, true, true, 150, 100))
+    }
+
+    @Test fun aNewerCallbackCannotHideARewoundRawDeviceObservation() {
+        val timing = VoiceCaptionTiming("one", 100, 400, 200, 1_000, 100, true, routeEpoch = 2, rawPresentedFrame = 200)
+        assertFalse(timing.copy(observedAtNanos = 110, presentedFrame = 220, rawPresentedFrame = 199).isCurrentAfter(timing))
+        assertFalse(timing.copy(observedAtNanos = 110, presentedFrame = 220, routeEpoch = 1).isCurrentAfter(timing))
+        assertTrue(timing.copy(observedAtNanos = 110, presentedFrame = 220, routeEpoch = 3, rawPresentedFrame = 220).isCurrentAfter(timing))
+    }
+
     @Test fun interpolationStopsAtCurrentWordAndExpiresWithStalePlaybackObservations() {
         val timing = VoiceCaptionTiming("one", 100, 400, 150, 1_000, 1_000_000_000, true, bufferedEndFrame = 600)
         assertEquals(200L, timing.frameAt(1_050_000_000))

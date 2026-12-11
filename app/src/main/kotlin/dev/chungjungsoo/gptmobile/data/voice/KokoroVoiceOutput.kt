@@ -652,6 +652,7 @@ internal class KokoroVoiceOutput(
         @Volatile var presentedFrames = 0L
         var lastCaptionFrame = 0L
         var lastCaptionUpdate = 0L
+        var lastCaptionRouteEpoch = -1L
         var captionPlaying: Boolean? = null
         val clockInterrupted = AtomicBoolean()
         var timestampPlaying: Boolean? = null
@@ -1805,7 +1806,9 @@ internal class KokoroVoiceOutput(
                         track.setStartThresholdInFrames(1)
                     }
                     if (complete) {
-                        playedFrames(track, playback)
+                        // A final short reply may have no advancing clock left to
+                        // trigger another caption refresh. Deliver without waiting.
+                        playedFrames(track, playback, terminalCaptionRefresh = true)
                         return
                     }
                     continue
@@ -2032,7 +2035,7 @@ internal class KokoroVoiceOutput(
         }
     }
 
-    private fun playedFrames(track: AudioTrack, playback: Playback): Long {
+    private fun playedFrames(track: AudioTrack, playback: Playback, terminalCaptionRefresh: Boolean = false): Long {
         val head = Integer.toUnsignedLong(track.playbackHeadPosition)
         if (head < playback.lastPlaybackHead && playback.lastPlaybackHead - head > (1L shl 31)) playback.playbackHeadWraps++
         playback.lastPlaybackHead = head
@@ -2129,6 +2132,9 @@ internal class KokoroVoiceOutput(
             }
         }
         val accepted = playback.enqueuedFrames.get()
+        val requireVerifiedWordTiming = playback.key.factory.selectedBackend.let {
+            it == VoiceSpeechBackend.POCKET_CPU || it == VoiceSpeechBackend.POCKET_MULTILINGUAL_CPU || it.isCompiledPocket
+        }
         val advancing = VoicePlaybackClock.captionsMayConsume(position, previousPresented, playback.drain.startedAt != null)
         val captionFrames = if (advancing) {
             maxOf(
@@ -2138,7 +2144,8 @@ internal class KokoroVoiceOutput(
                     VOICE_PCM_SAMPLE_RATE,
                     playback.captionOffsetMs,
                     playback.drain.startedAt?.let { now - it } ?: 0,
-                    accepted
+                    accepted,
+                    limitToPresented = requireVerifiedWordTiming
                 )
             )
         } else {
@@ -2182,21 +2189,31 @@ internal class KokoroVoiceOutput(
             )
         }
         val canAdvance = VoicePlaybackClock.captionsAdvancing(position.presenting, presented, captionFrames, accepted, playback.drain.startedAt != null)
-        val refresh = changedCue != null || playback.captionPlaying != canAdvance || canAdvance && now - playback.lastCaptionUpdate >= VOICE_CAPTION_REFRESH_INTERVAL_MS
+        val refresh = VoicePlaybackClock.captionRefreshRequired(
+            changedCue != null,
+            playback.captionPlaying,
+            canAdvance,
+            now,
+            playback.lastCaptionUpdate,
+            routeChanged = playback.lastCaptionRouteEpoch != playback.clock.routeEpoch,
+            terminal = terminalCaptionRefresh
+        )
         playback.captionPlaying = canAdvance
         if (refresh) {
-            val requireVerifiedWordTiming = playback.key.factory.selectedBackend.let {
-                it == VoiceSpeechBackend.POCKET_CPU || it == VoiceSpeechBackend.POCKET_MULTILINGUAL_CPU || it.isCompiledPocket
-            }
             val acousticTimingSelected = playback.captionAlignmentEnabled && playback.key.factory.hasAcousticWordTiming
             val presentation = if (requireVerifiedWordTiming && playback.onTimedRange != null) {
-                playback.captions.pocketPresentation(presented, acousticTimingSelected, terminal = playback.drain.startedAt != null)
+                playback.captions.pocketPresentation(
+                    presented,
+                    acousticTimingSelected,
+                    terminal = terminalCaptionRefresh || playback.drain.startedAt != null
+                )
             } else {
                 playback.captions.active()?.let { VoicePcmPresentation(it) }
             }
             presentation?.let { selected ->
                 val cue = selected.cue
                 playback.lastCaptionUpdate = now
+                playback.lastCaptionRouteEpoch = playback.clock.routeEpoch
                 val snapshot = VoiceCaptionTiming(
                     playback.id, cue.frame, cue.endFrame, captionFrames, VOICE_PCM_SAMPLE_RATE,
                     observedAtNanos, canAdvance, playback.clock.routeEpoch,
@@ -2213,7 +2230,7 @@ internal class KokoroVoiceOutput(
                     if (playback.captionDelivery.offer(CaptionDelivery(cue, snapshot))) {
                         main.post {
                             val delivery = playback.captionDelivery.take()
-                            if (delivery != null && active === playback && !closed) {
+                            if (delivery != null && active === playback && !closed && delivery.timing.routeEpoch == playback.clock.routeEpoch) {
                                 val latest = delivery.cue
                                 observeCaptionDelivery(playback, latest, delivery.timing)
                                 timed(latest.segment, latest.text, latest.range, delivery.timing)
@@ -2222,7 +2239,7 @@ internal class KokoroVoiceOutput(
                     }
                 } else {
                     main.post {
-                        if (active === playback && !closed) {
+                        if (active === playback && !closed && snapshot.routeEpoch == playback.clock.routeEpoch) {
                             observeCaptionDelivery(playback, cue, snapshot)
                             if (changedCue != null) playback.onRange?.invoke(cue.segment, cue.text, cue.range)
                         }

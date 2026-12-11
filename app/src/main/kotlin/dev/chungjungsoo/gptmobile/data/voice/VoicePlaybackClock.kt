@@ -7,7 +7,7 @@ internal class VoicePlaybackClock(private val sampleRate: Int) {
     private var last = 0L
     private var resumeAfter = 0L
     private var lastProgressNanos: Long? = null
-    var routeEpoch = 0L
+    @Volatile var routeEpoch = 0L
         private set
 
     fun position(head: Long, frame: Long?, timestampNanos: Long?, nowNanos: Long, playing: Boolean, interrupted: Boolean = false): VoicePlaybackPosition {
@@ -48,13 +48,35 @@ internal class VoicePlaybackClock(private val sampleRate: Int) {
         fun captionsAdvancing(presenting: Boolean, presented: Long, caption: Long, accepted: Long, draining: Boolean): Boolean =
             presenting && presented > 0 && presented < accepted || draining && caption < accepted
 
-        fun captionFrames(presented: Long, sampleRate: Int, offsetMs: Int, drainElapsedMs: Long = 0, acceptedFrames: Long = Long.MAX_VALUE): Long {
+        fun captionRefreshRequired(
+            cueChanged: Boolean,
+            previousPlaying: Boolean?,
+            playing: Boolean,
+            nowMs: Long,
+            lastUpdateMs: Long,
+            routeChanged: Boolean = false,
+            terminal: Boolean = false
+        ): Boolean =
+            cueChanged || previousPlaying != playing || routeChanged || terminal ||
+                playing && nowMs - lastUpdateMs >= VOICE_CAPTION_REFRESH_INTERVAL_MS
+
+        fun captionFrames(
+            presented: Long,
+            sampleRate: Int,
+            offsetMs: Int,
+            drainElapsedMs: Long = 0,
+            acceptedFrames: Long = Long.MAX_VALUE,
+            limitToPresented: Boolean = false
+        ): Long {
             val offset = offsetMs.coerceIn(-500, 500)
             val tail = if (offset > 0) drainElapsedMs.coerceIn(0, offset.toLong()) else 0L
             // The writer can present a batch before the producer increments the
             // enqueue counter. Presented audio is already accepted by definition.
             val knownAccepted = maxOf(acceptedFrames, presented, 0L)
-            return (presented - (offset - tail) * sampleRate / 1_000).coerceIn(0, knownAccepted)
+            val calibrated = (presented - (offset - tail) * sampleRate / 1_000).coerceIn(0, knownAccepted)
+            // Pocket's optional verified/estimated renderer cannot follow a queue
+            // that continuously consumes future words at a negative offset.
+            return if (limitToPresented) minOf(calibrated, presented) else calibrated
         }
     }
 }

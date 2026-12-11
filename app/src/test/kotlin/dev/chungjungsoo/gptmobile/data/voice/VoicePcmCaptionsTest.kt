@@ -9,6 +9,57 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class VoicePcmCaptionsTest {
+    @Test fun pocketPhraseFallbackCanMovePastHeldEstimateWithoutRewindingAfterCompletion() {
+        val captions = VoicePcmCaptions()
+        val estimate = VoiceStreamCue(0..2, 100, 200, VoiceWordCueProvenance.ESTIMATED, startByte = 0, endByte = 3)
+        captions.appendStream(0, "one", 0, listOf(estimate), 300)
+        val phrase = VoiceStreamCue(0..8, 10, 190, VoiceWordCueProvenance.SYNTHESIS_SEGMENT, startByte = 0, endByte = 9)
+        captions.appendStream(1, "two three", 300, listOf(phrase), 200)
+        captions.consumed(220)
+        val first = requireNotNull(captions.pocketPresentation(220, alignmentExpected = false))
+        assertTrue(first.estimatedFallback)
+        assertEquals(0..2, first.cue.completedWordRange)
+        captions.consumed(320)
+        val second = requireNotNull(captions.pocketPresentation(320, alignmentExpected = false))
+        assertFalse(second.estimatedFallback)
+        assertEquals(1, second.cue.segment)
+        assertEquals(VoiceWordCueProvenance.SYNTHESIS_SEGMENT, second.cue.provenance)
+        captions.consumed(490)
+        assertEquals(second, captions.pocketPresentation(490, alignmentExpected = false))
+        assertNull(captions.consumed(500, advancing = false))
+        assertEquals(second, captions.pocketPresentation(500, alignmentExpected = false))
+        captions.appendStream(2, "four", 500, listOf(estimate.copy(range = 0..3, endByte = 4)), 300)
+        captions.consumed(650)
+        val third = requireNotNull(captions.pocketPresentation(650, alignmentExpected = false))
+        assertTrue(third.estimatedFallback)
+        assertEquals(2, third.cue.segment)
+        assertEquals(800L, captions.streamStart())
+    }
+
+    @Test fun pocketCompletedSdkFallbackRetractsWhenTheSameWordIsRevisedIntoFutureAudio() {
+        val captions = VoicePcmCaptions()
+        val estimate = VoiceStreamCue(0..2, 100, 200, VoiceWordCueProvenance.ESTIMATED, startByte = 0, endByte = 3)
+        captions.appendStream(0, "one", 0, listOf(estimate), 1_000)
+        captions.consumed(220)
+        assertEquals(0..2, captions.pocketPresentation(220, alignmentExpected = false)?.cue?.completedWordRange)
+        captions.appendStream(0, "one", 0, listOf(estimate.copy(startFrame = 400, endFrame = 600, revision = 1)), 0)
+        assertNull(captions.consumed(220, advancing = false))
+        captions.consumed(221)
+        val withdrawn = requireNotNull(captions.pocketPresentation(221, alignmentExpected = false))
+        assertTrue(withdrawn.estimatedFallback)
+        assertTrue(withdrawn.cue.retractsWord)
+        assertNull(withdrawn.cue.completedWordRange)
+        captions.consumed(399)
+        assertEquals(withdrawn, captions.pocketPresentation(399, alignmentExpected = false))
+        captions.consumed(400)
+        val corrected = requireNotNull(captions.pocketPresentation(400, alignmentExpected = false))
+        assertEquals(0..2, corrected.cue.range)
+        assertFalse(corrected.cue.retractsWord)
+        captions.consumed(600)
+        assertEquals(0..2, captions.pocketPresentation(600, alignmentExpected = false)?.cue?.completedWordRange)
+        assertEquals(1_000L, captions.streamStart())
+    }
+
     @Test fun pocketWithoutAlignmentUsesOnlyPresentedEstimateFrames() {
         val captions = VoicePcmCaptions()
         val text = "one two"

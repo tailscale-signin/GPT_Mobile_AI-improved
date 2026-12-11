@@ -1,0 +1,102 @@
+package dev.chungjungsoo.gptmobile.data.benchmark
+
+import dev.chungjungsoo.gptmobile.data.agent.AgentToolDefinition
+import dev.chungjungsoo.gptmobile.data.agent.AgentToolExchange
+import dev.chungjungsoo.gptmobile.data.agent.ToolResultContent
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+
+/** An advisory projection of a public tool exchange. It carries no authority to dispatch or resume a write. */
+@Serializable
+data class BenchmarkPublicWorkflowPlan(
+    val tool: String,
+    val sourceCallHash: String,
+    val observation: String,
+    val preferredAction: String,
+    val sessionHash: String? = null
+)
+
+/** Use only the advertised contract, the actual dispatched arguments and the returned public fields. */
+internal fun benchmarkPublicWorkflowPlan(tool: AgentToolDefinition, exchanges: List<AgentToolExchange>): BenchmarkPublicWorkflowPlan? {
+    val props = tool.inputSchema["properties"] as? JsonObject ?: return null
+    val action = props["action"] as? JsonObject ?: return null
+    val actions = (action["enum"] as? JsonArray)?.map { (it as? JsonPrimitive)?.content ?: return null } ?: return null
+    if (actions.isEmpty() || actions.size > 48 || actions.distinct().size != actions.size) return null
+    var session: String? = null
+    var ready = false
+    var plan: BenchmarkPublicWorkflowPlan? = null
+    val seen = mutableSetOf<String>()
+    for (exchange in exchanges) {
+        val calls = exchange.calls.filter { it.name == tool.name }
+        if (calls.isEmpty()) continue
+        if (calls.size != 1) return null
+        val call = calls.single()
+        if (call.callId.isBlank() || !seen.add(call.callId) || exchange.calls.count { it.callId == call.callId } != 1) return null
+        val result = exchange.results.singleOrNull { it.callId == call.callId } ?: return null
+        if (!result.dispatched) continue
+        if (result.outputBudgetExhausted) return null
+        val op = (call.arguments["action"] as? JsonPrimitive)?.takeIf { it.isString }?.content ?: return null
+        val text = (result.content as? ToolResultContent.Text)?.text?.takeIf { it.length <= 8192 } ?: return null
+        val fields = mutableMapOf<String, String>()
+        for (field in publicField.findAll(text)) {
+            if (fields.put(field.groupValues[1], field.groupValues[2]) != null) return null
+        }
+        val scope = (call.arguments["session_id"] as? JsonPrimitive)?.takeIf { it.isString }?.content
+        fun suggestion(state: String, next: String): BenchmarkPublicWorkflowPlan? = next.takeIf { it in actions }?.let {
+            BenchmarkPublicWorkflowPlan(tool.name, benchmarkHash(call.callId), state, it, session?.let(::benchmarkHash))
+        }
+        plan = when {
+            result.isError || result.errorCode != null -> {
+                if (result.errorCode?.endsWith("DISPATCH_OUTCOME_UNKNOWN") == true && fields["job_id"] != null) {
+                    suggestion("UNCERTAIN_DISPATCH", "reconcile")
+                } else {
+                    null
+                }
+            }
+            op == "create" && "session_id" in props -> {
+                session = fields["session_id"] ?: return null
+                ready = false
+                suggestion("SESSION_RESERVED", "status")
+            }
+            op == "status" && !scope.isNullOrBlank() && scope == session -> {
+                val returnedSession = fields["session_id"]
+                ready = text.startsWith("session.start ") &&
+                    (returnedSession == null || returnedSession == session) &&
+                    fields["worker"] == "READY" &&
+                    fields["producer"] == "copilot-agent"
+                if (ready) suggestion("WORKER_READY", "send") else suggestion("WAITING_FOR_WORKER", "status")
+            }
+            op == "send" && ready && scope == session && fields["session_id"] == session ->
+                suggestion("TASK_SENT", "result")
+            op == "list" && fields["hasNextPage"] == "true" && fields["continuation_call.cursor"] != null ->
+                suggestion("CURSOR_ISSUED", "list")
+            op == "list" && fields["hasNextPage"] == "false" ->
+                suggestion("LAST_PAGE", "verify")
+            op == "patch" && fields["new_sha"]?.matches(publicSha) == true ->
+                suggestion("PATCH_APPLIED", "test")
+            op == "test" &&
+                fields["tested_sha"] == (call.arguments["sha"] as? JsonPrimitive)?.content &&
+                fields["tested_sha"]?.matches(publicSha) == true -> suggestion("REVISION_TESTED", "verify")
+            op.endsWith("_enable") -> suggestion("ENABLE_RETURNED", op.removeSuffix("_enable") + "_verify")
+            else -> null
+        }
+    }
+    return plan
+}
+
+private val publicSha = Regex("[0-9a-f]{40}")
+private val publicField = Regex("""(?:^|[;,\s])([A-Za-z][A-Za-z0-9_.]*)=([A-Za-z0-9_.:/-]{1,256})(?=$|[;,\s])""")
+
+/** The same operations remain advertised and the unchanged host schema still validates dispatch. */
+internal fun BenchmarkPublicWorkflowPlan.order(tool: AgentToolDefinition): AgentToolDefinition {
+    if (tool.name != this.tool) return tool
+    val properties = tool.inputSchema["properties"] as? JsonObject ?: return tool
+    val field = properties["action"] as? JsonObject ?: return tool
+    val choices = field["enum"] as? JsonArray ?: return tool
+    val first = JsonPrimitive(preferredAction)
+    if (choices.count { it == first } != 1) return tool
+    val reordered = JsonObject(field + ("enum" to JsonArray(listOf(first) + choices.filterNot { it == first })))
+    return tool.copy(inputSchema = JsonObject(tool.inputSchema + ("properties" to JsonObject(properties + ("action" to reordered)))))
+}

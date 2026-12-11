@@ -52,6 +52,7 @@ internal class BenchmarkCaseExecution(
     private var tokens = 0
     private var estimated = false
     private var roundTokens: Int? = null
+    private var publicWorkflowPlan: BenchmarkPublicWorkflowPlan? = null
     private var interimOutputTokensRemaining: Int? = null
     private var roundStart = 0
     private var roundStartedAt: Long? = null
@@ -249,6 +250,7 @@ internal class BenchmarkCaseExecution(
         reasoningControls = roundReasoningControls.observations,
         reasoningControlsTruncated = roundReasoningControls.truncated,
         interimOutputTokensRemaining = interimOutputTokensRemaining,
+        publicWorkflowPlan = publicWorkflowPlan,
         settingsConfirmationOwner = roundSettingsOwner.takeUnless { roundSettingsOwnerConflict }
     )
 
@@ -518,7 +520,14 @@ internal class BenchmarkCaseExecution(
             phases.transition("provider_request", rounds.size)
             val replay = if (assisted && !session.handlesToolsInternally) benchmarkFixtureReplay(exchanges, rounds.size) else BenchmarkFixtureReplay(exchanges.toList(), null)
             replay.receipt?.let(fixtureReplayReceipts::add)
-            session.streamRound(ranking?.forSession(definitions, exchanges) ?: definitions, replay.exchanges).collect { event ->
+            val ranked = ranking?.forSession(definitions, exchanges) ?: definitions
+            publicWorkflowPlan = if (ranking != null && !session.handlesToolsInternally) {
+                ranked.mapNotNull { benchmarkPublicWorkflowPlan(it, exchanges) }.singleOrNull()
+            } else {
+                null
+            }
+            val advertised = publicWorkflowPlan?.let { plan -> ranked.map(plan::order) } ?: ranked
+            session.streamRound(advertised, replay.exchanges).collect { event ->
                 accept(event, roundCalls)
             }
             captureExecution()

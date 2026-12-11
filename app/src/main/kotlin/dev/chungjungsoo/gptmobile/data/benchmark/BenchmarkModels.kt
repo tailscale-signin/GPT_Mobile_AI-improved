@@ -119,7 +119,8 @@ data class BenchmarkRoundMetrics(
     val reasoningControls: List<BenchmarkReasoningControlEvidence> = emptyList(),
     val reasoningControlsTruncated: Boolean = false,
     val settingsConfirmationOwner: BenchmarkSettingsConfirmationOwner? = null,
-    val interimOutputTokensRemaining: Int? = null
+    val interimOutputTokensRemaining: Int? = null,
+    val publicWorkflowPlan: BenchmarkPublicWorkflowPlan? = null
 )
 
 @Serializable

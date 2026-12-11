@@ -4,6 +4,7 @@
   "qualification": "scoped",
   "baseCommit": "6435462ac6f306d63b720205a9f2aafc33de1e4d",
   "changes": [
+    "Stream complete Gateway diagnostic downloads in 64 KiB chunks, including cleanup for slow or cancelled clients. Version incident grouping by causal field and preserve reported and unknown occurrences together.",
     "Review both paths of a Git rename and preserve exact filenames in the release inventory.",
     "Include the Gateway workflows, scripts, fixtures and receipts for Windows restart, large repository and pull inventories, historical CI diagnosis, context retention and signed release verification.",
     "Include the Android source and regressions for tool budgeting and replay, immutable GitHub evidence, approval recovery, adaptive effort, provider timing, diagnostics and matched benchmark exports.",

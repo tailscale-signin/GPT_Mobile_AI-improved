@@ -7,6 +7,7 @@ import os
 from pathlib import Path
 import re
 import threading
+import tempfile
 import time
 import uuid
 import zipfile
@@ -17,9 +18,9 @@ from contextvars import ContextVar
 from queue import Queue, Empty, Full
 
 from fastapi import Request
-from fastapi.responses import JSONResponse, Response
+from fastapi.responses import JSONResponse, Response, StreamingResponse
 from .diagnostic_events import (DiagnosticSessionJournal, DiagnosticProtocolError, MAX_BATCH_BYTES, MAX_CAPTURE_SECONDS,
-                                event_identity, sanitize_event, trace_context, HEX32)
+                                event_identity, sanitize_event, trace_context, write_zip_manifest, HEX32)
 from .debug_projection import (ROUTES, ADMISSION_CODES, route_kind, provenance, failure_fields, response_summary, choice,
                                android_build, backend_build_provenance)
 
@@ -230,6 +231,7 @@ class DebugLogStore:
         self.lock = threading.RLock()
         self.flush_lock = threading.Lock()
         self.export_lock = threading.Lock()
+        self.download_lock = threading.Lock()
         self.records = deque(maxlen=MAX_LINES)
         self.sequence = 0
         self.pending = threading.Event()
@@ -462,12 +464,15 @@ class DebugLogStore:
             finally:
                 self.event_queue.task_done()
 
-    def export(self):
+    def export(self, *, output=None):
         with self.lock:
             records = [clean for row in self.records if (clean := sanitized_record(row)) is not None]
-        return encode_records(records)
+        if output is None:
+            return encode_records(records)
+        for record in records:
+            output.write(encode_records((record,)).encode('utf-8'))
 
-    def export_bundle(self):
+    def export_bundle(self, *, output=None):
         """Local-admin bundle: transport, retained causal events and honest coverage/provenance."""
         if not self.export_lock.acquire(blocking=False):
             raise DiagnosticProtocolError('DIAGNOSTIC_EXPORT_BUSY', 429)
@@ -494,11 +499,18 @@ class DebugLogStore:
             bound_errors = sum(bool(r.get('provenance', {}).get('sourceCommit')) or
                                len(revisions_by_boot.get((r.get('instanceId'), r.get('bootId')), ())) == 1 for r in errors)
             builds = {build for row in records if (build := android_build(row)) is not None}
-            transport = encode_records(records).encode('utf-8')
-            output = io.BytesIO()
+            return_bytes = output is None
+            if return_bytes:
+                output = io.BytesIO()
             archive = zipfile.ZipFile(output, 'w', compression=zipfile.ZIP_DEFLATED)
             try:
-                archive.writestr('gateway-debug.jsonl', transport)
+                transport_hash, transport_bytes = hashlib.sha256(), 0
+                with archive.open('gateway-debug.jsonl', 'w') as stream:
+                    for record in records:
+                        data = encode_records((record,)).encode('utf-8')
+                        stream.write(data)
+                        transport_hash.update(data)
+                        transport_bytes += len(data)
                 event_hash, event_bytes = hashlib.sha256(), 0
                 with archive.open('diagnostic-events.jsonl', 'w') as stream:
                     def write_event(event):
@@ -510,7 +522,7 @@ class DebugLogStore:
                         event_hash.update(data)
                         event_bytes += len(data)
                     _, coverage = self.journal.local_snapshot(emit_event=write_event)
-                files = [{'path': 'gateway-debug.jsonl', 'bytes': len(transport), 'sha256': hashlib.sha256(transport).hexdigest()},
+                files = [{'path': 'gateway-debug.jsonl', 'bytes': transport_bytes, 'sha256': transport_hash.hexdigest()},
                          {'path': 'diagnostic-events.jsonl', 'bytes': event_bytes, 'records': coverage.get('exportedCount', 0),
                           'sha256': event_hash.hexdigest()}]
             except BaseException:
@@ -540,14 +552,15 @@ class DebugLogStore:
                         'clockOrdering': 'origin_sequence_and_causal_trace_only', 'clockUncertaintyMs': None,
                         'files': files}
             try:
-                archive.writestr('manifest.json', json.dumps(manifest, sort_keys=True, separators=(',', ':')).encode())
+                write_zip_manifest(archive, manifest)
             finally:
                 archive.close()
-            return output.getvalue()
+            if return_bytes:
+                return output.getvalue()
         finally:
             self.export_lock.release()
 
-    def export_session(self, principal, session):
+    def export_session(self, principal, session, *, output=None):
         # A retained capture is bounded, but concurrent full exports multiply its
         # peak memory. Reject excess exports without blocking the event writer.
         if not self.export_lock.acquire(blocking=False):
@@ -559,7 +572,7 @@ class DebugLogStore:
                     inventory = self.support_inventory(principal, session)
                 except Exception:
                     inventory = {'availability': 'unavailable', 'complete': False, 'jobs': []}
-            return self.journal.export(principal, session, versions=self.provenance, support_inventory=inventory)
+            return self.journal.export(principal, session, versions=self.provenance, support_inventory=inventory, output=output)
         finally:
             self.export_lock.release()
 
@@ -822,6 +835,64 @@ class DebugMiddleware:
             current_diagnostic_capture.reset(capture_marker)
 
 
+def export_error(failure):
+    return JSONResponse({'error': {'code': failure.code}, 'schema_version': 2}, status_code=failure.status,
+                        headers={'Cache-Control': 'no-store'})
+
+
+class DiagnosticDownload(Response):
+    """Prepare the snapshot before sending headers and bound disk use through delivery."""
+    def __init__(self, state, store, filename, write, *args, media_type='application/zip'):
+        super().__init__(media_type=media_type)
+        self.state, self.slot = state, store.download_lock
+        self.filename, self.write, self.args = filename, write, args
+
+    def prepare(self):
+        archive = tempfile.TemporaryFile()
+        try:
+            self.write(*self.args, output=archive)
+            size = archive.tell()
+            archive.seek(0)
+            return archive, size
+        except BaseException:
+            archive.close()
+            raise
+
+    def discard(self, task):
+        try:
+            if not task.cancelled() and task.exception() is None:
+                task.result()[0].close()
+        finally:
+            self.slot.release()
+
+    async def __call__(self, scope, receive, send):
+        from .state_lock import state_to_thread
+        if not self.slot.acquire(blocking=False):
+            return await export_error(DiagnosticProtocolError('DIAGNOSTIC_EXPORT_BUSY', 429))(scope, receive, send)
+        worker_owns_slot = False
+        try:
+            work = asyncio.create_task(state_to_thread(self.state, self.prepare))
+            try:
+                archive, size = await asyncio.shield(work)
+            except asyncio.CancelledError:
+                # A physical writer can outlive the HTTP request. Keep its slot
+                # and file until the worker actually exits.
+                worker_owns_slot = True
+                work.add_done_callback(self.discard)
+                raise
+            except (DiagnosticProtocolError, OSError) as exc:
+                error = exc if isinstance(exc, DiagnosticProtocolError) else DiagnosticProtocolError('DEBUG_STORAGE_UNAVAILABLE', 503)
+                return await export_error(error)(scope, receive, send)
+            with archive:
+                response = StreamingResponse(iter(lambda: archive.read(64 * 1024), b''), media_type=self.media_type,
+                    headers={'Content-Disposition': f'attachment; filename="{self.filename}"',
+                             'Content-Length': str(size), 'Cache-Control': 'no-store'})
+                await response(scope, receive, send)
+        finally:
+            if not worker_owns_slot:
+                self.slot.release()
+
+
 def install_routes(app, store, state=None):
     from v14.state_lock import state_to_thread
     def principal(request):
@@ -830,9 +901,6 @@ def install_routes(app, store, state=None):
             raise DiagnosticProtocolError('DIAGNOSTIC_IDENTITY_REQUIRED', 401)
         return identity.id
 
-    def error(failure):
-        return JSONResponse({'error': {'code': failure.code}, 'schema_version': 2}, status_code=failure.status,
-                            headers={'Cache-Control': 'no-store'})
 
     @app.post('/gateway/debug/events')
     async def ingest_events(request: Request):
@@ -850,7 +918,7 @@ def install_routes(app, store, state=None):
             receipt = await asyncio.wrap_future(store.ingest(owner, value))
             return JSONResponse(receipt, headers={'Cache-Control': 'no-store'})
         except DiagnosticProtocolError as failure:
-            return error(failure)
+            return export_error(failure)
 
     @app.get('/gateway/debug/events')
     async def read_events(request: Request, session_id: str, after: int = 0, limit: int = 64, exclude_origin: str | None = None):
@@ -858,16 +926,15 @@ def install_routes(app, store, state=None):
             result = await state_to_thread(state, store.journal.read, principal(request), session_id, after, limit, exclude_origin)
             return JSONResponse(result, headers={'Cache-Control': 'no-store'})
         except DiagnosticProtocolError as failure:
-            return error(failure)
+            return export_error(failure)
 
     @app.get('/gateway/debug/export')
     async def export_session(request: Request, session_id: str):
         try:
-            result = await state_to_thread(state, store.export_session, principal(request), session_id)
-            return Response(result, media_type='application/zip', headers={
-                'Content-Disposition': 'attachment; filename="gateway-debug-session.zip"', 'Cache-Control': 'no-store'})
+            return DiagnosticDownload(state, store, 'gateway-debug-session.zip', store.export_session,
+                                             principal(request), session_id)
         except DiagnosticProtocolError as failure:
-            return error(failure)
+            return export_error(failure)
 
     @app.get('/gateway/admin/debug')
     def status():
@@ -893,12 +960,8 @@ def install_routes(app, store, state=None):
     @app.get('/gateway/admin/debug/export')
     def export(format: str = 'jsonl'):
         if format == 'jsonl':
-            return Response(store.export(), media_type='application/x-ndjson', headers={
-                'Content-Disposition': 'attachment; filename="gateway-debug.jsonl"', 'Cache-Control': 'no-store'})
+            return DiagnosticDownload(state, store, 'gateway-debug.jsonl', store.export,
+                                      media_type='application/x-ndjson')
         if format != 'zip':
             return JSONResponse({'error': {'code': 'invalid_debug_export_format'}}, status_code=400)
-        try:
-            return Response(store.export_bundle(), media_type='application/zip', headers={
-                'Content-Disposition': 'attachment; filename="gateway-debug.zip"', 'Cache-Control': 'no-store'})
-        except DiagnosticProtocolError as failure:
-            return error(failure)
+        return DiagnosticDownload(state, store, 'gateway-debug.zip', store.export_bundle)

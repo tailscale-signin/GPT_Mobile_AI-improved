@@ -1,4 +1,5 @@
 """Behavior tests for D01-D04. No model, repository write or physical device is simulated as verified."""
+import asyncio
 import hashlib
 import io
 import json
@@ -19,7 +20,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from fastapi import FastAPI, Request
 from fastapi.testclient import TestClient
 from v14.config import Config
-from v14.debug import (DebugLogStore, DebugMiddleware, install_routes, diagnostic_trace_headers,
+from v14.debug import (DebugLogStore, DebugMiddleware, DiagnosticDownload, install_routes, diagnostic_trace_headers,
                        capture_context_snapshot, execution_diagnostic_context, diagnostic_execution_event,
                        current_diagnostic_capture, current_diagnostic_trace)
 from v14.diagnostic_events import (DiagnosticSessionJournal, DiagnosticProtocolError, event_identity,
@@ -533,6 +534,89 @@ class DiagnosticJournalTests(unittest.TestCase):
         self.assertEqual(3, manifest['incidents'][0]['occurrences'])
         self.assertEqual(3, len(manifest['incidents'][0]['event_ids']))
         self.assertIsNone(manifest['confirmed_defect_count'])
+
+
+    def test_incident_evidence_preserves_unknown_causes_and_separates_identifier_types(self):
+        shared = 'op_' + 'f' * 32
+        rows = [dict(event(1, operation_id=shared), severity='warning'),
+                dict(event(2, error_code='PRECHECK_REJECTED', operation_id=shared), severity='error'),
+                dict(event(3, request_id=shared), severity='error')]
+        self.store.ingest('paired-owner', batch(rows))
+        manifest, _, _ = unpack(self.store.export('paired-owner', SESSION))
+        self.assertEqual(2, manifest['incident_key_version'])
+        groups = {group['correlation_field']: group for group in manifest['incidents']}
+        self.assertEqual({'operation_id', 'request_id'}, set(groups))
+        self.assertEqual(('mixed', 1, 2), tuple(groups['operation_id'][key] for key in
+                         ('cause_status', 'unknown_cause_count', 'occurrences')))
+        self.assertEqual(('unknown', 1), tuple(groups['request_id'][key] for key in ('cause_status', 'occurrences')))
+        self.assertNotEqual(groups['operation_id']['incident_id'], groups['request_id']['incident_id'])
+        self.assertEqual([row['event_id'] for row in rows[:2]], groups['operation_id']['event_ids'])
+        self.assertIsNone(manifest['confirmed_defect_count'])
+
+
+class DiagnosticDownloadTests(unittest.IsolatedAsyncioTestCase):
+    scope = {'type': 'http', 'asgi': {'spec_version': '2.4'}, 'method': 'GET', 'headers': []}
+
+    async def test_chunk_boundary_and_cleanup_cover_slow_and_aborted_downloads(self):
+        store = SimpleNamespace(download_lock=threading.Lock())
+        payload = b'0123456789' * 22000
+        files, sizes, busy_messages = [], [], []
+        def write(*, output):
+            files.append(output)
+            output.write(payload)
+        download = DiagnosticDownload(None, store, 'capture.zip', write)
+        async def no_receive():
+            self.fail('HTTP 2.4 streams directly to send')
+        async def collect_busy(message):
+            busy_messages.append(message)
+        async def send(message):
+            if message['type'] == 'http.response.start':
+                headers = dict(message['headers'])
+                self.assertEqual(str(len(payload)).encode(), headers[b'content-length'])
+                self.assertEqual(b'no-store', headers[b'cache-control'])
+                await download(self.scope, no_receive, collect_busy)
+                return
+            sizes.append(len(message['body']))
+        await download(self.scope, no_receive, send)
+        self.assertEqual(429, busy_messages[0]['status'])
+        self.assertEqual([65536, 65536, 65536, len(payload) - 3 * 65536, 0], sizes)
+        self.assertEqual(1, len(files))
+        self.assertTrue(files[0].closed)
+        async def abort(message):
+            if message['type'] == 'http.response.body':
+                raise asyncio.CancelledError()
+        with self.assertRaises(asyncio.CancelledError):
+            await download(self.scope, no_receive, abort)
+        self.assertTrue(files[-1].closed)
+        self.assertFalse(store.download_lock.locked())
+
+    async def test_cancelled_preparation_keeps_slot_until_the_writer_finishes(self):
+        store = SimpleNamespace(download_lock=threading.Lock())
+        entered, finish = threading.Event(), threading.Event()
+        files = []
+        def write(*, output):
+            files.append(output)
+            entered.set()
+            if not finish.wait(5):
+                raise TimeoutError('writer did not resume')
+            output.write(b'completed')
+        async def unexpected(*args):
+            self.fail('Cancelled preparation cannot deliver a response')
+        download = DiagnosticDownload(None, store, 'capture.zip', write)
+        task = asyncio.create_task(download(self.scope, unexpected, unexpected))
+        try:
+            self.assertTrue(await asyncio.to_thread(entered.wait, 5))
+            task.cancel()
+            with self.assertRaises(asyncio.CancelledError):
+                await task
+            self.assertTrue(store.download_lock.locked())
+            self.assertFalse(files[0].closed)
+        finally:
+            finish.set()
+        async with asyncio.timeout(5):
+            while store.download_lock.locked():
+                await asyncio.sleep(.01)
+        self.assertTrue(files[0].closed)
 
 
 class DiagnosticProtocolHTTPTests(unittest.TestCase):

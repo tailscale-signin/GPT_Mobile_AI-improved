@@ -41,6 +41,13 @@ from .diagnostic_schema import ENUMS, NUMBER_ATTRIBUTES, DIGEST_ATTRIBUTES, BOOL
 LOSS_REASONS = {'OFFLINE_EVICTED', 'QUEUE_FULL', 'RECORD_REJECTED', 'STORAGE_UNAVAILABLE', 'CAPTURE_INTERRUPTED'}
 
 
+def write_zip_manifest(archive, manifest):
+    encoder = json.JSONEncoder(ensure_ascii=True, separators=(',', ':'), sort_keys=True)
+    with archive.open('manifest.json', 'w') as member, io.BufferedWriter(member, 64 * 1024) as stream:
+        for part in encoder.iterencode(manifest):
+            stream.write(part.encode('ascii'))
+
+
 def encoded(value):
     return json.dumps(value, ensure_ascii=True, separators=(',', ':'), sort_keys=True)
 
@@ -693,19 +700,22 @@ class DiagnosticSessionJournal:
                 'watermarks': [self._watermark(source) for source in sources], 'evicted_count': capture['evicted'],
                 'clock_ordering': 'origin_sequence_and_causal_trace_only', 'clock_uncertainty_ms': None}
 
-    def export(self, principal, session, versions=None, support_inventory=None):
+    def export(self, principal, session, versions=None, support_inventory=None, *, output=None):
         try:
-            return self._export(principal, session, versions, support_inventory)
+            if output is not None:
+                return self._export(principal, session, versions, support_inventory, output)
+            with io.BytesIO() as buffer:
+                self._export(principal, session, versions, support_inventory, buffer)
+                return buffer.getvalue()
         except OSError:
             # Temporary-file creation, compression and cleanup can fail outside
             # the database snapshot. Never leak a host path or send a partial ZIP.
             raise DiagnosticProtocolError('DEBUG_STORAGE_UNAVAILABLE', 503) from None
 
-    def _export(self, principal, session, versions, support_inventory):
+    def _export(self, principal, session, versions, support_inventory, output):
         # Spool only authorized, re-projected JSONL. Keep no whole-session event
         # list or uncompressed JSONL byte array in memory. Compression occurs
         # after the consistent snapshot releases the writer lock.
-        output = io.BytesIO()
         with tempfile.TemporaryFile() as data:
             digest, byte_count, total, retained_count = hashlib.sha256(), 0, 0, 0
             retained_by_source, owners, operations, incidents = {}, set(), set(), {}
@@ -736,15 +746,24 @@ class DiagnosticSessionJournal:
                     last_occurred = occurred if last_occurred is None else max(last_occurred, occurred)
                     if event['severity'] not in {'warning', 'error', 'critical'}:
                         continue
-                    cause = event.get('incident_id') or event.get('operation_id') or event.get('request_id') or event.get('trace_id') or event['event_id']
-                    incident = hashlib.sha256(cause.encode()).hexdigest()
-                    group = incidents.setdefault(incident, {'incident_id': incident, 'error_codes': [], 'occurrences': 0, 'event_ids': [], 'cause_status': 'unknown' if event['error_code'] == 'UNKNOWN_CAUSE' else 'reported_code'})
+                    kind = next(field for field in ('incident_id', 'operation_id', 'request_id', 'trace_id', 'event_id')
+                                if event.get(field))
+                    incident = hashlib.sha256((kind + ':' + event[kind]).encode()).hexdigest()
+                    group = incidents.setdefault(incident, {'incident_id': incident, 'correlation_field': kind,
+                                                            'error_codes': [], 'occurrences': 0, 'unknown_cause_count': 0,
+                                                            'event_ids': []})
+                    if event['error_code'] in {'NONE', 'UNKNOWN_CAUSE'}:
+                        group['unknown_cause_count'] += 1
                     if event['error_code'] not in group['error_codes']:
                         group['error_codes'].append(event['error_code'])
                     group['occurrences'] += 1
                     if len(group['event_ids']) < 16:
                         group['event_ids'].append(event['event_id'])
                     group['references_truncated'] = group['occurrences'] > len(group['event_ids'])
+            for group in incidents.values():
+                unknown = group['unknown_cause_count']
+                group['cause_status'] = ('reported_code' if unknown == 0 else
+                                         'unknown' if unknown == group['occurrences'] else 'mixed')
             now = int(self.now() * 1000)
             coverage = []
             for source in sources:
@@ -768,7 +787,7 @@ class DiagnosticSessionJournal:
                         'capture_policy': 'allowlisted_metadata_only; private_sessions_excluded; full_job_evidence_separate',
                         'files': [{'path': 'events.jsonl', 'records': retained_count, 'bytes': byte_count, 'sha256': digest.hexdigest()}],
                         'incident_count': len(incidents), 'operation_count': len(operations),
-                        'confirmed_defect_count': None, 'incidents': list(incidents.values()),
+                        'confirmed_defect_count': None, 'incident_key_version': 2, 'incidents': list(incidents.values()),
                         'complete': not missing and not capture['evicted'] and not capture['rejected'] and not any(s['lost_count'] for s in sources)
                                     and retained_count == total
                                     and all(source['state'] == 'observed_recently' for source in coverage)}
@@ -777,5 +796,4 @@ class DiagnosticSessionJournal:
                 with archive.open('events.jsonl', 'w') as stream:
                     while chunk := data.read(64 * 1024):
                         stream.write(chunk)
-                archive.writestr('manifest.json', encoded(manifest).encode())
-        return output.getvalue()
+                write_zip_manifest(archive, manifest)

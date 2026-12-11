@@ -417,6 +417,10 @@
     "artifact-export": {
       "source": "gateway/export_workspace_output.py",
       "test_suite": "gateway/tests/test_gateway_artifact_resume.py"
+    },
+    "diagnostic-download": {
+      "source": "gateway/v14/debug.py",
+      "test_suite": "gateway/tests/test_gateway_v14_diagnostic_events.py"
     }
   },
   "areas": {
@@ -4255,22 +4259,30 @@
         {
           "id": "AG08",
           "criterion": "Produce causal failure reports from recorded events.",
-          "component": "report",
+          "component": "trace",
           "depends_on": [
             "A02"
           ],
-          "status": "PARTIAL",
-          "evidence": []
+          "status": "IMPLEMENTATION_IDENTIFIED",
+          "evidence": [
+            "diagnostic-incident-correlation"
+          ],
+          "implementation_scope": "Gateway diagnostic manifests group recorded incidents by typed IDs and retain event references and known, mixed or unknown cause coverage."
         },
         {
           "id": "AG09",
           "criterion": "Export a consistent diagnostic snapshot in bounded chunks.",
-          "component": "archive",
+          "component": "diagnostic-download",
           "depends_on": [
             "A02"
           ],
-          "status": "PARTIAL",
-          "evidence": []
+          "status": "IMPLEMENTATION_IDENTIFIED",
+          "evidence": [
+            "diagnostic-snapshot-consistency",
+            "diagnostic-download-chunks",
+            "diagnostic-download-cancellation"
+          ],
+          "implementation_scope": "Session and local-admin diagnostic HTTP exports prepare disk-backed snapshots and deliver bounded chunks. Session tables, counts and digests share a consistent read."
         },
         {
           "id": "AG10",
@@ -6391,6 +6403,47 @@
         "gateway/tests/test_gateway_ci_attempt.py": "83f6113b4a8a40c3d2ca736d3680b4d2be8dfceab83719c8a8e92807afdd2669",
         "gateway/v14/engineering_ci_failure.py": "988c21bad05ccfb580bf2e616a8f96f48f0dd9b6620979df83940270e2c15a9a",
         "gateway/v14/engineering_routes.py": "6209be0e34323480490d8758d02d5c06c00c11c413973b5f68012780f2c984a5"
+      }
+    },
+    "diagnostic-incident-correlation": {
+      "kind": "HOST_FIXTURE",
+      "test": "gateway/tests/test_gateway_v14_diagnostic_events.py",
+      "case": "test_incident_evidence_preserves_unknown_causes_and_separates_identifier_types",
+      "scope": "The diagnostic ZIP groups recorded failures by their typed causal reference and retains individual event IDs, missing causes and counts. A reused value in another ID field remains a separate incident.",
+      "sha256": {
+        "gateway/tests/test_gateway_v14_diagnostic_events.py": "ece61896d87194bda23fab75c102930e201e1441ad81f9e50ddc5ee42b643a1b",
+        "gateway/v14/diagnostic_events.py": "544424a3ec89a4a787736b47d6225169a82fa4b9f1ad85b1d30d5a811ef5a1e0"
+      }
+    },
+    "diagnostic-snapshot-consistency": {
+      "kind": "HOST_FIXTURE",
+      "test": "gateway/tests/test_gateway_v14_diagnostic_events.py",
+      "case": "test_concurrent_export_has_one_commit_consistent_counts_hashes_and_no_duplicate_rows",
+      "scope": "A concurrent writer cannot change the committed event sequence, coverage and digest of a snapshot already being exported.",
+      "sha256": {
+        "gateway/tests/test_gateway_v14_diagnostic_events.py": "ece61896d87194bda23fab75c102930e201e1441ad81f9e50ddc5ee42b643a1b",
+        "gateway/v14/diagnostic_events.py": "544424a3ec89a4a787736b47d6225169a82fa4b9f1ad85b1d30d5a811ef5a1e0"
+      }
+    },
+    "diagnostic-download-chunks": {
+      "kind": "HOST_FIXTURE",
+      "test": "gateway/tests/test_gateway_v14_diagnostic_events.py",
+      "case": "test_chunk_boundary_and_cleanup_cover_slow_and_aborted_downloads",
+      "scope": "ASGI download frames stay within 64 KiB, preserve length and the single active transfer slot, and release the temporary file and slot when sending is interrupted.",
+      "sha256": {
+        "gateway/tests/test_gateway_v14_diagnostic_events.py": "ece61896d87194bda23fab75c102930e201e1441ad81f9e50ddc5ee42b643a1b",
+        "gateway/v14/debug.py": "c77502effdc3e5aa31309b74cf1b2ce145c3c205620eb62b32c06b5cd8f70a8f",
+        "gateway/v14/diagnostic_events.py": "544424a3ec89a4a787736b47d6225169a82fa4b9f1ad85b1d30d5a811ef5a1e0"
+      }
+    },
+    "diagnostic-download-cancellation": {
+      "kind": "HOST_FIXTURE",
+      "test": "gateway/tests/test_gateway_v14_diagnostic_events.py",
+      "case": "test_cancelled_preparation_keeps_slot_until_the_writer_finishes",
+      "scope": "Cancelling an HTTP request during physical preparation retains the download slot and file until the writer exits, then disposes of both.",
+      "sha256": {
+        "gateway/tests/test_gateway_v14_diagnostic_events.py": "ece61896d87194bda23fab75c102930e201e1441ad81f9e50ddc5ee42b643a1b",
+        "gateway/v14/debug.py": "c77502effdc3e5aa31309b74cf1b2ce145c3c205620eb62b32c06b5cd8f70a8f"
       }
     }
   },

@@ -4,6 +4,7 @@ import io
 import os
 from pathlib import Path
 import sys
+import threading
 import time
 from types import SimpleNamespace
 import unittest
@@ -123,6 +124,35 @@ class MemoryAdmissionTests(unittest.TestCase):
             scheduler.acquire('background', cancelled=lambda: True, **values)
         self.assertEqual(0, scheduler.snapshot()['active'])
         self.assertEqual(0, scheduler.snapshot()['queued'])
+
+    def test_scheduler_isolates_and_prioritizes_four_workload_lanes(self):
+        scheduler = FairInferenceScheduler(1)
+        active = scheduler.acquire('interactive')
+        order = []
+        errors = []
+
+        def queued(mode):
+            try:
+                ticket = scheduler.acquire(mode, timeout=2)
+                order.append(ticket.lane)
+                scheduler.release(ticket)
+            except BaseException as failure:
+                errors.append(failure)
+
+        modes = ('maintenance', 'background', 'verification', 'interactive')
+        workers = [threading.Thread(target=queued, args=(mode,)) for mode in modes]
+        for worker in workers:
+            worker.start()
+            deadline = time.monotonic() + 1
+            expected = workers.index(worker) + 1
+            while scheduler.snapshot()['queued'] < expected and time.monotonic() < deadline:
+                time.sleep(.001)
+        self.assertEqual({lane: 1 for lane in modes}, scheduler.snapshot()['queued_by_lane'])
+        scheduler.release(active)
+        for worker in workers:
+            worker.join(2)
+        self.assertEqual([], errors)
+        self.assertEqual(['interactive', 'verification', 'background', 'maintenance'], order)
 
     def test_qualified_local_cpu_footprint_allows_only_measured_capacity(self):
         self.profile()

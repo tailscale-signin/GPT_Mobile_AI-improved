@@ -15,6 +15,12 @@ from v14.inference_resources import MemoryObserver, admission, integer
 
 admission_context = contextvars.ContextVar('gateway_inference_admission', default=None)
 bound_invocation = contextvars.ContextVar('gateway_bound_invocation', default=None)
+LANES = ('interactive', 'verification', 'background', 'maintenance')
+LANE_ALIASES = {
+    'verification': 'verification', 'verify': 'verification', 'test': 'verification', 'qualification': 'verification',
+    'background': 'background', 'long': 'background', 'review': 'background',
+    'maintenance': 'maintenance', 'index': 'maintenance', 'indexing': 'maintenance',
+}
 
 
 @dataclass
@@ -41,25 +47,24 @@ class FairInferenceScheduler:
         self.interactive_burst, self.background_age_seconds = interactive_burst, background_age_seconds
         self.clock, self.memory = clock, memory
         self.condition = threading.Condition(threading.RLock())
-        self.queues = {'interactive': deque(), 'background': deque()}
+        self.queues = {lane: deque() for lane in LANES}
         self.active = {}
         self.burst = 0
         self.completed = self.cancelled = self.rejected = 0
 
     def _next(self):
-        interactive, background = self.queues['interactive'], self.queues['background']
-        if not interactive:
-            return background[0] if background else None
-        if not background:
-            return interactive[0]
-        oldest = background[0]
-        # A newly submitted background stage never jumps ahead of chat. An older
-        # queued stage receives bounded progress after a burst/aging boundary;
-        # active generation is never claimed to be preempted.
+        heads = [self.queues[lane][0] for lane in LANES if self.queues[lane]]
+        if not heads:
+            return None
+        preferred, oldest = heads[0], min(heads, key=lambda ticket: ticket.created)
+        # The lane order gives foreground and verification work deterministic
+        # priority. An older lower-priority stage still receives bounded progress
+        # after a burst/aging boundary; active generation is never preempted.
         aged = self.clock() - oldest.created >= self.background_age_seconds
-        if oldest.created <= interactive[0].created and (aged or self.burst >= self.interactive_burst):
-            return oldest
-        return interactive[0]
+        return oldest if oldest is not preferred and (aged or self.burst >= self.interactive_burst) else preferred
+
+    def _queued(self):
+        return [ticket for lane in LANES for ticket in self.queues[lane]]
 
     def _observation(self):
         try:
@@ -139,7 +144,8 @@ class FairInferenceScheduler:
         # bounded bypass count reserve its opportunity to make progress.
         if preferred.bypasses >= self.interactive_burst or self.clock() - preferred.created >= self.background_age_seconds:
             return preferred, None, diagnostic
-        candidates = list(self.queues[preferred.lane]) + list(self.queues['background' if preferred.lane == 'interactive' else 'interactive'])
+        candidates = list(self.queues[preferred.lane])
+        candidates.extend(ticket for lane in LANES if lane != preferred.lane for ticket in self.queues[lane])
         for candidate in candidates[:8]:
             if candidate is not preferred and self._memory_diagnostic(candidate, observed) is None:
                 return preferred, candidate, diagnostic
@@ -147,7 +153,7 @@ class FairInferenceScheduler:
 
     def acquire(self, mode, *, byte_length=0, tokens=0, memory_bytes=0, memory_reservation=None, timeout=20,
                 cancelled=lambda: False, progress=lambda value: None, validate=lambda: None):
-        lane = 'background' if str(mode).lower() in {'background', 'long', 'review'} else 'interactive'
+        lane = LANE_ALIASES.get(str(mode).lower(), 'interactive')
         if any(not integer(value) for value in (byte_length, tokens, memory_bytes)):
             raise ValueError('Invalid inference reservation')
         if memory_reservation is not None and (not isinstance(memory_reservation, dict) or memory_reservation.get('host_bytes') != memory_bytes):
@@ -155,7 +161,7 @@ class FairInferenceScheduler:
         ticket = Ticket(uuid.uuid4().hex, lane, self.clock(), byte_length, tokens, memory_bytes, copy.deepcopy(memory_reservation))
         deadline = ticket.created + timeout
         with self.condition:
-            queued = list(self.queues['interactive']) + list(self.queues['background'])
+            queued = self._queued()
             for dimension, occupied, requested, capacity in (
                     ('requests', len(queued), 1, self.max_queue),
                     ('bytes', sum(value.byte_length for value in queued), byte_length, self.max_queue_bytes),
@@ -192,7 +198,7 @@ class FairInferenceScheduler:
                         self.queues[lane].remove(ticket)
                         ticket.state = 'PREFLIGHT'
                         self.active[ticket.id] = ticket
-                        self.burst = self.burst + 1 if lane == 'interactive' else 0
+                        self.burst = self.burst + 1 if lane in {'interactive', 'verification'} else 0
                         break
                     if self.clock() - last_progress >= 1:
                         diagnostic = blocked if slot_ready else None
@@ -259,7 +265,7 @@ class FairInferenceScheduler:
 
     def snapshot(self):
         with self.condition:
-            queued = list(self.queues['interactive']) + list(self.queues['background'])
+            queued = self._queued()
             observed = self._observation()
             allocations = [value.memory_reservation or {} for value in self.active.values()]
             host = self._measured(observed.get('host'))
@@ -272,6 +278,7 @@ class FairInferenceScheduler:
             return {'schema_version': 1, 'qualified_slots': self.slots, 'active': len(self.active),
                     'queued': len(queued), 'queued_bytes': sum(value.byte_length for value in queued),
                     'queued_tokens': sum(value.tokens for value in queued),
+                    'queued_by_lane': {lane: len(self.queues[lane]) for lane in LANES},
                     'reserved_memory_bytes': sum(value.memory_bytes for value in self.active.values()),
                     'active_states': [value.state for value in self.active.values()],
                     'completed': self.completed, 'cancelled_before_dispatch': self.cancelled,

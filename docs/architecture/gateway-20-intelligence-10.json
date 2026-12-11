@@ -771,8 +771,10 @@
           "depends_on": [
             "A05"
           ],
-          "status": "PARTIAL",
-          "evidence": []
+          "status": "IMPLEMENTATION_IDENTIFIED",
+          "evidence": [
+            "inference-workload-lanes"
+          ]
         },
         {
           "id": "D04",
@@ -781,8 +783,10 @@
           "depends_on": [
             "A05"
           ],
-          "status": "PARTIAL",
-          "evidence": []
+          "status": "IMPLEMENTATION_IDENTIFIED",
+          "evidence": [
+            "inference-workload-lanes"
+          ]
         },
         {
           "id": "D05",
@@ -6594,7 +6598,17 @@
       "scope": "The preferred and bypassed requests use a single measured snapshot per decision. Queue diagnostics use the same snapshot, while subsequent decisions obtain new measurements.",
       "sha256": {
         "gateway/tests/test_gateway_scalability_admission.py": "05588c3e27c33ddd4a6a60c0c5dc808be2130ee1ad79978979b184d62727dabc",
-        "gateway/v14/inference_scheduler.py": "180843cf2d5983876ffbffb5a0d7a6606c77ce7a6e67197368544ae031a06abe"
+        "gateway/v14/inference_scheduler.py": "d4cdd5554fd1a731bb3156e49c60a1c9361c93d23990cd95387946fd64063451"
+      }
+    },
+    "inference-workload-lanes": {
+      "kind": "HOST_FIXTURE",
+      "test": "gateway/tests/test_gateway_inference_resources.py",
+      "case": "test_scheduler_isolates_and_prioritizes_four_workload_lanes",
+      "scope": "The production inference scheduler retains separate interactive, verification, background and maintenance queues, admits foreground work first and exposes exact per-lane occupancy.",
+      "sha256": {
+        "gateway/tests/test_gateway_inference_resources.py": "41021e86288e6ee64bc9aa1f4cfe9a5d6fd3292272ddab7ad70ad72e825fb90a",
+        "gateway/v14/inference_scheduler.py": "d4cdd5554fd1a731bb3156e49c60a1c9361c93d23990cd95387946fd64063451"
       }
     }
   },

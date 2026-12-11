@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
   "generated_by": "python3 scripts/generate_app_audit_inventory.py",
-  "source_digest": "4079b83ba0f88555dca24aa3ab4405c45d43a26b738c31afeb87ad7caea00519",
+  "source_digest": "4fd01f583da2bfc34195bb586ec6eea0d27e711289d83eee51fc46e290b09015",
   "file_count": 3718,
-  "indexed_line_count": 650979,
+  "indexed_line_count": 651005,
   "line_coverage_available": false,
   "coverage_meaning": "Source association only. No file, line, branch or UI interaction is marked executed by this inventory.",
   "scope": {
@@ -53,7 +53,7 @@
       "id": "agent_execution",
       "label": "Agent execution and recovery",
       "file_count": 318,
-      "indexed_line_count": 61088
+      "indexed_line_count": 61095
     },
     {
       "id": "agent_tools",
@@ -137,7 +137,7 @@
       "id": "benchmark",
       "label": "Benchmarks and app audit",
       "file_count": 183,
-      "indexed_line_count": 32455
+      "indexed_line_count": 32465
     },
     {
       "id": "auth_and_security",
@@ -167,7 +167,7 @@
       "id": "gateway_software",
       "label": "Companion gateway software",
       "file_count": 323,
-      "indexed_line_count": 117156
+      "indexed_line_count": 117165
     },
     {
       "id": "authentication_service",
@@ -1243,8 +1243,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/CombinedPolicyResolver.kt",
       "area_id": "agent_execution",
       "kind": "source",
-      "sha256": "4b151ea1392c35f36c9c5f0a1a4d8a574aa06d906d54e5ef881992e622ac06d7",
-      "indexed_lines": 285
+      "sha256": "d119c5cc50be3b5f17aae1fca099f6a16ac8491da881928b060d9b3d421c527a",
+      "indexed_lines": 292
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/CombinedPricingContract.kt",
@@ -5079,8 +5079,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkReadinessRunner.kt",
       "area_id": "benchmark",
       "kind": "source",
-      "sha256": "4795e9e9fcc32334586121e53b6bcb2de216fc8c770a3f92e6e5c5ae72a0c54f",
-      "indexed_lines": 447
+      "sha256": "b722e185940399da41e5af7d915bd0dc2ac18004b5e3036624d0ae87478f94d4",
+      "indexed_lines": 457
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkReasoningControlEvidence.kt",
@@ -24910,8 +24910,8 @@
       "path": "gateway/v14/engineering_check_inventory.py",
       "area_id": "gateway_software",
       "kind": "source",
-      "sha256": "0510f557d4fd5ba12c73bc3ac87b55a3033e255d209be545830e0e3194a9746b",
-      "indexed_lines": 278
+      "sha256": "c3872a6865dd5e732a1d9411fae586183733113158821f3da7315b26ee0f16be",
+      "indexed_lines": 287
     },
     {
       "path": "gateway/v14/engineering_checkpoints.py",

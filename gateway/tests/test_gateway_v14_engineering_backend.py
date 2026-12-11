@@ -583,6 +583,29 @@ class EngineeringBackendTests(unittest.TestCase):
         self.assertFalse(EngineeringSupervisor.readiness(result))
         self.assertEqual('RESTORE_BRANCH_POLICY_VISIBILITY', result['recovery_action'])
 
+    def test_single_page_green_checks_block_when_rules_visibility_is_lost(self):
+        api = self.api
+        policy_reads = []
+
+        def loses_access(path, *args, **kwargs):
+            if '/rules/branches/' in path:
+                policy_reads.append(path)
+                if len(policy_reads) == 2:
+                    response = requests.Response()
+                    response.status_code = 403
+                    raise requests.HTTPError(response=response)
+            return api(path, *args, **kwargs)
+
+        self.backend.api = loses_access
+        result = self.backend.inspect(self.job)
+        self.assertEqual(2, len(policy_reads))
+        self.assertEqual(1, result['check_inventory']['graphql_pages'])
+        self.assertTrue(result['check_inventory']['first_page_revalidated'])
+        self.assertFalse(result['check_inventory']['policy_observed'])
+        self.assertFalse(EngineeringSupervisor.readiness(result))
+        self.assertEqual('RESTORE_BRANCH_POLICY_VISIBILITY', result['recovery_action'])
+        self.assertFalse(any('/files?' in path for path, _, _ in self.requests))
+
     def test_duplicate_check_identity_and_disappearing_rollup_fail_closed(self):
         self.pages = [[dict(self.check, id='same')], [dict(self.check, id='same')]]
         with self.assertRaisesRegex(ValueError, 'duplicate'):

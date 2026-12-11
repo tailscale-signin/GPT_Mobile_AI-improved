@@ -257,19 +257,28 @@ def collect(backend, job):
             raise ValueError('Invalid or repeated check cursor')
         cursors.add(cursor)
         variables['after'] = cursor
-    if pages > 1:
+    candidate_green = bool(seen) and required is not None and required[0] <= matched and not (
+        blocked_count or failed or pending
+    )
+    revalidated = pages > 1 or candidate_green
+    if revalidated:
         variables['after'] = None
         refreshed = backend.api('/graphql', 'POST', {'query': HEALTH_QUERY, 'variables': variables}, job)
         if refreshed != boundary:
             raise ValueError('CI page boundary changed during inspection')
-        if required is not None and requirements(backend, job, pr, repository.get('viewerPermission')) != required:
-            raise ValueError('Required check policy changed during inspection')
+        if required is not None:
+            current_required = requirements(backend, job, pr, repository.get('viewerPermission'))
+            if current_required is None:
+                required = None
+                branch_policy = RequiredCheckPolicy(None)
+            elif current_required != required:
+                raise ValueError('Required check policy changed during inspection')
     required, queue_rule = required if required is not None else (None, None)
     queue = queue_receipt(pr, queue_rule)
     missing = sorted((required or set()) - matched, key=lambda item: (item[0], item[1] or 0))
     checks.extend(named_checks.values())
     return pr, {
-        'checks': checks, 'required_check_policy': branch_policy.receipt(), 'merge_queue': queue, 'context_count': len(seen), 'graphql_pages': pages, 'first_page_revalidated': pages > 1,
+        'checks': checks, 'required_check_policy': branch_policy.receipt(), 'merge_queue': queue, 'context_count': len(seen), 'graphql_pages': pages, 'first_page_revalidated': revalidated,
         'projected_count': len(checks), 'policy_observed': required is not None,
         'required_count': len(required) if required is not None else None,
         'unsatisfied_count': len(missing),

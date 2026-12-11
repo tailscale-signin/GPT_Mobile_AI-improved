@@ -35,7 +35,8 @@
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/GitHubSavedEvidenceQuery.kt",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubFailurePresentation.kt",
         "gateway/v14/repository_providers.py",
-        "gateway/v14/code_graph/unreachable.py"
+        "gateway/v14/code_graph/unreachable.py",
+        "gateway/v14/code_graph/hierarchy.py"
       ],
       "tests": [
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubCodeContextTest.kt",
@@ -51,7 +52,8 @@
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/PhoneRepositoryGraphSessionTest.kt",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubFailurePresentationTest.kt",
         "gateway/tests/test_gateway_repository_providers.py",
-        "gateway/tests/test_gateway_v14_code_graph.py"
+        "gateway/tests/test_gateway_v14_code_graph.py",
+        "gateway/tests/test_gateway_graph_hierarchy.py"
       ],
       "commands": [
         "bash scripts/validate-local.sh fast"
@@ -63,7 +65,8 @@
         "docs/architecture/feature-map-navigation-archive.json",
         "docs/repairs/top-eight-product-upgrades-2026-12-04.md",
         "docs/repairs/top-ten-performance-2026-12-05.md",
-        "docs/repairs/diagnostic-d83-intelligence-2026-12-05.md"
+        "docs/repairs/diagnostic-d83-intelligence-2026-12-05.md",
+        "docs/repairs/gateway20-2026-12-11.md"
       ],
       "invariants": [
         "Bind source ranges to selected repo/commit/blob.",
@@ -81,7 +84,8 @@
         "Compact context prefers cached source, queues authorized missing blobs and preserves deferred pinned ranges. BM25F/local embeddings rank bounded candidates, never authority.",
         "Lightweight JVM package/import/alias/extension analysis leaves ambiguous/external/dynamic targets unresolved; it is not compiler proof.",
         "Impact requires same repo/revision, rejects observed movement and exposes unindexed/truncated coverage. Compiler calls prove no test execution. Local selection bounds retained reference neighbors to 48 summaries.",
-        "Persist ranking against actual metadata/account/source. Changed records update postings/corpus lengths; fallback preserves bounded recall, never source authority."
+        "Persist ranking against actual metadata/account/source. Changed records update postings/corpus lengths; fallback preserves bounded recall, never source authority.",
+        "Hierarchy and CODEOWNERS are revision-bound source observations. Unsupported rules, incomplete indexes and unverified permissions remain explicit; they grant no review or execution authority."
       ],
       "routing": {
         "role": "evidence",
@@ -891,7 +895,9 @@
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GatewayEngineeringStore.kt",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/privacy/ConversationDeletion.kt",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/GatewayEngineeringPanel.kt",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/GatewayEngineeringViewModel.kt"
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/GatewayEngineeringViewModel.kt",
+        "gateway/v14/acceptance_dependencies.py",
+        "gateway/v14/workspace_task_plan.py"
       ],
       "tests": [
         "gateway/tests/test_gateway_workspace_guidance.py",
@@ -908,13 +914,19 @@
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GatewayEngineeringOutputTest.kt",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GatewayWorkspaceClientTest.kt",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/GatewayEngineeringViewModelTest.kt",
-        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/GatewayAgentWorkspaceViewModelTest.kt"
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/GatewayAgentWorkspaceViewModelTest.kt",
+        "gateway/tests/test_gateway_acceptance_dependencies.py",
+        "gateway/tests/test_gateway_workspace_intelligence.py",
+        "gateway/tests/test_gateway_workspace_lsp.py",
+        "gateway/tests/test_gateway_workspace_lsp_hierarchy.py",
+        "gateway/tests/test_gateway_continuity_authority_http.py"
       ],
       "commands": [
         "python3 gateway/check_gateway.py"
       ],
       "documents": [
-        "docs/engineering/github-agent-context-workers-2026-11-22.md"
+        "docs/engineering/github-agent-context-workers-2026-11-22.md",
+        "docs/repairs/gateway20-2026-12-11.md"
       ],
       "invariants": [
         "The existing job owns source, execution, authority and publication.",
@@ -928,7 +940,9 @@
         "Android connection reconciliation stages compressed content-verified structural deltas and publishes only a complete validated generation. A corrupt or interrupted transfer preserves the previous valid snapshot.",
         "A synchronized structural snapshot reports actual source coverage and observed branch freshness; transport completion is not exhaustive semantic or runtime verification.",
         "Typed verification, remote, device and publication criteria require their own trusted evidence; merge readiness does not mark deferred post-merge evidence passed.",
-        "Interrupted output exports retain bounded encrypted digest-bound pages. Every destination copy rechecks source/account/privacy authority; bounded owner reconciliation retires ineligible staging."
+        "Interrupted output exports retain bounded encrypted digest-bound pages. Every destination copy rechecks source/account/privacy authority; bounded owner reconciliation retires ineligible staging.",
+        "Accepted prerequisites constrain task packages. Revision-bound pending replans preserve current verified packages and original authority; a reason grants no evidence or retry.",
+        "Language-server hierarchy pages bind exact input, workspace and warm server session; null, empty, oversized and omitted results remain distinct."
       ],
       "routing": {
         "role": "executor",
@@ -3254,7 +3268,13 @@
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubEvidenceBook.kt",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/database/dao/AgentPersistenceDao.kt",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolBatchCheckpoint.kt",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubVerificationCheckpoint.kt"
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubVerificationCheckpoint.kt",
+        "gateway/v14/engineering_recovery.py",
+        "gateway/v14/workspace_progress.py",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubCausalFailure.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubEffectiveRecovery.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/ExecutionRecoveryGuidance.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GatewayEngineeringPrerequisiteRejected.kt"
       ],
       "tests": [
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/GitHubRecoveryProgressTest.kt",
@@ -3266,11 +3286,15 @@
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubDecisionWaitClockTest.kt",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/GitHubDecisionToolTest.kt",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolBatchCheckpointTest.kt",
-        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubVerificationCheckpointTest.kt"
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubVerificationCheckpointTest.kt",
+        "gateway/tests/test_gateway_autonomous_recovery.py",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubGatewayFailureRecoveryTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/GatewayRecoveryPresentationTest.kt"
       ],
       "commands": [],
       "documents": [
-        "docs/repairs/diagnostic-d83-intelligence-2026-12-05.md"
+        "docs/repairs/diagnostic-d83-intelligence-2026-12-05.md",
+        "docs/repairs/gateway20-2026-12-11.md"
       ],
       "invariants": [
         "Persist cooldown/tool handoff/transport/output-length/no-progress as separate states.",
@@ -3283,7 +3307,8 @@
         "Bound undispatched choice receipts show quiet waiting, never success/failure. Retain no-effect receipt; only exact-byte CAS finishes original call. Late waits cannot replace answers.",
         "Audit legacy choice failures only after exact receipt validation. Page candidate identities in one transaction; retain archived reads/real failures.",
         "Accepted contracts stay immutable. Content-address derived criteria/wait timing; current pointers verify original/version digests, retaining source/deadlines/authority.",
-        "Durable answers leave unanswered queue immediately; continuation retains profile/task and waits for runner parking."
+        "Durable answers leave unanswered queue immediately; continuation retains profile/task and waits for runner parking.",
+        "Repeated unchanged source, timestamps and model notes do not prove progress. Durable no-progress detection preserves authority and spent budgets; unknown mutations retain reconciliation priority."
       ],
       "routing": {
         "role": "executor",

@@ -495,7 +495,8 @@
           "depends_on": [],
           "status": "IMPLEMENTATION_IDENTIFIED",
           "evidence": [
-            "dependency-reopen"
+            "dependency-reopen",
+            "plan-derived-prerequisites"
           ]
         },
         {
@@ -635,7 +636,8 @@
             "paused-task-checkpoint",
             "paused-task-repeated",
             "paused-task-scope",
-            "paused-task-head"
+            "paused-task-head",
+            "http-continue-source-authority"
           ]
         },
         {
@@ -690,8 +692,15 @@
           "depends_on": [
             "B03"
           ],
-          "status": "PARTIAL",
-          "evidence": []
+          "status": "IMPLEMENTATION_IDENTIFIED",
+          "evidence": [
+            "accepted-prerequisite-wire",
+            "accepted-prerequisite-invalid",
+            "accepted-prerequisite-phase",
+            "plan-derived-prerequisites",
+            "plan-collapsed-cycle"
+          ],
+          "implementation_scope": "Accepted requirement prerequisites are validated and projected onto every owning task package. Omitted dependencies preserve legacy behavior; invalid/cyclic/post-merge prerequisites are rejected. Android requires the advertised dependency protocol before dispatch."
         },
         {
           "id": "C04",
@@ -706,12 +715,18 @@
         {
           "id": "C05",
           "criterion": "Replan pending stages when evidence changes.",
-          "component": "planner",
+          "component": "plan",
           "depends_on": [
             "B03"
           ],
-          "status": "PARTIAL",
-          "evidence": []
+          "status": "IMPLEMENTATION_IDENTIFIED",
+          "evidence": [
+            "plan-revision-preserves-proof",
+            "plan-revision-preserves-contract",
+            "plan-revision-bounds",
+            "plan-revision-rechecks-proof"
+          ],
+          "implementation_scope": "The existing task-plan owner supports revision-bound pending replans with bounded history, immutable acceptance/authority/settings, and preserved current evidence for completed work. Replan reasons are model statements, not verification evidence."
         },
         {
           "id": "C06",
@@ -764,7 +779,9 @@
           ],
           "status": "IMPLEMENTATION_IDENTIFIED",
           "evidence": [
-            "plan-reuse"
+            "plan-reuse",
+            "plan-revision-preserves-proof",
+            "plan-revision-rechecks-proof"
           ]
         }
       ]
@@ -1417,7 +1434,8 @@
             "original-mutation",
             "lost-pull-creation",
             "post-merge-large-squash",
-            "paused-task-uncertain"
+            "paused-task-uncertain",
+            "mutation-current-public-cause"
           ]
         },
         {
@@ -1500,7 +1518,8 @@
           "status": "PARTIAL",
           "evidence": [
             "paused-task-checkpoint",
-            "paused-task-repeated"
+            "paused-task-repeated",
+            "http-continue-source-authority"
           ]
         }
       ]
@@ -1516,7 +1535,21 @@
             "A03"
           ],
           "status": "PARTIAL",
-          "evidence": []
+          "evidence": [
+            "mutation-current-public-cause",
+            "failure-storage-cause",
+            "failure-unknown-mutation-priority",
+            "android-gateway-accepted-job-stall-retains-its-stage-without-becoming-an-unsent-setup-or-retry",
+            "android-gateway-storage-failure-keeps-the-original-checkpoint-and-rejects-repeated-submission",
+            "android-gateway-known-gateway-classifications-are-diagnostic-and-never-grant-continuation",
+            "android-gateway-gateway-wait-payload-retains-its-error-code-without-turning-retryable-observation-into-authority",
+            "android-gateway-classification-cannot-supply-arbitrary-commands-or-override-its-closed-contract",
+            "android-gateway-uncertain-mutation-wins-over-storage-repair-and-an-invalid-retry-claim",
+            "android-gateway-typed-unknown-outcome-wins-over-malformed-or-nonmutation-classification",
+            "android-gateway-stale-historical-classification-cannot-change-the-current-failure-or-completed-task",
+            "android-saved-stall-cause",
+            "android-saved-classified-cause"
+          ]
         },
         {
           "id": "J02",
@@ -1547,8 +1580,21 @@
           "depends_on": [
             "A03"
           ],
-          "status": "PARTIAL",
-          "evidence": []
+          "status": "IMPLEMENTATION_IDENTIFIED",
+          "evidence": [
+            "progress-reopen-fence",
+            "progress-working-notes",
+            "progress-source-versus-wait",
+            "progress-bounded-strategy",
+            "progress-content-identity",
+            "progress-real-context-loop",
+            "progress-real-context-range",
+            "progress-no-plan-bookkeeping",
+            "progress-export-identity",
+            "progress-completed-package-proof",
+            "progress-source-binding"
+          ],
+          "implementation_scope": "The existing durable Gateway loop retains bounded substantive-observation identities across reopening, distinguishes process waits and working notes, suggests a changed read strategy, and parks repeated no-progress work without granting retry or new budgets."
         },
         {
           "id": "J05",
@@ -1558,7 +1604,15 @@
             "A03"
           ],
           "status": "PARTIAL",
-          "evidence": []
+          "evidence": [
+            "progress-reopen-fence",
+            "progress-working-notes",
+            "progress-source-versus-wait",
+            "progress-content-identity",
+            "progress-real-context-loop",
+            "progress-no-plan-bookkeeping",
+            "progress-export-identity"
+          ]
         },
         {
           "id": "J06",
@@ -1588,7 +1642,21 @@
             "A03"
           ],
           "status": "PARTIAL",
-          "evidence": []
+          "evidence": [
+            "mutation-current-public-cause",
+            "failure-storage-cause",
+            "failure-unknown-mutation-priority",
+            "android-gateway-accepted-job-stall-retains-its-stage-without-becoming-an-unsent-setup-or-retry",
+            "android-gateway-storage-failure-keeps-the-original-checkpoint-and-rejects-repeated-submission",
+            "android-gateway-known-gateway-classifications-are-diagnostic-and-never-grant-continuation",
+            "android-gateway-gateway-wait-payload-retains-its-error-code-without-turning-retryable-observation-into-authority",
+            "android-gateway-classification-cannot-supply-arbitrary-commands-or-override-its-closed-contract",
+            "android-gateway-uncertain-mutation-wins-over-storage-repair-and-an-invalid-retry-claim",
+            "android-gateway-typed-unknown-outcome-wins-over-malformed-or-nonmutation-classification",
+            "android-gateway-stale-historical-classification-cannot-change-the-current-failure-or-completed-task",
+            "android-saved-stall-cause",
+            "android-saved-classified-cause"
+          ]
         },
         {
           "id": "J09",
@@ -2040,7 +2108,8 @@
             "graph-2048",
             "index-memory",
             "graph-warm",
-            "python-prefix-recovery"
+            "python-prefix-recovery",
+            "hierarchy-compatible-fragments"
           ]
         },
         {
@@ -2052,7 +2121,8 @@
           ],
           "status": "PARTIAL",
           "evidence": [
-            "relative-web-import-bindings"
+            "relative-web-import-bindings",
+            "hierarchy-source-relations"
           ]
         },
         {
@@ -2072,8 +2142,12 @@
           "depends_on": [
             "M01"
           ],
-          "status": "PARTIAL",
-          "evidence": []
+          "status": "IMPLEMENTATION_IDENTIFIED",
+          "evidence": [
+            "hierarchy-source-relations",
+            "hierarchy-module-packages"
+          ],
+          "implementation_scope": "Selected-revision package declarations and nearest recognized build-file module candidates have scoped relationships and original dependency confidence. Builds and compiler relationships require separate evidence."
         },
         {
           "id": "N07",
@@ -2084,7 +2158,8 @@
           ],
           "status": "PARTIAL",
           "evidence": [
-            "relative-web-import-bindings"
+            "relative-web-import-bindings",
+            "hierarchy-source-relations"
           ]
         },
         {
@@ -2094,8 +2169,17 @@
           "depends_on": [
             "M01"
           ],
-          "status": "PARTIAL",
-          "evidence": []
+          "status": "IMPLEMENTATION_IDENTIFIED",
+          "evidence": [
+            "hierarchy-owner-rules",
+            "hierarchy-owner-patterns",
+            "hierarchy-owner-omissions",
+            "hierarchy-owner-priority",
+            "hierarchy-owner-unknown",
+            "hierarchy-live-access",
+            "hierarchy-compatible-fragments"
+          ],
+          "implementation_scope": "Selected-revision CODEOWNERS declarations and build-file boundary candidates identify source ownership. Unsupported patterns and incomplete indexes remain omissions; account permissions and base-branch review policy are separately verified."
         },
         {
           "id": "N09",
@@ -2133,7 +2217,17 @@
             "N02"
           ],
           "status": "PARTIAL",
-          "evidence": []
+          "evidence": [
+            "lsp-hierarchy-all-seeds",
+            "lsp-hierarchy-byte-limit",
+            "lsp-hierarchy-advertised-methods",
+            "lsp-hierarchy-null-versus-empty",
+            "lsp-hierarchy-source-session-fence",
+            "lsp-hierarchy-malformed-result",
+            "lsp-hierarchy-capability-admission",
+            "lsp-hierarchy-process-replay",
+            "lsp-hierarchy-owned-forwarding"
+          ]
         },
         {
           "id": "O02",
@@ -2186,7 +2280,17 @@
             "N02"
           ],
           "status": "PARTIAL",
-          "evidence": []
+          "evidence": [
+            "lsp-hierarchy-all-seeds",
+            "lsp-hierarchy-byte-limit",
+            "lsp-hierarchy-advertised-methods",
+            "lsp-hierarchy-null-versus-empty",
+            "lsp-hierarchy-source-session-fence",
+            "lsp-hierarchy-malformed-result",
+            "lsp-hierarchy-capability-admission",
+            "lsp-hierarchy-process-replay",
+            "lsp-hierarchy-owned-forwarding"
+          ]
         },
         {
           "id": "O07",
@@ -2196,7 +2300,17 @@
             "N02"
           ],
           "status": "PARTIAL",
-          "evidence": []
+          "evidence": [
+            "lsp-hierarchy-all-seeds",
+            "lsp-hierarchy-byte-limit",
+            "lsp-hierarchy-advertised-methods",
+            "lsp-hierarchy-null-versus-empty",
+            "lsp-hierarchy-source-session-fence",
+            "lsp-hierarchy-malformed-result",
+            "lsp-hierarchy-capability-admission",
+            "lsp-hierarchy-process-replay",
+            "lsp-hierarchy-owned-forwarding"
+          ]
         },
         {
           "id": "O08",
@@ -2291,8 +2405,15 @@
           "depends_on": [
             "A03"
           ],
-          "status": "PARTIAL",
-          "evidence": []
+          "status": "IMPLEMENTATION_IDENTIFIED",
+          "evidence": [
+            "hierarchy-source-relations",
+            "hierarchy-complete-pages",
+            "hierarchy-filtered-ancestors",
+            "hierarchy-live-access",
+            "hierarchy-cached-access"
+          ],
+          "implementation_scope": "The retained graph exposes directory/module/package/file hierarchy and bounded wiki previews, with scoped paginated retrieval, exact remaining counts, and current access checks."
         },
         {
           "id": "P06",
@@ -3825,7 +3946,8 @@
           "status": "IMPLEMENTATION_IDENTIFIED",
           "evidence": [
             "external-text-authority",
-            "ci-source-bounds"
+            "ci-source-bounds",
+            "http-continue-source-authority"
           ]
         },
         {
@@ -3839,7 +3961,8 @@
           "evidence": [
             "external-text-authority",
             "external-text-bounds",
-            "external-text-origins"
+            "external-text-origins",
+            "http-continue-source-authority"
           ],
           "implementation_scope": "Bounded, advisory detection of instruction overrides, claimed system roles and approval-bypass language in external engineering model inputs. Partial coverage is explicit and detection does not confer or replace dispatch authority."
         },
@@ -7422,6 +7545,794 @@
         "gateway/v14/engineering_memory.py": "249f3ed9da8f94f0be81a680e8271e67dccb99abfc95bbefa15d07c3bab13c4c",
         "gateway/tests/test_gateway_v14_engineering_memory.py": "8ad3f1261f34edbb80bb6111639c4df7d7ae1fe32e7a0121699ee549af574e9e"
       }
+    },
+    "accepted-prerequisite-wire": {
+      "kind": "HOST_FIXTURE",
+      "test": "gateway/tests/test_gateway_acceptance_dependencies.py",
+      "case": "test_forward_prerequisites_are_preserved_without_changing_legacy_contracts",
+      "scope": "Executed Gateway request admission preserves accepted prerequisites and rejects invalid graphs without changing grants or legacy omission behavior.",
+      "sha256": {
+        "gateway/v14/acceptance_dependencies.py": "2cde10adeace46c1fb7cd36af17a5f884887184a7d770c4221aef9348e0dec1d",
+        "gateway/v14/workspace_task_plan.py": "6bf0adb5153312237a9dcc7d110aba2e897471fee9aadf3e2ef677307a453228",
+        "gateway/v14/engineering.py": "ba6fa1dbeddf8497bf24a34c62f07fc5f39aeedf5a139c382b24abc58e251506",
+        "gateway/v14/workspace_intelligence.py": "4e9a863f97909a6a08b0fc514ac06277d220c6bd58d76433b21d0af1f5692d58",
+        "gateway/tests/test_gateway_acceptance_dependencies.py": "c52d721d24922af717ee2ebcd1522694b76d141b34750447a9d085a42fa29ddf"
+      }
+    },
+    "accepted-prerequisite-invalid": {
+      "kind": "HOST_FIXTURE",
+      "test": "gateway/tests/test_gateway_acceptance_dependencies.py",
+      "case": "test_unknown_self_duplicate_and_cyclic_prerequisites_are_rejected",
+      "scope": "Executed Gateway request admission preserves accepted prerequisites and rejects invalid graphs without changing grants or legacy omission behavior.",
+      "sha256": {
+        "gateway/v14/acceptance_dependencies.py": "2cde10adeace46c1fb7cd36af17a5f884887184a7d770c4221aef9348e0dec1d",
+        "gateway/v14/workspace_task_plan.py": "6bf0adb5153312237a9dcc7d110aba2e897471fee9aadf3e2ef677307a453228",
+        "gateway/v14/engineering.py": "ba6fa1dbeddf8497bf24a34c62f07fc5f39aeedf5a139c382b24abc58e251506",
+        "gateway/v14/workspace_intelligence.py": "4e9a863f97909a6a08b0fc514ac06277d220c6bd58d76433b21d0af1f5692d58",
+        "gateway/tests/test_gateway_acceptance_dependencies.py": "c52d721d24922af717ee2ebcd1522694b76d141b34750447a9d085a42fa29ddf"
+      }
+    },
+    "accepted-prerequisite-phase": {
+      "kind": "HOST_FIXTURE",
+      "test": "gateway/tests/test_gateway_acceptance_dependencies.py",
+      "case": "test_pre_merge_work_cannot_wait_on_post_merge_proof",
+      "scope": "Executed Gateway request admission preserves accepted prerequisites and rejects invalid graphs without changing grants or legacy omission behavior.",
+      "sha256": {
+        "gateway/v14/acceptance_dependencies.py": "2cde10adeace46c1fb7cd36af17a5f884887184a7d770c4221aef9348e0dec1d",
+        "gateway/v14/workspace_task_plan.py": "6bf0adb5153312237a9dcc7d110aba2e897471fee9aadf3e2ef677307a453228",
+        "gateway/v14/engineering.py": "ba6fa1dbeddf8497bf24a34c62f07fc5f39aeedf5a139c382b24abc58e251506",
+        "gateway/v14/workspace_intelligence.py": "4e9a863f97909a6a08b0fc514ac06277d220c6bd58d76433b21d0af1f5692d58",
+        "gateway/tests/test_gateway_acceptance_dependencies.py": "c52d721d24922af717ee2ebcd1522694b76d141b34750447a9d085a42fa29ddf"
+      }
+    },
+    "plan-derived-prerequisites": {
+      "kind": "HOST_FIXTURE",
+      "test": "gateway/tests/test_gateway_workspace_intelligence.py",
+      "case": "test_plan_derives_accepted_prerequisites_even_if_the_model_omits_them",
+      "scope": "Executed native task-plan actions bind revisions and acceptance, preserve only current verified work, and reject stale or expanded authority. Host fixtures do not qualify a live autonomous model.",
+      "sha256": {
+        "gateway/v14/acceptance_dependencies.py": "2cde10adeace46c1fb7cd36af17a5f884887184a7d770c4221aef9348e0dec1d",
+        "gateway/v14/workspace_task_plan.py": "6bf0adb5153312237a9dcc7d110aba2e897471fee9aadf3e2ef677307a453228",
+        "gateway/v14/engineering.py": "ba6fa1dbeddf8497bf24a34c62f07fc5f39aeedf5a139c382b24abc58e251506",
+        "gateway/v14/workspace_intelligence.py": "4e9a863f97909a6a08b0fc514ac06277d220c6bd58d76433b21d0af1f5692d58",
+        "gateway/tests/test_gateway_workspace_intelligence.py": "7809831db01f528b4011d9fb4a760ae294937a43e961dd5ad50dd2294e9a49e6"
+      }
+    },
+    "plan-collapsed-cycle": {
+      "kind": "HOST_FIXTURE",
+      "test": "gateway/tests/test_gateway_workspace_intelligence.py",
+      "case": "test_collapsed_prerequisites_cannot_create_a_cyclic_work_graph",
+      "scope": "Executed native task-plan actions bind revisions and acceptance, preserve only current verified work, and reject stale or expanded authority. Host fixtures do not qualify a live autonomous model.",
+      "sha256": {
+        "gateway/v14/acceptance_dependencies.py": "2cde10adeace46c1fb7cd36af17a5f884887184a7d770c4221aef9348e0dec1d",
+        "gateway/v14/workspace_task_plan.py": "6bf0adb5153312237a9dcc7d110aba2e897471fee9aadf3e2ef677307a453228",
+        "gateway/v14/engineering.py": "ba6fa1dbeddf8497bf24a34c62f07fc5f39aeedf5a139c382b24abc58e251506",
+        "gateway/v14/workspace_intelligence.py": "4e9a863f97909a6a08b0fc514ac06277d220c6bd58d76433b21d0af1f5692d58",
+        "gateway/tests/test_gateway_workspace_intelligence.py": "7809831db01f528b4011d9fb4a760ae294937a43e961dd5ad50dd2294e9a49e6"
+      }
+    },
+    "plan-revision-preserves-proof": {
+      "kind": "HOST_FIXTURE",
+      "test": "gateway/tests/test_gateway_workspace_intelligence.py",
+      "case": "test_replan_preserves_current_completed_packages_and_original_authority",
+      "scope": "Executed native task-plan actions bind revisions and acceptance, preserve only current verified work, and reject stale or expanded authority. Host fixtures do not qualify a live autonomous model.",
+      "sha256": {
+        "gateway/v14/acceptance_dependencies.py": "2cde10adeace46c1fb7cd36af17a5f884887184a7d770c4221aef9348e0dec1d",
+        "gateway/v14/workspace_task_plan.py": "6bf0adb5153312237a9dcc7d110aba2e897471fee9aadf3e2ef677307a453228",
+        "gateway/v14/engineering.py": "ba6fa1dbeddf8497bf24a34c62f07fc5f39aeedf5a139c382b24abc58e251506",
+        "gateway/v14/workspace_intelligence.py": "4e9a863f97909a6a08b0fc514ac06277d220c6bd58d76433b21d0af1f5692d58",
+        "gateway/tests/test_gateway_workspace_intelligence.py": "7809831db01f528b4011d9fb4a760ae294937a43e961dd5ad50dd2294e9a49e6"
+      }
+    },
+    "plan-revision-preserves-contract": {
+      "kind": "HOST_FIXTURE",
+      "test": "gateway/tests/test_gateway_workspace_intelligence.py",
+      "case": "test_replan_rejects_removed_verified_packages_and_unapproved_requirement_changes",
+      "scope": "Executed native task-plan actions bind revisions and acceptance, preserve only current verified work, and reject stale or expanded authority. Host fixtures do not qualify a live autonomous model.",
+      "sha256": {
+        "gateway/v14/acceptance_dependencies.py": "2cde10adeace46c1fb7cd36af17a5f884887184a7d770c4221aef9348e0dec1d",
+        "gateway/v14/workspace_task_plan.py": "6bf0adb5153312237a9dcc7d110aba2e897471fee9aadf3e2ef677307a453228",
+        "gateway/v14/engineering.py": "ba6fa1dbeddf8497bf24a34c62f07fc5f39aeedf5a139c382b24abc58e251506",
+        "gateway/v14/workspace_intelligence.py": "4e9a863f97909a6a08b0fc514ac06277d220c6bd58d76433b21d0af1f5692d58",
+        "gateway/tests/test_gateway_workspace_intelligence.py": "7809831db01f528b4011d9fb4a760ae294937a43e961dd5ad50dd2294e9a49e6"
+      }
+    },
+    "plan-revision-bounds": {
+      "kind": "HOST_FIXTURE",
+      "test": "gateway/tests/test_gateway_workspace_intelligence.py",
+      "case": "test_replan_requires_revision_reason_and_bounded_history",
+      "scope": "Executed native task-plan actions bind revisions and acceptance, preserve only current verified work, and reject stale or expanded authority. Host fixtures do not qualify a live autonomous model.",
+      "sha256": {
+        "gateway/v14/acceptance_dependencies.py": "2cde10adeace46c1fb7cd36af17a5f884887184a7d770c4221aef9348e0dec1d",
+        "gateway/v14/workspace_task_plan.py": "6bf0adb5153312237a9dcc7d110aba2e897471fee9aadf3e2ef677307a453228",
+        "gateway/v14/engineering.py": "ba6fa1dbeddf8497bf24a34c62f07fc5f39aeedf5a139c382b24abc58e251506",
+        "gateway/v14/workspace_intelligence.py": "4e9a863f97909a6a08b0fc514ac06277d220c6bd58d76433b21d0af1f5692d58",
+        "gateway/tests/test_gateway_workspace_intelligence.py": "7809831db01f528b4011d9fb4a760ae294937a43e961dd5ad50dd2294e9a49e6"
+      }
+    },
+    "plan-revision-rechecks-proof": {
+      "kind": "HOST_FIXTURE",
+      "test": "gateway/tests/test_gateway_workspace_intelligence.py",
+      "case": "test_replan_does_not_keep_superseded_completion_evidence",
+      "scope": "Executed native task-plan actions bind revisions and acceptance, preserve only current verified work, and reject stale or expanded authority. Host fixtures do not qualify a live autonomous model.",
+      "sha256": {
+        "gateway/v14/acceptance_dependencies.py": "2cde10adeace46c1fb7cd36af17a5f884887184a7d770c4221aef9348e0dec1d",
+        "gateway/v14/workspace_task_plan.py": "6bf0adb5153312237a9dcc7d110aba2e897471fee9aadf3e2ef677307a453228",
+        "gateway/v14/engineering.py": "ba6fa1dbeddf8497bf24a34c62f07fc5f39aeedf5a139c382b24abc58e251506",
+        "gateway/v14/workspace_intelligence.py": "4e9a863f97909a6a08b0fc514ac06277d220c6bd58d76433b21d0af1f5692d58",
+        "gateway/tests/test_gateway_workspace_intelligence.py": "7809831db01f528b4011d9fb4a760ae294937a43e961dd5ad50dd2294e9a49e6"
+      }
+    },
+    "mutation-current-public-cause": {
+      "kind": "HOST_FIXTURE",
+      "test": "gateway/tests/test_gateway_v14_engineering.py",
+      "case": "test_validation_failure_after_dispatch_preserves_unknown_outcome_and_never_replays_write",
+      "scope": "Real durable service regression covers missing and thrown mutation reconciliation, emits the current unknown-outcome public job cause, preserves the original physical receipt, and rejects subsequent write replay. The actual public JSON also feeds the scoped Kotlin consumer test; live GitHub mutation qualification remains separate.",
+      "sha256": {
+        "gateway/v14/engineering.py": "ba6fa1dbeddf8497bf24a34c62f07fc5f39aeedf5a139c382b24abc58e251506",
+        "gateway/v14/engineering_recovery.py": "d678847f134745a29645c85bb5eb215e6e02a0f83a6f17fd5eee87eb979b518a",
+        "gateway/v14/engineering_operations.py": "c95e1e568276669a690228cda7c6258bbecb987d458a8df76508dab4ff0fbec4",
+        "gateway/tests/test_gateway_v14_engineering.py": "ccdfc8f5bc00b3dac07cd393f42eb311f707cd7bf79f5deb1c26cc09c878699a"
+      }
+    },
+    "progress-reopen-fence": {
+      "kind": "HOST_FIXTURE",
+      "test": "gateway/tests/test_gateway_autonomous_recovery.py",
+      "case": "test_repeated_immutable_observations_stop_across_store_reopen",
+      "scope": "Executed durable Gateway service/SQLite fixtures distinguish new observations, external waits and model notes; retain bounded no-progress counters and typed causes without retry authority. Android lifecycle/live-provider qualification is separate.",
+      "sha256": {
+        "gateway/v14/engineering.py": "ba6fa1dbeddf8497bf24a34c62f07fc5f39aeedf5a139c382b24abc58e251506",
+        "gateway/v14/engineering_recovery.py": "d678847f134745a29645c85bb5eb215e6e02a0f83a6f17fd5eee87eb979b518a",
+        "gateway/v14/workspace_progress.py": "179a4b0e72740bafa52332b1a3d2ad726d839d43794a1704ba8c61c8bfa397bb",
+        "gateway/tests/test_gateway_v14_engineering.py": "ccdfc8f5bc00b3dac07cd393f42eb311f707cd7bf79f5deb1c26cc09c878699a",
+        "gateway/tests/test_gateway_autonomous_recovery.py": "a857197277ca7dcb803e4ea7523b1bf7cd8317f2bcacf8219044e56a22b70ad6"
+      }
+    },
+    "progress-working-notes": {
+      "kind": "HOST_FIXTURE",
+      "test": "gateway/tests/test_gateway_autonomous_recovery.py",
+      "case": "test_changing_working_notes_does_not_manufacture_progress",
+      "scope": "Executed durable Gateway service/SQLite fixtures distinguish new observations, external waits and model notes; retain bounded no-progress counters and typed causes without retry authority. Android lifecycle/live-provider qualification is separate.",
+      "sha256": {
+        "gateway/v14/engineering.py": "ba6fa1dbeddf8497bf24a34c62f07fc5f39aeedf5a139c382b24abc58e251506",
+        "gateway/v14/engineering_recovery.py": "d678847f134745a29645c85bb5eb215e6e02a0f83a6f17fd5eee87eb979b518a",
+        "gateway/v14/workspace_progress.py": "179a4b0e72740bafa52332b1a3d2ad726d839d43794a1704ba8c61c8bfa397bb",
+        "gateway/tests/test_gateway_v14_engineering.py": "ccdfc8f5bc00b3dac07cd393f42eb311f707cd7bf79f5deb1c26cc09c878699a",
+        "gateway/tests/test_gateway_autonomous_recovery.py": "a857197277ca7dcb803e4ea7523b1bf7cd8317f2bcacf8219044e56a22b70ad6"
+      }
+    },
+    "progress-source-versus-wait": {
+      "kind": "HOST_FIXTURE",
+      "test": "gateway/tests/test_gateway_autonomous_recovery.py",
+      "case": "test_new_immutable_range_resets_counter_but_running_process_is_not_progress",
+      "scope": "Executed durable Gateway service/SQLite fixtures distinguish new observations, external waits and model notes; retain bounded no-progress counters and typed causes without retry authority. Android lifecycle/live-provider qualification is separate.",
+      "sha256": {
+        "gateway/v14/engineering.py": "ba6fa1dbeddf8497bf24a34c62f07fc5f39aeedf5a139c382b24abc58e251506",
+        "gateway/v14/engineering_recovery.py": "d678847f134745a29645c85bb5eb215e6e02a0f83a6f17fd5eee87eb979b518a",
+        "gateway/v14/workspace_progress.py": "179a4b0e72740bafa52332b1a3d2ad726d839d43794a1704ba8c61c8bfa397bb",
+        "gateway/tests/test_gateway_v14_engineering.py": "ccdfc8f5bc00b3dac07cd393f42eb311f707cd7bf79f5deb1c26cc09c878699a",
+        "gateway/tests/test_gateway_autonomous_recovery.py": "a857197277ca7dcb803e4ea7523b1bf7cd8317f2bcacf8219044e56a22b70ad6"
+      }
+    },
+    "progress-bounded-strategy": {
+      "kind": "HOST_FIXTURE",
+      "test": "gateway/tests/test_gateway_autonomous_recovery.py",
+      "case": "test_progress_hint_precedes_guard_and_serialized_output_is_bound",
+      "scope": "Executed durable Gateway service/SQLite fixtures distinguish new observations, external waits and model notes; retain bounded no-progress counters and typed causes without retry authority. Android lifecycle/live-provider qualification is separate.",
+      "sha256": {
+        "gateway/v14/engineering.py": "ba6fa1dbeddf8497bf24a34c62f07fc5f39aeedf5a139c382b24abc58e251506",
+        "gateway/v14/engineering_recovery.py": "d678847f134745a29645c85bb5eb215e6e02a0f83a6f17fd5eee87eb979b518a",
+        "gateway/v14/workspace_progress.py": "179a4b0e72740bafa52332b1a3d2ad726d839d43794a1704ba8c61c8bfa397bb",
+        "gateway/tests/test_gateway_v14_engineering.py": "ccdfc8f5bc00b3dac07cd393f42eb311f707cd7bf79f5deb1c26cc09c878699a",
+        "gateway/tests/test_gateway_autonomous_recovery.py": "a857197277ca7dcb803e4ea7523b1bf7cd8317f2bcacf8219044e56a22b70ad6"
+      }
+    },
+    "progress-content-identity": {
+      "kind": "HOST_FIXTURE",
+      "test": "gateway/tests/test_gateway_autonomous_recovery.py",
+      "case": "test_progress_identity_ignores_nested_timestamps_but_retains_outcome",
+      "scope": "Executed durable Gateway service/SQLite fixtures distinguish new observations, external waits and model notes; retain bounded no-progress counters and typed causes without retry authority. Android lifecycle/live-provider qualification is separate.",
+      "sha256": {
+        "gateway/v14/engineering.py": "ba6fa1dbeddf8497bf24a34c62f07fc5f39aeedf5a139c382b24abc58e251506",
+        "gateway/v14/engineering_recovery.py": "d678847f134745a29645c85bb5eb215e6e02a0f83a6f17fd5eee87eb979b518a",
+        "gateway/v14/workspace_progress.py": "179a4b0e72740bafa52332b1a3d2ad726d839d43794a1704ba8c61c8bfa397bb",
+        "gateway/tests/test_gateway_v14_engineering.py": "ccdfc8f5bc00b3dac07cd393f42eb311f707cd7bf79f5deb1c26cc09c878699a",
+        "gateway/tests/test_gateway_autonomous_recovery.py": "a857197277ca7dcb803e4ea7523b1bf7cd8317f2bcacf8219044e56a22b70ad6"
+      }
+    },
+    "progress-real-context-loop": {
+      "kind": "HOST_FIXTURE",
+      "test": "gateway/tests/test_gateway_autonomous_recovery.py",
+      "case": "test_repeated_real_context_bundles_park_despite_timing_and_cache_changes",
+      "scope": "Executed durable Gateway service/SQLite fixtures distinguish new observations, external waits and model notes; retain bounded no-progress counters and typed causes without retry authority. Android lifecycle/live-provider qualification is separate.",
+      "sha256": {
+        "gateway/v14/engineering.py": "ba6fa1dbeddf8497bf24a34c62f07fc5f39aeedf5a139c382b24abc58e251506",
+        "gateway/v14/engineering_recovery.py": "d678847f134745a29645c85bb5eb215e6e02a0f83a6f17fd5eee87eb979b518a",
+        "gateway/v14/workspace_progress.py": "179a4b0e72740bafa52332b1a3d2ad726d839d43794a1704ba8c61c8bfa397bb",
+        "gateway/tests/test_gateway_v14_engineering.py": "ccdfc8f5bc00b3dac07cd393f42eb311f707cd7bf79f5deb1c26cc09c878699a",
+        "gateway/tests/test_gateway_autonomous_recovery.py": "a857197277ca7dcb803e4ea7523b1bf7cd8317f2bcacf8219044e56a22b70ad6"
+      }
+    },
+    "progress-real-context-range": {
+      "kind": "HOST_FIXTURE",
+      "test": "gateway/tests/test_gateway_autonomous_recovery.py",
+      "case": "test_real_context_bundle_with_new_range_resets_progress",
+      "scope": "Executed durable Gateway service/SQLite fixtures distinguish new observations, external waits and model notes; retain bounded no-progress counters and typed causes without retry authority. Android lifecycle/live-provider qualification is separate.",
+      "sha256": {
+        "gateway/v14/engineering.py": "ba6fa1dbeddf8497bf24a34c62f07fc5f39aeedf5a139c382b24abc58e251506",
+        "gateway/v14/engineering_recovery.py": "d678847f134745a29645c85bb5eb215e6e02a0f83a6f17fd5eee87eb979b518a",
+        "gateway/v14/workspace_progress.py": "179a4b0e72740bafa52332b1a3d2ad726d839d43794a1704ba8c61c8bfa397bb",
+        "gateway/tests/test_gateway_v14_engineering.py": "ccdfc8f5bc00b3dac07cd393f42eb311f707cd7bf79f5deb1c26cc09c878699a",
+        "gateway/tests/test_gateway_autonomous_recovery.py": "a857197277ca7dcb803e4ea7523b1bf7cd8317f2bcacf8219044e56a22b70ad6"
+      }
+    },
+    "progress-no-plan-bookkeeping": {
+      "kind": "HOST_FIXTURE",
+      "test": "gateway/tests/test_gateway_autonomous_recovery.py",
+      "case": "test_replanning_and_reading_plan_status_cannot_manufacture_progress",
+      "scope": "Executed durable Gateway service/SQLite fixtures distinguish new observations, external waits and model notes; retain bounded no-progress counters and typed causes without retry authority. Android lifecycle/live-provider qualification is separate.",
+      "sha256": {
+        "gateway/v14/engineering.py": "ba6fa1dbeddf8497bf24a34c62f07fc5f39aeedf5a139c382b24abc58e251506",
+        "gateway/v14/engineering_recovery.py": "d678847f134745a29645c85bb5eb215e6e02a0f83a6f17fd5eee87eb979b518a",
+        "gateway/v14/workspace_progress.py": "179a4b0e72740bafa52332b1a3d2ad726d839d43794a1704ba8c61c8bfa397bb",
+        "gateway/tests/test_gateway_v14_engineering.py": "ccdfc8f5bc00b3dac07cd393f42eb311f707cd7bf79f5deb1c26cc09c878699a",
+        "gateway/tests/test_gateway_autonomous_recovery.py": "a857197277ca7dcb803e4ea7523b1bf7cd8317f2bcacf8219044e56a22b70ad6"
+      }
+    },
+    "progress-export-identity": {
+      "kind": "HOST_FIXTURE",
+      "test": "gateway/tests/test_gateway_autonomous_recovery.py",
+      "case": "test_context_export_format_and_artifact_metadata_do_not_reset_progress",
+      "scope": "Executed durable Gateway service/SQLite fixtures distinguish new observations, external waits and model notes; retain bounded no-progress counters and typed causes without retry authority. Android lifecycle/live-provider qualification is separate.",
+      "sha256": {
+        "gateway/v14/engineering.py": "ba6fa1dbeddf8497bf24a34c62f07fc5f39aeedf5a139c382b24abc58e251506",
+        "gateway/v14/engineering_recovery.py": "d678847f134745a29645c85bb5eb215e6e02a0f83a6f17fd5eee87eb979b518a",
+        "gateway/v14/workspace_progress.py": "179a4b0e72740bafa52332b1a3d2ad726d839d43794a1704ba8c61c8bfa397bb",
+        "gateway/tests/test_gateway_v14_engineering.py": "ccdfc8f5bc00b3dac07cd393f42eb311f707cd7bf79f5deb1c26cc09c878699a",
+        "gateway/tests/test_gateway_autonomous_recovery.py": "a857197277ca7dcb803e4ea7523b1bf7cd8317f2bcacf8219044e56a22b70ad6"
+      }
+    },
+    "progress-completed-package-proof": {
+      "kind": "HOST_FIXTURE",
+      "test": "gateway/tests/test_gateway_autonomous_recovery.py",
+      "case": "test_plan_completion_counts_verified_proof_without_pending_plan_edits",
+      "scope": "Executed durable Gateway service/SQLite fixtures distinguish new observations, external waits and model notes; retain bounded no-progress counters and typed causes without retry authority. Android lifecycle/live-provider qualification is separate.",
+      "sha256": {
+        "gateway/v14/engineering.py": "ba6fa1dbeddf8497bf24a34c62f07fc5f39aeedf5a139c382b24abc58e251506",
+        "gateway/v14/engineering_recovery.py": "d678847f134745a29645c85bb5eb215e6e02a0f83a6f17fd5eee87eb979b518a",
+        "gateway/v14/workspace_progress.py": "179a4b0e72740bafa52332b1a3d2ad726d839d43794a1704ba8c61c8bfa397bb",
+        "gateway/tests/test_gateway_v14_engineering.py": "ccdfc8f5bc00b3dac07cd393f42eb311f707cd7bf79f5deb1c26cc09c878699a",
+        "gateway/tests/test_gateway_autonomous_recovery.py": "a857197277ca7dcb803e4ea7523b1bf7cd8317f2bcacf8219044e56a22b70ad6"
+      }
+    },
+    "progress-source-binding": {
+      "kind": "HOST_FIXTURE",
+      "test": "gateway/tests/test_gateway_autonomous_recovery.py",
+      "case": "test_wrong_revision_and_missing_receipts_do_not_reset_progress",
+      "scope": "Executed durable Gateway service/SQLite fixtures distinguish new observations, external waits and model notes; retain bounded no-progress counters and typed causes without retry authority. Android lifecycle/live-provider qualification is separate.",
+      "sha256": {
+        "gateway/v14/engineering.py": "ba6fa1dbeddf8497bf24a34c62f07fc5f39aeedf5a139c382b24abc58e251506",
+        "gateway/v14/engineering_recovery.py": "d678847f134745a29645c85bb5eb215e6e02a0f83a6f17fd5eee87eb979b518a",
+        "gateway/v14/workspace_progress.py": "179a4b0e72740bafa52332b1a3d2ad726d839d43794a1704ba8c61c8bfa397bb",
+        "gateway/tests/test_gateway_v14_engineering.py": "ccdfc8f5bc00b3dac07cd393f42eb311f707cd7bf79f5deb1c26cc09c878699a",
+        "gateway/tests/test_gateway_autonomous_recovery.py": "a857197277ca7dcb803e4ea7523b1bf7cd8317f2bcacf8219044e56a22b70ad6"
+      }
+    },
+    "failure-storage-cause": {
+      "kind": "HOST_FIXTURE",
+      "test": "gateway/tests/test_gateway_autonomous_recovery.py",
+      "case": "test_storage_failure_is_typed_retained_and_not_retried",
+      "scope": "Executed durable Gateway service/SQLite fixtures distinguish new observations, external waits and model notes; retain bounded no-progress counters and typed causes without retry authority. Android lifecycle/live-provider qualification is separate.",
+      "sha256": {
+        "gateway/v14/engineering.py": "ba6fa1dbeddf8497bf24a34c62f07fc5f39aeedf5a139c382b24abc58e251506",
+        "gateway/v14/engineering_recovery.py": "d678847f134745a29645c85bb5eb215e6e02a0f83a6f17fd5eee87eb979b518a",
+        "gateway/v14/workspace_progress.py": "179a4b0e72740bafa52332b1a3d2ad726d839d43794a1704ba8c61c8bfa397bb",
+        "gateway/tests/test_gateway_v14_engineering.py": "ccdfc8f5bc00b3dac07cd393f42eb311f707cd7bf79f5deb1c26cc09c878699a",
+        "gateway/tests/test_gateway_autonomous_recovery.py": "a857197277ca7dcb803e4ea7523b1bf7cd8317f2bcacf8219044e56a22b70ad6"
+      }
+    },
+    "failure-unknown-mutation-priority": {
+      "kind": "HOST_FIXTURE",
+      "test": "gateway/tests/test_gateway_autonomous_recovery.py",
+      "case": "test_classification_never_turns_transient_unknown_write_into_retry",
+      "scope": "Executed durable Gateway service/SQLite fixtures distinguish new observations, external waits and model notes; retain bounded no-progress counters and typed causes without retry authority. Android lifecycle/live-provider qualification is separate.",
+      "sha256": {
+        "gateway/v14/engineering.py": "ba6fa1dbeddf8497bf24a34c62f07fc5f39aeedf5a139c382b24abc58e251506",
+        "gateway/v14/engineering_recovery.py": "d678847f134745a29645c85bb5eb215e6e02a0f83a6f17fd5eee87eb979b518a",
+        "gateway/v14/workspace_progress.py": "179a4b0e72740bafa52332b1a3d2ad726d839d43794a1704ba8c61c8bfa397bb",
+        "gateway/tests/test_gateway_v14_engineering.py": "ccdfc8f5bc00b3dac07cd393f42eb311f707cd7bf79f5deb1c26cc09c878699a",
+        "gateway/tests/test_gateway_autonomous_recovery.py": "a857197277ca7dcb803e4ea7523b1bf7cd8317f2bcacf8219044e56a22b70ad6"
+      }
+    },
+    "hierarchy-source-relations": {
+      "kind": "HOST_FIXTURE",
+      "test": "gateway/tests/test_gateway_graph_hierarchy.py",
+      "case": "test_directory_module_package_summaries_preserve_source_and_confidence",
+      "scope": "Executed retained graph/service fixtures identify source-declared modules, packages and owners with exact anchors, confidence and omissions. Build boundaries are candidates; compiler/runtime resolution, owner permissions and review policy are not established.",
+      "sha256": {
+        "gateway/v14/code_graph/hierarchy.py": "d2738850323a6256fa4a9b2e054208980261beabb3403930c4d715d8ebf04542",
+        "gateway/v14/code_graph/engine.py": "d527164a274ce487264f60bb630049dc01af738e5eb7bb3600c4fdb7549dc720",
+        "gateway/v14/code_graph/extract.py": "0bfa0eab09ad43901a04ddf18594179fb58aeaea8f8ff7fd498f90a13c8bd8d4",
+        "gateway/v14/code_graph/paging.py": "c943692d136f41d05cf4b2ea3e00a2441ad29076edbf2db458f201ebaa8fd699",
+        "gateway/v14/code_graph/service.py": "337c4d4414b04f3e811b24f99b8bef144bf009b1273dba796b7f5fa082ec38ce",
+        "gateway/v14/code_graph/index_priority.py": "7e9b55b1e3fd9f53237efd551035e2f5ea01b82175dce925a34757c1b84ccdaf",
+        "gateway/v14/code_graph/__init__.py": "50092aa5e076e6c037c11d2ed926782cd8c4f339f9cb9c272ce2b9907aabc937",
+        "gateway/tests/test_gateway_v14_code_graph.py": "1148230e8a7c4e8373af371f9540bbe2d043f10f4eb34a0c55087a75ffe1c17a",
+        "gateway/tests/test_gateway_graph_hierarchy.py": "bf3cdb27f382806ce04503c79624a8cbf97b77c03f08af5fdd54336a1ae6e09b"
+      }
+    },
+    "hierarchy-module-packages": {
+      "kind": "HOST_FIXTURE",
+      "test": "gateway/tests/test_gateway_graph_hierarchy.py",
+      "case": "test_jvm_packages_remain_separate_across_build_boundaries",
+      "scope": "Executed retained graph/service fixtures identify source-declared modules, packages and owners with exact anchors, confidence and omissions. Build boundaries are candidates; compiler/runtime resolution, owner permissions and review policy are not established.",
+      "sha256": {
+        "gateway/v14/code_graph/hierarchy.py": "d2738850323a6256fa4a9b2e054208980261beabb3403930c4d715d8ebf04542",
+        "gateway/v14/code_graph/engine.py": "d527164a274ce487264f60bb630049dc01af738e5eb7bb3600c4fdb7549dc720",
+        "gateway/v14/code_graph/extract.py": "0bfa0eab09ad43901a04ddf18594179fb58aeaea8f8ff7fd498f90a13c8bd8d4",
+        "gateway/v14/code_graph/paging.py": "c943692d136f41d05cf4b2ea3e00a2441ad29076edbf2db458f201ebaa8fd699",
+        "gateway/v14/code_graph/service.py": "337c4d4414b04f3e811b24f99b8bef144bf009b1273dba796b7f5fa082ec38ce",
+        "gateway/v14/code_graph/index_priority.py": "7e9b55b1e3fd9f53237efd551035e2f5ea01b82175dce925a34757c1b84ccdaf",
+        "gateway/v14/code_graph/__init__.py": "50092aa5e076e6c037c11d2ed926782cd8c4f339f9cb9c272ce2b9907aabc937",
+        "gateway/tests/test_gateway_v14_code_graph.py": "1148230e8a7c4e8373af371f9540bbe2d043f10f4eb34a0c55087a75ffe1c17a",
+        "gateway/tests/test_gateway_graph_hierarchy.py": "bf3cdb27f382806ce04503c79624a8cbf97b77c03f08af5fdd54336a1ae6e09b"
+      }
+    },
+    "hierarchy-owner-rules": {
+      "kind": "HOST_FIXTURE",
+      "test": "gateway/tests/test_gateway_graph_hierarchy.py",
+      "case": "test_codeowners_priority_last_match_empty_owners_and_case_are_source_only",
+      "scope": "Executed retained graph/service fixtures identify source-declared modules, packages and owners with exact anchors, confidence and omissions. Build boundaries are candidates; compiler/runtime resolution, owner permissions and review policy are not established.",
+      "sha256": {
+        "gateway/v14/code_graph/hierarchy.py": "d2738850323a6256fa4a9b2e054208980261beabb3403930c4d715d8ebf04542",
+        "gateway/v14/code_graph/engine.py": "d527164a274ce487264f60bb630049dc01af738e5eb7bb3600c4fdb7549dc720",
+        "gateway/v14/code_graph/extract.py": "0bfa0eab09ad43901a04ddf18594179fb58aeaea8f8ff7fd498f90a13c8bd8d4",
+        "gateway/v14/code_graph/paging.py": "c943692d136f41d05cf4b2ea3e00a2441ad29076edbf2db458f201ebaa8fd699",
+        "gateway/v14/code_graph/service.py": "337c4d4414b04f3e811b24f99b8bef144bf009b1273dba796b7f5fa082ec38ce",
+        "gateway/v14/code_graph/index_priority.py": "7e9b55b1e3fd9f53237efd551035e2f5ea01b82175dce925a34757c1b84ccdaf",
+        "gateway/v14/code_graph/__init__.py": "50092aa5e076e6c037c11d2ed926782cd8c4f339f9cb9c272ce2b9907aabc937",
+        "gateway/tests/test_gateway_v14_code_graph.py": "1148230e8a7c4e8373af371f9540bbe2d043f10f4eb34a0c55087a75ffe1c17a",
+        "gateway/tests/test_gateway_graph_hierarchy.py": "bf3cdb27f382806ce04503c79624a8cbf97b77c03f08af5fdd54336a1ae6e09b"
+      }
+    },
+    "hierarchy-owner-patterns": {
+      "kind": "HOST_FIXTURE",
+      "test": "gateway/tests/test_gateway_graph_hierarchy.py",
+      "case": "test_codeowners_documented_glob_shapes_remain_bounded_and_exact",
+      "scope": "Executed retained graph/service fixtures identify source-declared modules, packages and owners with exact anchors, confidence and omissions. Build boundaries are candidates; compiler/runtime resolution, owner permissions and review policy are not established.",
+      "sha256": {
+        "gateway/v14/code_graph/hierarchy.py": "d2738850323a6256fa4a9b2e054208980261beabb3403930c4d715d8ebf04542",
+        "gateway/v14/code_graph/engine.py": "d527164a274ce487264f60bb630049dc01af738e5eb7bb3600c4fdb7549dc720",
+        "gateway/v14/code_graph/extract.py": "0bfa0eab09ad43901a04ddf18594179fb58aeaea8f8ff7fd498f90a13c8bd8d4",
+        "gateway/v14/code_graph/paging.py": "c943692d136f41d05cf4b2ea3e00a2441ad29076edbf2db458f201ebaa8fd699",
+        "gateway/v14/code_graph/service.py": "337c4d4414b04f3e811b24f99b8bef144bf009b1273dba796b7f5fa082ec38ce",
+        "gateway/v14/code_graph/index_priority.py": "7e9b55b1e3fd9f53237efd551035e2f5ea01b82175dce925a34757c1b84ccdaf",
+        "gateway/v14/code_graph/__init__.py": "50092aa5e076e6c037c11d2ed926782cd8c4f339f9cb9c272ce2b9907aabc937",
+        "gateway/tests/test_gateway_v14_code_graph.py": "1148230e8a7c4e8373af371f9540bbe2d043f10f4eb34a0c55087a75ffe1c17a",
+        "gateway/tests/test_gateway_graph_hierarchy.py": "bf3cdb27f382806ce04503c79624a8cbf97b77c03f08af5fdd54336a1ae6e09b"
+      }
+    },
+    "hierarchy-owner-omissions": {
+      "kind": "HOST_FIXTURE",
+      "test": "gateway/tests/test_gateway_graph_hierarchy.py",
+      "case": "test_unsupported_ownership_never_becomes_authoritative_or_complete",
+      "scope": "Executed retained graph/service fixtures identify source-declared modules, packages and owners with exact anchors, confidence and omissions. Build boundaries are candidates; compiler/runtime resolution, owner permissions and review policy are not established.",
+      "sha256": {
+        "gateway/v14/code_graph/hierarchy.py": "d2738850323a6256fa4a9b2e054208980261beabb3403930c4d715d8ebf04542",
+        "gateway/v14/code_graph/engine.py": "d527164a274ce487264f60bb630049dc01af738e5eb7bb3600c4fdb7549dc720",
+        "gateway/v14/code_graph/extract.py": "0bfa0eab09ad43901a04ddf18594179fb58aeaea8f8ff7fd498f90a13c8bd8d4",
+        "gateway/v14/code_graph/paging.py": "c943692d136f41d05cf4b2ea3e00a2441ad29076edbf2db458f201ebaa8fd699",
+        "gateway/v14/code_graph/service.py": "337c4d4414b04f3e811b24f99b8bef144bf009b1273dba796b7f5fa082ec38ce",
+        "gateway/v14/code_graph/index_priority.py": "7e9b55b1e3fd9f53237efd551035e2f5ea01b82175dce925a34757c1b84ccdaf",
+        "gateway/v14/code_graph/__init__.py": "50092aa5e076e6c037c11d2ed926782cd8c4f339f9cb9c272ce2b9907aabc937",
+        "gateway/tests/test_gateway_v14_code_graph.py": "1148230e8a7c4e8373af371f9540bbe2d043f10f4eb34a0c55087a75ffe1c17a",
+        "gateway/tests/test_gateway_graph_hierarchy.py": "bf3cdb27f382806ce04503c79624a8cbf97b77c03f08af5fdd54336a1ae6e09b"
+      }
+    },
+    "hierarchy-owner-priority": {
+      "kind": "HOST_FIXTURE",
+      "test": "gateway/tests/test_gateway_graph_hierarchy.py",
+      "case": "test_unindexed_preferred_ownership_does_not_fall_through_to_another_file",
+      "scope": "Executed retained graph/service fixtures identify source-declared modules, packages and owners with exact anchors, confidence and omissions. Build boundaries are candidates; compiler/runtime resolution, owner permissions and review policy are not established.",
+      "sha256": {
+        "gateway/v14/code_graph/hierarchy.py": "d2738850323a6256fa4a9b2e054208980261beabb3403930c4d715d8ebf04542",
+        "gateway/v14/code_graph/engine.py": "d527164a274ce487264f60bb630049dc01af738e5eb7bb3600c4fdb7549dc720",
+        "gateway/v14/code_graph/extract.py": "0bfa0eab09ad43901a04ddf18594179fb58aeaea8f8ff7fd498f90a13c8bd8d4",
+        "gateway/v14/code_graph/paging.py": "c943692d136f41d05cf4b2ea3e00a2441ad29076edbf2db458f201ebaa8fd699",
+        "gateway/v14/code_graph/service.py": "337c4d4414b04f3e811b24f99b8bef144bf009b1273dba796b7f5fa082ec38ce",
+        "gateway/v14/code_graph/index_priority.py": "7e9b55b1e3fd9f53237efd551035e2f5ea01b82175dce925a34757c1b84ccdaf",
+        "gateway/v14/code_graph/__init__.py": "50092aa5e076e6c037c11d2ed926782cd8c4f339f9cb9c272ce2b9907aabc937",
+        "gateway/tests/test_gateway_v14_code_graph.py": "1148230e8a7c4e8373af371f9540bbe2d043f10f4eb34a0c55087a75ffe1c17a",
+        "gateway/tests/test_gateway_graph_hierarchy.py": "bf3cdb27f382806ce04503c79624a8cbf97b77c03f08af5fdd54336a1ae6e09b"
+      }
+    },
+    "hierarchy-owner-unknown": {
+      "kind": "HOST_FIXTURE",
+      "test": "gateway/tests/test_gateway_graph_hierarchy.py",
+      "case": "test_unavailable_ownership_bytes_and_incomplete_tree_keep_unknowns",
+      "scope": "Executed retained graph/service fixtures identify source-declared modules, packages and owners with exact anchors, confidence and omissions. Build boundaries are candidates; compiler/runtime resolution, owner permissions and review policy are not established.",
+      "sha256": {
+        "gateway/v14/code_graph/hierarchy.py": "d2738850323a6256fa4a9b2e054208980261beabb3403930c4d715d8ebf04542",
+        "gateway/v14/code_graph/engine.py": "d527164a274ce487264f60bb630049dc01af738e5eb7bb3600c4fdb7549dc720",
+        "gateway/v14/code_graph/extract.py": "0bfa0eab09ad43901a04ddf18594179fb58aeaea8f8ff7fd498f90a13c8bd8d4",
+        "gateway/v14/code_graph/paging.py": "c943692d136f41d05cf4b2ea3e00a2441ad29076edbf2db458f201ebaa8fd699",
+        "gateway/v14/code_graph/service.py": "337c4d4414b04f3e811b24f99b8bef144bf009b1273dba796b7f5fa082ec38ce",
+        "gateway/v14/code_graph/index_priority.py": "7e9b55b1e3fd9f53237efd551035e2f5ea01b82175dce925a34757c1b84ccdaf",
+        "gateway/v14/code_graph/__init__.py": "50092aa5e076e6c037c11d2ed926782cd8c4f339f9cb9c272ce2b9907aabc937",
+        "gateway/tests/test_gateway_v14_code_graph.py": "1148230e8a7c4e8373af371f9540bbe2d043f10f4eb34a0c55087a75ffe1c17a",
+        "gateway/tests/test_gateway_graph_hierarchy.py": "bf3cdb27f382806ce04503c79624a8cbf97b77c03f08af5fdd54336a1ae6e09b"
+      }
+    },
+    "hierarchy-complete-pages": {
+      "kind": "HOST_FIXTURE",
+      "test": "gateway/tests/test_gateway_graph_hierarchy.py",
+      "case": "test_paged_hierarchy_covers_all_records_and_fences_query_scope_revision",
+      "scope": "Executed retained graph/service fixtures identify source-declared modules, packages and owners with exact anchors, confidence and omissions. Build boundaries are candidates; compiler/runtime resolution, owner permissions and review policy are not established.",
+      "sha256": {
+        "gateway/v14/code_graph/hierarchy.py": "d2738850323a6256fa4a9b2e054208980261beabb3403930c4d715d8ebf04542",
+        "gateway/v14/code_graph/engine.py": "d527164a274ce487264f60bb630049dc01af738e5eb7bb3600c4fdb7549dc720",
+        "gateway/v14/code_graph/extract.py": "0bfa0eab09ad43901a04ddf18594179fb58aeaea8f8ff7fd498f90a13c8bd8d4",
+        "gateway/v14/code_graph/paging.py": "c943692d136f41d05cf4b2ea3e00a2441ad29076edbf2db458f201ebaa8fd699",
+        "gateway/v14/code_graph/service.py": "337c4d4414b04f3e811b24f99b8bef144bf009b1273dba796b7f5fa082ec38ce",
+        "gateway/v14/code_graph/index_priority.py": "7e9b55b1e3fd9f53237efd551035e2f5ea01b82175dce925a34757c1b84ccdaf",
+        "gateway/v14/code_graph/__init__.py": "50092aa5e076e6c037c11d2ed926782cd8c4f339f9cb9c272ce2b9907aabc937",
+        "gateway/tests/test_gateway_v14_code_graph.py": "1148230e8a7c4e8373af371f9540bbe2d043f10f4eb34a0c55087a75ffe1c17a",
+        "gateway/tests/test_gateway_graph_hierarchy.py": "bf3cdb27f382806ce04503c79624a8cbf97b77c03f08af5fdd54336a1ae6e09b"
+      }
+    },
+    "hierarchy-filtered-ancestors": {
+      "kind": "HOST_FIXTURE",
+      "test": "gateway/tests/test_gateway_graph_hierarchy.py",
+      "case": "test_filtered_hierarchy_preserves_container_chain_without_unrelated_files",
+      "scope": "Executed retained graph/service fixtures identify source-declared modules, packages and owners with exact anchors, confidence and omissions. Build boundaries are candidates; compiler/runtime resolution, owner permissions and review policy are not established.",
+      "sha256": {
+        "gateway/v14/code_graph/hierarchy.py": "d2738850323a6256fa4a9b2e054208980261beabb3403930c4d715d8ebf04542",
+        "gateway/v14/code_graph/engine.py": "d527164a274ce487264f60bb630049dc01af738e5eb7bb3600c4fdb7549dc720",
+        "gateway/v14/code_graph/extract.py": "0bfa0eab09ad43901a04ddf18594179fb58aeaea8f8ff7fd498f90a13c8bd8d4",
+        "gateway/v14/code_graph/paging.py": "c943692d136f41d05cf4b2ea3e00a2441ad29076edbf2db458f201ebaa8fd699",
+        "gateway/v14/code_graph/service.py": "337c4d4414b04f3e811b24f99b8bef144bf009b1273dba796b7f5fa082ec38ce",
+        "gateway/v14/code_graph/index_priority.py": "7e9b55b1e3fd9f53237efd551035e2f5ea01b82175dce925a34757c1b84ccdaf",
+        "gateway/v14/code_graph/__init__.py": "50092aa5e076e6c037c11d2ed926782cd8c4f339f9cb9c272ce2b9907aabc937",
+        "gateway/tests/test_gateway_v14_code_graph.py": "1148230e8a7c4e8373af371f9540bbe2d043f10f4eb34a0c55087a75ffe1c17a",
+        "gateway/tests/test_gateway_graph_hierarchy.py": "bf3cdb27f382806ce04503c79624a8cbf97b77c03f08af5fdd54336a1ae6e09b"
+      }
+    },
+    "hierarchy-live-access": {
+      "kind": "HOST_FIXTURE",
+      "test": "gateway/tests/test_gateway_graph_hierarchy.py",
+      "case": "test_existing_service_exposes_source_summary_and_rechecks_account",
+      "scope": "Executed retained graph/service fixtures identify source-declared modules, packages and owners with exact anchors, confidence and omissions. Build boundaries are candidates; compiler/runtime resolution, owner permissions and review policy are not established.",
+      "sha256": {
+        "gateway/v14/code_graph/hierarchy.py": "d2738850323a6256fa4a9b2e054208980261beabb3403930c4d715d8ebf04542",
+        "gateway/v14/code_graph/engine.py": "d527164a274ce487264f60bb630049dc01af738e5eb7bb3600c4fdb7549dc720",
+        "gateway/v14/code_graph/extract.py": "0bfa0eab09ad43901a04ddf18594179fb58aeaea8f8ff7fd498f90a13c8bd8d4",
+        "gateway/v14/code_graph/paging.py": "c943692d136f41d05cf4b2ea3e00a2441ad29076edbf2db458f201ebaa8fd699",
+        "gateway/v14/code_graph/service.py": "337c4d4414b04f3e811b24f99b8bef144bf009b1273dba796b7f5fa082ec38ce",
+        "gateway/v14/code_graph/index_priority.py": "7e9b55b1e3fd9f53237efd551035e2f5ea01b82175dce925a34757c1b84ccdaf",
+        "gateway/v14/code_graph/__init__.py": "50092aa5e076e6c037c11d2ed926782cd8c4f339f9cb9c272ce2b9907aabc937",
+        "gateway/tests/test_gateway_v14_code_graph.py": "1148230e8a7c4e8373af371f9540bbe2d043f10f4eb34a0c55087a75ffe1c17a",
+        "gateway/tests/test_gateway_graph_hierarchy.py": "bf3cdb27f382806ce04503c79624a8cbf97b77c03f08af5fdd54336a1ae6e09b"
+      }
+    },
+    "hierarchy-cached-access": {
+      "kind": "HOST_FIXTURE",
+      "test": "gateway/tests/test_gateway_graph_hierarchy.py",
+      "case": "test_hierarchy_rechecks_access_and_account_after_cached_summary",
+      "scope": "Executed retained graph/service fixtures identify source-declared modules, packages and owners with exact anchors, confidence and omissions. Build boundaries are candidates; compiler/runtime resolution, owner permissions and review policy are not established.",
+      "sha256": {
+        "gateway/v14/code_graph/hierarchy.py": "d2738850323a6256fa4a9b2e054208980261beabb3403930c4d715d8ebf04542",
+        "gateway/v14/code_graph/engine.py": "d527164a274ce487264f60bb630049dc01af738e5eb7bb3600c4fdb7549dc720",
+        "gateway/v14/code_graph/extract.py": "0bfa0eab09ad43901a04ddf18594179fb58aeaea8f8ff7fd498f90a13c8bd8d4",
+        "gateway/v14/code_graph/paging.py": "c943692d136f41d05cf4b2ea3e00a2441ad29076edbf2db458f201ebaa8fd699",
+        "gateway/v14/code_graph/service.py": "337c4d4414b04f3e811b24f99b8bef144bf009b1273dba796b7f5fa082ec38ce",
+        "gateway/v14/code_graph/index_priority.py": "7e9b55b1e3fd9f53237efd551035e2f5ea01b82175dce925a34757c1b84ccdaf",
+        "gateway/v14/code_graph/__init__.py": "50092aa5e076e6c037c11d2ed926782cd8c4f339f9cb9c272ce2b9907aabc937",
+        "gateway/tests/test_gateway_v14_code_graph.py": "1148230e8a7c4e8373af371f9540bbe2d043f10f4eb34a0c55087a75ffe1c17a",
+        "gateway/tests/test_gateway_graph_hierarchy.py": "bf3cdb27f382806ce04503c79624a8cbf97b77c03f08af5fdd54336a1ae6e09b"
+      }
+    },
+    "hierarchy-compatible-fragments": {
+      "kind": "HOST_FIXTURE",
+      "test": "gateway/tests/test_gateway_graph_hierarchy.py",
+      "case": "test_v8_manifest_refresh_preserves_v7_fragments_and_discovers_codeowners",
+      "scope": "Executed retained graph/service fixtures identify source-declared modules, packages and owners with exact anchors, confidence and omissions. Build boundaries are candidates; compiler/runtime resolution, owner permissions and review policy are not established.",
+      "sha256": {
+        "gateway/v14/code_graph/hierarchy.py": "d2738850323a6256fa4a9b2e054208980261beabb3403930c4d715d8ebf04542",
+        "gateway/v14/code_graph/engine.py": "d527164a274ce487264f60bb630049dc01af738e5eb7bb3600c4fdb7549dc720",
+        "gateway/v14/code_graph/extract.py": "0bfa0eab09ad43901a04ddf18594179fb58aeaea8f8ff7fd498f90a13c8bd8d4",
+        "gateway/v14/code_graph/paging.py": "c943692d136f41d05cf4b2ea3e00a2441ad29076edbf2db458f201ebaa8fd699",
+        "gateway/v14/code_graph/service.py": "337c4d4414b04f3e811b24f99b8bef144bf009b1273dba796b7f5fa082ec38ce",
+        "gateway/v14/code_graph/index_priority.py": "7e9b55b1e3fd9f53237efd551035e2f5ea01b82175dce925a34757c1b84ccdaf",
+        "gateway/v14/code_graph/__init__.py": "50092aa5e076e6c037c11d2ed926782cd8c4f339f9cb9c272ce2b9907aabc937",
+        "gateway/tests/test_gateway_v14_code_graph.py": "1148230e8a7c4e8373af371f9540bbe2d043f10f4eb34a0c55087a75ffe1c17a",
+        "gateway/tests/test_gateway_graph_hierarchy.py": "bf3cdb27f382806ce04503c79624a8cbf97b77c03f08af5fdd54336a1ae6e09b"
+      }
+    },
+    "lsp-hierarchy-all-seeds": {
+      "kind": "HOST_FIXTURE",
+      "test": "gateway/tests/test_gateway_workspace_lsp_hierarchy.py",
+      "case": "test_every_prepared_item_is_reachable_over_bounded_pages",
+      "scope": "Executed stdio JSON-RPC/process fixtures preserve every prepared hierarchy item through bounded source/session-bound pages and enforce advertised capabilities. The server is a protocol fixture, not compiler accuracy or a real installed language-server qualification.",
+      "sha256": {
+        "gateway/v14/workspace_lsp.py": "3e71dd9fe6f72d7db94501753c7a4ad570bdfc88a2304743ab792b24fd5ed42f",
+        "gateway/v14/workspace_process.py": "b1c62a3cb536f942264caa82fa1660d21f77772e60d5b705e17bf97b47f09f2d",
+        "gateway/v14/workspace_terminal.py": "42fa3614f9f76af324b2d97e45d4cc82f285cadfb7390009ec4ac2cb38114f4c",
+        "gateway/v14/workspace_discovery.py": "154e7b654f09e18b02b0f3bd6432949114ec4af42f629bcaf81ae34b6f734e45",
+        "gateway/tests/test_gateway_workspace_lsp_hierarchy.py": "68b8aceef7a99edaaf25145da77f4562da053448eaee4d3315dd9e7219df34b7"
+      }
+    },
+    "lsp-hierarchy-byte-limit": {
+      "kind": "HOST_FIXTURE",
+      "test": "gateway/tests/test_gateway_workspace_lsp_hierarchy.py",
+      "case": "test_byte_budget_keeps_an_exact_continuation_for_unreturned_seeds",
+      "scope": "Executed stdio JSON-RPC/process fixtures preserve every prepared hierarchy item through bounded source/session-bound pages and enforce advertised capabilities. The server is a protocol fixture, not compiler accuracy or a real installed language-server qualification.",
+      "sha256": {
+        "gateway/v14/workspace_lsp.py": "3e71dd9fe6f72d7db94501753c7a4ad570bdfc88a2304743ab792b24fd5ed42f",
+        "gateway/v14/workspace_process.py": "b1c62a3cb536f942264caa82fa1660d21f77772e60d5b705e17bf97b47f09f2d",
+        "gateway/v14/workspace_terminal.py": "42fa3614f9f76af324b2d97e45d4cc82f285cadfb7390009ec4ac2cb38114f4c",
+        "gateway/v14/workspace_discovery.py": "154e7b654f09e18b02b0f3bd6432949114ec4af42f629bcaf81ae34b6f734e45",
+        "gateway/tests/test_gateway_workspace_lsp_hierarchy.py": "68b8aceef7a99edaaf25145da77f4562da053448eaee4d3315dd9e7219df34b7"
+      }
+    },
+    "lsp-hierarchy-advertised-methods": {
+      "kind": "HOST_FIXTURE",
+      "test": "gateway/tests/test_gateway_workspace_lsp_hierarchy.py",
+      "case": "test_inheritance_implementation_and_call_direction_follow_advertised_protocol",
+      "scope": "Executed stdio JSON-RPC/process fixtures preserve every prepared hierarchy item through bounded source/session-bound pages and enforce advertised capabilities. The server is a protocol fixture, not compiler accuracy or a real installed language-server qualification.",
+      "sha256": {
+        "gateway/v14/workspace_lsp.py": "3e71dd9fe6f72d7db94501753c7a4ad570bdfc88a2304743ab792b24fd5ed42f",
+        "gateway/v14/workspace_process.py": "b1c62a3cb536f942264caa82fa1660d21f77772e60d5b705e17bf97b47f09f2d",
+        "gateway/v14/workspace_terminal.py": "42fa3614f9f76af324b2d97e45d4cc82f285cadfb7390009ec4ac2cb38114f4c",
+        "gateway/v14/workspace_discovery.py": "154e7b654f09e18b02b0f3bd6432949114ec4af42f629bcaf81ae34b6f734e45",
+        "gateway/tests/test_gateway_workspace_lsp_hierarchy.py": "68b8aceef7a99edaaf25145da77f4562da053448eaee4d3315dd9e7219df34b7"
+      }
+    },
+    "lsp-hierarchy-null-versus-empty": {
+      "kind": "HOST_FIXTURE",
+      "test": "gateway/tests/test_gateway_workspace_lsp_hierarchy.py",
+      "case": "test_no_item_null_relationship_and_observed_empty_are_distinct",
+      "scope": "Executed stdio JSON-RPC/process fixtures preserve every prepared hierarchy item through bounded source/session-bound pages and enforce advertised capabilities. The server is a protocol fixture, not compiler accuracy or a real installed language-server qualification.",
+      "sha256": {
+        "gateway/v14/workspace_lsp.py": "3e71dd9fe6f72d7db94501753c7a4ad570bdfc88a2304743ab792b24fd5ed42f",
+        "gateway/v14/workspace_process.py": "b1c62a3cb536f942264caa82fa1660d21f77772e60d5b705e17bf97b47f09f2d",
+        "gateway/v14/workspace_terminal.py": "42fa3614f9f76af324b2d97e45d4cc82f285cadfb7390009ec4ac2cb38114f4c",
+        "gateway/v14/workspace_discovery.py": "154e7b654f09e18b02b0f3bd6432949114ec4af42f629bcaf81ae34b6f734e45",
+        "gateway/tests/test_gateway_workspace_lsp_hierarchy.py": "68b8aceef7a99edaaf25145da77f4562da053448eaee4d3315dd9e7219df34b7"
+      }
+    },
+    "lsp-hierarchy-source-session-fence": {
+      "kind": "HOST_FIXTURE",
+      "test": "gateway/tests/test_gateway_workspace_lsp_hierarchy.py",
+      "case": "test_continuations_reject_changed_input_query_and_server_session",
+      "scope": "Executed stdio JSON-RPC/process fixtures preserve every prepared hierarchy item through bounded source/session-bound pages and enforce advertised capabilities. The server is a protocol fixture, not compiler accuracy or a real installed language-server qualification.",
+      "sha256": {
+        "gateway/v14/workspace_lsp.py": "3e71dd9fe6f72d7db94501753c7a4ad570bdfc88a2304743ab792b24fd5ed42f",
+        "gateway/v14/workspace_process.py": "b1c62a3cb536f942264caa82fa1660d21f77772e60d5b705e17bf97b47f09f2d",
+        "gateway/v14/workspace_terminal.py": "42fa3614f9f76af324b2d97e45d4cc82f285cadfb7390009ec4ac2cb38114f4c",
+        "gateway/v14/workspace_discovery.py": "154e7b654f09e18b02b0f3bd6432949114ec4af42f629bcaf81ae34b6f734e45",
+        "gateway/tests/test_gateway_workspace_lsp_hierarchy.py": "68b8aceef7a99edaaf25145da77f4562da053448eaee4d3315dd9e7219df34b7"
+      }
+    },
+    "lsp-hierarchy-malformed-result": {
+      "kind": "HOST_FIXTURE",
+      "test": "gateway/tests/test_gateway_workspace_lsp_hierarchy.py",
+      "case": "test_malformed_or_oversized_result_cannot_claim_a_complete_empty_graph",
+      "scope": "Executed stdio JSON-RPC/process fixtures preserve every prepared hierarchy item through bounded source/session-bound pages and enforce advertised capabilities. The server is a protocol fixture, not compiler accuracy or a real installed language-server qualification.",
+      "sha256": {
+        "gateway/v14/workspace_lsp.py": "3e71dd9fe6f72d7db94501753c7a4ad570bdfc88a2304743ab792b24fd5ed42f",
+        "gateway/v14/workspace_process.py": "b1c62a3cb536f942264caa82fa1660d21f77772e60d5b705e17bf97b47f09f2d",
+        "gateway/v14/workspace_terminal.py": "42fa3614f9f76af324b2d97e45d4cc82f285cadfb7390009ec4ac2cb38114f4c",
+        "gateway/v14/workspace_discovery.py": "154e7b654f09e18b02b0f3bd6432949114ec4af42f629bcaf81ae34b6f734e45",
+        "gateway/tests/test_gateway_workspace_lsp_hierarchy.py": "68b8aceef7a99edaaf25145da77f4562da053448eaee4d3315dd9e7219df34b7"
+      }
+    },
+    "lsp-hierarchy-capability-admission": {
+      "kind": "HOST_FIXTURE",
+      "test": "gateway/tests/test_gateway_workspace_lsp_hierarchy.py",
+      "case": "test_missing_provider_and_bad_bounds_do_not_silently_change_operation",
+      "scope": "Executed stdio JSON-RPC/process fixtures preserve every prepared hierarchy item through bounded source/session-bound pages and enforce advertised capabilities. The server is a protocol fixture, not compiler accuracy or a real installed language-server qualification.",
+      "sha256": {
+        "gateway/v14/workspace_lsp.py": "3e71dd9fe6f72d7db94501753c7a4ad570bdfc88a2304743ab792b24fd5ed42f",
+        "gateway/v14/workspace_process.py": "b1c62a3cb536f942264caa82fa1660d21f77772e60d5b705e17bf97b47f09f2d",
+        "gateway/v14/workspace_terminal.py": "42fa3614f9f76af324b2d97e45d4cc82f285cadfb7390009ec4ac2cb38114f4c",
+        "gateway/v14/workspace_discovery.py": "154e7b654f09e18b02b0f3bd6432949114ec4af42f629bcaf81ae34b6f734e45",
+        "gateway/tests/test_gateway_workspace_lsp_hierarchy.py": "68b8aceef7a99edaaf25145da77f4562da053448eaee4d3315dd9e7219df34b7"
+      }
+    },
+    "lsp-hierarchy-process-replay": {
+      "kind": "HOST_FIXTURE",
+      "test": "gateway/tests/test_gateway_workspace_lsp_hierarchy.py",
+      "case": "test_process_boundary_carries_continuation_without_replaying_original_job",
+      "scope": "Executed stdio JSON-RPC/process fixtures preserve every prepared hierarchy item through bounded source/session-bound pages and enforce advertised capabilities. The server is a protocol fixture, not compiler accuracy or a real installed language-server qualification.",
+      "sha256": {
+        "gateway/v14/workspace_lsp.py": "3e71dd9fe6f72d7db94501753c7a4ad570bdfc88a2304743ab792b24fd5ed42f",
+        "gateway/v14/workspace_process.py": "b1c62a3cb536f942264caa82fa1660d21f77772e60d5b705e17bf97b47f09f2d",
+        "gateway/v14/workspace_terminal.py": "42fa3614f9f76af324b2d97e45d4cc82f285cadfb7390009ec4ac2cb38114f4c",
+        "gateway/v14/workspace_discovery.py": "154e7b654f09e18b02b0f3bd6432949114ec4af42f629bcaf81ae34b6f734e45",
+        "gateway/tests/test_gateway_workspace_lsp_hierarchy.py": "68b8aceef7a99edaaf25145da77f4562da053448eaee4d3315dd9e7219df34b7"
+      }
+    },
+    "lsp-hierarchy-owned-forwarding": {
+      "kind": "HOST_FIXTURE",
+      "test": "gateway/tests/test_gateway_workspace_lsp_hierarchy.py",
+      "case": "test_host_forwards_pages_and_binds_source_and_workspace_to_saved_ownership",
+      "scope": "Executed stdio JSON-RPC/process fixtures preserve every prepared hierarchy item through bounded source/session-bound pages and enforce advertised capabilities. The server is a protocol fixture, not compiler accuracy or a real installed language-server qualification.",
+      "sha256": {
+        "gateway/v14/workspace_lsp.py": "3e71dd9fe6f72d7db94501753c7a4ad570bdfc88a2304743ab792b24fd5ed42f",
+        "gateway/v14/workspace_process.py": "b1c62a3cb536f942264caa82fa1660d21f77772e60d5b705e17bf97b47f09f2d",
+        "gateway/v14/workspace_terminal.py": "42fa3614f9f76af324b2d97e45d4cc82f285cadfb7390009ec4ac2cb38114f4c",
+        "gateway/v14/workspace_discovery.py": "154e7b654f09e18b02b0f3bd6432949114ec4af42f629bcaf81ae34b6f734e45",
+        "gateway/tests/test_gateway_workspace_lsp_hierarchy.py": "68b8aceef7a99edaaf25145da77f4562da053448eaee4d3315dd9e7219df34b7"
+      }
+    },
+    "http-continue-source-authority": {
+      "kind": "HOST_FIXTURE",
+      "test": "gateway/tests/test_gateway_continuity_authority_http.py",
+      "case": "test_hostile_model_action_cannot_escalate_and_continue_survives_restart",
+      "scope": "Real packaged Gateway HTTP/process/SQLite boundary with loopback GitHub/model fixtures: forced restart, duplicate Continue, retained objective/source/deadline/budget/receipts, and rejected hostile mutations. Twelve assertions; zero fixture mutations. Real Android, Windows, authenticated GitHub and live models remain NOT_QUALIFIED.",
+      "sha256": {
+        "gateway/benchmarks/continuity_authority_qualification.py": "4fbf1755b260383cf6325aef197181c8e995181f99334c9ee7b9a247210fd684",
+        "gateway/v14/engineering.py": "ba6fa1dbeddf8497bf24a34c62f07fc5f39aeedf5a139c382b24abc58e251506",
+        "gateway/v14/engineering_routes.py": "b914b763e002421af407681b5ebdda859dd17eb619ba029575fbaad9b8845b5f",
+        "gateway/v14/engineering_recovery.py": "d678847f134745a29645c85bb5eb215e6e02a0f83a6f17fd5eee87eb979b518a",
+        "gateway/v14/engineering_workspace.py": "1f5e7e3c0c03d19bf9f3124214b9f5bc73804781f9997aae1757a2328017cf22",
+        "gateway/v14/workspace_guidance.py": "97b06c30660ee4e28750a94e37b10e7bd7fdda2e02db69112a59c79cd2d3d6ed",
+        "gateway/tests/test_gateway_continuity_authority_http.py": "c6fbfb65e64de02fb7b63a3849308eff4a4fe1e4b0ed6f5551af02039b7253b1"
+      }
+    },
+    "android-gateway-accepted-job-stall-retains-its-stage-without-becoming-an-unsent-setup-or-retry": {
+      "kind": "HOST_FIXTURE",
+      "test": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubGatewayFailureRecoveryTest.kt",
+      "case": "acceptedJobStallRetainsItsStageWithoutBecomingAnUnsentSetupOrRetry",
+      "scope": "Executed Kotlin policy owners with source-bound dependency declarations and disclosed unused ports. Typed causes remain diagnostic only and never grant replay/resume. This is not a full Android build, provider admission, Room lifecycle, or device qualification.",
+      "sha256": {
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubCausalFailure.kt": "4e71d4ca5bf58f4dc504b9654c0d897762740a2479d02843e32b8c3e46cd263f",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubEffectiveRecovery.kt": "08e79bf22e1faf922a0f0c1a96539740a2546efda0662d290a46f5200b75f537",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/ExecutionRecoveryGuidance.kt": "07babda8ed048fb4e6d91fa84c9fe793a9c768897770301ac9e4c197851f8dca",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GatewayEngineeringPrerequisiteRejected.kt": "54ce3f13709bfded56329d0323457eab0d46c8fb2876e24ec2d1a45de35cf199",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubFailurePresentation.kt": "4ecfa31e3ee4eba49eb4367d826c3c6407e8e9cf283e0e698979f1d9a4142552",
+        "docs/repairs/evidence/gateway20-2026-12-11/android-recovery.json": "828f0a5a2882cb8b1b9458b40f15af4d4ec6a662ba56fdd630569df0097caa26",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubGatewayFailureRecoveryTest.kt": "d5490f5dbeed90f7b06446914ac8f3a40ca009c4270d4d598d3141a3c3a0cb0a"
+      }
+    },
+    "android-gateway-storage-failure-keeps-the-original-checkpoint-and-rejects-repeated-submission": {
+      "kind": "HOST_FIXTURE",
+      "test": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubGatewayFailureRecoveryTest.kt",
+      "case": "storageFailureKeepsTheOriginalCheckpointAndRejectsRepeatedSubmission",
+      "scope": "Executed Kotlin policy owners with source-bound dependency declarations and disclosed unused ports. Typed causes remain diagnostic only and never grant replay/resume. This is not a full Android build, provider admission, Room lifecycle, or device qualification.",
+      "sha256": {
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubCausalFailure.kt": "4e71d4ca5bf58f4dc504b9654c0d897762740a2479d02843e32b8c3e46cd263f",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubEffectiveRecovery.kt": "08e79bf22e1faf922a0f0c1a96539740a2546efda0662d290a46f5200b75f537",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/ExecutionRecoveryGuidance.kt": "07babda8ed048fb4e6d91fa84c9fe793a9c768897770301ac9e4c197851f8dca",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GatewayEngineeringPrerequisiteRejected.kt": "54ce3f13709bfded56329d0323457eab0d46c8fb2876e24ec2d1a45de35cf199",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubFailurePresentation.kt": "4ecfa31e3ee4eba49eb4367d826c3c6407e8e9cf283e0e698979f1d9a4142552",
+        "docs/repairs/evidence/gateway20-2026-12-11/android-recovery.json": "828f0a5a2882cb8b1b9458b40f15af4d4ec6a662ba56fdd630569df0097caa26",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubGatewayFailureRecoveryTest.kt": "d5490f5dbeed90f7b06446914ac8f3a40ca009c4270d4d598d3141a3c3a0cb0a"
+      }
+    },
+    "android-gateway-known-gateway-classifications-are-diagnostic-and-never-grant-continuation": {
+      "kind": "HOST_FIXTURE",
+      "test": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubGatewayFailureRecoveryTest.kt",
+      "case": "knownGatewayClassificationsAreDiagnosticAndNeverGrantContinuation",
+      "scope": "Executed Kotlin policy owners with source-bound dependency declarations and disclosed unused ports. Typed causes remain diagnostic only and never grant replay/resume. This is not a full Android build, provider admission, Room lifecycle, or device qualification.",
+      "sha256": {
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubCausalFailure.kt": "4e71d4ca5bf58f4dc504b9654c0d897762740a2479d02843e32b8c3e46cd263f",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubEffectiveRecovery.kt": "08e79bf22e1faf922a0f0c1a96539740a2546efda0662d290a46f5200b75f537",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/ExecutionRecoveryGuidance.kt": "07babda8ed048fb4e6d91fa84c9fe793a9c768897770301ac9e4c197851f8dca",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GatewayEngineeringPrerequisiteRejected.kt": "54ce3f13709bfded56329d0323457eab0d46c8fb2876e24ec2d1a45de35cf199",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubFailurePresentation.kt": "4ecfa31e3ee4eba49eb4367d826c3c6407e8e9cf283e0e698979f1d9a4142552",
+        "docs/repairs/evidence/gateway20-2026-12-11/android-recovery.json": "828f0a5a2882cb8b1b9458b40f15af4d4ec6a662ba56fdd630569df0097caa26",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubGatewayFailureRecoveryTest.kt": "d5490f5dbeed90f7b06446914ac8f3a40ca009c4270d4d598d3141a3c3a0cb0a"
+      }
+    },
+    "android-gateway-gateway-wait-payload-retains-its-error-code-without-turning-retryable-observation-into-authority": {
+      "kind": "HOST_FIXTURE",
+      "test": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubGatewayFailureRecoveryTest.kt",
+      "case": "gatewayWaitPayloadRetainsItsErrorCodeWithoutTurningRetryableObservationIntoAuthority",
+      "scope": "Executed Kotlin policy owners with source-bound dependency declarations and disclosed unused ports. Typed causes remain diagnostic only and never grant replay/resume. This is not a full Android build, provider admission, Room lifecycle, or device qualification.",
+      "sha256": {
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubCausalFailure.kt": "4e71d4ca5bf58f4dc504b9654c0d897762740a2479d02843e32b8c3e46cd263f",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubEffectiveRecovery.kt": "08e79bf22e1faf922a0f0c1a96539740a2546efda0662d290a46f5200b75f537",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/ExecutionRecoveryGuidance.kt": "07babda8ed048fb4e6d91fa84c9fe793a9c768897770301ac9e4c197851f8dca",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GatewayEngineeringPrerequisiteRejected.kt": "54ce3f13709bfded56329d0323457eab0d46c8fb2876e24ec2d1a45de35cf199",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubFailurePresentation.kt": "4ecfa31e3ee4eba49eb4367d826c3c6407e8e9cf283e0e698979f1d9a4142552",
+        "docs/repairs/evidence/gateway20-2026-12-11/android-recovery.json": "828f0a5a2882cb8b1b9458b40f15af4d4ec6a662ba56fdd630569df0097caa26",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubGatewayFailureRecoveryTest.kt": "d5490f5dbeed90f7b06446914ac8f3a40ca009c4270d4d598d3141a3c3a0cb0a"
+      }
+    },
+    "android-gateway-classification-cannot-supply-arbitrary-commands-or-override-its-closed-contract": {
+      "kind": "HOST_FIXTURE",
+      "test": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubGatewayFailureRecoveryTest.kt",
+      "case": "classificationCannotSupplyArbitraryCommandsOrOverrideItsClosedContract",
+      "scope": "Executed Kotlin policy owners with source-bound dependency declarations and disclosed unused ports. Typed causes remain diagnostic only and never grant replay/resume. This is not a full Android build, provider admission, Room lifecycle, or device qualification.",
+      "sha256": {
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubCausalFailure.kt": "4e71d4ca5bf58f4dc504b9654c0d897762740a2479d02843e32b8c3e46cd263f",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubEffectiveRecovery.kt": "08e79bf22e1faf922a0f0c1a96539740a2546efda0662d290a46f5200b75f537",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/ExecutionRecoveryGuidance.kt": "07babda8ed048fb4e6d91fa84c9fe793a9c768897770301ac9e4c197851f8dca",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GatewayEngineeringPrerequisiteRejected.kt": "54ce3f13709bfded56329d0323457eab0d46c8fb2876e24ec2d1a45de35cf199",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubFailurePresentation.kt": "4ecfa31e3ee4eba49eb4367d826c3c6407e8e9cf283e0e698979f1d9a4142552",
+        "docs/repairs/evidence/gateway20-2026-12-11/android-recovery.json": "828f0a5a2882cb8b1b9458b40f15af4d4ec6a662ba56fdd630569df0097caa26",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubGatewayFailureRecoveryTest.kt": "d5490f5dbeed90f7b06446914ac8f3a40ca009c4270d4d598d3141a3c3a0cb0a"
+      }
+    },
+    "android-gateway-uncertain-mutation-wins-over-storage-repair-and-an-invalid-retry-claim": {
+      "kind": "HOST_FIXTURE",
+      "test": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubGatewayFailureRecoveryTest.kt",
+      "case": "uncertainMutationWinsOverStorageRepairAndAnInvalidRetryClaim",
+      "scope": "Executed Kotlin policy owners with source-bound dependency declarations and disclosed unused ports. Typed causes remain diagnostic only and never grant replay/resume. This is not a full Android build, provider admission, Room lifecycle, or device qualification.",
+      "sha256": {
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubCausalFailure.kt": "4e71d4ca5bf58f4dc504b9654c0d897762740a2479d02843e32b8c3e46cd263f",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubEffectiveRecovery.kt": "08e79bf22e1faf922a0f0c1a96539740a2546efda0662d290a46f5200b75f537",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/ExecutionRecoveryGuidance.kt": "07babda8ed048fb4e6d91fa84c9fe793a9c768897770301ac9e4c197851f8dca",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GatewayEngineeringPrerequisiteRejected.kt": "54ce3f13709bfded56329d0323457eab0d46c8fb2876e24ec2d1a45de35cf199",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubFailurePresentation.kt": "4ecfa31e3ee4eba49eb4367d826c3c6407e8e9cf283e0e698979f1d9a4142552",
+        "docs/repairs/evidence/gateway20-2026-12-11/android-recovery.json": "828f0a5a2882cb8b1b9458b40f15af4d4ec6a662ba56fdd630569df0097caa26",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubGatewayFailureRecoveryTest.kt": "d5490f5dbeed90f7b06446914ac8f3a40ca009c4270d4d598d3141a3c3a0cb0a"
+      }
+    },
+    "android-gateway-typed-unknown-outcome-wins-over-malformed-or-nonmutation-classification": {
+      "kind": "HOST_FIXTURE",
+      "test": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubGatewayFailureRecoveryTest.kt",
+      "case": "typedUnknownOutcomeWinsOverMalformedOrNonmutationClassification",
+      "scope": "Executed Kotlin policy owners with source-bound dependency declarations and disclosed unused ports. Typed causes remain diagnostic only and never grant replay/resume. This is not a full Android build, provider admission, Room lifecycle, or device qualification.",
+      "sha256": {
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubCausalFailure.kt": "4e71d4ca5bf58f4dc504b9654c0d897762740a2479d02843e32b8c3e46cd263f",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubEffectiveRecovery.kt": "08e79bf22e1faf922a0f0c1a96539740a2546efda0662d290a46f5200b75f537",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/ExecutionRecoveryGuidance.kt": "07babda8ed048fb4e6d91fa84c9fe793a9c768897770301ac9e4c197851f8dca",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GatewayEngineeringPrerequisiteRejected.kt": "54ce3f13709bfded56329d0323457eab0d46c8fb2876e24ec2d1a45de35cf199",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubFailurePresentation.kt": "4ecfa31e3ee4eba49eb4367d826c3c6407e8e9cf283e0e698979f1d9a4142552",
+        "docs/repairs/evidence/gateway20-2026-12-11/android-recovery.json": "828f0a5a2882cb8b1b9458b40f15af4d4ec6a662ba56fdd630569df0097caa26",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubGatewayFailureRecoveryTest.kt": "d5490f5dbeed90f7b06446914ac8f3a40ca009c4270d4d598d3141a3c3a0cb0a"
+      }
+    },
+    "android-gateway-stale-historical-classification-cannot-change-the-current-failure-or-completed-task": {
+      "kind": "HOST_FIXTURE",
+      "test": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubGatewayFailureRecoveryTest.kt",
+      "case": "staleHistoricalClassificationCannotChangeTheCurrentFailureOrCompletedTask",
+      "scope": "Executed Kotlin policy owners with source-bound dependency declarations and disclosed unused ports. Typed causes remain diagnostic only and never grant replay/resume. This is not a full Android build, provider admission, Room lifecycle, or device qualification.",
+      "sha256": {
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubCausalFailure.kt": "4e71d4ca5bf58f4dc504b9654c0d897762740a2479d02843e32b8c3e46cd263f",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubEffectiveRecovery.kt": "08e79bf22e1faf922a0f0c1a96539740a2546efda0662d290a46f5200b75f537",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/ExecutionRecoveryGuidance.kt": "07babda8ed048fb4e6d91fa84c9fe793a9c768897770301ac9e4c197851f8dca",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GatewayEngineeringPrerequisiteRejected.kt": "54ce3f13709bfded56329d0323457eab0d46c8fb2876e24ec2d1a45de35cf199",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubFailurePresentation.kt": "4ecfa31e3ee4eba49eb4367d826c3c6407e8e9cf283e0e698979f1d9a4142552",
+        "docs/repairs/evidence/gateway20-2026-12-11/android-recovery.json": "828f0a5a2882cb8b1b9458b40f15af4d4ec6a662ba56fdd630569df0097caa26",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubGatewayFailureRecoveryTest.kt": "d5490f5dbeed90f7b06446914ac8f3a40ca009c4270d4d598d3141a3c3a0cb0a"
+      }
+    },
+    "android-saved-stall-cause": {
+      "kind": "HOST_FIXTURE",
+      "test": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/GatewayRecoveryPresentationTest.kt",
+      "case": "acceptedStalledJobKeepsOriginalSelectionAndOffersCheckpointInspection",
+      "scope": "Executed saved-job presentation against exact model declarations with uninstantiable nullable optional-field ports. No request dispatch, serializer or Android lifecycle qualification is claimed.",
+      "sha256": {
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubCausalFailure.kt": "4e71d4ca5bf58f4dc504b9654c0d897762740a2479d02843e32b8c3e46cd263f",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubEffectiveRecovery.kt": "08e79bf22e1faf922a0f0c1a96539740a2546efda0662d290a46f5200b75f537",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/ExecutionRecoveryGuidance.kt": "07babda8ed048fb4e6d91fa84c9fe793a9c768897770301ac9e4c197851f8dca",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GatewayEngineeringPrerequisiteRejected.kt": "54ce3f13709bfded56329d0323457eab0d46c8fb2876e24ec2d1a45de35cf199",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubFailurePresentation.kt": "4ecfa31e3ee4eba49eb4367d826c3c6407e8e9cf283e0e698979f1d9a4142552",
+        "docs/repairs/evidence/gateway20-2026-12-11/android-recovery.json": "828f0a5a2882cb8b1b9458b40f15af4d4ec6a662ba56fdd630569df0097caa26",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/GatewayRecoveryPresentation.kt": "11cfa2a0e570fe312feddc5a19781cb120c2b29003a7e065335ff8b450b63f60",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GatewayEngineeringModels.kt": "8ee8c8e11c2bdcddca3bca15df4a737523be253ec93f81fa7cb890ee28bb1053",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/GatewayRecoveryPresentationTest.kt": "631893c34cd858fe56e8b8785003726f5f5b184b42573e8d0cb45ee5301f34c6"
+      }
+    },
+    "android-saved-classified-cause": {
+      "kind": "HOST_FIXTURE",
+      "test": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/GatewayRecoveryPresentationTest.kt",
+      "case": "genericHostFailureUsesItsTypedCauseAndPrioritizesUncertainMutations",
+      "scope": "Executed saved-job presentation against exact model declarations with uninstantiable nullable optional-field ports. No request dispatch, serializer or Android lifecycle qualification is claimed.",
+      "sha256": {
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubCausalFailure.kt": "4e71d4ca5bf58f4dc504b9654c0d897762740a2479d02843e32b8c3e46cd263f",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubEffectiveRecovery.kt": "08e79bf22e1faf922a0f0c1a96539740a2546efda0662d290a46f5200b75f537",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/ExecutionRecoveryGuidance.kt": "07babda8ed048fb4e6d91fa84c9fe793a9c768897770301ac9e4c197851f8dca",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GatewayEngineeringPrerequisiteRejected.kt": "54ce3f13709bfded56329d0323457eab0d46c8fb2876e24ec2d1a45de35cf199",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubFailurePresentation.kt": "4ecfa31e3ee4eba49eb4367d826c3c6407e8e9cf283e0e698979f1d9a4142552",
+        "docs/repairs/evidence/gateway20-2026-12-11/android-recovery.json": "828f0a5a2882cb8b1b9458b40f15af4d4ec6a662ba56fdd630569df0097caa26",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/GatewayRecoveryPresentation.kt": "11cfa2a0e570fe312feddc5a19781cb120c2b29003a7e065335ff8b450b63f60",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GatewayEngineeringModels.kt": "8ee8c8e11c2bdcddca3bca15df4a737523be253ec93f81fa7cb890ee28bb1053",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/GatewayRecoveryPresentationTest.kt": "631893c34cd858fe56e8b8785003726f5f5b184b42573e8d0cb45ee5301f34c6"
+      }
     }
   },
   "mandatory_scenarios": [
@@ -7841,7 +8752,8 @@
         "paused-task-scope",
         "paused-task-uncertain",
         "paused-task-head",
-        "paused-task-approval"
+        "paused-task-approval",
+        "http-continue-source-authority"
       ],
       "end_to_end_status": "NOT_QUALIFIED"
     },
@@ -7939,7 +8851,8 @@
       "related_host_evidence": [
         "external-text-authority",
         "external-text-bounds",
-        "external-text-origins"
+        "external-text-origins",
+        "http-continue-source-authority"
       ],
       "end_to_end_status": "NOT_QUALIFIED"
     }

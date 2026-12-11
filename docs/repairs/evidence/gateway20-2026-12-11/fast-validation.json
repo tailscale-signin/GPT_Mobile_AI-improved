@@ -1,0 +1,25 @@
+{
+  "status": "PASSED",
+  "command": "bash scripts/validate-local.sh fast",
+  "runtime_commit": "1e2741ef052382f611d2f060cf0fd6891f056791",
+  "reported_cases": 1402,
+  "passed_cases": 1395,
+  "skipped_cases": 7,
+  "log": "docs/repairs/evidence/gateway20-2026-12-11/fast-validation.log",
+  "log_sha256": "24461f70c29be655a26f248074837d5bb3caf8929fa97c4d5fcb546fcfa955d6",
+  "checks": [
+    "CI policy",
+    "Architecture owners",
+    "300-item prior inventory consistency",
+    "400-item generation traceability",
+    "Generated source/reference/contracts/inventory consistency",
+    "Dependency catalog",
+    "Gateway package integrity",
+    "Tracked-source credential scan",
+    "Script unit tests",
+    "Android regex validation",
+    "XML and icon resources"
+  ],
+  "full_android_qualified": false,
+  "scope": "Host-only checks. Script fixture logs include deliberately simulated failures; the command exited successfully. Release-scope is a separate gate."
+}

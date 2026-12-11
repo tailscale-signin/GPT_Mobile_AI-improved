@@ -105,7 +105,14 @@ class SignedManifestTests(unittest.TestCase):
                 self.assertIsNone(session.process)
                 self.assertTrue(runtime.get_all_mcp_tools(True))
                 self.assertEqual('OK', session.call('tools/call', params)['content'][0]['text'])
-                with patch.object(runtime.gateway_catalogue, 'ttl', 0), self.assertRaises(PermissionError):
+                # Make the observation explicitly stale rather than relying on the
+                # wall-clock/monotonic resolution between adjacent calls (notably Windows).
+                catalogue = runtime.gateway_catalogue
+                key = catalogue.key(self.name, self.config)
+                with catalogue.lock:
+                    cached = catalogue.cache[key]
+                    catalogue.cache[key] = (cached[0] - 1, *cached[1:])
+                with patch.object(catalogue, 'ttl', 0), self.assertRaises(PermissionError):
                     session.call('tools/call', params)
                 path.write_text(json.dumps({'mcpServers': {}}))
                 with self.assertRaises(PermissionError):

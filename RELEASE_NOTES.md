@@ -1,5 +1,9 @@
 # Android 0.9.66.19 — GitHub intelligence, voice and Windows Gateway
 
+## Gateway regression qualification
+
+- Make the signed MCP held-session catalogue expiry regression use explicitly aged evidence instead of relying on monotonic clock resolution between adjacent calls; preserve positive dispatch and revoked-configuration assertions. No production authentication or freshness policy is relaxed.
+
 ## Adaptive Intelligence (partial implementation)
 
 - Protect a complete first Combined writer input/output allocation before reserving input for a later pass under a tight accepted total-token ceiling. Preserve the accepted output guidance, mandatory work, existing hard caps and frozen plan semantics; hosted integration and all fifteen Adaptive Intelligence acceptance items remain unqualified.

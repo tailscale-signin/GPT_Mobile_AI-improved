@@ -2039,9 +2039,11 @@
           "evidence": [
             "unreachable-range",
             "python-flow",
-            "android-graph-page-identity"
+            "android-graph-page-identity",
+            "python-exception-patterns",
+            "python-loop-targets"
           ],
-          "implementation_scope": "Single-path Python analysis covers unconditional exits in one statement suite."
+          "implementation_scope": "Revision-bound Python analysis covers exits within suites, constant conditionals and loops, terminating exception paths and exhaustive matches. Dynamic and cross-language obsolescence require separate analysis."
         },
         {
           "id": "O10",
@@ -5206,7 +5208,7 @@
       "scope": "Gateway indexes a fixture and returns only unreachable Python suite ranges, bound to path, commit and blob across pages. Checks revocation and cross-path cursor rejection.",
       "sha256": {
         "gateway/tests/test_gateway_v14_code_graph.py": "c42228d411e488478d727bd057c924352f7a5e64dee816e98028b9cacc24bad8",
-        "gateway/v14/code_graph/unreachable.py": "0d3ae3cd627b68b81f2f62ac5534c57af3df19f58cb12b729c22e911f8453ac6",
+        "gateway/v14/code_graph/unreachable.py": "9fbec1bcfd4114bc84c3d69338018cfa885e83d52b6adb68d110434091019aee",
         "gateway/v14/code_graph/service.py": "97bae81e26592daff58a912eb192245ca7cfb9d83b2bda86eac066f9e8d881c1",
         "gateway/v14/code_graph/engine.py": "feddf4f61df99f19699cc7d83bd5d219fb371d7b01ff2fd13dd0aabf3c972e7f"
       }
@@ -5282,7 +5284,7 @@
       "scope": "An actual graph request resolves the exact revision and blob before identifying both a constant false branch and a statement after two terminating branches. It preserves a reachable statement in a sibling function.",
       "sha256": {
         "gateway/tests/test_gateway_v14_code_graph.py": "c42228d411e488478d727bd057c924352f7a5e64dee816e98028b9cacc24bad8",
-        "gateway/v14/code_graph/unreachable.py": "0d3ae3cd627b68b81f2f62ac5534c57af3df19f58cb12b729c22e911f8453ac6",
+        "gateway/v14/code_graph/unreachable.py": "9fbec1bcfd4114bc84c3d69338018cfa885e83d52b6adb68d110434091019aee",
         "gateway/v14/code_graph/engine.py": "feddf4f61df99f19699cc7d83bd5d219fb371d7b01ff2fd13dd0aabf3c972e7f",
         "gateway/v14/code_graph/service.py": "97bae81e26592daff58a912eb192245ca7cfb9d83b2bda86eac066f9e8d881c1"
       }
@@ -5522,6 +5524,26 @@
         "gateway/v14/code_graph/engine.py": "feddf4f61df99f19699cc7d83bd5d219fb371d7b01ff2fd13dd0aabf3c972e7f",
         "gateway/v14/code_graph/fragments.py": "9e9f3c2d83a69af4217dab7d7c82326382e11d597a1f97c244584b976f206d8e",
         "gateway/v14/code_graph/service.py": "97bae81e26592daff58a912eb192245ca7cfb9d83b2bda86eac066f9e8d881c1"
+      }
+    },
+    "python-exception-patterns": {
+      "kind": "HOST_FIXTURE",
+      "test": "gateway/tests/test_gateway_python_control_flow.py",
+      "case": "test_exception_paths_and_guarded_match_preserve_reachable_code",
+      "scope": "Exit ranges account for finally, handlers and an exhaustive match while preserving fallthrough after guarded matches and recovering handlers.",
+      "sha256": {
+        "gateway/tests/test_gateway_python_control_flow.py": "bf35ca459eb62fe3d59112c60fbefeb21a75a2927046dc84ee8fd954394b9788",
+        "gateway/v14/code_graph/unreachable.py": "9fbec1bcfd4114bc84c3d69338018cfa885e83d52b6adb68d110434091019aee"
+      }
+    },
+    "python-loop-targets": {
+      "kind": "HOST_FIXTURE",
+      "test": "gateway/tests/test_gateway_python_control_flow.py",
+      "case": "test_constant_loops_respect_break_target_and_pagination_version",
+      "scope": "Dead bodies and loop else suites distinguish break targets inside nested loops. Earlier analyzer result cursors cannot address the changed finding set.",
+      "sha256": {
+        "gateway/tests/test_gateway_python_control_flow.py": "bf35ca459eb62fe3d59112c60fbefeb21a75a2927046dc84ee8fd954394b9788",
+        "gateway/v14/code_graph/unreachable.py": "9fbec1bcfd4114bc84c3d69338018cfa885e83d52b6adb68d110434091019aee"
       }
     }
   },

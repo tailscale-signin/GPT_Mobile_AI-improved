@@ -1217,7 +1217,7 @@
 "gateway/v14/capability_inventory.py":"13fd94f051c4a7a420ea945d10191ce68c725d1b",
 "gateway/v14/code_graph/maintenance.py":"ef9931f26798a372982a1566e54fc1297db11e52",
 "gateway/v14/code_graph/sync.py":"531325a5d287746467419a02fb00a55fff561369",
-"gateway/v14/code_graph/unreachable.py":"f08187480be5bed6f1a89886744ac535916f5f2f",
+"gateway/v14/code_graph/unreachable.py":"79134e56e4601a7097f12b2359700f863eb60d3b",
 "gateway/v14/control_settings.py":"2ac297d5ed791b41c0dd8006bb6f5883d4231d64",
 "gateway/v14/conversations.py":"cb4c0590d90259328e62b0d04c1df1e988713be3",
 "gateway/v14/copilot_tasks.py":"4786fa2cbef110e06edc606007543152dd4b5367",

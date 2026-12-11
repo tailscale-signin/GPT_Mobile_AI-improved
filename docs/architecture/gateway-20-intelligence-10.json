@@ -1653,7 +1653,18 @@
             "github-dispatch-actor-timing",
             "github-dispatch-log-redirect-timing"
           ],
-          "implementation_scope": "Job-bound engineering API responses, network interruptions, actor checks and redirected log downloads retain observed timing. Other adapters and non-job API reads remain outside this accounting."
+          "implementation_scope": "Job-bound engineering API responses, network interruptions, actor checks and redirected log downloads retain observed timing. Other adapters and non-job API reads remain outside this accounting.",
+          "request_timing_receipt": {
+            "path": "docs/architecture/qualification/gateway-20-github-request-timing.json",
+            "sha256": "15de252d3d9705d1c9c2b754d7046cafeffcf7fae833c970b14472be00633101",
+            "revision": "f1572d7c48ae0b7bdd66e7d67073c6e2a1e38d42",
+            "qualifier": "scripts/validation/qualify_gateway_github_request_evidence.py",
+            "qualifier_sha256": "d5676b571b9a90a6555a0e8cd78aff811b11c3c299fc4828bbcfdc04565917fd",
+            "workflow_run_id": 48842185231,
+            "job_url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/actions/runs/48842185231/job/150184878586",
+            "artifact_id": 16555015532,
+            "artifact_archive_sha256": "877c794e1e687608dc035898b5dab2d637cd4e1100298e0494b03fc5f14a239c"
+          }
         }
       ]
     },

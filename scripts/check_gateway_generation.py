@@ -83,6 +83,23 @@ def validate(document, root):
                                    and re.fullmatch(r'[0-9a-f]{40}', item.get('commit_sha') or '')
                                    and re.fullmatch(r'[0-9a-f]{64}', item.get(identity) or '') for item in observations)):
                     raise ValueError(f"Invalid provider {key} for {row['id']}")
+            if timing := row.get('request_timing_receipt'):
+                result = recorded_json(timing)
+                qualifier = source(timing['qualifier']).read_bytes().replace(b'\r\n', b'\n')
+                if (row['id'] != 'K10' or result.get('requirement') != row['id'] or result.get('status') != 'PASSED'
+                        or result.get('source_revision') != timing.get('revision')
+                        or not re.fullmatch(r'[a-f0-9]{40}', result.get('source_revision') or '')
+                        or not result.get('environment') or not result.get('scope')
+                        or not result.get('repository') or not re.fullmatch(r'[a-f0-9]{40}', result.get('head_sha') or '')
+                        or result.get('qualifier_sha256') != timing.get('qualifier_sha256')
+                        or hashlib.sha256(qualifier).hexdigest() != timing['qualifier_sha256']
+                        or not re.fullmatch(r'[a-f0-9]{64}', result.get('gateway_manifest_sha256') or '')
+                        or any(type(result.get(key)) is not int or result[key] < 1 for key in ('run_id', 'attempt', 'actions_job_id'))
+                        or result.get('verified_after_reopen') is not True
+                        or result.get('api_status') != 302 or result.get('download_status') != 200
+                        or any(type(result.get(key)) is not int or result[key] < 0 for key in (
+                            'api_response_headers_ms', 'download_transport_and_decode_ms'))):
+                    raise ValueError(f"Invalid GitHub timing receipt for {row['id']}")
             dependencies[row['id']] = set(row['depends_on'])
     ready = set()
     while len(ready) < len(dependencies):

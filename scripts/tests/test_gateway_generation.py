@@ -42,3 +42,16 @@ class QualificationReceiptTests(unittest.TestCase):
         row['directory_integration_receipt'] = row['live_integration_receipt']
         with self.assertRaisesRegex(ValueError, 'Invalid provider directory_integration_receipt'):
             validate(ledger, ROOT)
+
+    def test_github_timing_receipt_cannot_certify_another_requirement_or_revision(self):
+        for change in ('requirement', 'revision'):
+            with self.subTest(change=change):
+                ledger = copy.deepcopy(self.ledger)
+                rows = ledger['areas']['K']['requirements']
+                row = next(r for r in rows if r['id'] == 'K10')
+                if change == 'requirement':
+                    rows[0]['request_timing_receipt'] = row.pop('request_timing_receipt')
+                else:
+                    row['request_timing_receipt']['revision'] = '0' * 40
+                with self.assertRaisesRegex(ValueError, 'Invalid GitHub timing receipt'):
+                    validate(ledger, ROOT)

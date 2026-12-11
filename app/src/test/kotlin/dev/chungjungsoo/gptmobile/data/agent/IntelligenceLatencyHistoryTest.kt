@@ -261,8 +261,12 @@ class IntelligenceLatencyHistoryTest {
     @Test
     fun committedIncompleteOutcomesInvalidateOnlyTheirOwnTimingCohort() {
         val incomplete = setOf(
-            AgentRunStatus.FAILED, AgentRunStatus.BLOCKED, AgentRunStatus.PARTIAL,
-            AgentRunStatus.EVIDENCE_MISSING, AgentRunStatus.INTERRUPTED, AgentRunStatus.COMPLETED
+            AgentRunStatus.FAILED,
+            AgentRunStatus.BLOCKED,
+            AgentRunStatus.PARTIAL,
+            AgentRunStatus.EVIDENCE_MISSING,
+            AgentRunStatus.INTERRUPTED,
+            AgentRunStatus.COMPLETED,
         )
         for (status in incomplete) {
             val history = IntelligenceLatencyHistory(clockMillis = { 10L })
@@ -282,9 +286,13 @@ class IntelligenceLatencyHistoryTest {
     @Test
     fun pausedCanceledAndUncommittedAttemptsReleaseTheirForecastWithoutInventingObservations() {
         val neutral = listOf(
-            AgentRunStatus.CANCELED, AgentRunStatus.WAITING_FOR_APPROVAL,
-            AgentRunStatus.WAITING_MEMORY, AgentRunStatus.WAITING_PROVIDER_LIMIT,
-            AgentRunStatus.WAITING_REMOTE_JOB, AgentRunStatus.QUEUED, AgentRunStatus.RUNNING
+            AgentRunStatus.CANCELED,
+            AgentRunStatus.WAITING_FOR_APPROVAL,
+            AgentRunStatus.WAITING_MEMORY,
+            AgentRunStatus.WAITING_PROVIDER_LIMIT,
+            AgentRunStatus.WAITING_REMOTE_JOB,
+            AgentRunStatus.QUEUED,
+            AgentRunStatus.RUNNING,
         )
         val history = IntelligenceLatencyHistory(clockMillis = { 10L })
         repeat(5) { history.record("A", 200L) }

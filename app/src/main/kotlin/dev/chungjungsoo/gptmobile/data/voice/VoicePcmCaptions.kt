@@ -724,7 +724,7 @@ internal class VoicePcmCaptions(
                 streamStart > other.streamStart ||
                     streamStart == other.streamStart &&
                     (segment > other.segment || segment == other.segment && startByte >= other.endByte)
-            )
+                )
 
     /** Retain the active cue during a pause/refill so the renderer can freeze the same word. */
     @Synchronized fun active(): VoicePcmCue? = current

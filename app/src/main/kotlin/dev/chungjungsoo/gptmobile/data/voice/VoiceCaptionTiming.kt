@@ -40,8 +40,9 @@ data class VoiceCaptionTiming(
             (
                 !requireVerifiedWordTiming ||
                     cueProvenance != VoiceWordCueProvenance.ESTIMATED ||
-                    estimatedFallback && rawPresentedFrame?.let { it >= wordStartFrame && it > 0 } == true
-            )
+                    estimatedFallback &&
+                    rawPresentedFrame?.let { it >= wordStartFrame && it > 0 } == true
+                )
 
     internal fun showsSpokenWord(): Boolean = presentedFrame in wordStartFrame until wordEndFrame &&
         allowsWordHighlight() &&

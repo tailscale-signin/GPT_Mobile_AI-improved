@@ -424,7 +424,7 @@
 "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoiceBackendCapabilityStore.kt":"5581de69e6cd6c5c2b348ef167d018bcac0e3590",
 "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoiceCaptionRouteCalibration.kt":"3a661863c1503d9d6b3ff1d018edff1b003dbf26",
 "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoiceCaptionRouteIdentity.kt":"b9b98238e52e59ae12fb138452eb2a3e7da42dae",
-"app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoiceCaptionTiming.kt":"95e4cbaceafb48651e0f067d9b7e1a7aa40ba40a",
+"app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoiceCaptionTiming.kt":"a011a2415bc6609232301540549703f17a58259e",
 "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoiceCaptureFailure.kt":"bbd38b4fb70ada2fb38fabf55487311b09cf5c57",
 "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoiceCommunicationRoute.kt":"1a4ca6939dde6fbd75d1384370d5bacd471c05eb",
 "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoiceCpuSchedulingPolicy.kt":"d6ad6d095610511cf4c8b0c445bea7cded92d5aa",

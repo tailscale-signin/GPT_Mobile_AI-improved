@@ -62,7 +62,8 @@ internal class VoicePlaybackClock(private val sampleRate: Int) {
                 previousPlaying != playing ||
                 routeChanged ||
                 terminal ||
-                playing && nowMs - lastUpdateMs >= VOICE_CAPTION_REFRESH_INTERVAL_MS
+                playing &&
+                nowMs - lastUpdateMs >= VOICE_CAPTION_REFRESH_INTERVAL_MS
 
         fun captionFrames(
             presented: Long,

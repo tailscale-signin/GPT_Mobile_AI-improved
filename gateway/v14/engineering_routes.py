@@ -28,6 +28,7 @@ from v14.conversation_policy import verify_mutation_identity, MUTATION_IDENTITY_
 from v14.repository_lifecycle import RepositoryLifecycle, RepositoryLifecycleError
 from v14.copilot_tasks import CopilotTaskError
 from v14.batch import is_rate_limit_response
+from v14.code_graph.index_errors import IndexFailure
 from v14.code_graph.public_github import PublicGitHubRateLimited, PublicRepositoryUnavailable
 from v14.github_api_governor import GitHubApiGovernor, GitHubApiRateWait
 
@@ -403,6 +404,11 @@ def install_engineering_routes(app, service):
             reader = public_reader if connection == 'public_only' else service.graph
             try:
                 return await thread_call(reader.execute, owner, payload)
+            except IndexFailure as failure:
+                # These errors are raised only after the reader validates the revision.
+                # Use the existing source-free job receipt for synchronous clients too.
+                return JSONResponse({'error': failure.receipt(payload['commit_sha'])},
+                                    status_code=503 if failure.code == 'INDEX_MEMORY_PRESSURE' else 409)
             except PublicRepositoryUnavailable:
                 graph_readiness['graph_ready'] = False
                 graph_readiness['checks']['graph_host_github_connection'] = 'missing'

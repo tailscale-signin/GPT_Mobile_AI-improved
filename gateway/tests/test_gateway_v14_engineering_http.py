@@ -132,6 +132,18 @@ class EngineeringHTTPTests(unittest.TestCase):
         resumed = client.post(path, json=dict(self.request, request_id='after-resume'))
         self.assertEqual(202, resumed.status_code, resumed.text)
 
+    def test_sync_index_failure_retains_scoped_recovery_receipt(self):
+        from v14.code_graph.index_errors import IndexFailure
+        revision = 'a' * 40
+        for code in IndexFailure.CODES:
+            error = IndexFailure(code, cursor='sensitive-cursor')
+            with self.subTest(code=code), patch.object(self.service.graph, 'execute', side_effect=error):
+                response = self.client.post('/gateway/engineering/graph', headers=self.headers,
+                                            json={'action': 'index', 'commit_sha': revision})
+                self.assertEqual(503 if code == 'INDEX_MEMORY_PRESSURE' else 409, response.status_code)
+                self.assertEqual(error.receipt(revision), response.json()['error'])
+                self.assertNotIn('sensitive-cursor', response.text)
+
     def test_graph_unexpected_500_is_classified_without_private_error_text(self):
         cases = [
             (sqlite3.OperationalError('private database location'), 'graph_internal_storage_error'),

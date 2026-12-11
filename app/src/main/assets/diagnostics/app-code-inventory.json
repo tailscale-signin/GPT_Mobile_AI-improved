@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
   "generated_by": "python3 scripts/generate_app_audit_inventory.py",
-  "source_digest": "e620b65cc74a0dbf7fbdd270426a94a62f66b8af7e8d420b650cc84917ef575b",
+  "source_digest": "379fd1d519078e338cdba55ea5ee01f334c775b9e3093d04f0ceae9daa398ebb",
   "file_count": 3727,
-  "indexed_line_count": 653965,
+  "indexed_line_count": 654025,
   "line_coverage_available": false,
   "coverage_meaning": "Source association only. No file, line, branch or UI interaction is marked executed by this inventory.",
   "scope": {
@@ -107,7 +107,7 @@
       "id": "github",
       "label": "GitHub and engineering workspace",
       "file_count": 438,
-      "indexed_line_count": 85005
+      "indexed_line_count": 85016
     },
     {
       "id": "research",
@@ -137,7 +137,7 @@
       "id": "benchmark",
       "label": "Benchmarks and app audit",
       "file_count": 184,
-      "indexed_line_count": 32714
+      "indexed_line_count": 32763
     },
     {
       "id": "auth_and_security",
@@ -5086,8 +5086,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkPublicWorkflowPlan.kt",
       "area_id": "benchmark",
       "kind": "source",
-      "sha256": "3338cc809969048952f17033bc95f9c1e4677ea2db46f54afaa29e5e58db7306",
-      "indexed_lines": 182
+      "sha256": "bf6b1be21d139a30d3e2be49b67540b7fd4d3bd8408993ddd17298a1e97d11a2",
+      "indexed_lines": 204
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkQuickRetest.kt",
@@ -5261,8 +5261,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkWorkflowContract.kt",
       "area_id": "benchmark",
       "kind": "source",
-      "sha256": "0e4fd85c408e3ffa4d10d428dffd25365b0c9393359df1dc486ea1558d914650",
-      "indexed_lines": 131
+      "sha256": "476600915325243c013a582f191d4f7354f571fdabd1efa0fd68986ab3d0506e",
+      "indexed_lines": 158
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkWorkloadPlanner.kt",
@@ -8313,8 +8313,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubAgentMergeVerification.kt",
       "area_id": "github",
       "kind": "source",
-      "sha256": "e158a854f4b7ffdbc3822f5089bf2c81b5ed8e66b932c4f95dc97547b66d709a",
-      "indexed_lines": 27
+      "sha256": "bcd85de52b3273d895d6827e5ff546d9eabde503b9784690f95920b1c366872f",
+      "indexed_lines": 45
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubAnalysisEvidenceScope.kt",
@@ -10511,8 +10511,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubWorkspaceClient.kt",
       "area_id": "github",
       "kind": "source",
-      "sha256": "8327e107254ab54c58e443fe8ed9b53211baade7c75aaba7ef1bcf318d53c1f0",
-      "indexed_lines": 3447
+      "sha256": "32c309e931096f8e3ead2b0bcf4ded91066143108b29d6c20466616deac4b21a",
+      "indexed_lines": 3440
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubWorkspaceDraftStore.kt",

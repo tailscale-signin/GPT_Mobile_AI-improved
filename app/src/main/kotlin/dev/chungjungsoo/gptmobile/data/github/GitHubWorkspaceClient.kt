@@ -1493,7 +1493,8 @@ class GitHubWorkspaceClient(
 
         // A remote profile never supplies authority to mutate an unrelated PR,
         // or to reconfigure an enrollment against an out-of-date PR revision.
-        val expected = (args["expected_head_sha"] as? JsonPrimitive)?.content.orEmpty()
+        val expected = (args["expected_head_sha"] as? JsonPrimitive)?.takeIf(JsonPrimitive::isString)?.content.orEmpty()
+        val repository = root.removePrefix("/repos/")
         require(expected.matches(Regex("[a-fA-F0-9]{40}"))) {
             "Read the current pull request and provide its exact 40-character expected_head_sha."
         }
@@ -1504,24 +1505,16 @@ class GitHubWorkspaceClient(
         // Cleanup remains permitted even if this pull request is no longer
         // eligible for enrollment. GitHub still checks repository authority.
         if (action != "agent_merge_disable") {
-            check(pr["state"] == JsonPrimitive("open")) { "Agent Merge requires an open pull request." }
-            val headRepo = pr["head"]?.jsonObject?.get("repo") as? JsonObject
-            val observedName = (headRepo?.get("full_name") as? JsonPrimitive)?.content
-            check(observedName == null || observedName.equals(root.removePrefix("/repos/"), ignoreCase = true)) {
-                "Agent Merge cannot be enabled on a pull request from a fork."
+            check(agentMergeSourceMatches(pr, repository, expected)) {
+                "Agent Merge needs an open pull request with a verified head in the selected repository."
             }
         }
 
         var requestedActions: Set<String>? = null
         val mutation = when (action) {
             "agent_merge_enable", "agent_merge_update" -> {
-                val selected = (args["allowed_actions"] as? JsonArray)
-                    ?.mapNotNull { (it as? JsonPrimitive)?.takeIf { value -> value.isString }?.content }
-                    ?: error("Choose explicit permitted Agent Merge actions.")
-                val wrongSelection = selected.isEmpty() || selected.distinct().size != selected.size
-                val unauthorizedAction = selected.any { it !in setOf("fix_ci", "resolve_merge_conflicts") }
-                require(!wrongSelection && !unauthorizedAction) {
-                    "Agent Merge can only fix_ci and resolve_merge_conflicts; it never enables auto-merge."
+                val selected = requireNotNull(agentMergeActions(args["allowed_actions"] as? JsonArray)) {
+                    "Choose distinct Agent Merge actions from fix_ci and resolve_merge_conflicts."
                 }
                 requestedActions = selected.toSet()
                 request(
@@ -1542,7 +1535,7 @@ class GitHubWorkspaceClient(
         val enrollment = try {
             val configuration = requestUntracked(endpoint, HttpMethod.Get, null, true, forceLiveRead = true).jsonObject
             val current = requestUntracked("$root/pulls/$number", HttpMethod.Get, null, true, forceLiveRead = true).jsonObject
-            verifyAgentMergeEnrollment(current, configuration, expected, selected)
+            verifyAgentMergeEnrollment(current, configuration, expected, selected, repository)
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (_: Exception) {

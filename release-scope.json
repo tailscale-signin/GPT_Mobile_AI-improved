@@ -507,7 +507,8 @@
     "Export the Gateway architecture dependency registry and identify affected requirements and test suites from both sides of staged and PR changes.",
     "Preserve and expose bounded schedule transition history across desktop and Gateway restarts, including separate cancellation requests and worker outcomes.",
     "Resume paused Gateway engineering work with the original acceptance criteria and remaining budget. Report provider measurements separately from reservations and verify the serialized size of each physical request.",
-    "Retain verified file counts and the selected revision when a local model disconnects or the provider throttles a read. Keep incomplete analysis separate from completed work."
+    "Retain verified file counts and the selected revision when a local model disconnects or the provider throttles a read. Keep incomplete analysis separate from completed work.",
+    "Constrain assisted Agent Merge and Copilot calls to the observed head or session. Check the complete action list and source repository before Agent Merge enrollment and on live readback."
   ],
   "limitations": [
     "Gateway 20 and GitHub Intelligence Engine 10 still have partial requirements and outstanding end-to-end scenarios. The scoped Android and Gateway version declarations do not qualify those architecture generations for publication.",

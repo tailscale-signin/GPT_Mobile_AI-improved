@@ -489,6 +489,9 @@ class GitHubWorkspaceClientTest {
             }
             assertTrue(wrong.isFailure)
             assertFalse(methods.drop(oldRequests).any { it == HttpMethod.Put })
+            val mixed = Json.parseToJsonElement("""{"expected_head_sha":"$expected","allowed_actions":["fix_ci",false]}""").jsonObject
+            assertTrue(runCatching { client.execute("agent_merge_enable", JsonObject(target + mixed)) }.isFailure)
+            assertFalse(methods.drop(oldRequests).any { it == HttpMethod.Put })
             val enabled = client.execute(
                 "agent_merge_enable",
                 JsonObject(

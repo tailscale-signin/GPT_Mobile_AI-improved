@@ -88,6 +88,33 @@ internal object BenchmarkWorkflowContract {
         }
     }
 
+    /** A single assisted transition needs no repeated oneOf branch or unrelated optional arguments. */
+    fun stepSchema(kind: String, action: String, observed: Map<String, String>): JsonObject {
+        val required = variants(kind, action).single()
+        require(observed.keys.all { it in required && it in setOf("expected_head_sha", "session_id") })
+        return buildJsonObject {
+            put("type", "object")
+            put(
+                "properties",
+                buildJsonObject {
+                    put(
+                        "action",
+                        buildJsonObject {
+                            put("type", "string")
+                            put("enum", JsonArray(listOf(JsonPrimitive(action))))
+                        }
+                    )
+                    (required - "action").sorted().forEach { key ->
+                        val fixed = observed[key]
+                        put(key, if (fixed == null) field(key) else JsonObject(field(key) + ("enum" to JsonArray(listOf(JsonPrimitive(fixed))))))
+                    }
+                }
+            )
+            put("required", JsonArray(required.sorted().map(::JsonPrimitive)))
+            put("additionalProperties", false)
+        }
+    }
+
     fun schema(kind: String, actions: List<String>): JsonObject {
         val fields = actions.flatMap { variants(kind, it).flatten() }.toSet() - "action"
         val properties = buildJsonObject {

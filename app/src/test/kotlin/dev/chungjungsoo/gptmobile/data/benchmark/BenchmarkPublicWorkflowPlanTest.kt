@@ -4,6 +4,7 @@ import dev.chungjungsoo.gptmobile.data.agent.AgentToolDefinition
 import dev.chungjungsoo.gptmobile.data.agent.AgentToolExchange
 import dev.chungjungsoo.gptmobile.data.agent.AgentToolResult
 import dev.chungjungsoo.gptmobile.data.agent.ProviderEvent
+import dev.chungjungsoo.gptmobile.data.agent.ToolContractValidation
 import dev.chungjungsoo.gptmobile.data.agent.ToolResultContent
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
@@ -69,10 +70,22 @@ class BenchmarkPublicWorkflowPlanTest {
         assertEquals(JsonArray(listOf(JsonPrimitive("create"))), choice())
         observe("create", "SDK createSession reserved; session_id=opaque; worker=STARTING", null)
         assertEquals(JsonArray(listOf(JsonPrimitive("status"))), choice())
+        fun sessionChoice() = next().single().inputSchema.getValue("properties").jsonObject.getValue("session_id").jsonObject.getValue("enum")
+        assertEquals(JsonArray(listOf(JsonPrimitive("opaque"))), sessionChoice())
+        val stale = benchmarkPublicWorkflowPlan(workflow, history)
         observe("status", "session.start producer=bootstrap; worker=STARTING")
+        assertEquals(catalog, assistedWorkflowCatalog(catalog, history, stale))
         assertEquals(JsonArray(listOf(JsonPrimitive("status"))), choice())
         observe("status", "session.start producer=copilot-agent; worker=READY")
         assertEquals(JsonArray(listOf(JsonPrimitive("send"))), choice())
+        assertEquals(JsonArray(listOf(JsonPrimitive("opaque"))), sessionChoice())
+        val required = JsonArray(listOf("action", "session_id", "task").map(::JsonPrimitive))
+        val send = next().single().inputSchema
+        assertEquals(required, send["required"])
+        val valid = JsonObject(mapOf("action" to JsonPrimitive("send"), "session_id" to JsonPrimitive("opaque"), "task" to JsonPrimitive("Review")))
+        assertEquals(emptyList<String>(), ToolContractValidation.errors(valid, send))
+        assertEquals(true, ToolContractValidation.errors(JsonObject(valid + ("session_id" to JsonPrimitive("foreign"))), send).isNotEmpty())
+        assertEquals(true, ToolContractValidation.errors(JsonObject(valid - "task"), send).isNotEmpty())
         observe("send", "SIMULATED_COPILOT_TASK_ACCEPTED; session_id=opaque")
         assertEquals(JsonArray(listOf(JsonPrimitive("result"))), choice())
         observe("result", "SIMULATED_COPILOT_TASK_VERIFIED; FIXTURE_CODE=opaque")
@@ -152,6 +165,20 @@ class BenchmarkPublicWorkflowPlanTest {
             .getValue("properties").jsonObject.getValue("action").jsonObject["enum"]
         assertEquals(JsonArray(listOf(JsonPrimitive("agent_merge_status"))), choices(select()))
         assertEquals(JsonArray(listOf(JsonPrimitive("agent_merge_enable"))), choices(select(observed)))
+        val enableSchema = select(observed).single().inputSchema
+        assertNull(enableSchema["oneOf"])
+        assertEquals(JsonArray(listOf("action", "allowed_actions", "expected_head_sha").map(::JsonPrimitive)), enableSchema["required"])
+        assertEquals(JsonArray(listOf(JsonPrimitive(head))), enableSchema.getValue("properties").jsonObject.getValue("expected_head_sha").jsonObject["enum"])
+        assertEquals(true, enableSchema.toString().length < BenchmarkWorkflowContract.schema("agent-merge", listOf("agent_merge_enable")).toString().length)
+        val valid = enabled.calls.single().arguments
+        assertEquals(emptyList<String>(), ToolContractValidation.errors(valid, enableSchema))
+        assertEquals(emptyList<String>(), ToolContractValidation.errors(valid, repair.inputSchema))
+        for (invalid in listOf(request("b".repeat(40), "fix_ci"), request(head, "auto_merge"))) {
+            assertEquals(true, ToolContractValidation.errors(JsonObject(valid + invalid), enableSchema).isNotEmpty())
+        }
+        val verify = select(observed, enabled).single().inputSchema
+        assertEquals(true, ToolContractValidation.errors(observed.calls.single().arguments, verify).isNotEmpty())
+        assertEquals(emptyList<String>(), ToolContractValidation.errors(verified.calls.single().arguments, verify))
         assertEquals(JsonArray(listOf(JsonPrimitive("agent_merge_verify"))), choices(select(observed, enabled)))
         assertEquals(emptyList<AgentToolDefinition>(), select(observed, enabled, verified))
         assertEquals(catalog, select(enabled))

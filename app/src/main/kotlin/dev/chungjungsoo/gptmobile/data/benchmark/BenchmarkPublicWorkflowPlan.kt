@@ -166,6 +166,8 @@ internal fun assistedWorkflowCatalog(
     val attempted = exchanges.any { exchange ->
         exchange.calls.any { call -> call.name == workflow.name && exchange.results.any { it.callId == call.callId && it.dispatched } }
     }
+    // A stale plan (including a terminal one) cannot select a different session or suppress work.
+    if (attempted && (plan == null || plan != benchmarkPublicWorkflowPlan(workflow, exchanges))) return catalog
     val preferredAction = plan?.preferredAction
     val next = when {
         !attempted -> if (kind == "agent-merge") "agent_merge_status" else "create"
@@ -173,10 +175,30 @@ internal fun assistedWorkflowCatalog(
         plan?.tool == workflow.name && preferredAction != null && preferredAction in allowed -> preferredAction
         else -> return catalog
     }
+    val observed = when (next) {
+        "agent_merge_enable", "status", "send", "result" -> {
+            val source = plan ?: return catalog
+            val exchange = exchanges.lastOrNull { row ->
+                row.calls.any { it.name == workflow.name && benchmarkHash(it.callId) == source.sourceCallHash }
+            } ?: return catalog
+            val call = exchange.calls.singleOrNull { it.name == workflow.name } ?: return catalog
+            val result = exchange.results.singleOrNull { it.callId == call.callId } ?: return catalog
+            val text = (result.content as? ToolResultContent.Text)?.text ?: return catalog
+            val issued = publicField.findAll(text).associate { it.groupValues[1] to it.groupValues[2] }
+            if (next == "agent_merge_enable") {
+                mapOf("expected_head_sha" to (issued["head_sha"]?.takeIf(publicSha::matches) ?: return catalog))
+            } else {
+                val session = issued["session_id"] ?: (call.arguments["session_id"] as? JsonPrimitive)?.content ?: return catalog
+                if (benchmarkHash(session) != source.sessionHash) return catalog
+                mapOf("session_id" to session)
+            }
+        }
+        else -> emptyMap()
+    }
     return listOf(
         workflow.copy(
             description = "Offline GitHub fixture. Call the advertised action using the exact observed receipt fields.",
-            inputSchema = BenchmarkWorkflowContract.schema(kind, listOf(next))
+            inputSchema = BenchmarkWorkflowContract.stepSchema(kind, next, observed)
         )
     )
 }

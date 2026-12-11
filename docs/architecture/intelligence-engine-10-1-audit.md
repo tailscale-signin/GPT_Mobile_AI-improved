@@ -23,9 +23,9 @@ Gateway references below use [Gateway 20 and Intelligence Engine 10](gateway-20-
 | I15 | Suppression of previously rejected arguments | ToolArgumentRepairBudget, ToolProgressTracker | Production suppression is restored from the durable repair snapshot and does not reissue the independent-read proposal. Source-bound regressions cover unchanged requests after restore and renewed eligibility after a changed action, constraint, schema or explicit new turn. Current-head Android/JVM execution remains pending. |
 | I16 | Prevention of redundant successful calls | BenchmarkPublicWorkflowPlan, ToolProgressTracker, M10 | Assisted verification retires the repair catalog after its terminal receipt. Measure redundant live operations. |
 | I17 | Parallel execution of independent reads | IntelligentToolBatch, D02 | Qualify independent read batching and dependency ordering under contention. |
-| I18 | Dynamic tool-schema compression | ToolSchemaProjectionCache, GitHubActionSchema, P01 | Measure serialized savings and confirm execution contracts are preserved. |
+| I18 | Dynamic tool-schema compression | ToolSchemaProjectionCache, GitHubActionSchema, P01 | Assisted single-action schemas now bind issued identifiers and omit redundant alternatives. The host still validates the full contract. See the JVM measurements below. |
 | I19 | Reusable authorized tool catalogs | ToolCatalogAdmission, ProgressiveToolCatalog, M06 | Exercise permission, repository and profile changes against retained catalogs. |
-| I20 | Mandatory verification following mutations | GitHubWorkspaceClient, AM04 | Enrollment writes now require fresh readback of the same open PR head and exact actions. Qualify authorized GitHub enrollment and subsequent CI separately. |
+| I20 | Mandatory verification following mutations | GitHubWorkspaceClient, AM04 | Enrollment checks require the same repository and open head before the write and on readback. Invalid action elements reject the entire request. Qualify authorized GitHub enrollment and subsequent CI separately. |
 | I21 | Incremental context construction | ToolReplayIndex, P01, P03 | Gateway replaces previously delivered historical source ranges with exact read recipes. Under context pressure it bounds prior assistant prose and preserves intervening user messages. Replay of the original investigation remains pending. |
 | I22 | Evidence-reference substitution for large results | ToolReplayPreparation, P02 | Android can substitute a receipt for an already delivered complete page with a retained original and native summary. Pending, reserved and cited pages retain priority. Gateway host tests cover exact repeat reads. |
 | I23 | Exact request-size forecasting | ToolReplayEnvelopeBudget, Q06 | The final serialized UTF-8 request owns byte admission, and the private-content-free receipt records total, tool-schema and evidence bytes. Source-bound tests cover OpenAI Responses, Anthropic and Gemini tool-result envelopes, one-use 413 replanning and route-bound pre-dispatch rejection. Actual provider byte ceilings and current-head Android/JVM execution remain pending. |
@@ -76,3 +76,16 @@ For I23–I25 and I39, the Gateway forecasts each JSON request after model and c
 For I31, I36, I37 and I39, a bare continuation of a paused engineering job restores the task contract and user instructions. The successor inherits the remaining allowances and original deadline. Earlier verification guides the next action only on the same revision. Publication still requires fresh evidence. An unresolved write, a changed contract, an exhausted allowance or a pending merge decision keeps the checkpoint intact.
 
 Gateway host tests exercise repeated continuations, receipt replay and database migration. They do not establish Android process recovery, a live provider quota forecast or a reduction against the 387,945-token investigation.
+
+## Assisted workflow schema measurements
+
+An isolated Kotlin/JVM run exercised the assisted planner and production contract validator with lightweight agent data carriers. It checked valid arguments against the original and offered schemas, and rejected an extra status request after enrollment, a mismatched SHA, a foreign Copilot session and missing task data. The original simulator and raw-model grader are unchanged.
+
+The following measurements sum compact UTF-8 input schemas once per stage. Agent Merge used a 40-character SHA. Copilot used the six-character session ID in the test and one ready observation. These figures exclude provider envelopes, prompts, tool outputs and any additional polling.
+
+| Workflow | Previous single-action schemas | Receipt-bound schemas |
+| --- | ---: | ---: |
+| Agent Merge, three stages | 2,131 bytes | 916 bytes |
+| Copilot, four stages | 2,866 bytes | 1,216 bytes |
+
+Nine JVM tests passed across the planner and enrollment verifier. A separate simulated transport replay of the workspace method checked preflight, readback and duplicate-write prevention. The full Android suite and matched live benchmark remain unqualified.

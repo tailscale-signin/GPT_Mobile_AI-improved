@@ -961,7 +961,10 @@
             "A02"
           ],
           "status": "IMPLEMENTATION_IDENTIFIED",
-          "evidence": []
+          "evidence": [
+            "agent-merge-assistance",
+            "copilot-session-assistance"
+          ]
         },
         {
           "id": "E07",
@@ -1001,7 +1004,10 @@
             "A02"
           ],
           "status": "IMPLEMENTATION_IDENTIFIED",
-          "evidence": []
+          "evidence": [
+            "agent-merge-assistance",
+            "copilot-session-assistance"
+          ]
         }
       ]
     },
@@ -1321,7 +1327,10 @@
           "status": "IMPLEMENTATION_IDENTIFIED",
           "evidence": [
             "original-mutation",
-            "atomic-dispatch"
+            "atomic-dispatch",
+            "enrollment-exact-actions",
+            "enrollment-repository",
+            "enrollment-mixed-authority"
           ]
         },
         {
@@ -2721,7 +2730,8 @@
           ],
           "status": "IMPLEMENTATION_IDENTIFIED",
           "evidence": [
-            "ref-fence"
+            "ref-fence",
+            "enrollment-exact-actions"
           ]
         },
         {
@@ -7268,6 +7278,62 @@
       "sha256": {
         "gateway/tests/test_gateway_workspace_intelligence.py": "9a2d524bf47cd333c89d9c45ee412523750e06b89ac6ff711ba992b01ea83bb4",
         "gateway/v14/engineering.py": "fec787045a75509663b252e4f67d3e0e580df387b06ec680842e05e2e0702c05"
+      }
+    },
+    "agent-merge-assistance": {
+      "kind": "HOST_FIXTURE",
+      "test": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkPublicWorkflowPlanTest.kt",
+      "case": "assistedRepairNarrowingUsesOnlyTheExactHeadAndTheVerifiedSequence",
+      "scope": "Isolated JVM with agent data carriers. Production schema validation checks the three advertised actions, exact head, authorized repair and retirement. No model or real PR is exercised.",
+      "sha256": {
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkPublicWorkflowPlanTest.kt": "ecf63f119df0cfa260e5ccaac7591bf2e6ffd8982fc302444b661c26a4ced2c7",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkPublicWorkflowPlan.kt": "bf6b1be21d139a30d3e2be49b67540b7fd4d3bd8408993ddd17298a1e97d11a2",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkWorkflowContract.kt": "476600915325243c013a582f191d4f7354f571fdabd1efa0fd68986ab3d0506e",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/CompiledToolContract.kt": "0c1a7c2671b35e1de8a175fd4af303080a0127d55dda5baf756b6fff9dc4f006",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ReplayJsonBytes.kt": "5f5a53457eaed51d796471d4e1193244b7c504a3c337c09c8cedb166d7d5b77f"
+      }
+    },
+    "copilot-session-assistance": {
+      "kind": "HOST_FIXTURE",
+      "test": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkPublicWorkflowPlanTest.kt",
+      "case": "assistedHandshakeOffersOnlyTheNextReceiptBoundAction",
+      "scope": "Isolated JVM with agent data carriers. The issued session is fixed in the assisted schema and a stale plan, foreign session or missing task cannot authorize sending.",
+      "sha256": {
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkPublicWorkflowPlanTest.kt": "ecf63f119df0cfa260e5ccaac7591bf2e6ffd8982fc302444b661c26a4ced2c7",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkPublicWorkflowPlan.kt": "bf6b1be21d139a30d3e2be49b67540b7fd4d3bd8408993ddd17298a1e97d11a2",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkWorkflowContract.kt": "476600915325243c013a582f191d4f7354f571fdabd1efa0fd68986ab3d0506e",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/CompiledToolContract.kt": "0c1a7c2671b35e1de8a175fd4af303080a0127d55dda5baf756b6fff9dc4f006",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ReplayJsonBytes.kt": "5f5a53457eaed51d796471d4e1193244b7c504a3c337c09c8cedb166d7d5b77f"
+      }
+    },
+    "enrollment-exact-actions": {
+      "kind": "HOST_FIXTURE",
+      "test": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubAgentMergeVerificationTest.kt",
+      "case": "confirmsOnlyExactEnrollmentAndOpenCurrentPr",
+      "scope": "JVM test of the production enrollment verifier on exact head, actions and open state. It does not perform a GitHub write.",
+      "sha256": {
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubAgentMergeVerificationTest.kt": "875d8ba9b1113945791c6199572eeb22ad6c2e64db17bf0cfee15db5b4bb34b6",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubAgentMergeVerification.kt": "bcd85de52b3273d895d6827e5ff546d9eabde503b9784690f95920b1c366872f"
+      }
+    },
+    "enrollment-repository": {
+      "kind": "HOST_FIXTURE",
+      "test": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubAgentMergeVerificationTest.kt",
+      "case": "missingOrForeignRepositoryCannotConfirmEnrollment",
+      "scope": "JVM test rejects missing or different source repositories during enrollment verification.",
+      "sha256": {
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubAgentMergeVerificationTest.kt": "875d8ba9b1113945791c6199572eeb22ad6c2e64db17bf0cfee15db5b4bb34b6",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubAgentMergeVerification.kt": "bcd85de52b3273d895d6827e5ff546d9eabde503b9784690f95920b1c366872f"
+      }
+    },
+    "enrollment-mixed-authority": {
+      "kind": "HOST_FIXTURE",
+      "test": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubAgentMergeVerificationTest.kt",
+      "case": "rejectsMixedInvalidAuthorityInsteadOfDroppingIt",
+      "scope": "JVM test of the full requested-action parser rejects an otherwise valid request mixed with malformed or unauthorized elements.",
+      "sha256": {
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubAgentMergeVerificationTest.kt": "875d8ba9b1113945791c6199572eeb22ad6c2e64db17bf0cfee15db5b4bb34b6",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubAgentMergeVerification.kt": "bcd85de52b3273d895d6827e5ff546d9eabde503b9784690f95920b1c366872f"
       }
     }
   },

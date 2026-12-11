@@ -26,7 +26,8 @@ data class ReasoningControlReceipt(
     val serializedSourceRanges: JsonArray? = null,
     /** Admission identity for this exact serialized body, distinct from provider acceptance. */
     val physicalAttemptId: String? = null,
-    val requestedIntelligenceEffort: dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort? = null
+    val requestedIntelligenceEffort: dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort? = null,
+    val declaredDisableSupport: Boolean? = null
 ) {
     /** Immutable request evidence; an emitted disable control does not prove backend compliance. */
     fun evidence(): JsonObject = buildJsonObject {
@@ -42,6 +43,7 @@ data class ReasoningControlReceipt(
         put("serialized_controls", serializedControls ?: JsonNull)
         put("serialized_disable", transmitsDisable)
         put("control_support", providerSupport)
+        declaredDisableSupport?.let { put("route_declares_disable_support", it) }
         serializedSourceRanges?.let { put("serialized_source_ranges", it) }
         put("effective_reasoning", JsonNull)
         put("effective_settings_source", "NOT_MEASURED")
@@ -49,12 +51,18 @@ data class ReasoningControlReceipt(
 
     companion object {
         internal fun fromPayload(payload: String, config: ProviderRequestConfig): ReasoningControlReceipt =
-            fromPayload(payload, config.allowReasoning, config.reasoningMode, config.profileRevision, config.configuredProfileReasoning, config.maximizeReasoning)
-                .copy(requestedIntelligenceEffort = config.requestedIntelligenceEffort)
+            fromRequest(runCatching { Json.parseToJsonElement(payload) as? JsonObject }.getOrNull(), config, true)
 
-        internal fun fromRequest(root: JsonObject?, config: ProviderRequestConfig, includeSourceRanges: Boolean): ReasoningControlReceipt =
-            fromRequest(root, config.allowReasoning, config.reasoningMode, config.profileRevision, config.configuredProfileReasoning, config.maximizeReasoning, includeSourceRanges)
-                .copy(requestedIntelligenceEffort = config.requestedIntelligenceEffort)
+        internal fun fromRequest(root: JsonObject?, config: ProviderRequestConfig, includeSourceRanges: Boolean): ReasoningControlReceipt {
+            val model = (root?.get("model") as? JsonPrimitive)?.takeIf { it.isString }?.content
+            val support = if (config.providerType == "OPENAI" && root?.containsKey("input") == true && model == config.selectedModel) {
+                dev.chungjungsoo.gptmobile.data.agent.provider.OpenAiResponsesReasoning.disableSupport(config.apiUrl, model)
+            } else {
+                null
+            }
+            return fromRequest(root, config.allowReasoning, config.reasoningMode, config.profileRevision, config.configuredProfileReasoning, config.maximizeReasoning, includeSourceRanges)
+                .copy(requestedIntelligenceEffort = config.requestedIntelligenceEffort, declaredDisableSupport = support)
+        }
 
         internal fun fromPayload(payload: String, allowReasoning: Boolean, requestedMode: dev.chungjungsoo.gptmobile.data.context.ReasoningMode = dev.chungjungsoo.gptmobile.data.context.ReasoningMode.AUTO, profileRevision: String? = null, configuredProfileReasoning: Boolean? = null, maximizeReasoning: Boolean? = null): ReasoningControlReceipt =
             fromRequest(runCatching { Json.parseToJsonElement(payload) as? JsonObject }.getOrNull(), allowReasoning, requestedMode, profileRevision, configuredProfileReasoning, maximizeReasoning)

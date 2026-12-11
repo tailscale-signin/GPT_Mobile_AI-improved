@@ -66,7 +66,8 @@ class BenchmarkBatchRunner @Inject constructor(
     private val auditModels: AppAuditSelectedModelServices? = null,
     private val pricing: ProviderPricingRepository? = null,
     private val engineeringExecutor: BenchmarkEngineeringExternalExecutor? = null,
-    private val secretVault: dev.chungjungsoo.gptmobile.data.security.SecretVault? = null
+    private val secretVault: dev.chungjungsoo.gptmobile.data.security.SecretVault? = null,
+    private val environmentCollector: dev.chungjungsoo.gptmobile.data.audit.AppAuditEnvironmentCollector = dev.chungjungsoo.gptmobile.data.audit.AppAuditEnvironmentCollector(context)
 ) {
     @Volatile private var child: Deferred<BenchmarkRun>? = null
 
@@ -1092,6 +1093,7 @@ class BenchmarkBatchRunner @Inject constructor(
             item.runId, profile.uid, profile.name, profile.compatibleType.name, profile.model, item.configKey,
             profile.compatibleType == ClientType.LITERT_LM, batch.mode, startedAt, finished = false,
             suiteVersion = batch.suiteVersion, measurementVersion = batch.measurementVersion, scoringVersion = batch.scoringVersion,
+            installedApkSetSha256 = if (batch.suiteVersion >= 17) environmentCollector.capture().apkSetSha256 else null,
             plannedTrials = planned, appCommit = dev.chungjungsoo.gptmobile.BuildConfig.APP_COMMIT,
             fixtureExecutionPolicy = benchmarkFixtureExecutionPolicy(batch.suiteVersion),
             outputBudgetPolicy = benchmarkOutputBudgetPolicy(batch.suiteVersion),
@@ -1111,7 +1113,11 @@ class BenchmarkBatchRunner @Inject constructor(
             deadlinePolicy = if (batch.suiteVersion >= 10) "benchmark-workload-deadlines-v2" else "benchmark-request-deadline-v1",
             executionPolicy = batch.executionPolicy, fixtureRotationSeed = batch.fixtureRotationSeed, setupMode = batch.setupMode,
             targetedRetestOfRunId = batch.targetedRetestOfRunId,
-            fixtureSetVersion = if (batch.suiteVersion >= 10) BenchmarkIntelligenceFixtures.VERSION else null,
+            fixtureSetVersion = when (batch.suiteVersion) {
+                in 10..16 -> BenchmarkIntelligenceFixtures.VERSION
+                BenchmarkSuiteRegistry.VERSION -> BenchmarkAnswerContract.VERSION
+                else -> null
+            },
             deviceBuild = Build.FINGERPRINT.takeIf { it.isNotBlank() },
             measurementPolicy = "benchmark-measurement-v${batch.measurementVersion}", aggregatePolicy = if (batch.suiteVersion >= 10) "benchmark-score-v6" else "benchmark-score-v5",
             pricingSnapshot = priceSnapshot,

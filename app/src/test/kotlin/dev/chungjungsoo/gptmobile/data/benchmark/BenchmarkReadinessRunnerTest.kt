@@ -322,7 +322,9 @@ class BenchmarkReadinessRunnerTest {
         assertFalse(result.nativePrimaryFailureRetained)
         assertTrue(saved.filter { it.finishedAt == null }.all { !it.ready })
         assertEquals(3, result.probes.size)
-        assertTrue(result.probes.all { it.sample?.canonicalAnswer == plan.single().expected })
+        val schema = requireNotNull(plan.single().responseSchemaJson)
+        assertEquals((0..2).map { benchmarkSchemaCanary(schema, it) }, result.probes.map { it.sample?.canonicalAnswer })
+        assertTrue(result.probes.none { it.sample?.canonicalAnswer == plan.single().expected })
     }
 
     @Test fun nativeUnsupportedRetainsFailureAndVerifiesThreeSeparatePromptProbesForEachSchema() = runTest {

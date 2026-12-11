@@ -126,7 +126,7 @@ data class RequestConstraints(
             maximizeReasoning ||
             gitHubEffort != null ||
             reasoningModeOverride !in setOf(null, dev.chungjungsoo.gptmobile.data.context.ReasoningMode.AUTO) ||
-            requestRole !in setOf(null, "primary", "synthesis")
+            requestRole !in setOf(null, "primary", "synthesis", "benchmark", "benchmark-readiness")
         ) {
             return null
         }

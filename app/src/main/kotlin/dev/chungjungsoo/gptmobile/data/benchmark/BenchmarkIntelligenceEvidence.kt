@@ -68,7 +68,7 @@ internal fun benchmarkQuestionAnswerObservation(
     val expected = question.expected
     val numeric = Regex("[+-]?[0-9]{1,32}(?:\\.[0-9]{1,32})?")
     val quantity = Regex("([+-]?[0-9]{1,32}(?:\\.[0-9]{1,32})?)(?:\\s+([a-zA-Z]{1,24})|\\s*(°))")
-    val knownUnit = if (fixtureVersion == 4) {
+    val knownUnit = if (fixtureVersion in 4..BenchmarkAnswerContract.VERSION) {
         when (question.familyId) {
             "math-1" -> "credits".takeIf { "credits" in question.prompt }
             "planning-1", "planning-6" -> "minutes".takeIf { "minutes" in question.prompt }
@@ -176,7 +176,12 @@ internal fun benchmarkIntelligenceEvidence(test: BenchmarkCase, raw: String?, co
                     if (batch) primitive?.content else raw,
                     answers[question.id],
                     fixtureVersion,
-                    !batch || primitive?.isString == true
+                    !batch ||
+                        if (fixtureVersion == BenchmarkAnswerContract.VERSION && primitive != null) {
+                            BenchmarkAnswerContract.forFamily(question.familyId).expectedJson(question.expected).isString == primitive.isString
+                        } else {
+                            primitive?.isString == true
+                        }
                 )
             }
         } else {

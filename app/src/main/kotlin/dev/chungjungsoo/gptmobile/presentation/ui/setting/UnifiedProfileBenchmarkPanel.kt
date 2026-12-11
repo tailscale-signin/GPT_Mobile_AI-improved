@@ -45,6 +45,7 @@ internal fun UnifiedProfileBenchmarkPanel(
     repeatIssue: String? = null,
     onRepair: (() -> Unit)? = null,
     onQuickRetest: (() -> Unit)? = null,
+    onMatchedMode: (() -> Unit)? = null,
     onRetestBlocked: (() -> Unit)? = null
 ) {
     val result = remember(run) { run?.let(::unifiedProfileBenchmarkScore) }
@@ -126,7 +127,7 @@ internal fun UnifiedProfileBenchmarkPanel(
                 Text("These are independently evaluated offline fixture levels, not live GitHub capability or cumulative readiness certification.", style = MaterialTheme.typography.labelSmall)
             }
             run?.let { BenchmarkConditionsSummary(it) }
-            run?.takeIf { it.finished }?.let { BenchmarkRepeatSummary(it, repeatHistory, onRepeat, repeatIssue, enabled, onQuickRetest) }
+            run?.takeIf { it.finished }?.let { BenchmarkRepeatSummary(it, repeatHistory, onRepeat, repeatIssue, enabled, onQuickRetest, onMatchedMode) }
             Text(UnifiedProfileBenchmarkSuite.LIMITATION, style = MaterialTheme.typography.bodySmall)
             Text("Speed contributes 5%. It requires a correct completed answer and uses fixed 1-second first-text and 20-second total-time anchors. Cost, tokens, retries and original receipts remain in the export.", style = MaterialTheme.typography.bodySmall)
             TextButton(onClick = onExport, enabled = exportEnabled && run != null) { Text("Export results and evidence") }

@@ -35,7 +35,9 @@ data class BenchmarkOutputBudgetDecision(
     val catalogObservedAtMillis: Long? = null,
     val previousOutputTokens: Int? = null,
     val sourceProbeId: String? = null,
-    val estimateBasis: String = "English fixture maximum 220 words; conservative four-token-per-word planning envelope, not measured tokens"
+    val estimateBasis: String = "English fixture maximum 220 words; conservative four-token-per-word planning envelope, not measured tokens",
+    val minimumObservedReasoning: Int? = null,
+    val maximumObservedReasoning: Int? = null
 ) {
     val feasible: Boolean get() = visibleAnswerReserveTokens > 0 &&
         reasoningReserveTokens >= 0 &&
@@ -163,17 +165,14 @@ internal fun benchmarkObservedOutputBudget(
  * with matched request and round usage. The margin is a planning heuristic, not
  * provider control, a guarantee of future usage, or a reason to change user limits.
  */
-internal fun benchmarkSuccessfulReadinessOutputBudget(
+internal fun benchmarkSuccessfulReadinessDebt(
     current: BenchmarkOutputBudgetDecision,
     probe: BenchmarkSample,
-    adjustment: Int,
     priorProbeIds: Set<String>,
     priorPhysicalIdentities: Set<Pair<String, String>>
-): BenchmarkOutputBudgetDecision? {
+): Int? {
     if (current.policy != BENCHMARK_VISIBLE_ANSWER_POLICY ||
         !current.feasible ||
-        adjustment !in 1..BENCHMARK_VISIBLE_READINESS_MAX_ADJUSTMENTS ||
-        (adjustment == 1) != (current.previousOutputTokens == null) ||
         probe.category != current.category ||
         probe.workload != "visible_answer_canary_v1" ||
         !probe.testId.startsWith("readiness-visible-answer-") ||
@@ -197,6 +196,7 @@ internal fun benchmarkSuccessfulReadinessOutputBudget(
     ) {
         return null
     }
+    val physicalHash = benchmarkRequestIdentityHash(probe.physicalRequestIds.singleOrNull() ?: return null) ?: return null
     val probeId = probe.attemptId?.takeIf { it.isNotBlank() } ?: return null
     if (probeId == current.sourceProbeId ||
         probeId in priorProbeIds ||
@@ -210,7 +210,7 @@ internal fun benchmarkSuccessfulReadinessOutputBudget(
         round.finishReason?.lowercase() !in completeReasons ||
         !round.terminalReceived ||
         round.reasoningControlsTruncated ||
-        round.reasoningControls.mapNotNull { it.physicalAttemptIdHash }.distinct().size > 1 ||
+        round.reasoningControls.any { it.physicalAttemptIdHash != null && it.physicalAttemptIdHash != physicalHash } ||
         probe.estimatedTokens ||
         round.estimatedOutput ||
         probe.outputTokenConfidence != "final_reported" ||
@@ -228,10 +228,23 @@ internal fun benchmarkSuccessfulReadinessOutputBudget(
     ) {
         return null
     }
+    return reasoning
+}
+
+internal fun benchmarkSuccessfulReadinessOutputBudget(
+    current: BenchmarkOutputBudgetDecision,
+    probe: BenchmarkSample,
+    adjustment: Int,
+    priorProbeIds: Set<String>,
+    priorPhysicalIdentities: Set<Pair<String, String>>
+): BenchmarkOutputBudgetDecision? {
+    if (adjustment !in 1..BENCHMARK_VISIBLE_READINESS_MAX_ADJUSTMENTS || (adjustment == 1) != (current.previousOutputTokens == null)) return null
+    val reasoning = benchmarkSuccessfulReadinessDebt(current, probe, priorProbeIds, priorPhysicalIdentities) ?: return null
     val available = current.ceilingTokens - current.visibleAnswerReserveTokens
     if (reasoning > available) return null
-    val reserve = minOf(available.toLong(), reasoning.toLong() * 2).toInt()
-        .coerceAtLeast(current.reasoningReserveTokens)
+    val low = minOf(current.minimumObservedReasoning ?: reasoning, reasoning)
+    val peak = maxOf(current.maximumObservedReasoning ?: reasoning, reasoning)
+    val reserve = benchmarkCalibratedReasoningReserve(low, peak, available) ?: return null
     val required = current.visibleAnswerReserveTokens.toLong() + reserve
     if (required <= current.outputTokens) return null
     val candidate = if (adjustment == BENCHMARK_VISIBLE_READINESS_MAX_ADJUSTMENTS) current.ceilingTokens else required.toInt()
@@ -240,8 +253,17 @@ internal fun benchmarkSuccessfulReadinessOutputBudget(
         reasoningReserveTokens = reserve,
         source = "successful-probe-reasoning-plus-visible-envelope",
         previousOutputTokens = current.outputTokens,
-        sourceProbeId = probeId
+        sourceProbeId = probe.attemptId,
+        minimumObservedReasoning = low,
+        maximumObservedReasoning = peak
     )
+}
+
+/** Two independent observations with a large spread reserve additional variability under the same hard ceiling. */
+internal fun benchmarkCalibratedReasoningReserve(minimum: Int, peak: Int, available: Int): Int? {
+    if (minimum <= 0 || peak !in minimum..available) return null
+    val margin = maxOf(peak.toLong(), 2L * (peak - minimum))
+    return minOf(available.toLong(), peak + margin).toInt()
 }
 
 internal fun benchmarkOutputBudgetFailure(finishReason: String?, visibleCharacters: Int, reasoningTokens: Int?, outputTokens: Int?): BenchmarkFailure? {

@@ -1,8 +1,8 @@
 package dev.chungjungsoo.gptmobile.data.benchmark
 
-/** Version sixteen separates visible-output readiness and recoverable fixture execution from historical scoring. */
+/** Suite seventeen introduces field-specific answer contracts and seeded engineering catalogs. */
 internal object BenchmarkSuiteRegistry {
-    const val VERSION = 16
+    const val VERSION = 17
     const val MIN_TIMING_REFERENCE_UNITS = 128
     val quick: List<BenchmarkCase> by lazy { cases(BenchmarkMode.QUICK, 0) }
     val full: List<BenchmarkCase> by lazy { cases(BenchmarkMode.FULL, 0) }
@@ -14,6 +14,11 @@ internal object BenchmarkSuiteRegistry {
             .map { it.copy(fixtureExecutionPolicy = fixtureExecutionPolicy) }
 
     fun cases(mode: BenchmarkMode, rotationSeed: Long): List<BenchmarkCase> =
+        historicalV16Cases(mode, rotationSeed).map { test ->
+            if (test.workload == GitHubEngineeringBenchmarkSuite.WORKLOAD) test.copy(fixtureRotationSeed = rotationSeed) else test.withTypedIntelligenceFields()
+        }
+
+    fun historicalV16Cases(mode: BenchmarkMode, rotationSeed: Long): List<BenchmarkCase> =
         cases(mode, rotationSeed, historicalJson = false, fixtureExecutionPolicy = BENCHMARK_FIXTURE_EXECUTION_POLICY).map { it.copy(fixtureExecutionPolicy = BENCHMARK_FIXTURE_EXECUTION_POLICY) }
 
     fun historicalV15Cases(mode: BenchmarkMode, rotationSeed: Long): List<BenchmarkCase> = cases(mode, rotationSeed, historicalJson = false, fixtureExecutionPolicy = "fixture-execution-v2")
@@ -46,6 +51,7 @@ internal object BenchmarkSuiteRegistry {
 internal fun benchmarkSuiteForVersion(version: Int, mode: BenchmarkMode, rotationSeed: Long = 0): List<BenchmarkCase> = when {
     version > BenchmarkSuiteRegistry.VERSION -> emptyList()
     version == BenchmarkSuiteRegistry.VERSION -> BenchmarkSuiteRegistry.cases(mode, rotationSeed)
+    version == 16 -> BenchmarkSuiteRegistry.historicalV16Cases(mode, rotationSeed)
     mode == BenchmarkMode.STANDARD && version < 14 -> emptyList()
     mode == BenchmarkMode.APP_AUDIT -> emptyList()
     mode == BenchmarkMode.GITHUB_INTEGRATION -> if (version <= 10) {

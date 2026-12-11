@@ -213,3 +213,15 @@ The production saved-read continuation tracker now applies the same incomplete-p
 ## Follow-up: successful visible-answer readiness calibration
 
 The December 10 exported intelligent run passed a visible-answer canary using 286 of 542 reported output tokens for reasoning, but retained the 880-token visible-only allowance; the later warmup exhausted all 880 on reasoning. Full remote qualification now independently admits a fresh canary when a successful, strictly completed and identity-bound observation warrants a larger output envelope. It reserves up to twice the observed debt within the original ceiling (a conservative planning heuristic, not provider behavior confirmation); the existing three-adjustment bound, cutoff recovery, historical strict grades, explicit Off/authorization and native/assisted separation are preserved. No scored answer is replayed. Workload readiness policy v4 distinguishes this qualification from historical v3. Regression source in BenchmarkReadinessRunnerTest covers the observed 286/542 case, fresh requalification and rejected missing, contradictory, reused or out-of-envelope evidence. Partial progress on 25, 37, 74 and 75; exact-commit JVM/Android and live-route qualification remain outstanding. Source parent: `6fe30d2f7d4ec907e6040744aeea395db9429416`. No acceptance row promoted.
+
+## December 10 benchmark follow-up
+
+| December 10 requirements | Implementation and qualification |
+| --- | --- |
+| 1–12 | The Responses adapter resolves disable support against endpoint and model. Benchmark requests carry the selected effort, preserve saved Off, track measured output pressure and use independent readiness observations. Other providers require separate route qualification. |
+| 13–24 | Progressive production discovery and assisted fixture selection share objective-aware ranking. Catalog ordering uses public descriptions and observed actions. Existing dispatch reconciliation, verification reserve and repository evidence policies remain the execution authorities. Full workflow and restart qualification is outstanding. |
+| 25–36 | Suite 17 uses typed answer contracts, explicit field instructions, version 5 semantic diagnostics and schema-derived synthetic readiness payloads. Assisted chat has bounded checks for explicit numeric requests. Earlier suites retain their original fixtures and grades. |
+| 37–48 | Matched reruns use fresh execution identities and full qualification. Recovery and useful-work attribution use the existing independent outcome summary. Matched latency and on-device overhead require measurements. |
+| 49–60 | Matched modes share fixture seed, manifest and tool order. The installed APK set digest joins the result identity. Per-run target reporting distinguishes delivery, strict success and relevant calls. Real repository, Gateway, cross-profile and release qualification require separate execution evidence. |
+
+The December 10 device exports predate these changes. No acceptance target or December 9 ledger row is promoted by this follow-up.

@@ -9,7 +9,9 @@ internal object UnifiedProfileBenchmarkSuite {
     val toolCaseIds = setOf("diagnostic-selection", "diagnostic-arguments", "diagnostic-reading", "diagnostic-distractors", "diagnostic-final-handling")
     val recoveryCaseIds = setOf("diagnostic-recovery", "diagnostic-no-retry", "diagnostic-call-limit")
 
-    fun cases(seed: Long, fixtureExecutionPolicy: String = BENCHMARK_FIXTURE_EXECUTION_POLICY): List<BenchmarkCase> = cases(seed, BenchmarkFixtureSchemas.basicJson, fixtureExecutionPolicy)
+    fun cases(seed: Long): List<BenchmarkCase> = BenchmarkSuiteRegistry.cases(BenchmarkMode.STANDARD, seed)
+
+    fun cases(seed: Long, fixtureExecutionPolicy: String): List<BenchmarkCase> = cases(seed, BenchmarkFixtureSchemas.basicJson, fixtureExecutionPolicy)
 
     fun historicalV14Cases(seed: Long): List<BenchmarkCase> = cases(seed, BenchmarkFixtureSchemas.LEGACY_BASIC_JSON, "fixture-execution-v2")
 

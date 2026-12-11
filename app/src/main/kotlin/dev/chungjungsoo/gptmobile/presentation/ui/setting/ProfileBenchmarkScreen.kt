@@ -446,6 +446,7 @@ fun ProfileBenchmarkScreen(
                         setupEnabled = selected != null && ready && session == null && progress == null && setupInspection?.checking != true,
                         repeatHistory = policyHistory,
                         onRepeat = lastRun?.let { run -> { viewModel.repeatStandardBenchmark(run.id) } },
+                        onMatchedMode = lastRun?.takeIf { it.executionPolicy in setOf(BenchmarkExecutionPolicy.DETERMINISTIC_CAPABILITY_V1, BenchmarkExecutionPolicy.INTELLIGENT_EXECUTION_V1) }?.let { run -> { viewModel.repeatStandardBenchmark(run.id, matchedMode = true) } },
                         onQuickRetest = lastRun?.let { run -> { viewModel.repeatStandardBenchmark(run.id, quickRetest = true) } },
                         onRetestBlocked = lastRun?.let { run -> { viewModel.retestBlockedWorkloads(run.id) } },
                         repeatIssue = lastRun?.let { benchmarkRepeatPlanIssue(it, originalBatch, currentKey) },

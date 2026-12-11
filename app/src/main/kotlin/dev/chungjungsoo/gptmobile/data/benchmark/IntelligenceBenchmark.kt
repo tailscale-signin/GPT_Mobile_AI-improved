@@ -142,7 +142,11 @@ internal object IntelligenceBenchmark {
         }
         return BatchGrade(
             answers,
-            raw != null && raw.keys == expected.keys && raw.values.all { it is JsonPrimitive && it.isString },
+            if (fixtureVersion == BenchmarkAnswerContract.VERSION) {
+                raw != null && test.responseSchemaJson != null && benchmarkJsonMatchesSchema(trimmed, test.responseSchemaJson)
+            } else {
+                raw != null && raw.keys == expected.keys && raw.values.all { it is JsonPrimitive && it.isString }
+            },
             actual != null,
             fixtureVersion,
             if (historicalAmbiguity) "Historical ambiguous logic item: accept B or C; denominator retained." else null

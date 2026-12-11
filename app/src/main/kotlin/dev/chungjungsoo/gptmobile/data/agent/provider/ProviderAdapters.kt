@@ -39,7 +39,6 @@ import dev.chungjungsoo.gptmobile.data.dto.openai.common.TextContent as OpenAITe
 import dev.chungjungsoo.gptmobile.data.dto.openai.request.ChatCompletionRequest
 import dev.chungjungsoo.gptmobile.data.dto.openai.request.ChatFunctionTool
 import dev.chungjungsoo.gptmobile.data.dto.openai.request.ChatMessage
-import dev.chungjungsoo.gptmobile.data.dto.openai.request.ReasoningConfig
 import dev.chungjungsoo.gptmobile.data.dto.openai.request.ResponseFunctionCallOutput
 import dev.chungjungsoo.gptmobile.data.dto.openai.request.ResponseFunctionTool
 import dev.chungjungsoo.gptmobile.data.dto.openai.request.ResponsesRequest
@@ -232,18 +231,7 @@ class OpenAIResponsesAdapter @Inject constructor(
                     ).joinToString("\n\n").ifBlank { null },
                     temperature = if (platform.reasoning || constraints.maximizeReasoning && GitHubReasoningPolicy.openAiEffort(platform.model) != null) null else platform.temperature,
                     topP = if (platform.reasoning || constraints.maximizeReasoning && GitHubReasoningPolicy.openAiEffort(platform.model) != null) null else platform.topP,
-                    reasoning = if (constraints.allowReasoning && (platform.reasoning || constraints.maximizeReasoning && GitHubReasoningPolicy.openAiEffort(platform.model) != null)) {
-                        ReasoningConfig(
-                            effort = if (mechanicalReasoning) {
-                                "low"
-                            } else {
-                                GitHubReasoningPolicy.requestedOpenAiEffort(platform.model, constraints)
-                            },
-                            summary = "auto"
-                        )
-                    } else {
-                        null
-                    },
+                    reasoning = OpenAiResponsesReasoning.request(platform.apiUrl, platform.model, platform.reasoning, constraints, mechanicalReasoning),
                     previousResponseId = previousResponseId.takeUnless { restored },
                     tools = tools.takeIf { it.isNotEmpty() }?.map { definition ->
                         ResponseFunctionTool(

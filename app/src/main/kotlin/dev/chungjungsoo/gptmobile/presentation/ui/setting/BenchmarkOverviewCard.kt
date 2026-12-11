@@ -76,12 +76,12 @@ internal fun BenchmarkOverviewRecovery(run: BenchmarkRun, enabled: Boolean, onRe
 }
 
 @Composable
-internal fun BenchmarkRepeatSummary(run: BenchmarkRun, history: List<BenchmarkRun>, onRepeat: (() -> Unit)?, repeatIssue: String?, enabled: Boolean, onQuickRetest: (() -> Unit)? = null) {
+internal fun BenchmarkRepeatSummary(run: BenchmarkRun, history: List<BenchmarkRun>, onRepeat: (() -> Unit)?, repeatIssue: String?, enabled: Boolean, onQuickRetest: (() -> Unit)? = null, onMatchedMode: (() -> Unit)? = null) {
     val matches = history.distinctBy { it.id }.filter { it.id != run.id && benchmarkRepeatComparisonIssue(run, it) == null }
     val scores = (listOf(run) + matches).mapNotNull { unifiedProfileBenchmarkScore(it)?.takeIf { score -> score.comparable }?.overall }.sorted()
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Text("Repeatability", style = MaterialTheme.typography.titleMedium)
-        if (matches.isEmpty()) {
+        if (scores.isEmpty() || matches.isEmpty()) {
             Text("No complete matching repeat yet. Repeating the same test keeps its fixture rotation and settings for a controlled comparison.", style = MaterialTheme.typography.bodySmall)
             history.firstOrNull { it.id != run.id && it.profileUid == run.profileUid && it.executionPolicy == run.executionPolicy }
                 ?.let { benchmarkRepeatComparisonIssue(run, it) }
@@ -89,11 +89,19 @@ internal fun BenchmarkRepeatSummary(run: BenchmarkRun, history: List<BenchmarkRu
         } else {
             val median = if (scores.size % 2 == 1) scores[scores.size / 2] else (scores[scores.size / 2 - 1] + scores[scores.size / 2]) / 2
             Text("${scores.size} matching runs · median ${String.format(Locale.ROOT, "%.1f", median)}/100 · observed range ${String.format(Locale.ROOT, "%.1f–%.1f", scores.first(), scores.last())}", style = MaterialTheme.typography.bodySmall)
+            val elapsed = dev.chungjungsoo.gptmobile.data.benchmark.benchmarkDistribution((listOf(run) + matches).mapNotNull { dev.chungjungsoo.gptmobile.data.benchmark.benchmarkElapsedBetween(it.startedAt, it.endedAt)?.toDouble() })
+            if (elapsed.p95 != null && elapsed.median != null) {
+                Text(String.format(Locale.ROOT, "End-to-end duration across %d matched runs · median %.1f s · p95 %.1f s", elapsed.count, elapsed.median / 1000, elapsed.p95 / 1000), style = MaterialTheme.typography.bodySmall)
+            }
             Text("Includes every complete run with matching test and execution evidence. This observed range is not a confidence interval.", style = MaterialTheme.typography.labelSmall)
         }
         if (onRepeat != null) {
             OutlinedButton(onClick = onRepeat, enabled = enabled && repeatIssue == null) { Text("Repeat same test · Full qualification") }
             Text(repeatIssue ?: "Starts a new billed run with new request identities and the original test manifest.", style = MaterialTheme.typography.labelSmall)
+            onMatchedMode?.let { compare ->
+                val target = if (run.executionPolicy == dev.chungjungsoo.gptmobile.data.benchmark.BenchmarkExecutionPolicy.INTELLIGENT_EXECUTION_V1) "deterministic" else "intelligent"
+                OutlinedButton(onClick = compare, enabled = enabled && repeatIssue == null) { Text("Run same fixtures in $target mode") }
+            }
             onQuickRetest?.let { quick ->
                 OutlinedButton(onClick = quick, enabled = enabled && repeatIssue == null) { Text("Quick retest") }
                 Text("Reuses recent compatible setup after fresh text and schema canaries. If none remains, setup is refreshed. Every scored case runs again; quick results stay separate from full qualification.", style = MaterialTheme.typography.labelSmall)

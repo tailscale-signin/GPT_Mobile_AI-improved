@@ -25,7 +25,8 @@ data class BenchmarkReasoningControlEvidence(
     val profileRevision: String?,
     val policy: String = "benchmark-reasoning-controls-v1",
     val effectiveReasoning: String = "UNVERIFIED",
-    val requestedIntelligenceEffort: String? = null
+    val requestedIntelligenceEffort: String? = null,
+    val declaredDisableSupport: Boolean? = null
 )
 
 /** Explicit owner of a positive provider observation, distinct from serialized settings. */
@@ -88,10 +89,11 @@ private fun benchmarkReasoningControlEvidence(receipt: ReasoningControlReceipt, 
         receipt.disableRequested,
         controls.entries.joinToString(";") { (key, value) -> "$key=${(value as JsonPrimitive).content}" }.takeIf { it.isNotEmpty() },
         receipt.transmitsDisable,
-        receipt.providerSupport.takeIf { it in setOf("NOT_TRANSMITTED", "EFFORT_ONLY", "VISIBILITY_ONLY", "UNVERIFIED") } ?: "UNVERIFIED",
+        receipt.providerSupport.takeIf { it in setOf("NOT_TRANSMITTED", "EFFORT_ONLY", "VISIBILITY_ONLY", "CONFLICTING", "UNVERIFIED") } ?: "UNVERIFIED",
         receipt.requestedMode?.takeIf { it in setOf("AUTO", "ON", "OFF") }, receipt.configuredProfileReasoning, controls,
         receipt.profileRevision?.takeIf { it.matches(Regex("[a-f0-9]{64}")) },
-        requestedIntelligenceEffort = receipt.requestedIntelligenceEffort?.name
+        requestedIntelligenceEffort = receipt.requestedIntelligenceEffort?.name,
+        declaredDisableSupport = receipt.declaredDisableSupport
     )
 }
 

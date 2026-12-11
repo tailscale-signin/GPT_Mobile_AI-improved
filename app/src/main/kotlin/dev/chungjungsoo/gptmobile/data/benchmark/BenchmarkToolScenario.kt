@@ -108,6 +108,9 @@ internal class BenchmarkToolScenario(private val test: BenchmarkCase, private va
         } else {
             emptyList()
         }
+    }.let { catalog ->
+        val seed = test.fixtureRotationSeed
+        if (engineering != null && seed != null) catalog.shuffled(kotlin.random.Random(seed xor test.id.hashCode().toLong())) else catalog
     }
 
     fun valid(call: ProviderEvent.ToolCall): Boolean = when {

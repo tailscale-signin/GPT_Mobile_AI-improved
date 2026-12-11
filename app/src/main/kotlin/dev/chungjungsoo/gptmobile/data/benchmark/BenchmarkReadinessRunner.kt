@@ -27,13 +27,13 @@ internal class BenchmarkReadinessRunner(
         initialOutputBudgets: Map<String, BenchmarkOutputBudgetDecision> = emptyMap()
     ): BenchmarkReadinessReceipt {
         val scoped = scopedCapabilities && !local
-        val schemas = plan.filter { it.responseSchemaJson != null }.groupBy { requireNotNull(it.responseSchemaJson) }
+        val schemas = plan.mapNotNull { it.responseSchemaJson }.distinct()
         val requiresTools = supportsTools && plan.any { it.category == "tools" }
         val startedAt = now()
         val initial = try {
             // Metadata can wait for local model inspection or a remote capability check
             // before the first probe obtains its separately bounded admission lease.
-            benchmarkWithinDeadline("readiness_metadata", 60_000) { metadata(requiresTools, schemas.keys.firstOrNull()) }
+            benchmarkWithinDeadline("readiness_metadata", 60_000) { metadata(requiresTools, schemas.firstOrNull()) }
         } catch (failure: Exception) {
             currentCoroutineContext().ensureActive()
             if (failure is BenchmarkStorageFailure) throw failure
@@ -57,7 +57,7 @@ internal class BenchmarkReadinessRunner(
             outputBudgets = quickRetest?.outputBudgets?.ifEmpty { initialOutputBudgets } ?: initialOutputBudgets,
             workloadQualificationPolicy = BENCHMARK_WORKLOAD_READINESS_POLICY.takeIf { outputBudgetPolicy == BENCHMARK_VISIBLE_ANSWER_POLICY }
         )
-        receipt = receipt.copy(checks = receipt.checks.filterNot { it.id == "json" }, requiredCheckIds = receipt.requiredCheckIds - "json" + schemas.keys.map { "json:${benchmarkHash(it)}" } + (if (requiresTools) setOf("tools") else emptySet()))
+        receipt = receipt.copy(checks = receipt.checks.filterNot { it.id == "json" }, requiredCheckIds = receipt.requiredCheckIds - "json" + schemas.map { "json:${benchmarkHash(it)}" } + (if (requiresTools) setOf("tools") else emptySet()))
 
         suspend fun save() = withContext(NonCancellable) { persist(receipt) }
         fun check(id: String, status: BenchmarkReadinessStatus, detail: String? = null, sample: BenchmarkSample? = null) {
@@ -140,7 +140,7 @@ internal class BenchmarkReadinessRunner(
                 return receipt
             }
         }
-        for ((schema, examples) in schemas) {
+        for (schema in schemas) {
             val digest = benchmarkHash(schema)
             val checkId = "json:$digest"
             val retained = quickRetest?.schemas?.get(digest)
@@ -150,8 +150,7 @@ internal class BenchmarkReadinessRunner(
                     check(checkId, BenchmarkReadinessStatus.FAILED, "The exact schema has no compatible retained setup observation.")
                     break
                 }
-                val example = examples.first()
-                val expected = requireNotNull(example.expected)
+                val expected = benchmarkSchemaCanary(schema, 0)
                 val test = BenchmarkCase("readiness-canary-${digest.take(12)}", "Fresh structured-output canary", "json", "Return exactly this JSON value, without Markdown, explanation, or a prefix: $expected", expected, validatorVersion = "benchmark-validator-v5", responseSchemaJson = schema)
                 val canary = probe(test, retained.mode)
                 if (!retained.matches(canary, local)) {
@@ -181,8 +180,7 @@ internal class BenchmarkReadinessRunner(
                 val completed = mutableListOf<BenchmarkReadinessProbe>()
                 repeat(3) { index ->
                     if (completed.lastOrNull()?.passed == false) return@repeat
-                    val example = examples[index % examples.size]
-                    val expected = example.expected ?: "{\"status\":\"ready\",\"count\":3,\"items\":[\"red\",\"green\",\"blue\"]}"
+                    val expected = benchmarkSchemaCanary(schema, index)
                     val test = BenchmarkCase("readiness-json-${digest.take(12)}-${mode.name.lowercase()}-$index", "Strict JSON readiness ${index + 1}/3", "json", "Return exactly this JSON value, without Markdown, explanation, or a prefix: $expected", expected, validatorVersion = "benchmark-validator-v5", responseSchemaJson = schema)
                     completed += probe(test, mode)
                 }
@@ -286,13 +284,26 @@ internal class BenchmarkReadinessRunner(
                     save()
                     result = probe(visibleCase(adjustment), BenchmarkStructuredOutputMode.NATIVE_JSON_SAFE_V1)
                 }
+                val budget = receipt.outputBudgets["speed"]
+                val earlier = receipt.probes.dropLast(1).mapNotNull { it.sample }
+                val debt = if (budget != null && result.passed && !local && policy != BenchmarkExecutionPolicy.PROFILE_SETTINGS_V1) {
+                    result.sample?.let { benchmarkSuccessfulReadinessDebt(budget, it, earlier.map { sample -> sample.attemptId ?: sample.testId }.toSet(), earlier.flatMap { sample -> sample.readinessPhysicalIdentities() }.toSet()) }
+                } else {
+                    null
+                }
+                val insufficient = debt != null && budget != null && debt > budget.outputTokens - budget.visibleAnswerReserveTokens
+                val qualified = result.passed && !insufficient
                 check(
                     BENCHMARK_VISIBLE_READINESS,
-                    if (result.passed) BenchmarkReadinessStatus.PASSED else BenchmarkReadinessStatus.FAILED,
-                    if (result.passed) "A fresh independent visible-answer workload completed under this model/route/output policy. Scored prompts and quality remain separate." else "The visible-answer workload did not qualify under the current output bound. Independent supported workloads may continue.",
+                    if (qualified) BenchmarkReadinessStatus.PASSED else BenchmarkReadinessStatus.FAILED,
+                    when {
+                        insufficient -> "The completed canary used more reasoning than the admitted allowance can reserve alongside the visible answer. Fresh workload qualification is required."
+                        qualified -> "A fresh independent visible-answer workload completed under this model/route/output policy. Scored prompts and quality remain separate."
+                        else -> "The visible-answer workload did not qualify under the current output bound. Independent supported workloads may continue."
+                    },
                     result.sample
                 )
-                if (scoped && !result.passed && result.sample?.let { benchmarkCanScopeReadinessFailure(BENCHMARK_VISIBLE_READINESS, it) } == true) {
+                if (scoped && !qualified && (insufficient || result.sample?.let { benchmarkCanScopeReadinessFailure(BENCHMARK_VISIBLE_READINESS, it) } == true)) {
                     receipt = receipt.copy(scopedBlockedCheckIds = receipt.scopedBlockedCheckIds + BENCHMARK_VISIBLE_READINESS)
                 }
                 save()
@@ -330,7 +341,7 @@ internal class BenchmarkReadinessRunner(
             structuredOutputMode = receipt.schemaModes.values.distinct().singleOrNull() ?: BenchmarkStructuredOutputMode.NATIVE_JSON_SAFE_V1,
             verifiedStructuredCompatibilityKey = receipt.verifiedStructuredCompatibilityKeys.values.distinct().singleOrNull(),
             reuse = receipt.reuse?.let { reuse ->
-                reuse.copy(status = if (reuse.status != "INVALIDATED" && reuse.freshCanaryPassed && schemas.keys.all { "json:${benchmarkHash(it)}" in reuse.reusedCheckIds } && receipt.requiredCheckIds.all { id -> receipt.checks.singleOrNull { it.id == id }?.status == BenchmarkReadinessStatus.PASSED }) "CANARIES_CONFIRMED" else "INVALIDATED")
+                reuse.copy(status = if (reuse.status != "INVALIDATED" && reuse.freshCanaryPassed && schemas.all { "json:${benchmarkHash(it)}" in reuse.reusedCheckIds } && receipt.requiredCheckIds.all { id -> receipt.checks.singleOrNull { it.id == id }?.status == BenchmarkReadinessStatus.PASSED }) "CANARIES_CONFIRMED" else "INVALIDATED")
             }
         ).terminalReadiness(now(), failureEventId)
         save()

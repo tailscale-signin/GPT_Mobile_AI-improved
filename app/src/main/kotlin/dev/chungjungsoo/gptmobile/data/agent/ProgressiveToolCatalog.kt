@@ -1367,6 +1367,8 @@ class ProgressiveToolCatalog(
             else -> IndexedFeatureToolSelection(query, taskText)
         }
         val sourceOnly = githubMode && (codeResearch || repositoryHint != null || dev.chungjungsoo.gptmobile.data.github.GitHubCodeResearch.matches(query))
+        val objective = ObjectiveToolRanking(query)
+        val relevance = mutableMapOf<String, Int>()
         return candidates.values.map { tool ->
             val name = tool.name.lowercase(java.util.Locale.ROOT)
             val description = tool.description.take(1024).lowercase(java.util.Locale.ROOT)
@@ -1394,7 +1396,7 @@ class ProgressiveToolCatalog(
                 else -> words.sumOf { word -> (if (word in name) 8 else 0) + (if (word in description) 1 else 0) }
             }
             tool to score
-        }.filter { it.second > 0 }.sortedWith(compareByDescending<Pair<AgentToolDefinition, Int>> { it.second }.thenByDescending { reliability[it.first.name] ?: 50 }.thenBy { it.first.name }).map { it.first }
+        }.filter { it.second > 0 }.sortedWith(compareByDescending<Pair<AgentToolDefinition, Int>> { it.second }.thenByDescending { relevance.getOrPut(it.first.name) { objective.relevance(it.first) } }.thenByDescending { reliability[it.first.name] ?: 50 }.thenBy { it.first.name }).map { it.first }
     }
 
     companion object {

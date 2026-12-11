@@ -2,6 +2,8 @@ package dev.chungjungsoo.gptmobile.data.benchmark
 
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 
@@ -80,4 +82,30 @@ private fun ownedFixtureSchemaIssue(schema: JsonObject, depth: Int): String? {
         else -> return "Response schema has an unsupported or missing type"
     }
     return null
+}
+
+/** Construct a qualification value exclusively from the public schema, independently of scored cases. */
+internal fun benchmarkSchemaCanary(schema: String, index: Int): String {
+    require(schema.length <= 65_536 && index in 0..2)
+    val root = Json.parseToJsonElement(schema) as JsonObject
+    fun example(node: JsonObject, depth: Int): JsonElement {
+        require(depth <= 16)
+        (node["enum"] as? JsonArray)?.let { return it[index % it.size] }
+        val type = when (val declared = node["type"]) {
+            is JsonPrimitive -> declared.content
+            is JsonArray -> declared.filterIsInstance<JsonPrimitive>().first { it.content != "null" }.content
+            else -> error("Missing fixture schema type")
+        }
+        return when (type) {
+            "object" -> JsonObject((node["properties"] as? JsonObject).orEmpty().mapValues { example(it.value as JsonObject, depth + 1) })
+            "array" -> JsonArray(listOf(example(node.getValue("items") as JsonObject, depth + 1)))
+            "string" -> JsonPrimitive("canary-$index")
+            "integer" -> JsonPrimitive(8041 + index)
+            "number" -> JsonPrimitive(30.25 + index)
+            "boolean" -> JsonPrimitive(index % 2 == 0)
+            "null" -> JsonNull
+            else -> error("Unsupported fixture schema type")
+        }
+    }
+    return example(root, 0).toString()
 }

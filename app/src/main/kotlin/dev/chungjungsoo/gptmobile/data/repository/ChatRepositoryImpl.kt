@@ -921,16 +921,9 @@ class ChatRepositoryImpl(
         val constraints = RequestConstraints(
             maxOutputTokens = outputBudget,
             allowTools = tools.isNotEmpty() && (requested.executionPolicy != BenchmarkExecutionPolicy.PROFILE_SETTINGS_V1 || !target.disableAllTools),
-            reasoningModeOverride = llamaReasoningMode,
-            allowReasoning = if (llamaReasoningMode != null) {
-                llamaReasoningMode != dev.chungjungsoo.gptmobile.data.context.ReasoningMode.OFF
-            } else if (schema != null && local) {
-                false
-            } else if (requested.executionPolicy != BenchmarkExecutionPolicy.DETERMINISTIC_CAPABILITY_V1) {
-                target.reasoning
-            } else {
-                benchmarkCategory.startsWith(dev.chungjungsoo.gptmobile.data.benchmark.IntelligenceBenchmark.CATEGORY)
-            },
+            reasoningModeOverride = llamaReasoningMode ?: dev.chungjungsoo.gptmobile.data.context.ReasoningMode.OFF.takeIf { !target.reasoning || (local && schema != null) },
+            allowReasoning = llamaReasoningMode?.let { it != dev.chungjungsoo.gptmobile.data.context.ReasoningMode.OFF } ?: (target.reasoning && !(local && schema != null)),
+            intelligenceEffort = dev.chungjungsoo.gptmobile.data.benchmark.benchmarkIntelligenceEffort(requested.executionPolicy, benchmarkCategory),
             freshResponse = true,
             lockSelectedRoute = target.compatibleType == ClientType.LLAMA,
             attemptId = if (target.compatibleType == ClientType.LLAMA) java.util.UUID.randomUUID().toString() else null,

@@ -304,7 +304,9 @@ internal fun writeBenchmarkExport(output: BenchmarkExportOutput, source: Benchma
                             put("resultId", benchmarkResultId(run))
                             put("state", if (!run.finished) "IN_PROGRESS_AT_EXPORT" else run.state)
                             put("metrics", json.encodeToJsonElement(kotlinx.serialization.builtins.ListSerializer(BenchmarkMetricResult.serializer()), benchmarkMetricResults(listOf(run))))
-                            put("outcomes", json.encodeToJsonElement(BenchmarkOutcomeSummary.serializer(), benchmarkOutcomeSummary(run)))
+                            val outcomes = benchmarkOutcomeSummary(run)
+                            put("outcomes", json.encodeToJsonElement(BenchmarkOutcomeSummary.serializer(), outcomes))
+                            benchmarkAcceptanceTargets(run, outcomes)?.let { put("acceptanceTargets", it) }
                             put("bookkeeping", run.bookkeeping?.let { json.encodeToJsonElement(BenchmarkBookkeepingSummary.serializer(), it) } ?: JsonNull)
                             put("intelligence", json.encodeToJsonElement(BenchmarkIntelligenceSummary.serializer(), benchmarkIntelligenceSummary(run)))
                             put("diagnosticScenarios", json.encodeToJsonElement(BenchmarkDiagnosticScenarioSummary.serializer(), benchmarkDiagnosticScenarioSummary(run)))

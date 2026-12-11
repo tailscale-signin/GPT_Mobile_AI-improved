@@ -127,6 +127,7 @@ internal fun benchmarkQuickRetestSource(
             run.mode == current.mode &&
             run.configKey == current.configKey &&
             run.appCommit == current.appCommit &&
+            (current.suiteVersion < 17 || current.installedApkSetSha256?.matches(Regex("[a-f0-9]{64}")) == true && current.installedApkSetSha256 == run.installedApkSetSha256) &&
             run.executionPolicy == current.executionPolicy &&
             run.outputBudgetPolicy == current.outputBudgetPolicy &&
             run.suiteVersion == current.suiteVersion &&

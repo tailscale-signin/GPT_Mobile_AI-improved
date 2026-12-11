@@ -1,5 +1,6 @@
 package dev.chungjungsoo.gptmobile.data.benchmark
 
+import dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort
 import dev.chungjungsoo.gptmobile.data.database.entity.PlatformV2
 import kotlin.coroutines.AbstractCoroutineContextElement
 import kotlin.coroutines.CoroutineContext
@@ -27,6 +28,17 @@ internal fun benchmarkReasoningRequested(policy: BenchmarkExecutionPolicy, categ
     policy == BenchmarkExecutionPolicy.PROFILE_SETTINGS_V1 ||
         category?.startsWith(IntelligenceBenchmark.CATEGORY) == true ||
         (policy == BenchmarkExecutionPolicy.INTELLIGENT_EXECUTION_V1 && category?.let(::benchmarkEngineeringOutputBudget) != null)
+
+/** Workload effort belongs to the assisted policy. Record it even when explicit Off vetoes its wire control. */
+internal fun benchmarkIntelligenceEffort(policy: BenchmarkExecutionPolicy, category: String): IntelligenceEffort? {
+    if (policy != BenchmarkExecutionPolicy.INTELLIGENT_EXECUTION_V1) return null
+    return when {
+        category == "speed" || category.startsWith("performance_") -> IntelligenceEffort.INSTANT
+        benchmarkEngineeringOutputBudget(category) != null -> IntelligenceEffort.DEEP
+        category.startsWith(IntelligenceBenchmark.CATEGORY) -> IntelligenceEffort.BALANCED
+        else -> IntelligenceEffort.FAST
+    }
+}
 
 /** Saved-profile fidelity is default; strict mode is an explicit benchmark opt-in. */
 internal fun githubAuditExecutionPolicy(strictDeterministic: Boolean): BenchmarkExecutionPolicy =

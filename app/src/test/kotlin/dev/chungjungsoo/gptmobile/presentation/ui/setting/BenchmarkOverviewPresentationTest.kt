@@ -4,7 +4,6 @@ import dev.chungjungsoo.gptmobile.data.benchmark.BenchmarkBatch
 import dev.chungjungsoo.gptmobile.data.benchmark.BenchmarkCase
 import dev.chungjungsoo.gptmobile.data.benchmark.BenchmarkExecutionPolicy
 import dev.chungjungsoo.gptmobile.data.benchmark.BenchmarkIntelligenceEvidence
-import dev.chungjungsoo.gptmobile.data.benchmark.BenchmarkIntelligenceFixtures
 import dev.chungjungsoo.gptmobile.data.benchmark.BenchmarkMode
 import dev.chungjungsoo.gptmobile.data.benchmark.BenchmarkOutcome
 import dev.chungjungsoo.gptmobile.data.benchmark.BenchmarkQueueItem
@@ -53,7 +52,7 @@ class BenchmarkOverviewPresentationTest {
                 BenchmarkSemanticStatus.GRADED, questions.size, questions.size, questions.size, true, true,
                 questions.associate { it.id to true }, questions.associate { it.id to it.domain },
                 questions.associate { it.id to it.contentDigest }, questions.associate { it.id to it.familyId },
-                BenchmarkIntelligenceFixtures.VERSION
+                requireNotNull(test.fixtureSetVersion)
             )
         },
         evidenceScope = if (test.workload == GitHubEngineeringBenchmarkSuite.WORKLOAD) "OFFLINE_ENGINEERING_SIMULATION" else "SYNTHETIC_BENCHMARK"
@@ -63,7 +62,7 @@ class BenchmarkOverviewPresentationTest {
         id, "profile", "Profile", "fixture", "model", "configuration", false, BenchmarkMode.STANDARD, 1_000,
         samples = plan.map(::sample), suiteVersion = BenchmarkSuiteRegistry.VERSION, plannedTrials = plan.size,
         endedAt = 61_000, caseManifest = plan, fixtureRotationSeed = 0, executionPolicy = policy,
-        appCommit = "a".repeat(40), fixtureManifestHash = "manifest", fixtureExecutionPolicy = "isolated-fixture-v1", batchId = "batch"
+        appCommit = "a".repeat(40), installedApkSetSha256 = "b".repeat(64), fixtureManifestHash = "manifest", fixtureExecutionPolicy = "isolated-fixture-v1", batchId = "batch"
     )
 
     private fun batch(run: BenchmarkRun): BenchmarkBatch = BenchmarkBatch(

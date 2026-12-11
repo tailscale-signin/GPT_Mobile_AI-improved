@@ -115,6 +115,7 @@ internal object AnswerCompletionChecks {
             add("EMPTY_ANSWER")
             return@buildList
         }
+        RequestedNumericAnswer.failure(request, answer)?.let(::add)
         val policy = CombinedAnswerPolicy.from(request)
         addAll(policy.violations(answer).filterNot { it == "DUPLICATE_SENTENCES" })
         if (finishReason in setOf("length", "max_tokens", "MAX_TOKENS")) add("OUTPUT_TRUNCATED")

@@ -52,6 +52,7 @@ internal class BenchmarkCaseExecution(
     private var tokens = 0
     private var estimated = false
     private var roundTokens: Int? = null
+    private var interimOutputTokensRemaining: Int? = null
     private var roundStart = 0
     private var roundStartedAt: Long? = null
     private var finalRoundStart: Int? = null
@@ -247,6 +248,7 @@ internal class BenchmarkCaseExecution(
         settingsObservationsTruncated = roundSettingsTruncated,
         reasoningControls = roundReasoningControls.observations,
         reasoningControlsTruncated = roundReasoningControls.truncated,
+        interimOutputTokensRemaining = interimOutputTokensRemaining,
         settingsConfirmationOwner = roundSettingsOwner.takeUnless { roundSettingsOwnerConflict }
     )
 
@@ -476,6 +478,11 @@ internal class BenchmarkCaseExecution(
         val tools = if (test.category == "tools") scenario.tools.map(dispatchGate::wrap) else emptyList()
         val session = openSession(turns, tools)
         val definitions = tools.map { it.definition }
+        val ranking = if (assisted && guardEngineeringProgress && test.fixtureRotationSeed != null) {
+            dev.chungjungsoo.gptmobile.data.agent.ObjectiveToolRanking(test.prompt)
+        } else {
+            null
+        }
         val exchanges = mutableListOf<AgentToolExchange>()
         var done = false
         repeat(maxModelRounds) {
@@ -496,6 +503,7 @@ internal class BenchmarkCaseExecution(
             roundSettingsOwnerConflict = false
             roundSettingsTruncated = false
             roundTokens = null
+            interimOutputTokensRemaining = null
             roundInputTokens = 0
             roundInputUsage = ProviderUsageCounter()
             roundOutputUsage = ProviderUsageCounter()
@@ -510,7 +518,7 @@ internal class BenchmarkCaseExecution(
             phases.transition("provider_request", rounds.size)
             val replay = if (assisted && !session.handlesToolsInternally) benchmarkFixtureReplay(exchanges, rounds.size) else BenchmarkFixtureReplay(exchanges.toList(), null)
             replay.receipt?.let(fixtureReplayReceipts::add)
-            session.streamRound(definitions, replay.exchanges).collect { event ->
+            session.streamRound(ranking?.forSession(definitions, exchanges) ?: definitions, replay.exchanges).collect { event ->
                 accept(event, roundCalls)
             }
             captureExecution()
@@ -747,6 +755,17 @@ internal class BenchmarkCaseExecution(
                 }
                 roundInputUsage.accept(event.inputTokens, event.cumulative, event.inputSource, event.phase)
                 roundOutputUsage.accept(event.outputTokens, event.cumulative, event.outputSource, event.phase)
+                val cap = configured?.effectiveOutputTokens
+                if (cap != null &&
+                    cap > 0 &&
+                    event.phase == dev.chungjungsoo.gptmobile.data.agent.ProviderUsagePhase.INTERIM &&
+                    event.cumulative &&
+                    event.outputSource in setOf("provider_reported", "runtime_reported", "gateway_reported", "provider_reported_partial")
+                ) {
+                    event.outputTokens?.takeIf { it in 0..cap && it.toLong() * 10 >= cap.toLong() * 9 }?.let { used ->
+                        interimOutputTokensRemaining = minOf(interimOutputTokensRemaining ?: cap, cap - used)
+                    }
+                }
                 roundReasoningUsage.accept(event.reasoningTokens, event.cumulative, event.outputSource, event.phase)
                 roundInputTokens = roundInputUsage.value?.toInt() ?: 0
                 roundTokens = roundOutputUsage.value?.toInt()

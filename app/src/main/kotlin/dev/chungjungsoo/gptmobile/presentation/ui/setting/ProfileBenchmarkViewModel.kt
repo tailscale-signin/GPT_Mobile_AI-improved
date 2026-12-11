@@ -799,7 +799,7 @@ class ProfileBenchmarkViewModel @Inject internal constructor(
     }
 
     /** An explicit repeat uses the frozen manifest with new request identities and fresh admission. */
-    internal fun repeatStandardBenchmark(runId: String, quickRetest: Boolean = false) {
+    internal fun repeatStandardBenchmark(runId: String, quickRetest: Boolean = false, matchedMode: Boolean = false) {
         if (execution.isRunning || !mutableReady.value || setupInspectionJob?.isActive == true) return
         val run = history.value.singleOrNull { it.id == runId } ?: return
         val profile = selected.value?.takeIf { it.uid == run.profileUid } ?: return
@@ -815,8 +815,18 @@ class ProfileBenchmarkViewModel @Inject internal constructor(
             return
         }
         val batch = checkNotNull(previous)
-        val item = batch.items.single { it.runId == run.id }.copy(profile = profile.benchmarkSnapshot(), configKey = key)
-        val repeated = benchmarkRetryBatch(batch, listOf(item), System.currentTimeMillis(), localEnvironment.value, policy).copy(
+        val nextPolicy = if (matchedMode) {
+            if (quickRetest) return
+            when (policy) {
+                BenchmarkExecutionPolicy.DETERMINISTIC_CAPABILITY_V1 -> BenchmarkExecutionPolicy.INTELLIGENT_EXECUTION_V1
+                BenchmarkExecutionPolicy.INTELLIGENT_EXECUTION_V1 -> BenchmarkExecutionPolicy.DETERMINISTIC_CAPABILITY_V1
+                BenchmarkExecutionPolicy.PROFILE_SETTINGS_V1 -> return
+            }
+        } else {
+            policy
+        }
+        val item = batch.items.single { it.runId == run.id }.copy(profile = profile.benchmarkSnapshot(), configKey = benchmarkConfigKey(profile, localEnvironment.value, nextPolicy))
+        val repeated = benchmarkRetryBatch(batch, listOf(item), System.currentTimeMillis(), localEnvironment.value, nextPolicy).copy(
             setupMode = if (quickRetest) dev.chungjungsoo.gptmobile.data.benchmark.BenchmarkSetupMode.QUICK_RETEST else dev.chungjungsoo.gptmobile.data.benchmark.BenchmarkSetupMode.FULL_QUALIFICATION
         )
         mutableError.value = null

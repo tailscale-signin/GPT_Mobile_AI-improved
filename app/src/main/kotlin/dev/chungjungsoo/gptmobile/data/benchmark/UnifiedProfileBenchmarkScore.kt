@@ -72,7 +72,7 @@ data class UnifiedProfileBenchmarkScore(
  * interrupted, missing and duplicate samples stay unknown. No best-of history selection.
  */
 internal fun unifiedProfileBenchmarkScore(run: BenchmarkRun): UnifiedProfileBenchmarkScore? {
-    if (run.mode != BenchmarkMode.STANDARD || run.suiteVersion !in setOf(14, 15, 16)) return null
+    if (run.mode != BenchmarkMode.STANDARD || run.suiteVersion !in 14..BenchmarkSuiteRegistry.VERSION) return null
     val expected = BenchmarkWorkloadPlanner.adapt(benchmarkSuiteForVersion(run.suiteVersion, run.mode, run.fixtureRotationSeed ?: 0), run.fixtureContextTokens, 1280)
     val manifest = run.caseManifest.orEmpty()
     val validManifest = manifest.size == expected.size && manifest.associateBy { it.id } == expected.associateBy { it.id }
@@ -120,7 +120,7 @@ internal fun unifiedProfileBenchmarkScore(run: BenchmarkRun): UnifiedProfileBenc
         val observed = sample(test)
         when {
             test.category == IntelligenceBenchmark.CATEGORY -> {
-                val evidence = observed?.intelligenceSemantics?.takeIf { it.fixtureVersion == BenchmarkIntelligenceFixtures.VERSION }
+                val evidence = observed?.intelligenceSemantics?.takeIf { it.fixtureVersion == test.fixtureSetVersion }
                 test.intelligenceQuestions.forEach { question ->
                     val correct = evidence?.takeIf {
                         it.questionDigests[question.id] == question.contentDigest && it.questionDomains[question.id] == question.domain

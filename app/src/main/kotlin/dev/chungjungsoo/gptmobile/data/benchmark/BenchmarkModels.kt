@@ -118,7 +118,8 @@ data class BenchmarkRoundMetrics(
     val settingsObservationsTruncated: Boolean = false,
     val reasoningControls: List<BenchmarkReasoningControlEvidence> = emptyList(),
     val reasoningControlsTruncated: Boolean = false,
-    val settingsConfirmationOwner: BenchmarkSettingsConfirmationOwner? = null
+    val settingsConfirmationOwner: BenchmarkSettingsConfirmationOwner? = null,
+    val interimOutputTokensRemaining: Int? = null
 )
 
 @Serializable
@@ -388,7 +389,8 @@ data class BenchmarkRun(
     val outputBudgetPolicy: String? = null,
     val bookkeeping: BenchmarkBookkeepingSummary? = null,
     /** Original full run remains immutable; these cases are diagnostic only. */
-    val targetedRetestOfRunId: String? = null
+    val targetedRetestOfRunId: String? = null,
+    val installedApkSetSha256: String? = null
 )
 
 data class BenchmarkDimension(val label: String, val score: Double?, val weight: Int, val detail: String)

@@ -35,7 +35,7 @@ class UnifiedProfileBenchmarkScoreTest {
                 BenchmarkSemanticStatus.GRADED, questions.size, questions.size, questions.size, true, true,
                 questions.associate { it.id to true }, questions.associate { it.id to it.domain },
                 questions.associate { it.id to it.contentDigest }, questions.associate { it.id to it.familyId },
-                BenchmarkIntelligenceFixtures.VERSION
+                requireNotNull(test.fixtureSetVersion)
             )
         },
         evidenceScope = if (test.workload == GitHubEngineeringBenchmarkSuite.WORKLOAD) "OFFLINE_ENGINEERING_SIMULATION" else "SYNTHETIC_BENCHMARK"

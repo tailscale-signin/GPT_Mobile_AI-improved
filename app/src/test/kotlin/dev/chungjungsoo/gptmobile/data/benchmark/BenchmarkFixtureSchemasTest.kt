@@ -19,7 +19,7 @@ class BenchmarkFixtureSchemasTest {
     private fun basic() = BenchmarkSuiteRegistry.cases(BenchmarkMode.STANDARD, 0).single { it.id == "json" }
 
     @Test fun everyCurrentManifestAndRotationHasValidOwnedResponseContracts() {
-        assertEquals(16, BenchmarkSuiteRegistry.VERSION)
+        assertEquals(17, BenchmarkSuiteRegistry.VERSION)
         for (mode in BenchmarkMode.entries) {
             for (rotation in 0L until BenchmarkIntelligenceFixtures.ROTATIONS.toLong()) {
                 val manifest = BenchmarkSuiteRegistry.cases(mode, rotation)

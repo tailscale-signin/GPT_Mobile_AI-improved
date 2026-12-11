@@ -43,6 +43,9 @@ class GeminiAdaptiveEffortTest {
         assertEquals(JsonPrimitive(2048), budget(capped))
         val shrunk = applyOutputAllowance(capped, "GOOGLE", 1800, 8192, 1024)
         assertEquals(JsonPrimitive(776), budget(shrunk))
+        val readmitted = applyOutputAllowance(shrunk, "GOOGLE", 4096, 8192, 1024)
+        assertEquals(JsonPrimitive(776), budget(readmitted))
+        assertEquals(shrunk["tools"], readmitted["tools"])
         val low = applyOutputAllowance(shrunk, "GOOGLE", 1400, 8192, 1024)
         assertEquals(JsonPrimitive(0), budget(low))
         assertEquals(JsonPrimitive(1400), (low["generationConfig"] as JsonObject)["maxOutputTokens"])
@@ -88,6 +91,40 @@ class GeminiAdaptiveEffortTest {
         assertNull(thinking["thinkingBudget"])
         assertEquals(JsonPrimitive(2048), generation["maxOutputTokens"])
         assertEquals(encoded["responseJsonSchema"], generation["responseJsonSchema"])
+    }
+
+    @Test fun nativeEndpointRejectsEncodedRootAndOtherDestinationAliasesForEveryControl() {
+        val on = pro.copy(reasoningModeOverride = ReasoningMode.ON)
+        val off = pro.copy(reasoningModeOverride = ReasoningMode.OFF)
+        val levelModel = "gemini-3-flash-preview"
+        val valid = listOf(
+            "https://generativelanguage.googleapis.com",
+            endpoint,
+            "https://generativelanguage.googleapis.com:443/"
+        )
+        for (url in valid) {
+            assertEquals(8192, GeminiAdaptiveEffort.target(url, model, true, pro))
+            assertEquals("HIGH", GeminiAdaptiveEffort.level(url, levelModel, true, pro))
+            assertTrue(GeminiAdaptiveEffort.explicitOff(url, model, off))
+            assertEquals(1024, GeminiAdaptiveEffort.explicitOnBudget(url, model, 2048, on))
+        }
+        val rejected = listOf(
+            "https://generativelanguage.googleapis.com%2F",
+            "https://generativelanguage.googleapis.com/%2e",
+            "https://generativelanguage.googleapis.com/%2f",
+            "https://generativelanguage.googleapis.com:444/",
+            "https://user@generativelanguage.googleapis.com/",
+            "https://generativelanguage.googleapis.com/?",
+            "https://generativelanguage.googleapis.com/#",
+            "http://generativelanguage.googleapis.com/",
+            "https://generativelanguage.googleapis.com.evil.example/"
+        )
+        for (url in rejected) {
+            assertNull(GeminiAdaptiveEffort.target(url, model, true, pro))
+            assertNull(GeminiAdaptiveEffort.level(url, levelModel, true, pro))
+            assertFalse(GeminiAdaptiveEffort.explicitOff(url, model, off))
+            assertNull(GeminiAdaptiveEffort.explicitOnBudget(url, model, 2048, on))
+        }
     }
 
     @Test fun explicitOffUsesOnlyKnownDisableCapableNativeRoutes() {

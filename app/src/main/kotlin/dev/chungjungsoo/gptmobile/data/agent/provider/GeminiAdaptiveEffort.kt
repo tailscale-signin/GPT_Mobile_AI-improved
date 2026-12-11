@@ -21,7 +21,7 @@ internal object GeminiAdaptiveEffort {
             it.host.equals("generativelanguage.googleapis.com", true) &&
             it.userInfo == null &&
             it.port in setOf(-1, 443) &&
-            it.path in setOf("", "/") &&
+            it.rawPath in setOf("", "/") &&
             it.query == null &&
             it.fragment == null
     } == true
@@ -95,7 +95,13 @@ internal object GeminiAdaptiveEffort {
         val existing = thinking["thinkingBudget"]
         if (existing == JsonPrimitive(0) || thinking.containsKey("thinkingLevel")) return generation
         val reserve = maxOf(1024L, minimumVisibleTokens).coerceAtMost(cap)
-        val budget = minOf(target.toLong(), cap / 2, cap - reserve).takeIf { it >= 512 } ?: 0L
+        // A later admission may shrink the available output again. It must not
+        // restore optional reasoning already removed by a preceding admission.
+        val previousBudget = (existing as? JsonPrimitive)
+            ?.takeUnless { it.isString }
+            ?.content?.toLongOrNull()?.takeIf { it > 0 }
+        val budget = minOf(target.toLong(), previousBudget ?: Long.MAX_VALUE, cap / 2, cap - reserve)
+            .takeIf { it >= 512 } ?: 0L
         return JsonObject(generation + ("thinkingConfig" to JsonObject(thinking + ("thinkingBudget" to JsonPrimitive(budget)))))
     }
 }

@@ -10,7 +10,7 @@ import requests
 from pathlib import Path
 from contextlib import asynccontextmanager
 from types import SimpleNamespace
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from v14.engineering import EngineeringStore, EngineeringService, EngineeringSupervisor, public_job, validate_request, principal_authorized, digest
@@ -259,6 +259,52 @@ class DurableEngineeringTests(unittest.TestCase):
         self.assertEqual('a' * 40, saved['data']['head_sha'])
         self.assertNotIn('readiness', saved['data'])
         self.assertEqual(['inspect'], self.backend.calls)
+
+    def test_unchanged_verification_reaches_ci_when_the_selected_model_is_down(self):
+        from v14.engineering_backend import GitHubEngineeringBackend
+        from v14.engineering_validation import patch_identity
+
+        head, base, tree = 'a' * 40, 'b' * 40, 'c' * 40
+        branch = self.request['branch']
+        request = dict(self.request, source_branch=branch, source_sha=head,
+                       adopt_pr={'number': 7, 'head_sha': head, 'base_sha': base},
+                       acceptance=[dict(self.request['acceptance'][0], type='BEHAVIOR_VERIFICATION')])
+        created = self.store.create('owner', request)
+        job, lease, _ = self.store.claim(created['id'])
+        job['data'].update(head_sha=head, base_sha=base, pr=7, changes=[], files={})
+        self.assertTrue(self.store.complete(job, lease, 'REVIEW', {}))
+        backend = GitHubEngineeringBackend(self.runtime)
+        backend.identity = Mock(return_value={'id': 1})
+        backend.token = Mock(return_value='fixture')
+        unavailable = ExecutionBindingError('EXECUTION_BACKEND_UNAVAILABLE', 'Selected inference is down')
+        backend.model = Mock(side_effect=unavailable)
+        self.service.capabilities._probe = Mock(side_effect=unavailable)
+        repo = {'full_name': request['repository']}
+        pull = {'number': 7, 'state': 'open', 'html_url': 'https://github.com/owner/repo/pull/7',
+                'head': {'sha': head, 'ref': branch, 'repo': repo},
+                'base': {'sha': base, 'ref': request['base'], 'repo': repo}}
+        backend.api = Mock(side_effect=[pull, {'sha': head, 'tree': {'sha': tree}}])
+        self.backend.step = backend.step
+        validation = {'status': 'PASSED', 'scope': 'complete', 'source_sha': head,
+                      'patch_identity': patch_identity(head, []),
+                      'requirement_evidence': [{'requirement_id': 'build-fix', 'kind': 'behavior_test',
+                                                'status': 'PASSED', 'scope': 'behavior'}]}
+        with patch('v14.engineering_source.prepare_source', return_value={'status': 'READY'}) as prepare, \
+                patch('v14.engineering_backend.validate_checkout', return_value=validation) as validate:
+            self.service.tick(job['id'])
+        saved = self.store.get(job['id'])
+        self.assertEqual('CI', saved['state'], saved['message'])
+        self.assertEqual('review', saved['data']['last_completed_stage'])
+        self.assertEqual(validation, saved['data']['local_validation'])
+        self.assertTrue(saved['data']['requirement_evidence_refs'])
+        self.assertNotIn('review', saved['data'])
+        self.assertEqual([], saved['data']['changes'])
+        self.assertEqual(['/repos/owner/repo/pulls/7', '/repos/owner/repo/git/commits/' + head],
+                         [call.args[0] for call in backend.api.call_args_list])
+        self.assertEqual(tree, prepare.call_args.args[2])
+        self.assertEqual([], validate.call_args.args[1])
+        backend.model.assert_not_called()
+        self.service.capabilities._probe.assert_not_called()
 
     def test_adopted_head_runs_new_local_checks_before_another_ci_observation(self):
         from v14.engineering_validation import patch_identity

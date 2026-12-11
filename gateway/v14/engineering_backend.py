@@ -27,6 +27,7 @@ from v14.batch import BatchExecutor, BatchJournal, BatchTransportWait, deferred_
 from v14.github_api_governor import GLOBAL_GITHUB_GOVERNOR
 from v14.github import ImmutableGitHubReads
 from v14.engineering_validation import validate as validate_checkout, patch_identity
+from v14.evidence import verification_only
 from v14.execution_binding import ExecutionBindingError
 from v14.graph_context import graph_receipt, stage_selection
 from v14.prefix_cache import ENGINEERING_SYSTEM_PREFIX
@@ -1246,6 +1247,15 @@ class GitHubEngineeringBackend:
             changes, hook = after_edit(job, changes)
             return {'workspace_continue': False, 'after_edit_hook': hook, 'changes': changes, 'summary': str(proposal.get('summary', 'Engineering changes'))[:2000]}
         if phase == 'REVIEW':
+            unchanged = verification_only(job['request'])
+            if unchanged:
+                from v14.engineering_pr_adoption import verify_pull
+                selection = job['request'].get('adopt_pr')
+                if (not selection or data.get('changes') != [] or data.get('head_sha') != selection['head_sha']
+                        or data.get('pr') != selection['number']):
+                    raise ValueError('Host verification requires the exact accepted pull request without a patch')
+                pull = self.api(root + '/pulls/' + str(selection['number']), job=job)
+                verify_pull(job['request'], pull, selection)
             patches = []
             for change in data['changes']:
                 before = data['files'].get(change['path'], {}).get('content', '')
@@ -1253,6 +1263,8 @@ class GitHubEngineeringBackend:
                 patches.append(''.join(difflib.unified_diff(before.splitlines(True), after.splitlines(True), fromfile=change['path'], tofile=change['path'])))
             from v14.engineering_source import prepare_source
             parent = self.api(root + '/git/commits/' + data['head_sha'], job=job)
+            if unchanged and parent.get('sha') != data['head_sha']:
+                raise ValueError('Host verification requires the exact accepted source commit')
             try:
                 data['source_preparation'] = prepare_source(job, self.token(), parent['tree']['sha'], self.cancellation(job))
             except (OSError, ValueError) as error:
@@ -1264,6 +1276,8 @@ class GitHubEngineeringBackend:
             output_store = getattr(self, 'private_artifacts', None)
             retain = {'retain_build_output': lambda blocks: output_store.put(job, blocks, purpose='workspace-build-output')} if output_store is not None else {}
             validation = validate_checkout(job, data['changes'], cancel=self.cancellation(job), **retain)
+            if unchanged:
+                return {'local_validation': validation}
             from v14.engineering_specialists import investigate
             specialists = investigate(self, job, [{'role': role, 'evidence': {'diff': patches, 'validation': validation,
                 'focus': focus}} for role, focus in (('security reviewer', 'Check authorization, secrets, injection and unsafe changes'),

@@ -1361,9 +1361,13 @@ class EngineeringService:
         if not self.authorized(job):
             raise ExecutionBindingError('EXECUTION_AUTHORIZATION_REVOKED', 'The gateway execution authority was revoked.', 403)
         binding, route, capability = self.bindings.validate(job['principal'], job['request'].get('execution_binding_id'), force=force)
+        self.assert_execution_binding(job, binding)
+        return binding, route, capability
+
+    @staticmethod
+    def assert_execution_binding(job, binding):
         if job.get('execution_binding') != binding or job['request']['model'] != binding['requested_model_id'] or job['request'].get('profile_id') != binding['profile_uid']:
             raise ExecutionBindingError('EXECUTION_BINDING_CHANGED', 'The retained job cannot be served under a different selected profile.')
-        return binding, route, capability
 
     def validate_mutation(self, job):
         self.store.assert_claim(job)
@@ -1602,6 +1606,7 @@ class EngineeringService:
 
     def _tick_claimed(self, job, lease, recovering):
         phase, output, delay = job['state'], {}, 0
+        host_verification = phase == 'REVIEW' and verification_only(job['request'])
         if phase in {'NEEDS_INPUT', 'MERGE_READY'}:
             # An explicit status/readiness/cancel command may inspect a paused
             # job, but cannot implicitly resume its coding or publication phases.
@@ -1744,7 +1749,11 @@ class EngineeringService:
             else:
                 # Legacy jobs remain readable but cannot acquire new model
                 # authority from today's settings or a reused display name.
-                if phase in {'PLAN', 'READ', 'IMPLEMENT', 'REVIEW'}:
+                if host_verification:
+                    self.store.assert_claim(job)
+                    binding, _ = self.bindings.bound_route(job['principal'], job['request'].get('execution_binding_id'))
+                    self.assert_execution_binding(job, binding)
+                elif phase in {'PLAN', 'READ', 'IMPLEMENT', 'REVIEW'}:
                     self.validate_execution(job, force=recovering)
                 if phase == 'VERIFY':
                     self.store.recovery_for(job)
@@ -1784,7 +1793,7 @@ class EngineeringService:
                 elif phase == 'REVIEW' and output.get('local_validation', {}).get('status') == 'BLOCKED':
                     phase = 'NEEDS_INPUT'
                     job['message'] = output['local_validation'].get('reason', 'Pre-publication validation configuration is required')
-                elif phase == 'REVIEW' and output.get('review', {}).get('approved') is not True:
+                elif phase == 'REVIEW' and not host_verification and output.get('review', {}).get('approved') is not True:
                     fingerprint = digest(output.get('review', {}))
                     phase = 'IMPLEMENT' if not verifies_existing_revision(job['request']) and EngineeringSupervisor.repair(job, fingerprint) else 'NEEDS_INPUT'
                 elif phase == 'REVIEW' and verifies_existing_revision(job['request']):
@@ -2029,7 +2038,7 @@ class EngineeringService:
             history = job['data'].get('retry_history', [])
             job['data']['retry_history'] = (history + [retry_event])[-12:]
         confirmed = output and 'error_type' not in output and phase != 'NEEDS_INPUT' and phase != job['state']
-        if job['state'] == 'REVIEW' and output.get('review', {}).get('approved') is not True:
+        if job['state'] == 'REVIEW' and not host_verification and output.get('review', {}).get('approved') is not True:
             confirmed = False
         if job['state'] == 'CI' and output.get('checks_passed') is not True:
             confirmed = False

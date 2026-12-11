@@ -243,6 +243,53 @@ class DurableEngineeringTests(unittest.TestCase):
         self.assertEqual(job['revision'], updates[-1]['revision'])
         self.assertTrue(public_job(job)['merge_ready'])
 
+    def test_existing_revision_job_does_not_adopt_a_new_green_head(self):
+        request = dict(self.request, source_sha='a' * 40,
+                       acceptance=[dict(self.request['acceptance'][0], type='BEHAVIOR_VERIFICATION')])
+        created = self.store.create('owner', request)
+        job, lease, _ = self.store.claim(created['id'])
+        job['data'].update(head_sha='a' * 40, pr=7)
+        self.store.complete(job, lease, 'CI', {})
+        self.backend.evidence['head_sha'] = 'c' * 40
+        with patch.object(self.backend, 'reconcile_ci_head', create=True) as reconcile:
+            self.service.tick(job['id'])
+        saved = self.store.get(job['id'])
+        reconcile.assert_not_called()
+        self.assertEqual('NEEDS_INPUT', saved['state'])
+        self.assertEqual('a' * 40, saved['data']['head_sha'])
+        self.assertNotIn('readiness', saved['data'])
+        self.assertEqual(['inspect'], self.backend.calls)
+
+    def test_adopted_head_runs_new_local_checks_before_another_ci_observation(self):
+        from v14.engineering_validation import patch_identity
+        created = self.store.create('owner', self.request)
+        job, lease, _ = self.store.claim(created['id'])
+        old, new = 'a' * 40, 'c' * 40
+        job['data'].update(head_sha=old, pr=7, local_validation={'status': 'PASSED', 'source_sha': old})
+        self.store.complete(job, lease, 'CI', {})
+        self.backend.evidence['head_sha'] = new
+        def validate(current):
+            self.assertEqual(new, current['data']['head_sha'])
+            return {'status': 'PASSED', 'source_sha': new, 'scope': 'complete',
+                    'patch_identity': patch_identity(new, []),
+                    'requirement_evidence': [{'requirement_id': 'build-fix', 'kind': 'behavior_test',
+                                              'name': 'build-fix', 'scope': 'behavior', 'status': 'PASSED'}]}
+        with patch.object(self.backend, 'reconcile_ci_head', return_value={'head_sha': new}, create=True), \
+                patch.object(self.backend, 'validate_reconciled_head', side_effect=validate, create=True) as rerun:
+            self.service.tick(job['id'])
+            adopted = self.store.get(job['id'])
+            self.assertEqual(new, adopted['data']['head_sha'])
+            self.assertNotIn('local_validation', adopted['data'])
+            rerun.assert_not_called()
+            self.service.tick(job['id'])
+            revalidated = self.store.get(job['id'])
+            self.assertEqual('CI', revalidated['state'])
+            self.assertEqual(new, revalidated['data']['branch_validated_head'])
+            self.service.tick(job['id'])
+        rerun.assert_called_once()
+        self.assertEqual('MERGE_READY', self.store.get(job['id'])['state'])
+        self.assertEqual(['inspect', 'inspect', 'inspect'], self.backend.calls)
+
     def test_duplicate_creation_returns_original_and_conflicting_payload_rejected(self):
         first = self.store.create('owner', self.request)
         self.assertEqual(first['id'], self.store.create('owner', self.request)['id'])

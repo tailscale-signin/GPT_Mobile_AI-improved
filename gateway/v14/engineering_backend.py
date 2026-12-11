@@ -1483,6 +1483,25 @@ class GitHubEngineeringBackend:
                     result['failure_log_http_status'] = error.response.status_code
         return result
 
+    def validate_reconciled_head(self, job):
+        """Re-run the admitted host checks on the branch's already published tree."""
+        from v14.engineering_source import prepare_source
+        data = job['data']
+        receipt = data.get('branch_reconciliation') or {}
+        head = data.get('head_sha')
+        if (receipt.get('schema') != 'gateway.branch-reconciliation.v1' or receipt.get('job_id') != job['id']
+                or receipt.get('pr') != data.get('pr') or receipt.get('head_sha') != head
+                or receipt.get('remote_mutation') is not False
+                or not isinstance(head, str) or not re.fullmatch('[a-f0-9]{40}', head)):
+            raise ValueError('Validation needs an adopted PR revision')
+        self.identity(job)
+        commit = self.api(self.root(job) + '/git/commits/' + head, job=job)
+        if commit.get('sha') != head:
+            raise ValueError('Adopted PR commit changed during validation preparation')
+        cancel = self.cancellation(job)
+        prepare_source(job, self.token(), commit['tree']['sha'], cancel)
+        return validate_checkout(job, [], cancel=cancel)
+
     def failure_logs(self, job, checks=()):
         return engineering_ci_failure.collect(self, job, checks)
 

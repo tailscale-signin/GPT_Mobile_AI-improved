@@ -55,6 +55,26 @@ class EngineeringCredentialTests(unittest.TestCase):
         self.backend.ref.return_value = 'c' * 40
         self.assertIsNone(self.backend.reconcile_ci_head(job, observed))
 
+    def test_adopted_validation_uses_the_published_tree_without_reapplying_patch(self):
+        head, tree = 'a' * 40, 'b' * 40
+        job = {'id': 'job', 'request': {'repository': 'owner/repo'}, 'data': {
+            'head_sha': head, 'pr': 7, 'changes': [{'path': 'already-published.py'}],
+            'branch_reconciliation': {'schema': 'gateway.branch-reconciliation.v1', 'job_id': 'job',
+                                      'pr': 7, 'head_sha': head, 'remote_mutation': False}}}
+        self.backend.identity = Mock()
+        self.backend.api = Mock(return_value={'sha': head, 'tree': {'sha': tree}})
+        self.backend.token = Mock(return_value='fixture')
+        self.backend.cancellation = Mock()
+        with patch('v14.engineering_source.prepare_source') as prepare, \
+                patch('v14.engineering_backend.validate_checkout', return_value={'status': 'PASSED'}) as validate:
+            self.assertEqual({'status': 'PASSED'}, self.backend.validate_reconciled_head(job))
+            prepare.assert_called_once_with(job, 'fixture', tree, self.backend.cancellation.return_value)
+            validate.assert_called_once_with(job, [], cancel=self.backend.cancellation.return_value)
+            self.backend.api.return_value['sha'] = 'c' * 40
+            with self.assertRaisesRegex(ValueError, 'commit changed'):
+                self.backend.validate_reconciled_head(job)
+            validate.assert_called_once()
+
     def commit_reconciliation_fixture(self):
         parent, head = 'a' * 40, 'b' * 40
         base_tree, head_tree = 'c' * 40, 'd' * 40

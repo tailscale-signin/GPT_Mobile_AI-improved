@@ -1658,26 +1658,51 @@ class EngineeringService:
                     phase = 'VERIFY'
             elif phase == 'CI':
                 output = self.backend.inspect(job)
-                job['data']['readiness'] = output
-                if output.get('head_sha') != job['data'].get('head_sha'):
+                data = job['data']
+                head = data.get('head_sha')
+                if output.get('head_sha') != head:
                     job['approval'] = None
+                    data.pop('readiness', None)
                     reconcile = getattr(self.backend, 'reconcile_ci_head', None)
-                    advance = reconcile(job, output) if callable(reconcile) else None
+                    pinned = verifies_existing_revision(job['request'])
+                    advance = reconcile(job, output) if callable(reconcile) and not pinned else None
                     if advance:
                         for key in ('ci', 'readiness', 'completion_verification', 'criterion_receipts', 'local_validation',
-                                    'workspace_checks', 'workspace_check_executions', 'review', 'requirement_evidence_refs'):
+                                    'workspace_checks', 'workspace_check_executions', 'review', 'requirement_evidence_refs',
+                                    'branch_validated_head'):
                             job['data'].pop(key, None)
                         job['data'].update(head_sha=advance['head_sha'], branch_reconciliation=advance)
                         self.evidence.append(job, 'branch_reconciliation', advance)
                         job['message'] = 'An independent change advanced this PR. Rechecking CI and acceptance at the new head.'
                     else:
-                        job['message'] = 'The working branch changed outside this job. Review the new head before continuing.'
+                        job['message'] = ('The PR moved away from the revision this job was asked to verify.'
+                                          if pinned else 'The working branch changed outside this job. Review the new head before continuing.')
                         phase = 'NEEDS_INPUT'
+                elif (output.get('checks_passed') is True
+                        and not output.get('checks_blocked')
+                        and (output.get('changed_file_coverage') or {}).get('complete') is not False
+                        and (data.get('branch_reconciliation') or {}).get('head_sha') == head
+                        and data.get('branch_validated_head') != head):
+                    from v14.engineering_validation import patch_identity
+                    validation = self.backend.validate_reconciled_head(job)
+                    data['readiness'] = output
+                    data['local_validation'] = validation
+                    if (validation.get('status') != 'PASSED' or validation.get('source_sha') != head
+                            or validation.get('patch_identity') != patch_identity(head, [])
+                            or validation.get('scope') != 'complete'):
+                        phase = 'NEEDS_INPUT'
+                        job['message'] = 'Adopted PR revision did not pass exact-source host validation. Review the retained result.'
+                    else:
+                        self.retain_validation_evidence(job, validation, head)
+                        data['branch_validated_head'] = head
+                        job['message'] = 'Host checks passed on the adopted revision. Rechecking live CI before continuing.'
                 elif output.get('checks_blocked') or (output.get('changed_file_coverage') or {}).get('complete') is False:
+                    data['readiness'] = output
                     job['data']['ci'] = output
                     job['message'] = output.get('message', 'A completed CI check needs attention')
                     phase = 'NEEDS_INPUT'
                 elif output.get('checks_failed'):
+                    data['readiness'] = output
                     fingerprint = output['failure_fingerprint']
                     job['data']['ci'] = output
                     phase = 'READ' if EngineeringSupervisor.repair(job, fingerprint) else 'NEEDS_INPUT'
@@ -1687,6 +1712,7 @@ class EngineeringService:
                     if phase == 'NEEDS_INPUT':
                         job['message'] = 'CI repair budget exhausted; failure logs and attempted patches are retained'
                 elif output.get('checks_passed') and verification_only(job['request']):
+                    data['readiness'] = output
                     gate = self.completion_verification(job, output)
                     job['data']['completion_verification'] = gate
                     self.evidence.append(job, 'completion_gate', gate)

@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
   "generated_by": "python3 scripts/generate_app_audit_inventory.py",
-  "source_digest": "d54b81e019f0ed5f19d3cba5402b60bc5744c149b5d1e7cf740958faa7219337",
+  "source_digest": "39ea81e18e9ae17cfdcdd04ef136786e23a8fed419bb17041e9cad8fb6106527",
   "file_count": 3718,
-  "indexed_line_count": 651145,
+  "indexed_line_count": 651196,
   "line_coverage_available": false,
   "coverage_meaning": "Source association only. No file, line, branch or UI interaction is marked executed by this inventory.",
   "scope": {
@@ -167,7 +167,7 @@
       "id": "gateway_software",
       "label": "Companion gateway software",
       "file_count": 323,
-      "indexed_line_count": 117224
+      "indexed_line_count": 117269
     },
     {
       "id": "authentication_service",
@@ -179,7 +179,7 @@
       "id": "external_integrations",
       "label": "External integration servers",
       "file_count": 63,
-      "indexed_line_count": 6665
+      "indexed_line_count": 6671
     },
     {
       "id": "other_production",
@@ -4162,8 +4162,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/assist/AssistCoordinator.kt",
       "area_id": "external_integrations",
       "kind": "source",
-      "sha256": "1ce7c3c9100cce76f8d494a6f2aeb87912f9b1988a383ac78466628d612b1134",
-      "indexed_lines": 392
+      "sha256": "f6f89633302fbc8d7b806480c3241561f377d3f7d6f0d28cfe550f2a2df87af2",
+      "indexed_lines": 398
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/assist/AssistEngineAdmission.kt",
@@ -24854,8 +24854,8 @@
       "path": "gateway/v14/engineering.py",
       "area_id": "gateway_software",
       "kind": "source",
-      "sha256": "cbdd1b4682a26fbbc79410930568db51f20effb1e5cd3373e7d9c93231d2364e",
-      "indexed_lines": 2200
+      "sha256": "817f32d728123ba59dae595fcdbe78192c6233492946ec0564139afafadcf33e",
+      "indexed_lines": 2226
     },
     {
       "path": "gateway/v14/engineering_acceptance.py",
@@ -24882,8 +24882,8 @@
       "path": "gateway/v14/engineering_backend.py",
       "area_id": "gateway_software",
       "kind": "source",
-      "sha256": "3dfa838e1f76a56ced1d0cea05a3d99fff8e014fad60cfbf65125b49b7d1e0ec",
-      "indexed_lines": 1696
+      "sha256": "cbe74bba1bac3c7410db4e8c2ef91628de890e911b0a377b6056670af452952e",
+      "indexed_lines": 1715
     },
     {
       "path": "gateway/v14/engineering_backup.py",

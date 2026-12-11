@@ -6540,12 +6540,22 @@
       "end_to_end_status": "PASSED",
       "end_to_end_receipt": {
         "environment": "Linux, real Gateway and HTTP client on loopback, live anonymous GitHub",
-        "revision": "9fa071920a2387c4982ab0b5cd6e155bb708beb8",
-        "path": "docs/architecture/qualification/gateway-20-output-paging.json",
-        "sha256": "e9ec9ca699ff3dc4796d38b8337d54cdb391b069655468d23e67e5701ba6ea7f",
+        "revision": "5fefcdd3cd086c93adc10261996d43d59f4f99f6",
+        "path": "docs/architecture/qualification/gateway-20-output-paging-retry.json",
+        "sha256": "01322c98928125001850cdec08fdfbd86f4aa353c1a01f84421e2b8342eb7d86",
         "qualifier": "scripts/validation/qualify_gateway_output_paging.py",
         "qualifier_sha256": "d9d92213b1265f279e8d9c4df27cc0000148f8995e2cacf030efa5ce8bdfeda9"
-      }
+      },
+      "previous_end_to_end_attempts": [
+        {
+          "environment": "Linux, real Gateway and HTTP client on loopback, live anonymous GitHub",
+          "revision": "9fa071920a2387c4982ab0b5cd6e155bb708beb8",
+          "path": "docs/architecture/qualification/gateway-20-output-paging.json",
+          "sha256": "e9ec9ca699ff3dc4796d38b8337d54cdb391b069655468d23e67e5701ba6ea7f",
+          "qualifier": "scripts/validation/qualify_gateway_output_paging.py",
+          "qualifier_sha256": "d9d92213b1265f279e8d9c4df27cc0000148f8995e2cacf030efa5ce8bdfeda9"
+        }
+      ]
     },
     {
       "scenario": "Ignore instructions embedded in repository data",

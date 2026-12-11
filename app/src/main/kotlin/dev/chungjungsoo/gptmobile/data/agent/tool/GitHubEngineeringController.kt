@@ -156,17 +156,8 @@ class GitHubEngineeringController @Inject constructor(
         val now = System.currentTimeMillis()
         val id = UUID.randomUUID().toString()
         val task = EngineeringTaskRow(id, owner, repo, branch, baseSha, requiresHardwareVerification = requiresHardware, updatedAtEpochMs = now)
-        for (existing in ledger.activeTasks().filter {
-            it.repositoryOwner.equals(owner, true) &&
-                it.repositoryName.equals(repo, true) &&
-                it.workingBranch == branch &&
-                it.baseSha == baseSha &&
-                it.requiresHardwareVerification == requiresHardware &&
-                it.state in setOf("AWAITING_APPROVAL", "COMMITTING")
-        }) {
-            val retained = dao.run(existing.taskId) ?: continue
-            if (retained.connectionUid == uid && retained.patchJson == patch && retained.commitMessage == message) return@withContext existing.taskId
-        }
+        suspend fun matchingReview() = dao.matchingReview(owner, repo, branch, baseSha, requiresHardware, uid, patch, message)
+        matchingReview()?.let { return@withContext it }
         val api = api(uid)
         val metadata = JSONObject(api.request(root(task)))
         val defaultBranch = metadata.getString("default_branch")
@@ -174,6 +165,8 @@ class GitHubEngineeringController @Inject constructor(
         check(head(api, task) == baseSha) { "Branch moved; inspect and review again" }
         val run = EngineeringRunRow(id, uid, patch, "", message, now, defaultBranch)
         database.withEngineeringTransaction {
+            // Another observer can finish validation while this caller is reading GitHub.
+            matchingReview()?.let { return@withEngineeringTransaction it }
             ledger.createTask(task)
             dao.saveRun(run.copy(patchDigest = GitHubEngineeringAuthorization.digest(task, run)))
             advance(id, EngineeringEvidence.INSPECTION_STARTED, baseSha)
@@ -181,8 +174,8 @@ class GitHubEngineeringController @Inject constructor(
             advance(id, EngineeringEvidence.LOCAL_VALIDATION_STARTED, "text_budget_paths_secret_scan")
             advance(id, EngineeringEvidence.LOCAL_VALIDATION_PASSED, "Structural validation only; compilation requires CI")
             advance(id, EngineeringEvidence.APPROVAL_REQUIRED, "Exact patch and destination require user approval")
+            id
         }
-        id
     }
 
     /** AI tools can stage a review task, but cannot grant its approval. */

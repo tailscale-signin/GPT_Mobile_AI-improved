@@ -126,6 +126,18 @@ internal interface EngineeringLedgerDao {
     @Query("SELECT * FROM engineering_tasks WHERE state NOT IN ('COMPLETED', 'CANCELLED', 'FAILED', 'BLOCKED', 'CONFLICTED', 'CI_FAILED')")
     suspend fun activeTasks(): List<EngineeringTaskRow>
 
+    @Query(
+        """
+        SELECT t.taskId FROM engineering_tasks t JOIN engineering_runs r ON r.taskId = t.taskId
+        WHERE t.repositoryOwner = :owner COLLATE NOCASE AND t.repositoryName = :repository COLLATE NOCASE
+          AND t.workingBranch = :branch AND t.baseSha = :baseSha AND t.requiresHardwareVerification = :requiresHardware
+          AND t.state IN ('AWAITING_APPROVAL', 'COMMITTING')
+          AND r.connectionUid = :connection AND r.patchJson = :patch AND r.commitMessage = :message
+        ORDER BY t.updatedAtEpochMs DESC, t.taskId LIMIT 1
+        """
+    )
+    suspend fun matchingReview(owner: String, repository: String, branch: String, baseSha: String, requiresHardware: Boolean, connection: String, patch: String, message: String): String?
+
     @Insert(onConflict = OnConflictStrategy.ABORT)
     suspend fun insertTask(row: EngineeringTaskRow)
 

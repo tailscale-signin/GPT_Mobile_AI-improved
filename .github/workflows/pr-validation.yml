@@ -902,6 +902,14 @@ jobs:
           MANUAL_CHANGE_BASE: ${{ inputs.change_base_sha }}
           DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
         run: python3 scripts/resolve_validation_base.py
+      - name: Map affected Gateway requirements and test suites
+        run: python3 scripts/gateway_architecture_registry.py --base "$CHANGE_BASE" --output build/reports/gateway-architecture-dependencies.json
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        with:
+          name: gateway-architecture-dependencies
+          path: build/reports/gateway-architecture-dependencies.json
+          if-no-files-found: error
+          retention-days: 14
       - name: Install repository contract dependencies
         run: |
           python3 -m pip install --require-hashes --only-binary=:all: -r scripts/requirements-ci.txt -r scripts/requirements-sopro-dsp-ci.txt

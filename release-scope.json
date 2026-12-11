@@ -503,7 +503,8 @@
     "Add scoped child cancellation, recovery from reordered events, evidence-aware work selection, relative JavaScript and TypeScript import resolution, and mandatory Gateway 20 release qualification. Include the reviewed reasoning, benchmark, inference and qualification paths from the draft in the scoped change inventory.",
     "Reserve recovery journal capacity during load, bound background GitHub request wait by eligible grants, and reuse compiled tool contracts across discovery and execution. Include current CI-attempt qualification in the scoped paths.",
     "Generate Gateway progress wire types and cross-platform replay tests, and reconcile Android cursors when the running Gateway changes generation.",
-    "Render release notes from the verified Git candidate, reconcile their digest before and after publication, preserve scoped qualification disclosures, and reject incomplete Gateway 20 implementation at the generation release gate."
+    "Render release notes from the verified Git candidate, reconcile their digest before and after publication, preserve scoped qualification disclosures, and reject incomplete Gateway 20 implementation at the generation release gate.",
+    "Export the Gateway architecture dependency registry and identify affected requirements and test suites from both sides of staged and PR changes."
   ],
   "limitations": [
     "Gateway 20 and GitHub Intelligence Engine 10 still have partial requirements and outstanding end-to-end scenarios. The scoped Android and Gateway version declarations do not qualify those architecture generations for publication.",
@@ -5056,7 +5057,9 @@
     "docs/repairs/benchmark-intelligence-60-2026-12-10.json",
     "docs/architecture/qualification/gateway-20-live-branch-policy.json",
     "scripts/render_release_notes.py",
-    "scripts/tests/test_render_release_notes.py"
+    "scripts/tests/test_render_release_notes.py",
+    "scripts/gateway_architecture_registry.py",
+    "scripts/tests/test_gateway_architecture_registry.py"
   ],
   "publicationRequest": {
     "android": "0.9.66.19",

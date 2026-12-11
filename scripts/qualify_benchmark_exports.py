@@ -45,6 +45,18 @@ def matched_standard_key(row):
     return None
 
 
+def standard_pair_coverage(rows):
+    """Every included Standard run needs a matched opposite-policy cohort."""
+    standard = [row for row in rows if row["mode"] == "STANDARD"]
+    keys = [(matched_standard_key(row), row["observedSubject"]) for row in standard]
+    paired = {}
+    for row, key in zip(standard, keys):
+        if all(value is not None for value in key):
+            paired.setdefault(key, set()).add(row["policy"])
+    matched = {key for key, policies in paired.items() if policies == {NATIVE, ASSISTED}}
+    return bool(matched), bool(standard) and all(key in matched for key in keys)
+
+
 def ratio_met(row, minimum):
     if not isinstance(row, dict):
         return None
@@ -361,21 +373,17 @@ def qualify(exports, revision, apk, profile):
                 if previous != owner:
                     rows[previous[0]]["checks"]["independentExecution"] = None
                     rows[key]["checks"]["independentExecution"] = None
-    paired = {}
-    for row in rows.values():
-        key = matched_standard_key(row)
-        if key is not None and row["observedSubject"] is not None:
-            paired.setdefault((key, row["observedSubject"]), set()).add(row["policy"])
-    matched = any(policies == {NATIVE, ASSISTED} for policies in paired.values())
+    matched, all_standard_matched = standard_pair_coverage(rows.values())
     diagnostic = any(r["mode"] == "DIAGNOSTIC" for r in rows.values())
     subjects = {row["observedSubject"] for row in rows.values()}
     consistent_subject = len(subjects) == 1 and None not in subjects
     dispositions = [value for row in rows.values() for value in row["checks"].values()]
     status = ("MISSED" if False in dispositions else
-              "INCOMPLETE" if not (matched and diagnostic and consistent_subject and dispositions)
+              "INCOMPLETE" if not (matched and all_standard_matched and diagnostic and consistent_subject and dispositions)
               or None in dispositions else "MET")
     return {"sourceRevision": revision, "installedApkSetSha256": apk, "profileUid": profile,
-            "benchmarkTargetStatus": status, "hasMatchedStandardModes": matched, "hasDiagnostic": diagnostic,
+            "benchmarkTargetStatus": status, "hasMatchedStandardModes": matched, "allStandardModesMatched": all_standard_matched,
+            "hasDiagnostic": diagnostic,
             "hasConsistentObservedSubject": consistent_subject, "uniqueRuns": len(rows), "runs": rows, "scope": "exported device benchmark targets",
             "liveAuthorizationAndReleaseEvidence": "SEPARATE_QUALIFICATION_REQUIRED"}
 

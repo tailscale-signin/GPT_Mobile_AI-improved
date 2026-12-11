@@ -80,6 +80,41 @@ class BenchmarkExportQualificationTest(unittest.TestCase):
         self.three[1]["runs"][0]["fixtureRotationSeed"] += 1
         self.assertEqual("INCOMPLETE", self.qualify(self.three)["benchmarkTargetStatus"])
 
+    def test_one_matched_pair_cannot_qualify_an_unpaired_standard_cohort(self):
+        for field, value in (("fixtureRotationSeed", 97), ("fixtureRotationSeed", None),
+                             ("matchedProfileKey", "e" * 64), ("matchedProfileKey", None),
+                             ("fixtureManifestHash", "f" * 64)):
+            with self.subTest(field=field, value=value):
+                extra = self.report("STANDARD", qualification.NATIVE, "extra")
+                extra["runs"][0][field] = value
+                result = self.qualify(self.three + [extra])
+                self.assertTrue(result["hasMatchedStandardModes"])
+                self.assertFalse(result["allStandardModesMatched"])
+                self.assertEqual("INCOMPLETE", result["benchmarkTargetStatus"])
+
+    def test_independent_repeats_and_separately_matched_cohorts_remain_eligible(self):
+        repeat = self.report("STANDARD", qualification.NATIVE, "repeat")
+        self.assertEqual("MET", self.qualify(self.three + [repeat])["benchmarkTargetStatus"])
+        extra = [self.report("STANDARD", policy, suffix) for policy, suffix in
+                 ((qualification.NATIVE, "extra-native"), (qualification.ASSISTED, "extra-assisted"))]
+        for report in extra:
+            report["runs"][0]["fixtureRotationSeed"] = 97
+        result = self.qualify(self.three + extra)
+        self.assertTrue(result["allStandardModesMatched"])
+        self.assertEqual("MET", result["benchmarkTargetStatus"])
+
+    def test_unpaired_cohort_does_not_hide_a_measured_target_failure(self):
+        extra = self.report("STANDARD", qualification.ASSISTED, "extra")
+        extra["runs"][0]["fixtureRotationSeed"] = 97
+        extra["runs"][0]["samples"][-1].update(outcome="PARTIAL", failureCategory="OUTPUT_BUDGET_EXHAUSTED")
+        targets = extra["perRunMetrics"][0]["acceptanceTargets"]
+        targets["visibleBudgetFailures"] = 1
+        targets["strictSuccess"].update(count=24, met=True)
+        targets["qualifiedSpeed"].update(count=0, met=False)
+        result = self.qualify(self.three + [extra])
+        self.assertFalse(result["allStandardModesMatched"])
+        self.assertEqual("MISSED", result["benchmarkTargetStatus"])
+
     def test_matched_modes_require_actual_ordered_manifest_not_just_declared_hash(self):
         for change in ("order", "validator", "question", "tool_order"):
             with self.subTest(change=change):

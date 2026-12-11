@@ -131,6 +131,10 @@ On the paired PC, the same retained file can be exported from the installed conf
 python export_workspace_output.py --root $GatewayConfigurationDirectory --job $EngineeringJobId --path app/build/outputs/apk/debug/app-debug.apk --output candidate.apk
 ```
 
+### Replaying Gateway 20 qualification
+
+With the Gateway Python dependencies installed, run `python scripts/replay_gateway_host_evidence.py` from the repository root. It executes the Python cases whose source and test hashes match the architecture ledger. It reports historical and other-runtime receipts separately and returns a failure for skipped or missing selected cases.
+
 ### Source inspection on Gateway
 
 Use `POST /v1/gateway/engineering/graph` with `action: "unreachable"`, a repository, branch, full commit SHA and one indexed Python path in `paths`. Each finding identifies the exit statement and the following unreachable range in the same block. An empty result covers that check in that file. Use `next_cursor` as `result_cursor` for another page.

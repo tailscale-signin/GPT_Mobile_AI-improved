@@ -413,7 +413,9 @@
           "component": "kernel",
           "depends_on": [],
           "status": "IMPLEMENTATION_IDENTIFIED",
-          "evidence": []
+          "evidence": [
+            "kernel-detached"
+          ]
         },
         {
           "id": "A02",
@@ -421,7 +423,10 @@
           "component": "kernel",
           "depends_on": [],
           "status": "IMPLEMENTATION_IDENTIFIED",
-          "evidence": []
+          "evidence": [
+            "kernel-detached",
+            "restart-read"
+          ]
         },
         {
           "id": "A03",
@@ -429,7 +434,9 @@
           "component": "kernel",
           "depends_on": [],
           "status": "IMPLEMENTATION_IDENTIFIED",
-          "evidence": []
+          "evidence": [
+            "kernel-detached"
+          ]
         },
         {
           "id": "A04",
@@ -437,7 +444,9 @@
           "component": "binding",
           "depends_on": [],
           "status": "IMPLEMENTATION_IDENTIFIED",
-          "evidence": []
+          "evidence": [
+            "frozen-execution"
+          ]
         },
         {
           "id": "A05",
@@ -445,7 +454,9 @@
           "component": "plan",
           "depends_on": [],
           "status": "IMPLEMENTATION_IDENTIFIED",
-          "evidence": []
+          "evidence": [
+            "dependency-reopen"
+          ]
         },
         {
           "id": "A06",
@@ -453,7 +464,9 @@
           "component": "worker",
           "depends_on": [],
           "status": "PARTIAL",
-          "evidence": []
+          "evidence": [
+            "parent-epoch"
+          ]
         },
         {
           "id": "A07",
@@ -479,7 +492,10 @@
           "component": "operations",
           "depends_on": [],
           "status": "IMPLEMENTATION_IDENTIFIED",
-          "evidence": []
+          "evidence": [
+            "original-mutation",
+            "atomic-dispatch"
+          ]
         },
         {
           "id": "A10",
@@ -801,7 +817,8 @@
           "evidence": [
             "rate-resume",
             "index-memory-wait",
-            "public-quota-resume"
+            "public-quota-resume",
+            "cooldown-reopen"
           ]
         },
         {
@@ -1150,7 +1167,9 @@
             "A02"
           ],
           "status": "IMPLEMENTATION_IDENTIFIED",
-          "evidence": []
+          "evidence": [
+            "frozen-execution"
+          ]
         },
         {
           "id": "H02",
@@ -1181,7 +1200,8 @@
           ],
           "status": "IMPLEMENTATION_IDENTIFIED",
           "evidence": [
-            "resume-lease"
+            "resume-lease",
+            "parent-epoch"
           ]
         },
         {
@@ -1222,7 +1242,10 @@
             "A02"
           ],
           "status": "IMPLEMENTATION_IDENTIFIED",
-          "evidence": []
+          "evidence": [
+            "original-mutation",
+            "atomic-dispatch"
+          ]
         },
         {
           "id": "H09",
@@ -1232,7 +1255,9 @@
             "A02"
           ],
           "status": "PARTIAL",
-          "evidence": []
+          "evidence": [
+            "atomic-dispatch"
+          ]
         },
         {
           "id": "H10",
@@ -1261,7 +1286,8 @@
             "index-resume",
             "graph-2048",
             "index-memory-wait",
-            "public-quota-resume"
+            "public-quota-resume",
+            "restart-read"
           ]
         },
         {
@@ -1283,7 +1309,10 @@
           ],
           "status": "IMPLEMENTATION_IDENTIFIED",
           "evidence": [
-            "resume-lease"
+            "resume-lease",
+            "kernel-detached",
+            "frozen-execution",
+            "restart-read"
           ]
         },
         {
@@ -1294,7 +1323,9 @@
             "H01"
           ],
           "status": "IMPLEMENTATION_IDENTIFIED",
-          "evidence": []
+          "evidence": [
+            "original-mutation"
+          ]
         },
         {
           "id": "I05",
@@ -1305,7 +1336,9 @@
           ],
           "status": "IMPLEMENTATION_IDENTIFIED",
           "evidence": [
-            "index-resume"
+            "index-resume",
+            "dependency-reopen",
+            "cooldown-reopen"
           ]
         },
         {
@@ -1349,7 +1382,9 @@
             "H01"
           ],
           "status": "IMPLEMENTATION_IDENTIFIED",
-          "evidence": []
+          "evidence": [
+            "cooldown-reopen"
+          ]
         },
         {
           "id": "I10",
@@ -3167,7 +3202,9 @@
             "L01"
           ],
           "status": "IMPLEMENTATION_IDENTIFIED",
-          "evidence": []
+          "evidence": [
+            "approval-invalidation"
+          ]
         },
         {
           "id": "Y07",
@@ -3178,7 +3215,9 @@
             "L01"
           ],
           "status": "IMPLEMENTATION_IDENTIFIED",
-          "evidence": []
+          "evidence": [
+            "approval-invalidation"
+          ]
         },
         {
           "id": "Y08",
@@ -3191,7 +3230,9 @@
           "status": "IMPLEMENTATION_IDENTIFIED",
           "evidence": [
             "queue-entry",
-            "queue-legacy"
+            "queue-legacy",
+            "approval-invalidation",
+            "principal-binding"
           ]
         },
         {
@@ -3218,7 +3259,9 @@
             "L01"
           ],
           "status": "IMPLEMENTATION_IDENTIFIED",
-          "evidence": []
+          "evidence": [
+            "post-merge-revision"
+          ]
         }
       ]
     },
@@ -3339,7 +3382,9 @@
             "W10"
           ],
           "status": "PARTIAL",
-          "evidence": []
+          "evidence": [
+            "post-merge-revision"
+          ]
         },
         {
           "id": "AA02",
@@ -3476,7 +3521,9 @@
             "A02"
           ],
           "status": "IMPLEMENTATION_IDENTIFIED",
-          "evidence": []
+          "evidence": [
+            "principal-binding"
+          ]
         },
         {
           "id": "AB04",
@@ -3486,7 +3533,10 @@
             "A02"
           ],
           "status": "IMPLEMENTATION_IDENTIFIED",
-          "evidence": []
+          "evidence": [
+            "approval-invalidation",
+            "principal-binding"
+          ]
         },
         {
           "id": "AB05",
@@ -5545,6 +5595,120 @@
         "gateway/tests/test_gateway_python_control_flow.py": "bf35ca459eb62fe3d59112c60fbefeb21a75a2927046dc84ee8fd954394b9788",
         "gateway/v14/code_graph/unreachable.py": "9fbec1bcfd4114bc84c3d69338018cfa885e83d52b6adb68d110434091019aee"
       }
+    },
+    "kernel-detached": {
+      "kind": "HOST_FIXTURE",
+      "test": "gateway/tests/test_gateway_v14_engineering.py",
+      "case": "test_durable_job_runs_to_ready_without_an_android_connection_and_waits",
+      "scope": "A disconnected client is unnecessary for the host job to reach readiness. Reopening the store recovers the original job, owner and revision.",
+      "sha256": {
+        "gateway/tests/test_gateway_v14_engineering.py": "e6661a3e69039b22e568970f348f2dfe3cd348addf115c886d8515c4852c7be1",
+        "gateway/v14/engineering.py": "febfff4bc2c3d88d32a966b1baaa099b077a6fc66ee1f0941dc5977dddd67513"
+      }
+    },
+    "parent-epoch": {
+      "kind": "HOST_FIXTURE",
+      "test": "gateway/tests/test_gateway_worker_contracts.py",
+      "case": "test_cancelled_or_revised_parent_cannot_accept_a_late_child",
+      "scope": "Late child results cannot advance a cancelled or revised parent.",
+      "sha256": {
+        "gateway/tests/test_gateway_worker_contracts.py": "dcad613d9aedaa286804d215c0787e15781666b63e866d8edf85d3caeffc1f61",
+        "gateway/v14/workspace_workers.py": "99f0f8c0a1bfe28ddd6119c293d50d515dfeb835f292e4257cbe75b563593676"
+      }
+    },
+    "frozen-execution": {
+      "kind": "HOST_FIXTURE",
+      "test": "gateway/tests/test_gateway_selected_execution.py",
+      "case": "test_actual_outbound_requests_keep_A_for_all_roles_repair_and_restart",
+      "scope": "After restart the selected model and execution binding are preserved across planning, review, repair and final model calls.",
+      "sha256": {
+        "gateway/tests/test_gateway_selected_execution.py": "4ddb8e744c49953abda9ef6d038eda463d99d0db80a67447303fa8633b3d83be",
+        "gateway/v14/execution_binding.py": "f9d59f466120abed97f2e1250c1597720bbb4cd43b4e92843897a7d092efa8bf",
+        "gateway/v14/engineering_backend.py": "2ac9a51a4dd4d0ccb9db5e03065321196fee1ff29026cdef48d1c2e0b97e18e2",
+        "gateway/v14/engineering.py": "febfff4bc2c3d88d32a966b1baaa099b077a6fc66ee1f0941dc5977dddd67513"
+      }
+    },
+    "dependency-reopen": {
+      "kind": "HOST_FIXTURE",
+      "test": "gateway/tests/test_gateway_workspace_intelligence.py",
+      "case": "test_forward_dependencies_resume_in_order_and_conflicting_receipts_reopen_dependents",
+      "scope": "Forward dependencies order execution, and conflicting evidence reopens dependent work.",
+      "sha256": {
+        "gateway/tests/test_gateway_workspace_intelligence.py": "5cc02aee0f3f359f9fc5cf2bddcbb01092602c2cb75a38a3c28a6e019849c9bb",
+        "gateway/v14/workspace_task_plan.py": "fa592d9f7ccb322886a22d6df5d1c75d5cb1c27ed60902bdce80d70728f84719"
+      }
+    },
+    "original-mutation": {
+      "kind": "HOST_FIXTURE",
+      "test": "gateway/tests/test_gateway_v14_engineering.py",
+      "case": "test_restart_reconciliation_restores_original_publication_receipt_from_durable_journal",
+      "scope": "Remote write reconciliation recovers the physical operation identity, response and verified head from its retained receipt.",
+      "sha256": {
+        "gateway/tests/test_gateway_v14_engineering.py": "e6661a3e69039b22e568970f348f2dfe3cd348addf115c886d8515c4852c7be1",
+        "gateway/v14/engineering.py": "febfff4bc2c3d88d32a966b1baaa099b077a6fc66ee1f0941dc5977dddd67513",
+        "gateway/v14/engineering_operations.py": "c95e1e568276669a690228cda7c6258bbecb987d458a8df76508dab4ff0fbec4"
+      }
+    },
+    "atomic-dispatch": {
+      "kind": "HOST_FIXTURE",
+      "test": "gateway/tests/test_gateway_v14_engineering.py",
+      "case": "test_physical_operation_dispatch_has_one_atomic_winner",
+      "scope": "Two preparations compete for the same physical write. Only one dispatch can win and later preparation returns the original terminal receipt.",
+      "sha256": {
+        "gateway/tests/test_gateway_v14_engineering.py": "e6661a3e69039b22e568970f348f2dfe3cd348addf115c886d8515c4852c7be1",
+        "gateway/v14/engineering.py": "febfff4bc2c3d88d32a966b1baaa099b077a6fc66ee1f0941dc5977dddd67513",
+        "gateway/v14/engineering_operations.py": "c95e1e568276669a690228cda7c6258bbecb987d458a8df76508dab4ff0fbec4"
+      }
+    },
+    "approval-invalidation": {
+      "kind": "HOST_FIXTURE",
+      "test": "gateway/tests/test_gateway_v14_engineering.py",
+      "case": "test_head_base_policy_and_expiry_invalidate_approval",
+      "scope": "Gateway invalidates an approved merge after a head, base, policy, review, draft, CI or expiry change.",
+      "sha256": {
+        "gateway/tests/test_gateway_v14_engineering.py": "e6661a3e69039b22e568970f348f2dfe3cd348addf115c886d8515c4852c7be1",
+        "gateway/v14/engineering.py": "febfff4bc2c3d88d32a966b1baaa099b077a6fc66ee1f0941dc5977dddd67513"
+      }
+    },
+    "post-merge-revision": {
+      "kind": "HOST_FIXTURE",
+      "test": "gateway/tests/test_gateway_engineering_completion.py",
+      "case": "test_post_merge_needs_exact_revision_stable_inventory_and_green_runs",
+      "scope": "Post-merge verification requires a stable run inventory and the exact merged revision. A failed or unrelated run cannot certify completion.",
+      "sha256": {
+        "gateway/tests/test_gateway_engineering_completion.py": "a341241e0506369aaf6b4ff1b63a1732ab2f46ba35eb7794b17f99efb6e22825",
+        "gateway/v14/engineering_post_merge.py": "2749532cfc469e30ce1e6550cccf79d0f3dc23e1fddcca92bf07500decac7612"
+      }
+    },
+    "restart-read": {
+      "kind": "HOST_FIXTURE",
+      "test": "gateway/tests/test_gateway_v14_engineering.py",
+      "case": "test_host_shutdown_preserves_a_nonmutating_stage",
+      "scope": "A stopped job resumes the retained read-only stage after journal recovery.",
+      "sha256": {
+        "gateway/tests/test_gateway_v14_engineering.py": "e6661a3e69039b22e568970f348f2dfe3cd348addf115c886d8515c4852c7be1",
+        "gateway/v14/engineering.py": "febfff4bc2c3d88d32a966b1baaa099b077a6fc66ee1f0941dc5977dddd67513"
+      }
+    },
+    "principal-binding": {
+      "kind": "HOST_FIXTURE",
+      "test": "gateway/tests/test_gateway_v14_engineering.py",
+      "case": "test_model_cannot_approve_and_wrong_owner_or_sha_is_rejected",
+      "scope": "Merge approval rejects a different owner or revision.",
+      "sha256": {
+        "gateway/tests/test_gateway_v14_engineering.py": "e6661a3e69039b22e568970f348f2dfe3cd348addf115c886d8515c4852c7be1",
+        "gateway/v14/engineering.py": "febfff4bc2c3d88d32a966b1baaa099b077a6fc66ee1f0941dc5977dddd67513"
+      }
+    },
+    "cooldown-reopen": {
+      "kind": "HOST_FIXTURE",
+      "test": "gateway/tests/test_gateway_v14_engineering.py",
+      "case": "test_long_provider_cooldown_resumes_same_stage_after_store_recovery",
+      "scope": "The durable store preserves the scheduled wait and resumes the same job and stage.",
+      "sha256": {
+        "gateway/tests/test_gateway_v14_engineering.py": "e6661a3e69039b22e568970f348f2dfe3cd348addf115c886d8515c4852c7be1",
+        "gateway/v14/engineering.py": "febfff4bc2c3d88d32a966b1baaa099b077a6fc66ee1f0941dc5977dddd67513"
+      }
     }
   },
   "mandatory_scenarios": [
@@ -5656,7 +5820,9 @@
         "I04",
         "H08"
       ],
-      "related_host_evidence": [],
+      "related_host_evidence": [
+        "original-mutation"
+      ],
       "end_to_end_status": "NOT_QUALIFIED"
     },
     {
@@ -5694,7 +5860,9 @@
       "related_host_evidence": [
         "ref-fence",
         "queue-entry",
-        "queue-legacy"
+        "queue-legacy",
+        "approval-invalidation",
+        "post-merge-revision"
       ],
       "end_to_end_status": "NOT_QUALIFIED"
     },
@@ -5708,7 +5876,8 @@
         "hidden-policy",
         "queue-required",
         "queue-entry",
-        "queue-legacy"
+        "queue-legacy",
+        "approval-invalidation"
       ],
       "end_to_end_status": "NOT_QUALIFIED"
     },

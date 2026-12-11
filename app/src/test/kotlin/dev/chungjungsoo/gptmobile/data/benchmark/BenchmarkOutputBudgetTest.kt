@@ -378,6 +378,27 @@ class BenchmarkOutputBudgetTest {
         assertNotNull(benchmarkObservedOutputBudget(plan, sample.copy(rounds = listOf(absent))))
     }
 
+    @Test fun contradictoryTransportStatusCannotCalibrateReasoningDebt() {
+        OpenRouterCatalogLimits.remember(emptyList())
+        val plan = decision()
+        val timing = BenchmarkProviderTimingReceipt("inv", "request", "generation", 1, 2, 3, 200)
+        val round = BenchmarkRoundMetrics(0, 10, 768, false, "length", true, providerTimingObservations = listOf(timing))
+        val sample = cutoff().copy(providerRequestIdHash = "request", rounds = listOf(round))
+        assertNotNull(benchmarkObservedOutputBudget(plan, sample))
+        for (status in listOf(0, 201, 302, 401, 429, 500)) {
+            val conflicting = round.copy(providerTimingObservations = listOf(timing.copy(httpStatus = status)))
+            assertNull(benchmarkObservedOutputBudget(plan, sample.copy(rounds = listOf(conflicting))))
+        }
+        val mixed = round.copy(providerTimingObservations = listOf(timing, timing.copy(httpStatus = 201)))
+        assertTrue(sample.copy(providerHttpStatus = null, rounds = listOf(mixed)).readinessTransportAmbiguous())
+        val rejected = round.copy(providerTimingObservations = listOf(timing.copy(httpStatus = 429)))
+        assertTrue(sample.copy(providerHttpStatus = null, rounds = listOf(rejected)).readinessTransportAmbiguous())
+        val missing = round.copy(providerTimingObservations = listOf(timing.copy(httpStatus = null)))
+        assertNotNull(benchmarkObservedOutputBudget(plan, sample.copy(rounds = listOf(missing))))
+        assertFalse(sample.copy(providerHttpStatus = null).readinessTransportAmbiguous())
+        assertNull(benchmarkObservedOutputBudget(plan, sample.copy(rounds = listOf(round.copy(round = -1)))))
+    }
+
     @Test fun contradictoryAdmissionProjectionCannotCalibrateAReadinessBudget() {
         OpenRouterCatalogLimits.remember(emptyList())
         val plan = decision()

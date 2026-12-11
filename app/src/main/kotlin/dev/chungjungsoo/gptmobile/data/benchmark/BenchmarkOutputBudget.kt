@@ -317,7 +317,18 @@ internal fun BenchmarkSample.readinessPhysicalIdentities(): Set<Pair<String, Str
 internal fun BenchmarkSample.readinessTransportAmbiguous(): Boolean {
     // A visible-answer readiness request has no tool continuation. A second
     // round or an unfinished/truncated round cannot prove one retired generation.
-    if (rounds.size > 1 || rounds.any { !it.terminalReceived || it.providerTimingTruncated || it.reasoningControlsTruncated }) return true
+    if (rounds.size > 1 || rounds.any { it.round < 0 || !it.terminalReceived || it.providerTimingTruncated || it.reasoningControlsTruncated }) return true
+    // A single retired generation cannot simultaneously report a rejected HTTP
+    // response or different response statuses. Unknown optional fields are not
+    // affirmative evidence, but do not contradict a known successful response.
+    val observedStatuses = rounds.flatMap { it.providerTimingObservations }.mapNotNull { it.httpStatus }.toSet()
+    if (providerHttpStatus?.let { it !in 200..299 } == true ||
+        observedStatuses.any { it !in 200..299 } ||
+        observedStatuses.size > 1 ||
+        (providerHttpStatus != null && observedStatuses.any { it != providerHttpStatus })
+    ) {
+        return true
+    }
     if (physicalRequestIds.any { benchmarkRequestIdentityHash(it) == null }) return true
     val identities = readinessPhysicalIdentities()
     return listOf("request", "admission", "invocation", "provider-request", "provider-generation").any { kind ->

@@ -255,7 +255,12 @@ class BenchmarkReadinessRunnerTest {
 
     @Test fun passingVisibleCanaryRequiresUnambiguousRetiredGenerationEvidence() = runTest {
         val speed = BenchmarkCase("scored-speed", "Scored speed", "speed", "Hidden scored prompt")
-        for (variant in listOf("multiple-rounds", "unfinished", "truncated", "foreign-admission", "multiple-admissions", "blank-admission", "matching", "missing")) {
+        val variants = listOf(
+            "multiple-rounds", "unfinished", "truncated", "foreign-admission", "multiple-admissions", "blank-admission",
+            "negative-round", "http-rejected", "http-mismatch", "http-conflicting", "http-summary-rejected",
+            "matching", "missing", "http-matching", "http-unknown"
+        )
+        for (variant in variants) {
             val control = BenchmarkReasoningControlEvidence(
                 invocationIdHash = null,
                 physicalAttemptIdHash = benchmarkRequestIdentityHash("physical-one"),
@@ -282,6 +287,19 @@ class BenchmarkReadinessRunnerTest {
                         "foreign-admission" -> bound.copy(physicalRequestIds = listOf("physical-two"))
                         "multiple-admissions" -> bound.copy(physicalRequestIds = listOf("physical-one", "physical-two"))
                         "blank-admission" -> bound.copy(physicalRequestIds = listOf(""))
+                        "negative-round" -> bound.copy(rounds = listOf(round.copy(round = -1)))
+                        "http-summary-rejected" -> bound.copy(providerHttpStatus = 429)
+                        "http-rejected", "http-mismatch", "http-conflicting", "http-matching", "http-unknown" -> {
+                            val timing = BenchmarkProviderTimingReceipt("inv", "request", "generation", 1, 2, 3, 200)
+                            val observations = when (variant) {
+                                "http-rejected" -> listOf(timing.copy(httpStatus = 429))
+                                "http-mismatch" -> listOf(timing.copy(httpStatus = 201))
+                                "http-conflicting" -> listOf(timing, timing.copy(httpStatus = 201))
+                                "http-unknown" -> listOf(timing.copy(httpStatus = null))
+                                else -> listOf(timing)
+                            }
+                            bound.copy(rounds = listOf(round.copy(providerTimingObservations = observations)))
+                        }
                         "matching" -> bound
                         else -> sample
                     }
@@ -298,7 +316,7 @@ class BenchmarkReadinessRunnerTest {
                 outputBudgetPolicy = BENCHMARK_VISIBLE_ANSWER_POLICY,
                 initialOutputBudgets = mapOf("speed" to visibleBudget())
             )
-            val qualified = variant in setOf("matching", "missing")
+            val qualified = variant in setOf("matching", "missing", "http-matching", "http-unknown")
             assertEquals(variant, qualified, result.ready)
             assertEquals(variant, qualified, result.independentCasesReady)
             assertEquals(variant, if (qualified) BenchmarkReadinessStatus.PASSED else BenchmarkReadinessStatus.FAILED, result.checks.single { it.id == BENCHMARK_VISIBLE_READINESS }.status)

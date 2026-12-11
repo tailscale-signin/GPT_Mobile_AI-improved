@@ -1,6 +1,7 @@
 package dev.chungjungsoo.gptmobile.data.agent
 
 import dev.chungjungsoo.gptmobile.data.github.GitHubActionIdentity
+import dev.chungjungsoo.gptmobile.data.github.GitHubCiLogPage
 import dev.chungjungsoo.gptmobile.data.github.GitHubCiObservationReport
 import dev.chungjungsoo.gptmobile.data.github.GitHubEvidenceBook
 import dev.chungjungsoo.gptmobile.data.github.GitHubSemanticSummary
@@ -96,7 +97,7 @@ internal class GitHubCiInvestigationRecovery(task: String?) {
                 if (arguments.text("action") in setOf("logs", "failure")) {
                     if (data["failure_signal_scope"] == JsonPrimitive("CAPTURED_LOG_ONLY")) {
                         (data["failure_signal_locations"] as? JsonArray)?.let { locations ->
-                            put("failure_signal_locations", JsonArray(locations.filterIsInstance<JsonObject>().take(3)))
+                            put("failure_signal_locations", JsonArray(locations.filterIsInstance<JsonObject>().take(GitHubCiLogPage.signalCategories.size)))
                         }
                     }
                     (summary?.get("apk_size_failure") as? JsonObject ?: dev.chungjungsoo.gptmobile.data.github.GitHubCiSizeGate.observation(arguments, JsonObject(data)))?.let { put("apk_size_failure", it) }
@@ -786,7 +787,7 @@ internal class GitHubCiInvestigationRecovery(task: String?) {
                         it.data.text("head_sha").equals(head, ignoreCase = true) &&
                         logIdentity.all { (key, value) -> it.call.arguments[key] == value }
                 }.flatMap { (it.data["failure_signal_locations"] as? JsonArray).orEmpty().filterIsInstance<JsonObject>() }
-                    .filter { it.text("category") in setOf("INFRASTRUCTURE", "CODE", "UNKNOWN") }
+                    .filter { it.text("category") in GitHubCiLogPage.signalCategories }
                     .mapNotNull { it.positiveInt("line")?.takeIf { line -> line in 201..lines } }
                     .distinct()
                 for (line in signals.take(2)) {

@@ -420,13 +420,13 @@ internal object GitHubSemanticSummary {
             if (data["has_more"] in setOf(JsonPrimitive(true), JsonPrimitive(false))) put("has_more_in_window", data.getValue("has_more"))
             if (total != null && data["failure_signal_scope"] == JsonPrimitive("CAPTURED_LOG_ONLY")) {
                 val locations = (data["failure_signal_locations"] as? JsonArray).orEmpty().filterIsInstance<JsonObject>().mapNotNull { row ->
-                    val category = row.text("category").takeIf { it in setOf("CODE", "INFRASTRUCTURE", "UNKNOWN") } ?: return@mapNotNull null
+                    val category = row.text("category").takeIf { it in GitHubCiLogPage.signalCategories } ?: return@mapNotNull null
                     val line = row.text("line").toIntOrNull()?.takeIf { it in 1..total } ?: return@mapNotNull null
                     buildJsonObject {
                         put("category", category)
                         put("line", line)
                     }
-                }.distinct().take(3)
+                }.distinct().take(GitHubCiLogPage.signalCategories.size)
                 if (locations.isNotEmpty()) put("failure_signal_locations", JsonArray(locations))
             }
             put("failure_cause_verified", false)

@@ -2505,7 +2505,7 @@ class GitHubWorkspaceClient(
         val safeLog = dev.chungjungsoo.gptmobile.data.diagnostics.redactLogMessage(log.text).let { if (credential.token.isNotBlank()) it.replace(credential.token, "[REDACTED]") else it }
         val lines = safeLog.split('\n')
         val failure = Regex("error|failed|failure|exception|fatal|traceback|exit code", RegexOption.IGNORE_CASE)
-        val allPositions = lines.indices.filter { failure.containsMatchIn(lines[it]) }
+        val allPositions = lines.indices.filter { failure.containsMatchIn(lines[it]) || GitHubCiLogPage.lockedDependencyAdvisory.matches(lines[it]) }
         val positions = (allPositions.take(40) + allPositions.takeLast(20)).distinct().sorted()
         val requestedStart = args["start_line"]?.jsonPrimitive?.content?.toIntOrNull()
         val requestedEnd = args["end_line"]?.jsonPrimitive?.content?.toIntOrNull()

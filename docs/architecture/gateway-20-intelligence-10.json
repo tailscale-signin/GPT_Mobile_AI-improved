@@ -3043,7 +3043,8 @@
             "two-equation-projection",
             "finite-statement-verification",
             "worker-constrained-schedule",
-            "locked-dependency-advisory-diagnosis"
+            "locked-dependency-advisory-diagnosis",
+            "mobile-locked-dependency-log-location"
           ]
         },
         {
@@ -6777,6 +6778,16 @@
         "gateway/tests/test_gateway_ci_attempt.py": "f6bfb4d173f61a787b10bc9878271fb7cc657ff03b33023a54de688a9740e606",
         "gateway/v14/engineering_ci_failure.py": "020039c526092e231079ee44a9c3de46ec8b3f4708849287f30cd3d5e3d9aeed"
       }
+    },
+    "mobile-locked-dependency-log-location": {
+      "kind": "HOST_FIXTURE",
+      "test": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubCiLogPageTest.kt",
+      "case": "lockedDependencyFindingsHaveAnExactLineAndExcludeEchoedCommands",
+      "scope": "A JVM replay of the mobile log-page renderer preserves a revision-bound first matching line and ignores an echoed command. Separate live GitHub log input from Actions job 147011188777 identified line 123. Android device execution remains outstanding.",
+      "sha256": {
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubCiLogPageTest.kt": "b8c3dacf4bd7bc36120dba3c42b984f897fbf06bc0d5fdb81bf145a24bef0f54",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubCiLogPage.kt": "ba252b1a3c43e4bb376222ea1b1fa7ce8368ede53615a84565760a5de7e56b4d"
+      }
     }
   },
   "mandatory_scenarios": [
@@ -7046,15 +7057,15 @@
       "end_to_end_status": "PASSED",
       "end_to_end_receipt": {
         "environment": "Linux packaged Gateway, loopback HTTP and authenticated read-only GitHub Actions",
-        "revision": "7da469fa000c314324880040387d53215385ae95",
-        "path": "docs/architecture/qualification/gateway-20-ci-unittest-attempt.json",
-        "sha256": "54f102ea4247337e1ea3cc383f0e1ec84097e468c263abc168143623ef64133d",
+        "revision": "c9ea6eae77f78f84214ecd5d9c9a1bd539ab4861",
+        "path": "docs/architecture/qualification/gateway-20-december-11-ci-attempt.json",
+        "sha256": "599ce4aa5249b46ad39efdc94e19664190b9cf8662f3a397faf0d10633edc6db",
         "qualifier": "scripts/validation/qualify_gateway_ci_attempt.py",
         "qualifier_sha256": "85619d2c1a2a587633a0a8590eb2278773156fbc4414f59ee19d1feb597a9c70",
-        "workflow_run_id": 48819684025,
-        "job_url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/actions/runs/48819684025/job/150104845248",
-        "artifact_id": 16540731964,
-        "artifact_archive_sha256": "be0d66f62cd46cf692c967e67655b3fad686953f35dfdc39684f1ab6c3a1e3c3"
+        "workflow_run_id": 48856866216,
+        "job_url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/actions/runs/48856866216/job/150236877564",
+        "artifact_id": 16560244782,
+        "artifact_archive_sha256": "15973d4c038dd770769e6dad87d1a095941b0279ede92ae29ea87a4868b5a6d2"
       },
       "previous_end_to_end_attempts": [
         {
@@ -7078,6 +7089,18 @@
           "workflow_run_id": 48708849578,
           "artifact_id": 16485495152,
           "artifact_archive_sha256": "38760246fe774bcaf1d61666f3ccc64d23231336ffb59405ed070e36668e6ba4"
+        },
+        {
+          "environment": "Linux packaged Gateway, loopback HTTP and authenticated read-only GitHub Actions",
+          "revision": "7da469fa000c314324880040387d53215385ae95",
+          "path": "docs/architecture/qualification/gateway-20-ci-unittest-attempt.json",
+          "sha256": "54f102ea4247337e1ea3cc383f0e1ec84097e468c263abc168143623ef64133d",
+          "qualifier": "scripts/validation/qualify_gateway_ci_attempt.py",
+          "qualifier_sha256": "85619d2c1a2a587633a0a8590eb2278773156fbc4414f59ee19d1feb597a9c70",
+          "workflow_run_id": 48819684025,
+          "job_url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/actions/runs/48819684025/job/150104845248",
+          "artifact_id": 16540731964,
+          "artifact_archive_sha256": "be0d66f62cd46cf692c967e67655b3fad686953f35dfdc39684f1ab6c3a1e3c3"
         }
       ]
     },

@@ -43,6 +43,18 @@ class GitHubCiLogPageTest {
         assertFalse(GitHubSemanticSummary.from("github_ci", JsonObject(request + ("expected_head_sha" to JsonPrimitive("b".repeat(40)))), source).containsKey("diagnostic_excerpts"))
     }
 
+    @Test fun lockedDependencyFindingsHaveAnExactLineAndExcludeEchoedCommands() {
+        val finding = "npm cross-spawn 6.0.6 — GHSA-ghv9-86vm-4v8m"
+        val text = listOf("echo $finding", "2026-12-07T21:58:10.0953472Z $finding", "##[error]Process completed with exit code 1.").joinToString("\n")
+        val log = GitHubCiLogReader.Log(text, text.encodeToByteArray().size, false)
+        val request = args("""{"action":"logs","job_id":11,"run_id":7,"run_attempt":1,"expected_head_sha":"${"a".repeat(40)}","start_line":1}""")
+        val page = GitHubCiLogPage.render(log, request)
+        val observation = page.getValue("failure_signal_locations").jsonArray.first().jsonObject
+        assertEquals(JsonPrimitive("DEPENDENCY"), observation["category"])
+        assertEquals(JsonPrimitive(2), observation["line"])
+        assertEquals(JsonPrimitive(false), page["failure_cause_verified"])
+    }
+
     @Test fun firstExactJobWindowLocatesMiddleSignalsWithoutExposingLogText() {
         val head = "a".repeat(40)
         val lines = MutableList(1000) { "ordinary output" }

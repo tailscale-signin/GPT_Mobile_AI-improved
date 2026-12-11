@@ -8,7 +8,13 @@ import kotlinx.serialization.json.put
 
 /** Bounded excerpts with an exact continuation, including a line longer than one page. */
 internal object GitHubCiLogPage {
+    val lockedDependencyAdvisory = Regex(
+        """^(?:\d{4}-\d{2}-\d{2}T[0-9:.]+Z\s+)?(?:npm|PyPI|Maven) (?:@[A-Za-z0-9_.-]{1,60}/)?[A-Za-z0-9][A-Za-z0-9_.:+-]{0,127} [0-9][A-Za-z0-9_.+-]{0,62} — (?:GHSA-[a-z0-9]{4}-[a-z0-9]{4}-[a-z0-9]{4}|CVE-[0-9]{4}-[0-9]{4,12}|PYSEC-[0-9]{4}-[0-9]{1,12})\s*$"""
+    )
+    val signalCategories = setOf("CODE", "INFRASTRUCTURE", "DEPENDENCY", "UNKNOWN")
+
     private val failureMarkers = listOf(
+        lockedDependencyAdvisory,
         Regex("""(?i)\bHTTP/(?:1\.[01]|2|3)\s+(?:429|5\d\d)\b"""),
         Regex("""(?i)Each download failed|Could not resolve host|No space left on device|OutOfMemoryError"""),
         Regex("""(?i)Execution failed for task|Unresolved reference|AssertionError|CMake Error at"""),
@@ -18,6 +24,7 @@ internal object GitHubCiLogPage {
     // These are diagnostic signals, not root-cause conclusions. Generic exit
     // codes and workflow names alone do not distinguish code from infrastructure.
     private val signalPatterns = listOf(
+        "DEPENDENCY" to lockedDependencyAdvisory,
         "INFRASTRUCTURE" to Regex("""(?i)\bHTTP/(?:1\.[01]|2|3)\s+(?:429|5\d\d)\b|Could not resolve host|No space left on device|connection timed out|runner lost communication"""),
         "CODE" to Regex("""(?i)\bUnresolved reference\b|\bAssertionError\b|\bCompilation failed\b|\bCompilation error\b|\btests? failed\b"""),
         "UNKNOWN" to Regex("""(?i)##\[error\]|Execution failed for task|CMake Error at|OutOfMemoryError""")

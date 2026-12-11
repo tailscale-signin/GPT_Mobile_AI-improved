@@ -1,0 +1,95 @@
+import copy
+import hashlib
+from pathlib import Path
+import sys
+import tempfile
+import unittest
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+import qualify_benchmark_exports as qualification
+
+
+class BenchmarkExportQualificationTest(unittest.TestCase):
+    sha = "a" * 40
+    apk = "b" * 64
+
+    def report(self, mode, policy, run_id):
+        fixtures = []
+        if mode == "STANDARD":
+            fixtures.extend({"id": "q" + str(i), "category": "reasoning", "fixtureSetVersion": 5,
+                             "intelligenceQuestions": [{"id": f"q{i}-{j}"} for j in range(8)]} for i in range(6))
+            for key in ("release-gate", "security-review", "pagination", "copilot-handshake", "unknown-dispatch",
+                        "agent-merge", "copilot-default-off"):
+                fixtures.append({"id": "github-engineering-v1:" + key, "category": "tools", "workload": "github_engineering_fixture_v1"})
+            fixtures.extend({"id": "tool" + str(i), "category": "tools"} for i in range(9))
+            fixtures.extend([{"id": "basic1", "category": "text"}, {"id": "basic2", "category": "text"},
+                             {"id": "warm", "category": "speed", "warmup": True}, {"id": "speed", "category": "speed"}])
+        else:
+            fixtures.extend({"id": f"q{i}", "category": "reasoning", "fixtureSetVersion": 5,
+                             "intelligenceQuestions": [{"id": f"q{i}"}]} for i in range(48))
+            fixtures.extend({"id": f"basic{i}", "category": "text"} for i in range(14))
+        samples = [{"testId": f["id"], "category": f["category"], "warmup": f.get("warmup", False), "outcome": "PASSED",
+                    "attemptId": run_id + f["id"], "physicalRequestIds": [run_id + f["id"]]} for f in fixtures]
+        for sample, fixture in zip(samples, fixtures):
+            if "intelligenceQuestions" in fixture:
+                sample["intelligenceSemantics"] = {"status": "GRADED", "fixtureVersion": 5,
+                    "answerObservations": {q["id"]: {"semanticValueMatch": True, "reason": None} for q in fixture["intelligenceQuestions"]}}
+        samples[-1]["timingEligible"] = True
+        run = dict(id=run_id, mode=mode, executionPolicy=policy, appCommit=self.sha, installedApkSetSha256=self.apk,
+                   profileUid="p", suiteVersion=17, finished=True, caseManifest=fixtures, samples=samples,
+                   setupMode="FULL_QUALIFICATION", fixtureManifestHash="c" * 64, matchedProfileKey="d" * 64, fixtureRotationSeed=5)
+        targets = dict(policy="december-10-benchmark-targets-v1", commit=self.sha, installedApkSetSha256=self.apk,
+                       evidenceBound=True, unexpectedUnits=0, visibleBudgetFailures=0)
+        for name, limit in qualification.TARGETS.items():
+            count = {"firstPassTools": 16, "engineeringStrict": 7, "engineeringDelivered": 7}.get(name, 1)
+            targets[name] = dict(minimumPercent=limit, count=count, plannedOrObserved=count, met=True)
+        targets["strictSuccess"] = dict(minimumPercent=98 if mode == "DIAGNOSTIC" else 95, count=62 if mode == "DIAGNOSTIC" else 25,
+                                        plannedOrObserved=62 if mode == "DIAGNOSTIC" else 25, met=True)
+        return dict(format="gptmobile.benchmarks.v3", runs=[run], perRunMetrics=[dict(runId=run_id, acceptanceTargets=targets)])
+
+    def setUp(self):
+        self.three = [self.report("DIAGNOSTIC", qualification.NATIVE, "d"), self.report("STANDARD", qualification.NATIVE, "n"),
+                      self.report("STANDARD", qualification.ASSISTED, "i")]
+
+    def qualify(self, exports):
+        return qualification.qualify(exports, self.sha, self.apk, "p")
+
+    def test_deduplicates_and_qualifies_only_matched_evidence(self):
+        result = self.qualify(self.three + self.three)
+        self.assertEqual(("MET", 3), (result["benchmarkTargetStatus"], result["uniqueRuns"]))
+        self.three[1]["runs"][0]["fixtureRotationSeed"] += 1
+        self.assertEqual("INCOMPLETE", self.qualify(self.three)["benchmarkTargetStatus"])
+
+    def test_bad_identity_inconsistent_grades_and_unknown_receipts(self):
+        self.assertEqual("INCOMPLETE", self.qualify(self.three[:1])["benchmarkTargetStatus"])
+        for key, value in (("appCommit", "0" * 40), ("installedApkSetSha256", "0" * 64)):
+            changed = copy.deepcopy(self.three)
+            changed[2]["runs"][0][key] = value
+            self.assertEqual("INCOMPLETE", self.qualify(changed)["benchmarkTargetStatus"])
+        changed = copy.deepcopy(self.three)
+        changed[2]["runs"][0]["samples"][0]["intelligenceSemantics"] = {}
+        self.assertEqual("INCOMPLETE", self.qualify(changed)["benchmarkTargetStatus"])
+        with self.assertRaises(ValueError):
+            self.qualify(self.three + [changed[2]])
+        changed = copy.deepcopy(self.three)
+        changed[2]["runs"][0]["samples"][-1]["physicalRequestIds"] = ["nspeed"]
+        self.assertEqual("INCOMPLETE", self.qualify(changed)["benchmarkTargetStatus"])
+
+    def test_actual_failed_generation_stays_failed(self):
+        report = self.three[-1]
+        report["runs"][0]["samples"][-1].update(outcome="PARTIAL", failureCategory="OUTPUT_BUDGET_EXHAUSTED")
+        targets = report["perRunMetrics"][0]["acceptanceTargets"]
+        targets.update(visibleBudgetFailures=1)
+        targets["strictSuccess"].update(count=24, met=True)
+        targets["qualifiedSpeed"].update(count=0, met=False)
+        self.assertEqual("MISSED", self.qualify(self.three)["benchmarkTargetStatus"])
+
+    def test_apk_set_hash_matches_android_order(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            paths = [Path(tmp) / str(i) for i in range(3)]
+            for i, path in enumerate(paths):
+                path.write_bytes(bytes([i]))
+            hashes = [hashlib.sha256(p.read_bytes()).hexdigest() for p in paths]
+            expected = hashlib.sha256(("installed-apk-set-v1\nbase:" + hashes[0] + "\n" +
+                                      "\n".join("split:" + h for h in sorted(hashes[1:]))).encode()).hexdigest()
+            self.assertEqual(expected, qualification.apk_set_digest(paths[0], paths[:0:-1]))

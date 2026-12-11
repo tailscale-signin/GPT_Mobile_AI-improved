@@ -1,0 +1,194 @@
+"""Evaluate reported December benchmark targets for one installed APK set and source revision."""
+from __future__ import annotations
+
+import argparse
+import hashlib
+import json
+from pathlib import Path
+import re
+import sys
+
+from release_evidence import immutable_sha
+
+
+NATIVE = "DETERMINISTIC_CAPABILITY_V1"
+ASSISTED = "INTELLIGENT_EXECUTION_V1"
+TARGETS = {"engineeringStrict": 100, "engineeringDelivered": 100, "relevantSuccessfulCalls": 95,
+           "firstPassTools": 95, "qualifiedSpeed": 100}
+
+
+def apk_set_digest(base: Path, splits: list[Path]) -> str:
+    def digest(path):
+        with path.open("rb") as stream:
+            return hashlib.file_digest(stream, "sha256").hexdigest()
+    payload = "installed-apk-set-v1\nbase:" + digest(base) + "\n"
+    payload += "\n".join("split:" + value for value in sorted(map(digest, splits)))
+    return hashlib.sha256(payload.encode()).hexdigest()
+
+
+def ratio_met(row, minimum):
+    if not isinstance(row, dict):
+        return None
+    count, denominator = row.get("count"), row.get("plannedOrObserved")
+    if type(count) is not int or type(denominator) is not int or not 0 <= count <= denominator or denominator < 1:
+        return None
+    computed = 100 * count >= minimum * denominator
+    if row.get("minimumPercent") != minimum or row.get("met") is not computed:
+        return None
+    return computed
+
+
+def inspect_run(run, targets):
+    checks = {}
+    mode, policy = run.get("mode"), run.get("executionPolicy")
+    samples, fixtures = run.get("samples") or [], run.get("caseManifest") or []
+    by_id = {s.get("testId"): s for s in samples}
+    fixture_ids = [f.get("id") for f in fixtures]
+    measured = [f for f in fixtures if not f.get("warmup")]
+    questions = [q.get("id") for fixture in measured for q in fixture.get("intelligenceQuestions", [])]
+    engineering_ids = {f.get("id") for f in measured if f.get("workload") == "github_engineering_fixture_v1"}
+    expected_engineering = {"github-engineering-v1:" + key for key in
+                            ("release-gate", "security-review", "pagination", "copilot-handshake",
+                             "unknown-dispatch", "agent-merge", "copilot-default-off")}
+    population = (len(measured) == 62 if mode == "DIAGNOSTIC" else
+                  len(measured) == 25 and len(fixtures) == 26 and engineering_ids == expected_engineering)
+    valid = (population and len(questions) == len(set(questions)) == 48 and targets.get("policy") == "december-10-benchmark-targets-v1"
+             and targets.get("commit") == run["appCommit"]
+             and targets.get("installedApkSetSha256") == run["installedApkSetSha256"]
+             and targets.get("evidenceBound") is True and run.get("finished") is True
+             and not any(run.get(k) for k in ("canceled", "stoppedReason", "resumedFromCheckpoint", "targetedRetestOfRunId"))
+             and run.get("setupMode") == "FULL_QUALIFICATION" and bool(measured)
+             and len(set(fixture_ids)) == len(fixture_ids) == len(samples) == len(by_id)
+             and set(fixture_ids) == set(by_id) and all(isinstance(i, str) and i for i in fixture_ids)
+             and all(by_id[f["id"]].get("warmup", False) == f.get("warmup", False) and
+                     by_id[f["id"]].get("category") == f.get("category") for f in fixtures))
+    if not valid:
+        return {"evidence": None}
+    if mode == "DIAGNOSTIC" or policy == ASSISTED:
+        strict = targets.get("strictSuccess") or {}
+        passed = sum(by_id[f["id"]].get("outcome") == "PASSED" for f in measured)
+        checks["strictSuccess"] = (ratio_met(strict, 98 if mode == "DIAGNOSTIC" else 95)
+                                   if (strict.get("count"), strict.get("plannedOrObserved")) == (passed, len(measured)) else None)
+    if mode == "STANDARD":
+        for name, threshold in TARGETS.items():
+            checks[name] = ratio_met(targets.get(name), threshold)
+        speed = [by_id[f["id"]] for f in measured if f.get("category") == "speed"]
+        speed_ratio = targets.get("qualifiedSpeed") or {}
+        if (len(speed), sum(s.get("outcome") == "PASSED" and s.get("timingEligible") is True for s in speed)) != (
+                speed_ratio.get("plannedOrObserved"), speed_ratio.get("count")):
+            checks["qualifiedSpeed"] = None
+        engineering = [by_id[f["id"]] for f in measured if f.get("workload") == "github_engineering_fixture_v1"]
+        strict_engineering = targets.get("engineeringStrict") or {}
+        if (not engineering or (len(engineering), sum(s.get("outcome") == "PASSED" for s in engineering)) !=
+                (strict_engineering.get("plannedOrObserved"), strict_engineering.get("count"))):
+            checks["engineeringStrict"] = None
+        if (targets.get("engineeringDelivered") or {}).get("plannedOrObserved") != len(engineering):
+            checks["engineeringDelivered"] = None
+        if (targets.get("firstPassTools") or {}).get("plannedOrObserved") != sum(f.get("category") == "tools" for f in measured):
+            checks["firstPassTools"] = None
+    for field in ("visibleBudgetFailures", "unexpectedUnits"):
+        count = targets.get(field)
+        checks[field] = count == 0 if type(count) is int and count >= 0 else None
+    observed = sum((s.get("failure") or {}).get("code", s.get("failureCategory")) == "OUTPUT_BUDGET_EXHAUSTED" for s in samples)
+    if targets.get("visibleBudgetFailures") != observed:
+        checks["visibleBudgetFailures"] = None
+    observations = []
+    complete_questions = False
+    for fixture in measured:
+        questions = fixture.get("intelligenceQuestions") or []
+        if not questions:
+            continue
+        complete_questions = True
+        evidence = by_id[fixture["id"]].get("intelligenceSemantics") or {}
+        answers = evidence.get("answerObservations") or {}
+        if (evidence.get("status") != "GRADED" or evidence.get("fixtureVersion") != fixture.get("fixtureSetVersion")
+                or set(answers) != {q.get("id") for q in questions}
+                or any(type(a.get("semanticValueMatch")) is not bool for a in answers.values())):
+            complete_questions = False
+            break
+        observations.extend(answers.values())
+    if not complete_questions or sum(a.get("reason") == "UNEXPECTED_UNIT" for a in observations) != targets.get("unexpectedUnits"):
+        checks["unexpectedUnits"] = None
+    return checks
+
+
+def qualify(exports, revision, apk, profile):
+    immutable_sha(revision)
+    if not re.fullmatch("[a-f0-9]{64}", apk) or not profile:
+        raise ValueError("An installed APK set digest and profile UID are required")
+    rows, immutable = {}, {}
+    for export in exports:
+        if export.get("format") != "gptmobile.benchmarks.v3":
+            raise ValueError("Expected a GPT Mobile benchmark export")
+        metrics = {}
+        for item in export.get("perRunMetrics", []):
+            key = item["runId"]
+            if key in metrics:
+                raise ValueError(f"Duplicate metrics for {key}")
+            metrics[key] = item.get("acceptanceTargets") or {}
+        for run in export.get("runs", []):
+            if (run.get("appCommit"), run.get("installedApkSetSha256"), run.get("profileUid"), run.get("suiteVersion")) != (revision, apk, profile, 17):
+                continue
+            mode, policy = run.get("mode"), run.get("executionPolicy")
+            if mode not in {"STANDARD", "DIAGNOSTIC"} or policy not in {NATIVE, ASSISTED}:
+                continue
+            if not run.get("finished") or run.get("targetedRetestOfRunId") or run.get("setupMode") == "QUICK_RETEST":
+                continue
+            key = run["id"]
+            checks = inspect_run(run, metrics.get(key, {}))
+            settings = run.get("matchedProfileKey")
+            fixture = run.get("fixtureManifestHash")
+            seed = run.get("fixtureRotationSeed")
+            row = {"mode": mode, "policy": policy, "checks": checks, "profileSettings": settings, "fixture": fixture, "seed": seed}
+            # Normalized exports can assign different storage references to identical evidence.
+            signature = [(s.get("testId"), s.get("attemptId"), s.get("outcome"), s.get("answerHash"),
+                          tuple(s.get("physicalRequestIds") or [])) for s in run.get("samples", [])]
+            signature = (signature, metrics.get(key, {}))
+            if key in rows and (rows[key] != row or immutable[key] != signature):
+                raise ValueError(f"Conflicting completed observations for {key}")
+            rows[key], immutable[key] = row, signature
+    owners = {}
+    for key, (samples, _) in immutable.items():
+        for _, attempt, _, _, physical in samples:
+            for kind, value in [("attempt", attempt), *(("request", value) for value in set(physical))]:
+                if not value:
+                    continue
+                previous = owners.setdefault((kind, value), key)
+                if previous != key:
+                    rows[previous]["checks"]["independentExecution"] = None
+                    rows[key]["checks"]["independentExecution"] = None
+    paired = {}
+    for row in rows.values():
+        settings, fixture, seed = row["profileSettings"], row["fixture"], row["seed"]
+        if row["mode"] == "STANDARD" and all(re.fullmatch("[0-9a-f]{64}", value or "") for value in (settings, fixture)) and type(seed) is int:
+            paired.setdefault((settings, fixture, seed), set()).add(row["policy"])
+    matched = any(policies == {NATIVE, ASSISTED} for policies in paired.values())
+    diagnostic = any(r["mode"] == "DIAGNOSTIC" for r in rows.values())
+    dispositions = [value for row in rows.values() for value in row["checks"].values()]
+    status = ("MISSED" if False in dispositions else
+              "INCOMPLETE" if not (matched and diagnostic and dispositions) or None in dispositions else "MET")
+    return {"sourceRevision": revision, "installedApkSetSha256": apk, "profileUid": profile,
+            "benchmarkTargetStatus": status, "hasMatchedStandardModes": matched, "hasDiagnostic": diagnostic,
+            "uniqueRuns": len(rows), "runs": rows, "scope": "exported device benchmark targets",
+            "liveAuthorizationAndReleaseEvidence": "SEPARATE_QUALIFICATION_REQUIRED"}
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--source-sha", required=True)
+    parser.add_argument("--base-apk", type=Path, required=True)
+    parser.add_argument("--split-apk", type=Path, action="append", default=[])
+    parser.add_argument("--profile-uid", required=True)
+    parser.add_argument("exports", type=Path, nargs="+")
+    args = parser.parse_args()
+    try:
+        result = qualify((json.loads(path.read_text(encoding="utf-8")) for path in args.exports),
+                         args.source_sha, apk_set_digest(args.base_apk, args.split_apk), args.profile_uid)
+    except (OSError, ValueError, KeyError, TypeError, AttributeError) as error:
+        parser.exit(2, f"Could not reconcile benchmark evidence: {error}\n")
+    print(json.dumps(result, indent=2, sort_keys=True))
+    return 0 if result["benchmarkTargetStatus"] == "MET" else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())

@@ -74,7 +74,7 @@ REQUIRED.update({
     'v14/diagnostic_schema.py',
     'v14/diagnostic_support.py',
     'v14/engineering_artifacts.py',
-    'v14/engineering_check_inventory.py',
+    'v14/engineering_check_inventory.py', 'v14/engineering_ci_failure.py', 'v14/github_collection.py',
     'v14/engineering_defaults.py',
     'v14/engineering_operations.py',
     'v14/engineering_preflight.py',

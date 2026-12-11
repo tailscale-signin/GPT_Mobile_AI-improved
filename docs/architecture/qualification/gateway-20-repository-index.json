@@ -1,0 +1,71 @@
+{
+  "scope": "Host graph service with local Git blob transport and encrypted SQLite storage",
+  "source_revision": "aaeed339619d9a9afbf07231703c52b11f2b122e",
+  "host": "Linux",
+  "python": "3.12.16",
+  "runtime_sha256": {
+    "gateway/v14/code_graph/extract.py": "0243020d427781cccf267aa7de91b0b955847a226e4b13f1424b00882180a5ee",
+    "gateway/v14/code_graph/engine.py": "7bbcbbb75c52d6300edaad9630ca127f18397371b37fc8a216b0e0926ac9b685",
+    "gateway/v14/code_graph/fragments.py": "cae184a37a84e62711644e8212d0c147a97d2916f98572c5510ee7bc7ac6b435",
+    "gateway/v14/code_graph/service.py": "91f37169e682cebe1be9e12097ea327f6601103f6cf5227b8782719f2f28da32",
+    "gateway/v14/code_graph/index_priority.py": "e5ea9bca2d963f98524c9d7a9971daa87ca902cf32e5bdff742fab914658cc8b",
+    "gateway/v14/engineering_crypto.py": "230e525984d6186c9d2c31e5d5de5be4c8e9469a3c330dc47541f64024340625",
+    "gateway/v14/inference_resources.py": "b2a9ab1fe2c8fc166ef13cd8803a9177eef209fa421e9db613b7509ef5757224",
+    "scripts/validation/benchmark_gateway_repository_index.py": "1049576ce20c7d15dea4f4a9921a21d054668936aa43d347993181aa0150a70a"
+  },
+  "elapsed_seconds": 100.455,
+  "expected": 9373,
+  "processed": 9373,
+  "indexed_states": {
+    "indexed": 9149,
+    "partial": 224
+  },
+  "cumulative_files_per_batch": [
+    1024,
+    2048,
+    3072,
+    4096,
+    5120,
+    6144,
+    7168,
+    8192,
+    9216,
+    9373
+  ],
+  "source_reads": 9373,
+  "database_bytes": 60628992,
+  "processing_complete": true,
+  "coverage_complete": false,
+  "parser_warnings": [
+    {
+      "parser": "bounded.cmake.literal",
+      "warning": "Literal build relationships only; conditions, variables, generated files, external targets and compiler execution are not resolved",
+      "occurrences": 4
+    },
+    {
+      "parser": "bounded.config.structure",
+      "warning": "Structural metadata only; types, macros, configuration expansion and runtime wiring require source review",
+      "occurrences": 45
+    },
+    {
+      "parser": "bounded.csharp.structure",
+      "warning": "Source declarations and literal bridge calls only; compiler binding and execution are unverified",
+      "occurrences": 29
+    },
+    {
+      "parser": "bounded.native.structure",
+      "warning": "Structural metadata only; types, macros, configuration expansion and runtime wiring require source review",
+      "occurrences": 59
+    },
+    {
+      "parser": "tree-sitter.kotlin",
+      "warning": "Large source indexed structurally with bounded excerpts; fetch cited ranges for implementation",
+      "occurrences": 2
+    },
+    {
+      "parser": "tree-sitter.kotlin",
+      "warning": "Syntax errors or unsupported grammar constructs; inspect source",
+      "occurrences": 87
+    }
+  ]
+}

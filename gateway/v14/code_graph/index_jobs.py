@@ -330,6 +330,11 @@ class GraphIndexJobs:
             self._finish(job, state='COMPLETED', error_code=None, retry_at=None, rate_wait_code=None,
                          retry_outcome_unknown=False, **self._progress(status))
             return
+        if job.get('error_code') == 'INDEX_MEMORY_PRESSURE' and job.get('memory_needed_bytes'):
+            from v14.inference_resources import host_memory
+            measured = host_memory()
+            if not measured or measured['available_bytes'] - measured['reserve_bytes'] < job['memory_needed_bytes']:
+                raise IndexFailure('INDEX_MEMORY_PRESSURE', needed_bytes=job['memory_needed_bytes'])
         arguments = dict(request, action='index', budget_bytes=4096)
         if job['retry_pending']:
             arguments['retry_failed'] = True
@@ -410,6 +415,10 @@ class GraphIndexJobs:
             return
         if isinstance(error, IndexFailure):
             receipt = error.receipt(job['request']['commit_sha'])
+            if error.code == 'INDEX_MEMORY_PRESSURE':
+                self._finish(job, state='QUEUED', error_code=error.code, failure=receipt,
+                             memory_needed_bytes=error.needed_bytes, next_at=min(self.now() + 60, job['deadline']))
+                return
             reconciliations = job.get('cursor_reconciliations', 0) + 1
             retry = error.code == 'INDEX_CURSOR_CHANGED' and reconciliations <= 3
             # This exception is raised before a source batch starts. Another

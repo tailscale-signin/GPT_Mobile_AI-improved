@@ -696,7 +696,9 @@
             "A05"
           ],
           "status": "PARTIAL",
-          "evidence": []
+          "evidence": [
+            "index-memory"
+          ]
         },
         {
           "id": "D03",
@@ -756,7 +758,9 @@
             "A05"
           ],
           "status": "IMPLEMENTATION_IDENTIFIED",
-          "evidence": []
+          "evidence": [
+            "index-memory-wait"
+          ]
         },
         {
           "id": "D09",
@@ -767,7 +771,8 @@
           ],
           "status": "IMPLEMENTATION_IDENTIFIED",
           "evidence": [
-            "rate-resume"
+            "rate-resume",
+            "index-memory-wait"
           ]
         },
         {
@@ -778,7 +783,9 @@
             "A05"
           ],
           "status": "PARTIAL",
-          "evidence": []
+          "evidence": [
+            "index-memory-wait"
+          ]
         }
       ]
     },
@@ -1219,7 +1226,8 @@
           "status": "IMPLEMENTATION_IDENTIFIED",
           "evidence": [
             "index-resume",
-            "graph-2048"
+            "graph-2048",
+            "index-memory-wait"
           ]
         },
         {
@@ -1816,7 +1824,8 @@
           "status": "IMPLEMENTATION_IDENTIFIED",
           "evidence": [
             "graph-read",
-            "graph-2048"
+            "graph-2048",
+            "index-memory"
           ]
         },
         {
@@ -3651,7 +3660,9 @@
             "A03"
           ],
           "status": "PARTIAL",
-          "evidence": []
+          "evidence": [
+            "index-memory"
+          ]
         },
         {
           "id": "AD09",
@@ -4828,9 +4839,9 @@
       "case": "test_network_outage_keeps_partial_index_and_resumes_without_reset",
       "scope": "Interrupted blob transfer leaves its path pending; an admitted continuation reads only the missing file.",
       "sha256": {
-        "gateway/tests/test_gateway_graph_index_jobs.py": "ee9bbb1e277f545d9fc07118084bba8b38830bad5b80b57e57be3baeb35fcdd9",
+        "gateway/tests/test_gateway_graph_index_jobs.py": "49b0eb70a7c45fd2cb9f1b58b516af74d054a35129b3fa0d181eeb2b16ea12d9",
         "gateway/v14/code_graph/service.py": "91f37169e682cebe1be9e12097ea327f6601103f6cf5227b8782719f2f28da32",
-        "gateway/v14/code_graph/index_jobs.py": "d9068c143e01d3c749add764e241b9bdb0847586a12214660de15dcd97198fef"
+        "gateway/v14/code_graph/index_jobs.py": "1f492015a31326b1561adb6b0b92de3cde9912e33d89d2053197dfc788d0c1f6"
       }
     },
     "index-window": {
@@ -4839,7 +4850,7 @@
       "case": "test_index_outage_dispatches_at_most_one_worker_window",
       "scope": "A storage-backed indexing job stops admission within four concurrent reads after a transport failure.",
       "sha256": {
-        "gateway/tests/test_gateway_graph_index_jobs.py": "ee9bbb1e277f545d9fc07118084bba8b38830bad5b80b57e57be3baeb35fcdd9",
+        "gateway/tests/test_gateway_graph_index_jobs.py": "49b0eb70a7c45fd2cb9f1b58b516af74d054a35129b3fa0d181eeb2b16ea12d9",
         "gateway/v14/code_graph/service.py": "91f37169e682cebe1be9e12097ea327f6601103f6cf5227b8782719f2f28da32"
       }
     },
@@ -4881,8 +4892,8 @@
       "case": "test_expired_worker_lease_reconciles_saved_progress_after_restart",
       "scope": "Expired index worker lease reconciles saved work across restart.",
       "sha256": {
-        "gateway/tests/test_gateway_graph_index_jobs.py": "ee9bbb1e277f545d9fc07118084bba8b38830bad5b80b57e57be3baeb35fcdd9",
-        "gateway/v14/code_graph/index_jobs.py": "d9068c143e01d3c749add764e241b9bdb0847586a12214660de15dcd97198fef"
+        "gateway/tests/test_gateway_graph_index_jobs.py": "49b0eb70a7c45fd2cb9f1b58b516af74d054a35129b3fa0d181eeb2b16ea12d9",
+        "gateway/v14/code_graph/index_jobs.py": "1f492015a31326b1561adb6b0b92de3cde9912e33d89d2053197dfc788d0c1f6"
       }
     },
     "rate-resume": {
@@ -4891,8 +4902,8 @@
       "case": "test_rate_wait_survives_restart_and_reconciles_progress_at_the_reset",
       "scope": "Rate deadline survives service restart; indexing resumes from saved progress.",
       "sha256": {
-        "gateway/tests/test_gateway_graph_index_jobs.py": "ee9bbb1e277f545d9fc07118084bba8b38830bad5b80b57e57be3baeb35fcdd9",
-        "gateway/v14/code_graph/index_jobs.py": "d9068c143e01d3c749add764e241b9bdb0847586a12214660de15dcd97198fef"
+        "gateway/tests/test_gateway_graph_index_jobs.py": "49b0eb70a7c45fd2cb9f1b58b516af74d054a35129b3fa0d181eeb2b16ea12d9",
+        "gateway/v14/code_graph/index_jobs.py": "1f492015a31326b1561adb6b0b92de3cde9912e33d89d2053197dfc788d0c1f6"
       }
     },
     "git-files": {
@@ -5004,11 +5015,11 @@
       "case": "test_fragment_reconstruction_streams_one_query_and_reads_one_batch_key",
       "scope": "A snapshot loads its two private fragments with a single streaming join and independent root and fragment-batch key access.",
       "sha256": {
-        "gateway/tests/test_gateway_graph_fragments.py": "e5a9ab7edf9ef496c8f1ea474197e1da1cdda9484710c608dc80c94eb892e596",
+        "gateway/tests/test_gateway_graph_fragments.py": "870a934fec0d4f1471adfce70bb53655c41114f2d83ec7a07ffe6b3de240d70f",
         "gateway/v14/engineering_crypto.py": "230e525984d6186c9d2c31e5d5de5be4c8e9469a3c330dc47541f64024340625",
         "gateway/v14/code_graph/service.py": "91f37169e682cebe1be9e12097ea327f6601103f6cf5227b8782719f2f28da32",
         "gateway/v14/code_graph/engine.py": "7bbcbbb75c52d6300edaad9630ca127f18397371b37fc8a216b0e0926ac9b685",
-        "gateway/v14/code_graph/fragments.py": "ca1e3031f7ce709b7366733533c0ba7a76c17463f25dee22e172ed42d80bdde8"
+        "gateway/v14/code_graph/fragments.py": "cae184a37a84e62711644e8212d0c147a97d2916f98572c5510ee7bc7ac6b435"
       }
     },
     "graph-2048": {
@@ -5020,8 +5031,31 @@
         "gateway/tests/test_gateway_graph_effectiveness.py": "1c755e9acaf1720c6c4b6be57fd8754d655ce1040a897796ce4ce9fe90675161",
         "gateway/v14/code_graph/service.py": "91f37169e682cebe1be9e12097ea327f6601103f6cf5227b8782719f2f28da32",
         "gateway/v14/code_graph/engine.py": "7bbcbbb75c52d6300edaad9630ca127f18397371b37fc8a216b0e0926ac9b685",
-        "gateway/v14/code_graph/fragments.py": "ca1e3031f7ce709b7366733533c0ba7a76c17463f25dee22e172ed42d80bdde8",
+        "gateway/v14/code_graph/fragments.py": "cae184a37a84e62711644e8212d0c147a97d2916f98572c5510ee7bc7ac6b435",
         "gateway/v14/code_graph/index_priority.py": "e5ea9bca2d963f98524c9d7a9971daa87ca902cf32e5bdff742fab914658cc8b"
+      }
+    },
+    "index-memory": {
+      "kind": "HOST_FIXTURE",
+      "test": "gateway/tests/test_gateway_graph_fragments.py",
+      "case": "test_measured_headroom_admits_separate_fragments_but_preserves_per_record_limit",
+      "scope": "Separate encrypted fragments can expand the aggregate logical budget only with observed RAM headroom. Per-record and stored-revision bounds remain enforced.",
+      "sha256": {
+        "gateway/tests/test_gateway_graph_fragments.py": "870a934fec0d4f1471adfce70bb53655c41114f2d83ec7a07ffe6b3de240d70f",
+        "gateway/v14/code_graph/fragments.py": "cae184a37a84e62711644e8212d0c147a97d2916f98572c5510ee7bc7ac6b435",
+        "gateway/v14/inference_resources.py": "b2a9ab1fe2c8fc166ef13cd8803a9177eef209fa421e9db613b7509ef5757224"
+      }
+    },
+    "index-memory-wait": {
+      "kind": "HOST_FIXTURE",
+      "test": "gateway/tests/test_gateway_graph_index_jobs.py",
+      "case": "test_memory_pressure_parks_and_rechecks_headroom_before_another_source_batch",
+      "scope": "An index job resumes after restart and defers a new source batch until measured host capacity returns.",
+      "sha256": {
+        "gateway/tests/test_gateway_graph_index_jobs.py": "49b0eb70a7c45fd2cb9f1b58b516af74d054a35129b3fa0d181eeb2b16ea12d9",
+        "gateway/v14/code_graph/index_jobs.py": "1f492015a31326b1561adb6b0b92de3cde9912e33d89d2053197dfc788d0c1f6",
+        "gateway/v14/code_graph/index_errors.py": "82ad1dc304762658345cbad9669b81e7c9a089bab4e255a32a5123cb8a322df3",
+        "gateway/v14/inference_resources.py": "b2a9ab1fe2c8fc166ef13cd8803a9177eef209fa421e9db613b7509ef5757224"
       }
     }
   },
@@ -5075,9 +5109,16 @@
       "related_host_evidence": [
         "index-window",
         "graph-2048",
-        "graph-read"
+        "graph-read",
+        "index-memory",
+        "index-memory-wait"
       ],
-      "end_to_end_status": "NOT_QUALIFIED"
+      "end_to_end_status": "NOT_QUALIFIED",
+      "host_benchmark_receipt": {
+        "path": "docs/architecture/qualification/gateway-20-repository-index.json",
+        "sha256": "06c038b78607d2b6f43979d434c62d77954e44ede57b6fc64bc950b36ce539ec",
+        "source_revision": "aaeed339619d9a9afbf07231703c52b11f2b122e"
+      }
     },
     {
       "scenario": "Inspect thousands of changed files",

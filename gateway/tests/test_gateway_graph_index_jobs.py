@@ -99,6 +99,28 @@ class IndexJobTests(unittest.TestCase):
         self.assertEqual([claimed['request']['paths']] * 2, observed)
         restored.close()
 
+    def test_memory_pressure_parks_and_rechecks_headroom_before_another_source_batch(self):
+        self.enqueue()
+        self.jobs._failure(self.jobs._take(), IndexFailure('INDEX_MEMORY_PRESSURE', needed_bytes=32000))
+        saved = self.jobs.status('principal', self.request)
+        self.assertEqual('QUEUED', saved['state'])
+        self.assertEqual('WAIT_FOR_HOST_MEMORY', saved['failure']['recovery_action'])
+        self.assertIsNone(self.jobs._take())
+        self.clock += 61
+        restored = GraphIndexJobs(self.service, now=lambda: self.clock)
+        try:
+            job = restored._take()
+            with patch('v14.inference_resources.host_memory', return_value=None), self.assertRaises(IndexFailure) as wait:
+                restored._step(job)
+            self.assertEqual(0, self.batches)
+            restored._failure(job, wait.exception)
+            self.clock += 61
+            with patch('v14.inference_resources.host_memory', return_value={'available_bytes': 64000, 'reserve_bytes': 8000}):
+                restored._step(restored._take())
+            self.assertEqual(1, self.batches)
+        finally:
+            restored.close()
+
     def test_changed_cursor_reconciles_without_reset_and_repeated_stall_is_bounded(self):
         self.enqueue()
         for attempt in range(1, 5):

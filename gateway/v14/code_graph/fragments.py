@@ -10,6 +10,7 @@ import json
 import zlib
 
 from v14.engineering_crypto import EngineeringCipher
+from v14.inference_resources import host_memory
 from .extract import identity, compact_fragment
 from .index_errors import IndexFailure
 
@@ -44,13 +45,35 @@ def unpack(value, maximum):
         raise IndexFailure('INDEX_STORAGE_INTEGRITY') from error
 
 
+# The original bound still applies to each root, fragment and the encrypted
+# footprint of an expanded revision. Large repositories may decode more
+# independently authenticated rows when the host can actually hold them.
+LARGE_MANIFEST = 4096
+MAX_EXPANDED_BYTES = 384 * 1024 * 1024
+DECODE_HEADROOM_FACTOR = 10
+
+
+def expanded_budget(maximum, files, required):
+    if files < LARGE_MANIFEST or required > min(maximum * 3, MAX_EXPANDED_BYTES):
+        raise IndexFailure('INDEX_STORAGE_CAPACITY')
+    measured = host_memory()
+    available = max(0, measured['available_bytes'] - measured['reserve_bytes']) if measured else 0
+    limit = min(maximum * 3, MAX_EXPANDED_BYTES, available // DECODE_HEADROOM_FACTOR)
+    if required > limit:
+        raise IndexFailure('INDEX_MEMORY_PRESSURE', needed_bytes=required * DECODE_HEADROOM_FACTOR)
+    return limit
+
+
 def save(db, namespace, snapshot, maximum):
     """Insert only new immutable fragments; caller commits root and summary too."""
     schema(db)
-    existing = dict(db.execute('SELECT digest,byte_length FROM code_graph_fragments WHERE scope=?', (namespace,)))
+    existing = {key: (size, stored) for key, size, stored in db.execute(
+        'SELECT digest,byte_length,length(CAST(payload AS BLOB)) FROM code_graph_fragments WHERE scope=?', (namespace,))}
     metadata = {key: value for key, value in snapshot.items() if key != 'fragments'}
     descriptors = {}
     total = len(encoded(metadata).encode()) + len(',"fragments":{}')
+    limit = maximum
+    stored_bytes = 0
     inserted, written = 0, 0
     writer = None
     for path, fragment in snapshot['fragments'].items():
@@ -59,25 +82,30 @@ def save(db, namespace, snapshot, maximum):
         compact_fragment(fragment)
         raw = encoded(fragment).encode()
         total += len(raw) + len(encoded(path).encode()) + 2
-        if total > maximum:
+        if len(raw) > maximum:
             raise IndexFailure('INDEX_STORAGE_CAPACITY')
+        if total > limit:
+            limit = expanded_budget(maximum, len(snapshot['manifest']), total)
         sha256 = hashlib.sha256(raw).hexdigest()
         key = identity('graph-fragment-v2', path, snapshot['manifest'][path]['sha'], fragment.get('version'), sha256)
         descriptors[path] = {'digest': key, 'sha256': sha256, 'bytes': len(raw)}
         if key in existing:
-            if existing[key] != len(raw):
+            size, stored = existing[key]
+            if size != len(raw):
                 raise IndexFailure('INDEX_STORAGE_INTEGRITY')
+            stored_bytes += stored
             continue
         if writer is None:
             writer = EngineeringCipher.records(db, create=True)
         payload = writer.encrypt('graph-fragment:' + namespace + ':' + key, packed(raw))
         db.execute('INSERT INTO code_graph_fragments VALUES(?,?,?,?)', (namespace, key, len(raw), payload))
-        existing[key] = len(raw)
+        existing[key] = len(raw), len(payload)
+        stored_bytes += len(payload)
         inserted += 1
         written += len(payload.encode())
     root = {'storage_version': 2, 'snapshot': metadata, 'fragment_refs': descriptors}
     raw_root = encoded(root).encode()
-    if len(raw_root) > maximum:
+    if len(raw_root) > maximum or (total > maximum and stored_bytes + len(raw_root) > maximum):
         raise IndexFailure('INDEX_STORAGE_CAPACITY')
     prior = {row[0] for row in db.execute('SELECT digest FROM code_graph_fragment_refs WHERE scope=? AND sha=?',
                                         (namespace, snapshot['sha']))}
@@ -88,7 +116,7 @@ def save(db, namespace, snapshot, maximum):
                    [(namespace, snapshot['sha'], key) for key in current - prior])
     return packed(raw_root), {'format': 'ENCRYPTED_FRAGMENTS_V2', 'inserted_fragments': inserted,
                               'reused_fragments': len(descriptors) - inserted, 'fragment_write_bytes': written,
-                              'root_bytes': len(raw_root), 'logical_bytes': total}
+                              'root_bytes': len(raw_root), 'logical_bytes': total, 'encrypted_fragment_bytes': stored_bytes}
 
 
 def load(db, namespace, revision, root, maximum):
@@ -103,12 +131,12 @@ def load(db, namespace, revision, root, maximum):
                 or type(descriptor.get('bytes')) is not int or not 0 <= descriptor['bytes'] <= maximum):
             raise IndexFailure('INDEX_STORAGE_INTEGRITY')
         total += descriptor['bytes'] + len(encoded(path).encode()) + 2
-        if total > maximum:
-            raise IndexFailure('INDEX_STORAGE_CAPACITY')
         key = descriptor.get('digest')
         if not isinstance(key, str) or key in paths:
             raise IndexFailure('INDEX_STORAGE_INTEGRITY')
         paths[key] = path
+    if total > maximum:
+        expanded_budget(maximum, len(metadata['manifest']), total)
     # The encrypted root owns the expected digest set. Iterate the single
     # indexed join one row at a time so encrypted payloads stay bounded.
     fragments = {}
@@ -116,7 +144,12 @@ def load(db, namespace, revision, root, maximum):
     rows = db.execute('SELECT r.digest,f.byte_length,f.payload FROM code_graph_fragment_refs r '
                       'JOIN code_graph_fragments f ON f.scope=r.scope AND f.digest=r.digest '
                       'WHERE r.scope=? AND r.sha=?', (namespace, revision))
+    stored_bytes = len(encoded(root).encode()) if total > maximum else 0
     for key, size, payload in rows:
+        if total > maximum:
+            stored_bytes += len(payload)
+            if stored_bytes > maximum:
+                raise IndexFailure('INDEX_STORAGE_CAPACITY')
         path = paths.pop(key, None)
         if path is None or size != descriptors[path]['bytes']:
             raise IndexFailure('INDEX_STORAGE_INTEGRITY')

@@ -118,6 +118,28 @@ class FragmentStorageTests(unittest.TestCase):
         self.assertEqual(rows, self.rows())
         self.assertEqual(saved, store.load(self.namespace, self.head))
 
+    def test_measured_headroom_admits_separate_fragments_but_preserves_per_record_limit(self):
+        store = self.service.store
+        candidate = store.load(self.namespace, self.head)
+        for fragment in candidate['fragments'].values():
+            fragment['warnings'].append('r' * 8000)
+        rich = {'available_bytes': 1024 * 1024, 'reserve_bytes': 1000}
+        with patch('v14.code_graph.engine.MAX_GRAPH_BYTES', 12000), patch.object(fragments, 'LARGE_MANIFEST', 2), \
+                patch.object(fragments, 'host_memory', return_value=rich) as memory:
+            store.save(self.namespace, candidate)
+            self.assertGreater(store.last_storage_write['logical_bytes'], 12000)
+            self.assertLess(store.last_storage_write['encrypted_fragment_bytes'] + store.last_storage_write['root_bytes'], 12000)
+            self.assertEqual(candidate, store.load(self.namespace, self.head))
+            memory.return_value = None
+            with self.assertRaises(IndexFailure) as pressure:
+                store.load(self.namespace, self.head)
+            self.assertEqual('INDEX_MEMORY_PRESSURE', pressure.exception.code)
+            memory.return_value = rich
+            candidate['fragments']['a.py']['warnings'].append('r' * 16000)
+            with self.assertRaises(IndexFailure) as oversized:
+                store.save(self.namespace, candidate)
+            self.assertEqual('INDEX_STORAGE_CAPACITY', oversized.exception.code)
+
     def test_retention_collects_only_unowned_fragments_and_keeps_shared_revision_bytes(self):
         store = self.service.store
         for number in range(1, 6):

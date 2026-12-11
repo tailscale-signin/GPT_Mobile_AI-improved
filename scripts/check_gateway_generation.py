@@ -62,6 +62,16 @@ def validate(document, root):
                 or set(row['related_host_evidence']) - evidence.keys()
                 or row['end_to_end_status'] not in {'NOT_QUALIFIED', 'PASSED', 'FAILED', 'BLOCKED'}):
             raise ValueError('Scenario requires valid requirement and qualification references')
+        if benchmark := row.get('host_benchmark_receipt'):
+            raw = source(benchmark['path']).read_bytes()
+            recorded = json.loads(raw)
+            if (benchmark['sha256'] != hashlib.sha256(raw).hexdigest()
+                    or benchmark['source_revision'] != recorded['source_revision']
+                    or not recorded['runtime_sha256'] or not recorded['cumulative_files_per_batch']
+                    or sum(recorded['indexed_states'].values()) != recorded['processed']
+                    or recorded['cumulative_files_per_batch'][-1] != recorded['processed']
+                    or recorded['processing_complete'] != (recorded['processed'] == recorded['expected'])):
+                raise ValueError('Invalid repository index benchmark receipt')
         if row['end_to_end_status'] != 'NOT_QUALIFIED':
             receipt = row.get('end_to_end_receipt') or {}
             if (not receipt.get('environment') or not receipt.get('revision')

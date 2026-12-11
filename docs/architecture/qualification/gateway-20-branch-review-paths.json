@@ -1,0 +1,37 @@
+{
+  "scenario": "Receive concurrent branch update",
+  "source_revision": "394af83900a4077d7c7fa4fc9b55bce664015bdf",
+  "environment": "Linux Gateway branch reconciliation against live anonymous GitHub REST with fixture job and identity",
+  "scope": "The production reconciliation method blocked an overlapping review directory and accepted a disjoint directory over the same live PR comparison and branch ref. The authenticated identity, durable job transition and host validation were not exercised.",
+  "repository": "tailscale-signin/GPT_Mobile_AI-improved",
+  "branch": "feature/windows-native-benchmark-kit",
+  "pull": 2651,
+  "head": "2ed59e8e98a12af6fd2063c8d25965f3038bd184",
+  "previous_head": "3eca558f66c7a0907956af4fad8f559004169baf",
+  "ahead_by": 4,
+  "changed_paths": [
+    "app/src/main/assets/diagnostics/app-code-inventory.json",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/AgentRunCoordinator.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/IntelligenceLatencyHistory.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/audit/AppAuditSourceInventory.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkQuickRetest.kt",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/IntelligenceLatencyHistoryTest.kt",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkQuickRetestTest.kt",
+    "docs/architecture/feature-map.json",
+    "docs/repairs/adaptive-intelligence-effort-2026-12-09.md",
+    "docs/repairs/benchmark-intelligence-80-2026-12-09.md",
+    "scripts/qualify_benchmark_exports.py",
+    "scripts/tests/test_benchmark_export_qualification.py"
+  ],
+  "review_overlap": {
+    "scope": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/",
+    "adopted": false
+  },
+  "review_disjoint": {
+    "scope": "gateway/v14/",
+    "adopted": true
+  },
+  "ref_confirmed": true,
+  "remote_mutation": false,
+  "implementation_sha256": "857073d9bbb6b36b9faafdf16ef5b671ec5b66776349ea97feb58b93eb3228ba"
+}

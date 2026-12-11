@@ -6361,10 +6361,17 @@
       ],
       "end_to_end_status": "NOT_QUALIFIED",
       "live_integration_receipt": {
-        "path": "docs/architecture/qualification/gateway-20-branch-update-rest.json",
-        "sha256": "652d55fa3c4a01e9fbfa865de9b907e5eb1dd475421ae7664b3b237911508d63",
-        "scope": "Live GitHub confirmed three intervening commits and 11 changed paths. Controlled job adoption and host rerun remain unqualified."
-      }
+        "path": "docs/architecture/qualification/gateway-20-branch-review-paths.json",
+        "sha256": "8aa4769795f6ccedfc49e8bd100a5ef9e237eb456a1f0f0d2592a40d5a623ff4",
+        "scope": "The production reconciliation method blocked an overlapping review directory and accepted a disjoint directory over the same live PR comparison and branch ref. The authenticated identity, durable job transition and host validation were not exercised."
+      },
+      "previous_live_integration_receipts": [
+        {
+          "path": "docs/architecture/qualification/gateway-20-branch-update-rest.json",
+          "sha256": "652d55fa3c4a01e9fbfa865de9b907e5eb1dd475421ae7664b3b237911508d63",
+          "scope": "Live GitHub confirmed three intervening commits and 11 changed paths. Controlled job adoption and host rerun remain unqualified."
+        }
+      ]
     },
     {
       "scenario": "Lose GitHub mutation response",

@@ -7319,11 +7319,23 @@
         "draft-promotion-fresh-policy",
         "hidden-classic-visible-rules"
       ],
-      "end_to_end_status": "NOT_QUALIFIED",
+      "end_to_end_status": "PASSED",
       "live_integration_receipt": {
         "path": "docs/architecture/qualification/gateway-20-hidden-protection.json",
         "sha256": "0d0e1af8b4d8ba6ad38dc9605b67a5f3e675320ff1e6b384537201dcbd5f971e",
         "scope": "The production draft promotion method blocked a write when the live selected base protection could not be read. Authenticated end-to-end publication and active rules visibility were outside the run."
+      },
+      "end_to_end_receipt": {
+        "revision": "187c83edde0e554881975ab8d7c1ca7b233c0f0d",
+        "environment": "Linux packaged Gateway publication gate with authenticated read-only GitHub GraphQL and REST",
+        "path": "docs/architecture/qualification/gateway-20-live-branch-policy.json",
+        "sha256": "7d35facaf691f6b477df8fdc7ed453f9feb28be881b057c445c0dc8031901442",
+        "qualifier": "scripts/validation/qualify_gateway_branch_policy.py",
+        "qualifier_sha256": "77e1186d777012677fd594759c7a9f159a13274c5dae2c4f5ba9cee8b06cdac4",
+        "workflow_run_id": 48868940555,
+        "job_url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/actions/runs/48868940555/job/150279851962",
+        "artifact_id": 16564759886,
+        "artifact_archive_sha256": "e0ab7402ad6e8e585f9f4feda4336f624ea56ca34397d25e5ce5385e84eb1141"
       }
     },
     {

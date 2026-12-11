@@ -125,6 +125,30 @@ class WorkflowPaginationTest(unittest.TestCase):
             with self.subTest(link=link), self.assertRaises(ValueError):
                 checks.fetch_runs("o/r", SHA, "fixture", opener=lambda *a, **k: self.Response({"total_count": 2, "workflow_runs": [{"id": 1}]}, link))
 
+    def test_numeric_continuation_keeps_the_original_repository_and_query(self):
+        query = f"head_sha={SHA}&per_page=100"
+        numeric = f"https://api.github.com/repositories/1355915242/actions/runs?{query}"
+        for suffix in ("&page=2", "&page=3", "&page=2&event=push", "&page=2&head_sha=other"):
+            with self.subTest(suffix=suffix):
+                urls = []
+                pages = [
+                    self.Response({"total_count": 2, "workflow_runs": [{"id": 1}]},
+                                  f'<{numeric}{suffix}>; rel="next"'),
+                    self.Response({"total_count": 2, "workflow_runs": [{"id": 2}]}),
+                ]
+
+                def open_page(request, timeout):
+                    urls.append(request.full_url)
+                    return pages.pop(0)
+
+                if suffix == "&page=2":
+                    self.assertEqual([{"id": 1}, {"id": 2}], checks.fetch_runs("o/r", SHA, "fixture", opener=open_page))
+                    self.assertEqual(f"https://api.github.com/repos/o/r/actions/runs?{query}&page=2", urls[1])
+                else:
+                    with self.assertRaisesRegex(ValueError, "Untrusted or incomplete"):
+                        checks.fetch_runs("o/r", SHA, "fixture", opener=open_page)
+                    self.assertEqual(1, len(urls))
+
     def test_overlapping_pages_cannot_hide_an_unseen_workflow(self):
         next_url = f"https://api.github.com/repos/o/r/actions/runs?head_sha={SHA}&per_page=100&page=2"
         pages = [self.Response({"total_count": 2, "workflow_runs": [{"id": 1}]}, f'<{next_url}>; rel="next"'),

@@ -4,6 +4,7 @@ import dev.chungjungsoo.gptmobile.data.agent.ActiveAgentRun
 import dev.chungjungsoo.gptmobile.data.agent.CombinedDeliveryPhase
 import dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort
 import dev.chungjungsoo.gptmobile.data.agent.IntelligenceLatencyEstimate
+import dev.chungjungsoo.gptmobile.data.agent.IntelligenceLatencyHistory
 import dev.chungjungsoo.gptmobile.data.database.entity.AgentRunStatus
 import dev.chungjungsoo.gptmobile.data.localruntime.LocalInferencePhase
 import org.junit.Assert.assertEquals
@@ -13,6 +14,27 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class TaskProgressPresentationTest {
+    private fun qualifiedHistory() = IntelligenceLatencyHistory(clockMillis = { 10L }).apply {
+        repeat(5) { record("cohort", 2000L) }
+    }
+
+    private fun qualifiedForecast() = qualifiedHistory().let { requireNotNull(it.forecast(it.begin("cohort"))) }
+
+    @Test fun visibleEstimateRechecksOriginalEvidenceWithoutChangingAcceptedEffort() {
+        val history = qualifiedHistory()
+        val forecast = requireNotNull(history.forecast(history.begin("cohort")))
+        val run = ActiveAgentRun("run", 1, "profile", intelligenceEstimate = forecast.initialEstimate, intelligenceEstimateStartedNanos = 10, acceptedIntelligenceEffort = IntelligenceEffort.PRO, intelligenceForecast = forecast)
+        val statuses = mapOf("run" to AgentRunStatus.RUNNING)
+        val progress = requireNotNull(intelligenceRunProgress(listOf(run), statuses, emptySet()))
+        assertEquals("Pro · Running · Recent comparable runs: 2–2s (5) · Elapsed: 0s · Indicative remaining: 2–2s", intelligenceRunEstimateText(progress, 0L))
+        history.discard(history.begin("cohort"))
+        assertEquals("Pro · Running · ETA unavailable", intelligenceRunEstimateText(progress, 1000L))
+        repeat(5) { history.record("cohort", 2000L) }
+        assertEquals("Pro · Running · ETA unavailable", intelligenceRunEstimateText(progress, 1000L))
+        val snapshotOnly = run.copy(intelligenceForecast = null)
+        assertEquals("Pro · Running · ETA unavailable", intelligenceRunProgress(listOf(snapshotOnly), statuses, emptySet())?.headline)
+    }
+
     @Test fun acceptedEffortRemainsVisibleWhenNoComparableTimingExists() {
         for (effort in IntelligenceEffort.entries) {
             val run = ActiveAgentRun("run", 1, "profile", acceptedIntelligenceEffort = effort)
@@ -24,7 +46,7 @@ class TaskProgressPresentationTest {
     }
 
     @Test fun waitingQueuedAndTerminalStatesCannotReuseAnActiveEta() {
-        val run = ActiveAgentRun("run", 1, "profile", intelligenceEstimate = IntelligenceLatencyEstimate(1000, 2000, 5), intelligenceEstimateStartedNanos = 10, acceptedIntelligenceEffort = IntelligenceEffort.PRO)
+        val run = ActiveAgentRun("run", 1, "profile", intelligenceEstimate = IntelligenceLatencyEstimate(1000, 2000, 5), intelligenceEstimateStartedNanos = 10, acceptedIntelligenceEffort = IntelligenceEffort.PRO, intelligenceForecast = qualifiedForecast())
         val waits = mapOf(
             AgentRunStatus.QUEUED to "Queued",
             AgentRunStatus.WAITING_MEMORY to "Waiting for available memory",
@@ -49,7 +71,7 @@ class TaskProgressPresentationTest {
     }
 
     @Test fun liveNativeAndCombinedStagesAndConcurrentRunsNeverInventAGroupEta() {
-        val run = ActiveAgentRun("run", 1, "profile", intelligenceEstimate = IntelligenceLatencyEstimate(1000, 2000, 5), intelligenceEstimateStartedNanos = 10, acceptedIntelligenceEffort = IntelligenceEffort.DEEP)
+        val run = ActiveAgentRun("run", 1, "profile", intelligenceEstimate = IntelligenceLatencyEstimate(1000, 2000, 5), intelligenceEstimateStartedNanos = 10, acceptedIntelligenceEffort = IntelligenceEffort.DEEP, intelligenceForecast = qualifiedForecast())
         val running = mapOf("run" to AgentRunStatus.RUNNING)
         assertEquals("Deep · Using tools", intelligenceRunProgress(listOf(run), running, setOf("run"))?.headline)
         val native = intelligenceRunProgress(listOf(run.copy(phase = LocalInferencePhase.QUEUED)), running, emptySet())

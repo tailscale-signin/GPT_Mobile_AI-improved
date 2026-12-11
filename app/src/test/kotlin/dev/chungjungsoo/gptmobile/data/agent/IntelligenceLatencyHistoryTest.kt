@@ -178,6 +178,59 @@ class IntelligenceLatencyHistoryTest {
     }
 
     @Test
+    fun activeForecastCannotBorrowNewEvidenceAfterFailureOrWidening() {
+        val history = IntelligenceLatencyHistory(clockMillis = { 10L }, minimumSamples = 3, maximumSamples = 6)
+        repeat(3) {
+            history.record("A", 200L)
+            history.record("B", 400L)
+        }
+        val original = requireNotNull(history.forecast(history.begin("A")))
+        val independent = requireNotNull(history.forecast(history.begin("B")))
+        assertEquals(IntelligenceLatencyEstimate(200L, 200L, 3), original.currentEstimate())
+        history.record("A", 200L)
+        assertEquals(IntelligenceLatencyEstimate(200L, 200L, 3), original.currentEstimate())
+        history.discard(history.begin("A"))
+        assertNull(original.currentEstimate())
+        repeat(3) { history.record("A", 200L) }
+        assertNull(original.currentEstimate())
+        assertEquals(IntelligenceLatencyEstimate(400L, 400L, 3), independent.currentEstimate())
+        val wider = requireNotNull(history.forecast(history.begin("A")))
+        history.record("A", 400L)
+        assertNull(wider.currentEstimate())
+        val unstable = requireNotNull(history.forecast(history.begin("A")))
+        history.record("A", 5000L)
+        assertNull(unstable.currentEstimate())
+    }
+
+    @Test
+    fun activeForecastExpiresEvenWhenTheCohortHasNewIdenticalSamples() {
+        var now = 0L
+        val history = IntelligenceLatencyHistory({ now }, lifetimeMillis = 100L, minimumSamples = 3, maximumSamples = 6, maximumCohorts = 2)
+        repeat(3) { history.record("A", 400L) }
+        val evicted = requireNotNull(history.forecast(history.begin("A")))
+        history.begin("B")
+        history.begin("C")
+        assertNull(evicted.currentEstimate())
+        repeat(3) { history.record("A", 400L) }
+        assertNull(evicted.currentEstimate())
+        val expired = requireNotNull(history.forecast(history.begin("A")))
+        now = 50L
+        repeat(3) { history.record("A", 400L) }
+        assertEquals(IntelligenceLatencyEstimate(400L, 400L, 3), expired.currentEstimate())
+        now = 100L
+        assertNull(expired.currentEstimate())
+        assertEquals(IntelligenceLatencyEstimate(400L, 400L, 3), history.estimate("A"))
+        val active = history.begin("A")
+        val terminal = requireNotNull(history.forecast(active))
+        history.record(active, 400L)
+        assertNull(terminal.currentEstimate())
+        assertNull(history.forecast(active))
+        val rolling = requireNotNull(history.forecast(history.begin("A")))
+        repeat(6) { history.record("A", 400L) }
+        assertNull(rolling.currentEstimate())
+    }
+
+    @Test
     fun invalidDurationsNeverContribute() {
         val history = IntelligenceLatencyHistory(clockMillis = { 10L }, minimumSamples = 3)
         listOf(-1L, 0L, Long.MAX_VALUE, 100L, 100L).forEach { history.record("A", it) }

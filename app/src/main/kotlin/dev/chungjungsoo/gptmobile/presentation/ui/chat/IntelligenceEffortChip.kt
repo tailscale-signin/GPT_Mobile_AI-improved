@@ -130,7 +130,7 @@ internal fun intelligenceRunProgress(
     val mayEstimate = statuses[run.runId] == AgentRunStatus.RUNNING &&
         run.phase !in setOf(LocalInferencePhase.QUEUED, LocalInferencePhase.CANCELLING, LocalInferencePhase.RESETTING) &&
         run.combinedStage == null &&
-        run.intelligenceEstimate != null &&
+        run.intelligenceForecast != null &&
         run.intelligenceEstimateStartedNanos != null
     return IntelligenceRunProgress(
         "$effort · ${stage(run)}" + if (mayEstimate) "" else " · ETA unavailable",
@@ -138,13 +138,20 @@ internal fun intelligenceRunProgress(
     )
 }
 
+/** An invalidated historical range never survives merely because the active run is unchanged. */
+internal fun intelligenceRunEstimateText(progress: IntelligenceRunProgress, elapsedMillis: Long): String {
+    val run = progress.estimateRun ?: return progress.headline
+    val estimate = run.intelligenceForecast?.currentEstimate()
+    return progress.headline + " · " + (estimate?.liveLabel(elapsedMillis) ?: "ETA unavailable")
+}
+
 /** The optional display timer never delays or controls inference. */
 @Composable
 internal fun IntelligenceRunEstimateLabel(progress: IntelligenceRunProgress, modifier: Modifier = Modifier) {
     val run = progress.estimateRun
-    val estimate = run?.intelligenceEstimate
+    val forecast = run?.intelligenceForecast
     val start = run?.intelligenceEstimateStartedNanos
-    if (run == null || estimate == null || start == null) {
+    if (run == null || forecast == null || start == null) {
         Text(
             text = progress.headline,
             style = MaterialTheme.typography.labelSmall,
@@ -154,9 +161,9 @@ internal fun IntelligenceRunEstimateLabel(progress: IntelligenceRunProgress, mod
         return
     }
     fun elapsedMillis(): Long = ((System.nanoTime() - start) / 1_000_000L).coerceAtLeast(0L)
-    var elapsed by remember(run.runId, start) { mutableStateOf(elapsedMillis()) }
+    var elapsed by remember(run.runId, start, forecast) { mutableStateOf(elapsedMillis()) }
     val lifecycle = androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle
-    LaunchedEffect(run.runId, start, lifecycle) {
+    LaunchedEffect(run.runId, start, forecast, lifecycle) {
         lifecycle.repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.STARTED) {
             while (true) {
                 elapsed = elapsedMillis()
@@ -165,7 +172,7 @@ internal fun IntelligenceRunEstimateLabel(progress: IntelligenceRunProgress, mod
         }
     }
     Text(
-        text = progress.headline + " · " + estimate.liveLabel(elapsed),
+        text = intelligenceRunEstimateText(progress, elapsed),
         style = MaterialTheme.typography.labelSmall,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
         modifier = modifier

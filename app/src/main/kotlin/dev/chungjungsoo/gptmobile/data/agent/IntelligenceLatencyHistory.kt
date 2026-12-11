@@ -29,6 +29,14 @@ data class IntelligenceLatencyEstimate(val minimumMillis: Long, val maximumMilli
     }
 }
 
+/** A frozen advisory bound with live, process-local qualification; never serialized. */
+class IntelligenceLatencyForecast internal constructor(
+    internal val initialEstimate: IntelligenceLatencyEstimate,
+    private val stillQualified: () -> Boolean
+) {
+    internal fun currentEstimate(): IntelligenceLatencyEstimate? = initialEstimate.takeIf { stillQualified() }
+}
+
 /** Process-local, bounded history. No prompt text, credentials or message identifiers are retained. */
 internal class IntelligenceLatencyHistory(
     private val clockMillis: () -> Long = { System.nanoTime() / 1_000_000L },
@@ -119,6 +127,24 @@ internal class IntelligenceLatencyHistory(
         // Refuse an unstable cohort instead of presenting a misleading forecast.
         if (maximum > minimum * 8L) return null
         return IntelligenceLatencyEstimate(minimum, maximum, observations.size)
+    }
+
+    /** Retain exactly the evidence used at admission, not a replacement cohort or a moving estimate. */
+    @Synchronized
+    fun forecast(admission: Admission): IntelligenceLatencyForecast? {
+        if (admission.settled) return null
+        val original = estimate(admission) ?: return null
+        val samples = cohorts[admission.key]?.observations?.toList() ?: return null
+        return IntelligenceLatencyForecast(original) { qualifiesForecast(admission, original, samples) }
+    }
+
+    @Synchronized
+    private fun qualifiesForecast(admission: Admission, original: IntelligenceLatencyEstimate, samples: List<Observation>): Boolean {
+        if (admission.settled) return false
+        val current = estimate(admission) ?: return false
+        if (current.minimumMillis < original.minimumMillis || current.maximumMillis > original.maximumMillis) return false
+        val observations = cohorts[admission.key]?.observations ?: return false
+        return samples.all { sample -> observations.any { it === sample } }
     }
 
     private fun trimCohorts() {

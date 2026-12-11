@@ -108,7 +108,8 @@ data class ActiveAgentRun(
     val gatewayActivity: List<GatewayActivitySample> = emptyList(),
     val intelligenceEstimate: IntelligenceLatencyEstimate? = null,
     val intelligenceEstimateStartedNanos: Long? = null,
-    val acceptedIntelligenceEffort: IntelligenceEffort? = null
+    val acceptedIntelligenceEffort: IntelligenceEffort? = null,
+    val intelligenceForecast: IntelligenceLatencyForecast? = null
 )
 
 data class AgentRunNotice(
@@ -1373,13 +1374,14 @@ class AgentRunCoordinator @Inject constructor(
                 return false
             }
             intelligenceLatencyAdmission?.let { admission ->
-                val estimate = IntelligenceLatencyHistory.shared.estimate(admission)
-                if (estimate != null) {
+                val forecast = IntelligenceLatencyHistory.shared.forecast(admission)
+                if (forecast != null) {
                     _activeRuns.update { runs ->
                         runs[request.runId]?.let { active ->
                             val updated = active.copy(
-                                intelligenceEstimate = estimate,
-                                intelligenceEstimateStartedNanos = executionStartNanos
+                                intelligenceEstimate = forecast.initialEstimate,
+                                intelligenceEstimateStartedNanos = executionStartNanos,
+                                intelligenceForecast = forecast
                             )
                             runs + (request.runId to updated)
                         } ?: runs

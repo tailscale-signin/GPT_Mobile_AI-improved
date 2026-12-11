@@ -1,7 +1,9 @@
 package dev.chungjungsoo.gptmobile.data.agent
 
 import java.util.Locale
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 
 /** Orders an already-authorized catalog. The caller still owns discovery, transition checks and dispatch. */
 internal class ObjectiveToolRanking(objective: String) {
@@ -25,13 +27,42 @@ internal class ObjectiveToolRanking(objective: String) {
         return overlap + scope
     }
 
-    /** A successful argument-free lookup can be reused in this session. Parameterized continuations stay eligible. */
+    /** Only locally declared relationships influence order. Evidence and dispatch admission remain separate. */
     fun forSession(catalog: List<AgentToolDefinition>, previous: List<AgentToolExchange>): List<AgentToolDefinition> {
-        val observed = previous.flatMap { exchange ->
-            val completed = exchange.results.filter { it.dispatched && !it.isError }.map { it.callId }.toSet()
-            exchange.calls.filter { it.callId in completed && it.arguments.isEmpty() }.map { it.name }
-        }.toSet()
-        return catalog.map { it to (relevance(it) - if (it.name in observed) 12 else 0) }.sortedByDescending { it.second }.map { it.first }
+        if (catalog.size < 2 || catalog.size > 128 || catalog.distinctBy { it.name }.size != catalog.size) return catalog
+        val calls = previous.takeLast(32).flatMap { exchange ->
+            val results = exchange.results.groupBy { it.callId }
+            exchange.calls.groupBy { it.callId }.values.mapNotNull { requests ->
+                val call = requests.singleOrNull() ?: return@mapNotNull null
+                val result = results[call.callId]?.singleOrNull() ?: return@mapNotNull null
+                call.takeIf { result.dispatched && !result.isError && result.errorCode == null && !result.outputBudgetExhausted }
+            }
+        }.groupBy { it.callId }.values.mapNotNull { it.singleOrNull() }
+        val seenLookups = calls.filter { it.arguments.isEmpty() }.map { it.name }.toSet()
+        val observedActions = calls.map { it.name to ((it.arguments["action"] as? JsonPrimitive)?.content ?: "default") }.toSet()
+        val ordered = catalog.sortedByDescending { relevance(it) - if (it.name in seenLookups) 12 else 0 }
+        val byName = catalog.associateBy { it.name }
+        val traversed = mutableSetOf<String>()
+        val result = ArrayList<AgentToolDefinition>(catalog.size)
+        fun visit(tool: AgentToolDefinition) {
+            if (!traversed.add(tool.name)) return
+            val action = (
+                (((tool.inputSchema["properties"] as? JsonObject)?.get("action") as? JsonObject)?.get("enum") as? JsonArray)
+                    ?.singleOrNull() as? JsonPrimitive
+                )?.content
+            val links = tool.workflowLinks.filter { link ->
+                link.action == action || link.action == "default" || action == null && link.action in words
+            }
+            // A prior operation is only a selection signal. Re-read and mutation guards
+            // still check scope, freshness and revision on every proposed dispatch.
+            val prerequisites = tool.dependsOn + links.filterNot { link ->
+                (link.sourceTool to link.sourceAction) in observedActions
+            }.map { it.sourceTool }
+            prerequisites.mapNotNull(byName::get).forEach(::visit)
+            result += tool
+        }
+        ordered.forEach(::visit)
+        return result
     }
 
     companion object {

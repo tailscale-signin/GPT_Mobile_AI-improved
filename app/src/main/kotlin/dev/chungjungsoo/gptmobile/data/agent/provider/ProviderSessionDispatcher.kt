@@ -9,6 +9,7 @@ import dev.chungjungsoo.gptmobile.data.agent.ProgressDeadlineSettings
 import dev.chungjungsoo.gptmobile.data.agent.ProviderEvent
 import dev.chungjungsoo.gptmobile.data.agent.TaskObjectiveScope
 import dev.chungjungsoo.gptmobile.data.context.ConversationTurn
+import dev.chungjungsoo.gptmobile.data.context.ReasoningMode
 import dev.chungjungsoo.gptmobile.data.database.entity.PlatformV2
 import dev.chungjungsoo.gptmobile.data.model.ClientType
 import kotlinx.coroutines.currentCoroutineContext
@@ -72,7 +73,15 @@ internal class ProviderSessionDispatcher(
         } else {
             constraints
         }
-        val admitted = attributed.forTaskObjective(objective)
+        // llama.cpp has an independent saved AUTO/ON/OFF preference, resolved by its adapter.
+        val explicitMode = attributed.reasoningModeOverride
+        val savedOff = platform.compatibleType != ClientType.LLAMA && !platform.reasoning && explicitMode != ReasoningMode.ON
+        val reasoning = if (attributed.allowReasoning && (savedOff || explicitMode == ReasoningMode.OFF)) {
+            attributed.copy(allowReasoning = false, maximizeReasoning = false, reasoningModeOverride = ReasoningMode.OFF)
+        } else {
+            attributed
+        }
+        val admitted = reasoning.forTaskObjective(objective)
         val restrictTools = objective != null && (!admitted.allowTools || objective.hasToolExclusions)
         fun permitted(definition: AgentToolDefinition): Boolean = admitted.allowTools && objective?.permits(definition) != false
         val session = when (platform.compatibleType) {

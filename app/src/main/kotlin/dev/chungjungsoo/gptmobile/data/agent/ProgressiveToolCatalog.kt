@@ -48,6 +48,7 @@ class ProgressiveToolCatalog(
         if (advanced) MAX_SCHEMA_TOKEN_ALLOWANCE else SCHEMA_TOKEN_ALLOWANCE,
         contextSchemaAllowance(contextCeilingTokens)
     )
+    private val objectiveRanking = ObjectiveToolRanking(task)
     private val taskText = task
     private val codeResearch = githubMode && dev.chungjungsoo.gptmobile.data.github.GitHubCodeResearch.matches(task)
     private val taskFeatureSelection = ReviewedFeatureSelection(task)
@@ -436,7 +437,7 @@ class ProgressiveToolCatalog(
     }
 
     @Synchronized
-    fun selected(allowed: List<AgentToolDefinition>): List<AgentToolDefinition> {
+    fun selected(allowed: List<AgentToolDefinition>, exchanges: List<AgentToolExchange> = emptyList()): List<AgentToolDefinition> {
         val definitions = allowed.filter { it.modelVisible }.associateBy { it.name }
         // A completed first phase releases its slot for the next requested operation.
         // Intersection with allowed is repeated after every suspension or revocation.
@@ -449,17 +450,25 @@ class ProgressiveToolCatalog(
         }?.name
         val ordered = listOfNotNull(pending, next) + active.filterNot { next != null && it in stagedRequiredOperations } + NAME
         val contracts = ordered.distinct().mapNotNull(definitions::get)
-        if (contextCeilingTokens == null) return contracts.map(::presented)
+        val presented = contracts.map(::presented)
         var remaining = contextSchemaAllowance(contextCeilingTokens) - 256
-        return buildList {
-            for (tool in contracts.map(::presented)) {
-                val cost = schemaTokens(tool)
-                if (tool.name == NAME || cost <= remaining) {
-                    add(tool)
-                    if (tool.name != NAME) remaining -= cost
+        val admitted = if (contextCeilingTokens == null) {
+            presented
+        } else {
+            buildList {
+                for (tool in presented) {
+                    val cost = schemaTokens(tool)
+                    if (tool.name == NAME || cost <= remaining) {
+                        add(tool)
+                        if (tool.name != NAME) remaining -= cost
+                    }
                 }
             }
         }
+        if (!githubMode || !proactiveSelection || exchanges.isEmpty()) return admitted
+        val priority = (listOfNotNull(pending, next) + requirementFocusNames).toSet()
+        val (pinned, ordinary) = admitted.partition { it.name in priority }
+        return pinned + objectiveRanking.forSession(ordinary, exchanges)
     }
 
     /** Choose an existing authorized read contract before fitting its next provider request. */
@@ -1450,7 +1459,7 @@ internal fun AgentTool.argumentCatalog(): ProgressiveToolCatalog? = this as? Pro
 // Schema projection must not erase the provider's authority, receipt completion or recovery policy.
 internal fun AgentProviderSession.withToolCatalog(catalog: ProgressiveToolCatalog): AgentProviderSession = object : AgentProviderSession by this@withToolCatalog {
     override fun streamRound(tools: List<AgentToolDefinition>, exchanges: List<AgentToolExchange>): Flow<ProviderEvent> {
-        val selected = catalog.selected(tools)
+        val selected = catalog.selected(tools, exchanges)
         catalog.recordSelection(tools, selected)
         return this@withToolCatalog.streamRound(selected, exchanges).map { event ->
             if (event is ProviderEvent.RequestConfigured) event.copy(advertisedToolCount = selected.count { it.modelVisible }) else event

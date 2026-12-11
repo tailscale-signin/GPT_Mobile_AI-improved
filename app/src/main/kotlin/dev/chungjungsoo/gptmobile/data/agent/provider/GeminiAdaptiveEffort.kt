@@ -14,7 +14,7 @@ internal object GeminiAdaptiveEffort {
     private val mediumModels = minimalModels + setOf("gemini-3.1-pro-preview", "gemini-3.7-flash", "gemini-3.8-flash")
     private val levelModels = mediumModels + "gemini-3-pro-preview"
 
-    private fun supported(apiUrl: String, model: String): Boolean = model in budgetModels && nativeEndpoint(apiUrl)
+    fun supportsDisable(apiUrl: String, model: String): Boolean = model in budgetModels && nativeEndpoint(apiUrl)
 
     private fun nativeEndpoint(apiUrl: String): Boolean = runCatching { URI(apiUrl) }.getOrNull()?.let {
         it.scheme.equals("https", true) &&
@@ -27,7 +27,7 @@ internal object GeminiAdaptiveEffort {
     } == true
 
     fun explicitOff(apiUrl: String, model: String, constraints: RequestConstraints): Boolean =
-        supported(apiUrl, model) && (!constraints.allowReasoning || constraints.reasoningModeOverride == ReasoningMode.OFF)
+        supportsDisable(apiUrl, model) && (!constraints.allowReasoning || constraints.reasoningModeOverride == ReasoningMode.OFF)
 
     /**
      * Explicit On may enable a previously disabled profile only on an inspected
@@ -46,7 +46,7 @@ internal object GeminiAdaptiveEffort {
         1024.takeIf { model in budgetModels && explicitOnForDisabledProfile(apiUrl, model, cap, constraints) }
 
     fun target(apiUrl: String, model: String, profileReasoning: Boolean, constraints: RequestConstraints): Int? {
-        if (!supported(apiUrl, model) ||
+        if (!supportsDisable(apiUrl, model) ||
             !profileReasoning ||
             constraints.gitHubEffort != null ||
             constraints.maximizeReasoning ||

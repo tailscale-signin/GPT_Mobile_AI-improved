@@ -337,9 +337,10 @@ class BenchmarkBatchRunner @Inject constructor(
             BenchmarkMode.DELEGATION -> delegationBenchmarkSuite(batch.delegationPlan ?: BenchmarkMode.QUICK, batch.paired)
             else -> benchmarkSuiteForVersion(batch.suiteVersion, batch.mode, batch.fixtureRotationSeed ?: 0)
         }
-        batch.targetedRetestOfRunId?.let { sourceId ->
+        val retestSource = batch.targetedRetestOfRunId?.let { sourceId ->
             val source = store.history.value.singleOrNull { it.id == sourceId }
             check(benchmarkTargetedRetestMatches(batch, source, target)) { "TARGETED_RETEST_SCOPE_UNVERIFIED: Start again from the original Standard result." }
+            source
         }
         require(plan.isNotEmpty()) { "FIXTURE_INVALID: Unknown suite ${batch.suiteVersion}" }
         benchmarkManifestIssue(plan)?.let { throw BenchmarkProviderFailureException(it, "FIXTURE_INVALID") }
@@ -482,7 +483,13 @@ class BenchmarkBatchRunner @Inject constructor(
                     setupRefreshReason = if (batch.setupMode == BenchmarkSetupMode.QUICK_RETEST && quick == null) "No recent compatible setup record. Full readiness refresh is required." else null,
                     revalidateReuse = { run.readinessBinding != null && currentSetupBinding(batch, primary, requireNotNull(run.fixtureManifestHash)) == run.readinessBinding },
                     outputBudgetPolicy = outputPolicy,
-                    initialOutputBudgets = if (policy == BenchmarkExecutionPolicy.PROFILE_SETTINGS_V1) emptyMap() else suite.mapNotNull { test -> benchmarkOutputBudget(primary, test.requestCategoryFor(policy), outputPolicy)?.let { it.category to it } }.toMap()
+                    initialOutputBudgets = if (policy == BenchmarkExecutionPolicy.PROFILE_SETTINGS_V1) {
+                        emptyMap()
+                    } else {
+                        suite.map { it.requestCategoryFor(policy) }.distinct().mapNotNull { category ->
+                            benchmarkOutputBudget(primary, category, outputPolicy)?.let { base -> category to benchmarkWarmupRetestBudget(retestSource, run, base) }
+                        }.toMap()
+                    }
                 )
                 if (!readiness.independentCasesReady) {
                     val cause = readiness.primaryFailure("${run.id}:readiness:failure")

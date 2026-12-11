@@ -13,6 +13,16 @@ class RequestedNumericAnswerTest {
         assertNull(RequestedNumericAnswer.failure("Probability? Reply with a reduced fraction only.", "1/2"))
     }
 
+    @Test fun explicitQuantityInstructionsDistinguishOptionalAndRequiredUnits() {
+        val optional = "How far? Return the value optionally with unit km."
+        assertNull(RequestedNumericAnswer.failure(optional, "2"))
+        assertNull(RequestedNumericAnswer.failure(optional, "2 km"))
+        assertEquals("EXPECTED_NUMBER_WITH_REQUESTED_UNIT", RequestedNumericAnswer.failure(optional, "2 kg"))
+        val required = "How heavy? Return the number with unit g."
+        assertNull(RequestedNumericAnswer.failure(required, "12 g"))
+        assertEquals("EXPECTED_NUMBER_WITH_REQUESTED_UNIT", RequestedNumericAnswer.failure(required, "12"))
+    }
+
     @Test fun arithmeticCheckingRequiresAnUnambiguousWholeRequest() {
         assertEquals("INCORRECT_ARITHMETIC_VALUE", RequestedNumericAnswer.failure("What is 6 + 6? Reply with only the integer.", "11"))
         assertNull(RequestedNumericAnswer.failure("Calculate 1.25 × 4. Return only the number.", "5"))

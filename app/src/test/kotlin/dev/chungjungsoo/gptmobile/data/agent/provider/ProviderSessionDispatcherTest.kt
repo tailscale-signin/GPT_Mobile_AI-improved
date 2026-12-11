@@ -106,6 +106,23 @@ class ProviderSessionDispatcherTest {
         assertTrue(requireNotNull(seen.single().options).tools.isEmpty())
     }
 
+    @Test fun savedProfileOffPrecedesEscalationAndExplicitOnSurvives() = runBlocking {
+        for (type in ClientType.entries.filterNot { it == ClientType.LLAMA }) {
+            val seen = mutableListOf<Invocation>()
+            val profile = PlatformV2(name = "Off", compatibleType = type, reasoning = false)
+            val automatic = RequestConstraints(maximizeReasoning = true, intelligenceEffort = IntelligenceEffort.PRO)
+            dispatcher(seen).openSession(turns, profile, automatic)
+            val admitted = seen.single().constraints
+            assertFalse(admitted.allowReasoning)
+            assertFalse(admitted.maximizeReasoning)
+            assertEquals(dev.chungjungsoo.gptmobile.data.context.ReasoningMode.OFF, admitted.reasoningModeOverride)
+            seen.clear()
+            val on = automatic.copy(reasoningModeOverride = dev.chungjungsoo.gptmobile.data.context.ReasoningMode.ON)
+            dispatcher(seen).openSession(turns, profile, on)
+            assertEquals(on, seen.single().constraints)
+        }
+    }
+
     @Test fun everyProviderKeepsItsSelectedRouteAndExactRequest() = runBlocking {
         val routes = mapOf(
             ClientType.OPENAI to "responses",

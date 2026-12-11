@@ -15,6 +15,7 @@ internal fun benchmarkAcceptanceTargets(run: BenchmarkRun, outcomes: BenchmarkOu
         run.installedApkSetSha256?.matches(Regex("[0-9a-f]{64}")) == true &&
         run.targetedRetestOfRunId == null &&
         run.setupMode == BenchmarkSetupMode.FULL_QUALIFICATION &&
+        run.readiness?.ready == true &&
         run.finished &&
         !run.canceled &&
         run.stoppedReason == null &&
@@ -69,7 +70,13 @@ internal fun benchmarkAcceptanceTargets(run: BenchmarkRun, outcomes: BenchmarkOu
         if (speed.isNotEmpty()) {
             put("qualifiedSpeed", ratio(speed.count { samples[it.id]?.timingEligible == true && samples[it.id]?.outcome == BenchmarkOutcome.PASSED }.toLong(), speed.size.toLong(), 100))
         }
-        put("visibleBudgetFailures", run.samples.count { (it.failure?.code ?: it.failureCategory) == BENCHMARK_OUTPUT_BUDGET_EXHAUSTED })
+        val failures = run.samples.count { (it.failure?.code ?: it.failureCategory) == BENCHMARK_OUTPUT_BUDGET_EXHAUSTED }
+        put("observedVisibleBudgetFailures", failures)
+        if (bound && (failures > 0 || run.samples.all { it.knownExecuted() && it.terminalReceived == true })) {
+            put("visibleBudgetFailures", failures)
+        } else {
+            put("visibleBudgetFailures", JsonNull)
+        }
         val questionSamples = planned.filter { it.intelligenceQuestions.isNotEmpty() }
         val observations = questionSamples.flatMap { test -> samples[test.id]?.intelligenceSemantics?.answerObservations?.values.orEmpty() }
         val completeQuestions = questionSamples.isNotEmpty() &&

@@ -83,8 +83,8 @@ internal fun benchmarkRetryBatch(
 }
 
 /**
- * Select canonical Standard fixtures positively prevented from dispatch by readiness.
- * Failed or uncertain attempts are not replayed. Dependencies must also be selected.
+ * Select positively unstarted fixtures or a retired speed warmup whose dependent was never dispatched.
+ * The operator starts a separate, fully qualified diagnostic experiment.
  */
 internal fun benchmarkBlockedWorkloadCases(source: BenchmarkRun): List<BenchmarkCase> {
     if (source.mode != BenchmarkMode.STANDARD ||
@@ -100,44 +100,130 @@ internal fun benchmarkBlockedWorkloadCases(source: BenchmarkRun): List<Benchmark
         return emptyList()
     }
     val seed = source.fixtureRotationSeed ?: return emptyList()
-    val readiness = source.readiness?.takeIf { it.independentCasesReady && it.scopedBlockedCheckIds.isNotEmpty() } ?: return emptyList()
+    val readiness = source.readiness?.takeIf { it.independentCasesReady } ?: return emptyList()
     val canonical = benchmarkSuiteForVersion(source.suiteVersion, source.mode, seed)
     val adapted = BenchmarkWorkloadPlanner.adapt(canonical, source.fixtureContextTokens, 1280)
     if (canonical.isEmpty() || source.caseManifest != adapted) return emptyList()
     val observed = source.samples.groupBy { it.testId }
     if (observed.keys != canonical.map { it.id }.toSet() || observed.values.any { it.size != 1 }) return emptyList()
     val selected = linkedSetOf<String>()
-    return canonical.zip(adapted).mapNotNull { (original, fixture) ->
-        val expected = benchmarkReadinessDisposition(fixture, readiness) ?: return@mapNotNull null
-        val sample = observed.getValue(fixture.id).single()
-        val expectedCause = expected.causedByEventId ?: expected.failure?.eventId
-        val actualCause = sample.causedByEventId ?: sample.failure?.eventId
-        val unstarted = sample.dispositionOnly &&
-            sample.requestDispatched == false &&
-            sample.requestAdmitted != true &&
-            sample.terminalReceived != true &&
-            sample.providerHttpStatus == null &&
-            sample.runtimeExecutions.isEmpty() &&
-            sample.physicalRequestIds.isEmpty() &&
-            sample.invocationIds.isEmpty() &&
-            sample.gatewayJobIdHash == null &&
-            !sample.knownExecuted()
-        if (unstarted &&
-            sample.outcome == expected.outcome &&
-            sample.failureCategory == "SKIPPED_CAPABILITY_READINESS" &&
-            expectedCause != null &&
-            actualCause == expectedCause &&
-            sample.category == fixture.category &&
-            sample.workload == fixture.workload &&
-            sample.fixtureContentHash == expected.fixtureContentHash &&
-            original.dependsOn.all { it in selected }
-        ) {
-            selected += original.id
-            original
-        } else {
-            null
+    val cutoff = benchmarkRetiredWarmup(source, adapted)
+    if (cutoff != null) {
+        val dependents = adapted.filter { !it.warmup && it.category == "speed" && it.dependsOn.size == 1 && cutoff.testId in it.dependsOn }
+        dependents.forEach { fixture ->
+            val sample = observed.getValue(fixture.id).single()
+            val expected = benchmarkUnmetDependency(fixture, listOf(cutoff))
+            if (sample.matchesUnstarted(fixture, expected)) {
+                selected += cutoff.testId
+                selected += fixture.id
+            }
         }
     }
+    canonical.zip(adapted).forEach { (original, fixture) ->
+        val expected = benchmarkReadinessDisposition(fixture, readiness)
+        if (observed.getValue(fixture.id).single().matchesUnstarted(fixture, expected) && original.dependsOn.all { it in selected }) {
+            selected += original.id
+        }
+    }
+    return canonical.filter { it.id in selected }
+}
+
+private fun BenchmarkSample.matchesUnstarted(fixture: BenchmarkCase, expected: BenchmarkSample?): Boolean {
+    if (expected == null) return false
+    val expectedCause = expected.causedByEventId ?: expected.failure?.eventId ?: return false
+    return dispositionOnly &&
+        requestDispatched == false &&
+        requestAdmitted != true &&
+        terminalReceived != true &&
+        providerHttpStatus == null &&
+        runtimeExecutions.isEmpty() &&
+        physicalRequestIds.isEmpty() &&
+        invocationIds.isEmpty() &&
+        gatewayJobIdHash == null &&
+        !knownExecuted() &&
+        outcome == expected.outcome &&
+        failureCategory == expected.failureCategory &&
+        (causedByEventId ?: failure?.eventId) == expectedCause &&
+        category == fixture.category &&
+        workload == fixture.workload &&
+        fixtureContentHash == expected.fixtureContentHash &&
+        validatorVersion == fixture.validatorVersion
+}
+
+/** A lost acknowledgement, repeated physical identity or ambiguous terminal usage cannot seed another attempt. */
+private fun benchmarkRetiredWarmup(source: BenchmarkRun, fixtures: List<BenchmarkCase>): BenchmarkSample? {
+    val fixture = fixtures.singleOrNull { it.warmup && it.category == "speed" } ?: return null
+    val sample = source.samples.singleOrNull { it.testId == fixture.id } ?: return null
+    val round = sample.rounds.singleOrNull() ?: return null
+    val physical = sample.physicalRequestIds.singleOrNull()?.takeIf(String::isNotBlank) ?: return null
+    val physicalHash = benchmarkRequestIdentityHash(physical) ?: return null
+    val ids = sample.readinessPhysicalIdentities()
+    val others = source.samples.filter { it.testId != fixture.id } + source.readiness?.probes.orEmpty().mapNotNull { it.sample }
+    val match = sample.warmup &&
+        sample.category == fixture.category &&
+        sample.workload == fixture.workload &&
+        sample.fixtureContentHash == fixture.contentHash &&
+        sample.validatorVersion == fixture.validatorVersion &&
+        sample.failure?.code == BENCHMARK_OUTPUT_BUDGET_EXHAUSTED &&
+        !sample.failure.eventId.isNullOrBlank() &&
+        !sample.attemptId.isNullOrBlank() &&
+        sample.remoteOutputBudgetRetired() &&
+        sample.requestAdmitted == true &&
+        sample.outputBudgetPolicy == BENCHMARK_VISIBLE_ANSWER_POLICY &&
+        sample.outputTokens == sample.effectiveRequestOutputTokens &&
+        sample.reasoningTokens != null &&
+        sample.reasoningTokens in 1..sample.outputTokens &&
+        !sample.estimatedTokens &&
+        !round.estimatedOutput &&
+        sample.reasoningTokenConfidence == "final_reported" &&
+        round.reasoningTokenConfidence == "final_reported" &&
+        sample.outputTokenConfidence == "final_reported" &&
+        round.outputTokenConfidence == "final_reported" &&
+        sample.reasoningTokens == round.reasoningTokens &&
+        sample.outputTokens == round.outputTokens &&
+        round.finishReason == sample.finishReason &&
+        round.reasoningControls.all {
+            it.physicalAttemptIdHash == null || it.physicalAttemptIdHash == physicalHash
+        } &&
+        others.none { it.attemptId == sample.attemptId || it.readinessPhysicalIdentities().any(ids::contains) }
+    return sample.takeIf { match }
+}
+
+internal fun benchmarkWarmupRetestBudget(source: BenchmarkRun?, current: BenchmarkRun, base: BenchmarkOutputBudgetDecision): BenchmarkOutputBudgetDecision {
+    if (source == null ||
+        base.category != "speed" ||
+        source.id != current.targetedRetestOfRunId ||
+        source.configKey != current.configKey ||
+        source.appCommit != current.appCommit ||
+        !source.appCommit.matches(Regex("[0-9a-f]{40}")) ||
+        source.installedApkSetSha256?.matches(Regex("[0-9a-f]{64}")) != true ||
+        source.installedApkSetSha256 != current.installedApkSetSha256 ||
+        source.executionPolicy != current.executionPolicy
+    ) {
+        return base
+    }
+    val retained = source.readiness?.outputBudgets?.get(base.category) ?: return base
+    if (retained.binding != base.binding ||
+        retained.ceilingTokens != base.ceilingTokens ||
+        retained.policy != base.policy ||
+        retained.visibleAnswerReserveTokens != base.visibleAnswerReserveTokens ||
+        !retained.feasible
+    ) {
+        return base
+    }
+    val sample = benchmarkRetiredWarmup(source, source.caseManifest.orEmpty()) ?: return base
+    if (current.caseManifest.orEmpty().none { it.id == sample.testId } || sample.effectiveRequestOutputTokens != retained.outputTokens) return base
+    val debt = sample.reasoningTokens ?: return base
+    val reserve = benchmarkCalibratedReasoningReserve(debt, debt, base.ceilingTokens - base.visibleAnswerReserveTokens) ?: return base
+    val tokens = maxOf(base.outputTokens, retained.outputTokens, base.visibleAnswerReserveTokens + reserve)
+    return base.copy(
+        outputTokens = tokens,
+        reasoningReserveTokens = maxOf(reserve, base.reasoningReserveTokens),
+        source = "prior-terminal-warmup-requires-fresh-canary",
+        sourceProbeId = sample.attemptId,
+        minimumObservedReasoning = debt,
+        maximumObservedReasoning = debt
+    )
 }
 
 private fun benchmarkTargetedRemoteProfile(profile: PlatformV2): Boolean = profile.compatibleType in setOf(
@@ -198,7 +284,7 @@ internal fun benchmarkTargetedRetestBatch(
     require(previous.items.singleOrNull { it.runId == source.id }?.let { it.terminal && it.profile.uid == source.profileUid } == true) { "The source run is not a settled selected-profile experiment." }
     val policy = requireNotNull(source.executionPolicy) { "The original request policy is unavailable." }
     val selected = benchmarkBlockedWorkloadCases(source)
-    require(selected.isNotEmpty()) { "No positively unstarted readiness-blocked workload can be retested." }
+    require(selected.isNotEmpty()) { "No workload qualifies for a fresh targeted retest." }
     val next = BenchmarkBatch(
         id = newId(),
         mode = BenchmarkMode.STANDARD,

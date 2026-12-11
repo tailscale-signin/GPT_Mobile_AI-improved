@@ -8,12 +8,24 @@ internal object RequestedNumericAnswer {
         """(?i)(?:^|[?.!\n]\s*)(?:(?:answer|reply|respond|return)(?: with)? (?:only (?:the |a )?(number|integer|reduced fraction)|(?:the |a )?(number|integer|reduced fraction) only)|(?:responda|responde) (?:apenas|solo) (?:com |con )?(?:o |el )?número|réponds (?:uniquement|seulement) (?:avec |par )?(?:le |un )?nombre)[.!]?\s*$"""
     )
     private val decimal = Regex("""[+-]?[0-9]{1,64}(?:[.,][0-9]{1,32})?""")
+    private val quantityInstruction = Regex(
+        """(?i)(?:^|[?.!\n]\s*)(?:return|reply with|answer with) (?:only )?(?:the |a )?(?:number|value) (with|optionally with) (?:the )?unit (kg|g|km|m|cm|mm|s|ms|minutes?|hours?|°C|°F|%)\.?\s*$"""
+    )
     private val integer = Regex("""[+-]?[0-9]{1,64}""")
     private val fraction = Regex("""([+-]?[0-9]{1,32})/([1-9][0-9]{0,31})""")
     private val expression = Regex("""(?i)\s*(?:(?:what is|calculate|compute)\s+)?([+-]?[0-9]{1,18}(?:[.,][0-9]{1,12})?)\s*([+*×−-])\s*([+-]?[0-9]{1,18}(?:[.,][0-9]{1,12})?)\s*""")
 
     fun failure(request: String, answer: String): String? {
         if (request.length > 4096) return null
+        val quantity = quantityInstruction.find(request)
+        if (quantity != null) {
+            val value = answer.trim()
+            val unit = quantity.groupValues[2]
+            val magnitude = value.removeSuffix(unit).trimEnd()
+            if (magnitude != value && decimal.matches(magnitude)) return null
+            if (quantity.groupValues[1].equals("optionally with", true) && decimal.matches(value)) return null
+            return "EXPECTED_NUMBER_WITH_REQUESTED_UNIT"
+        }
         val rule = instruction.find(request) ?: return null
         val kind = rule.groupValues.drop(1).firstOrNull { it.isNotEmpty() }.orEmpty()
         val value = answer.trim()

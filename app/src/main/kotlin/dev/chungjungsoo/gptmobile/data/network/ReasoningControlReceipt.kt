@@ -54,12 +54,7 @@ data class ReasoningControlReceipt(
             fromRequest(runCatching { Json.parseToJsonElement(payload) as? JsonObject }.getOrNull(), config, true)
 
         internal fun fromRequest(root: JsonObject?, config: ProviderRequestConfig, includeSourceRanges: Boolean): ReasoningControlReceipt {
-            val model = (root?.get("model") as? JsonPrimitive)?.takeIf { it.isString }?.content
-            val support = if (config.providerType == "OPENAI" && root?.containsKey("input") == true && model == config.selectedModel) {
-                dev.chungjungsoo.gptmobile.data.agent.provider.OpenAiResponsesReasoning.disableSupport(config.apiUrl, model)
-            } else {
-                null
-            }
+            val support = ProviderReasoningCapabilities.disableSupport(root, config)
             return fromRequest(root, config.allowReasoning, config.reasoningMode, config.profileRevision, config.configuredProfileReasoning, config.maximizeReasoning, includeSourceRanges)
                 .copy(requestedIntelligenceEffort = config.requestedIntelligenceEffort, declaredDisableSupport = support)
         }

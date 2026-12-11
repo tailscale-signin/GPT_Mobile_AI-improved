@@ -174,6 +174,52 @@ class BenchmarkRetryTest {
         assertEquals(source.caseManifest, previous.caseManifest)
     }
 
+    @Test fun warmupCutoffRequiresARetiredRequestAndItsUndispatchedDependent() {
+        val (blocked, _) = blockedSource()
+        val manifest = requireNotNull(blocked.caseManifest)
+        val warm = manifest.single { it.warmup && it.category == "speed" }
+        val scored = manifest.single { warm.id in it.dependsOn }
+        val failure = requireNotNull(benchmarkOutputBudgetFailure("max_tokens", 0, 880, 880)).copy(eventId = "warmup:failure")
+        val cutoff = BenchmarkSample(
+            warm.id, warm.label, warm.category, BenchmarkOutcome.PARTIAL,
+            workload = warm.workload, warmup = true, fixtureContentHash = warm.contentHash, validatorVersion = warm.validatorVersion,
+            failureCategory = failure.code, failure = failure, finishReason = "max_tokens", requestAdmitted = true,
+            requestDispatched = true, terminalReceived = true, providerHttpStatus = 200, cleanupReceipt = "not_required",
+            attemptId = "warmup-attempt", physicalRequestIds = listOf("warmup-physical"), estimatedTokens = false,
+            effectiveRequestOutputTokens = 880, outputBudgetPolicy = BENCHMARK_VISIBLE_ANSWER_POLICY,
+            outputTokens = 880, reasoningTokens = 880, outputTokenConfidence = "final_reported", reasoningTokenConfidence = "final_reported",
+            rounds = listOf(
+                BenchmarkRoundMetrics(
+                    0, 20, 880, false, "max_tokens", true, outputTokenConfidence = "final_reported",
+                    reasoningTokens = 880, reasoningTokenConfidence = "final_reported"
+                )
+            )
+        )
+        val skip = requireNotNull(benchmarkUnmetDependency(scored, listOf(cutoff)))
+        val budget = BenchmarkOutputBudgetDecision(BENCHMARK_VISIBLE_ANSWER_POLICY, "speed", 880, 880, 0, 2048, "route", "initial")
+        val readiness = requireNotNull(blocked.readiness).let { receipt ->
+            receipt.copy(
+                checks = receipt.checks.map { it.copy(status = BenchmarkReadinessStatus.PASSED, sample = null) },
+                scopedBlockedCheckIds = emptySet(),
+                outputBudgets = mapOf("speed" to budget)
+            )
+        }
+        val samples = blocked.samples.filter { it.testId !in setOf(warm.id, scored.id) }
+        val source = blocked.copy(samples = samples + cutoff + skip, readiness = readiness, appCommit = "b".repeat(40), installedApkSetSha256 = "a".repeat(64))
+        assertEquals(listOf(warm, scored), benchmarkBlockedWorkloadCases(source))
+        val current = source.copy(targetedRetestOfRunId = source.id, samples = emptyList(), caseManifest = listOf(warm, scored))
+        val calibrated = benchmarkWarmupRetestBudget(source, current, budget)
+        assertEquals(2048, calibrated.outputTokens)
+        assertEquals(cutoff.attemptId, calibrated.sourceProbeId)
+        assertEquals(budget, benchmarkWarmupRetestBudget(source, current.copy(configKey = "changed"), budget))
+        assertEquals(budget, benchmarkWarmupRetestBudget(source, current.copy(installedApkSetSha256 = null), budget))
+        assertTrue(benchmarkBlockedWorkloadCases(source.copy(samples = samples + cutoff + skip.copy(requestDispatched = true))).isEmpty())
+        assertTrue(benchmarkBlockedWorkloadCases(source.copy(samples = samples + cutoff + skip.copy(causedByEventId = "foreign"))).isEmpty())
+        assertTrue(benchmarkBlockedWorkloadCases(source.copy(samples = samples + cutoff.copy(terminalReceived = false) + skip)).isEmpty())
+        val duplicate = samples.first().copy(physicalRequestIds = cutoff.physicalRequestIds)
+        assertTrue(benchmarkBlockedWorkloadCases(source.copy(samples = samples.drop(1) + duplicate + cutoff + skip)).isEmpty())
+    }
+
     @Test fun targetedRetestRejectsReusedIdentitiesAndForeignLineageAtAdmission() {
         val (source, previous) = blockedSource()
         val remote = previous.items.single().profile

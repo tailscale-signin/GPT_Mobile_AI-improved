@@ -19,6 +19,31 @@ class ObjectiveToolRankingTest {
         }
     }
 
+    @Test fun visiblePrerequisitesPrecedeTheirDependentUntilTheSourceActionReturns() {
+        val context = current.copy(name = "read_context")
+        val write = current.copy(
+            name = "commit_change",
+            description = "Commit requested change",
+            workflowLinks = listOf(AgentToolWorkflowLink("commit", context.name, "read", "Read the current context"))
+        )
+        val planner = ObjectiveToolRanking("Commit change")
+        val catalog = listOf(write, context)
+        assertEquals(context, planner.forSession(catalog, emptyList()).first())
+        val call = ProviderEvent.ToolCall(
+            "c",
+            context.name,
+            kotlinx.serialization.json.buildJsonObject {
+                put("action", kotlinx.serialization.json.JsonPrimitive("read"))
+            }
+        )
+        val result = AgentToolResult("c", ToolResultContent.Text("current"), false)
+        fun first(results: List<AgentToolResult>) = planner.forSession(catalog, listOf(AgentToolExchange(listOf(call), results))).first()
+        assertEquals(write, first(listOf(result)))
+        assertEquals(context, first(listOf(result, result)))
+        assertEquals(context, first(listOf(result.copy(errorCode = "STALE"))))
+        assertEquals(listOf(write), planner.forSession(listOf(write), emptyList()))
+    }
+
     @Test fun onlyACompletedArgumentFreeLookupIsDeprioritized() {
         val other = current.copy(name = "check_status_again")
         val call = ProviderEvent.ToolCall("a", current.name, empty)

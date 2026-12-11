@@ -82,8 +82,8 @@ internal fun UnifiedProfileBenchmarkPanel(
                     Text("Saved result from an earlier profile configuration. Run again to evaluate the current settings.", color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.bodySmall)
                 }
                 if (blockedCases > 0 && onRetestBlocked != null) {
-                    Button(onClick = onRetestBlocked, enabled = enabled, modifier = Modifier.fillMaxWidth()) { Text("Retest $blockedCases blocked cases") }
-                    Text("Fresh readiness and generation for previously unstarted workloads only. Current profile settings apply; earlier results remain unchanged and the retest is not ranked.", style = MaterialTheme.typography.bodySmall)
+                    Button(onClick = onRetestBlocked, enabled = enabled, modifier = Modifier.fillMaxWidth()) { Text("Requalify and retest $blockedCases cases") }
+                    Text("Starts a separate diagnostic run with fresh readiness. If a speed warmup exhausted its allowance, the retest includes that warmup and its unstarted speed case.", style = MaterialTheme.typography.bodySmall)
                 }
                 BenchmarkOverviewRecovery(it, enabled, onRepair)
             }

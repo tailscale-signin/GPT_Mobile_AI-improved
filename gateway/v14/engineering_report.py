@@ -9,6 +9,60 @@ from v14.graph_context import public_graph_receipt
 from v14.evidence import verification_only
 
 
+def interrupted_read(job, role, error):
+    """Verify a retained acquisition independently of the unavailable answer model."""
+    import requests
+    from gateway_v13_runtime import GatewayContractError
+    from v14.batch import is_rate_limit_response
+    from v14.engineering_backend import blob_sha
+    from v14.execution_binding import ExecutionBindingError
+    scope = accepted_scope(job['request'])
+    if {'read': 'repository answerer', 'plan': 'repository planner'}.get(scope) != role:
+        return None
+    response = getattr(error, 'response', None)
+    if isinstance(error, ExecutionBindingError) and error.code in {
+            'EXECUTION_RUN_BUDGET_EXHAUSTED', 'EXECUTION_CONTEXT_EXHAUSTED', 'EXECUTION_FINAL_TIME_RESERVED',
+            'EXECUTION_MODEL_UNAVAILABLE', 'EXECUTION_PROVIDER_UNAVAILABLE', 'EXECUTION_BACKEND_UNAVAILABLE',
+            'EXECUTION_METADATA_DEADLINE'}:
+        code = error.code
+    elif isinstance(error, GatewayContractError) and error.code in {
+            'backend_stream_interrupted', 'backend_timeout', 'backend_deadline_exceeded'}:
+        code = error.code
+    elif isinstance(error, requests.HTTPError) and response is not None and is_rate_limit_response(
+            response.status_code, response.headers):
+        code = 'PROVIDER_RATE_LIMITED'
+    elif isinstance(error, (requests.Timeout, requests.ConnectionError)) and not isinstance(error, requests.exceptions.SSLError):
+        code = 'EXECUTION_PROVIDER_UNAVAILABLE'
+    else:
+        return None
+    data = job['data']
+    head, progress = data.get('head_sha'), data.get('source_read_progress') or {}
+    files, tree = data.get('files') or {}, data.get('tree') or {}
+    total = progress.get('requested_count')
+    if (not files or not isinstance(head, str) or not re.fullmatch('[0-9a-f]{40}', head)
+            or data.get('execution_integrity') in {'CONTRADICTED', 'UNAVAILABLE'}
+            or progress.get('schema') != 'gateway.source-read-progress.v1' or progress.get('head_sha') != head
+            or progress.get('state') not in {'COMPLETE', 'PARTIAL'} or progress.get('writes_authorized_by_progress') is not False
+            or type(total) is not int or not len(files) <= total <= 60
+            or progress.get('completed_count') != len(files) or progress.get('completed_paths') != sorted(files)
+            or progress.get('remaining_count') != total - len(files)):
+        return None
+    for path, value in files.items():
+        content = value.get('content')
+        if (not isinstance(content, str) or value.get('read_head_sha', head) != head
+                or value.get('sha') != tree.get(path, {}).get('sha') or blob_sha(content) != value.get('sha')):
+            return None
+    paths = sorted(files)
+    summary = (f"Verified {len(paths)} of {total} planned source files at {head}. "
+               "The selected model could not finish the requested analysis.")
+    return {'answer': summary, 'read_report': {'answer': summary, 'paths': paths,
+            'limitations': [code, 'The requested analysis remains unfinished.']},
+            'scope_verification': {'scope': scope, 'repository_mutations': 0, 'head_sha': head, 'read_paths': paths,
+                                   'source_coverage_complete': len(paths) == total, 'delivered': False},
+            'partial_read': {'status': 'PARTIAL', 'head_sha': head, 'reason': code,
+                             'verified_files': len(paths), 'requested_files': total, 'analysis_complete': False}}
+
+
 def ci_failure_summary(data):
     """Render only status and revision verified by the persisted inspection."""
     post = data.get('post_merge') or {}

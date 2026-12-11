@@ -341,6 +341,65 @@ class SelectedExecutionTests(unittest.TestCase):
         self.assertEqual(0, usage['reserved_tokens'])
         self.assertIsNone(usage['total_tokens'])
 
+    def source_checkpoint(self):
+        from v14.engineering_backend import blob_sha
+        request = dict(self.request, request_id='read-checkpoint', branch='inspection', task_scope='read')
+        job, lease, _ = self.store.claim(self.store.create('owner', request)['id'])
+        text, path, head = 'confidential excerpt', 'private.py', 'a' * 40
+        job['data'].update(head_sha=head, tree={path: {'sha': blob_sha(text), 'mode': '100644'}},
+                           files={path: {'content': text, 'sha': blob_sha(text), 'read_head_sha': head}},
+                           source_read_progress={'schema': 'gateway.source-read-progress.v1', 'head_sha': head,
+                               'completed_paths': [path], 'completed_count': 1, 'remaining_count': 1,
+                               'requested_count': 2, 'state': 'PARTIAL', 'writes_authorized_by_progress': False})
+        self.assertTrue(self.store.complete(job, lease, 'READ', {}))
+        claimed, _, _ = self.store.claim(job['id'])
+        self.service.artifacts.restore_stage(claimed)
+        return claimed
+
+    def test_throttled_answer_persists_verified_progress_before_outer_stage_commit(self):
+        job = self.source_checkpoint()
+        self.rate_limit = True
+        with self.assertRaises(requests.HTTPError) as caught:
+            self.backend.model(job, 'repository answerer', {})
+        self.assertEqual(429, caught.exception.response.status_code)
+        store, _, service = self.service_for(self.runtime_for('reopen'))
+        store.recover()
+        restored = store.get(job['id'], 'owner')
+        response = service.job_response(restored)
+        partial = response['partial_read']
+        self.assertEqual(('PARTIAL', 'PROVIDER_RATE_LIMITED', 1, 2, False),
+            tuple(partial[k] for k in ('status', 'reason', 'verified_files', 'requested_files', 'analysis_complete')))
+        self.assertEqual('READ', restored['state'])
+        self.assertEqual(['private.py'], restored['data']['read_report']['paths'])
+        self.assertNotIn('private.py', json.dumps(response))
+        self.assertNotIn('confidential excerpt', json.dumps(response))
+        self.assertIsNone(response['model_usage']['total_tokens'])
+        self.assertEqual(1, len(self.calls))
+        with self.assertRaises(ExecutionBindingError):
+            self.store.checkpoint_read(job, {k: restored['data'][k] for k in
+                ('answer', 'partial_read', 'scope_verification', 'read_report')})
+
+    def test_read_report_rejects_stale_or_unverified_sources_and_identity_failures(self):
+        from v14.engineering_report import interrupted_read
+        job = self.source_checkpoint()
+        role = 'repository answerer'
+        timeout = requests.Timeout('not public')
+        self.assertIsNotNone(interrupted_read(job, role, timeout))
+        self.assertIsNone(interrupted_read(job, 'coding agent', timeout))
+        self.assertIsNone(interrupted_read(job, role, ExecutionBindingError('EXECUTION_RESPONSE_IDENTITY_CONTRADICTED', '')))
+        self.assertIsNone(interrupted_read(job, role, requests.exceptions.SSLError('certificate')))
+        for group, key, value in [('source_read_progress', 'head_sha', 'b' * 40),
+                                  ('source_read_progress', 'writes_authorized_by_progress', True),
+                                  ('source_read_progress', 'completed_paths', []),
+                                  ('files', 'content', 'changed'), ('files', 'read_head_sha', 'b' * 40),
+                                  ('tree', 'sha', 'b' * 40)]:
+            altered = copy.deepcopy(job)
+            target = altered['data'][group]
+            if group != 'source_read_progress':
+                target = target['private.py']
+            target[key] = value
+            self.assertIsNone(interrupted_read(altered, role, timeout), key)
+
     def test_job_usage_keeps_unknown_responses_out_of_measured_totals(self):
         self.backend.model(self.job, 'planner', {})
         record = dict(attempt_id='timeout', binding_id=self.binding['binding_id'], state='DISPATCHED',

@@ -1197,19 +1197,13 @@ class GitHubEngineeringBackend:
                                         {'plan': plan, 'files': excerpts, 'head_sha': data['head_sha'],
                                          'source_comparison': comparison, 'source_read_progress': source_progress})
                 except ExecutionBindingError as error:
-                    if files and error.code in {'EXECUTION_RUN_BUDGET_EXHAUSTED', 'EXECUTION_CONTEXT_EXHAUSTED',
-                                                'EXECUTION_FINAL_TIME_RESERVED', 'EXECUTION_MODEL_UNAVAILABLE',
-                                                'EXECUTION_PROVIDER_UNAVAILABLE'}:
-                        # The authenticated caller can retrieve verified acquisition facts. Keep
-                        # the original failure and budget so the supervisor owns any continuation.
-                        paths = sorted(files)
-                        summary = (f"Verified {len(paths)} of {len(nodes)} planned source files at {data['head_sha']}. "
-                                   "The selected model could not finish the requested analysis.")
-                        data.update(answer=summary, read_report={'answer': summary, 'paths': paths,
-                                    'limitations': [error.code, 'The requested analysis remains unfinished.']},
-                                    scope_verification={'scope': task_scope, 'repository_mutations': 0,
-                                        'head_sha': data['head_sha'], 'read_paths': paths,
-                                        'source_coverage_complete': not failed_reads, 'delivered': False})
+                    # Budget prechecks can fail before the selected transport starts.
+                    if not data.get('partial_read') and not self.cancellation(job).is_set():
+                        from v14.engineering_report import interrupted_read
+                        role = 'repository answerer' if task_scope == 'read' else 'repository planner'
+                        report = interrupted_read(job, role, error)
+                        if report:
+                            data.update(report)
                     raise
                 if (set(answer) - {'answer', 'paths', 'limitations'} or not isinstance(answer.get('answer'), str) or not 1 <= len(answer['answer'].strip()) <= 262144
                         or not isinstance(answer.get('paths'), list) or not answer['paths'] or any(path not in files for path in answer['paths'])
@@ -1225,6 +1219,7 @@ class GitHubEngineeringBackend:
                     answer['limitations'] = [limitation] + [item for item in answer['limitations'] if item != limitation][:63]
                     result['source_read_blocked'] = True
                     result['source_read_message'] = limitation
+                data.pop('partial_read', None)
                 result.update(answer=answer['answer'], read_report=answer,
                               scope_verification={'scope': task_scope, 'repository_mutations': 0, 'head_sha': data['head_sha'],
                                   'read_paths': sorted(files), 'source_coverage_complete': not failed_reads,

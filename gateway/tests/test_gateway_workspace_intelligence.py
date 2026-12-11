@@ -168,12 +168,18 @@ class WorkspaceIntelligenceTests(unittest.TestCase):
             store = EngineeringStore(runtime)
             self.artifacts.store = store
             self.job.update(state='IMPLEMENT', revision=2, _execution_lease='lease', _owner_epoch=5)
+            self.job['request']['execution_binding_id'] = 'selected'
             self.job['request']['execution_budget'] = {'model_calls': 4}
             def seed(db):
                 db.execute('INSERT INTO engineering_jobs VALUES(?,?,?,?,?,?,?,?,?)',
                            ('job-one', 'owner', 'request', 'digest', 'IMPLEMENT', 2, 0, 'lease', canonical(self.job)))
                 db.execute('INSERT INTO engineering_owner_epochs VALUES(?,?)', ('job-one', 5))
             store.tx(seed)
+            with self.assertRaises(ExecutionBindingError) as changed:
+                store.record_model_attempt(self.job, {'attempt_id': 'cross-binding', 'binding_id': 'other',
+                    'state': 'DISPATCHED', 'dispatched': True, 'reserved_tokens': 1})
+            self.assertEqual('EXECUTION_ATTEMPT_CHANGED', changed.exception.code)
+            self.assertEqual([], store.model_attempts('job-one'))
             barrier = threading.Barrier(3)
             def model(job, role, evidence):
                 barrier.wait(timeout=3)

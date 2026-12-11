@@ -1087,17 +1087,29 @@ class EngineeringStore:
         self.tx(read)
 
     def save_adaptive_planning(self, job, value):
-        raw, _ = canonical_json(value, maximum_bytes=128 * 1024)
+        canonical_json(value, maximum_bytes=128 * 1024)
+        self._checkpoint_data(job, {'adaptive_planning': value})
+
+    def _checkpoint_data(self, job, fields, *, read_head=None):
+        raw, _ = canonical_json(fields, maximum_bytes=256 * 1024)
+        payload = json.loads(raw)
         def save(db):
             row = db.execute('SELECT data,state,revision,lease FROM engineering_jobs WHERE id=? AND principal=?', (job['id'], job['principal'])).fetchone()
             epoch = db.execute('SELECT epoch FROM engineering_owner_epochs WHERE job_id=?', (job['id'],)).fetchone()
             if not row or tuple(row[1:]) != (job['state'], job['revision'], job.get('_execution_lease')) or row[3] is None or not epoch or epoch[0] != job.get('_owner_epoch'):
-                raise ExecutionBindingError('EXECUTION_OWNER_CHANGED', 'The planning checkpoint owner changed.')
+                raise ExecutionBindingError('EXECUTION_OWNER_CHANGED', 'The checkpoint owner changed.')
             stored = json.loads(row[0])
-            stored.setdefault('data', {})['adaptive_planning'] = json.loads(raw)
+            if read_head and (row[1] != 'READ' or stored['data'].get('head_sha') != read_head
+                    or stored['request'].get('execution_binding_id') != job['request'].get('execution_binding_id')
+                    or accepted_scope(stored['request']) != accepted_scope(job['request'])):
+                raise ExecutionBindingError('EXECUTION_SOURCE_CHANGED', 'The interrupted source checkpoint changed.')
+            stored.setdefault('data', {}).update(payload)
             db.execute('UPDATE engineering_jobs SET data=? WHERE id=? AND lease=?', (json.dumps(stored), job['id'], job['_execution_lease']))
         self.tx(save)
-        job['data']['adaptive_planning'] = json.loads(raw)
+        job['data'].update(payload)
+
+    def checkpoint_read(self, job, report):
+        self._checkpoint_data(job, report, read_head=report['partial_read']['head_sha'])
 
     def record_model_attempt(self, job, record):
         raw, _ = canonical_json(record, maximum_bytes=128 * 1024)
@@ -1419,6 +1431,11 @@ class EngineeringService:
     def job_response(self, job):
         result = public_job(job)
         result['model_usage'] = self.store.model_usage(job)
+        partial = job['data'].get('partial_read')
+        if (partial and partial['head_sha'] == job['data'].get('head_sha') and job['state'] in {'READ', 'NEEDS_INPUT'}
+                and accepted_scope(job['request']) in {'read', 'plan'}
+                and (job['data'].get('scope_verification') or {}).get('delivered') is False):
+            result['partial_read'] = partial
         result.update(server_now=self.store.now(), server_time_ms=int(self.store.now() * 1000))
         if job.get('conversation_id'):
             snapshot = self.store.conversations.snapshot(job['principal'], job['conversation_id'])
@@ -1516,8 +1533,18 @@ class EngineeringService:
             raise ExecutionBindingError('EXECUTION_BINDING_CHANGED', 'The job binding changed before mutation dispatch.')
 
     def execute_model(self, job, role, payload, cancellation):
+        import requests
+        from gateway_v13_runtime import GatewayContractError
         from v14.inference_execution import BoundModelInvocation
-        return BoundModelInvocation(self, job, role).execute(payload, cancellation)
+        try:
+            return BoundModelInvocation(self, job, role).execute(payload, cancellation)
+        except (ExecutionBindingError, GatewayContractError, requests.RequestException) as error:
+            if job['state'] == 'READ' and role in {'repository answerer', 'repository planner'}:
+                from v14.engineering_report import interrupted_read
+                report = interrupted_read(job, role, error)
+                if report and self.authorized(job) and not cancellation.is_set():
+                    self.store.checkpoint_read(job, report)
+            raise
 
     def count_context_tokens(self, job, text):
         """Count an export with the selected provider's observed tokenizer.

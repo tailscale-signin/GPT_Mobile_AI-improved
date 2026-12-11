@@ -54,6 +54,7 @@ from v14.service import ServiceState, LoadGuard
 from v14.state_lock import state_to_thread
 from v14.activity import ActivityTracker, ActivityMiddleware, desktop_snapshot, client_snapshot
 from v14.mcp import install_mcp_resilience
+from v14.signed_mcp_manifest import install_signed_manifests
 from v14.health import readiness, diagnostics
 from v14.backend_observation import model_response, backend_root
 from v14.debug import DebugLogStore, DebugMiddleware, lifecycle as debug_lifecycle, install_routes as install_debug_routes
@@ -93,6 +94,7 @@ def approved_mcp_config():
 
 
 runtime.load_mcp_config = approved_mcp_config
+install_signed_manifests(runtime)
 install_catalog_cache(runtime)
 install_exact_routing(runtime)
 install_mcp_resilience(runtime)
@@ -509,7 +511,7 @@ def connections():
         {"serviceId": name, "connectionUid": "gateway:" + name, "owner": "gateway", "kind": "pc-managed-mcp",
          "enabled": value.get("enabled", True), "supportedActions": ["configure-locally"],
          "health": observed.get(name, {}).get('state', 'NOT_DISCOVERED'), **observed.get(name, {})}
-        for name, value in sorted(approved_mcp_config().items())]}
+        for name, value in sorted(runtime.load_mcp_config().items())]}
 
 
 @app.api_route("/mcp", methods=["GET", "POST", "DELETE"])

@@ -5,6 +5,7 @@ import threading
 import time
 import uuid
 from v14.mcp_protocol import MODERN_VERSION, modern_params, discovery, failure_category
+from v14.signed_mcp_manifest import FIELD as SIGNED_MANIFEST
 
 LEGACY_VERSIONS = frozenset({'2024-11-05', '2025-03-26', '2025-06-18', '2025-11-25'})
 
@@ -338,6 +339,11 @@ def install_mcp_resilience(runtime):
         cfg = session.cfg
         catalogue = getattr(runtime, 'gateway_catalogue', None) if method == 'tools/call' else None
         contract = catalogue.execution_contract(server_name, cfg, (params or {}).get('name')) if catalogue else None
+        if SIGNED_MANIFEST in cfg:
+            if runtime.load_mcp_config().get(server_name) != cfg:
+                raise PermissionError('Signed MCP configuration changed before dispatch')
+            if method != 'tools/list' and (method != 'tools/call' or not contract):
+                raise PermissionError('Tool is absent from the currently verified MCP catalog')
         try:
             result = session.call(method, params, inactivity_timeout=float(cfg.get('timeoutSeconds', runtime.MCP_CALL_INACTIVITY_TIMEOUT_SECONDS)),
                                   absolute_timeout=float(cfg.get('absoluteTimeoutSeconds', runtime.MCP_CALL_ABSOLUTE_TIMEOUT_SECONDS)),

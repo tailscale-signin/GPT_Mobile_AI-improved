@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
   "generated_by": "python3 scripts/generate_app_audit_inventory.py",
-  "source_digest": "0985a03248e1d50823cc3da3e0d610e8d949e7939cf6c64a7fd3f1ab950d4cc9",
-  "file_count": 3707,
-  "indexed_line_count": 648733,
+  "source_digest": "1c1f8ee9e3db955d86d0eacecf8af6669565a9496e39c84dd47ec2acdf56bda2",
+  "file_count": 3708,
+  "indexed_line_count": 648916,
   "line_coverage_available": false,
   "coverage_meaning": "Source association only. No file, line, branch or UI interaction is marked executed by this inventory.",
   "scope": {
@@ -137,7 +137,7 @@
       "id": "benchmark",
       "label": "Benchmarks and app audit",
       "file_count": 179,
-      "indexed_line_count": 31602
+      "indexed_line_count": 31697
     },
     {
       "id": "auth_and_security",
@@ -166,8 +166,8 @@
     {
       "id": "gateway_software",
       "label": "Companion gateway software",
-      "file_count": 321,
-      "indexed_line_count": 116255
+      "file_count": 322,
+      "indexed_line_count": 116343
     },
     {
       "id": "authentication_service",
@@ -4960,8 +4960,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkOutputBudget.kt",
       "area_id": "benchmark",
       "kind": "source",
-      "sha256": "c88f9daf327d58bb7ef0c5b09455a2660ca6bf42e9c56a0dcc36be3925e81ce3",
-      "indexed_lines": 222
+      "sha256": "bf87adbb05694754258659b63ad03d78c73ce12244f95707e0625511cc5d5d01",
+      "indexed_lines": 308
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkPerformance.kt",
@@ -5030,8 +5030,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkReadinessRunner.kt",
       "area_id": "benchmark",
       "kind": "source",
-      "sha256": "479647f55c9acaf94c0332885443adab7ba3ca6b6ef3fcdf6566b4e433028ba3",
-      "indexed_lines": 422
+      "sha256": "7968b28de3bd8239c208d938028b662afb87c7a33c919034fec6ac198f547b9b",
+      "indexed_lines": 431
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkReasoningControlEvidence.kt",
@@ -24371,8 +24371,8 @@
       "path": "gateway/gateway_v14.py",
       "area_id": "gateway_software",
       "kind": "source",
-      "sha256": "6b71ee947ddf25af33733de3128de7c7d60319c82c36f77895e36356e6dc701b",
-      "indexed_lines": 624
+      "sha256": "587395474cc6519a190662c15536d826312b9dced0f4dbf443c625c2c9070340",
+      "indexed_lines": 626
     },
     {
       "path": "gateway/grade_external_reference.py",
@@ -24574,8 +24574,8 @@
       "path": "gateway/v14/catalog.py",
       "area_id": "gateway_software",
       "kind": "source",
-      "sha256": "5fb31751f6c698c2e0a3eeb99b8cf8e022732fd27b628840ae5bdd50c5412f30",
-      "indexed_lines": 421
+      "sha256": "b900888094775e797e229e7926d58206bfe603bbd7fedd97aaf2826d79ad0a7e",
+      "indexed_lines": 424
     },
     {
       "path": "gateway/v14/code_graph/__init__.py",
@@ -25183,8 +25183,8 @@
       "path": "gateway/v14/mcp.py",
       "area_id": "gateway_software",
       "kind": "source",
-      "sha256": "7a9f912bdf7af3a33ddf8ffc5438a0a087720bf8f489fc1a7722ed719d6a22a2",
-      "indexed_lines": 352
+      "sha256": "c6f47f9f0535f8e4dd2bc9f33b2ecfc938f8c36b8091299378d972dedd56dc89",
+      "indexed_lines": 358
     },
     {
       "path": "gateway/v14/mcp_protocol.py",
@@ -25232,8 +25232,8 @@
       "path": "gateway/v14/package.py",
       "area_id": "gateway_software",
       "kind": "source",
-      "sha256": "1f48b6c9575a63015a32d8acb2160c048b92c12eb19f40e30f9f2e1e47404bfa",
-      "indexed_lines": 129
+      "sha256": "fa16fc1cc2e424ccfcb977a0f0420a7905231242774cda77c6cee0b7d5fe3e8f",
+      "indexed_lines": 130
     },
     {
       "path": "gateway/v14/prefix_cache.py",
@@ -25332,6 +25332,13 @@
       "kind": "source",
       "sha256": "0fd5ebce4131f37fd096b566cb9bbefe9e3b51fe96bbc27868d7ccfc94efe712",
       "indexed_lines": 445
+    },
+    {
+      "path": "gateway/v14/signed_mcp_manifest.py",
+      "area_id": "gateway_software",
+      "kind": "source",
+      "sha256": "d60a96ecceb42b3f886e1fb4afe2ef8f9bf3f1a9f9ea4bcf1db5aab01b2dc280",
+      "indexed_lines": 76
     },
     {
       "path": "gateway/v14/state_lock.py",

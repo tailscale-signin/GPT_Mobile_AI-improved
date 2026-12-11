@@ -389,6 +389,10 @@
     "apk-signer": {
       "source": "scripts/verify_release_identity.py",
       "test_suite": "scripts/tests/test_release_evidence.py"
+    },
+    "signed-external-mcp": {
+      "source": "gateway/v14/signed_mcp_manifest.py",
+      "test_suite": "gateway/tests/test_gateway_signed_mcp_manifest.py"
     }
   },
   "areas": {
@@ -4578,12 +4582,15 @@
         {
           "id": "AL09",
           "criterion": "Authenticate signed plugin and capability manifests before loading.",
-          "component": "package",
+          "component": "signed-external-mcp",
           "depends_on": [
             "G01"
           ],
-          "status": "NO_IMPLEMENTATION_IDENTIFIED",
-          "evidence": []
+          "status": "PARTIAL",
+          "evidence": [
+            "signed-plugin-dispatch"
+          ],
+          "implementation_scope": "Opt-in host-pinned Ed25519 authentication for external Gateway MCP configuration and complete tool catalogs. Other plugin loaders and distributed executable verification remain unqualified."
         },
         {
           "id": "AL10",
@@ -5227,6 +5234,20 @@
         "gateway/tests/test_gateway_v14_engineering_backend.py": "346da5ccea84e6db43c8feceeec7af2072fc44f2229ff17df4767ca1497a874b",
         "gateway/v14/engineering_backend.py": "f553e425504422dcf71b154514c23b25c33fa845c87743fbeac9ebf54466eeeb",
         "gateway/v14/engineering_check_inventory.py": "2168dc4abeddbb06438577d7c9fe21c9e4b1964a25a3a7766ea7c5ff8da5707b"
+      }
+    },
+    "signed-plugin-dispatch": {
+      "kind": "HOST_FIXTURE",
+      "test": "gateway/tests/test_gateway_signed_mcp_manifest.py",
+      "case": "test_signed_plugin_discovery_dispatch_tamper_and_revocation",
+      "scope": "Gateway composition root with a real local MCP subprocess, ephemeral host key and temporary configuration. Verified discovery and dispatch succeed, unlisted tools, catalog mismatch and removal of the required signature prevent dispatch.",
+      "sha256": {
+        "gateway/v14/signed_mcp_manifest.py": "d60a96ecceb42b3f886e1fb4afe2ef8f9bf3f1a9f9ea4bcf1db5aab01b2dc280",
+        "gateway/tests/test_gateway_signed_mcp_manifest.py": "a99325d3893db4477fa0fdde4ba381b445bf413719b71e705d4afc42e8e24a3d",
+        "gateway/tests/fixture_mcp_server.py": "57d1f57a8aaf5d3635f32ad245136f79b21e370bdd0b33dd733b5110fd939ae9",
+        "gateway/v14/catalog.py": "b900888094775e797e229e7926d58206bfe603bbd7fedd97aaf2826d79ad0a7e",
+        "gateway/v14/mcp.py": "c6f47f9f0535f8e4dd2bc9f33b2ecfc938f8c36b8091299378d972dedd56dc89",
+        "gateway/gateway_v14.py": "587395474cc6519a190662c15536d826312b9dced0f4dbf443c625c2c9070340"
       }
     }
   },

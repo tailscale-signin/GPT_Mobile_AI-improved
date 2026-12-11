@@ -33,6 +33,22 @@ In network mode, opening the Gateway address (with or without `/v1`) in a browse
 
 Environment options: `GATEWAY_HOST`, `GATEWAY_PORT`, `GATEWAY_AUTH_DB`, `GATEWAY_JOB_DB`, `LLAMA_BASE` (default localhost:8080), `MEMORY_BASE` (default localhost:8765), and `MCP_CONFIG_PATH`. The gateway token is stripped from backend proxy requests. Configure backend authentication independently if needed.
 
+### Signed external MCP manifests
+
+Set `GATEWAY_MCP_MANIFEST_PUBLIC_KEY` on the Gateway host to the 64 hexadecimal characters of your trusted Ed25519 public key. With this setting every enabled external MCP server must carry a valid `signedManifest` entry before Gateway will open its session. Existing unsigned configurations work when the host has no signing policy. A manifest-bearing server always requires the host key.
+
+To prepare an entry offline, review the server configuration and the complete array of tool definitions you approve. In a Python environment with the Gateway package on the import path, use the following with your existing Ed25519 signing key. Keep that private key on the signing machine.
+
+```python
+from v14.signed_mcp_manifest import FIELD, SCHEMA, catalog_digest, signing_payload
+
+digest = catalog_digest(reviewed_tool_definitions)
+signature = private_key.sign(signing_payload(server_name, server_config, digest))
+server_config[FIELD] = {"schema": SCHEMA, "catalog_sha256": digest, "signature": signature.hex()}
+```
+
+Save the resulting server entry under its signed name in `mcpServers`. Gateway checks the name and configuration on load, compares the complete paginated tool list with the signed digest before exposing tools, and checks the verified catalog on dispatch. Changing the command, configuration, tool description or input schema requires a new signature. The signature covers the configured launch command and advertised capabilities. Executable distribution and binary verification have their own trust requirements.
+
 Bounded context, explicit failover, output caps, cancellation, durable recovery, progress events and delegation diagnostics remain available. This server is optional; Android's local memory has no gateway dependency.
 
 To update dependencies, edit `requirements.in`, resolve in a clean environment, test, and regenerate the pinned `requirements.txt`. CI imports the real application and tests the HTTP admission boundary with backend/MCP startup stubbed. Pure contract tests alone do not validate installation.

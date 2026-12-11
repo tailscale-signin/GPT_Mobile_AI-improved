@@ -8,6 +8,7 @@ import re
 from contextlib import contextmanager
 from contextvars import ContextVar, copy_context
 from v14.contracts import validate_schema
+from v14.signed_mcp_manifest import FIELD as SIGNED_MANIFEST, catalog_digest
 
 
 class _DiscoveryScope:
@@ -351,6 +352,8 @@ class CatalogCache:
                 if not isinstance(cursor,str) or len(cursor)>4096 or cursor in seen: raise ValueError('Invalid/repeated catalogue cursor')
                 seen.add(cursor)
             else: raise ValueError('Catalogue page limit')
+            if SIGNED_MANIFEST in cfg and catalog_digest(rows) != cfg[SIGNED_MANIFEST]['catalog_sha256']:
+                raise ValueError('MCP catalogue differs from its signed manifest')
             definitions=[];metadata={};include=set(cfg.get('includeTools') or []);exclude=set(cfg.get('excludeTools') or [])
             for row in rows:
                 if not isinstance(row,dict): raise ValueError('Malformed MCP tool definition')

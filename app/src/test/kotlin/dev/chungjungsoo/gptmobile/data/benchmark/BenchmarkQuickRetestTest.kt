@@ -312,6 +312,34 @@ class BenchmarkQuickRetestTest {
         assertNotNull(benchmarkQuickRetestSource(listOf(old.copy(samples = listOf(scored.copy(logicalRequestId = "fresh-scored")))), current(), plan, 300))
     }
 
+    @Test fun duplicateScoredExecutionRevokesSetupProof() {
+        val first = sample(plan.single()).copy(logicalRequestId = "shared-logical")
+        val second = first.copy(testId = "different-fixture", attemptId = "different-attempt")
+        val invalid = source().copy(samples = listOf(first, second))
+        assertTrue(invalid.invalidatesRetainedSetup())
+        assertNull(benchmarkQuickRetestSource(listOf(invalid), current(), plan, 300))
+        val independent = invalid.copy(samples = listOf(first, second.copy(logicalRequestId = "fresh-logical")))
+        assertFalse(independent.invalidatesRetainedSetup())
+        assertNotNull(benchmarkQuickRetestSource(listOf(independent), current(), plan, 300))
+    }
+
+    @Test fun interveningRunsCannotReuseEarlierExecutionAsSetupEvidence() {
+        val original = source().copy(samples = listOf(sample(plan.single()).copy(physicalRequestIds = listOf("original-request"))))
+        val previous = current().copy(
+            id = "previous",
+            finished = true,
+            samples = listOf(sample(plan.single()).copy(physicalRequestIds = listOf("previous-request")))
+        )
+        val next = current().copy(startedAt = 500)
+        val replay = previous.copy(id = "replay", startedAt = 400, samples = original.samples)
+        assertNull(benchmarkQuickRetestSource(listOf(original, replay), next, plan, 500))
+        val secondReplay = previous.copy(id = "second-replay", startedAt = 400)
+        assertNull(benchmarkQuickRetestSource(listOf(original, previous, secondReplay), next, plan, 500))
+        val independent = secondReplay.copy(samples = listOf(sample(plan.single()).copy(physicalRequestIds = listOf("fresh-request"))))
+        assertNotNull(benchmarkQuickRetestSource(listOf(original, previous, independent), next, plan, 500))
+        assertNotNull(benchmarkQuickRetestSource(listOf(original, replay.copy(readinessBinding = "other")), next, plan, 500))
+    }
+
     @Test fun interveningCompatibleRetestCannotSupplyReplayedCanaryEvidence() = runTest {
         val priorProbe = sample(plan.single()).copy(logicalRequestId = "previous-probe")
         val priorScored = sample(plan.single()).copy(physicalRequestIds = listOf("previous-scored"))

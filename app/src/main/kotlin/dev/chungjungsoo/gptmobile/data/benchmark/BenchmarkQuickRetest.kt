@@ -147,29 +147,24 @@ internal fun benchmarkQuickRetestSource(
             !run.invalidatesRetainedSetup()
     }.maxByOrNull { it.startedAt } ?: return null
     val receipt = requireNotNull(source.readiness)
-    val sourceProbes = receipt.probes.mapNotNull { it.sample }
-    if (benchmarkReadinessExecutionConflict(sourceProbes)) return null
-    val probeIdentities = sourceProbes.flatMap { it.setupExecutionIdentities() }.toSet()
-    // Scored work cannot reuse a qualification probe's execution, even if the
-    // source ledger has distinct fixture labels. Keep previous retests' identities
-    // too: a fresh canary must not replay any intervening compatible execution.
-    if (source.samples.any { sample -> sample.setupExecutionIdentities().any { it in probeIdentities } }) return null
-    val retainedIdentities = buildSet {
-        addAll(probeIdentities)
-        source.samples.forEach { addAll(it.setupExecutionIdentities()) }
-        history.filter { run ->
-            run.id != current.id &&
-                run.id != source.id &&
-                run.profileUid == source.profileUid &&
-                run.provider == source.provider &&
-                run.model == source.model &&
-                run.local == source.local &&
-                run.readinessBinding == binding &&
-                run.startedAt >= source.startedAt
-        }.forEach { run ->
-            run.readiness?.probes.orEmpty().mapNotNull { it.sample }.forEach { addAll(it.setupExecutionIdentities()) }
-            run.samples.forEach { addAll(it.setupExecutionIdentities()) }
-        }
+    val sourceExecutions = receipt.probes.mapNotNull { it.sample } + source.samples
+    if (benchmarkReadinessExecutionConflict(sourceExecutions)) return null
+    // Distinct fixture labels and intervening runs must not conceal shared execution.
+    val retainedIdentities = sourceExecutions.flatMap { it.setupExecutionIdentities() }.toMutableSet()
+    val intervening = history.filter { run ->
+        run.id != current.id &&
+            run.id != source.id &&
+            run.profileUid == source.profileUid &&
+            run.provider == source.provider &&
+            run.model == source.model &&
+            run.local == source.local &&
+            run.readinessBinding == binding &&
+            run.startedAt >= source.startedAt
+    }
+    for (run in intervening) {
+        val executions = run.readiness?.probes.orEmpty().mapNotNull { it.sample } + run.samples
+        if (benchmarkReadinessExecutionConflict(executions, retainedIdentities)) return null
+        executions.forEach { retainedIdentities.addAll(it.setupExecutionIdentities()) }
     }
     val captured = receipt.finishedAt ?: return null
     // Inconsistent wall-clock bounds cannot create fresh setup authority
@@ -245,6 +240,11 @@ internal fun BenchmarkRun.invalidatesRetainedSetup(): Boolean =
         readiness?.nativePrimaryFailureRetained == true ||
         readiness?.rootFailure != null ||
         readiness?.reuse?.status == "INVALIDATED" ||
+        (
+            finished &&
+                mode == BenchmarkMode.STANDARD &&
+                benchmarkReadinessExecutionConflict(readiness?.probes.orEmpty().mapNotNull { it.sample } + samples)
+            ) ||
         // Evaluate the accumulated scored observations at completion; interrupted runs
         // already revoke setup. This avoids rehashing the growing ledger at every checkpoint.
         (

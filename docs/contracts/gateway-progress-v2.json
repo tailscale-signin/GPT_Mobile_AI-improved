@@ -1,0 +1,60 @@
+{
+  "protocol": "gpt-mobile-gateway-progress/2",
+  "snapshot": "gateway_snapshot",
+  "terminal": "job_terminal",
+  "terminalStatuses": [
+    "completed",
+    "failed",
+    "cancelled",
+    "canceled",
+    "interrupted"
+  ],
+  "recovery": "poll_job_result_before_continuing",
+  "models": {
+    "GatewaySequenceRange": {
+      "start": "Int",
+      "end": "Int"
+    },
+    "GatewayProgressUi": {
+      "icon": "String",
+      "title": "String",
+      "show_origin_text": "Boolean",
+      "show_server_text": "Boolean",
+      "show_mcp_badge": "Boolean"
+    },
+    "GatewayProgress": {
+      "protocol": "String",
+      "job_id": "String",
+      "request_id": "String",
+      "generation": "String",
+      "sequence": "Int",
+      "event": "String",
+      "replayGap": "Boolean",
+      "generationChanged": "Boolean",
+      "previousGeneration": "String",
+      "resultAvailable": "Boolean",
+      "recovery": "String",
+      "status": "String",
+      "stage": "String",
+      "message": "String",
+      "tool_call_id": "String",
+      "tool_name": "String",
+      "tool_source": "String",
+      "server": "String",
+      "route": "String",
+      "tool_result": "String",
+      "result_quality": "String",
+      "prefetch": "Boolean",
+      "workflow_profile": "String",
+      "full_tool_count": "Int",
+      "selected_tool_count": "Int",
+      "recovery_attempt": "Int",
+      "empty_count": "Int",
+      "consecutive_failures": "Int",
+      "ui": "GatewayProgressUi",
+      "missingRanges": "List<GatewaySequenceRange>",
+      "missingRangesTruncated": "Boolean",
+      "sequenceEvidenceConsistent": "Boolean"
+    }
+  }
+}

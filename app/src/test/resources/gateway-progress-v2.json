@@ -1,0 +1,117 @@
+{
+  "allFields": {
+    "protocol": "sample",
+    "job_id": "sample",
+    "request_id": "sample",
+    "generation": "sample",
+    "sequence": 5,
+    "event": "sample",
+    "replayGap": true,
+    "generationChanged": true,
+    "previousGeneration": "sample",
+    "resultAvailable": true,
+    "recovery": "sample",
+    "status": "sample",
+    "stage": "sample",
+    "message": "sample",
+    "tool_call_id": "sample",
+    "tool_name": "sample",
+    "tool_source": "sample",
+    "server": "sample",
+    "route": "sample",
+    "tool_result": "sample",
+    "result_quality": "sample",
+    "prefetch": true,
+    "workflow_profile": "sample",
+    "full_tool_count": 5,
+    "selected_tool_count": 5,
+    "recovery_attempt": 5,
+    "empty_count": 5,
+    "consecutive_failures": 5,
+    "ui": {
+      "icon": "sample",
+      "title": "sample",
+      "show_origin_text": true,
+      "show_server_text": true,
+      "show_mcp_badge": true
+    },
+    "missingRanges": [
+      {
+        "start": 5,
+        "end": 5
+      }
+    ],
+    "missingRangesTruncated": true,
+    "sequenceEvidenceConsistent": true
+  },
+  "restartAfterCursorNine": {
+    "protocol": "gpt-mobile-gateway-progress/2",
+    "job_id": "saved-job",
+    "generation": "new",
+    "event": "gateway_snapshot",
+    "status": "running",
+    "stage": null,
+    "message": null,
+    "sequence": 2,
+    "replayGap": true,
+    "generationChanged": true,
+    "previousGeneration": "old",
+    "missingRanges": [],
+    "missingRangesTruncated": false,
+    "sequenceEvidenceConsistent": false,
+    "resultAvailable": false,
+    "recovery": "poll_job_result_before_continuing"
+  },
+  "terminals": [
+    {
+      "protocol": "gpt-mobile-gateway-progress/2",
+      "job_id": "saved-job",
+      "generation": "new",
+      "event": "job_terminal",
+      "status": "completed",
+      "stage": null,
+      "message": null,
+      "sequence": 2
+    },
+    {
+      "protocol": "gpt-mobile-gateway-progress/2",
+      "job_id": "saved-job",
+      "generation": "new",
+      "event": "job_terminal",
+      "status": "failed",
+      "stage": null,
+      "message": null,
+      "sequence": 2
+    },
+    {
+      "protocol": "gpt-mobile-gateway-progress/2",
+      "job_id": "saved-job",
+      "generation": "new",
+      "event": "job_terminal",
+      "status": "cancelled",
+      "stage": null,
+      "message": null,
+      "sequence": 2
+    },
+    {
+      "protocol": "gpt-mobile-gateway-progress/2",
+      "job_id": "saved-job",
+      "generation": "new",
+      "event": "job_terminal",
+      "status": "canceled",
+      "stage": null,
+      "message": null,
+      "sequence": 2
+    },
+    {
+      "protocol": "gpt-mobile-gateway-progress/2",
+      "job_id": "saved-job",
+      "generation": "new",
+      "event": "job_terminal",
+      "status": "interrupted",
+      "stage": null,
+      "message": null,
+      "sequence": 2
+    }
+  ]
+}

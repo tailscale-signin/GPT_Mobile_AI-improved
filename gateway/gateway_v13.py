@@ -33,6 +33,7 @@ from v14.inference_execution import before_physical_dispatch, observe_physical_r
 from v14.inference_scheduler import admission_context, bound_invocation
 from v14.state_lock import state_to_thread
 from v14.debug import diagnostic_trace_headers
+from v14.progress_wire import PROTOCOL as GATEWAY_PROGRESS_PROTOCOL, TERMINAL_STATUSES
 from v14.text_delivery import TextDelivery, current_delivery, final_answer, output_started, visible_output
 from gateway_multisearch import plan_searches, run_searches
 from gateway_v13_runtime import (
@@ -2579,7 +2580,6 @@ V13_BACKEND_STREAMING = os.getenv("GATEWAY_BACKEND_STREAMING", "true").lower() n
 V13_DELEGATE_DEADLINE_SECONDS = max(10, int(os.getenv("GATEWAY_DELEGATE_DEADLINE_SECONDS", "120")))
 V13_MODEL_DEADLINE_SECONDS = max(10, int(os.getenv("GATEWAY_MODEL_DEADLINE_SECONDS", "300")))
 V13_LEGACY_PROGRESS_TEXT = os.getenv("GATEWAY_LEGACY_PROGRESS_TEXT", "false").lower() in {"true", "1", "on"}
-GATEWAY_PROGRESS_PROTOCOL = "gpt-mobile-gateway-progress/2"
 
 V9_0_1_PATCH_APPLIED = True
 V9_1_CONSOLIDATED_BUILD = True
@@ -18428,7 +18428,7 @@ async def gateway_job_events(
         except Exception:
             after_sequence = 0
 
-    from v14.events import EventNotifications, EventObservationFull, reserved_event_response
+    from v14.events import EventNotifications, EventObservationFull, reserved_event_response, terminal_progress
     notifications = globals().get('gateway_event_notifications')
     notification_timeout = JOB_EVENT_STREAM_HEARTBEAT_SECONDS if notifications is not None else 0.5
     if notifications is None:
@@ -18496,21 +18496,8 @@ async def gateway_job_events(
 
                 status = job.get("status")
 
-                if (
-                    status in {"completed", "failed", "cancelled", "canceled", "interrupted"}
-                    and not events
-                ):
-                    terminal = {
-                        "protocol": GATEWAY_PROGRESS_PROTOCOL,
-                        "job_id": job_id,
-                        "generation": job.get("generation", job_id),
-                        "event": "job_terminal",
-                        "status": status,
-                        "stage": job.get("stage"),
-                        "message": job.get("message"),
-                        "sequence": cursor,
-                    }
-
+                terminal = None if events else terminal_progress(job_id, job, cursor, GATEWAY_PROGRESS_PROTOCOL)
+                if terminal is not None:
                     yield (
                         "event: gateway_terminal\n"
                         "data: "
@@ -18530,7 +18517,7 @@ async def gateway_job_events(
                     yield ": gateway-keepalive\n\n"
                     last_heartbeat = now
 
-                if job.get('_replay_has_more') or status in {'completed', 'failed', 'cancelled', 'canceled', 'interrupted'}:
+                if job.get('_replay_has_more') or status in TERMINAL_STATUSES:
                     continue
                 try:
                     await asyncio.wait_for(changed.wait(), timeout=notification_timeout)

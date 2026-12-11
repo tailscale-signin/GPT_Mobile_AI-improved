@@ -32,6 +32,7 @@ MAX_POLICY_BYTES = 65536
 SOURCE_COMMANDS = [
     ['python3', '-c', 'import ast; from pathlib import Path; roots=[Path(p) for p in ("gateway","authentication","scripts")]; assert all(p.is_dir() for p in roots), "Expected project source folders are missing"; files=sorted(p for r in roots for p in r.rglob("*.py")); assert files, "No Python sources found"; [ast.parse(p.read_bytes(), filename=str(p)) for p in files]; print("Python syntax checked:",len(files))'],
     ['python3', 'scripts/generate_diagnostic_schema.py', '--check'],
+    ['python3', 'scripts/generate_gateway_progress_contract.py', '--check'],
     ['python3', 'scripts/check_ci_policy.py'],
 ]
 

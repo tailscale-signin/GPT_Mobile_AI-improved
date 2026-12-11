@@ -421,6 +421,10 @@
     "diagnostic-download": {
       "source": "gateway/v14/debug.py",
       "test_suite": "gateway/tests/test_gateway_v14_diagnostic_events.py"
+    },
+    "progress-wire": {
+      "source": "scripts/generate_gateway_progress_contract.py",
+      "test_suite": "gateway/tests/test_gateway_progress_wire.py"
     }
   },
   "areas": {
@@ -1107,12 +1111,15 @@
         {
           "id": "G02",
           "criterion": "Generate equivalent Kotlin and Python wire contracts.",
-          "component": "protocol",
+          "component": "progress-wire",
           "depends_on": [
             "F01"
           ],
-          "status": "PARTIAL",
-          "evidence": []
+          "status": "IMPLEMENTATION_IDENTIFIED",
+          "evidence": [
+            "gateway-wire-producer-parity",
+            "gateway-wire-client-parity"
+          ]
         },
         {
           "id": "G03",
@@ -1185,7 +1192,9 @@
           ],
           "status": "IMPLEMENTATION_IDENTIFIED",
           "evidence": [
-            "reordered-event-reconciliation"
+            "reordered-event-reconciliation",
+            "gateway-wire-live-cursor",
+            "gateway-wire-invalid-reset"
           ]
         },
         {
@@ -4157,8 +4166,11 @@
           "depends_on": [
             "G01"
           ],
-          "status": "PARTIAL",
-          "evidence": []
+          "status": "IMPLEMENTATION_IDENTIFIED",
+          "evidence": [
+            "gateway-wire-live-cursor",
+            "gateway-wire-invalid-reset"
+          ]
         },
         {
           "id": "AF03",
@@ -5071,12 +5083,15 @@
         {
           "id": "AN03",
           "criterion": "Generate and execute cross-platform contract tests.",
-          "component": "protocol",
+          "component": "progress-wire",
           "depends_on": [
             "A02"
           ],
-          "status": "PARTIAL",
-          "evidence": []
+          "status": "IMPLEMENTATION_IDENTIFIED",
+          "evidence": [
+            "gateway-wire-producer-parity",
+            "gateway-wire-client-parity"
+          ]
         },
         {
           "id": "AN04",
@@ -6877,6 +6892,57 @@
       "sha256": {
         "scripts/tests/test_gateway_generation.py": "f433af933cf357dab59bcc0819c21c85a7779a910abef47a5e8f0f296ecaf89b",
         "scripts/check_gateway_generation.py": "ed7688758e26cead40c3830e320ece37c803a59ebd1131378f02430a12e535db"
+      }
+    },
+    "gateway-wire-producer-parity": {
+      "kind": "HOST_FIXTURE",
+      "test": "gateway/tests/test_gateway_progress_wire.py",
+      "case": "test_gateway_restart_and_terminal_frames_match_shared_android_examples",
+      "scope": "Python Gateway emits a generation reset and five terminal states that match the generated cross-platform cases.",
+      "sha256": {
+        "gateway/tests/test_gateway_progress_wire.py": "da4d5cbd2d1dbf7602021985f627bac1d4d6dccf203c6f4f8c50e20e371d6c36",
+        "docs/contracts/gateway-progress-v2.json": "5a138b98ae1c7a00d5212273fc79827403de83fc4202dbeccc5f55db2fc849f0",
+        "scripts/generate_gateway_progress_contract.py": "07c359b14c8157bae60515aad7319d7a92ad65acdab4ca0f0915e7907edacdea",
+        "gateway/v14/events.py": "8f8ba31eafd52b4164c669e0cfa50197445f0d2ba32120091d64f1be840876c9",
+        "gateway/v14/progress_wire.py": "d26be7c823151f398d89b20169710d4078d1b41d614a40e7185e0727fa3572d5",
+        "gateway/tests/fixtures/gateway-progress-v2.json": "58aa14f3ba8ed10184592ca5d61ff93a95580cbba9ca9d7bfc12d8d52281ab10"
+      }
+    },
+    "gateway-wire-client-parity": {
+      "kind": "HOST_FIXTURE",
+      "test": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/network/gateway/GatewayProgressWireTest.kt",
+      "case": "fullGatewayFrameRoundTripsEveryGeneratedMember",
+      "scope": "Kotlin serialization on the JVM decodes and encodes the shared frame including every declared field, nested progress UI and gap ranges.",
+      "sha256": {
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/network/gateway/GatewayProgressWireTest.kt": "2967be6db7522d19497ee53fa68dd311e29d766708410590cd7f597fe233f38a",
+        "docs/contracts/gateway-progress-v2.json": "5a138b98ae1c7a00d5212273fc79827403de83fc4202dbeccc5f55db2fc849f0",
+        "scripts/generate_gateway_progress_contract.py": "07c359b14c8157bae60515aad7319d7a92ad65acdab4ca0f0915e7907edacdea",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/network/gateway/GatewayProgress.kt": "253fe295bd7a3c25135502e19171a2eb921326384734c2b249840771a49e21b7",
+        "app/src/test/resources/gateway-progress-v2.json": "58aa14f3ba8ed10184592ca5d61ff93a95580cbba9ca9d7bfc12d8d52281ab10"
+      }
+    },
+    "gateway-wire-live-cursor": {
+      "kind": "HOST_FIXTURE",
+      "test": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/network/gateway/GatewayProgressWireTest.kt",
+      "case": "restartSnapshotRebindsLiveCursorAndAcceptsTerminalAtTheSameSequence",
+      "scope": "The Android replay cursor consumes an explicit replacement generation inside a stream, suppresses repeated progress and accepts terminal envelopes at the same cursor. Scoped JVM execution.",
+      "sha256": {
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/network/gateway/GatewayProgressWireTest.kt": "2967be6db7522d19497ee53fa68dd311e29d766708410590cd7f597fe233f38a",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/network/gateway/GatewayReplayCursor.kt": "b9b65fcd7ec2e14fd321869a0dceded06c32b0ed6fadd536b666185f6183bed2",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/network/gateway/GatewayAPIImpl.kt": "4f5ab1f105e421efc27d17f51d167cfd65b0bc1301e86bab18cb5ef35bc85f57",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/network/gateway/GatewayProgress.kt": "253fe295bd7a3c25135502e19171a2eb921326384734c2b249840771a49e21b7",
+        "app/src/test/resources/gateway-progress-v2.json": "58aa14f3ba8ed10184592ca5d61ff93a95580cbba9ca9d7bfc12d8d52281ab10"
+      }
+    },
+    "gateway-wire-invalid-reset": {
+      "kind": "HOST_FIXTURE",
+      "test": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/network/gateway/GatewayProgressWireTest.kt",
+      "case": "malformedResetsCannotMoveTheCursorOrReplaceItsJob",
+      "scope": "Malformed reset frames, a different job and undeclared sequence gaps leave the Android replay cursor intact in the JVM test.",
+      "sha256": {
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/network/gateway/GatewayProgressWireTest.kt": "2967be6db7522d19497ee53fa68dd311e29d766708410590cd7f597fe233f38a",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/network/gateway/GatewayReplayCursor.kt": "b9b65fcd7ec2e14fd321869a0dceded06c32b0ed6fadd536b666185f6183bed2",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/network/gateway/GatewayProgress.kt": "253fe295bd7a3c25135502e19171a2eb921326384734c2b249840771a49e21b7"
       }
     }
   },

@@ -1,8 +1,11 @@
 """Generation-bound recovery when durable event history is incomplete."""
 
 
+from .progress_wire import GatewayProgress, RECOVERY, SNAPSHOT, TERMINAL, TERMINAL_STATUSES
+
+
 def replay_snapshot(job_id: str, job: dict, events: list[dict], cursor: int, protocol: str,
-                    expected_generation: str | None = None) -> dict | None:
+                    expected_generation: str | None = None) -> GatewayProgress | None:
     if type(cursor) is not int or cursor < 0:
         raise ValueError('Event cursor must be a nonnegative integer')
     sequences = [event.get('sequence') for event in events if isinstance(event, dict)
@@ -41,7 +44,7 @@ def replay_snapshot(job_id: str, job: dict, events: list[dict], cursor: int, pro
         'protocol': protocol,
         'job_id': job_id,
         'generation': generation,
-        'event': 'gateway_snapshot',
+        'event': SNAPSHOT,
         'status': job.get('status'),
         'stage': job.get('stage'),
         'message': job.get('message'),
@@ -53,8 +56,16 @@ def replay_snapshot(job_id: str, job: dict, events: list[dict], cursor: int, pro
         'missingRangesTruncated': missing_count > len(missing),
         'sequenceEvidenceConsistent': not inconsistent,
         'resultAvailable': bool(job.get('result_available')),
-        'recovery': 'poll_job_result_before_continuing',
+        'recovery': RECOVERY,
     }
+
+
+def terminal_progress(job_id: str, job: dict, cursor: int, protocol: str) -> GatewayProgress | None:
+    if job.get('status') not in TERMINAL_STATUSES:
+        return None
+    return {'protocol': protocol, 'job_id': job_id, 'generation': job.get('generation') or job_id,
+            'event': TERMINAL, 'status': job['status'], 'stage': job.get('stage'),
+            'message': job.get('message'), 'sequence': cursor}
 
 
 class EventCursorIndex:

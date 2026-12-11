@@ -501,7 +501,8 @@
     "Preserve implementation-oriented next-step guidance and progress, selected criterion, bounded source hydration candidates, and search/CI continuation selectors in compact resume prompts. Retain strict verification-only and read-only boundaries, and distinguish multiple unresolved ranges of one immutable file. Add focused recovery regressions and refresh exact source identity manifests; hosted and device qualification remain pending.",
     "Disposition of open reports #3444–#3464 against the current draft, deterministic oversized writer-handoff regression fixture, explicit historical voice archive scope, and archival of stale terminal-flow evidence without changing acceptance gates.",
     "Add scoped child cancellation, recovery from reordered events, evidence-aware work selection, relative JavaScript and TypeScript import resolution, and mandatory Gateway 20 release qualification. Include the reviewed reasoning, benchmark, inference and qualification paths from the draft in the scoped change inventory.",
-    "Reserve recovery journal capacity during load, bound background GitHub request wait by eligible grants, and reuse compiled tool contracts across discovery and execution. Include current CI-attempt qualification in the scoped paths."
+    "Reserve recovery journal capacity during load, bound background GitHub request wait by eligible grants, and reuse compiled tool contracts across discovery and execution. Include current CI-attempt qualification in the scoped paths.",
+    "Generate Gateway progress wire types and cross-platform replay tests, and reconcile Android cursors when the running Gateway changes generation."
   ],
   "limitations": [
     "Gateway 20 and GitHub Intelligence Engine 10 still have partial requirements and outstanding end-to-end scenarios. The scoped Android and Gateway version declarations do not qualify those architecture generations for publication.",
@@ -5038,7 +5039,17 @@
     "docs/architecture/qualification/gateway-20-context-173597d7.json",
     "docs/architecture/qualification/gateway-20-paging-173597d7.json",
     "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/DiagnosticRecordChunks.kt",
-    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/DiagnosticRecordChunksTest.kt"
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/DiagnosticRecordChunksTest.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/network/gateway/GatewayModels.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/network/gateway/GatewayProgress.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/network/gateway/GatewayReplayCursor.kt",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/network/gateway/GatewayProgressWireTest.kt",
+    "app/src/test/resources/gateway-progress-v2.json",
+    "docs/contracts/gateway-progress-v2.json",
+    "gateway/tests/fixtures/gateway-progress-v2.json",
+    "gateway/tests/test_gateway_progress_wire.py",
+    "gateway/v14/progress_wire.py",
+    "scripts/generate_gateway_progress_contract.py"
   ],
   "publicationRequest": {
     "android": "0.9.66.19",

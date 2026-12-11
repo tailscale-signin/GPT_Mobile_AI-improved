@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
   "generated_by": "python3 scripts/generate_app_audit_inventory.py",
-  "source_digest": "ae33b7b6f4fb2352a9c5281f2d21e320e591c0ae054fa566b197892a99b4e86d",
-  "file_count": 3724,
-  "indexed_line_count": 653524,
+  "source_digest": "1c3489eb25dff8d92b9db312f47bed72e5922ec35500feb375658ee23955bbfb",
+  "file_count": 3727,
+  "indexed_line_count": 653620,
   "line_coverage_available": false,
   "coverage_meaning": "Source association only. No file, line, branch or UI interaction is marked executed by this inventory.",
   "scope": {
@@ -94,8 +94,8 @@
     {
       "id": "gateway_client",
       "label": "Android gateway client",
-      "file_count": 40,
-      "indexed_line_count": 7535
+      "file_count": 42,
+      "indexed_line_count": 7565
     },
     {
       "id": "network",
@@ -137,7 +137,7 @@
       "id": "benchmark",
       "label": "Benchmarks and app audit",
       "file_count": 184,
-      "indexed_line_count": 32703
+      "indexed_line_count": 32714
     },
     {
       "id": "auth_and_security",
@@ -166,8 +166,8 @@
     {
       "id": "gateway_software",
       "label": "Companion gateway software",
-      "file_count": 323,
-      "indexed_line_count": 117779
+      "file_count": 324,
+      "indexed_line_count": 117834
     },
     {
       "id": "authentication_service",
@@ -5023,8 +5023,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkOutputBudget.kt",
       "area_id": "benchmark",
       "kind": "source",
-      "sha256": "9aa43468362e2c59ec63be9fadef59df6f07ad51a063d5770490f8769e281aaa",
-      "indexed_lines": 353
+      "sha256": "4bfdf32da0d10cf3afa6806087bccb96f1f00c5fbae979ecdec5130e51ab59be",
+      "indexed_lines": 364
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkPerformance.kt",
@@ -12947,8 +12947,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/network/gateway/GatewayAPIImpl.kt",
       "area_id": "gateway_client",
       "kind": "source",
-      "sha256": "6a663db92075732c3705f364615ab781ef04d550f38721fa8533d6b75b2ed1d5",
-      "indexed_lines": 556
+      "sha256": "4f5ab1f105e421efc27d17f51d167cfd65b0bc1301e86bab18cb5ef35bc85f57",
+      "indexed_lines": 526
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/network/gateway/GatewayAppDiagnosticProjection.kt",
@@ -13157,8 +13157,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/network/gateway/GatewayModels.kt",
       "area_id": "gateway_client",
       "kind": "source",
-      "sha256": "3a71a960c3268a1d4c08c458ddf789f4d158382610adfeca59c1d3698517efa3",
-      "indexed_lines": 275
+      "sha256": "8d982c303158c55fb5fad6c149d60b4951bb2f91ac1e8a638cb303ba06ce7d1d",
+      "indexed_lines": 189
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/network/gateway/GatewayNetworkRecoveryMonitor.kt",
@@ -13182,6 +13182,13 @@
       "indexed_lines": 10
     },
     {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/network/gateway/GatewayProgress.kt",
+      "area_id": "gateway_client",
+      "kind": "source",
+      "sha256": "253fe295bd7a3c25135502e19171a2eb921326384734c2b249840771a49e21b7",
+      "indexed_lines": 80
+    },
+    {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/network/gateway/GatewayReadinessFailure.kt",
       "area_id": "gateway_client",
       "kind": "source",
@@ -13194,6 +13201,13 @@
       "kind": "source",
       "sha256": "59c07216c85d23f76aa7131697a128bfc16f1674b820a6f313d269b2d5d9b45d",
       "indexed_lines": 84
+    },
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/network/gateway/GatewayReplayCursor.kt",
+      "area_id": "gateway_client",
+      "kind": "source",
+      "sha256": "b9b65fcd7ec2e14fd321869a0dceded06c32b0ed6fadd536b666185f6183bed2",
+      "indexed_lines": 66
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/network/gateway/GatewayResultRecovery.kt",
@@ -24280,8 +24294,8 @@
       "path": "gateway/desktop/repository_validation.py",
       "area_id": "gateway_software",
       "kind": "source",
-      "sha256": "e8bd97189ded3ed4802beeacf60aefa0b4a495269c88db19ab1ba8d4fc835eef",
-      "indexed_lines": 543
+      "sha256": "2c4a5dbe7e93a632826b590518b10439afe25abe8b1f525d7a5e19d690c139f9",
+      "indexed_lines": 544
     },
     {
       "path": "gateway/desktop/repository_validation_panel.py",
@@ -24455,8 +24469,8 @@
       "path": "gateway/gateway_v13.py",
       "area_id": "gateway_software",
       "kind": "source",
-      "sha256": "ad1e02390754d2ebe9683ea3f226c2e27fc09d119467c8b409be0c460614c91c",
-      "indexed_lines": 20748
+      "sha256": "eb321e120318e70820c5deef203bbed4316e64323167d1b7991efe00816f7aee",
+      "indexed_lines": 20735
     },
     {
       "path": "gateway/gateway_v13_runtime.py",
@@ -25141,8 +25155,8 @@
       "path": "gateway/v14/events.py",
       "area_id": "gateway_software",
       "kind": "source",
-      "sha256": "6f3d9c60ec68224a0b0864947bd399697dafa5e5560c624fb3fa6cd05dfc25a3",
-      "indexed_lines": 189
+      "sha256": "8f8ba31eafd52b4164c669e0cfa50197445f0d2ba32120091d64f1be840876c9",
+      "indexed_lines": 200
     },
     {
       "path": "gateway/v14/evidence.py",
@@ -25337,7 +25351,7 @@
       "path": "gateway/v14/package.py",
       "area_id": "gateway_software",
       "kind": "source",
-      "sha256": "faa553cc9642ecf4b80d93941c5fced8235e2e251c3d2d634a67b7756faf1e04",
+      "sha256": "8035162dca0b6f6f446f00556460f480cc88d0484f0f29c516bc2167084827d0",
       "indexed_lines": 131
     },
     {
@@ -25367,6 +25381,13 @@
       "kind": "source",
       "sha256": "24322f3535a007ce83062a25ad33fd33118bd5bbd6b0842f1d34ddfd48d3250f",
       "indexed_lines": 25
+    },
+    {
+      "path": "gateway/v14/progress_wire.py",
+      "area_id": "gateway_software",
+      "kind": "source",
+      "sha256": "d26be7c823151f398d89b20169710d4078d1b41d614a40e7185e0727fa3572d5",
+      "indexed_lines": 56
     },
     {
       "path": "gateway/v14/pull_change_review.py",

@@ -12,6 +12,7 @@ python3 scripts/generate_architecture_index.py --check
 python3 scripts/sync_agent_metadata.py --check
 python3 scripts/generate_repository_reference.py --check
 python3 scripts/generate_diagnostic_schema.py --check
+python3 scripts/generate_gateway_progress_contract.py --check
 python3 scripts/generate_app_audit_inventory.py --check
 python3 scripts/check_dependency_catalog.py
 PYTHONPATH=gateway python3 -c "from pathlib import Path; from v14.package import validate_package; validate_package(Path('gateway'))"

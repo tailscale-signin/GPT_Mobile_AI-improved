@@ -193,8 +193,7 @@ class GatewayAPIImpl internal constructor(
         }
         val generationQuery = expectedGeneration?.let { "&generation=$it" }.orEmpty()
         val endpoint = config.buildEndpoint("gateway/jobs/$jobId/events?after_sequence=${afterSequence.coerceAtLeast(0)}$generationQuery")
-        var lastSequence = afterSequence.coerceAtLeast(0)
-        var activeGeneration: String? = null
+        val cursor = GatewayReplayCursor(jobId, afterSequence, expectedGeneration, boundedReplay)
         val identity = gatewayJobObservationIdentity(config)
         validateAuthority()
         jobPolls.awaitReadPermission(identity, jobId)
@@ -240,34 +239,7 @@ class GatewayAPIImpl internal constructor(
                     } catch (failure: Exception) {
                         throw GatewayEventReplayException("Gateway returned an unreadable replay event.", failure)
                     }
-                    val generation = progress.generation
-                    if (generation != null && !generation.matches(Regex("[A-Za-z0-9_-]{1,128}"))) {
-                        throw GatewayEventReplayException("Gateway returned an invalid replay generation.")
-                    }
-                    if (progress.jobId != null && progress.jobId != jobId || boundedReplay && progress.jobId == null) {
-                        throw GatewayEventReplayException("Gateway replay belongs to a different job; retained output was not replaced.")
-                    }
-                    if (activeGeneration == null && expectedGeneration != null && generation != expectedGeneration && progress.generationChanged != true) {
-                        throw GatewayEventReplayException("Gateway replay did not confirm the saved generation or declare a generation change.")
-                    }
-                    if (generation != null && activeGeneration != null && generation != activeGeneration) {
-                        throw GatewayEventReplayException("Gateway event generation changed during replay.")
-                    }
-                    if (generation != null) activeGeneration = generation
-                    val sequence = progress.sequence
-                    if (sequence != null && sequence < 0) throw GatewayEventReplayException("Gateway returned an invalid replay cursor.")
-                    // A terminal envelope follows the last committed progress
-                    // event and may legitimately carry that same cursor.
-                    val terminalEnvelope = progress.event == "job_terminal" &&
-                        progress.status?.lowercase() in setOf("completed", "failed", "cancelled", "canceled", "interrupted")
-                    val reconciliation = progress.replayGap == true || progress.generationChanged == true
-                    if (sequence != null && !reconciliation) {
-                        if (sequence.toLong() > lastSequence.toLong() + 1) {
-                            throw GatewayEventReplayException("Gateway event replay skipped an unacknowledged sequence.")
-                        }
-                        if (sequence <= lastSequence && !(terminalEnvelope && sequence == lastSequence)) continue
-                    }
-                    if (sequence != null) lastSequence = sequence
+                    if (!cursor.accept(progress)) continue
                     jobPolls.observeProgress(identity, jobId, progress)
                     emit(progress)
                 }
@@ -305,7 +277,7 @@ class GatewayAPIImpl internal constructor(
                             state = GatewayJobStreamState.SLICE_COMPLETE
                             val ended = withTimeoutOrNull(5_000L) {
                                 replayEvents(jobId, sequence, 5, config, generation, boundedReplay = true, validateAuthority = authority)
-                                    .takeWhile { it.resultAvailable != true && it.replayGap != true && it.generationChanged != true && it.status?.lowercase() !in setOf("completed", "failed", "cancelled", "canceled", "interrupted", "waiting_for_client_tool") }
+                                    .takeWhile { it.resultAvailable != true && it.replayGap != true && it.generationChanged != true && it.status?.lowercase() !in GatewayProgressWire.terminalStatuses && !it.status.equals("waiting_for_client_tool", ignoreCase = true) }
                                     .take(128)
                                     .collect {}
                                 true
@@ -490,8 +462,6 @@ class GatewayAPIImpl internal constructor(
         const val RECOVERY_REQUEST_TIMEOUT_MS = 10_000L
     }
 }
-
-class GatewayEventReplayException(message: String, cause: Throwable? = null) : IllegalStateException(message, cause)
 
 internal class GatewayCapabilityDiscoveryException(message: String, cause: Throwable? = null, val decodeReason: String? = null, val fieldPath: String? = null, val code: String = "GATEWAY_CAPABILITY_UNAVAILABLE", val httpStatus: Int? = null) : IllegalStateException(message, cause) {
     init {

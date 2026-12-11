@@ -156,6 +156,24 @@ class BenchmarkExportQualificationTest(unittest.TestCase):
                 self.assertEqual(qualification.NATIVE, blocked["policy"])
                 self.assertIn("r3", blocked["unboundSubjectRunIds"] + blocked["incompleteEvidenceRunIds"])
 
+    def test_all_unbound_repeats_report_exclusion_without_inferred_subject(self):
+        reports = copy.deepcopy(self.three) + [
+            self.report("STANDARD", qualification.NATIVE, "r2"),
+            self.report("STANDARD", qualification.ASSISTED, "assisted-repeat"),
+            self.report("STANDARD", qualification.NATIVE, "other"),
+        ]
+        for index in (1, 3, 5):
+            reports[index]["runs"][0]["samples"][0]["settingsReceipt"]["observed"]["fields"] = {}
+        reports[5]["runs"][0]["fixtureRotationSeed"] += 1
+        result = self.qualify(reports)
+        self.assertEqual("INCOMPLETE", result["benchmarkTargetStatus"])
+        cohort, = result["matchedRepeatReliability"]
+        self.assertEqual(["assisted-repeat", "i"], cohort["runIds"])
+        self.assertEqual(qualification.ASSISTED, cohort["policy"])
+        blocked, = result["incompleteRepeatCohorts"]
+        self.assertEqual(dict(runIds=["n", "r2"], policy=qualification.NATIVE,
+                              unboundSubjectRunIds=["n", "r2"], incompleteEvidenceRunIds=[]), blocked)
+
     def test_unbound_repeat_does_not_poison_different_fixture_rotation(self):
         reports = copy.deepcopy(self.three) + [
             self.report("STANDARD", qualification.NATIVE, "r2"),

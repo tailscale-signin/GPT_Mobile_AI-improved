@@ -407,6 +407,13 @@ def matched_reliability(rows, exclusions=None):
                        "caseRepeatTimings": {case: {
                            field: repeated_case_timing(members, case, field)
                            for field in ("endToEndDurationMs", "admissionWaitMs")} for case in sorted(first)}})
+    if exclusions is not None:
+        bound_bases = {(key, policy) for key, policy, _ in cohorts}
+        for (key, policy), unknown in sorted(unbound.items()):
+            if (key, policy) not in bound_bases and len(unknown) >= 2:
+                exclusions.append({"runIds": sorted(unknown), "policy": policy,
+                                   "unboundSubjectRunIds": sorted(unknown),
+                                   "incompleteEvidenceRunIds": []})
     return result
 
 

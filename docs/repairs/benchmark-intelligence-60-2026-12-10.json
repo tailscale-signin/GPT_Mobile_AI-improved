@@ -363,11 +363,16 @@
         31,
         71
       ],
-      "status": "RECONCILIATION_PENDING",
-      "productionSources": [],
-      "regressionTests": [],
+      "status": "CODE_PENDING_QUALIFICATION",
+      "productionSources": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkIntelligenceEvidence.kt"
+      ],
+      "regressionTests": [
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkDecemberContractsTest.kt::typedFractionsDistinguishEquivalentRepresentationFromInvalidAndWrongValues",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkDecemberContractsTest.kt::typedRequiredMassUnitDoesNotInventUnqualifiedQuantityEquivalence"
+      ],
       "exactRevisionTestEvidence": [],
-      "remaining": "Reconcile linked production implementation and tests; validate exact revision and remaining acceptance scope."
+      "remaining": "Partial: typed v5 fraction and required-kilogram semantic diagnostics now preserve strict grade, bound numeric equivalence and distinguish absent/unqualified units; additional contract coverage and exact-revision integrated/device qualification remain outstanding."
     },
     {
       "id": 27,
@@ -377,11 +382,16 @@
         33,
         71
       ],
-      "status": "RECONCILIATION_PENDING",
-      "productionSources": [],
-      "regressionTests": [],
+      "status": "CODE_PENDING_QUALIFICATION",
+      "productionSources": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkIntelligenceEvidence.kt"
+      ],
+      "regressionTests": [
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkDecemberContractsTest.kt::typedFractionsDistinguishEquivalentRepresentationFromInvalidAndWrongValues",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkDecemberContractsTest.kt::typedRequiredMassUnitDoesNotInventUnqualifiedQuantityEquivalence"
+      ],
       "exactRevisionTestEvidence": [],
-      "remaining": "Reconcile linked production implementation and tests; validate exact revision and remaining acceptance scope."
+      "remaining": "Partial: typed v5 fraction and required-kilogram semantic diagnostics now preserve strict grade, bound numeric equivalence and distinguish absent/unqualified units; additional contract coverage and exact-revision integrated/device qualification remain outstanding."
     },
     {
       "id": 28,
@@ -447,11 +457,16 @@
         29,
         71
       ],
-      "status": "RECONCILIATION_PENDING",
-      "productionSources": [],
-      "regressionTests": [],
+      "status": "CODE_PENDING_QUALIFICATION",
+      "productionSources": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkIntelligenceEvidence.kt"
+      ],
+      "regressionTests": [
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkDecemberContractsTest.kt::typedFractionsDistinguishEquivalentRepresentationFromInvalidAndWrongValues",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkDecemberContractsTest.kt::typedRequiredMassUnitDoesNotInventUnqualifiedQuantityEquivalence"
+      ],
       "exactRevisionTestEvidence": [],
-      "remaining": "Reconcile linked production implementation and tests; validate exact revision and remaining acceptance scope."
+      "remaining": "Partial: typed v5 fraction and required-kilogram semantic diagnostics now preserve strict grade, bound numeric equivalence and distinguish absent/unqualified units; additional contract coverage and exact-revision integrated/device qualification remain outstanding."
     },
     {
       "id": 33,
@@ -476,11 +491,16 @@
         72,
         79
       ],
-      "status": "RECONCILIATION_PENDING",
-      "productionSources": [],
-      "regressionTests": [],
+      "status": "CODE_PENDING_QUALIFICATION",
+      "productionSources": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkIntelligenceEvidence.kt"
+      ],
+      "regressionTests": [
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkDecemberContractsTest.kt::typedFractionsDistinguishEquivalentRepresentationFromInvalidAndWrongValues",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkDecemberContractsTest.kt::typedRequiredMassUnitDoesNotInventUnqualifiedQuantityEquivalence"
+      ],
       "exactRevisionTestEvidence": [],
-      "remaining": "Reconcile linked production implementation and tests; validate exact revision and remaining acceptance scope."
+      "remaining": "Partial: typed v5 fraction and required-kilogram semantic diagnostics now preserve strict grade, bound numeric equivalence and distinguish absent/unqualified units; additional contract coverage and exact-revision integrated/device qualification remain outstanding."
     },
     {
       "id": 35,

@@ -1374,7 +1374,8 @@ class AgentRunCoordinator @Inject constructor(
             intelligenceLatencyAdmission = IntelligenceLatencyHistory.shared.beginLocalExecution(
                 localExecutionOwned = ownsExecution && gatewayHandoff == null,
                 allowed = {
-                    !locked && persistenceAllowed == true &&
+                    !locked &&
+                        persistenceAllowed == true &&
                         chatRepository.researchPersistenceAllowed(request.chatId) &&
                         chatRepository.conversationPrivacyLocked(request.chatId) == false
                 },

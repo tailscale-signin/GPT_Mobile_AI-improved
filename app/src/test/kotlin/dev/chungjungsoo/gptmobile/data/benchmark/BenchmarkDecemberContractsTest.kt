@@ -48,6 +48,70 @@ class BenchmarkDecemberContractsTest {
         assertEquals("UNEXPECTED_UNIT", observed.answerObservations[id]?.reason)
     }
 
+    @Test fun typedFractionsDistinguishEquivalentRepresentationFromInvalidAndWrongValues() {
+        val test = BenchmarkIntelligenceFixtures.batches(0)
+            .single { batch -> batch.intelligenceQuestions.any { it.familyId == "math-2" } }
+            .withTypedIntelligenceFields()
+        val question = test.intelligenceQuestions.single { it.familyId == "math-2" }
+        val expected = Json.parseToJsonElement(requireNotNull(test.expected)) as JsonObject
+        assertEquals("2/15", question.expected)
+        val variants = listOf(
+            Triple("4/30", true, "FRACTION_REPRESENTATION_MISMATCH"),
+            Triple("-4/-30", true, "FRACTION_REPRESENTATION_MISMATCH"),
+            Triple("4 / 30", true, "FRACTION_REPRESENTATION_MISMATCH"),
+            Triple("4/31", false, "INCORRECT_VALUE"),
+            Triple("2/0", false, "INVALID_FRACTION"),
+            Triple("The fraction is 4/30", false, "VALUE_OR_FORMAT_MISMATCH"),
+            Triple("1".repeat(33) + "/2", false, "VALUE_OR_FORMAT_MISMATCH")
+        )
+        for ((answer, match, reason) in variants) {
+            val raw = JsonObject(expected + (question.domain to JsonPrimitive(answer))).toString()
+            val evidence = requireNotNull(benchmarkIntelligenceEvidence(test, raw, true))
+            val observation = requireNotNull(evidence.answerObservations[question.id])
+            assertEquals(false, evidence.perQuestion[question.id])
+            assertEquals(false, observation.originalValueGrade)
+            assertEquals(match, observation.semanticValueMatch)
+            assertEquals(reason, observation.reason)
+            assertEquals("intelligence-answer-observation-v3", observation.policy)
+        }
+        val original = requireNotNull(benchmarkIntelligenceEvidence(test, test.expected, true))
+        assertEquals(true, original.perQuestion[question.id])
+        assertEquals(true, original.answerObservations[question.id]?.semanticValueMatch)
+        val historical = benchmarkQuestionAnswerObservation(question, "4/30", false, 4, true)
+        assertEquals(false, historical.semanticValueMatch)
+        assertEquals("intelligence-answer-observation-v2", historical.policy)
+    }
+
+    @Test fun typedRequiredMassUnitDoesNotInventUnqualifiedQuantityEquivalence() {
+        val test = BenchmarkIntelligenceFixtures.batches(0)
+            .single { batch -> batch.intelligenceQuestions.any { it.familyId == "grounded-reasoning-1" } }
+            .withTypedIntelligenceFields()
+        val question = test.intelligenceQuestions.single { it.familyId == "grounded-reasoning-1" }
+        val expected = Json.parseToJsonElement(requireNotNull(test.expected)) as JsonObject
+        assertEquals("12 kg", question.expected)
+        val variants = listOf(
+            Triple("12.00 kg", true, "QUANTITY_REPRESENTATION_MISMATCH"),
+            Triple("12kg", true, "QUANTITY_REPRESENTATION_MISMATCH"),
+            Triple("13 kg", false, "INCORRECT_VALUE"),
+            Triple("12", null, "MISSING_REQUIRED_UNIT"),
+            Triple("12000 g", null, "UNQUALIFIED_UNIT"),
+            Triple("The parcel is 12 kg", false, "VALUE_OR_FORMAT_MISMATCH")
+        )
+        for ((answer, match, reason) in variants) {
+            val raw = JsonObject(expected + (question.domain to JsonPrimitive(answer))).toString()
+            val evidence = requireNotNull(benchmarkIntelligenceEvidence(test, raw, true))
+            val observation = requireNotNull(evidence.answerObservations[question.id])
+            assertEquals(false, evidence.perQuestion[question.id])
+            assertEquals(false, observation.originalValueGrade)
+            assertEquals(match, observation.semanticValueMatch)
+            assertEquals(reason, observation.reason)
+            assertEquals("intelligence-answer-observation-v3", observation.policy)
+        }
+        val original = requireNotNull(benchmarkIntelligenceEvidence(test, test.expected, true))
+        assertEquals(true, original.perQuestion[question.id])
+        assertEquals(true, original.answerObservations[question.id]?.semanticValueMatch)
+    }
+
     @Test fun measuredSpreadIsBoundedByTheOriginalOutputCeiling() {
         assertEquals(572, benchmarkCalibratedReasoningReserve(286, 286, 2000))
         assertEquals(1328, benchmarkCalibratedReasoningReserve(86, 500, 2000))

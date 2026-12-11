@@ -56,8 +56,11 @@ internal fun benchmarkQuestionAnswerObservation(
     fixtureVersion: Int,
     stringType: Boolean
 ): BenchmarkQuestionAnswerObservation {
+    val typedContract = BenchmarkAnswerContract.forFamily(question.familyId).takeIf { fixtureVersion == BenchmarkAnswerContract.VERSION }
+    val typedQuantity = typedContract == BenchmarkAnswerContract.FRACTION || typedContract == BenchmarkAnswerContract.KILOGRAMS
+    val diagnosticPolicy = if (typedQuantity) "intelligence-answer-observation-v3" else "intelligence-answer-observation-v2"
     fun observation(match: Boolean?, reason: String?) =
-        BenchmarkQuestionAnswerObservation(match, originalValueGrade, reason, "intelligence-answer-observation-v2")
+        BenchmarkQuestionAnswerObservation(match, originalValueGrade, reason, diagnosticPolicy)
 
     if (observed == null || originalValueGrade == null) {
         return observation(null, "MISSING_OR_NON_SCALAR_ANSWER")
@@ -66,6 +69,11 @@ internal fun benchmarkQuestionAnswerObservation(
         return observation(true, "UNEXPECTED_JSON_TYPE".takeUnless { stringType })
     }
     val expected = question.expected
+    if (typedQuantity && typedContract != null) {
+        benchmarkTypedQuantityDiagnostic(typedContract, expected, observed)?.let { (match, reason) ->
+            return observation(match, reason)
+        }
+    }
     val numeric = Regex("[+-]?[0-9]{1,32}(?:\\.[0-9]{1,32})?")
     val quantity = Regex("([+-]?[0-9]{1,32}(?:\\.[0-9]{1,32})?)(?:\\s+([a-zA-Z]{1,24})|\\s*(°))")
     val knownUnit = if (fixtureVersion in 4..BenchmarkAnswerContract.VERSION) {
@@ -98,6 +106,43 @@ internal fun benchmarkQuestionAnswerObservation(
         }
     }
     return observation(false, "VALUE_OR_FORMAT_MISMATCH")
+}
+
+/** Diagnostic-only equivalence; never repair the model answer or change its strict grade. */
+private fun benchmarkTypedQuantityDiagnostic(
+    contract: BenchmarkAnswerContract,
+    expected: String,
+    observed: String
+): Pair<Boolean?, String>? {
+    if (contract != BenchmarkAnswerContract.FRACTION && contract != BenchmarkAnswerContract.KILOGRAMS) return null
+    if (observed.length > 128) return false to "VALUE_OR_FORMAT_MISMATCH"
+    val value = observed.trim()
+    return when (contract) {
+        BenchmarkAnswerContract.FRACTION -> {
+            val fraction = Regex("""([+-]?[0-9]{1,32})[ \t]*/[ \t]*([+-]?[0-9]{1,32})""")
+            val wanted = fraction.matchEntire(expected) ?: return null to "UNQUALIFIED_FRACTION_CONTRACT"
+            val actual = fraction.matchEntire(value) ?: return false to "VALUE_OR_FORMAT_MISMATCH"
+            val wantedDenominator = wanted.groupValues[2].toBigInteger()
+            val actualDenominator = actual.groupValues[2].toBigInteger()
+            if (wantedDenominator.signum() == 0) return null to "UNQUALIFIED_FRACTION_CONTRACT"
+            if (actualDenominator.signum() == 0) return false to "INVALID_FRACTION"
+            val same = wanted.groupValues[1].toBigInteger() * actualDenominator == actual.groupValues[1].toBigInteger() * wantedDenominator
+            same to if (same) "FRACTION_REPRESENTATION_MISMATCH" else "INCORRECT_VALUE"
+        }
+        BenchmarkAnswerContract.KILOGRAMS -> {
+            val numeric = """[+-]?[0-9]{1,32}(?:\.[0-9]{1,32})?"""
+            val quantity = Regex("($numeric)[ \\t]*([A-Za-z]{1,24})")
+            val wanted = quantity.matchEntire(expected) ?: return null to "UNQUALIFIED_QUANTITY_CONTRACT"
+            if (!wanted.groupValues[2].equals("kg", ignoreCase = true)) return null to "UNQUALIFIED_QUANTITY_CONTRACT"
+            if (Regex(numeric).matches(value)) return null to "MISSING_REQUIRED_UNIT"
+            val actual = quantity.matchEntire(value) ?: return false to "VALUE_OR_FORMAT_MISMATCH"
+            // A different unit cannot establish semantic quantity equivalence without an owned conversion contract.
+            if (!actual.groupValues[2].equals("kg", ignoreCase = true)) return null to "UNQUALIFIED_UNIT"
+            val same = wanted.groupValues[1].toBigDecimal().compareTo(actual.groupValues[1].toBigDecimal()) == 0
+            same to if (same) "QUANTITY_REPRESENTATION_MISMATCH" else "INCORRECT_VALUE"
+        }
+        else -> null
+    }
 }
 
 @Serializable

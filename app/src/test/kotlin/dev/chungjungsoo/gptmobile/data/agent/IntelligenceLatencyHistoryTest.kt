@@ -423,15 +423,49 @@ class IntelligenceLatencyHistoryTest {
             "B"
         }
         repeat(3) {
-            assertNull(history.beginLocalExecution(false, { privacyReads++; true }, key))
+            assertNull(
+                history.beginLocalExecution(
+                    false,
+                    {
+                        privacyReads++
+                        true
+                    },
+                    key
+                )
+            )
         }
         assertEquals(0, privacyReads)
         assertEquals(0, keyReads)
-        assertNull(history.beginLocalExecution(true, { privacyReads++; false }, key))
-        assertNull(history.beginLocalExecution(true, { privacyReads++; error("Policy unavailable") }, key))
+        assertNull(
+            history.beginLocalExecution(
+                true,
+                {
+                    privacyReads++
+                    false
+                },
+                key
+            )
+        )
+        assertNull(
+            history.beginLocalExecution(
+                true,
+                {
+                    privacyReads++
+                    error("Policy unavailable")
+                },
+                key
+            )
+        )
         val cancellation = kotlin.coroutines.cancellation.CancellationException("Policy read canceled")
         val thrown = runCatching {
-            history.beginLocalExecution(true, { privacyReads++; throw cancellation }, key)
+            history.beginLocalExecution(
+                true,
+                {
+                    privacyReads++
+                    throw cancellation
+                },
+                key
+            )
         }.exceptionOrNull()
         org.junit.Assert.assertSame(cancellation, thrown)
         assertEquals(3, privacyReads)

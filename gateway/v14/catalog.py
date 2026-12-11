@@ -404,6 +404,8 @@ class CatalogCache:
             cached, health = self.cache.get(key), self.health.get(key, {})
             if self.runtime.load_mcp_config().get(name) != config or not cached or health.get('authorized') is False or health.get('catalogRejected'):
                 return None
+            if SIGNED_MANIFEST in config and time.monotonic() - cached[0] > self.ttl:
+                return None
             metadata = cached[2].get(name + '_' + str(tool))
             if metadata is None:
                 return None

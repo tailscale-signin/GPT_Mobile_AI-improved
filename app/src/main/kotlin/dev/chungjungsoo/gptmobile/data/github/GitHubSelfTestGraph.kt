@@ -267,10 +267,13 @@ internal object GitHubSelfTestGraph {
         if (action == "unreachable") {
             val options = (receipt["arguments"] as? JsonObject)?.get("options") as? JsonObject
             val requested = options?.get("paths") as? JsonArray ?: return true
-            return root.text("status") != "ANALYZED" || root["has_more"] != JsonPrimitive(false) ||
-                requested.size != 1 || root["path"] != requested.single() ||
+            return root.text("status") != "ANALYZED" ||
+                root["has_more"] != JsonPrimitive(false) ||
+                requested.size != 1 ||
+                root["path"] != requested.single() ||
                 !root.text("blob_sha").matches(Regex("[0-9a-f]{40}")) ||
-                !root.text("commit_sha").matches(Regex("[0-9a-f]{40}")) || root["stale"] != JsonPrimitive(false)
+                !root.text("commit_sha").matches(Regex("[0-9a-f]{40}")) ||
+                root["stale"] != JsonPrimitive(false)
         }
         val job = root["index_job"] as? JsonObject
         val bounded = root["qualification_scope"] == JsonPrimitive(RepositorySourcePriority.BOUNDED_SAMPLE)

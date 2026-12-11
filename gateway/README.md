@@ -47,6 +47,8 @@ signature = private_key.sign(signing_payload(server_name, server_config, digest)
 server_config[FIELD] = {"schema": SCHEMA, "catalog_sha256": digest, "signature": signature.hex()}
 ```
 
+The operator CLI can create this manifest from a reviewed JSON array of complete tool definitions. Run `python scripts/sign_gateway_mcp_manifest.py --server NAME --config mcp_config.json --tools reviewed-tools.json --key operator.pem` from the checkout. Add `--encrypted` for a passphrase-protected key. The command prints the public key and signed manifest. Verify the public key through the operator's trusted channel.
+
 Save the resulting server entry under its signed name in `mcpServers`. Gateway checks the name and configuration on load, compares the complete paginated tool list with the signed digest before exposing tools, and checks the verified catalog on dispatch. Changing the command, configuration, tool description or input schema requires a new signature. The signature covers the configured launch command and advertised capabilities. Executable distribution and binary verification have their own trust requirements.
 
 Bounded context, explicit failover, output caps, cancellation, durable recovery, progress events and delegation diagnostics remain available. This server is optional; Android's local memory has no gateway dependency.

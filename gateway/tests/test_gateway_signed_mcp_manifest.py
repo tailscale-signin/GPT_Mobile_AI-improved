@@ -1,12 +1,14 @@
 import copy
 import json
 import os
+import subprocess
 import sys
 import tempfile
 import unittest
 from pathlib import Path
 from unittest.mock import patch
 
+from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 from v14.signed_mcp_manifest import FIELD, KEY_ENV, SCHEMA, admitted, catalog_digest, signing_payload
 
@@ -76,3 +78,35 @@ class SignedManifestTests(unittest.TestCase):
                 self.assertNotIn(self.name, runtime.load_mcp_config())
                 with self.assertRaisesRegex(RuntimeError, 'Unknown MCP server'):
                     runtime.get_mcp_session(self.name)
+
+    def test_cli_signed_connection_rechecks_held_session_and_catalogue_freshness(self):
+        import gateway_v14
+        runtime = gateway_v14.runtime
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            path = root / 'mcp.json'
+            path.write_text(json.dumps({'mcpServers': {self.name: self.config}}))
+            (root / 'tools').write_text(json.dumps(self.rows))
+            (root / 'key').write_bytes(self.private_key.private_bytes(serialization.Encoding.PEM,
+                serialization.PrivateFormat.PKCS8, serialization.NoEncryption()))
+            cli = Path(__file__).resolve().parents[2] / 'scripts/sign_gateway_mcp_manifest.py'
+            result = json.loads(subprocess.check_output([sys.executable, str(cli), '--server', self.name,
+                '--config', str(path), '--tools', str(root / 'tools'), '--key', str(root / 'key')]))
+            self.assertEqual(self.public_key, result['public_key'])
+            self.assertEqual(self.config[FIELD], result[FIELD])
+            with patch.dict(os.environ, {KEY_ENV: self.public_key}), patch.object(runtime, 'MCP_CONFIG_PATH', path), \
+                    patch.object(runtime, 'ALLOWED_MCP_SERVERS', {self.name}), patch.object(runtime, 'mcp_sessions', {}), \
+                    patch.dict(runtime.mcp_tool_metadata), patch.object(runtime.gateway_catalogue, 'cache', {}):
+                session = runtime.get_mcp_session(self.name)
+                self.addCleanup(session.close)
+                params = {'name': 'echo', 'arguments': {}}
+                with self.assertRaises(PermissionError):
+                    session.call('tools/call', params)
+                self.assertIsNone(session.process)
+                self.assertTrue(runtime.get_all_mcp_tools(True))
+                self.assertEqual('OK', session.call('tools/call', params)['content'][0]['text'])
+                with patch.object(runtime.gateway_catalogue, 'ttl', 0), self.assertRaises(PermissionError):
+                    session.call('tools/call', params)
+                path.write_text(json.dumps({'mcpServers': {}}))
+                with self.assertRaises(PermissionError):
+                    session.call('tools/call', params)

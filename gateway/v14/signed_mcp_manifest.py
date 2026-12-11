@@ -59,6 +59,20 @@ def admitted(server, config, key):
         return False
 
 
+def guard_dispatch(runtime, server, config, method, params):
+    key = os.environ.get(KEY_ENV)
+    if key is None and FIELD not in config:
+        return
+    if not admitted(server, config, key) or runtime.load_mcp_config().get(server) != config:
+        raise PermissionError('Signed MCP configuration changed before dispatch')
+    if method == 'tools/list':
+        return
+    catalogue = getattr(runtime, 'gateway_catalogue', None)
+    if (method != 'tools/call' or not catalogue or not isinstance(params, dict)
+            or not catalogue.execution_contract(server, config, params.get('name'))):
+        raise PermissionError('Tool is absent from the currently verified MCP catalog')
+
+
 def install_signed_manifests(runtime):
     load_config = runtime.load_mcp_config
     session_signature = runtime.mcp_server_config_signature

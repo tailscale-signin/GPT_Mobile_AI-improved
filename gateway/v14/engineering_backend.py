@@ -1426,7 +1426,7 @@ class GitHubEngineeringBackend:
         result = {'node_id': pr['id'], 'pr': job['data']['pr'], 'head_sha': pr['headRefOid'], 'base_sha': pr['baseRefOid'], 'state': pr['state'],
                   'ci_verdict': 'BLOCKED' if blocked_checks or unknown_policy else 'FAILED' if failed_checks else 'PASSED' if passed else 'PENDING',
                   'checks_blocked': bool(blocked_checks) or unknown_policy, 'checks_passed': passed, 'requested_validation_passed': passed, 'github_permits_merging': pr['mergeStateStatus'] == 'CLEAN' and pr['mergeable'] == 'MERGEABLE', 'checks_failed': bool(failed_checks), 'draft': pr['isDraft'],
-                  'mergeable': pr['mergeable'] == 'MERGEABLE', 'policy_verified': not unknown_policy and not inventory['unsatisfied_count'] and pr['mergeStateStatus'] == 'CLEAN',
+                  'mergeable': pr['mergeable'] == 'MERGEABLE', 'policy_verified': inventory['required_check_policy']['state'] in {'SATISFIED', 'NO_REQUIRED_CHECKS'} and pr['mergeStateStatus'] == 'CLEAN',
                   'reviews_satisfied': 'reviewDecision' in pr and pr['reviewDecision'] in {None, 'APPROVED'},
                   'checks': inventory.pop('checks'), 'check_inventory': inventory,
                   'message': 'Checks passed; waiting for required reviews or merge policy' if passed else 'CI validation is in progress'}
@@ -1491,8 +1491,9 @@ class GitHubEngineeringBackend:
 
     def merge(self, job, evidence):
         queue = (evidence.get('check_inventory') or {}).get('merge_queue')
-        if queue is not None and (queue.get('direct_merge_permitted') is not True or queue.get('head_sha') != evidence.get('head_sha')
-                                  or queue.get('base_sha') != evidence.get('base_sha')):
+        if (not isinstance(queue, dict) or queue.get('status') != 'NOT_CONFIGURED'
+                or queue.get('direct_merge_permitted') is not True or queue.get('policy_required') is not False
+                or queue.get('head_sha') != evidence.get('head_sha') or queue.get('base_sha') != evidence.get('base_sha')):
             raise ValueError('Direct merge is unavailable under the observed merge queue policy')
         self.identity(job)
         root = self.root(job)

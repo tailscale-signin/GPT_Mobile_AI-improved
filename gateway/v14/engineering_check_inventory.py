@@ -117,6 +117,52 @@ def queue_receipt(pr, required):
     return result
 
 
+class RequiredCheckPolicy:
+    """Project the live branch policy independently of the job's stricter success criteria."""
+    def __init__(self, required):
+        self.required = required
+        self.observed = set()
+        self.counts = {'accepted': 0, 'failed': 0, 'pending': 0, 'unknown': 0}
+        self.blockers = []
+
+    def observe(self, name, app, flag, completed, status):
+        if self.required is None:
+            return
+        identities = {(name, None), (name, app)} & self.required
+        if flag is not True:
+            if flag is not False and identities:
+                self.counts['unknown'] += 1
+            return
+        self.observed.update(identities)
+        if not completed:
+            state = 'pending'
+        elif status in {'SUCCESS', 'SKIPPED', 'NEUTRAL'}:
+            state = 'accepted'
+        elif status in {'FAILURE', 'ERROR', 'CANCELLED', 'TIMED_OUT', 'STALE', 'STARTUP_FAILURE', 'ACTION_REQUIRED'}:
+            state = 'failed'
+        else:
+            state = 'unknown'
+        self.counts[state] += 1
+        if state != 'accepted' and len(self.blockers) < PREVIEW_ROWS:
+            self.blockers.append({'name': name, 'app_id': app, 'status': status, 'state': state})
+
+    def receipt(self):
+        missing = sorted((self.required or set()) - self.observed, key=lambda row: (row[0], row[1] or 0))
+        if self.required is None or self.counts['unknown']:
+            state = 'UNOBSERVED'
+        elif self.counts['failed']:
+            state = 'FAILED'
+        elif missing or self.counts['pending']:
+            state = 'PENDING'
+        elif self.counts['accepted']:
+            state = 'SATISFIED'
+        else:
+            state = 'NO_REQUIRED_CHECKS'
+        return {'state': state, 'counts': self.counts, 'blockers': self.blockers,
+                'missing_count': len(missing) if self.required is not None else None,
+                'missing': [{'name': name, 'app_id': app} for name, app in missing[:PREVIEW_ROWS]]}
+
+
 def collect(backend, job):
     owner, repo = job['request']['repository'].split('/')
     variables = dict(owner=owner, repo=repo, number=job['data']['pr'], after=None)
@@ -148,6 +194,7 @@ def collect(backend, job):
         if not pages:
             first = current
             required = requirements(backend, job, pr, repository.get('viewerPermission'))
+            branch_policy = RequiredCheckPolicy(required[0] if required is not None else None)
         pages += 1
         if rollup is None:
             if pages != 1:
@@ -175,6 +222,7 @@ def collect(backend, job):
             flag = check.get('isRequired')
             status = check.get('conclusion') if kind == 'CheckRun' else check.get('state')
             completed = check.get('status') == 'COMPLETED' if kind == 'CheckRun' else status != 'PENDING'
+            branch_policy.observe(name, app, flag, completed, status or check.get('status'))
             row = {'name': name, 'status': status or check.get('status'), 'required': flag}
             if len(checks) < PREVIEW_ROWS:
                 checks.append(row)
@@ -214,7 +262,7 @@ def collect(backend, job):
     missing = sorted((required or set()) - matched, key=lambda item: (item[0], item[1] or 0))
     checks.extend(named_checks.values())
     return pr, {
-        'checks': checks, 'merge_queue': queue, 'context_count': len(seen), 'graphql_pages': pages, 'first_page_revalidated': pages > 1,
+        'checks': checks, 'required_check_policy': branch_policy.receipt(), 'merge_queue': queue, 'context_count': len(seen), 'graphql_pages': pages, 'first_page_revalidated': pages > 1,
         'projected_count': len(checks), 'policy_observed': required is not None,
         'required_count': len(required) if required is not None else None,
         'unsatisfied_count': len(missing),

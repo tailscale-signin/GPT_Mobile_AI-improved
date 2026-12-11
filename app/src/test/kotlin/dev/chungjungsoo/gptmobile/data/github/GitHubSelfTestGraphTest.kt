@@ -20,6 +20,7 @@ class GitHubSelfTestGraphTest {
     private fun graph(action: String, root: String, options: String = "", head: String = sha, scope: String = "owner/repo") = json(
         """{"binding":"task","repository":"$scope","trusted":true,"success":true,"tool":"${tool.name}","arguments":{"action":"$action"$options},"result":{$root,"graph":{"repository":"$scope","branch":"main","commit_sha":"$head"}}}"""
     )
+
     @Test fun reachabilityRequiresTheSelectedPathAndRevisionBoundEvidence() {
         val options = ""","options":{"paths":["src/app.py"]}"""
         fun result(path: String, blob: String, status: String = "ANALYZED") =

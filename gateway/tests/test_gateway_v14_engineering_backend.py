@@ -598,6 +598,29 @@ class EngineeringBackendTests(unittest.TestCase):
         self.assertIn('merge remains blocked', result['message'])
         self.assertEqual(['one', 'two'], result['changed_files'])
 
+    def test_repository_policy_and_requested_validation_remain_independent(self):
+        name = self.check['name']
+        self.rules = [{'type': 'required_status_checks', 'parameters': {
+            'required_status_checks': [{'context': name, 'integration_id': 17}]}}]
+        required = dict(self.check, checkSuite={'app': {'databaseId': 17}})
+        optional = dict(self.check, name='notification', isRequired=False, conclusion='CANCELLED')
+        self.backend.failure_logs = Mock(return_value=[])
+        for conclusion in ('SUCCESS', 'SKIPPED', 'NEUTRAL'):
+            with self.subTest(conclusion=conclusion):
+                self.pages = [[optional, dict(required, conclusion=conclusion)]]
+                observed = self.backend.inspect(self.job)
+                policy = observed['check_inventory']['required_check_policy']
+                self.assertEqual(('SATISFIED', 1, 0, []), (policy['state'], policy['counts']['accepted'],
+                                 policy['missing_count'], policy['blockers']))
+                self.assertFalse(observed['requested_validation_passed'])
+                self.assertFalse(EngineeringSupervisor.readiness(observed))
+        self.pages = [[dict(required, checkSuite={'app': {'databaseId': 19}})]]
+        policy = self.backend.inspect(self.job)['check_inventory']['required_check_policy']
+        self.assertEqual(('PENDING', [{'name': name, 'app_id': 17}]), (policy['state'], policy['missing']))
+        self.pages = [[dict(required, conclusion='FAILURE')]]
+        policy = self.backend.inspect(self.job)['check_inventory']['required_check_policy']
+        self.assertEqual(('FAILED', 1, name), (policy['state'], policy['counts']['failed'], policy['blockers'][0]['name']))
+
     def test_missing_skipped_unknown_and_pending_checks_never_grant_readiness(self):
         for checks in ([], [dict(self.check, conclusion='SKIPPED')], [dict(self.check, isRequired=None)], [dict(self.check, conclusion=None, status='IN_PROGRESS')]):
             with self.subTest(checks=checks):
@@ -640,6 +663,16 @@ class EngineeringBackendTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             self.backend.merge(self.job, observed)
         self.backend.api.assert_not_called()
+
+    def test_legacy_or_mismatched_queue_receipt_cannot_reach_mutation(self):
+        self.pages = [[self.check]]
+        observed = self.backend.inspect(self.job)
+        queue = observed['check_inventory']['merge_queue']
+        self.assertTrue(queue['direct_merge_permitted'])
+        with patch.object(self.backend, 'identity', side_effect=AssertionError('Dispatched with invalid evidence')):
+            for invalid in [None, dict(queue, base_sha='f' * 40), dict(queue, status='ENQUEUED')]:
+                with self.subTest(receipt=invalid), self.assertRaises(ValueError):
+                    self.backend.merge(self.job, dict(observed, check_inventory={'merge_queue': invalid}))
 
     def test_queue_receipt_requires_matching_queue_pr_and_head(self):
         self.pages = [[self.check]]

@@ -1301,11 +1301,6 @@ class AgentRunCoordinator @Inject constructor(
                 null
             }
             persistenceAllowed?.let { allowed -> RunDiagnostics.journal?.setRunPrivacy(request.runId, isTemporary = !allowed) }
-            intelligenceLatencyAdmission = if (!locked && persistenceAllowed == true) {
-                runCatching { latencyCohort()?.let(IntelligenceLatencyHistory.shared::begin) }.getOrNull()
-            } else {
-                null
-            }
             currentCoroutineContext()[dev.chungjungsoo.gptmobile.data.context.RequestAuthorizationGuard]?.validate?.invoke()
             request.providerWaitAuthority?.validate(settingRepository)
             researchLifecycle = prepareResearchLifecycle(request, eligibilityFailure)
@@ -1374,6 +1369,17 @@ class AgentRunCoordinator @Inject constructor(
                 }
                 return false
             }
+            // Only locally owned execution belongs to the local timing population.
+            // Gateway prechecks and remote handoffs must not allocate or invalidate a cohort.
+            intelligenceLatencyAdmission = IntelligenceLatencyHistory.shared.beginLocalExecution(
+                localExecutionOwned = ownsExecution && gatewayHandoff == null,
+                allowed = {
+                    !locked && persistenceAllowed == true &&
+                        chatRepository.researchPersistenceAllowed(request.chatId) &&
+                        chatRepository.conversationPrivacyLocked(request.chatId) == false
+                },
+                cohortKey = ::latencyCohort
+            )
             authorizedLatencyAdmission()?.let { admission ->
                 val forecast = IntelligenceLatencyHistory.shared.forecast(admission)
                 if (forecast != null) {

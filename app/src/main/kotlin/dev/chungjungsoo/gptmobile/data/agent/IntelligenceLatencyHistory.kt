@@ -92,6 +92,25 @@ internal class IntelligenceLatencyHistory(
         return Admission(key, cohort.identity, now)
     }
 
+    /**
+     * Admit only after local ownership is resolved and live privacy is eligible.
+     * A remote or rejected route must not allocate, refresh or evict a timing cohort.
+     */
+    suspend fun beginLocalExecution(
+        localExecutionOwned: Boolean,
+        allowed: suspend () -> Boolean,
+        cohortKey: () -> String?
+    ): Admission? {
+        if (!localExecutionOwned) return null
+        return try {
+            if (allowed()) cohortKey()?.let(::begin) else null
+        } catch (cancelled: kotlin.coroutines.cancellation.CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            null
+        }
+    }
+
     /** Immediate observation; executions spanning time must retain their original admission. */
     @Synchronized
     fun record(key: String, durationMillis: Long) {

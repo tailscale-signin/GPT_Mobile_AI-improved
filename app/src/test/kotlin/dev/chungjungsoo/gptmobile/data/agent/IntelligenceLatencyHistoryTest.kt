@@ -411,6 +411,44 @@ class IntelligenceLatencyHistoryTest {
     }
 
     @Test
+    fun localAdmissionRequiresOwnershipAndLivePrivacyBeforeTouchingHistory() = kotlinx.coroutines.runBlocking {
+        val history = IntelligenceLatencyHistory(clockMillis = { 10L }, minimumSamples = 3, maximumCohorts = 1)
+        repeat(3) { history.record("A", 6000L) }
+        val expected = IntelligenceLatencyEstimate(6000L, 6000L, 3)
+        val active = requireNotNull(history.forecast(history.begin("A")))
+        var privacyReads = 0
+        var keyReads = 0
+        val key = {
+            keyReads++
+            "B"
+        }
+        repeat(3) {
+            assertNull(history.beginLocalExecution(false, { privacyReads++; true }, key))
+        }
+        assertEquals(0, privacyReads)
+        assertEquals(0, keyReads)
+        assertNull(history.beginLocalExecution(true, { privacyReads++; false }, key))
+        assertNull(history.beginLocalExecution(true, { privacyReads++; error("Policy unavailable") }, key))
+        val cancellation = kotlin.coroutines.cancellation.CancellationException("Policy read canceled")
+        val thrown = runCatching {
+            history.beginLocalExecution(true, { privacyReads++; throw cancellation }, key)
+        }.exceptionOrNull()
+        org.junit.Assert.assertSame(cancellation, thrown)
+        assertEquals(3, privacyReads)
+        assertEquals(0, keyReads)
+        assertEquals(expected, active.currentEstimate())
+        assertEquals(expected, history.estimate("A"))
+        assertNull(history.estimate("B"))
+        assertNull(history.beginLocalExecution(true, { true }) { null })
+        assertEquals(expected, active.currentEstimate())
+        val admitted = requireNotNull(history.beginLocalExecution(true, { true }) { "A" })
+        assertEquals(expected, history.forecast(admitted)?.currentEstimate())
+        history.recordCommittedOutcome(admitted, AgentRunStatus.FAILED, false, 9000L)
+        assertNull(active.currentEstimate())
+        assertNull(history.estimate("A"))
+    }
+
+    @Test
     fun invalidDurationsNeverContribute() {
         val history = IntelligenceLatencyHistory(clockMillis = { 10L }, minimumSamples = 3)
         listOf(-1L, 0L, Long.MAX_VALUE, 100L, 100L).forEach { history.record("A", it) }

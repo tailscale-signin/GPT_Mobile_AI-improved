@@ -361,6 +361,51 @@ class AssistCoordinatorTest {
         }
     }
 
+    @Test
+    fun exhaustedRecordsDoNotPlanLaterOptionalPhasesOrLoseValidatedEvidence() = runBlocking {
+        for (expireWindow in listOf(false, true)) {
+            var open = true
+            var cap = 4
+            var contextReads = 0
+            var dispatched = 0
+            val states = mutableListOf<AssistTaskState>()
+            val assist = AssistCoordinator(
+                "goal",
+                { true },
+                {
+                    dev.chungjungsoo.gptmobile.data.context.PhysicalAttemptBoundary.dispatch()
+                    dispatched++
+                    if (expireWindow) open = false else cap = 1
+                    "[0]"
+                },
+                {},
+                policy = LocalAssistPolicy(maxAttempts = 4, summarizeRetrievedText = true, proposeQueries = true),
+                contextTokens = {
+                    contextReads++
+                    2048
+                },
+                status = { states += it },
+                optionalAdmissionOpen = { open },
+                optionalAttemptCeiling = { cap }
+            )
+            val result = assist.bind(tool()).execute("phases", JsonObject(emptyMap()))
+            val reason = if (expireWindow) "OPTIONAL_EFFORT_WINDOW_EXPIRED" else "PHYSICAL_ATTEMPT_ALLOWANCE"
+            val later = states.filter { it.taskType in setOf("SELECT_PASSAGES", "QUERY_PLAN") }
+            assertEquals(1, contextReads)
+            assertEquals(1, dispatched)
+            assertEquals(ToolResultContent.Json(payload), result.content)
+            assertEquals(JsonArray(listOf(records[0])), result.assistMetadata.single()["assistSelectedRecords"])
+            assertEquals(listOf("SELECT_PASSAGES", "QUERY_PLAN"), later.map { it.taskType })
+            for (state in later) {
+                assertEquals(AssistExecution.SKIPPED, state.execution)
+                assertEquals(reason, state.reason)
+                assertEquals(1, state.physicalAttempts)
+                assertTrue(state.examinedSpanIds.isEmpty())
+                assertTrue(state.unprocessedSpanIds.isEmpty())
+            }
+        }
+    }
+
     @Test fun explicitProbeUsesProductionSelectionAndKeepsSyntheticOriginals() = runBlocking {
         val probe = AssistTestFixture.tool()
         val original = probe.execute("probe", JsonObject(emptyMap()))

@@ -3881,12 +3881,20 @@ class ChatRepositoryImpl(
 
     /** Advisory only: do not cancel a primary or already dispatched helper request. */
     private fun optionalAssistPowerConstrained(): Boolean {
-        val manager = context.getSystemService(android.os.PowerManager::class.java) ?: return false
-        return manager.isPowerSaveMode ||
-            (
-                android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.Q &&
-                    manager.currentThermalStatus >= android.os.PowerManager.THERMAL_STATUS_SEVERE
-                )
+        return try {
+            val manager = context.getSystemService(Context.POWER_SERVICE) as? android.os.PowerManager ?: return false
+            manager.isPowerSaveMode ||
+                (
+                    android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.Q &&
+                        manager.currentThermalStatus >= android.os.PowerManager.THERMAL_STATUS_SEVERE
+                    )
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: RuntimeException) {
+            // Unavailable power telemetry must not fail primary chat. Keep the
+            // conservative optional-attempt ceiling without changing explicit policy.
+            true
+        }
     }
 
     private fun planSendPreparation(

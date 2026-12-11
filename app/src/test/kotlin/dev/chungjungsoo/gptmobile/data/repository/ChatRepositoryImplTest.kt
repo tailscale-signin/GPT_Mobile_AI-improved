@@ -1661,6 +1661,33 @@ class ChatRepositoryImplTest {
     }
 
     @Test
+    fun unavailableOptionalPowerServiceDoesNotFailPrimaryDispatch() = runBlocking {
+        var powerReads = 0
+        val api = RecordingOpenAIAPI(
+            ArrayDeque(
+                listOf(flowOf(ChatCompletionChunk(choices = listOf(Choice(0, Delta(content = "Answer"), finishReason = "stop")))))
+            )
+        )
+        val repository = createRepository(
+            openAIAPI = api,
+            powerService = {
+                powerReads++
+                throw SecurityException("Power telemetry unavailable")
+            }
+        )
+        val states = repository.completeChat(
+            listOf(MessageV2(content = "Explain synthetic composite panel performance", platformType = null)),
+            emptyList(),
+            customPlatform(),
+            "optional-power-service-failure"
+        ).toList()
+        assertTrue(powerReads > 0)
+        assertEquals(1, api.streamChatCompletionCalls)
+        assertTrue(states.toString(), states.none { it is ApiState.Error })
+        assertTrue(states.any { it is ApiState.Success && it.textChunk == "Answer" })
+    }
+
+    @Test
     fun `helpers honor conversation options and approvals with distinct action identities`() = runBlocking {
         val config = dev.chungjungsoo.gptmobile.data.model.ChatMcpToolConfig(maxToolCalls = 1).withToolDisabled("other")
         val resolver = mockk<AgentToolResolver>()
@@ -3430,11 +3457,14 @@ class ChatRepositoryImplTest {
         reasoningCapabilitiesOverride: dev.chungjungsoo.gptmobile.data.context.ReasoningCapabilityRepository? = null,
         privacyModeOverride: dev.chungjungsoo.gptmobile.data.privacy.PrivacyModeStore? = null,
         roomsOverride: ChatRoomV2Dao? = null,
-        messagesOverride: MessageV2Dao? = null
+        messagesOverride: MessageV2Dao? = null,
+        powerService: () -> Any? = { null }
     ): ChatRepositoryImpl = ChatRepositoryImpl(
         context = contextOverride ?: object : ContextWrapper(null) {
             override fun getFilesDir(): File = testFiles.root
-            override fun getSystemService(name: String): Any? = null
+            override fun getSystemService(name: String): Any? =
+                if (name == android.content.Context.POWER_SERVICE) powerService() else null
+
             override fun getSharedPreferences(name: String, mode: Int): android.content.SharedPreferences = mockk {
                 every { getString(any(), any()) } answers { secondArg() }
                 // Android exposes a mutable platform type; MockK otherwise casts

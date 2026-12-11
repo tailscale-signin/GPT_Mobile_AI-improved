@@ -35,6 +35,26 @@ class GitHubRecoveryCallsTest {
         }
     }
 
+    @Test fun equivalentFiniteLimitsNormalizeWithoutChangingInvocationOrAnyOtherRange() {
+        val name = "github_read__selected"
+        val selected = tool(name)
+        fun arguments(count: Int) = Json.parseToJsonElement(
+            """{"owner":"owner","repo":"repo","commit_sha":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","ranges":[{"path":"a.kt","start_line":51,"end_line":100,"max_lines":$count},{"path":"b.kt","end_line":1,"max_lines":1}]}"""
+        ).jsonObject
+        val call = ProviderEvent.ToolCall("source-ranges", name, arguments(50)).captureProviderInvocation()
+        val corrected = GitHubRecoveryCalls.repairSourceRead(call, selected)
+        val ranges = (call.arguments.getValue("ranges") as kotlinx.serialization.json.JsonArray).map {
+            JsonObject(it.jsonObject - "max_lines")
+        }
+        assertEquals(JsonObject(call.arguments + ("ranges" to kotlinx.serialization.json.JsonArray(ranges))), corrected.arguments)
+        assertEquals(call.providerInvocation(), corrected.providerInvocation())
+        assertEquals(call.callId, corrected.callId)
+        for (count in listOf(49, 51)) {
+            val conflicting = call.copy(arguments = arguments(count))
+            assertEquals(conflicting, GitHubRecoveryCalls.repairSourceRead(conflicting, selected))
+        }
+    }
+
     @Test fun exactPinnedSourceRecipeSurvivesCompactionAndRoutesThroughReadAdmission() {
         val readName = "github_read__selected"
         val searchName = "github_search__selected"

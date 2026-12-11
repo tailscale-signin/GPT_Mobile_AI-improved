@@ -713,6 +713,12 @@ internal object ToolArgumentValidator {
                     val start = if ("start_line" in range) integer(range["start_line"]) else 1
                     val normalized = when {
                         end == -1 && count != null && count in 1..2000 -> JsonObject(range - "end_line")
+                        start != null &&
+                            start >= 1 &&
+                            end != null &&
+                            count != null &&
+                            count in 1..2000 &&
+                            end.toLong() - start + 1 == count.toLong() -> JsonObject(range - "max_lines")
                         // A finite intersection is offered with the rejection. Only the caller
                         // can accept a narrower explicit window on a subsequent invocation.
                         proposeFiniteIntersection && start != null && start >= 1 && end != null && end >= start && count != null && count in 1..2000 ->

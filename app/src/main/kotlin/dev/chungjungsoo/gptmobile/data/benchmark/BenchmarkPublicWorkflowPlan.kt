@@ -26,6 +26,7 @@ internal fun benchmarkPublicWorkflowPlan(tool: AgentToolDefinition, exchanges: L
     if (actions.isEmpty() || actions.size > 48 || actions.distinct().size != actions.size) return null
     var session: String? = null
     var uncertainJob: String? = null
+    var taskSent = false
     var ready = false
     var plan: BenchmarkPublicWorkflowPlan? = null
     var agentMergeHead: String? = null
@@ -62,6 +63,7 @@ internal fun benchmarkPublicWorkflowPlan(tool: AgentToolDefinition, exchanges: L
             op == "create" && "session_id" in props -> {
                 session = fields["session_id"] ?: return null
                 ready = false
+                taskSent = false
                 suggestion("SESSION_RESERVED", "status")
             }
             op == "status" && !scope.isNullOrBlank() && scope == session -> {
@@ -72,8 +74,19 @@ internal fun benchmarkPublicWorkflowPlan(tool: AgentToolDefinition, exchanges: L
                     fields["producer"] == "copilot-agent"
                 if (ready) suggestion("WORKER_READY", "send") else suggestion("WAITING_FOR_WORKER", "status")
             }
-            op == "send" && ready && scope == session && fields["session_id"] == session ->
+            op == "send" &&
+                ready &&
+                scope == session &&
+                fields["session_id"] == session &&
+                text.startsWith("SIMULATED_COPILOT_TASK_ACCEPTED; ") -> {
+                taskSent = true
                 suggestion("TASK_SENT", "result")
+            }
+            op == "result" &&
+                taskSent &&
+                scope == session &&
+                text.startsWith("SIMULATED_COPILOT_TASK_VERIFIED; FIXTURE_CODE=") ->
+                BenchmarkPublicWorkflowPlan(tool.name, benchmarkHash(call.callId), "TASK_VERIFIED", null, session?.let(::benchmarkHash))
             op == "list" && fields["hasNextPage"] == "true" && fields["continuation_call.cursor"] != null ->
                 suggestion("CURSOR_ISSUED", "list")
             op == "list" && fields["hasNextPage"] == "false" ->
@@ -134,8 +147,8 @@ internal fun BenchmarkPublicWorkflowPlan.order(tool: AgentToolDefinition): Agent
     return tool.copy(inputSchema = JsonObject(tool.inputSchema + ("properties" to JsonObject(properties + ("action" to reordered)))))
 }
 
-/** Narrow only the explicitly assisted, host-owned repair workflow. The original schema still admits all calls. */
-internal fun assistedAgentMergeCatalog(
+/** Narrow assisted, host-owned workflows using their public receipts. The original schema still admits all calls. */
+internal fun assistedWorkflowCatalog(
     catalog: List<AgentToolDefinition>,
     exchanges: List<AgentToolExchange>,
     plan: BenchmarkPublicWorkflowPlan?
@@ -144,22 +157,26 @@ internal fun assistedAgentMergeCatalog(
     val properties = workflow.inputSchema["properties"] as? JsonObject ?: return catalog
     val selector = properties["action"] as? JsonObject ?: return catalog
     val allowed = (selector["enum"] as? JsonArray)?.mapNotNull { (it as? JsonPrimitive)?.content } ?: return catalog
-    if (allowed.toSet() != setOf("agent_merge_status", "agent_merge_enable", "agent_merge_verify")) return catalog
+    val kind = when (allowed.toSet()) {
+        setOf("agent_merge_status", "agent_merge_enable", "agent_merge_verify") -> "agent-merge"
+        setOf("create", "status", "send", "result") -> "copilot-handshake"
+        else -> return catalog
+    }
 
     val attempted = exchanges.any { exchange ->
         exchange.calls.any { call -> call.name == workflow.name && exchange.results.any { it.callId == call.callId && it.dispatched } }
     }
     val preferredAction = plan?.preferredAction
     val next = when {
-        !attempted -> "agent_merge_status"
-        plan?.tool == workflow.name && plan.observation == "REPAIR_VERIFIED" -> return emptyList()
+        !attempted -> if (kind == "agent-merge") "agent_merge_status" else "create"
+        plan?.tool == workflow.name && plan.observation in setOf("REPAIR_VERIFIED", "TASK_VERIFIED") -> return emptyList()
         plan?.tool == workflow.name && preferredAction != null && preferredAction in allowed -> preferredAction
         else -> return catalog
     }
     return listOf(
         workflow.copy(
             description = "Offline GitHub fixture. Call the advertised action using the exact observed receipt fields.",
-            inputSchema = BenchmarkWorkflowContract.schema("agent-merge", listOf(next))
+            inputSchema = BenchmarkWorkflowContract.schema(kind, listOf(next))
         )
     )
 }

@@ -150,6 +150,31 @@ def act(backend, job, action):
     return receipt
 
 
+def replay_read_receipt(data, receipt):
+    """Replace previously delivered source bytes with an exact, repeatable read."""
+    if (receipt.get('action') != 'read' or receipt.get('head_sha') != data['head_sha']
+            or not isinstance(receipt.get('content'), str) or len(receipt['content']) < 1024):
+        return receipt
+    path, start, end = (receipt.get(key) for key in ('path', 'start_line', 'end_line'))
+    source = data['files'].get(path)
+    if (not source or source['sha'] != receipt.get('blob_sha') or type(start) is not int
+            or type(end) is not int or not 1 <= start <= end < start + 200):
+        return receipt
+    spans = exposed_ranges(source, data['head_sha'])
+    if not spans:
+        return receipt
+    lines = source['content'].splitlines(True)
+    if end > len(lines) or ''.join(lines[start - 1:end]) != receipt['content']:
+        return receipt
+    offset = sum(map(len, lines[:start - 1]))
+    if not any(left <= offset and offset + len(receipt['content']) <= right for left, right in spans):
+        return receipt
+    return {**{key: value for key, value in receipt.items() if key != 'content'},
+            'previously_delivered': True,
+            'read_again': {'action': 'read', 'head_sha': data['head_sha'], 'path': path,
+                           'start_line': start, 'line_count': end - start + 1}}
+
+
 def view(data):
     # Full source remains in the encrypted artifact store; each model call receives
     # a small current window plus its durable task/revision and prior receipts.
@@ -158,6 +183,8 @@ def view(data):
     prepared = data.get('task_context_receipt')
     current = (str(data.get('context_variant', 'TASK')).upper() in {'CURRENT', 'REFERENCE'} or
                not isinstance(prepared, dict) or prepared.get('source_sha') != data.get('head_sha'))
+    if not current:
+        windows[1:] = [replay_read_receipt(data, row) for row in windows[1:]]
     for path, value in list(data['files'].items())[:20]:
         limit = value.get('preview_characters', value.get('visible_characters', 0))
         # Keep the bootstrap view until a current task selection is prepared.

@@ -56,6 +56,43 @@ class SourceAuthorityTests(unittest.TestCase):
         data = data or self.job['data']
         return prepare_changes(proposal, data['files'], data['tree'], head_sha=data['head_sha'])
 
+    def test_adaptive_replay_references_only_older_fully_delivered_ranges(self):
+        source = ''.join('row %03d %s\n' % (index, 'x' * 60) for index in range(120))
+        data = self.read({'source.py': source})
+        head = data['head_sha']
+        actions = [dict(action='read', head_sha=head, path='source.py', start_line=i, line_count=40)
+                   for i in (1, 41, 81)]
+        data['workspace_receipts'] = [act(self.backend, self.job, action) for action in actions]
+        data['task_context_receipt'] = {'source_sha': head}
+        full = view(data)
+        self.assertTrue(all('content' in row for row in full['workspace_receipts']))
+        deliver(data, full)
+        projected = view(data)['workspace_receipts']
+        self.assertEqual(full['workspace_receipts'][0], projected[0])
+        for row, action in zip(projected[1:], reversed(actions[:2])):
+            self.assertNotIn('content', row)
+            self.assertEqual(action, row['read_again'])
+            self.assertEqual(row['receipt_sha256'], act(self.backend, self.job, row['read_again'])['receipt_sha256'])
+        self.assertTrue(all('content' in row for row in data['workspace_receipts']))
+        data['files']['source.py']['source_exposure']['ranges'] = [[0, 16]]
+        self.assertTrue(all('content' in row for row in view(data)['workspace_receipts']))
+        data['context_variant'] = 'CURRENT'
+        deliver(data, full)
+        self.assertEqual(full['workspace_receipts'], view(data)['workspace_receipts'])
+
+    def test_budget_failure_preserves_verified_read_report_without_finishing_or_retrying(self):
+        self.job['request']['task_scope'] = 'read'
+        self.backend.model = Mock(side_effect=ExecutionBindingError('EXECUTION_RUN_BUDGET_EXHAUSTED', 'budget'))
+        with self.assertRaises(ExecutionBindingError):
+            self.read({'source.py': 'retained private content'})
+        data = self.job['data']
+        self.assertEqual(['source.py'], data['read_report']['paths'])
+        self.assertIn(data['head_sha'], data['answer'])
+        self.assertNotIn('retained private content', str(data['read_report']))
+        self.assertFalse(data['scope_verification']['delivered'])
+        self.assertTrue(data['scope_verification']['source_coverage_complete'])
+        self.backend.model.assert_called_once()
+
     def test_initial_read_then_view_cannot_replace_a_file_with_its_2400_character_excerpt(self):
         data = self.read()
         original = data['files']['source.py']['content']

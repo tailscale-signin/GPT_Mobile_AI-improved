@@ -96,6 +96,36 @@ class ToolExchangeCompactorTest {
         assertTrue(ToolExchangeCompactor.estimateTokens(replay) <= budget)
     }
 
+    @Test fun onlyDeliveredHistoricalCompletePagesWithRetainedFactsUseReferences() {
+        val exchange = retainedSummaryExchange()
+        val original = exchange.results.single()
+        val page = ToolResultContent.Json(
+            buildJsonObject {
+                put("schema", "github.operation.v1")
+                put("operation", "github_issue")
+                put("local_page_complete", true)
+                put("data", "raw details ".repeat(1800))
+            }
+        )
+        val result = original.copy(content = page)
+        val past = exchange.copy(results = listOf(result))
+        val pending = exchange.copy(calls = listOf(exchange.calls.single().copy(callId = "pending", arguments = buildJsonObject { put("issue_number", 2258) })), results = listOf(result.copy(callId = "pending")))
+        val id = result.callId
+        fun project(consumed: Set<String>, priority: Set<String> = emptySet(), required: Map<String, String?> = emptyMap(), historical: AgentToolExchange = past) =
+            ToolExchangeCompactor.compact(listOf(historical, pending), 80_000, 40_000, consumedCallIds = consumed, priorityCallIds = priority, requiredSavedPageDigests = required)
+        val projected = project(setOf(id, "pending"))
+        val summary = (projected.first().results.single().content as ToolResultContent.Json).value as JsonObject
+        assertEquals(JsonPrimitive("tool-batch/$id"), summary["receipt_reference"])
+        assertEquals(JsonPrimitive(true), summary["previously_delivered"])
+        assertEquals(page, projected.last().results.single().content)
+        assertTrue(ToolExchangeCompactor.estimateTokens(projected) < ToolExchangeCompactor.estimateTokens(listOf(past, pending)))
+        assertEquals(page, project(emptySet()).first().results.single().content)
+        assertEquals(page, project(setOf(id), priority = setOf(id)).first().results.single().content)
+        assertEquals(page, project(setOf(id), required = mapOf(id to ToolResultDeliveryProof.digest(page))).first().results.single().content)
+        val withoutReceipt = past.copy(results = listOf(result.copy(executionReceipt = null)))
+        assertEquals(page, project(setOf(id), historical = withoutReceipt).first().results.single().content)
+    }
+
     @Test fun unreadRetainedResultDoesNotClaimDeliveryWhenOnlyItsSummaryFits() {
         val exchange = retainedSummaryExchange()
         val replay = ToolExchangeCompactor.compact(listOf(exchange), 2000, 512)

@@ -5,6 +5,7 @@ import argparse
 import hashlib
 import json
 from pathlib import Path
+from statistics import median
 import re
 import sys
 
@@ -310,7 +311,44 @@ def observed_qualification_digest(run):
     return hashlib.sha256(encoded.encode("ascii")).hexdigest()
 
 
-def qualify(exports, revision, apk, profile):
+def repeat_observation(run):
+    samples = [sample for sample in run["samples"] if not sample.get("warmup")]
+    if not samples or any(sample.get("outcome") not in {"PASSED", "FAILED"} or not terminal_dispatch_evidence(sample)
+                          or not isinstance(sample.get("attemptId"), str) or not sample["attemptId"].strip()
+                          or not isinstance(sample.get("physicalRequestIds"), list) or not sample["physicalRequestIds"]
+                          or any(not isinstance(i, str) or not i.strip() for i in sample["physicalRequestIds"])
+                          for sample in samples):
+        return None
+    def measured_median(field):
+        values = [sample.get(field) for sample in samples]
+        return median(values) if all(type(value) is int and value >= 0 for value in values) else None
+    return {"outcomes": {sample["testId"]: sample["outcome"] for sample in samples},
+            "medianEndToEndMs": measured_median("endToEndDurationMs"),
+            "medianAdmissionWaitMs": measured_median("admissionWaitMs")}
+
+
+def matched_reliability(rows):
+    cohorts = {}
+    for run_id, row in rows.items():
+        key, observed = matched_standard_key(row), row["repeatObservation"]
+        if (key is None or row["observedSubject"] is None or observed is None
+                or any(name in row["checks"] for name in ("evidence", "independentExecution", "terminalEvidence"))):
+            continue
+        cohorts.setdefault((key, row["policy"], row["observedSubject"]), {})[run_id] = observed
+    result = []
+    for (_, policy, _), members in sorted(cohorts.items()):
+        if len(members) < 2:
+            continue
+        first = next(iter(members.values()))["outcomes"]
+        stable_pass = sorted(case for case in first if all(m["outcomes"][case] == "PASSED" for m in members.values()))
+        unstable = sorted(case for case in first if len({m["outcomes"][case] for m in members.values()}) > 1)
+        result.append({"runIds": sorted(members), "policy": policy, "caseCount": len(first),
+                       "alwaysPassedCount": len(stable_pass), "unstableCases": unstable,
+                       "strictRepeatPassRate": len(stable_pass) / len(first)})
+    return result
+
+
+def qualify(exports, revision, apk, profile, suite_version=17):
     immutable_sha(revision)
     if not re.fullmatch("[a-f0-9]{64}", apk) or not profile:
         raise ValueError("An installed APK set digest and profile UID are required")
@@ -325,7 +363,7 @@ def qualify(exports, revision, apk, profile):
                 raise ValueError(f"Duplicate metrics for {key}")
             metrics[key] = item.get("acceptanceTargets") or {}
         for run in export.get("runs", []):
-            if (run.get("appCommit"), run.get("installedApkSetSha256"), run.get("profileUid"), run.get("suiteVersion")) != (revision, apk, profile, 17):
+            if (run.get("appCommit"), run.get("installedApkSetSha256"), run.get("profileUid"), run.get("suiteVersion")) != (revision, apk, profile, suite_version):
                 continue
             mode, policy = run.get("mode"), run.get("executionPolicy")
             if mode not in {"STANDARD", "DIAGNOSTIC"} or policy not in {NATIVE, ASSISTED}:
@@ -350,7 +388,7 @@ def qualify(exports, revision, apk, profile):
                 checks["observedSubject"] = None
             row = {"mode": mode, "policy": policy, "checks": checks, "profileSettings": settings,
                    "fixture": fixture, "observedManifest": observed_manifest_digest(run), "seed": seed,
-                   "observedSubject": subject}
+                   "observedSubject": subject, "repeatObservation": repeat_observation(run) if "evidence" not in checks else None}
             # Normalized exports can assign different storage references to identical evidence.
             signature = [(s.get("testId"), s.get("attemptId"), s.get("outcome"), s.get("answerHash"),
                           tuple(s["physicalRequestIds"]) if isinstance(s.get("physicalRequestIds"), list) else ())
@@ -381,9 +419,9 @@ def qualify(exports, revision, apk, profile):
     status = ("MISSED" if False in dispositions else
               "INCOMPLETE" if not (matched and all_standard_matched and diagnostic and consistent_subject and dispositions)
               or None in dispositions else "MET")
-    return {"sourceRevision": revision, "installedApkSetSha256": apk, "profileUid": profile,
+    return {"suiteVersion": suite_version, "sourceRevision": revision, "installedApkSetSha256": apk, "profileUid": profile,
             "benchmarkTargetStatus": status, "hasMatchedStandardModes": matched, "allStandardModesMatched": all_standard_matched,
-            "hasDiagnostic": diagnostic,
+            "hasDiagnostic": diagnostic, "matchedRepeatReliability": matched_reliability(rows),
             "hasConsistentObservedSubject": consistent_subject, "uniqueRuns": len(rows), "runs": rows, "scope": "exported device benchmark targets",
             "liveAuthorizationAndReleaseEvidence": "SEPARATE_QUALIFICATION_REQUIRED"}
 
@@ -441,17 +479,17 @@ def matrix_sample_evidence(run):
     return (next(iter(subjects)) if complete and len(subjects) == 1 else None), owners
 
 
-def qualify_matrix(exports, revision, apk, profiles):
+def qualify_matrix(exports, revision, apk, profiles, suite_version=17):
     if len(set(profiles)) != len(profiles):
         raise ValueError("Each regression profile UID must be distinct")
-    results = {uid: qualify(exports, revision, apk, uid) for uid in profiles}
+    results = {uid: qualify(exports, revision, apk, uid, suite_version) for uid in profiles}
     observed = {uid: {} for uid in profiles}
     owners, run_owners, duplicates = {}, {}, set()
     for export in exports:
         for run in export.get("runs", []):
             uid, key = run.get("profileUid"), run.get("id")
             if (uid not in results or key not in results[uid]["runs"] or run.get("appCommit") != revision
-                    or run.get("installedApkSetSha256") != apk or run.get("suiteVersion") != 17 or not run.get("finished")):
+                    or run.get("installedApkSetSha256") != apk or run.get("suiteVersion") != suite_version or not run.get("finished")):
                 continue
             subject, identities = matrix_sample_evidence(run)
             if run_owners.setdefault(key, uid) != uid:
@@ -483,13 +521,14 @@ def qualify_matrix(exports, revision, apk, profiles):
                 and len(set(subjects.values())) == len(profiles) and not duplicates)
     states = [value["benchmarkTargetStatus"] for value in results.values()]
     status = "MISSED" if "MISSED" in states else "MET" if complete and all(s == "MET" for s in states) else "INCOMPLETE"
-    return {"benchmarkTargetStatus": status, "sourceRevision": revision, "installedApkSetSha256": apk,
+    return {"suiteVersion": suite_version, "benchmarkTargetStatus": status, "sourceRevision": revision, "installedApkSetSha256": apk,
             "hasSharedMatchedFixtures": matched, "overlappingExecutionIdentities": len(duplicates),
             "observedSubjects": subjects, "profiles": results, "scope": "cross-profile benchmark target qualification"}
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--suite-version", type=int, choices=(17, 18), default=17, help="Qualify one grading cohort per comparison")
     parser.add_argument("--source-sha", required=True)
     parser.add_argument("--base-apk", type=Path, required=True)
     parser.add_argument("--split-apk", type=Path, action="append", default=[])
@@ -499,8 +538,8 @@ def main():
     try:
         exports = [json.loads(path.read_text(encoding="utf-8")) for path in args.exports]
         apk = apk_set_digest(args.base_apk, args.split_apk)
-        result = (qualify(exports, args.source_sha, apk, args.profile_uid[0]) if len(args.profile_uid) == 1
-                  else qualify_matrix(exports, args.source_sha, apk, args.profile_uid))
+        result = (qualify(exports, args.source_sha, apk, args.profile_uid[0], args.suite_version) if len(args.profile_uid) == 1
+                  else qualify_matrix(exports, args.source_sha, apk, args.profile_uid, args.suite_version))
     except (OSError, ValueError, KeyError, TypeError, AttributeError) as error:
         parser.exit(2, f"Could not reconcile benchmark evidence: {error}\n")
     print(json.dumps(result, indent=2, sort_keys=True))

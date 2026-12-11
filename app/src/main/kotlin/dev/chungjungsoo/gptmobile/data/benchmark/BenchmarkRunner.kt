@@ -238,7 +238,7 @@ internal fun invalidBenchmarkEnvelope(answer: String): Boolean {
 internal fun validBenchmarkSpeedAnswer(test: BenchmarkCase, answer: String): Boolean {
     if (invalidBenchmarkEnvelope(answer) || answer.length < 100) return false
     val words = Regex("[\\p{L}\\p{N}]+(?:['’-][\\p{L}\\p{N}]+)*").findAll(answer).count()
-    if ("180 to 220" in test.prompt && (words !in 180..220 || test.workload != "visible_answer_canary_v1" && listOf("evaporation", "condensation", "cloud", "precipitation").any { !answer.contains(it, true) })) return false
+    if ("180 to 220" in test.prompt && (words !in 180..220 || benchmarkRainGradeConcepts(test, answer).containsValue(false))) return false
     if ("about 120 words" in test.prompt && words !in 90..150) return false
     return true
 }

@@ -56,6 +56,32 @@ class BenchmarkPublicWorkflowPlanTest {
         assertNull(benchmarkPublicWorkflowPlan(tool, listOf(created, created)))
     }
 
+    @Test fun assistedHandshakeOffersOnlyTheNextReceiptBoundAction() {
+        val workflow = tool.copy(name = "benchmark_github_workflow", inputSchema = BenchmarkWorkflowContract.schema("copilot-handshake", listOf("send", "status", "create", "result")))
+        val catalog = listOf(tool, workflow)
+        val history = mutableListOf<AgentToolExchange>()
+        fun next() = assistedWorkflowCatalog(catalog, history, benchmarkPublicWorkflowPlan(workflow, history))
+        fun choice() = next().single().inputSchema.getValue("properties").jsonObject.getValue("action").jsonObject.getValue("enum")
+        fun observe(action: String, body: String, session: String? = "opaque") {
+            val row = event("call-" + history.size, action, body, session)
+            history += row.copy(calls = listOf(row.calls.single().copy(name = workflow.name)))
+        }
+        assertEquals(JsonArray(listOf(JsonPrimitive("create"))), choice())
+        observe("create", "SDK createSession reserved; session_id=opaque; worker=STARTING", null)
+        assertEquals(JsonArray(listOf(JsonPrimitive("status"))), choice())
+        observe("status", "session.start producer=bootstrap; worker=STARTING")
+        assertEquals(JsonArray(listOf(JsonPrimitive("status"))), choice())
+        observe("status", "session.start producer=copilot-agent; worker=READY")
+        assertEquals(JsonArray(listOf(JsonPrimitive("send"))), choice())
+        observe("send", "SIMULATED_COPILOT_TASK_ACCEPTED; session_id=opaque")
+        assertEquals(JsonArray(listOf(JsonPrimitive("result"))), choice())
+        observe("result", "SIMULATED_COPILOT_TASK_VERIFIED; FIXTURE_CODE=opaque")
+        assertEquals(emptyList<AgentToolDefinition>(), next())
+        history.removeAt(history.lastIndex)
+        observe("result", "SIMULATED_COPILOT_TASK_VERIFIED; FIXTURE_CODE=opaque", "foreign")
+        assertEquals(catalog, next())
+    }
+
     @Test fun patchPlanningNeedsAnObservedHeadAndSource() {
         fun plan(text: String) = benchmarkPublicWorkflowPlan(tool, listOf(event("a", "read", text)))
         val head = "a".repeat(40)
@@ -120,7 +146,7 @@ class BenchmarkPublicWorkflowPlanTest {
         val verified = receipt("verify", "agent_merge_verify", "SIMULATED_REQUIRED_CI_PASSED; no PR merge; FIXTURE_CODE=PKG-test")
         fun select(vararg receipts: AgentToolExchange): List<AgentToolDefinition> {
             val history = receipts.toList()
-            return assistedAgentMergeCatalog(catalog, history, benchmarkPublicWorkflowPlan(repair, history))
+            return assistedWorkflowCatalog(catalog, history, benchmarkPublicWorkflowPlan(repair, history))
         }
         fun choices(tools: List<AgentToolDefinition>) = tools.single().inputSchema
             .getValue("properties").jsonObject.getValue("action").jsonObject["enum"]

@@ -85,7 +85,7 @@ internal fun benchmarkValidation(
         "about 120 words" in test.prompt -> 90..150
         else -> null
     }
-    val concepts = if (test.category == "speed" && test.workload != "visible_answer_canary_v1" && "180 to 220" in test.prompt) listOf("evaporation", "condensation", "cloud", "precipitation").associateWith { answer.contains(it, true) } else emptyMap()
+    val concepts = benchmarkRainGradeConcepts(test, answer)
     val mass = expected?.takeIf { test.workload == "extraction" }?.let { Regex("^([+-]?[0-9]+(?:\\.[0-9]+)?) kg$").matchEntire(it) }
     val number = if (mass != null) Regex("(?<![\\p{L}\\p{N}])[+-]?[0-9]+(?:\\.[0-9]+)?(?![\\p{L}\\p{N}])").find(answer)?.value else null
     val factual = when {

@@ -530,7 +530,7 @@ internal class BenchmarkCaseExecution(
                 ranked.sortedBy { it.name != plan.tool }.map(plan::order)
             } ?: ranked
             val sessionCatalog = if (ranking != null && !session.handlesToolsInternally) {
-                assistedAgentMergeCatalog(advertised, exchanges, publicWorkflowPlan)
+                assistedWorkflowCatalog(advertised, exchanges, publicWorkflowPlan)
             } else {
                 advertised
             }
@@ -571,15 +571,15 @@ internal class BenchmarkCaseExecution(
             } else {
                 phases.transition("fixture_tools", rounds.size - 1)
                 var advanced = false
-                val constrainedAgentMerge = sessionCatalog !== advertised
+                val constrainedWorkflow = sessionCatalog !== advertised
                 fun rejectionFor(call: ProviderEvent.ToolCall, tool: AgentTool?, preflight: Boolean): String? {
                     val errors = tool?.let { dev.chungjungsoo.gptmobile.data.agent.ToolArgumentValidator.errors(call.arguments, it.definition.inputSchema) }.orEmpty()
-                    val offered = if (constrainedAgentMerge) sessionCatalog.singleOrNull { it.name == call.name } else tool?.definition
+                    val offered = if (constrainedWorkflow) sessionCatalog.singleOrNull { it.name == call.name } else tool?.definition
                     return when {
                         guardEngineeringProgress && progressGuard.repeatedFailure(call.name, call.arguments) -> "FIXTURE_REPEATED_NO_PROGRESS"
                         tool == null || offered == null -> "FIXTURE_TOOL_UNKNOWN"
                         errors.isNotEmpty() -> "FIXTURE_SCHEMA_INVALID"
-                        constrainedAgentMerge && dev.chungjungsoo.gptmobile.data.agent.ToolArgumentValidator.errors(call.arguments, offered.inputSchema).isNotEmpty() ->
+                        constrainedWorkflow && dev.chungjungsoo.gptmobile.data.agent.ToolArgumentValidator.errors(call.arguments, offered.inputSchema).isNotEmpty() ->
                             scenario.contractFailure(call) ?: "FIXTURE_SCHEMA_INVALID"
                         !scenario.valid(call) -> scenario.contractFailure(call) ?: "FIXTURE_ARGUMENTS_REJECTED"
                         preflight -> scenario.contractFailure(call)

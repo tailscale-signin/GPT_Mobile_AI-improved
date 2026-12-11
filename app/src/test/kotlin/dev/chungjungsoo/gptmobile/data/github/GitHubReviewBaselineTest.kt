@@ -87,6 +87,42 @@ class GitHubReviewBaselineTest {
 
     private fun failed(ref: String, code: String, action: String = "commit") = JsonObject(resolved(ref, success = false, action = action) + ("error_code" to JsonPrimitive(code)))
 
+    @Test fun cancelledBaselineReopensOncePerExplicitTurnAndKeepsThePinnedHead() {
+        val chooser = AgentToolDefinition("github_decide", "Choose", json("{}"), capabilities = setOf(dev.chungjungsoo.gptmobile.data.agent.AgentToolCapability.USER_DECISION))
+        val available = tools + chooser
+        val records = linkedMapOf("status" to context(), "parent" to receipt("github_context", json("""{"action":"commit","ref":"$head"}"""), json("""{"commit_sha":"$head","parents":[{"sha":"$base"}]}""")))
+        fun plan(turn: String? = null) = requireNotNull(GitHubReviewComparison.plan(review, available, records, resumeTurn = turn))
+        fun save(call: dev.chungjungsoo.gptmobile.data.agent.ProviderEvent.ToolCall, cancelled: Boolean) {
+            val result = buildJsonObject {
+                put("cancelled", cancelled)
+                if (!cancelled) put("user_answer", "Before this commit (${base.take(12)})")
+            }
+            records[call.callId] = JsonObject(
+                receipt(call.name, call.arguments, result, success = !cancelled) + mapOf(
+                    "call_id" to JsonPrimitive(call.callId),
+                    "shared_result" to JsonPrimitive(true),
+                    "dispatched" to JsonPrimitive(false)
+                )
+            )
+        }
+        val original = requireNotNull(plan().nextCall)
+        save(original, true)
+        assertNull(plan().nextCall)
+        val reopened = requireNotNull(plan("12:45").nextCall)
+        assertEquals(original.arguments, reopened.arguments)
+        assertFalse(original.callId == reopened.callId)
+        save(reopened, true)
+        assertNull(plan("12:45").nextCall)
+        assertNull(plan().nextCall)
+        val resumed = requireNotNull(plan("12:46").nextCall)
+        save(resumed, false)
+        for (turn in listOf(null, "12:46", "12:47")) {
+            val compare = requireNotNull(plan(turn).nextCall)
+            assertEquals(JsonPrimitive(base), compare.arguments["base_sha"])
+            assertEquals(JsonPrimitive(head), compare.arguments["commit_sha"])
+        }
+    }
+
     @Test fun inlineFirstParentDecisionContinuesTheSameReviewAtPinnedRevisions() {
         val chooser = AgentToolDefinition("github_decide", "Choose", json("{}"), capabilities = setOf(dev.chungjungsoo.gptmobile.data.agent.AgentToolCapability.USER_DECISION))
         val available = tools + chooser

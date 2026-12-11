@@ -464,6 +464,27 @@ class BudgetAndSchedulerTests(unittest.TestCase):
         with self.assertRaises(ExecutionBindingError):
             plan_tokens({'max_tokens': 4096}, caps, lambda _: (1, 'SELECTED_TOKENIZER'))
 
+    def test_prior_assistant_text_yields_to_intervening_user_constraints(self):
+        history = {'bounded_history': True, 'messages': [
+            {'role': 'user', 'content': 'inspect main only', 'revision': 1},
+            {'role': 'assistant', 'content': 'old response ' * 2500, 'revision': 2},
+            {'role': 'user', 'content': 'also keep the last successful check', 'revision': 3},
+            {'role': 'assistant', 'content': 'recent € ' * 2000, 'revision': 4}]}
+        body = {'objective': 'continue the saved review', 'conversation_context': history, 'evidence': {}}
+        request = {'messages': [{'role': 'user', 'content': json.dumps(body)}], 'max_tokens': 512}
+        caps = {'context_tokens': 8192, 'max_output_tokens': 4096, 'limits_verified': True}
+        fitted, _, receipt = fit_engineering_payload(request, caps, lambda p: (len(json.dumps(p).encode()), 'CONSERVATIVE_UTF8_BOUND'))
+        observed = json.loads(fitted['messages'][-1]['content'])
+        messages = observed['conversation_context']['messages']
+        self.assertEqual([1, 2, 3, 4], [row['revision'] for row in messages])
+        self.assertEqual(history['messages'][::2], messages[::2])
+        self.assertEqual(body['objective'], observed['objective'])
+        self.assertEqual('', messages[1]['content'])
+        self.assertFalse(messages[3]['content_complete'])
+        self.assertTrue(history['messages'][3]['content'].startswith(messages[3]['content']))
+        self.assertEqual(body, json.loads(request['messages'][-1]['content']))
+        self.assertTrue(any(row['reason'] == 'PRIOR_ASSISTANT_TEXT' for row in receipt['omissions']))
+
     def test_projection_preserves_objective_and_marks_retained_evidence(self):
         caps = {'context_tokens': 8192, 'max_output_tokens': 8192, 'limits_verified': True}
         request = {'max_tokens': 1024, 'messages': [{'role': 'system', 'content': 'policy'}, {'role': 'user', 'content': json.dumps({'objective': 'keep exact objective', 'evidence': {'file': 'x' * 30000}})}]}

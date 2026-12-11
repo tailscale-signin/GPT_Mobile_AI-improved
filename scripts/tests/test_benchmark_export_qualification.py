@@ -80,6 +80,21 @@ class BenchmarkExportQualificationTest(unittest.TestCase):
         self.three[1]["runs"][0]["fixtureRotationSeed"] += 1
         self.assertEqual("INCOMPLETE", self.qualify(self.three)["benchmarkTargetStatus"])
 
+    def test_reliability_requires_independent_identical_rotations_and_validator_cohorts(self):
+        repeat = self.report("STANDARD", qualification.NATIVE, "repeat")
+        repeat["runs"][0]["samples"][0]["outcome"] = "FAILED"
+        reports = self.three + [repeat, repeat]
+        cohort, = self.qualify(reports)["matchedRepeatReliability"]
+        self.assertEqual(["n", "repeat"], cohort["runIds"])
+        self.assertEqual((25, 24, ["q0"], 24 / 25),
+                         tuple(cohort[key] for key in ("caseCount", "alwaysPassedCount", "unstableCases", "strictRepeatPassRate")))
+        repeat["runs"][0]["fixtureRotationSeed"] += 1
+        self.assertEqual([], self.qualify(reports)["matchedRepeatReliability"])
+        repeat["runs"][0]["suiteVersion"] = 18
+        result = qualification.qualify(reports, self.sha, self.apk, "p", suite_version=18)
+        self.assertEqual(["repeat"], list(result["runs"]))
+        self.assertEqual([], result["matchedRepeatReliability"])
+
     def test_one_matched_pair_cannot_qualify_an_unpaired_standard_cohort(self):
         for field, value in (("fixtureRotationSeed", 97), ("fixtureRotationSeed", None),
                              ("matchedProfileKey", "e" * 64), ("matchedProfileKey", None),

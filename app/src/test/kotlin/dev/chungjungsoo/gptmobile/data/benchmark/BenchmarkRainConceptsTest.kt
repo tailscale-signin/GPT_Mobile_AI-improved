@@ -5,6 +5,21 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class BenchmarkRainConceptsTest {
+    @Test fun newGraderAndExportAgreeWhileEarlierFixturesRetainTheirGrade() {
+        val current = BenchmarkSuiteRegistry.cases(BenchmarkMode.STANDARD, 0).first { it.validatorVersion == BENCHMARK_RAIN_VALIDATOR }
+        val old = benchmarkSuiteForVersion(17, BenchmarkMode.STANDARD, 0).single { it.id == current.id }
+        val answer = "Water evaporates. Vapour condenses. Clouds develop. Droplets precipitate. " + "water ".repeat(182)
+        for ((test, expected) in listOf(current to true, old to false)) {
+            val passed = validBenchmarkSpeedAnswer(test, answer)
+            assertEquals(expected, passed)
+            val evidence = benchmarkValidation(test, answer, answer, null, passed, null)
+            assertEquals(expected, evidence.gradePassed)
+            assertEquals(expected, evidence.factualCorrect)
+        }
+        assertEquals(false, validBenchmarkSpeedAnswer(current, answer.replace("condenses", "collects")))
+        assertEquals(false, validBenchmarkSpeedAnswer(current, answer.substringBefore(" water ")))
+    }
+
     @Test fun recognizesInflectionsAndPluralClouds() {
         assertTrue(benchmarkRainConceptWordForms("Water evaporates, vapor condensed, clouds formed, and droplets precipitated.").values.all { it })
     }

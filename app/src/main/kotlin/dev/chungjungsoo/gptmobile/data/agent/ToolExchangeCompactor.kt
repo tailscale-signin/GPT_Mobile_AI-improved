@@ -244,15 +244,22 @@ internal object ToolExchangeCompactor {
         // A completed provider round proves that these exact bodies were already
         // delivered. Keep their call/result boundary, error metadata, and any
         // bounded semantic summary, but do not keep paying for a large raw body on
-        // every later round. Complete GitHub pages stay eligible for the bounded
-        // replay allowance so follow-up rounds can use their exact evidence.
+        // every later round. Keep complete pages until delivery is proven and a
+        // native semantic summary and complete retained original are both available.
         val consumedPayloads = BooleanArray(flattenedResults.size) { index ->
             val result = flattenedResults[index]
             result.callId in consumedCallIds &&
                 index !in requiredBodies &&
                 result.callId !in priorityCallIds &&
                 measurements[index].tokens > MIN_RESULT_TOKENS &&
-                GitHubReplayRecovery.envelope(result.content)?.get("local_page_complete") != JsonPrimitive(true)
+                (
+                    GitHubReplayRecovery.envelope(result.content)?.get("local_page_complete") != JsonPrimitive(true) ||
+                        result.callId !in pendingIds &&
+                        result.callId !in resultTokenAllowances &&
+                        !result.isError &&
+                        result.executionReceipt?.get("retained_original_complete") == JsonPrimitive(true) &&
+                        (result.executionReceipt["semantic_summary"] as? JsonObject)?.get("schema") == JsonPrimitive("github.semantic-summary.v1")
+                    )
         }
         var resultIndex = 0
         var remaining = hardBudget

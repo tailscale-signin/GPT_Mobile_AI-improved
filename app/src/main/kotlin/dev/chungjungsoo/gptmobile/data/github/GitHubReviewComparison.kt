@@ -1166,20 +1166,33 @@ internal object GitHubReviewComparison {
         val default = selected.text("default_branch").ifBlank { (selected["repository"] as? JsonObject)?.text("default_branch").orEmpty() }
         val selection = baseline(task)
         if (selection.invalid) return state("BASELINE_REQUIRED", "The supplied baseline is missing, unsupported or ambiguous. Send one literal baseline on its own line: Baseline: <commit, tag or branch>. Saved observations remain retained.")
-        val choiceId = "review-baseline-" + GitHubEvidenceBook.digest("$task|$targetRepository|$head").take(24)
+        val initialChoiceId = "review-baseline-" + GitHubEvidenceBook.digest("$task|$targetRepository|$head").take(24)
+        val resumeChoiceId = resumeTurn?.takeIf { it.matches(Regex("[0-9]{1,20}:[0-9]{1,20}")) }
+            ?.let { "$initialChoiceId-turn-" + GitHubEvidenceBook.digest(it).take(24) }
+        val choiceId = resumeChoiceId ?: initialChoiceId
+        val priorChoiceId = Regex("${Regex.escape(initialChoiceId)}(?:-turn-[0-9a-f]{24})?")
         val choiceEntry = receipts.entries.lastOrNull { (_, row) ->
             targetReceipt(row) &&
                 row.text("tool") == "github_decide" &&
-                row.text("call_id") == choiceId &&
+                priorChoiceId.matches(row.text("call_id")) &&
                 row["shared_result"] == JsonPrimitive(true) &&
                 row["dispatched"] == JsonPrimitive(false)
         }
         val choice = choiceEntry?.value
         if (selection.ref == null) baselineDecisionReceiptId = choiceEntry?.key
         val requestedBase = selection.ref ?: choice?.let {
-            // A local decision supplies a selector only. The comparison and its evidence still require GitHub receipts.
+            // Reopen a dismissed local choice once per explicit chat turn. Polls and restores of
+            // that same turn remain paused. A previous successful answer still resolves normally.
             val result = data(it)
-            if (it["success"] != JsonPrimitive(true) || result["cancelled"] != JsonPrimitive(false)) return state("BASELINE_REQUIRED", "Baseline selection stopped. The review observations are saved.")
+            if (it["success"] != JsonPrimitive(true) || result["cancelled"] != JsonPrimitive(false)) {
+                if (resumeChoiceId != null &&
+                    receipts.values.none { row -> row.text("call_id") == resumeChoiceId } &&
+                    (result["cancelled"] == JsonPrimitive(true) || it.text("error_code") == "GITHUB_USER_STOP")
+                ) {
+                    return@let null
+                }
+                return state("BASELINE_REQUIRED", "Baseline selection paused. Continue to choose a baseline using the saved review observations.")
+            }
             val answer = result.text("user_answer")
             val options = (args(it)["options"] as? JsonArray).orEmpty().filterIsInstance<JsonObject>()
             val parent = options.singleOrNull { option -> option.text("label") == answer && option.text("label").startsWith("Before this commit") }

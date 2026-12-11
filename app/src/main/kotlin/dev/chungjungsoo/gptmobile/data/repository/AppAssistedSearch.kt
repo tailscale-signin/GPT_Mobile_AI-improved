@@ -71,7 +71,8 @@ internal object AppAssistedSearch {
         callId: String,
         execute: suspend () -> AgentToolResult
     ): AgentToolResult {
-        if (access == null) return execute()
+        val policy = kotlinx.coroutines.currentCoroutineContext()[AdaptiveWebSearch]
+        if (access == null || policy?.instant != true || !policy.searchAllowed) return execute()
         val key = dev.chungjungsoo.gptmobile.data.research.researchHash("${access.scope}\n$task")
         if (!access.canReuse()) {
             evidenceCache.remove(key)
@@ -97,16 +98,18 @@ internal object AppAssistedSearch {
         val existing = pending.putIfAbsent(key, flight)
         if (existing != null) {
             val shared = existing.await()
-            return if (shared != null && shared.fresh(access.nowNanos()) && access.canReuse()) reuse(shared) else execute()
+            return if (shared != null && access.canReuse() && shared.fresh(access.nowNanos())) reuse(shared) else execute()
         }
         try {
             val cached = evidenceCache[key]?.takeIf { it.fresh(access.nowNanos()) }
-            if (cached != null && access.canReuse()) {
+            if (cached != null && access.canReuse() && cached.fresh(access.nowNanos())) {
                 flight.complete(cached)
                 return reuse(cached)
             }
             val discovery = discoveries[key]?.takeIf { access.nowNanos() - it.atNanos in 0 until 3_600_000_000_000L }
             val result = if (discovery == null) execute() else withContext(OfficialDiscovery(discovery.domains)) { execute() }
+            // Age is measured from retrieval, not from a potentially suspended authority check.
+            val receivedAt = access.nowNanos()
             val sources = searchSources(result)
             if (!result.isError &&
                 !result.outputBudgetExhausted &&
@@ -117,8 +120,8 @@ internal object AppAssistedSearch {
             ) {
                 val now = access.nowNanos()
                 val dispatched = (result.executionReceipt?.get("dispatchedAttemptCount") as? JsonPrimitive)?.content?.toIntOrNull() ?: 0
-                val entry = CachedEvidence(now, AuthoritativeSearchEvidence.freshnessMillis(task) * 1_000_000L, sources, AuthoritativeSearchEvidence.corroboratedStatus(task, sources), dispatched)
-                if (AuthoritativeSearchEvidence.sufficient(task, sources)) {
+                val entry = CachedEvidence(receivedAt, AuthoritativeSearchEvidence.freshnessMillis(task) * 1_000_000L, sources, AuthoritativeSearchEvidence.corroboratedStatus(task, sources), dispatched)
+                if (entry.fresh(now) && AuthoritativeSearchEvidence.sufficient(task, sources)) {
                     synchronized(evidenceCache) {
                         evidenceCache.entries.removeIf { !it.value.fresh(now) }
                         if (evidenceCache.size >= 64) evidenceCache.keys.firstOrNull()?.let(evidenceCache::remove)
@@ -129,8 +132,9 @@ internal object AppAssistedSearch {
                             discoveries[key] = Discovery(now, domains)
                         }
                     }
+                    // An insufficient or expired response cannot satisfy another admitted turn.
+                    flight.complete(entry)
                 }
-                flight.complete(entry)
             }
             return result
         } finally {

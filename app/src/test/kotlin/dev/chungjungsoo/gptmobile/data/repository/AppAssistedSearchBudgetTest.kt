@@ -81,6 +81,120 @@ class AppAssistedSearchBudgetTest {
         assertEquals(3, calls.get())
     }
 
+    @Test fun cacheExpiryDuringLiveAuthorityCheckCannotDeliverStaleEvidence() = runBlocking {
+        val question = "Is Orion Example dead?"
+        var now = 0L
+        var checks = 0
+        var expireOnSecondCheck = false
+        var calls = 0
+        val access = AppAssistedSearch.CacheAccess(java.util.UUID.randomUUID().toString(), { now }) {
+            checks++
+            if (expireOnSecondCheck && checks == 2) now = 300_000_000_000L
+            true
+        }
+        val engine = object : AgentTool {
+            override val coordinatesChildWork = true
+            override val definition = AgentToolDefinition("web_search", "Authorized aggregate", buildJsonObject {})
+            override suspend fun execute(callId: String, arguments: JsonObject): AgentToolResult {
+                calls++
+                return AgentToolResult(
+                    callId,
+                    ToolResultContent.Json(
+                        Json.parseToJsonElement(
+                            """{"results":[{"title":"Orion Example has died","url":"https://apnews.com/one","snippet":"Orion Example has died at age 71, according to his family."},{"title":"Orion Example dies at 71","url":"https://reuters.com/two","snippet":"The family confirmed today that Orion Example has died."}]}"""
+                        )
+                    ),
+                    false
+                )
+            }
+        }
+        val trace = mockk<ToolTraceSession>()
+        val event = mockk<ToolEvent>(relaxed = true)
+        coEvery { trace.start(any()) } returns event
+        coEvery { trace.finish(any(), any()) } returns null
+        suspend fun lookup(effort: dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort): AppSearchContext {
+            val state = AppSearchContext()
+            val policy = requireNotNull(dev.chungjungsoo.gptmobile.data.agent.tool.AdaptiveWebSearch.forEffort(effort))
+            withContext(state + policy) {
+                val evidence = AppAssistedSearch.prepare(
+                    listOf(MessageV2(content = question, platformType = null)),
+                    listOf(ResolvedAgentTool(engine, null, "Web", "web_search", "web_search")),
+                    trace, "expiry-test", 3500, {}, policy, access
+                )
+                assertTrue(requireNotNull(evidence).contains("https://apnews.com/one"))
+            }
+            return state
+        }
+        val instant = dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.INSTANT
+        assertEquals(null, lookup(instant).cachedStatus)
+        assertEquals(1, calls)
+        checks = 0
+        expireOnSecondCheck = true
+        assertEquals(null, lookup(instant).cachedStatus)
+        assertEquals(2, calls)
+        expireOnSecondCheck = false
+        assertTrue(lookup(instant).cachedStatus != null)
+        assertEquals(2, calls)
+        for (effort in dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.entries.filter { it != instant }) {
+            assertEquals(null, lookup(effort).cachedStatus)
+        }
+        assertEquals(6, calls)
+    }
+
+    @Test fun insufficientConcurrentEvidenceDoesNotSatisfyAnotherTurn() = runBlocking {
+        val entered = CompletableDeferred<Unit>()
+        val release = CompletableDeferred<Unit>()
+        var calls = 0
+        val access = AppAssistedSearch.CacheAccess(java.util.UUID.randomUUID().toString(), { 0L }) { true }
+        val engine = object : AgentTool {
+            override val coordinatesChildWork = true
+            override val definition = AgentToolDefinition("web_search", "Authorized aggregate", buildJsonObject {})
+            override suspend fun execute(callId: String, arguments: JsonObject): AgentToolResult {
+                calls++
+                if (calls == 1) {
+                    entered.complete(Unit)
+                    release.await()
+                }
+                return AgentToolResult(
+                    callId,
+                    ToolResultContent.Json(
+                        Json.parseToJsonElement("""{"results":[{"title":"Orion Example","url":"https://example.org/one","snippet":"Unverified status."}]}""")
+                    ),
+                    false
+                )
+            }
+        }
+        val trace = mockk<ToolTraceSession>()
+        val event = mockk<ToolEvent>(relaxed = true)
+        coEvery { trace.start(any()) } returns event
+        coEvery { trace.finish(any(), any()) } returns null
+        suspend fun lookup(id: String) {
+            val state = AppSearchContext()
+            val policy = requireNotNull(
+                dev.chungjungsoo.gptmobile.data.agent.tool.AdaptiveWebSearch.forEffort(
+                    dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.INSTANT
+                )
+            )
+            withContext(state + policy) {
+                val evidence = AppAssistedSearch.prepare(
+                    listOf(MessageV2(content = "Is Orion Example dead?", platformType = null)),
+                    listOf(ResolvedAgentTool(engine, null, "Web", "web_search", "web_search")),
+                    trace, id, 3500, {}, policy, access
+                )
+                assertTrue(requireNotNull(evidence).contains("Unverified status."))
+                assertEquals(null, state.cachedStatus)
+                assertEquals(0, policy.cacheHits)
+            }
+        }
+        val first = async { lookup("insufficient-first") }
+        entered.await()
+        val second = async(start = kotlinx.coroutines.CoroutineStart.UNDISPATCHED) { lookup("insufficient-second") }
+        release.complete(Unit)
+        first.await()
+        second.await()
+        assertEquals(2, calls)
+    }
+
     @Test fun exhaustedSearchBudgetSeparatesUnsentCallsWithheldResultsAndEngineFailures() = runBlocking {
         data class Case(val dispatched: Boolean, val isError: Boolean, val code: String?, val expected: String, val message: String)
         val cases = listOf(

@@ -26,6 +26,25 @@ def apk_set_digest(base: Path, splits: list[Path]) -> str:
     return hashlib.sha256(payload.encode()).hexdigest()
 
 
+def observed_manifest_digest(run):
+    """Compare actual ordered case definitions, independently of their declared hash."""
+    manifest = run.get("caseManifest")
+    if not isinstance(manifest, list) or not manifest or not all(isinstance(case, dict) for case in manifest):
+        return None
+    encoded = json.dumps(manifest, sort_keys=True, separators=(",", ":"), ensure_ascii=True, allow_nan=False)
+    return hashlib.sha256(encoded.encode("ascii")).hexdigest()
+
+
+def matched_standard_key(row):
+    settings, fixture, observed, seed = (row.get(k) for k in
+                                         ("profileSettings", "fixture", "observedManifest", "seed"))
+    if (row.get("mode") == "STANDARD" and type(seed) is int
+            and all(isinstance(value, str) and re.fullmatch("[a-f0-9]{64}", value)
+                    for value in (settings, fixture, observed))):
+        return settings, fixture, observed, seed
+    return None
+
+
 def ratio_met(row, minimum):
     if not isinstance(row, dict):
         return None
@@ -267,7 +286,8 @@ def qualify(exports, revision, apk, profile):
             settings = run.get("matchedProfileKey")
             fixture = run.get("fixtureManifestHash")
             seed = run.get("fixtureRotationSeed")
-            row = {"mode": mode, "policy": policy, "checks": checks, "profileSettings": settings, "fixture": fixture, "seed": seed}
+            row = {"mode": mode, "policy": policy, "checks": checks, "profileSettings": settings,
+                   "fixture": fixture, "observedManifest": observed_manifest_digest(run), "seed": seed}
             # Normalized exports can assign different storage references to identical evidence.
             signature = [(s.get("testId"), s.get("attemptId"), s.get("outcome"), s.get("answerHash"),
                           tuple(s["physicalRequestIds"]) if isinstance(s.get("physicalRequestIds"), list) else ())
@@ -291,9 +311,9 @@ def qualify(exports, revision, apk, profile):
                     rows[key]["checks"]["independentExecution"] = None
     paired = {}
     for row in rows.values():
-        settings, fixture, seed = row["profileSettings"], row["fixture"], row["seed"]
-        if row["mode"] == "STANDARD" and all(re.fullmatch("[0-9a-f]{64}", value or "") for value in (settings, fixture)) and type(seed) is int:
-            paired.setdefault((settings, fixture, seed), set()).add(row["policy"])
+        key = matched_standard_key(row)
+        if key is not None:
+            paired.setdefault(key, set()).add(row["policy"])
     matched = any(policies == {NATIVE, ASSISTED} for policies in paired.values())
     diagnostic = any(r["mode"] == "DIAGNOSTIC" for r in rows.values())
     dispositions = [value for row in rows.values() for value in row["checks"].values()]
@@ -378,9 +398,11 @@ def qualify_matrix(exports, revision, apk, profiles):
         subjects[uid] = subject
         pairs = {}
         for row in result["runs"].values():
-            if row["mode"] == "STANDARD" and all(re.fullmatch("[a-f0-9]{64}", row[k] or "") for k in ("profileSettings", "fixture")) and type(row["seed"]) is int:
-                pairs.setdefault((row["fixture"], row["seed"], row["profileSettings"]), set()).add(row["policy"])
-        paired_fixtures.append({(f, seed) for (f, seed, _), policies in pairs.items() if policies == {NATIVE, ASSISTED}})
+            key = matched_standard_key(row)
+            if key is not None:
+                pairs.setdefault(key, set()).add(row["policy"])
+        paired_fixtures.append({(fixture, observed, seed) for (_, fixture, observed, seed), policies in pairs.items()
+                                if policies == {NATIVE, ASSISTED}})
     matched = bool(paired_fixtures and set.intersection(*paired_fixtures))
     complete = (matched and lanes == {"local", "remote"} and all(subjects.values())
                 and len(set(subjects.values())) == len(profiles) and not duplicates)

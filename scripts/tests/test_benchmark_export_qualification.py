@@ -76,6 +76,44 @@ class BenchmarkExportQualificationTest(unittest.TestCase):
         self.three[1]["runs"][0]["fixtureRotationSeed"] += 1
         self.assertEqual("INCOMPLETE", self.qualify(self.three)["benchmarkTargetStatus"])
 
+    def test_matched_modes_require_actual_ordered_manifest_not_just_declared_hash(self):
+        for change in ("order", "validator", "question", "tool_order"):
+            with self.subTest(change=change):
+                changed = copy.deepcopy(self.three)
+                run = changed[2]["runs"][0]
+                manifest = run["caseManifest"]
+                if change == "order":
+                    manifest[0], manifest[1] = manifest[1], manifest[0]
+                elif change == "validator":
+                    manifest[0]["validatorVersion"] = "other"
+                    run["samples"][0]["validatorVersion"] = "other"
+                elif change == "question":
+                    manifest[0]["intelligenceQuestions"][0]["description"] = "different"
+                else:
+                    manifest[6]["toolOrder"] = ["different"]
+                result = self.qualify(changed)
+                self.assertFalse(result["hasMatchedStandardModes"])
+                self.assertEqual("INCOMPLETE", result["benchmarkTargetStatus"])
+        reordered = copy.deepcopy(self.three)
+        manifest = reordered[2]["runs"][0]["caseManifest"]
+        manifest[0] = dict(reversed(list(manifest[0].items())))
+        self.assertEqual("MET", self.qualify(reordered)["benchmarkTargetStatus"])
+
+    def test_duplicate_completed_export_cannot_change_manifest(self):
+        changed = copy.deepcopy(self.three[1])
+        changed["runs"][0]["caseManifest"][0]["description"] = "changed"
+        with self.assertRaises(ValueError):
+            self.qualify(self.three + [changed])
+
+    def test_matrix_requires_actual_manifest_across_profiles(self):
+        reports = self.matrix_exports()
+        for report in reports[-2:]:
+            report["runs"][0]["caseManifest"][0]["description"] = "different"
+        result = qualification.qualify_matrix(reports, self.sha, self.apk, ["remote", "local"])
+        self.assertTrue(all(row["hasMatchedStandardModes"] for row in result["profiles"].values()))
+        self.assertFalse(result["hasSharedMatchedFixtures"])
+        self.assertEqual("INCOMPLETE", result["benchmarkTargetStatus"])
+
     def test_bad_identity_inconsistent_grades_and_unknown_receipts(self):
         self.assertEqual("INCOMPLETE", self.qualify(self.three[:1])["benchmarkTargetStatus"])
         for key, value in (("appCommit", "0" * 40), ("installedApkSetSha256", "0" * 64)):

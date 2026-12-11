@@ -91,6 +91,73 @@ class BenchmarkReadinessRunnerTest {
         assertEquals(BENCHMARK_WORKLOAD_READINESS_POLICY, result.workloadQualificationPolicy)
     }
 
+    @Test fun successfulVisibleCanaryReservesObservedReasoningBeforeFreshQualification() = runTest {
+        val speed = BenchmarkCase("scored-speed", "Scored speed", "speed", "Hidden scored prompt")
+        val requested = mutableListOf<Int>()
+        val saved = mutableListOf<BenchmarkReadinessReceipt>()
+        val result = BenchmarkReadinessRunner({ _, _ -> metadata(false) }, { test, context, retain ->
+            val sample = passed(test, null, false).copy(cleanupReceipt = "not_required", providerHttpStatus = 200)
+            val observed = if (test.category == "speed") {
+                val allowance = requireNotNull(context.outputBudget).outputTokens
+                requested += allowance
+                sample.copy(
+                    workload = test.workload,
+                    attemptId = test.id,
+                    physicalRequestIds = listOf("physical-${test.id}"),
+                    requestAdmitted = true,
+                    outputCharacters = 1201,
+                    outputTokens = 542,
+                    estimatedTokens = false,
+                    reasoningTokens = 286,
+                    reasoningTokenConfidence = "final_reported",
+                    outputTokenConfidence = "final_reported",
+                    finishReason = "response.completed",
+                    effectiveRequestOutputTokens = allowance,
+                    outputBudgetPolicy = BENCHMARK_VISIBLE_ANSWER_POLICY,
+                    rounds = listOf(
+                        BenchmarkRoundMetrics(
+                            0, 122, 542, false, "response.completed", true,
+                            reasoningTokens = 286,
+                            reasoningTokenConfidence = "final_reported",
+                            outputTokenConfidence = "final_reported"
+                        )
+                    )
+                )
+            } else {
+                sample
+            }
+            observed.also { retain(it) }
+        }, { saved += it }).run(
+            listOf(speed),
+            policy,
+            false,
+            false,
+            scopedCapabilities = true,
+            outputBudgetPolicy = BENCHMARK_VISIBLE_ANSWER_POLICY,
+            initialOutputBudgets = mapOf("speed" to visibleBudget())
+        )
+        assertTrue(result.ready)
+        assertEquals(listOf(880, 1452), requested)
+        assertEquals(572, result.outputBudgets["speed"]?.reasoningReserveTokens)
+        assertEquals("readiness-visible-answer-0", result.outputBudgets["speed"]?.sourceProbeId)
+        assertTrue(saved.any { it.probes.size == 2 && it.outputBudgets["speed"]?.outputTokens == 1452 })
+        assertEquals(3, result.probes.size)
+        val initial = requireNotNull(result.probes[1].sample)
+        val budget = visibleBudget()
+        fun adjust(sample: BenchmarkSample, previous: Set<Pair<String, String>> = emptySet()) =
+            benchmarkSuccessfulReadinessOutputBudget(budget, sample, 1, emptySet(), previous)
+        assertEquals(1452, adjust(initial)?.outputTokens)
+        assertNull(adjust(initial.copy(reasoningTokenConfidence = "estimated")))
+        assertNull(adjust(initial.copy(effectiveRequestOutputTokens = 881)))
+        assertNull(adjust(initial.copy(outputTokens = 285)))
+        assertNull(adjust(initial.copy(rounds = emptyList())))
+        assertNull(adjust(initial.copy(physicalRequestIds = emptyList())))
+        assertNull(adjust(initial.copy(terminalReceived = false)))
+        assertNull(adjust(initial.copy(workload = "speed")))
+        assertNull(adjust(initial, initial.readinessPhysicalIdentities()))
+        assertNull(benchmarkSuccessfulReadinessOutputBudget(budget.copy(ceilingTokens = 1000), initial, 1, emptySet(), emptySet()))
+    }
+
     @Test fun failedSecondBudgetProbeCannotLoopAndUnknownTransportCannotGrowAllowance() = runTest {
         val speed = BenchmarkCase("scored-speed", "Scored speed", "speed", "Hidden scored prompt")
         for (knownTerminal in listOf(true, false)) {

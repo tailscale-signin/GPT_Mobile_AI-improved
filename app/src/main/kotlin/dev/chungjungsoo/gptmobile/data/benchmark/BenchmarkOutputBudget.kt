@@ -17,7 +17,7 @@ internal const val BENCHMARK_OUTPUT_BUDGET_EXHAUSTED = "OUTPUT_BUDGET_EXHAUSTED"
 internal const val BENCHMARK_VISIBLE_READINESS = "workload:visible-answer"
 internal const val BENCHMARK_ENGINEERING_READINESS = "workload:engineering-chain"
 internal const val BENCHMARK_VISIBLE_READINESS_MAX_ADJUSTMENTS = 3
-internal const val BENCHMARK_WORKLOAD_READINESS_POLICY = "benchmark-workload-readiness-v3"
+internal const val BENCHMARK_WORKLOAD_READINESS_POLICY = "benchmark-workload-readiness-v4"
 
 /** An explicit planning envelope, never a tokenizer measurement or a claim that reasoning was disabled. */
 @Serializable
@@ -152,6 +152,92 @@ internal fun benchmarkObservedOutputBudget(
         outputTokens = candidate,
         reasoningReserveTokens = reasoning,
         source = "reported-reasoning-plus-visible-envelope",
+        previousOutputTokens = current.outputTokens,
+        sourceProbeId = probeId
+    )
+}
+
+/**
+ * A successful canary can still leave no room for reasoning on the next request.
+ * Requalify an enlarged envelope only from an independent, completed remote probe
+ * with matched request and round usage. The margin is a planning heuristic, not
+ * provider control, a guarantee of future usage, or a reason to change user limits.
+ */
+internal fun benchmarkSuccessfulReadinessOutputBudget(
+    current: BenchmarkOutputBudgetDecision,
+    probe: BenchmarkSample,
+    adjustment: Int,
+    priorProbeIds: Set<String>,
+    priorPhysicalIdentities: Set<Pair<String, String>>
+): BenchmarkOutputBudgetDecision? {
+    if (current.policy != BENCHMARK_VISIBLE_ANSWER_POLICY ||
+        !current.feasible ||
+        adjustment !in 1..BENCHMARK_VISIBLE_READINESS_MAX_ADJUSTMENTS ||
+        (adjustment == 1) != (current.previousOutputTokens == null) ||
+        probe.category != current.category ||
+        probe.workload != "visible_answer_canary_v1" ||
+        !probe.testId.startsWith("readiness-visible-answer-") ||
+        probe.outcome != BenchmarkOutcome.PASSED ||
+        probe.dispositionOnly ||
+        probe.failure != null ||
+        probe.failureCategory != null ||
+        probe.assistedOutcome != null ||
+        probe.answerTruncated ||
+        probe.outputCharacters <= 0 ||
+        probe.requestAdmitted != true ||
+        !probe.setupExecutionRetired(false) ||
+        probe.runtimeCleanup != null ||
+        probe.providerHttpStatus !in 200..299 ||
+        probe.reconnectAttempts != 0 ||
+        probe.toolCalls != 0 ||
+        probe.outputBudgetPolicy != current.policy ||
+        probe.effectiveRequestOutputTokens != current.outputTokens ||
+        probe.physicalRequestIds.any { it.isBlank() } ||
+        probe.physicalRequestIds.distinct().size != 1
+    ) {
+        return null
+    }
+    val probeId = probe.attemptId?.takeIf { it.isNotBlank() } ?: return null
+    if (probeId == current.sourceProbeId || probeId in priorProbeIds ||
+        probe.readinessPhysicalIdentities().any { it in priorPhysicalIdentities }
+    ) {
+        return null
+    }
+    val completeReasons = setOf("stop", "eos", "end_turn", "response.completed", "completed")
+    val round = probe.rounds.singleOrNull() ?: return null
+    if (probe.finishReason?.lowercase() !in completeReasons ||
+        round.finishReason?.lowercase() !in completeReasons ||
+        !round.terminalReceived ||
+        round.reasoningControlsTruncated ||
+        round.reasoningControls.mapNotNull { it.physicalAttemptIdHash }.distinct().size > 1 ||
+        probe.estimatedTokens ||
+        round.estimatedOutput ||
+        probe.outputTokenConfidence != "final_reported" ||
+        round.outputTokenConfidence != "final_reported" ||
+        probe.reasoningTokenConfidence != "final_reported" ||
+        round.reasoningTokenConfidence != "final_reported"
+    ) {
+        return null
+    }
+    val reasoning = probe.reasoningTokens?.takeIf { it > 0 } ?: return null
+    if (round.reasoningTokens != reasoning ||
+        round.outputTokens != probe.outputTokens ||
+        probe.outputTokens <= reasoning ||
+        probe.outputTokens > current.outputTokens
+    ) {
+        return null
+    }
+    val available = current.ceilingTokens - current.visibleAnswerReserveTokens
+    if (reasoning > available) return null
+    val reserve = minOf(available.toLong(), reasoning.toLong() * 2).toInt()
+        .coerceAtLeast(current.reasoningReserveTokens)
+    val required = current.visibleAnswerReserveTokens.toLong() + reserve
+    if (required <= current.outputTokens) return null
+    val candidate = if (adjustment == BENCHMARK_VISIBLE_READINESS_MAX_ADJUSTMENTS) current.ceilingTokens else required.toInt()
+    return current.copy(
+        outputTokens = candidate,
+        reasoningReserveTokens = reserve,
+        source = "successful-probe-reasoning-plus-visible-envelope",
         previousOutputTokens = current.outputTokens,
         sourceProbeId = probeId
     )

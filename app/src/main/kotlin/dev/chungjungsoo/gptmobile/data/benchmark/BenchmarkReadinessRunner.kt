@@ -254,8 +254,7 @@ internal class BenchmarkReadinessRunner(
                 // Qualification is a bounded sequence of new probes, never a replay of a
                 // scored case. Retain each failure before admitting its successor.
                 var adjustment = 0
-                while (!result.passed &&
-                    !local &&
+                while (!local &&
                     quickRetest == null &&
                     policy != BenchmarkExecutionPolicy.PROFILE_SETTINGS_V1 &&
                     adjustment < BENCHMARK_VISIBLE_READINESS_MAX_ADJUSTMENTS
@@ -265,13 +264,23 @@ internal class BenchmarkReadinessRunner(
                     val priorSamples = receipt.probes.dropLast(1).mapNotNull { it.sample }
                     val priorProbeIds = priorSamples.map { it.attemptId ?: it.testId }.toSet()
                     val priorPhysicalIdentities = priorSamples.flatMap { it.readinessPhysicalIdentities() }.toSet()
-                    val enlarged = benchmarkObservedOutputBudget(
-                        current,
-                        observed,
-                        adjustment + 1,
-                        priorProbeIds,
-                        priorPhysicalIdentities
-                    ) ?: break
+                    val enlarged = if (result.passed) {
+                        benchmarkSuccessfulReadinessOutputBudget(
+                            current,
+                            observed,
+                            adjustment + 1,
+                            priorProbeIds,
+                            priorPhysicalIdentities
+                        )
+                    } else {
+                        benchmarkObservedOutputBudget(
+                            current,
+                            observed,
+                            adjustment + 1,
+                            priorProbeIds,
+                            priorPhysicalIdentities
+                        )
+                    } ?: break
                     adjustment++
                     receipt = receipt.copy(outputBudgets = receipt.outputBudgets + ("speed" to enlarged))
                     save()

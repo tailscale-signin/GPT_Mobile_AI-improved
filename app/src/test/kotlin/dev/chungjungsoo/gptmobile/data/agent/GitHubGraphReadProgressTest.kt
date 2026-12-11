@@ -99,6 +99,41 @@ class GitHubGraphReadProgressTest {
         assertFalse(tracker.observe(call, status("""{"processed_files":0,"expected_files":10,"tree_complete":true}""")) == true)
     }
 
+    @Test fun preparationAndCoverageCountersAdvanceIndependently() {
+        val tracker = GitHubGraphReadProgress()
+        fun observe(position: Int, processed: Int, expected: Int, omitPosition: Boolean = false): Boolean? {
+            val (call, result) = page(position)
+            val body = (result.content as ToolResultContent.Json).value.jsonObject
+            val graph = JsonObject(body.getValue("graph").jsonObject + mapOf(
+                "processed_files" to JsonPrimitive(processed),
+                "expected_files" to JsonPrimitive(expected)
+            ))
+            val fields = if (omitPosition) body - "prepared_through" - "index_cursor" else body
+            return tracker.observe(call, result.copy(content = ToolResultContent.Json(JsonObject(fields + ("graph" to graph)))))
+        }
+        assertTrue(observe(50, 10, 20) == true)
+        // Cached source preparation can advance while the cursor is unchanged or absent.
+        assertTrue(observe(50, 11, 20) == true)
+        assertFalse(observe(50, 11, 20, omitPosition = true) == true)
+        assertTrue(observe(50, 12, 20, omitPosition = true) == true)
+        // The inventory path count is not a denominator for supported source coverage.
+        assertTrue(observe(50, 12, 21) == true)
+        assertTrue(observe(51, 12, 21) == true)
+        // Regressing or missing counters cannot reset independent high-water marks.
+        assertFalse(observe(49, 10, 19) == true)
+        assertFalse(observe(51, 12, 21) == true)
+    }
+
+    @Test fun phoneCursorRequiresItsOwnObservedPreparationPosition() {
+        val (call, result) = page(1)
+        val body = (result.content as ToolResultContent.Json).value.jsonObject
+        val graph = JsonObject(body.getValue("graph").jsonObject + ("processed_files" to JsonPrimitive(1)))
+        val missingPosition = JsonObject(body - "prepared_through" + ("graph" to graph))
+        val tracker = GitHubGraphReadProgress()
+        assertFalse(tracker.observe(call, result.copy(content = ToolResultContent.Json(missingPosition))) == true)
+        assertTrue(tracker.observe(call, result) == true)
+    }
+
     @Test fun bundleProgressRequiresNewSourceIntervalsOrIndividualIdentifiers() {
         val (initial, original) = page(1)
         val call = initial.copy(arguments = json("""{"action":"task_context_bundle","map_source":"phone"}"""))

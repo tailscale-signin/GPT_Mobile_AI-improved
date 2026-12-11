@@ -11,7 +11,7 @@ import kotlinx.serialization.json.intOrNull
 
 /** An index frontier or newly observed graph input is work; a changed cursor alone is not. */
 internal class GitHubGraphReadProgress {
-    private data class Frontier(val prepared: Int, val paths: Int, val complete: Boolean, val treeComplete: Boolean)
+    private data class Frontier(val counts: Map<String, Int>, val complete: Boolean, val treeComplete: Boolean)
     private val frontiers = linkedMapOf<String, Frontier>()
     private val observations = linkedSetOf<String>()
     private val sourceRanges = linkedMapOf<String, MutableList<IntRange>>()
@@ -79,18 +79,32 @@ internal class GitHubGraphReadProgress {
             ) {
                 return false
             }
-            val prepared = data.number("prepared_through") ?: graph.number("processed_files") ?: 0
-            val paths = data.number("total_paths") ?: data.number("expected_files") ?: graph.number("expected_files") ?: 0
+            // Preparation position, indexed supported files, tree paths and expected
+            // sources are different units. Never substitute one frontier for another.
+            // A status response may omit a preparation cursor while its indexed
+            // source count still advances.
+            val prepared = data.number("prepared_through")
+            val counts = buildMap {
+                prepared?.let { put("prepared_through", it) }
+                graph.number("processed_files")?.let { put("processed_files", it) }
+                data.number("total_paths")?.let { put("total_paths", it) }
+                graph.number("expected_files")?.let { put("expected_files", it) }
+                if (data !== graph) {
+                    data.number("expected_files")?.let { put("outer_expected_files", it) }
+                }
+            }
             val cursor = data.text("index_cursor")
             if (receipt["map_source"] == JsonPrimitive("phone") && cursor.isNotEmpty()) {
-                if (!cursor.matches(Regex("phone-index:[a-f0-9]{32}:[0-9]+")) || cursor.substringAfterLast(':').toIntOrNull() != prepared) return false
+                if (prepared == null || !cursor.matches(Regex("phone-index:[a-f0-9]{32}:[0-9]+")) || cursor.substringAfterLast(':').toIntOrNull() != prepared) return false
             }
             val complete = data["processing_complete"] == JsonPrimitive(true) || graph["processing_complete"] == JsonPrimitive(true)
             val treeComplete = data["tree_complete"] == JsonPrimitive(true) || graph["tree_complete"] == JsonPrimitive(true)
             val previous = frontiers[key]
             if (previous == null && frontiers.size >= 32) return false
-            val advances = previous == null || prepared > previous.prepared || paths > previous.paths || complete && !previous.complete || treeComplete && !previous.treeComplete
-            frontiers[key] = Frontier(maxOf(prepared, previous?.prepared ?: 0), maxOf(paths, previous?.paths ?: 0), complete || previous?.complete == true, treeComplete || previous?.treeComplete == true)
+            val advances = previous == null || counts.any { (field, count) -> count > (previous.counts[field] ?: 0) } || complete && !previous.complete || treeComplete && !previous.treeComplete
+            val retained = previous?.counts.orEmpty().toMutableMap()
+            for ((field, count) in counts) retained[field] = maxOf(count, retained[field] ?: 0)
+            frontiers[key] = Frontier(retained, complete || previous?.complete == true, treeComplete || previous?.treeComplete == true)
             return advances
         }
         // Identifier discovery unlocks dependent graph reads. Retain bounded stable

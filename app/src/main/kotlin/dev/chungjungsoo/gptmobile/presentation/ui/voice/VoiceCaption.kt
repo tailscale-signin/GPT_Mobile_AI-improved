@@ -4,6 +4,7 @@ import dev.chungjungsoo.gptmobile.data.voice.VoiceCaptionTiming
 import dev.chungjungsoo.gptmobile.data.voice.VoicePhase
 import dev.chungjungsoo.gptmobile.data.voice.VoiceSpeechText
 import dev.chungjungsoo.gptmobile.data.voice.VoiceState
+import dev.chungjungsoo.gptmobile.data.voice.VoiceWordCueProvenance
 import java.text.BreakIterator
 import java.util.Locale
 
@@ -88,7 +89,9 @@ internal data class VoiceCaption(val text: String, val speaker: String, val live
 internal data class VoiceCaptionHighlightHold(
     val text: String = "",
     val playbackId: String? = null,
-    val range: IntRange? = null
+    val range: IntRange? = null,
+    val verifiedRange: IntRange? = null,
+    val estimated: Boolean = false
 ) {
     fun observe(
         caption: VoiceCaption,
@@ -104,12 +107,27 @@ internal data class VoiceCaptionHighlightHold(
         val completed = timing?.takeIf { !it.retractsWord && it.allowsWordHighlight() }?.completedWordRange?.let {
             caption.highlightRange(it, words)
         }
-        // A rejected estimate cannot erase the previous verified word, either.
+        val fallback = timing?.estimatedFallback == true && timing.cueProvenance == VoiceWordCueProvenance.ESTIMATED
         val retract = timing?.let { it.retractsWord && it.allowsWordHighlight() } == true
-        val retained = range?.takeIf { sameSource && !retract }?.let {
-            caption.highlightRange(it, words)
+        val previousVerified = verifiedRange?.takeIf { sameSource }?.let { caption.highlightRange(it, words) }
+        val retained = if (sameSource) {
+            when {
+                !retract -> range
+                fallback && estimated -> previousVerified
+                fallback -> range
+                else -> null
+            }?.let { caption.highlightRange(it, words) }
+        } else {
+            null
         }
-        return VoiceCaptionHighlightHold(caption.text, owner, actual ?: completed ?: retained)
+        val observedWord = actual ?: completed
+        val nextVerified = when {
+            observedWord != null && !fallback -> observedWord
+            retract && !fallback -> null
+            else -> previousVerified
+        }
+        val nextEstimated = if (observedWord != null) fallback else sameSource && estimated && !retract
+        return VoiceCaptionHighlightHold(caption.text, owner, observedWord ?: retained, nextVerified, nextEstimated)
     }
 }
 

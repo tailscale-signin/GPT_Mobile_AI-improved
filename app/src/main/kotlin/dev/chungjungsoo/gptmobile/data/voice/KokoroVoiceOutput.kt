@@ -2188,17 +2188,25 @@ internal class KokoroVoiceOutput(
             val requireVerifiedWordTiming = playback.key.factory.selectedBackend.let {
                 it == VoiceSpeechBackend.POCKET_CPU || it == VoiceSpeechBackend.POCKET_MULTILINGUAL_CPU || it.isCompiledPocket
             }
-            playback.captions.presentationCue(requireVerifiedWordTiming && playback.onTimedRange != null)?.let { cue ->
+            val acousticTimingSelected = playback.captionAlignmentEnabled && playback.key.factory.hasAcousticWordTiming
+            val presentation = if (requireVerifiedWordTiming && playback.onTimedRange != null) {
+                playback.captions.pocketPresentation(presented, acousticTimingSelected, terminal = playback.drain.startedAt != null)
+            } else {
+                playback.captions.active()?.let { VoicePcmPresentation(it) }
+            }
+            presentation?.let { selected ->
+                val cue = selected.cue
                 playback.lastCaptionUpdate = now
                 val snapshot = VoiceCaptionTiming(
                     playback.id, cue.frame, cue.endFrame, captionFrames, VOICE_PCM_SAMPLE_RATE,
                     observedAtNanos, canAdvance, playback.clock.routeEpoch,
                     maxOf(captionFrames, accepted), cue.provenance, cue.reconcilesEstimate,
-                    acousticWordTimingSelected = playback.captionAlignmentEnabled && playback.key.factory.hasAcousticWordTiming,
+                    acousticWordTimingSelected = acousticTimingSelected,
                     rawPresentedFrame = presented,
                     completedWordRange = cue.completedWordRange,
                     retractsWord = cue.retractsWord,
-                    requireVerifiedWordTiming = requireVerifiedWordTiming
+                    requireVerifiedWordTiming = requireVerifiedWordTiming,
+                    estimatedFallback = selected.estimatedFallback
                 )
                 val timed = playback.onTimedRange
                 if (timed != null) {

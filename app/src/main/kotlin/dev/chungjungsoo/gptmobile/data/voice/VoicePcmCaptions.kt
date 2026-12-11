@@ -19,6 +19,9 @@ internal data class VoicePcmCue(
     val retractsWord: Boolean = false
 )
 
+/** Metadata-only choice for the live Pocket renderer; never upgrades estimate provenance. */
+internal data class VoicePcmPresentation(val cue: VoicePcmCue, val estimatedFallback: Boolean = false)
+
 /** The pinned pack produces 600 PCM samples per predicted duration unit, at the requested speed. */
 internal fun kokoroWordFrames(durations: LongArray, wordTokens: IntArray, wordCount: Int, samples: Int): IntArray {
     require(wordTokens.size == wordCount * 2)
@@ -57,6 +60,7 @@ internal class VoicePcmCaptions(
     private var produced = 0L
     private var current: VoicePcmCue? = null
     private var verifiedPresentation: VoicePcmCue? = null
+    private var estimatedPresentation: VoicePcmCue? = null
     private var lastConsumed = 0L
     private var openStreamCue: Pair<Long, VoicePcmCue>? = null
     private var lastStreamEnd = 0L
@@ -630,6 +634,7 @@ internal class VoicePcmCaptions(
             (!cue.range.isEmpty() || cue.completedWordRange != null || cue.retractsWord)
         ) {
             verifiedPresentation = cue
+            estimatedPresentation = null
         }
     }
 
@@ -640,6 +645,53 @@ internal class VoicePcmCaptions(
      */
     @Synchronized fun presentationCue(requireVerifiedWordTiming: Boolean): VoicePcmCue? =
         if (requireVerifiedWordTiming) verifiedPresentation ?: current else current
+
+    /**
+     * Prefer measured words, including coalesced completions. An unavailable or
+     * late optional aligner must not freeze the live captions for the whole reply.
+     * Only the existing queue and actually presented PCM can authorize fallback;
+     * no wall-clock timer, text prediction, audio wait, or new source watermark.
+     */
+    @Synchronized fun pocketPresentation(rawPresentedFrame: Long, alignmentExpected: Boolean, terminal: Boolean = false): VoicePcmPresentation? {
+        val raw = current
+        val verified = verifiedPresentation
+        val observed = minOf(lastConsumed, rawPresentedFrame)
+        val previous = estimatedPresentation
+        val grace = if (alignmentExpected && !terminal) VOICE_PCM_SAMPLE_RATE / 4L else 0L
+        val verifiedIsRecent = observed - (verified?.endFrame ?: 0L) < grace
+        if (raw?.provenance == VoiceWordCueProvenance.ESTIMATED && raw.frame <= observed && observed > 0) {
+            val sameFallback = previous != null &&
+                raw.streamStart == previous.streamStart &&
+                raw.segment == previous.segment &&
+                raw.startByte == previous.startByte &&
+                raw.endByte == previous.endByte
+            if (raw.retractsWord && sameFallback) {
+                estimatedPresentation = raw
+                return VoicePcmPresentation(raw, estimatedFallback = true)
+            }
+            val laterThanVerified = verified == null ||
+                raw.frame >= verified.endFrame &&
+                (raw.streamStart > verified.streamStart ||
+                    raw.streamStart == verified.streamStart && raw.startByte >= verified.endByte)
+            val hasWord = !raw.range.isEmpty() || raw.completedWordRange != null
+            if (!raw.retractsWord && hasWord && laterThanVerified && (!verifiedIsRecent || sameFallback)) {
+                estimatedPresentation = raw
+                return VoicePcmPresentation(raw, estimatedFallback = true)
+            }
+        }
+        // A calibration offset may put the raw queue ahead of the output device.
+        // Retain the already authorized observation, never the unplayed estimate.
+        if (previous != null) return VoicePcmPresentation(previous, estimatedFallback = true)
+        if (raw?.provenance == VoiceWordCueProvenance.SYNTHESIS_SEGMENT &&
+            !raw.range.isEmpty() &&
+            raw.frame <= observed &&
+            observed > 0 &&
+            (verified == null || !verifiedIsRecent && raw.frame >= verified.endFrame)
+        ) {
+            return VoicePcmPresentation(raw)
+        }
+        return verified?.let { VoicePcmPresentation(it) }
+    }
 
     /** Retain the active cue during a pause/refill so the renderer can freeze the same word. */
     @Synchronized fun active(): VoicePcmCue? = current

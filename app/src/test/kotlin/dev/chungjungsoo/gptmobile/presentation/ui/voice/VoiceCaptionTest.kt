@@ -46,6 +46,46 @@ class VoiceCaptionTest {
         assertNull(hold.observe(revised, revised.wordRanges(), null, end.copy(completedWordRange = null), true).range)
     }
 
+    @Test fun pocketFallbackAdvancesAndRetractsWithoutErasingTheLastMeasuredWord() {
+        val caption = VoiceCaption("Say go now.", "AI reply", true)
+        val words = caption.wordRanges()
+        val measured = VoiceCaptionTiming(
+            "pocket",
+            100,
+            200,
+            150,
+            24_000,
+            1,
+            true,
+            cueProvenance = VoiceWordCueProvenance.FORCED_ALIGNMENT,
+            rawPresentedFrame = 150,
+            requireVerifiedWordTiming = true
+        )
+        var hold = VoiceCaptionHighlightHold().observe(caption, words, 0..2, measured, true)
+        val estimate = measured.copy(
+            wordStartFrame = 300,
+            wordEndFrame = 500,
+            presentedFrame = 350,
+            rawPresentedFrame = 299,
+            cueProvenance = VoiceWordCueProvenance.ESTIMATED,
+            estimatedFallback = true
+        )
+        assertEquals(0..2, hold.observe(caption, words, 4..5, estimate, true).range)
+        hold = hold.observe(caption, words, 4..5, estimate.copy(rawPresentedFrame = 350), true)
+        assertEquals(4..5, hold.range)
+        assertEquals(0..2, hold.verifiedRange)
+        val retraction = estimate.copy(
+            wordStartFrame = 350,
+            wordEndFrame = 350,
+            rawPresentedFrame = 350,
+            retractsWord = true
+        )
+        hold = hold.observe(caption, words, null, retraction, true)
+        assertEquals(0..2, hold.range)
+        assertEquals(0..2, hold.observe(caption, words, null, retraction, true).range)
+        assertNull(hold.observe(caption, words, null, retraction.copy(playbackId = "replay"), true).range)
+    }
+
     @Test fun pocketNeverHighlightsUnverifiedEstimatesOrLosesTheLastMeasuredWord() {
         val caption = VoiceCaption("Say go now.", "AI reply", true)
         val words = caption.wordRanges()

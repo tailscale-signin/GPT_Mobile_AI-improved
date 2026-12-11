@@ -103,7 +103,7 @@ private fun VoiceCaptionText(caption: VoiceCaption, spokenRange: IntRange?, spea
         else -> null
     }
     var lastSpoken by remember { mutableIntStateOf(-1) }
-    val focus = active ?: phrase
+    val focus = if (timing?.requireVerifiedWordTiming == true) phrase ?: active else active ?: phrase
     if (speaking && focus != null) SideEffect { lastSpoken = focus.first }
     val base = if (compact) MaterialTheme.typography.bodyMedium else MaterialTheme.typography.bodyLarge
     val focusStyle = base.copy(fontSize = base.fontSize * 2, lineHeight = base.lineHeight * 2, textAlign = TextAlign.Center)

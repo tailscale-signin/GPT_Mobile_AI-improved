@@ -24,8 +24,10 @@ data class VoiceCaptionTiming(
     val completedWordRange: IntRange? = null,
     /** An acoustic correction withdrew an earlier premature highlight, not a word end. */
     val retractsWord: Boolean = false,
-    /** Pocket estimates are search hints, not verified word boundaries. */
-    val requireVerifiedWordTiming: Boolean = false
+    /** Pocket prefers measured boundaries, not unconditionally visible estimates. */
+    val requireVerifiedWordTiming: Boolean = false,
+    /** Explicit presentation fallback authorized by the observed PCM queue. */
+    val estimatedFallback: Boolean = false
 ) {
     init {
         require(sampleRate > 0 && wordStartFrame >= 0 && wordEndFrame >= wordStartFrame && presentedFrame >= 0)
@@ -35,10 +37,12 @@ data class VoiceCaptionTiming(
     /** Only presentation is gated; the producer retains every timing hint for alignment. */
     internal fun allowsWordHighlight(): Boolean =
         cueProvenance != VoiceWordCueProvenance.SYNTHESIS_SEGMENT &&
-            (!requireVerifiedWordTiming || cueProvenance != VoiceWordCueProvenance.ESTIMATED)
+            (!requireVerifiedWordTiming || cueProvenance != VoiceWordCueProvenance.ESTIMATED ||
+                estimatedFallback && rawPresentedFrame?.let { it >= wordStartFrame && it > 0 } == true)
 
     internal fun showsSpokenWord(): Boolean = presentedFrame in wordStartFrame until wordEndFrame &&
-        allowsWordHighlight()
+        allowsWordHighlight() &&
+        (!estimatedFallback || rawPresentedFrame?.let { it in wordStartFrame until wordEndFrame } == true)
 
     /** A source correction must describe the word at the observed presentation position. */
     internal fun authorizesSourceCorrection(): Boolean = reconcilesEstimate &&

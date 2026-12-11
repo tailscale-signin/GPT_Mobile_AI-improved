@@ -11,7 +11,7 @@ import requests
 import sqlite3
 import time
 from pathlib import Path
-from v14 import VERSION, repository_providers
+from v14 import VERSION, engineering_ci_failure, repository_providers
 from fastapi import Request
 from fastapi.responses import JSONResponse, StreamingResponse
 
@@ -74,7 +74,7 @@ def install_engineering_routes(app, service):
             raise ValueError('Expected a JSON object')
         return value
 
-    async def execute(action, *, stage=None, graph_rate_response=False):
+    async def execute(action, *, stage=None, graph_rate_response=False, github_read_rate=False):
         try:
             return await action()
         except EngineeringPreflightError as error:
@@ -97,7 +97,7 @@ def install_engineering_routes(app, service):
         except (ValueError, KeyError, TypeError) as error:
             return JSONResponse({'error': state_or_input_rejection(error, stage)}, status_code=409)
         except requests.HTTPError as error:
-            if not graph_rate_response:
+            if not (graph_rate_response or github_read_rate):
                 # Job admission may already have committed elsewhere. Without a
                 # durable rejection fence, preserve its existing unknown outcome
                 # response; a graph quota receipt cannot reject that command.
@@ -224,7 +224,7 @@ def install_engineering_routes(app, service):
                             readiness={'schema_version': 1, 'graph_ready': readiness['graph_ready'], 'saved_results': False,
                                        'checks': {key: checks[key] for key in ('journal', 'graph_host_github_connection', 'draining')}})
             repository_operations = await thread_call(repository_lifecycle.capabilities)
-            return {**capabilities, 'diagnostic_protocol': 1, 'enabled': readiness['ready'], 'readiness': readiness, 'duration_hours': [3, 6, 12, 24, 0], 'until_complete_limit_hours': 72,
+            return {**capabilities, 'diagnostic_protocol': 1, 'ci_attempt_diagnosis_v1': True, 'enabled': readiness['ready'], 'readiness': readiness, 'duration_hours': [3, 6, 12, 24, 0], 'until_complete_limit_hours': 72,
                     'default_duration_hours': DEFAULT_DURATION_HOURS, 'execution_budget_defaults': dict(DEFAULT_EXECUTION_BUDGET), 'execution_budget_limits': dict(EXECUTION_BUDGET_LIMITS),
                     'instance_id': getattr(getattr(service.store.runtime, 'gateway_service', None), 'instance_id', None),
                     'task_scope_protocol': 1, 'task_scopes': ['read', 'plan', 'implement'], 'features': dict({key: bool(service.store.runtime.GATEWAY_DURABLE_JOBS) for key in FEATURES}, mutation_identity_preconditions_v1=True, repository_lifecycle_v1=repository_operations['enabled']), **{key: bool(service.store.runtime.GATEWAY_DURABLE_JOBS) for key in FEATURES},
@@ -414,6 +414,25 @@ def install_engineering_routes(app, service):
                 graph_readiness['checks']['graph_host_github_connection'] = 'missing'
                 return graph_unavailable(graph_readiness, True)
         return await execute(run, graph_rate_response=True)
+
+    @app.post('/gateway/engineering/ci/diagnosis')
+    @app.post('/v1/gateway/engineering/ci/diagnosis')
+    async def ci_diagnosis(request: Request):
+        async def run():
+            principal(request)
+            selection = await body(request)
+            reader = service.graph.backend
+            if not await thread_call(reader.available):
+                return JSONResponse({'error': {'code': 'engineering_connection_required'}}, status_code=412)
+            try:
+                return await thread_call(engineering_ci_failure.diagnose_attempt, reader, selection)
+            except engineering_ci_failure.AttemptMismatch:
+                return JSONResponse({'error': {'code': 'ci_attempt_identity_changed'}}, status_code=409)
+            except requests.HTTPError as error:
+                if engineering_ci_failure.evidence_unavailable(error):
+                    return JSONResponse({'error': {'code': 'ci_attempt_unavailable'}}, status_code=404)
+                raise
+        return await execute(run, github_read_rate=True)
 
     @app.post('/gateway/engineering/preflight')
     @app.post('/v1/gateway/engineering/preflight')

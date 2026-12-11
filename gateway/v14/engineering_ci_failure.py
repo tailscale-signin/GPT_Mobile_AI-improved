@@ -21,6 +21,12 @@ SOURCE_ERROR = re.compile(r'(?<![^\s:])(?:[^\s:]+\.(?:kt|kts|java|py|tsx?|jsx?|c
 RUNNER_ERROR = re.compile(r'no space left on device|lost communication with the server|the hosted runner .*lost|unable to resolve host|could not resolve host|connection reset by peer', re.I)
 
 
+# A missing package is a dependency observation. The line alone cannot distinguish
+# unavailable package indexes, a misspelled name or a repository configuration error.
+PACKAGE_ERROR = re.compile(r'^(?:\d{4}-\d{2}-\d{2}T[0-9:.]+Z\s+)?(?:##\[error\])?'
+                           r'(?P<signal>E: Unable to locate package [a-z0-9][a-z0-9.+-]*(?::[a-z0-9-]+)?)\s*$', re.I)
+
+
 def evidence_unavailable(error):
     response = error.response
     return response is not None and response.status_code in {403, 404, 410} and not is_rate_limit_response(
@@ -29,11 +35,12 @@ def evidence_unavailable(error):
 
 def diagnostic_signal(item):
     for line in item.get('excerpt', '').splitlines():
-        for category, pattern in (('source', SOURCE_ERROR), ('infrastructure', RUNNER_ERROR)):
+        for category, pattern in (('source', SOURCE_ERROR), ('infrastructure', RUNNER_ERROR), ('dependency', PACKAGE_ERROR)):
             match = pattern.search(line)
             if match:
-                evidence = line[match.start():][:400]
-                signature = evidence if category == 'source' else match.group()
+                start = match.start('signal') if category == 'dependency' else match.start()
+                evidence = line[start:][:400]
+                signature = match.group() if category == 'infrastructure' else evidence
                 digest = hashlib.sha256((category + '\n' + signature.casefold()).encode()).hexdigest()
                 return {'category': category, 'fingerprint': digest, 'evidence_line': evidence}
     return {'category': 'unclassified'}
@@ -68,7 +75,7 @@ def read_log(chunks):
                 line.extend(part[:8192-len(line)])
     first = first or observed()
     excerpt = log_excerpt(tail.decode('utf-8', 'replace'))
-    if not first or first in excerpt:
+    if not first or diagnostic_signal({'excerpt': excerpt}).get('evidence_line') == first:
         return excerpt
     prefix = first + '\n[intervening CI output omitted]\n'
     return prefix + excerpt[-(maximum-len(prefix)):]
@@ -79,7 +86,7 @@ def equivalent_failures(items):
     for row in items:
         signal = row.get('diagnosis') or {}
         key = signal.get('fingerprint')
-        if key and signal.get('category') in {'source', 'infrastructure'}:
+        if key and signal.get('category') in {'source', 'infrastructure', 'dependency'}:
             group = groups.setdefault(key, {'fingerprint': key, 'category': signal['category'], 'jobs': []})
             group['jobs'].append({name: row.get(name) for name in ('head_sha', 'run_id', 'attempt', 'job_id', 'step_number')})
     return [group for group in groups.values() if len({job['run_id'] for job in group['jobs']}) > 1]
@@ -127,25 +134,78 @@ def collect(backend, job, checks):
         if run.get('status') != 'completed' or run.get('conclusion') not in FAILED:
             continue
         path = f"{root}/actions/runs/{run['id']}/attempts/{run['run_attempt']}/jobs"
-        for entry in backend.paged(path, 'jobs', job):
-            if (entry.get('run_id') != run['id'] or entry.get('head_sha') != head or entry.get('conclusion') not in FAILED
-                    or entry.get('run_attempt', run['run_attempt']) != run['run_attempt'] or type(entry.get('id')) is not int
-                    or linked and entry['id'] not in linked[run['id']]):
-                continue
-            steps = [step for step in entry.get('steps', []) if step.get('conclusion') in FAILED and type(step.get('number')) is int]
-            first = min(steps, key=lambda step: step['number']) if steps else {}
-            candidates.append({'head_sha': head, 'run_id': run['id'], 'attempt': run['run_attempt'],
-                               'job_id': entry['id'], 'name': entry['name'], 'conclusion': entry['conclusion'],
-                               'step_number': first.get('number'), 'step_name': first.get('name'),
-                               'failure_time': first.get('completed_at') or entry.get('completed_at')})
+        entries = backend.paged(path, 'jobs', job)
+        candidates.extend(attempt_failures(entries, run, head, linked.get(run['id'])))
+    return diagnose_jobs(candidates, lambda job_id: backend.api(f'{root}/actions/jobs/{job_id}/logs', job=job, text=True))
+
+
+def attempt_failures(entries, run, head, linked=None, *, require_identity=False):
+    candidates = []
+    for entry in entries:
+        if (not isinstance(entry, dict) or entry.get('run_id') != run['id'] or entry.get('head_sha') != head
+                or entry.get('run_attempt', run['run_attempt']) != run['run_attempt'] or type(entry.get('id')) is not int):
+            if require_identity:
+                raise AttemptMismatch('Job inventory does not match the selected attempt')
+            continue
+        if entry.get('conclusion') not in FAILED or (linked is not None and entry['id'] not in linked):
+            continue
+        steps = [step for step in entry.get('steps', []) if step.get('conclusion') in FAILED and type(step.get('number')) is int]
+        first = min(steps, key=lambda step: step['number']) if steps else {}
+        candidates.append({'head_sha': head, 'run_id': run['id'], 'attempt': run['run_attempt'],
+                           'job_id': entry['id'], 'name': entry['name'], 'conclusion': entry['conclusion'],
+                           'step_number': first.get('number'), 'step_name': first.get('name'),
+                           'failure_time': first.get('completed_at') or entry.get('completed_at')})
+    return candidates
+
+
+def diagnose_jobs(candidates, read_log_for_job):
     candidates.sort(key=lambda item: (item['conclusion'] == 'cancelled', item['failure_time'] or '~', item['job_id']))
-    for item in candidates[:5]:
+    selected = candidates[:5]
+    for item in selected:
         try:
-            item['excerpt'] = log_excerpt(backend.api(f"{root}/actions/jobs/{item['job_id']}/logs", job=job, text=True))
+            item['excerpt'] = log_excerpt(read_log_for_job(item['job_id']))
         except requests.HTTPError as error:
             if not evidence_unavailable(error):
                 raise
             item['log_http_status'] = error.response.status_code
             item['log_available'] = False
         item['diagnosis'] = diagnostic_signal(item)
-    return candidates[:5]
+    return selected
+
+
+class AttemptMismatch(ValueError):
+    pass
+
+
+def diagnose_attempt(reader, selection):
+    if set(selection) != {'repository', 'head_sha', 'run_id', 'attempt'}:
+        raise ValueError('Select an exact repository, revision, run and attempt')
+    repo, head, run_id, attempt = (selection[k] for k in ('repository', 'head_sha', 'run_id', 'attempt'))
+    if (not isinstance(repo, str) or not re.fullmatch(r'[A-Za-z0-9-]{1,39}/[A-Za-z0-9_.-]{1,100}', repo)
+            or repo.split('/')[1] in {'.', '..'} or not isinstance(head, str) or not re.fullmatch(r'[a-f0-9]{40}', head)
+            or any(type(n) is not int or not 1 <= n < 2**63 for n in (run_id, attempt))):
+        raise ValueError('Invalid CI attempt selection')
+    root = '/repos/' + repo
+    path = f'{root}/actions/runs/{run_id}/attempts/{attempt}'
+    run = reader.api(path)
+    if (run.get('id') != run_id or run.get('run_attempt') != attempt or run.get('head_sha') != head
+            or str((run.get('repository') or {}).get('full_name', '')).lower() != repo.lower()):
+        raise AttemptMismatch('Run identity or revision differs from the request')
+    report = dict(selection, schema_version=1, status=run.get('status'), conclusion=run.get('conclusion'),
+                  failure_jobs=[], failed_job_count=None)
+    if run.get('status') != 'completed':
+        return report
+    if run.get('conclusion') not in FAILED:
+        if run.get('conclusion') in {'success', 'neutral', 'skipped'}:
+            report['failed_job_count'] = 0
+        return report
+    candidates = attempt_failures(reader.paged(path + '/jobs', 'jobs'), run, head, require_identity=True)
+    selected = diagnose_jobs(candidates, lambda job_id: reader.api(f'{root}/actions/jobs/{job_id}/logs', text=True))
+    for row in selected:
+        # Expose the bounded diagnostic and step identity, never a raw log tail.
+        row.pop('excerpt', None)
+        for field in ('name', 'step_name'):
+            if isinstance(row[field], str):
+                row[field] = log_excerpt(row[field])[:256]
+    report.update(failure_jobs=selected, failed_job_count=len(candidates), omitted_failed_jobs=len(candidates) - len(selected))
+    return report

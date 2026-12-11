@@ -3004,7 +3004,9 @@
             "L01"
           ],
           "status": "PARTIAL",
-          "evidence": []
+          "evidence": [
+            "ci-historical-step"
+          ]
         },
         {
           "id": "X02",
@@ -3017,7 +3019,9 @@
           "status": "IMPLEMENTATION_IDENTIFIED",
           "evidence": [
             "ci-attempt",
-            "ci-superseded"
+            "ci-superseded",
+            "ci-historical-step",
+            "ci-historical-identity"
           ]
         },
         {
@@ -3030,7 +3034,8 @@
           ],
           "status": "IMPLEMENTATION_IDENTIFIED",
           "evidence": [
-            "ci-superseded"
+            "ci-superseded",
+            "ci-historical-identity"
           ]
         },
         {
@@ -3044,7 +3049,10 @@
           "status": "IMPLEMENTATION_IDENTIFIED",
           "evidence": [
             "ci-attempt",
-            "ci-superseded"
+            "ci-superseded",
+            "ci-historical-step",
+            "ci-historical-identity",
+            "ci-historical-log-expiry"
           ]
         },
         {
@@ -3059,7 +3067,9 @@
           "evidence": [
             "ci-attempt",
             "ci-log-unavailable",
-            "ci-early-signal"
+            "ci-early-signal",
+            "ci-historical-step",
+            "ci-historical-log-expiry"
           ]
         },
         {
@@ -3074,7 +3084,9 @@
           "evidence": [
             "ci-attempt",
             "ci-signal",
-            "ci-early-signal"
+            "ci-early-signal",
+            "ci-first-observed",
+            "ci-package-signal"
           ]
         },
         {
@@ -3103,7 +3115,10 @@
           "status": "PARTIAL",
           "evidence": [
             "ci-signal",
-            "ci-run-groups"
+            "ci-run-groups",
+            "ci-historical-step",
+            "ci-first-observed",
+            "ci-package-signal"
           ]
         },
         {
@@ -5084,7 +5099,7 @@
       "scope": "A scoped delivery wakes only matching work, including replay after an interrupted wake transaction.",
       "sha256": {
         "gateway/tests/test_gateway_v14_engineering_http.py": "9cd6cdae580884fec4aaf85b48f2e0aa793d79eb686e3bd77eb345d8730c1daf",
-        "gateway/v14/engineering_routes.py": "6838c1e8da2cd9c430177154908083f80eb12546498c3859af1a0ea859cce237",
+        "gateway/v14/engineering_routes.py": "f41e5ca548e2532e46ecb4cd34a8abbbca5e96ec58ff3da44737acb584275435",
         "gateway/v14/engineering.py": "febfff4bc2c3d88d32a966b1baaa099b077a6fc66ee1f0941dc5977dddd67513"
       }
     },
@@ -5095,7 +5110,7 @@
       "scope": "Invalid signatures and repeated deliveries cannot authorize a state transition to merge.",
       "sha256": {
         "gateway/tests/test_gateway_v14_engineering_http.py": "9cd6cdae580884fec4aaf85b48f2e0aa793d79eb686e3bd77eb345d8730c1daf",
-        "gateway/v14/engineering_routes.py": "6838c1e8da2cd9c430177154908083f80eb12546498c3859af1a0ea859cce237",
+        "gateway/v14/engineering_routes.py": "f41e5ca548e2532e46ecb4cd34a8abbbca5e96ec58ff3da44737acb584275435",
         "gateway/v14/engineering.py": "febfff4bc2c3d88d32a966b1baaa099b077a6fc66ee1f0941dc5977dddd67513"
       }
     },
@@ -5179,7 +5194,7 @@
       "scope": "A linked failed check selects its exact attempt and job. An unrelated job, foreign revision and stale attempt cannot supply its diagnostic.",
       "sha256": {
         "gateway/tests/test_gateway_engineering_rest_evidence.py": "49e851378a2788079d9b9f5dfce3f370039fd03cee6acc833237035f3d1468a2",
-        "gateway/v14/engineering_ci_failure.py": "c76623276f1cab461c1aa3edfd0e81596f29d3486573640366ab912a57d4ed3c",
+        "gateway/v14/engineering_ci_failure.py": "e77e4c8ae0e4d305112d1e8fa2864bfdb8dc96727a7c04326122c7d11949b679",
         "gateway/v14/engineering_backend.py": "f0b9fd9f24f7c7687702772f8fbd91a506807f7cc776bd8a895edceac99fb8a7",
         "gateway/v14/engineering_check_inventory.py": "0510f557d4fd5ba12c73bc3ac87b55a3033e255d209be545830e0e3194a9746b"
       }
@@ -5191,7 +5206,7 @@
       "scope": "Successful replacement push runs and newer active attempts suppress historical failure logs.",
       "sha256": {
         "gateway/tests/test_gateway_engineering_rest_evidence.py": "49e851378a2788079d9b9f5dfce3f370039fd03cee6acc833237035f3d1468a2",
-        "gateway/v14/engineering_ci_failure.py": "c76623276f1cab461c1aa3edfd0e81596f29d3486573640366ab912a57d4ed3c",
+        "gateway/v14/engineering_ci_failure.py": "e77e4c8ae0e4d305112d1e8fa2864bfdb8dc96727a7c04326122c7d11949b679",
         "gateway/v14/engineering_backend.py": "f0b9fd9f24f7c7687702772f8fbd91a506807f7cc776bd8a895edceac99fb8a7",
         "gateway/v14/engineering_check_inventory.py": "0510f557d4fd5ba12c73bc3ac87b55a3033e255d209be545830e0e3194a9746b"
       }
@@ -5203,7 +5218,7 @@
       "scope": "Two runner disk failures produce the same fingerprint. Source diagnostics differ and generic exits stay unclassified.",
       "sha256": {
         "gateway/tests/test_gateway_engineering_rest_evidence.py": "49e851378a2788079d9b9f5dfce3f370039fd03cee6acc833237035f3d1468a2",
-        "gateway/v14/engineering_ci_failure.py": "c76623276f1cab461c1aa3edfd0e81596f29d3486573640366ab912a57d4ed3c",
+        "gateway/v14/engineering_ci_failure.py": "e77e4c8ae0e4d305112d1e8fa2864bfdb8dc96727a7c04326122c7d11949b679",
         "gateway/v14/engineering_backend.py": "f0b9fd9f24f7c7687702772f8fbd91a506807f7cc776bd8a895edceac99fb8a7",
         "gateway/v14/engineering_check_inventory.py": "0510f557d4fd5ba12c73bc3ac87b55a3033e255d209be545830e0e3194a9746b"
       }
@@ -5215,7 +5230,7 @@
       "scope": "The returned and persisted CI log tail is 12,000 characters and masks the tested credential pattern.",
       "sha256": {
         "gateway/tests/test_gateway_engineering_rest_evidence.py": "49e851378a2788079d9b9f5dfce3f370039fd03cee6acc833237035f3d1468a2",
-        "gateway/v14/engineering_ci_failure.py": "c76623276f1cab461c1aa3edfd0e81596f29d3486573640366ab912a57d4ed3c",
+        "gateway/v14/engineering_ci_failure.py": "e77e4c8ae0e4d305112d1e8fa2864bfdb8dc96727a7c04326122c7d11949b679",
         "gateway/v14/engineering_backend.py": "f0b9fd9f24f7c7687702772f8fbd91a506807f7cc776bd8a895edceac99fb8a7",
         "gateway/v14/engineering_check_inventory.py": "0510f557d4fd5ba12c73bc3ac87b55a3033e255d209be545830e0e3194a9746b"
       }
@@ -5227,7 +5242,7 @@
       "scope": "A missing supplemental log retains the observed failed check and the HTTP status.",
       "sha256": {
         "gateway/tests/test_gateway_v14_engineering_backend.py": "7f465d144055672e3738e78335b19d2bd2956ca17b5ac99de94044459d8fd38f",
-        "gateway/v14/engineering_ci_failure.py": "c76623276f1cab461c1aa3edfd0e81596f29d3486573640366ab912a57d4ed3c",
+        "gateway/v14/engineering_ci_failure.py": "e77e4c8ae0e4d305112d1e8fa2864bfdb8dc96727a7c04326122c7d11949b679",
         "gateway/v14/engineering_backend.py": "f0b9fd9f24f7c7687702772f8fbd91a506807f7cc776bd8a895edceac99fb8a7",
         "gateway/v14/engineering_check_inventory.py": "0510f557d4fd5ba12c73bc3ac87b55a3033e255d209be545830e0e3194a9746b"
       }
@@ -5513,7 +5528,7 @@
       "sha256": {
         "gateway/tests/test_gateway_v14_engineering_http.py": "9cd6cdae580884fec4aaf85b48f2e0aa793d79eb686e3bd77eb345d8730c1daf",
         "gateway/v14/code_graph/public_github.py": "c421869949cc993abc5633974b127a07be82413423f54163c45a84dfe820138b",
-        "gateway/v14/engineering_routes.py": "6838c1e8da2cd9c430177154908083f80eb12546498c3859af1a0ea859cce237"
+        "gateway/v14/engineering_routes.py": "f41e5ca548e2532e46ecb4cd34a8abbbca5e96ec58ff3da44737acb584275435"
       }
     },
     "public-tree-gitlab": {
@@ -5525,7 +5540,7 @@
         "gateway/tests/test_gateway_public_tree.py": "c56572c5a29650762c61938a39888699be7af6289bf1e39b54b56e2701104589",
         "gateway/v14/repository_providers.py": "b5d98dec175c2b51e225902c3780404172ab10089c524b50ca25b3025e05e97c",
         "gateway/v14/code_graph/service.py": "97bae81e26592daff58a912eb192245ca7cfb9d83b2bda86eac066f9e8d881c1",
-        "gateway/v14/engineering_routes.py": "6838c1e8da2cd9c430177154908083f80eb12546498c3859af1a0ea859cce237"
+        "gateway/v14/engineering_routes.py": "f41e5ca548e2532e46ecb4cd34a8abbbca5e96ec58ff3da44737acb584275435"
       }
     },
     "public-tree-bitbucket": {
@@ -5537,7 +5552,7 @@
         "gateway/tests/test_gateway_public_tree.py": "c56572c5a29650762c61938a39888699be7af6289bf1e39b54b56e2701104589",
         "gateway/v14/repository_providers.py": "b5d98dec175c2b51e225902c3780404172ab10089c524b50ca25b3025e05e97c",
         "gateway/v14/code_graph/service.py": "97bae81e26592daff58a912eb192245ca7cfb9d83b2bda86eac066f9e8d881c1",
-        "gateway/v14/engineering_routes.py": "6838c1e8da2cd9c430177154908083f80eb12546498c3859af1a0ea859cce237"
+        "gateway/v14/engineering_routes.py": "f41e5ca548e2532e46ecb4cd34a8abbbca5e96ec58ff3da44737acb584275435"
       }
     },
     "public-file-quota": {
@@ -5549,7 +5564,7 @@
         "gateway/tests/test_gateway_public_tree.py": "c56572c5a29650762c61938a39888699be7af6289bf1e39b54b56e2701104589",
         "gateway/v14/repository_providers.py": "b5d98dec175c2b51e225902c3780404172ab10089c524b50ca25b3025e05e97c",
         "gateway/v14/code_graph/service.py": "97bae81e26592daff58a912eb192245ca7cfb9d83b2bda86eac066f9e8d881c1",
-        "gateway/v14/engineering_routes.py": "6838c1e8da2cd9c430177154908083f80eb12546498c3859af1a0ea859cce237"
+        "gateway/v14/engineering_routes.py": "f41e5ca548e2532e46ecb4cd34a8abbbca5e96ec58ff3da44737acb584275435"
       }
     },
     "public-tree-quota": {
@@ -5561,7 +5576,7 @@
         "gateway/tests/test_gateway_public_tree.py": "c56572c5a29650762c61938a39888699be7af6289bf1e39b54b56e2701104589",
         "gateway/v14/repository_providers.py": "b5d98dec175c2b51e225902c3780404172ab10089c524b50ca25b3025e05e97c",
         "gateway/v14/code_graph/service.py": "97bae81e26592daff58a912eb192245ca7cfb9d83b2bda86eac066f9e8d881c1",
-        "gateway/v14/engineering_routes.py": "6838c1e8da2cd9c430177154908083f80eb12546498c3859af1a0ea859cce237"
+        "gateway/v14/engineering_routes.py": "f41e5ca548e2532e46ecb4cd34a8abbbca5e96ec58ff3da44737acb584275435"
       }
     },
     "review-thread-comments": {
@@ -5780,7 +5795,7 @@
       "scope": "The synchronous graph endpoint reports the recovery action bound to the requested revision for each typed index failure and keeps raw cursor data private.",
       "sha256": {
         "gateway/tests/test_gateway_v14_engineering_http.py": "9cd6cdae580884fec4aaf85b48f2e0aa793d79eb686e3bd77eb345d8730c1daf",
-        "gateway/v14/engineering_routes.py": "6838c1e8da2cd9c430177154908083f80eb12546498c3859af1a0ea859cce237",
+        "gateway/v14/engineering_routes.py": "f41e5ca548e2532e46ecb4cd34a8abbbca5e96ec58ff3da44737acb584275435",
         "gateway/v14/code_graph/index_errors.py": "82ad1dc304762658345cbad9669b81e7c9a089bab4e255a32a5123cb8a322df3"
       }
     },
@@ -5803,7 +5818,7 @@
       "scope": "The production GitHub request path processes a streamed job log larger than its retained window. Its first source diagnostic crosses a chunk boundary and is retained with the build tail, with redaction before persistence.",
       "sha256": {
         "gateway/tests/test_gateway_engineering_rest_evidence.py": "49e851378a2788079d9b9f5dfce3f370039fd03cee6acc833237035f3d1468a2",
-        "gateway/v14/engineering_ci_failure.py": "c76623276f1cab461c1aa3edfd0e81596f29d3486573640366ab912a57d4ed3c",
+        "gateway/v14/engineering_ci_failure.py": "e77e4c8ae0e4d305112d1e8fa2864bfdb8dc96727a7c04326122c7d11949b679",
         "gateway/v14/engineering_backend.py": "f0b9fd9f24f7c7687702772f8fbd91a506807f7cc776bd8a895edceac99fb8a7"
       }
     },
@@ -5814,7 +5829,7 @@
       "scope": "Two workflow runs with equivalent actionable infrastructure signals share a diagnostic group retaining run, attempt, job, step and head IDs. Source and unclassified failures do not join that group.",
       "sha256": {
         "gateway/tests/test_gateway_engineering_rest_evidence.py": "49e851378a2788079d9b9f5dfce3f370039fd03cee6acc833237035f3d1468a2",
-        "gateway/v14/engineering_ci_failure.py": "c76623276f1cab461c1aa3edfd0e81596f29d3486573640366ab912a57d4ed3c",
+        "gateway/v14/engineering_ci_failure.py": "e77e4c8ae0e4d305112d1e8fa2864bfdb8dc96727a7c04326122c7d11949b679",
         "gateway/v14/engineering_backend.py": "f0b9fd9f24f7c7687702772f8fbd91a506807f7cc776bd8a895edceac99fb8a7"
       }
     },
@@ -5848,6 +5863,61 @@
       "sha256": {
         "gateway/tests/test_gateway_workspace_guidance.py": "192f92d45facce4e568c82a58c215d01aa583d5fd5d08bde56cfa96d852c8845",
         "gateway/v14/workspace_guidance.py": "f32b7ea0b0af23eaf00c4a2143061af16d5881fe67d400f28b22ccd5102af091"
+      }
+    },
+    "ci-historical-step": {
+      "kind": "HOST_FIXTURE",
+      "test": "gateway/tests/test_gateway_ci_attempt.py",
+      "case": "test_historical_attempt_reports_failed_step_and_package_without_exporting_log",
+      "scope": "The authenticated HTTP endpoint returns the exact job, attempt, failed step and package diagnostic while withholding the job log tail.",
+      "sha256": {
+        "gateway/tests/test_gateway_ci_attempt.py": "317df342ac5ab035cc28b5fbd989a69ce763d571c6d93c4d3ee23077e32baa78",
+        "gateway/v14/engineering_ci_failure.py": "e77e4c8ae0e4d305112d1e8fa2864bfdb8dc96727a7c04326122c7d11949b679",
+        "gateway/v14/engineering_routes.py": "f41e5ca548e2532e46ecb4cd34a8abbbca5e96ec58ff3da44737acb584275435"
+      }
+    },
+    "ci-historical-identity": {
+      "kind": "HOST_FIXTURE",
+      "test": "gateway/tests/test_gateway_ci_attempt.py",
+      "case": "test_wrong_repository_revision_or_attempt_fails_before_log_access",
+      "scope": "The HTTP endpoint rejects a foreign repository, revision, run or attempt before fetching a job log.",
+      "sha256": {
+        "gateway/tests/test_gateway_ci_attempt.py": "317df342ac5ab035cc28b5fbd989a69ce763d571c6d93c4d3ee23077e32baa78",
+        "gateway/v14/engineering_ci_failure.py": "e77e4c8ae0e4d305112d1e8fa2864bfdb8dc96727a7c04326122c7d11949b679",
+        "gateway/v14/engineering_routes.py": "f41e5ca548e2532e46ecb4cd34a8abbbca5e96ec58ff3da44737acb584275435"
+      }
+    },
+    "ci-historical-log-expiry": {
+      "kind": "HOST_FIXTURE",
+      "test": "gateway/tests/test_gateway_ci_attempt.py",
+      "case": "test_incomplete_run_and_expired_log_preserve_observed_state",
+      "scope": "The historical run endpoint distinguishes unfinished work and keeps verified failed steps when their logs have expired.",
+      "sha256": {
+        "gateway/tests/test_gateway_ci_attempt.py": "317df342ac5ab035cc28b5fbd989a69ce763d571c6d93c4d3ee23077e32baa78",
+        "gateway/v14/engineering_ci_failure.py": "e77e4c8ae0e4d305112d1e8fa2864bfdb8dc96727a7c04326122c7d11949b679",
+        "gateway/v14/engineering_routes.py": "f41e5ca548e2532e46ecb4cd34a8abbbca5e96ec58ff3da44737acb584275435"
+      }
+    },
+    "ci-first-observed": {
+      "kind": "HOST_FIXTURE",
+      "test": "gateway/tests/test_gateway_ci_attempt.py",
+      "case": "test_logged_command_is_not_an_apt_diagnostic_and_repeated_signals_keep_first_observed",
+      "scope": "The first diagnostic survives when its line repeats later, and a logged shell command cannot masquerade as an apt error.",
+      "sha256": {
+        "gateway/tests/test_gateway_ci_attempt.py": "317df342ac5ab035cc28b5fbd989a69ce763d571c6d93c4d3ee23077e32baa78",
+        "gateway/v14/engineering_ci_failure.py": "e77e4c8ae0e4d305112d1e8fa2864bfdb8dc96727a7c04326122c7d11949b679",
+        "gateway/v14/engineering_routes.py": "f41e5ca548e2532e46ecb4cd34a8abbbca5e96ec58ff3da44737acb584275435"
+      }
+    },
+    "ci-package-signal": {
+      "kind": "HOST_FIXTURE",
+      "test": "gateway/tests/test_gateway_ci_attempt.py",
+      "case": "test_first_missing_package_survives_chunk_boundary_and_long_tail",
+      "scope": "An apt package error split between chunks survives long trailing output within the evidence allowance.",
+      "sha256": {
+        "gateway/tests/test_gateway_ci_attempt.py": "317df342ac5ab035cc28b5fbd989a69ce763d571c6d93c4d3ee23077e32baa78",
+        "gateway/v14/engineering_ci_failure.py": "e77e4c8ae0e4d305112d1e8fa2864bfdb8dc96727a7c04326122c7d11949b679",
+        "gateway/v14/engineering_routes.py": "f41e5ca548e2532e46ecb4cd34a8abbbca5e96ec58ff3da44737acb584275435"
       }
     }
   },
@@ -6047,7 +6117,12 @@
         "ci-superseded",
         "ci-log-unavailable",
         "ci-early-signal",
-        "ci-run-groups"
+        "ci-run-groups",
+        "ci-historical-step",
+        "ci-historical-identity",
+        "ci-historical-log-expiry",
+        "ci-first-observed",
+        "ci-package-signal"
       ],
       "end_to_end_status": "NOT_QUALIFIED"
     },

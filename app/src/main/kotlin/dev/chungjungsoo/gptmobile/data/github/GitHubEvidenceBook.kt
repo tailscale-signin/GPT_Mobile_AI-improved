@@ -3,6 +3,7 @@ package dev.chungjungsoo.gptmobile.data.github
 import dev.chungjungsoo.gptmobile.data.agent.AgentToolDefinition
 import dev.chungjungsoo.gptmobile.data.agent.AgentToolResult
 import dev.chungjungsoo.gptmobile.data.agent.ProviderEvent
+import dev.chungjungsoo.gptmobile.data.agent.ReplayUtf8
 import dev.chungjungsoo.gptmobile.data.agent.ToolResultContent
 import dev.chungjungsoo.gptmobile.data.agent.tool.GitHubOperationTool
 import java.security.MessageDigest
@@ -598,18 +599,19 @@ internal class GitHubEvidenceBook(
     /** The existing encrypted workspace store has a per-record bound, not a total-result bound. */
     private suspend fun saveReceipt(id: String, receipt: JsonObject) {
         val text = receipt.toString()
-        if (text.encodeToByteArray().size <= SIMPLE_RECEIPT_MAX_BYTES) {
+        val encodedBytes = ReplayUtf8.byteCount(text)
+        if (encodedBytes <= SIMPLE_RECEIPT_MAX_BYTES) {
             save(id, receipt)
             return
         }
         // A provider response is bounded at 4 MiB. This also admits its argument
         // and receipt envelope without ever publishing an unbounded manifest.
-        require(text.encodeToByteArray().size <= ORIGINAL_RECEIPT_MAX_BYTES) { "GitHub original receipt exceeds its bounded source allowance" }
+        require(encodedBytes <= ORIGINAL_RECEIPT_MAX_BYTES) { "GitHub original receipt exceeds its bounded source allowance" }
         val originalHash = digest(text)
         val chunks = mutableListOf<JsonObject>()
         var start = 0
         while (start < text.length) {
-            var end = minOf(start + 192 * 1024, text.length)
+            var end = minOf(start + ORIGINAL_CHUNK_MAX_CHARACTERS, text.length)
             if (end < text.length && text[end].isLowSurrogate()) end--
             val chunk = text.substring(start, end)
             val key = "original_${id}_${originalHash.take(24)}_${chunks.size}"
@@ -648,60 +650,107 @@ internal class GitHubEvidenceBook(
         )
     }
 
+    private data class OriginalManifest(val chunks: JsonArray, val hash: String, val characters: Long)
+
+    /** Validate every descriptor before reading even one chunk. A terminal page
+     * alone cannot prove that the declared original has no gaps or overlap. */
+    private fun originalManifest(id: String, manifest: JsonObject): OriginalManifest? {
+        val chunks = manifest["original_chunks"] as? JsonArray ?: return null
+        if (chunks.size !in 1..64) return null
+        val hash = (manifest["original_receipt_sha256"] as? JsonPrimitive)?.takeIf { it.isString }?.contentOrNull ?: return null
+        if (!hash.matches(Regex("[a-f0-9]{64}"))) return null
+        val characters = (manifest["original_receipt_characters"] as? JsonPrimitive)?.takeUnless { it.isString }?.longOrNull ?: return null
+        if (characters !in 1..ORIGINAL_RECEIPT_MAX_BYTES.toLong()) return null
+        var offset = 0L
+        for ((index, value) in chunks.withIndex()) {
+            val ref = value as? JsonObject ?: return null
+            val length = (ref["characters"] as? JsonPrimitive)?.takeUnless { it.isString }?.longOrNull ?: return null
+            val sha = (ref["sha256"] as? JsonPrimitive)?.takeIf { it.isString }?.contentOrNull ?: return null
+            if (ref["id"] != JsonPrimitive("original_${id}_${hash.take(24)}_$index") ||
+                ref["offset_utf16"] != JsonPrimitive(offset) ||
+                length !in 1..ORIGINAL_CHUNK_MAX_CHARACTERS.toLong() ||
+                !sha.matches(Regex("[a-f0-9]{64}"))
+            ) {
+                return null
+            }
+            offset += length
+            if (offset > characters) return null
+        }
+        if (offset != characters) return null
+        return OriginalManifest(chunks, hash, characters)
+    }
+
+    private suspend fun originalChunk(id: String, manifest: OriginalManifest, index: Int): JsonObject? {
+        val ref = manifest.chunks.getOrNull(index) as? JsonObject ?: return null
+        val key = (ref["id"] as? JsonPrimitive)?.contentOrNull ?: return null
+        val chunk = load(key) ?: return null
+        val text = (chunk["text"] as? JsonPrimitive)?.takeIf { it.isString }?.contentOrNull ?: return null
+        // Older saved chunks may have no schema field. An explicit foreign
+        // schema, identity, length, offset or digest is never accepted.
+        if (chunk["schema"]?.let { it != JsonPrimitive("github.evidence-chunk.v1") } == true ||
+            chunk["binding"] != JsonPrimitive(binding) ||
+            chunk["receipt_id"] != JsonPrimitive(id) ||
+            chunk["index"] != JsonPrimitive(index) ||
+            chunk["offset_utf16"] != ref["offset_utf16"] ||
+            ref["characters"] != JsonPrimitive(text.length) ||
+            chunk["sha256"] != ref["sha256"] ||
+            ref["sha256"] != JsonPrimitive(digest(text))
+        ) {
+            return null
+        }
+        return chunk
+    }
+
     /** Page exact originals by a stable receipt ID; this never dispatches the operation again. */
     suspend fun originalPage(id: String, page: Int): JsonObject? = mutex.withLock {
         if (page < 0 || !id.matches(Regex("ev_[a-f0-9]{24}"))) return@withLock null
         val saved = load(id)?.takeIf { it["binding"] == JsonPrimitive(binding) && it["receipt_id"] == JsonPrimitive(id) } ?: return@withLock null
-        val chunks = saved["original_chunks"] as? JsonArray
-        if (chunks == null) {
+        if ("original_chunks" !in saved) {
             if (page != 0) return@withLock null
+            val text = saved.toString()
             return@withLock buildJsonObject {
                 put("receipt_id", id)
                 put("index", 0)
                 put("offset_utf16", 0)
-                put("sha256", digest(saved.toString()))
-                put("text", saved.toString())
+                put("sha256", digest(text))
+                put("text", text)
                 put("complete", true)
             }
         }
-        val ref = chunks.getOrNull(page) as? JsonObject ?: return@withLock null
-        val key = (ref["id"] as? JsonPrimitive)?.contentOrNull ?: return@withLock null
-        val originalHash = (saved["original_receipt_sha256"] as? JsonPrimitive)?.contentOrNull ?: return@withLock null
-        if (key != "original_${id}_${originalHash.take(24)}_$page") return@withLock null
-        val chunk = load(key) ?: return@withLock null
-        val text = (chunk["text"] as? JsonPrimitive)?.contentOrNull ?: return@withLock null
-        if (chunk["binding"] != JsonPrimitive(binding) || chunk["receipt_id"] != JsonPrimitive(id) || chunk["index"] != JsonPrimitive(page) || chunk["offset_utf16"] != ref["offset_utf16"] || ref["characters"] != JsonPrimitive(text.length) || chunk["sha256"] != ref["sha256"] || ref["sha256"] != JsonPrimitive(digest(text))) return@withLock null
+        val manifest = originalManifest(id, saved) ?: return@withLock null
+        val chunk = originalChunk(id, manifest, page) ?: return@withLock null
         JsonObject(
             chunk + buildJsonObject {
-                put("complete", page == chunks.lastIndex)
-                put("total_pages", chunks.size)
-                put("original_receipt_sha256", saved.getValue("original_receipt_sha256"))
+                put("complete", page == manifest.chunks.lastIndex)
+                put("total_pages", manifest.chunks.size)
+                put("original_receipt_sha256", manifest.hash)
+                // A lazy page verifies its own hash and the manifest layout,
+                // not the bodies of all other pages or their combined digest.
+                put("original_digest_verified", false)
             }
         )
     }
 
     private suspend fun restoredOriginal(id: String, manifest: JsonObject): JsonObject? {
-        val chunks = manifest["original_chunks"] as? JsonArray ?: return manifest
-        if (chunks.size !in 1..64) return null
-        val expectedHash = (manifest["original_receipt_sha256"] as? JsonPrimitive)?.contentOrNull ?: return null
-        val expectedCharacters = (manifest["original_receipt_characters"] as? JsonPrimitive)?.longOrNull ?: return null
-        if (expectedCharacters !in 1..8L * 1024 * 1024) return null
+        if ("original_chunks" !in manifest) return manifest
+        val originalManifest = originalManifest(id, manifest) ?: return null
         val hasher = MessageDigest.getInstance("SHA-256")
         val original = StringBuilder()
-        var characters = 0L
-        for ((index, raw) in chunks.withIndex()) {
-            val ref = raw as? JsonObject ?: return null
-            val key = (ref["id"] as? JsonPrimitive)?.contentOrNull ?: return null
-            if (key != "original_${id}_${expectedHash.take(24)}_$index") return null
-            val chunk = load(key) ?: return null
-            val text = (chunk["text"] as? JsonPrimitive)?.contentOrNull ?: return null
-            if (chunk["binding"] != JsonPrimitive(binding) || chunk["receipt_id"] != JsonPrimitive(id) || chunk["index"] != JsonPrimitive(index) || (chunk["offset_utf16"] as? JsonPrimitive)?.longOrNull != characters || chunk["offset_utf16"] != ref["offset_utf16"] || ref["characters"] != JsonPrimitive(text.length) || chunk["sha256"] != ref["sha256"] || ref["sha256"] != JsonPrimitive(digest(text))) return null
-            hasher.update(text.encodeToByteArray())
-            characters += text.length
-            if (characters > expectedCharacters) return null
+        var encodedBytes = 0L
+        for (index in originalManifest.chunks.indices) {
+            val chunk = originalChunk(id, originalManifest, index) ?: return null
+            val text = (chunk["text"] as JsonPrimitive).content
+            // The writer never splits a valid surrogate pair. Do not let
+            // independently hashed replacement bytes certify a joined pair.
+            if (original.lastOrNull()?.isHighSurrogate() == true && text.firstOrNull()?.isLowSurrogate() == true) return null
+            ReplayUtf8.forEachEncodedChunk(text) { bytes ->
+                encodedBytes += bytes.size
+                hasher.update(bytes)
+            }
+            if (encodedBytes > ORIGINAL_RECEIPT_MAX_BYTES) return null
             original.append(text)
         }
-        if (characters != expectedCharacters || hasher.digest().joinToString("") { "%02x".format(it) } != expectedHash) return null
+        if (original.length.toLong() != originalManifest.characters || hasher.digest().joinToString("") { "%02x".format(it) } != originalManifest.hash) return null
         val restored = runCatching { Json.parseToJsonElement(original.toString()) as? JsonObject }.getOrNull() ?: return null
         if (listOf("binding", "receipt_id", "call_id", "tool", "repository", "arguments", "result_sha256").any { restored[it] != manifest[it] }) return null
         // Restore exact data before constructing today's projection and inventory metadata.
@@ -1657,6 +1706,7 @@ internal class GitHubEvidenceBook(
     companion object {
         private const val SIMPLE_RECEIPT_MAX_BYTES = 1_400_000
         private const val ORIGINAL_RECEIPT_MAX_BYTES = 8 * 1024 * 1024
+        private const val ORIGINAL_CHUNK_MAX_CHARACTERS = 192 * 1024
 
         fun currentSnapshot(id: String): Boolean = id.matches(Regex("(?:verification|incident|deadline_progress|checklist|answer|answer_useful|claim_extraction|fixture_classification|task_refinement)_current_[a-f0-9]{24}"))
 
@@ -1667,6 +1717,6 @@ internal class GitHubEvidenceBook(
                     ?: checkpoint?.get("last_published_checklist_progress_digest")
                 ) as? JsonPrimitive
 
-        fun digest(value: String) = MessageDigest.getInstance("SHA-256").digest(value.encodeToByteArray()).joinToString("") { "%02x".format(it) }
+        fun digest(value: String) = ReplayUtf8.observe(value).sha256
     }
 }

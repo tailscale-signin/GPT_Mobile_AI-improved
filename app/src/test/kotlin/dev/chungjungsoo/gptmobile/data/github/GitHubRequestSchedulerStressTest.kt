@@ -220,6 +220,71 @@ class GitHubRequestSchedulerStressTest {
         assertEquals(listOf("visible-1", "visible-2", "background", "visible-3"), order)
     }
 
+    @Test fun backgroundIndexingLeavesEveryReservedInteractiveSlotAvailable() = runTest {
+        val scheduler = GitHubRequestScheduler(concurrency = 3, reservedInteractiveSlots = 2)
+        val backgroundHold = CompletableDeferred<Unit>()
+        val interactiveHold = CompletableDeferred<Unit>()
+        val first = async { scheduler.execute(priority = -1) { backgroundHold.await() } }
+        runCurrent()
+        var secondStarted = false
+        val second = async { scheduler.execute(priority = -1) { secondStarted = true } }
+        runCurrent()
+        assertFalse(secondStarted)
+        assertEquals(1, scheduler.metrics()["active_requests"]!!.jsonPrimitive.intOrNull)
+        assertEquals(2, scheduler.metrics()["reserved_interactive_slots"]!!.jsonPrimitive.intOrNull)
+        assertEquals(1, scheduler.metrics()["queued_requests"]!!.jsonPrimitive.intOrNull)
+
+        var interactiveStarted = 0
+        val interactive = (1..2).map {
+            async {
+                scheduler.execute(priority = 0) {
+                    interactiveStarted++
+                    interactiveHold.await()
+                }
+            }
+        }
+        runCurrent()
+        assertEquals(2, interactiveStarted)
+        assertEquals(3, scheduler.metrics()["active_requests"]!!.jsonPrimitive.intOrNull)
+        assertFalse(secondStarted)
+        interactiveHold.complete(Unit)
+        interactive.awaitAll()
+        runCurrent()
+        assertFalse(secondStarted)
+        assertEquals(1, scheduler.metrics()["active_requests"]!!.jsonPrimitive.intOrNull)
+
+        backgroundHold.complete(Unit)
+        first.await()
+        second.await()
+        assertTrue(secondStarted)
+        assertEquals(0, scheduler.metrics()["active_requests"]!!.jsonPrimitive.intOrNull)
+        assertEquals(0, scheduler.metrics()["queued_requests"]!!.jsonPrimitive.intOrNull)
+    }
+
+    @Test fun cancelledReservedCapacityWaitDoesNotDispatchOrLeakAQueueSlot() = runTest {
+        val scheduler = GitHubRequestScheduler(concurrency = 2, maxQueued = 1, reservedInteractiveSlots = 8)
+        val held = CompletableDeferred<Unit>()
+        val owner = async { scheduler.execute(priority = -1) { held.await() } }
+        runCurrent()
+        var cancelledStarted = false
+        val cancelled = async { scheduler.execute(priority = -1) { cancelledStarted = true } }
+        runCurrent()
+        assertEquals(1, scheduler.metrics()["reserved_interactive_slots"]!!.jsonPrimitive.intOrNull)
+        assertEquals(1, scheduler.metrics()["queued_requests"]!!.jsonPrimitive.intOrNull)
+        cancelled.cancelAndJoin()
+        assertEquals(0, scheduler.metrics()["queued_requests"]!!.jsonPrimitive.intOrNull)
+        val replacement = async { scheduler.execute(priority = -1) { "replacement" } }
+        runCurrent()
+        assertFalse(replacement.isCompleted)
+        assertEquals("interactive", scheduler.execute(priority = 0) { "interactive" })
+        held.complete(Unit)
+        owner.await()
+        assertEquals("replacement", replacement.await())
+        assertFalse(cancelledStarted)
+        assertEquals(0, scheduler.metrics()["active_requests"]!!.jsonPrimitive.intOrNull)
+        assertEquals(0, scheduler.metrics()["queued_requests"]!!.jsonPrimitive.intOrNull)
+    }
+
     @Test fun cancellationAfterGrantReleasesThePermitForTheNextRequest() = runTest {
         val scheduler = GitHubRequestScheduler(concurrency = 1)
         val held = CompletableDeferred<Unit>()

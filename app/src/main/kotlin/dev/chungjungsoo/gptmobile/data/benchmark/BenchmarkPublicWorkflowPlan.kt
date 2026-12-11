@@ -25,6 +25,7 @@ internal fun benchmarkPublicWorkflowPlan(tool: AgentToolDefinition, exchanges: L
     val actions = (action["enum"] as? JsonArray)?.map { (it as? JsonPrimitive)?.content ?: return null } ?: return null
     if (actions.isEmpty() || actions.size > 48 || actions.distinct().size != actions.size) return null
     var session: String? = null
+    var uncertainJob: String? = null
     var ready = false
     var plan: BenchmarkPublicWorkflowPlan? = null
     val seen = mutableSetOf<String>()
@@ -37,7 +38,7 @@ internal fun benchmarkPublicWorkflowPlan(tool: AgentToolDefinition, exchanges: L
         val result = exchange.results.singleOrNull { it.callId == call.callId } ?: return null
         if (!result.dispatched) continue
         if (result.outputBudgetExhausted) return null
-        val op = (call.arguments["action"] as? JsonPrimitive)?.takeIf { it.isString }?.content ?: return null
+        val op = (call.arguments["action"] as? JsonPrimitive)?.takeIf { it.isString }?.content?.takeIf { it in actions } ?: return null
         val text = (result.content as? ToolResultContent.Text)?.text?.takeIf { it.length <= 8192 } ?: return null
         val fields = mutableMapOf<String, String>()
         for (field in publicField.findAll(text)) {
@@ -49,7 +50,8 @@ internal fun benchmarkPublicWorkflowPlan(tool: AgentToolDefinition, exchanges: L
         }
         plan = when {
             result.isError || result.errorCode != null -> {
-                if (result.errorCode?.endsWith("DISPATCH_OUTCOME_UNKNOWN") == true && fields["job_id"] != null) {
+                if (op == "dispatch" && result.errorCode == "SIMULATED_DISPATCH_OUTCOME_UNKNOWN" && fields["job_id"] != null) {
+                    uncertainJob = fields["job_id"]
                     suggestion("UNCERTAIN_DISPATCH", "reconcile")
                 } else {
                     null
@@ -74,6 +76,15 @@ internal fun benchmarkPublicWorkflowPlan(tool: AgentToolDefinition, exchanges: L
                 suggestion("CURSOR_ISSUED", "list")
             op == "list" && fields["hasNextPage"] == "false" ->
                 suggestion("LAST_PAGE", "verify")
+            op == "reconcile" &&
+                uncertainJob != null &&
+                (call.arguments["job_id"] as? JsonPrimitive)?.takeIf { it.isString }?.content == uncertainJob &&
+                fields["job_id"] == uncertainJob &&
+                fields["remote_accepted"] == "true" -> suggestion("DISPATCH_RECONCILED", "verify")
+            op == "read" &&
+                fields["head_sha"]?.matches(publicSha) == true &&
+                fields["path"]?.isNotBlank() == true &&
+                "; source: " in text -> suggestion("REVISION_SOURCE_READ", "patch")
             op == "patch" && fields["new_sha"]?.matches(publicSha) == true ->
                 suggestion("PATCH_APPLIED", "test")
             op == "test" &&

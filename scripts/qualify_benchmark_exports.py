@@ -38,6 +38,60 @@ def ratio_met(row, minimum):
     return computed
 
 
+
+def terminal_workflow_delivery(sample):
+    if (sample.get("evidenceScope") != "OFFLINE_ENGINEERING_SIMULATION"
+            or sample.get("terminalReceived") is not True or sample.get("dispositionOnly") is True
+            or sample.get("outcome") not in {"PASSED", "FAILED"}):
+        return None
+    completed = (sample.get("toolAssessment") or {}).get("workflowCompleted")
+    validation = sample.get("validation") or {}
+    if completed is False:
+        return False
+    if completed is not True:
+        return None
+    checks = [validation.get(key) for key in ("factualCorrect", "formatCompliant", "protocolCompliant")]
+    if any(check is False for check in checks):
+        return False
+    return True if all(check is True for check in checks) else None
+
+
+def engineering_call_counts(sample):
+    """Require the complete, unambiguous call inventory for a verified delivery."""
+    receipts = {}
+    ordinals = set()
+    for call in sample.get("fixtureCallReceipts") or []:
+        call_id, ordinal, round_index = call.get("callIdHash"), call.get("ordinal"), call.get("round")
+        if not isinstance(call_id, str) or not call_id.strip() or type(ordinal) is not int or ordinal < 1:
+            return None
+        if type(round_index) is not int or round_index < 0:
+            return None
+        if call_id in receipts:
+            if receipts[call_id] != call:
+                return None
+            continue
+        if ordinal in ordinals:
+            return None
+        ordinals.add(ordinal)
+        receipts[call_id] = call
+    assessment = sample.get("toolAssessment") or {}
+    if (not receipts or type(assessment.get("attemptedCalls")) is not int
+            or assessment["attemptedCalls"] != len(receipts) or ordinals != set(range(1, len(receipts) + 1))):
+        return None
+    successful = [call for call in receipts.values() if call.get("disposition") == "EXECUTED_SUCCESS"]
+    if (type(assessment.get("successfulCalls")) is not int or assessment["successfulCalls"] != len(successful)
+            or any(call.get("dispatched") is not True or call.get("schemaValid") is not True
+                   or type(call.get("relevantProgress")) is not bool for call in successful)):
+        return None
+    return sum(call["relevantProgress"] for call in successful), len(successful)
+
+
+def verify_observed_ratio(target, threshold, count, denominator):
+    if not isinstance(target, dict) or (target.get("count"), target.get("plannedOrObserved")) != (count, denominator):
+        return None
+    return ratio_met(target, threshold)
+
+
 def inspect_run(run, targets):
     checks = {}
     mode, policy = run.get("mode"), run.get("executionPolicy")
@@ -76,22 +130,37 @@ def inspect_run(run, targets):
         checks["strictSuccess"] = (ratio_met(strict, 98 if mode == "DIAGNOSTIC" else 95)
                                    if (strict.get("count"), strict.get("plannedOrObserved")) == (passed, len(measured)) else None)
     if mode == "STANDARD":
-        for name, threshold in TARGETS.items():
-            checks[name] = ratio_met(targets.get(name), threshold)
         speed = [by_id[f["id"]] for f in measured if f.get("category") == "speed"]
-        speed_ratio = targets.get("qualifiedSpeed") or {}
-        if (len(speed), sum(s.get("outcome") == "PASSED" and s.get("timingEligible") is True for s in speed)) != (
-                speed_ratio.get("plannedOrObserved"), speed_ratio.get("count")):
-            checks["qualifiedSpeed"] = None
+        checks["qualifiedSpeed"] = verify_observed_ratio(
+            targets.get("qualifiedSpeed"), TARGETS["qualifiedSpeed"],
+            sum(sample.get("outcome") == "PASSED" and sample.get("timingEligible") is True for sample in speed),
+            len(speed),
+        )
         engineering = [by_id[f["id"]] for f in measured if f.get("workload") == "github_engineering_fixture_v1"]
-        strict_engineering = targets.get("engineeringStrict") or {}
-        if (not engineering or (len(engineering), sum(s.get("outcome") == "PASSED" for s in engineering)) !=
-                (strict_engineering.get("plannedOrObserved"), strict_engineering.get("count"))):
-            checks["engineeringStrict"] = None
-        if (targets.get("engineeringDelivered") or {}).get("plannedOrObserved") != len(engineering):
-            checks["engineeringDelivered"] = None
-        if (targets.get("firstPassTools") or {}).get("plannedOrObserved") != sum(f.get("category") == "tools" for f in measured):
-            checks["firstPassTools"] = None
+        checks["engineeringStrict"] = verify_observed_ratio(
+            targets.get("engineeringStrict"), TARGETS["engineeringStrict"],
+            sum(sample.get("outcome") == "PASSED" for sample in engineering), len(engineering),
+        )
+        delivered = [terminal_workflow_delivery(sample) for sample in engineering]
+        checks["engineeringDelivered"] = (
+            verify_observed_ratio(targets.get("engineeringDelivered"), TARGETS["engineeringDelivered"],
+                                  delivered.count(True), len(engineering))
+            if all(result is not None for result in delivered) else None
+        )
+        counts = [engineering_call_counts(sample) if result is True else None
+                  for sample, result in zip(engineering, delivered)]
+        checks["relevantSuccessfulCalls"] = (
+            verify_observed_ratio(targets.get("relevantSuccessfulCalls"), TARGETS["relevantSuccessfulCalls"],
+                                  sum(count[0] for count in counts), sum(count[1] for count in counts))
+            if all(count is not None for count in counts) else None
+        )
+        first_pass = [(by_id[f["id"]].get("toolAssessment") or {}).get("firstPassWorkflowCompleted")
+                      for f in measured if f.get("category") == "tools"]
+        checks["firstPassTools"] = (
+            verify_observed_ratio(targets.get("firstPassTools"), TARGETS["firstPassTools"],
+                                  first_pass.count(True), len(first_pass))
+            if all(type(result) is bool for result in first_pass) else None
+        )
     for field in ("visibleBudgetFailures", "unexpectedUnits"):
         count = targets.get(field)
         checks[field] = count == 0 if type(count) is int and count >= 0 else None

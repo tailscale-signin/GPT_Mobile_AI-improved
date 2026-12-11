@@ -39,6 +39,16 @@ class BenchmarkExportQualificationTest(unittest.TestCase):
             if "intelligenceQuestions" in fixture:
                 sample["intelligenceSemantics"] = {"status": "GRADED", "fixtureVersion": 5,
                     "answerObservations": {q["id"]: {"semanticValueMatch": True, "reason": None} for q in fixture["intelligenceQuestions"]}}
+            if fixture["category"] == "tools":
+                sample["toolAssessment"] = dict(firstPassWorkflowCompleted=True, workflowCompleted=True,
+                                                attemptedCalls=1, successfulCalls=1)
+            if fixture["workload"] == "github_engineering_fixture_v1":
+                sample["evidenceScope"] = "OFFLINE_ENGINEERING_SIMULATION"
+                sample["validation"] = dict(factualCorrect=True, formatCompliant=True, protocolCompliant=True)
+                sample["fixtureCallReceipts"] = [dict(
+                    callIdHash="call", ordinal=1, round=0, disposition="EXECUTED_SUCCESS",
+                    dispatched=True, schemaValid=True, relevantProgress=True,
+                )]
         samples[-1]["timingEligible"] = True
         run = dict(id=run_id, mode=mode, executionPolicy=policy, appCommit=self.sha, installedApkSetSha256=self.apk,
                    profileUid="p", suiteVersion=17, finished=True, caseManifest=fixtures, samples=samples,
@@ -47,7 +57,7 @@ class BenchmarkExportQualificationTest(unittest.TestCase):
         targets = dict(policy="december-10-benchmark-targets-v1", commit=self.sha, installedApkSetSha256=self.apk,
                        evidenceBound=True, unexpectedUnits=0, visibleBudgetFailures=0)
         for name, limit in qualification.TARGETS.items():
-            count = {"firstPassTools": 16, "engineeringStrict": 7, "engineeringDelivered": 7}.get(name, 1)
+            count = {"firstPassTools": 16, "engineeringStrict": 7, "engineeringDelivered": 7, "relevantSuccessfulCalls": 7}.get(name, 1)
             targets[name] = dict(minimumPercent=limit, count=count, plannedOrObserved=count, met=True)
         targets["strictSuccess"] = dict(minimumPercent=98 if mode == "DIAGNOSTIC" else 95, count=62 if mode == "DIAGNOSTIC" else 25,
                                         plannedOrObserved=62 if mode == "DIAGNOSTIC" else 25, met=True)
@@ -116,6 +126,38 @@ class BenchmarkExportQualificationTest(unittest.TestCase):
                         self.assertEqual("INCOMPLETE", result["benchmarkTargetStatus"])
                         self.assertIsNone(result["runs"]["n"]["checks"]["evidence"])
         self.assertEqual("MET", self.qualify(self.three)["benchmarkTargetStatus"])
+
+    def test_engineering_targets_require_sample_evidence(self):
+        changes = (
+            ("engineeringDelivered", "validation", "factualCorrect", False),
+            ("engineeringDelivered", "toolAssessment", "workflowCompleted", False),
+            ("firstPassTools", "toolAssessment", "firstPassWorkflowCompleted", False),
+            ("relevantSuccessfulCalls", "fixtureCallReceipts", "relevantProgress", False),
+            ("relevantSuccessfulCalls", "fixtureCallReceipts", "ordinal", 2),
+            ("relevantSuccessfulCalls", "fixtureCallReceipts", "schemaValid", None),
+        )
+        for target, group, field, value in changes:
+            with self.subTest(target=target, field=field):
+                changed = copy.deepcopy(self.three)
+                sample = next(sample for sample in changed[1]["runs"][0]["samples"]
+                              if sample["workload"] == "github_engineering_fixture_v1")
+                receipt = sample[group][0] if group == "fixtureCallReceipts" else sample[group]
+                receipt[field] = value
+                result = self.qualify(changed)
+                self.assertEqual("INCOMPLETE", result["benchmarkTargetStatus"])
+                self.assertIsNone(result["runs"]["n"]["checks"][target])
+
+    def test_observed_non_progress_can_miss_the_call_relevance_target(self):
+        report = self.three[1]
+        sample = next(sample for sample in report["runs"][0]["samples"]
+                      if sample["workload"] == "github_engineering_fixture_v1")
+        call = sample["fixtureCallReceipts"][0]
+        sample["fixtureCallReceipts"].append(dict(call, callIdHash="distractor", ordinal=2, relevantProgress=False))
+        sample["toolAssessment"].update(attemptedCalls=2, successfulCalls=2)
+        report["perRunMetrics"][0]["acceptanceTargets"]["relevantSuccessfulCalls"].update(
+            count=7, plannedOrObserved=8, met=False
+        )
+        self.assertEqual("MISSED", self.qualify(self.three)["benchmarkTargetStatus"])
 
     def test_single_profile_requires_independent_sample_ownership(self):
         for field in ("attemptId", "physicalRequestIds"):

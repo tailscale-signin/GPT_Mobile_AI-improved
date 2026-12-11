@@ -17,7 +17,7 @@ internal const val BENCHMARK_OUTPUT_BUDGET_EXHAUSTED = "OUTPUT_BUDGET_EXHAUSTED"
 internal const val BENCHMARK_VISIBLE_READINESS = "workload:visible-answer"
 internal const val BENCHMARK_ENGINEERING_READINESS = "workload:engineering-chain"
 internal const val BENCHMARK_VISIBLE_READINESS_MAX_ADJUSTMENTS = 3
-internal const val BENCHMARK_WORKLOAD_READINESS_POLICY = "benchmark-workload-readiness-v4"
+internal const val BENCHMARK_WORKLOAD_READINESS_POLICY = "benchmark-workload-readiness-v5"
 
 /** An explicit planning envelope, never a tokenizer measurement or a claim that reasoning was disabled. */
 @Serializable
@@ -156,7 +156,9 @@ internal fun benchmarkObservedOutputBudget(
         reasoningReserveTokens = reasoning,
         source = "reported-reasoning-plus-visible-envelope",
         previousOutputTokens = current.outputTokens,
-        sourceProbeId = probeId
+        sourceProbeId = probeId,
+        minimumObservedReasoning = minOf(current.minimumObservedReasoning ?: reasoning, reasoning),
+        maximumObservedReasoning = maxOf(current.maximumObservedReasoning ?: reasoning, reasoning)
     )
 }
 

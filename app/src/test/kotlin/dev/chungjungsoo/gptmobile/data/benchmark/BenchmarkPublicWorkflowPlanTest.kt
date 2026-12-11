@@ -14,7 +14,10 @@ import org.junit.Assert.assertNull
 import org.junit.Test
 
 class BenchmarkPublicWorkflowPlanTest {
-    private val actions = listOf("send", "create", "status", "result", "list", "verify", "agent_merge_enable", "agent_merge_verify")
+    private val actions = listOf(
+        "send", "create", "status", "result", "list", "verify", "agent_merge_enable", "agent_merge_verify",
+        "read", "patch", "dispatch", "reconcile"
+    )
     private val tool = AgentToolDefinition(
         "workflow",
         "Use observed public receipts",
@@ -51,6 +54,37 @@ class BenchmarkPublicWorkflowPlanTest {
         assertEquals("send", ready.preferredAction)
         assertEquals(benchmarkHash("opaque"), ready.sessionHash)
         assertNull(benchmarkPublicWorkflowPlan(tool, listOf(created, created)))
+    }
+
+    @Test fun patchPlanningNeedsAnObservedHeadAndSource() {
+        fun plan(text: String) = benchmarkPublicWorkflowPlan(tool, listOf(event("a", "read", text)))
+        val head = "a".repeat(40)
+        assertEquals("patch", plan("path=src/Guard.kt; head_sha=$head; source: fixture guard")?.preferredAction)
+        assertNull(plan("path=src/Guard.kt; head_sha=$head"))
+        assertNull(plan("path=src/Guard.kt; head_sha=main; source: fixture guard"))
+        assertNull(plan("head_sha=$head; source: fixture guard"))
+    }
+
+    @Test fun reconciliationPlansVerificationOnlyForTheObservedAcceptedJob() {
+        val dispatch = event("a", "dispatch", "DISPATCH_OUTCOME_UNKNOWN; job_id=owned")
+        val uncertain = dispatch.copy(results = listOf(dispatch.results.single().copy(
+            isError = true,
+            errorCode = "SIMULATED_DISPATCH_OUTCOME_UNKNOWN"
+        )))
+        fun result(requested: String, body: String, previous: AgentToolExchange = uncertain): BenchmarkPublicWorkflowPlan? {
+            val reconcile = event("b", "reconcile", body)
+            val call = reconcile.calls.single()
+            val scoped = reconcile.copy(calls = listOf(call.copy(arguments = JsonObject(
+                call.arguments + ("job_id" to JsonPrimitive(requested))
+            ))))
+            return benchmarkPublicWorkflowPlan(tool, listOf(previous, scoped))
+        }
+        assertEquals("reconcile", benchmarkPublicWorkflowPlan(tool, listOf(uncertain))?.preferredAction)
+        assertEquals("verify", result("owned", "job_id=owned; remote_accepted=true")?.preferredAction)
+        assertNull(result("other", "job_id=owned; remote_accepted=true"))
+        assertNull(result("owned", "job_id=other; remote_accepted=true"))
+        assertNull(result("owned", "job_id=owned; remote_accepted=false"))
+        assertNull(result("owned", "job_id=owned; remote_accepted=true", dispatch))
     }
 
     @Test fun paginationAndPostEnablePlanningKeepTheFullActionContract() {

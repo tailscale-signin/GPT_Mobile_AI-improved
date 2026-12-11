@@ -165,6 +165,62 @@ class BenchmarkReadinessRunnerTest {
         assertNull(benchmarkSuccessfulReadinessOutputBudget(budget.copy(ceilingTokens = 1000), initial, 1, emptySet(), emptySet()))
     }
 
+    @Test fun successfulCanaryCalibratesAgainstTheEarlierCutoffDebt() = runTest {
+        val speed = BenchmarkCase("scored-speed", "Scored speed", "speed", "Hidden scored prompt")
+        val requested = mutableListOf<Int>()
+        val result = BenchmarkReadinessRunner({ _, _ -> metadata(false) }, { test, context, retain ->
+            val sample = passed(test, null, false).copy(cleanupReceipt = "not_required", providerHttpStatus = 200)
+            val observed = if (test.category != "speed") {
+                sample
+            } else {
+                val allowance = requireNotNull(context.outputBudget).outputTokens
+                requested += allowance
+                if (test.seed == 0) {
+                    visibleCutoff(test)
+                } else {
+                    sample.copy(
+                        workload = test.workload,
+                        attemptId = test.id,
+                        physicalRequestIds = listOf("physical-${test.id}"),
+                        requestAdmitted = true,
+                        outputTokens = 542,
+                        estimatedTokens = false,
+                        reasoningTokens = 286,
+                        reasoningTokenConfidence = "final_reported",
+                        outputTokenConfidence = "final_reported",
+                        finishReason = "stop",
+                        effectiveRequestOutputTokens = allowance,
+                        outputBudgetPolicy = BENCHMARK_VISIBLE_ANSWER_POLICY,
+                        rounds = listOf(
+                            BenchmarkRoundMetrics(
+                                0, 122, 542, false, "stop", true,
+                                reasoningTokens = 286,
+                                reasoningTokenConfidence = "final_reported",
+                                outputTokenConfidence = "final_reported"
+                            )
+                        )
+                    )
+                }
+            }
+            observed.also { retain(it) }
+        }, {}).run(
+            listOf(speed),
+            policy,
+            false,
+            false,
+            scopedCapabilities = true,
+            outputBudgetPolicy = BENCHMARK_VISIBLE_ANSWER_POLICY,
+            initialOutputBudgets = mapOf("speed" to visibleBudget())
+        )
+        assertTrue(result.ready)
+        assertEquals(listOf(880, 1760, 2048), requested)
+        assertEquals(BENCHMARK_OUTPUT_BUDGET_EXHAUSTED, result.probes[1].sample?.failureCategory)
+        val budget = requireNotNull(result.outputBudgets["speed"])
+        assertEquals(286, budget.minimumObservedReasoning)
+        assertEquals(880, budget.maximumObservedReasoning)
+        assertEquals(1168, budget.reasoningReserveTokens)
+    }
+
     @Test fun successfulCanaryWithAmbiguousTransportDoesNotQualifyWorkload() = runTest {
         val speed = BenchmarkCase("scored-speed", "Scored speed", "speed", "Hidden scored prompt")
         val timing = BenchmarkProviderTimingReceipt("inv", "request", "generation", 1, 2, 3, 200)

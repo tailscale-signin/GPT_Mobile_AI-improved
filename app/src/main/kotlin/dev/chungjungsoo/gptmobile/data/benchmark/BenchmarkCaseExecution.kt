@@ -526,7 +526,9 @@ internal class BenchmarkCaseExecution(
             } else {
                 null
             }
-            val advertised = publicWorkflowPlan?.let { plan -> ranked.map(plan::order) } ?: ranked
+            val advertised = publicWorkflowPlan?.let { plan ->
+                ranked.sortedBy { it.name != plan.tool }.map(plan::order)
+            } ?: ranked
             session.streamRound(advertised, replay.exchanges).collect { event ->
                 accept(event, roundCalls)
             }

@@ -24,6 +24,8 @@ jobs:
             qualifier: qualify_gateway_ci_attempt
           - fixture: source-ci-attempt
             qualifier: qualify_gateway_ci_source
+          - fixture: unittest-ci-attempt
+            qualifier: qualify_gateway_ci_attempt
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:

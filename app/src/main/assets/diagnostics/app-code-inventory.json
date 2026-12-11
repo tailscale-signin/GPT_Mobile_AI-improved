@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
   "generated_by": "python3 scripts/generate_app_audit_inventory.py",
-  "source_digest": "fea96a52577e75d89cd131db508cc46bbd87275407201307b61e9f95ea993c95",
+  "source_digest": "6ae06479a97acd53f2c40829210ccc263ebceefa08ba25599a5f878ae58d50c6",
   "file_count": 3720,
-  "indexed_line_count": 652486,
+  "indexed_line_count": 652501,
   "line_coverage_available": false,
   "coverage_meaning": "Source association only. No file, line, branch or UI interaction is marked executed by this inventory.",
   "scope": {
@@ -167,7 +167,7 @@
       "id": "gateway_software",
       "label": "Companion gateway software",
       "file_count": 323,
-      "indexed_line_count": 117372
+      "indexed_line_count": 117387
     },
     {
       "id": "authentication_service",
@@ -24938,8 +24938,8 @@
       "path": "gateway/v14/engineering_ci_failure.py",
       "area_id": "gateway_software",
       "kind": "source",
-      "sha256": "068be34951154d9e3493e825c4b8e5b83a552eaa8ec6954f84a3d2b61e828e36",
-      "indexed_lines": 288
+      "sha256": "988c21bad05ccfb580bf2e616a8f96f48f0dd9b6620979df83940270e2c15a9a",
+      "indexed_lines": 303
     },
     {
       "path": "gateway/v14/engineering_cold_history.py",

@@ -30,6 +30,13 @@ PACKAGE_ERROR = re.compile(r'^(?:\d{4}-\d{2}-\d{2}T[0-9:.]+Z\s+)?(?:##\[error\])
                            r'(?P<signal>E: Unable to locate package [a-z0-9][a-z0-9.+-]*(?::[a-z0-9-]+)?)\s*$', re.I)
 
 
+# unittest includes the complete case identity before optional subtest values.
+# Keep the identity as an observation and omit the values and traceback.
+UNITTEST_ERROR = re.compile(r'^(?:\d{4}-\d{2}-\d{2}T[0-9:.]+Z\s+)?(?:##\[error\])?'
+                            r'(?P<signal>(?:FAIL|ERROR): (?P<method>test[A-Za-z0-9_]*) '
+                            r'\((?:[A-Za-z_][A-Za-z0-9_]*\.)+(?P=method)\))(?=\s*(?:\(|$))')
+
+
 def evidence_unavailable(error):
     response = error.response
     return response is not None and response.status_code in {403, 404, 410} and not is_rate_limit_response(
@@ -38,6 +45,14 @@ def evidence_unavailable(error):
 
 def diagnostic_signal(item):
     for line in item.get('excerpt', '').splitlines():
+        test_case = UNITTEST_ERROR.match(line)
+        if test_case:
+            evidence = test_case.group('signal')
+            # The same test can fail for different reasons. Its identity alone
+            # is not sufficient to group failures across runs.
+            if len(evidence) <= 400:
+                return {'category': 'test', 'evidence_line': evidence}
+            continue
         for category, pattern in (('source', SOURCE_ERROR), ('infrastructure', RUNNER_ERROR), ('dependency', PACKAGE_ERROR)):
             match = pattern.search(line)
             if match:

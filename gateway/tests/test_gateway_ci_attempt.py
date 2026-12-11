@@ -84,6 +84,26 @@ class CiAttemptTests(unittest.TestCase):
                             b'src/Dummy.kt:4: error: Test error\nE: Unable to locate package ffmpeg\n'])
         self.assertEqual('E: Unable to locate package ffmpeg', diagnostic_signal({'excerpt': excerpt})['evidence_line'])
 
+    def test_unittest_case_is_reported_without_subtest_values_or_raw_traceback(self):
+        reader = self.reader()
+        summary = 'FAIL: test_stream (tests.IncrementalTests.test_stream)'
+        reader.api.side_effect = [self.run_record, read_log([
+            b'echo FAIL: test_other (tests.IncrementalTests.test_other)\n',
+            b'FAIL: test_mismatch (tests.IncrementalTests.test_other)\n',
+            b'2026-12-11T15:27:33.9091129Z FAIL: test_stream (tests.IncrementalTests.',
+            b'test_stream) (empty=private-value src/Decoy.py:42: error: unrelated)\r\n',
+            b'normal output\n' * 10000, b'Traceback: fixture internals\n',
+        ])]
+        with patch.object(self.service.graph, 'backend', reader):
+            response = self.post()
+        self.assertEqual(200, response.status_code, response.text)
+        row, = response.json()['failure_jobs']
+        self.assertEqual(4, row['step_number'])
+        self.assertEqual({'category': 'test', 'evidence_line': summary}, row['diagnosis'])
+        self.assertNotIn('private-value', response.text)
+        self.assertNotIn('fixture internals', response.text)
+        self.assertEqual('test', diagnostic_signal({'excerpt': summary.replace('FAIL:', 'ERROR:')})['category'])
+
     def test_oversized_log_preserves_failed_step_and_independent_job_evidence(self):
         reader = self.reader()
         reader.paged.return_value = [self.entry, dict(self.entry, id=43, name='Compile')]

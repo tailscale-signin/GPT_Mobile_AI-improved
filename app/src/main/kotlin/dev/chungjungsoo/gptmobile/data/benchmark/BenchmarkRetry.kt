@@ -151,7 +151,16 @@ private fun benchmarkTargetedRemoteProfile(profile: PlatformV2): Boolean = profi
 
 /** Validate the frozen subset again before any provider admission. */
 internal fun benchmarkTargetedRetestMatches(batch: BenchmarkBatch, source: BenchmarkRun?, profile: PlatformV2): Boolean {
+    val item = batch.items.singleOrNull() ?: return false
     if (source == null ||
+        source.id.isBlank() ||
+        source.batchId.isNullOrBlank() ||
+        batch.id.isBlank() ||
+        batch.id == source.batchId ||
+        batch.retryOfBatchId != source.batchId ||
+        item.runId.isBlank() ||
+        item.runId == source.id ||
+        item.retryOfRunId != source.id ||
         batch.targetedRetestOfRunId != source.id ||
         batch.mode != BenchmarkMode.STANDARD ||
         batch.suiteVersion != source.suiteVersion ||
@@ -161,7 +170,12 @@ internal fun benchmarkTargetedRetestMatches(batch: BenchmarkBatch, source: Bench
         batch.engineeringPlan != null ||
         batch.audit != null ||
         batch.delegationPrimary != null ||
-        batch.items.singleOrNull()?.let { it.profile.uid == profile.uid && it.auditModelBinding == null } != true ||
+        batch.delegationReviewer != null ||
+        batch.delegationSettings != null ||
+        batch.delegationPlan != null ||
+        batch.paired ||
+        item.profile.uid != profile.uid ||
+        item.auditModelBinding != null ||
         profile.uid != source.profileUid ||
         !benchmarkTargetedRemoteProfile(profile)
     ) {

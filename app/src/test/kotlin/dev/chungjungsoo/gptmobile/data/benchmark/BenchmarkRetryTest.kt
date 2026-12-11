@@ -174,6 +174,26 @@ class BenchmarkRetryTest {
         assertEquals(source.caseManifest, previous.caseManifest)
     }
 
+    @Test fun targetedRetestRejectsReusedIdentitiesAndForeignLineageAtAdmission() {
+        val (source, previous) = blockedSource()
+        val remote = previous.items.single().profile
+        val next = benchmarkTargetedRetestBatch(source, previous, remote, 100, "environment")
+        val item = next.items.single()
+        assertTrue(benchmarkTargetedRetestMatches(next, source, remote))
+        assertFalse(benchmarkTargetedRetestMatches(next.copy(id = previous.id), source, remote))
+        assertFalse(benchmarkTargetedRetestMatches(next.copy(retryOfBatchId = "foreign"), source, remote))
+        assertFalse(benchmarkTargetedRetestMatches(next.copy(retryOfBatchId = null), source, remote))
+        assertFalse(benchmarkTargetedRetestMatches(next.copy(items = listOf(item.copy(runId = source.id))), source, remote))
+        assertFalse(benchmarkTargetedRetestMatches(next.copy(items = listOf(item.copy(runId = ""))), source, remote))
+        assertFalse(benchmarkTargetedRetestMatches(next.copy(items = listOf(item.copy(retryOfRunId = "foreign"))), source, remote))
+        assertFalse(benchmarkTargetedRetestMatches(next.copy(items = listOf(item.copy(retryOfRunId = null))), source, remote))
+        assertFalse(benchmarkTargetedRetestMatches(next.copy(delegationReviewer = remote), source, remote))
+        assertFalse(benchmarkTargetedRetestMatches(next.copy(delegationPlan = BenchmarkMode.QUICK), source, remote))
+        assertFalse(benchmarkTargetedRetestMatches(next.copy(paired = true), source, remote))
+        assertFalse(benchmarkTargetedRetestMatches(next, source.copy(batchId = null), remote))
+        assertTrue(runCatching { benchmarkTargetedRetestBatch(source, previous, remote, 100, "environment") { source.id } }.isFailure)
+    }
+
     @Test fun targetedSelectionRejectsUncertainAttemptsDuplicateEvidenceAndModifiedManifest() {
         val (source, _) = blockedSource()
         val uncertain = source.copy(

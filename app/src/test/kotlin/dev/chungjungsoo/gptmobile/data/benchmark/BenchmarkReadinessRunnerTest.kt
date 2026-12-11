@@ -154,8 +154,47 @@ class BenchmarkReadinessRunnerTest {
         assertNull(adjust(initial.copy(physicalRequestIds = emptyList())))
         assertNull(adjust(initial.copy(terminalReceived = false)))
         assertNull(adjust(initial.copy(workload = "speed")))
+        val timing = BenchmarkProviderTimingReceipt("inv", "request", "generation", 1, 2, 3, 200)
+        val round = initial.rounds.single().copy(providerTimingObservations = listOf(timing, timing))
+        assertEquals(1452, adjust(initial.copy(rounds = listOf(round)))?.outputTokens)
+        assertNull(adjust(initial.copy(providerRequestIdHash = "foreign", rounds = listOf(round))))
+        val mixed = round.copy(providerTimingObservations = listOf(timing, timing.copy(generationIdHash = "other")))
+        assertNull(adjust(initial.copy(rounds = listOf(mixed))))
+        assertNull(adjust(initial.copy(rounds = listOf(round.copy(providerTimingTruncated = true)))))
         assertNull(adjust(initial, initial.readinessPhysicalIdentities()))
         assertNull(benchmarkSuccessfulReadinessOutputBudget(budget.copy(ceilingTokens = 1000), initial, 1, emptySet(), emptySet()))
+    }
+
+    @Test fun successfulCanaryWithAmbiguousTransportDoesNotQualifyWorkload() = runTest {
+        val speed = BenchmarkCase("scored-speed", "Scored speed", "speed", "Hidden scored prompt")
+        val timing = BenchmarkProviderTimingReceipt("inv", "request", "generation", 1, 2, 3, 200)
+        val result = BenchmarkReadinessRunner({ _, _ -> metadata(false) }, { test, _, retain ->
+            val sample = passed(test, null, false).copy(cleanupReceipt = "not_required", providerHttpStatus = 200)
+            val observed = if (test.category == "speed") {
+                sample.copy(
+                    providerRequestIdHash = "foreign",
+                    rounds = listOf(
+                        BenchmarkRoundMetrics(0, 10, 10, false, "response.completed", true, providerTimingObservations = listOf(timing))
+                    )
+                )
+            } else {
+                sample
+            }
+            observed.also { retain(it) }
+        }, {}).run(
+            listOf(speed),
+            policy,
+            false,
+            false,
+            scopedCapabilities = true,
+            outputBudgetPolicy = BENCHMARK_VISIBLE_ANSWER_POLICY,
+            initialOutputBudgets = mapOf("speed" to visibleBudget())
+        )
+        assertFalse(result.ready)
+        assertFalse(result.independentCasesReady)
+        assertTrue(result.probes.last().passed)
+        assertEquals(BenchmarkReadinessStatus.FAILED, result.checks.single { it.id == BENCHMARK_VISIBLE_READINESS }.status)
+        assertEquals(visibleBudget(), result.outputBudgets["speed"])
     }
 
     @Test fun failedSecondBudgetProbeCannotLoopAndUnknownTransportCannotGrowAllowance() = runTest {

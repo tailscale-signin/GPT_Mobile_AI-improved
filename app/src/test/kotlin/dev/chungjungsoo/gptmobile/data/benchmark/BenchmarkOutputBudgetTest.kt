@@ -346,6 +346,33 @@ class BenchmarkOutputBudgetTest {
         assertNotNull(benchmarkObservedOutputBudget(adjusted, second, 2, priorPhysicalIdentities = prior))
     }
 
+    @Test fun conflictingTransportWithinOneRoundCannotCalibrateReasoningDebt() {
+        OpenRouterCatalogLimits.remember(emptyList())
+        val plan = decision()
+        val timing = BenchmarkProviderTimingReceipt("inv", "request", "generation", 1, 2, 3, 200)
+        val round = BenchmarkRoundMetrics(
+            0, 10, 768, false, "length", true,
+            providerTimingObservations = listOf(timing, timing)
+        )
+        val sample = cutoff().copy(providerRequestIdHash = "request", rounds = listOf(round))
+        assertNotNull(benchmarkObservedOutputBudget(plan, sample))
+        assertNull(benchmarkObservedOutputBudget(plan, sample.copy(providerRequestIdHash = "foreign")))
+        val conflicts = listOf(
+            timing.copy(invocationIdHash = "other"),
+            timing.copy(requestIdHash = "other"),
+            timing.copy(generationIdHash = "other")
+        )
+        for (conflict in conflicts) {
+            val mixed = round.copy(providerTimingObservations = listOf(timing, conflict))
+            assertNull(benchmarkObservedOutputBudget(plan, sample.copy(rounds = listOf(mixed))))
+        }
+        assertNull(
+            benchmarkObservedOutputBudget(plan, sample.copy(rounds = listOf(round.copy(providerTimingTruncated = true))))
+        )
+        val absent = round.copy(providerTimingObservations = emptyList())
+        assertNotNull(benchmarkObservedOutputBudget(plan, sample.copy(rounds = listOf(absent))))
+    }
+
     @Test fun multiRoundOrUnfinishedReasoningUsageCannotQualifyASingleGenerationBudget() {
         OpenRouterCatalogLimits.remember(emptyList())
         val plan = decision()

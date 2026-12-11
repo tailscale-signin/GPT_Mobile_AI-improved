@@ -113,7 +113,8 @@ internal fun benchmarkObservedOutputBudget(
         adjustment !in 1..BENCHMARK_VISIBLE_READINESS_MAX_ADJUSTMENTS ||
         (adjustment == 1) != (current.previousOutputTokens == null) ||
         probe.category != current.category ||
-        !probe.remoteOutputBudgetRetired()
+        !probe.remoteOutputBudgetRetired() ||
+        probe.readinessTransportAmbiguous()
     ) {
         return null
     }
@@ -192,7 +193,8 @@ internal fun benchmarkSuccessfulReadinessDebt(
         probe.outputBudgetPolicy != current.policy ||
         probe.effectiveRequestOutputTokens != current.outputTokens ||
         probe.physicalRequestIds.any { it.isBlank() } ||
-        probe.physicalRequestIds.distinct().size != 1
+        probe.physicalRequestIds.distinct().size != 1 ||
+        probe.readinessTransportAmbiguous()
     ) {
         return null
     }
@@ -306,6 +308,15 @@ internal fun BenchmarkSample.readinessPhysicalIdentities(): Set<Pair<String, Str
         control.invocationIdHash?.takeIf { it.isNotBlank() }?.let { add("invocation" to it) }
         control.requestIdHash?.takeIf { it.isNotBlank() }?.let { add("provider-request" to it) }
         control.generationIdHash?.takeIf { it.isNotBlank() }?.let { add("provider-generation" to it) }
+    }
+}
+
+/** Single-generation calibration must not combine distinct or truncated transport observations. */
+internal fun BenchmarkSample.readinessTransportAmbiguous(): Boolean {
+    if (rounds.any { it.providerTimingTruncated }) return true
+    val identities = readinessPhysicalIdentities()
+    return listOf("invocation", "provider-request", "provider-generation").any { kind ->
+        identities.count { it.first == kind } > 1
     }
 }
 

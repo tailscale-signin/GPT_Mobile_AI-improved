@@ -292,18 +292,23 @@ internal class BenchmarkReadinessRunner(
                     null
                 }
                 val insufficient = debt != null && budget != null && debt > budget.outputTokens - budget.visibleAnswerReserveTokens
-                val qualified = result.passed && !insufficient
+                val ambiguousTransport = budget != null &&
+                    !local &&
+                    policy != BenchmarkExecutionPolicy.PROFILE_SETTINGS_V1 &&
+                    result.sample?.readinessTransportAmbiguous() == true
+                val qualified = result.passed && !insufficient && !ambiguousTransport
                 check(
                     BENCHMARK_VISIBLE_READINESS,
                     if (qualified) BenchmarkReadinessStatus.PASSED else BenchmarkReadinessStatus.FAILED,
                     when {
+                        ambiguousTransport -> "The canary transport evidence is ambiguous or truncated. Fresh independent workload qualification is required."
                         insufficient -> "The completed canary used more reasoning than the admitted allowance can reserve alongside the visible answer. Fresh workload qualification is required."
                         qualified -> "A fresh independent visible-answer workload completed under this model/route/output policy. Scored prompts and quality remain separate."
                         else -> "The visible-answer workload did not qualify under the current output bound. Independent supported workloads may continue."
                     },
                     result.sample
                 )
-                if (scoped && !qualified && (insufficient || result.sample?.let { benchmarkCanScopeReadinessFailure(BENCHMARK_VISIBLE_READINESS, it) } == true)) {
+                if (scoped && !qualified && !ambiguousTransport && (insufficient || result.sample?.let { benchmarkCanScopeReadinessFailure(BENCHMARK_VISIBLE_READINESS, it) } == true)) {
                     receipt = receipt.copy(scopedBlockedCheckIds = receipt.scopedBlockedCheckIds + BENCHMARK_VISIBLE_READINESS)
                 }
                 save()

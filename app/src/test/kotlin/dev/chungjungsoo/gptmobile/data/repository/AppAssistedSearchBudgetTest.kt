@@ -119,7 +119,12 @@ class AppAssistedSearchBudgetTest {
                 val evidence = AppAssistedSearch.prepare(
                     listOf(MessageV2(content = question, platformType = null)),
                     listOf(ResolvedAgentTool(engine, null, "Web", "web_search", "web_search")),
-                    trace, "expiry-test", 3500, {}, policy, access
+                    trace,
+                    "expiry-test",
+                    3500,
+                    {},
+                    policy,
+                    access
                 )
                 assertTrue(requireNotNull(evidence).contains("https://apnews.com/one"))
             }
@@ -179,7 +184,12 @@ class AppAssistedSearchBudgetTest {
                 val evidence = AppAssistedSearch.prepare(
                     listOf(MessageV2(content = "Is Orion Example dead?", platformType = null)),
                     listOf(ResolvedAgentTool(engine, null, "Web", "web_search", "web_search")),
-                    trace, id, 3500, {}, policy, access
+                    trace,
+                    id,
+                    3500,
+                    {},
+                    policy,
+                    access
                 )
                 assertTrue(requireNotNull(evidence).contains("Unverified status."))
                 assertEquals(null, state.cachedStatus)

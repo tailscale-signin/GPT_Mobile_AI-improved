@@ -2,6 +2,7 @@ package dev.chungjungsoo.gptmobile.data.agent
 
 import dev.chungjungsoo.gptmobile.data.agent.tool.GitHubOperationTool
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
@@ -52,6 +53,25 @@ class GitHubRecoveryCallsTest {
         for (count in listOf(49, 51)) {
             val conflicting = call.copy(arguments = arguments(count))
             assertEquals(conflicting, GitHubRecoveryCalls.repairSourceRead(conflicting, selected))
+        }
+    }
+
+    @Test fun recordedReadFailuresRecoverEveryRangeAfterRepositoryBinding() {
+        val name = "github_read__selected"
+        val selected = tool(name)
+        val cases = listOf(
+            """{"owner":"fixture","repo":"repo","response_detail":"full","ranges":[{"path":"a.kt","start_line":1,"end_line":300,"max_lines":300}]}""",
+            """{"owner":"fixture","repo":"repo","commit_sha":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","response_detail":"full","ranges":[{"path":"b.kt","start_line":65,"end_line":500,"max_lines":436},{"path":"c.kt","start_line":65,"end_line":500,"max_lines":436},{"path":"d.kt","start_line":1,"end_line":500,"max_lines":500}]}"""
+        )
+        for ((index, raw) in cases.withIndex()) {
+            val original = Json.parseToJsonElement(raw).jsonObject
+            val call = ProviderEvent.ToolCall("archived-read-$index", name, original).captureProviderInvocation()
+            val corrected = GitHubRecoveryCalls.repairSourceRead(call, selected)
+            val ranges = original.getValue("ranges") as JsonArray
+            val expected = JsonArray(ranges.map { JsonObject(it.jsonObject - "max_lines") })
+            assertEquals(JsonObject(original + ("ranges" to expected)), corrected.arguments)
+            assertEquals(call.providerInvocation(), corrected.providerInvocation())
+            assertEquals(call.callId, corrected.callId)
         }
     }
 

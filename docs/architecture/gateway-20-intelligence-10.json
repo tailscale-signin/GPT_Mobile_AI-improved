@@ -850,7 +850,8 @@
           ],
           "status": "PARTIAL",
           "evidence": [
-            "index-memory-wait"
+            "index-memory-wait",
+            "consistent-admission-capacity-sample"
           ]
         }
       ]
@@ -6585,6 +6586,16 @@
         "gateway/tests/test_gateway_selected_execution.py": "7d5c0c545648bee9dbb4665cdb325d37caec13efe737d73cdd2ec31ce9757b83",
         "gateway/v14/inference_budget.py": "fab6712a328db1c96bdd2073aa2a52cc1708014675842f9854baeb516113b1e4"
       }
+    },
+    "consistent-admission-capacity-sample": {
+      "kind": "HOST_FIXTURE",
+      "test": "gateway/tests/test_gateway_scalability_admission.py",
+      "case": "test_one_capacity_measurement_per_queue_decision_and_snapshot",
+      "scope": "The preferred and bypassed requests use a single measured snapshot per decision. Queue diagnostics use the same snapshot, while subsequent decisions obtain new measurements.",
+      "sha256": {
+        "gateway/tests/test_gateway_scalability_admission.py": "05588c3e27c33ddd4a6a60c0c5dc808be2130ee1ad79978979b184d62727dabc",
+        "gateway/v14/inference_scheduler.py": "180843cf2d5983876ffbffb5a0d7a6606c77ce7a6e67197368544ae031a06abe"
+      }
     }
   },
   "mandatory_scenarios": [
@@ -6728,10 +6739,10 @@
       ],
       "end_to_end_status": "PASSED",
       "end_to_end_receipt": {
-        "revision": "7c6578f190af8cf4ff57b40c80f81e67652bba9d",
+        "revision": "f264553d75e120f651770634859ae851ca4ea2e6",
         "environment": "Linux packaged Gateway, loopback HTTP, live anonymous GitHub and isolated approved Git mirror",
-        "path": "docs/architecture/qualification/gateway-20-pr-inventory-http.json",
-        "sha256": "b58f4ec8010257259ec282830f6ef676a539cc6f31fe3072e8117117071dfed1",
+        "path": "docs/architecture/qualification/gateway-20-pr-inventory-http-suite18.json",
+        "sha256": "3196d3cdf50e2d99e6425ba74c8cb4aac73fe6267e006b93dfe526d04a031141",
         "qualifier": "scripts/validation/qualify_gateway_pull_inventory_http.py",
         "qualifier_sha256": "f08479c0ee350ca661bc7abbc4c24b28de9429607af8dc50b32397a6156213b0"
       },
@@ -6739,7 +6750,17 @@
         "path": "docs/architecture/qualification/gateway-20-pr-inventory.json",
         "sha256": "d67e72a5b5e767bf0fd0cd75c741239211f566260b2148d14fff4bebfa581b3e",
         "scope": "Linux inventory collector, public GitHub REST, isolated bare mirror. Installed Gateway and Android entry points were outside this run."
-      }
+      },
+      "previous_end_to_end_attempts": [
+        {
+          "revision": "7c6578f190af8cf4ff57b40c80f81e67652bba9d",
+          "environment": "Linux packaged Gateway, loopback HTTP, live anonymous GitHub and isolated approved Git mirror",
+          "path": "docs/architecture/qualification/gateway-20-pr-inventory-http.json",
+          "sha256": "b58f4ec8010257259ec282830f6ef676a539cc6f31fe3072e8117117071dfed1",
+          "qualifier": "scripts/validation/qualify_gateway_pull_inventory_http.py",
+          "qualifier_sha256": "f08479c0ee350ca661bc7abbc4c24b28de9429607af8dc50b32397a6156213b0"
+        }
+      ]
     },
     {
       "scenario": "Inspect thousands of check contexts",
@@ -6974,13 +6995,21 @@
           "sha256": "6de1eb15ea93a20a63aa46add17f6a054d5ae50c622dc0b6c9ac14c82e090106",
           "qualifier": "scripts/validation/qualify_gateway_context_http.py",
           "qualifier_sha256": "3e67f445bc68cc9286d10c847860b1a658258d5e90a393e8a5fb701a6f3883e5"
+        },
+        {
+          "revision": "f746ec17f74ea19be19509b02c1831f31903796e",
+          "environment": "Linux packaged Gateway over HTTP with CPU llama.cpp and SmolLM2-135M-Instruct",
+          "path": "docs/architecture/qualification/gateway-20-context.json",
+          "sha256": "a2f82da1c94528c3a8b47398c3bb1556cc764c10bae34dcac7caec844fab7ca3",
+          "qualifier": "scripts/validation/qualify_gateway_context_http.py",
+          "qualifier_sha256": "3e67f445bc68cc9286d10c847860b1a658258d5e90a393e8a5fb701a6f3883e5"
         }
       ],
       "end_to_end_receipt": {
-        "revision": "f746ec17f74ea19be19509b02c1831f31903796e",
+        "revision": "3d5382687282742af0412436cccd59cea2112dff",
         "environment": "Linux packaged Gateway over HTTP with CPU llama.cpp and SmolLM2-135M-Instruct",
-        "path": "docs/architecture/qualification/gateway-20-context.json",
-        "sha256": "a2f82da1c94528c3a8b47398c3bb1556cc764c10bae34dcac7caec844fab7ca3",
+        "path": "docs/architecture/qualification/gateway-20-context-suite18.json",
+        "sha256": "ce082b92b05f88148f29d3c9891c26e0eefc2e9185379860dd0e3cfded3f8bf4",
         "qualifier": "scripts/validation/qualify_gateway_context_http.py",
         "qualifier_sha256": "3e67f445bc68cc9286d10c847860b1a658258d5e90a393e8a5fb701a6f3883e5"
       }

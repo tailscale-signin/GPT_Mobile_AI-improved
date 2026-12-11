@@ -32,7 +32,7 @@ Gateway references below use [Gateway 20 and Intelligence Engine 10](gateway-20-
 | I24 | Task-level token ceilings | ToolBudgetPolicy, P01 | Verify accounting across resumed attempts and shared task actions. |
 | I25 | Reserved final-answer capacity | ToolExecutionBudget, D07 | Replay long runs and verify a final evidence-backed answer remains deliverable. |
 | I26 | Provider quota forecasting where supported | ProviderLimitDecision, K06, K08 | Exercise observed quota metadata and unavailable quota states against a real provider. |
-| I27 | Admission-wait optimization | D03, D04, D10 | Repeat the Suite 17 timing workload with and without concurrent investigation. |
+| I27 | Admission-wait optimization | D03, D04, D10 | The Gateway scheduler measures capacity once per admission decision and once per status snapshot, including bypass candidates. A host case verifies freshness on the next decision. Matched device timings with and without competing work remain pending. |
 | I28 | Adaptive model-round limits | EngineeringAdaptivePolicy, D05 | Verify useful progress and limits across task modes, retries and incomplete answers. |
 | I29 | Semantic result deduplication | GitHubInvestigationProgress, P07 | Qualify distinct facts versus duplicate or rephrased observations. |
 | I30 | Progressive compression of historical evidence | ToolReplayIndex, P02, P06 | Measure context reduction and recover original receipts on demand. |

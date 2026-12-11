@@ -14,7 +14,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from v14.contracts import CompiledContract, SchemaValidationError, model_schema, validate_arguments
 from v14.execution_lanes import ExecutionLane, control_call
 from v14.inference_resources import MIB, admission
-from v14.inference_scheduler import FairInferenceScheduler
+from v14.inference_scheduler import FairInferenceScheduler, Ticket
 from v14.service import ServiceState
 
 
@@ -173,6 +173,28 @@ class ScalabilityAdmissionTests(unittest.TestCase):
         finally:
             scheduler.release(first)
             thread.join(2)
+
+    def test_one_capacity_measurement_per_queue_decision_and_snapshot(self):
+        capacities = iter([100, 8, 200])
+        samples = []
+        def measure():
+            capacity = next(capacities)
+            samples.append(capacity)
+            return dict(origin='MEASURED', available_bytes=capacity, observed_monotonic=time.monotonic())
+
+        scheduler = FairInferenceScheduler(memory=measure)
+        large = Ticket('large', 'background', time.monotonic(), 0, 0, 150)
+        small = Ticket('small', 'background', time.monotonic(), 0, 0, 9)
+        scheduler.queues['background'].extend([large, small])
+        preferred, selected, blocked = scheduler._fitting()
+        self.assertIs(large, preferred)
+        self.assertIs(small, selected)
+        self.assertEqual(100, blocked['availableBytes'])
+        snapshot = scheduler.snapshot()
+        self.assertEqual(8, snapshot['memory']['host_available_bytes'])
+        self.assertEqual({'HOST_MEMORY_PRESSURE': 2}, snapshot['waiting_reasons'])
+        self.assertEqual((large, large, None), scheduler._fitting())
+        self.assertEqual([100, 8, 200], samples)
 
     def test_loaded_weights_are_reported_once_and_remote_kv_is_not_host_ram(self):
         local = SimpleNamespace(LLAMA_BASE='http://127.0.0.1:8080')

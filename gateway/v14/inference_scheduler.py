@@ -78,14 +78,10 @@ class FairInferenceScheduler:
         return (type(stamp) in {int, float} and 0 <= self.clock() - stamp <= 5
                 and integer(value.get('available_bytes')) and integer(value.get('reserve_bytes', 0)))
 
-    def _memory_available(self, ticket):
-        return self._memory_diagnostic(ticket) is None
-
-    def _memory_diagnostic(self, ticket):
+    def _memory_diagnostic(self, ticket, observed):
         """Explain the same admission decision without exposing request content."""
         if self.memory is None and ticket.memory_reservation is None:
             return None  # Standalone scheduler callers, not the production adapter.
-        observed = self._observation()
         host, backend = observed.get('host', {}), observed.get('backend', {})
         def denied(reason, retry, domain, required=None, measurement=None):
             result = dict(reasonCode=reason, retryCondition=retry, capacityDomain=domain, failureCategory='CAPACITY')
@@ -133,17 +129,21 @@ class FairInferenceScheduler:
 
     def _fitting(self):
         preferred = self._next()
-        if preferred is None or self._memory_available(preferred):
-            return preferred, preferred
+        if preferred is None:
+            return None, None, None
+        observed = self._observation()
+        diagnostic = self._memory_diagnostic(preferred, observed)
+        if diagnostic is None:
+            return preferred, preferred, None
         # Smaller work may fit while a large allocation waits, but aging and a
         # bounded bypass count reserve its opportunity to make progress.
         if preferred.bypasses >= self.interactive_burst or self.clock() - preferred.created >= self.background_age_seconds:
-            return preferred, None
+            return preferred, None, diagnostic
         candidates = list(self.queues[preferred.lane]) + list(self.queues['background' if preferred.lane == 'interactive' else 'interactive'])
         for candidate in candidates[:8]:
-            if candidate is not preferred and self._memory_available(candidate):
-                return preferred, candidate
-        return preferred, None
+            if candidate is not preferred and self._memory_diagnostic(candidate, observed) is None:
+                return preferred, candidate, diagnostic
+        return preferred, None, diagnostic
 
     def acquire(self, mode, *, byte_length=0, tokens=0, memory_bytes=0, memory_reservation=None, timeout=20,
                 cancelled=lambda: False, progress=lambda value: None, validate=lambda: None):
@@ -182,9 +182,9 @@ class FairInferenceScheduler:
                         raise InterruptedError('Inference cancelled while queued; no model request was sent')
                     if self.clock() >= deadline:
                         error = TimeoutError('The selected backend inference queue deadline expired')
-                        error.observation = self._memory_diagnostic(ticket) or dict(reasonCode='MODEL_SLOTS_BUSY', retryCondition='ACTIVE_REQUEST_FINISHED')
+                        error.observation = self._memory_diagnostic(ticket, self._observation()) or dict(reasonCode='MODEL_SLOTS_BUSY', retryCondition='ACTIVE_REQUEST_FINISHED')
                         raise error
-                    preferred, selected = self._fitting() if len(self.active) < self.slots else (None, None)
+                    preferred, selected, blocked = self._fitting() if len(self.active) < self.slots else (None, None, None)
                     slot_ready, memory_ready = preferred is ticket, selected is ticket
                     if selected is ticket:
                         if preferred is not ticket:
@@ -195,7 +195,7 @@ class FairInferenceScheduler:
                         self.burst = self.burst + 1 if lane == 'interactive' else 0
                         break
                     if self.clock() - last_progress >= 1:
-                        diagnostic = self._memory_diagnostic(ticket) if slot_ready else None
+                        diagnostic = blocked if slot_ready else None
                         diagnostic = diagnostic or dict(reasonCode='MODEL_SLOTS_BUSY' if len(self.active) >= self.slots else 'QUEUE_ORDER',
                                                         retryCondition='ACTIVE_REQUEST_FINISHED' if len(self.active) >= self.slots else 'EARLIER_REQUEST_ADMITTED')
                         progress({'phase': 'model_queue', 'state': 'QUEUED', 'lane': lane,
@@ -237,7 +237,7 @@ class FairInferenceScheduler:
             self.active.pop(ticket.id)
             ticket.memory_bytes, ticket.memory_reservation = reservation['host_bytes'], copy.deepcopy(reservation)
             try:
-                diagnostic = self._memory_diagnostic(ticket)
+                diagnostic = self._memory_diagnostic(ticket, self._observation())
                 if diagnostic is not None:
                     error = ExecutionBindingError('INFERENCE_MEMORY_PRESSURE',
                         'The physical request no longer fits the observed memory reservation. Retry when capacity is available.', 429,
@@ -267,7 +267,7 @@ class FairInferenceScheduler:
             memory_status = 'HOST_' + ('MEASURED' if host else 'UNKNOWN') + '_BACKEND_' + ('MEASURED' if backend else 'UNKNOWN')
             waiting_reasons = {}
             for ticket in queued:
-                reason = (self._memory_diagnostic(ticket) or {}).get('reasonCode', 'MODEL_SLOTS_BUSY' if len(self.active) >= self.slots else 'QUEUE_ORDER')
+                reason = (self._memory_diagnostic(ticket, observed) or {}).get('reasonCode', 'MODEL_SLOTS_BUSY' if len(self.active) >= self.slots else 'QUEUE_ORDER')
                 waiting_reasons[reason] = waiting_reasons.get(reason, 0) + 1
             return {'schema_version': 1, 'qualified_slots': self.slots, 'active': len(self.active),
                     'queued': len(queued), 'queued_bytes': sum(value.byte_length for value in queued),

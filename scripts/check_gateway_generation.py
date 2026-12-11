@@ -30,7 +30,9 @@ def validate(document, root):
             if path not in hashes:
                 hashes[path] = hashlib.sha256(source(path).read_bytes()).hexdigest()
         if all(hashes[path] == value for path, value in item['sha256'].items()):
-            if 'def ' + item['case'] + '(' not in source(item['test']).read_text():
+            test_file = source(item['test'])
+            declaration = {'.py': 'def ', '.kt': 'fun '}.get(test_file.suffix)
+            if not declaration or declaration + item['case'] + '(' not in test_file.read_text():
                 raise ValueError(f'{key} has no matching test case')
             current.add(key)
     groups = [chr(i) for i in range(ord('A'), ord('Z') + 1)]

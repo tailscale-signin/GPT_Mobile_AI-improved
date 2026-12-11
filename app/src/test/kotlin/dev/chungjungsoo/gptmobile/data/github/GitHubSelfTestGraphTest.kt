@@ -22,7 +22,7 @@ class GitHubSelfTestGraphTest {
     )
 
     @Test fun reachabilityRequiresTheSelectedPathAndRevisionBoundEvidence() {
-        val options = ""","options":{"paths":["src/app.py"]}"""
+        val options = ""","map_source":"gateway","options":{"paths":["src/app.py"]}"""
         fun result(path: String, blob: String, status: String = "ANALYZED") =
             graph("unreachable", """"status":"$status","path":"$path","blob_sha":"$blob","commit_sha":"$sha","has_more":false,"stale":false""", options)
 
@@ -30,6 +30,31 @@ class GitHubSelfTestGraphTest {
         assertTrue(GitHubSelfTestGraph.incomplete("unreachable", result("src/other.py", sha)))
         assertTrue(GitHubSelfTestGraph.incomplete("unreachable", result("src/app.py", "missing")))
         assertTrue(GitHubSelfTestGraph.incomplete("unreachable", result("src/app.py", sha, "PARTIAL")))
+    }
+
+    @Test fun reachabilityContinuationRequiresTheRetainedPathBlobAndCursorChain() {
+        fun page(input: String?, next: String?, blob: String = sha): JsonObject {
+            val cursor = input?.let { ""","result_cursor":"$it"""" }.orEmpty()
+            val options = ""","map_source":"gateway","options":{"paths":["src/app.py"]$cursor}"""
+            val continuation = next?.let { ""","next_cursor":"$it"""" }.orEmpty()
+            return graph("unreachable", """"status":"ANALYZED","path":"src/app.py","blob_sha":"$blob","commit_sha":"$sha","has_more":${next != null},"stale":false$continuation""", options)
+        }
+        val first = page(null, "cursor_A")
+        val second = page("cursor_A", "cursor_B")
+        val terminal = page("cursor_B", null)
+        val selectedTool = tool.copy(inputSchema = json("""{"type":"object","required":["action"],"properties":{"action":{"enum":["unreachable"]},"options":{"type":"object"},"map_source":{"type":"string"}}}"""))
+        val prepared = graph("index", """"has_more":false""", ""","map_source":"gateway"""")
+        fun planned(vararg pages: JsonObject) = GitHubSelfTestGraph.available(listOf(selectedTool), listOf(status(), prepared) + pages)
+        val next = planned(first).single().arguments.getValue("options").jsonObject
+        assertEquals(JsonPrimitive("cursor_A"), next["result_cursor"])
+        assertEquals(Json.parseToJsonElement("""["src/app.py"]"""), next["paths"])
+        assertEquals(JsonPrimitive("cursor_B"), planned(first, second).single().arguments.getValue("options").jsonObject["result_cursor"])
+        assertTrue(planned(second).isEmpty())
+        assertTrue(planned(first, second, terminal).isEmpty())
+        assertFalse(GitHubSelfTestGraph.incomplete("unreachable", terminal, listOf(first, second)))
+        assertTrue(GitHubSelfTestGraph.incomplete("unreachable", terminal, listOf(second)))
+        assertTrue(GitHubSelfTestGraph.incomplete("unreachable", terminal, listOf(first, page("cursor_A", "cursor_B", "b".repeat(40)))))
+        assertTrue(GitHubSelfTestGraph.incomplete("unreachable", page("cursor_B", null, "b".repeat(40)), listOf(first, second)))
     }
 
     private fun missing() = graph("status", """"status":"NOT_INDEXED","next_action":"index"""")

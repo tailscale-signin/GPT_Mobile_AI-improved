@@ -185,8 +185,18 @@ internal object GitHubSelfTestGraph {
             // Paged architecture returns file nodes; their immutable revision is
             // carried by the validated graph envelope, with optional node checks.
             val paths = (legacyPaths + nodes.map { it.getValue("path") }).distinct()
-            paths.filterIsInstance<JsonPrimitive>().firstOrNull { it.isString && it.content.endsWith(".py") }?.let { path ->
-                recipe("unreachable", "options" to buildJsonObject { put("paths", JsonArray(listOf(path))) })
+            val lastInspection = evidence.graph.lastOrNull { it.action() == "unreachable" }
+            val sourcePage = lastInspection?.let { reachabilityPage(it) }
+            if (lastInspection != null && sourcePage != null && sourcePage["has_more"] == JsonPrimitive(true)) {
+                val next = sourcePage.pageCursor("next_cursor")
+                if (next != null && hasPageStart(lastInspection, sourcePage, evidence.graph)) {
+                    val options = (lastInspection["arguments"] as JsonObject).getValue("options") as JsonObject
+                    recipe("unreachable", "options" to JsonObject(options + ("result_cursor" to next)))
+                }
+            } else {
+                paths.filterIsInstance<JsonPrimitive>().firstOrNull { it.isString && it.content.endsWith(".py") }?.let { path ->
+                    recipe("unreachable", "options" to buildJsonObject { put("paths", JsonArray(listOf(path))) })
+                }
             }
             paths.firstOrNull()?.let { path ->
                 recipe(
@@ -253,7 +263,12 @@ internal object GitHubSelfTestGraph {
                 it.modelVisible && it.name == evidence.preparation.text("tool") && ToolArgumentValidator.errors(args, it.inputSchema).isEmpty()
             } ?: return@mapNotNull null
             val prior = evidence.graph.filter { it.text("tool") == tool.name && it.action() == args.text("action") }
-            val continuation = args.text("action") == "index" && (args["options"] as? JsonObject)?.get("index_cursor") != null
+            val options = args["options"] as? JsonObject
+            val continuation = when (args.text("action")) {
+                "index" -> options?.get("index_cursor") != null
+                "unreachable" -> options?.pageCursor("result_cursor") != null
+                else -> false
+            }
             if (prior.any { (it["arguments"] as? JsonObject)?.minus("map_source") == args - "map_source" } || !continuation && prior.isNotEmpty()) return@mapNotNull null
             ProviderEvent.ToolCall("graph-preparation-" + GitHubEvidenceBook.digest("${evidence.sha}:${tool.name}:$args").take(24), tool.name, args)
         }
@@ -265,15 +280,8 @@ internal object GitHubSelfTestGraph {
         if (action == "status" || receipt["success"] != JsonPrimitive(true)) return false
         val root = GitHubInventoryObservation.planningRoot(receipt) ?: return action == "unreachable"
         if (action == "unreachable") {
-            val options = (receipt["arguments"] as? JsonObject)?.get("options") as? JsonObject
-            val requested = options?.get("paths") as? JsonArray ?: return true
-            return root.text("status") != "ANALYZED" ||
-                root["has_more"] != JsonPrimitive(false) ||
-                requested.size != 1 ||
-                root["path"] != requested.single() ||
-                !root.text("blob_sha").matches(Regex("[0-9a-f]{40}")) ||
-                !root.text("commit_sha").matches(Regex("[0-9a-f]{40}")) ||
-                root["stale"] != JsonPrimitive(false)
+            val page = reachabilityPage(receipt) ?: return true
+            return page["has_more"] != JsonPrimitive(false) || !hasPageStart(receipt, page, receipts)
         }
         val job = root["index_job"] as? JsonObject
         val bounded = root["qualification_scope"] == JsonPrimitive(RepositorySourcePriority.BOUNDED_SAMPLE)
@@ -341,6 +349,48 @@ internal object GitHubSelfTestGraph {
     }
 
     /** Missing source keeps the phone default; only a bound native uncertainty receipt proves a legacy Gateway attempt. */
+    private fun JsonObject.pageCursor(key: String): JsonPrimitive? =
+        (get(key) as? JsonPrimitive)?.takeIf { it.isString && it.content.length in 1..512 && it.content.all { c -> c.isLetterOrDigit() || c == '-' || c == '_' } }
+
+    private fun reachabilityPage(receipt: JsonObject): JsonObject? {
+        if (receipt["trusted"] != JsonPrimitive(true) ||
+            receipt["success"] != JsonPrimitive(true) ||
+            receipt["repository_role"] == JsonPrimitive("READ_SOURCE") ||
+            receipt["verification_eligible"] == JsonPrimitive(false) ||
+            receipt.action() != "unreachable" ||
+            receipt.mapSource() != "gateway"
+        ) {
+            return null
+        }
+        val options = (receipt["arguments"] as? JsonObject)?.get("options") as? JsonObject ?: return null
+        val path = (options["paths"] as? JsonArray)?.singleOrNull() as? JsonPrimitive ?: return null
+        if (!path.isString || ("result_cursor" in options && options.pageCursor("result_cursor") == null)) return null
+        val page = GitHubInventoryObservation.planningRoot(receipt) ?: return null
+        return page.takeIf {
+            it.text("status") == "ANALYZED" &&
+                it["path"] == path &&
+                it["stale"] == JsonPrimitive(false) &&
+                it.text("commit_sha").matches(Regex("[0-9a-f]{40}")) &&
+                it.text("blob_sha").matches(Regex("[0-9a-f]{40}"))
+        }
+    }
+
+    private fun hasPageStart(receipt: JsonObject, page: JsonObject, history: List<JsonObject>): Boolean {
+        fun input(row: JsonObject) = ((row["arguments"] as? JsonObject)?.get("options") as? JsonObject)?.pageCursor("result_cursor")
+        val target = input(receipt) ?: return true
+        val reachable = mutableSetOf<JsonPrimitive?>(null)
+        for (row in history) {
+            if (row["binding"] != receipt["binding"] || row["repository"] != receipt["repository"] || row["tool"] != receipt["tool"]) continue
+            val prior = reachabilityPage(row) ?: continue
+            if (prior["has_more"] != JsonPrimitive(true) || input(row) !in reachable) continue
+            if (listOf("path", "commit_sha", "blob_sha", "repository", "branch").any { prior[it] != page[it] }) continue
+            val cursor = prior.pageCursor("next_cursor") ?: continue
+            if (cursor == target) return true
+            reachable += cursor
+        }
+        return false
+    }
+
     private fun JsonObject.mapSource(): String? {
         val arguments = get("arguments") as? JsonObject ?: return null
         return when (arguments["map_source"]) {

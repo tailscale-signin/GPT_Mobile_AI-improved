@@ -1305,7 +1305,8 @@
           ],
           "status": "PARTIAL",
           "evidence": [
-            "file-resume"
+            "file-resume",
+            "android-graph-page-chain"
           ]
         },
         {
@@ -1605,7 +1606,8 @@
           ],
           "status": "PARTIAL",
           "evidence": [
-            "file-resume"
+            "file-resume",
+            "android-graph-page-chain"
           ]
         },
         {
@@ -1618,7 +1620,8 @@
           "status": "IMPLEMENTATION_IDENTIFIED",
           "evidence": [
             "duplicates",
-            "rest-integrity"
+            "rest-integrity",
+            "android-graph-page-chain"
           ]
         },
         {
@@ -1645,7 +1648,8 @@
             "scale",
             "duplicates",
             "rest-terminal",
-            "rest-integrity"
+            "rest-integrity",
+            "android-graph-page-chain"
           ]
         },
         {
@@ -1659,7 +1663,8 @@
           "evidence": [
             "duplicates",
             "rest-terminal",
-            "rest-integrity"
+            "rest-integrity",
+            "android-graph-page-identity"
           ]
         },
         {
@@ -2019,7 +2024,8 @@
           "status": "PARTIAL",
           "evidence": [
             "unreachable-range",
-            "python-flow"
+            "python-flow",
+            "android-graph-page-identity"
           ],
           "implementation_scope": "Single-path Python analysis covers unconditional exits in one statement suite."
         },
@@ -5296,6 +5302,26 @@
         "gateway/v14/engineering_backend.py": "c80a369bd7c8168aaf8db7c8729e0be8828e988e68f3e902244fb6a55adfdd65",
         "gateway/v14/engineering_check_inventory.py": "0510f557d4fd5ba12c73bc3ac87b55a3033e255d209be545830e0e3194a9746b"
       }
+    },
+    "android-graph-page-identity": {
+      "kind": "HOST_FIXTURE",
+      "test": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubSelfTestGraphTest.kt",
+      "case": "reachabilityRequiresTheSelectedPathAndRevisionBoundEvidence",
+      "scope": "A host JUnit slice executes the production graph self-test policy and checks selected path, blob identity and incomplete results. This is host JVM evidence only.",
+      "sha256": {
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubSelfTestGraphTest.kt": "c517cf980e90294b46145785e57f365efd31473f2c7570b8450434e5e2d20de8",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubSelfTestGraph.kt": "384f9ea858f07a7f150097f3677e126d6f36c88799fe71d89ddc9a76671ffe14"
+      }
+    },
+    "android-graph-page-chain": {
+      "kind": "HOST_FIXTURE",
+      "test": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubSelfTestGraphTest.kt",
+      "case": "reachabilityContinuationRequiresTheRetainedPathBlobAndCursorChain",
+      "scope": "A host JUnit slice runs the production graph planner and receipt reader with the production schema validator. It selects two successive saved cursors and rejects incomplete history, blob changes and further dispatch after the terminal page. Android process-death recovery remains unqualified.",
+      "sha256": {
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubSelfTestGraphTest.kt": "c517cf980e90294b46145785e57f365efd31473f2c7570b8450434e5e2d20de8",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubSelfTestGraph.kt": "384f9ea858f07a7f150097f3677e126d6f36c88799fe71d89ddc9a76671ffe14"
+      }
     }
   },
   "mandatory_scenarios": [
@@ -5502,7 +5528,9 @@
         "L09"
       ],
       "related_host_evidence": [
-        "scale"
+        "scale",
+        "android-graph-page-identity",
+        "android-graph-page-chain"
       ],
       "end_to_end_status": "PASSED",
       "end_to_end_receipt": {

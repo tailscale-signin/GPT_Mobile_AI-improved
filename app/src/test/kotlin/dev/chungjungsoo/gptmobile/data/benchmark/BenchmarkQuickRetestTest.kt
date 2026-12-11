@@ -300,6 +300,52 @@ class BenchmarkQuickRetestTest {
         }
     }
 
+    @Test fun scoredReplayOfFullQualificationProbeCannotSupplySetupProof() {
+        val original = source()
+        val receipt = requireNotNull(original.readiness)
+        val probe = requireNotNull(receipt.probes.first().sample).copy(logicalRequestId = "probe-logical")
+        val old = original.copy(
+            readiness = receipt.copy(probes = listOf(receipt.probes.first().copy(sample = probe)) + receipt.probes.drop(1))
+        )
+        val scored = sample(plan.single()).copy(logicalRequestId = "probe-logical")
+        assertNull(benchmarkQuickRetestSource(listOf(old.copy(samples = listOf(scored))), current(), plan, 300))
+        assertNotNull(benchmarkQuickRetestSource(listOf(old.copy(samples = listOf(scored.copy(logicalRequestId = "fresh-scored")))), current(), plan, 300))
+    }
+
+    @Test fun interveningCompatibleRetestCannotSupplyReplayedCanaryEvidence() = runTest {
+        val priorProbe = sample(plan.single()).copy(logicalRequestId = "previous-probe")
+        val priorScored = sample(plan.single()).copy(physicalRequestIds = listOf("previous-scored"))
+        val prior = current().copy(
+            id = "previous-retest",
+            finished = true,
+            readiness = metadata().copy(
+                probes = listOf(BenchmarkReadinessProbe("prior-probe", BenchmarkStructuredOutputMode.NATIVE_JSON_SAFE_V1, priorProbe, null, true, null, "TERMINAL"))
+            ),
+            samples = listOf(priorScored)
+        )
+        val next = current().copy(startedAt = 400)
+        val proof = requireNotNull(benchmarkQuickRetestSource(listOf(source(), prior), next, plan, 400))
+        val replays = listOf<(BenchmarkSample) -> BenchmarkSample>(
+            { it.copy(logicalRequestId = priorProbe.logicalRequestId) },
+            { it.copy(physicalRequestIds = priorScored.physicalRequestIds) }
+        )
+        for (replay in replays) {
+            val result = BenchmarkReadinessRunner({ _, _ -> metadata() }, { test, _, retain ->
+                replay(sample(test)).also { retain(it) }
+            }, {}, now = { 400 }).run(plan, policy, false, false, quickRetest = proof)
+            assertFalse(result.independentCasesReady)
+            assertEquals("INVALIDATED", result.reuse?.status)
+        }
+        val independent = BenchmarkReadinessRunner({ _, _ -> metadata() }, { test, _, retain ->
+            sample(test).copy(logicalRequestId = test.id).also { retain(it) }
+        }, {}, now = { 400 }).run(plan, policy, false, false, quickRetest = proof)
+        assertTrue(independent.independentCasesReady)
+        val otherBinding = prior.copy(readinessBinding = "different-binding")
+        val separate = requireNotNull(benchmarkQuickRetestSource(listOf(source(), otherBinding), next, plan, 400))
+        assertFalse(separate.retainedExecutionIdentities.contains("logical" to "previous-probe"))
+        assertFalse(separate.retainedExecutionIdentities.contains("request" to "previous-scored"))
+    }
+
     @Test fun identityBindsAdapterSourceCredentialGenerationSchemaAndDeviceRuntime() {
         fun binding(configuration: String = "endpoint-model-settings", generation: String? = "vault-generation", revision: String = "a".repeat(40), manifest: String = "schema-fixture-digest", device: String? = null, local: Boolean = false) = benchmarkSetupBinding(configuration, generation, revision, manifest, device, local)
         val baseline = binding()

@@ -8,6 +8,8 @@ import subprocess
 import sys
 import tempfile
 
+from qualify_gateway_output_paging import gateway
+
 
 ROOT = Path(__file__).resolve().parents[2]
 GATE = ROOT / 'scripts/await_release_checks.py'
@@ -51,6 +53,33 @@ def replay(history, revision, expected, run_id):
             'workflow_evidence': rows[0]}
 
 
+def check_gateway(previous, candidate):
+    # Present the real earlier success as evidence for the exact newer commit.
+    # Also request each run on its own commit through the same HTTP endpoint.
+    observed = {}
+    with tempfile.TemporaryDirectory() as directory, gateway(Path(directory)) as (client, graph):
+        endpoint = graph.rsplit('/', 1)[0] + '/ci/diagnosis'
+        for label, record in [('previous', previous), ('candidate', candidate)]:
+            workflow = record['workflow_evidence']
+            selection = {'repository': REPOSITORY, 'head_sha': record['source_sha'],
+                         'run_id': workflow['runId'], 'attempt': workflow['attempt']}
+            with client.post(endpoint, json=selection, timeout=(5, 120)) as response:
+                response.raise_for_status()
+                report = response.json()
+            if (any(report.get(k) != value for k, value in selection.items())
+                    or report.get('status') != 'completed' or report.get('conclusion') != workflow['conclusion']):
+                raise ValueError('Gateway could not verify the selected Actions run on its own commit')
+            observed[label] = dict(selection, status=report['status'], conclusion=report['conclusion'])
+        stale = dict(observed['previous'], head_sha=candidate['source_sha'])
+        del stale['status'], stale['conclusion']
+        with client.post(endpoint, json=stale, timeout=(5, 60)) as response:
+            code = response.json().get('error', {}).get('code')
+            if response.status_code != 409 or code != 'ci_attempt_identity_changed':
+                raise ValueError('Gateway did not reject the earlier successful run for the newer commit')
+            observed['stale'] = dict(stale, http_status=response.status_code, error_code=code)
+    return observed
+
+
 def qualify(history):
     if git(history, 'rev-parse', CHILD + '^1').decode().strip() != PARENT:
         raise ValueError('The selected commits are not consecutive first-parent revisions')
@@ -58,13 +87,15 @@ def qualify(history):
     candidate = replay(history, CHILD, 'FAILED', 44892525763)
     if previous['configured_workflows'] != candidate['configured_workflows']:
         raise ValueError('The two revisions must have identical required workflow lists')
-    return {'scenario': 'Reject outdated green CI', 'scope': 'Publication gate on two consecutive main revisions',
+    return {'scenario': 'Reject outdated green CI', 'scope': 'Gateway CI evidence and publication gate on consecutive main revisions',
             'end_to_end_status': 'PASSED', 'repository': REPOSITORY,
             'source_revision': git(ROOT, 'rev-parse', 'HEAD').decode().strip(),
-            'environment': 'Linux GitHub Actions, production publisher gate and authenticated live Actions inventory',
+            'environment': 'Linux packaged Gateway over loopback HTTP and production publisher gate with authenticated live Actions inventory',
             'qualifier_sha256': hashlib.sha256(Path(__file__).read_bytes()).hexdigest(),
             'publisher_gate_sha256': hashlib.sha256(GATE.read_bytes()).hexdigest(),
-            'previous': previous, 'candidate': candidate}
+            'gateway_manifest_sha256': hashlib.sha256((ROOT / 'gateway/manifest-v14.json').read_bytes()).hexdigest(),
+            'harness_sha256': hashlib.sha256(Path(__file__).with_name('qualify_gateway_output_paging.py').read_bytes()).hexdigest(),
+            'previous': previous, 'candidate': candidate, 'gateway': check_gateway(previous, candidate)}
 
 
 if __name__ == '__main__':

@@ -445,6 +445,7 @@ class GitHubWorkspaceClientTest {
         var prState = "open"
         val methods = mutableListOf<HttpMethod>()
         val targets = mutableListOf<String>()
+        var allowedAction = "fix_ci"
         val http = HttpClient(
             MockEngine { req ->
                 methods += req.method
@@ -453,7 +454,7 @@ class GitHubWorkspaceClientTest {
                     "/repos/o/r/pulls/7" ->
                         respond("""{"state":"$prState","head":{"sha":"$expected","repo":{"full_name":"o/r"}}}""")
                     "/agents/repos/o/r/pulls/7/agent-merge" -> when (req.method) {
-                        HttpMethod.Get -> respond("""{"allowed_actions":["fix_ci"],"updated_at":"2026-11-18T00:00:00Z"}""")
+                        HttpMethod.Get -> respond("""{"allowed_actions":["$allowedAction"],"updated_at":"2026-11-18T00:00:00Z"}""")
                         HttpMethod.Put -> respond("""{"allowed_actions":["fix_ci"]}""")
                         HttpMethod.Delete -> respond("", HttpStatusCode.NoContent)
                         else -> error("Unsupported Agent Merge request")
@@ -499,6 +500,10 @@ class GitHubWorkspaceClientTest {
             ).jsonObject
             assertTrue(methods.contains(HttpMethod.Put))
             assertEquals(JsonPrimitive(false), enabled["agent_merge_controls_auto_merge"])
+            val verification = enabled["enrollment_verification"]?.jsonObject
+            assertEquals(JsonPrimitive("ENROLLMENT_VERIFIED"), verification?.get("state"))
+            assertEquals(JsonPrimitive(expected), verification?.get("head_sha"))
+            assertEquals(listOf(HttpMethod.Get, HttpMethod.Put, HttpMethod.Get, HttpMethod.Get), methods.takeLast(4))
             assertFalse(targets.any { "auto-merge" in it })
             val rejectedCount = methods.count { it == HttpMethod.Put }
             assertTrue(
@@ -509,6 +514,21 @@ class GitHubWorkspaceClientTest {
                     )
                 }.isFailure
             )
+            assertEquals(rejectedCount, methods.count { it == HttpMethod.Put })
+            // A changed enrollment after an accepted PUT requires reconciliation.
+            // Repeating the observation must not send the original PUT again.
+            allowedAction = "resolve_merge_conflicts"
+            val replay = client.execute(
+                "agent_merge_enable",
+                JsonObject(
+                    target + mapOf(
+                        "expected_head_sha" to JsonPrimitive(expected),
+                        "allowed_actions" to buildJsonArray { add(JsonPrimitive("fix_ci")) }
+                    )
+                )
+            ).jsonObject
+            assertEquals(JsonPrimitive("RECONCILE_REQUIRED"), replay["status"])
+            assertEquals(JsonPrimitive(false), replay["dispatched"])
             assertEquals(rejectedCount, methods.count { it == HttpMethod.Put })
             // GitHub allows cleanup even if eligibility changes after setup.
             prState = "closed"

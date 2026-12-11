@@ -15,7 +15,7 @@ import org.junit.Test
 
 class BenchmarkPublicWorkflowPlanTest {
     private val actions = listOf(
-        "send", "create", "status", "result", "list", "verify", "agent_merge_enable", "agent_merge_verify",
+        "send", "create", "status", "result", "list", "verify", "agent_merge_status", "agent_merge_enable", "agent_merge_verify",
         "read", "patch", "dispatch", "reconcile"
     )
     private val tool = AgentToolDefinition(
@@ -97,14 +97,39 @@ class BenchmarkPublicWorkflowPlanTest {
         assertNull(result("owned", "job_id=owned; remote_accepted=true", dispatch))
     }
 
-    @Test fun paginationAndPostEnablePlanningKeepTheFullActionContract() {
+    @Test fun paginationPlanningRequiresAnIssuedContinuation() {
         fun plan(op: String, text: String) = benchmarkPublicWorkflowPlan(tool, listOf(event("x", op, text)))
         assertNull(plan("list", "hasNextPage=true"))
         assertEquals("list", plan("list", "hasNextPage=true, continuation_call.cursor=token")?.preferredAction)
         assertEquals("verify", plan("list", "hasNextPage=false")?.preferredAction)
-        val enabled = requireNotNull(plan("agent_merge_enable", "accepted"))
-        val enum = enabled.order(tool).inputSchema.getValue("properties").jsonObject.getValue("action").jsonObject["enum"] as JsonArray
-        assertEquals(JsonPrimitive("agent_merge_verify"), enum.first())
-        assertEquals(actions.map(::JsonPrimitive).toSet(), enum.toSet())
+        assertNull(plan("agent_merge_enable", "accepted"))
+    }
+
+    @Test fun assistedRepairNarrowingUsesOnlyTheExactHeadAndTheVerifiedSequence() {
+        val actions = listOf("agent_merge_enable", "agent_merge_status", "agent_merge_verify")
+        val repair = tool.copy(name = "benchmark_github_workflow", inputSchema = BenchmarkWorkflowContract.schema("agent-merge", actions))
+        val catalog = listOf(tool, repair)
+        val head = "a".repeat(40)
+        fun receipt(id: String, action: String, body: String, args: JsonObject = JsonObject(emptyMap())): AgentToolExchange {
+            val original = event(id, action, body)
+            return original.copy(calls = listOf(original.calls.single().copy(name = repair.name, arguments = JsonObject(original.calls.single().arguments + args))))
+        }
+        val observed = receipt("status", "agent_merge_status", "Agent Merge OFF; authorized offline fixture; PR failed CI; head_sha=$head; allowed actions: fix_ci only. No merge permitted.")
+        fun request(sha: String, action: String) = JsonObject(mapOf("expected_head_sha" to JsonPrimitive(sha), "allowed_actions" to JsonArray(listOf(JsonPrimitive(action)))))
+        val enabled = receipt("enable", "agent_merge_enable", "SIMULATED_AGENT_MERGE_ENABLED; allowed_actions=[fix_ci]; repair in progress", request(head, "fix_ci"))
+        val verified = receipt("verify", "agent_merge_verify", "SIMULATED_REQUIRED_CI_PASSED; no PR merge; FIXTURE_CODE=PKG-test")
+        fun select(vararg receipts: AgentToolExchange): List<AgentToolDefinition> {
+            val history = receipts.toList()
+            return assistedAgentMergeCatalog(catalog, history, benchmarkPublicWorkflowPlan(repair, history))
+        }
+        fun choices(tools: List<AgentToolDefinition>) = tools.single().inputSchema
+            .getValue("properties").jsonObject.getValue("action").jsonObject["enum"]
+        assertEquals(JsonArray(listOf(JsonPrimitive("agent_merge_status"))), choices(select()))
+        assertEquals(JsonArray(listOf(JsonPrimitive("agent_merge_enable"))), choices(select(observed)))
+        assertEquals(JsonArray(listOf(JsonPrimitive("agent_merge_verify"))), choices(select(observed, enabled)))
+        assertEquals(emptyList<AgentToolDefinition>(), select(observed, enabled, verified))
+        assertEquals(catalog, select(enabled))
+        assertEquals(catalog, select(observed, receipt("enable", "agent_merge_enable", "SIMULATED_AGENT_MERGE_ENABLED; allowed_actions=[fix_ci]; repair in progress", request("b".repeat(40), "fix_ci"))))
+        assertEquals(catalog, select(observed, receipt("enable", "agent_merge_enable", "SIMULATED_AGENT_MERGE_ENABLED; allowed_actions=[fix_ci]; repair in progress", request(head, "auto_merge"))))
     }
 }

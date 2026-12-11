@@ -1512,6 +1512,7 @@ class GitHubWorkspaceClient(
             }
         }
 
+        var requestedActions: Set<String>? = null
         val mutation = when (action) {
             "agent_merge_enable", "agent_merge_update" -> {
                 val selected = (args["allowed_actions"] as? JsonArray)
@@ -1522,6 +1523,7 @@ class GitHubWorkspaceClient(
                 require(!wrongSelection && !unauthorizedAction) {
                     "Agent Merge can only fix_ci and resolve_merge_conflicts; it never enables auto-merge."
                 }
+                requestedActions = selected.toSet()
                 request(
                     endpoint,
                     HttpMethod.Put,
@@ -1531,13 +1533,31 @@ class GitHubWorkspaceClient(
             "agent_merge_disable" -> request(endpoint, HttpMethod.Delete)
             else -> error("Unsupported Copilot Agent Merge action.")
         }
-        return JsonObject(
-            mutation.jsonObject + mapOf(
-                "agent_merge_action" to JsonPrimitive(action),
-                "pull_number" to JsonPrimitive(number),
-                "agent_merge_controls_auto_merge" to JsonPrimitive(false)
-            )
+        val metadata = mapOf(
+            "agent_merge_action" to JsonPrimitive(action),
+            "pull_number" to JsonPrimitive(number),
+            "agent_merge_controls_auto_merge" to JsonPrimitive(false)
         )
+        val selected = requestedActions ?: return JsonObject(mutation.jsonObject + metadata)
+        val enrollment = try {
+            val configuration = requestUntracked(endpoint, HttpMethod.Get, null, true, forceLiveRead = true).jsonObject
+            val current = requestUntracked("$root/pulls/$number", HttpMethod.Get, null, true, forceLiveRead = true).jsonObject
+            verifyAgentMergeEnrollment(current, configuration, expected, selected)
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            null
+        }
+        if (enrollment != null) {
+            return JsonObject(mutation.jsonObject + metadata + ("enrollment_verification" to enrollment))
+        }
+        return buildJsonObject {
+            metadata.forEach { (key, value) -> put(key, value) }
+            put("status", "RECONCILE_REQUIRED")
+            put("dispatched", mutation.jsonObject["execution"]?.jsonObject?.get("replayed_receipt") != JsonPrimitive(true))
+            put("retained_mutation", mutation)
+            put("message", "Enrollment was requested. Read Agent Merge status and the current PR before any further write.")
+        }
     }
 
     private suspend fun pullRequestLifecycle(root: String, action: String, args: JsonObject): JsonElement {
@@ -2264,7 +2284,7 @@ class GitHubWorkspaceClient(
                     put("run_attempt", current["run_attempt"]!!)
                     put("source_sha", expectedSource)
                 }
-            } catch (cancelled: kotlinx.coroutines.CancellationException) {
+            } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (_: Exception) {
                 buildJsonObject {

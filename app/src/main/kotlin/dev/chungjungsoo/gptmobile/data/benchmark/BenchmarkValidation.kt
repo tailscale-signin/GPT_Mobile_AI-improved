@@ -21,7 +21,9 @@ data class BenchmarkValidationResult(
     val observedValue: String? = null,
     val reasons: List<String> = emptyList(),
     val timingExclusions: List<String> = emptyList(),
-    val outputPolicy: String = "STRICT_RAW_ANSWER_V1"
+    val outputPolicy: String = "STRICT_RAW_ANSWER_V1",
+    val conceptEvidenceVersion: String? = null,
+    val conceptWordFormsObserved: Map<String, Boolean> = emptyMap()
 )
 
 @Serializable
@@ -116,7 +118,9 @@ internal fun benchmarkValidation(
             if (!protocol) add("OUTPUT_PROTOCOL_MISMATCH")
         },
         timingExclusions = timingExclusions,
-        outputPolicy = test.outputPolicy
+        outputPolicy = test.outputPolicy,
+        conceptEvidenceVersion = BENCHMARK_RAIN_CONCEPT_VERSION.takeIf { concepts.isNotEmpty() },
+        conceptWordFormsObserved = if (concepts.isNotEmpty()) benchmarkRainConceptWordForms(answer) else emptyMap()
     )
 }
 

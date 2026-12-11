@@ -1,0 +1,58 @@
+# Intelligence Engine 10.1 acceptance ledger
+
+The December 11 audit covers the six unsuccessful live runs and the two Suite 17 export runs. The installed application was `651f7601`. This source comparison starts at `2135c0089d847af8510b8f2fe41f0fe41db9ece8` on draft PR #2651. The latest recorded Suite 17 score was 83.75%, down from 94.17% across different rotations. Reproduce performance and model behavior against matched fixtures before attributing the difference to an implementation.
+
+Gateway references below use [Gateway 20 and Intelligence Engine 10](gateway-20-intelligence-10.json). Benchmark acceptance still uses the [December 9 benchmark ledger](../repairs/benchmark-intelligence-80-2026-12-09.md) for its original scope. An existing owner identifies the code to extend. The final column records remaining evidence or implementation. None of the December 11 performance targets has a measured post-change result in this ledger.
+
+| ID | Requirement | Existing owner or Gateway overlap | This change and remaining acceptance |
+| --- | --- | --- | --- |
+| I01 | Dynamic task complexity classification | EngineeringAdaptivePolicy, Q04, Q05 | Compare classification to independently graded task complexity. |
+| I02 | Automatic mathematical verification | GitHubVerifiedCalculation, ReasoningRepairPolicy | Replay the two recorded numeric failures through actual reasoning rounds. |
+| I03 | Logical consistency checking | ReasoningRepairPolicy, B09 | Add independent checks for the recorded logical failures. |
+| I04 | Planning dependency validation | ObjectiveToolRanking, B03 | Validate accepted plan dependencies and replay the recorded planning failure. |
+| I05 | Independent verification for uncertain answers | GitHubVerificationCheckpoint, AH04 | Verify that uncertain claims receive independent evidence before delivery. |
+| I06 | Confidence-driven reasoning escalation | GitHubReasoningPolicy, Q05 | Qualify escalation against matched confident and ambiguous tasks. |
+| I07 | Provider-specific reasoning capability registry | Q07, BenchmarkReasoningControlEvidence | Exercise capability selection against actual adapters and supported controls. |
+| I08 | Respect explicit user reasoning overrides | GitHubReasoningPolicy, Q02 | Prove overrides survive request serialization, recovery and fallback. |
+| I09 | Separate model accuracy from orchestration accuracy | BenchmarkInspectionAttribution, AH04 | Verify independent denominators and matched export presentation. |
+| I10 | Learn from previous verified execution failures | GitHubRecoveryProgress, P09 | Bind reuse to compatible scope and confirmed previous failures. |
+| I11 | State-dependent tool availability | ProgressiveToolCatalog, BenchmarkPublicWorkflowPlan | The assisted Agent Merge fixture now narrows the visible catalog by observed stage. Qualify equivalent live routing. |
+| I12 | Automatic prerequisite resolution | GitHubReadPrerequisiteProgress, ObjectiveToolRanking | The assisted fixture starts with status and uses the observed head. Qualify broader prerequisite resolution. |
+| I13 | Deterministic execution of known workflow transitions | BenchmarkPublicWorkflowPlan, Q10 | The fixture offers one authorized transition and validates it before dispatch. Verify the live workflow and matched tool counts. |
+| I14 | Safe normalization of equivalent arguments | GitHubRecoveryCalls, ToolExecutionBudget | Qualify equivalent, conflicting and invalid ranges across each read path with original provenance. |
+| I15 | Suppression of previously rejected arguments | ToolArgumentRepairBudget, ToolProgressTracker | Verify suppression survives recovery at the same revision and resets when prerequisites change. |
+| I16 | Prevention of redundant successful calls | BenchmarkPublicWorkflowPlan, ToolProgressTracker, M10 | Assisted verification retires the repair catalog after its terminal receipt. Measure redundant live operations. |
+| I17 | Parallel execution of independent reads | IntelligentToolBatch, D02 | Qualify independent read batching and dependency ordering under contention. |
+| I18 | Dynamic tool-schema compression | ToolSchemaProjectionCache, GitHubActionSchema, P01 | Measure serialized savings and confirm execution contracts are preserved. |
+| I19 | Reusable authorized tool catalogs | ToolCatalogAdmission, ProgressiveToolCatalog, M06 | Exercise permission, repository and profile changes against retained catalogs. |
+| I20 | Mandatory verification following mutations | GitHubWorkspaceClient, AM04 | Enrollment writes now require fresh readback of the same open PR head and exact actions. Qualify authorized GitHub enrollment and subsequent CI separately. |
+| I21 | Incremental context construction | ToolReplayIndex, P01, P03 | Measure the investigated workload with incremental preparation and the original objective intact. |
+| I22 | Evidence-reference substitution for large results | ToolReplayPreparation, P02 | Exercise retrieval through references under the originating authorization and context limits. |
+| I23 | Exact request-size forecasting | ToolReplayEnvelopeBudget, Q06 | Compare forecasts with serialized writer inputs across adapters and tools. |
+| I24 | Task-level token ceilings | ToolBudgetPolicy, P01 | Verify accounting across resumed attempts and shared task actions. |
+| I25 | Reserved final-answer capacity | ToolExecutionBudget, D07 | Replay long runs and verify a final evidence-backed answer remains deliverable. |
+| I26 | Provider quota forecasting where supported | ProviderLimitDecision, K06, K08 | Exercise observed quota metadata and unavailable quota states against a real provider. |
+| I27 | Admission-wait optimization | D03, D04, D10 | Repeat the Suite 17 timing workload with and without concurrent investigation. |
+| I28 | Adaptive model-round limits | EngineeringAdaptivePolicy, D05 | Verify useful progress and limits across task modes, retries and incomplete answers. |
+| I29 | Semantic result deduplication | GitHubInvestigationProgress, P07 | Qualify distinct facts versus duplicate or rephrased observations. |
+| I30 | Progressive compression of historical evidence | ToolReplayIndex, P02, P06 | Measure context reduction and recover original receipts on demand. |
+| I31 | Durable task execution checkpoints | ToolResultCheckpoint, AM03, I01 | Exercise an Android process restart against the exact candidate and original task. |
+| I32 | Provider-independent partial report delivery | GitHubPartialReadProgress, GitHubProviderTerminalCheckpoint, Q10 | Interrupt the provider during verification and verify delivery of already supported findings. |
+| I33 | Explicit fallback-profile authorization | ProviderLimitResumeWorker, Q02, Q08 | Qualify user-authorized profile switching with the same checkpoint and retained budgets. |
+| I34 | Interrupted claim verification recovery | GitHubVerificationCheckpoint, I05 | Resume the exact unfinished claims after a provider or application interruption. |
+| I35 | Progress tracking without evidence eviction | GitHubInvestigationProgress | The existing `02f01274` patch is in this branch. Replay the original long-running incident and inspect capacity handling. |
+| I36 | Separate pending user decisions from failures | GitHubReviewCheckpoint, D08 | Reopen a cancelled review baseline decision as a resumable decision. |
+| I37 | Resume only unfinished acceptance criteria | GitHubVerificationCheckpoint, B08, I05 | Verify that accepted criteria are retained and only unfinished criteria run again. |
+| I38 | Protect against concurrent branch changes | GitHubWorkspaceClient, T01, T03, T09 | Qualify branch movement between approval, write and verification. |
+| I39 | Recovery without resetting consumed budgets | ToolCallBudgetCheckpoint, I09 | Compare budgets before and after cancellation, restart and authorized fallback. |
+| I40 | Distinguish blocked, partial and verified completion | GitHubProviderTerminalCheckpoint, AH04 | Verify structured outcomes and accurate UI text for unavailable evidence. |
+| I41 | Matched-seed benchmark comparisons | BenchmarkMatchedModes, BenchmarkComparisonBinding | Repeat the latest Suite 17 run with its exact rotation, profile and comparable app builds. |
+| I42 | Multi-run reliability scoring | BenchmarkComparisonMatrix, AH03, AH04 | Establish repeatability thresholds from multiple matched runs. |
+| I43 | Versioned semantic answer validation | BenchmarkValidation, BenchmarkAnswerContract | Rain concept diagnostics now record bounded equivalent word forms without changing historical grades. Qualify a versioned concept grader against matched candidate answers. |
+| I44 | Strict action-order qualification | BenchmarkWorkflowContract, BenchmarkPublicWorkflowPlan | Existing order checks remain. Run Suite 17 in raw and assisted cohorts and verify each action receipt. |
+| I45 | Separate first-pass and recovered success | BenchmarkInspectionAttribution, BenchmarkEngineeringComparison | Verify no original success is reclassified as recovery when exporting. |
+| I46 | Actual user-visible latency | BenchmarkCaseExecution, K10 | Qualify timing at the actual output boundary under controlled trials. |
+| I47 | Separate admission overhead | BenchmarkCaseExecution, D04 | Compare measured admission versus active execution in controlled trials. |
+| I48 | Benchmark context efficiency | BenchmarkContextExperiment, Q09 | Establish matched input-token baselines and verify the context reduction target. |
+| I49 | Live read-only GitHub qualification | AH02, AH10 | Run the December 11 investigation against the live exact revision with read-only authorization. |
+| I50 | Regression testing of recorded failures | W06, W09 | Added repair-order and enrollment-readback regression sources. Replay the remaining diagnostic and benchmark failures on the candidate. |

@@ -18,6 +18,25 @@ class RoutineTaskPolicyTest {
         }
     }
 
+    @Test fun ambiguousCompoundTransformationsNeverUseTheRoutineShortcut() {
+        val selected = listOf("a", "b", "c", "d")
+        val tasks = listOf(
+            "Rewrite: Hello. Send it to my colleague.",
+            "Rewrite: Hello; please email Bob.",
+            "Translate into French: Hello\nBook a flight.",
+            "Proofread: I am ready and publish the result.",
+            "Rewrite: Hello. What is the population of France?",
+            "Rewrite: Hello. Could you check my calendar?",
+            "Rewrite: Open my inbox.",
+            "Rewrite: Hello.\nPlease search for flights."
+        )
+        for (task in tasks) {
+            assertNull(task, RoutineTaskPolicy.classify(task))
+            assertEquals(task, listOf("a", "b", "d"), CombinedRequestScope.participants(task, selected, "d", adaptive = true, research = false))
+        }
+        assertEquals(RoutineTaskKind.INLINE_TEXT_TRANSFORMATION, RoutineTaskPolicy.classify("Rewrite: I like apples and oranges."))
+    }
+
     @Test fun adaptiveRoutineParticipationKeepsThePrimaryAndOneOtherPerspective() {
         val selected = listOf("a", "b", "c", "d")
         assertEquals(listOf("a", "d"), CombinedRequestScope.participants("Rewrite: Thank you.", selected, "d", adaptive = true, research = false))

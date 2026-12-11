@@ -137,7 +137,17 @@ class LocalAssistToolBinderTest {
         assertEquals("local_assist_plan", offered("Hello!", IntelligenceEffort.INSTANT, true).second.single().modelToolName)
         assertEquals(1, offered("Hello!", null, false).first)
         for (effort in IntelligenceEffort.entries.filterNot { it == IntelligenceEffort.INSTANT }) {
-            for (goal in listOf("Explain quantum mechanics", "Rewrite: Is this medication safe?", "Hello, what is the latest news?", "Rewrite the attached document: please")) {
+            val nonRoutine = listOf(
+                "Explain quantum mechanics",
+                "Rewrite: Is this medication safe?",
+                "Hello, what is the latest news?",
+                "Rewrite the attached document: please",
+                "Rewrite: Hello. Send it to my colleague.",
+                "Translate into French: Hello\nBook a flight.",
+                "Proofread: I am ready and publish the result.",
+                "Rewrite: Hello. What is the population of France?"
+            )
+            for (goal in nonRoutine) {
                 assertEquals(goal, 1, offered(goal, effort, false).first)
             }
         }

@@ -360,14 +360,14 @@ class GraphService:
         return snapshot, {'has_more': bool(cursor), 'index_cursor': cursor,
                           'processed_files': len(snapshot['fragments']), 'expected_files': len(snapshot['manifest'])}
 
-    def inspect_public_file(self, principal, request):
-        from v14.repository_providers import inspect_file
+    def inspect_public_source(self, principal, request):
+        from v14.repository_providers import inspect_directory, inspect_file
         if not self.public or not principal or principal == 'unowned' or not self.authorized(principal):
             raise PermissionError('Public repository reads are unavailable')
         if not self.admission.acquire(blocking=False):
             raise TimeoutError('Graph analysis capacity is occupied')
         try:
-            result = inspect_file(request)
+            result = inspect_directory(request) if request['action'] == 'public_tree' else inspect_file(request)
             if not self.authorized(principal):
                 raise PermissionError('Public repository access was revoked')
             return result

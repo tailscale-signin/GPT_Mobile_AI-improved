@@ -27,6 +27,7 @@ from v14.conversations import FEATURES, QueueFull, ConversationConflict, Command
 from v14.conversation_policy import verify_mutation_identity, MUTATION_IDENTITY_HEADERS
 from v14.repository_lifecycle import RepositoryLifecycle, RepositoryLifecycleError
 from v14.copilot_tasks import CopilotTaskError
+from v14.batch import is_rate_limit_response
 from v14.code_graph.public_github import PublicGitHubRateLimited, PublicRepositoryUnavailable
 from v14.github_api_governor import GitHubApiGovernor, GitHubApiRateWait
 
@@ -211,6 +212,8 @@ def install_engineering_routes(app, service):
                                            'durable_index_jobs': True, 'sync_index_receipts': True, 'architecture_pagination': True,
                                            'repository_sync': 1, 'automatic_branch_maintenance': True,
                                            'public_file_providers': sorted(repository_providers.PROVIDERS) if getattr(service, 'public_graph', None) is not None else [],
+                                           'public_tree_providers': sorted(name for name, adapter in repository_providers.PROVIDERS.items()
+                                                                           if adapter.list_directory) if getattr(service, 'public_graph', None) is not None else [],
                                            'access': connection}}
             if public_only:
                 # These callers have access to public maps, with no visibility into
@@ -367,25 +370,35 @@ def install_engineering_routes(app, service):
         async def run():
             owner, public_only = graph_principal(request)
             payload = await body(request)
-            public_file = payload.get('action') == 'public_source'
+            public_read = payload.get('action') in ('public_source', 'public_tree')
             public_reader = getattr(service, 'public_graph', None)
-            if public_file and public_reader is None:
+            if public_read and public_reader is None:
                 return JSONResponse({'error': {'code': 'public_repository_maps_disabled'}}, status_code=412)
-            readiness = await thread_call(service.readiness, public_only=True) if public_only or public_file else await thread_call(service.readiness)
+            readiness = await thread_call(service.readiness, public_only=True) if public_only or public_read else await thread_call(service.readiness)
             connection = readiness['checks']['graph_host_github_connection']
             graph_readiness = {'schema_version': 1, 'graph_ready': readiness['graph_ready'],
                                'checks': {key: readiness['checks'][key] for key in ('journal', 'graph_host_github_connection', 'draining')}}
             if not readiness['graph_ready']:
                 return graph_unavailable(graph_readiness, connection == 'missing')
-            if public_file:
+            if public_read:
                 try:
-                    return await thread_call(public_reader.inspect_public_file, owner, payload)
+                    return await thread_call(public_reader.inspect_public_source, owner, payload)
                 except requests.HTTPError as error:
                     status = error.response.status_code if error.response is not None else None
+                    if payload.get('provider') == 'github' and error.response is not None and is_rate_limit_response(status, error.response.headers):
+                        raise
                     if status in {401, 403, 404}:
                         return JSONResponse({'error': {'code': 'public_file_unavailable'}}, status_code=404)
                     if status == 429:
-                        return JSONResponse({'error': {'code': 'public_provider_rate_limited', 'retryable': True}}, status_code=429)
+                        details = {'code': 'public_provider_rate_limited', 'retryable': True}
+                        now = time.time()
+                        wait = GitHubApiGovernor._retry_after(GitHubApiGovernor._headers(error.response.headers), now)
+                        headers = {}
+                        if wait is not None:
+                            seconds = max(1, math.ceil(wait))
+                            details.update(retry_after_ms=seconds * 1000, retry_at_epoch_seconds=math.ceil(now) + seconds)
+                            headers['Retry-After'] = str(seconds)
+                        return JSONResponse({'error': details}, status_code=429, headers=headers)
                     return JSONResponse({'error': {'code': 'public_provider_unavailable', 'retryable': True}}, status_code=503)
             reader = public_reader if connection == 'public_only' else service.graph
             try:

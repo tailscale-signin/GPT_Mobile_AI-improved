@@ -1,0 +1,110 @@
+"""Public tree pagination and quota behavior through the engineering HTTP endpoint."""
+import json
+import unittest
+from unittest.mock import patch
+
+from requests import Response
+
+import test_gateway_v14_engineering_http as http_fixture
+from v14.code_graph.public_github import PublicGitHubReader
+from v14.code_graph.service import GraphService
+from v14.repository_providers import TREE_PAGE_SIZE
+
+
+class PublicTreeTests(unittest.TestCase):
+    setUp = http_fixture.EngineeringHTTPTests.setUp
+    tearDown = http_fixture.EngineeringHTTPTests.tearDown
+
+    def enable_public(self):
+        reader = PublicGitHubReader()
+        self.addCleanup(reader.close)
+        self.service.public_graph = GraphService(self.store, reader, public=True)
+
+    def post(self, **fields):
+        return self.client.post('/v1/gateway/engineering/graph', headers=self.headers,
+                                json=dict({'action': 'public_tree', 'repository': 'org/repo', 'commit_sha': 'c' * 40}, **fields))
+
+    def test_gitlab_lists_nested_projects_and_rejects_changed_cursor_scope_before_dispatch(self):
+        entry = lambda p, kind, mode: dict(path='src/' + p, type=kind, mode=mode, id='a' * 40)
+        rows = [entry('pkg', 'tree', '040000'), entry('hello.py', 'blob', '100644'), entry('link.py', 'blob', '120000')]
+        fields = dict(provider='gitlab', repository='org/sub/project', path='src')
+        self.service.public_graph = None
+        self.assertEqual(412, self.post(**fields).status_code)
+        self.enable_public()
+        with patch('v14.repository_providers.fetch') as fetch, patch.object(self.service.graph, 'execute') as private:
+            def page(url, maximum, *, page_info):
+                self.assertIn('org%2Fsub%2Fproject/repository/tree?', url)
+                self.assertIn('ref=' + 'c' * 40, url)
+                self.assertIn('path=src', url)
+                if 'page=2&' in url:
+                    page_info['next'] = ''
+                    return json.dumps([entry('finish.py', 'blob', '100755')])
+                page_info['next'] = '2'
+                return json.dumps(rows)
+            fetch.side_effect = page
+            result = self.post(**fields)
+            self.assertEqual(200, result.status_code, result.text)
+            first = result.json()
+            self.assertEqual(['directory', 'file'], [r['kind'] for r in first['entries']])
+            self.assertEqual('a' * 40, first['entries'][1]['object_sha'])
+            self.assertEqual(1, first['omitted_entries'])
+            second = self.post(**fields, result_cursor=first['next_cursor']).json()
+            self.assertIsNone(second['next_cursor'])
+            self.assertEqual('src/finish.py', second['entries'][0]['path'])
+            for change in ({'commit_sha': 'd' * 40}, {'path': ''}, {'repository': 'else/where'}, {'provider': 'bitbucket', 'repository': 'org/repo'},
+                           {'path': '../src'}, {'path': 'dist'}, {'result_cursor': {}}):
+                altered = {**fields, 'result_cursor': first['next_cursor'], **change}
+                self.assertEqual(409, self.post(**altered).status_code)
+            self.assertEqual(2, fetch.call_count)
+            private.assert_not_called()
+
+    def test_bitbucket_accepts_only_same_directory_continuation_and_pinned_children(self):
+        self.enable_public()
+        sha = 'c' * 40
+        base = f'https://api.bitbucket.org/2.0/repositories/org/repo/src/{sha}/'
+        row = {'path': 'main.py', 'type': 'commit_file', 'commit': {'hash': sha}, 'attributes': []}
+        with patch('v14.repository_providers.fetch') as fetch:
+            fetch.return_value = json.dumps({'values': [row], 'next': base + '?page=opaque123&pagelen=' + str(TREE_PAGE_SIZE)})
+            first = self.post(provider='bitbucket')
+            self.assertEqual(200, first.status_code, first.text)
+            self.assertEqual(base + '?pagelen=' + str(TREE_PAGE_SIZE), fetch.call_args.args[0])
+            self.assertEqual([{'kind': 'file', 'path': 'main.py'}], first.json()['entries'])
+            fetch.return_value = json.dumps({'values': []})
+            self.assertIsNone(self.post(provider='bitbucket', result_cursor=first.json()['next_cursor']).json()['next_cursor'])
+            self.assertTrue(fetch.call_args.args[0].startswith(base + '?page=opaque123&'))
+            for invalid in ({'next': 'https://elsewhere.invalid/?page=2'}, {'next': base + '?pagelen=20'},
+                            {'values': [dict(row, commit={'hash': 'b' * 40})]}, {'values': [dict(row, path='other/main.py')]},
+                            {'values': [row, row]}):
+                fetch.return_value = json.dumps(dict({'values': [row]}, **invalid))
+                self.assertEqual(409, self.post(provider='bitbucket').status_code)
+
+    def test_github_public_file_distinguishes_primary_quota_from_forbidden(self):
+        self.enable_public()
+        with patch('v14.repository_providers.anonymous_get') as get:
+            for remaining, expected_status in [('0', 429), ('20', 404)]:
+                upstream = Response()
+                upstream.status_code = 403
+                upstream.headers.update({'X-RateLimit-Remaining': remaining, 'X-RateLimit-Reset': '1800000900'})
+                upstream._content_consumed = True
+                get.return_value = upstream
+                with patch('v14.engineering_routes.time.time', return_value=1_800_000_000):
+                    response = self.post(provider='github', action='public_source', path='code.py')
+                self.assertEqual(expected_status, response.status_code, response.text)
+                if remaining == '0':
+                    self.assertEqual('900', response.headers['Retry-After'])
+                    self.assertEqual('GITHUB_PRIMARY_RATE_LIMITED', response.json()['error']['code'])
+                else:
+                    self.assertNotIn('Retry-After', response.headers)
+
+    def test_directory_rate_waits_retain_provider_deadlines(self):
+        self.enable_public()
+        for provider in ('gitlab', 'bitbucket'):
+            upstream = Response()
+            upstream.status_code = 429
+            upstream._content_consumed = True
+            upstream.headers['Retry-After'] = '25'
+            with patch('v14.repository_providers.anonymous_get', return_value=upstream):
+                response = self.post(provider=provider)
+            self.assertEqual(429, response.status_code)
+            self.assertEqual('25', response.headers['Retry-After'])
+            self.assertEqual(25000, response.json()['error']['retry_after_ms'])

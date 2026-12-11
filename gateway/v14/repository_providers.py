@@ -1,13 +1,13 @@
-"""Anonymous reads of individual files at immutable revisions on supported hosts."""
+"""Anonymous file and directory reads at immutable revisions on supported hosts."""
 import base64
 from dataclasses import dataclass
 import hashlib
 import json
 import re
 from typing import Callable
-from urllib.parse import quote
+from urllib.parse import parse_qs, quote, urlencode, urlsplit
 
-from v14.code_graph.extract import permitted
+from v14.code_graph.extract import identity, permitted
 from v14.code_graph.public_github import anonymous_get, bounded_chunks
 from v14.engineering_backend import blob_sha, safe_path
 
@@ -15,11 +15,13 @@ MAX_BYTES = 1024 * 1024
 MAX_PREVIEW = 8192
 
 
-def fetch(url, maximum):
+def fetch(url, maximum, *, page_info=None):
     with anonymous_get(url) as response:
         response.raise_for_status()
         if response.status_code != 200:
             raise ValueError('Public file requires a direct successful response')
+        if page_info is not None:
+            page_info['next'] = response.headers.get('X-Next-Page')
         return b''.join(bounded_chunks(response, maximum, 15))
 
 
@@ -66,17 +68,79 @@ def bitbucket_file(repo, sha, path):
     return raw
 
 
+TREE_PAGE_SIZE = 20
+
+
+def gitlab_tree(repo, sha, path, page):
+    page = page or '1'
+    if not re.fullmatch(r'[1-9][0-9]{0,8}', page):
+        raise ValueError('Invalid GitLab tree page')
+    query = urlencode(dict(ref=sha, path=path, page=page, per_page=TREE_PAGE_SIZE))
+    url = f'https://gitlab.com/api/v4/projects/{quote(repo, safe="")}/repository/tree?{query}'
+    info = {}
+    items = json.loads(fetch(url, 256 * 1024, page_info=info))
+    if not isinstance(items, list) or len(items) > TREE_PAGE_SIZE:
+        raise ValueError('Invalid GitLab tree page')
+    more = info.get('next')
+    if more is None and len(items) == TREE_PAGE_SIZE:
+        more = str(int(page) + 1)
+    if more and more != str(int(page) + 1):
+        raise ValueError('Unexpected GitLab tree continuation')
+    rows = []
+    kinds = {('tree', '040000'): 'directory', ('blob', '100644'): 'file', ('blob', '100755'): 'file'}
+    for item in items:
+        obj = item['id']
+        if not isinstance(obj, str) or not re.fullmatch('[a-f0-9]{40}', obj):
+            raise ValueError('Invalid GitLab tree object identity')
+        kind = kinds.get((item['type'], item['mode']))
+        rows.append((item['path'], kind, obj))
+    return rows, more or None
+
+
+def bitbucket_tree(repo, sha, path, page):
+    base = f'https://api.bitbucket.org/2.0/repositories/{repo}/src/{sha}/{quote(path)}'
+    query = urlencode(dict(page=page, pagelen=TREE_PAGE_SIZE) if page else dict(pagelen=TREE_PAGE_SIZE))
+    result = json.loads(fetch(base + '?' + query, 256 * 1024))
+    items = result['values']
+    if not isinstance(items, list) or len(items) > TREE_PAGE_SIZE:
+        raise ValueError('Invalid Bitbucket tree page')
+    more = None
+    if result.get('next'):
+        link = urlsplit(result['next'])
+        # Only carry the observed page parameter. Each new request builds its
+        # endpoint from the validated repository, revision and directory.
+        pages = parse_qs(link.query).get('page', [])
+        if (link._replace(query='', fragment='').geturl().rstrip('/') != base.rstrip('/')
+                or len(pages) != 1 or pages[0] == page or not valid_tree_page(pages[0])):
+            raise ValueError('Unexpected Bitbucket tree continuation')
+        more = pages[0]
+    rows = []
+    for item in items:
+        if item['commit']['hash'] != sha:
+            raise ValueError('Bitbucket tree entry belongs to a different revision')
+        kind = {'commit_directory': 'directory', 'commit_file': 'file'}.get(item['type'])
+        if set(item.get('attributes', [])) - {'executable'}:
+            kind = None
+        rows.append((item['path'], kind, None))
+    return rows, more
+
+
+def valid_tree_page(page):
+    return isinstance(page, str) and bool(re.fullmatch(r'[a-zA-Z0-9_.~=-]{1,128}', page))
+
+
 @dataclass(frozen=True)
 class PublicFileProvider:
     read: Callable[[str, str, str], bytes]
     max_repository_parts: int = 2
+    list_directory: Callable | None = None
 
 
-PROVIDERS = {'github': PublicFileProvider(github_file), 'gitlab': PublicFileProvider(gitlab_file, 20),
-             'bitbucket': PublicFileProvider(bitbucket_file)}
+PROVIDERS = {'github': PublicFileProvider(github_file), 'gitlab': PublicFileProvider(gitlab_file, 20, gitlab_tree),
+             'bitbucket': PublicFileProvider(bitbucket_file, list_directory=bitbucket_tree)}
 
 
-def inspect_file(request, *, providers=None):
+def selection(request, providers):
     providers = PROVIDERS if providers is None else providers
     name = request.get('provider')
     provider = providers.get(name) if isinstance(name, str) else None
@@ -88,9 +152,50 @@ def inspect_file(request, *, providers=None):
             any(not re.fullmatch(r'[a-zA-Z0-9_.-]{1,100}', p) or p in {'.', '..'} for p in parts)):
         raise ValueError('Select a repository on the requested provider')
     sha = request.get('commit_sha')
-    expected = request.get('blob_sha')
     if not isinstance(sha, str) or not re.fullmatch('[a-f0-9]{40}', sha):
         raise ValueError('Select a full commit SHA')
+    return provider, repository, sha
+
+
+def inspect_directory(request, *, providers=None):
+    provider, repository, sha = selection(request, providers)
+    directory = request.get('path', '')
+    if directory != '':
+        safe_path(directory)
+        if not permitted(directory + '/source.py'):
+            raise ValueError('Select an eligible source directory')
+    if provider.list_directory is None:
+        raise ValueError('This provider does not offer public directory pages')
+    binding = identity('public-tree-v1', request['provider'], repository, sha, directory, TREE_PAGE_SIZE)
+    page = None
+    token = request.get('result_cursor')
+    if token is not None:
+        if not isinstance(token, str) or len(token) > 170:
+            raise ValueError('Invalid tree cursor')
+        prefix, _, page = token.partition(':')
+        if prefix != binding or not valid_tree_page(page):
+            raise ValueError('Tree cursor does not match the selected directory')
+    rows, more = provider.list_directory(repository, sha, directory, page)
+    entries = []
+    seen = set()
+    for path, kind, obj in rows:
+        safe_path(path)
+        if path.rpartition('/')[0] != directory or path in seen:
+            raise ValueError('Inconsistent directory listing')
+        seen.add(path)
+        if kind and permitted(path + '/source.py' if kind == 'directory' else path):
+            entry = {'path': path, 'kind': kind}
+            if obj:
+                entry['object_sha'] = obj
+            entries.append(entry)
+    return {'provider': request['provider'], 'repository': repository, 'commit_sha': sha, 'path': directory,
+            'entries': entries, 'omitted_entries': len(rows) - len(entries),
+            'next_cursor': binding + ':' + more if more else None}
+
+
+def inspect_file(request, *, providers=None):
+    provider, repository, sha = selection(request, providers)
+    expected = request.get('blob_sha')
     if expected is not None and (not isinstance(expected, str) or not re.fullmatch('[a-f0-9]{40}', expected)):
         raise ValueError('Invalid expected blob SHA')
     path = safe_path(request.get('path'))

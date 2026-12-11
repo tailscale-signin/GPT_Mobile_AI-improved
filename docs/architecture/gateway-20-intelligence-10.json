@@ -1549,7 +1549,9 @@
             "H01"
           ],
           "status": "IMPLEMENTATION_IDENTIFIED",
-          "evidence": []
+          "evidence": [
+            "public-file-quota"
+          ]
         },
         {
           "id": "K09",
@@ -4523,12 +4525,18 @@
           ],
           "status": "IMPLEMENTATION_IDENTIFIED",
           "evidence": [
-            "public-file-provider"
+            "public-file-provider",
+            "public-tree-gitlab",
+            "public-tree-bitbucket"
           ],
-          "implementation_scope": "The trusted provider registry supplies bounded public file readers to the Gateway HTTP graph endpoint.",
+          "implementation_scope": "The public provider registry supplies file reads and optional paginated directory listings to the Gateway HTTP graph endpoint.",
           "live_integration_receipt": {
             "path": "docs/architecture/qualification/gateway-20-public-source.json",
             "sha256": "e6e4e446521bd1632348a8f23ad434201b5a3a7455b03d081659fe235d61be02"
+          },
+          "directory_integration_receipt": {
+            "path": "docs/architecture/qualification/gateway-20-public-directories.json",
+            "sha256": "7781124f124b9568bd5c0eb9e5ee991eb43c9aaa90e5372a1d89fafd1b064441"
           }
         },
         {
@@ -4550,12 +4558,18 @@
           ],
           "status": "PARTIAL",
           "evidence": [
-            "public-gitlab"
+            "public-gitlab",
+            "public-tree-gitlab",
+            "public-tree-quota"
           ],
-          "implementation_scope": "Public, revision-pinned GitLab file reads, including subgroups. Private projects and broader repository operations remain open.",
+          "implementation_scope": "Public, revision-pinned file reads and paginated directory listings, including nested GitLab projects. Private projects and repository mutations remain open.",
           "live_integration_receipt": {
             "path": "docs/architecture/qualification/gateway-20-public-source.json",
             "sha256": "e6e4e446521bd1632348a8f23ad434201b5a3a7455b03d081659fe235d61be02"
+          },
+          "directory_integration_receipt": {
+            "path": "docs/architecture/qualification/gateway-20-public-directories.json",
+            "sha256": "7781124f124b9568bd5c0eb9e5ee991eb43c9aaa90e5372a1d89fafd1b064441"
           }
         },
         {
@@ -4567,12 +4581,18 @@
           ],
           "status": "PARTIAL",
           "evidence": [
-            "public-bitbucket"
+            "public-bitbucket",
+            "public-tree-bitbucket",
+            "public-tree-quota"
           ],
-          "implementation_scope": "Public, revision-pinned Bitbucket Cloud file reads. Private repositories and broader repository operations remain open.",
+          "implementation_scope": "Public, revision-pinned file reads and paginated Bitbucket Cloud directory listings. Private repositories and repository mutations remain open.",
           "live_integration_receipt": {
             "path": "docs/architecture/qualification/gateway-20-public-source.json",
             "sha256": "e6e4e446521bd1632348a8f23ad434201b5a3a7455b03d081659fe235d61be02"
+          },
+          "directory_integration_receipt": {
+            "path": "docs/architecture/qualification/gateway-20-public-directories.json",
+            "sha256": "7781124f124b9568bd5c0eb9e5ee991eb43c9aaa90e5372a1d89fafd1b064441"
           }
         },
         {
@@ -4945,7 +4965,7 @@
       "scope": "Interrupted blob transfer leaves its path pending; an admitted continuation reads only the missing file.",
       "sha256": {
         "gateway/tests/test_gateway_graph_index_jobs.py": "ecbe4c310dba94ea95d157cfc2bc65fb1672c39968ff359baa894cee4b76eb39",
-        "gateway/v14/code_graph/service.py": "fd1ea71ccbd342139de180141763fca539bcc41a7466cd0acb8d533d1efc759e",
+        "gateway/v14/code_graph/service.py": "6e3162d20d42d6188e796718c0dd3f4ccd96601cee7780c0386bf44f7b25147c",
         "gateway/v14/code_graph/index_jobs.py": "5e67f8831bc3625b2956bc2862ec719b279db17d19e404112dde729ae65e32bd"
       }
     },
@@ -4956,7 +4976,7 @@
       "scope": "A storage-backed indexing job stops admission within four concurrent reads after a transport failure.",
       "sha256": {
         "gateway/tests/test_gateway_graph_index_jobs.py": "ecbe4c310dba94ea95d157cfc2bc65fb1672c39968ff359baa894cee4b76eb39",
-        "gateway/v14/code_graph/service.py": "fd1ea71ccbd342139de180141763fca539bcc41a7466cd0acb8d533d1efc759e"
+        "gateway/v14/code_graph/service.py": "6e3162d20d42d6188e796718c0dd3f4ccd96601cee7780c0386bf44f7b25147c"
       }
     },
     "webhook": {
@@ -4966,7 +4986,7 @@
       "scope": "A scoped delivery wakes only matching work, including replay after an interrupted wake transaction.",
       "sha256": {
         "gateway/tests/test_gateway_v14_engineering_http.py": "a52ff713db810740a455cf17ddcc514ae076449b401e5e6c79328f6a3b0a8306",
-        "gateway/v14/engineering_routes.py": "f0d13056a8f2e2b50d62224e3c78845ef7fe03d7ef8bc29ba84e2982e2879bd4",
+        "gateway/v14/engineering_routes.py": "dfff4e691f2353294142b00a023111bc17e304f7d4f69d9e9594103e039fc5c5",
         "gateway/v14/engineering.py": "febfff4bc2c3d88d32a966b1baaa099b077a6fc66ee1f0941dc5977dddd67513"
       }
     },
@@ -4977,7 +4997,7 @@
       "scope": "Invalid signatures and repeated deliveries cannot authorize a state transition to merge.",
       "sha256": {
         "gateway/tests/test_gateway_v14_engineering_http.py": "a52ff713db810740a455cf17ddcc514ae076449b401e5e6c79328f6a3b0a8306",
-        "gateway/v14/engineering_routes.py": "f0d13056a8f2e2b50d62224e3c78845ef7fe03d7ef8bc29ba84e2982e2879bd4",
+        "gateway/v14/engineering_routes.py": "dfff4e691f2353294142b00a023111bc17e304f7d4f69d9e9594103e039fc5c5",
         "gateway/v14/engineering.py": "febfff4bc2c3d88d32a966b1baaa099b077a6fc66ee1f0941dc5977dddd67513"
       }
     },
@@ -5122,7 +5142,7 @@
       "sha256": {
         "gateway/tests/test_gateway_graph_fragments.py": "870a934fec0d4f1471adfce70bb53655c41114f2d83ec7a07ffe6b3de240d70f",
         "gateway/v14/engineering_crypto.py": "230e525984d6186c9d2c31e5d5de5be4c8e9469a3c330dc47541f64024340625",
-        "gateway/v14/code_graph/service.py": "fd1ea71ccbd342139de180141763fca539bcc41a7466cd0acb8d533d1efc759e",
+        "gateway/v14/code_graph/service.py": "6e3162d20d42d6188e796718c0dd3f4ccd96601cee7780c0386bf44f7b25147c",
         "gateway/v14/code_graph/engine.py": "765d939fb4c9969a66474d500a6401a783d93c6a48cef67cbb30407b69ed6bfd",
         "gateway/v14/code_graph/fragments.py": "cae184a37a84e62711644e8212d0c147a97d2916f98572c5510ee7bc7ac6b435"
       }
@@ -5134,7 +5154,7 @@
       "scope": "The production graph service indexes 2,048 synthetic Python sources over two requests, restarts between them, reports complete coverage, and rereads zero warm source blobs. Public archive transport is a fixture.",
       "sha256": {
         "gateway/tests/test_gateway_graph_effectiveness.py": "fb1b580841b2c8162678f37ae65ddcffb594544fb17785a0eaea0351278ccb27",
-        "gateway/v14/code_graph/service.py": "fd1ea71ccbd342139de180141763fca539bcc41a7466cd0acb8d533d1efc759e",
+        "gateway/v14/code_graph/service.py": "6e3162d20d42d6188e796718c0dd3f4ccd96601cee7780c0386bf44f7b25147c",
         "gateway/v14/code_graph/engine.py": "765d939fb4c9969a66474d500a6401a783d93c6a48cef67cbb30407b69ed6bfd",
         "gateway/v14/code_graph/fragments.py": "cae184a37a84e62711644e8212d0c147a97d2916f98572c5510ee7bc7ac6b435",
         "gateway/v14/code_graph/index_priority.py": "e5ea9bca2d963f98524c9d7a9971daa87ca902cf32e5bdff742fab914658cc8b"
@@ -5171,7 +5191,7 @@
       "sha256": {
         "gateway/tests/test_gateway_v14_code_graph.py": "c42228d411e488478d727bd057c924352f7a5e64dee816e98028b9cacc24bad8",
         "gateway/v14/code_graph/unreachable.py": "0d3ae3cd627b68b81f2f62ac5534c57af3df19f58cb12b729c22e911f8453ac6",
-        "gateway/v14/code_graph/service.py": "fd1ea71ccbd342139de180141763fca539bcc41a7466cd0acb8d533d1efc759e",
+        "gateway/v14/code_graph/service.py": "6e3162d20d42d6188e796718c0dd3f4ccd96601cee7780c0386bf44f7b25147c",
         "gateway/v14/code_graph/engine.py": "765d939fb4c9969a66474d500a6401a783d93c6a48cef67cbb30407b69ed6bfd"
       }
     },
@@ -5182,7 +5202,7 @@
       "scope": "Registered public reader pages preserve exact bytes and reject a conflicting expected blob.",
       "sha256": {
         "gateway/tests/test_gateway_repository_providers.py": "260e235ce3204503bffc807a6f2ff3dfadbfe7ff7c8da07f93c7935c01c6c9ad",
-        "gateway/v14/repository_providers.py": "b07da9c37754f79546dbff2f374139130d36813b4c86cd627f55d660ef248f50"
+        "gateway/v14/repository_providers.py": "b5d98dec175c2b51e225902c3780404172ab10089c524b50ca25b3025e05e97c"
       }
     },
     "public-gitlab": {
@@ -5192,7 +5212,7 @@
       "scope": "Public GitLab file reads verify subgroup encoding, pinned commit, path, Git blob and content SHA-256.",
       "sha256": {
         "gateway/tests/test_gateway_repository_providers.py": "260e235ce3204503bffc807a6f2ff3dfadbfe7ff7c8da07f93c7935c01c6c9ad",
-        "gateway/v14/repository_providers.py": "b07da9c37754f79546dbff2f374139130d36813b4c86cd627f55d660ef248f50"
+        "gateway/v14/repository_providers.py": "b5d98dec175c2b51e225902c3780404172ab10089c524b50ca25b3025e05e97c"
       }
     },
     "public-bitbucket": {
@@ -5202,7 +5222,7 @@
       "scope": "Public Bitbucket file reads bind raw bytes to the pinned metadata and reject directory, link or changed revision.",
       "sha256": {
         "gateway/tests/test_gateway_repository_providers.py": "260e235ce3204503bffc807a6f2ff3dfadbfe7ff7c8da07f93c7935c01c6c9ad",
-        "gateway/v14/repository_providers.py": "b07da9c37754f79546dbff2f374139130d36813b4c86cd627f55d660ef248f50"
+        "gateway/v14/repository_providers.py": "b5d98dec175c2b51e225902c3780404172ab10089c524b50ca25b3025e05e97c"
       }
     },
     "advisory-pagination": {
@@ -5236,7 +5256,7 @@
       "sha256": {
         "gateway/tests/test_gateway_graph_effectiveness.py": "fb1b580841b2c8162678f37ae65ddcffb594544fb17785a0eaea0351278ccb27",
         "gateway/v14/code_graph/engine.py": "765d939fb4c9969a66474d500a6401a783d93c6a48cef67cbb30407b69ed6bfd",
-        "gateway/v14/code_graph/service.py": "fd1ea71ccbd342139de180141763fca539bcc41a7466cd0acb8d533d1efc759e"
+        "gateway/v14/code_graph/service.py": "6e3162d20d42d6188e796718c0dd3f4ccd96601cee7780c0386bf44f7b25147c"
       }
     },
     "python-flow": {
@@ -5248,7 +5268,7 @@
         "gateway/tests/test_gateway_v14_code_graph.py": "c42228d411e488478d727bd057c924352f7a5e64dee816e98028b9cacc24bad8",
         "gateway/v14/code_graph/unreachable.py": "0d3ae3cd627b68b81f2f62ac5534c57af3df19f58cb12b729c22e911f8453ac6",
         "gateway/v14/code_graph/engine.py": "765d939fb4c9969a66474d500a6401a783d93c6a48cef67cbb30407b69ed6bfd",
-        "gateway/v14/code_graph/service.py": "fd1ea71ccbd342139de180141763fca539bcc41a7466cd0acb8d533d1efc759e"
+        "gateway/v14/code_graph/service.py": "6e3162d20d42d6188e796718c0dd3f4ccd96601cee7780c0386bf44f7b25147c"
       }
     },
     "queue-required": {
@@ -5395,7 +5415,55 @@
       "sha256": {
         "gateway/tests/test_gateway_v14_engineering_http.py": "a52ff713db810740a455cf17ddcc514ae076449b401e5e6c79328f6a3b0a8306",
         "gateway/v14/code_graph/public_github.py": "c421869949cc993abc5633974b127a07be82413423f54163c45a84dfe820138b",
-        "gateway/v14/engineering_routes.py": "f0d13056a8f2e2b50d62224e3c78845ef7fe03d7ef8bc29ba84e2982e2879bd4"
+        "gateway/v14/engineering_routes.py": "dfff4e691f2353294142b00a023111bc17e304f7d4f69d9e9594103e039fc5c5"
+      }
+    },
+    "public-tree-gitlab": {
+      "kind": "HOST_FIXTURE",
+      "test": "gateway/tests/test_gateway_public_tree.py",
+      "case": "test_gitlab_lists_nested_projects_and_rejects_changed_cursor_scope_before_dispatch",
+      "scope": "The Gateway HTTP route lists nested public project directories, preserves file identities and rejects a continuation for a different revision or directory.",
+      "sha256": {
+        "gateway/tests/test_gateway_public_tree.py": "c56572c5a29650762c61938a39888699be7af6289bf1e39b54b56e2701104589",
+        "gateway/v14/repository_providers.py": "b5d98dec175c2b51e225902c3780404172ab10089c524b50ca25b3025e05e97c",
+        "gateway/v14/code_graph/service.py": "6e3162d20d42d6188e796718c0dd3f4ccd96601cee7780c0386bf44f7b25147c",
+        "gateway/v14/engineering_routes.py": "dfff4e691f2353294142b00a023111bc17e304f7d4f69d9e9594103e039fc5c5"
+      }
+    },
+    "public-tree-bitbucket": {
+      "kind": "HOST_FIXTURE",
+      "test": "gateway/tests/test_gateway_public_tree.py",
+      "case": "test_bitbucket_accepts_only_same_directory_continuation_and_pinned_children",
+      "scope": "The Gateway HTTP route preserves opaque Bitbucket page selectors and rejects foreign next links, mismatched commits, duplicate paths and children outside the selected directory.",
+      "sha256": {
+        "gateway/tests/test_gateway_public_tree.py": "c56572c5a29650762c61938a39888699be7af6289bf1e39b54b56e2701104589",
+        "gateway/v14/repository_providers.py": "b5d98dec175c2b51e225902c3780404172ab10089c524b50ca25b3025e05e97c",
+        "gateway/v14/code_graph/service.py": "6e3162d20d42d6188e796718c0dd3f4ccd96601cee7780c0386bf44f7b25147c",
+        "gateway/v14/engineering_routes.py": "dfff4e691f2353294142b00a023111bc17e304f7d4f69d9e9594103e039fc5c5"
+      }
+    },
+    "public-file-quota": {
+      "kind": "HOST_FIXTURE",
+      "test": "gateway/tests/test_gateway_public_tree.py",
+      "case": "test_github_public_file_distinguishes_primary_quota_from_forbidden",
+      "scope": "Public GitHub file reads report observed quota deadlines and distinguish authorization failures.",
+      "sha256": {
+        "gateway/tests/test_gateway_public_tree.py": "c56572c5a29650762c61938a39888699be7af6289bf1e39b54b56e2701104589",
+        "gateway/v14/repository_providers.py": "b5d98dec175c2b51e225902c3780404172ab10089c524b50ca25b3025e05e97c",
+        "gateway/v14/code_graph/service.py": "6e3162d20d42d6188e796718c0dd3f4ccd96601cee7780c0386bf44f7b25147c",
+        "gateway/v14/engineering_routes.py": "dfff4e691f2353294142b00a023111bc17e304f7d4f69d9e9594103e039fc5c5"
+      }
+    },
+    "public-tree-quota": {
+      "kind": "HOST_FIXTURE",
+      "test": "gateway/tests/test_gateway_public_tree.py",
+      "case": "test_directory_rate_waits_retain_provider_deadlines",
+      "scope": "GitLab and Bitbucket directory responses retain observed provider retry timing.",
+      "sha256": {
+        "gateway/tests/test_gateway_public_tree.py": "c56572c5a29650762c61938a39888699be7af6289bf1e39b54b56e2701104589",
+        "gateway/v14/repository_providers.py": "b5d98dec175c2b51e225902c3780404172ab10089c524b50ca25b3025e05e97c",
+        "gateway/v14/code_graph/service.py": "6e3162d20d42d6188e796718c0dd3f4ccd96601cee7780c0386bf44f7b25147c",
+        "gateway/v14/engineering_routes.py": "dfff4e691f2353294142b00a023111bc17e304f7d4f69d9e9594103e039fc5c5"
       }
     }
   },

@@ -784,6 +784,13 @@ def architecture_history_fixture_objects():
         if item["value"] != actual or retained != actual:
             raise ValueError("architecture_source_fingerprint_mismatch")
     objects.update(_architecture_pins.current_evidence_objects(verified_public_object))
+    # The isolated history fixture has no source repository alternates.
+    # Supply the immutable inputs required by the December 11 controls.
+    december_objects = {identity for pair in _architecture_pins.DECEMBER_11_MANIFEST_PINS for identity in pair}
+    december_objects.add(_architecture_pins.DECEMBER_11_GOVERNOR_INVENTORY)
+    december_objects.update(blob for _path, blob, _checksum in _architecture_pins.DECEMBER_11_GOVERNOR_PINS)
+    for identity in december_objects - objects.keys():
+        objects[identity] = verified_public_object(identity, "blob")
     return objects
 
 

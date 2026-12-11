@@ -198,7 +198,8 @@ internal fun benchmarkSuccessfulReadinessOutputBudget(
         return null
     }
     val probeId = probe.attemptId?.takeIf { it.isNotBlank() } ?: return null
-    if (probeId == current.sourceProbeId || probeId in priorProbeIds ||
+    if (probeId == current.sourceProbeId ||
+        probeId in priorProbeIds ||
         probe.readinessPhysicalIdentities().any { it in priorPhysicalIdentities }
     ) {
         return null

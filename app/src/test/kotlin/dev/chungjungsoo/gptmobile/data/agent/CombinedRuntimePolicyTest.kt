@@ -47,6 +47,38 @@ class CombinedRuntimePolicyTest {
     }
 
     @Test
+    fun tightTotalCeilingFundsOneWriterBeforeLaterPassInputAtEveryEffort() {
+        for (effort in 0..100 step 25) {
+            for (singlePass in listOf(false, true)) {
+                val requested = CombinedPolicyResolver.accept(
+                    ConversationCombinedSettings(effort = effort, continueLongAnswers = false),
+                    listOf("a", "b"),
+                    emptyMap(),
+                    "Explain",
+                    singlePass = singlePass
+                )
+                val full = CombinedPolicyResolver.resolve(requested, estimatedInputTokens = 4000, requiredOutputTokens = 2000)
+                val passes = if (singlePass) 1 else 2
+                val firstInput = full.finalizationReserve.inputTokens / passes
+                val firstOutput = full.finalizationReserve.generatedTokens / passes
+                val cap = firstInput + firstOutput
+                val tight = CombinedPolicyResolver.resolve(
+                    requested,
+                    estimatedInputTokens = 4000,
+                    requiredOutputTokens = 2000,
+                    hardLimits = CombinedHardLimits(totalTokens = cap)
+                )
+                assertEquals(CombinedResourceQuota(firstInput, firstOutput), tight.finalizationReserve)
+                assertEquals(full.finalOutputTokens, tight.finalOutputTokens)
+                assertEquals(requested.requestedPolicyDigest, tight.requested.requestedPolicyDigest)
+                assertTrue(tight.workItems.any { it.id == "finalization" && it.required })
+                assertTrue(tight.baseline.inputTokens + tight.baseline.generatedTokens + cap <= cap)
+                assertEquals(cap, tight.hardLimits.totalTokens)
+            }
+        }
+    }
+
+    @Test
     fun fullScalePreservesExplicitProfileAndZeroLimits() {
         val requested = CombinedPolicyResolver.accept(ConversationCombinedSettings(effort = 100), listOf("a"), emptyMap(), "Compare the sources")
         val context = CombinedExecutionContext(requested, CombinedPolicyResolver.resolve(requested), "root")

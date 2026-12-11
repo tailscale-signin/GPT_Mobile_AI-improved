@@ -2,6 +2,8 @@
 
 ## Adaptive Intelligence (partial implementation)
 
+- Protect a complete first Combined writer input/output allocation before reserving input for a later pass under a tight accepted total-token ceiling. Preserve the accepted output guidance, mandatory work, existing hard caps and frozen plan semantics; hosted integration and all fifteen Adaptive Intelligence acceptance items remain unqualified.
+
 - Disclose the thirteen exact reviewed Adaptive Intelligence source, test and ledger paths; restrict optional Claude adaptive effort to native HTTPS Messages API bases with default/TLS port and no encoded/custom path, userinfo, query or fragment. Existing explicit controls, schemas and hard caps retain precedence; regression source does not establish live-provider behavior.
 - The December 9 Adaptive Intelligence Instant–Pro request is incomplete: shared composer, timing estimates, lifecycle, optional assistance and provider-specific controls have partial implementation only. Finish now, Think deeper, universal recovery, authorized routing, matched benchmarks and exact Android, Windows, live-provider and physical-device qualification remain outstanding; no signed release is authorized until all fifteen acceptance items and the coordinated release gates pass.
 

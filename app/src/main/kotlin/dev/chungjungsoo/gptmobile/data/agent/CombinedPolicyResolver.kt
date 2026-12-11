@@ -94,7 +94,14 @@ object CombinedPolicyResolver {
             0
         )
         val totalCeiling = hardLimits.totalTokens ?: Long.MAX_VALUE
-        val reservedInput = minOf(proposedFinalReserve.inputTokens, totalCeiling)
+        // Protect the first writer's output before reserving input for a later pass.
+        // A tight combined token ceiling must not fund two inputs but no answer.
+        val firstPassInput = minOf(finalInput, totalCeiling)
+        val firstPassOutput = minOf(finalTokens, totalCeiling - firstPassInput)
+        val reservedInput = firstPassInput + minOf(
+            proposedFinalReserve.inputTokens - firstPassInput,
+            totalCeiling - firstPassInput - firstPassOutput
+        )
         val finalReserve = proposedFinalReserve.copy(
             inputTokens = reservedInput,
             generatedTokens = minOf(proposedFinalReserve.generatedTokens, totalCeiling - reservedInput)

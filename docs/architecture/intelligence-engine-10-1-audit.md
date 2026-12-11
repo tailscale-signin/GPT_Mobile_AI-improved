@@ -55,7 +55,7 @@ Gateway references below use [Gateway 20 and Intelligence Engine 10](gateway-20-
 | I47 | Separate admission overhead | BenchmarkCaseExecution, D04 | Compare measured admission versus active execution in controlled trials. |
 | I48 | Benchmark context efficiency | BenchmarkContextExperiment, Q09 | Establish matched input-token baselines and verify the context reduction target. |
 | I49 | Live read-only GitHub qualification | AH02, AH10 | The original CI receipt identified Actions run 47928771412 on 6435462a. The live read-only job log replay through the Gateway parser matched the locked-dependency advisory on job 147011188777. The mobile log renderer located the same finding at line 123, including an exact action identity. Hosted Gateway qualification passed the exact attempt over authenticated read-only GitHub, including refusal of the same run paired with an incorrect commit. Full Android investigation and matched token measurement remain pending. |
-| I50 | Regression testing of recorded failures | W06, W09 | Added repair-order and enrollment-readback regression sources. Replay the remaining diagnostic and benchmark failures on the candidate. |
+| I50 | Regression testing of recorded failures | W06, W09 | W06 is implementation-identified from five exact-source behavior fixtures covering the recorded numeric projection, finite-logic, worker-constrained planning and locked-dependency CI diagnosis failures. The original Suite 17 grades are unchanged. Replay the remaining matched diagnostic, benchmark and device failures on the candidate. |
 
 ## Diagnostic evidence from the December 11 archive
 

@@ -3128,7 +3128,8 @@
           "depends_on": [
             "U02"
           ],
-          "status": "PARTIAL",
+          "status": "IMPLEMENTATION_IDENTIFIED",
+          "implementation_scope": "Exact-source behavior fixtures reproduce the recorded numeric projection, finite-logic, worker-constrained planning, and locked-dependency CI diagnosis failures. Matched model reruns and the remaining Suite 17 and diagnostic failures stay in Intelligence Engine 10.1 qualification.",
           "evidence": [
             "two-equation-projection",
             "finite-statement-verification",

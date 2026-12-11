@@ -22,7 +22,11 @@ class GatewayIndexSyncService @Inject constructor(
     private val retry = GatewayIndexSyncBackoff()
     private var nextRepository = 0
 
-    suspend fun synchronizeKnownRepositories() = synchronization.withLock {
+    suspend fun synchronizeKnownRepositories() {
+        dev.chungjungsoo.gptmobile.data.readiness.ReadinessWorkloadSignals.whileForegroundIdle { synchronizeIdleRepositories() }
+    }
+
+    private suspend fun synchronizeIdleRepositories() = synchronization.withLock {
         if (dev.chungjungsoo.gptmobile.data.readiness.ReadinessWorkloadSignals.active.value > 0) return@withLock
         val features = settings.getFeatureSettings()
         if (!features.githubBlobCache) return@withLock

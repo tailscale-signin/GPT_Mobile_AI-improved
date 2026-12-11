@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
   "generated_by": "python3 scripts/generate_app_audit_inventory.py",
-  "source_digest": "73c030d43c86e29ab05c68503a6964ea9e85336b47643cf77bcc2e2bce4ab2b8",
+  "source_digest": "da1f43d29d446d4e031bf86b6480ba9ef815f951bfba42813c08cfa9b524d003",
   "file_count": 3720,
-  "indexed_line_count": 652420,
+  "indexed_line_count": 652447,
   "line_coverage_available": false,
   "coverage_meaning": "Source association only. No file, line, branch or UI interaction is marked executed by this inventory.",
   "scope": {
@@ -101,13 +101,13 @@
       "id": "network",
       "label": "Networking and readiness",
       "file_count": 122,
-      "indexed_line_count": 12805
+      "indexed_line_count": 12826
     },
     {
       "id": "github",
       "label": "GitHub and engineering workspace",
       "file_count": 437,
-      "indexed_line_count": 84927
+      "indexed_line_count": 84933
     },
     {
       "id": "research",
@@ -7991,7 +7991,7 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GatewayEngineeringSyncWorker.kt",
       "area_id": "github",
       "kind": "source",
-      "sha256": "be65b5726c71f9aa49ab3a570d45f74a696ccfc0c1193747a4c2006698ba20e2",
+      "sha256": "7107c10bb9dd92980439309d6e4c87f6c374a9eb692c966dcfb7efe16b96ded5",
       "indexed_lines": 45
     },
     {
@@ -8082,8 +8082,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GatewayIndexSyncService.kt",
       "area_id": "github",
       "kind": "source",
-      "sha256": "ea75cf9e69ef2506a3ad0b4075759feaf5e1869502757caef4bc9778fac93c54",
-      "indexed_lines": 228
+      "sha256": "a3450c5f37cf557149042d242a8209e5841f26e1f6dde430b2e320ac5cf24aaf",
+      "indexed_lines": 232
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GatewayInputRejectionDetails.kt",
@@ -10623,8 +10623,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/PhoneRepositoryWarmupService.kt",
       "area_id": "github",
       "kind": "source",
-      "sha256": "0d3eaec134f336e6a3a1b31073efb85f20fea001fc1e416c3b98af87df9abf12",
-      "indexed_lines": 51
+      "sha256": "83fa41e74aa7fd3125cdc060ca51d334d29c454e3d395231d722713964b4cd3f",
+      "indexed_lines": 53
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/PhoneRepositoryWarmupWorker.kt",
@@ -14109,8 +14109,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/readiness/ReadinessWorkloadSignals.kt",
       "area_id": "network",
       "kind": "source",
-      "sha256": "627f4c874291d5a8a8cd4958df71ecdee8f02e00b7fc12bf7d665983c8650d43",
-      "indexed_lines": 23
+      "sha256": "5bff6e0766bfec09f4c96fcdf5bb64160c451f4bad78d74b99ce3818e699b033",
+      "indexed_lines": 44
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/readiness/RuntimeReadinessPresentation.kt",

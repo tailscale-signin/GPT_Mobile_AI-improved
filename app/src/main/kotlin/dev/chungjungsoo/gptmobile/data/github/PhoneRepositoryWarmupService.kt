@@ -44,7 +44,9 @@ class PhoneRepositoryWarmupService @Inject constructor(
 
     suspend fun prioritize(context: GitHubConversationContext, paths: Collection<String>): Boolean = withContext(Dispatchers.IO) { queue.prioritize(context, paths) }
 
-    internal suspend fun runBatch(key: String, id: String, cachedOnly: Boolean = false) = queue.runBatch(key, id, cachedOnly)
+    internal suspend fun runBatch(key: String, id: String, cachedOnly: Boolean = false) =
+        dev.chungjungsoo.gptmobile.data.readiness.ReadinessWorkloadSignals.whileForegroundIdle { queue.runBatch(key, id, cachedOnly) }
+            ?: PhoneRepositoryWarmupQueue.Next.DEFERRED_FOREGROUND
     internal suspend fun continueWork(key: String, id: String, cachedOnly: Boolean = false) = queue.continueWork(key, id, cachedOnly)
     internal suspend fun deferWork(key: String, id: String, cachedOnly: Boolean) = queue.deferWork(key, id, cachedOnly)
     internal suspend fun awaitAvailable() = PhoneRepositoryWarmupActivity.awaitAvailable { queue.canResume }

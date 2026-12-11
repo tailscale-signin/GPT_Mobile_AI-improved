@@ -22,7 +22,7 @@ class GatewayEngineeringSyncWorker @AssistedInject constructor(
         val started = System.nanoTime()
         val synchronized = withTimeoutOrNull(GatewayObservationPolicy.SLICE_MILLIS) {
             dev.chungjungsoo.gptmobile.presentation.StartupRecoveryGate.await()
-            engineering.syncAll()
+            dev.chungjungsoo.gptmobile.data.readiness.ReadinessWorkloadSignals.whileForegroundIdle { engineering.syncAll() } ?: false
         } == true
         try {
             withTimeoutOrNull(15_000) { repositoryIndexes.synchronizeKnownRepositories() }

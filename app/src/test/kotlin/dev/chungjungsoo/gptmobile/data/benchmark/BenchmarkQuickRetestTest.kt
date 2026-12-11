@@ -258,6 +258,48 @@ class BenchmarkQuickRetestTest {
         }
     }
 
+    @Test fun quickCanaryCannotReplayExecutionFromOriginalQualificationOrScoredWork() = runTest {
+        val original = source()
+        val readiness = requireNotNull(original.readiness)
+        val prior = sample(plan.single()).copy(
+            attemptId = "prior-attempt",
+            logicalRequestId = "prior-logical",
+            physicalRequestIds = listOf("prior-physical"),
+            invocationIds = listOf("prior-invocation"),
+            providerRequestIdHash = benchmarkHash("prior-provider")
+        )
+        val replay = listOf<(BenchmarkSample) -> BenchmarkSample>(
+            { it.copy(attemptId = prior.attemptId) },
+            { it.copy(logicalRequestId = prior.logicalRequestId) },
+            { it.copy(physicalRequestIds = prior.physicalRequestIds) },
+            { it.copy(invocationIds = prior.invocationIds) },
+            { it.copy(providerRequestIdHash = prior.providerRequestIdHash) }
+        )
+        val sources = listOf(
+            original.copy(readiness = readiness.copy(probes = listOf(readiness.probes.first().copy(sample = prior)) + readiness.probes.drop(1))),
+            original.copy(samples = listOf(prior))
+        )
+        for (old in sources) {
+            val proof = requireNotNull(benchmarkQuickRetestSource(listOf(old), current(), plan, 300))
+            for (mutate in replay) {
+                var calls = 0
+                val result = BenchmarkReadinessRunner({ _, _ -> metadata() }, { test, _, retain ->
+                    calls++
+                    mutate(sample(test)).also { retain(it) }
+                }, {}, now = { 300 }).run(plan, policy, false, false, quickRetest = proof)
+                assertEquals(1, calls)
+                assertFalse(result.independentCasesReady)
+                assertEquals("INVALIDATED", result.reuse?.status)
+                assertFalse(result.probes.single().passed)
+            }
+            val independent = BenchmarkReadinessRunner({ _, _ -> metadata() }, { test, _, retain ->
+                sample(test).copy(attemptId = test.id, physicalRequestIds = listOf(test.id)).also { retain(it) }
+            }, {}, now = { 300 }).run(plan, policy, false, false, quickRetest = proof)
+            assertTrue(independent.independentCasesReady)
+            assertEquals("CANARIES_CONFIRMED", independent.reuse?.status)
+        }
+    }
+
     @Test fun identityBindsAdapterSourceCredentialGenerationSchemaAndDeviceRuntime() {
         fun binding(configuration: String = "endpoint-model-settings", generation: String? = "vault-generation", revision: String = "a".repeat(40), manifest: String = "schema-fixture-digest", device: String? = null, local: Boolean = false) = benchmarkSetupBinding(configuration, generation, revision, manifest, device, local)
         val baseline = binding()

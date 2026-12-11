@@ -30,7 +30,8 @@ internal data class BenchmarkQuickRetestSource(
     val reuse: BenchmarkSetupReuse,
     val schemas: Map<String, BenchmarkSchemaCompatibility>,
     val outputBudgets: Map<String, BenchmarkOutputBudgetDecision> = emptyMap(),
-    val observedServingIdentity: Map<String, Set<String>> = emptyMap()
+    val observedServingIdentity: Map<String, Set<String>> = emptyMap(),
+    val retainedExecutionIdentities: Set<Pair<String, String>> = emptySet()
 )
 
 /** Only positively observed identities are comparable; configured aliases and acknowledgements are not serving proof. */
@@ -92,17 +93,18 @@ internal fun BenchmarkSample.setupExecutionRetired(local: Boolean): Boolean =
             cleanupReceipt == "not_required" && runtimeExecutions.isEmpty() && gatewayJobIdHash == null
         }
 
-/** Separate probe labels cannot turn one observed execution into independent qualification evidence. */
-internal fun benchmarkReadinessExecutionConflict(samples: List<BenchmarkSample>): Boolean {
-    val seen = HashSet<Pair<String, String>>()
-    return samples.any { sample ->
-        val identities = buildSet {
-            sample.attemptId?.takeIf { it.isNotBlank() }?.let { add("attempt" to it) }
-            sample.logicalRequestId?.takeIf { it.isNotBlank() }?.let { add("logical" to it) }
-            addAll(sample.readinessPhysicalIdentities())
-        }
-        identities.any { !seen.add(it) }
-    }
+private fun BenchmarkSample.setupExecutionIdentities(): Set<Pair<String, String>> = buildSet {
+    attemptId?.takeIf { it.isNotBlank() }?.let { add("attempt" to it) }
+    addAll(readinessPhysicalIdentities())
+}
+
+/** Separate probe labels or runs cannot turn one execution into fresh qualification evidence. */
+internal fun benchmarkReadinessExecutionConflict(
+    samples: List<BenchmarkSample>,
+    retained: Set<Pair<String, String>> = emptySet()
+): Boolean {
+    val seen = HashSet(retained)
+    return samples.any { sample -> sample.setupExecutionIdentities().any { !seen.add(it) } }
 }
 
 /**
@@ -145,7 +147,9 @@ internal fun benchmarkQuickRetestSource(
             !run.invalidatesRetainedSetup()
     }.maxByOrNull { it.startedAt } ?: return null
     val receipt = requireNotNull(source.readiness)
-    if (benchmarkReadinessExecutionConflict(receipt.probes.mapNotNull { it.sample })) return null
+    val sourceProbes = receipt.probes.mapNotNull { it.sample }
+    if (benchmarkReadinessExecutionConflict(sourceProbes)) return null
+    val retainedIdentities = (sourceProbes + source.samples).flatMap { it.setupExecutionIdentities() }.toSet()
     val captured = receipt.finishedAt ?: return null
     // Inconsistent wall-clock bounds cannot create fresh setup authority
     // through subtraction or expiry overflow.
@@ -196,7 +200,8 @@ internal fun benchmarkQuickRetestSource(
         BenchmarkSetupReuse(source.id, captured, captured + BENCHMARK_SETUP_REUSE_MAX_AGE_MS, binding, observedServingIdentity = observed),
         schemas,
         receipt.outputBudgets,
-        observed
+        observed,
+        retainedIdentities
     )
 }
 

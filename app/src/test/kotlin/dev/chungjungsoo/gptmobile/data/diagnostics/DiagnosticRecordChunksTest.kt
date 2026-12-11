@@ -13,6 +13,27 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class DiagnosticRecordChunksTest {
+    @Test fun protectedPageRetainsExactLegacyOffsetsAndDigestsAtIncidentScale() {
+        val wireValue = buildJsonObject {
+            put("evidence", "a".repeat(4082) + "🌧" + "漢字😀".repeat(145_000))
+            put("escaped", "\n\t\\" + '"')
+        }
+        val encoded = wireValue.toString()
+        val digest = DiagnosticRecordChunks.sha256(encoded)
+        val emoji = encoded.indexOf("🌧")
+        assertTrue(encoded.encodeToByteArray().size > 1_230_000)
+        for (offset in listOf(0, emoji - 4095, emoji, emoji + 2, encoded.length - 4097, encoded.length - 1).filter { it >= 0 }) {
+            val page = requireNotNull(DiagnosticRecordChunks.redactedPage(wireValue, offset, 4096))
+            var end = minOf(encoded.length, offset + 4096)
+            if (end < encoded.length && encoded[end].isLowSurrogate()) end--
+            assertEquals(encoded.substring(offset, end), page.content)
+            assertEquals(encoded.length, page.characters)
+            assertEquals(digest, page.digest)
+        }
+        assertEquals(null, DiagnosticRecordChunks.redactedPage(wireValue, emoji + 1, 4096))
+        assertEquals(null, DiagnosticRecordChunks.redactedPage(wireValue, encoded.length, 4096))
+    }
+
     @Test fun streamedRowsMatchTheExistingFormatAndCleanUpAfterAnInterruptedWrite() = runBlocking {
         val directory = Files.createTempDirectory("chunked-workspace-test").toFile()
         try {

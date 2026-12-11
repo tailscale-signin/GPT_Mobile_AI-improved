@@ -78,7 +78,7 @@ internal data class WorkspaceDiagnosticReferences(val criteria: List<JsonObject>
 
         /** Resolve only a pointer observed in this exact authenticated source, never a nearby revision. */
         fun resolve(source: JsonObject, sourceSha256: String, reference: JsonObject): JsonElement? {
-            if (reference["parent_source_sha256"] != JsonPrimitive(sourceSha256) || hash(source.toString()) != sourceSha256) return null
+            if (reference["parent_source_sha256"] != JsonPrimitive(sourceSha256) || DiagnosticRecordChunks.largePayloadDigest(source, 0) != sourceSha256) return null
             val fields = reference["fields"] as? JsonObject ?: return null
             val pointer = (fields["source_pointer"] as? JsonPrimitive)?.contentOrNull ?: return null
             if (pointer.isEmpty()) return if (fields["source_projection"] == JsonPrimitive("DIAGNOSTIC_INDEX_AND_RECOVERY_ROOTS_V1")) rootProjection(source) else null
@@ -131,27 +131,24 @@ internal data class WorkspaceDiagnosticReferences(val criteria: List<JsonObject>
 
         /** A continuation response is bounded, digest-linked and never an execution grant. */
         fun resolvePage(source: JsonObject, sourceSha256: String, reference: JsonObject, offset: Int = 0, expectedValueSha256: String? = null, redact: (JsonElement) -> JsonElement = { it }): JsonObject? {
+            if (offset < 0 || offset > 0 && expectedValueSha256 == null) return null
             val value = resolve(source, sourceSha256, reference)?.let(redact) ?: return null
-            val encoded = value.toString()
-            val valueDigest = hash(encoded)
-            if (offset > 0 && expectedValueSha256 != valueDigest) return null
-            if (offset !in encoded.indices || offset > 0 && encoded[offset].isLowSurrogate() && encoded[offset - 1].isHighSurrogate()) return null
-            var end = minOf(encoded.length, offset + 4096)
-            if (end < encoded.length && encoded[end - 1].isHighSurrogate() && encoded[end].isLowSurrogate()) end--
-            val content = encoded.substring(offset, end)
+            val page = DiagnosticRecordChunks.redactedPage(value, offset, 4096) ?: return null
+            if (offset > 0 && expectedValueSha256 != page.digest) return null
+            val end = offset + page.content.length
             return buildJsonObject {
                 put("schema", "gptmobile.protected-continuation-page.v1")
                 put("parent_source_sha256", sourceSha256)
                 put("source_pointer", (reference.getValue("fields") as JsonObject).getValue("source_pointer"))
-                put("value_sha256", valueDigest)
+                put("value_sha256", page.digest)
                 put("value_sha256_scope", "RETURNED_JSON_AFTER_CREDENTIAL_POLICY; parent_source_sha256 identifies the authenticated original")
-                put("characters", encoded.length)
+                put("characters", page.characters)
                 put("offset", offset)
                 put("next_offset", end)
-                put("complete", end == encoded.length)
-                put("page_sha256", hash(content))
+                put("complete", end == page.characters)
+                put("page_sha256", hash(page.content))
                 put("representation", "AUTHORIZED_PROTECTED_JSON; current source and conversation authorization required for every page")
-                put("content", content)
+                put("content", page.content)
             }
         }
 

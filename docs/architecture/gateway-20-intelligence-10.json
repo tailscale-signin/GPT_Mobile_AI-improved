@@ -4348,7 +4348,8 @@
           "evidence": [
             "diagnostic-snapshot-consistency",
             "diagnostic-download-chunks",
-            "diagnostic-download-cancellation"
+            "diagnostic-download-cancellation",
+            "bounded-protected-json-window"
           ],
           "implementation_scope": "Session and local-admin diagnostic HTTP exports prepare disk-backed snapshots and deliver bounded chunks. Session tables, counts and digests share a consistent read."
         },
@@ -6855,6 +6856,16 @@
       "sha256": {
         "gateway/tests/test_gateway_graph_index_jobs.py": "8409d7f9ab525385b9725c605a034b5c803c19eaf737e060a9b7e0e12977dbe3",
         "gateway/v14/code_graph/index_jobs.py": "72fc6a954ca6eed11455e44de73bf67df7a32ad395f4c4b69d359ef2b2d0b86f"
+      }
+    },
+    "bounded-protected-json-window": {
+      "kind": "HOST_FIXTURE",
+      "test": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/DiagnosticRecordChunksTest.kt",
+      "case": "protectedPageRetainsExactLegacyOffsetsAndDigestsAtIncidentScale",
+      "scope": "JVM replay of the streamed page encoder over a Unicode record larger than 1.23 MB verifies authenticated representation digests, offsets and end boundaries. The archived summaries do not contain the original protected values.",
+      "sha256": {
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/DiagnosticRecordChunksTest.kt": "6f9b4627c67ee7bd470f88b408ad771faf6ba2853f0992181a1af3967c307324",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/DiagnosticRecordChunks.kt": "1b0c7382cf76b6075cb6e5449564167fd0c76d84107f4a26c082a0580ebe255a"
       }
     }
   },

@@ -492,7 +492,7 @@
 "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/workspace/TaskArtifactWorkspace.kt":"b33d2a351807569bc9e70ab21e5fd2046392f8c8",
 "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/workspace/WorkspaceDiagnosticCriteria.kt":"4b9bd088211099cc45b30244577fcb53dca9ed32",
 "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/workspace/WorkspaceDiagnosticPayload.kt":"7c4022a0bd1098bb79e1f2058a358bcfe666a6de",
-"app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/workspace/WorkspaceDiagnosticReferences.kt":"820202f1d7f655e5aeda96c4a8cba5844b6a063c",
+"app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/workspace/WorkspaceDiagnosticReferences.kt":"9a2f724a48a3f5afab5c3eca4254d6698f429c98",
 "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/workspace/WorkspaceDiagnosticReuse.kt":"96b1a4d812da433dfb9890da8d911da1ddef7841",
 "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/workspace/WorkspaceRecords.kt":"1820243d51cf807a38a6fdb4aa9c5055486ffc15",
 "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/FeaturePreparation.kt":"d10915cfa3d7cceaa8c6ea41142c740dd6693992",

@@ -56,3 +56,9 @@ Gateway references below use [Gateway 20 and Intelligence Engine 10](gateway-20-
 | I48 | Benchmark context efficiency | BenchmarkContextExperiment, Q09 | Establish matched input-token baselines and verify the context reduction target. |
 | I49 | Live read-only GitHub qualification | AH02, AH10 | The original CI receipt identified Actions run 47928771412 on 6435462a. The live read-only job log replay through the Gateway parser matched the locked-dependency advisory on job 147011188777. The mobile log renderer located the same finding at line 123, including an exact action identity. Hosted Gateway qualification passed the exact attempt over authenticated read-only GitHub, including refusal of the same run paired with an incorrect commit. Full Android investigation and matched token measurement remain pending. |
 | I50 | Regression testing of recorded failures | W06, W09 | Added repair-order and enrollment-readback regression sources. Replay the remaining diagnostic and benchmark failures on the candidate. |
+
+## Diagnostic evidence from the December 11 archive
+
+The archive recorded 85% completion. Two protected synthesis checkpoints (1,233,900 and 1,234,279 source bytes) produced bounded summaries. Both critical and recent application log stages reported that tracking was disabled. The original protected values require the authorized device store.
+
+Protected continuation reads now stream the source hash and redacted representation, retain the requested 4,096-character window, and preserve the existing UTF-16 offsets and digest bindings. A JVM replay checked a Unicode record larger than either archived checkpoint and verified that a change in credential redaction prevents splicing pages. Re-exporting the original records on the authorized device remains pending.

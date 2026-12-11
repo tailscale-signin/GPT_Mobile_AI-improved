@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
   "generated_by": "python3 scripts/generate_app_audit_inventory.py",
-  "source_digest": "69073cfefec60df6486623a009b6a784330a70f770de965668e68fbce0360a07",
+  "source_digest": "ae33b7b6f4fb2352a9c5281f2d21e320e591c0ae054fa566b197892a99b4e86d",
   "file_count": 3724,
-  "indexed_line_count": 653462,
+  "indexed_line_count": 653524,
   "line_coverage_available": false,
   "coverage_meaning": "Source association only. No file, line, branch or UI interaction is marked executed by this inventory.",
   "scope": {
@@ -107,7 +107,7 @@
       "id": "github",
       "label": "GitHub and engineering workspace",
       "file_count": 438,
-      "indexed_line_count": 85008
+      "indexed_line_count": 85005
     },
     {
       "id": "research",
@@ -131,7 +131,7 @@
       "id": "diagnostics_and_export",
       "label": "Diagnostics, statistics and sharing",
       "file_count": 127,
-      "indexed_line_count": 20151
+      "indexed_line_count": 20192
     },
     {
       "id": "benchmark",
@@ -167,7 +167,7 @@
       "id": "gateway_software",
       "label": "Companion gateway software",
       "file_count": 323,
-      "indexed_line_count": 117755
+      "indexed_line_count": 117779
     },
     {
       "id": "authentication_service",
@@ -6941,8 +6941,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/DiagnosticRecordChunks.kt",
       "area_id": "diagnostics_and_export",
       "kind": "source",
-      "sha256": "754765b458f82ce11fb449928b46218a0da67dedf06d92f23cf60fa9692fbd67",
-      "indexed_lines": 172
+      "sha256": "1b0c7382cf76b6075cb6e5449564167fd0c76d84107f4a26c082a0580ebe255a",
+      "indexed_lines": 213
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/DiagnosticRedactionReuse.kt",
@@ -17021,8 +17021,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/workspace/WorkspaceDiagnosticReferences.kt",
       "area_id": "github",
       "kind": "source",
-      "sha256": "dbe288fe703700f9efc9a7a877e45a8f665aef5d403f6f6d3ea6e18b0658d0cd",
-      "indexed_lines": 228
+      "sha256": "ccc467a033ef1d538bad4b338bb5005f8b0a94ac48aa329032c76e42070986f6",
+      "indexed_lines": 225
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/workspace/WorkspaceDiagnosticReuse.kt",
@@ -24721,8 +24721,8 @@
       "path": "gateway/v14/code_graph/index_jobs.py",
       "area_id": "gateway_software",
       "kind": "source",
-      "sha256": "ff23bc801be8b4994c0980cb510ca9ea5c7cf59e01484468d4f5d4ddf9e35c00",
-      "indexed_lines": 506
+      "sha256": "72fc6a954ca6eed11455e44de73bf67df7a32ad395f4c4b69d359ef2b2d0b86f",
+      "indexed_lines": 515
     },
     {
       "path": "gateway/v14/code_graph/index_priority.py",
@@ -24777,8 +24777,8 @@
       "path": "gateway/v14/code_graph/sync.py",
       "area_id": "gateway_software",
       "kind": "source",
-      "sha256": "c8945f8eedbfdb3932873dfafcf59d6d2980ec46d5545c5884ee6d4596fef906",
-      "indexed_lines": 107
+      "sha256": "466f2af71aaa5e3a19b1591b89cedce4b33eba755503f1455a80b5c82a2f7d39",
+      "indexed_lines": 122
     },
     {
       "path": "gateway/v14/code_graph/tools.py",

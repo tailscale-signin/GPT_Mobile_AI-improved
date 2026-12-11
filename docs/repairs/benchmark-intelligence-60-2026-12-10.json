@@ -1,0 +1,863 @@
+{
+  "schemaVersion": 1,
+  "sourceParent": "187c83edde0e554881975ab8d7c1ca7b233c0f0d",
+  "priorLedger": "docs/repairs/benchmark-intelligence-80-2026-12-09.md",
+  "scope": "December 10 follow-up: 60 requirements; prior 80 and six defects remain independent acceptance gates",
+  "acceptance": "NOT_ACCEPTED",
+  "notes": "Crosswalk identifies overlapping requirements, not implementation proof. Empty sources/tests mean reconciliation pending. No targets, fixture content or historical grades changed. Exact revision test evidence required before acceptance.",
+  "requirements": [
+    {
+      "id": 1,
+      "title": "Centralized provider reasoning capability registry",
+      "overlappingDecember9Ids": [
+        21,
+        22,
+        73
+      ],
+      "status": "RECONCILIATION_PENDING",
+      "productionSources": [],
+      "regressionTests": [],
+      "exactRevisionTestEvidence": [],
+      "remaining": "Reconcile linked production implementation and tests; validate exact revision and remaining acceptance scope."
+    },
+    {
+      "id": 2,
+      "title": "Exact route/model support qualification",
+      "overlappingDecember9Ids": [
+        21,
+        26,
+        43,
+        73,
+        74
+      ],
+      "status": "RECONCILIATION_PENDING",
+      "productionSources": [],
+      "regressionTests": [],
+      "exactRevisionTestEvidence": [],
+      "remaining": "Reconcile linked production implementation and tests; validate exact revision and remaining acceptance scope."
+    },
+    {
+      "id": 3,
+      "title": "Supported reasoning-disable serialization",
+      "overlappingDecember9Ids": [
+        21,
+        24
+      ],
+      "status": "RECONCILIATION_PENDING",
+      "productionSources": [],
+      "regressionTests": [],
+      "exactRevisionTestEvidence": [],
+      "remaining": "Reconcile linked production implementation and tests; validate exact revision and remaining acceptance scope."
+    },
+    {
+      "id": 4,
+      "title": "Preserve explicit Off everywhere",
+      "overlappingDecember9Ids": [
+        24,
+        73
+      ],
+      "status": "RECONCILIATION_PENDING",
+      "productionSources": [],
+      "regressionTests": [],
+      "exactRevisionTestEvidence": [],
+      "remaining": "Reconcile linked production implementation and tests; validate exact revision and remaining acceptance scope."
+    },
+    {
+      "id": 5,
+      "title": "Five provider effort controls where supported",
+      "overlappingDecember9Ids": [
+        23,
+        27,
+        28
+      ],
+      "status": "RECONCILIATION_PENDING",
+      "productionSources": [],
+      "regressionTests": [],
+      "exactRevisionTestEvidence": [],
+      "remaining": "Reconcile linked production implementation and tests; validate exact revision and remaining acceptance scope."
+    },
+    {
+      "id": 6,
+      "title": "Requested effort benchmark receipts",
+      "overlappingDecember9Ids": [
+        22,
+        23,
+        28
+      ],
+      "status": "RECONCILIATION_PENDING",
+      "productionSources": [],
+      "regressionTests": [],
+      "exactRevisionTestEvidence": [],
+      "remaining": "Reconcile linked production implementation and tests; validate exact revision and remaining acceptance scope."
+    },
+    {
+      "id": 7,
+      "title": "Unsupported versus unverified",
+      "overlappingDecember9Ids": [
+        21,
+        22,
+        43,
+        73
+      ],
+      "status": "RECONCILIATION_PENDING",
+      "productionSources": [],
+      "regressionTests": [],
+      "exactRevisionTestEvidence": [],
+      "remaining": "Reconcile linked production implementation and tests; validate exact revision and remaining acceptance scope."
+    },
+    {
+      "id": 8,
+      "title": "Successful readiness reasoning debt",
+      "overlappingDecember9Ids": [
+        25,
+        37,
+        74,
+        75
+      ],
+      "status": "RECONCILIATION_PENDING",
+      "productionSources": [],
+      "regressionTests": [],
+      "exactRevisionTestEvidence": [],
+      "remaining": "Reconcile linked production implementation and tests; validate exact revision and remaining acceptance scope."
+    },
+    {
+      "id": 9,
+      "title": "Multi-observation reserve calibration",
+      "overlappingDecember9Ids": [
+        25,
+        28,
+        75
+      ],
+      "status": "RECONCILIATION_PENDING",
+      "productionSources": [],
+      "regressionTests": [],
+      "exactRevisionTestEvidence": [],
+      "remaining": "Reconcile linked production implementation and tests; validate exact revision and remaining acceptance scope."
+    },
+    {
+      "id": 10,
+      "title": "Hard-capped visible answer reserve",
+      "overlappingDecember9Ids": [
+        25,
+        35
+      ],
+      "status": "RECONCILIATION_PENDING",
+      "productionSources": [],
+      "regressionTests": [],
+      "exactRevisionTestEvidence": [],
+      "remaining": "Reconcile linked production implementation and tests; validate exact revision and remaining acceptance scope."
+    },
+    {
+      "id": 11,
+      "title": "Warmup cutoff requalification",
+      "overlappingDecember9Ids": [
+        25,
+        37,
+        74
+      ],
+      "status": "RECONCILIATION_PENDING",
+      "productionSources": [],
+      "regressionTests": [],
+      "exactRevisionTestEvidence": [],
+      "remaining": "Reconcile linked production implementation and tests; validate exact revision and remaining acceptance scope."
+    },
+    {
+      "id": 12,
+      "title": "Approaching output exhaustion detection",
+      "overlappingDecember9Ids": [
+        25,
+        35,
+        41
+      ],
+      "status": "RECONCILIATION_PENDING",
+      "productionSources": [],
+      "regressionTests": [],
+      "exactRevisionTestEvidence": [],
+      "remaining": "Reconcile linked production implementation and tests; validate exact revision and remaining acceptance scope."
+    },
+    {
+      "id": 13,
+      "title": "Objective-aware tool relevance",
+      "overlappingDecember9Ids": [
+        1,
+        8,
+        51
+      ],
+      "status": "RECONCILIATION_PENDING",
+      "productionSources": [],
+      "regressionTests": [],
+      "exactRevisionTestEvidence": [],
+      "remaining": "Reconcile linked production implementation and tests; validate exact revision and remaining acceptance scope."
+    },
+    {
+      "id": 14,
+      "title": "Current versus historical evidence ranking",
+      "overlappingDecember9Ids": [
+        53,
+        66
+      ],
+      "status": "RECONCILIATION_PENDING",
+      "productionSources": [],
+      "regressionTests": [],
+      "exactRevisionTestEvidence": [],
+      "remaining": "Reconcile linked production implementation and tests; validate exact revision and remaining acceptance scope."
+    },
+    {
+      "id": 15,
+      "title": "Prerequisite graph",
+      "overlappingDecember9Ids": [
+        3,
+        52
+      ],
+      "status": "RECONCILIATION_PENDING",
+      "productionSources": [],
+      "regressionTests": [],
+      "exactRevisionTestEvidence": [],
+      "remaining": "Reconcile linked production implementation and tests; validate exact revision and remaining acceptance scope."
+    },
+    {
+      "id": 16,
+      "title": "Next-action replanning",
+      "overlappingDecember9Ids": [
+        5,
+        55,
+        68
+      ],
+      "status": "RECONCILIATION_PENDING",
+      "productionSources": [],
+      "regressionTests": [],
+      "exactRevisionTestEvidence": [],
+      "remaining": "Reconcile linked production implementation and tests; validate exact revision and remaining acceptance scope."
+    },
+    {
+      "id": 17,
+      "title": "Non-progress penalties",
+      "overlappingDecember9Ids": [
+        2,
+        7,
+        54
+      ],
+      "status": "RECONCILIATION_PENDING",
+      "productionSources": [],
+      "regressionTests": [],
+      "exactRevisionTestEvidence": [],
+      "remaining": "Reconcile linked production implementation and tests; validate exact revision and remaining acceptance scope."
+    },
+    {
+      "id": 18,
+      "title": "Avoid redundant overview calls",
+      "overlappingDecember9Ids": [
+        4,
+        6,
+        7
+      ],
+      "status": "RECONCILIATION_PENDING",
+      "productionSources": [],
+      "regressionTests": [],
+      "exactRevisionTestEvidence": [],
+      "remaining": "Reconcile linked production implementation and tests; validate exact revision and remaining acceptance scope."
+    },
+    {
+      "id": 19,
+      "title": "Deterministic cursor pagination",
+      "overlappingDecember9Ids": [
+        10,
+        64
+      ],
+      "status": "RECONCILIATION_PENDING",
+      "productionSources": [],
+      "regressionTests": [],
+      "exactRevisionTestEvidence": [],
+      "remaining": "Reconcile linked production implementation and tests; validate exact revision and remaining acceptance scope."
+    },
+    {
+      "id": 20,
+      "title": "Persistent Copilot handshake",
+      "overlappingDecember9Ids": [
+        3,
+        52,
+        68
+      ],
+      "status": "RECONCILIATION_PENDING",
+      "productionSources": [],
+      "regressionTests": [],
+      "exactRevisionTestEvidence": [],
+      "remaining": "Reconcile linked production implementation and tests; validate exact revision and remaining acceptance scope."
+    },
+    {
+      "id": 21,
+      "title": "Legal transition enforcement",
+      "overlappingDecember9Ids": [
+        3,
+        52,
+        67
+      ],
+      "status": "RECONCILIATION_PENDING",
+      "productionSources": [],
+      "regressionTests": [],
+      "exactRevisionTestEvidence": [],
+      "remaining": "Reconcile linked production implementation and tests; validate exact revision and remaining acceptance scope."
+    },
+    {
+      "id": 22,
+      "title": "Unknown dispatch reconciliation before retry",
+      "overlappingDecember9Ids": [
+        56,
+        67,
+        68
+      ],
+      "status": "RECONCILIATION_PENDING",
+      "productionSources": [],
+      "regressionTests": [],
+      "exactRevisionTestEvidence": [],
+      "remaining": "Reconcile linked production implementation and tests; validate exact revision and remaining acceptance scope."
+    },
+    {
+      "id": 23,
+      "title": "Mandatory verification reserves",
+      "overlappingDecember9Ids": [
+        4,
+        35,
+        52,
+        65
+      ],
+      "status": "RECONCILIATION_PENDING",
+      "productionSources": [],
+      "regressionTests": [],
+      "exactRevisionTestEvidence": [],
+      "remaining": "Reconcile linked production implementation and tests; validate exact revision and remaining acceptance scope."
+    },
+    {
+      "id": 24,
+      "title": "Scoped fresh repository/CI evidence reuse",
+      "overlappingDecember9Ids": [
+        53,
+        65,
+        66
+      ],
+      "status": "RECONCILIATION_PENDING",
+      "productionSources": [],
+      "regressionTests": [],
+      "exactRevisionTestEvidence": [],
+      "remaining": "Reconcile linked production implementation and tests; validate exact revision and remaining acceptance scope."
+    },
+    {
+      "id": 25,
+      "title": "Typed numeric contracts",
+      "overlappingDecember9Ids": [
+        29,
+        31,
+        71
+      ],
+      "status": "RECONCILIATION_PENDING",
+      "productionSources": [],
+      "regressionTests": [],
+      "exactRevisionTestEvidence": [],
+      "remaining": "Reconcile linked production implementation and tests; validate exact revision and remaining acceptance scope."
+    },
+    {
+      "id": 26,
+      "title": "Fraction/rational contracts",
+      "overlappingDecember9Ids": [
+        29,
+        31,
+        71
+      ],
+      "status": "RECONCILIATION_PENDING",
+      "productionSources": [],
+      "regressionTests": [],
+      "exactRevisionTestEvidence": [],
+      "remaining": "Reconcile linked production implementation and tests; validate exact revision and remaining acceptance scope."
+    },
+    {
+      "id": 27,
+      "title": "Required/allowed/prohibited units",
+      "overlappingDecember9Ids": [
+        30,
+        33,
+        71
+      ],
+      "status": "RECONCILIATION_PENDING",
+      "productionSources": [],
+      "regressionTests": [],
+      "exactRevisionTestEvidence": [],
+      "remaining": "Reconcile linked production implementation and tests; validate exact revision and remaining acceptance scope."
+    },
+    {
+      "id": 28,
+      "title": "Field-specific structured instructions",
+      "overlappingDecember9Ids": [
+        15,
+        30,
+        31,
+        32
+      ],
+      "status": "RECONCILIATION_PENDING",
+      "productionSources": [],
+      "regressionTests": [],
+      "exactRevisionTestEvidence": [],
+      "remaining": "Reconcile linked production implementation and tests; validate exact revision and remaining acceptance scope."
+    },
+    {
+      "id": 29,
+      "title": "Constrained enums",
+      "overlappingDecember9Ids": [
+        31,
+        71
+      ],
+      "status": "RECONCILIATION_PENDING",
+      "productionSources": [],
+      "regressionTests": [],
+      "exactRevisionTestEvidence": [],
+      "remaining": "Reconcile linked production implementation and tests; validate exact revision and remaining acceptance scope."
+    },
+    {
+      "id": 30,
+      "title": "Bounded assisted format correction",
+      "overlappingDecember9Ids": [
+        29,
+        33,
+        59
+      ],
+      "status": "RECONCILIATION_PENDING",
+      "productionSources": [],
+      "regressionTests": [],
+      "exactRevisionTestEvidence": [],
+      "remaining": "Reconcile linked production implementation and tests; validate exact revision and remaining acceptance scope."
+    },
+    {
+      "id": 31,
+      "title": "Optional authorized assisted arithmetic verification",
+      "overlappingDecember9Ids": [
+        10,
+        29,
+        59
+      ],
+      "status": "RECONCILIATION_PENDING",
+      "productionSources": [],
+      "regressionTests": [],
+      "exactRevisionTestEvidence": [],
+      "remaining": "Reconcile linked production implementation and tests; validate exact revision and remaining acceptance scope."
+    },
+    {
+      "id": 32,
+      "title": "Separate semantic/format evidence",
+      "overlappingDecember9Ids": [
+        11,
+        29,
+        71
+      ],
+      "status": "RECONCILIATION_PENDING",
+      "productionSources": [],
+      "regressionTests": [],
+      "exactRevisionTestEvidence": [],
+      "remaining": "Reconcile linked production implementation and tests; validate exact revision and remaining acceptance scope."
+    },
+    {
+      "id": 33,
+      "title": "Multilingual validation",
+      "overlappingDecember9Ids": [
+        34,
+        71,
+        72
+      ],
+      "status": "RECONCILIATION_PENDING",
+      "productionSources": [],
+      "regressionTests": [],
+      "exactRevisionTestEvidence": [],
+      "remaining": "Reconcile linked production implementation and tests; validate exact revision and remaining acceptance scope."
+    },
+    {
+      "id": 34,
+      "title": "Distinct factual/format failures",
+      "overlappingDecember9Ids": [
+        29,
+        32,
+        72,
+        79
+      ],
+      "status": "RECONCILIATION_PENDING",
+      "productionSources": [],
+      "regressionTests": [],
+      "exactRevisionTestEvidence": [],
+      "remaining": "Reconcile linked production implementation and tests; validate exact revision and remaining acceptance scope."
+    },
+    {
+      "id": 35,
+      "title": "Original versus corrected delivery",
+      "overlappingDecember9Ids": [
+        11,
+        29,
+        59,
+        79
+      ],
+      "status": "RECONCILIATION_PENDING",
+      "productionSources": [],
+      "regressionTests": [],
+      "exactRevisionTestEvidence": [],
+      "remaining": "Reconcile linked production implementation and tests; validate exact revision and remaining acceptance scope."
+    },
+    {
+      "id": 36,
+      "title": "Versioned typed fixtures with immutable historical grades",
+      "overlappingDecember9Ids": [
+        20,
+        31,
+        34,
+        78
+      ],
+      "status": "RECONCILIATION_PENDING",
+      "productionSources": [],
+      "regressionTests": [],
+      "exactRevisionTestEvidence": [],
+      "remaining": "Reconcile linked production implementation and tests; validate exact revision and remaining acceptance scope."
+    },
+    {
+      "id": 37,
+      "title": "Deterministic mechanical operations",
+      "overlappingDecember9Ids": [
+        10,
+        27,
+        64
+      ],
+      "status": "RECONCILIATION_PENDING",
+      "productionSources": [],
+      "regressionTests": [],
+      "exactRevisionTestEvidence": [],
+      "remaining": "Reconcile linked production implementation and tests; validate exact revision and remaining acceptance scope."
+    },
+    {
+      "id": 38,
+      "title": "Immutable schema/capability cache",
+      "overlappingDecember9Ids": [
+        6,
+        35,
+        57,
+        63
+      ],
+      "status": "RECONCILIATION_PENDING",
+      "productionSources": [],
+      "regressionTests": [],
+      "exactRevisionTestEvidence": [],
+      "remaining": "Reconcile linked production implementation and tests; validate exact revision and remaining acceptance scope."
+    },
+    {
+      "id": 39,
+      "title": "Workload context budgets",
+      "overlappingDecember9Ids": [
+        25,
+        35
+      ],
+      "status": "RECONCILIATION_PENDING",
+      "productionSources": [],
+      "regressionTests": [],
+      "exactRevisionTestEvidence": [],
+      "remaining": "Reconcile linked production implementation and tests; validate exact revision and remaining acceptance scope."
+    },
+    {
+      "id": 40,
+      "title": "Evidence-preserving compaction",
+      "overlappingDecember9Ids": [
+        35,
+        66,
+        70
+      ],
+      "status": "RECONCILIATION_PENDING",
+      "productionSources": [],
+      "regressionTests": [],
+      "exactRevisionTestEvidence": [],
+      "remaining": "Reconcile linked production implementation and tests; validate exact revision and remaining acceptance scope."
+    },
+    {
+      "id": 41,
+      "title": "Verified result reuse",
+      "overlappingDecember9Ids": [
+        53,
+        66,
+        70
+      ],
+      "status": "RECONCILIATION_PENDING",
+      "productionSources": [],
+      "regressionTests": [],
+      "exactRevisionTestEvidence": [],
+      "remaining": "Reconcile linked production implementation and tests; validate exact revision and remaining acceptance scope."
+    },
+    {
+      "id": 42,
+      "title": "Authorized independent read batching",
+      "overlappingDecember9Ids": [
+        10,
+        52,
+        56
+      ],
+      "status": "RECONCILIATION_PENDING",
+      "productionSources": [],
+      "regressionTests": [],
+      "exactRevisionTestEvidence": [],
+      "remaining": "Reconcile linked production implementation and tests; validate exact revision and remaining acceptance scope."
+    },
+    {
+      "id": 43,
+      "title": "Bounded benchmark persistence/UI state",
+      "overlappingDecember9Ids": [
+        40,
+        69
+      ],
+      "status": "RECONCILIATION_PENDING",
+      "productionSources": [],
+      "regressionTests": [],
+      "exactRevisionTestEvidence": [],
+      "remaining": "Reconcile linked production implementation and tests; validate exact revision and remaining acceptance scope."
+    },
+    {
+      "id": 44,
+      "title": "Full and Quick qualification",
+      "overlappingDecember9Ids": [
+        37,
+        74
+      ],
+      "status": "RECONCILIATION_PENDING",
+      "productionSources": [],
+      "regressionTests": [],
+      "exactRevisionTestEvidence": [],
+      "remaining": "Reconcile linked production implementation and tests; validate exact revision and remaining acceptance scope."
+    },
+    {
+      "id": 45,
+      "title": "Revoke reuse after contradictory observations",
+      "overlappingDecember9Ids": [
+        65,
+        66,
+        67
+      ],
+      "status": "RECONCILIATION_PENDING",
+      "productionSources": [],
+      "regressionTests": [],
+      "exactRevisionTestEvidence": [],
+      "remaining": "Reconcile linked production implementation and tests; validate exact revision and remaining acceptance scope."
+    },
+    {
+      "id": 46,
+      "title": "Distinguish recovery overhead from useful work",
+      "overlappingDecember9Ids": [
+        36,
+        39,
+        69
+      ],
+      "status": "RECONCILIATION_PENDING",
+      "productionSources": [],
+      "regressionTests": [],
+      "exactRevisionTestEvidence": [],
+      "remaining": "Reconcile linked production implementation and tests; validate exact revision and remaining acceptance scope."
+    },
+    {
+      "id": 47,
+      "title": "Separate round and dispatch latency optimization",
+      "overlappingDecember9Ids": [
+        38,
+        39,
+        42,
+        69
+      ],
+      "status": "RECONCILIATION_PENDING",
+      "productionSources": [],
+      "regressionTests": [],
+      "exactRevisionTestEvidence": [],
+      "remaining": "Reconcile linked production implementation and tests; validate exact revision and remaining acceptance scope."
+    },
+    {
+      "id": 48,
+      "title": "Adaptive effort under user constraints",
+      "overlappingDecember9Ids": [
+        23,
+        27,
+        28,
+        75
+      ],
+      "status": "RECONCILIATION_PENDING",
+      "productionSources": [],
+      "regressionTests": [],
+      "exactRevisionTestEvidence": [],
+      "remaining": "Reconcile linked production implementation and tests; validate exact revision and remaining acceptance scope."
+    },
+    {
+      "id": 49,
+      "title": "Matched identical native/assisted fixtures",
+      "overlappingDecember9Ids": [
+        58,
+        59,
+        60,
+        78
+      ],
+      "status": "RECONCILIATION_PENDING",
+      "productionSources": [],
+      "regressionTests": [],
+      "exactRevisionTestEvidence": [],
+      "remaining": "Reconcile linked production implementation and tests; validate exact revision and remaining acceptance scope."
+    },
+    {
+      "id": 50,
+      "title": "Seeded tool order with intact distractors",
+      "overlappingDecember9Ids": [
+        61,
+        62,
+        78
+      ],
+      "status": "RECONCILIATION_PENDING",
+      "productionSources": [],
+      "regressionTests": [],
+      "exactRevisionTestEvidence": [],
+      "remaining": "Reconcile linked production implementation and tests; validate exact revision and remaining acceptance scope."
+    },
+    {
+      "id": 51,
+      "title": "Separate native/assisted cohorts",
+      "overlappingDecember9Ids": [
+        58,
+        59,
+        60
+      ],
+      "status": "RECONCILIATION_PENDING",
+      "productionSources": [],
+      "regressionTests": [],
+      "exactRevisionTestEvidence": [],
+      "remaining": "Reconcile linked production implementation and tests; validate exact revision and remaining acceptance scope."
+    },
+    {
+      "id": 52,
+      "title": "Repeated median/p95 timing",
+      "overlappingDecember9Ids": [
+        38,
+        39,
+        60,
+        76
+      ],
+      "status": "CODE_PENDING_QUALIFICATION",
+      "productionSources": [
+        "scripts/qualify_benchmark_exports.py"
+      ],
+      "regressionTests": [
+        "scripts/tests/test_benchmark_export_qualification.py::test_repeated_timing_keeps_cases_and_lanes_separate_and_requires_complete_evidence"
+      ],
+      "exactRevisionTestEvidence": [],
+      "remaining": "Integrated host and physical-device matched repetitions; separately qualify cache/cold-warm conditions and complete cross-profile coverage."
+    },
+    {
+      "id": 53,
+      "title": "Exact APK/revision/policy binding",
+      "overlappingDecember9Ids": [
+        49,
+        50,
+        65,
+        78
+      ],
+      "status": "RECONCILIATION_PENDING",
+      "productionSources": [],
+      "regressionTests": [],
+      "exactRevisionTestEvidence": [],
+      "remaining": "Reconcile linked production implementation and tests; validate exact revision and remaining acceptance scope."
+    },
+    {
+      "id": 54,
+      "title": "Remote native metrics N/A if unobservable",
+      "overlappingDecember9Ids": [
+        45
+      ],
+      "status": "RECONCILIATION_PENDING",
+      "productionSources": [],
+      "regressionTests": [],
+      "exactRevisionTestEvidence": [],
+      "remaining": "Reconcile linked production implementation and tests; validate exact revision and remaining acceptance scope."
+    },
+    {
+      "id": 55,
+      "title": "Route/cache observation",
+      "overlappingDecember9Ids": [
+        26,
+        43,
+        44
+      ],
+      "status": "RECONCILIATION_PENDING",
+      "productionSources": [],
+      "regressionTests": [],
+      "exactRevisionTestEvidence": [],
+      "remaining": "Reconcile linked production implementation and tests; validate exact revision and remaining acceptance scope."
+    },
+    {
+      "id": 56,
+      "title": "Independent factual and strict workflow UI",
+      "overlappingDecember9Ids": [
+        11,
+        12,
+        13,
+        14,
+        16,
+        19,
+        79
+      ],
+      "status": "RECONCILIATION_PENDING",
+      "productionSources": [],
+      "regressionTests": [],
+      "exactRevisionTestEvidence": [],
+      "remaining": "Reconcile linked production implementation and tests; validate exact revision and remaining acceptance scope."
+    },
+    {
+      "id": 57,
+      "title": "Isolated real code/build/test benchmarks",
+      "overlappingDecember9Ids": [
+        47
+      ],
+      "status": "RECONCILIATION_PENDING",
+      "productionSources": [],
+      "regressionTests": [],
+      "exactRevisionTestEvidence": [],
+      "remaining": "Reconcile linked production implementation and tests; validate exact revision and remaining acceptance scope."
+    },
+    {
+      "id": 58,
+      "title": "Authorized isolated live GitHub/Gateway benchmarks",
+      "overlappingDecember9Ids": [
+        48,
+        65,
+        67
+      ],
+      "status": "RECONCILIATION_PENDING",
+      "productionSources": [],
+      "regressionTests": [],
+      "exactRevisionTestEvidence": [],
+      "remaining": "Reconcile linked production implementation and tests; validate exact revision and remaining acceptance scope."
+    },
+    {
+      "id": 59,
+      "title": "Cloud/local cross-profile regressions",
+      "overlappingDecember9Ids": [
+        60,
+        77
+      ],
+      "status": "RECONCILIATION_PENDING",
+      "productionSources": [],
+      "regressionTests": [],
+      "exactRevisionTestEvidence": [],
+      "remaining": "Reconcile linked production implementation and tests; validate exact revision and remaining acceptance scope."
+    },
+    {
+      "id": 60,
+      "title": "Evidence-bound acceptance and release",
+      "overlappingDecember9Ids": [
+        50,
+        78,
+        80
+      ],
+      "status": "RECONCILIATION_PENDING",
+      "productionSources": [],
+      "regressionTests": [],
+      "exactRevisionTestEvidence": [],
+      "remaining": "Reconcile linked production implementation and tests; validate exact revision and remaining acceptance scope."
+    }
+  ],
+  "release": {
+    "merge": false,
+    "publish": false,
+    "state": "BLOCKED_PENDING_QUALIFICATION"
+  }
+}

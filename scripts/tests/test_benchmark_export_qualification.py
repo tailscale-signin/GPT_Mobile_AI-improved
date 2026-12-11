@@ -95,6 +95,37 @@ class BenchmarkExportQualificationTest(unittest.TestCase):
         self.assertEqual(["repeat"], list(result["runs"]))
         self.assertEqual([], result["matchedRepeatReliability"])
 
+    def test_repeated_timing_keeps_cases_and_lanes_separate_and_requires_complete_evidence(self):
+        reports = self.three + [self.report("STANDARD", qualification.NATIVE, "r2"),
+                                self.report("STANDARD", qualification.NATIVE, "r3")]
+        for report, duration, wait in zip((reports[1], reports[3], reports[4]), (100, 300, 200), (0, 3, 2)):
+            samples = report["runs"][0]["samples"]
+            samples[0].update(endToEndDurationMs=duration, admissionWaitMs=wait)
+            samples[-1].update(endToEndDurationMs=duration * 10, admissionWaitMs=wait)
+        reports[2]["runs"][0]["samples"][0].update(endToEndDurationMs=99999, admissionWaitMs=999)
+        cohort, = self.qualify(reports + reports)["matchedRepeatReliability"]
+        self.assertEqual(["n", "r2", "r3"], cohort["runIds"])
+        timings = cohort["caseRepeatTimings"]
+        self.assertEqual(dict(plannedRepeats=3, sampleCount=3, medianMs=200, p95Ms=300),
+                         timings["q0"]["endToEndDurationMs"])
+        self.assertEqual(dict(plannedRepeats=3, sampleCount=3, medianMs=2, p95Ms=3),
+                         timings["q0"]["admissionWaitMs"])
+        self.assertEqual(2000, timings["speed"]["endToEndDurationMs"]["medianMs"])
+        two, = self.qualify(reports[:-1])["matchedRepeatReliability"]
+        self.assertEqual(200, two["caseRepeatTimings"]["q0"]["endToEndDurationMs"]["medianMs"])
+        self.assertIsNone(two["caseRepeatTimings"]["q0"]["endToEndDurationMs"]["p95Ms"])
+        for value in (None, True, -1):
+            reports[4]["runs"][0]["samples"][0]["admissionWaitMs"] = value
+            incomplete, = self.qualify(reports)["matchedRepeatReliability"]
+            self.assertEqual(dict(plannedRepeats=3, sampleCount=2, medianMs=None, p95Ms=None),
+                             incomplete["caseRepeatTimings"]["q0"]["admissionWaitMs"])
+        reports[4]["runs"][0]["samples"][0]["outcome"] = "FAILED"
+        reports[4]["runs"][0]["samples"][-1]["timingEligible"] = False
+        incomplete, = self.qualify(reports)["matchedRepeatReliability"]
+        for case in ("q0", "speed"):
+            self.assertEqual(dict(plannedRepeats=3, sampleCount=2, medianMs=None, p95Ms=None),
+                             incomplete["caseRepeatTimings"][case]["endToEndDurationMs"])
+
     def test_one_matched_pair_cannot_qualify_an_unpaired_standard_cohort(self):
         for field, value in (("fixtureRotationSeed", 97), ("fixtureRotationSeed", None),
                              ("matchedProfileKey", "e" * 64), ("matchedProfileKey", None),

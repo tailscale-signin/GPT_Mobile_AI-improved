@@ -341,9 +341,33 @@ def repeat_observation(run):
     def measured_median(field):
         values = [sample.get(field) for sample in samples]
         return median(values) if all(type(value) is int and value >= 0 for value in values) else None
+    def qualified_timing(sample, field):
+        if (sample.get("outcome") != "PASSED"
+                or sample.get("category") == "speed" and sample.get("timingEligible") is not True):
+            return None
+        value = sample.get(field)
+        return value if type(value) is int and value >= 0 else None
+
     return {"outcomes": {sample["testId"]: sample["outcome"] for sample in samples},
             "medianEndToEndMs": measured_median("endToEndDurationMs"),
-            "medianAdmissionWaitMs": measured_median("admissionWaitMs")}
+            "medianAdmissionWaitMs": measured_median("admissionWaitMs"),
+            "caseTimings": {sample["testId"]: {
+                field: qualified_timing(sample, field)
+                for field in ("endToEndDurationMs", "admissionWaitMs")} for sample in samples}}
+
+
+def repeated_case_timing(members, case, field):
+    """Only summarize complete, independent passing observations of the same case.
+
+    Match the app's descriptive nearest-rank p95 minimum of three observations;
+    missing or failed runs are never dropped to improve a distribution.
+    """
+    values = [member["caseTimings"][case][field] for member in members.values()]
+    known = sorted(value for value in values if type(value) is int and value >= 0)
+    complete = len(known) == len(values) and len(values) >= 2
+    return {"plannedRepeats": len(values), "sampleCount": len(known),
+            "medianMs": median(known) if complete else None,
+            "p95Ms": known[(95 * len(known) + 99) // 100 - 1] if complete and len(known) >= 3 else None}
 
 
 def matched_reliability(rows):
@@ -363,7 +387,10 @@ def matched_reliability(rows):
         unstable = sorted(case for case in first if len({m["outcomes"][case] for m in members.values()}) > 1)
         result.append({"runIds": sorted(members), "policy": policy, "caseCount": len(first),
                        "alwaysPassedCount": len(stable_pass), "unstableCases": unstable,
-                       "strictRepeatPassRate": len(stable_pass) / len(first)})
+                       "strictRepeatPassRate": len(stable_pass) / len(first),
+                       "caseRepeatTimings": {case: {
+                           field: repeated_case_timing(members, case, field)
+                           for field in ("endToEndDurationMs", "admissionWaitMs")} for case in sorted(first)}})
     return result
 
 

@@ -49,6 +49,13 @@ internal fun benchmarkSampleObservedCache(sample: BenchmarkSample): String {
     if (finalReceipts.groupBy { it.invocationIdHash }.values.any { group -> group.map { it.cachedPromptTokens }.distinct().size > 1 }) {
         return "contradictory"
     }
+    // Prefer the full native generation population over a retained aggregate label.
+    when (val native = benchmarkNativeCacheRegime(sample)) {
+        "observed_cached_prefix" -> return "cached"
+        "observed_uncached" -> return "uncached"
+        "mixed_observed_reuse" -> return "mixed"
+        "unknown", "contradictory" -> return native
+    }
     val states = observed.map { if (it > 0) "cached" else "uncached" }.toMutableSet()
     when (sample.cacheRegime) {
         "observed_cached_prefix", "provider_reported_cached_prefix" -> states += "cached"

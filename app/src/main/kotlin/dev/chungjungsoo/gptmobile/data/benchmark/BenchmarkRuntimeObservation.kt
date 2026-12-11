@@ -48,20 +48,28 @@ internal fun benchmarkResidentMatch(before: BenchmarkRuntimeObservation, after: 
     return BenchmarkResidentMatch("ready", true)
 }
 
-internal fun benchmarkObservedCache(sample: BenchmarkSample): String {
-    val configs = sample.runtimeExecutions.mapNotNull { it.configuration }
-    val reused = if (configs.isNotEmpty()) configs.map { it.reusedPromptTokens } else sample.localSegments.map { it.native?.reusedPromptTokens?.toLong() }
-    return when {
-        reused.isEmpty() -> when (sample.reportedCachedPromptTokens) {
-            null -> "unknown"
-            0 -> "provider_reported_uncached"
-            else -> "provider_reported_cached_prefix"
+/** Missing per-generation evidence cannot disappear behind a known count from another generation. */
+internal fun benchmarkNativeCacheRegime(sample: BenchmarkSample): String? {
+    val reused = when {
+        sample.runtimeExecutions.isNotEmpty() -> sample.runtimeExecutions.map { receipt ->
+            receipt.configuration?.reusedPromptTokens?.takeIf { receipt.knownDispatched }
         }
-        reused.any { it == null || it < 0 } -> "unknown"
+        sample.localSegments.isNotEmpty() -> sample.localSegments.map { it.native?.reusedPromptTokens?.toLong() }
+        else -> return null
+    }
+    return when {
+        reused.any { it != null && it < 0 } -> "contradictory"
+        reused.any { it == null } -> "unknown"
         reused.all { it == 0L } -> "observed_uncached"
         reused.all { it!! > 0 } -> "observed_cached_prefix"
         else -> "mixed_observed_reuse"
     }
+}
+
+internal fun benchmarkObservedCache(sample: BenchmarkSample): String = benchmarkNativeCacheRegime(sample) ?: when (val count = sample.reportedCachedPromptTokens) {
+    null -> "unknown"
+    0 -> "provider_reported_uncached"
+    else -> if (count < 0) "contradictory" else "provider_reported_cached_prefix"
 }
 
 internal fun benchmarkExecutionReceipts(sample: BenchmarkSample?, latest: RuntimeExecutionReceipt?, physicalRequests: Set<String>): List<RuntimeExecutionReceipt> {

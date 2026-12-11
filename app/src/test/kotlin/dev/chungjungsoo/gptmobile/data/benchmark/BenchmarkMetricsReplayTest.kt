@@ -1,5 +1,7 @@
 package dev.chungjungsoo.gptmobile.data.benchmark
 
+import dev.chungjungsoo.gptmobile.data.localruntime.GenerationConfigReceipt
+import dev.chungjungsoo.gptmobile.data.localruntime.RuntimeExecutionReceipt
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
@@ -268,6 +270,68 @@ class BenchmarkMetricsReplayTest {
         val legacy = summary(assisted.copy(repair = repair.copy(validation = null)))
         assertEquals(1, legacy.assistedDelivered)
         assertEquals(0, legacy.independentEvidence?.successfulFinalRepairs)
+    }
+
+    @Test fun nativeCacheQualificationRequiresEveryGenerationAndNeverTrustsAStaleSummary() {
+        fun generation(id: String, count: Long?, entered: Boolean = true) = RuntimeExecutionReceipt(
+            runtimeRequestId = id,
+            nativeGenerationId = id,
+            nativeEntered = entered,
+            configuration = GenerationConfigReceipt(
+                generationId = id,
+                nativeOperationId = null,
+                engineInstanceId = null,
+                requestedSampler = null,
+                requestedOutputTokens = null,
+                reusedPromptTokens = count,
+                observedAtElapsedMs = 0
+            )
+        )
+        val a = generation("a", 12)
+        val b = generation("b", 34)
+        val original = sample("cache").copy(runtimeExecutions = listOf(a, b), cacheRegime = "observed_cached_prefix", reportedCachedPromptTokens = 10)
+        val variants = listOf(
+            Triple(original, "observed_cached_prefix", "cached"),
+            Triple(original.copy(runtimeExecutions = listOf(generation("a", 0), generation("b", 0))), "observed_uncached", "uncached"),
+            Triple(original.copy(runtimeExecutions = listOf(generation("a", 0), b)), "mixed_observed_reuse", "mixed"),
+            Triple(original.copy(runtimeExecutions = listOf(a, b.copy(configuration = null))), "unknown", "unknown"),
+            Triple(original.copy(runtimeExecutions = listOf(a, generation("b", null))), "unknown", "unknown"),
+            Triple(original.copy(runtimeExecutions = listOf(a, b.copy(nativeEntered = false))), "unknown", "unknown"),
+            Triple(original.copy(runtimeExecutions = listOf(a, generation("b", -1))), "contradictory", "contradictory")
+        )
+        for ((row, observed, binding) in variants) {
+            assertEquals(observed, benchmarkObservedCache(row))
+            assertEquals(binding, benchmarkSampleObservedCache(row))
+            assertEquals(binding, benchmarkComparisonBinding(run(listOf(row))).observedCacheRegime)
+        }
+        val incomplete = original.copy(runtimeExecutions = listOf(a, b.copy(configuration = null)))
+        assertNotEquals(benchmarkComparisonBinding(run(listOf(original))).identity, benchmarkComparisonBinding(run(listOf(incomplete))).identity)
+        assertEquals(BenchmarkOutcome.PASSED, incomplete.outcome)
+    }
+
+    @Test fun negativeRemoteCacheCountsAreNotCachedPrefixes() {
+        val remote = sample("remote-cache")
+        val variants = listOf(
+            Triple(remote.copy(reportedCachedPromptTokens = -1), "contradictory", "contradictory"),
+            Triple(remote.copy(reportedCachedPromptTokens = 0), "provider_reported_uncached", "uncached"),
+            Triple(remote.copy(reportedCachedPromptTokens = 10), "provider_reported_cached_prefix", "cached"),
+            Triple(remote, "unknown", "unknown")
+        )
+        for ((row, observed, binding) in variants) {
+            assertEquals(observed, benchmarkObservedCache(row))
+            assertEquals(binding, benchmarkSampleObservedCache(row))
+        }
+        val conflicting = remote.copy(
+            rounds = listOf(
+                remote.rounds.single().copy(
+                    cacheObservations = listOf(
+                        BenchmarkCacheObservation("invocation", 0, "FINAL"),
+                        BenchmarkCacheObservation("invocation", 3, "FINAL")
+                    )
+                )
+            )
+        )
+        assertEquals("contradictory", benchmarkSampleObservedCache(conflicting))
     }
 
     @Test fun cacheAndObservedModelChangesSplitNewCohortsWithoutRewritingHistoricalCohorts() {

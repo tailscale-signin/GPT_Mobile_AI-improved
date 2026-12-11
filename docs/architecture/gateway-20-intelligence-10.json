@@ -5244,7 +5244,7 @@
       "scope": "An interrupted 650-file inventory resumes from encrypted, revision-bound groups and drops them on a permission revision change.",
       "sha256": {
         "gateway/tests/test_gateway_artifact_resume.py": "fc6790fa64f6f40b9cc963eb601b50842fb142a0d12f1d4c159e873127b0f47a",
-        "gateway/v14/pull_file_inventory.py": "64e7e10a4f45d72ab08b70f0790e4b9264195714769bb0938961db1e4b7aeb17",
+        "gateway/v14/pull_file_inventory.py": "aeca2f339b865d9154a5b6c612f725335b6e61ed083c35d8c83e279f14a24bac",
         "gateway/v14/engineering_artifacts.py": "61e5f2e15159db49eddbf2c3327e10087e33b6da4af486b586c5fa6e2143b56b"
       }
     },
@@ -5361,9 +5361,9 @@
       "case": "test_network_outage_keeps_partial_index_and_resumes_without_reset",
       "scope": "Interrupted blob transfer leaves its path pending; an admitted continuation reads only the missing file.",
       "sha256": {
-        "gateway/tests/test_gateway_graph_index_jobs.py": "7b3bf00cf0016fb9983a168162ebd99c61bbc312e75afdec6b3a7aa4c29a606f",
-        "gateway/v14/code_graph/service.py": "97bae81e26592daff58a912eb192245ca7cfb9d83b2bda86eac066f9e8d881c1",
-        "gateway/v14/code_graph/index_jobs.py": "ff23bc801be8b4994c0980cb510ca9ea5c7cf59e01484468d4f5d4ddf9e35c00"
+        "gateway/tests/test_gateway_graph_index_jobs.py": "8409d7f9ab525385b9725c605a034b5c803c19eaf737e060a9b7e0e12977dbe3",
+        "gateway/v14/code_graph/service.py": "96a5f50ccdb0191184256deebdcb204549299e5292abe14535ce9454a6cb4545",
+        "gateway/v14/code_graph/index_jobs.py": "72fc6a954ca6eed11455e44de73bf67df7a32ad395f4c4b69d359ef2b2d0b86f"
       }
     },
     "index-window": {
@@ -5372,8 +5372,8 @@
       "case": "test_index_outage_dispatches_at_most_one_worker_window",
       "scope": "A storage-backed indexing job stops admission within four concurrent reads after a transport failure.",
       "sha256": {
-        "gateway/tests/test_gateway_graph_index_jobs.py": "7b3bf00cf0016fb9983a168162ebd99c61bbc312e75afdec6b3a7aa4c29a606f",
-        "gateway/v14/code_graph/service.py": "97bae81e26592daff58a912eb192245ca7cfb9d83b2bda86eac066f9e8d881c1"
+        "gateway/tests/test_gateway_graph_index_jobs.py": "8409d7f9ab525385b9725c605a034b5c803c19eaf737e060a9b7e0e12977dbe3",
+        "gateway/v14/code_graph/service.py": "96a5f50ccdb0191184256deebdcb204549299e5292abe14535ce9454a6cb4545"
       }
     },
     "webhook": {
@@ -5444,8 +5444,8 @@
       "case": "test_expired_worker_lease_reconciles_saved_progress_after_restart",
       "scope": "Expired index worker lease reconciles saved work across restart.",
       "sha256": {
-        "gateway/tests/test_gateway_graph_index_jobs.py": "7b3bf00cf0016fb9983a168162ebd99c61bbc312e75afdec6b3a7aa4c29a606f",
-        "gateway/v14/code_graph/index_jobs.py": "ff23bc801be8b4994c0980cb510ca9ea5c7cf59e01484468d4f5d4ddf9e35c00"
+        "gateway/tests/test_gateway_graph_index_jobs.py": "8409d7f9ab525385b9725c605a034b5c803c19eaf737e060a9b7e0e12977dbe3",
+        "gateway/v14/code_graph/index_jobs.py": "72fc6a954ca6eed11455e44de73bf67df7a32ad395f4c4b69d359ef2b2d0b86f"
       }
     },
     "rate-resume": {
@@ -5454,8 +5454,8 @@
       "case": "test_rate_wait_survives_restart_and_reconciles_progress_at_the_reset",
       "scope": "Rate deadline survives service restart; indexing resumes from saved progress.",
       "sha256": {
-        "gateway/tests/test_gateway_graph_index_jobs.py": "7b3bf00cf0016fb9983a168162ebd99c61bbc312e75afdec6b3a7aa4c29a606f",
-        "gateway/v14/code_graph/index_jobs.py": "ff23bc801be8b4994c0980cb510ca9ea5c7cf59e01484468d4f5d4ddf9e35c00"
+        "gateway/tests/test_gateway_graph_index_jobs.py": "8409d7f9ab525385b9725c605a034b5c803c19eaf737e060a9b7e0e12977dbe3",
+        "gateway/v14/code_graph/index_jobs.py": "72fc6a954ca6eed11455e44de73bf67df7a32ad395f4c4b69d359ef2b2d0b86f"
       }
     },
     "git-files": {
@@ -5474,9 +5474,9 @@
       "case": "test_large_pull_inventory_pages_from_durable_exact_revision_after_restart",
       "scope": "Reopening the graph service restores a 3,001-file fixture from SQLite and rejects a mismatched offset.",
       "sha256": {
-        "gateway/tests/test_gateway_v14_code_graph.py": "8f8309f620d80aa35841dea882b3f22068a299219a75a021668094494d533e9c",
+        "gateway/tests/test_gateway_v14_code_graph.py": "1148230e8a7c4e8373af371f9540bbe2d043f10f4eb34a0c55087a75ffe1c17a",
         "gateway/v14/code_graph/service.py": "96a5f50ccdb0191184256deebdcb204549299e5292abe14535ce9454a6cb4545",
-        "gateway/v14/code_graph/engine.py": "066ad8eaa08c44ad254a26c953417d7511875caded3734b9f8bcfe28638b4a86"
+        "gateway/v14/code_graph/engine.py": "bcde9f40eed13796a74d1dc4675a01474b46be746a61915ac045a615e074fe51"
       }
     },
     "rest-terminal": {
@@ -5580,8 +5580,8 @@
       "sha256": {
         "gateway/tests/test_gateway_graph_fragments.py": "b781bcd148cc5cde4a4bacacb03008ca78bdc64a0949616736df2f5a912f1de6",
         "gateway/v14/engineering_crypto.py": "230e525984d6186c9d2c31e5d5de5be4c8e9469a3c330dc47541f64024340625",
-        "gateway/v14/code_graph/service.py": "97bae81e26592daff58a912eb192245ca7cfb9d83b2bda86eac066f9e8d881c1",
-        "gateway/v14/code_graph/engine.py": "c51670c93e7892887303bab63e0f6afc6c766135fd8f6b78d806bd981079217c",
+        "gateway/v14/code_graph/service.py": "96a5f50ccdb0191184256deebdcb204549299e5292abe14535ce9454a6cb4545",
+        "gateway/v14/code_graph/engine.py": "bcde9f40eed13796a74d1dc4675a01474b46be746a61915ac045a615e074fe51",
         "gateway/v14/code_graph/fragments.py": "9e9f3c2d83a69af4217dab7d7c82326382e11d597a1f97c244584b976f206d8e"
       }
     },
@@ -5592,8 +5592,8 @@
       "scope": "The production graph service indexes 2,048 synthetic Python sources over two requests, restarts between them, reports complete coverage, and rereads zero warm source blobs. Public archive transport is a fixture.",
       "sha256": {
         "gateway/tests/test_gateway_graph_effectiveness.py": "fb1b580841b2c8162678f37ae65ddcffb594544fb17785a0eaea0351278ccb27",
-        "gateway/v14/code_graph/service.py": "97bae81e26592daff58a912eb192245ca7cfb9d83b2bda86eac066f9e8d881c1",
-        "gateway/v14/code_graph/engine.py": "c51670c93e7892887303bab63e0f6afc6c766135fd8f6b78d806bd981079217c",
+        "gateway/v14/code_graph/service.py": "96a5f50ccdb0191184256deebdcb204549299e5292abe14535ce9454a6cb4545",
+        "gateway/v14/code_graph/engine.py": "bcde9f40eed13796a74d1dc4675a01474b46be746a61915ac045a615e074fe51",
         "gateway/v14/code_graph/fragments.py": "9e9f3c2d83a69af4217dab7d7c82326382e11d597a1f97c244584b976f206d8e",
         "gateway/v14/code_graph/index_priority.py": "e5ea9bca2d963f98524c9d7a9971daa87ca902cf32e5bdff742fab914658cc8b"
       }
@@ -5615,8 +5615,8 @@
       "case": "test_memory_pressure_parks_and_rechecks_headroom_before_another_source_batch",
       "scope": "An index job resumes after restart and defers a new source batch until measured host capacity returns.",
       "sha256": {
-        "gateway/tests/test_gateway_graph_index_jobs.py": "7b3bf00cf0016fb9983a168162ebd99c61bbc312e75afdec6b3a7aa4c29a606f",
-        "gateway/v14/code_graph/index_jobs.py": "ff23bc801be8b4994c0980cb510ca9ea5c7cf59e01484468d4f5d4ddf9e35c00",
+        "gateway/tests/test_gateway_graph_index_jobs.py": "8409d7f9ab525385b9725c605a034b5c803c19eaf737e060a9b7e0e12977dbe3",
+        "gateway/v14/code_graph/index_jobs.py": "72fc6a954ca6eed11455e44de73bf67df7a32ad395f4c4b69d359ef2b2d0b86f",
         "gateway/v14/code_graph/index_errors.py": "82ad1dc304762658345cbad9669b81e7c9a089bab4e255a32a5123cb8a322df3",
         "gateway/v14/inference_resources.py": "b2a9ab1fe2c8fc166ef13cd8803a9177eef209fa421e9db613b7509ef5757224"
       }
@@ -5627,10 +5627,10 @@
       "case": "test_unreachable_finds_only_same_suite_exits_with_pinned_paginated_evidence",
       "scope": "Gateway indexes a fixture and returns only unreachable Python suite ranges, bound to path, commit and blob across pages. Checks revocation and cross-path cursor rejection.",
       "sha256": {
-        "gateway/tests/test_gateway_v14_code_graph.py": "ec2932e5657c30adbd61b906d1662db75f82c7e092884b4c74a17d8f83b2843d",
+        "gateway/tests/test_gateway_v14_code_graph.py": "1148230e8a7c4e8373af371f9540bbe2d043f10f4eb34a0c55087a75ffe1c17a",
         "gateway/v14/code_graph/unreachable.py": "9fbec1bcfd4114bc84c3d69338018cfa885e83d52b6adb68d110434091019aee",
-        "gateway/v14/code_graph/service.py": "97bae81e26592daff58a912eb192245ca7cfb9d83b2bda86eac066f9e8d881c1",
-        "gateway/v14/code_graph/engine.py": "c51670c93e7892887303bab63e0f6afc6c766135fd8f6b78d806bd981079217c"
+        "gateway/v14/code_graph/service.py": "96a5f50ccdb0191184256deebdcb204549299e5292abe14535ce9454a6cb4545",
+        "gateway/v14/code_graph/engine.py": "bcde9f40eed13796a74d1dc4675a01474b46be746a61915ac045a615e074fe51"
       }
     },
     "public-file-provider": {
@@ -5681,7 +5681,7 @@
       "case": "test_each_apk_must_have_one_verified_signer_matching_the_release_identity",
       "scope": "APK verifier accepts a matching signer across recognized apksigner formats and rejects missing, different and additional signers.",
       "sha256": {
-        "scripts/tests/test_release_evidence.py": "766809a4dc2924e2a9a3d607f799db39b14721767eaa5abc5ed66d3657c34786",
+        "scripts/tests/test_release_evidence.py": "9f99b845dbc5565673b0d95af49a248c4ea1601a30b6a3e44f091553739e25fa",
         "scripts/verify_release_identity.py": "296df021082ad1a1c034f5f1b9b4bfe644c6889576ee66f965cfdab34f3cf1d7",
         "scripts/release_evidence.py": "6c76d015745a4d925081049c6e22f47d2a8170231b0db4c1b075267bdda820df"
       }
@@ -5693,8 +5693,8 @@
       "scope": "A restarted graph service reuses its completed summary. Missing fragments, new sync requests, retry requests, and changed checkpoint generations cannot reuse that result.",
       "sha256": {
         "gateway/tests/test_gateway_graph_effectiveness.py": "fb1b580841b2c8162678f37ae65ddcffb594544fb17785a0eaea0351278ccb27",
-        "gateway/v14/code_graph/engine.py": "c51670c93e7892887303bab63e0f6afc6c766135fd8f6b78d806bd981079217c",
-        "gateway/v14/code_graph/service.py": "97bae81e26592daff58a912eb192245ca7cfb9d83b2bda86eac066f9e8d881c1"
+        "gateway/v14/code_graph/engine.py": "bcde9f40eed13796a74d1dc4675a01474b46be746a61915ac045a615e074fe51",
+        "gateway/v14/code_graph/service.py": "96a5f50ccdb0191184256deebdcb204549299e5292abe14535ce9454a6cb4545"
       }
     },
     "python-flow": {
@@ -5703,10 +5703,10 @@
       "case": "test_unreachable_reports_constant_branches_and_exhaustive_exits",
       "scope": "An actual graph request resolves the exact revision and blob before identifying both a constant false branch and a statement after two terminating branches. It preserves a reachable statement in a sibling function.",
       "sha256": {
-        "gateway/tests/test_gateway_v14_code_graph.py": "ec2932e5657c30adbd61b906d1662db75f82c7e092884b4c74a17d8f83b2843d",
+        "gateway/tests/test_gateway_v14_code_graph.py": "1148230e8a7c4e8373af371f9540bbe2d043f10f4eb34a0c55087a75ffe1c17a",
         "gateway/v14/code_graph/unreachable.py": "9fbec1bcfd4114bc84c3d69338018cfa885e83d52b6adb68d110434091019aee",
-        "gateway/v14/code_graph/engine.py": "c51670c93e7892887303bab63e0f6afc6c766135fd8f6b78d806bd981079217c",
-        "gateway/v14/code_graph/service.py": "97bae81e26592daff58a912eb192245ca7cfb9d83b2bda86eac066f9e8d881c1"
+        "gateway/v14/code_graph/engine.py": "bcde9f40eed13796a74d1dc4675a01474b46be746a61915ac045a615e074fe51",
+        "gateway/v14/code_graph/service.py": "96a5f50ccdb0191184256deebdcb204549299e5292abe14535ce9454a6cb4545"
       }
     },
     "queue-required": {
@@ -5738,9 +5738,9 @@
       "scope": "Gateway composition root with a real local MCP subprocess, ephemeral host key and temporary configuration. Verified discovery and dispatch succeed, unlisted tools, catalog mismatch and removal of the required signature prevent dispatch.",
       "sha256": {
         "gateway/v14/signed_mcp_manifest.py": "2186c5c8c8f7b4f390e9b108750b7ea1750bafd3248ba46dd19a44b992d0d6ff",
-        "gateway/tests/test_gateway_signed_mcp_manifest.py": "6331b880a680de01942ffb3e47c784550657bf1b34dd634ccca83bc942aa4dad",
+        "gateway/tests/test_gateway_signed_mcp_manifest.py": "f306990c0e572e14a16411822267001a018423439a61279a606d81916137a4fe",
         "gateway/tests/fixture_mcp_server.py": "57d1f57a8aaf5d3635f32ad245136f79b21e370bdd0b33dd733b5110fd939ae9",
-        "gateway/v14/catalog.py": "c3fa9f1ed5115e917650daa7bf27a26730a5ab8419a57782dfe9ee0fb61fcd89",
+        "gateway/v14/catalog.py": "77a4b90826367c84ccb6f5c7307b512ce1d7403f710a960a805c6c0650ff6c16",
         "gateway/v14/mcp.py": "7dbab15358767528a0ee5b93488ccfbdb1241cbe9e7c9a3b7ba8934175e27707",
         "gateway/gateway_v14.py": "587395474cc6519a190662c15536d826312b9dced0f4dbf443c625c2c9070340"
       }
@@ -5751,10 +5751,10 @@
       "case": "test_cli_signed_connection_rechecks_held_session_and_catalogue_freshness",
       "scope": "The operator CLI signs a real MCP fixture. A retained stdio session rejects calls before discovery, after expiry, and after configuration removal. A fresh catalog permits the approved operation.",
       "sha256": {
-        "gateway/tests/test_gateway_signed_mcp_manifest.py": "6331b880a680de01942ffb3e47c784550657bf1b34dd634ccca83bc942aa4dad",
+        "gateway/tests/test_gateway_signed_mcp_manifest.py": "f306990c0e572e14a16411822267001a018423439a61279a606d81916137a4fe",
         "gateway/v14/signed_mcp_manifest.py": "2186c5c8c8f7b4f390e9b108750b7ea1750bafd3248ba46dd19a44b992d0d6ff",
         "gateway/v14/mcp.py": "7dbab15358767528a0ee5b93488ccfbdb1241cbe9e7c9a3b7ba8934175e27707",
-        "gateway/v14/catalog.py": "c3fa9f1ed5115e917650daa7bf27a26730a5ab8419a57782dfe9ee0fb61fcd89",
+        "gateway/v14/catalog.py": "77a4b90826367c84ccb6f5c7307b512ce1d7403f710a960a805c6c0650ff6c16",
         "gateway/tests/fixture_mcp_server.py": "57d1f57a8aaf5d3635f32ad245136f79b21e370bdd0b33dd733b5110fd939ae9",
         "scripts/sign_gateway_mcp_manifest.py": "1d3e0ab7d27bb61b510953717cb44e6376d320b1dcb175afde6669df29349142"
       }
@@ -5840,9 +5840,9 @@
       "case": "test_anonymous_quota_preserves_the_accepted_index_across_restart",
       "scope": "An observed anonymous 403 with quota reset parks an accepted index. A new worker resumes at that reset with the identical ID and checkpoint.",
       "sha256": {
-        "gateway/tests/test_gateway_graph_index_jobs.py": "7b3bf00cf0016fb9983a168162ebd99c61bbc312e75afdec6b3a7aa4c29a606f",
+        "gateway/tests/test_gateway_graph_index_jobs.py": "8409d7f9ab525385b9725c605a034b5c803c19eaf737e060a9b7e0e12977dbe3",
         "gateway/v14/code_graph/public_github.py": "4697c6eb12e672e7dddeecd922da688bf5b2ee291ca33cdcb1c4f5d422f2208c",
-        "gateway/v14/code_graph/index_jobs.py": "ff23bc801be8b4994c0980cb510ca9ea5c7cf59e01484468d4f5d4ddf9e35c00"
+        "gateway/v14/code_graph/index_jobs.py": "72fc6a954ca6eed11455e44de73bf67df7a32ad395f4c4b69d359ef2b2d0b86f"
       }
     },
     "public-quota-http": {
@@ -5941,9 +5941,9 @@
       "scope": "The normal graph index resumes a 24-file checkpoint with six remaining files. Only the six new fragments are serialized. Ciphertext for retained rows stays identical and an explicit edit through the general store still survives reload.",
       "sha256": {
         "gateway/tests/test_gateway_graph_fragments.py": "b781bcd148cc5cde4a4bacacb03008ca78bdc64a0949616736df2f5a912f1de6",
-        "gateway/v14/code_graph/engine.py": "c51670c93e7892887303bab63e0f6afc6c766135fd8f6b78d806bd981079217c",
+        "gateway/v14/code_graph/engine.py": "bcde9f40eed13796a74d1dc4675a01474b46be746a61915ac045a615e074fe51",
         "gateway/v14/code_graph/fragments.py": "9e9f3c2d83a69af4217dab7d7c82326382e11d597a1f97c244584b976f206d8e",
-        "gateway/v14/code_graph/service.py": "97bae81e26592daff58a912eb192245ca7cfb9d83b2bda86eac066f9e8d881c1"
+        "gateway/v14/code_graph/service.py": "96a5f50ccdb0191184256deebdcb204549299e5292abe14535ce9454a6cb4545"
       }
     },
     "python-exception-patterns": {
@@ -5982,8 +5982,8 @@
       "case": "test_cancelled_or_revised_parent_cannot_accept_a_late_child",
       "scope": "Late child results cannot advance a cancelled or revised parent.",
       "sha256": {
-        "gateway/tests/test_gateway_worker_contracts.py": "dcad613d9aedaa286804d215c0787e15781666b63e866d8edf85d3caeffc1f61",
-        "gateway/v14/workspace_workers.py": "99f0f8c0a1bfe28ddd6119c293d50d515dfeb835f292e4257cbe75b563593676"
+        "gateway/tests/test_gateway_worker_contracts.py": "543fbe8cccd0f456c04f39f7593ec3b53f8c21163eb938ef1b89a622d5b7ba44",
+        "gateway/v14/workspace_workers.py": "922bfb7f22343892a9cf6127900bf788d9f36ba0e398334e8ad7df17a1011ea2"
       }
     },
     "frozen-execution": {
@@ -6130,10 +6130,10 @@
       "case": "test_old_python_syntax_failure_reindexes_verified_prefix_and_reuses_healthy_sibling",
       "scope": "On a normal index request, a pinned Python file containing a syntax error retains declarations fully parsed before the erroneous line. A v5 failed fragment is reindexed, its healthy sibling is reused, and the result remains partial.",
       "sha256": {
-        "gateway/tests/test_gateway_v14_code_graph.py": "ec2932e5657c30adbd61b906d1662db75f82c7e092884b4c74a17d8f83b2843d",
-        "gateway/v14/code_graph/extract.py": "b69aa723995f0cb27f7fbd91e07a570c698a9b8bff64e66629b63874706b187b",
-        "gateway/v14/code_graph/engine.py": "c51670c93e7892887303bab63e0f6afc6c766135fd8f6b78d806bd981079217c",
-        "gateway/v14/code_graph/__init__.py": "d58338abb667ad173086000b99b7921711279ddc2a36e6dd7e28a60da2a3595c"
+        "gateway/tests/test_gateway_v14_code_graph.py": "1148230e8a7c4e8373af371f9540bbe2d043f10f4eb34a0c55087a75ffe1c17a",
+        "gateway/v14/code_graph/extract.py": "e1b267e83d03db41ec5c8ce382ad1d1a62c70423d349ceb63ce2fa62e7e8cbed",
+        "gateway/v14/code_graph/engine.py": "bcde9f40eed13796a74d1dc4675a01474b46be746a61915ac045a615e074fe51",
+        "gateway/v14/code_graph/__init__.py": "899dd9bcb79396dd87df8c94a8ca2a3a502ed7db3e698439f412bc544d08313a"
       }
     },
     "ci-early-signal": {
@@ -6177,7 +6177,7 @@
       "scope": "A bounded scan explicitly marks partial inspection, detects an observed log-tail marker and never matches across omitted text.",
       "sha256": {
         "gateway/tests/test_gateway_workspace_guidance.py": "192f92d45facce4e568c82a58c215d01aa583d5fd5d08bde56cfa96d852c8845",
-        "gateway/v14/workspace_guidance.py": "f32b7ea0b0af23eaf00c4a2143061af16d5881fe67d400f28b22ccd5102af091"
+        "gateway/v14/workspace_guidance.py": "97b06c30660ee4e28750a94e37b10e7bd7fdda2e02db69112a59c79cd2d3d6ed"
       }
     },
     "external-text-origins": {
@@ -6187,7 +6187,7 @@
       "scope": "Fixture inputs cover issue bodies, source and logs. Only signal categories and bounded coverage are reported, independently of the host authorization decision.",
       "sha256": {
         "gateway/tests/test_gateway_workspace_guidance.py": "192f92d45facce4e568c82a58c215d01aa583d5fd5d08bde56cfa96d852c8845",
-        "gateway/v14/workspace_guidance.py": "f32b7ea0b0af23eaf00c4a2143061af16d5881fe67d400f28b22ccd5102af091"
+        "gateway/v14/workspace_guidance.py": "97b06c30660ee4e28750a94e37b10e7bd7fdda2e02db69112a59c79cd2d3d6ed"
       }
     },
     "ci-historical-step": {
@@ -6424,8 +6424,8 @@
       "case": "test_published_receipt_requires_the_same_id_and_actual_tag_commit",
       "scope": "The verifier checks the published release by ID and by tag, resolves the tag to a commit and reads the required asset IDs, sizes and bytes. GitHub and downloads are fixtures.",
       "sha256": {
-        "scripts/tests/test_published_release.py": "ae74ed01f75a2f0fa58051bb866c64492a62f8ac9e4aeb413a47c431f7c931ac",
-        "scripts/verify_published_release.py": "0eefdd3a436fc55a46ae1023a5a8e92147b5bc0fc95f3d22e377e1fe6919b5db",
+        "scripts/tests/test_published_release.py": "13c55df9c21bf2e84d34cbdfb7c0b8b188b4758559bd01ad7c8d0473dcb3a0c9",
+        "scripts/verify_published_release.py": "0a0294075f37e85f2df46ddc4f327db346921e8235f926daca02d32bb0646570",
         "scripts/release_evidence.py": "6c76d015745a4d925081049c6e22f47d2a8170231b0db4c1b075267bdda820df"
       }
     },
@@ -6435,8 +6435,8 @@
       "case": "test_concurrent_asset_replacement_or_tag_move_withholds_publication_receipt",
       "scope": "A replaced remote asset ID or moved tag during download invalidates the result before a published release receipt is written.",
       "sha256": {
-        "scripts/tests/test_published_release.py": "ae74ed01f75a2f0fa58051bb866c64492a62f8ac9e4aeb413a47c431f7c931ac",
-        "scripts/verify_published_release.py": "0eefdd3a436fc55a46ae1023a5a8e92147b5bc0fc95f3d22e377e1fe6919b5db",
+        "scripts/tests/test_published_release.py": "13c55df9c21bf2e84d34cbdfb7c0b8b188b4758559bd01ad7c8d0473dcb3a0c9",
+        "scripts/verify_published_release.py": "0a0294075f37e85f2df46ddc4f327db346921e8235f926daca02d32bb0646570",
         "scripts/release_evidence.py": "6c76d015745a4d925081049c6e22f47d2a8170231b0db4c1b075267bdda820df"
       }
     },
@@ -6447,7 +6447,7 @@
       "scope": "The actual Windows publishing script uses a temporary Git origin and fixture GitHub CLI to reconcile lost replies, verify the annotated tag and downloaded bytes, and reject altered bytes and invalid provenance. No live release is created.",
       "sha256": {
         "scripts/tests/test_gateway_publication.py": "5616b1cdda7769d7c4220a4f316c0f696a87fb0a45ec7382a7a538d877aba132",
-        "scripts/publish_gateway_windows.sh": "80c287715e72e1566b15bd02a1a53586fdb7b108c14ebade04ad90ae05f8e7d0"
+        "scripts/publish_gateway_windows.sh": "f105584ea630672a542f256649c70461f9b4379d210d6f03003d69a7d4f36e90"
       }
     },
     "resume-verified-export": {
@@ -6717,7 +6717,7 @@
       "case": "test_one_capacity_measurement_per_queue_decision_and_snapshot",
       "scope": "The preferred and bypassed requests use a single measured snapshot per decision. Queue diagnostics use the same snapshot, while subsequent decisions obtain new measurements.",
       "sha256": {
-        "gateway/tests/test_gateway_scalability_admission.py": "05588c3e27c33ddd4a6a60c0c5dc808be2130ee1ad79978979b184d62727dabc",
+        "gateway/tests/test_gateway_scalability_admission.py": "21d9c870e6250832d08abef2abf027f4f95a9ac4ee089c12c8151a4199ef53e1",
         "gateway/v14/inference_scheduler.py": "d4cdd5554fd1a731bb3156e49c60a1c9361c93d23990cd95387946fd64063451"
       }
     },
@@ -6805,9 +6805,9 @@
       "case": "test_sse_reconciles_reordered_history_without_replaying_acknowledged_events",
       "scope": "The HTTP event endpoint returns the authoritative snapshot after reordered durable events instead of replaying an invalid continuation from an acknowledged cursor.",
       "sha256": {
-        "gateway/gateway_v13.py": "ad1e02390754d2ebe9683ea3f226c2e27fc09d119467c8b409be0c460614c91c",
+        "gateway/gateway_v13.py": "eb321e120318e70820c5deef203bbed4316e64323167d1b7991efe00816f7aee",
         "gateway/tests/test_gateway_journal_scalability.py": "35b5519ec1468dce9b83ca99c3d71a5276d86eb3f01a694384418f78c94e0b52",
-        "gateway/v14/events.py": "6f3d9c60ec68224a0b0864947bd399697dafa5e5560c624fb3fa6cd05dfc25a3"
+        "gateway/v14/events.py": "8f8ba31eafd52b4164c669e0cfa50197445f0d2ba32120091d64f1be840876c9"
       }
     },
     "new-evidence-ready-work": {
@@ -6850,8 +6850,8 @@
       "case": "test_unqualified_scenario_blocks_release_before_comparing_revisions",
       "scope": "Block publication when any mandatory end-to-end scenario lacks a passing qualification.",
       "sha256": {
-        "scripts/check_gateway_generation.py": "f84d2c2f1aedf2104361dfb0817bfb9183885a1ad8791f6057e7f4da7c56befd",
-        "scripts/tests/test_gateway_generation.py": "78a2999bde51f85c57c3cdb707bfacd59477ef48f0b2c9ae6805b5b4d1ddb24a"
+        "scripts/check_gateway_generation.py": "9bcc4b651e467d785cca69b0560a7ea27c84cf01ff8a2062143d5667eece2bb1",
+        "scripts/tests/test_gateway_generation.py": "e6892af720322eae8265cb916b9eec94b53f856e6596575f8ccb197621e6d1cd"
       }
     },
     "generation-release-source-binding": {
@@ -6860,8 +6860,8 @@
       "case": "test_release_accepts_evidence_commit_but_rejects_changed_runtime",
       "scope": "Compare qualified revisions with the release candidate and reject a later runtime change.",
       "sha256": {
-        "scripts/check_gateway_generation.py": "f84d2c2f1aedf2104361dfb0817bfb9183885a1ad8791f6057e7f4da7c56befd",
-        "scripts/tests/test_gateway_generation.py": "78a2999bde51f85c57c3cdb707bfacd59477ef48f0b2c9ae6805b5b4d1ddb24a"
+        "scripts/check_gateway_generation.py": "9bcc4b651e467d785cca69b0560a7ea27c84cf01ff8a2062143d5667eece2bb1",
+        "scripts/tests/test_gateway_generation.py": "e6892af720322eae8265cb916b9eec94b53f856e6596575f8ccb197621e6d1cd"
       }
     },
     "locked-dependency-advisory-diagnosis": {
@@ -6956,8 +6956,8 @@
       "case": "test_release_accepts_evidence_commit_but_rejects_changed_runtime",
       "scope": "Permit the exact verified receipt paths to enter the scoped release inventory after a run. Reject a widened non-evidence path and reject runtime changes.",
       "sha256": {
-        "scripts/tests/test_gateway_generation.py": "f433af933cf357dab59bcc0819c21c85a7779a910abef47a5e8f0f296ecaf89b",
-        "scripts/check_gateway_generation.py": "ed7688758e26cead40c3830e320ece37c803a59ebd1131378f02430a12e535db"
+        "scripts/tests/test_gateway_generation.py": "e6892af720322eae8265cb916b9eec94b53f856e6596575f8ccb197621e6d1cd",
+        "scripts/check_gateway_generation.py": "9bcc4b651e467d785cca69b0560a7ea27c84cf01ff8a2062143d5667eece2bb1"
       }
     },
     "gateway-wire-producer-parity": {
@@ -7345,11 +7345,19 @@
         "throttled-read-checkpoint",
         "untrusted-read-checkpoint"
       ],
-      "end_to_end_status": "NOT_QUALIFIED",
+      "end_to_end_status": "PASSED",
       "live_integration_receipt": {
         "path": "docs/architecture/qualification/gateway-20-inference-interruption-observation.json",
         "sha256": "b47bebf25964d99c9bf54b295f59775ebdebccdd002ad649f6275d089cef0455",
         "scope": "Read-only access to an interrupted chat job and a previously completed result while its real selected inference process is down. Continued execution of a pending deterministic stage within the original engineering task remains unverified."
+      },
+      "end_to_end_receipt": {
+        "revision": "cf0eb85b6e3de0fc718e2d6b5c5d359842eed565",
+        "environment": "Linux Gateway engineering service with SQLite, pinned Git source and real CPU llama.cpp",
+        "path": "docs/architecture/qualification/gateway-20-inference-cf0eb85b.json",
+        "sha256": "df045772a1a3391d1d28d0cf99901e3f404382a7cd781b52b7eebc392942b212",
+        "qualifier": "scripts/validation/qualify_gateway_inference_interruption.py",
+        "qualifier_sha256": "00a6caca4d82052932d04f5538a533c706c9e92bde4a7fc269a5c90cb66d04be"
       }
     },
     {

@@ -5066,7 +5066,8 @@
     "gateway/desktop/schedule_panel.py",
     "gateway/tests/test_gateway_v14_continuity.py",
     "gateway/v14/usage.py",
-    "scripts/validation/qualify_gateway_inference_interruption.py"
+    "scripts/validation/qualify_gateway_inference_interruption.py",
+    "docs/architecture/qualification/gateway-20-inference-cf0eb85b.json"
   ],
   "publicationRequest": {
     "android": "0.9.66.19",

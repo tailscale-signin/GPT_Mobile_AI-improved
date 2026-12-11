@@ -1,0 +1,47 @@
+{
+  "scenario": "Interrupt local inference",
+  "source_revision": "cf0eb85b6e3de0fc718e2d6b5c5d359842eed565",
+  "end_to_end_status": "PASSED",
+  "environment": "Linux Gateway engineering service with SQLite, pinned Git source and real CPU llama.cpp",
+  "scope": "Read checkpoint through live model termination, independent source verification and job readback after database reopen. Remote source acquisition and Android are outside this run.",
+  "qualifier_sha256": "00a6caca4d82052932d04f5538a533c706c9e92bde4a7fc269a5c90cb66d04be",
+  "gateway_manifest_sha256": "33bda772a85aafd6e0c648be4ea1c3daeb05c6f45906ee0252346eb7b908a599",
+  "server_binary_sha256": "cadf98b72412985bf5504a512f158d7e422a14db81c07c1d14e0b55b8de81527",
+  "model_file_sha256": "bcc3af2849ad6095af57e9b5cd43775256efdc66e306acb529172f92d0c04b03",
+  "model": "gateway-interruption-qualification",
+  "source_blob": "986ba965ed03e97609b46aa33a253c68c588a42c",
+  "observed_failure": "backend_stream_interrupted",
+  "exit": -9,
+  "report": {
+    "analysis_complete": false,
+    "head_sha": "cf0eb85b6e3de0fc718e2d6b5c5d359842eed565",
+    "reason": "backend_stream_interrupted",
+    "requested_files": 1,
+    "status": "PARTIAL",
+    "verified_files": 1
+  },
+  "model_usage": {
+    "scope": "JOB_PHYSICAL_DISPATCHES",
+    "dispatches": 1,
+    "reserved_tokens": 661,
+    "verified_responses": 0,
+    "verified_models": {},
+    "verified_roles": {},
+    "measured_responses": 0,
+    "unmeasured_dispatches": 1,
+    "measured_input_tokens": null,
+    "measured_output_tokens": null,
+    "total_tokens": null
+  },
+  "checks": {
+    "killed_active_slot": true,
+    "one_selected_dispatch": true,
+    "same_job_and_selection": true,
+    "failed_inference_never_accepted": true,
+    "retained_reservation": true,
+    "native_operation_completed": true,
+    "partial_only": true,
+    "private_source_excluded": true,
+    "no_write_or_approval": true
+  }
+}

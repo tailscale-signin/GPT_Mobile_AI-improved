@@ -12,7 +12,7 @@ import requests
 from pathlib import Path
 from urllib.parse import quote
 
-from . import EXTRACTOR_VERSION, SCHEMA_VERSION
+from . import EXTRACTOR_VERSION, SCHEMA_VERSION, unreachable
 from .engine import Graph, GraphStore, bounded, encoded, scope, import_matches, snapshot_metadata, snapshot_fingerprint, index_cursor
 from .extract import extract, identity, permitted, MAX_SOURCE_BYTES, metadata_fragment
 from .paging import graph_page
@@ -25,7 +25,7 @@ from v14.memory import local_model_destination
 
 ACTIONS = frozenset({'index', 'status', 'query', 'node', 'callers', 'callees', 'path', 'impact', 'architecture',
                      'diff', 'diagnose', 'contracts', 'prs', 'note', 'notes', 'requirements', 'wiki', 'metrics',
-                     'federated', 'provider', 'sync'})
+                     'federated', 'provider', 'sync', 'unreachable'})
 PUBLIC_ACTIONS = ACTIONS - {'note', 'federated', 'provider'}
 
 
@@ -60,6 +60,10 @@ def validate(request):
             raise ValueError('Invalid graph option')
     if 'paths' in request and (not isinstance(request['paths'], list) or len(request['paths']) > 100 or any(not isinstance(p, str) or len(p) > 400 for p in request['paths'])):
         raise ValueError('Invalid impact paths')
+    if request['action'] == 'unreachable':
+        paths = request.get('paths', [])
+        if len(paths) != 1 or not paths[0].lower().endswith('.py') or not permitted(paths[0]):
+            raise ValueError('Select one indexed Python source path')
     return request
 
 
@@ -220,6 +224,20 @@ class GraphService:
             snapshot['index_metrics']['cache_hits'] += len(snapshot['fragments'])
         return self.reuse_fragments(namespace, snapshot)
 
+    def source_blob(self, request, root, path, entry):
+        if self.public:
+            raw = self.backend.source(request['repository'], request['commit_sha'], path, entry['sha'])
+        else:
+            blob = self.backend.api(root + '/git/blobs/' + entry['sha'])
+            if blob.get('encoding') != 'base64' or blob.get('size', MAX_SOURCE_BYTES + 1) > MAX_SOURCE_BYTES:
+                raise ValueError('Invalid graph source blob')
+            raw = base64.b64decode(blob['content'].replace('\n', ''), validate=True)
+        if len(raw) > MAX_SOURCE_BYTES:
+            raise ValueError('Graph source blob exceeds its bound')
+        if blob_sha(raw) != entry['sha']:
+            raise ValueError('Graph source blob digest mismatch')
+        return raw
+
     def index(self, namespace, request, root):
         snapshot = self.snapshot(namespace, request, root)
         snapshot.setdefault('index_metrics', {'cache_hits': len(snapshot['fragments']), 'parsed_files': 0, 'read_bytes': 0, 'index_ms': 0.0})
@@ -244,17 +262,7 @@ class GraphService:
             entry = snapshot['manifest'][path]
             if entry.get('size', 0) > MAX_SOURCE_BYTES:
                 return path, metadata_fragment(path, 'File exceeds the 2 MiB structural parsing limit; file identity retained', entry['size'])
-            if self.public:
-                raw = self.backend.source(request['repository'], snapshot['sha'], path, entry['sha'])
-            else:
-                blob = self.backend.api(root + '/git/blobs/' + entry['sha'])
-                if blob.get('encoding') != 'base64' or blob.get('size', MAX_SOURCE_BYTES + 1) > MAX_SOURCE_BYTES:
-                    raise ValueError('Invalid graph source blob')
-                raw = base64.b64decode(blob['content'].replace('\n', ''), validate=True)
-            if len(raw) > MAX_SOURCE_BYTES:
-                raise ValueError('Graph source blob exceeds its bound')
-            if blob_sha(raw) != entry['sha']:
-                raise ValueError('Graph source blob digest mismatch')
+            raw = self.source_blob(request, root, path, entry)
             try:
                 content = raw.decode('utf-8')
             except UnicodeDecodeError:
@@ -352,6 +360,20 @@ class GraphService:
         return snapshot, {'has_more': bool(cursor), 'index_cursor': cursor,
                           'processed_files': len(snapshot['fragments']), 'expected_files': len(snapshot['manifest'])}
 
+    def inspect_public_file(self, principal, request):
+        from v14.repository_providers import inspect_file
+        if not self.public or not principal or principal == 'unowned' or not self.authorized(principal):
+            raise PermissionError('Public repository reads are unavailable')
+        if not self.admission.acquire(blocking=False):
+            raise TimeoutError('Graph analysis capacity is occupied')
+        try:
+            result = inspect_file(request)
+            if not self.authorized(principal):
+                raise PermissionError('Public repository access was revoked')
+            return result
+        finally:
+            self.admission.release()
+
     def execute(self, principal, request, *, expected_scope=None):
         request = validate(request)
         if self.public and request['action'] not in PUBLIC_ACTIONS:
@@ -408,6 +430,23 @@ class GraphService:
                                   maintenance=self.maintenance.status(namespace)), request.get('budget_bytes', 16000))
             if not self.public and self.backend.api('/user')['id'] != actor:
                 raise PermissionError('GitHub account changed during graph retrieval')
+            self.store.measure(namespace, action, round((time.perf_counter() - started) * 1000, 2), len(encoded(result).encode()))
+            return result
+        if action == 'unreachable':
+            path = request['paths'][0]
+            entry = self.store.manifest_entry(namespace, request['commit_sha'], path)
+            envelope = {'repository': request['repository'], 'branch': request['branch'], 'stale': head != request['commit_sha'],
+                        'observed_branch_head': head, 'commit_sha': request['commit_sha'], 'path': path}
+            if not entry:
+                return dict(envelope, status='PATH_NOT_INDEXED', next_action='index')
+            if (entry.get('size') or 0) > unreachable.MAX_ANALYSIS_BYTES:
+                return dict(envelope, status='SOURCE_EXCEEDS_ANALYSIS_BOUND')
+            raw = self.source_blob(request, root, path, entry)
+            if len(raw) > unreachable.MAX_ANALYSIS_BYTES:
+                return dict(envelope, status='SOURCE_EXCEEDS_ANALYSIS_BOUND')
+            result = unreachable.inspect_source(request, namespace, path, entry['sha'], raw, envelope)
+            if not self.authorized(principal) or (not self.public and self.backend.api('/user')['id'] != actor):
+                raise PermissionError('Repository access changed during source inspection')
             self.store.measure(namespace, action, round((time.perf_counter() - started) * 1000, 2), len(encoded(result).encode()))
             return result
         if action == 'index':

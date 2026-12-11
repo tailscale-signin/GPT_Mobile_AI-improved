@@ -242,6 +242,49 @@ class GraphServiceTests(unittest.TestCase):
         self.assertEqual(1, self.blob_reads - reads)
         self.assertGreaterEqual(result['graph']['index_metrics']['cache_hits'], 2)
 
+    def test_unreachable_finds_only_same_suite_exits_with_pinned_paginated_evidence(self):
+        self.files['a.py'] = (
+            'def run(items):\n'
+            '    for item in items:\n'
+            '        if item:\n'
+            '            continue\n'
+            '            hidden()\n'
+            '        reachable()\n'
+            '    try:\n'
+            '        return 4\n'
+            '        hidden_again()\n'
+            '    finally:\n'
+            '        cleanup()\n'
+        )
+        self.call('index')
+        with patch.object(self.service.store, 'load', side_effect=AssertionError('Single path restored the full graph')):
+            first = self.call('unreachable', paths=['a.py'], limit=1)
+            second = self.call('unreachable', paths=['a.py'], result_cursor=first['next_cursor'])
+            self.assertEqual('ANALYZED', first['status'])
+            self.assertEqual(2, first['total_findings'])
+            self.assertEqual(('continue', 4, 5), tuple(first['findings'][0][k] for k in ('exit', 'exit_line', 'line')))
+            self.assertEqual(('return', 8, 9), tuple(second['findings'][0][k] for k in ('exit', 'exit_line', 'line')))
+            self.assertFalse(second['has_more'])
+            self.assertEqual((self.head, blob_sha(self.files['a.py'])), (second['commit_sha'], second['blob_sha']))
+            with self.assertRaises(ValueError):
+                self.call('unreachable', paths=['b.py'], result_cursor=first['next_cursor'])
+            self.assertEqual([], self.call('unreachable', paths=['b.py'])['findings'])
+            self.assertEqual('PATH_NOT_INDEXED', self.call('unreachable', paths=['absent.py'])['status'])
+            self.denied = True
+            with self.assertRaises(PermissionError):
+                self.call('unreachable', paths=['a.py'])
+
+    def test_unreachable_distinguishes_unanalyzed_source_from_zero_findings(self):
+        self.files.update({'invalid.py': 'return 3\nprint(1)', 'large.py': '#' * (256 * 1024 + 1)})
+        self.call('index')
+        self.assertEqual('SOURCE_NOT_ANALYZED', self.call('unreachable', paths=['invalid.py'])['status'])
+        reads = self.blob_reads
+        self.assertEqual('SOURCE_EXCEEDS_ANALYSIS_BOUND', self.call('unreachable', paths=['large.py'])['status'])
+        self.assertEqual(reads, self.blob_reads)
+        for paths in ([], ['a.py', 'b.py'], ['../a.py'], ['CMakeLists.txt']):
+            with self.assertRaises(ValueError):
+                self.call('unreachable', paths=paths)
+
     def test_synchronous_batch_confirmation_survives_restart_and_matches_only_its_request(self):
         attempt = 'b9f76ca6-419d-4aa4-98ba-c7acd5019db6'
         self.service.execute('client', dict(self.request, sync_index_request_id=attempt))

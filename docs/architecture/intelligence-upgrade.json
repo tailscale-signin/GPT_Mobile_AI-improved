@@ -39,12 +39,13 @@
       "stage": "host",
       "result": "PASS",
       "receipt": "docs/repairs/evidence/intelligence-completion-2026-12-06/public-diagnosis-current/receipt.json",
-      "scope": "Whole current production public diagnosis ledger and regressions, exact evidence digest declaration. Existing EvidenceBook/Room/UI persistence and full Android execution are not compiled or qualified in this subset. No alternate persistence implementation.",
-      "limitations": "Scoped host execution only. Whole current production public diagnosis ledger and regressions, exact evidence digest declaration. Existing EvidenceBook/Room/UI persistence and full Android execution are not compiled or qualified in this subset. No alternate persistence implementation.",
+      "scope": "Production diagnosis ledger, its regressions, ReplayUtf8 and the exact evidence digest declaration. Existing EvidenceBook/Room/UI persistence and full Android execution are not compiled or qualified in this subset. No alternate persistence implementation.",
+      "limitations": "Production diagnosis ledger, its regressions, ReplayUtf8 and the exact evidence digest declaration. Existing EvidenceBook/Room/UI persistence and full Android execution are not compiled or qualified in this subset. No alternate persistence implementation.",
       "source_binding": {
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubDiagnosisLedger.kt": "b89d8484a7504b15b4cbbec192f07180bf7beec30fa6d96a6d547de654442aeb",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ReplayUtf8.kt": "a3154cfad768cdadf2232aeef1bffd776835270785d0638858ebe58216293117",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubDiagnosisLedgerTest.kt": "e34f63f64b264453709d755466340455909efe81a060e589df6c46f836e70a6d",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubEvidenceBook.kt": "0dc81c7c1b4b1ed4c6bb3216094bfa7e82be1b989797aa75d0f3905b7dc0bff0"
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubEvidenceBook.kt": "8bfbe07f84a9f1dbebea898252a8e930e87de764adf9f0256aa13570541241a9"
       }
     },
     "architecture-evaluation": {

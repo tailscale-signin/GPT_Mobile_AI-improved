@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
   "generated_by": "python3 scripts/generate_app_audit_inventory.py",
-  "source_digest": "fd0910a59934de8bdc99d6a3b19662acabc7b69517cade1588973840b6031c51",
-  "file_count": 3705,
-  "indexed_line_count": 648275,
+  "source_digest": "a55b65b513033e879c8fb5fdad70ff63ebf2ae91aef8bd878b92114ed248d9e4",
+  "file_count": 3707,
+  "indexed_line_count": 648599,
   "line_coverage_available": false,
   "coverage_meaning": "Source association only. No file, line, branch or UI interaction is marked executed by this inventory.",
   "scope": {
@@ -149,7 +149,7 @@
       "id": "voice_and_media",
       "label": "Voice and media",
       "file_count": 278,
-      "indexed_line_count": 48035
+      "indexed_line_count": 48122
     },
     {
       "id": "portable_domain",
@@ -166,8 +166,8 @@
     {
       "id": "gateway_software",
       "label": "Companion gateway software",
-      "file_count": 319,
-      "indexed_line_count": 115921
+      "file_count": 321,
+      "indexed_line_count": 116158
     },
     {
       "id": "authentication_service",
@@ -15334,8 +15334,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/KokoroVoiceOutput.kt",
       "area_id": "voice_and_media",
       "kind": "source",
-      "sha256": "adf744dd5a5e1336e99971b49227906464876af872ed3575098b6a8ebd6d8d47",
-      "indexed_lines": 2469
+      "sha256": "f96cd9e16c184263ef17b4cdb8e30bbd2b7d63537d80d97830dcccc15ea55d62",
+      "indexed_lines": 2486
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/LocalVoiceModelStore.kt",
@@ -16013,8 +16013,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoiceCaptionTiming.kt",
       "area_id": "voice_and_media",
       "kind": "source",
-      "sha256": "6ae0a5d52dba993b4477c9e38187d47c9a548090be2f4e66c145624057ba7d6c",
-      "indexed_lines": 62
+      "sha256": "566e9781dc0f393789ef187fb217fab5888202f4c4ca526a75fc6bdb1240f5f5",
+      "indexed_lines": 73
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoiceCaptionWordCoverage.kt",
@@ -16181,8 +16181,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoicePcmCaptions.kt",
       "area_id": "voice_and_media",
       "kind": "source",
-      "sha256": "f3d7a11d6c9ee05543e62751e81575629fc958ad9869c5ac0522d8ee955324f3",
-      "indexed_lines": 698
+      "sha256": "f79f43ca2fe2dc94c51a9a0f6e08755f34936d82a26b66032fc66460f8177e40",
+      "indexed_lines": 731
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoicePerformanceExport.kt",
@@ -16216,8 +16216,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoicePlaybackClock.kt",
       "area_id": "voice_and_media",
       "kind": "source",
-      "sha256": "5368ca37b2f60639b5690d79bbdf2dd077b516957ad2182511ea65a02e42fb20",
-      "indexed_lines": 80
+      "sha256": "db0367a0ec8c7a6409ab10f1bd8791bb4ae3fad6b9dbd4454cfd037b521424f8",
+      "indexed_lines": 106
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoicePlaybackControl.kt",
@@ -16468,7 +16468,7 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoiceSession.kt",
       "area_id": "voice_and_media",
       "kind": "source",
-      "sha256": "09d5c382ebebb1048de139828b6fadae95457c89d5a95555c892a73fd88a2f0a",
+      "sha256": "53fa7739ad85aa81a8caea1515934c37b4d8484db06758571308d2650842846d",
       "indexed_lines": 1405
     },
     {
@@ -24588,8 +24588,8 @@
       "path": "gateway/v14/code_graph/engine.py",
       "area_id": "gateway_software",
       "kind": "source",
-      "sha256": "7bbcbbb75c52d6300edaad9630ca127f18397371b37fc8a216b0e0926ac9b685",
-      "indexed_lines": 876
+      "sha256": "de2fd4872d333d70679eb91767e40fb624a64f8e232ffebe3c6e364432037795",
+      "indexed_lines": 896
     },
     {
       "path": "gateway/v14/code_graph/extract.py",
@@ -24665,8 +24665,8 @@
       "path": "gateway/v14/code_graph/service.py",
       "area_id": "gateway_software",
       "kind": "source",
-      "sha256": "91f37169e682cebe1be9e12097ea327f6601103f6cf5227b8782719f2f28da32",
-      "indexed_lines": 815
+      "sha256": "935a906baab608678ae2fae0929ead8caeb729e6b584495cdb541a7dfd9dd7c2",
+      "indexed_lines": 854
     },
     {
       "path": "gateway/v14/code_graph/sync.py",
@@ -24679,8 +24679,15 @@
       "path": "gateway/v14/code_graph/tools.py",
       "area_id": "gateway_software",
       "kind": "source",
-      "sha256": "41e469955ca6a13dbb2674548ea2108cef82a8c91fc1363ad94f30f9286b1c8d",
+      "sha256": "ae12e02caccd0ca3b07ad79bbae46c3001716ddf60cb0f242d2e362cdf9dc8fb",
       "indexed_lines": 56
+    },
+    {
+      "path": "gateway/v14/code_graph/unreachable.py",
+      "area_id": "gateway_software",
+      "kind": "source",
+      "sha256": "9e7d6f226d8f4129d2b353400317e26cdd1324180db7d50e71369c9126db030b",
+      "indexed_lines": 53
     },
     {
       "path": "gateway/v14/config.py",
@@ -24966,8 +24973,8 @@
       "path": "gateway/v14/engineering_routes.py",
       "area_id": "gateway_software",
       "kind": "source",
-      "sha256": "1cbfed1b3599dd34a4dea190e53f2abf9606d53d8f1178c1b0e9cc564e212215",
-      "indexed_lines": 658
+      "sha256": "d4388cceb55ddf3b8164afb8a7cda71241b36c6b4d0183d53c24144b6c749b6f",
+      "indexed_lines": 673
     },
     {
       "path": "gateway/v14/engineering_scope.py",
@@ -25225,8 +25232,8 @@
       "path": "gateway/v14/package.py",
       "area_id": "gateway_software",
       "kind": "source",
-      "sha256": "ce20a2d6e7591d42068bc688eb906db65875b125718c2951ed99061d6497b67b",
-      "indexed_lines": 127
+      "sha256": "1f48b6c9575a63015a32d8acb2160c048b92c12eb19f40e30f9f2e1e47404bfa",
+      "indexed_lines": 129
     },
     {
       "path": "gateway/v14/prefix_cache.py",
@@ -25276,6 +25283,13 @@
       "kind": "source",
       "sha256": "331a58920028480718f5b3fc829a3bec71e0d3311a3a2cf180fee5a36de84b9e",
       "indexed_lines": 734
+    },
+    {
+      "path": "gateway/v14/repository_providers.py",
+      "area_id": "gateway_software",
+      "kind": "source",
+      "sha256": "b07da9c37754f79546dbff2f374139130d36813b4c86cd627f55d660ef248f50",
+      "indexed_lines": 108
     },
     {
       "path": "gateway/v14/research.py",

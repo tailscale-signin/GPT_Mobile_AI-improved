@@ -64,6 +64,8 @@ REQUIRED.update({
     'v14/code_graph/public_github.py',
     'v14/code_graph/service.py',
     'v14/code_graph/tools.py',
+    'v14/code_graph/unreachable.py',
+    'v14/repository_providers.py',
     'v14/control_settings.py',
     'v14/conversation_policy.py',
     'v14/conversations.py',

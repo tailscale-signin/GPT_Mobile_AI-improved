@@ -112,3 +112,9 @@ On the paired PC, the same retained file can be exported from the installed conf
 ```powershell
 python export_workspace_output.py --root $GatewayConfigurationDirectory --job $EngineeringJobId --path app/build/outputs/apk/debug/app-debug.apk --output candidate.apk
 ```
+
+### Source inspection on Gateway
+
+Use `POST /v1/gateway/engineering/graph` with `action: "unreachable"`, a repository, branch, full commit SHA and one indexed Python path in `paths`. Each finding identifies the exit statement and the following unreachable range in the same block. An empty result covers that check in that file. Use `next_cursor` as `result_cursor` for another page.
+
+When public repository maps are enabled, the same endpoint accepts `action: "public_source"`, `provider` (`github`, `gitlab` or `bitbucket`), `repository`, `commit_sha` and `path`. GitLab project names can include subgroups. The Gateway reads a public file up to 1 MiB without account credentials. The response identifies the revision, Git blob and byte range. Decode `content` as Base64. For the next page, supply the returned `next_offset` as `offset` and the returned `blob_sha` to verify continuity.

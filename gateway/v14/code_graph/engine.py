@@ -47,6 +47,34 @@ class GraphStore:
         db.execute('CREATE TABLE IF NOT EXISTS code_graph_metrics (scope TEXT NOT NULL, operation TEXT NOT NULL, count INTEGER NOT NULL, total_ms REAL NOT NULL, output_bytes INTEGER NOT NULL, PRIMARY KEY(scope,operation))')
         fragment_storage.schema(db)
 
+    @staticmethod
+    def _decode_root(db, namespace, revision, payload):
+        decoded = json.loads(EngineeringCipher.decrypt(db, 'graph:' + namespace + ':' + revision, payload))
+        if decoded.get('compression') == 'zlib':
+            decompressor = zlib.decompressobj()
+            raw = decompressor.decompress(base64.b64decode(decoded['data'], validate=True), MAX_GRAPH_BYTES + 1)
+            if len(raw) > MAX_GRAPH_BYTES or not decompressor.eof or decompressor.unused_data:
+                raise ValueError('Compressed graph exceeds its storage boundary')
+            value = json.loads(raw)
+        else:
+            value = decoded
+        return value
+
+    def manifest_entry(self, namespace, revision, path):
+        """Read one pinned tree entry without restoring repository-wide source fragments."""
+        def read(db):
+            self.schema(db)
+            row = db.execute('SELECT payload FROM code_graph_snapshots WHERE scope=? AND sha=?',
+                             (namespace, revision)).fetchone()
+            if not row:
+                return None
+            root = self._decode_root(db, namespace, revision, row[0])
+            snapshot = root['snapshot'] if root.get('storage_version') == 2 else root
+            if snapshot.get('sha') != revision or snapshot.get('schema_version') != SCHEMA_VERSION:
+                raise ValueError('Invalid graph snapshot identity')
+            return snapshot['manifest'].get(path)
+        return self.store.tx(read)
+
     def load(self, namespace, sha=None, exclude_sha=None, *, refresh_summary=False):
         def read(db):
             self.schema(db)
@@ -55,15 +83,7 @@ class GraphStore:
                              (namespace, selectors[1]) if selectors[0] else (namespace,)).fetchone()
             if not row:
                 return None
-            decoded = json.loads(EngineeringCipher.decrypt(db, 'graph:' + namespace + ':' + row[0], row[1]))
-            if decoded.get('compression') == 'zlib':
-                decompressor = zlib.decompressobj()
-                raw = decompressor.decompress(base64.b64decode(decoded['data'], validate=True), MAX_GRAPH_BYTES + 1)
-                if len(raw) > MAX_GRAPH_BYTES or not decompressor.eof or decompressor.unused_data:
-                    raise ValueError('Compressed graph exceeds its storage boundary')
-                value = json.loads(raw)
-            else:
-                value = decoded
+            value = self._decode_root(db, namespace, row[0], row[1])
             if value.get('storage_version') == 2:
                 value = fragment_storage.load(db, namespace, row[0], value, MAX_GRAPH_BYTES)
             if value.get('schema_version') != SCHEMA_VERSION:

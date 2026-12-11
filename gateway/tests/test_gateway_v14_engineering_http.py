@@ -609,6 +609,23 @@ class EngineeringHTTPTests(unittest.TestCase):
             dispatch.assert_not_called()
             read.assert_not_called()
 
+    def test_public_file_route_never_uses_private_github_connection(self):
+        from v14.engineering_backend import blob_sha
+        path = '/gateway/engineering/graph'
+        payload = dict(action='public_source', provider='gitlab', repository='org/sub/repo', commit_sha='a' * 40, path='code.py')
+        self.service.public_graph = None
+        self.assertEqual(412, self.client.post(path, json=payload, headers=self.headers).status_code)
+        self.service.public_graph = GraphService(self.store, PublicGitHubReader(), public=True)
+        record = {'file_path': 'code.py', 'commit_id': 'a' * 40, 'encoding': 'base64', 'size': 0,
+                  'blob_id': blob_sha(b''), 'content_sha256': hashlib.sha256(b'').hexdigest(), 'content': ''}
+        with patch('v14.repository_providers.fetch', return_value=json.dumps(record)), \
+                patch.object(self.service.graph, 'execute', side_effect=AssertionError('Private graph called')):
+            response = self.client.post(path, json=payload, headers=self.headers)
+            self.assertEqual(200, response.status_code, response.text)
+            self.assertEqual(('gitlab', blob_sha(b'')), (response.json()['provider'], response.json()['blob_sha']))
+            self.service.public_graph.authorized = lambda _: False
+            self.assertEqual(403, self.client.post(path, json=payload, headers=self.headers).status_code)
+
     def test_public_map_builds_without_host_credentials_or_network_engineering_grant(self):
         backend = PublicGitHubReader()
         self.addCleanup(backend.close)

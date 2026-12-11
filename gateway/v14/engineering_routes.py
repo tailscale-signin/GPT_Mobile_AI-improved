@@ -11,7 +11,7 @@ import requests
 import sqlite3
 import time
 from pathlib import Path
-from v14 import VERSION
+from v14 import VERSION, repository_providers
 from fastapi import Request
 from fastapi.responses import JSONResponse, StreamingResponse
 
@@ -212,6 +212,7 @@ def install_engineering_routes(app, service):
                                            'enabled': readiness['graph_ready'], 'incremental': True, 'source_level_only': True,
                                            'durable_index_jobs': True, 'sync_index_receipts': True, 'architecture_pagination': True,
                                            'repository_sync': 1, 'automatic_branch_maintenance': True,
+                                           'public_file_providers': sorted(repository_providers.PROVIDERS) if service.public_graph is not None else [],
                                            'access': connection}}
             if public_only:
                 # These callers have access to public maps, with no visibility into
@@ -367,13 +368,27 @@ def install_engineering_routes(app, service):
     async def graph(request: Request):
         async def run():
             owner, public_only = graph_principal(request)
-            readiness = await thread_call(service.readiness, public_only=True) if public_only else await thread_call(service.readiness)
+            payload = await body(request)
+            public_file = payload.get('action') == 'public_source'
+            public_reader = service.public_graph
+            if public_file and public_reader is None:
+                return JSONResponse({'error': {'code': 'public_repository_maps_disabled'}}, status_code=412)
+            readiness = await thread_call(service.readiness, public_only=True) if public_only or public_file else await thread_call(service.readiness)
             connection = readiness['checks']['graph_host_github_connection']
             graph_readiness = {'schema_version': 1, 'graph_ready': readiness['graph_ready'],
                                'checks': {key: readiness['checks'][key] for key in ('journal', 'graph_host_github_connection', 'draining')}}
             if not readiness['graph_ready']:
                 return graph_unavailable(graph_readiness, connection == 'missing')
-            payload = await body(request)
+            if public_file:
+                try:
+                    return await thread_call(public_reader.inspect_public_file, owner, payload)
+                except requests.HTTPError as error:
+                    status = error.response.status_code if error.response is not None else None
+                    if status in {401, 403, 404}:
+                        return JSONResponse({'error': {'code': 'public_file_unavailable'}}, status_code=404)
+                    if status == 429:
+                        return JSONResponse({'error': {'code': 'public_provider_rate_limited', 'retryable': True}}, status_code=429)
+                    return JSONResponse({'error': {'code': 'public_provider_unavailable', 'retryable': True}}, status_code=503)
             reader = service.public_graph if connection == 'public_only' else service.graph
             try:
                 return await thread_call(reader.execute, owner, payload)

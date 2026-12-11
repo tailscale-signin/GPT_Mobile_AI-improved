@@ -77,6 +77,10 @@ def validate(document, root):
             if (not receipt.get('environment') or not receipt.get('revision')
                     or receipt.get('sha256') != hashlib.sha256(source(receipt['path']).read_bytes()).hexdigest()):
                 raise ValueError('Executed scenario needs an environment, revision and matching receipt')
+            result = json.loads(source(receipt['path']).read_bytes())
+            if (result.get('scenario') != row['scenario'] or result.get('source_revision') != receipt['revision']
+                    or result.get('environment') != receipt['environment'] or result.get('end_to_end_status') != row['end_to_end_status']):
+                raise ValueError('Scenario outcome, revision and environment must match the executed receipt')
     return len(ready), len(current), len(evidence) - len(current)
 
 

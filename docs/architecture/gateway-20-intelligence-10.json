@@ -373,6 +373,22 @@
     "ci-diagnosis": {
       "source": "gateway/v14/engineering_ci_failure.py",
       "test_suite": "gateway/tests/test_gateway_engineering_rest_evidence.py"
+    },
+    "unreachable": {
+      "source": "gateway/v14/code_graph/unreachable.py",
+      "test_suite": "gateway/tests/test_gateway_v14_code_graph.py"
+    },
+    "publicfiles": {
+      "source": "gateway/v14/repository_providers.py",
+      "test_suite": "gateway/tests/test_gateway_repository_providers.py"
+    },
+    "dependency-audit": {
+      "source": ".github/workflows/dependency-audit.yml",
+      "test_suite": "scripts/tests/test_locked_dependency_audit.py"
+    },
+    "apk-signer": {
+      "source": "scripts/verify_release_identity.py",
+      "test_suite": "scripts/tests/test_release_evidence.py"
     }
   },
   "areas": {
@@ -1988,12 +2004,15 @@
         {
           "id": "O09",
           "criterion": "Detect unreachable or obsolete source with evidence.",
-          "component": "graphengine",
+          "component": "unreachable",
           "depends_on": [
             "N02"
           ],
-          "status": "NO_IMPLEMENTATION_IDENTIFIED",
-          "evidence": []
+          "status": "PARTIAL",
+          "evidence": [
+            "unreachable-range"
+          ],
+          "implementation_scope": "Single-path Python analysis covers unconditional exits in one statement suite."
         },
         {
           "id": "O10",
@@ -3325,13 +3344,16 @@
         {
           "id": "AA08",
           "criterion": "Verify signing-certificate continuity against the approved identity.",
-          "component": "release",
+          "component": "apk-signer",
           "depends_on": [
             "Y08",
             "W10"
           ],
           "status": "PARTIAL",
-          "evidence": []
+          "evidence": [
+            "apk-signer-identity"
+          ],
+          "implementation_scope": "APK release signer verified against an approved fingerprint. This observation covers the Android release gate."
         },
         {
           "id": "AA09",
@@ -4277,12 +4299,15 @@
         {
           "id": "AJ06",
           "criterion": "Monitor dependency and security updates under an approved schedule.",
-          "component": "schedule",
+          "component": "dependency-audit",
           "depends_on": [
             "D01"
           ],
-          "status": "NO_IMPLEMENTATION_IDENTIFIED",
-          "evidence": []
+          "status": "PARTIAL",
+          "evidence": [
+            "advisory-pagination"
+          ],
+          "implementation_scope": "Repository-level scans and dependency updates run on checked-in schedules. Gateway operator scheduling across selected repositories remains open."
         },
         {
           "id": "AJ07",
@@ -4437,12 +4462,19 @@
         {
           "id": "AL01",
           "criterion": "Define a pluggable repository-provider interface.",
-          "component": "backend",
+          "component": "publicfiles",
           "depends_on": [
             "G01"
           ],
-          "status": "NO_IMPLEMENTATION_IDENTIFIED",
-          "evidence": []
+          "status": "IMPLEMENTATION_IDENTIFIED",
+          "evidence": [
+            "public-file-provider"
+          ],
+          "implementation_scope": "The trusted provider registry supplies bounded public file readers to the Gateway HTTP graph endpoint.",
+          "live_integration_receipt": {
+            "path": "docs/architecture/qualification/gateway-20-public-source.json",
+            "sha256": "e6e4e446521bd1632348a8f23ad434201b5a3a7455b03d081659fe235d61be02"
+          }
         },
         {
           "id": "AL02",
@@ -4457,22 +4489,36 @@
         {
           "id": "AL03",
           "criterion": "Implement a GitLab repository-provider adapter.",
-          "component": "backend",
+          "component": "publicfiles",
           "depends_on": [
             "G01"
           ],
-          "status": "NO_IMPLEMENTATION_IDENTIFIED",
-          "evidence": []
+          "status": "PARTIAL",
+          "evidence": [
+            "public-gitlab"
+          ],
+          "implementation_scope": "Public, revision-pinned GitLab file reads, including subgroups. Private projects and broader repository operations remain open.",
+          "live_integration_receipt": {
+            "path": "docs/architecture/qualification/gateway-20-public-source.json",
+            "sha256": "e6e4e446521bd1632348a8f23ad434201b5a3a7455b03d081659fe235d61be02"
+          }
         },
         {
           "id": "AL04",
           "criterion": "Implement a Bitbucket repository-provider adapter.",
-          "component": "backend",
+          "component": "publicfiles",
           "depends_on": [
             "G01"
           ],
-          "status": "NO_IMPLEMENTATION_IDENTIFIED",
-          "evidence": []
+          "status": "PARTIAL",
+          "evidence": [
+            "public-bitbucket"
+          ],
+          "implementation_scope": "Public, revision-pinned Bitbucket Cloud file reads. Private repositories and broader repository operations remain open.",
+          "live_integration_receipt": {
+            "path": "docs/architecture/qualification/gateway-20-public-source.json",
+            "sha256": "e6e4e446521bd1632348a8f23ad434201b5a3a7455b03d081659fe235d61be02"
+          }
         },
         {
           "id": "AL05",
@@ -4840,7 +4886,7 @@
       "scope": "Interrupted blob transfer leaves its path pending; an admitted continuation reads only the missing file.",
       "sha256": {
         "gateway/tests/test_gateway_graph_index_jobs.py": "49b0eb70a7c45fd2cb9f1b58b516af74d054a35129b3fa0d181eeb2b16ea12d9",
-        "gateway/v14/code_graph/service.py": "91f37169e682cebe1be9e12097ea327f6601103f6cf5227b8782719f2f28da32",
+        "gateway/v14/code_graph/service.py": "935a906baab608678ae2fae0929ead8caeb729e6b584495cdb541a7dfd9dd7c2",
         "gateway/v14/code_graph/index_jobs.py": "1f492015a31326b1561adb6b0b92de3cde9912e33d89d2053197dfc788d0c1f6"
       }
     },
@@ -4851,7 +4897,7 @@
       "scope": "A storage-backed indexing job stops admission within four concurrent reads after a transport failure.",
       "sha256": {
         "gateway/tests/test_gateway_graph_index_jobs.py": "49b0eb70a7c45fd2cb9f1b58b516af74d054a35129b3fa0d181eeb2b16ea12d9",
-        "gateway/v14/code_graph/service.py": "91f37169e682cebe1be9e12097ea327f6601103f6cf5227b8782719f2f28da32"
+        "gateway/v14/code_graph/service.py": "935a906baab608678ae2fae0929ead8caeb729e6b584495cdb541a7dfd9dd7c2"
       }
     },
     "webhook": {
@@ -4860,8 +4906,8 @@
       "case": "test_scoped_webhook_wakes_only_matching_job_and_commits_replay_atomically",
       "scope": "A scoped delivery wakes only matching work, including replay after an interrupted wake transaction.",
       "sha256": {
-        "gateway/tests/test_gateway_v14_engineering_http.py": "97b81519ec6e5ae17b99510ef34ad69869ca0a5d6e4422c31a477241e9d60388",
-        "gateway/v14/engineering_routes.py": "1cbfed1b3599dd34a4dea190e53f2abf9606d53d8f1178c1b0e9cc564e212215",
+        "gateway/tests/test_gateway_v14_engineering_http.py": "85518483f2526f7ff98e0b279615241adb5f195111b4edf83f007686917730cd",
+        "gateway/v14/engineering_routes.py": "d4388cceb55ddf3b8164afb8a7cda71241b36c6b4d0183d53c24144b6c749b6f",
         "gateway/v14/engineering.py": "538a7b32f8fb14575b67f3758788909e7c1946d4b1309bbc1a653207e30aaf55"
       }
     },
@@ -4871,8 +4917,8 @@
       "case": "test_signed_webhook_advances_reconciliation_without_granting_merge",
       "scope": "Invalid signatures and repeated deliveries cannot authorize a state transition to merge.",
       "sha256": {
-        "gateway/tests/test_gateway_v14_engineering_http.py": "97b81519ec6e5ae17b99510ef34ad69869ca0a5d6e4422c31a477241e9d60388",
-        "gateway/v14/engineering_routes.py": "1cbfed1b3599dd34a4dea190e53f2abf9606d53d8f1178c1b0e9cc564e212215",
+        "gateway/tests/test_gateway_v14_engineering_http.py": "85518483f2526f7ff98e0b279615241adb5f195111b4edf83f007686917730cd",
+        "gateway/v14/engineering_routes.py": "d4388cceb55ddf3b8164afb8a7cda71241b36c6b4d0183d53c24144b6c749b6f",
         "gateway/v14/engineering.py": "538a7b32f8fb14575b67f3758788909e7c1946d4b1309bbc1a653207e30aaf55"
       }
     },
@@ -5017,8 +5063,8 @@
       "sha256": {
         "gateway/tests/test_gateway_graph_fragments.py": "870a934fec0d4f1471adfce70bb53655c41114f2d83ec7a07ffe6b3de240d70f",
         "gateway/v14/engineering_crypto.py": "230e525984d6186c9d2c31e5d5de5be4c8e9469a3c330dc47541f64024340625",
-        "gateway/v14/code_graph/service.py": "91f37169e682cebe1be9e12097ea327f6601103f6cf5227b8782719f2f28da32",
-        "gateway/v14/code_graph/engine.py": "7bbcbbb75c52d6300edaad9630ca127f18397371b37fc8a216b0e0926ac9b685",
+        "gateway/v14/code_graph/service.py": "935a906baab608678ae2fae0929ead8caeb729e6b584495cdb541a7dfd9dd7c2",
+        "gateway/v14/code_graph/engine.py": "de2fd4872d333d70679eb91767e40fb624a64f8e232ffebe3c6e364432037795",
         "gateway/v14/code_graph/fragments.py": "cae184a37a84e62711644e8212d0c147a97d2916f98572c5510ee7bc7ac6b435"
       }
     },
@@ -5029,8 +5075,8 @@
       "scope": "The production graph service indexes 2,048 synthetic Python sources over two requests, restarts between them, reports complete coverage, and rereads zero warm source blobs. Public archive transport is a fixture.",
       "sha256": {
         "gateway/tests/test_gateway_graph_effectiveness.py": "1c755e9acaf1720c6c4b6be57fd8754d655ce1040a897796ce4ce9fe90675161",
-        "gateway/v14/code_graph/service.py": "91f37169e682cebe1be9e12097ea327f6601103f6cf5227b8782719f2f28da32",
-        "gateway/v14/code_graph/engine.py": "7bbcbbb75c52d6300edaad9630ca127f18397371b37fc8a216b0e0926ac9b685",
+        "gateway/v14/code_graph/service.py": "935a906baab608678ae2fae0929ead8caeb729e6b584495cdb541a7dfd9dd7c2",
+        "gateway/v14/code_graph/engine.py": "de2fd4872d333d70679eb91767e40fb624a64f8e232ffebe3c6e364432037795",
         "gateway/v14/code_graph/fragments.py": "cae184a37a84e62711644e8212d0c147a97d2916f98572c5510ee7bc7ac6b435",
         "gateway/v14/code_graph/index_priority.py": "e5ea9bca2d963f98524c9d7a9971daa87ca902cf32e5bdff742fab914658cc8b"
       }
@@ -5056,6 +5102,71 @@
         "gateway/v14/code_graph/index_jobs.py": "1f492015a31326b1561adb6b0b92de3cde9912e33d89d2053197dfc788d0c1f6",
         "gateway/v14/code_graph/index_errors.py": "82ad1dc304762658345cbad9669b81e7c9a089bab4e255a32a5123cb8a322df3",
         "gateway/v14/inference_resources.py": "b2a9ab1fe2c8fc166ef13cd8803a9177eef209fa421e9db613b7509ef5757224"
+      }
+    },
+    "unreachable-range": {
+      "kind": "HOST_FIXTURE",
+      "test": "gateway/tests/test_gateway_v14_code_graph.py",
+      "case": "test_unreachable_finds_only_same_suite_exits_with_pinned_paginated_evidence",
+      "scope": "Gateway indexes a fixture and returns only unreachable Python suite ranges, bound to path, commit and blob across pages. Checks revocation and cross-path cursor rejection.",
+      "sha256": {
+        "gateway/tests/test_gateway_v14_code_graph.py": "7dde83cbb8fc03fea66b7ad83272d1c528a2fb908dfe1fdbade15f51c406a11c",
+        "gateway/v14/code_graph/unreachable.py": "9e7d6f226d8f4129d2b353400317e26cdd1324180db7d50e71369c9126db030b",
+        "gateway/v14/code_graph/service.py": "935a906baab608678ae2fae0929ead8caeb729e6b584495cdb541a7dfd9dd7c2",
+        "gateway/v14/code_graph/engine.py": "de2fd4872d333d70679eb91767e40fb624a64f8e232ffebe3c6e364432037795"
+      }
+    },
+    "public-file-provider": {
+      "kind": "HOST_FIXTURE",
+      "test": "gateway/tests/test_gateway_repository_providers.py",
+      "case": "test_registered_provider_reads_bounded_pages_and_preserves_blob_identity",
+      "scope": "Registered public reader pages preserve exact bytes and reject a conflicting expected blob.",
+      "sha256": {
+        "gateway/tests/test_gateway_repository_providers.py": "260e235ce3204503bffc807a6f2ff3dfadbfe7ff7c8da07f93c7935c01c6c9ad",
+        "gateway/v14/repository_providers.py": "b07da9c37754f79546dbff2f374139130d36813b4c86cd627f55d660ef248f50"
+      }
+    },
+    "public-gitlab": {
+      "kind": "HOST_FIXTURE",
+      "test": "gateway/tests/test_gateway_repository_providers.py",
+      "case": "test_gitlab_subgroups_and_git_object_digest_are_verified",
+      "scope": "Public GitLab file reads verify subgroup encoding, pinned commit, path, Git blob and content SHA-256.",
+      "sha256": {
+        "gateway/tests/test_gateway_repository_providers.py": "260e235ce3204503bffc807a6f2ff3dfadbfe7ff7c8da07f93c7935c01c6c9ad",
+        "gateway/v14/repository_providers.py": "b07da9c37754f79546dbff2f374139130d36813b4c86cd627f55d660ef248f50"
+      }
+    },
+    "public-bitbucket": {
+      "kind": "HOST_FIXTURE",
+      "test": "gateway/tests/test_gateway_repository_providers.py",
+      "case": "test_bitbucket_requires_pinned_file_metadata_before_raw_read",
+      "scope": "Public Bitbucket file reads bind raw bytes to the pinned metadata and reject directory, link or changed revision.",
+      "sha256": {
+        "gateway/tests/test_gateway_repository_providers.py": "260e235ce3204503bffc807a6f2ff3dfadbfe7ff7c8da07f93c7935c01c6c9ad",
+        "gateway/v14/repository_providers.py": "b07da9c37754f79546dbff2f374139130d36813b4c86cd627f55d660ef248f50"
+      }
+    },
+    "advisory-pagination": {
+      "kind": "HOST_FIXTURE",
+      "test": "scripts/tests/test_locked_dependency_audit.py",
+      "case": "test_pagination_retains_package_identity",
+      "scope": "The locked dependency scanner preserves advisory and package identity across pages. Repository CI and Dependabot define weekly schedules. This test does not run a hosted cron job.",
+      "sha256": {
+        "scripts/tests/test_locked_dependency_audit.py": "78d430b562f2b267efde3f26a5daa27044a5b2e62df83a8a21e12b1ce6780ad5",
+        ".github/workflows/dependency-audit.yml": "7866ed7234f17112d0ee6e78cd4ec1bb4453f73b184be0a51ed8f75cffeec0b0",
+        "scripts/audit_locked_dependencies.py": "20379132b554b54f003636243c23bd8a9ac3bbbbbb03080d387e393a7d6a1626",
+        ".github/dependabot.yml": "6577685d41c4899d0fbd1dd7f9d67414bbd3f215f0e82170345b4a911102f82b"
+      }
+    },
+    "apk-signer-identity": {
+      "kind": "HOST_FIXTURE",
+      "test": "scripts/tests/test_release_evidence.py",
+      "case": "test_each_apk_must_have_one_verified_signer_matching_the_release_identity",
+      "scope": "APK verifier accepts a matching signer across recognized apksigner formats and rejects missing, different and additional signers.",
+      "sha256": {
+        "scripts/tests/test_release_evidence.py": "766809a4dc2924e2a9a3d607f799db39b14721767eaa5abc5ed66d3657c34786",
+        "scripts/verify_release_identity.py": "296df021082ad1a1c034f5f1b9b4bfe644c6889576ee66f965cfdab34f3cf1d7",
+        "scripts/release_evidence.py": "6c76d015745a4d925081049c6e22f47d2a8170231b0db4c1b075267bdda820df"
       }
     }
   },
@@ -5129,7 +5240,12 @@
       "related_host_evidence": [
         "git-files"
       ],
-      "end_to_end_status": "NOT_QUALIFIED"
+      "end_to_end_status": "NOT_QUALIFIED",
+      "live_integration_receipt": {
+        "path": "docs/architecture/qualification/gateway-20-pr-inventory.json",
+        "sha256": "d67e72a5b5e767bf0fd0cd75c741239211f566260b2148d14fff4bebfa581b3e",
+        "scope": "Linux inventory collector, public GitHub REST, isolated bare mirror. Installed Gateway and Android entry points were outside this run."
+      }
     },
     {
       "scenario": "Inspect thousands of check contexts",
@@ -5215,8 +5331,16 @@
       "requirements": [
         "AA08"
       ],
-      "related_host_evidence": [],
-      "end_to_end_status": "NOT_QUALIFIED"
+      "related_host_evidence": [
+        "apk-signer-identity"
+      ],
+      "end_to_end_status": "PASSED",
+      "end_to_end_receipt": {
+        "environment": "Linux / Android build-tools 37.0.0",
+        "revision": "0da591c0b70cea2218b5141a175e3097c855bf98",
+        "path": "docs/architecture/qualification/gateway-20-release-signer.json",
+        "sha256": "888dcca38195c4bf9b725ce53089ff0e88ce06e671e497e377d3cee55708c71e"
+      }
     },
     {
       "scenario": "Continue original task",

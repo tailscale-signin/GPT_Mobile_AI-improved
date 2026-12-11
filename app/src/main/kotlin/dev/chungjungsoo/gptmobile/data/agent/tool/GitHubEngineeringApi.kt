@@ -96,6 +96,9 @@ internal open class GitHubEngineeringApi(private val token: suspend () -> String
                         val payload = Json.parseToJsonElement(response.peekBody(8192).string()) as? JsonObject
                         (payload?.get("message") as? JsonPrimitive)?.contentOrNull.orEmpty()
                     }.getOrDefault("")
+                    if (method == "GET" && response.code == 404 && path.endsWith("/protection") && message == "Branch not protected") {
+                        throw EngineeringApiException(404, null, "EXPLICIT_BRANCH_NOT_PROTECTED")
+                    }
                     throw engineeringApiFailure(
                         response.code,
                         response.header("Retry-After"),

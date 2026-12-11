@@ -341,7 +341,7 @@ class EngineeringStore:
             if not grant or grant['role'] != 'owner' or not json.loads(grant['repositories']):
                 raise ExecutionBindingError('PAIRED_OWNER_REQUIRED', 'Pair an owner with repository permission on this PC.', 403)
 
-    def accept_webhook(self, principal, delivery, body_digest):
+    def accept_webhook(self, principal, delivery, body_digest, payload):
         """Durable replay filter. A delivery identifier cannot be rebound to another payload."""
         def accept(db):
             existing = db.execute('SELECT digest FROM engineering_webhooks WHERE principal=? AND delivery=?', (principal, delivery)).fetchone()
@@ -353,6 +353,35 @@ class EngineeringStore:
             if db.execute('SELECT COUNT(*) FROM engineering_webhooks').fetchone()[0] >= 100000:
                 raise ValueError('Webhook replay filter is full; polling remains available')
             db.execute('INSERT INTO engineering_webhooks VALUES(?,?,?,?)', (principal, delivery, body_digest, self.now()))
+            now = self.now()
+            query = ("UPDATE engineering_jobs SET next_at=? WHERE principal=? AND state='CI' AND lease IS NULL "
+                     "AND next_at>? AND json_extract(data, '$.provider_wait') IS NULL")
+            params = [now, principal, now]
+            if 'repository' in payload:
+                repository = payload['repository']
+                if not isinstance(repository, dict) or not isinstance(repository.get('full_name'), str) or not repository['full_name']:
+                    raise ValueError('Missing webhook repository identity')
+                query += " AND LOWER(json_extract(data, '$.request.repository'))=?"
+                params.append(repository['full_name'].lower())
+                pull = payload.get('pull_request')
+                if isinstance(pull, dict):
+                    if type(pull.get('number')) is not int or pull['number'] <= 0:
+                        raise ValueError('Missing webhook pull request identity')
+                    query += " AND json_extract(data, '$.data.pr')=?"
+                    params.append(pull['number'])
+                else:
+                    observation = next((payload[key] for key in ('check_run', 'check_suite', 'workflow_run')
+                                        if key in payload), None)
+                    sha = observation.get('head_sha') if isinstance(observation, dict) else payload.get('sha')
+                    if sha is not None:
+                        if not isinstance(sha, str) or not SHA.fullmatch(sha):
+                            raise ValueError('Invalid webhook commit identity')
+                        query += " AND json_extract(data, '$.data.head_sha')=?"
+                        params.append(sha)
+                    elif isinstance(payload.get('ref'), str) and payload['ref'].startswith('refs/heads/'):
+                        query += " AND json_extract(data, '$.request.branch')=?"
+                        params.append(payload['ref'][11:])
+            db.execute(query, params)
             return True
         return self.tx(accept)
 
@@ -741,10 +770,6 @@ class EngineeringStore:
             db.execute('UPDATE engineering_jobs SET lease=NULL')
             self._confirm_cancellation(db, recovering=True)
         self.tx(recover)
-
-    def wake_checks(self, principal):
-        self.tx(lambda db: db.execute("UPDATE engineering_jobs SET next_at=? WHERE principal=? AND state=? AND lease IS NULL "
-                                      "AND json_extract(data, '$.provider_wait') IS NULL", (self.now(), principal, 'CI')))
 
     def claim(self, job_id):
         lease = uuid.uuid4().hex

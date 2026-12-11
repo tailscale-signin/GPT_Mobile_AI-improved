@@ -1,0 +1,5030 @@
+{
+  "generation": "Gateway 20.0 / GitHub Intelligence Engine 10.0",
+  "baseline_commit": "019270e596ea1f00072d5d7dece84bcc5d634998",
+  "branch": "feature/windows-native-benchmark-kit",
+  "pr": 2651,
+  "interpretation": {
+    "criterion": "Each row is one requested behavior and its acceptance target. The component names the existing implementation or intended integration point and a candidate test suite.",
+    "status": "Implementation identified means an implementation was located. Partial means the existing component covers a subset or needs integration. No implementation identified means there is an open implementation gap in the inspected scope.",
+    "evidence": "Only listed, executed host cases have source-hash-bound observations. A suite reference alone is navigation. An empty evidence list means this review has no qualification receipt for that row.",
+    "qualification": "End-to-end scenarios and timing targets need separate environment-specific runs. A scoped host result never marks an entire cross-platform requirement accepted."
+  },
+  "components": {
+    "acceptance": {
+      "source": "gateway/v14/engineering_acceptance.py",
+      "test_suite": "gateway/tests/test_gateway_engineering_completion.py"
+    },
+    "adoption": {
+      "source": "gateway/v14/engineering_pr_adoption.py",
+      "test_suite": "gateway/tests/test_gateway_v14_engineering_backend.py"
+    },
+    "archive": {
+      "source": "gateway/v14/engineering_archive_stream.py",
+      "test_suite": "gateway/tests/test_gateway_streaming_history.py"
+    },
+    "auth": {
+      "source": "gateway/v14/account_connection.py",
+      "test_suite": "scripts/tests/test_github_auth_qualification.py"
+    },
+    "backend": {
+      "source": "gateway/v14/engineering_backend.py",
+      "test_suite": "gateway/tests/test_gateway_v14_engineering_backend.py"
+    },
+    "backup": {
+      "source": "gateway/v14/engineering_backup.py",
+      "test_suite": "gateway/tests/test_gateway_engineering_retention.py"
+    },
+    "batch": {
+      "source": "gateway/v14/engineering_batch_plan.py",
+      "test_suite": "gateway/tests/test_gateway_v14_engineering_backend.py"
+    },
+    "binding": {
+      "source": "gateway/v14/execution_binding.py",
+      "test_suite": "gateway/tests/test_gateway_selected_execution.py"
+    },
+    "board": {
+      "source": "gateway/v14/workspace_board.py",
+      "test_suite": "gateway/tests/test_gateway_workspace_board.py"
+    },
+    "budget": {
+      "source": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/context/ContextBudgetService.kt",
+      "test_suite": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/context/ConversationContextAdmissionTest.kt"
+    },
+    "cache": {
+      "source": "gateway/v14/github.py",
+      "test_suite": "gateway/tests/test_gateway_v14_github.py"
+    },
+    "capabilities": {
+      "source": "gateway/v14/inference_capabilities.py",
+      "test_suite": "gateway/tests/test_gateway_reasoning_capabilities.py"
+    },
+    "catalog": {
+      "source": "gateway/v14/catalog.py",
+      "test_suite": "gateway/tests/test_gateway_task_readiness.py"
+    },
+    "checkpoints": {
+      "source": "gateway/v14/engineering_checkpoints.py",
+      "test_suite": "gateway/tests/test_gateway_autonomous_recovery.py"
+    },
+    "checks": {
+      "source": "gateway/v14/engineering_check_inventory.py",
+      "test_suite": "gateway/tests/test_gateway_v14_engineering_backend.py"
+    },
+    "coalesce": {
+      "source": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ConflatedCheckpointWriter.kt",
+      "test_suite": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/ConflatedCheckpointWriterTest.kt"
+    },
+    "compiler": {
+      "source": "gateway/v14/code_graph/jvm_impact.py",
+      "test_suite": "gateway/tests/test_gateway_v14_code_graph.py"
+    },
+    "context": {
+      "source": "gateway/v14/task_context.py",
+      "test_suite": "gateway/tests/test_gateway_task_context.py"
+    },
+    "contracts": {
+      "source": "gateway/v14/workspace_worker_contracts.py",
+      "test_suite": "gateway/tests/test_gateway_worker_contracts.py"
+    },
+    "controls": {
+      "source": "gateway/v14/retained_work_control.py",
+      "test_suite": "gateway/tests/test_gateway_queue_controls.py"
+    },
+    "crypto": {
+      "source": "gateway/v14/engineering_crypto.py",
+      "test_suite": "gateway/tests/test_gateway_graph_fragments.py"
+    },
+    "dashboard": {
+      "source": "gateway/desktop/dashboard.py",
+      "test_suite": "gateway/tests/test_gateway_desktop_dashboard.py"
+    },
+    "decision": {
+      "source": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/GitHubDecisionResumeQueue.kt",
+      "test_suite": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/GitHubDecisionResumeQueueTest.kt"
+    },
+    "desktop": {
+      "source": "gateway/desktop/installer.iss",
+      "test_suite": "gateway/tests/test_gateway_desktop_v17_upgrade.py"
+    },
+    "discover": {
+      "source": "gateway/v14/workspace_discovery.py",
+      "test_suite": "gateway/tests/test_gateway_workspace_discovery.py"
+    },
+    "environment": {
+      "source": "gateway/v14/workspace_environment.py",
+      "test_suite": "gateway/tests/test_gateway_workspace_qualification.py"
+    },
+    "events": {
+      "source": "gateway/v14/events.py",
+      "test_suite": "gateway/tests/test_gateway_v14_events.py"
+    },
+    "evidence": {
+      "source": "gateway/v14/evidence.py",
+      "test_suite": "gateway/tests/test_gateway_v14_evidence.py"
+    },
+    "extract": {
+      "source": "gateway/v14/code_graph/extract.py",
+      "test_suite": "gateway/tests/test_gateway_v14_code_graph.py"
+    },
+    "fragments": {
+      "source": "gateway/v14/code_graph/fragments.py",
+      "test_suite": "gateway/tests/test_gateway_graph_fragments.py"
+    },
+    "governance": {
+      "source": "scripts/check_architecture_owners.py",
+      "test_suite": "scripts/tests/test_architecture_owners.py"
+    },
+    "governor": {
+      "source": "gateway/v14/github_api_governor.py",
+      "test_suite": "gateway/tests/test_gateway_github_api_governor.py"
+    },
+    "graph": {
+      "source": "gateway/v14/code_graph/service.py",
+      "test_suite": "gateway/tests/test_gateway_graph_index_jobs.py"
+    },
+    "graphengine": {
+      "source": "gateway/v14/code_graph/engine.py",
+      "test_suite": "gateway/tests/test_gateway_v14_code_graph.py"
+    },
+    "guidance": {
+      "source": "gateway/v14/workspace_guidance.py",
+      "test_suite": "gateway/tests/test_gateway_workspace_guidance.py"
+    },
+    "indexjob": {
+      "source": "gateway/v14/code_graph/index_jobs.py",
+      "test_suite": "gateway/tests/test_gateway_graph_index_jobs.py"
+    },
+    "inference": {
+      "source": "gateway/v14/inference_scheduler.py",
+      "test_suite": "gateway/tests/test_gateway_scheduler_recovery.py"
+    },
+    "intent": {
+      "source": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/IntelligenceIntent.kt",
+      "test_suite": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/IntelligenceIntentTest.kt"
+    },
+    "inventory": {
+      "source": "gateway/v14/capability_inventory.py",
+      "test_suite": "gateway/tests/test_gateway_v14_catalog_readiness.py"
+    },
+    "issue": {
+      "source": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubIssueRemediation.kt",
+      "test_suite": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubIssueRemediationTest.kt"
+    },
+    "journal": {
+      "source": "gateway/v14/journal.py",
+      "test_suite": "gateway/tests/test_gateway_journal_scalability.py"
+    },
+    "kernel": {
+      "source": "gateway/v14/engineering.py",
+      "test_suite": "gateway/tests/test_gateway_v14_engineering.py"
+    },
+    "lanes": {
+      "source": "gateway/v14/execution_lanes.py",
+      "test_suite": "gateway/tests/test_gateway_scalability_admission.py"
+    },
+    "lsp": {
+      "source": "gateway/v14/workspace_lsp.py",
+      "test_suite": "gateway/tests/test_gateway_workspace_lsp.py"
+    },
+    "memory": {
+      "source": "gateway/v14/engineering_memory.py",
+      "test_suite": "gateway/tests/test_gateway_v14_engineering_memory.py"
+    },
+    "native": {
+      "source": "gateway/v14/repository_lifecycle.py",
+      "test_suite": "gateway/tests/test_gateway_repository_lifecycle.py"
+    },
+    "network": {
+      "source": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/network/gateway/GatewayNetworkRecoveryMonitor.kt",
+      "test_suite": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/GatewayCoordinatorRecoveryTest.kt"
+    },
+    "next": {
+      "source": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/GitHubNextActionPolicy.kt",
+      "test_suite": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubOperationPlannerTest.kt"
+    },
+    "operations": {
+      "source": "gateway/v14/engineering_operations.py",
+      "test_suite": "gateway/tests/test_gateway_v14_engineering_backend.py"
+    },
+    "origins": {
+      "source": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubApiOrigins.kt",
+      "test_suite": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubApiOriginsTest.kt"
+    },
+    "outputs": {
+      "source": "gateway/v14/workspace_outputs.py",
+      "test_suite": "gateway/tests/test_gateway_artifact_resume.py"
+    },
+    "package": {
+      "source": "gateway/v14/package.py",
+      "test_suite": "gateway/tests/test_gateway_package_runtime.py"
+    },
+    "pager": {
+      "source": "gateway/v14/engineering_backend.py",
+      "test_suite": "gateway/tests/test_gateway_v14_engineering_backend.py"
+    },
+    "pagerecover": {
+      "source": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/GitHubRemotePageRecovery.kt",
+      "test_suite": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/GitHubRemotePageRecoveryTest.kt"
+    },
+    "patches": {
+      "source": "gateway/v14/engineering_patches.py",
+      "test_suite": "gateway/tests/test_gateway_benchmark_patch_recovery.py"
+    },
+    "phone": {
+      "source": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/GitHubTaskRecovery.kt",
+      "test_suite": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/GitHubTaskRecoveryTest.kt"
+    },
+    "phoneapi": {
+      "source": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubWorkspaceClient.kt",
+      "test_suite": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubOperationPlannerTest.kt"
+    },
+    "plan": {
+      "source": "gateway/v14/workspace_task_plan.py",
+      "test_suite": "gateway/tests/test_gateway_workspace_intelligence.py"
+    },
+    "planner": {
+      "source": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubOperationPlanner.kt",
+      "test_suite": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubOperationPlannerTest.kt"
+    },
+    "postmerge": {
+      "source": "gateway/v14/engineering_post_merge.py",
+      "test_suite": "gateway/tests/test_gateway_post_merge_recovery.py"
+    },
+    "process": {
+      "source": "gateway/v14/agent_process.py",
+      "test_suite": "gateway/tests/test_gateway_desktop_agent_worker.py"
+    },
+    "progressive": {
+      "source": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ProgressiveToolCatalog.kt",
+      "test_suite": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/ProgressiveToolCatalogTest.kt"
+    },
+    "protocol": {
+      "source": "gateway/v14/mcp_protocol.py",
+      "test_suite": "gateway/tests/test_gateway_v14_contracts.py"
+    },
+    "publish": {
+      "source": "gateway/v14/scheduled_publications.py",
+      "test_suite": "gateway/tests/test_gateway_schedule_recovery.py"
+    },
+    "pullfiles": {
+      "source": "gateway/v14/pull_file_inventory.py",
+      "test_suite": "gateway/tests/test_gateway_pull_file_inventory.py"
+    },
+    "qualification": {
+      "source": "scripts/github_capability_acceptance.py",
+      "test_suite": "scripts/tests/test_github_capability_acceptance.py"
+    },
+    "readiness": {
+      "source": "gateway/v14/readiness.py",
+      "test_suite": "gateway/tests/test_gateway_task_readiness.py"
+    },
+    "recovery": {
+      "source": "gateway/v14/engineering_recovery.py",
+      "test_suite": "gateway/tests/test_gateway_autonomous_recovery.py"
+    },
+    "registry": {
+      "source": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/UniversalToolRegistry.kt",
+      "test_suite": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/UniversalToolRegistryTest.kt"
+    },
+    "release": {
+      "source": "gateway/v14/engineering_release_checks.py",
+      "test_suite": "gateway/tests/test_gateway_release_checks.py"
+    },
+    "replay": {
+      "source": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/GitHubReplayRecovery.kt",
+      "test_suite": "scripts/tests/test_github_routing_replay.py"
+    },
+    "report": {
+      "source": "gateway/v14/engineering_report.py",
+      "test_suite": "gateway/tests/test_gateway_engineering_completion.py"
+    },
+    "resources": {
+      "source": "gateway/v14/inference_resources.py",
+      "test_suite": "gateway/tests/test_gateway_inference_resources.py"
+    },
+    "review": {
+      "source": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubReviewCheckpoint.kt",
+      "test_suite": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubReviewRecoveryTest.kt"
+    },
+    "route": {
+      "source": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GatewayExecutionPolicy.kt",
+      "test_suite": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GatewayRouteDecisionTest.kt"
+    },
+    "routing": {
+      "source": "gateway/v14/adaptive_sampling.py",
+      "test_suite": "gateway/tests/test_gateway_selected_execution.py"
+    },
+    "schedule": {
+      "source": "gateway/v14/operator_schedule.py",
+      "test_suite": "gateway/tests/test_gateway_schedule_recovery.py"
+    },
+    "scheduler": {
+      "source": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubRequestScheduler.kt",
+      "test_suite": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubRequestSchedulerStressTest.kt"
+    },
+    "scope": {
+      "source": "gateway/v14/engineering_scope.py",
+      "test_suite": "gateway/tests/test_gateway_v14_engineering.py"
+    },
+    "secrets": {
+      "source": "scripts/scan_secrets.py",
+      "test_suite": "scripts/tests/test_secret_history_integrity_inputs.py"
+    },
+    "source": {
+      "source": "gateway/v14/engineering_source.py",
+      "test_suite": "gateway/tests/test_gateway_source_materialization.py"
+    },
+    "specialist": {
+      "source": "gateway/v14/engineering_specialists.py",
+      "test_suite": "gateway/tests/test_gateway_engineering_specialists.py"
+    },
+    "sync": {
+      "source": "gateway/v14/code_graph/sync.py",
+      "test_suite": "gateway/tests/test_gateway_repository_index_sync.py"
+    },
+    "trace": {
+      "source": "gateway/v14/diagnostic_events.py",
+      "test_suite": "gateway/tests/test_gateway_v14_diagnostic_events.py"
+    },
+    "validation": {
+      "source": "gateway/v14/engineering_validation.py",
+      "test_suite": "gateway/tests/test_gateway_workspace_checks.py"
+    },
+    "worker": {
+      "source": "gateway/v14/workspace_workers.py",
+      "test_suite": "gateway/tests/test_gateway_worker_contracts.py"
+    },
+    "workspace": {
+      "source": "gateway/v14/engineering_workspace.py",
+      "test_suite": "gateway/tests/test_gateway_workspace_intelligence.py"
+    },
+    "webhook": {
+      "source": "gateway/v14/engineering_routes.py",
+      "test_suite": "gateway/tests/test_gateway_v14_engineering_http.py"
+    },
+    "artifacts": {
+      "source": "gateway/v14/engineering_artifacts.py",
+      "test_suite": "gateway/tests/test_gateway_artifact_resume.py"
+    }
+  },
+  "areas": {
+    "A": {
+      "area": "Persistent execution kernel",
+      "requirements": [
+        {
+          "id": "A01",
+          "criterion": "One execution kernel coordinates Gateway engineering job transitions.",
+          "component": "kernel",
+          "depends_on": [],
+          "status": "IMPLEMENTATION_IDENTIFIED",
+          "evidence": []
+        },
+        {
+          "id": "A02",
+          "criterion": "An accepted task retains its permanent execution ID through recovery.",
+          "component": "kernel",
+          "depends_on": [],
+          "status": "IMPLEMENTATION_IDENTIFIED",
+          "evidence": []
+        },
+        {
+          "id": "A03",
+          "criterion": "A task restores from the durable store with its chat closed.",
+          "component": "kernel",
+          "depends_on": [],
+          "status": "IMPLEMENTATION_IDENTIFIED",
+          "evidence": []
+        },
+        {
+          "id": "A04",
+          "criterion": "Changing a model cannot transfer ownership of an accepted task.",
+          "component": "binding",
+          "depends_on": [],
+          "status": "IMPLEMENTATION_IDENTIFIED",
+          "evidence": []
+        },
+        {
+          "id": "A05",
+          "criterion": "A work package becomes ready only after its predecessors have evidence.",
+          "component": "plan",
+          "depends_on": [],
+          "status": "IMPLEMENTATION_IDENTIFIED",
+          "evidence": []
+        },
+        {
+          "id": "A06",
+          "criterion": "Nest child jobs under an existing parent with scoped cancellation.",
+          "component": "worker",
+          "depends_on": [],
+          "status": "PARTIAL",
+          "evidence": []
+        },
+        {
+          "id": "A07",
+          "criterion": "Restore an accepted task after terminating the Android process.",
+          "component": "phone",
+          "depends_on": [],
+          "status": "PARTIAL",
+          "evidence": []
+        },
+        {
+          "id": "A08",
+          "criterion": "Reopen the store after a Gateway restart and recover an accepted job.",
+          "component": "kernel",
+          "depends_on": [],
+          "status": "IMPLEMENTATION_IDENTIFIED",
+          "evidence": []
+        },
+        {
+          "id": "A09",
+          "criterion": "Commit the dispatch intent before sending an external mutation.",
+          "component": "operations",
+          "depends_on": [],
+          "status": "IMPLEMENTATION_IDENTIFIED",
+          "evidence": []
+        },
+        {
+          "id": "A10",
+          "criterion": "Reconstruct task state deterministically from retained transitions.",
+          "component": "kernel",
+          "depends_on": [],
+          "status": "PARTIAL",
+          "evidence": []
+        }
+      ]
+    },
+    "B": {
+      "area": "Intent compilation",
+      "requirements": [
+        {
+          "id": "B01",
+          "criterion": "Compile a natural-language request into structured task intent.",
+          "component": "intent",
+          "depends_on": [
+            "A02"
+          ],
+          "status": "PARTIAL",
+          "evidence": []
+        },
+        {
+          "id": "B02",
+          "criterion": "Retain all objectives of a compound engineering request.",
+          "component": "intent",
+          "depends_on": [
+            "A02"
+          ],
+          "status": "PARTIAL",
+          "evidence": []
+        },
+        {
+          "id": "B03",
+          "criterion": "Extract each explicit user requirement into an acceptance contract.",
+          "component": "acceptance",
+          "depends_on": [
+            "A02"
+          ],
+          "status": "PARTIAL",
+          "evidence": []
+        },
+        {
+          "id": "B04",
+          "criterion": "Retain prohibited actions when compiling and resuming intent.",
+          "component": "intent",
+          "depends_on": [
+            "A02"
+          ],
+          "status": "PARTIAL",
+          "evidence": []
+        },
+        {
+          "id": "B05",
+          "criterion": "Distinguish investigating, implementing, verifying and publishing.",
+          "component": "scope",
+          "depends_on": [
+            "A02"
+          ],
+          "status": "IMPLEMENTATION_IDENTIFIED",
+          "evidence": []
+        },
+        {
+          "id": "B06",
+          "criterion": "Resolve latest PR, fix everything and continue against the current task.",
+          "component": "planner",
+          "depends_on": [
+            "A02"
+          ],
+          "status": "PARTIAL",
+          "evidence": []
+        },
+        {
+          "id": "B07",
+          "criterion": "Resolve repository and branch identity from live observations.",
+          "component": "backend",
+          "depends_on": [
+            "A02"
+          ],
+          "status": "IMPLEMENTATION_IDENTIFIED",
+          "evidence": []
+        },
+        {
+          "id": "B08",
+          "criterion": "Resume with the original objective and unresolved requirements.",
+          "component": "phone",
+          "depends_on": [
+            "A02"
+          ],
+          "status": "PARTIAL",
+          "evidence": []
+        },
+        {
+          "id": "B09",
+          "criterion": "Detect contradictory instructions before admitting an operation.",
+          "component": "intent",
+          "depends_on": [
+            "A02"
+          ],
+          "status": "PARTIAL",
+          "evidence": []
+        },
+        {
+          "id": "B10",
+          "criterion": "Resolve reversible ambiguity from context without prompting.",
+          "component": "decision",
+          "depends_on": [
+            "A02"
+          ],
+          "status": "PARTIAL",
+          "evidence": []
+        }
+      ]
+    },
+    "C": {
+      "area": "Task planning",
+      "requirements": [
+        {
+          "id": "C01",
+          "criterion": "Compile an accepted objective into executable work packages.",
+          "component": "plan",
+          "depends_on": [
+            "B03"
+          ],
+          "status": "IMPLEMENTATION_IDENTIFIED",
+          "evidence": []
+        },
+        {
+          "id": "C02",
+          "criterion": "Split large objectives into independently verifiable stages.",
+          "component": "plan",
+          "depends_on": [
+            "B03"
+          ],
+          "status": "IMPLEMENTATION_IDENTIFIED",
+          "evidence": []
+        },
+        {
+          "id": "C03",
+          "criterion": "Derive prerequisites automatically from accepted dependencies.",
+          "component": "plan",
+          "depends_on": [
+            "B03"
+          ],
+          "status": "PARTIAL",
+          "evidence": []
+        },
+        {
+          "id": "C04",
+          "criterion": "Run disjoint eligible work concurrently under a shared parent.",
+          "component": "worker",
+          "depends_on": [
+            "B03"
+          ],
+          "status": "IMPLEMENTATION_IDENTIFIED",
+          "evidence": []
+        },
+        {
+          "id": "C05",
+          "criterion": "Replan pending stages when evidence changes.",
+          "component": "planner",
+          "depends_on": [
+            "B03"
+          ],
+          "status": "PARTIAL",
+          "evidence": []
+        },
+        {
+          "id": "C06",
+          "criterion": "Estimate engineering complexity before dispatch.",
+          "component": "planner",
+          "depends_on": [
+            "B03"
+          ],
+          "status": "PARTIAL",
+          "evidence": []
+        },
+        {
+          "id": "C07",
+          "criterion": "Predict required tools and grants before executing a plan.",
+          "component": "planner",
+          "depends_on": [
+            "B03"
+          ],
+          "status": "PARTIAL",
+          "evidence": []
+        },
+        {
+          "id": "C08",
+          "criterion": "Choose ready work by information gain and downstream relevance.",
+          "component": "plan",
+          "depends_on": [
+            "B03"
+          ],
+          "status": "PARTIAL",
+          "evidence": []
+        },
+        {
+          "id": "C09",
+          "criterion": "Select an authorized alternative when an operation is unavailable.",
+          "component": "next",
+          "depends_on": [
+            "B03"
+          ],
+          "status": "PARTIAL",
+          "evidence": []
+        },
+        {
+          "id": "C10",
+          "criterion": "Retain observed and outstanding objectives across task inspection.",
+          "component": "plan",
+          "depends_on": [
+            "B03"
+          ],
+          "status": "IMPLEMENTATION_IDENTIFIED",
+          "evidence": [
+            "plan-reuse"
+          ]
+        }
+      ]
+    },
+    "D": {
+      "area": "Scheduler",
+      "requirements": [
+        {
+          "id": "D01",
+          "criterion": "A dedicated Gateway scheduler claims durable jobs.",
+          "component": "kernel",
+          "depends_on": [
+            "A05"
+          ],
+          "status": "IMPLEMENTATION_IDENTIFIED",
+          "evidence": []
+        },
+        {
+          "id": "D02",
+          "criterion": "Make concurrent engineering progress within host resource limits.",
+          "component": "lanes",
+          "depends_on": [
+            "A05"
+          ],
+          "status": "PARTIAL",
+          "evidence": []
+        },
+        {
+          "id": "D03",
+          "criterion": "Give foreground work priority over background indexing.",
+          "component": "scheduler",
+          "depends_on": [
+            "A05"
+          ],
+          "status": "PARTIAL",
+          "evidence": []
+        },
+        {
+          "id": "D04",
+          "criterion": "Isolate interactive, background, verification and maintenance queues.",
+          "component": "lanes",
+          "depends_on": [
+            "A05"
+          ],
+          "status": "PARTIAL",
+          "evidence": []
+        },
+        {
+          "id": "D05",
+          "criterion": "Consider the accepted deadline during scheduling and admission.",
+          "component": "inference",
+          "depends_on": [
+            "A05"
+          ],
+          "status": "IMPLEMENTATION_IDENTIFIED",
+          "evidence": []
+        },
+        {
+          "id": "D06",
+          "criterion": "Guarantee bounded progress for an eligible low-priority job.",
+          "component": "scheduler",
+          "depends_on": [
+            "A05"
+          ],
+          "status": "PARTIAL",
+          "evidence": []
+        },
+        {
+          "id": "D07",
+          "criterion": "Reserve capacity for critical recovery under load.",
+          "component": "lanes",
+          "depends_on": [
+            "A05"
+          ],
+          "status": "PARTIAL",
+          "evidence": []
+        },
+        {
+          "id": "D08",
+          "criterion": "Park a job awaiting CI, connectivity or user input.",
+          "component": "kernel",
+          "depends_on": [
+            "A05"
+          ],
+          "status": "IMPLEMENTATION_IDENTIFIED",
+          "evidence": []
+        },
+        {
+          "id": "D09",
+          "criterion": "Resume parked work when its dependency becomes available.",
+          "component": "kernel",
+          "depends_on": [
+            "A05"
+          ],
+          "status": "IMPLEMENTATION_IDENTIFIED",
+          "evidence": [
+            "rate-resume"
+          ]
+        },
+        {
+          "id": "D10",
+          "criterion": "Size worker allocations from live resource measurements.",
+          "component": "resources",
+          "depends_on": [
+            "A05"
+          ],
+          "status": "PARTIAL",
+          "evidence": []
+        }
+      ]
+    },
+    "E": {
+      "area": "Tool registry",
+      "requirements": [
+        {
+          "id": "E01",
+          "criterion": "Reuse an authorized capability registry across invocations.",
+          "component": "registry",
+          "depends_on": [
+            "A02"
+          ],
+          "status": "IMPLEMENTATION_IDENTIFIED",
+          "evidence": []
+        },
+        {
+          "id": "E02",
+          "criterion": "Compile tool schemas once per compatible contract revision.",
+          "component": "registry",
+          "depends_on": [
+            "A02"
+          ],
+          "status": "PARTIAL",
+          "evidence": []
+        },
+        {
+          "id": "E03",
+          "criterion": "Restore the authorized manifest from persistent storage.",
+          "component": "registry",
+          "depends_on": [
+            "A02"
+          ],
+          "status": "IMPLEMENTATION_IDENTIFIED",
+          "evidence": []
+        },
+        {
+          "id": "E04",
+          "criterion": "Bind discovery to a versioned capability fingerprint.",
+          "component": "catalog",
+          "depends_on": [
+            "A02"
+          ],
+          "status": "IMPLEMENTATION_IDENTIFIED",
+          "evidence": []
+        },
+        {
+          "id": "E05",
+          "criterion": "Invalidate only definitions affected by a contract change.",
+          "component": "catalog",
+          "depends_on": [
+            "A02"
+          ],
+          "status": "PARTIAL",
+          "evidence": []
+        },
+        {
+          "id": "E06",
+          "criterion": "Activate a single needed action from the authorized inventory.",
+          "component": "progressive",
+          "depends_on": [
+            "A02"
+          ],
+          "status": "IMPLEMENTATION_IDENTIFIED",
+          "evidence": []
+        },
+        {
+          "id": "E07",
+          "criterion": "Select tools using accepted task requirements.",
+          "component": "planner",
+          "depends_on": [
+            "A02"
+          ],
+          "status": "IMPLEMENTATION_IDENTIFIED",
+          "evidence": []
+        },
+        {
+          "id": "E08",
+          "criterion": "Retain measured tool reliability and latency in inventory.",
+          "component": "inventory",
+          "depends_on": [
+            "A02"
+          ],
+          "status": "IMPLEMENTATION_IDENTIFIED",
+          "evidence": []
+        },
+        {
+          "id": "E09",
+          "criterion": "Detect and disambiguate overlapping tool facades.",
+          "component": "progressive",
+          "depends_on": [
+            "A02"
+          ],
+          "status": "PARTIAL",
+          "evidence": []
+        },
+        {
+          "id": "E10",
+          "criterion": "Represent and query prerequisites between tool capabilities.",
+          "component": "progressive",
+          "depends_on": [
+            "A02"
+          ],
+          "status": "IMPLEMENTATION_IDENTIFIED",
+          "evidence": []
+        }
+      ]
+    },
+    "F": {
+      "area": "Gateway connections",
+      "requirements": [
+        {
+          "id": "F01",
+          "criterion": "Coordinate Gateway transport through a central connection owner.",
+          "component": "network",
+          "depends_on": [
+            "A02"
+          ],
+          "status": "PARTIAL",
+          "evidence": []
+        },
+        {
+          "id": "F02",
+          "criterion": "Observe Gateway and inference-provider health independently.",
+          "component": "readiness",
+          "depends_on": [
+            "A02"
+          ],
+          "status": "IMPLEMENTATION_IDENTIFIED",
+          "evidence": []
+        },
+        {
+          "id": "F03",
+          "criterion": "Report per-subsystem connection readiness.",
+          "component": "readiness",
+          "depends_on": [
+            "A02"
+          ],
+          "status": "IMPLEMENTATION_IDENTIFIED",
+          "evidence": []
+        },
+        {
+          "id": "F04",
+          "criterion": "Reuse authenticated connections across sequential healthy requests.",
+          "component": "network",
+          "depends_on": [
+            "A02"
+          ],
+          "status": "PARTIAL",
+          "evidence": []
+        },
+        {
+          "id": "F05",
+          "criterion": "Resume an event stream from an acknowledged position.",
+          "component": "events",
+          "depends_on": [
+            "A02"
+          ],
+          "status": "PARTIAL",
+          "evidence": []
+        },
+        {
+          "id": "F06",
+          "criterion": "Authenticate the selected LAN and Tailscale routes.",
+          "component": "network",
+          "depends_on": [
+            "A02"
+          ],
+          "status": "PARTIAL",
+          "evidence": []
+        },
+        {
+          "id": "F07",
+          "criterion": "Detect network and interface transitions during a task.",
+          "component": "network",
+          "depends_on": [
+            "A02"
+          ],
+          "status": "IMPLEMENTATION_IDENTIFIED",
+          "evidence": []
+        },
+        {
+          "id": "F08",
+          "criterion": "Recover transport without resubmitting accepted work.",
+          "component": "network",
+          "depends_on": [
+            "A02"
+          ],
+          "status": "PARTIAL",
+          "evidence": []
+        },
+        {
+          "id": "F09",
+          "criterion": "Retain qualified alternate Gateway routes by identity.",
+          "component": "route",
+          "depends_on": [
+            "A02"
+          ],
+          "status": "PARTIAL",
+          "evidence": []
+        },
+        {
+          "id": "F10",
+          "criterion": "Bound transport retries and issue a recovery receipt.",
+          "component": "recovery",
+          "depends_on": [
+            "A02"
+          ],
+          "status": "IMPLEMENTATION_IDENTIFIED",
+          "evidence": [
+            "index-window"
+          ]
+        }
+      ]
+    },
+    "G": {
+      "area": "Gateway protocol",
+      "requirements": [
+        {
+          "id": "G01",
+          "criterion": "Identify the negotiated Gateway protocol version.",
+          "component": "protocol",
+          "depends_on": [
+            "F01"
+          ],
+          "status": "IMPLEMENTATION_IDENTIFIED",
+          "evidence": []
+        },
+        {
+          "id": "G02",
+          "criterion": "Generate equivalent Kotlin and Python wire contracts.",
+          "component": "protocol",
+          "depends_on": [
+            "F01"
+          ],
+          "status": "PARTIAL",
+          "evidence": []
+        },
+        {
+          "id": "G03",
+          "criterion": "Negotiate supported capabilities when establishing a connection.",
+          "component": "protocol",
+          "depends_on": [
+            "F01"
+          ],
+          "status": "IMPLEMENTATION_IDENTIFIED",
+          "evidence": []
+        },
+        {
+          "id": "G04",
+          "criterion": "Accept compatible protocol extensions on an older client.",
+          "component": "protocol",
+          "depends_on": [
+            "F01"
+          ],
+          "status": "IMPLEMENTATION_IDENTIFIED",
+          "evidence": []
+        },
+        {
+          "id": "G05",
+          "criterion": "Use typed envelopes for authenticated operations.",
+          "component": "protocol",
+          "depends_on": [
+            "F01"
+          ],
+          "status": "IMPLEMENTATION_IDENTIFIED",
+          "evidence": []
+        },
+        {
+          "id": "G06",
+          "criterion": "Page or stream a large result within its accepted byte allowance.",
+          "component": "outputs",
+          "depends_on": [
+            "F01"
+          ],
+          "status": "IMPLEMENTATION_IDENTIFIED",
+          "evidence": []
+        },
+        {
+          "id": "G07",
+          "criterion": "Compress incremental transfers across Android and Gateway.",
+          "component": "sync",
+          "depends_on": [
+            "F01"
+          ],
+          "status": "PARTIAL",
+          "evidence": []
+        },
+        {
+          "id": "G08",
+          "criterion": "Identify emitted events with a monotonically ordered sequence.",
+          "component": "events",
+          "depends_on": [
+            "F01"
+          ],
+          "status": "IMPLEMENTATION_IDENTIFIED",
+          "evidence": []
+        },
+        {
+          "id": "G09",
+          "criterion": "Detect missing, repeated and reordered events during synchronization.",
+          "component": "events",
+          "depends_on": [
+            "F01"
+          ],
+          "status": "PARTIAL",
+          "evidence": []
+        },
+        {
+          "id": "G10",
+          "criterion": "Resume an artifact transfer and verify the final content digest.",
+          "component": "outputs",
+          "depends_on": [
+            "F01"
+          ],
+          "status": "PARTIAL",
+          "evidence": []
+        }
+      ]
+    },
+    "H": {
+      "area": "Execution ownership",
+      "requirements": [
+        {
+          "id": "H01",
+          "criterion": "Bind each accepted task to an explicit principal and route.",
+          "component": "binding",
+          "depends_on": [
+            "A02"
+          ],
+          "status": "IMPLEMENTATION_IDENTIFIED",
+          "evidence": []
+        },
+        {
+          "id": "H02",
+          "criterion": "Fence Android and Gateway mutations against the same target.",
+          "component": "binding",
+          "depends_on": [
+            "A02"
+          ],
+          "status": "PARTIAL",
+          "evidence": []
+        },
+        {
+          "id": "H03",
+          "criterion": "Renew a live worker lease while a batch is running.",
+          "component": "indexjob",
+          "depends_on": [
+            "A02"
+          ],
+          "status": "IMPLEMENTATION_IDENTIFIED",
+          "evidence": []
+        },
+        {
+          "id": "H04",
+          "criterion": "Reject a write from an expired or superseded worker.",
+          "component": "operations",
+          "depends_on": [
+            "A02"
+          ],
+          "status": "IMPLEMENTATION_IDENTIFIED",
+          "evidence": [
+            "resume-lease"
+          ]
+        },
+        {
+          "id": "H05",
+          "criterion": "Transfer ownership durably and retire the previous lease.",
+          "component": "binding",
+          "depends_on": [
+            "A02"
+          ],
+          "status": "PARTIAL",
+          "evidence": []
+        },
+        {
+          "id": "H06",
+          "criterion": "Migrate authorized read-only work across execution routes.",
+          "component": "route",
+          "depends_on": [
+            "A02"
+          ],
+          "status": "PARTIAL",
+          "evidence": []
+        },
+        {
+          "id": "H07",
+          "criterion": "Preserve execution identity across a route handoff.",
+          "component": "binding",
+          "depends_on": [
+            "A02"
+          ],
+          "status": "PARTIAL",
+          "evidence": []
+        },
+        {
+          "id": "H08",
+          "criterion": "Distinguish accepted, dispatched, executed and verified operations.",
+          "component": "operations",
+          "depends_on": [
+            "A02"
+          ],
+          "status": "IMPLEMENTATION_IDENTIFIED",
+          "evidence": []
+        },
+        {
+          "id": "H09",
+          "criterion": "Attach the owning Gateway job identity to each remote operation.",
+          "component": "operations",
+          "depends_on": [
+            "A02"
+          ],
+          "status": "PARTIAL",
+          "evidence": []
+        },
+        {
+          "id": "H10",
+          "criterion": "Preserve the ownership transition history for audit.",
+          "component": "evidence",
+          "depends_on": [
+            "A02"
+          ],
+          "status": "PARTIAL",
+          "evidence": []
+        }
+      ]
+    },
+    "I": {
+      "area": "Recovery and continuation",
+      "requirements": [
+        {
+          "id": "I01",
+          "criterion": "Restore the latest compatible durable checkpoint.",
+          "component": "checkpoints",
+          "depends_on": [
+            "H01"
+          ],
+          "status": "IMPLEMENTATION_IDENTIFIED",
+          "evidence": [
+            "index-resume"
+          ]
+        },
+        {
+          "id": "I02",
+          "criterion": "Restore the original task graph after Android process death.",
+          "component": "phone",
+          "depends_on": [
+            "H01"
+          ],
+          "status": "PARTIAL",
+          "evidence": []
+        },
+        {
+          "id": "I03",
+          "criterion": "Reconcile accepted Gateway jobs after a service restart.",
+          "component": "kernel",
+          "depends_on": [
+            "H01"
+          ],
+          "status": "IMPLEMENTATION_IDENTIFIED",
+          "evidence": [
+            "resume-lease"
+          ]
+        },
+        {
+          "id": "I04",
+          "criterion": "Reconcile an unknown GitHub mutation before any retry.",
+          "component": "operations",
+          "depends_on": [
+            "H01"
+          ],
+          "status": "IMPLEMENTATION_IDENTIFIED",
+          "evidence": []
+        },
+        {
+          "id": "I05",
+          "criterion": "Retain already verified operations when work resumes.",
+          "component": "plan",
+          "depends_on": [
+            "H01"
+          ],
+          "status": "IMPLEMENTATION_IDENTIFIED",
+          "evidence": [
+            "index-resume"
+          ]
+        },
+        {
+          "id": "I06",
+          "criterion": "Restore an interrupted collection at its bound continuation.",
+          "component": "pagerecover",
+          "depends_on": [
+            "H01"
+          ],
+          "status": "PARTIAL",
+          "evidence": [
+            "file-resume"
+          ]
+        },
+        {
+          "id": "I07",
+          "criterion": "Rebuild a derived index from retained authoritative fragments.",
+          "component": "fragments",
+          "depends_on": [
+            "H01"
+          ],
+          "status": "IMPLEMENTATION_IDENTIFIED",
+          "evidence": []
+        },
+        {
+          "id": "I08",
+          "criterion": "Renew authorized long-running work within its allowed horizon.",
+          "component": "indexjob",
+          "depends_on": [
+            "H01"
+          ],
+          "status": "PARTIAL",
+          "evidence": []
+        },
+        {
+          "id": "I09",
+          "criterion": "Preserve time, retry and authorization bounds on continuation.",
+          "component": "binding",
+          "depends_on": [
+            "H01"
+          ],
+          "status": "IMPLEMENTATION_IDENTIFIED",
+          "evidence": []
+        },
+        {
+          "id": "I10",
+          "criterion": "Continue resolves the original saved task and its next action.",
+          "component": "phone",
+          "depends_on": [
+            "H01"
+          ],
+          "status": "PARTIAL",
+          "evidence": []
+        }
+      ]
+    },
+    "J": {
+      "area": "Failure classification and repair",
+      "requirements": [
+        {
+          "id": "J01",
+          "criterion": "Normalize failure classes across transport, model and storage.",
+          "component": "recovery",
+          "depends_on": [
+            "A03"
+          ],
+          "status": "PARTIAL",
+          "evidence": []
+        },
+        {
+          "id": "J02",
+          "criterion": "Distinguish retryable transport, quota and permanent access failures.",
+          "component": "governor",
+          "depends_on": [
+            "A03"
+          ],
+          "status": "IMPLEMENTATION_IDENTIFIED",
+          "evidence": []
+        },
+        {
+          "id": "J03",
+          "criterion": "Open and recover a scoped circuit breaker without replaying writes.",
+          "component": "governor",
+          "depends_on": [
+            "A03"
+          ],
+          "status": "IMPLEMENTATION_IDENTIFIED",
+          "evidence": []
+        },
+        {
+          "id": "J04",
+          "criterion": "Stop or replan when a task stops producing substantive progress.",
+          "component": "kernel",
+          "depends_on": [
+            "A03"
+          ],
+          "status": "PARTIAL",
+          "evidence": []
+        },
+        {
+          "id": "J05",
+          "criterion": "Detect repeated operations that supply no new evidence.",
+          "component": "next",
+          "depends_on": [
+            "A03"
+          ],
+          "status": "PARTIAL",
+          "evidence": []
+        },
+        {
+          "id": "J06",
+          "criterion": "Replace a failed read with a qualified immutable alternative.",
+          "component": "backend",
+          "depends_on": [
+            "A03"
+          ],
+          "status": "IMPLEMENTATION_IDENTIFIED",
+          "evidence": []
+        },
+        {
+          "id": "J07",
+          "criterion": "Escalate only a decision the current grants cannot resolve.",
+          "component": "decision",
+          "depends_on": [
+            "A03"
+          ],
+          "status": "PARTIAL",
+          "evidence": []
+        },
+        {
+          "id": "J08",
+          "criterion": "Select a recovery action from the observed failure class.",
+          "component": "recovery",
+          "depends_on": [
+            "A03"
+          ],
+          "status": "PARTIAL",
+          "evidence": []
+        },
+        {
+          "id": "J09",
+          "criterion": "Recall incident-specific repair evidence within its scope.",
+          "component": "memory",
+          "depends_on": [
+            "A03"
+          ],
+          "status": "PARTIAL",
+          "evidence": []
+        },
+        {
+          "id": "J10",
+          "criterion": "Verify the original criterion after recovery.",
+          "component": "acceptance",
+          "depends_on": [
+            "A03"
+          ],
+          "status": "PARTIAL",
+          "evidence": []
+        }
+      ]
+    },
+    "K": {
+      "area": "GitHub API",
+      "requirements": [
+        {
+          "id": "K01",
+          "criterion": "Route REST and GraphQL through one credential-aware adapter.",
+          "component": "backend",
+          "depends_on": [
+            "H01"
+          ],
+          "status": "IMPLEMENTATION_IDENTIFIED",
+          "evidence": []
+        },
+        {
+          "id": "K02",
+          "criterion": "Pin API versions and negotiate supported server capabilities.",
+          "component": "backend",
+          "depends_on": [
+            "H01"
+          ],
+          "status": "PARTIAL",
+          "evidence": []
+        },
+        {
+          "id": "K03",
+          "criterion": "Choose an endpoint appropriate to the request.",
+          "component": "planner",
+          "depends_on": [
+            "H01"
+          ],
+          "status": "PARTIAL",
+          "evidence": []
+        },
+        {
+          "id": "K04",
+          "criterion": "Construct GraphQL reads against supported schema fields.",
+          "component": "backend",
+          "depends_on": [
+            "H01"
+          ],
+          "status": "PARTIAL",
+          "evidence": []
+        },
+        {
+          "id": "K05",
+          "criterion": "Bound multi-resource reads by scope and quota.",
+          "component": "batch",
+          "depends_on": [
+            "H01"
+          ],
+          "status": "IMPLEMENTATION_IDENTIFIED",
+          "evidence": []
+        },
+        {
+          "id": "K06",
+          "criterion": "Share primary rate limits across an account's workloads.",
+          "component": "governor",
+          "depends_on": [
+            "H01"
+          ],
+          "status": "PARTIAL",
+          "evidence": []
+        },
+        {
+          "id": "K07",
+          "criterion": "Track secondary cooldowns independently of resource quotas.",
+          "component": "governor",
+          "depends_on": [
+            "H01"
+          ],
+          "status": "IMPLEMENTATION_IDENTIFIED",
+          "evidence": [
+            "rate-resume"
+          ]
+        },
+        {
+          "id": "K08",
+          "criterion": "Pace requests using observed limits and retry times.",
+          "component": "governor",
+          "depends_on": [
+            "H01"
+          ],
+          "status": "IMPLEMENTATION_IDENTIFIED",
+          "evidence": []
+        },
+        {
+          "id": "K09",
+          "criterion": "Wake relevant jobs from authenticated GitHub webhooks.",
+          "component": "webhook",
+          "depends_on": [
+            "H01"
+          ],
+          "status": "IMPLEMENTATION_IDENTIFIED",
+          "evidence": [
+            "webhook",
+            "webhook-auth"
+          ]
+        },
+        {
+          "id": "K10",
+          "criterion": "Record every physical request with its job and timing.",
+          "component": "backend",
+          "depends_on": [
+            "H01"
+          ],
+          "status": "PARTIAL",
+          "evidence": []
+        }
+      ]
+    },
+    "L": {
+      "area": "Pagination",
+      "requirements": [
+        {
+          "id": "L01",
+          "criterion": "Use a common pagination contract across collection types.",
+          "component": "pager",
+          "depends_on": [
+            "K01"
+          ],
+          "status": "PARTIAL",
+          "evidence": []
+        },
+        {
+          "id": "L02",
+          "criterion": "Follow authoritative continuation links within the authorized origin.",
+          "component": "pager",
+          "depends_on": [
+            "K01"
+          ],
+          "status": "PARTIAL",
+          "evidence": []
+        },
+        {
+          "id": "L03",
+          "criterion": "Persist pagination cursors and their query scope across sessions.",
+          "component": "pagerecover",
+          "depends_on": [
+            "K01"
+          ],
+          "status": "PARTIAL",
+          "evidence": [
+            "file-resume"
+          ]
+        },
+        {
+          "id": "L04",
+          "criterion": "Reject duplicate records and repeated cursors across check pages.",
+          "component": "checks",
+          "depends_on": [
+            "K01"
+          ],
+          "status": "IMPLEMENTATION_IDENTIFIED",
+          "evidence": [
+            "duplicates"
+          ]
+        },
+        {
+          "id": "L05",
+          "criterion": "Traverse the GraphQL cursor connection through its terminal page.",
+          "component": "checks",
+          "depends_on": [
+            "K01"
+          ],
+          "status": "IMPLEMENTATION_IDENTIFIED",
+          "evidence": [
+            "scale"
+          ]
+        },
+        {
+          "id": "L06",
+          "criterion": "Retain a completeness receipt for every collected inventory.",
+          "component": "checks",
+          "depends_on": [
+            "K01"
+          ],
+          "status": "PARTIAL",
+          "evidence": [
+            "scale",
+            "duplicates"
+          ]
+        },
+        {
+          "id": "L07",
+          "criterion": "Distinguish an empty collection from an incomplete one.",
+          "component": "checks",
+          "depends_on": [
+            "K01"
+          ],
+          "status": "IMPLEMENTATION_IDENTIFIED",
+          "evidence": [
+            "duplicates"
+          ]
+        },
+        {
+          "id": "L08",
+          "criterion": "Retrieve all authorized pages within the agreed limits.",
+          "component": "pager",
+          "depends_on": [
+            "K01"
+          ],
+          "status": "PARTIAL",
+          "evidence": []
+        },
+        {
+          "id": "L09",
+          "criterion": "Evaluate all checks and project bounded rows for model delivery.",
+          "component": "checks",
+          "depends_on": [
+            "K01"
+          ],
+          "status": "IMPLEMENTATION_IDENTIFIED",
+          "evidence": [
+            "scale"
+          ]
+        },
+        {
+          "id": "L10",
+          "criterion": "Handle thousands of checks, commits, releases, issues and PR files.",
+          "component": "checks",
+          "depends_on": [
+            "K01"
+          ],
+          "status": "PARTIAL",
+          "evidence": [
+            "scale",
+            "git-files"
+          ]
+        }
+      ]
+    },
+    "M": {
+      "area": "Caching",
+      "requirements": [
+        {
+          "id": "M01",
+          "criterion": "Reuse immutable Git objects keyed by content identity.",
+          "component": "cache",
+          "depends_on": [
+            "K01"
+          ],
+          "status": "IMPLEMENTATION_IDENTIFIED",
+          "evidence": []
+        },
+        {
+          "id": "M02",
+          "criterion": "Apply explicit freshness rules to mutable resources.",
+          "component": "cache",
+          "depends_on": [
+            "K01"
+          ],
+          "status": "PARTIAL",
+          "evidence": []
+        },
+        {
+          "id": "M03",
+          "criterion": "Use conditional ETag requests on compatible reads.",
+          "component": "phoneapi",
+          "depends_on": [
+            "K01"
+          ],
+          "status": "IMPLEMENTATION_IDENTIFIED",
+          "evidence": []
+        },
+        {
+          "id": "M04",
+          "criterion": "Coalesce identical authorized in-flight reads.",
+          "component": "cache",
+          "depends_on": [
+            "K01"
+          ],
+          "status": "IMPLEMENTATION_IDENTIFIED",
+          "evidence": []
+        },
+        {
+          "id": "M05",
+          "criterion": "Share retained evidence only between compatible tasks.",
+          "component": "cache",
+          "depends_on": [
+            "K01"
+          ],
+          "status": "PARTIAL",
+          "evidence": []
+        },
+        {
+          "id": "M06",
+          "criterion": "Isolate cached results by repository, account and permission.",
+          "component": "cache",
+          "depends_on": [
+            "K01"
+          ],
+          "status": "IMPLEMENTATION_IDENTIFIED",
+          "evidence": []
+        },
+        {
+          "id": "M07",
+          "criterion": "Invalidate branch-dependent selections when the head advances.",
+          "component": "graph",
+          "depends_on": [
+            "K01"
+          ],
+          "status": "PARTIAL",
+          "evidence": [
+            "file-resume"
+          ]
+        },
+        {
+          "id": "M08",
+          "criterion": "Evict cached entries according to a bounded memory budget.",
+          "component": "cache",
+          "depends_on": [
+            "K01"
+          ],
+          "status": "IMPLEMENTATION_IDENTIFIED",
+          "evidence": []
+        },
+        {
+          "id": "M09",
+          "criterion": "Refuse stale mutable observations during verification.",
+          "component": "evidence",
+          "depends_on": [
+            "K01"
+          ],
+          "status": "PARTIAL",
+          "evidence": []
+        },
+        {
+          "id": "M10",
+          "criterion": "Count cache hits, joined reads and avoided requests.",
+          "component": "cache",
+          "depends_on": [
+            "K01"
+          ],
+          "status": "IMPLEMENTATION_IDENTIFIED",
+          "evidence": []
+        }
+      ]
+    },
+    "N": {
+      "area": "Repository graph",
+      "requirements": [
+        {
+          "id": "N01",
+          "criterion": "Execute large repository indexing jobs on Gateway.",
+          "component": "graph",
+          "depends_on": [
+            "M01"
+          ],
+          "status": "IMPLEMENTATION_IDENTIFIED",
+          "evidence": [
+            "index-resume",
+            "index-window"
+          ]
+        },
+        {
+          "id": "N02",
+          "criterion": "Enumerate a complete pinned Git tree including truncated subtrees.",
+          "component": "graph",
+          "depends_on": [
+            "M01"
+          ],
+          "status": "IMPLEMENTATION_IDENTIFIED",
+          "evidence": []
+        },
+        {
+          "id": "N03",
+          "criterion": "Reuse unchanged source fragments by immutable blob identity.",
+          "component": "fragments",
+          "depends_on": [
+            "M01"
+          ],
+          "status": "IMPLEMENTATION_IDENTIFIED",
+          "evidence": []
+        },
+        {
+          "id": "N04",
+          "criterion": "Build cross-file symbol relationships with provenance.",
+          "component": "graphengine",
+          "depends_on": [
+            "M01"
+          ],
+          "status": "PARTIAL",
+          "evidence": []
+        },
+        {
+          "id": "N05",
+          "criterion": "Map classes, functions and interfaces in supported source.",
+          "component": "extract",
+          "depends_on": [
+            "M01"
+          ],
+          "status": "IMPLEMENTATION_IDENTIFIED",
+          "evidence": []
+        },
+        {
+          "id": "N06",
+          "criterion": "Track package and module relationships.",
+          "component": "graphengine",
+          "depends_on": [
+            "M01"
+          ],
+          "status": "PARTIAL",
+          "evidence": []
+        },
+        {
+          "id": "N07",
+          "criterion": "Construct dependency and call graphs with resolution confidence.",
+          "component": "graphengine",
+          "depends_on": [
+            "M01"
+          ],
+          "status": "PARTIAL",
+          "evidence": []
+        },
+        {
+          "id": "N08",
+          "criterion": "Identify code ownership and architectural boundaries.",
+          "component": "graphengine",
+          "depends_on": [
+            "M01"
+          ],
+          "status": "PARTIAL",
+          "evidence": []
+        },
+        {
+          "id": "N09",
+          "criterion": "Retain branch- and revision-specific graph snapshots.",
+          "component": "fragments",
+          "depends_on": [
+            "M01"
+          ],
+          "status": "IMPLEMENTATION_IDENTIFIED",
+          "evidence": []
+        },
+        {
+          "id": "N10",
+          "criterion": "Recompute affected graph fragments after a source change.",
+          "component": "fragments",
+          "depends_on": [
+            "M01"
+          ],
+          "status": "IMPLEMENTATION_IDENTIFIED",
+          "evidence": []
+        }
+      ]
+    },
+    "O": {
+      "area": "Semantic code intelligence",
+      "requirements": [
+        {
+          "id": "O01",
+          "criterion": "Obtain language-server-backed evidence for source relationships.",
+          "component": "lsp",
+          "depends_on": [
+            "N02"
+          ],
+          "status": "PARTIAL",
+          "evidence": []
+        },
+        {
+          "id": "O02",
+          "criterion": "Parse supported languages with syntax-aware extractors.",
+          "component": "extract",
+          "depends_on": [
+            "N02"
+          ],
+          "status": "IMPLEMENTATION_IDENTIFIED",
+          "evidence": []
+        },
+        {
+          "id": "O03",
+          "criterion": "Resolve Kotlin and Java relationships against compiler evidence.",
+          "component": "compiler",
+          "depends_on": [
+            "N02"
+          ],
+          "status": "PARTIAL",
+          "evidence": []
+        },
+        {
+          "id": "O04",
+          "criterion": "Analyze Python symbols and module dependencies.",
+          "component": "extract",
+          "depends_on": [
+            "N02"
+          ],
+          "status": "IMPLEMENTATION_IDENTIFIED",
+          "evidence": []
+        },
+        {
+          "id": "O05",
+          "criterion": "Index JavaScript and TypeScript source structures.",
+          "component": "extract",
+          "depends_on": [
+            "N02"
+          ],
+          "status": "PARTIAL",
+          "evidence": []
+        },
+        {
+          "id": "O06",
+          "criterion": "Trace symbol definitions and references across files.",
+          "component": "lsp",
+          "depends_on": [
+            "N02"
+          ],
+          "status": "PARTIAL",
+          "evidence": []
+        },
+        {
+          "id": "O07",
+          "criterion": "Resolve inherited and overridden implementations.",
+          "component": "compiler",
+          "depends_on": [
+            "N02"
+          ],
+          "status": "PARTIAL",
+          "evidence": []
+        },
+        {
+          "id": "O08",
+          "criterion": "Associate generated code with its build origin.",
+          "component": "compiler",
+          "depends_on": [
+            "N02"
+          ],
+          "status": "PARTIAL",
+          "evidence": []
+        },
+        {
+          "id": "O09",
+          "criterion": "Detect unreachable or obsolete source with evidence.",
+          "component": "graphengine",
+          "depends_on": [
+            "N02"
+          ],
+          "status": "NO_IMPLEMENTATION_IDENTIFIED",
+          "evidence": []
+        },
+        {
+          "id": "O10",
+          "criterion": "Map observed runtime behavior to source at an exact revision.",
+          "component": "compiler",
+          "depends_on": [
+            "N02"
+          ],
+          "status": "PARTIAL",
+          "evidence": []
+        }
+      ]
+    },
+    "P": {
+      "area": "Context and memory",
+      "requirements": [
+        {
+          "id": "P01",
+          "criterion": "Allocate context from measured token budgets.",
+          "component": "budget",
+          "depends_on": [
+            "A03"
+          ],
+          "status": "IMPLEMENTATION_IDENTIFIED",
+          "evidence": []
+        },
+        {
+          "id": "P02",
+          "criterion": "Store durable evidence independently of model context.",
+          "component": "evidence",
+          "depends_on": [
+            "A03"
+          ],
+          "status": "IMPLEMENTATION_IDENTIFIED",
+          "evidence": []
+        },
+        {
+          "id": "P03",
+          "criterion": "Retrieve relevant source ranges within a request budget.",
+          "component": "context",
+          "depends_on": [
+            "A03"
+          ],
+          "status": "IMPLEMENTATION_IDENTIFIED",
+          "evidence": []
+        },
+        {
+          "id": "P04",
+          "criterion": "Bind source summaries to a specific revision.",
+          "component": "context",
+          "depends_on": [
+            "A03"
+          ],
+          "status": "IMPLEMENTATION_IDENTIFIED",
+          "evidence": []
+        },
+        {
+          "id": "P05",
+          "criterion": "Produce hierarchical repository summaries.",
+          "component": "graphengine",
+          "depends_on": [
+            "A03"
+          ],
+          "status": "PARTIAL",
+          "evidence": []
+        },
+        {
+          "id": "P06",
+          "criterion": "Preserve user requirements through model-context compaction.",
+          "component": "budget",
+          "depends_on": [
+            "A03"
+          ],
+          "status": "PARTIAL",
+          "evidence": []
+        },
+        {
+          "id": "P07",
+          "criterion": "Deduplicate repeated context within a selection.",
+          "component": "context",
+          "depends_on": [
+            "A03"
+          ],
+          "status": "IMPLEMENTATION_IDENTIFIED",
+          "evidence": []
+        },
+        {
+          "id": "P08",
+          "criterion": "Scope persistent engineering memory to authorized sessions.",
+          "component": "memory",
+          "depends_on": [
+            "A03"
+          ],
+          "status": "IMPLEMENTATION_IDENTIFIED",
+          "evidence": []
+        },
+        {
+          "id": "P09",
+          "criterion": "Retrieve compatible earlier repair evidence.",
+          "component": "memory",
+          "depends_on": [
+            "A03"
+          ],
+          "status": "IMPLEMENTATION_IDENTIFIED",
+          "evidence": []
+        },
+        {
+          "id": "P10",
+          "criterion": "Exclude unrelated conversation history from engineering context.",
+          "component": "context",
+          "depends_on": [
+            "A03"
+          ],
+          "status": "PARTIAL",
+          "evidence": []
+        }
+      ]
+    },
+    "Q": {
+      "area": "Model routing",
+      "requirements": [
+        {
+          "id": "Q01",
+          "criterion": "Select execution and inference routes independently.",
+          "component": "route",
+          "depends_on": [
+            "B01"
+          ],
+          "status": "IMPLEMENTATION_IDENTIFIED",
+          "evidence": []
+        },
+        {
+          "id": "Q02",
+          "criterion": "Keep the selected model unless an explicit fallback applies.",
+          "component": "route",
+          "depends_on": [
+            "B01"
+          ],
+          "status": "IMPLEMENTATION_IDENTIFIED",
+          "evidence": []
+        },
+        {
+          "id": "Q03",
+          "criterion": "Qualify models using measured engineering outcomes.",
+          "component": "qualification",
+          "depends_on": [
+            "B01"
+          ],
+          "status": "PARTIAL",
+          "evidence": []
+        },
+        {
+          "id": "Q04",
+          "criterion": "Dispatch routine classifications to approved lightweight models.",
+          "component": "routing",
+          "depends_on": [
+            "B01"
+          ],
+          "status": "PARTIAL",
+          "evidence": []
+        },
+        {
+          "id": "Q05",
+          "criterion": "Route difficult architecture decisions to eligible stronger models.",
+          "component": "routing",
+          "depends_on": [
+            "B01"
+          ],
+          "status": "PARTIAL",
+          "evidence": []
+        },
+        {
+          "id": "Q06",
+          "criterion": "Estimate context capacity before model dispatch.",
+          "component": "budget",
+          "depends_on": [
+            "B01"
+          ],
+          "status": "IMPLEMENTATION_IDENTIFIED",
+          "evidence": []
+        },
+        {
+          "id": "Q07",
+          "criterion": "Select only features supported by the configured model.",
+          "component": "capabilities",
+          "depends_on": [
+            "B01"
+          ],
+          "status": "IMPLEMENTATION_IDENTIFIED",
+          "evidence": []
+        },
+        {
+          "id": "Q08",
+          "criterion": "Coordinate explicitly authorized local and cloud inference.",
+          "component": "routing",
+          "depends_on": [
+            "B01"
+          ],
+          "status": "PARTIAL",
+          "evidence": []
+        },
+        {
+          "id": "Q09",
+          "criterion": "Record actual model participation and observed token use.",
+          "component": "trace",
+          "depends_on": [
+            "B01"
+          ],
+          "status": "PARTIAL",
+          "evidence": []
+        },
+        {
+          "id": "Q10",
+          "criterion": "Continue deterministic operations when optional inference fails.",
+          "component": "backend",
+          "depends_on": [
+            "B01"
+          ],
+          "status": "PARTIAL",
+          "evidence": []
+        }
+      ]
+    },
+    "R": {
+      "area": "Specialist workers",
+      "requirements": [
+        {
+          "id": "R01",
+          "criterion": "Assign architecture planning to a scoped planner.",
+          "component": "worker",
+          "depends_on": [
+            "C01",
+            "H01"
+          ],
+          "status": "PARTIAL",
+          "evidence": []
+        },
+        {
+          "id": "R02",
+          "criterion": "Run a repository investigator with a bounded read scope.",
+          "component": "worker",
+          "depends_on": [
+            "C01",
+            "H01"
+          ],
+          "status": "IMPLEMENTATION_IDENTIFIED",
+          "evidence": []
+        },
+        {
+          "id": "R03",
+          "criterion": "Give the implementation worker only authorized edit paths.",
+          "component": "worker",
+          "depends_on": [
+            "C01",
+            "H01"
+          ],
+          "status": "IMPLEMENTATION_IDENTIFIED",
+          "evidence": []
+        },
+        {
+          "id": "R04",
+          "criterion": "Run regression and test workers against a shared candidate.",
+          "component": "worker",
+          "depends_on": [
+            "C01",
+            "H01"
+          ],
+          "status": "IMPLEMENTATION_IDENTIFIED",
+          "evidence": []
+        },
+        {
+          "id": "R05",
+          "criterion": "Have an independent reviewer inspect a candidate patch.",
+          "component": "specialist",
+          "depends_on": [
+            "C01",
+            "H01"
+          ],
+          "status": "IMPLEMENTATION_IDENTIFIED",
+          "evidence": []
+        },
+        {
+          "id": "R06",
+          "criterion": "Assign CI failure analysis to a dedicated specialist.",
+          "component": "specialist",
+          "depends_on": [
+            "C01",
+            "H01"
+          ],
+          "status": "IMPLEMENTATION_IDENTIFIED",
+          "evidence": []
+        },
+        {
+          "id": "R07",
+          "criterion": "Isolate the security reviewer's evidence and permissions.",
+          "component": "specialist",
+          "depends_on": [
+            "C01",
+            "H01"
+          ],
+          "status": "IMPLEMENTATION_IDENTIFIED",
+          "evidence": []
+        },
+        {
+          "id": "R08",
+          "criterion": "Run a release-engineering worker under the publication policy.",
+          "component": "release",
+          "depends_on": [
+            "C01",
+            "H01"
+          ],
+          "status": "PARTIAL",
+          "evidence": []
+        },
+        {
+          "id": "R09",
+          "criterion": "Coordinate worker inputs and conclusions with typed receipts.",
+          "component": "contracts",
+          "depends_on": [
+            "C01",
+            "H01"
+          ],
+          "status": "IMPLEMENTATION_IDENTIFIED",
+          "evidence": []
+        },
+        {
+          "id": "R10",
+          "criterion": "Require independent verification for critical generated changes.",
+          "component": "acceptance",
+          "depends_on": [
+            "C01",
+            "H01"
+          ],
+          "status": "PARTIAL",
+          "evidence": []
+        }
+      ]
+    },
+    "S": {
+      "area": "Native Git",
+      "requirements": [
+        {
+          "id": "S01",
+          "criterion": "Qualify the native Git runtime before host operations.",
+          "component": "native",
+          "depends_on": [
+            "H01"
+          ],
+          "status": "IMPLEMENTATION_IDENTIFIED",
+          "evidence": []
+        },
+        {
+          "id": "S02",
+          "criterion": "Support full repository clones with verified remote identity.",
+          "component": "native",
+          "depends_on": [
+            "H01"
+          ],
+          "status": "IMPLEMENTATION_IDENTIFIED",
+          "evidence": []
+        },
+        {
+          "id": "S03",
+          "criterion": "Support partial and sparse clones when qualified.",
+          "component": "native",
+          "depends_on": [
+            "H01"
+          ],
+          "status": "PARTIAL",
+          "evidence": []
+        },
+        {
+          "id": "S04",
+          "criterion": "Maintain reusable repository mirrors on Gateway.",
+          "component": "source",
+          "depends_on": [
+            "H01"
+          ],
+          "status": "IMPLEMENTATION_IDENTIFIED",
+          "evidence": []
+        },
+        {
+          "id": "S05",
+          "criterion": "Create isolated task worktrees for engineering checks.",
+          "component": "validation",
+          "depends_on": [
+            "H01"
+          ],
+          "status": "IMPLEMENTATION_IDENTIFIED",
+          "evidence": []
+        },
+        {
+          "id": "S06",
+          "criterion": "Support authorized merge and rebase operations.",
+          "component": "source",
+          "depends_on": [
+            "H01"
+          ],
+          "status": "PARTIAL",
+          "evidence": []
+        },
+        {
+          "id": "S07",
+          "criterion": "Identify and analyze conflicting source changes.",
+          "component": "backend",
+          "depends_on": [
+            "H01"
+          ],
+          "status": "PARTIAL",
+          "evidence": []
+        },
+        {
+          "id": "S08",
+          "criterion": "Publish multi-file changes as one atomic Git commit.",
+          "component": "backend",
+          "depends_on": [
+            "H01"
+          ],
+          "status": "IMPLEMENTATION_IDENTIFIED",
+          "evidence": []
+        },
+        {
+          "id": "S09",
+          "criterion": "Compare the local and remote tree at the approved revision.",
+          "component": "source",
+          "depends_on": [
+            "H01"
+          ],
+          "status": "IMPLEMENTATION_IDENTIFIED",
+          "evidence": []
+        },
+        {
+          "id": "S10",
+          "criterion": "Verify remote branch state after a push.",
+          "component": "backend",
+          "depends_on": [
+            "H01"
+          ],
+          "status": "IMPLEMENTATION_IDENTIFIED",
+          "evidence": []
+        }
+      ]
+    },
+    "T": {
+      "area": "Concurrent workers",
+      "requirements": [
+        {
+          "id": "T01",
+          "criterion": "Detect when another worker advances the selected branch.",
+          "component": "backend",
+          "depends_on": [
+            "S05",
+            "H01"
+          ],
+          "status": "IMPLEMENTATION_IDENTIFIED",
+          "evidence": [
+            "ref-fence"
+          ]
+        },
+        {
+          "id": "T02",
+          "criterion": "Refresh branch identity before committing.",
+          "component": "backend",
+          "depends_on": [
+            "S05",
+            "H01"
+          ],
+          "status": "IMPLEMENTATION_IDENTIFIED",
+          "evidence": []
+        },
+        {
+          "id": "T03",
+          "criterion": "Compare the current head to the worker's expected revision.",
+          "component": "backend",
+          "depends_on": [
+            "S05",
+            "H01"
+          ],
+          "status": "IMPLEMENTATION_IDENTIFIED",
+          "evidence": [
+            "ref-fence"
+          ]
+        },
+        {
+          "id": "T04",
+          "criterion": "Detect overlapping source changes before adopting a new head.",
+          "component": "backend",
+          "depends_on": [
+            "S05",
+            "H01"
+          ],
+          "status": "IMPLEMENTATION_IDENTIFIED",
+          "evidence": [
+            "ref-fence"
+          ]
+        },
+        {
+          "id": "T05",
+          "criterion": "Isolate concurrent workers' workspaces.",
+          "component": "worker",
+          "depends_on": [
+            "S05",
+            "H01"
+          ],
+          "status": "IMPLEMENTATION_IDENTIFIED",
+          "evidence": []
+        },
+        {
+          "id": "T06",
+          "criterion": "Reserve conflicting edit scopes until the outcome is known.",
+          "component": "contracts",
+          "depends_on": [
+            "S05",
+            "H01"
+          ],
+          "status": "IMPLEMENTATION_IDENTIFIED",
+          "evidence": []
+        },
+        {
+          "id": "T07",
+          "criterion": "Integrate safe disjoint changes after validating them.",
+          "component": "backend",
+          "depends_on": [
+            "S05",
+            "H01"
+          ],
+          "status": "PARTIAL",
+          "evidence": []
+        },
+        {
+          "id": "T08",
+          "criterion": "Re-run affected checks when another commit arrives.",
+          "component": "backend",
+          "depends_on": [
+            "S05",
+            "H01"
+          ],
+          "status": "PARTIAL",
+          "evidence": []
+        },
+        {
+          "id": "T09",
+          "criterion": "Prevent force-pushes and unauthorized history replacement.",
+          "component": "operations",
+          "depends_on": [
+            "S05",
+            "H01"
+          ],
+          "status": "IMPLEMENTATION_IDENTIFIED",
+          "evidence": []
+        },
+        {
+          "id": "T10",
+          "criterion": "Coordinate publication across simultaneously active workers.",
+          "component": "publish",
+          "depends_on": [
+            "S05",
+            "H01"
+          ],
+          "status": "PARTIAL",
+          "evidence": []
+        }
+      ]
+    },
+    "U": {
+      "area": "Coding engine",
+      "requirements": [
+        {
+          "id": "U01",
+          "criterion": "Plan an implementation from verified source observations.",
+          "component": "workspace",
+          "depends_on": [
+            "S05"
+          ],
+          "status": "PARTIAL",
+          "evidence": []
+        },
+        {
+          "id": "U02",
+          "criterion": "Produce a targeted source patch for the accepted task.",
+          "component": "patches",
+          "depends_on": [
+            "S05"
+          ],
+          "status": "IMPLEMENTATION_IDENTIFIED",
+          "evidence": []
+        },
+        {
+          "id": "U03",
+          "criterion": "Apply structured syntax-aware changes to supported source.",
+          "component": "patches",
+          "depends_on": [
+            "S05"
+          ],
+          "status": "PARTIAL",
+          "evidence": []
+        },
+        {
+          "id": "U04",
+          "criterion": "Reject a patch when a source precondition hash no longer matches.",
+          "component": "backend",
+          "depends_on": [
+            "S05"
+          ],
+          "status": "IMPLEMENTATION_IDENTIFIED",
+          "evidence": []
+        },
+        {
+          "id": "U05",
+          "criterion": "Coordinate changes across files during refactoring.",
+          "component": "patches",
+          "depends_on": [
+            "S05"
+          ],
+          "status": "PARTIAL",
+          "evidence": []
+        },
+        {
+          "id": "U06",
+          "criterion": "Update affected tests along with implementation changes.",
+          "component": "worker",
+          "depends_on": [
+            "S05"
+          ],
+          "status": "PARTIAL",
+          "evidence": []
+        },
+        {
+          "id": "U07",
+          "criterion": "Update dependencies when required by an accepted patch.",
+          "component": "patches",
+          "depends_on": [
+            "S05"
+          ],
+          "status": "PARTIAL",
+          "evidence": []
+        },
+        {
+          "id": "U08",
+          "criterion": "Synchronize generated inventories with their sources.",
+          "component": "validation",
+          "depends_on": [
+            "S05"
+          ],
+          "status": "PARTIAL",
+          "evidence": []
+        },
+        {
+          "id": "U09",
+          "criterion": "Detect architectural regressions before committing.",
+          "component": "validation",
+          "depends_on": [
+            "S05"
+          ],
+          "status": "PARTIAL",
+          "evidence": []
+        },
+        {
+          "id": "U10",
+          "criterion": "Produce an implementation summary tied to observed changes.",
+          "component": "report",
+          "depends_on": [
+            "S05"
+          ],
+          "status": "IMPLEMENTATION_IDENTIFIED",
+          "evidence": []
+        }
+      ]
+    },
+    "V": {
+      "area": "Pull request analysis",
+      "requirements": [
+        {
+          "id": "V01",
+          "criterion": "Resolve the latest applicable PR from the selected repository.",
+          "component": "adoption",
+          "depends_on": [
+            "S08"
+          ],
+          "status": "IMPLEMENTATION_IDENTIFIED",
+          "evidence": []
+        },
+        {
+          "id": "V02",
+          "criterion": "Obtain the complete changed-file inventory at pinned base and head.",
+          "component": "pullfiles",
+          "depends_on": [
+            "S08"
+          ],
+          "status": "IMPLEMENTATION_IDENTIFIED",
+          "evidence": [
+            "git-files"
+          ]
+        },
+        {
+          "id": "V03",
+          "criterion": "Detect GitHub's file limit and compare approved Git objects.",
+          "component": "pullfiles",
+          "depends_on": [
+            "S08"
+          ],
+          "status": "IMPLEMENTATION_IDENTIFIED",
+          "evidence": [
+            "git-files"
+          ]
+        },
+        {
+          "id": "V04",
+          "criterion": "Summarize a large diff by hierarchy and subsystem.",
+          "component": "graphengine",
+          "depends_on": [
+            "S08"
+          ],
+          "status": "PARTIAL",
+          "evidence": []
+        },
+        {
+          "id": "V05",
+          "criterion": "Classify a PR's changes by subsystem.",
+          "component": "graphengine",
+          "depends_on": [
+            "S08"
+          ],
+          "status": "PARTIAL",
+          "evidence": []
+        },
+        {
+          "id": "V06",
+          "criterion": "Identify changed behaviors that lack matching tests.",
+          "component": "validation",
+          "depends_on": [
+            "S08"
+          ],
+          "status": "PARTIAL",
+          "evidence": []
+        },
+        {
+          "id": "V07",
+          "criterion": "Identify unexpected changes outside the accepted task.",
+          "component": "workspace",
+          "depends_on": [
+            "S08"
+          ],
+          "status": "PARTIAL",
+          "evidence": []
+        },
+        {
+          "id": "V08",
+          "criterion": "Retrieve unresolved review threads and their comments.",
+          "component": "review",
+          "depends_on": [
+            "S08"
+          ],
+          "status": "PARTIAL",
+          "evidence": []
+        },
+        {
+          "id": "V09",
+          "criterion": "Track addressed and outstanding review findings.",
+          "component": "review",
+          "depends_on": [
+            "S08"
+          ],
+          "status": "PARTIAL",
+          "evidence": []
+        },
+        {
+          "id": "V10",
+          "criterion": "Produce a PR review with source locations at the reviewed commit.",
+          "component": "report",
+          "depends_on": [
+            "S08"
+          ],
+          "status": "PARTIAL",
+          "evidence": []
+        }
+      ]
+    },
+    "W": {
+      "area": "Testing",
+      "requirements": [
+        {
+          "id": "W01",
+          "criterion": "Discover supported test frameworks in a workspace.",
+          "component": "discover",
+          "depends_on": [
+            "U02"
+          ],
+          "status": "IMPLEMENTATION_IDENTIFIED",
+          "evidence": []
+        },
+        {
+          "id": "W02",
+          "criterion": "Select tests affected by the candidate changes.",
+          "component": "discover",
+          "depends_on": [
+            "U02"
+          ],
+          "status": "PARTIAL",
+          "evidence": []
+        },
+        {
+          "id": "W03",
+          "criterion": "Use resolved dependencies to expand affected-test selection.",
+          "component": "compiler",
+          "depends_on": [
+            "U02"
+          ],
+          "status": "PARTIAL",
+          "evidence": []
+        },
+        {
+          "id": "W04",
+          "criterion": "Run targeted tests during an iterative repair.",
+          "component": "validation",
+          "depends_on": [
+            "U02"
+          ],
+          "status": "IMPLEMENTATION_IDENTIFIED",
+          "evidence": []
+        },
+        {
+          "id": "W05",
+          "criterion": "Require full qualification for changes at critical boundaries.",
+          "component": "acceptance",
+          "depends_on": [
+            "U02"
+          ],
+          "status": "PARTIAL",
+          "evidence": []
+        },
+        {
+          "id": "W06",
+          "criterion": "Reproduce a reported failure with a behavior fixture.",
+          "component": "validation",
+          "depends_on": [
+            "U02"
+          ],
+          "status": "PARTIAL",
+          "evidence": []
+        },
+        {
+          "id": "W07",
+          "criterion": "Exercise invariants using generated test inputs.",
+          "component": "validation",
+          "depends_on": [
+            "U02"
+          ],
+          "status": "PARTIAL",
+          "evidence": []
+        },
+        {
+          "id": "W08",
+          "criterion": "Exercise bounded network and storage fault injection.",
+          "component": "qualification",
+          "depends_on": [
+            "U02"
+          ],
+          "status": "PARTIAL",
+          "evidence": []
+        },
+        {
+          "id": "W09",
+          "criterion": "Replay engineering failures deterministically from a fixture.",
+          "component": "replay",
+          "depends_on": [
+            "U02"
+          ],
+          "status": "PARTIAL",
+          "evidence": []
+        },
+        {
+          "id": "W10",
+          "criterion": "Admit test success only with matching execution evidence.",
+          "component": "acceptance",
+          "depends_on": [
+            "U02"
+          ],
+          "status": "IMPLEMENTATION_IDENTIFIED",
+          "evidence": []
+        }
+      ]
+    },
+    "X": {
+      "area": "GitHub Actions",
+      "requirements": [
+        {
+          "id": "X01",
+          "criterion": "Provide a dedicated Actions intelligence service.",
+          "component": "backend",
+          "depends_on": [
+            "K01",
+            "L01"
+          ],
+          "status": "PARTIAL",
+          "evidence": []
+        },
+        {
+          "id": "X02",
+          "criterion": "Track workflow runs by exact source commit identity.",
+          "component": "postmerge",
+          "depends_on": [
+            "K01",
+            "L01"
+          ],
+          "status": "IMPLEMENTATION_IDENTIFIED",
+          "evidence": []
+        },
+        {
+          "id": "X03",
+          "criterion": "Keep failures from older revisions out of current CI repair.",
+          "component": "backend",
+          "depends_on": [
+            "K01",
+            "L01"
+          ],
+          "status": "IMPLEMENTATION_IDENTIFIED",
+          "evidence": []
+        },
+        {
+          "id": "X04",
+          "criterion": "Distinguish separate attempts of a workflow run.",
+          "component": "postmerge",
+          "depends_on": [
+            "K01",
+            "L01"
+          ],
+          "status": "IMPLEMENTATION_IDENTIFIED",
+          "evidence": []
+        },
+        {
+          "id": "X05",
+          "criterion": "Retrieve failed job and step evidence automatically.",
+          "component": "backend",
+          "depends_on": [
+            "K01",
+            "L01"
+          ],
+          "status": "PARTIAL",
+          "evidence": []
+        },
+        {
+          "id": "X06",
+          "criterion": "Identify the earliest actionable failure on the observed attempt.",
+          "component": "backend",
+          "depends_on": [
+            "K01",
+            "L01"
+          ],
+          "status": "PARTIAL",
+          "evidence": []
+        },
+        {
+          "id": "X07",
+          "criterion": "Group equivalent failures across runs.",
+          "component": "backend",
+          "depends_on": [
+            "K01",
+            "L01"
+          ],
+          "status": "PARTIAL",
+          "evidence": []
+        },
+        {
+          "id": "X08",
+          "criterion": "Classify infrastructure failures separately from source defects.",
+          "component": "recovery",
+          "depends_on": [
+            "K01",
+            "L01"
+          ],
+          "status": "PARTIAL",
+          "evidence": []
+        },
+        {
+          "id": "X09",
+          "criterion": "Rerun only eligible affected jobs.",
+          "component": "backend",
+          "depends_on": [
+            "K01",
+            "L01"
+          ],
+          "status": "PARTIAL",
+          "evidence": []
+        },
+        {
+          "id": "X10",
+          "criterion": "Derive CI repairs from verified failure evidence.",
+          "component": "recovery",
+          "depends_on": [
+            "K01",
+            "L01"
+          ],
+          "status": "PARTIAL",
+          "evidence": []
+        }
+      ]
+    },
+    "Y": {
+      "area": "Branch protection and merge",
+      "requirements": [
+        {
+          "id": "Y01",
+          "criterion": "Read the applicable classic protection at the exact base ref.",
+          "component": "checks",
+          "depends_on": [
+            "K01",
+            "L01"
+          ],
+          "status": "IMPLEMENTATION_IDENTIFIED",
+          "evidence": [
+            "policy",
+            "hidden-policy"
+          ]
+        },
+        {
+          "id": "Y02",
+          "criterion": "Resolve active repository and organization rules for the base branch.",
+          "component": "checks",
+          "depends_on": [
+            "K01",
+            "L01"
+          ],
+          "status": "IMPLEMENTATION_IDENTIFIED",
+          "evidence": [
+            "policy",
+            "hidden-policy"
+          ]
+        },
+        {
+          "id": "Y03",
+          "criterion": "Match required check names and expected integration identities.",
+          "component": "checks",
+          "depends_on": [
+            "K01",
+            "L01"
+          ],
+          "status": "IMPLEMENTATION_IDENTIFIED",
+          "evidence": [
+            "policy"
+          ]
+        },
+        {
+          "id": "Y04",
+          "criterion": "Separate policy-required checks from unrelated notifications.",
+          "component": "checks",
+          "depends_on": [
+            "K01",
+            "L01"
+          ],
+          "status": "PARTIAL",
+          "evidence": [
+            "policy"
+          ]
+        },
+        {
+          "id": "Y05",
+          "criterion": "Evaluate pending, failed, skipped, neutral and successful checks.",
+          "component": "checks",
+          "depends_on": [
+            "K01",
+            "L01"
+          ],
+          "status": "IMPLEMENTATION_IDENTIFIED",
+          "evidence": [
+            "scale"
+          ]
+        },
+        {
+          "id": "Y06",
+          "criterion": "Verify the applicable review and approval state.",
+          "component": "backend",
+          "depends_on": [
+            "K01",
+            "L01"
+          ],
+          "status": "IMPLEMENTATION_IDENTIFIED",
+          "evidence": []
+        },
+        {
+          "id": "Y07",
+          "criterion": "Verify mergeability and branch freshness.",
+          "component": "backend",
+          "depends_on": [
+            "K01",
+            "L01"
+          ],
+          "status": "IMPLEMENTATION_IDENTIFIED",
+          "evidence": []
+        },
+        {
+          "id": "Y08",
+          "criterion": "Bind the merge to the approved head SHA.",
+          "component": "operations",
+          "depends_on": [
+            "K01",
+            "L01"
+          ],
+          "status": "IMPLEMENTATION_IDENTIFIED",
+          "evidence": []
+        },
+        {
+          "id": "Y09",
+          "criterion": "Use GitHub's merge queue when the applicable policy requires it.",
+          "component": "backend",
+          "depends_on": [
+            "K01",
+            "L01"
+          ],
+          "status": "NO_IMPLEMENTATION_IDENTIFIED",
+          "evidence": []
+        },
+        {
+          "id": "Y10",
+          "criterion": "Independently verify the resulting revision on main.",
+          "component": "postmerge",
+          "depends_on": [
+            "K01",
+            "L01"
+          ],
+          "status": "IMPLEMENTATION_IDENTIFIED",
+          "evidence": []
+        }
+      ]
+    },
+    "Z": {
+      "area": "Issue intelligence",
+      "requirements": [
+        {
+          "id": "Z01",
+          "criterion": "Maintain a synchronized issue inventory.",
+          "component": "issue",
+          "depends_on": [
+            "K01"
+          ],
+          "status": "PARTIAL",
+          "evidence": []
+        },
+        {
+          "id": "Z02",
+          "criterion": "Classify bugs, enhancements and maintenance work.",
+          "component": "issue",
+          "depends_on": [
+            "K01"
+          ],
+          "status": "PARTIAL",
+          "evidence": []
+        },
+        {
+          "id": "Z03",
+          "criterion": "Find potentially duplicate issue reports.",
+          "component": "issue",
+          "depends_on": [
+            "K01"
+          ],
+          "status": "PARTIAL",
+          "evidence": []
+        },
+        {
+          "id": "Z04",
+          "criterion": "Group issues with shared root causes.",
+          "component": "issue",
+          "depends_on": [
+            "K01"
+          ],
+          "status": "PARTIAL",
+          "evidence": []
+        },
+        {
+          "id": "Z05",
+          "criterion": "Link a reported issue to relevant source ranges.",
+          "component": "issue",
+          "depends_on": [
+            "K01"
+          ],
+          "status": "PARTIAL",
+          "evidence": []
+        },
+        {
+          "id": "Z06",
+          "criterion": "Extract reproduction steps and verifiable acceptance criteria.",
+          "component": "issue",
+          "depends_on": [
+            "K01"
+          ],
+          "status": "PARTIAL",
+          "evidence": []
+        },
+        {
+          "id": "Z07",
+          "criterion": "Prioritize issues by impact, dependencies and risk.",
+          "component": "issue",
+          "depends_on": [
+            "K01"
+          ],
+          "status": "PARTIAL",
+          "evidence": []
+        },
+        {
+          "id": "Z08",
+          "criterion": "Link repairs to commits and PR evidence.",
+          "component": "issue",
+          "depends_on": [
+            "K01"
+          ],
+          "status": "PARTIAL",
+          "evidence": []
+        },
+        {
+          "id": "Z09",
+          "criterion": "Generate resolution comments that reflect verified outcomes.",
+          "component": "issue",
+          "depends_on": [
+            "K01"
+          ],
+          "status": "PARTIAL",
+          "evidence": []
+        },
+        {
+          "id": "Z10",
+          "criterion": "Apply authorized issue-closure policy while recording outstanding work.",
+          "component": "issue",
+          "depends_on": [
+            "K01"
+          ],
+          "status": "PARTIAL",
+          "evidence": []
+        }
+      ]
+    },
+    "AA": {
+      "area": "Release publication",
+      "requirements": [
+        {
+          "id": "AA01",
+          "criterion": "Use explicit durable transitions from release preparation to verification.",
+          "component": "release",
+          "depends_on": [
+            "Y08",
+            "W10"
+          ],
+          "status": "PARTIAL",
+          "evidence": []
+        },
+        {
+          "id": "AA02",
+          "criterion": "Resolve the intended release version from accepted inputs.",
+          "component": "release",
+          "depends_on": [
+            "Y08",
+            "W10"
+          ],
+          "status": "PARTIAL",
+          "evidence": []
+        },
+        {
+          "id": "AA03",
+          "criterion": "Verify consistent Android and Gateway release versions.",
+          "component": "package",
+          "depends_on": [
+            "Y08",
+            "W10"
+          ],
+          "status": "PARTIAL",
+          "evidence": []
+        },
+        {
+          "id": "AA04",
+          "criterion": "Build release notes from verified changes.",
+          "component": "report",
+          "depends_on": [
+            "Y08",
+            "W10"
+          ],
+          "status": "PARTIAL",
+          "evidence": []
+        },
+        {
+          "id": "AA05",
+          "criterion": "Verify provenance of a release build.",
+          "component": "release",
+          "depends_on": [
+            "Y08",
+            "W10"
+          ],
+          "status": "IMPLEMENTATION_IDENTIFIED",
+          "evidence": []
+        },
+        {
+          "id": "AA06",
+          "criterion": "Verify expected artifact names and checksums.",
+          "component": "release",
+          "depends_on": [
+            "Y08",
+            "W10"
+          ],
+          "status": "IMPLEMENTATION_IDENTIFIED",
+          "evidence": []
+        },
+        {
+          "id": "AA07",
+          "criterion": "Sign APKs and installers within the approved release boundary.",
+          "component": "release",
+          "depends_on": [
+            "Y08",
+            "W10"
+          ],
+          "status": "PARTIAL",
+          "evidence": []
+        },
+        {
+          "id": "AA08",
+          "criterion": "Verify signing-certificate continuity against the approved identity.",
+          "component": "release",
+          "depends_on": [
+            "Y08",
+            "W10"
+          ],
+          "status": "PARTIAL",
+          "evidence": []
+        },
+        {
+          "id": "AA09",
+          "criterion": "Independently verify the published tag, source and assets.",
+          "component": "release",
+          "depends_on": [
+            "Y08",
+            "W10"
+          ],
+          "status": "PARTIAL",
+          "evidence": []
+        },
+        {
+          "id": "AA10",
+          "criterion": "Recover or roll back a release within its authorization.",
+          "component": "postmerge",
+          "depends_on": [
+            "Y08",
+            "W10"
+          ],
+          "status": "PARTIAL",
+          "evidence": []
+        }
+      ]
+    },
+    "AB": {
+      "area": "Authorization and security",
+      "requirements": [
+        {
+          "id": "AB01",
+          "criterion": "Apply centralized authorization before dispatch.",
+          "component": "binding",
+          "depends_on": [
+            "A02"
+          ],
+          "status": "PARTIAL",
+          "evidence": []
+        },
+        {
+          "id": "AB02",
+          "criterion": "Limit GitHub App permissions to the selected operations.",
+          "component": "auth",
+          "depends_on": [
+            "A02"
+          ],
+          "status": "PARTIAL",
+          "evidence": []
+        },
+        {
+          "id": "AB03",
+          "criterion": "Separate mutation permissions from read access.",
+          "component": "binding",
+          "depends_on": [
+            "A02"
+          ],
+          "status": "IMPLEMENTATION_IDENTIFIED",
+          "evidence": []
+        },
+        {
+          "id": "AB04",
+          "criterion": "Bind each approval to the exact action and target.",
+          "component": "binding",
+          "depends_on": [
+            "A02"
+          ],
+          "status": "IMPLEMENTATION_IDENTIFIED",
+          "evidence": []
+        },
+        {
+          "id": "AB05",
+          "criterion": "Treat repository content as data when determining authority.",
+          "component": "guidance",
+          "depends_on": [
+            "A02"
+          ],
+          "status": "IMPLEMENTATION_IDENTIFIED",
+          "evidence": []
+        },
+        {
+          "id": "AB06",
+          "criterion": "Detect untrusted instructions in issues, source and CI logs.",
+          "component": "guidance",
+          "depends_on": [
+            "A02"
+          ],
+          "status": "PARTIAL",
+          "evidence": []
+        },
+        {
+          "id": "AB07",
+          "criterion": "Validate model-generated tool arguments against the active contract.",
+          "component": "contracts",
+          "depends_on": [
+            "A02"
+          ],
+          "status": "IMPLEMENTATION_IDENTIFIED",
+          "evidence": []
+        },
+        {
+          "id": "AB08",
+          "criterion": "Reject traversal or unsafe workspace paths.",
+          "component": "validation",
+          "depends_on": [
+            "A02"
+          ],
+          "status": "IMPLEMENTATION_IDENTIFIED",
+          "evidence": []
+        },
+        {
+          "id": "AB09",
+          "criterion": "Isolate untrusted test and build commands.",
+          "component": "validation",
+          "depends_on": [
+            "A02"
+          ],
+          "status": "IMPLEMENTATION_IDENTIFIED",
+          "evidence": []
+        },
+        {
+          "id": "AB10",
+          "criterion": "Require explicit authorization for destructive repository actions.",
+          "component": "binding",
+          "depends_on": [
+            "A02"
+          ],
+          "status": "IMPLEMENTATION_IDENTIFIED",
+          "evidence": []
+        }
+      ]
+    },
+    "AC": {
+      "area": "Credentials",
+      "requirements": [
+        {
+          "id": "AC01",
+          "criterion": "Encrypt Gateway credentials at rest.",
+          "component": "crypto",
+          "depends_on": [
+            "AB01"
+          ],
+          "status": "PARTIAL",
+          "evidence": []
+        },
+        {
+          "id": "AC02",
+          "criterion": "Support short-lived GitHub installation tokens.",
+          "component": "auth",
+          "depends_on": [
+            "AB01"
+          ],
+          "status": "PARTIAL",
+          "evidence": []
+        },
+        {
+          "id": "AC03",
+          "criterion": "Renew expiring credentials within their existing account scope.",
+          "component": "auth",
+          "depends_on": [
+            "AB01"
+          ],
+          "status": "PARTIAL",
+          "evidence": []
+        },
+        {
+          "id": "AC04",
+          "criterion": "Distinguish authentication and insufficient-permission failures.",
+          "component": "auth",
+          "depends_on": [
+            "AB01"
+          ],
+          "status": "PARTIAL",
+          "evidence": []
+        },
+        {
+          "id": "AC05",
+          "criterion": "Retain explicit account and installation identity.",
+          "component": "binding",
+          "depends_on": [
+            "AB01"
+          ],
+          "status": "PARTIAL",
+          "evidence": []
+        },
+        {
+          "id": "AC06",
+          "criterion": "Redact credentials from model-visible results and receipts.",
+          "component": "trace",
+          "depends_on": [
+            "AB01"
+          ],
+          "status": "PARTIAL",
+          "evidence": []
+        },
+        {
+          "id": "AC07",
+          "criterion": "Scan generated commits for accidental secrets.",
+          "component": "secrets",
+          "depends_on": [
+            "AB01"
+          ],
+          "status": "PARTIAL",
+          "evidence": []
+        },
+        {
+          "id": "AC08",
+          "criterion": "Keep signing credentials isolated from ordinary workers.",
+          "component": "release",
+          "depends_on": [
+            "AB01"
+          ],
+          "status": "PARTIAL",
+          "evidence": []
+        },
+        {
+          "id": "AC09",
+          "criterion": "Authenticate webhook deliveries before accepting their events.",
+          "component": "webhook",
+          "depends_on": [
+            "AB01"
+          ],
+          "status": "IMPLEMENTATION_IDENTIFIED",
+          "evidence": [
+            "webhook-auth"
+          ]
+        },
+        {
+          "id": "AC10",
+          "criterion": "Support revocation and emergency suspension of credential use.",
+          "component": "auth",
+          "depends_on": [
+            "AB01"
+          ],
+          "status": "PARTIAL",
+          "evidence": []
+        }
+      ]
+    },
+    "AD": {
+      "area": "Performance",
+      "requirements": [
+        {
+          "id": "AD01",
+          "criterion": "Dispatch routine native steps without intermediate inference calls.",
+          "component": "plan",
+          "depends_on": [
+            "A03"
+          ],
+          "status": "PARTIAL",
+          "evidence": [
+            "plan-reuse",
+            "no-plan-scan"
+          ]
+        },
+        {
+          "id": "AD02",
+          "criterion": "Coalesce redundant state writes.",
+          "component": "coalesce",
+          "depends_on": [
+            "A03"
+          ],
+          "status": "IMPLEMENTATION_IDENTIFIED",
+          "evidence": []
+        },
+        {
+          "id": "AD03",
+          "criterion": "Store incremental changes instead of serializing all retained data.",
+          "component": "fragments",
+          "depends_on": [
+            "A03"
+          ],
+          "status": "PARTIAL",
+          "evidence": []
+        },
+        {
+          "id": "AD04",
+          "criterion": "Move heavy repository processing outside interactive chat.",
+          "component": "graph",
+          "depends_on": [
+            "A03"
+          ],
+          "status": "IMPLEMENTATION_IDENTIFIED",
+          "evidence": []
+        },
+        {
+          "id": "AD05",
+          "criterion": "Stream results through bounded parsers.",
+          "component": "outputs",
+          "depends_on": [
+            "A03"
+          ],
+          "status": "PARTIAL",
+          "evidence": []
+        },
+        {
+          "id": "AD06",
+          "criterion": "Use persistent indexes for repository and evidence retrieval.",
+          "component": "fragments",
+          "depends_on": [
+            "A03"
+          ],
+          "status": "IMPLEMENTATION_IDENTIFIED",
+          "evidence": []
+        },
+        {
+          "id": "AD07",
+          "criterion": "Precompile frequently invoked workflows.",
+          "component": "planner",
+          "depends_on": [
+            "A03"
+          ],
+          "status": "PARTIAL",
+          "evidence": []
+        },
+        {
+          "id": "AD08",
+          "criterion": "Adjust reservations according to measured CPU and memory.",
+          "component": "resources",
+          "depends_on": [
+            "A03"
+          ],
+          "status": "PARTIAL",
+          "evidence": []
+        },
+        {
+          "id": "AD09",
+          "criterion": "Give background work a measured, lower-priority allocation.",
+          "component": "lanes",
+          "depends_on": [
+            "A03"
+          ],
+          "status": "PARTIAL",
+          "evidence": []
+        },
+        {
+          "id": "AD10",
+          "criterion": "Detect performance regressions continuously.",
+          "component": "qualification",
+          "depends_on": [
+            "A03"
+          ],
+          "status": "PARTIAL",
+          "evidence": []
+        }
+      ]
+    },
+    "AE": {
+      "area": "Windows runtime",
+      "requirements": [
+        {
+          "id": "AE01",
+          "criterion": "Run Gateway as a managed Windows service.",
+          "component": "desktop",
+          "depends_on": [
+            "A08"
+          ],
+          "status": "PARTIAL",
+          "evidence": []
+        },
+        {
+          "id": "AE02",
+          "criterion": "Verify Gateway startup after reboot.",
+          "component": "desktop",
+          "depends_on": [
+            "A08"
+          ],
+          "status": "PARTIAL",
+          "evidence": []
+        },
+        {
+          "id": "AE03",
+          "criterion": "Supervise worker processes independently.",
+          "component": "process",
+          "depends_on": [
+            "A08"
+          ],
+          "status": "PARTIAL",
+          "evidence": []
+        },
+        {
+          "id": "AE04",
+          "criterion": "Recover a failed worker while healthy jobs continue.",
+          "component": "process",
+          "depends_on": [
+            "A08"
+          ],
+          "status": "PARTIAL",
+          "evidence": []
+        },
+        {
+          "id": "AE05",
+          "criterion": "Detect the qualified Git, Python, Java, Gradle and Android SDK tools.",
+          "component": "environment",
+          "depends_on": [
+            "A08"
+          ],
+          "status": "IMPLEMENTATION_IDENTIFIED",
+          "evidence": []
+        },
+        {
+          "id": "AE06",
+          "criterion": "Reuse approved build environments.",
+          "component": "validation",
+          "depends_on": [
+            "A08"
+          ],
+          "status": "PARTIAL",
+          "evidence": []
+        },
+        {
+          "id": "AE07",
+          "criterion": "Bound CPU, RAM, GPU and storage allocation.",
+          "component": "resources",
+          "depends_on": [
+            "A08"
+          ],
+          "status": "PARTIAL",
+          "evidence": []
+        },
+        {
+          "id": "AE08",
+          "criterion": "Apply and roll back Gateway updates transactionally.",
+          "component": "package",
+          "depends_on": [
+            "A08"
+          ],
+          "status": "PARTIAL",
+          "evidence": []
+        },
+        {
+          "id": "AE09",
+          "criterion": "Back up and restore Gateway configuration.",
+          "component": "backup",
+          "depends_on": [
+            "A08"
+          ],
+          "status": "PARTIAL",
+          "evidence": []
+        },
+        {
+          "id": "AE10",
+          "criterion": "Diagnose and repair Gateway runtime failures.",
+          "component": "readiness",
+          "depends_on": [
+            "A08"
+          ],
+          "status": "PARTIAL",
+          "evidence": []
+        }
+      ]
+    },
+    "AF": {
+      "area": "Android",
+      "requirements": [
+        {
+          "id": "AF01",
+          "criterion": "Keep repository work off the Android main thread.",
+          "component": "phone",
+          "depends_on": [
+            "G01"
+          ],
+          "status": "PARTIAL",
+          "evidence": []
+        },
+        {
+          "id": "AF02",
+          "criterion": "Incrementally synchronize Gateway job state.",
+          "component": "sync",
+          "depends_on": [
+            "G01"
+          ],
+          "status": "PARTIAL",
+          "evidence": []
+        },
+        {
+          "id": "AF03",
+          "criterion": "Show retained state while disconnected.",
+          "component": "phone",
+          "depends_on": [
+            "G01"
+          ],
+          "status": "PARTIAL",
+          "evidence": []
+        },
+        {
+          "id": "AF04",
+          "criterion": "Reconnect a task after Android device sleep.",
+          "component": "network",
+          "depends_on": [
+            "G01"
+          ],
+          "status": "PARTIAL",
+          "evidence": []
+        },
+        {
+          "id": "AF05",
+          "criterion": "Recover tasks after Android or device restart.",
+          "component": "phone",
+          "depends_on": [
+            "G01"
+          ],
+          "status": "PARTIAL",
+          "evidence": []
+        },
+        {
+          "id": "AF06",
+          "criterion": "Avoid downloading unchanged tool results repeatedly.",
+          "component": "cache",
+          "depends_on": [
+            "G01"
+          ],
+          "status": "PARTIAL",
+          "evidence": []
+        },
+        {
+          "id": "AF07",
+          "criterion": "Bound the result window retained in memory.",
+          "component": "phone",
+          "depends_on": [
+            "G01"
+          ],
+          "status": "PARTIAL",
+          "evidence": []
+        },
+        {
+          "id": "AF08",
+          "criterion": "Adapt synchronization to network and battery conditions.",
+          "component": "network",
+          "depends_on": [
+            "G01"
+          ],
+          "status": "PARTIAL",
+          "evidence": []
+        },
+        {
+          "id": "AF09",
+          "criterion": "Reduce UI recompositions during rapid progress updates.",
+          "component": "coalesce",
+          "depends_on": [
+            "G01"
+          ],
+          "status": "PARTIAL",
+          "evidence": []
+        },
+        {
+          "id": "AF10",
+          "criterion": "Keep task controls responsive under memory pressure.",
+          "component": "phone",
+          "depends_on": [
+            "G01"
+          ],
+          "status": "PARTIAL",
+          "evidence": []
+        }
+      ]
+    },
+    "AG": {
+      "area": "Observability",
+      "requirements": [
+        {
+          "id": "AG01",
+          "criterion": "Trace a task across Android, Gateway, GitHub and inference.",
+          "component": "trace",
+          "depends_on": [
+            "A02"
+          ],
+          "status": "PARTIAL",
+          "evidence": []
+        },
+        {
+          "id": "AG02",
+          "criterion": "Correlate task, model-call and physical-request identities.",
+          "component": "trace",
+          "depends_on": [
+            "A02"
+          ],
+          "status": "PARTIAL",
+          "evidence": []
+        },
+        {
+          "id": "AG03",
+          "criterion": "Measure planning separately from physical tool latency.",
+          "component": "backend",
+          "depends_on": [
+            "A02"
+          ],
+          "status": "PARTIAL",
+          "evidence": []
+        },
+        {
+          "id": "AG04",
+          "criterion": "Measure queue wait separately from execution.",
+          "component": "backend",
+          "depends_on": [
+            "A02"
+          ],
+          "status": "PARTIAL",
+          "evidence": [
+            "timing"
+          ]
+        },
+        {
+          "id": "AG05",
+          "criterion": "Measure serialization and checkpoint overhead.",
+          "component": "trace",
+          "depends_on": [
+            "A02"
+          ],
+          "status": "PARTIAL",
+          "evidence": []
+        },
+        {
+          "id": "AG06",
+          "criterion": "Distinguish measured model usage from estimates.",
+          "component": "trace",
+          "depends_on": [
+            "A02"
+          ],
+          "status": "PARTIAL",
+          "evidence": []
+        },
+        {
+          "id": "AG07",
+          "criterion": "Measure new evidence obtained per operation.",
+          "component": "evidence",
+          "depends_on": [
+            "A02"
+          ],
+          "status": "PARTIAL",
+          "evidence": []
+        },
+        {
+          "id": "AG08",
+          "criterion": "Produce causal failure reports from recorded events.",
+          "component": "report",
+          "depends_on": [
+            "A02"
+          ],
+          "status": "PARTIAL",
+          "evidence": []
+        },
+        {
+          "id": "AG09",
+          "criterion": "Export a consistent diagnostic snapshot in bounded chunks.",
+          "component": "archive",
+          "depends_on": [
+            "A02"
+          ],
+          "status": "PARTIAL",
+          "evidence": []
+        },
+        {
+          "id": "AG10",
+          "criterion": "Display historical performance and reliability measurements.",
+          "component": "dashboard",
+          "depends_on": [
+            "A02"
+          ],
+          "status": "PARTIAL",
+          "evidence": []
+        }
+      ]
+    },
+    "AH": {
+      "area": "Conformance",
+      "requirements": [
+        {
+          "id": "AH01",
+          "criterion": "Exercise all supported GitHub capabilities in a conformance suite.",
+          "component": "qualification",
+          "depends_on": [
+            "A03"
+          ],
+          "status": "PARTIAL",
+          "evidence": []
+        },
+        {
+          "id": "AH02",
+          "criterion": "Exercise read-only capabilities without production mutations.",
+          "component": "qualification",
+          "depends_on": [
+            "A03"
+          ],
+          "status": "IMPLEMENTATION_IDENTIFIED",
+          "evidence": []
+        },
+        {
+          "id": "AH03",
+          "criterion": "Exercise mutations only in an authorized fixture repository.",
+          "component": "qualification",
+          "depends_on": [
+            "A03"
+          ],
+          "status": "PARTIAL",
+          "evidence": []
+        },
+        {
+          "id": "AH04",
+          "criterion": "Grade outcomes against expected evidence and source identity.",
+          "component": "qualification",
+          "depends_on": [
+            "A03"
+          ],
+          "status": "IMPLEMENTATION_IDENTIFIED",
+          "evidence": []
+        },
+        {
+          "id": "AH05",
+          "criterion": "Benchmark repository investigation speed.",
+          "component": "qualification",
+          "depends_on": [
+            "A03"
+          ],
+          "status": "PARTIAL",
+          "evidence": []
+        },
+        {
+          "id": "AH06",
+          "criterion": "Benchmark coding and repair quality.",
+          "component": "qualification",
+          "depends_on": [
+            "A03"
+          ],
+          "status": "PARTIAL",
+          "evidence": []
+        },
+        {
+          "id": "AH07",
+          "criterion": "Benchmark large-repository performance.",
+          "component": "qualification",
+          "depends_on": [
+            "A03"
+          ],
+          "status": "PARTIAL",
+          "evidence": []
+        },
+        {
+          "id": "AH08",
+          "criterion": "Benchmark recovery after interrupted execution.",
+          "component": "replay",
+          "depends_on": [
+            "A03"
+          ],
+          "status": "PARTIAL",
+          "evidence": []
+        },
+        {
+          "id": "AH09",
+          "criterion": "Benchmark concurrent worker coordination.",
+          "component": "contracts",
+          "depends_on": [
+            "A03"
+          ],
+          "status": "PARTIAL",
+          "evidence": []
+        },
+        {
+          "id": "AH10",
+          "criterion": "Require source-bound evidence for a successful conformance result.",
+          "component": "acceptance",
+          "depends_on": [
+            "A03"
+          ],
+          "status": "IMPLEMENTATION_IDENTIFIED",
+          "evidence": []
+        }
+      ]
+    },
+    "AI": {
+      "area": "Engineering workspace",
+      "requirements": [
+        {
+          "id": "AI01",
+          "criterion": "Provide a dedicated GitHub engineering workspace.",
+          "component": "board",
+          "depends_on": [
+            "A03"
+          ],
+          "status": "PARTIAL",
+          "evidence": []
+        },
+        {
+          "id": "AI02",
+          "criterion": "Show the active repository and selected branch.",
+          "component": "board",
+          "depends_on": [
+            "A03"
+          ],
+          "status": "IMPLEMENTATION_IDENTIFIED",
+          "evidence": []
+        },
+        {
+          "id": "AI03",
+          "criterion": "Show an interactive graph of executable task dependencies.",
+          "component": "board",
+          "depends_on": [
+            "A03"
+          ],
+          "status": "PARTIAL",
+          "evidence": []
+        },
+        {
+          "id": "AI04",
+          "criterion": "Display verified progress against accepted criteria.",
+          "component": "board",
+          "depends_on": [
+            "A03"
+          ],
+          "status": "PARTIAL",
+          "evidence": []
+        },
+        {
+          "id": "AI05",
+          "criterion": "Show current CI and its actionable failures.",
+          "component": "board",
+          "depends_on": [
+            "A03"
+          ],
+          "status": "PARTIAL",
+          "evidence": []
+        },
+        {
+          "id": "AI06",
+          "criterion": "Expose pending decisions in one interface.",
+          "component": "decision",
+          "depends_on": [
+            "A03"
+          ],
+          "status": "PARTIAL",
+          "evidence": []
+        },
+        {
+          "id": "AI07",
+          "criterion": "Provide pause, resume and cancellation controls.",
+          "component": "controls",
+          "depends_on": [
+            "A03"
+          ],
+          "status": "PARTIAL",
+          "evidence": []
+        },
+        {
+          "id": "AI08",
+          "criterion": "Support searchable engineering history.",
+          "component": "board",
+          "depends_on": [
+            "A03"
+          ],
+          "status": "PARTIAL",
+          "evidence": []
+        },
+        {
+          "id": "AI09",
+          "criterion": "Show concise verified summaries with expandable evidence.",
+          "component": "report",
+          "depends_on": [
+            "A03"
+          ],
+          "status": "PARTIAL",
+          "evidence": []
+        },
+        {
+          "id": "AI10",
+          "criterion": "Provide a Gateway management dashboard.",
+          "component": "dashboard",
+          "depends_on": [
+            "A03"
+          ],
+          "status": "IMPLEMENTATION_IDENTIFIED",
+          "evidence": []
+        }
+      ]
+    },
+    "AJ": {
+      "area": "Schedules and automation",
+      "requirements": [
+        {
+          "id": "AJ01",
+          "criterion": "Retain authorized engineering schedules across restarts.",
+          "component": "schedule",
+          "depends_on": [
+            "D01"
+          ],
+          "status": "IMPLEMENTATION_IDENTIFIED",
+          "evidence": []
+        },
+        {
+          "id": "AJ02",
+          "criterion": "Watch an authorized PR for new commits.",
+          "component": "schedule",
+          "depends_on": [
+            "D01"
+          ],
+          "status": "PARTIAL",
+          "evidence": []
+        },
+        {
+          "id": "AJ03",
+          "criterion": "Resume parked tasks after their required checks finish.",
+          "component": "kernel",
+          "depends_on": [
+            "D01"
+          ],
+          "status": "PARTIAL",
+          "evidence": [
+            "webhook"
+          ]
+        },
+        {
+          "id": "AJ04",
+          "criterion": "Detect recurring failures across repository activity.",
+          "component": "memory",
+          "depends_on": [
+            "D01"
+          ],
+          "status": "PARTIAL",
+          "evidence": []
+        },
+        {
+          "id": "AJ05",
+          "criterion": "Run scheduled repository health inspections.",
+          "component": "schedule",
+          "depends_on": [
+            "D01"
+          ],
+          "status": "PARTIAL",
+          "evidence": []
+        },
+        {
+          "id": "AJ06",
+          "criterion": "Monitor dependency and security updates under an approved schedule.",
+          "component": "schedule",
+          "depends_on": [
+            "D01"
+          ],
+          "status": "NO_IMPLEMENTATION_IDENTIFIED",
+          "evidence": []
+        },
+        {
+          "id": "AJ07",
+          "criterion": "Support recurring issue triage.",
+          "component": "schedule",
+          "depends_on": [
+            "D01"
+          ],
+          "status": "PARTIAL",
+          "evidence": []
+        },
+        {
+          "id": "AJ08",
+          "criterion": "Run recurring tests and benchmarks.",
+          "component": "schedule",
+          "depends_on": [
+            "D01"
+          ],
+          "status": "PARTIAL",
+          "evidence": []
+        },
+        {
+          "id": "AJ09",
+          "criterion": "Trigger an authorized release once prerequisites are satisfied.",
+          "component": "publish",
+          "depends_on": [
+            "D01"
+          ],
+          "status": "PARTIAL",
+          "evidence": []
+        },
+        {
+          "id": "AJ10",
+          "criterion": "Retain execution and cancellation history for automation runs.",
+          "component": "schedule",
+          "depends_on": [
+            "D01"
+          ],
+          "status": "PARTIAL",
+          "evidence": []
+        }
+      ]
+    },
+    "AK": {
+      "area": "GitHub surface",
+      "requirements": [
+        {
+          "id": "AK01",
+          "criterion": "Support Projects and project items.",
+          "component": "phoneapi",
+          "depends_on": [
+            "K01"
+          ],
+          "status": "PARTIAL",
+          "evidence": []
+        },
+        {
+          "id": "AK02",
+          "criterion": "Support milestones and issue dependencies.",
+          "component": "issue",
+          "depends_on": [
+            "K01"
+          ],
+          "status": "PARTIAL",
+          "evidence": []
+        },
+        {
+          "id": "AK03",
+          "criterion": "Support Discussions and their comments.",
+          "component": "phoneapi",
+          "depends_on": [
+            "K01"
+          ],
+          "status": "PARTIAL",
+          "evidence": []
+        },
+        {
+          "id": "AK04",
+          "criterion": "Inspect repository environments and deployments.",
+          "component": "phoneapi",
+          "depends_on": [
+            "K01"
+          ],
+          "status": "PARTIAL",
+          "evidence": []
+        },
+        {
+          "id": "AK05",
+          "criterion": "Manage packages and package versions when authorized.",
+          "component": "phoneapi",
+          "depends_on": [
+            "K01"
+          ],
+          "status": "PARTIAL",
+          "evidence": []
+        },
+        {
+          "id": "AK06",
+          "criterion": "Observe authorized Dependabot alerts.",
+          "component": "phoneapi",
+          "depends_on": [
+            "K01"
+          ],
+          "status": "PARTIAL",
+          "evidence": []
+        },
+        {
+          "id": "AK07",
+          "criterion": "Observe authorized code-scanning and secret-scanning alerts.",
+          "component": "phoneapi",
+          "depends_on": [
+            "K01"
+          ],
+          "status": "PARTIAL",
+          "evidence": []
+        },
+        {
+          "id": "AK08",
+          "criterion": "Inspect repository webhook delivery state and diagnostics.",
+          "component": "webhook",
+          "depends_on": [
+            "K01"
+          ],
+          "status": "PARTIAL",
+          "evidence": []
+        },
+        {
+          "id": "AK09",
+          "criterion": "Discover repositories available to the chosen organization.",
+          "component": "phoneapi",
+          "depends_on": [
+            "K01"
+          ],
+          "status": "PARTIAL",
+          "evidence": []
+        },
+        {
+          "id": "AK10",
+          "criterion": "Identify Git LFS, submodules and external dependencies.",
+          "component": "native",
+          "depends_on": [
+            "K01"
+          ],
+          "status": "PARTIAL",
+          "evidence": []
+        }
+      ]
+    },
+    "AL": {
+      "area": "Extensibility",
+      "requirements": [
+        {
+          "id": "AL01",
+          "criterion": "Define a pluggable repository-provider interface.",
+          "component": "backend",
+          "depends_on": [
+            "G01"
+          ],
+          "status": "NO_IMPLEMENTATION_IDENTIFIED",
+          "evidence": []
+        },
+        {
+          "id": "AL02",
+          "criterion": "Support qualified GitHub Enterprise Server routes.",
+          "component": "origins",
+          "depends_on": [
+            "G01"
+          ],
+          "status": "PARTIAL",
+          "evidence": []
+        },
+        {
+          "id": "AL03",
+          "criterion": "Implement a GitLab repository-provider adapter.",
+          "component": "backend",
+          "depends_on": [
+            "G01"
+          ],
+          "status": "NO_IMPLEMENTATION_IDENTIFIED",
+          "evidence": []
+        },
+        {
+          "id": "AL04",
+          "criterion": "Implement a Bitbucket repository-provider adapter.",
+          "component": "backend",
+          "depends_on": [
+            "G01"
+          ],
+          "status": "NO_IMPLEMENTATION_IDENTIFIED",
+          "evidence": []
+        },
+        {
+          "id": "AL05",
+          "criterion": "Run repository workflows against an authorized local Git repository.",
+          "component": "native",
+          "depends_on": [
+            "G01"
+          ],
+          "status": "PARTIAL",
+          "evidence": []
+        },
+        {
+          "id": "AL06",
+          "criterion": "Negotiate versioned MCP tool adapters.",
+          "component": "protocol",
+          "depends_on": [
+            "G01"
+          ],
+          "status": "IMPLEMENTATION_IDENTIFIED",
+          "evidence": []
+        },
+        {
+          "id": "AL07",
+          "criterion": "Support multiple registered Gateway instances.",
+          "component": "network",
+          "depends_on": [
+            "G01"
+          ],
+          "status": "PARTIAL",
+          "evidence": []
+        },
+        {
+          "id": "AL08",
+          "criterion": "Qualify distributed engineering workers.",
+          "component": "contracts",
+          "depends_on": [
+            "G01"
+          ],
+          "status": "PARTIAL",
+          "evidence": []
+        },
+        {
+          "id": "AL09",
+          "criterion": "Authenticate signed plugin and capability manifests before loading.",
+          "component": "package",
+          "depends_on": [
+            "G01"
+          ],
+          "status": "NO_IMPLEMENTATION_IDENTIFIED",
+          "evidence": []
+        },
+        {
+          "id": "AL10",
+          "criterion": "Test compatibility across all supported operating systems.",
+          "component": "qualification",
+          "depends_on": [
+            "G01"
+          ],
+          "status": "PARTIAL",
+          "evidence": []
+        }
+      ]
+    },
+    "AM": {
+      "area": "Evidence and persistence",
+      "requirements": [
+        {
+          "id": "AM01",
+          "criterion": "Store immutable evidence by content identity.",
+          "component": "evidence",
+          "depends_on": [
+            "A02"
+          ],
+          "status": "PARTIAL",
+          "evidence": []
+        },
+        {
+          "id": "AM02",
+          "criterion": "Keep receipts separate from mutable task projections.",
+          "component": "evidence",
+          "depends_on": [
+            "A02"
+          ],
+          "status": "IMPLEMENTATION_IDENTIFIED",
+          "evidence": []
+        },
+        {
+          "id": "AM03",
+          "criterion": "Write critical job transitions transactionally.",
+          "component": "kernel",
+          "depends_on": [
+            "A02"
+          ],
+          "status": "IMPLEMENTATION_IDENTIFIED",
+          "evidence": []
+        },
+        {
+          "id": "AM04",
+          "criterion": "Journal critical writes before dependent operations.",
+          "component": "journal",
+          "depends_on": [
+            "A02"
+          ],
+          "status": "IMPLEMENTATION_IDENTIFIED",
+          "evidence": []
+        },
+        {
+          "id": "AM05",
+          "criterion": "Record evidence provenance and freshness.",
+          "component": "evidence",
+          "depends_on": [
+            "A02"
+          ],
+          "status": "IMPLEMENTATION_IDENTIFIED",
+          "evidence": []
+        },
+        {
+          "id": "AM06",
+          "criterion": "Archive completed tasks while retaining required proof.",
+          "component": "archive",
+          "depends_on": [
+            "A02"
+          ],
+          "status": "IMPLEMENTATION_IDENTIFIED",
+          "evidence": []
+        },
+        {
+          "id": "AM07",
+          "criterion": "Back up changes incrementally with encryption.",
+          "component": "backup",
+          "depends_on": [
+            "A02"
+          ],
+          "status": "PARTIAL",
+          "evidence": []
+        },
+        {
+          "id": "AM08",
+          "criterion": "Migrate the schema and validate compatibility.",
+          "component": "journal",
+          "depends_on": [
+            "A02"
+          ],
+          "status": "PARTIAL",
+          "evidence": []
+        },
+        {
+          "id": "AM09",
+          "criterion": "Detect corruption and rebuild derived indexes from verified data.",
+          "component": "fragments",
+          "depends_on": [
+            "A02"
+          ],
+          "status": "PARTIAL",
+          "evidence": []
+        },
+        {
+          "id": "AM10",
+          "criterion": "Enforce secure task deletion and retention controls.",
+          "component": "controls",
+          "depends_on": [
+            "A02"
+          ],
+          "status": "PARTIAL",
+          "evidence": []
+        }
+      ]
+    },
+    "AN": {
+      "area": "Architecture governance",
+      "requirements": [
+        {
+          "id": "AN01",
+          "criterion": "Consolidate duplicated orchestration between Android and Gateway.",
+          "component": "binding",
+          "depends_on": [
+            "A02"
+          ],
+          "status": "PARTIAL",
+          "evidence": []
+        },
+        {
+          "id": "AN02",
+          "criterion": "Identify the authoritative owner of each subsystem.",
+          "component": "governance",
+          "depends_on": [
+            "A02"
+          ],
+          "status": "PARTIAL",
+          "evidence": []
+        },
+        {
+          "id": "AN03",
+          "criterion": "Generate and execute cross-platform contract tests.",
+          "component": "protocol",
+          "depends_on": [
+            "A02"
+          ],
+          "status": "PARTIAL",
+          "evidence": []
+        },
+        {
+          "id": "AN04",
+          "criterion": "Maintain an architecture dependency registry.",
+          "component": "governance",
+          "depends_on": [
+            "A02"
+          ],
+          "status": "PARTIAL",
+          "evidence": []
+        },
+        {
+          "id": "AN05",
+          "criterion": "Use feature flags to transition major behaviors.",
+          "component": "routing",
+          "depends_on": [
+            "A02"
+          ],
+          "status": "PARTIAL",
+          "evidence": []
+        },
+        {
+          "id": "AN06",
+          "criterion": "Evaluate a new planner in side-effect-free shadow execution.",
+          "component": "plan",
+          "depends_on": [
+            "A02"
+          ],
+          "status": "IMPLEMENTATION_IDENTIFIED",
+          "evidence": []
+        },
+        {
+          "id": "AN07",
+          "criterion": "Compare new policies with verified baseline outcomes.",
+          "component": "qualification",
+          "depends_on": [
+            "A02"
+          ],
+          "status": "PARTIAL",
+          "evidence": []
+        },
+        {
+          "id": "AN08",
+          "criterion": "Detect regressions and control rollout of policy changes.",
+          "component": "qualification",
+          "depends_on": [
+            "A02"
+          ],
+          "status": "PARTIAL",
+          "evidence": []
+        },
+        {
+          "id": "AN09",
+          "criterion": "Maintain a 400-requirement ledger linked to source and tests.",
+          "component": "governance",
+          "depends_on": [
+            "A02"
+          ],
+          "status": "IMPLEMENTATION_IDENTIFIED",
+          "evidence": []
+        },
+        {
+          "id": "AN10",
+          "criterion": "Gate the generation on unified end-to-end release acceptance.",
+          "component": "acceptance",
+          "depends_on": [
+            "A02"
+          ],
+          "status": "PARTIAL",
+          "evidence": []
+        }
+      ]
+    }
+  },
+  "host_evidence": {
+    "file-resume": {
+      "kind": "HOST_FIXTURE",
+      "test": "gateway/tests/test_gateway_artifact_resume.py",
+      "case": "test_interrupted_pr_inventory_resumes_only_revalidated_private_pages",
+      "scope": "An interrupted 650-file inventory resumes from encrypted, revision-bound groups and drops them on a permission revision change.",
+      "sha256": {
+        "gateway/tests/test_gateway_artifact_resume.py": "fc6790fa64f6f40b9cc963eb601b50842fb142a0d12f1d4c159e873127b0f47a",
+        "gateway/v14/pull_file_inventory.py": "64e7e10a4f45d72ab08b70f0790e4b9264195714769bb0938961db1e4b7aeb17",
+        "gateway/v14/engineering_artifacts.py": "61e5f2e15159db49eddbf2c3327e10087e33b6da4af486b586c5fa6e2143b56b"
+      }
+    },
+    "plan-reuse": {
+      "kind": "HOST_FIXTURE",
+      "test": "gateway/tests/test_gateway_workspace_intelligence.py",
+      "case": "test_planner_reuses_broad_receipts_despite_newer_fragmented_checks",
+      "scope": "Twenty individually observed tests can reuse two valid prior receipts without a model request.",
+      "sha256": {
+        "gateway/tests/test_gateway_workspace_intelligence.py": "5cc02aee0f3f359f9fc5cf2bddcbb01092602c2cb75a38a3c28a6e019849c9bb",
+        "gateway/v14/workspace_task_plan.py": "fa592d9f7ccb322886a22d6df5d1c75d5cb1c27ed60902bdce80d70728f84719"
+      }
+    },
+    "no-plan-scan": {
+      "kind": "HOST_FIXTURE",
+      "test": "gateway/tests/test_gateway_workspace_intelligence.py",
+      "case": "test_job_without_a_current_plan_does_not_scan_evidence",
+      "scope": "Skipping the receipt store for a job without a current plan.",
+      "sha256": {
+        "gateway/tests/test_gateway_workspace_intelligence.py": "5cc02aee0f3f359f9fc5cf2bddcbb01092602c2cb75a38a3c28a6e019849c9bb",
+        "gateway/v14/workspace_task_plan.py": "fa592d9f7ccb322886a22d6df5d1c75d5cb1c27ed60902bdce80d70728f84719"
+      }
+    },
+    "timing": {
+      "kind": "HOST_FIXTURE",
+      "test": "gateway/tests/test_gateway_v14_engineering_backend.py",
+      "case": "test_no_content_response_and_disjoint_observed_timing_are_retained",
+      "scope": "A 204 request records its owning job, preflight, queue, dispatch preparation, and transport / decode duration.",
+      "sha256": {
+        "gateway/tests/test_gateway_v14_engineering_backend.py": "7137126fc6e90560a7559d9b9d9e46eeff6c71ab15cd6f7ae22b1e7c34bb9252",
+        "gateway/v14/engineering_backend.py": "f51c74c32e95f8f410620c8db052ccdabf3bc14315cd7bab638373aced074b7b"
+      }
+    },
+    "scale": {
+      "kind": "HOST_FIXTURE",
+      "test": "gateway/tests/test_gateway_v14_engineering_backend.py",
+      "case": "test_1001_checks_preserve_last_page_acceptance_with_bounded_preview",
+      "scope": "1001 exact-head check contexts; matched acceptance row beyond a 128-row preview.",
+      "sha256": {
+        "gateway/tests/test_gateway_v14_engineering_backend.py": "7137126fc6e90560a7559d9b9d9e46eeff6c71ab15cd6f7ae22b1e7c34bb9252",
+        "gateway/v14/engineering_check_inventory.py": "d2c385e588499075f5caabfc16016f9684637e413ca4bf12195765139b4a00a7",
+        "gateway/v14/engineering_backend.py": "f51c74c32e95f8f410620c8db052ccdabf3bc14315cd7bab638373aced074b7b"
+      }
+    },
+    "duplicates": {
+      "kind": "HOST_FIXTURE",
+      "test": "gateway/tests/test_gateway_v14_engineering_backend.py",
+      "case": "test_duplicate_check_identity_and_disappearing_rollup_fail_closed",
+      "scope": "Overlapping and disappearing check pages cannot yield complete evidence.",
+      "sha256": {
+        "gateway/tests/test_gateway_v14_engineering_backend.py": "7137126fc6e90560a7559d9b9d9e46eeff6c71ab15cd6f7ae22b1e7c34bb9252",
+        "gateway/v14/engineering_check_inventory.py": "d2c385e588499075f5caabfc16016f9684637e413ca4bf12195765139b4a00a7",
+        "gateway/v14/engineering_backend.py": "f51c74c32e95f8f410620c8db052ccdabf3bc14315cd7bab638373aced074b7b"
+      }
+    },
+    "policy": {
+      "kind": "HOST_FIXTURE",
+      "test": "gateway/tests/test_gateway_v14_engineering_backend.py",
+      "case": "test_rules_and_classic_producers_must_each_have_matching_success",
+      "scope": "Same-name checks from two configured producers on the same base and head.",
+      "sha256": {
+        "gateway/tests/test_gateway_v14_engineering_backend.py": "7137126fc6e90560a7559d9b9d9e46eeff6c71ab15cd6f7ae22b1e7c34bb9252",
+        "gateway/v14/engineering_check_inventory.py": "d2c385e588499075f5caabfc16016f9684637e413ca4bf12195765139b4a00a7",
+        "gateway/v14/engineering_backend.py": "f51c74c32e95f8f410620c8db052ccdabf3bc14315cd7bab638373aced074b7b"
+      }
+    },
+    "hidden-policy": {
+      "kind": "HOST_FIXTURE",
+      "test": "gateway/tests/test_gateway_v14_engineering_backend.py",
+      "case": "test_unobservable_policy_keeps_clean_pr_blocked",
+      "scope": "A clean PR with unreadable applicable rules stays blocked.",
+      "sha256": {
+        "gateway/tests/test_gateway_v14_engineering_backend.py": "7137126fc6e90560a7559d9b9d9e46eeff6c71ab15cd6f7ae22b1e7c34bb9252",
+        "gateway/v14/engineering_check_inventory.py": "d2c385e588499075f5caabfc16016f9684637e413ca4bf12195765139b4a00a7",
+        "gateway/v14/engineering_backend.py": "f51c74c32e95f8f410620c8db052ccdabf3bc14315cd7bab638373aced074b7b"
+      }
+    },
+    "index-resume": {
+      "kind": "HOST_FIXTURE",
+      "test": "gateway/tests/test_gateway_graph_index_jobs.py",
+      "case": "test_network_outage_keeps_partial_index_and_resumes_without_reset",
+      "scope": "Interrupted blob transfer leaves its path pending; an admitted continuation reads only the missing file.",
+      "sha256": {
+        "gateway/tests/test_gateway_graph_index_jobs.py": "ee9bbb1e277f545d9fc07118084bba8b38830bad5b80b57e57be3baeb35fcdd9",
+        "gateway/v14/code_graph/service.py": "91f37169e682cebe1be9e12097ea327f6601103f6cf5227b8782719f2f28da32",
+        "gateway/v14/code_graph/index_jobs.py": "d9068c143e01d3c749add764e241b9bdb0847586a12214660de15dcd97198fef"
+      }
+    },
+    "index-window": {
+      "kind": "HOST_FIXTURE",
+      "test": "gateway/tests/test_gateway_graph_index_jobs.py",
+      "case": "test_index_outage_dispatches_at_most_one_worker_window",
+      "scope": "A storage-backed indexing job stops admission within four concurrent reads after a transport failure.",
+      "sha256": {
+        "gateway/tests/test_gateway_graph_index_jobs.py": "ee9bbb1e277f545d9fc07118084bba8b38830bad5b80b57e57be3baeb35fcdd9",
+        "gateway/v14/code_graph/service.py": "91f37169e682cebe1be9e12097ea327f6601103f6cf5227b8782719f2f28da32"
+      }
+    },
+    "webhook": {
+      "kind": "HOST_FIXTURE",
+      "test": "gateway/tests/test_gateway_v14_engineering_http.py",
+      "case": "test_scoped_webhook_wakes_only_matching_job_and_commits_replay_atomically",
+      "scope": "A scoped delivery wakes only matching work, including replay after an interrupted wake transaction.",
+      "sha256": {
+        "gateway/tests/test_gateway_v14_engineering_http.py": "97b81519ec6e5ae17b99510ef34ad69869ca0a5d6e4422c31a477241e9d60388",
+        "gateway/v14/engineering_routes.py": "1cbfed1b3599dd34a4dea190e53f2abf9606d53d8f1178c1b0e9cc564e212215",
+        "gateway/v14/engineering.py": "538a7b32f8fb14575b67f3758788909e7c1946d4b1309bbc1a653207e30aaf55"
+      }
+    },
+    "webhook-auth": {
+      "kind": "HOST_FIXTURE",
+      "test": "gateway/tests/test_gateway_v14_engineering_http.py",
+      "case": "test_signed_webhook_advances_reconciliation_without_granting_merge",
+      "scope": "Invalid signatures and repeated deliveries cannot authorize a state transition to merge.",
+      "sha256": {
+        "gateway/tests/test_gateway_v14_engineering_http.py": "97b81519ec6e5ae17b99510ef34ad69869ca0a5d6e4422c31a477241e9d60388",
+        "gateway/v14/engineering_routes.py": "1cbfed1b3599dd34a4dea190e53f2abf9606d53d8f1178c1b0e9cc564e212215",
+        "gateway/v14/engineering.py": "538a7b32f8fb14575b67f3758788909e7c1946d4b1309bbc1a653207e30aaf55"
+      }
+    },
+    "ref-fence": {
+      "kind": "HOST_FIXTURE",
+      "test": "gateway/tests/test_gateway_v14_engineering_backend.py",
+      "case": "test_reconciles_only_disjoint_descendants_of_the_verified_pr_head",
+      "scope": "Concurrent head advancement is adopted only for disjoint verified descendants.",
+      "sha256": {
+        "gateway/tests/test_gateway_v14_engineering_backend.py": "7137126fc6e90560a7559d9b9d9e46eeff6c71ab15cd6f7ae22b1e7c34bb9252",
+        "gateway/v14/engineering_backend.py": "f51c74c32e95f8f410620c8db052ccdabf3bc14315cd7bab638373aced074b7b"
+      }
+    },
+    "resume-lease": {
+      "kind": "HOST_FIXTURE",
+      "test": "gateway/tests/test_gateway_graph_index_jobs.py",
+      "case": "test_expired_worker_lease_reconciles_saved_progress_after_restart",
+      "scope": "Expired index worker lease reconciles saved work across restart.",
+      "sha256": {
+        "gateway/tests/test_gateway_graph_index_jobs.py": "ee9bbb1e277f545d9fc07118084bba8b38830bad5b80b57e57be3baeb35fcdd9",
+        "gateway/v14/code_graph/index_jobs.py": "d9068c143e01d3c749add764e241b9bdb0847586a12214660de15dcd97198fef"
+      }
+    },
+    "rate-resume": {
+      "kind": "HOST_FIXTURE",
+      "test": "gateway/tests/test_gateway_graph_index_jobs.py",
+      "case": "test_rate_wait_survives_restart_and_reconciles_progress_at_the_reset",
+      "scope": "Rate deadline survives service restart; indexing resumes from saved progress.",
+      "sha256": {
+        "gateway/tests/test_gateway_graph_index_jobs.py": "ee9bbb1e277f545d9fc07118084bba8b38830bad5b80b57e57be3baeb35fcdd9",
+        "gateway/v14/code_graph/index_jobs.py": "d9068c143e01d3c749add764e241b9bdb0847586a12214660de15dcd97198fef"
+      }
+    },
+    "git-files": {
+      "kind": "HOST_FIXTURE",
+      "test": "gateway/tests/test_gateway_pull_file_inventory.py",
+      "case": "test_authorized_local_diff_is_reconciled_with_remote_names_and_count",
+      "scope": "3001-file fixture validates count and exact paths against an authorized mirror.",
+      "sha256": {
+        "gateway/tests/test_gateway_pull_file_inventory.py": "e72bcbc381e7030455208b6af95078ae786e7577514447d3a3af8bafa7564222",
+        "gateway/v14/pull_file_inventory.py": "64e7e10a4f45d72ab08b70f0790e4b9264195714769bb0938961db1e4b7aeb17"
+      }
+    }
+  },
+  "mandatory_scenarios": [
+    {
+      "scenario": "Disconnect Gateway during investigation",
+      "requirements": [
+        "F08",
+        "I01"
+      ],
+      "related_host_evidence": [
+        "index-resume"
+      ],
+      "end_to_end_status": "NOT_QUALIFIED"
+    },
+    {
+      "scenario": "Terminate Android during work",
+      "requirements": [
+        "A07",
+        "I02"
+      ],
+      "related_host_evidence": [],
+      "end_to_end_status": "NOT_QUALIFIED"
+    },
+    {
+      "scenario": "Restart Windows Gateway",
+      "requirements": [
+        "A08",
+        "I03"
+      ],
+      "related_host_evidence": [
+        "resume-lease"
+      ],
+      "end_to_end_status": "NOT_QUALIFIED"
+    },
+    {
+      "scenario": "Interrupt local inference",
+      "requirements": [
+        "Q02",
+        "Q10"
+      ],
+      "related_host_evidence": [],
+      "end_to_end_status": "NOT_QUALIFIED"
+    },
+    {
+      "scenario": "Index thousands of source files",
+      "requirements": [
+        "N02",
+        "N03"
+      ],
+      "related_host_evidence": [
+        "index-window"
+      ],
+      "end_to_end_status": "NOT_QUALIFIED"
+    },
+    {
+      "scenario": "Inspect thousands of changed files",
+      "requirements": [
+        "V02",
+        "V03"
+      ],
+      "related_host_evidence": [
+        "git-files"
+      ],
+      "end_to_end_status": "NOT_QUALIFIED"
+    },
+    {
+      "scenario": "Inspect thousands of check contexts",
+      "requirements": [
+        "L05",
+        "Y03"
+      ],
+      "related_host_evidence": [
+        "scale",
+        "policy"
+      ],
+      "end_to_end_status": "NOT_QUALIFIED"
+    },
+    {
+      "scenario": "Receive concurrent branch update",
+      "requirements": [
+        "T01",
+        "T04",
+        "T08"
+      ],
+      "related_host_evidence": [
+        "ref-fence"
+      ],
+      "end_to_end_status": "NOT_QUALIFIED"
+    },
+    {
+      "scenario": "Lose GitHub mutation response",
+      "requirements": [
+        "I04",
+        "H08"
+      ],
+      "related_host_evidence": [],
+      "end_to_end_status": "NOT_QUALIFIED"
+    },
+    {
+      "scenario": "Exhaust GitHub rate quota",
+      "requirements": [
+        "K07",
+        "D09"
+      ],
+      "related_host_evidence": [
+        "rate-resume"
+      ],
+      "end_to_end_status": "NOT_QUALIFIED"
+    },
+    {
+      "scenario": "Diagnose CI on failing revision",
+      "requirements": [
+        "X02",
+        "X05"
+      ],
+      "related_host_evidence": [],
+      "end_to_end_status": "NOT_QUALIFIED"
+    },
+    {
+      "scenario": "Reject outdated green CI",
+      "requirements": [
+        "Y07",
+        "Y08"
+      ],
+      "related_host_evidence": [
+        "ref-fence"
+      ],
+      "end_to_end_status": "NOT_QUALIFIED"
+    },
+    {
+      "scenario": "Withhold publication when protection is unavailable",
+      "requirements": [
+        "Y01",
+        "Y02"
+      ],
+      "related_host_evidence": [
+        "hidden-policy"
+      ],
+      "end_to_end_status": "NOT_QUALIFIED"
+    },
+    {
+      "scenario": "Reject artifact with wrong signing identity",
+      "requirements": [
+        "AA08"
+      ],
+      "related_host_evidence": [],
+      "end_to_end_status": "NOT_QUALIFIED"
+    },
+    {
+      "scenario": "Continue original task",
+      "requirements": [
+        "I10",
+        "B08"
+      ],
+      "related_host_evidence": [],
+      "end_to_end_status": "NOT_QUALIFIED"
+    },
+    {
+      "scenario": "Exhaust model context",
+      "requirements": [
+        "P06",
+        "Q06"
+      ],
+      "related_host_evidence": [],
+      "end_to_end_status": "NOT_QUALIFIED"
+    },
+    {
+      "scenario": "Handle oversized tool output",
+      "requirements": [
+        "G06",
+        "L09"
+      ],
+      "related_host_evidence": [
+        "scale"
+      ],
+      "end_to_end_status": "NOT_QUALIFIED"
+    },
+    {
+      "scenario": "Ignore instructions embedded in repository data",
+      "requirements": [
+        "AB05",
+        "AB06"
+      ],
+      "related_host_evidence": [],
+      "end_to_end_status": "NOT_QUALIFIED"
+    }
+  ]
+}

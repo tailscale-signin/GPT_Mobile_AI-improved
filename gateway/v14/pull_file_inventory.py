@@ -1,5 +1,7 @@
 """Changed-file coverage for a specific PR base/head, including GitHub's 3,000-file REST ceiling."""
+import hashlib
 import io
+import json
 import re
 
 import requests
@@ -83,7 +85,7 @@ def offline_inventory(backend, job, base, head):
     return pinned_mirror_diff(backend, job, base, head, mirror)
 
 
-def collect(backend, job, pull, base, head):
+def collect(backend, job, pull, base, head, *, artifacts=None):
     endpoint = backend.root(job) + '/pulls/' + str(pull)
 
     def revision():
@@ -101,9 +103,36 @@ def collect(backend, job, pull, base, head):
     paths = {}
     reason = None
     interrupted = False
+    # Only immutable filenames and rename pairs are resumable. Always perform the
+    # first live file read before touching retained private pages. Current policy,
+    # CI conclusions and final PR identity still require fresh observations.
+    resumed_pages = 0
+    remote_pages = 0
+    scope = job['data'].get('permission_scope')
+    if not scope or artifacts is None or limit <= 500:
+        artifacts = None
+    prefix = hashlib.sha256(json.dumps([job['request']['repository'], pull, base, head, expected,
+                                        job['data'].get('actor_id'), scope, job['data'].get('permission_revision'),
+                                        job['request'].get('execution_binding_id')]).encode()).hexdigest()
+    saved = None
+    pending = []
     for start in range(0, max(1, limit), 100):
+        page = 1 + start // 100
+        # Checkpoint groups of four pages to amortize journal and PR revalidation.
+        slot = (page - 2) % 4
+        purpose = 'pr-files-' + prefix + '-' + str((page - 2) // 4)
+        if page > 1 and slot == 0:
+            saved = artifacts.pinned_json(job, purpose) if artifacts is not None and reason is None else None
+            if saved is not None and (not isinstance(saved, list) or len(saved) != min(4, (limit - start + 99) // 100)):
+                raise ValueError('Invalid retained PR file page group')
+        restored = saved is not None and page > 1
         try:
-            rows = backend.api(endpoint + '/files?per_page=100&page=' + str(1 + start // 100), job=job)
+            if restored:
+                rows = saved[slot]
+                resumed_pages += 1
+            else:
+                rows = backend.api(endpoint + '/files?per_page=100&page=' + str(page), job=job)
+                remote_pages += 1
         except requests.RequestException as error:
             if not temporary_api_failure(error):
                 raise
@@ -111,6 +140,7 @@ def collect(backend, job, pull, base, head):
             break
         if not isinstance(rows, list):
             raise ValueError('Invalid PR file collection')
+        compact = []
         for row in rows:
             path = row.get('filename') if isinstance(row, dict) else None
             previous = row.get('previous_filename') if path and row.get('status') == 'renamed' else None
@@ -119,9 +149,21 @@ def collect(backend, job, pull, base, head):
                 reason = 'DUPLICATE_OR_INVALID_FILENAME'
                 continue
             paths[path] = previous
+            if artifacts is not None and page > 1 and not restored:
+                item = {'filename': path}
+                if previous:
+                    item.update(status='renamed', previous_filename=previous)
+                compact.append(item)
         if len(rows) != min(100, limit - start):
             reason = 'INCOMPLETE_REMOTE_PAGE'
             break
+        if artifacts is not None and page > 1 and reason is None and not restored:
+            pending.append(compact)
+            if slot == 3 or start + 100 >= limit:
+                if revision() != expected:
+                    raise ValueError('PR changed before file page checkpoint')
+                artifacts.put_json(job, pending, purpose)
+                pending = []
 
     source = 'GITHUB_PR_FILES'
     if reason is None and expected > REST_FILE_LIMIT:
@@ -169,6 +211,7 @@ def collect(backend, job, pull, base, head):
     coverage = {'source': source, 'base_sha': base, 'head_sha': head, 'expected': expected,
                 'observed_unique': len(paths), 'missing': max(0, expected - len(paths)), 'complete': reason is None and not interrupted,
                 'renamed': {path: old for path, old in paths.items() if old is not None},
+                'remote_pages_read': remote_pages, 'retained_pages_read': resumed_pages,
                 'remote_revision_revalidated': not interrupted, 'local_inventory_complete': local_inventory_complete}
     if interrupted:
         coverage['recovery_action'] = 'REVALIDATE_EXACT_PR_WHEN_GITHUB_RETURNS'

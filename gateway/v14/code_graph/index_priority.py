@@ -1,5 +1,6 @@
 """Task-first source batches with fair progress across repository directories."""
 from collections import Counter, defaultdict, deque
+from heapq import heapify, heappop, heappush
 
 
 ESSENTIAL = frozenset({'readme.md', 'agents.md', 'build.gradle', 'build.gradle.kts', 'settings.gradle.kts',
@@ -22,10 +23,11 @@ def batch_paths(manifest, fragments, preferred, limit):
     groups = defaultdict(deque)
     for path in sorted(pending):
         groups[group(path)].append(path)
-    while groups and len(chosen) < limit:
-        key = min(groups, key=lambda name: (processed[name] / totals[name], processed[name], name))
+    priorities = [(processed[name] / totals[name], processed[name], name) for name in groups]
+    heapify(priorities)
+    while priorities and len(chosen) < limit:
+        _, count, key = heappop(priorities)
         chosen.append(groups[key].popleft())
-        processed[key] += 1
-        if not groups[key]:
-            del groups[key]
+        if groups[key]:
+            heappush(priorities, ((count + 1) / totals[key], count + 1, key))
     return chosen

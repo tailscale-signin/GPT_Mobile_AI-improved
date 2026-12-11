@@ -1,0 +1,75 @@
+"""Validate Gateway 20 / IE 10 traceability and distinguish current from historical host evidence."""
+import hashlib
+import json
+from pathlib import Path
+
+
+ROOT = Path(__file__).resolve().parents[1]
+LEDGER = ROOT / 'docs/architecture/gateway-20-intelligence-10.json'
+
+
+def validate(document, root):
+    components = document['components']
+    hashes = {}
+
+    def source(path):
+        target = (root / path).resolve()
+        if Path(path).is_absolute() or not target.is_relative_to(root) or not target.is_file():
+            raise ValueError(f'Missing or unsafe ledger path {path}')
+        return target
+
+    for item in components.values():
+        source(item['source'])
+        source(item['test_suite'])
+    evidence = document['host_evidence']
+    current = set()
+    for key, item in evidence.items():
+        if item['test'] not in item['sha256'] or len(item['sha256']) < 2:
+            raise ValueError(f'{key} needs source and test hashes')
+        for path in item['sha256']:
+            if path not in hashes:
+                hashes[path] = hashlib.sha256(source(path).read_bytes()).hexdigest()
+        if all(hashes[path] == value for path, value in item['sha256'].items()):
+            if 'def ' + item['case'] + '(' not in source(item['test']).read_text():
+                raise ValueError(f'{key} has no matching test case')
+            current.add(key)
+    groups = [chr(i) for i in range(ord('A'), ord('Z') + 1)]
+    groups += ['A' + chr(i) for i in range(ord('A'), ord('N') + 1)]
+    if set(document['areas']) != set(groups):
+        raise ValueError('Expected the 40 requested architecture categories')
+    dependencies = {}
+    statuses = {'IMPLEMENTATION_IDENTIFIED', 'PARTIAL', 'NO_IMPLEMENTATION_IDENTIFIED'}
+    for group, area in document['areas'].items():
+        rows = area['requirements']
+        if [row['id'] for row in rows] != [f'{group}{n:02d}' for n in range(1, 11)]:
+            raise ValueError(f'{group} must contain all ten ordered requirements')
+        for row in rows:
+            if (not row['criterion'].strip() or row['component'] not in components or row['status'] not in statuses
+                    or set(row['evidence']) - evidence.keys()):
+                raise ValueError(f"Invalid requirement {row['id']}")
+            dependencies[row['id']] = set(row['depends_on'])
+    ready = set()
+    while len(ready) < len(dependencies):
+        wave = {key for key, needs in dependencies.items() if needs <= ready} - ready
+        if not wave:
+            raise ValueError('Unknown or cyclic requirement dependency')
+        ready.update(wave)
+    scenarios = document['mandatory_scenarios']
+    if len({row['scenario'] for row in scenarios}) != 18 or len(scenarios) != 18:
+        raise ValueError('Expected 18 distinct mandatory scenarios')
+    for row in scenarios:
+        if (not row['requirements'] or set(row['requirements']) - ready
+                or set(row['related_host_evidence']) - evidence.keys()
+                or row['end_to_end_status'] not in {'NOT_QUALIFIED', 'PASSED', 'FAILED', 'BLOCKED'}):
+            raise ValueError('Scenario requires valid requirement and qualification references')
+        if row['end_to_end_status'] != 'NOT_QUALIFIED':
+            receipt = row.get('end_to_end_receipt') or {}
+            if (not receipt.get('environment') or not receipt.get('revision')
+                    or receipt.get('sha256') != hashlib.sha256(source(receipt['path']).read_bytes()).hexdigest()):
+                raise ValueError('Executed scenario needs an environment, revision and matching receipt')
+    return len(ready), len(current), len(evidence) - len(current)
+
+
+if __name__ == '__main__':
+    count, current, historical = validate(json.loads(LEDGER.read_text()), ROOT)
+    print(f'{count} requirements, {current} current and {historical} historical host cases, 18 end-to-end scenarios tracked.')

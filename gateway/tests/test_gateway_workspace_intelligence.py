@@ -318,6 +318,28 @@ class WorkspaceIntelligenceTests(unittest.TestCase):
         self.job['data']['head_sha'] = 'b' * 40
         self.assertIsNone(workspace_task_plan.next_work(self.job))
 
+    def test_planner_reuses_broad_receipts_despite_newer_fragmented_checks(self):
+        cases = [f'test.case{i}' for i in range(20)]
+        self.job['request']['acceptance'][0]['evidence'] = [{'kind': 'behavior_test', 'name': name} for name in cases]
+        self.observe_check('half1', cases[:10])
+        self.observe_check('half2', cases[10:])
+        workspace_task_plan.act(self.job, {'action': 'task_plan', 'items': [
+            {'id': 'first', 'requirement_ids': ['r1']}, {'id': 'second', 'requirement_ids': ['r2'], 'depends_on': ['first']}]})
+        for name in cases:
+            self.observe_check(name, [name])
+        decision = workspace_task_plan.next_work(self.job)
+        self.assertEqual({'half1', 'half2'}, set(decision['receipt_sha256']))
+        self.observe_check('all', cases)
+        self.observe_check('late', cases[:2])
+        decision = workspace_task_plan.next_work(self.job)
+        self.assertEqual(['all'], decision['receipt_sha256'])
+        workspace_task_plan.act(self.job, decision)
+        self.assertEqual('second', workspace_task_plan.next_work(self.job)['id'])
+
+    def test_job_without_a_current_plan_does_not_scan_evidence(self):
+        with patch.object(workspace_task_plan, 'receipt_map', side_effect=AssertionError('unnecessary receipt read')):
+            self.assertIsNone(workspace_task_plan.next_work(self.job, self.backend))
+
     def test_scheduler_prioritizes_transitive_outstanding_dependencies(self):
         self.observe_check('unrelated', [])
         workspace_task_plan.act(self.job, {'action': 'task_plan', 'items': [

@@ -647,10 +647,12 @@ def install_engineering_routes(app, service):
             delivery = request.headers.get('X-GitHub-Delivery', body_digest)
             if not delivery or len(delivery) > 128 or any(not (ch.isalnum() or ch in '-_') for ch in delivery):
                 raise ValueError('Invalid webhook delivery identifier')
-            accepted = await thread_call(service.store.accept_webhook, owner, delivery, body_digest)
+            payload = json.loads(raw)
+            if not isinstance(payload, dict):
+                raise ValueError('A webhook payload must be an object')
+            accepted = await thread_call(service.store.accept_webhook, owner, delivery, body_digest, payload)
             if not accepted:
                 return {'accepted': True, 'duplicate': True, 'reconciliation': 'polling fallback retained'}
-            await thread_call(service.store.wake_checks, owner)
             service.wake.set()
             return {'accepted': True, 'reconciliation': 'fresh GitHub reads'}
         return await execute(run)

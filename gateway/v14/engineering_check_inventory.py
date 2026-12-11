@@ -1,0 +1,188 @@
+"""Collect exact-head CI evidence across GraphQL pages and applicable branch rules."""
+from urllib.parse import quote
+
+import requests
+
+from v14.batch import is_rate_limit_response
+
+HEALTH_QUERY = '''query($owner:String!,$repo:String!,$number:Int!,$after:String) {
+ repository(owner:$owner,name:$repo) { viewerPermission pullRequest(number:$number) {
+ id state isDraft headRefOid baseRefOid headRefName baseRefName headRepository { nameWithOwner } mergeable mergeStateStatus reviewDecision
+ baseRef { name target { oid } branchProtectionRule { id requiresStatusChecks requiredStatusChecks { context app { databaseId } } } }
+ commits(last:1) { nodes { commit { oid statusCheckRollup { state contexts(first:100,after:$after) {
+ totalCount pageInfo { hasNextPage endCursor } nodes { __typename
+ ... on CheckRun { id name status conclusion checkSuite { app { databaseId } } isRequired(pullRequestNumber:$number) }
+ ... on StatusContext { id context state isRequired(pullRequestNumber:$number) }
+ } } } } } }
+ } } }'''
+
+MAX_CHECKS = 10000
+PREVIEW_ROWS = 128
+PR_FIELDS = ('id', 'headRefOid', 'baseRefOid', 'state', 'isDraft', 'mergeable', 'mergeStateStatus', 'reviewDecision', 'baseRef')
+
+
+def check_key(name, app):
+    if not isinstance(name, str) or not name.strip() or (app is not None and (type(app) is not int or app <= 0)):
+        raise ValueError('Invalid required check or integration identity')
+    return name, app
+
+
+def requirements(backend, job, pr, permission):
+    ref = pr.get('baseRef')
+    if (not isinstance(ref, dict) or ref.get('name') != pr['baseRefName']
+            or (ref.get('target') or {}).get('oid') != pr['baseRefOid'] or 'branchProtectionRule' not in ref):
+        return None
+    classic = ref['branchProtectionRule']
+    keys = set()
+    if classic is None:
+        if permission != 'ADMIN':
+            path = backend.root(job) + '/branches/' + quote(pr['baseRefName'], safe='') + '/protection'
+            try:
+                protection = backend.api(path, job=job)
+            except requests.HTTPError as error:
+                if getattr(error, 'classic_unprotected', False):
+                    protection = {}
+                elif error.response is not None and error.response.status_code in {401, 403, 404} and not is_rate_limit_response(
+                        error.response.status_code, error.response.headers):
+                    return None
+                else:
+                    raise
+            policy = protection.get('required_status_checks')
+            if policy is not None:
+                if not isinstance(policy, dict) or not isinstance(policy.get('checks', policy.get('contexts')), list):
+                    raise ValueError('Invalid classic branch protection')
+                for item in policy.get('checks', []):
+                    app = item.get('app_id')
+                    keys.add(check_key(item['context'], None if type(app) is int and app == -1 else app))
+                detailed = {context for context, _ in keys}
+                for name in policy.get('contexts', []):
+                    if name not in detailed:
+                        keys.add(check_key(name, None))
+    elif type(classic.get('requiresStatusChecks')) is not bool:
+        return None
+    elif classic['requiresStatusChecks']:
+        for item in classic['requiredStatusChecks']:
+            app = item['app']
+            keys.add(check_key(item['context'], app['databaseId'] if app is not None else None))
+            if app is not None and app['databaseId'] is None:
+                raise ValueError('Missing required integration identity')
+    path = backend.root(job) + '/rules/branches/' + quote(pr['baseRefName'], safe='')
+    try:
+        rules = backend.paged(path, job=job)
+    except requests.HTTPError as error:
+        response = error.response
+        if response is None or response.status_code not in {401, 403, 404} or is_rate_limit_response(
+                response.status_code, {k.lower(): v for k, v in response.headers.items()}):
+            raise
+        return None
+    for rule in rules:
+        if not isinstance(rule, dict) or not isinstance(rule.get('type'), str) or not rule['type']:
+            raise ValueError('Invalid active branch rule')
+        if rule['type'] == 'required_status_checks':
+            rows = rule['parameters']['required_status_checks']
+            if not isinstance(rows, list):
+                raise ValueError('Invalid required checks in active branch rule')
+            for item in rows:
+                keys.add(check_key(item['context'], item.get('integration_id')))
+    return keys
+
+
+def collect(backend, job):
+    owner, repo = job['request']['repository'].split('/')
+    variables = dict(owner=owner, repo=repo, number=job['data']['pr'], after=None)
+    first, expected, required = None, None, None
+    boundary = None
+    seen, cursors, matched = set(), set(), set()
+    selected = {name for criterion in job['request'].get('acceptance', []) for name in criterion.get('checks', [])}
+    checks, named_checks, failed, blocked = [], {}, set(), []
+    pending = False
+    blocked_count = pages = 0
+    while True:
+        response = backend.api('/graphql', 'POST', {'query': HEALTH_QUERY, 'variables': dict(variables)}, job)
+        if response.get('errors'):
+            raise ValueError('GitHub merge policy is unavailable')
+        repository = response['data']['repository']
+        pr = repository['pullRequest']
+        if (pr['baseRefName'] != job['request']['base'] or pr['headRefName'] != job['request']['branch']
+                or (pr.get('headRepository') or {}).get('nameWithOwner', '').lower() != job['request']['repository'].lower()):
+            raise ValueError('PR destination or source repository changed')
+        current = tuple(pr.get(key) for key in PR_FIELDS) + (repository.get('viewerPermission'),)
+        commit = pr['commits']['nodes'][0]['commit']
+        if commit['oid'] != pr['headRefOid']:
+            raise ValueError('CI evidence belongs to another head')
+        rollup = commit.get('statusCheckRollup')
+        current += ((rollup or {}).get('state'),)
+        if pages and current != first:
+            raise ValueError('PR changed during inspection')
+        if not pages:
+            first = current
+            required = requirements(backend, job, pr, repository.get('viewerPermission'))
+        pages += 1
+        if rollup is None:
+            if pages != 1:
+                raise ValueError('CI rollup disappeared during pagination')
+            break
+        contexts = rollup['contexts']
+        total, rows, page = contexts['totalCount'], contexts['nodes'], contexts['pageInfo']
+        if (type(total) is not int or not 0 <= total <= MAX_CHECKS or expected not in (None, total)
+                or not isinstance(rows, list) or len(rows) > 100 or type(page['hasNextPage']) is not bool):
+            raise ValueError('Invalid or changing check inventory')
+        if pages == 1:
+            boundary = response
+        expected = total
+        for check in rows:
+            key = check.get('id')
+            if not isinstance(key, str) or not key or key in seen:
+                raise ValueError('Missing or duplicate CI check identity')
+            seen.add(key)
+            kind = check.get('__typename')
+            if kind not in {'CheckRun', 'StatusContext'}:
+                raise ValueError('Unrecognized CI evidence type')
+            name = check['name'] if kind == 'CheckRun' else check['context']
+            app = ((check.get('checkSuite') or {}).get('app') or {}).get('databaseId')
+            check_key(name, app)
+            flag = check.get('isRequired')
+            status = check.get('conclusion') if kind == 'CheckRun' else check.get('state')
+            completed = check.get('status') == 'COMPLETED' if kind == 'CheckRun' else status != 'PENDING'
+            row = {'name': name, 'status': status or check.get('status'), 'required': flag}
+            if len(checks) < PREVIEW_ROWS:
+                checks.append(row)
+            elif name in selected and status == 'SUCCESS':
+                named_checks[name] = row
+            if flag is True and completed and status == 'SUCCESS':
+                matched.update(((name, None), (name, app)))
+            if status in {'FAILURE', 'ERROR', 'CANCELLED', 'TIMED_OUT', 'STALE'}:
+                failed.add(name)
+            elif status in {'STARTUP_FAILURE', 'ACTION_REQUIRED'} or (
+                    completed and flag is not False and status != 'SUCCESS'):
+                blocked_count += 1
+                if len(blocked) < PREVIEW_ROWS:
+                    blocked.append(row)
+            elif type(flag) is not bool or not completed or status not in {'SUCCESS', 'SKIPPED', 'NEUTRAL'}:
+                pending = True
+        if not page['hasNextPage']:
+            if len(seen) != total:
+                raise ValueError('Incomplete check inventory')
+            break
+        cursor = page.get('endCursor')
+        if not rows or len(seen) >= total or not isinstance(cursor, str) or not cursor or cursor in cursors or pages >= 100:
+            raise ValueError('Invalid or repeated check cursor')
+        cursors.add(cursor)
+        variables['after'] = cursor
+    if pages > 1:
+        variables['after'] = None
+        refreshed = backend.api('/graphql', 'POST', {'query': HEALTH_QUERY, 'variables': variables}, job)
+        if refreshed != boundary:
+            raise ValueError('CI page boundary changed during inspection')
+        if required is not None and requirements(backend, job, pr, repository.get('viewerPermission')) != required:
+            raise ValueError('Required check policy changed during inspection')
+    missing = sorted((required or set()) - matched, key=lambda item: (item[0], item[1] or 0))
+    checks.extend(named_checks.values())
+    return pr, {
+        'checks': checks, 'context_count': len(seen), 'graphql_pages': pages, 'first_page_revalidated': pages > 1,
+        'projected_count': len(checks), 'policy_observed': required is not None,
+        'required_count': len(required) if required is not None else None,
+        'unsatisfied_count': len(missing),
+        'unsatisfied_requirements': [{'name': name, 'app_id': app} for name, app in missing[:PREVIEW_ROWS]],
+        'checks_passed': bool(seen) and required is not None and not (missing or blocked_count or failed or pending),
+        'blocked_count': blocked_count, 'blocked': blocked, 'failed_names': sorted(failed)}

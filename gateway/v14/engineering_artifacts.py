@@ -44,6 +44,8 @@ class EngineeringArtifacts:
         db.execute('CREATE TABLE IF NOT EXISTS engineering_artifact_chunks (artifact_id TEXT NOT NULL,sequence INTEGER NOT NULL,aad TEXT NOT NULL,digest TEXT NOT NULL,size INTEGER NOT NULL,payload TEXT NOT NULL,PRIMARY KEY(artifact_id,sequence))')
         db.execute('CREATE TABLE IF NOT EXISTS engineering_artifact_pins (artifact_id TEXT NOT NULL,job_id TEXT NOT NULL,purpose TEXT NOT NULL,PRIMARY KEY(artifact_id,job_id,purpose))')
 
+        db.execute('CREATE INDEX IF NOT EXISTS engineering_pins_by_purpose ON engineering_artifact_pins(job_id,purpose)')
+
     def put_json(self, job, value, purpose, *, transaction=None):
         def chunks():
             pending = bytearray()
@@ -156,6 +158,18 @@ class EngineeringArtifacts:
                     'content_base64': base64.b64encode(value).decode(), 'page_sha256': hashlib.sha256(value).hexdigest(),
                     'next_offset': offset + len(value), 'has_more': offset + len(value) < reference['byte_length']}
         return self.store.read(read)
+
+    def pinned_json(self, job, purpose):
+        """Resolve a unique private checkpoint by job, principal and bounded purpose."""
+        def read(db):
+            rows = db.execute('SELECT a.manifest FROM engineering_artifact_pins p JOIN engineering_artifacts a '
+                              'ON a.id=p.artifact_id AND a.job_id=p.job_id WHERE p.job_id=? AND p.purpose=? '
+                              'AND a.principal=? LIMIT 2', (job['id'], purpose, job['principal'])).fetchall()
+            if len(rows) > 1:
+                raise ValueError('Conflicting evidence for the same immutable checkpoint')
+            return json.loads(rows[0][0]) if rows else None
+        ref = self.store.read(read)
+        return self.json_value(job, ref) if ref is not None else None
 
     def json_value(self, job, reference):
         return json.loads(self.read_bytes(job, reference))

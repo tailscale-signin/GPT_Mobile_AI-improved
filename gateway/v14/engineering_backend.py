@@ -29,15 +29,7 @@ from v14.execution_binding import ExecutionBindingError
 from v14.graph_context import graph_receipt, stage_selection
 from v14.prefix_cache import ENGINEERING_SYSTEM_PREFIX
 
-HEALTH_QUERY = '''query($owner:String!,$repo:String!,$number:Int!,$after:String) {
- repository(owner:$owner,name:$repo) { pullRequest(number:$number) {
- id state isDraft headRefOid baseRefOid headRefName baseRefName headRepository { nameWithOwner } mergeable mergeStateStatus reviewDecision
- commits(last:1) { nodes { commit { oid statusCheckRollup { state contexts(first:100,after:$after) {
- totalCount pageInfo { hasNextPage endCursor } nodes { __typename
- ... on CheckRun { name status conclusion isRequired(pullRequestNumber:$number) }
- ... on StatusContext { context state isRequired(pullRequestNumber:$number) }
- } } } } } }
- } } }'''
+from v14.engineering_check_inventory import collect as collect_checks
 
 
 def blob_sha(text):
@@ -360,7 +352,12 @@ class GitHubEngineeringBackend:
                 receipt = self.record_evidence(job, {'source': 'github_api', 'method': method, 'path': path, 'status': status,
                     'success': success, 'trusted': True, 'repository': job['request']['repository'],
                     'head_sha': job['data'].get('head_sha'), 'observed_at_ms': int(time.time() * 1000),
-                    'response_time_ms': max(0, int((time.monotonic() - started) * 1000)), 'result': value})
+                    'response_time_ms': max(0, int((time.monotonic() - started) * 1000)),
+                    'job_id': job['id'], 'revision': job.get('revision'),
+                    'preparation_ms': int((queued_at - started) * 1000),
+                    'queue_wait_ms': int((admitted_at - queued_at) * 1000),
+                    'dispatch_preparation_ms': int((dispatched_at - admitted_at) * 1000),
+                    'transport_and_decode_ms': int((received_at - dispatched_at) * 1000), 'result': value})
                 if receipt:
                     job['data']['latest_evidence'] = receipt
             return value
@@ -403,12 +400,15 @@ class GitHubEngineeringBackend:
         try:
             resource = ('code_search' if path.startswith('/search/code?') or path == '/search/code'
                         else 'search' if path.startswith('/search/') else 'graphql' if path == '/graphql' else 'core')
+            queued_at = time.monotonic()
             with self.github_governor.lease(token, mutating=mutating, cancelled=admission_stopped,
                                            resource=resource, reserve=capacity_reserve):
+                admitted_at = time.monotonic()
                 if operation:
                     self.operations.dispatch(job, operation)
                 if before_dispatch is not None:
                     before_dispatch()
+                dispatched_at = time.monotonic()
                 with requests.request(method, 'https://api.github.com' + path, headers=headers, json=body,
                                       timeout=(10, 60), allow_redirects=False, stream=True) as response:
                     self.github_governor.observe(token, response.status_code, response.headers)
@@ -420,14 +420,31 @@ class GitHubEngineeringBackend:
                         # GitHub credentials never accompany the signed storage redirect.
                         with requests.get(location, timeout=(10, 30), allow_redirects=False, stream=True) as download:
                             download.raise_for_status()
-                            return recorded(self.read_response(download, True), download.status_code, True)
+                            if download.status_code != 200:
+                                raise ValueError('Unexpected log storage response')
+                            value = self.read_response(download, True)
+                            received_at = time.monotonic()
+                            return recorded(value, download.status_code, True)
                     if response.status_code >= 400:
                         failure = {'http_status': response.status_code, 'error': self.read_response(response, True)}
+                        received_at = time.monotonic()
                         if operation:
                             self.operations.finish(job, operation, failure, response.status_code)
                         recorded(failure, response.status_code, False)
-                    response.raise_for_status()
-                    value = self.read_response(response, text)
+                    try:
+                        response.raise_for_status()
+                    except requests.HTTPError as error:
+                        if method == 'GET' and path.endswith('/protection') and response.status_code == 404:
+                            try:
+                                detail = json.loads(failure['error'])
+                            except (TypeError, ValueError):
+                                detail = None
+                            error.classic_unprotected = isinstance(detail, dict) and detail.get('message') == 'Branch not protected'
+                        raise
+                    if not 200 <= response.status_code < 300:
+                        raise ValueError('Unexpected GitHub response status')
+                    value = None if response.status_code == 204 and not text else self.read_response(response, text)
+                    received_at = time.monotonic()
                     if operation:
                         self.operations.finish(job, operation, value, response.status_code)
                     return recorded(value, response.status_code, True)
@@ -1401,56 +1418,29 @@ class GitHubEngineeringBackend:
 
     def inspect(self, job):
         self.identity(job)
-        owner, repo = job['request']['repository'].split('/')
-        checks, cursor, first = [], None, None
-        for _ in range(10):
-            response = self.api('/graphql', 'POST', {'query': HEALTH_QUERY, 'variables': {'owner': owner, 'repo': repo, 'number': job['data']['pr'], 'after': cursor}}, job)
-            if response.get('errors'):
-                raise ValueError('GitHub merge policy is unavailable')
-            pr = response['data']['repository']['pullRequest']
-            if pr['baseRefName'] != job['request']['base'] or pr['headRefName'] != job['request']['branch'] or (pr.get('headRepository') or {}).get('nameWithOwner', '').lower() != job['request']['repository'].lower():
-                raise ValueError('PR destination or source repository changed')
-            if first and any(pr[key] != first[key] for key in ('headRefOid', 'baseRefOid', 'isDraft', 'mergeStateStatus', 'reviewDecision')):
-                raise ValueError('PR changed during inspection')
-            first = first or pr
-            commit = pr['commits']['nodes'][0]['commit']
-            if commit['oid'] != pr['headRefOid']:
-                raise ValueError('CI evidence belongs to another head')
-            rollup = commit.get('statusCheckRollup')
-            if not rollup:
-                break
-            contexts = rollup['contexts']
-            checks.extend(contexts['nodes'])
-            if not contexts['pageInfo']['hasNextPage']:
-                if len(checks) != contexts['totalCount']:
-                    raise ValueError('Incomplete check inventory')
-                break
-            cursor = contexts['pageInfo']['endCursor']
-            if not cursor:
-                raise ValueError('Missing check cursor')
-        else:
-            raise ValueError('Check inventory exceeds pagination bound')
-        failed_checks = [check for check in checks if check.get('conclusion', check.get('state')) in {'FAILURE', 'ERROR', 'CANCELLED', 'TIMED_OUT', 'STALE'}]
-        blocked_checks = [check for check in checks if check.get('conclusion') in {'STARTUP_FAILURE', 'ACTION_REQUIRED'}
-                          or check.get('status') == 'COMPLETED' and check.get('isRequired') is not False
-                          and check.get('conclusion') not in {'SUCCESS', 'FAILURE', 'ERROR', 'CANCELLED', 'TIMED_OUT', 'STALE'}]
-        checks_known = bool(checks) and all(type(check.get('isRequired')) is bool for check in checks)
-        passed = checks_known and not blocked_checks and not failed_checks and all(
-            (check.get('status') == 'COMPLETED' or 'conclusion' not in check and check.get('state') == 'SUCCESS') and
-            (check.get('conclusion', check.get('state')) == 'SUCCESS' or not check['isRequired'] and check.get('conclusion') in {'NEUTRAL', 'SKIPPED'}) for check in checks)
+        pr, inventory = collect_checks(self, job)
+        failed_checks = inventory.pop('failed_names')
+        blocked_checks = inventory.pop('blocked')
+        passed = inventory['checks_passed']
+        unknown_policy = not inventory['policy_observed']
         result = {'node_id': pr['id'], 'pr': job['data']['pr'], 'head_sha': pr['headRefOid'], 'base_sha': pr['baseRefOid'], 'state': pr['state'],
-                  'ci_verdict': 'BLOCKED' if blocked_checks else 'FAILED' if failed_checks else 'PASSED' if passed else 'PENDING',
-                  'checks_blocked': bool(blocked_checks), 'checks_passed': passed, 'requested_validation_passed': passed, 'github_permits_merging': pr['mergeStateStatus'] == 'CLEAN' and pr['mergeable'] == 'MERGEABLE', 'checks_failed': bool(failed_checks), 'draft': pr['isDraft'],
-                  'mergeable': pr['mergeable'] == 'MERGEABLE', 'policy_verified': pr['mergeStateStatus'] == 'CLEAN',
+                  'ci_verdict': 'BLOCKED' if blocked_checks or unknown_policy else 'FAILED' if failed_checks else 'PASSED' if passed else 'PENDING',
+                  'checks_blocked': bool(blocked_checks) or unknown_policy, 'checks_passed': passed, 'requested_validation_passed': passed, 'github_permits_merging': pr['mergeStateStatus'] == 'CLEAN' and pr['mergeable'] == 'MERGEABLE', 'checks_failed': bool(failed_checks), 'draft': pr['isDraft'],
+                  'mergeable': pr['mergeable'] == 'MERGEABLE', 'policy_verified': not unknown_policy and not inventory['unsatisfied_count'] and pr['mergeStateStatus'] == 'CLEAN',
                   'reviews_satisfied': 'reviewDecision' in pr and pr['reviewDecision'] in {None, 'APPROVED'},
-                  'checks': [{'name': check.get('name', check.get('context')), 'status': check.get('conclusion', check.get('state', check.get('status'))), 'required': check.get('isRequired')} for check in checks],
+                  'checks': inventory.pop('checks'), 'check_inventory': inventory,
                   'message': 'Checks passed; waiting for required reviews or merge policy' if passed else 'CI validation is in progress'}
         if blocked_checks:
             result.update(message='Completed CI checks require configuration or workflow recovery: ' + ', '.join(str(check.get('name', check.get('context', 'unknown'))) for check in blocked_checks),
                           recovery_action='REPAIR_WORKFLOW_CONFIGURATION', blocked_checks=blocked_checks)
+        if unknown_policy:
+            result.update(message='Required check policy could not be observed for the selected base branch.',
+                          recovery_action='RESTORE_BRANCH_POLICY_VISIBILITY')
+        elif inventory['unsatisfied_count'] and not (blocked_checks or failed_checks):
+            result.update(message='Waiting for required checks from the configured integrations.')
         if passed:
             from v14.pull_file_inventory import collect
-            result['changed_files'], coverage = collect(self, job, result['pr'], result['base_sha'], result['head_sha'])
+            result['changed_files'], coverage = collect(self, job, result['pr'], result['base_sha'], result['head_sha'], artifacts=self.private_artifacts)
             result['changed_file_coverage'] = coverage
             if not coverage['complete']:
                 if coverage.get('remote_revision_revalidated') is False:
@@ -1461,7 +1451,7 @@ class GitHubEngineeringBackend:
                     result.update(recovery_action='COMPLETE_PR_FILE_INVENTORY',
                         message=f"Changed-file coverage is incomplete at this revision: {coverage['observed_unique']} of {coverage['expected']} distinct files. Check the approved repository mirror.")
         if failed_checks:
-            result['failure_fingerprint'] = digest(sorted(check.get('name', check.get('context', 'unknown')) for check in failed_checks))
+            result['failure_fingerprint'] = digest(failed_checks)
             result['failure_logs'] = self.failure_logs(job)
         return result
 

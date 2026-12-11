@@ -683,6 +683,40 @@ class GraphIndexIntegrationTests(unittest.TestCase):
         self.assertEqual('FOUND', self.fixture.call('query', query='symbol_29')['status'])
         self.assertEqual(30, self.fixture.blob_reads)
 
+    def test_network_outage_keeps_partial_index_and_resumes_without_reset(self):
+        from v14.engineering_backend import blob_sha
+        original = self.fixture.api
+        retry_path = '/git/blobs/' + blob_sha(self.fixture.files['b.py'])
+        def offline(path):
+            if path.endswith(retry_path):
+                raise requests.ConnectionError('temporary read failure')
+            return original(path)
+        with patch.object(self.service.backend, 'api', side_effect=offline):
+            with self.assertRaises(requests.ConnectionError):
+                self.fixture.call('index')
+        state = self.fixture.call('status')['graph']
+        self.assertEqual(1, state['processed_files'])
+        self.assertEqual(0, state['file_statuses'].get('failed', 0))
+        reads = self.fixture.blob_reads
+        self.enqueue()
+        complete = self.finish()['index_job']
+        self.assertTrue(complete['coverage_complete'])
+        self.assertEqual(1, self.fixture.blob_reads - reads)
+
+    def test_index_outage_dispatches_at_most_one_worker_window(self):
+        self.fixture.files = {f'm{i}.py': f'x = {i}' for i in range(24)}
+        original = self.fixture.api
+        calls = []
+        def offline(path):
+            if '/git/blobs/' in path:
+                calls.append(path)
+                raise requests.Timeout()
+            return original(path)
+        with patch.object(self.service.backend, 'api', side_effect=offline), self.assertRaises(requests.Timeout):
+            self.fixture.call('index')
+        self.assertGreater(len(calls), 0)
+        self.assertLessEqual(len(calls), 4)
+
     def test_real_source_failure_and_unsupported_file_remain_visible_after_processing(self):
         self.fixture.files = {'broken.py': 'def broken(', 'huge.py': '#' * (2 * 1024 * 1024 + 1)}
         self.enqueue()

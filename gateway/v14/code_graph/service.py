@@ -230,11 +230,10 @@ class GraphService:
             raise IndexFailure('INDEX_CURSOR_CHANGED', cursor=request['index_cursor'])
         if snapshot.get('tree_frontier'):
             self.discover(snapshot, request, root)
-        pending = sorted(set(snapshot['manifest']) - snapshot['fragments'].keys())
         started = time.perf_counter()
         deadline = time.monotonic() + 75
         batch_size = 24
-        if self.public and pending and self.backend.prepare_sources(request['repository'], snapshot['sha']):
+        if self.public and len(snapshot['manifest']) > len(snapshot['fragments']) and self.backend.prepare_sources(request['repository'], snapshot['sha']):
             batch_size = 1024
         batch = batch_paths(snapshot['manifest'], snapshot['fragments'], request.get('paths', []), batch_size)
         cancelled = getattr(self._cancellation, 'check', lambda: False)
@@ -254,12 +253,12 @@ class GraphService:
                 raw = base64.b64decode(blob['content'].replace('\n', ''), validate=True)
             if len(raw) > MAX_SOURCE_BYTES:
                 raise ValueError('Graph source blob exceeds its bound')
+            if blob_sha(raw) != entry['sha']:
+                raise ValueError('Graph source blob digest mismatch')
             try:
                 content = raw.decode('utf-8')
             except UnicodeDecodeError:
                 return path, metadata_fragment(path, 'Source is not UTF-8; file identity retained', len(raw))
-            if blob_sha(content) != entry['sha']:
-                raise ValueError('Graph source blob digest mismatch')
             fragment = extract(path, content)
             if self.public:
                 # The manifest already supplies the file path for every node
@@ -276,11 +275,11 @@ class GraphService:
                 return path, None
             try:
                 return read(path)
-            except (PermissionError, InterruptedError):
+            except (PermissionError, InterruptedError, requests.ConnectionError, requests.Timeout, TimeoutError):
                 # Revocation and cancellation stop the operation, not just one file.
                 raise
             except requests.HTTPError as error:
-                if error.response is not None and (error.response.status_code in {401, 403} or
+                if error.response is not None and (error.response.status_code in {401, 403, 500, 502, 503, 504} or
                         GitHubApiGovernor.retry_delay(error.response.status_code, error.response.headers, time.time()) is not None):
                     raise
             except (requests.RequestException, ValueError, OSError):
@@ -294,35 +293,50 @@ class GraphService:
         rate_wait = None
         rate_wait_until = 0
         interruption = None
+        transport_error = None
+        remaining = iter(batch)
         with concurrent.futures.ThreadPoolExecutor(max_workers=4) as pool:
-            futures = [pool.submit(read_isolated, path) for path in batch]
-            for future in concurrent.futures.as_completed(futures):
-                try:
-                    path, fragment = future.result()
-                except InterruptedError as error:
-                    # The executor already waits for all bounded source reads.
-                    # Collect their observed rate metadata even when cancellation
-                    # wins; no fragments are published after an interruption.
-                    interruption = error
-                    continue
-                except requests.HTTPError as error:
-                    response = error.response
-                    observed_at = time.time()
-                    wait = GitHubApiGovernor.retry_delay(response.status_code, response.headers, observed_at) if response is not None else None
-                    if wait is None:
+            active = set()
+            while True:
+                while (len(active) < 4 and interruption is None and rate_wait is None and transport_error is None
+                       and time.monotonic() < deadline and not cancelled()):
+                    path = next(remaining, None)
+                    if path is None:
+                        break
+                    active.add(pool.submit(read_isolated, path))
+                if not active:
+                    break
+                finished, active = concurrent.futures.wait(active, return_when=concurrent.futures.FIRST_COMPLETED)
+                for future in finished:
+                    try:
+                        path, fragment = future.result()
+                    except InterruptedError as error:
+                        interruption = error
+                        continue
+                    except requests.HTTPError as error:
+                        response = error.response
+                        observed_at = time.time()
+                        wait = GitHubApiGovernor.retry_delay(response.status_code, response.headers, observed_at) if response is not None else None
+                        if wait is None:
+                            if response is None or response.status_code not in {500, 502, 503, 504}:
+                                raise
+                            transport_error = error
+                        elif observed_at + wait > rate_wait_until:
+                            rate_wait, rate_wait_until = error, observed_at + wait
+                        continue
+                    except requests.exceptions.SSLError:
                         raise
-                    if observed_at + wait > rate_wait_until:
-                        rate_wait, rate_wait_until = error, observed_at + wait
-                    continue
-                if fragment is None:
-                    continue
-                snapshot['fragments'][path] = fragment
-                snapshot['index_metrics']['parsed_files'] += 1
-                snapshot['index_metrics']['read_bytes'] += fragment['source_bytes']
+                    except (requests.ConnectionError, requests.Timeout, TimeoutError) as error:
+                        transport_error = error
+                        continue
+                    if fragment is not None:
+                        snapshot['fragments'][path] = fragment
+                        snapshot['index_metrics']['parsed_files'] += 1
+                        snapshot['index_metrics']['read_bytes'] += fragment['source_bytes']
         snapshot['index_metrics']['index_ms'] += round((time.perf_counter() - started) * 1000, 2)
         if interruption is not None or cancelled():
             raise (interruption or InterruptedError('Graph preparation cancelled')) from rate_wait
-        if rate_wait is None and request.get('sync_index_request_id'):
+        if rate_wait is None and transport_error is None and request.get('sync_index_request_id'):
             # Commit the acknowledgement in the same scoped snapshot as the completed batch.
             receipt = request['sync_index_request_id']
             prior = [item for item in snapshot.get('sync_index_receipts', []) if item != receipt]
@@ -332,6 +346,8 @@ class GraphService:
             # Successful siblings are durable; throttled files remain pending,
             # never failed parser entries that require a manual retry/reset.
             raise rate_wait
+        if transport_error is not None:
+            raise transport_error
         cursor = index_cursor(namespace, snapshot)
         return snapshot, {'has_more': bool(cursor), 'index_cursor': cursor,
                           'processed_files': len(snapshot['fragments']), 'expected_files': len(snapshot['manifest'])}

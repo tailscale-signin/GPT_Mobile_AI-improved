@@ -420,8 +420,10 @@ class GraphIndexJobs:
                          cursor_reconciliations=reconciliations)
             return
         transient = isinstance(error, (requests.RequestException, TimeoutError, OSError))
-        if isinstance(error, requests.HTTPError) and error.response is not None and error.response.status_code in {401, 403}:
+        if isinstance(error, (PermissionError, requests.exceptions.SSLError)):
             transient = False
+        if isinstance(error, requests.HTTPError) and error.response is not None:
+            transient = error.response.status_code in {408, 500, 502, 503, 504}
         attempt = job.get('attempts', 0) + 1
         code = 'INDEX_ACCESS_REVOKED' if isinstance(error, PermissionError) else 'INDEX_CONNECTION_UNAVAILABLE' if transient else 'INDEX_REQUEST_REJECTED' if isinstance(error, ValueError) else 'INDEX_FAILED'
         self._finish(job, state='QUEUED' if transient and attempt <= 5 else 'FAILED', attempts=attempt,

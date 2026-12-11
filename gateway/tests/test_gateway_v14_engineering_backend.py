@@ -416,6 +416,23 @@ class EngineeringCredentialTests(unittest.TestCase):
 
 
 class EngineeringBackendTests(unittest.TestCase):
+    def test_no_content_response_and_disjoint_observed_timing_are_retained(self):
+        backend = GitHubEngineeringBackend(self.runtime)
+        backend.token = Mock(return_value='fixture-token')
+        backend.record_evidence = Mock(return_value='receipt-id')
+        with patch('v14.engineering_backend.requests.request') as request:
+            response = request.return_value.__enter__.return_value
+            response.status_code = 204
+            response.headers = {}
+            self.assertIsNone(backend.api('/repos/owner/repo/subscription', job=self.job))
+            response.iter_content.assert_not_called()
+        observed = backend.record_evidence.call_args.args[1]
+        self.assertTrue(observed['success'])
+        self.assertIsNone(observed['result'])
+        for key in ('queue_wait_ms', 'preparation_ms', 'dispatch_preparation_ms', 'transport_and_decode_ms'):
+            self.assertGreaterEqual(observed[key], 0)
+        self.assertEqual(self.job['id'], observed['job_id'])
+
     def test_api_waiter_cannot_dispatch_after_its_job_deadline(self):
         backend = GitHubEngineeringBackend(SimpleNamespace(LLAMA_BASE='http://localhost:8080'))
         backend.token = lambda: 'queue-deadline-fixture'
@@ -449,6 +466,7 @@ class EngineeringBackendTests(unittest.TestCase):
         self.pr = {'id': 'PR_7', 'state': 'OPEN', 'headRefOid': 'a' * 40, 'baseRefOid': 'b' * 40,
                    'headRefName': 'feature/job', 'baseRefName': 'main', 'headRepository': {'nameWithOwner': 'owner/repo'},
                    'isDraft': False, 'mergeable': 'MERGEABLE', 'mergeStateStatus': 'CLEAN', 'reviewDecision': 'APPROVED'}
+        self.rules = []
         self.pages = [[self.check]]
         self.requests = []
         self.backend.api = self.api
@@ -457,13 +475,19 @@ class EngineeringBackendTests(unittest.TestCase):
         self.requests.append((path, method, body))
         if path == '/repos/owner/repo':
             return {'permissions': {'pull': True, 'push': True}}
+        if path.startswith('/repos/owner/repo/rules/branches/main?'):
+            return self.rules
         if path == '/graphql':
             page = int(body['variables']['after'] or 0)
             pr = copy.deepcopy(self.pr)
+            pr['baseRef'] = {'name': pr['baseRefName'], 'target': {'oid': pr['baseRefOid']},
+                             'branchProtectionRule': pr.pop('classic', None)}
+            nodes = [dict({'id': str(page * 100 + i), '__typename': 'CheckRun'}, **row)
+                     for i, row in enumerate(self.pages[page])]
             pr['commits'] = {'nodes': [{'commit': {'oid': pr['headRefOid'], 'statusCheckRollup': {'contexts': {
-                'totalCount': sum(map(len, self.pages)), 'nodes': self.pages[page],
+                'totalCount': sum(map(len, self.pages)), 'nodes': nodes,
                 'pageInfo': {'hasNextPage': page < len(self.pages) - 1, 'endCursor': str(page + 1)}}}}}]}
-            return {'data': {'repository': {'pullRequest': pr}}}
+            return {'data': {'repository': {'pullRequest': pr, 'viewerPermission': 'ADMIN'}}}
         if '/files?' in path:
             return [{'filename': 'earlier_fix.kt'}, {'filename': 'current_fix.kt'}]
         if path.endswith('/pulls/7'):
@@ -507,7 +531,60 @@ class EngineeringBackendTests(unittest.TestCase):
         self.assertTrue(EngineeringSupervisor.readiness(result))
         self.assertEqual(101, len(result['checks']))
         self.assertEqual(['earlier_fix.kt', 'current_fix.kt'], result['changed_files'])
-        self.assertEqual(2, sum(path == '/graphql' for path, _, _ in self.requests))
+        self.assertEqual(3, sum(path == '/graphql' for path, _, _ in self.requests))
+
+    def test_1001_checks_preserve_last_page_acceptance_with_bounded_preview(self):
+        self.pages = [[dict(self.check, name=f'optional-{page}-{i}', isRequired=False)
+                       for i in range(100)] for page in range(10)] + [[self.check]]
+        self.job['request']['acceptance'] = [{'checks': ['Required verification']}]
+        result = self.backend.inspect(self.job)
+        self.assertTrue(EngineeringSupervisor.readiness(result))
+        self.assertEqual(1001, result['check_inventory']['context_count'])
+        self.assertEqual(11, result['check_inventory']['graphql_pages'])
+        self.assertEqual(129, len(result['checks']))
+        self.assertEqual('Required verification', result['checks'][-1]['name'])
+        self.pages[-1] = [dict(self.check, conclusion='FAILURE')]
+        self.backend.failure_logs = Mock(return_value=[])
+        self.assertEqual('FAILED', self.backend.inspect(self.job)['ci_verdict'])
+
+    def test_rules_and_classic_producers_must_each_have_matching_success(self):
+        name = self.check['name']
+        self.rules = [{'type': 'required_status_checks', 'parameters': {
+            'required_status_checks': [{'context': name, 'integration_id': 17}]}}]
+        self.pr['classic'] = {'id': 'classic', 'requiresStatusChecks': True,
+                              'requiredStatusChecks': [{'context': name, 'app': {'databaseId': 29}}]}
+        self.pages = [[dict(self.check, checkSuite={'app': {'databaseId': 29}})]]
+        result = self.backend.inspect(self.job)
+        self.assertFalse(EngineeringSupervisor.readiness(result))
+        self.assertEqual([{'name': name, 'app_id': 17}], result['check_inventory']['unsatisfied_requirements'])
+        self.pages[0].append(dict(self.check, checkSuite={'app': {'databaseId': 17}}))
+        self.assertTrue(EngineeringSupervisor.readiness(self.backend.inspect(self.job)))
+
+    def test_unobservable_policy_keeps_clean_pr_blocked(self):
+        api = self.api
+        def denied(path, *args, **kwargs):
+            if '/rules/branches/' in path:
+                response = requests.Response()
+                response.status_code = 403
+                raise requests.HTTPError(response=response)
+            return api(path, *args, **kwargs)
+        self.backend.api = denied
+        result = self.backend.inspect(self.job)
+        self.assertFalse(EngineeringSupervisor.readiness(result))
+        self.assertEqual('RESTORE_BRANCH_POLICY_VISIBILITY', result['recovery_action'])
+
+    def test_duplicate_check_identity_and_disappearing_rollup_fail_closed(self):
+        self.pages = [[dict(self.check, id='same')], [dict(self.check, id='same')]]
+        with self.assertRaisesRegex(ValueError, 'duplicate'):
+            self.backend.inspect(self.job)
+        def missing(path, *args, **kwargs):
+            response = self.api(path, *args, **kwargs)
+            if path == '/graphql' and args[1]['variables']['after']:
+                response['data']['repository']['pullRequest']['commits']['nodes'][0]['commit']['statusCheckRollup'] = None
+            return response
+        self.backend.api = missing
+        with self.assertRaisesRegex(ValueError, 'disappeared'):
+            self.backend.inspect(self.job)
 
     def test_offline_changed_files_do_not_grant_merge_readiness(self):
         with patch('v14.pull_file_inventory.collect', return_value=(['one', 'two'], {
@@ -542,7 +619,7 @@ class EngineeringBackendTests(unittest.TestCase):
             self.pr[key] = original
         self.pages = [[self.check], [self.check]]
         def moved(*args, **kwargs):
-            if len(self.requests) == 1:
+            if any(path == '/graphql' for path, _, _ in self.requests):
                 self.pr['headRefOid'] = 'c' * 40
             return self.api(*args, **kwargs)
         self.requests.clear()

@@ -32,7 +32,7 @@ class UniversalToolRegistry @Inject constructor(private val store: GitHubReposit
             val descriptor = value as? JsonObject ?: continue
             val key = (descriptor["wire_digest"] as? JsonPrimitive)?.contentOrNull ?: continue
             val tokens = (descriptor["schema_tokens"] as? JsonPrimitive)?.intOrNull ?: continue
-            if (key.matches(Regex("[a-f0-9]{64}")) && tokens in 0..4_000_000) rememberCost(key, tokens)
+            if (key.matches(DIGEST) && tokens in 0..4_000_000) rememberCost(key, tokens)
         }
     }
 
@@ -58,6 +58,8 @@ class UniversalToolRegistry @Inject constructor(private val store: GitHubReposit
         val entries = visible.map { definition ->
             val key = wireIdentity(definition)
             val saved = old[definition.name]?.takeIf { it["wire_digest"] == JsonPrimitive(key) }
+            val compatibleContract = old[definition.name]?.takeIf { it["contract_schema"] == definition.contractSchema }
+            val contractDigest = (compatibleContract?.get("schema_digest") as? JsonPrimitive)?.contentOrNull?.takeIf(DIGEST::matches)
             val cost = (saved?.get("schema_tokens") as? JsonPrimitive)?.intOrNull?.takeIf { it in 0..4_000_000 }
             if (cost != null) {
                 rememberCost(key, cost)
@@ -67,10 +69,10 @@ class UniversalToolRegistry @Inject constructor(private val store: GitHubReposit
                 put("id", GitHubRepositoryStateStore.digest("${sourceIds[definition.name].orEmpty()}:${definition.name}"))
                 put("name", definition.name)
                 put("description", definition.description)
-                put("schema_digest", ToolContractFingerprint.definition(definition))
+                put("schema_digest", contractDigest ?: ToolContractFingerprint.definition(definition))
                 put("schema_version", "${definition.contractVersion.major}.${definition.contractVersion.minor}")
                 put("wire_digest", key)
-                put("schema_tokens", cost ?: schemaTokens(definition))
+                put("schema_tokens", cost ?: schemaTokens(definition, key))
                 put("input_schema", definition.inputSchema)
                 put("contract_schema", definition.contractSchema)
                 put("capabilities", JsonArray(definition.capabilities.map { it.name }.sorted().map(::JsonPrimitive)))
@@ -124,6 +126,7 @@ class UniversalToolRegistry @Inject constructor(private val store: GitHubReposit
     companion object {
         private const val MAX_AGE_MILLIS = 24 * 60 * 60_000L
         private const val MAX_COSTS = 2048
+        private val DIGEST = Regex("[a-f0-9]{64}")
         private val costs = LinkedHashMap<String, Int>(64, 0.75f, true)
 
         private fun wireIdentity(definition: AgentToolDefinition): String = GitHubRepositoryStateStore.digest(
@@ -140,8 +143,9 @@ class UniversalToolRegistry @Inject constructor(private val store: GitHubReposit
         }
 
         /** Exact wire bytes are the key; a projection or description edit invalidates its estimate. */
-        @Synchronized internal fun schemaTokens(definition: AgentToolDefinition): Int {
-            val key = wireIdentity(definition)
+        internal fun schemaTokens(definition: AgentToolDefinition): Int = schemaTokens(definition, wireIdentity(definition))
+
+        @Synchronized private fun schemaTokens(definition: AgentToolDefinition, key: String): Int {
             return costs[key] ?: ContextBudgetService.toolSchemaTokens(definition).also { rememberCost(key, it) }
         }
     }

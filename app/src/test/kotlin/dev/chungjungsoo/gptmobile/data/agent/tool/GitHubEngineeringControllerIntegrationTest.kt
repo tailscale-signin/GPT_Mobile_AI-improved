@@ -211,7 +211,7 @@ class GitHubEngineeringControllerIntegrationTest {
                         }
                         "{}"
                     }
-                    "/protection/required_status_checks" in path -> """{"contexts":["unit"],"checks":[{"context":"unit","app_id":7}]}"""
+                    path.endsWith("/protection") -> """{"required_status_checks":{"contexts":["unit"],"checks":[{"context":"unit","app_id":7}]}}"""
                     "/rules/branches/" in path -> "[]"
                     "/check-runs?" in path -> JSONObject().put("total_count", if (checkPublished) 1 else 0).put(
                         "check_runs",

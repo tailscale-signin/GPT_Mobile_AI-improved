@@ -31,6 +31,38 @@ class ArtifactPagingTests(TestCase):
             page = reopened.page(self.job, reference['result_ref'], offset, 31, expected_sha256=reference['sha256'])
             self.assertEqual(raw[offset:offset + 31], base64.b64decode(page['content_base64']))
 
+    def test_interrupted_pr_inventory_resumes_only_revalidated_private_pages(self):
+        from v14.pull_file_inventory import collect
+        job = self.job
+        head, base = 'a' * 40, 'b' * 40
+        job['data'].update(head_sha=head, actor_id=7, permission_scope='principal-and-repository')
+        failures = {6}
+        pages = []
+        def api(path, job=None):
+            if '/files?' not in path:
+                return {'head': {'sha': head}, 'base': {'sha': base, 'ref': job['request']['base']},
+                        'state': 'open', 'changed_files': 650}
+            page = int(path.rsplit('=', 1)[1])
+            pages.append(page)
+            if page in failures:
+                raise InterruptedError('process stopped')
+            return [{'filename': f'f{i}'} for i in range((page - 1) * 100, min(page * 100, 650))]
+        backend = Mock()
+        backend.root.return_value = '/repos/owner/repo'
+        backend.api.side_effect = api
+        with self.assertRaises(InterruptedError):
+            collect(backend, job, 1, base, head, artifacts=self.service.artifacts)
+        pages.clear()
+        failures.clear()
+        restored = EngineeringArtifacts(self.store)
+        paths, coverage = collect(backend, job, 1, base, head, artifacts=restored)
+        self.assertEqual([1, 6, 7], pages)
+        self.assertEqual((650, 4, True), (len(paths), coverage['retained_pages_read'], coverage['complete']))
+        pages.clear()
+        job['data']['permission_revision'] = 'new'
+        collect(backend, job, 1, base, head, artifacts=restored)
+        self.assertEqual(list(range(1, 8)), pages)
+
     def test_digest_bound_resume_rejects_other_artifact_and_other_principal(self):
         reference = self.service.artifacts.put(self.job, [b'retained'], purpose='resume')
         with self.assertRaises(ExecutionBindingError) as changed:

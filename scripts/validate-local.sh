@@ -7,6 +7,7 @@ case "$mode" in fast|full) ;; *) echo 'Usage: bash scripts/validate-local.sh [fa
 python3 scripts/check_ci_policy.py
 python3 scripts/check_architecture_owners.py
 python3 scripts/check_intelligence_architecture.py
+python3 scripts/check_gateway_generation.py
 python3 scripts/generate_architecture_index.py --check
 python3 scripts/sync_agent_metadata.py --check
 python3 scripts/generate_repository_reference.py --check

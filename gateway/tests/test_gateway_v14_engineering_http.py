@@ -711,6 +711,28 @@ class EngineeringHTTPTests(unittest.TestCase):
         self.assertEqual(list(range(260)), [event['revision'] for event in first['updates'] + second['updates']])
         self.assertEqual([], self.backend.calls)
 
+    def test_scoped_webhook_wakes_only_matching_job_and_commits_replay_atomically(self):
+        job = self.store.create('tailnet:owner', self.request)
+        for _ in range(6):
+            self.service.tick(job['id'])
+        self.backend.evidence['checks_passed'] = False
+        self.service.tick(job['id'])
+        stored = self.store.get(job['id'], 'tailnet:owner')
+        payload = {'repository': {'full_name': self.request['repository']}, 'pull_request': {'number': stored['data']['pr']}}
+        def deliver(key, value):
+            return self.store.accept_webhook('tailnet:owner', key, key, value)
+        self.assertTrue(deliver('wrong-repo', dict(payload, repository={'full_name': 'another/repo'})))
+        self.assertTrue(deliver('wrong-pr', dict(payload, pull_request={'number': stored['data']['pr'] + 1})))
+        self.assertEqual([], self.store.due())
+        self.store.tx(lambda db: db.execute("CREATE TRIGGER abort_wake BEFORE UPDATE OF next_at ON engineering_jobs "
+                                            "BEGIN SELECT RAISE(ABORT,'simulated interruption'); END"))
+        with self.assertRaises(sqlite3.IntegrityError):
+            deliver('same', payload)
+        self.store.tx(lambda db: db.execute('DROP TRIGGER abort_wake'))
+        self.assertTrue(deliver('same', payload))
+        self.assertFalse(deliver('same', payload))
+        self.assertEqual([job['id']], self.store.due())
+
     def test_signed_webhook_advances_reconciliation_without_granting_merge(self):
         job = self.store.create('tailnet:owner', self.request)
         for _ in range(6):

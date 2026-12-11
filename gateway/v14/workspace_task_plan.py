@@ -146,8 +146,41 @@ def coordination_decision(mode, decision):
             'criterion_digests': [hashlib.sha256(key.encode('utf-8')).hexdigest() for key in decision['requirement_ids']]}
 
 
+def covering_receipts(expected, evidence):
+    if not expected:
+        return None
+    # Prefer a single comprehensive receipt, even if newer partial runs exist.
+    recent = [(ref, cases & expected) for ref, cases in reversed(evidence) if not expected.isdisjoint(cases)]
+    for ref, cases in recent:
+        if cases == expected:
+            return [ref]
+    remaining, references = expected.copy(), []
+    for ref, cases in recent:
+        if not remaining.isdisjoint(cases):
+            references.append(ref)
+            remaining.difference_update(cases)
+        if not remaining:
+            return references if len(references) <= 16 else compact_cover(expected, recent)
+    return None
+
+
+def compact_cover(expected, candidates):
+    """Try the highest remaining coverage first when a recency-first proof exceeds the wire limit."""
+    remaining, references = expected.copy(), []
+    while remaining and len(references) < 16:
+        ref, cases = max(candidates, key=lambda candidate: len(remaining & candidate[1]))
+        if remaining.isdisjoint(cases):
+            break
+        references.append(ref)
+        remaining.difference_update(cases)
+    return references if not remaining else None
+
+
 def next_work(job, backend=None):
     """Choose a ready package from the accepted plan without giving the model additional operations."""
+    retained = job['data'].get('workspace_task_plan')
+    if not retained or not current_plan(job, retained):
+        return None
     receipts = receipt_map(job, backend)
     plan = status(job, receipts=receipts)
     ready = [item for item in plan['items'] if item['ready']]
@@ -187,13 +220,11 @@ def next_work(job, backend=None):
         expected = required_cases(accepted, item)
         shortest = None
         for evidence in observations.values():
-            remaining, references = expected.copy(), []
-            for reference, cases in reversed(evidence):
-                if remaining.intersection(cases):
-                    remaining.difference_update(cases)
-                    references.append(reference)
-            if expected and not remaining and len(references) <= 16 and (shortest is None or len(references) < len(shortest)):
+            references = covering_receipts(expected, evidence)
+            if references and (shortest is None or len(references) < len(shortest)):
                 shortest = references
+                if len(shortest) == 1:
+                    break
         decision = {'id': item['id'], 'requirement_ids': item['requirement_ids'],
                     'head_sha': data['head_sha'], 'completion_authority': False}
         if shortest is not None:

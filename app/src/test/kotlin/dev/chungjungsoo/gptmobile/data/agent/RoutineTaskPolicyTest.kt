@@ -57,6 +57,25 @@ class RoutineTaskPolicyTest {
         }
     }
 
+    @Test fun asciiSeparatorsAndOperationalFollowUpsRetainNormalPreparation() {
+        val selected = listOf("a", "b", "c", "d")
+        for (task in listOf(
+            "Rewrite: Hello - send it to Bob.",
+            "Proofread: Hello / open my inbox.",
+            "Rewrite: Hello; test the result.",
+            "Rewrite: Hello. Commit the changes.",
+            "Proofread: Hello and merge the changes.",
+            "Translate into French: Hello; restart the service.",
+            "Rewrite: Hello - could you check my calendar?"
+        )) {
+            assertNull(task, RoutineTaskPolicy.classify(task))
+            assertEquals(task, listOf("a", "b", "d"), CombinedRequestScope.participants(task, selected, "d", adaptive = true, research = false))
+        }
+        for (task in listOf("Rewrite: A well-known story.", "Proofread: Apples / oranges are available.")) {
+            assertEquals(task, RoutineTaskKind.INLINE_TEXT_TRANSFORMATION, RoutineTaskPolicy.classify(task))
+        }
+    }
+
     @Test fun adaptiveRoutineParticipationKeepsThePrimaryAndOneOtherPerspective() {
         val selected = listOf("a", "b", "c", "d")
         assertEquals(listOf("a", "d"), CombinedRequestScope.participants("Rewrite: Thank you.", selected, "d", adaptive = true, research = false))

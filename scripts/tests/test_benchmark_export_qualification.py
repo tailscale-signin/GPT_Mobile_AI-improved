@@ -525,6 +525,55 @@ class BenchmarkExportQualificationTest(unittest.TestCase):
             dict(physicalAttemptIdHash=hashlib.sha256(original_id.encode()).hexdigest())]
         self.assertEqual("INCOMPLETE", status(changed))
 
+    def matrix_extra_cohort(self, profiles):
+        extra = []
+        for report in self.matrix_exports():
+            run = report["runs"][0]
+            if run["profileUid"] not in profiles or run["mode"] != "STANDARD":
+                continue
+            run["id"] += "-extra"
+            run["fixtureRotationSeed"] = 97
+            report["perRunMetrics"][0]["runId"] = run["id"]
+            for sample in run["samples"]:
+                sample["attemptId"] += "-extra"
+                sample["physicalRequestIds"] = [value + "-extra" for value in sample["physicalRequestIds"]]
+                for receipt in sample.get("runtimeExecutions", []):
+                    receipt["physicalAttemptId"] += "-extra"
+            extra.append(report)
+        return extra
+
+    def test_matrix_requires_all_shared_matched_fixture_cohorts(self):
+        baseline = self.matrix_exports()
+        for profiles in (["remote"], ["local"]):
+            with self.subTest(profiles=profiles):
+                result = qualification.qualify_matrix(
+                    baseline + self.matrix_extra_cohort(profiles), self.sha, self.apk, ["remote", "local"])
+                self.assertTrue(result["hasSharedMatchedFixtures"])
+                self.assertFalse(result["allMatchedFixturesShared"])
+                self.assertTrue(all(row["benchmarkTargetStatus"] == "MET" for row in result["profiles"].values()))
+                self.assertEqual("INCOMPLETE", result["benchmarkTargetStatus"])
+
+    def test_matrix_accepts_multiple_fully_shared_fixture_cohorts(self):
+        baseline = self.matrix_exports()
+        for reports in (baseline, baseline + self.matrix_extra_cohort(["remote", "local"])):
+            result = qualification.qualify_matrix(reports, self.sha, self.apk, ["remote", "local"])
+            self.assertTrue(result["hasSharedMatchedFixtures"])
+            self.assertTrue(result["allMatchedFixturesShared"])
+            self.assertEqual("MET", result["benchmarkTargetStatus"])
+
+    def test_matrix_unshared_cohort_preserves_measured_target_failure(self):
+        extra = self.matrix_extra_cohort(["remote"])
+        report = next(report for report in extra if report["runs"][0]["executionPolicy"] == qualification.ASSISTED)
+        report["runs"][0]["samples"][-1].update(outcome="PARTIAL", failureCategory="OUTPUT_BUDGET_EXHAUSTED")
+        targets = report["perRunMetrics"][0]["acceptanceTargets"]
+        targets["visibleBudgetFailures"] = 1
+        targets["strictSuccess"].update(count=24, met=True)
+        targets["qualifiedSpeed"].update(count=0, met=False)
+        result = qualification.qualify_matrix(
+            self.matrix_exports() + extra, self.sha, self.apk, ["remote", "local"])
+        self.assertFalse(result["allMatchedFixturesShared"])
+        self.assertEqual("MISSED", result["benchmarkTargetStatus"])
+
     def test_apk_set_hash_matches_android_order(self):
         with tempfile.TemporaryDirectory() as tmp:
             paths = [Path(tmp) / str(i) for i in range(3)]

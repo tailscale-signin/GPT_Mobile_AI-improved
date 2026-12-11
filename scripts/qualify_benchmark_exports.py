@@ -479,6 +479,14 @@ def matrix_sample_evidence(run):
     return (next(iter(subjects)) if complete and len(subjects) == 1 else None), owners
 
 
+def shared_matched_fixture_coverage(paired_fixtures):
+    """Require every matched fixture cohort to be shared by all selected profiles."""
+    if not paired_fixtures:
+        return False, False
+    shared = set.intersection(*paired_fixtures)
+    return bool(shared), bool(shared) and all(fixtures == shared for fixtures in paired_fixtures)
+
+
 def qualify_matrix(exports, revision, apk, profiles, suite_version=17):
     if len(set(profiles)) != len(profiles):
         raise ValueError("Each regression profile UID must be distinct")
@@ -516,13 +524,14 @@ def qualify_matrix(exports, revision, apk, profiles, suite_version=17):
                 pairs.setdefault(key, set()).add(row["policy"])
         paired_fixtures.append({(fixture, observed, seed) for (_, fixture, observed, seed), policies in pairs.items()
                                 if policies == {NATIVE, ASSISTED}})
-    matched = bool(paired_fixtures and set.intersection(*paired_fixtures))
-    complete = (matched and lanes == {"local", "remote"} and all(subjects.values())
+    matched, all_shared = shared_matched_fixture_coverage(paired_fixtures)
+    complete = (matched and all_shared and lanes == {"local", "remote"} and all(subjects.values())
                 and len(set(subjects.values())) == len(profiles) and not duplicates)
     states = [value["benchmarkTargetStatus"] for value in results.values()]
     status = "MISSED" if "MISSED" in states else "MET" if complete and all(s == "MET" for s in states) else "INCOMPLETE"
     return {"suiteVersion": suite_version, "benchmarkTargetStatus": status, "sourceRevision": revision, "installedApkSetSha256": apk,
-            "hasSharedMatchedFixtures": matched, "overlappingExecutionIdentities": len(duplicates),
+            "hasSharedMatchedFixtures": matched, "allMatchedFixturesShared": all_shared,
+            "overlappingExecutionIdentities": len(duplicates),
             "observedSubjects": subjects, "profiles": results, "scope": "cross-profile benchmark target qualification"}
 
 

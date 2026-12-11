@@ -1376,6 +1376,7 @@
         ".github/workflows/device-validation.yml",
         ".github/workflows/gateway-20-windows-restart.yml",
         ".github/workflows/gateway-ci-attempt-qualification.yml",
+        ".github/workflows/gateway-release-freshness-qualification.yml",
         ".github/workflows/gateway-stability.yml",
         ".github/workflows/gateway-windows-installer.yml",
         ".github/workflows/geniex-preview.yml",

@@ -1,0 +1,36 @@
+name: Gateway release CI freshness qualification
+on:
+  workflow_dispatch:
+  push:
+    branches: [feature/windows-native-benchmark-kit, main]
+    paths:
+      - 'scripts/await_release_checks.py'
+      - 'scripts/validation/qualify_release_ci_freshness.py'
+      - '.github/workflows/gateway-release-freshness-qualification.yml'
+permissions:
+  contents: read
+  actions: read
+jobs:
+  replay:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 7
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: 9a50912fdeb0bde59a83ea32764e0b403b19e620
+          fetch-depth: 2
+          path: historical-release
+          persist-credentials: false
+      - name: Verify opposite release decisions for consecutive main revisions
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 scripts/validation/qualify_release_ci_freshness.py --history historical-release --output qualification.json
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        with:
+          name: gateway-release-ci-freshness-${{ github.sha }}
+          path: qualification.json
+          if-no-files-found: error
+          retention-days: 30

@@ -4,6 +4,7 @@ import dev.chungjungsoo.gptmobile.data.agent.AgentRunLimits
 import dev.chungjungsoo.gptmobile.data.agent.AgentTool
 import dev.chungjungsoo.gptmobile.data.agent.AgentToolDefinition
 import dev.chungjungsoo.gptmobile.data.agent.AgentToolResult
+import dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort
 import dev.chungjungsoo.gptmobile.data.agent.ToolExecutionBudget
 import dev.chungjungsoo.gptmobile.data.agent.ToolResultContent
 import dev.chungjungsoo.gptmobile.data.agent.withRunContext
@@ -16,6 +17,7 @@ import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
@@ -32,6 +34,44 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class MultiEngineSearchToolTest {
+    @Test fun instantStopsOnAdequateEvidenceWithoutDispatchingMoreEnginesOrCrawlers() = runBlocking {
+        val calls = mutableListOf<String>()
+        val engines = listOf("official", "secondary", "third").map { name ->
+            engine(name) { id, _ ->
+                calls += name
+                AgentToolResult(
+                    id,
+                    ToolResultContent.Text("Title: Orion Example has died\nURL: https://apnews.com/article/orion\nDescription: AP reports that Orion Example has died at age 71."),
+                    false
+                )
+            }
+        }
+        val aggregate = MultiEngineSearchTool(engines, afterSearch = { _, _ -> error("Instant must not invoke the aggregate crawler") })
+        val result = withContext(requireNotNull(AdaptiveWebSearch.forEffort(IntelligenceEffort.INSTANT))) {
+            aggregate.execute("instant-adequate", buildJsonObject { put("query", "Is Orion Example dead?") })
+        }
+        assertEquals(listOf("official"), calls)
+        assertFalse(result.isError)
+        assertEquals(JsonPrimitive(1), result.executionReceipt?.get("dispatchedAttemptCount"))
+    }
+
+    @Test fun instantCountsEngineAttemptsEvenWhenTheProviderReportsNoDispatch() = runBlocking {
+        val calls = mutableListOf<String>()
+        val engines = (1..4).map { index ->
+            engine("instant-missing-$index") { id, _ ->
+                calls += id
+                AgentToolResult(id, ToolResultContent.Text("No transport receipt"), true, errorCode = "UNAVAILABLE", dispatched = false)
+            }
+        }
+        val aggregate = MultiEngineSearchTool(engines, afterSearch = { _, _ -> error("Instant must not invoke the aggregate crawler") })
+        val result = withContext(requireNotNull(AdaptiveWebSearch.forEffort(IntelligenceEffort.INSTANT))) {
+            aggregate.execute("instant-missing", buildJsonObject { put("query", "latest weather") })
+        }
+        assertEquals(2, calls.size)
+        assertTrue(result.isError)
+        assertEquals(JsonPrimitive(0), result.executionReceipt?.get("dispatchedAttemptCount"))
+    }
+
     @Test fun `all failed engines retain explicit codes and child dispatch receipts`() = runBlocking {
         val tool = MultiEngineSearchTool(
             listOf(

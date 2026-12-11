@@ -363,7 +363,8 @@ class AgentToolResolver @Inject constructor(
         examinationRunKey: String? = null,
         cachedCataloguesOnly: Boolean = false,
         requestedModel: String? = null,
-        inventoryNativeOnly: Boolean = false
+        inventoryNativeOnly: Boolean = false,
+        webEvidenceOnly: Boolean = false
     ): List<ResolvedAgentTool> {
         val privateTurn = kotlinx.coroutines.currentCoroutineContext()[dev.chungjungsoo.gptmobile.data.privacy.PrivateTurn]
         privateTurn?.validate()
@@ -424,23 +425,24 @@ class AgentToolResolver @Inject constructor(
         }
         val resolved = mutableListOf<ResolvedAgentTool>()
 
-        appendGitHubDecisionTool(resolved, profileUid, platform, chatToolConfig, userMessage, disableLocal)
+        if (!webEvidenceOnly) {
+            appendGitHubDecisionTool(resolved, profileUid, platform, chatToolConfig, userMessage, disableLocal)
+            resolved += resolveHealthTools(profileUid, platform, featureSettings, chatToolConfig, disableLocal)
 
-        resolved += resolveHealthTools(profileUid, platform, featureSettings, chatToolConfig, disableLocal)
+            if (!disableLocal) {
+                resolved += resolveLocalBuiltIns(profileUid, platform, consentPlatform, featureSettings, chatToolConfig, userMessage, delegate)
+            }
 
-        if (!disableLocal) {
-            resolved += resolveLocalBuiltIns(profileUid, platform, consentPlatform, featureSettings, chatToolConfig, userMessage, delegate)
-        }
-
-        if (!disableLocal && amazonHistory != null && amazonAccess != null && platform?.enabled == true && featureSettings.isToolPluginEnabledForProfile(profileUid, ToolPluginId.AMAZON_FREE)) {
-            resolved += AmazonLocalTool(profileUid, amazonHistory, amazonAccess, { settingRepository.getFeatureSettings().pluginExecution[ToolPluginId.AMAZON_FREE] ?: PluginExecutionSettings() }, publicHistory = amazonPublicHistory)
-                .resolved(null, "Amazon Research Free", "amazon_get_price_history").copy(shareableReadOnly = false)
+            if (!disableLocal && amazonHistory != null && amazonAccess != null && platform?.enabled == true && featureSettings.isToolPluginEnabledForProfile(profileUid, ToolPluginId.AMAZON_FREE)) {
+                resolved += AmazonLocalTool(profileUid, amazonHistory, amazonAccess, { settingRepository.getFeatureSettings().pluginExecution[ToolPluginId.AMAZON_FREE] ?: PluginExecutionSettings() }, publicHistory = amazonPublicHistory)
+                    .resolved(null, "Amazon Research Free", "amazon_get_price_history").copy(shareableReadOnly = false)
+            }
         }
 
         resolved += resolveNativeMarketplace(profileUid, platform, featureSettings, chatToolConfig, disableLocal, disableRemote)
 
         if (!disableRemote) {
-            resolved += resolveRemoteBuiltIns(profileUid, platform, featureSettings, chatToolConfig, userMessage, connections, consentPlatform?.model)
+            resolved += resolveRemoteBuiltIns(profileUid, platform, featureSettings, chatToolConfig, userMessage, connections, consentPlatform?.model, webEvidenceOnly)
         }
 
         val discoveryContext = kotlinx.coroutines.currentCoroutineContext()[dev.chungjungsoo.gptmobile.data.permissions.PersonalDataContext]
@@ -466,7 +468,12 @@ class AgentToolResolver @Inject constructor(
             null
         }
         val mcpGroups = if (allowRemoteMcp && !inventoryNativeOnly) {
-            eligibleMcpGroups(bindings, featureSettings, profileUid, examinationRunKey, researchSelection, academicAllowed)
+            val discoveryBindings = if (webEvidenceOnly) {
+                bindings.filter { binding -> binding.binding.toolName.contains("search", ignoreCase = true) || binding.binding.toolName == "*" }
+            } else {
+                bindings
+            }
+            eligibleMcpGroups(discoveryBindings, featureSettings, profileUid, examinationRunKey, researchSelection, academicAllowed)
         } else {
             emptyList()
         }
@@ -514,6 +521,14 @@ class AgentToolResolver @Inject constructor(
             mcpResults.forEach { (tools, error) ->
                 resolved += tools
                 error?.let(onConnectionError)
+            }
+        }
+
+        if (webEvidenceOnly) {
+            val evidenceTools = resolved.filter { it.isWebSearchEngine() || it.realToolName == "read_url" && it.connectionUid == null }
+                .map { tool -> tool.copy(tool = observedChild(tool.tool, tool.realToolName, tool.connectionUid)) }
+            return kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+                finalizeResolvedTools(evidenceTools, profileUid, platform, featureSettings, bindings, chatToolConfig, freeProfile, disableRemote, disableLocal, onConnectionError, chatId = userMessage?.chatId, consentPlatform = consentPlatform, personalContext = discoveryContext)
             }
         }
 
@@ -1058,7 +1073,8 @@ class AgentToolResolver @Inject constructor(
         chatToolConfig: ChatMcpToolConfig?,
         userMessage: MessageV2?,
         connections: List<ToolConnection>,
-        requestedModel: String? = null
+        requestedModel: String?,
+        webEvidenceOnly: Boolean
     ): List<ResolvedAgentTool> {
         val configuredNativeGitHubConnections = connections.filter { it.type == ToolConnectionType.GITHUB }
         val nativeGitHubConnections = configuredNativeGitHubConnections.filter { connection ->
@@ -1068,7 +1084,7 @@ class AgentToolResolver @Inject constructor(
         }
 
         val resolved = mutableListOf<ResolvedAgentTool>()
-        if (publicAirbnb != null && featureSettings.isToolPluginEnabledForProfile(profileUid, ToolPluginId.AIRBNB)) {
+        if (!webEvidenceOnly && publicAirbnb != null && featureSettings.isToolPluginEnabledForProfile(profileUid, ToolPluginId.AIRBNB)) {
             resolved += nativeAirbnb(profileUid).resolved(null, "Airbnb", "airbnb")
                 .copy(shareableReadOnly = true, canReuseResult = { pluginMediaAllowed(profileUid, ToolPluginId.AIRBNB) })
         }
@@ -1077,10 +1093,10 @@ class AgentToolResolver @Inject constructor(
             resolved += NewsTool(publicNews, { pluginMediaAllowed(profileUid, ToolPluginId.NEWS) }, { config.newsCountry to config.newsLanguage })
                 .resolved(null, "News", "news").copy(shareableReadOnly = true, canReuseResult = { pluginMediaAllowed(profileUid, ToolPluginId.NEWS) })
         }
-        if (amazonFreeProvider != null && platform?.enabled == true && featureSettings.isToolPluginEnabledForProfile(profileUid, ToolPluginId.AMAZON_FREE)) {
+        if (!webEvidenceOnly && amazonFreeProvider != null && platform?.enabled == true && featureSettings.isToolPluginEnabledForProfile(profileUid, ToolPluginId.AMAZON_FREE)) {
             resolved += resolveAmazonFree(profileUid, userMessage?.chatId, (featureSettings.pluginExecution[ToolPluginId.AMAZON_FREE] ?: PluginExecutionSettings()).normalized().amazonMarketplace)
         }
-        if (featureSettings.isToolPluginEnabledForProfile(profileUid, ToolPluginId.AMAZON_SEARCH)) {
+        if (!webEvidenceOnly && featureSettings.isToolPluginEnabledForProfile(profileUid, ToolPluginId.AMAZON_SEARCH)) {
             connections.filter { it.type == ToolConnectionType.AMAZON_SERPAPI && featureSettings.isToolPluginEnabledForProfile(profileUid, ToolPluginId.connection(it.connectionUid)) }
                 .forEach { connection -> resolved += resolveAmazon(connection, featureSettings) }
         }
@@ -1090,7 +1106,7 @@ class AgentToolResolver @Inject constructor(
         // Native GitHub is an integrated plugin. If an authenticated native
         // connection exists but is disabled, do not silently replace it with
         // anonymous GitHub access because that would bypass the plugin toggle.
-        if (featureSettings.isToolPluginEnabledForProfile(profileUid, ToolPluginId.GITHUB)) {
+        if (!webEvidenceOnly && featureSettings.isToolPluginEnabledForProfile(profileUid, ToolPluginId.GITHUB)) {
             if (configuredNativeGitHubConnections.isEmpty() && chatToolConfig?.github == null) {
                 resolved += resolveGitHub(null, profileUid, userMessage)
             }

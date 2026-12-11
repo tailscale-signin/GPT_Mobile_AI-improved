@@ -33,7 +33,8 @@ internal fun IntelligenceEffortChip(
     effort: IntelligenceEffort?,
     onSelect: (IntelligenceEffort) -> Unit,
     modifier: Modifier = Modifier,
-    enabled: Boolean = true
+    enabled: Boolean = true,
+    onDeepenLastAnswer: (() -> Unit)? = null
 ) {
     val current = effort ?: IntelligenceEffort.BALANCED
     var open by rememberSaveable { mutableStateOf(false) }
@@ -63,6 +64,12 @@ internal fun IntelligenceEffortChip(
                     Text("Pro", style = MaterialTheme.typography.labelMedium)
                 }
                 Text(pending.description)
+                if (onDeepenLastAnswer != null) {
+                    TextButton(onClick = {
+                        onDeepenLastAnswer()
+                        open = false
+                    }) { Text("Deepen last answer") }
+                }
                 if (effort == null) Text("This conversation retains its existing profile settings until you apply a level.", style = MaterialTheme.typography.bodySmall)
                 Text(
                     "Applies to future messages. Actual time depends on the model and task. Required verification, permissions and configured limits are unchanged.",

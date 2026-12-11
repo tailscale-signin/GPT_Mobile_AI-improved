@@ -3,6 +3,8 @@ package dev.chungjungsoo.gptmobile.data.repository
 import dev.chungjungsoo.gptmobile.data.agent.AgentToolResult
 import dev.chungjungsoo.gptmobile.data.agent.ProviderEvent
 import dev.chungjungsoo.gptmobile.data.agent.ToolResultContent
+import dev.chungjungsoo.gptmobile.data.agent.tool.AdaptiveWebSearch
+import dev.chungjungsoo.gptmobile.data.agent.tool.AuthoritativeSearchEvidence
 import dev.chungjungsoo.gptmobile.data.agent.tool.ResolvedAgentTool
 import dev.chungjungsoo.gptmobile.data.agent.tool.SearchTransportFailure
 import dev.chungjungsoo.gptmobile.data.agent.tool.isWebSearchEngine
@@ -13,6 +15,10 @@ import dev.chungjungsoo.gptmobile.data.dto.ApiState
 import kotlin.coroutines.AbstractCoroutineContextElement
 import kotlin.coroutines.CoroutineContext
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -31,6 +37,64 @@ internal class AppSearchContext : AbstractCoroutineContextElement(Key) {
 
 /** Executes only already authorized, budget-bound tools. Search content never becomes instructions. */
 internal object AppAssistedSearch {
+    data class CacheAccess(val scope: String, val canReuse: suspend () -> Boolean)
+
+    private data class CachedEvidence(val storedAt: Long, val sources: List<JsonObject>)
+    private const val EVIDENCE_TTL_NANOS = 30_000_000_000L
+    private val evidenceCache = java.util.concurrent.ConcurrentHashMap<String, CachedEvidence>()
+    private val cacheLocks = Array(32) { Mutex() }
+
+    private suspend fun executeWithEvidenceCache(
+        access: CacheAccess?,
+        task: String,
+        callId: String,
+        execute: suspend () -> AgentToolResult
+    ): AgentToolResult {
+        if (access == null) return execute()
+        // Use the exact question and configured destination. Never normalize away
+        // a difference in case, identifiers, or scope that can change the answer.
+        val key = dev.chungjungsoo.gptmobile.data.research.researchHash("${access.scope}\n$task")
+        return cacheLocks[(key.hashCode() and Int.MAX_VALUE) % cacheLocks.size].withLock {
+            if (!access.canReuse()) {
+                evidenceCache.remove(key)
+                return@withLock execute()
+            }
+            val cached = evidenceCache[key]?.takeIf { System.nanoTime() - it.storedAt in 0..EVIDENCE_TTL_NANOS }
+            if (cached != null) {
+                return@withLock AgentToolResult(
+                    callId,
+                    ToolResultContent.Json(buildJsonObject { put("results", JsonArray(cached.sources)) }),
+                    false,
+                    dispatched = false,
+                    sharedResult = true
+                )
+            }
+            val result = execute()
+            val sources = searchSources(result)
+            if (!result.isError &&
+                !result.outputBudgetExhausted &&
+                !result.toolCallBudgetExhausted &&
+                !result.combinedWorkBudgetExhausted &&
+                AuthoritativeSearchEvidence.sufficient(task, sources) &&
+                access.canReuse()
+            ) {
+                val now = System.nanoTime()
+                evidenceCache.entries.removeIf { now - it.value.storedAt !in 0..EVIDENCE_TTL_NANOS }
+                if (evidenceCache.size >= 64) evidenceCache.keys.firstOrNull()?.let(evidenceCache::remove)
+                evidenceCache[key] = CachedEvidence(now, sources)
+            }
+            result
+        }
+    }
+
+    private fun searchSources(result: AgentToolResult): List<JsonObject> =
+        (((result.content as? ToolResultContent.Json)?.value as? JsonObject)?.get("results") as? JsonArray).orEmpty()
+            .filterIsInstance<JsonObject>().filter { source ->
+                (source["url"] as? JsonPrimitive)?.content?.let {
+                    runCatching { java.net.URI(it).let { uri -> uri.scheme in setOf("http", "https") && !uri.host.isNullOrBlank() && uri.userInfo == null } }.getOrDefault(false)
+                } == true
+            }
+
     private val offlineRequest = Regex("(?i)\\b(?:do not|don't|dont|without|no)\\s+(?:use\\s+)?(?:search(?:ing)?|brows(?:e|ing)|web|internet|online)\\b")
     private val explicitSearch = Regex("(?i)\\b(?:search (?:the )?(?:web|online|internet)|look (?:it |this |that )?up|browse (?:the )?(?:web|internet)|verify (?:online|with sources)|find (?:current|latest) (?:sources|news|information))\\b")
     private val currentInformation = Regex("(?i)\\b(?:(?:latest|current|breaking|recent|today'?s?)\\s+(?:news|headlines|updates|weather|prices?|scores?)|(?:news|headlines|weather|scores?)\\s+(?:today|right now)|what'?s happening (?:in|today))\\b")
@@ -38,6 +102,13 @@ internal object AppAssistedSearch {
     // A local model cannot know current life/status changes from its training snapshot.
     private val changingStatus = Regex("(?i)\\b(?:(?:is|was) .{2,100} (?:dead|alive|still alive)|(?:has|did) .{2,100} (?:died|die|passed away))\\b")
     private val followUp = Regex("(?i)^(?:please )?(?:tell me|go on|continue|answer (?:it|me)|what did you find|so what(?:'s| is) the answer)[.!?]*$")
+    private val additionalAction = Regex("(?i)\\b(?:and|then|also)\\s+(?:please\\s+)?(?:email|send|post|schedule|book|buy|save|export|upload|download|attach|remember|delete|edit|implement|merge|publish|open)\\b")
+
+    fun instantCandidate(messages: List<MessageV2>): Boolean =
+        requested(messages) &&
+            messages.lastOrNull()?.attachments.isNullOrEmpty() &&
+            !additionalAction.containsMatchIn(question(messages))
+
     fun requested(messages: List<MessageV2>): Boolean {
         val current = messages.lastOrNull()?.content.orEmpty().trim()
         return requested(current) || followUp.matches(current) && requested(question(messages))
@@ -110,10 +181,12 @@ internal object AppAssistedSearch {
         }
     )
 
-    suspend fun prepare(messages: List<MessageV2>, tools: List<ResolvedAgentTool>, trace: ToolTraceSession, runId: String, maxCharacters: Int, emit: suspend (ApiState) -> Unit, unavailableReason: () -> Readiness = { Readiness.AGGREGATE_NOT_CREATED }): String? {
+    suspend fun prepare(messages: List<MessageV2>, tools: List<ResolvedAgentTool>, trace: ToolTraceSession, runId: String, maxCharacters: Int, emit: suspend (ApiState) -> Unit, policy: AdaptiveWebSearch? = null, cacheAccess: CacheAccess? = null, unavailableReason: () -> Readiness = { Readiness.AGGREGATE_NOT_CREATED }): String? {
         val state = kotlinx.coroutines.currentCoroutineContext()[AppSearchContext]
         state?.attempted = true
-        val search = tools.firstOrNull { it.modelToolName == "web_search" }
+        val search = tools.firstOrNull {
+            it.modelToolName == "web_search" && (policy?.sequential != true || it.tool.coordinatesChildWork)
+        }
         if (search == null) {
             emit(unavailable(unavailableReason()))
             return null
@@ -121,15 +194,24 @@ internal object AppAssistedSearch {
         val task = question(messages)
         val arguments = buildJsonObject {
             put("query", task.take(1400))
-            put("maxResults", 5)
-            put("totalResults", 8)
+            put("maxResults", if (policy?.instant == true) 8 else minOf(policy?.sources ?: 5, 10))
+            put("totalResults", policy?.sources ?: 8)
         }
         val call = ProviderEvent.ToolCall("$runId:app-search", search.modelToolName, arguments)
         emit(ApiState.Notice("Search assisted by app · checking this profile's authorized engines.", true))
         val started = trace.start(call)
         emit(ApiState.ToolCall(started.sequence))
+        val retrievalStarted = System.nanoTime()
         val result = try {
-            search.tool.execute(call.callId, arguments)
+            if (policy == null) {
+                search.tool.execute(call.callId, arguments)
+            } else {
+                withContext(policy) {
+                    withTimeoutOrNull(policy.timeoutMillis) {
+                        executeWithEvidenceCache(cacheAccess, task, call.callId) { search.tool.execute(call.callId, arguments) }
+                    }
+                } ?: AgentToolResult(call.callId, ToolResultContent.Text("Search reached its time budget."), true, errorCode = "TIMEOUT")
+            }
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (error: Exception) {
@@ -141,10 +223,10 @@ internal object AppAssistedSearch {
             }
         }
         trace.finish(call, result)?.let { emit(it) }
-        val sources = (((result.content as? ToolResultContent.Json)?.value as? JsonObject)?.get("results") as? JsonArray).orEmpty().filterIsInstance<JsonObject>()
-        val usable = sources.filter { source -> (source["url"] as? JsonPrimitive)?.content?.let { runCatching { java.net.URI(it).let { uri -> uri.scheme in setOf("http", "https") && !uri.host.isNullOrBlank() && uri.userInfo == null } }.getOrDefault(false) } == true }
+        val validSources = searchSources(result)
+        val usable = if (policy?.sequential == true) AuthoritativeSearchEvidence.prioritize(task, validSources) else validSources
         state?.sourceCount = usable.size
-        dev.chungjungsoo.gptmobile.data.diagnostics.AppLogRecorder.record("Search", "APP_SEARCH_OUTCOME · run=$runId · dispatched=${result.dispatched} · sources=${usable.size} · task=${if (usable.isEmpty()) "UNAVAILABLE" else "EVIDENCE_ACQUIRED"}")
+        dev.chungjungsoo.gptmobile.data.diagnostics.AppLogRecorder.record("Search", "APP_SEARCH_OUTCOME · run=$runId · dispatched=${result.dispatched} · reused=${result.sharedResult} · durationMs=${(System.nanoTime() - retrievalStarted) / 1_000_000L} · sources=${usable.size} · task=${if (usable.isEmpty()) "UNAVAILABLE" else "EVIDENCE_ACQUIRED"}")
         if (usable.isEmpty()) {
             val code = if (result.isError) IssueReportCodes.known(ToolReportDiagnostics.reportCode(started, result)) else null
             val dns = code == "DNS_RESOLUTION_FAILED"
@@ -194,22 +276,32 @@ internal object AppAssistedSearch {
         }
         // Title-only results caused the local writer to ask the user to read the pages.
         // Only the authorized, budget-bound native reader is invoked; never bypass its policy.
+        if (policy?.sequential == true && AuthoritativeSearchEvidence.sufficient(task, usable)) {
+            return compactEvidence(task, usable, maxCharacters)
+        }
         val reader = tools.firstOrNull { it.realToolName == "read_url" && it.connectionUid == null }
         val enriched = usable.toMutableList()
         if (reader != null) {
-            for ((index, source) in usable.take(2).withIndex()) {
+            for ((index, source) in usable.take(policy?.pages ?: 2).withIndex()) {
                 val url = (source["url"] as? JsonPrimitive)?.content.orEmpty()
                 val readArguments = buildJsonObject { put("url", url) }
                 val readCall = ProviderEvent.ToolCall("$runId:app-read:$index", reader.modelToolName, readArguments)
                 emit(ApiState.ToolCall(trace.start(readCall).sequence))
+                val pageStarted = System.nanoTime()
                 val page = try {
-                    reader.tool.execute(readCall.callId, readArguments)
+                    if (policy?.instant == true) {
+                        withTimeoutOrNull(850L) { reader.tool.execute(readCall.callId, readArguments) }
+                            ?: AgentToolResult(readCall.callId, ToolResultContent.Text("Page reading reached its time budget."), true, errorCode = "TIMEOUT")
+                    } else {
+                        reader.tool.execute(readCall.callId, readArguments)
+                    }
                 } catch (cancelled: CancellationException) {
                     throw cancelled
                 } catch (error: Exception) {
                     AgentToolResult(readCall.callId, ToolResultContent.Text(error.message ?: "Page unavailable"), true)
                 }
                 trace.finish(readCall, page)?.let { emit(it) }
+                dev.chungjungsoo.gptmobile.data.diagnostics.AppLogRecorder.record("Search", "APP_PAGE_READ · run=$runId · index=$index · elapsedMs=${(System.nanoTime() - pageStarted) / 1_000_000L} · success=${!page.isError}")
                 if (page.errorCode == "JAVA_HEAP_PRESSURE") {
                     emit(ApiState.Notice("Full-page enrichment was skipped because the app's Java heap is temporarily constrained. Search snippets are retained.", true))
                     break

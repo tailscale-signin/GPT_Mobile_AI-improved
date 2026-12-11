@@ -324,6 +324,24 @@ class WebSearchTool(
     }
 
     private suspend fun executeAutoSearch(callId: String, request: WebSearchRequest): AgentToolResult = coroutineScope {
+        val effort = kotlinx.coroutines.currentCoroutineContext()[AdaptiveWebSearch]
+        if (effort?.sequential == true && config.allowLocalSearch && config.endpointUrl.isNotBlank()) {
+            return@coroutineScope try {
+                val results = tryTermuxMcpSearch(request)
+                if (results == null) {
+                    structuredFailure(callId, SearchEvidenceOutcome.UNAVAILABLE, "The configured local search did not return a usable response.", requestSent = null)
+                } else {
+                    val filtered = results.filter { matchesSearchDomains(it.string("url").orEmpty(), request.includeDomains, request.excludeDomains) }
+                    val content = compactSearchResults(filtered, request.maxResults, listOf("Local search"))
+                    AgentToolResult(callId, ToolResultContent.Json(content), false)
+                }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                val failure = SearchTransportFailure.from(error)
+                structuredFailure(callId, SearchEvidenceOutcome.UNAVAILABLE, failure.message, requestSent = failure.requestSent, failureCode = failure.code, phase = failure.phase)
+            }
+        }
         val local = async {
             if (!config.allowLocalSearch || config.endpointUrl.isBlank()) return@async emptyList<JsonObject>()
             try {
@@ -463,7 +481,9 @@ class WebSearchTool(
         }
         var lastFailure = RouteFailure(SearchEvidenceOutcome.UNAVAILABLE)
         val encodedQuery = URLEncoder.encode(request.query, StandardCharsets.UTF_8.name())
-        val endpoints = autoSearchEndpointTemplates.map { it.replace("{query}", encodedQuery) }
+        val effort = kotlinx.coroutines.currentCoroutineContext()[AdaptiveWebSearch]
+        val templates = if (effort?.sequential == true) autoSearchEndpointTemplates.take(1) else autoSearchEndpointTemplates
+        val endpoints = templates.map { it.replace("{query}", encodedQuery) }
 
         for (url in endpoints) {
             try {

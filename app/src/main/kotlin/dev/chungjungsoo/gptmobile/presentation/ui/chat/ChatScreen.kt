@@ -1455,13 +1455,32 @@ private fun ChatScreenContent(
                         chatRoom.isTemporary
                     )
                     val effortEnabled = intelligencePreferenceReady && sendPreparation.isEmpty()
+                    val lastInstantQuestion = groupedMessages.userMessages.lastOrNull()?.takeIf {
+                        chatToolConfig.intelligenceEffort == dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.INSTANT &&
+                            chatToolConfig.github == null &&
+                            chatToolConfig.combined == null &&
+                            chatToolConfig.research?.researchToggle != true &&
+                            chatViewModel.question.text.isBlank() &&
+                            selectedAttachments.isEmpty() &&
+                            it.attachments.isEmpty() &&
+                            it.content.isNotBlank() &&
+                            groupedMessages.assistantMessages.lastOrNull().orEmpty().any { answer -> answer.content.isNotBlank() }
+                    }
                     // A room transition or send admission closes the previous room's editor.
                     key(effortOwner, effortEnabled) {
                         IntelligenceEffortChip(
                             effort = chatToolConfig.intelligenceEffort,
                             onSelect = { chatViewModel.applyComposerIntelligenceEffort(effortOwner, it) },
                             modifier = Modifier.padding(horizontal = 16.dp),
-                            enabled = effortEnabled
+                            enabled = effortEnabled,
+                            onDeepenLastAnswer = lastInstantQuestion?.let { previous ->
+                                {
+                                    if (chatViewModel.question.text.isBlank() && chatViewModel.selectedAttachments.value.isEmpty()) {
+                                        chatViewModel.applyComposerIntelligenceEffort(effortOwner, dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.DEEP)
+                                        chatViewModel.question.edit { append(previous.content) }
+                                    }
+                                }
+                            }
                         )
                     }
                     val pickScanPage = rememberScanPagePicker(chatViewModel.chatRoom, chatViewModel::addSelectedFile)
